@@ -733,19 +733,12 @@ function PanelFields({
 export function AgentSwitch({ agent }: { agent: Agent }) {
   const changeAgent = useAppStore((app) => app.changeAgent)
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex" />}>
-        <Switch
-          checked={agent.enabled}
-          onCheckedChange={(checked) => changeAgent(agent.id, { enabled: checked })}
-          aria-label="Use this agent"
-          data-testid={`agent-enabled-${agent.id}`}
-        />
-      </TooltipTrigger>
-      <TooltipContent>
-        {agent.enabled ? 'Shown in the new session menu' : 'Hidden from the new session menu'}
-      </TooltipContent>
-    </Tooltip>
+    <Switch
+      checked={agent.enabled}
+      onCheckedChange={(checked) => changeAgent(agent.id, { enabled: checked })}
+      aria-label="Use this agent"
+      data-testid={`agent-enabled-${agent.id}`}
+    />
   )
 }
 

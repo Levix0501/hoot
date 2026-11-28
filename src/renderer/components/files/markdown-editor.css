@@ -40,3 +40,38 @@
 [data-notra-slash-menu] {
   app-region: no-drag;
 }
+
+/*
+ * notra-editor's toolbar tooltips in Hoot's pill style: a faint border, white
+ * in the light appearance and the popover color mixed with 13% white in the
+ * dark one, without an arrow or animation, and shortcuts in a faint tint of
+ * the text color.
+ */
+.notra-scope [data-slot='tooltip-content'] {
+  gap: 0.5rem;
+  border-radius: var(--radius-2xl);
+  border: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+  background-color: var(--popover);
+  padding: 0.375rem 0.5rem;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--popover-foreground);
+  animation: none;
+}
+
+.dark .notra-scope [data-slot='tooltip-content'] {
+  background-color: color-mix(in srgb, var(--popover), white 13%);
+}
+
+.notra-scope [data-slot='tooltip-content'] > [data-side] {
+  display: none;
+}
+
+.notra-scope [data-slot='tooltip-content'] [data-slot='kbd'] {
+  height: 1rem;
+  border-radius: var(--radius-md);
+  background-color: color-mix(in oklab, currentColor 10%, transparent);
+  padding-inline: 0.375rem;
+  font-weight: var(--font-weight-normal);
+  color: currentColor;
+}

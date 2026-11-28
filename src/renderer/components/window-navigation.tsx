@@ -28,13 +28,6 @@ const HEADER_GAP = 12
  */
 export const BUTTON_CLASS =
   'text-foreground/50 hover:bg-foreground/5 hover:text-foreground/50 disabled:opacity-40 dark:hover:bg-foreground/6'
-/**
- * Their tooltips are a pill with a faint border, white in the light
- * appearance and, in the dark one, the popover color mixed with 13% white.
- * They have no arrow, and show and hide at once.
- */
-export const TOOLTIP_CLASS =
-  'gap-2 rounded-2xl border border-foreground/8 bg-popover px-2 py-1.5 text-[13px]/[18px] text-popover-foreground animate-none! has-data-[slot=kbd]:pr-2 **:data-[slot=kbd]:rounded-md dark:bg-[color-mix(in_srgb,var(--popover),white_13%)] [&>[data-side]]:hidden'
 
 /** Where the navigation starts now. */
 function useNavigationStart(): number {
@@ -81,13 +74,9 @@ export function NavigationButton({
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={2} className={TOOLTIP_CLASS}>
+      <TooltipContent side="bottom" sideOffset={2}>
         {label}
-        {shortcut !== undefined && (
-          <Kbd className="h-4 px-1.5 font-normal in-data-[slot=tooltip-content]:bg-current/10 in-data-[slot=tooltip-content]:text-current dark:in-data-[slot=tooltip-content]:bg-current/10">
-            {shortcut}
-          </Kbd>
-        )}
+        {shortcut !== undefined && <Kbd>{shortcut}</Kbd>}
       </TooltipContent>
     </Tooltip>
   )

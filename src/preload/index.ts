@@ -199,6 +199,12 @@ const api: HootApi = {
   createIssue: (issue) => ipcRenderer.invoke(IpcChannel.createIssue, issue),
   updateIssue: (id, changes) => ipcRenderer.invoke(IpcChannel.updateIssue, id, changes),
   deleteIssue: (id) => ipcRenderer.invoke(IpcChannel.deleteIssue, id),
+  listRoutines: () => ipcRenderer.invoke(IpcChannel.listRoutines),
+  createRoutine: (draft) => ipcRenderer.invoke(IpcChannel.createRoutine, draft),
+  updateRoutine: (id, changes) => ipcRenderer.invoke(IpcChannel.updateRoutine, id, changes),
+  duplicateRoutine: (id) => ipcRenderer.invoke(IpcChannel.duplicateRoutine, id),
+  deleteRoutine: (id) => ipcRenderer.invoke(IpcChannel.deleteRoutine, id),
+  runRoutine: (request) => ipcRenderer.invoke(IpcChannel.runRoutine, request),
   sendIssueToAgent: (projectRoot, issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.sendIssueToAgent, projectRoot, issueId, agentId),
   onIssueCreated: (listener) => subscribe(IpcChannel.issueCreated, listener),

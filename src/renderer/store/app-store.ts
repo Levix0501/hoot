@@ -128,6 +128,7 @@ import {
   issueListPage,
   issuePage,
   isSettingsPage,
+  routinesPage,
   samePage,
   sessionPage,
   settingsPage,
@@ -593,6 +594,8 @@ export interface AppState {
    * gone once closed; one that cannot start says why and goes.
    */
   newTerminalSession(projectRoot: string, worktreePath: string | null): void
+  /** Opens a chat created outside `newChat` (such as by a routine), showing its page. */
+  openCreatedChat(chat: ChatInfo): void
   /** Opens a saved session the New Worktree dialog made, showing its page. */
   openCreatedSession(session: SavedSessionInfo): void
   /**
@@ -704,6 +707,8 @@ export interface AppState {
    * is. The list is one page in the history, whatever is checked.
    */
   showIssueList(): void
+  /** Shows the Routines page. */
+  showRoutines(): void
   /** Shows the issue list with only a project checked in its Project filter. */
   showProjectIssues(projectId: number): void
   /** Checks these in the issue list's Project filter, and nothing else. */
@@ -3053,6 +3058,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       return startWorktreeJob('delete', projectRoot, worktreePath, agentId)
     },
 
+    openCreatedChat(chat) {
+      set((state) => ({
+        chats: [chat, ...state.chats.filter((existing) => existing.id !== chat.id)],
+      }))
+      get().openChat(chat.id)
+    },
+
     openCreatedSession(session) {
       set((state) => ({
         savedSessions: state.savedSessions.some((saved) => saved.id === session.id)
@@ -3467,6 +3479,10 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     showIssueList() {
       showPage(issueListPage)
+    },
+
+    showRoutines() {
+      showPage(routinesPage)
     },
 
     showProjectIssues(projectId) {

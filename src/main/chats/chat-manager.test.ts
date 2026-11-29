@@ -968,6 +968,28 @@ describe('ChatManager', () => {
     expect(await manager.prepareSession(gone.id)).toBeNull()
   })
 
+  it('makes a chat with a name and first message, sent only until its agent has started', async () => {
+    const chat = await manager.create(agentOf('claude'), {
+      name: 'Review diff',
+      firstMessage: 'Review uncommitted changes.',
+    })
+    expect(chat).toMatchObject({ customName: 'Review diff', projectRoot: null })
+    expect(await manager.prepareSession(chat.id)).toMatchObject({
+      launch: {
+        conversationId: null,
+        resume: false,
+        firstMessage: 'Review uncommitted changes.',
+        ownFolder: true,
+      },
+    })
+    manager.opened(chat.id)
+    expect((await manager.prepareSession(chat.id))?.launch).toEqual({
+      conversationId: null,
+      resume: false,
+      ownFolder: true,
+    })
+  })
+
   it('goes on in a saved session’s next conversation, adding no session below its worktree', async () => {
     const worktree = path.join(root, 'worktrees', 'fix-login-bug')
     fs.mkdirSync(worktree, { recursive: true })

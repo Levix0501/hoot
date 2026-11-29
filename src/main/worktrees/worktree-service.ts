@@ -562,7 +562,9 @@ export class WorktreeService extends EventEmitter<{
    * part has the branch. A blank name is also the worktree's random name.
    * Hoot records the worktree's name and when it made it, which its row shows.
    */
-  async createNamed(request: CreateWorktreeRequest): Promise<CreateNamedWorktreeResult> {
+  async createNamed(
+    request: Omit<CreateWorktreeRequest, 'agentId'> & { agentId?: string },
+  ): Promise<CreateNamedWorktreeResult> {
     const state = this.projects.get(request.projectRoot)
     if (!state) return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
     await this.discover(state)
@@ -765,19 +767,16 @@ export class WorktreeService extends EventEmitter<{
   }
 
   /**
-   * Creates the worktree of an issue, without asking anything: a new branch
-   * named after the issue, from the branch checked out in the main worktree,
-   * with the inner repositories the new worktree dialog includes by default
-   * (those with commits, each from its branch named like the project's base
-   * branch, or else from the branch it has checked out). While a repository
-   * that takes part has a branch of the name, the name gets `-2`, `-3` and
-   * on. Nothing is created when a base branch cannot be told: the main
-   * worktree's HEAD is detached, or an inner repository has neither.
+   * Resolves the default base branch of the project repository and every
+   * inner repository with commits, used when creating a worktree without a dialog.
    */
-  async createForIssue(
+  private async defaultWorktreeBases(
     projectRoot: string,
-    issue: Pick<Issue, 'id' | 'title'>,
-  ): Promise<CreateIssueWorktreeResult> {
+    branchSubject: string,
+  ): Promise<
+    | { ok: true; base: string; nested: CreateWorktreeRequest['nested'] }
+    | { ok: false; reason: 'invalid' | 'no-base'; message: string }
+  > {
     const offered = await this.newWorktreeOptions(projectRoot)
     // The project is no longer in the list, or not a Git repository.
     if (!offered.ok) return { ok: false, reason: 'invalid', message: offered.message }
@@ -798,8 +797,8 @@ export class WorktreeService extends EventEmitter<{
         reason: 'no-base',
         message:
           unborn.code === 0
-            ? `The branch checked out in the main worktree of ${name} has no commits yet, so there is nothing to start the issue's branch from.`
-            : `The main worktree of ${name} has no branch checked out (its HEAD is detached), so Hoot cannot tell which branch to start the issue's branch from. ${PICK_BASE_IN_DIALOG}`,
+            ? `The branch checked out in the main worktree of ${name} has no commits yet, so there is nothing to start ${branchSubject} from.`
+            : `The main worktree of ${name} has no branch checked out (its HEAD is detached), so Hoot cannot tell which branch to start ${branchSubject} from. ${PICK_BASE_IN_DIALOG}`,
       }
     }
     const nested: CreateWorktreeRequest['nested'] = []
@@ -821,6 +820,44 @@ export class WorktreeService extends EventEmitter<{
         message: `Hoot cannot tell which branch to start ${which} no branch named ${base}, and no branch checked out. ${PICK_BASE_IN_DIALOG}`,
       }
     }
+    return { ok: true, base, nested }
+  }
+
+  /**
+   * Creates a named worktree for a routine from the branch checked out in the
+   * main worktree (and the default inner repositories), recording the routine's
+   * name so the sidebar row displays it cleanly.
+   */
+  async createForRoutine(projectRoot: string, name: string): Promise<CreateNamedWorktreeResult> {
+    const bases = await this.defaultWorktreeBases(projectRoot, "the routine's branch")
+    if (!bases.ok) {
+      return { ok: false, reason: 'invalid', message: bases.message }
+    }
+    return this.createNamed({
+      projectRoot,
+      name,
+      base: bases.base,
+      nested: bases.nested,
+    })
+  }
+
+  /**
+   * Creates the worktree of an issue, without asking anything: a new branch
+   * named after the issue, from the branch checked out in the main worktree,
+   * with the inner repositories the new worktree dialog includes by default
+   * (those with commits, each from its branch named like the project's base
+   * branch, or else from the branch it has checked out). While a repository
+   * that takes part has a branch of the name, the name gets `-2`, `-3` and
+   * on. Nothing is created when a base branch cannot be told: the main
+   * worktree's HEAD is detached, or an inner repository has neither.
+   */
+  async createForIssue(
+    projectRoot: string,
+    issue: Pick<Issue, 'id' | 'title'>,
+  ): Promise<CreateIssueWorktreeResult> {
+    const bases = await this.defaultWorktreeBases(projectRoot, "the issue's branch")
+    if (!bases.ok) return bases
+    const { base, nested } = bases
     const branchName = issueBranchName(issue.id, issue.title)
     for (let attempt = 1; attempt <= ISSUE_BRANCH_ATTEMPTS; attempt++) {
       const branch = issueBranchAttempt(branchName, attempt)

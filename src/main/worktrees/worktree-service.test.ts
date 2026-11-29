@@ -1420,4 +1420,18 @@ describe('WorktreeService', () => {
     fs.renameSync(`${R}-moved`, R)
     expect(await deletionRefused(R)).toBe(`The worktree no longer exists: ${R}`)
   })
+
+  it('creates a named worktree for a routine from the current main branch and inner repositories', async () => {
+    await start()
+    const created = await service.createForRoutine(project, 'Sync upstream mirror')
+    expect(created).toMatchObject({
+      ok: true,
+      name: 'Sync upstream mirror',
+      branch: 'sync-upstream-mirror',
+      warning: null,
+    })
+    if (!created.ok) throw new Error(created.message)
+    expect(await lastRead()).toEqual([[created.path, false, ['inner', 'inner/deep']]])
+    expect(records.forProject(project).get(created.path)?.name).toBe('Sync upstream mirror')
+  })
 })

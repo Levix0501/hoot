@@ -7,6 +7,7 @@ export type Page =
   | { kind: 'session'; sessionId: string }
   | { kind: 'issue-list' }
   | { kind: 'issue'; issueId: number }
+  | { kind: 'routines' }
   | { kind: 'settings' }
 
 /** One of the Issues pages: the issue list, or an issue's page. */
@@ -23,10 +24,16 @@ export function issuePage(issueId: number): Page {
   return { kind: 'issue', issueId }
 }
 
+export const routinesPage: Page = { kind: 'routines' }
+
 export const settingsPage: Page = { kind: 'settings' }
 
 export function isIssuesPage(page: Page | null): page is IssuesPage {
   return page?.kind === 'issue-list' || page?.kind === 'issue'
+}
+
+export function isRoutinesPage(page: Page | null): boolean {
+  return page?.kind === 'routines'
 }
 
 export function isSettingsPage(page: Page | null): boolean {
@@ -43,6 +50,8 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'issue-list'
     case 'issue':
       return b.kind === 'issue' && b.issueId === a.issueId
+    case 'routines':
+      return b.kind === 'routines'
     case 'settings':
       return b.kind === 'settings'
   }

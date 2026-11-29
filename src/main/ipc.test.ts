@@ -19,6 +19,7 @@ import {
   type ProvidersState,
 } from '../shared/providers'
 import type { SessionInfo } from '../shared/session'
+import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
 import { LabelError } from './labels/label-store'
 import { deletionInstruction } from './worktrees/deletion'
@@ -121,6 +122,36 @@ const issues = Object.assign(new EventEmitter(), {
   changeRelations: vi.fn<(change: unknown) => void>(),
   get: vi.fn<(id: number) => Issue | null>((id) => (id === 3 ? created : null)),
 })
+
+const routineRecord: Routine = {
+  id: 7,
+  name: 'Sync upstream mirror',
+  prompt: 'Pull upstream/main and push to mirror/main.',
+  projectId: 1,
+  target: 'local',
+  agentId: null,
+  pinned: false,
+  lastRunAt: null,
+  createdAt: 1_000,
+  updatedAt: 1_000,
+}
+const routines = {
+  list: vi.fn<() => Routine[]>(() => [routineRecord]),
+  get: vi.fn<(id: number) => Routine | null>((id) =>
+    id === routineRecord.id ? routineRecord : null,
+  ),
+  create: vi.fn<(draft: RoutineDraft) => Routine | null>(() => routineRecord),
+  update: vi.fn<(id: number, changes: RoutineChanges) => Routine | null>(() => routineRecord),
+  duplicate: vi.fn<(id: number) => Routine | null>(() => ({
+    ...routineRecord,
+    id: 8,
+    name: `${routineRecord.name} copy`,
+  })),
+  recordRun: vi.fn<(id: number) => Routine | null>((id) =>
+    id === routineRecord.id ? { ...routineRecord, lastRunAt: 9_000 } : null,
+  ),
+  delete: vi.fn<(id: number) => boolean>((id) => id === routineRecord.id),
+}
 
 const workflows = new EventEmitter()
 const launchSettingsState = { defaultAgent: 'claude', yoloMode: true, agents: {} }
@@ -266,6 +297,7 @@ const worktrees = Object.assign(emitter(), {
   })),
   createNamed: vi.fn<(request: unknown) => Promise<unknown>>(),
   createForIssue: vi.fn<(root: string, issue: unknown) => Promise<unknown>>(),
+  createForRoutine: vi.fn<(root: string, name: string) => Promise<unknown>>(),
   removeMissing: vi.fn<
     (root: string, worktreePath: string, closeSessions: () => Promise<void>) => Promise<unknown>
   >(async () => ({ ok: true })),
@@ -407,6 +439,7 @@ beforeEach(() => {
   )
   registerIpc({
     issues,
+    routines,
     projects,
     getWindow: () => window,
     appInfo,
@@ -1747,5 +1780,107 @@ describe('the messages of the sidebar', () => {
       ['chats', true],
       ['chats', false],
     ])
+  })
+})
+
+describe('the messages of routines', () => {
+  it('lists, creates, updates, duplicates, and deletes routines', () => {
+    expect(invoke(IpcChannel.listRoutines)).toEqual([routineRecord])
+    expect(
+      invoke(IpcChannel.createRoutine, {
+        name: routineRecord.name,
+        prompt: routineRecord.prompt,
+        projectId: 1,
+        target: 'local',
+        agentId: null,
+        pinned: false,
+      }),
+    ).toEqual({ ok: true, routine: routineRecord })
+    expect(invoke(IpcChannel.updateRoutine, 7, { pinned: true })).toEqual({
+      ok: true,
+      routine: routineRecord,
+    })
+    expect(invoke(IpcChannel.updateRoutine, 999, { pinned: true })).toEqual({
+      ok: false,
+      message: 'The routine no longer exists.',
+    })
+    expect(invoke(IpcChannel.duplicateRoutine, 7)).toMatchObject({
+      ok: true,
+      routine: { id: 8, name: 'Sync upstream mirror copy' },
+    })
+    expect(invoke(IpcChannel.deleteRoutine, 7)).toEqual({ ok: true })
+    expect(invoke(IpcChannel.deleteRoutine, 999)).toEqual({
+      ok: false,
+      message: 'The routine no longer exists.',
+    })
+  })
+
+  it('runs a global routine as a named chat with its prompt as first message', async () => {
+    const globalRoutine: Routine = { ...routineRecord, projectId: null }
+    routines.get.mockReturnValueOnce(globalRoutine)
+    routines.recordRun.mockReturnValueOnce({ ...globalRoutine, lastRunAt: 9_000 })
+
+    const result = await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
+    expect(chats.create).toHaveBeenCalledWith(claudeChatAgent, {
+      name: globalRoutine.name,
+      firstMessage: globalRoutine.prompt,
+    })
+    expect(result).toEqual({
+      ok: true,
+      kind: 'chat',
+      chat,
+      routine: { ...globalRoutine, lastRunAt: 9_000 },
+    })
+  })
+
+  it('runs a local project routine as a saved session in the project folder', async () => {
+    const result = await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
+    expect(chats.createSavedSession).toHaveBeenCalledWith(project.root, null, claudeChatAgent, {
+      name: routineRecord.name,
+      firstMessage: routineRecord.prompt,
+    })
+    expect(result).toEqual({
+      ok: true,
+      kind: 'saved-session',
+      session: local,
+      worktreePath: null,
+      branch: null,
+      warning: null,
+      routine: { ...routineRecord, lastRunAt: 9_000 },
+    })
+  })
+
+  it('runs a worktree routine by creating a named worktree and saved session inside it', async () => {
+    const worktreeRoutine: Routine = { ...routineRecord, target: 'worktree' }
+    routines.get.mockReturnValueOnce(worktreeRoutine)
+    routines.recordRun.mockReturnValueOnce({ ...worktreeRoutine, lastRunAt: 9_000 })
+    worktrees.createForRoutine.mockResolvedValueOnce({
+      ok: true,
+      path: saved.worktreePath,
+      branch: 'sync-upstream-mirror',
+      name: worktreeRoutine.name,
+      warning: null,
+    })
+
+    const result = await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
+    expect(worktrees.createForRoutine).toHaveBeenCalledWith(project.root, worktreeRoutine.name)
+    expect(chats.createSavedSession).toHaveBeenCalledWith(
+      project.root,
+      saved.worktreePath,
+      claudeChatAgent,
+      {
+        name: worktreeRoutine.name,
+        firstMessage: worktreeRoutine.prompt,
+      },
+    )
+    expect(result).toEqual({
+      ok: true,
+      kind: 'saved-session',
+      session: saved,
+      worktreePath: saved.worktreePath,
+      branch: 'sync-upstream-mirror',
+      warning: null,
+      routine: { ...worktreeRoutine, lastRunAt: 9_000 },
+    })
   })
 })

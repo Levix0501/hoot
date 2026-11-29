@@ -69,6 +69,7 @@ import { ProviderService } from './providers/provider-service'
 import { ProviderStore } from './providers/provider-store'
 import { PtyHostClient } from './pty/pty-host-client'
 import { QuitGuard } from './quit-guard'
+import { RoutineStore } from './routines/routine-store'
 import { agentCommandOf, resolveLaunch, type AgentLaunch, type ChatLaunch } from './session/launch'
 import { antigravityHooksFolder } from './session/antigravity-hooks'
 import { openCodePluginFolder } from './session/opencode-plugin'
@@ -679,6 +680,7 @@ if (!app.requestSingleInstanceLock()) {
 function startWithDatabase(database: DatabaseSync): void {
   const projects = new ProjectStore(database)
   const issues = new IssueStore(database)
+  const routines = new RoutineStore(database)
   const labels = new LabelStore(database)
   const providers = new ProviderService({ store: new ProviderStore(database) })
   providerService = providers
@@ -777,6 +779,7 @@ function startWithDatabase(database: DatabaseSync): void {
     }),
     projects,
     issues,
+    routines,
     labels,
     tools,
     agents,

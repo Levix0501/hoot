@@ -3,6 +3,7 @@ import {
   CircleDotIcon,
   FolderPlusIcon,
   PencilSparklesIcon,
+  RepeatIcon,
   SettingsIcon,
 } from 'lucide-react'
 import { Fragment, useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
@@ -12,7 +13,7 @@ import { isIssueOpen } from '../../shared/issues'
 import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { hasLocalSessions, sessionWorktrees, useAppStore } from '../store/app-store'
-import { isIssuesPage } from '../store/page-history'
+import { isIssuesPage, isRoutinesPage } from '../store/page-history'
 import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
 import { OpenIssueCount } from './open-issue-count'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
@@ -320,6 +321,24 @@ function IssuesItem() {
   )
 }
 
+/** The sidebar's Routines row, below Issues: opens the repeatable routines page. */
+function RoutinesItem() {
+  const showRoutines = useAppStore((state) => state.showRoutines)
+  const selected = useAppStore((state) => isRoutinesPage(state.currentPage))
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={selected}
+        onClick={() => showRoutines()}
+        data-testid="sidebar-routines"
+      >
+        <RepeatIcon />
+        <span className="min-w-0 flex-1 truncate">Routines</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
 /** How far the project list was scrolled when the sidebar last left the window. */
 let listScrollTop = 0
 
@@ -481,6 +500,7 @@ export function ProjectSidebar() {
         <SidebarGroup className="pb-0">
           <SidebarMenu className="gap-px">
             <IssuesItem />
+            <RoutinesItem />
             <NewChatItem />
           </SidebarMenu>
         </SidebarGroup>

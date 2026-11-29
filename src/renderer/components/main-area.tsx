@@ -1,6 +1,7 @@
 import { currentSessionId, useAppStore } from '../store/app-store'
 import { IssueListPage } from './issues/issue-list-page'
 import { IssuePage } from './issues/issue-page'
+import { RoutinesPage } from './routines/routines-page'
 import { NoSession, SessionPane } from './session-area'
 
 /**
@@ -20,6 +21,8 @@ export function MainArea() {
       return <IssueListPage />
     case 'issue':
       return <IssuePage key={`issue-${page.issueId}`} issueId={page.issueId} />
+    case 'routines':
+      return <RoutinesPage />
     case 'settings':
       return null
     case undefined:

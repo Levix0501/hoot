@@ -29,6 +29,15 @@ import type {
   ProvidersState,
 } from './providers'
 import type { ProjectFolderInfo } from './project-folders'
+import type {
+  DeleteRoutineResult,
+  Routine,
+  RoutineChanges,
+  RoutineDraft,
+  RoutineResult,
+  RunRoutineRequest,
+  RunRoutineResult,
+} from './routines'
 import type { QuitReason, SessionInfo } from './session'
 import type { SidebarGroupId } from './sidebar-groups'
 import type { ParentChange, SubIssues } from './sub-issues'
@@ -421,6 +430,12 @@ export const IpcChannel = {
   createIssue: 'issues:create',
   updateIssue: 'issues:update',
   deleteIssue: 'issues:delete',
+  listRoutines: 'routines:list',
+  createRoutine: 'routines:create',
+  updateRoutine: 'routines:update',
+  duplicateRoutine: 'routines:duplicate',
+  deleteRoutine: 'routines:delete',
+  runRoutine: 'routines:run',
   sendIssueToAgent: 'issues:send-to-agent',
   issueCreated: 'issues:created',
   createSubIssue: 'issues:create-sub-issue',
@@ -863,6 +878,18 @@ export interface HootApi {
   updateIssue(id: number, changes: IssueChanges): Promise<IssueResult>
   /** Deletes an issue for good. */
   deleteIssue(id: number): Promise<{ ok: boolean; message?: string }>
+  /** All global routines and routines of listed projects. */
+  listRoutines(): Promise<Routine[]>
+  /** Creates a user-defined routine. */
+  createRoutine(draft: RoutineDraft): Promise<RoutineResult>
+  /** Updates fields of a routine. */
+  updateRoutine(id: number, changes: RoutineChanges): Promise<RoutineResult>
+  /** Duplicates an existing routine. */
+  duplicateRoutine(id: number): Promise<RoutineResult>
+  /** Permanently deletes a routine. */
+  deleteRoutine(id: number): Promise<DeleteRoutineResult>
+  /** Launches a routine as a chat or project saved session (local or fresh worktree). */
+  runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult>
   /**
    * Creates a new worktree for an issue of a project and makes a saved
    * session of an agent in it, sent the issue as its first message.

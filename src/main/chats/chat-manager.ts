@@ -29,7 +29,7 @@ export interface ChatAgent {
   agentId: string | null
 }
 
-/** What a saved session is made with, besides its folder and its agent. */
+/** What a chat or saved session is made with, besides its folder and its agent. */
 export interface SavedSessionOptions {
   /** The name it shows, as one the user gave it with Rename… would be. */
   name?: string
@@ -242,9 +242,10 @@ export class ChatManager extends EventEmitter<{
   /**
    * Makes a chat of an agent, in a folder of its own: under `~/.hoot/chats`
    * for Codex and OpenCode, and in `~/.hoot/chats/claude-code`, which they
-   * share, for Claude Code.
+   * share, for Claude Code. It can be made with a name, and with a first
+   * message, which Hoot keeps only until its agent has started.
    */
-  async create(agent: ChatAgent): Promise<ChatInfo> {
+  async create(agent: ChatAgent, options: SavedSessionOptions = {}): Promise<ChatInfo> {
     const { toolId } = agent
     const folder = await this.newFolder(toolId)
     const at = this.now()
@@ -257,7 +258,7 @@ export class ChatManager extends EventEmitter<{
       // Its agent picks the id of the conversation it starts.
       conversationId: null,
       title: '',
-      customName: null,
+      customName: options.name ?? null,
       hasMessages: false,
       createdAt: at,
       lastOpenedAt: at,
@@ -266,6 +267,7 @@ export class ChatManager extends EventEmitter<{
       agentId: agent.agentId,
     }
     this.chats.insert(chat)
+    if (options.firstMessage !== undefined) this.firstMessages.set(chat.id, options.firstMessage)
     this.emitChanged()
     return chat
   }

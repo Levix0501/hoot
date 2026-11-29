@@ -409,4 +409,31 @@ export const MIGRATIONS: readonly string[] = [
   DROP TABLE agents;
   ALTER TABLE agents_15 RENAME TO agents;
   `,
+  // 16: user-defined repeatable routines.
+  `
+  -- Reusable prompts the user runs on demand with an agent, either in a
+  -- project's own folder or a fresh worktree, or without a project as a chat.
+  -- Routines of a removed project stay in the database until it is added again.
+  CREATE TABLE routines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    -- The project it runs in; NULL for a global routine (runs as a chat).
+    project_id INTEGER REFERENCES projects (id),
+    name TEXT NOT NULL CHECK (name <> ''),
+    -- Instructions sent to the agent as the session's first message.
+    prompt TEXT NOT NULL CHECK (prompt <> ''),
+    -- Where a project-scoped routine runs: the project's own folder, or a fresh worktree.
+    target TEXT NOT NULL DEFAULT 'local' CHECK (target IN ('local', 'worktree')),
+    -- The configured agent id to run with; NULL for Hoot's current default agent.
+    agent_id TEXT,
+    -- Whether the routine is pinned to the front of the Deck.
+    pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+    -- When the routine was last run, in milliseconds since the Unix epoch; NULL before first run.
+    last_run_at INTEGER,
+    -- Milliseconds since the Unix epoch.
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE INDEX routines_by_project ON routines (project_id);
+  `,
 ]

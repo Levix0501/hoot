@@ -5,9 +5,11 @@ import {
   emptyHistory,
   forget,
   isIssuesPage,
+  isRoutinesPage,
   isSettingsPage,
   issueListPage,
   issuePage,
+  routinesPage,
   samePage,
   sessionPage,
   settingsPage,
@@ -26,6 +28,7 @@ const page = {
   issue10: issuePage(10),
   issue11: issuePage(11),
   issue20: issuePage(20),
+  routines: routinesPage,
   settings: settingsPage,
 } satisfies Record<string, Page>
 
@@ -75,6 +78,14 @@ describe('samePage', () => {
     expect(samePage(page.s1, page.settings)).toBe(false)
     expect(isIssuesPage(page.settings)).toBe(false)
     expect([page.settings, page.s1, page.list, null].map(isSettingsPage)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ])
+    expect(samePage(page.routines, { kind: 'routines' })).toBe(true)
+    expect(samePage(page.routines, page.list)).toBe(false)
+    expect([page.routines, page.list, page.s1, null].map(isRoutinesPage)).toEqual([
       true,
       false,
       false,

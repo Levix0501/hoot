@@ -55,6 +55,18 @@ import {
 } from '../shared/files'
 import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
 import { browserLink } from '../shared/links'
+import {
+  ROUTINE_NAME_MAX_LENGTH,
+  ROUTINE_PROMPT_MAX_LENGTH,
+  ROUTINE_TARGETS,
+  type DeleteRoutineResult,
+  type Routine,
+  type RoutineChanges,
+  type RoutineDraft,
+  type RoutineResult,
+  type RunRoutineRequest,
+  type RunRoutineResult,
+} from '../shared/routines'
 import { SIDEBAR_GROUPS } from '../shared/sidebar-groups'
 import type { ParentChange } from '../shared/sub-issues'
 import {
@@ -97,6 +109,7 @@ import type { AddProjectInspection } from './projects/add-project'
 import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
 import type { QuitGuard } from './quit-guard'
+import type { RoutineStore } from './routines/routine-store'
 import type { ModelsDev } from './providers/models-dev'
 import type { ProviderService } from './providers/provider-service'
 import { issueAgentFirstMessage, type AgentLaunch, type SentIssue } from './session/launch'
@@ -120,6 +133,7 @@ export interface IpcDependencies {
   appInfo: AppInfo
   projects: ProjectStore
   issues: IssueStore
+  routines: RoutineStore
   labels: LabelStore
   tools: ToolService
   agents: AgentService
@@ -241,6 +255,30 @@ const issueChanges = z.strictObject({
   priority: issuePriority.optional(),
   projectId: rowId.nullable().optional(),
 }) satisfies z.ZodType<IssueChanges>
+const routineName = z.string().max(ROUTINE_NAME_MAX_LENGTH * 4)
+const routinePrompt = z.string().max(ROUTINE_PROMPT_MAX_LENGTH)
+const routineTarget = z.enum(ROUTINE_TARGETS)
+const routineAgentId = agentId.nullable()
+const routineDraft = z.strictObject({
+  name: routineName,
+  prompt: routinePrompt,
+  projectId: rowId.nullable(),
+  target: routineTarget,
+  agentId: routineAgentId,
+  pinned: z.boolean(),
+}) satisfies z.ZodType<RoutineDraft>
+const routineChanges = z.strictObject({
+  name: routineName.optional(),
+  prompt: routinePrompt.optional(),
+  projectId: rowId.nullable().optional(),
+  target: routineTarget.optional(),
+  agentId: routineAgentId.optional(),
+  pinned: z.boolean().optional(),
+}) satisfies z.ZodType<RoutineChanges>
+const runRoutineRequest = z.strictObject({
+  routineId: rowId,
+  agentId,
+}) satisfies z.ZodType<RunRoutineRequest>
 const labelField = z.string().max(100_000)
 const newLabelRequest = z.strictObject({
   name: labelField,
@@ -360,6 +398,16 @@ function changeIssue(change: () => Issue | null, missing: string): IssueResult {
   try {
     const issue = change()
     return issue ? { ok: true, issue } : { ok: false, message: missing }
+  } catch (error) {
+    return { ok: false, message: errorMessage(error) }
+  }
+}
+
+/** Runs a change to a routine, returning an error message instead of throwing. */
+function changeRoutine(change: () => Routine | null, missing: string): RoutineResult {
+  try {
+    const routine = change()
+    return routine ? { ok: true, routine } : { ok: false, message: missing }
   } catch (error) {
     return { ok: false, message: errorMessage(error) }
   }
@@ -1536,6 +1584,112 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
     try {
       return deps.issues.delete(parsed.data) ? { ok: true } : { ok: false, message: noIssue }
+    } catch (error) {
+      return { ok: false, message: errorMessage(error) }
+    }
+  })
+
+  const noRoutine = 'The routine no longer exists.'
+
+  handle(IpcChannel.listRoutines, () => deps.routines.list())
+
+  handle(IpcChannel.createRoutine, (_event, value): RoutineResult => {
+    const parsed = routineDraft.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
+    return changeRoutine(() => deps.routines.create(parsed.data), 'The project is not in the list.')
+  })
+
+  handle(IpcChannel.updateRoutine, (_event, ...args): RoutineResult => {
+    const parsed = z.tuple([rowId, routineChanges]).safeParse(args)
+    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
+    const [id, changes] = parsed.data
+    if (deps.routines.get(id) === null) return { ok: false, message: noRoutine }
+    return changeRoutine(() => deps.routines.update(id, changes), 'The project is not in the list.')
+  })
+
+  handle(IpcChannel.duplicateRoutine, (_event, value): RoutineResult => {
+    const parsed = rowId.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
+    return changeRoutine(() => deps.routines.duplicate(parsed.data), noRoutine)
+  })
+
+  handle(IpcChannel.deleteRoutine, (_event, value): DeleteRoutineResult => {
+    const parsed = rowId.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
+    try {
+      return deps.routines.delete(parsed.data) ? { ok: true } : { ok: false, message: noRoutine }
+    } catch (error) {
+      return { ok: false, message: errorMessage(error) }
+    }
+  })
+
+  handle(IpcChannel.runRoutine, async (_event, value): Promise<RunRoutineResult> => {
+    const parsed = runRoutineRequest.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+    const routine = deps.routines.get(parsed.data.routineId)
+    if (!routine) return { ok: false, message: noRoutine }
+    const agent = chatAgentOf(parsed.data.agentId)
+    if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+
+    if (routine.projectId === null) {
+      try {
+        const chat = await deps.chats.create(agent, {
+          name: routine.name,
+          firstMessage: routine.prompt,
+        })
+        const updated = deps.routines.recordRun(routine.id) ?? routine
+        return { ok: true, kind: 'chat', chat, routine: updated }
+      } catch (error) {
+        return { ok: false, message: errorMessage(error) }
+      }
+    }
+
+    const project = deps.projects.list().find((candidate) => candidate.id === routine.projectId)
+    if (!project) return { ok: false, message: 'The project is not in the list.' }
+
+    if (routine.target === 'local') {
+      const problem = await projectFolderProblem(project.root)
+      if (problem !== null) return { ok: false, message: problem }
+      try {
+        const session = deps.chats.createSavedSession(project.root, null, agent, {
+          name: routine.name,
+          firstMessage: routine.prompt,
+        })
+        const updated = deps.routines.recordRun(routine.id) ?? routine
+        return {
+          ok: true,
+          kind: 'saved-session',
+          session,
+          worktreePath: null,
+          branch: null,
+          warning: null,
+          routine: updated,
+        }
+      } catch (error) {
+        return { ok: false, message: errorMessage(error) }
+      }
+    }
+
+    const created = await deps.worktrees.createForRoutine(project.root, routine.name)
+    if (!created.ok) return { ok: false, message: created.message }
+    if (!deps.projects.find(project.root)) {
+      return { ok: false, message: 'The project is not in the list.' }
+    }
+    try {
+      const session = deps.chats.createSavedSession(project.root, created.path, agent, {
+        name: routine.name,
+        firstMessage: routine.prompt,
+      })
+      const updated = deps.routines.recordRun(routine.id) ?? routine
+      return {
+        ok: true,
+        kind: 'saved-session',
+        session,
+        worktreePath: created.path,
+        branch: created.branch,
+        warning: created.warning,
+        routine: updated,
+      }
     } catch (error) {
       return { ok: false, message: errorMessage(error) }
     }

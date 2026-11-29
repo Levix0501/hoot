@@ -1,5 +1,15 @@
 # hoot
 
+## 0.1.0-alpha.39
+
+### Minor Changes
+
+- [`3d3a9a6`](https://github.com/Levix0501/hoot/commit/3d3a9a6d50afbfc594706c2ccabeef903a7a31bf) - Added a Routines page where you can save repeatable agent instructions—scoped to a project (running in its local folder or a fresh worktree) or global (running as a chat)—with a preferred agent, project and agent filters, pinning, and one-click launch.
+
+### Patch Changes
+
+- [`e708716`](https://github.com/Levix0501/hoot/commit/e70871625a63e6a520191cc800d191859fc06767) - Tooltips throughout Hoot now share the top navigation bar's pill style, with a faint border, no arrow or animation, and shortcuts in a subtle tinted box.
+
 ## 0.1.0-alpha.38
 
 ### Patch Changes

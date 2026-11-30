@@ -9,7 +9,7 @@ import {
   PlayIcon,
   SparklesIcon,
 } from 'lucide-react'
-import { Fragment, useMemo } from 'react'
+import { Fragment, useMemo, type ComponentProps } from 'react'
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
 import { agentName } from '../../../shared/providers'
 import type { Routine, RoutineTarget } from '../../../shared/routines'
@@ -340,9 +340,21 @@ export function RoutineRunButton({ routine, className }: { routine: Routine; cla
 export function RoutineAgentFilter({
   value,
   onChange,
+  variant = 'ghost',
+  size = 'sm',
+  align = 'end',
+  showLeadingIcon = false,
+  className,
+  testId = 'routines-agent-filter',
 }: {
   value: string | 'default' | null
   onChange(next: string | 'default' | null): void
+  variant?: ComponentProps<typeof Button>['variant']
+  size?: ComponentProps<typeof Button>['size']
+  align?: 'start' | 'end'
+  showLeadingIcon?: boolean
+  className?: string
+  testId?: string
 }) {
   const { providers, usable } = useUsableAgents()
   const activeAgent =
@@ -363,24 +375,32 @@ export function RoutineAgentFilter({
       <DropdownMenuTrigger
         render={
           <Button
-            variant="ghost"
-            size="sm"
-            className="shrink-0 font-normal text-muted-foreground"
-            data-testid="routines-agent-filter"
+            variant={variant}
+            size={size}
+            className={cn(
+              'shrink-0 font-normal',
+              value === null ? 'text-muted-foreground' : 'text-foreground',
+              className,
+            )}
+            data-testid={testId}
           />
         }
       >
-        {activeAgent && (
+        {activeAgent ? (
           <AgentIcon
             toolId={activeAgent.harness}
             providerId={activeAgent.providerId}
-            className="size-3.5"
+            className="size-3.5 shrink-0"
           />
-        )}
+        ) : value === 'default' ? (
+          <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : showLeadingIcon ? (
+          <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : null}
         <span className="max-w-36 truncate">{label}</span>
         <ChevronDownIcon className="size-3.5 shrink-0 opacity-60" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-48 [app-region:no-drag]">
+      <DropdownMenuContent align={align} className="w-auto min-w-48 [app-region:no-drag]">
         <DropdownMenuItem onClick={() => onChange(null)}>
           <span>All agents</span>
           {value === null && <CheckIcon className="ml-auto size-3.5" />}
@@ -393,16 +413,21 @@ export function RoutineAgentFilter({
         {usable.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            {usable.map((agent) => (
-              <DropdownMenuItem key={agent.id} onClick={() => onChange(agent.id)}>
-                <AgentIcon
-                  toolId={agent.harness}
-                  providerId={agent.providerId}
-                  className="size-4 shrink-0"
-                />
-                <span className="truncate">{providers ? agentName(agent, providers) : ''}</span>
-                {value === agent.id && <CheckIcon className="ml-auto size-3.5" />}
-              </DropdownMenuItem>
+            {usable.map((agent, index) => (
+              <Fragment key={agent.id}>
+                {index > 0 && usable[index - 1]?.harness !== agent.harness && (
+                  <DropdownMenuSeparator />
+                )}
+                <DropdownMenuItem onClick={() => onChange(agent.id)}>
+                  <AgentIcon
+                    toolId={agent.harness}
+                    providerId={agent.providerId}
+                    className="size-4 shrink-0"
+                  />
+                  <span className="truncate">{providers ? agentName(agent, providers) : ''}</span>
+                  {value === agent.id && <CheckIcon className="ml-auto size-3.5" />}
+                </DropdownMenuItem>
+              </Fragment>
             ))}
           </>
         )}

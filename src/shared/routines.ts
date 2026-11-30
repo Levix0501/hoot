@@ -78,6 +78,20 @@ export function normalizeRoutineName(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, ROUTINE_NAME_MAX_LENGTH)
 }
 
+/**
+ * Formats a routine's Markdown prompt for plain-text card previews: turns
+ * unescaped `<br>` hard-break tags and trailing two-space line breaks into
+ * newlines, collapses blank lines, and trims outer whitespace.
+ */
+export function routinePromptPreview(prompt: string): string {
+  return prompt
+    .replace(/\r\n?/g, '\n')
+    .replace(/(?<!\\)<br\s*\/?>/gi, '\n')
+    .replace(/ {2,}\n/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .trim()
+}
+
 /** Whether a routine draft has enough information to be saved. */
 export function isRoutineValid(draft: Pick<RoutineDraft, 'name' | 'prompt'>): boolean {
   return normalizeRoutineName(draft.name) !== '' && draft.prompt.trim() !== ''

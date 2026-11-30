@@ -37,10 +37,17 @@ const FEATURES = { ...markdownFeatures, underline: false, image: false }
 /** notra-editor's `/` menu, while it is open. */
 const SLASH_MENU = '[data-notra-slash-menu]'
 
-/** Markdown has no underline, which ⌘U would otherwise make. */
-const NoUnderline = Extension.create({
-  name: 'noUnderline',
-  addKeyboardShortcuts: () => ({ 'Mod-u': () => true }),
+/**
+ * Markdown has no underline (which ⌘U / Ctrl+U would otherwise make), and
+ * Mod+Enter submits composers rather than inserting a `<br>` hard break.
+ */
+const DisabledEditorShortcuts = Extension.create({
+  name: 'disabledEditorShortcuts',
+  priority: 200,
+  addKeyboardShortcuts: () => ({
+    'Mod-u': () => true,
+    'Mod-Enter': () => true,
+  }),
 })
 
 /**
@@ -72,6 +79,11 @@ function useViewMounted(editor: Editor | null): boolean {
   )
 }
 
+/** Whether the document holds no non-whitespace text or non-text Markdown blocks. */
+function isEditorEmpty(editor: Editor): boolean {
+  return editor.isEmpty || (editor.getText().trim() === '' && editor.getMarkdown().trim() === '')
+}
+
 /**
  * The editor of `DescriptionEditor`. Blocks still as they were loaded are
  * written back as the description had them, so that only what is edited
@@ -81,7 +93,9 @@ function useViewMounted(editor: Editor | null): boolean {
 export default function DescriptionNotra({
   markdown,
   onChange,
+  onEmptyChange,
   placeholder = 'Add description…',
+  ariaLabel = 'Description',
   escapeBlurs = false,
   blockHandle = false,
   className,
@@ -89,25 +103,30 @@ export default function DescriptionNotra({
   ref,
 }: DescriptionEditorProps) {
   const onChangeRef = useRef(onChange)
+  const onEmptyChangeRef = useRef(onEmptyChange)
   const escapeBlursRef = useRef(escapeBlurs)
   useEffect(() => {
     onChangeRef.current = onChange
+    onEmptyChangeRef.current = onEmptyChange
     escapeBlursRef.current = escapeBlurs
   })
   /** The Markdown last handed on, or that the editor started with. */
   const baseline = useRef<string | null>(null)
+  const lastEmpty = useRef<boolean | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const editorRef = useRef<Editor | null>(null)
 
-  const flush = useCallback(() => {
+  const flush = useCallback((): string | undefined => {
     clearTimeout(timer.current)
     timer.current = undefined
     const editor = editorRef.current
-    if (editor === null || editor.isDestroyed || baseline.current === null) return
+    if (editor === null || editor.isDestroyed || baseline.current === null) return undefined
     const typed = editor.getMarkdown()
-    if (typed === baseline.current) return
-    baseline.current = typed
-    onChangeRef.current(typed)
+    if (typed !== baseline.current) {
+      baseline.current = typed
+      onChangeRef.current(typed)
+    }
+    return typed
   }, [])
 
   const editor = useEditor(
@@ -124,7 +143,7 @@ export default function DescriptionNotra({
             return true
           },
         }),
-        NoUnderline,
+        DisabledEditorShortcuts,
         // After the editor's own keys, so that Esc closes its menus first.
         Extension.create({
           name: 'escapeBlurs',
@@ -145,7 +164,7 @@ export default function DescriptionNotra({
         attributes: {
           // The class notra-editor's styles format the document under.
           class: 'notra-content',
-          'aria-label': 'Description',
+          'aria-label': ariaLabel,
           'data-testid': testId,
           'data-user-text': '',
         },
@@ -166,12 +185,20 @@ export default function DescriptionNotra({
       },
       onCreate: ({ editor: created }) => {
         baseline.current = created.getMarkdown()
+        lastEmpty.current = isEditorEmpty(created)
       },
-      onUpdate: () => {
+      onUpdate: ({ editor: updated }) => {
+        const empty = isEditorEmpty(updated)
+        if (empty !== lastEmpty.current) {
+          lastEmpty.current = empty
+          onEmptyChangeRef.current?.(empty)
+        }
         clearTimeout(timer.current)
         timer.current = setTimeout(flush, SETTLE_MS)
       },
-      onBlur: flush,
+      onBlur: () => {
+        flush()
+      },
     },
     [],
   )
@@ -183,13 +210,21 @@ export default function DescriptionNotra({
   const viewMounted = useViewMounted(editor)
 
   // Before the editor goes, which happens after the layout effects are cleaned up.
-  useLayoutEffect(() => flush, [flush])
+  useLayoutEffect(
+    () => () => {
+      flush()
+    },
+    [flush],
+  )
 
   useEffect(() => {
-    window.addEventListener('pagehide', flush)
-    const unregister = onFlushIssueEdits(flush)
+    const flushEdits = () => {
+      flush()
+    }
+    window.addEventListener('pagehide', flushEdits)
+    const unregister = onFlushIssueEdits(flushEdits)
     return () => {
-      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('pagehide', flushEdits)
       unregister()
     }
   }, [flush])

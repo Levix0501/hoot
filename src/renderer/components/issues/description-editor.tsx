@@ -4,15 +4,18 @@ import { cn } from '../../lib/utils'
 export interface DescriptionEditorHandle {
   /** Puts the keyboard focus at the start of the description, or at its end. */
   focus(at?: 'start' | 'end'): void
-  /** Hands on what was typed and not handed on yet. */
-  flush(): void
+  /** Hands on what was typed and not handed on yet, returning the current Markdown when mounted. */
+  flush(): string | undefined
 }
 
 export interface DescriptionEditorProps {
   /** What the editor starts with; later changes to it are not shown. */
   markdown: string
   onChange(markdown: string): void
+  /** Called immediately when the editor transitions between empty and non-empty content. */
+  onEmptyChange?(empty: boolean): void
   placeholder?: string
+  ariaLabel?: string
   /** Whether Esc takes the focus out of the editor, instead of reaching the dialog it is in. */
   escapeBlurs?: boolean
   /** Whether the block under the pointer shows its handle (+ and the grip that drags it) at its left. */

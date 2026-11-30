@@ -4,6 +4,7 @@ import {
   filterRoutines,
   isRoutineValid,
   normalizeRoutineName,
+  routinePromptPreview,
   sortRoutines,
   type Routine,
 } from './routines'
@@ -31,6 +32,13 @@ describe('routines domain helpers', () => {
     expect(isRoutineValid({ name: 'Sync', prompt: '   ' })).toBe(false)
     expect(isRoutineValid({ name: '  ', prompt: 'Run tests' })).toBe(false)
     expect(isRoutineValid({ name: 'Sync', prompt: 'Pull and push' })).toBe(true)
+  })
+
+  it('formats Markdown prompts cleanly for card previews', () => {
+    expect(routinePromptPreview('hi<br>')).toBe('hi')
+    expect(routinePromptPreview('hi<br/>there<br />again')).toBe('hi\nthere\nagain')
+    expect(routinePromptPreview('line 1  \nline 2\n\nline 3')).toBe('line 1\nline 2\nline 3')
+    expect(routinePromptPreview('literal \\<br> tag')).toBe('literal \\<br> tag')
   })
 
   it('filters by project, agent, and search query', () => {

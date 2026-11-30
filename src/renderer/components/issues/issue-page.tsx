@@ -17,7 +17,9 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ISSUE_WORKFLOW } from '../../../shared/built-in-workflow'
 import { isIssueOpen, issueTitle, type Issue } from '../../../shared/issues'
+import { api } from '../../lib/api'
 import { issuePageOrder } from '../../lib/project-choices'
+import { formatModShortcut } from '../../lib/shortcuts'
 import {
   focusAfterOverlay,
   isListed,
@@ -113,7 +115,9 @@ function IssueMenu({ issue }: { issue: Issue }) {
         >
           <CornerLeftUpIcon />
           Sub-issue of…
-          <DropdownMenuShortcut>⌘⇧P</DropdownMenuShortcut>
+          <DropdownMenuShortcut>
+            {formatModShortcut({ shift: true, key: 'P' })}
+          </DropdownMenuShortcut>
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => openIssuePicker('sub-issues', issue.id)}
@@ -159,7 +163,13 @@ function IssueMenu({ issue }: { issue: Issue }) {
           <Trash2Icon />
           Delete…
           <DropdownMenuShortcut className="flex items-center">
-            ⌘<DeleteIcon className="size-3.5" />
+            {api.primaryModifier === 'meta' ? (
+              <>
+                ⌘<DeleteIcon className="size-3.5" />
+              </>
+            ) : (
+              formatModShortcut({ key: 'Backspace' })
+            )}
           </DropdownMenuShortcut>
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -226,7 +236,7 @@ function IssueTitle({ issue, onEnter }: { issue: Issue; onEnter(): void }) {
       onEnter={onEnter}
       onEscape={(field) => field.blur()}
       aria-label="Title"
-      className="text-2xl leading-tight font-semibold md:text-2xl"
+      className="text-2xl font-semibold md:text-2xl"
       data-user-text=""
       data-testid="issue-title"
     />

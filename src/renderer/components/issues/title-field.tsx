@@ -13,6 +13,7 @@ export function TitleField({
   onChange,
   onEnter,
   onEscape,
+  maxLength = ISSUE_TITLE_MAX_LENGTH,
   className,
   ...props
 }: Omit<ComponentProps<typeof Textarea>, 'value' | 'onChange'> & {
@@ -25,7 +26,7 @@ export function TitleField({
     <Textarea
       rows={1}
       value={value}
-      maxLength={ISSUE_TITLE_MAX_LENGTH}
+      maxLength={maxLength}
       spellCheck={false}
       onChange={(event) => onChange(oneLineTitle(event.target.value))}
       onKeyDown={(event) => {
@@ -38,7 +39,7 @@ export function TitleField({
         }
       }}
       className={cn(
-        'min-h-0 resize-none rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent',
+        'min-h-0 resize-none overflow-hidden rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent',
         className,
       )}
       {...props}

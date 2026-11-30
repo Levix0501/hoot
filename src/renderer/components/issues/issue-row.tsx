@@ -13,8 +13,10 @@ import {
 import { useMemo, useState } from 'react'
 import { ISSUE_WORKFLOW } from '../../../shared/built-in-workflow'
 import { isIssueOpen, issueIdentifier, type Issue } from '../../../shared/issues'
+import { api } from '../../lib/api'
 import { PRIORITY_OPTIONS, STATUS_OPTIONS } from '../../lib/issue-properties'
 import { projectOptions } from '../../lib/project-choices'
+import { formatModShortcut } from '../../lib/shortcuts'
 import { dateTime, shortDate } from '../../lib/time'
 import { cn } from '../../lib/utils'
 import {
@@ -336,7 +338,13 @@ export function IssueRow({
           <Trash2Icon />
           Delete…
           <ContextMenuShortcut className="flex items-center">
-            ⌘<DeleteIcon className="size-3.5" />
+            {api.primaryModifier === 'meta' ? (
+              <>
+                ⌘<DeleteIcon className="size-3.5" />
+              </>
+            ) : (
+              formatModShortcut({ key: 'Backspace' })
+            )}
           </ContextMenuShortcut>
         </ContextMenuItem>
       </ContextMenuContent>

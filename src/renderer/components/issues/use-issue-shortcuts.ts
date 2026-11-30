@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { api } from '../../lib/api'
 import {
   issueShortcut,
   isOverlayTarget,
@@ -28,7 +29,7 @@ export function useIssueShortcuts(
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
-      const shortcut = issueShortcut(event, page)
+      const shortcut = issueShortcut(event, page, api.primaryModifier)
       if (shortcut === null) return
       const leftAlone = worksWhileTyping(shortcut) ? isOverlayTarget : isTypingOrOverlayTarget
       if (leftAlone(event.target)) return

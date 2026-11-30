@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { unpickableForDependency } from '../../../shared/dependencies'
 import { issueIdentifier, type Issue } from '../../../shared/issues'
 import { ancestorsOf, descendantsOf, parentOf } from '../../../shared/sub-issues'
+import { formatModShortcut, isSubmitKey, MODIFIER_KEYS } from '../../lib/shortcuts'
 import { focusAfterOverlay, useAppStore, type IssuePicker } from '../../store/app-store'
 import { Button } from '../ui/button'
 import { Combobox, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from '../ui/combobox'
@@ -150,8 +151,7 @@ function SubIssuesPicker({ picker, issue }: { picker: IssuePicker; issue: Issue 
     <div
       className="grid"
       onKeyDownCapture={(event) => {
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (isSubmitKey(event)) {
           event.preventDefault()
           event.stopPropagation()
           void confirm()
@@ -183,11 +183,14 @@ function SubIssuesPicker({ picker, issue }: { picker: IssuePicker; issue: Issue 
         <Button
           size="sm"
           disabled={checked.length === 0 || busy}
+          aria-keyshortcuts={MODIFIER_KEYS.submitAriaShortcut}
           onClick={() => void confirm()}
           data-testid="issue-picker-confirm"
         >
           {checked.length === 1 ? 'Add sub-issue' : 'Add sub-issues'}
-          <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘ Enter</Kbd>
+          <Kbd className="bg-primary-foreground/15 text-primary-foreground">
+            {formatModShortcut({ key: 'Enter' })}
+          </Kbd>
         </Button>
       </div>
     </div>

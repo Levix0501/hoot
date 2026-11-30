@@ -1,6 +1,7 @@
 import { ArrowUpIcon, FolderIcon } from 'lucide-react'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { issueTitle } from '../../../shared/issues'
+import { isSubmitKey, MODIFIER_KEYS } from '../../lib/shortcuts'
 import { currentSessionId, useAppStore } from '../../store/app-store'
 import { Button } from '../ui/button'
 import { Kbd, KbdGroup } from '../ui/kbd'
@@ -105,10 +106,10 @@ export const IssueNote = memo(function IssueNote({ onEscape }: { onEscape(): voi
     titleField.current?.focus()
   }
 
-  // Before the title and the editor, where ⌘ Enter would otherwise break the line.
+  // Before the title and the editor, where ⌘ Enter / Ctrl+Enter would otherwise break the line.
   const onKeyDownCapture = (event: React.KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return
-    if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.shiftKey) {
+    if (isSubmitKey(event)) {
       event.preventDefault()
       event.stopPropagation()
       void create()
@@ -126,6 +127,7 @@ export const IssueNote = memo(function IssueNote({ onEscape }: { onEscape(): voi
     } else if (
       event.key === 'Backspace' &&
       !event.metaKey &&
+      !event.ctrlKey &&
       !event.altKey &&
       inEmptyDescription(event.target)
     ) {
@@ -208,7 +210,7 @@ export const IssueNote = memo(function IssueNote({ onEscape }: { onEscape(): voi
           </ProjectPicker>
           <div className="flex-1" />
           <KbdGroup aria-hidden>
-            <Kbd>⌘</Kbd>
+            <Kbd>{MODIFIER_KEYS.mod}</Kbd>
             <Kbd>↵</Kbd>
           </KbdGroup>
           <Button
@@ -216,7 +218,7 @@ export const IssueNote = memo(function IssueNote({ onEscape }: { onEscape(): voi
             className="rounded-full border-0"
             disabled={!canCreate}
             aria-label="Create issue"
-            aria-keyshortcuts="Meta+Enter"
+            aria-keyshortcuts={MODIFIER_KEYS.submitAriaShortcut}
             onClick={() => void create()}
             data-testid="issue-note-create"
           >

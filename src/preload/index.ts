@@ -3,6 +3,7 @@ import { droppedPathQuotingFor } from '../shared/dropped-path-quoting'
 import { fileManagerName } from '../shared/file-manager'
 import { IpcChannel, type HootApi } from '../shared/ipc'
 import { managesAgents } from '../shared/managed-agents'
+import { primaryModifierFor } from '../shared/shortcuts'
 import { windowControlsFromArguments } from '../shared/window-controls'
 import { windowsPtyFor } from '../shared/windows-pty'
 
@@ -21,6 +22,7 @@ const api: HootApi = {
   testHooks: process.argv.includes('--hoot-test-hooks'),
   windowControls: windowControlsFromArguments(process.argv),
   windowsClipboardKeys: process.platform === 'win32',
+  primaryModifier: primaryModifierFor(process.platform),
   fileManager: fileManagerName(process.platform),
   manageAgents: managesAgents(process.platform),
   windowsPty: windowsPtyFor(process.platform, process.getSystemVersion()),

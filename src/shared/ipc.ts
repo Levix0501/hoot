@@ -4,6 +4,7 @@ import type { Appearance } from './appearance'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from './chats'
 import type { Dependencies, Dependency } from './dependencies'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
+import type { PrimaryModifier } from './shortcuts'
 import type { FilePanelLayout } from './file-panel'
 import type { IssueWindowLayout, IssueWindowPosition } from './issue-window'
 import type {
@@ -487,6 +488,11 @@ export interface HootApi {
    * do, through the Edit menu.
    */
   windowsClipboardKeys: boolean
+  /**
+   * The primary modifier for composer and issue shortcuts: Command (`meta`) on
+   * macOS, Control (`ctrl`) on Windows and Linux.
+   */
+  primaryModifier: PrimaryModifier
   /** The app that shows files and folders: Finder, or File Explorer on Windows. */
   fileManager: string
   /**

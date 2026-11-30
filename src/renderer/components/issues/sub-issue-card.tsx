@@ -8,6 +8,7 @@ import {
 } from '../../../shared/issues'
 import { priorityLabel, statusLabel } from '../../lib/issue-properties'
 import type { ProjectChoice } from '../../lib/project-choices'
+import { isSubmitKey, MODIFIER_KEYS } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { Button } from '../ui/button'
@@ -93,10 +94,9 @@ export function SubIssueCard({
   return (
     <div
       className="grid gap-2 rounded-lg border bg-card p-3 text-card-foreground shadow-xs"
-      // Before the description's editor, where ⌘ Enter would otherwise break the line.
+      // Before the description's editor, where ⌘ Enter / Ctrl+Enter would otherwise break the line.
       onKeyDownCapture={(event) => {
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (isSubmitKey(event, { allowShift: true })) {
           event.preventDefault()
           event.stopPropagation()
           void create(event.shiftKey)
@@ -205,6 +205,7 @@ export function SubIssueCard({
               size="sm"
               className="disabled:pointer-events-auto"
               disabled={!canCreate}
+              aria-keyshortcuts={MODIFIER_KEYS.submitAriaShortcut}
               onClick={() => void create(false)}
               data-testid="sub-issue-card-create"
             >
@@ -213,13 +214,13 @@ export function SubIssueCard({
           </TooltipTrigger>
           <TooltipContent side="top" className="grid justify-items-start gap-1">
             <span className="flex items-center gap-1">
-              <Kbd>⌘</Kbd>
+              <Kbd>{MODIFIER_KEYS.mod}</Kbd>
               <Kbd>Enter</Kbd>
               to create the sub-issue
             </span>
             <span className="flex items-center gap-1">
-              <Kbd>⌘</Kbd>
-              <Kbd>⇧</Kbd>
+              <Kbd>{MODIFIER_KEYS.mod}</Kbd>
+              <Kbd>{MODIFIER_KEYS.shift}</Kbd>
               <Kbd>Enter</Kbd>
               to create it and another
             </span>

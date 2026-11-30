@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type { PrimaryModifier } from '../../shared/shortcuts'
 import { issueShortcut, worksWhileTyping, type IssuesPageKind } from './issue-shortcuts'
 
 const press = (
   key: string,
   page: IssuesPageKind = 'list',
   modifiers: { meta?: boolean; shift?: boolean; ctrl?: boolean; alt?: boolean } = {},
-  options: { repeat?: boolean; composing?: boolean } = {},
+  options: { repeat?: boolean; composing?: boolean; primary?: PrimaryModifier } = {},
 ) =>
   issueShortcut(
     {
@@ -18,6 +19,7 @@ const press = (
       repeat: options.repeat ?? false,
     },
     page,
+    options.primary,
   )
 
 describe('issueShortcut', () => {
@@ -87,5 +89,17 @@ describe('issueShortcut', () => {
     expect(press('s', 'issue', {}, { repeat: true })).toBeNull()
     expect(press('Escape', 'issue', {}, { repeat: true })).toBeNull()
     expect(press('Backspace', 'list', { meta: true }, { repeat: true })).toBeNull()
+  })
+
+  it('uses Ctrl instead of Meta on Windows and Linux', () => {
+    const win = { primary: 'ctrl' as const }
+    expect(press('Backspace', 'list', { ctrl: true }, win)).toEqual({ kind: 'delete' })
+    expect(press('Backspace', 'issue', { ctrl: true }, win)).toEqual({ kind: 'delete' })
+    expect(press('Backspace', 'list', { meta: true }, win)).toBeNull()
+    expect(press('o', 'issue', { ctrl: true, shift: true }, win)).toEqual({ kind: 'new-sub-issue' })
+    expect(press('p', 'issue', { ctrl: true, shift: true }, win)).toEqual({ kind: 'set-parent' })
+    expect(press('o', 'issue', { meta: true, shift: true }, win)).toBeNull()
+    expect(press('c', 'list', { ctrl: true }, win)).toBeNull()
+    expect(press('c', 'list', {}, win)).toEqual({ kind: 'new-issue' })
   })
 })

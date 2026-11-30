@@ -3,6 +3,7 @@ import { useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { issueIdentifier, type Issue, type IssueStatus } from '../../../shared/issues'
 import { progressFill, subIssueProgress, type SubIssueProgress } from '../../../shared/sub-issues'
+import { formatModShortcut } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { shownParentOf, shownSubIssuesOf, useAppStore } from '../../store/app-store'
 import { Button } from '../ui/button'
@@ -180,7 +181,7 @@ export function SubIssuesSection({
       </TooltipTrigger>
       <TooltipContent side="top">
         Add sub-issue
-        <Kbd>⌘⇧O</Kbd>
+        <Kbd>{formatModShortcut({ shift: true, key: 'O' })}</Kbd>
       </TooltipContent>
     </Tooltip>
   )

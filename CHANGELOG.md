@@ -1,5 +1,15 @@
 # hoot
 
+## 0.1.0-alpha.40
+
+### Patch Changes
+
+- [`48cc99d`](https://github.com/Levix0501/hoot/commit/48cc99d648dd1d6c335099bafa0eff262cc6b440) - Use Ctrl+Enter (with Alt or Shift variants) and show platform-appropriate modifier key labels when creating or editing issues, routines, and sub-issues on Windows and Linux.
+
+- [`53fae34`](https://github.com/Levix0501/hoot/commit/53fae3484734b33fab9babb2a35d2c66f9f61079) - Redesigned the Routines search and filter bar into a unified card-width command bar with `/` shortcut focus, searchable scope selection, inline agent filtering, and one-click clear.
+
+- [`39bb75e`](https://github.com/Levix0501/hoot/commit/39bb75eaf9d2582a809d05a63396a30036473da2) - The New routine and Edit routine dialogs now use the same rich-text Markdown editor and composer layout as New issue, routine card previews render line breaks without raw `<br>` tags, card focus rings are no longer clipped at the top of the Routines deck, and title inputs no longer show a spurious scrollbar on Windows.
+
 ## 0.1.0-alpha.39
 
 ### Minor Changes

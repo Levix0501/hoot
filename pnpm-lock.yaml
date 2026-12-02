@@ -154,8 +154,8 @@ importers:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       notra-editor:
-        specifier: 3.0.0-canary.2
-        version: 3.0.0-canary.2(@tiptap/extension-code-block@3.33.1(@tiptap/core@3.33.1(@tiptap/pm@3.33.1))(@tiptap/pm@3.33.1))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(highlight.js@11.11.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        specifier: 3.0.0-canary.4
+        version: 3.0.0-canary.4(@tiptap/extension-code-block@3.33.1(@tiptap/core@3.33.1(@tiptap/pm@3.33.1))(@tiptap/pm@3.33.1))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(highlight.js@11.11.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       oxfmt:
         specifier: 0.72.0
         version: 0.72.0
@@ -3455,8 +3455,8 @@ packages:
     resolution: {integrity: sha512-DlL+XwOy3NxAQ8xuC0okPgK46iuVNAK01YN7RueYBqqFeGsBjV9XmCAzAdgt+667bCl5kPh9EqKKDwnaPG1I7A==}
     engines: {node: '>=10'}
 
-  notra-editor@3.0.0-canary.2:
-    resolution: {integrity: sha512-gQNWMO+RmIEaxLb6Eh1I0esEZ73zPLZk3Bw6j6x3tlBRHq1LtGi2AeB2nvx65zGwY/dbuHTI0KoGUG3bNQxseg==}
+  notra-editor@3.0.0-canary.4:
+    resolution: {integrity: sha512-rCdA+tpyi7KyFxlPDXIQOTvbF+aAMSkOg4LisNvuBYtI1RtMCQ82domO5v16aCt7irHxCGIWwvsDz1udgsRLGA==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -7693,7 +7693,7 @@ snapshots:
 
   normalize-url@6.1.0: {}
 
-  notra-editor@3.0.0-canary.2(@tiptap/extension-code-block@3.33.1(@tiptap/core@3.33.1(@tiptap/pm@3.33.1))(@tiptap/pm@3.33.1))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(highlight.js@11.11.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
+  notra-editor@3.0.0-canary.4(@tiptap/extension-code-block@3.33.1(@tiptap/core@3.33.1(@tiptap/pm@3.33.1))(@tiptap/pm@3.33.1))(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(highlight.js@11.11.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
     dependencies:
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@floating-ui/dom': 1.8.0

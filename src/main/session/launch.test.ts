@@ -4,7 +4,6 @@ import path from 'node:path'
 import { quote } from 'shell-quote'
 import { parse as parseToml } from 'smol-toml'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { AgentFollow } from '../../shared/agents'
 import type { AgentLaunchSettings } from '../../shared/launch-settings'
 import type { CodingToolId } from '../../shared/tools'
 import {
@@ -43,8 +42,8 @@ import { SessionError } from './session-manager'
 let root: string
 let project: string
 let bin: string
-/** What the agents' installations follow in the test: their latest versions unless it says. */
-const follows: Partial<Record<CodingToolId, AgentFollow>> = {}
+/** The agents that do not update themselves in the test; the others do. */
+const notUpdatingThemselves = new Set<CodingToolId>()
 
 beforeAll(async () => {
   root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-launch-')))
@@ -130,7 +129,7 @@ function context(
     shell: { file: '/bin/zsh', args: ['-l'] },
     baseEnv: { HOME: '/home/me', PATH: onPath('/usr/bin', '/bin'), SHELL: '/bin/zsh' },
     home: path.join(root, 'home'),
-    follow: (tool) => follows[tool] ?? { kind: 'latest' },
+    updatesItself: (tool) => !notUpdatingThemselves.has(tool),
     terminal: () => ({ appVersion: '0.1.0', fallbackLang: 'C.UTF-8' }),
     getLoginEnvironment: async () => ({ env: loginEnv, error: null }),
     agentVersion: async (tool, command, env) =>
@@ -565,7 +564,7 @@ describe('resolveLaunch', () => {
       'high',
       ...hooks,
     ])
-    // It follows its latest version, and updates itself as it does.
+    // It updates itself, as where Hoot does not keep it up to date.
     expect(plain.env).not.toHaveProperty('AGY_CLI_DISABLE_AUTO_UPDATE')
 
     const chatFolder = path.join(root, 'home', '.hoot', 'chats', 'antigravity-a1b2c3')
@@ -1382,11 +1381,14 @@ describe('resolveLaunch', () => {
     )
   })
 
-  it("turns an agent's own updater off in its sessions while it follows anything but its latest", async () => {
+  it("turns an agent's own updater off in its sessions where it does not update itself", async () => {
     const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+    await writeNodeCommand(path.join(bin, 'opencode'), '')
+    await writeNodeCommand(path.join(bin, 'agy'), '')
     try {
-      follows.claude = { kind: 'stay', version: '2.1.330' }
-      follows.codex = { kind: 'stay', version: '0.170.0' }
+      for (const tool of ['claude', 'codex', 'opencode', 'antigravity'] as const) {
+        notUpdatingThemselves.add(tool)
+      }
       const claude = await resolveLaunch(context(loginEnv), 'claude', project)
       expect(claude.env.DISABLE_AUTOUPDATER).toBe('1')
       const codex = await resolveLaunch(context(loginEnv), 'codex', project)
@@ -1398,15 +1400,19 @@ describe('resolveLaunch', () => {
         '--dangerously-bypass-approvals-and-sandbox',
         ...codexHooks,
       ])
-      follows.claude = { kind: 'stable' }
-      const stable = await resolveLaunch(context(loginEnv), 'claude', project)
-      expect(stable.env.DISABLE_AUTOUPDATER).toBe('1')
+      const opencode = await resolveLaunch(context(loginEnv), 'opencode', project)
+      expect(opencode.env.OPENCODE_DISABLE_AUTOUPDATE).toBe('1')
+      const agy = await resolveLaunch(context(loginEnv), 'antigravity', project)
+      expect(agy.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
     } finally {
-      delete follows.claude
-      delete follows.codex
+      notUpdatingThemselves.clear()
     }
-    const latest = await resolveLaunch(context(loginEnv), 'claude', project)
-    expect(latest.env).not.toHaveProperty('DISABLE_AUTOUPDATER')
+    const claude = await resolveLaunch(context(loginEnv), 'claude', project)
+    expect(claude.env).not.toHaveProperty('DISABLE_AUTOUPDATER')
+    const opencode = await resolveLaunch(context(loginEnv), 'opencode', project)
+    expect(opencode.env).not.toHaveProperty('OPENCODE_DISABLE_AUTOUPDATE')
+    const agy = await resolveLaunch(context(loginEnv), 'antigravity', project)
+    expect(agy.env).not.toHaveProperty('AGY_CLI_DISABLE_AUTO_UPDATE')
   })
 
   it('runs an agent that its official installer put in a folder the login shell PATH lacks', async () => {

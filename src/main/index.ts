@@ -198,6 +198,8 @@ function writeOpenCodeConfig(): void {
 const sessions: SessionManager = new SessionManager({
   host: ptyHost,
   resolveLaunch: async (toolId, cwd, issue, givenChat, agent, sessionId) => {
+    // Not while the agent's files are being replaced, as an update does.
+    if (toolId !== 'shell') await agents.ready(toolId)
     const agentVersion = launchVersions()
     const { chat, server } =
       toolId === 'opencode'
@@ -208,7 +210,7 @@ const sessions: SessionManager = new SessionManager({
         shell,
         baseEnv,
         home: os.homedir(),
-        follow: (tool) => agentFollows.get(tool),
+        updatesItself: (tool) => agents.updatesItself(tool),
         terminal: () =>
           (terminalOptions ??= {
             appVersion: app.getVersion(),
@@ -346,10 +348,10 @@ async function openCodeLaunch(
   let server: OpenCodeServer
   try {
     await cleanOpenCodeConfig(login.env)
-    // Its own updater is off while OpenCode follows anything but its latest version.
+    // Its own updater is off where OpenCode does not update itself (see `updatesItself`).
     server = await openCodeServers.ensure(
       command,
-      agentFollows.get('opencode').kind === 'latest'
+      agents.updatesItself('opencode')
         ? login.env
         : { ...login.env, OPENCODE_DISABLE_AUTOUPDATE: '1' },
     )
@@ -407,6 +409,12 @@ const agents = new AgentService({
     await sessions.closeAllOf(id)
     if (id === 'opencode') await openCodeServers.stopAll()
   },
+  // Windows keeps a running program's files from being replaced.
+  holdUpdates:
+    process.platform === 'win32'
+      ? (id) =>
+          sessions.runningIdsOf(id).length > 0 || (id === 'opencode' && openCodeServers.runsAny())
+      : undefined,
   launchOptions: async (tool, detection) => {
     const { env } = detection.login
     if (tool === 'opencode') {
@@ -966,6 +974,9 @@ function startWithDatabase(database: DatabaseSync): void {
     worktreeService.setProjects(projects.list().map((project) => project.root))
     folders.setProjects(projects.list().map((project) => project.root))
     updates.start()
+    // Only a packaged Hoot, the one the user runs: a development run beside
+    // it would update the same agents, maybe at the same time.
+    if (app.isPackaged) agents.startUpdateChecks()
   })
 }
 

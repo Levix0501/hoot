@@ -100,6 +100,11 @@ export class OpenCodeServers {
     return (await running).server
   }
 
+  /** Whether a server runs, or starts, for any OpenCode. */
+  runsAny(): boolean {
+    return this.running.size > 0
+  }
+
   /**
    * Writes Hoot's configuration of OpenCode again while a server runs, which
    * reads it again: as the user's providers, or what models.dev tells of

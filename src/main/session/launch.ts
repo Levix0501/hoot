@@ -22,7 +22,7 @@ import {
   type CodingToolId,
   type ToolId,
 } from '../../shared/tools'
-import { belowMinimumVersion, minimumVersionText, type AgentFollow } from '../../shared/agents'
+import { belowMinimumVersion, minimumVersionText } from '../../shared/agents'
 import { findAgentCommand } from '../agents/agent-command'
 import { setEnvVariable, type Env } from '../env/env'
 import {
@@ -54,10 +54,11 @@ export interface LaunchContext {
   /** The home folder, where agents' official installers put their commands (see `findAgentCommand`). */
   home: string
   /**
-   * What the session's agent's installation follows: one that follows
-   * anything but its latest version starts with its own updater off.
+   * Whether the session's agent updates itself: one that does not, as one
+   * that stays on a version or that Hoot keeps up to date, starts with its
+   * own updater off.
    */
-  follow(tool: CodingToolId): AgentFollow
+  updatesItself(tool: CodingToolId): boolean
   terminal(): TerminalEnvOptions
   getLoginEnvironment(): Promise<LoginEnvironment>
   /**
@@ -325,14 +326,16 @@ async function writeClaudeSettings(
 }
 
 /**
- * What turns an agent's own updater off in a session whose installation
- * follows anything but its latest version, so that the session does not
- * update it: Claude Code's variable, which leaves `claude update` working;
- * OpenCode's. Codex takes an argument instead (see `CODEX_NO_UPDATE_CHECK`).
+ * What turns an agent's own updater off in a session of an agent that does
+ * not update itself (see `LaunchContext.updatesItself`): Claude Code's
+ * variable, which leaves `claude update` working; OpenCode's; Antigravity
+ * CLI's, which takes nothing but `true`. Codex takes an argument instead (see
+ * `CODEX_NO_UPDATE_CHECK`).
  */
 const NO_SELF_UPDATE_ENV: Partial<Record<CodingToolId, Record<string, string>>> = {
   claude: { DISABLE_AUTOUPDATER: '1' },
   opencode: { OPENCODE_DISABLE_AUTOUPDATE: '1' },
+  antigravity: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
 }
 
 /** The arguments that keep Codex from offering to update itself when a session starts. */
@@ -657,7 +660,7 @@ export async function resolveLaunch(
     cwd,
     hoot: context.hoot,
   })
-  const ownUpdates = context.follow(tool.id).kind === 'latest'
+  const ownUpdates = context.updatesItself(tool.id)
   for (const [name, value] of Object.entries(
     ownUpdates ? {} : (NO_SELF_UPDATE_ENV[tool.id] ?? {}),
   )) {

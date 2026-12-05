@@ -227,7 +227,11 @@ beforeEach(async () => {
   for (const id of ['claude', 'codex', 'opencode'] as const) setLatest(id, '2.0.0')
 })
 
+/** The services the test made, which stop keeping the agents up to date once it ends. */
+const services: AgentService[] = []
+
 afterEach(async () => {
+  for (const service of services.splice(0)) service.stopUpdateChecks()
   fs.chmodSync(npmPackagesFolder(prefix), 0o755)
   fs.chmodSync(npmCommandsFolder(prefix), 0o755)
   await removeTestFolder(root)
@@ -255,6 +259,8 @@ function setup(
     morePath?: string[]
     /** What reading each agent's launch options gives; launch options offering no model by default. */
     launchOptions?: (id: CodingToolId) => Promise<AgentLaunchOptions | null>
+    /** Whether the updates Hoot starts on its own leave an agent alone for now. */
+    holdUpdates?: (id: CodingToolId) => boolean
   } = {},
 ) {
   // ~/.local/bin, where an official installer may put an agent, comes first.
@@ -310,9 +316,11 @@ function setup(
       return { program: process.execPath, args: [file], shown: `install ${id}` }
     },
     launchOptions: async (id) => (options.launchOptions ? options.launchOptions(id) : offering()),
+    holdUpdates: options.holdUpdates,
     now: () => now,
     platform: options.platform,
   })
+  services.push(service)
   const states: AgentsState[] = []
   let now = Date.now()
   service.on('changed', (state) => states.push(state))
@@ -1591,5 +1599,218 @@ describe('AgentService copies and uninstalling', () => {
     })
     expect(agent('claude').installation).toBeNull()
     expect(fs.existsSync(path.join(home, '.local', 'share', 'claude'))).toBe(false)
+  })
+})
+
+describe('AgentService keeping agents up to date', () => {
+  it('looks for newer versions 30 seconds after it starts keeping them up to date, then every hour', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    try {
+      const { service } = setup()
+      const look = vi.spyOn(service, 'checkForUpdates').mockResolvedValue(undefined)
+      service.startUpdateChecks()
+      vi.advanceTimersByTime(29_999)
+      expect(look).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(look).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(60 * 60 * 1000 - 1)
+      expect(look).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(1)
+      expect(look).toHaveBeenCalledTimes(2)
+      // Starting again starts nothing more, and stopping stops it.
+      service.startUpdateChecks()
+      vi.advanceTimersByTime(60 * 60 * 1000)
+      expect(look).toHaveBeenCalledTimes(3)
+      service.stopUpdateChecks()
+      vi.advanceTimersByTime(2 * 60 * 60 * 1000)
+      expect(look).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('updates an agent that follows its latest version once a newer one is out, reading where it is first', async () => {
+    await installInto(prefix, 'claude', '1.0.0')
+    const latest: Partial<Record<CodingToolId, string>> = { claude: '1.0.0' }
+    let reads = 0
+    const { service, agent, ended } = setup({
+      latest,
+      beforeLoginEnvironment: async () => {
+        reads += 1
+      },
+    })
+    service.startUpdateChecks()
+    // The first look reads where the agents are, as no detection has yet.
+    await service.checkForUpdates()
+    expect(reads).toBe(1)
+    expect(agent('claude')).toMatchObject({
+      installation: { version: '1.0.0' },
+      latest: '1.0.0',
+      operation: null,
+    })
+    // With nothing newer out, a look reads the latest versions alone.
+    await service.checkForUpdates()
+    expect(reads).toBe(1)
+    expect(agent('claude').operation).toBeNull()
+
+    latest.claude = '2.0.0'
+    setLatest('claude', '2.0.0')
+    await service.checkForUpdates()
+    await ended('claude')
+    expect(agent('claude').operation).toMatchObject({ ...updateTo('2.0.0'), status: 'succeeded' })
+    expect(agent('claude').installation?.version).toBe('2.0.0')
+    // Read again before the update, and after it, as after every operation.
+    expect(reads).toBe(3)
+    expect(npmRuns().filter((run) => run.includes(' install '))).toEqual([
+      `${path.join(npmCommandsFolder(prefix), 'npm')} install -g @anthropic-ai/claude-code@latest --loglevel=http`,
+    ])
+  })
+
+  it('updates nothing outdated that something else has updated since it was last read', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    const latest: Partial<Record<CodingToolId, string>> = { opencode: '2.1.0' }
+    const { service, agent } = setup({ latest })
+    service.startUpdateChecks()
+    await service.checkForUpdates()
+    // As OpenCode's own `/update` in a terminal would.
+    await installInto(prefix, 'opencode', '2.2.0')
+    latest.opencode = '2.2.0'
+    await service.checkForUpdates()
+    expect(agent('opencode').installation?.version).toBe('2.2.0')
+    expect(agent('opencode').operation).toBeNull()
+    expect(npmRuns().filter((run) => run.includes('install'))).toEqual([])
+  })
+
+  it('leaves an agent that stays on a version, and one it cannot tell how it was installed', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    await writeNodeCommand(
+      path.join(npmCommandsFolder(prefix), 'codex'),
+      "require('node:fs').writeSync(1, 'codex-cli 0.170.0\\n')\n",
+    )
+    const { service, agent } = setup({ latest: { opencode: '2.2.0', codex: '0.174.0' } })
+    service.setFollow('opencode', { kind: 'stay', version: '2.1.0' })
+    service.startUpdateChecks()
+    await service.checkForUpdates()
+    expect(agent('codex').installation?.method).toBe('unknown')
+    expect(agent('opencode').operation).toBeNull()
+    expect(agent('codex').operation).toBeNull()
+    expect(npmRuns().filter((run) => run.includes('install'))).toEqual([])
+  })
+
+  it("updates Claude Code that follows Stable to Stable's version, which it reads each time", async () => {
+    await installInto(prefix, 'claude', '1.0.0')
+    const releases = { claude: { versions: ['2.1.0', '2.0.0', '1.0.0'], stable: '1.0.0' } }
+    const { service, agent, ended } = setup({ latest: { claude: '2.1.0' }, releases })
+    service.setFollow('claude', { kind: 'stable' })
+    service.startUpdateChecks()
+    await service.checkForUpdates()
+    expect(agent('claude')).toMatchObject({ stable: '1.0.0', operation: null })
+    releases.claude.stable = '2.0.0'
+    await service.checkForUpdates()
+    await ended('claude')
+    expect(agent('claude').operation).toMatchObject({ ...updateTo('2.0.0'), status: 'succeeded' })
+    expect(npmRuns().filter((run) => run.includes(' install '))).toEqual([
+      `${path.join(npmCommandsFolder(prefix), 'npm')} install -g @anthropic-ai/claude-code@2.0.0 --loglevel=http`,
+    ])
+  })
+
+  it('updates what a detection finds out of date, once it keeps the agents up to date', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    setLatest('opencode', '2.2.0')
+    const { service, agent, ended } = setup({ latest: { opencode: '2.2.0' } })
+    await service.detect()
+    expect(agent('opencode').operation).toBeNull()
+    service.startUpdateChecks()
+    await service.detect()
+    await ended('opencode')
+    expect(agent('opencode').operation).toMatchObject({ ...updateTo('2.2.0'), status: 'succeeded' })
+  })
+
+  it('leaves an agent whose updates are held for now, and updates it at a later look', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    setLatest('opencode', '2.2.0')
+    let held = true
+    const { service, agent, ended } = setup({
+      latest: { opencode: '2.2.0' },
+      holdUpdates: () => held,
+    })
+    service.startUpdateChecks()
+    await service.checkForUpdates()
+    expect(agent('opencode').operation).toBeNull()
+    held = false
+    await service.checkForUpdates()
+    await ended('opencode')
+    expect(agent('opencode').operation).toMatchObject({ status: 'succeeded' })
+  })
+
+  it('tries an update that failed again at the next look', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    setLatest('opencode', '2.2.0')
+    npmScript(`
+      const once = path.join(npm.root, 'failed-once')
+      if (!fs.existsSync(once)) {
+        fs.writeFileSync(once, '')
+        npm.complain('npm error code ECONNRESET')
+        return 1
+      }
+    `)
+    const { service, agent, ended } = setup({ latest: { opencode: '2.2.0' } })
+    service.startUpdateChecks()
+    await service.checkForUpdates()
+    await ended('opencode')
+    expect(agent('opencode').operation).toMatchObject({ ...updateTo('2.2.0'), status: 'failed' })
+    await service.checkForUpdates()
+    expect(agent('opencode').operation?.status).not.toBe('failed')
+    await ended('opencode')
+    expect(agent('opencode').operation).toMatchObject({ ...updateTo('2.2.0'), status: 'succeeded' })
+  })
+
+  it('lets a session start once an update has ended, without waiting for an uninstall', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    setLatest('opencode', '2.2.0')
+    npmScript(SLOW_NPM)
+    const { service, agent, ended } = setup({ latest: { opencode: '2.2.0' } })
+    await service.detect()
+    await service.ready('opencode')
+    service.update('opencode')
+    let ready = false
+    const waiting = service.ready('opencode').then(() => {
+      ready = true
+    })
+    await vi.waitFor(() => expect(started()).toHaveLength(1), { timeout: 10_000 })
+    expect(ready).toBe(false)
+    fs.writeFileSync(path.join(root, 'go'), '')
+    await waiting
+    expect(agent('opencode').operation).toMatchObject({ kind: 'update', status: 'succeeded' })
+
+    fs.rmSync(path.join(root, 'go'))
+    service.uninstall('opencode', agent('opencode').installation?.path ?? '')
+    await vi.waitFor(() => expect(started()).toHaveLength(2), { timeout: 10_000 })
+    // It closes the sessions first, which waits for those starting.
+    await service.ready('opencode')
+    expect(agent('opencode').operation).toMatchObject({ kind: 'uninstall', status: 'running' })
+    fs.writeFileSync(path.join(root, 'go'), '')
+    await ended('opencode')
+  })
+
+  it("leaves an agent's own updater on in its sessions only where Hoot does not keep it up to date, or cannot", async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    await writeNodeCommand(
+      path.join(npmCommandsFolder(prefix), 'codex'),
+      "require('node:fs').writeSync(1, 'codex-cli 0.170.0\\n')\n",
+    )
+    const { service } = setup()
+    // Before Hoot keeps the agents up to date, those that follow their latest versions do.
+    expect(service.updatesItself('opencode')).toBe(true)
+    service.setFollow('claude', { kind: 'stable' })
+    expect(service.updatesItself('claude')).toBe(false)
+    service.startUpdateChecks()
+    // Hoot updates them, also before it has read how they were installed.
+    expect(service.updatesItself('opencode')).toBe(false)
+    await service.detect()
+    expect(service.updatesItself('opencode')).toBe(false)
+    expect(service.updatesItself('claude')).toBe(false)
+    // It cannot tell how this Codex was installed, and so cannot update it.
+    expect(service.updatesItself('codex')).toBe(true)
   })
 })

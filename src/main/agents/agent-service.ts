@@ -68,6 +68,14 @@ import { readAgentVersion, type VersionReading } from './version'
 const TAIL_LINES = 5
 /** How long a detection's results are shown before the page checks again. */
 const DETECTION_INTERVAL_MS = 20 * 60 * 60 * 1000
+/**
+ * How long after Hoot starts keeping the agents up to date it first looks for
+ * newer versions: once what it starts with, such as the sessions it reopens,
+ * has started.
+ */
+const FIRST_UPDATE_CHECK_MS = 30 * 1000
+/** How often Hoot looks for newer versions of the agents after that, as it does for its own. */
+const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000
 
 /** Where what each agent follows is kept (see `AgentFollowStore`). */
 export interface AgentFollows {
@@ -118,6 +126,12 @@ export interface AgentServiceOptions {
    * settles once their processes have ended.
    */
   closeSessions?(id: CodingToolId): Promise<void>
+  /**
+   * Whether the updates Hoot starts on its own leave an agent alone for now:
+   * on Windows, while Hoot runs its program, whose files cannot be replaced
+   * then. Never, by default.
+   */
+  holdUpdates?(id: CodingToolId): boolean
   /**
    * The models and Default effort levels an agent offers under its own
    * configuration, from the detection that found it; `null` where Hoot offers
@@ -341,7 +355,9 @@ function terminate(operation: Operation): void {
  * global folder. Where npm installs an agent whose command runs on Node.js,
  * the node that sessions would run it with must be one the version needs. An
  * uninstall removes one copy the way it was installed, after the sessions
- * that run it have closed.
+ * that run it have closed. Once it keeps the agents up to date (see
+ * `startUpdateChecks`), it updates on its own every agent that follows a
+ * version newer than the one installed, as soon as it finds one out.
  */
 export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
   private readonly records: AgentRecord[] = CODING_TOOLS.map((tool) => ({
@@ -384,6 +400,14 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
    * since Hoot, which is quitting, would not wait for its command to end.
    */
   private quitting = false
+  /** Whether Hoot keeps the agents up to date on its own (see `startUpdateChecks`). */
+  private keepsUpToDate = false
+  /** The first look for newer versions, until it runs. */
+  private firstUpdateCheck: NodeJS.Timeout | null = null
+  /** The hourly looks for newer versions after it. */
+  private updateChecks: NodeJS.Timeout | null = null
+  /** The look for newer versions under way. */
+  private lookingForUpdates: Promise<void> | null = null
   private readonly platform: NodeJS.Platform
   private readonly now: () => number
   private readonly follows: AgentFollows
@@ -442,6 +466,78 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
    */
   followOf(tool: CodingToolId): AgentFollow {
     return getCodingTool(tool).versions ? this.follows.get(tool) : { kind: 'latest' }
+  }
+
+  /**
+   * Whether an agent's sessions leave its own updater on: only for one that
+   * follows its latest version, while Hoot does not keep it up to date, or
+   * cannot, not telling how it was installed. Otherwise its updater would
+   * replace the files Hoot's updates replace, maybe at the same time.
+   */
+  updatesItself(tool: CodingToolId): boolean {
+    if (this.followOf(tool).kind !== 'latest') return false
+    if (!this.keepsUpToDate) return true
+    return this.record(tool).installation?.method === 'unknown'
+  }
+
+  /**
+   * Keeps the agents up to date from now on: looks for newer versions 30
+   * seconds from now, and every hour after (see `checkForUpdates`); also
+   * updates what each detection finds out of date.
+   */
+  startUpdateChecks(): void {
+    if (this.keepsUpToDate) return
+    this.keepsUpToDate = true
+    this.firstUpdateCheck = setTimeout(() => {
+      this.firstUpdateCheck = null
+      void this.checkForUpdates()
+      this.updateChecks = setInterval(() => void this.checkForUpdates(), UPDATE_CHECK_INTERVAL_MS)
+      this.updateChecks.unref()
+    }, FIRST_UPDATE_CHECK_MS)
+    this.firstUpdateCheck.unref()
+  }
+
+  /** Stops keeping the agents up to date, as a test does once it ends. */
+  stopUpdateChecks(): void {
+    this.keepsUpToDate = false
+    if (this.firstUpdateCheck !== null) clearTimeout(this.firstUpdateCheck)
+    if (this.updateChecks !== null) clearInterval(this.updateChecks)
+    this.firstUpdateCheck = null
+    this.updateChecks = null
+  }
+
+  /**
+   * Looks for newer versions of the agents installed that follow one, and
+   * updates those it finds out of date (see `updateOutdated`). It reads
+   * where the agents are installed first where no detection has yet, and
+   * again for those it finds a newer version of, as something outside Hoot,
+   * such as an agent's own updater in a terminal, may have updated one
+   * since. A call made while it looks waits for that look.
+   */
+  checkForUpdates(): Promise<void> {
+    this.lookingForUpdates ??= this.lookForUpdates()
+      .catch((error: unknown) => {
+        console.error('Could not look for newer versions of the agents:', error)
+      })
+      .finally(() => {
+        this.lookingForUpdates = null
+      })
+    return this.lookingForUpdates
+  }
+
+  /**
+   * Settles once no install, update or switch of an agent waits or runs, so
+   * that a session starts its program whole rather than while its files are
+   * being replaced. An uninstall is not waited for: it closes the agent's
+   * sessions first, which waits for those starting to start.
+   */
+  async ready(id: CodingToolId): Promise<void> {
+    const record = this.record(id)
+    let operation = record.operation
+    while (operation !== null && isPending(operation) && operation.target.kind !== 'uninstall') {
+      await operation.ended.promise
+      operation = record.operation
+    }
   }
 
   /**
@@ -607,6 +703,51 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
     return installation.method !== 'npm' || this.nodeRequirementOf(record) === null
   }
 
+  private async lookForUpdates(): Promise<void> {
+    let fresh = false
+    if (this.records.some((record) => !record.detected)) {
+      await this.readInstallations(this.records)
+      fresh = true
+    }
+    const following = this.records.filter(
+      (record) =>
+        record.installation?.version != null && this.followOf(record.tool.id).kind !== 'stay',
+    )
+    await Promise.all(
+      following.map(async (record) => {
+        await Promise.all([
+          this.readLatest(record),
+          // Stable's version comes with the versions.
+          this.followOf(record.tool.id).kind === 'stable' ? this.readReleases(record) : null,
+        ])
+      }),
+    )
+    const outdated = following.filter((record) => {
+      const target = this.updateTarget(record)
+      const installed = record.installation?.version ?? null
+      return target !== null && installed !== null && isNewerVersion(target, installed)
+    })
+    if (outdated.length === 0) return
+    if (!fresh) await this.readInstallations(outdated)
+    this.updateOutdated(outdated)
+  }
+
+  /**
+   * Updates, while Hoot keeps the agents up to date, those of these agents
+   * whose rows offer Update (see `canUpdate`), one after another, unless an
+   * operation of theirs waits or runs, or their updates are held for now
+   * (see `AgentServiceOptions.holdUpdates`). One whose update failed is
+   * updated again the next time.
+   */
+  private updateOutdated(records: AgentRecord[]): void {
+    if (!this.keepsUpToDate) return
+    for (const record of records) {
+      if (isPending(record.operation) || !this.canUpdate(record)) continue
+      if (this.options.holdUpdates?.(record.tool.id)) continue
+      this.update(record.tool.id)
+    }
+  }
+
   /** The version an agent's Update installs under what it follows (see `updateTargetOf`). */
   private updateTarget(record: AgentRecord): string | null {
     return updateTargetOf({
@@ -717,7 +858,12 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
 
   private startDetection(): Promise<void> {
     this.lastDetectionStartedAt = this.now()
-    for (const record of this.records) void this.readReleases(record)
+    for (const record of this.records) {
+      // Stable's version comes with the versions, which may be read last.
+      void this.readReleases(record).then(() => {
+        if (record.readings === 0) this.updateOutdated([record])
+      })
+    }
     const detecting = Promise.all([
       this.readInstallations(this.records),
       ...this.records.map((record) => this.readLatest(record)),
@@ -725,6 +871,7 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
       .then(async ([reading]) => {
         if (reading === null) return
         this.lastDetection = reading.detection
+        this.updateOutdated(this.records)
         await this.readLaunchOptions(this.records, reading.detection)
       })
       .finally(() => {

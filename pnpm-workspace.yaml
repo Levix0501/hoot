@@ -4,3 +4,11 @@ onlyBuiltDependencies:
 # built with NSIS.
 ignoredBuiltDependencies:
   - electron-winstaller
+# Two fixes to xterm.js's mouse reports, taken from its pull requests. xtermjs/xterm.js#6204
+# (merged): a terminal taken off the page, as a hidden session's is, sent NaN coordinates, which
+# the program in it took for typed text. xtermjs/xterm.js#6316 (open): a mousedown before the
+# previous one's mouseup was handled removed the drag and release listeners for good, so clicks
+# stopped working. Only lib/xterm.mjs, the build Vite bundles, is patched. Remove the patch once a
+# published @xterm/xterm has both.
+patchedDependencies:
+  '@xterm/xterm@6.1.0-beta.304': patches/@xterm__xterm@6.1.0-beta.304.patch

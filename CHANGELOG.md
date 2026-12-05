@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.41
+
+### Patch Changes
+
+- [`387e472`](https://github.com/Levix0501/hoot/commit/387e472ca90477ba478755209310c5676f956b14) - Switching sessions while a mouse button is still held in a terminal no longer types text like `aN;NaNM` into the agent there, and clicks in a terminal, such as on Claude Code's Jump to bottom, no longer stop working for good after a mouse release goes missing.
+
 ## 0.1.0-alpha.40
 
 ### Patch Changes

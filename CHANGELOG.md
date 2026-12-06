@@ -1,5 +1,15 @@
 # hoot
 
+## 0.1.0-alpha.42
+
+### Minor Changes
+
+- [`a95beff`](https://github.com/Levix0501/hoot/commit/a95beff6c37c3caf2a4923d7e9f82e33626b7701) - Beside Settings, Hoot now shows how much memory it and its sessions hold, and clicking it lists what each running session uses of the processor and memory, by project, with Hoot's own use and the computer's memory below.
+
+### Patch Changes
+
+- [`b76fc74`](https://github.com/Levix0501/hoot/commit/b76fc74c3673a6e37b9d2614f7dad643d2acc28d) - Agents that follow Latest, or Claude Code's Stable, now update on their own: shortly after Hoot starts and every hour after, Hoot updates any that is out of date as Update would, instead of leaving it to the agent's own updater, and sessions already running keep the version they started with.
+
 ## 0.1.0-alpha.41
 
 ### Patch Changes

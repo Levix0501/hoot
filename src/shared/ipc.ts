@@ -44,6 +44,7 @@ import type { SidebarGroupId } from './sidebar-groups'
 import type { ParentChange, SubIssues } from './sub-issues'
 import type { CodingToolId, ToolId } from './tools'
 import type { UpdateStatus } from './updates'
+import type { UsageSample } from './usage'
 import type { WindowControls } from './window-controls'
 import type { WindowsPty } from './windows-pty'
 import type {
@@ -402,6 +403,7 @@ export const IpcChannel = {
   checkForUpdates: 'updates:check',
   installUpdate: 'updates:install',
   updateFailed: 'updates:failed',
+  getUsage: 'usage:get',
   listWorktrees: 'worktrees:list',
   worktreesChanged: 'worktrees:changed',
   worktreesRemoved: 'worktrees:removed',
@@ -495,6 +497,8 @@ export interface HootApi {
   primaryModifier: PrimaryModifier
   /** The app that shows files and folders: Finder, or File Explorer on Windows. */
   fileManager: string
+  /** The computer, as the system names it for its user: This Mac, or This PC on Windows. */
+  thisComputer: string
   /**
    * Whether Hoot manages agents here: shows the Agents page in the settings,
    * and sends to it from the new session menu. On macOS and Windows.
@@ -754,6 +758,12 @@ export interface HootApi {
   installUpdate(): void
   /** Downloading or installing the newer version failed, for this reason. */
   onUpdateFailed(listener: (message: string) => void): () => void
+  /**
+   * A look at what Hoot and the sessions it runs use of the processor and
+   * memory, and at the computer's memory; `null` where Hoot cannot look.
+   * The processor's use is since the previous look.
+   */
+  getUsage(): Promise<UsageSample | null>
   /** The worktrees of every project in the list, by project root. */
   listWorktrees(): Promise<Record<string, WorktreeInfo[]>>
   onWorktreesChanged(listener: (projectRoot: string, worktrees: WorktreeInfo[]) => void): () => void

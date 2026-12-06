@@ -85,6 +85,8 @@ import { defaultShell } from './tools/default-shell'
 import { findCommand } from './tools/find-command'
 import { ToolService } from './tools/tool-service'
 import { UpdateService } from './updates/update-service'
+import { processReader } from './usage/process-table'
+import { systemMemory, UsageSampler } from './usage/usage-sampler'
 import { WorkflowExecutor } from './workflows/workflow-executor'
 import { windowBackground } from './window-colors'
 import { WorktreeLayout } from './worktrees/layout'
@@ -242,6 +244,18 @@ const sessions: SessionManager = new SessionManager({
       chat,
     )
   },
+})
+/** How Hoot looks at the computer's processes, for what it and its sessions use. */
+const processes = processReader(process.platform)
+const usage = new UsageSampler({
+  readProcesses: () => processes.read(),
+  appPid: process.pid,
+  sessions: () => sessions.runningProcesses(),
+  openCodePids: () => openCodeServers.pids(),
+  systemMemory: () => systemMemory(process.getSystemMemoryInfo(), process.platform),
+  // Of one core on macOS, as Activity Monitor counts; of the whole processor
+  // on Windows, as Task Manager does.
+  cpuPercent: process.platform === 'win32' ? 100 / os.availableParallelism() : 100,
 })
 
 /** How long Hoot waits for an agent to say its version before its session starts. */
@@ -647,6 +661,7 @@ if (!app.requestSingleInstanceLock()) {
     worktrees?.dispose()
     projectFolders?.dispose()
     fileWatcher.dispose()
+    processes.dispose()
     const shutdown = (async () => {
       // Also when Hoot quits without asking, as on SIGTERM.
       await agents.stopAll()
@@ -807,6 +822,7 @@ function startWithDatabase(database: DatabaseSync): void {
     chats,
     quitGuard,
     updates,
+    usage,
     worktrees: worktreeService,
     projectFolders: folders,
     workflows,

@@ -156,6 +156,15 @@ export class SessionManager extends EventEmitter<{
     ).length
   }
 
+  /** The sessions whose process runs, by their id and their process's. */
+  runningProcesses(): Array<{ id: string; pid: number }> {
+    return [...this.records.values()].flatMap((record) =>
+      !record.starting && record.info.status === 'running' && record.pid !== null
+        ? [{ id: record.info.id, pid: record.pid }]
+        : [],
+    )
+  }
+
   /** The ids of a tool's sessions that are starting or running. */
   runningIdsOf(toolId: ToolId): string[] {
     return [...this.records.values()]

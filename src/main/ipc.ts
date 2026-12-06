@@ -122,6 +122,7 @@ import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
 import type { ToolService } from './tools/tool-service'
 import type { UpdateService } from './updates/update-service'
+import type { UsageSampler } from './usage/usage-sampler'
 import type { WorkflowExecutor } from './workflows/workflow-executor'
 import { deletionInstruction } from './worktrees/deletion'
 import { mergeInstruction } from './worktrees/merge'
@@ -157,6 +158,8 @@ export interface IpcDependencies {
   chats: ChatManager
   quitGuard: QuitGuard
   updates: UpdateService
+  /** Looks at what Hoot and its sessions use of the processor and memory. */
+  usage: Pick<UsageSampler, 'sample'>
   worktrees: WorktreeService
   /** The projects' own folders: whether each is there, and what is checked out in it. */
   projectFolders: ProjectFolders
@@ -1221,6 +1224,8 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.installUpdate, () => void deps.updates.install())
   deps.updates.on('changed', (status) => send(IpcChannel.updateStatusChanged, status))
   deps.updates.on('failed', (message) => send(IpcChannel.updateFailed, message))
+
+  handle(IpcChannel.getUsage, () => deps.usage.sample())
 
   handle(IpcChannel.listWorktrees, () => deps.worktrees.listAll())
   deps.worktrees.on('changed', (root, worktrees) =>

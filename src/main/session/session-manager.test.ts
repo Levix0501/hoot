@@ -223,6 +223,26 @@ describe('SessionManager', () => {
     expect(manager.runningIdsOf('codex')).toEqual([])
   })
 
+  it('tells the process of each session whose process runs, by its id', async () => {
+    const { host, manager } = setup()
+    await manager.start(request('s1'))
+    await manager.start(request('c1', 'claude'))
+    await manager.start(request('s2'))
+    host.emit('exit', 's2', 0, 0)
+    expect(manager.runningProcesses()).toEqual([
+      { id: 's1', pid: 100 },
+      { id: 'c1', pid: 101 },
+    ])
+    // Not before its process runs.
+    const pending = pendingLaunch()
+    const { manager: starting } = setup({ resolveLaunch: pending.resolveLaunch })
+    const started = starting.start(request('p1'))
+    expect(starting.runningProcesses()).toEqual([])
+    pending.release()
+    await started
+    expect(starting.runningProcesses()).toEqual([{ id: 'p1', pid: 100 }])
+  })
+
   it('records the exit code or the terminating signal of each session', async () => {
     const { manager, host, updates } = setup()
     await manager.start(request('s1'))

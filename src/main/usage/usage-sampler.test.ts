@@ -113,6 +113,19 @@ describe('summarizeUsage', () => {
     expect(usage.sessions.s1!.memory).toBe(60 * MB)
     expect(usage.app.memory).toBe(0)
   })
+
+  it('ignores non-positive pids so a pending Windows session cannot match PID 0', () => {
+    const usage = summarizeUsage(
+      [row(0, 0, 1, 90_000), row(4, 0, 400, 100), row(10, 1, 50, 10)],
+      { app: 10, sessions: [{ id: 's1', pid: 0 }], openCode: [0] },
+      null,
+      0,
+      100,
+    )
+    expect(usage.sessions).toEqual({})
+    expect(usage.openCode).toBeNull()
+    expect(usage.app.memory).toBe(50 * MB)
+  })
 })
 
 describe('systemMemory', () => {

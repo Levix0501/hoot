@@ -29,6 +29,7 @@ export interface PtyHost {
   kill(id: string, signal: string): void
   on(event: 'data', listener: (id: string, data: string) => void): unknown
   on(event: 'exit', listener: (id: string, exitCode: number, signal: number) => void): unknown
+  on(event: 'pid', listener: (id: string, pid: number) => void): unknown
   on(event: 'program', listener: (id: string, name: string) => void): unknown
   on(event: 'host-exit', listener: (code: number, expected: boolean) => void): unknown
 }
@@ -135,6 +136,10 @@ export class SessionManager extends EventEmitter<{
         abnormal: false,
       })
     })
+    options.host.on('pid', (id, pid) => {
+      const record = this.records.get(id)
+      if (record && pid > 0) record.pid = pid
+    })
     options.host.on('program', (id, name) => this.setProgram(id, name))
     options.host.on('host-exit', () => this.handleHostExit())
   }
@@ -159,7 +164,7 @@ export class SessionManager extends EventEmitter<{
   /** The sessions whose process runs, by their id and their process's. */
   runningProcesses(): Array<{ id: string; pid: number }> {
     return [...this.records.values()].flatMap((record) =>
-      !record.starting && record.info.status === 'running' && record.pid !== null
+      !record.starting && record.info.status === 'running' && record.pid !== null && record.pid > 0
         ? [{ id: record.info.id, pid: record.pid }]
         : [],
     )
@@ -311,7 +316,7 @@ export class SessionManager extends EventEmitter<{
       record.cleanup = launch.cleanup ?? null
       if (record.closing) throw new SessionError('The session was closed before it started.')
       try {
-        record.pid = await this.options.host.spawn({
+        const pid = await this.options.host.spawn({
           id: request.id,
           file: launch.file,
           args: launch.args,
@@ -321,6 +326,8 @@ export class SessionManager extends EventEmitter<{
           rows: request.rows,
           reportProgram: request.toolId === 'shell',
         })
+        // On Windows node-pty returns 0 until ConPTY connects and reports the real pid via `pid`.
+        if (pid > 0) record.pid = pid
       } catch (error) {
         throw new SessionError(
           `Could not start the session: ${error instanceof Error ? error.message : String(error)}`,

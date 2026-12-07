@@ -243,6 +243,19 @@ describe('SessionManager', () => {
     expect(starting.runningProcesses()).toEqual([{ id: 'p1', pid: 100 }])
   })
 
+  it('tracks a session pid reported asynchronously after spawn returns 0 on Windows', async () => {
+    const { host, manager } = setup()
+    host.spawn = async (spawnRequest) => {
+      host.spawned.push(spawnRequest)
+      return 0
+    }
+    await manager.start(request('w1'))
+    // 0 must not be exposed as a running pid (on Windows PID 0 is System Idle Process).
+    expect(manager.runningProcesses()).toEqual([])
+    host.emit('pid', 'w1', 4242)
+    expect(manager.runningProcesses()).toEqual([{ id: 'w1', pid: 4242 }])
+  })
+
   it('records the exit code or the terminating signal of each session', async () => {
     const { manager, host, updates } = setup()
     await manager.start(request('s1'))

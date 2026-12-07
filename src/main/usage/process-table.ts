@@ -75,15 +75,48 @@ const END_LINE = 'hoot-processes-end'
 
 /**
  * One look at the processes, for PowerShell, on one line: a line for each
- * process, with its id, its parent's id, its working set in bytes and the
- * processor time it has used, in 100 ns units; then the end line, also when
- * the look failed. Windows has no `ps`, and the processes' parents are known
- * to WMI, where Windows PowerShell finds them: Get-Process tells them only
- * from PowerShell 7 on.
+ * process, with its id, its parent's id, its private working set in bytes
+ * (matching Task Manager's Memory column, without counting Electron's shared
+ * pages once per process) and the processor time it has used, in 100 ns
+ * units; then the end line, also when the look failed. Falls back to
+ * `Win32_Process` (working set) if performance counters are unavailable.
+ * Windows has no `ps`, and the processes' parents are known to WMI, where
+ * Windows PowerShell finds them: Get-Process tells them only from
+ * PowerShell 7 on.
  */
 const LOOK =
-  'try { $l = foreach ($p in (Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime)) { "$($p.ProcessId) $($p.ParentProcessId) $($p.WorkingSetSize) $($p.KernelModeTime + $p.UserModeTime)" }; [Console]::Out.Write(($l -join "`n") + "`n") } catch {}; ' +
+  '$l = $null; ' +
+  'try { $l = foreach ($p in (Get-CimInstance -ClassName Win32_PerfRawData_PerfProc_Process -Property IDProcess,CreatingProcessID,WorkingSetPrivate,PercentProcessorTime -ErrorAction Stop)) { if ($p.IDProcess -gt 0) { "$($p.IDProcess) $($p.CreatingProcessID) $($p.WorkingSetPrivate) $($p.PercentProcessorTime)" } } } catch {}; ' +
+  'if (-not $l) { try { $l = foreach ($p in (Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime -ErrorAction Stop)) { if ($p.ProcessId -gt 0) { "$($p.ProcessId) $($p.ParentProcessId) $($p.WorkingSetSize) $($p.KernelModeTime + $p.UserModeTime)" } } } catch {} }; ' +
+  'if ($l) { [Console]::Out.Write(($l -join "`n") + "`n") }; ' +
   `[Console]::Out.Write("${END_LINE}\`n"); [Console]::Out.Flush()`
+
+/**
+ * `rows` without `rootPid` and every process descending from it, as when
+ * leaving out Windows PowerShell and its console host from the look they take.
+ */
+export function withoutSubtree(
+  rows: readonly ProcessRow[],
+  rootPid: number | undefined,
+): ProcessRow[] {
+  if (rootPid === undefined || rootPid <= 0) return [...rows]
+  const children = new Map<number, number[]>()
+  for (const row of rows) {
+    if (row.ppid === row.pid) continue
+    const siblings = children.get(row.ppid)
+    if (siblings) siblings.push(row.pid)
+    else children.set(row.ppid, [row.pid])
+  }
+  const excluded = new Set<number>()
+  const queue = [rootPid]
+  while (queue.length > 0) {
+    const pid = queue.pop()!
+    if (excluded.has(pid)) continue
+    excluded.add(pid)
+    queue.push(...(children.get(pid) ?? []))
+  }
+  return rows.filter((row) => !excluded.has(row.pid))
+}
 
 /** The processes in the lines `LOOK` writes. */
 export function parseWindowsOutput(text: string): ProcessRow[] {
@@ -176,7 +209,7 @@ export class WindowsProcesses implements ProcessReader {
       this.output = ''
       child.stdin?.write(`${LOOK}\n`)
     })
-    const rows = text === null ? [] : parseWindowsOutput(text)
+    const rows = text === null ? [] : withoutSubtree(parseWindowsOutput(text), child.pid)
     if (rows.length === 0) {
       this.failedAt = this.now()
       this.stop()

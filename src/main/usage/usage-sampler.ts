@@ -79,9 +79,9 @@ export function summarizeUsage(
 
   const sessions: Record<string, ProcessUsage> = {}
   for (const session of roots.sessions) {
-    if (byPid.has(session.pid)) sessions[session.id] = usage(tree(session.pid))
+    if (session.pid > 0 && byPid.has(session.pid)) sessions[session.id] = usage(tree(session.pid))
   }
-  const servers = roots.openCode.flatMap((pid) => tree(pid))
+  const servers = roots.openCode.flatMap((pid) => (pid > 0 ? tree(pid) : []))
   return {
     sessions,
     app: usage(tree(roots.app)),

@@ -18,7 +18,10 @@ export interface PtySpawnRequest {
 
 /** Provided by the pty host. */
 export interface PtyHostFunctions {
-  /** Starts a process in a new pseudo terminal and returns its pid. */
+  /**
+   * Starts a process in a new pseudo terminal and returns its pid, or `0` on
+   * Windows while node-pty connects ConPTY asynchronously (see `PtyHostEvents.pid`).
+   */
   spawn(request: PtySpawnRequest): number
   write(id: string, data: string, binary: boolean): void
   resize(id: string, cols: number, rows: number): void
@@ -34,6 +37,11 @@ export interface PtyHostFunctions {
 export interface PtyHostEvents {
   data(id: string, data: string): void
   exit(id: string, exitCode: number, signal: number): void
+  /**
+   * The session's real pid once node-pty knows it, when `spawn` returned `0`
+   * on Windows.
+   */
+  pid(id: string, pid: number): void
   /**
    * The program in the foreground of the terminal of a session started with
    * `reportProgram`, once the session has started and whenever another takes

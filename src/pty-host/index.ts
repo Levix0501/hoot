@@ -9,6 +9,7 @@ import type { IPty } from 'node-pty'
 import type { PtyHostEvents, PtyHostFunctions } from '../shared/pty-protocol'
 import { CONPTY_OPTIONS } from './conpty'
 import { endWindowsSession } from './end-windows-session'
+import { watchSessionPid } from './session-pid'
 
 const require = createRequire(import.meta.url)
 const pty = require('node-pty') as typeof import('node-pty')
@@ -66,15 +67,21 @@ const functions: PtyHostFunctions = {
     })
     sessions.set(request.id, child)
     child.onData((data) => void main.data(request.id, data))
+    const pid = child.pid
+    const stopWatchingPid =
+      pid > 0
+        ? () => {}
+        : watchSessionPid(child, (startedPid) => void main.pid(request.id, startedPid))
     const stopReporting = request.reportProgram
       ? reportProgram(request.id, child, request.file)
       : () => {}
     child.onExit(({ exitCode, signal }) => {
+      stopWatchingPid()
       stopReporting()
       sessions.delete(request.id)
       void main.exit(request.id, exitCode, signal ?? 0)
     })
-    return child.pid
+    return pid
   },
   write(id, data, binary) {
     sessions.get(id)?.write(binary ? Buffer.from(data, 'binary') : data)
@@ -106,5 +113,5 @@ const functions: PtyHostFunctions = {
 const main = createBirpc<PtyHostEvents, PtyHostFunctions>(functions, {
   post: (message) => process.parentPort.postMessage(message),
   on: (handler) => process.parentPort.on('message', (event) => handler(event.data)),
-  eventNames: ['data', 'exit', 'program'],
+  eventNames: ['data', 'exit', 'pid', 'program'],
 })

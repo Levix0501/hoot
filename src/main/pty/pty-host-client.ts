@@ -16,6 +16,8 @@ interface Connection {
 export interface PtyHostClientEvents {
   data: [id: string, data: string]
   exit: [id: string, exitCode: number, signal: number]
+  /** See `PtyHostEvents.pid`. */
+  pid: [id: string, pid: number]
   /** See `PtyHostEvents.program`. */
   program: [id: string, name: string]
   /** The utility process ended; `expected` is false when it was not asked to stop. */
@@ -78,6 +80,7 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
       {
         data: (id, data) => this.emit('data', id, data),
         exit: (id, exitCode, signal) => this.emit('exit', id, exitCode, signal),
+        pid: (id, pid) => this.emit('pid', id, pid),
         program: (id, name) => this.emit('program', id, name),
       },
       {

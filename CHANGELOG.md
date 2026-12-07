@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.44
+
+### Patch Changes
+
+- [`27731df`](https://github.com/Levix0501/hoot/commit/27731df3a67b44f06c333dab8006cf57376db184) - The memory readout beside Settings and its list no longer shift sideways as the list opens and closes or as the total changes, and a total from 1000 MB on shows in GB.
+
 ## 0.1.0-alpha.43
 
 ### Patch Changes

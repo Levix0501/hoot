@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.43
+
+### Patch Changes
+
+- [`4fe57b3`](https://github.com/Levix0501/hoot/commit/4fe57b32c968acf111487c458410bef37fcd0833) - Fixed the sidebar resource usage readout on Windows so each session reports its own processor and memory use instead of matching System Idle Process, excludes the background PowerShell reader from Hoot's own usage, and reports private working set memory matching Task Manager.
+
 ## 0.1.0-alpha.42
 
 ### Minor Changes

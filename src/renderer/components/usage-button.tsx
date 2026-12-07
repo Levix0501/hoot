@@ -203,7 +203,8 @@ function UsageList({ sample, onPick }: { sample: UsageSample; onPick: () => void
 /**
  * The readout beside Settings: the memory Hoot and its sessions hold, which
  * opens the list of what each of them uses. It looks while the sidebar is
- * open, and shows only once a look found something.
+ * open, and shows only once a look found something. `className` places it
+ * in its row.
  */
 export function UsageButton({ className }: { className?: string }) {
   const active = useAppStore((state) => state.sidebarOpen)
@@ -211,33 +212,46 @@ export function UsageButton({ className }: { className?: string }) {
   const sample = useUsageSample(active, open)
   if (sample === null) return null
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            className={cn(
-              'flex h-7 shrink-0 cursor-default items-center gap-1 rounded-md px-1.5 text-xs text-sidebar-foreground/60 tabular-nums outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground',
-              className,
-            )}
-            data-testid="usage-button"
-          />
-        }
-      >
-        <MemoryStickIcon className="size-3.5" />
-        <span className="sr-only">Memory</span>
-        {formatMemory(totalMemory(sample))}
-      </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        align="start"
-        alignOffset={-8}
-        sideOffset={6}
-        className="max-h-(--available-height) w-80 gap-0 overflow-y-auto p-1 [app-region:no-drag]"
-        data-testid="usage-list"
-      >
-        <UsageList sample={sample} onPick={() => setOpen(false)} />
-      </PopoverContent>
-    </Popover>
+    // While the list is open, Base UI puts hidden focus guards beside the
+    // readout. Inside this element they leave the readout's place in its
+    // row as it was, so a `last:` class still applies and nothing moves as
+    // the list opens and closes.
+    <div className={cn('flex shrink-0', className)}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className="flex h-7 cursor-default items-center gap-1 rounded-md px-1.5 text-xs text-sidebar-foreground/60 tabular-nums outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
+              data-testid="usage-button"
+            />
+          }
+        >
+          <MemoryStickIcon className="size-3.5" />
+          <span className="sr-only">Memory</span>
+          {/*
+            Room for a total in three digits of MB or below 10 GB, so that
+            a new one, which a look may bring just as the list opens, moves
+            neither the readout nor its list.
+          */}
+          <span className="grid">
+            <span className="invisible col-start-1 row-start-1">000 MB</span>
+            <span className="col-start-1 row-start-1 text-center">
+              {formatMemory(totalMemory(sample))}
+            </span>
+          </span>
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          align="start"
+          alignOffset={-8}
+          sideOffset={6}
+          className="max-h-(--available-height) w-80 gap-0 overflow-y-auto p-1 [app-region:no-drag]"
+          data-testid="usage-list"
+        >
+          <UsageList sample={sample} onPick={() => setOpen(false)} />
+        </PopoverContent>
+      </Popover>
+    </div>
   )
 }

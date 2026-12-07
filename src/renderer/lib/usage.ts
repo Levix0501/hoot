@@ -5,10 +5,13 @@ import type { AppState, UiSession } from '../store/app-store'
 const MIB = 1_024 ** 2
 const GIB = 1_024 ** 3
 
-/** Memory in bytes, as Activity Monitor and Task Manager show it: `345 MB`, `1.2 GB`. */
+/**
+ * Memory in bytes, in MB below 1000 MB and in GB from there, so that it
+ * never takes four digits: `345 MB`, `1.2 GB`.
+ */
 export function formatMemory(bytes: number): string {
   const megabytes = Math.round(bytes / MIB)
-  return megabytes < 1_024 ? `${megabytes} MB` : `${(bytes / GIB).toFixed(1)} GB`
+  return megabytes < 1_000 ? `${megabytes} MB` : `${(bytes / GIB).toFixed(1)} GB`
 }
 
 /** A share of the processor in percent, whole; nothing while it is not known yet. */

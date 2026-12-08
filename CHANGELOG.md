@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.45
+
+### Minor Changes
+
+- [`5f13779`](https://github.com/Levix0501/hoot/commit/5f1377936533813d0a41a0bb248fcf540dd8edc4) - A bar under each Claude Code session now shows its model and effort level, how full its context window is, the memory it holds and the tool it runs or how far its todo list is, in place of the memory readout beside Settings.
+
 ## 0.1.0-alpha.44
 
 ### Patch Changes

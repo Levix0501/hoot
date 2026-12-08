@@ -46,6 +46,11 @@ export const HOOT_ENV = {
    * started in a Terminal session, it reports nothing.
    */
   openCodePlugin: 'HOOT_OPENCODE_PLUGIN',
+  /**
+   * In a Claude Code session Hoot starts, the file the plugin Hoot gives it
+   * writes what the session's info bar shows to (see `InfoBarReport`).
+   */
+  infoBarFile: 'HOOT_INFO_BAR_FILE',
 } as const
 
 /** The header that names the session a request comes from. */

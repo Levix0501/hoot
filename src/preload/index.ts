@@ -4,7 +4,6 @@ import { fileManagerName } from '../shared/file-manager'
 import { IpcChannel, type HootApi } from '../shared/ipc'
 import { managesAgents } from '../shared/managed-agents'
 import { primaryModifierFor } from '../shared/shortcuts'
-import { thisComputerName } from '../shared/usage'
 import { windowControlsFromArguments } from '../shared/window-controls'
 import { windowsPtyFor } from '../shared/windows-pty'
 
@@ -25,7 +24,6 @@ const api: HootApi = {
   windowsClipboardKeys: process.platform === 'win32',
   primaryModifier: primaryModifierFor(process.platform),
   fileManager: fileManagerName(process.platform),
-  thisComputer: thisComputerName(process.platform),
   manageAgents: managesAgents(process.platform),
   windowsPty: windowsPtyFor(process.platform, process.getSystemVersion()),
   droppedPathQuoting: droppedPathQuotingFor(process.platform),
@@ -137,6 +135,7 @@ const api: HootApi = {
   installUpdate: () => ipcRenderer.send(IpcChannel.installUpdate),
   onUpdateFailed: (listener) => subscribe(IpcChannel.updateFailed, listener),
   getUsage: () => ipcRenderer.invoke(IpcChannel.getUsage),
+  getInfoBarReport: (sessionId) => ipcRenderer.invoke(IpcChannel.getInfoBarReport, sessionId),
   listWorktrees: () => ipcRenderer.invoke(IpcChannel.listWorktrees),
   onWorktreesChanged: (listener) => subscribe(IpcChannel.worktreesChanged, listener),
   onWorktreesRemoved: (listener) => subscribe(IpcChannel.worktreesRemoved, listener),

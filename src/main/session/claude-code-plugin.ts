@@ -1,0 +1,264 @@
+import { execFile } from 'node:child_process'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { parseInfoBarReport, type InfoBarReport } from '../../shared/info-bar'
+import type { Env } from '../env/env'
+
+export interface ClaudeCodePluginFolderOptions {
+  /** Whether this Hoot runs packaged, rather than from its repository. */
+  packaged: boolean
+  /** The packaged app's folder of resources. */
+  resourcesPath: string
+  /** The folder of the app: the repository, for a Hoot run from it. */
+  appPath: string
+  platform?: NodeJS.Platform
+}
+
+/**
+ * The folder of the plugin Hoot gives Claude Code, which reports what the
+ * info bar under a session shows (see `InfoBarReport`): in the packaged
+ * app's resources, out of its archive, or in the repository, for a Hoot run
+ * from it. Sessions load a copy of it (see `claudeCodePluginCopyPath`).
+ */
+export function claudeCodePluginFolder(options: ClaudeCodePluginFolderOptions): string {
+  const paths = (options.platform ?? process.platform) === 'win32' ? path.win32 : path.posix
+  return options.packaged
+    ? paths.join(options.resourcesPath, 'claude-code-plugin')
+    : paths.join(options.appPath, 'resources', 'claude-code-plugin')
+}
+
+/**
+ * Where Claude Code sessions load the plugin from: a copy in `folder`, the
+ * folder of the sessions' files. Claude Code writes files of its own into
+ * the folder of a plugin it loads, which inside the signed app must not
+ * change.
+ */
+export function claudeCodePluginCopyPath(folder: string): string {
+  return path.join(folder, 'claude-code-plugin')
+}
+
+/**
+ * The file the plugin of a Claude Code session writes what its info bar
+ * shows to, named after the session in `folder`; its launch's cleanup
+ * removes it.
+ */
+export function infoBarFilePath(folder: string, sessionId: string): string {
+  return path.join(folder, `${sessionId}.info-bar.json`)
+}
+
+/**
+ * What the plugin of a session last wrote to `file`; `null` before it wrote
+ * anything, and where it cannot be read.
+ */
+export async function readInfoBarReport(file: string): Promise<InfoBarReport | null> {
+  try {
+    return parseInfoBarReport(JSON.parse(await fs.readFile(file, 'utf8')))
+  } catch {
+    return null
+  }
+}
+
+type JsonObject = Readonly<Record<string, unknown>>
+
+function objectOf(value: unknown): JsonObject | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as JsonObject)
+    : null
+}
+
+function parsedObject(text: string | null): JsonObject | null {
+  if (text === null) return null
+  try {
+    return objectOf(JSON.parse(text))
+  } catch {
+    return null
+  }
+}
+
+async function readText(file: string): Promise<string | null> {
+  return fs.readFile(file, 'utf8').catch(() => null)
+}
+
+/** Where Hoot looks for the settings an organization manages Claude Code with. */
+export interface ManagedSettingsSources {
+  platform: NodeJS.Platform
+  /**
+   * Claude Code's managed settings file (see `claudeManagedSettingsPath`),
+   * whose folder also holds `managed-settings.d`, a folder of more of them.
+   */
+  managedSettingsFile: string
+  /** Claude Code's folder, where it keeps the settings an organization serves it. */
+  configDirectory: string
+  /** On macOS, the folder of the preferences device management sets. */
+  managedPreferences: string
+  /** The user's name, whose own managed preferences macOS keeps in a folder of that name. */
+  username: string
+  /** On Windows, its own folder, which holds `reg.exe`. */
+  systemRoot: string
+  /** Runs a program and gives what it printed; `null` where it failed. */
+  run(file: string, args: string[]): Promise<string | null>
+}
+
+/** The domain of Claude Code's managed preferences on macOS, and its key in Windows' policies. */
+const MAC_PREFERENCES_DOMAIN = 'com.anthropic.claudecode'
+const WINDOWS_POLICY_KEYS = [
+  'HKLM\\SOFTWARE\\Policies\\ClaudeCode',
+  'HKCU\\SOFTWARE\\Policies\\ClaudeCode',
+]
+
+/** The settings in a folder of managed settings, a JSON file each. */
+async function dropInSettings(folder: string): Promise<Array<JsonObject | null>> {
+  const names = await fs.readdir(folder).catch(() => [] as string[])
+  return Promise.all(
+    names
+      .filter((name) => name.endsWith('.json') && !name.startsWith('.'))
+      .map(async (name) => parsedObject(await readText(path.join(folder, name)))),
+  )
+}
+
+/** A property list of managed preferences, as JSON, where there is one. */
+async function preferenceSettings(
+  sources: ManagedSettingsSources,
+  file: string,
+): Promise<JsonObject | null> {
+  if (!(await isFile(file))) return null
+  return parsedObject(
+    await sources.run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '--', file]),
+  )
+}
+
+/**
+ * The settings in Windows' policies at `key`, which hold them as JSON, in a
+ * value named `Settings`, as `reg query` prints it.
+ */
+async function policySettings(
+  sources: ManagedSettingsSources,
+  key: string,
+): Promise<JsonObject | null> {
+  const reg = path.win32.join(sources.systemRoot, 'System32', 'reg.exe')
+  const printed = await sources.run(reg, ['query', key, '/v', 'Settings'])
+  const value = printed?.match(/^\s*Settings\s+REG_(?:EXPAND_)?SZ\s+(.*)$/m)?.[1]
+  return value === undefined ? null : parsedObject(value.trim())
+}
+
+/** Whether a name can be that of a folder, as macOS names a user's folder of managed preferences after them. */
+function isFolderName(name: string): boolean {
+  if (name === '' || name === '.' || name === '..') return false
+  return [...name].every((character) => {
+    const code = character.codePointAt(0) ?? 0
+    return character !== '/' && code >= 0x20 && code !== 0x7f
+  })
+}
+
+/**
+ * Whether the organization's managed settings forbid the arguments that load
+ * a plugin from a folder for one session (`disableSideloadFlags`): Claude
+ * Code then refuses to start with `--plugin-dir`, so its sessions start
+ * without Hoot's plugin. Read from each place Claude Code takes managed
+ * settings from: the managed settings file and its folder of more, the
+ * settings an organization serves, which Claude Code keeps a copy of, and
+ * device management's, in managed preferences on macOS and in policies in
+ * the registry on Windows.
+ */
+export async function forbidsPluginFolders(sources: ManagedSettingsSources): Promise<boolean> {
+  const folder = path.dirname(sources.managedSettingsFile)
+  const preferences =
+    sources.platform === 'darwin'
+      ? [
+          ...(isFolderName(sources.username)
+            ? [path.join(sources.managedPreferences, sources.username)]
+            : []),
+          sources.managedPreferences,
+        ].map((place) =>
+          preferenceSettings(sources, path.join(place, `${MAC_PREFERENCES_DOMAIN}.plist`)),
+        )
+      : []
+  const policies =
+    sources.platform === 'win32'
+      ? WINDOWS_POLICY_KEYS.map((key) => policySettings(sources, key))
+      : []
+  const settings = await Promise.all([
+    readText(sources.managedSettingsFile).then(parsedObject),
+    dropInSettings(path.join(folder, 'managed-settings.d')),
+    readText(path.join(sources.configDirectory, 'remote-settings.json')).then(parsedObject),
+    ...preferences,
+    ...policies,
+  ])
+  return settings.flat().some((entry) => entry?.disableSideloadFlags === true)
+}
+
+/** How long a program Hoot runs to read managed settings may take. */
+const RUN_TIMEOUT_MS = 5_000
+
+/** Runs a program, without a shell, and gives what it printed; `null` where it failed. */
+export function runForOutput(file: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      file,
+      args,
+      { timeout: RUN_TIMEOUT_MS, windowsHide: true, maxBuffer: 4 * 1_024 * 1_024 },
+      (error, stdout) => resolve(error ? null : stdout),
+    )
+  })
+}
+
+/**
+ * The plugin Hoot gives Claude Code, for its sessions: they load a copy of it
+ * (see `claudeCodePluginCopyPath`), made in `folder` as the first of them
+ * needs it, and again where it is gone; none loads it where the
+ * organization's managed settings forbid it (see `forbidsPluginFolders`).
+ */
+export class ClaudeCodePlugin {
+  /** The copy being made, or made: its folder, or `null` where it could not be made. */
+  private copy: Promise<string | null> | null = null
+
+  constructor(
+    private readonly options: {
+      /** The plugin's folder (see `claudeCodePluginFolder`). */
+      source: string
+      /** The folder of the sessions' files, which the copy goes in. */
+      folder: string
+      /** Where to look for managed settings, for a session with the environment `env`. */
+      managedSettings(env: Env): ManagedSettingsSources
+    },
+  ) {}
+
+  /** The folder a session with the environment `env` loads the plugin from; `null` for one that starts without it. */
+  async folderFor(env: Env): Promise<string | null> {
+    if (await forbidsPluginFolders(this.options.managedSettings(env))) return null
+    return this.copied()
+  }
+
+  private async copied(): Promise<string | null> {
+    const target = claudeCodePluginCopyPath(this.options.folder)
+    const pending = this.copy
+    if (pending !== null) {
+      const made = await pending
+      if (made !== null && (await isFile(path.join(made, '.claude-plugin', 'plugin.json')))) {
+        return made
+      }
+      if (this.copy === pending) this.copy = null
+    }
+    this.copy ??= this.make(target)
+    return this.copy
+  }
+
+  private async make(target: string): Promise<string | null> {
+    try {
+      await fs.mkdir(this.options.folder, { recursive: true, mode: 0o700 })
+      await fs.rm(target, { recursive: true, force: true })
+      await fs.cp(this.options.source, target, { recursive: true })
+      return target
+    } catch (error) {
+      console.error("Could not copy Hoot's plugin for Claude Code:", error)
+      return null
+    }
+  }
+}
+
+async function isFile(file: string): Promise<boolean> {
+  return fs.stat(file).then(
+    (stats) => stats.isFile(),
+    () => false,
+  )
+}

@@ -1,0 +1,4 @@
+{
+  "description": "What the info bar under a session of Hoot's shows",
+  "modules": ["./info-bar.ts"]
+}

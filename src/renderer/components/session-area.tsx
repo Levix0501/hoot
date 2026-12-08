@@ -6,6 +6,7 @@ import { cn } from '../lib/utils'
 import { useAppStore, type UiSession } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { FilePanel, FilePanelToggle } from './files/file-panel'
+import { InfoBar } from './info-bar'
 import { SessionTabs } from './session-tabs'
 import { TerminalView } from './terminal-view'
 import { useTopRowInset } from './window-navigation'
@@ -20,7 +21,8 @@ import {
 } from './ui/empty'
 
 /**
- * A session's page: its header in the window's top row, and its terminal;
+ * A session's page: its header in the window's top row, and its terminal,
+ * with the info bar under it for a Claude Code session while it runs;
  * for a session of a project, also the file panel of its folder, right of
  * the terminal while it is shown, and the button that shows and hides it, at
  * the top row's right end.
@@ -109,6 +111,9 @@ export function SessionPane({ session }: { session: UiSession }) {
           <SessionTabs session={session} />
         </header>
         <TerminalView key={session.id} sessionId={session.id} />
+        {session.toolId === 'claude' && session.status !== 'exited' && (
+          <InfoBar key={`info-bar:${session.id}`} sessionId={session.id} />
+        )}
         {session.status === 'exited' && session.exit && (
           <div
             className="flex shrink-0 items-center gap-3 border-t bg-muted/50 px-4 py-2 text-sm"

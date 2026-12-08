@@ -26,7 +26,6 @@ import { SessionItem } from './session-item'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
 import { StateLight } from './state-light'
 import { UpdateButton } from './update-button'
-import { UsageButton } from './usage-button'
 import { WorktreeItem } from './worktree-item'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
@@ -513,16 +512,15 @@ export function ProjectSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           {/*
-            At the right of Settings, the memory Hoot and its sessions hold;
-            past it, while a newer version of Hoot is out, its button, as far
-            from the row's right end as from its top and bottom.
+            While a newer version of Hoot is out, its button stands at the
+            right of Settings, as far from the row's right end as from its
+            top and bottom.
           */}
           <SidebarMenuItem className="flex items-center gap-2">
             <SidebarMenuButton onClick={() => showSettings()} data-testid="sidebar-settings">
               <SettingsIcon />
               <span>Settings</span>
             </SidebarMenuButton>
-            <UsageButton className="last:mr-1" />
             <UpdateButton className="mr-1.5" />
           </SidebarMenuItem>
         </SidebarMenu>

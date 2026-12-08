@@ -37,6 +37,7 @@ import {
   type LaunchContext,
   type SentIssue,
 } from './launch'
+import { infoBarFilePath } from './claude-code-plugin'
 import { SessionError } from './session-manager'
 
 let root: string
@@ -102,6 +103,11 @@ const openCodePlugin = path.join(
   'opencode-plugin',
 )
 
+/** The folder Claude Code sessions load the plugin Hoot gives Claude Code from. */
+function claudeCodePlugin(): string {
+  return path.join(settingsFolder(), 'claude-code-plugin')
+}
+
 /** The folder of the hooks Hoot gives Antigravity CLI, as a packaged Hoot has it. */
 const antigravityHooks = path.join(
   path.sep,
@@ -144,6 +150,7 @@ function context(
     codexNamesCatalog: async () => false,
     settingsFolder: settingsFolder(),
     hoot,
+    claudeCodePlugin: async () => claudeCodePlugin(),
     openCodePlugin,
     antigravityHooks,
     openCodeServer: null,
@@ -170,9 +177,17 @@ const hootVariables = {
 
 /**
  * The arguments that give Claude Code its settings file, with the hooks that
- * report what it is doing to Hoot.
+ * report what it is doing to Hoot, and the plugin Hoot gives it.
  */
-const hookSettings = () => ['--settings', claudeSettingsFilePath(settingsFolder(), hoot.sessionId)]
+const hookSettings = () => [
+  '--settings',
+  claudeSettingsFilePath(settingsFolder(), hoot.sessionId),
+  '--plugin-dir',
+  claudeCodePlugin(),
+]
+
+/** The file the plugin of the test's Claude Code session writes what its info bar shows to. */
+const infoBarFile = () => infoBarFilePath(settingsFolder(), hoot.sessionId)
 
 /** What every Codex session starts with before its own arguments: no shared background server. */
 const codexLeading = ['--no-daemon']
@@ -707,6 +722,39 @@ describe('resolveLaunch', () => {
       launch.cleanup?.()
     },
   )
+
+  it('gives Claude Code alone the plugin Hoot gives it, and the file it writes, which the cleanup removes', async () => {
+    const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+    const launch = await resolveLaunch(context(loginEnv), 'claude', project)
+    expect(launch.args.slice(-2)).toEqual(['--plugin-dir', claudeCodePlugin()])
+    expect(launch.env.HOOT_INFO_BAR_FILE).toBe(infoBarFile())
+    fs.writeFileSync(infoBarFile(), '{}')
+    launch.cleanup?.()
+    expect(fs.existsSync(infoBarFile())).toBe(false)
+    for (const toolId of ['codex', 'shell'] as const) {
+      const other = await resolveLaunch(context(loginEnv), toolId, project)
+      expect(other.args).not.toContain('--plugin-dir')
+      expect(other.env.HOOT_INFO_BAR_FILE).toBeUndefined()
+      other.cleanup?.()
+    }
+  })
+
+  it('starts Claude Code without the plugin where it may load none, with no file named', async () => {
+    // As in a Hoot run from another Hoot's Claude Code session.
+    const loginEnv = { PATH: onPath(bin, '/usr/bin'), HOOT_INFO_BAR_FILE: '/elsewhere/a.json' }
+    const launch = await resolveLaunch(
+      { ...context(loginEnv), claudeCodePlugin: async () => null },
+      'claude',
+      project,
+    )
+    expect(launch.args).not.toContain('--plugin-dir')
+    expect(launch.args.slice(-2)).toEqual([
+      '--settings',
+      claudeSettingsFilePath(settingsFolder(), hoot.sessionId),
+    ])
+    expect(launch.env.HOOT_INFO_BAR_FILE).toBeUndefined()
+    launch.cleanup?.()
+  })
 
   it("runs Codex on its session's provider by its arguments, the key in its environment", async () => {
     const loginEnv = { PATH: onPath(bin, '/usr/bin') }

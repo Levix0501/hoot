@@ -54,6 +54,7 @@ import {
   type WriteFileResult,
 } from '../shared/files'
 import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
+import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
 import {
   ROUTINE_NAME_MAX_LENGTH,
@@ -160,6 +161,11 @@ export interface IpcDependencies {
   updates: UpdateService
   /** Looks at what Hoot and its sessions use of the processor and memory. */
   usage: Pick<UsageSampler, 'sample'>
+  /**
+   * What the plugin Hoot gives Claude Code last reported of a session, for
+   * its info bar (see `InfoBarReport`); `null` before it reported anything.
+   */
+  readInfoBar(sessionId: string): Promise<InfoBarReport | null>
   worktrees: WorktreeService
   /** The projects' own folders: whether each is there, and what is checked out in it. */
   projectFolders: ProjectFolders
@@ -1226,6 +1232,14 @@ export function registerIpc(deps: IpcDependencies): void {
   deps.updates.on('failed', (message) => send(IpcChannel.updateFailed, message))
 
   handle(IpcChannel.getUsage, () => deps.usage.sample())
+  handle(IpcChannel.getInfoBarReport, async (_event, value) => {
+    const parsed = sessionId.safeParse(value)
+    // Only a Claude Code session's, whose id names the file its plugin writes.
+    if (!parsed.success || !deps.sessions.runningIdsOf('claude').includes(parsed.data)) {
+      return null
+    }
+    return deps.readInfoBar(parsed.data)
+  })
 
   handle(IpcChannel.listWorktrees, () => deps.worktrees.listAll())
   deps.worktrees.on('changed', (root, worktrees) =>

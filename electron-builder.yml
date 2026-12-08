@@ -14,11 +14,14 @@ files:
   - dist-electron/**/*
 # The launchers of hoot, the command line program of Hoot's sessions, which
 # Hoot puts first on their PATH: files of their own, which shells can run. And
-# the plugin Hoot gives OpenCode, which OpenCode loads from its folder, and the
-# folder of the hooks Hoot gives Antigravity CLI, which it adds to the workspace.
+# the plugins Hoot gives Claude Code and OpenCode, which they load from their
+# folders, and the folder of the hooks Hoot gives Antigravity CLI, which it adds to
+# the workspace.
 extraResources:
   - from: resources/bin
     to: bin
+  - from: resources/claude-code-plugin
+    to: claude-code-plugin
   - from: resources/opencode-plugin
     to: opencode-plugin
   - from: resources/antigravity-hooks

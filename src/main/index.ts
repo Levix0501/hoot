@@ -29,7 +29,7 @@ import {
 } from '../shared/window-controls'
 import { systemFolders } from './agents/agent-command'
 import { AgentService } from './agents/agent-service'
-import { readClaudeLaunchOptions } from './agents/claude-options'
+import { claudeManagedSettingsPath, readClaudeLaunchOptions } from './agents/claude-options'
 import { readCodexConfig, readCodexLaunchOptions } from './agents/codex-options'
 import { readAntigravityLaunchOptions } from './agents/antigravity'
 import { fetchAgentRelease } from './agents/latest-version'
@@ -53,7 +53,7 @@ import { LabelStore } from './labels/label-store'
 import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
-import { claudeUserVariables } from './providers/claude-config'
+import { claudeConfigDirectory, claudeUserVariables } from './providers/claude-config'
 import { readCodexCatalogSupport, type CodexCatalogSupport } from './providers/codex-catalog'
 import {
   createOpenCodeSession,
@@ -72,6 +72,13 @@ import { QuitGuard } from './quit-guard'
 import { RoutineStore } from './routines/routine-store'
 import { agentCommandOf, resolveLaunch, type AgentLaunch, type ChatLaunch } from './session/launch'
 import { antigravityHooksFolder } from './session/antigravity-hooks'
+import {
+  ClaudeCodePlugin,
+  claudeCodePluginFolder,
+  infoBarFilePath,
+  readInfoBarReport,
+  runForOutput,
+} from './session/claude-code-plugin'
 import { openCodePluginFolder } from './session/opencode-plugin'
 import { SessionError, SessionManager } from './session/session-manager'
 import { SessionStartRequests } from './session/session-starts'
@@ -169,6 +176,36 @@ let terminalOptions: TerminalEnvOptions | null = null
  * that did not quit left behind go as Hoot starts.
  */
 const sessionSettingsFolder = path.join(app.getPath('userData'), 'session-settings')
+/** The user's name, as macOS names the folder of their own managed preferences. */
+function username(): string {
+  try {
+    return os.userInfo().username
+  } catch {
+    return ''
+  }
+}
+/**
+ * The plugin Hoot gives Claude Code, which reports what the info bar under
+ * each of its sessions shows; they load a copy of it, in the folder of the
+ * sessions' files.
+ */
+const claudeCodePlugin = new ClaudeCodePlugin({
+  source: claudeCodePluginFolder({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+  }),
+  folder: sessionSettingsFolder,
+  managedSettings: (env) => ({
+    platform: process.platform,
+    managedSettingsFile: claudeManagedSettingsPath(),
+    configDirectory: claudeConfigDirectory(os.homedir(), env),
+    managedPreferences: '/Library/Managed Preferences',
+    username: username(),
+    systemRoot: process.env.SystemRoot ?? 'C:\\Windows',
+    run: runForOutput,
+  }),
+})
 /**
  * The models of the providers Hoot knows, as models.dev lists them, read
  * through Electron's network stack, which takes the system's proxy settings.
@@ -234,6 +271,7 @@ const sessions: SessionManager = new SessionManager({
         codexNamesCatalog: async (env) => (await readCodexConfig(env, os.homedir())).hasCatalog,
         settingsFolder: sessionSettingsFolder,
         hoot: { ...hootCli, sessionId },
+        claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env),
         openCodePlugin,
         antigravityHooks,
         openCodeServer: server,
@@ -823,6 +861,7 @@ function startWithDatabase(database: DatabaseSync): void {
     quitGuard,
     updates,
     usage,
+    readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
     worktrees: worktreeService,
     projectFolders: folders,
     workflows,

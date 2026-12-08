@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import type { Dependencies } from '../shared/dependencies'
+import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { Issue, NewIssue } from '../shared/issues'
 import type { ParentChange, SubIssues } from '../shared/sub-issues'
@@ -344,7 +345,21 @@ const projectFolders = Object.assign(emitter(), {
   addProject: vi.fn<(root: string) => void>(),
   removeProject: vi.fn<(root: string) => void>(),
 })
+/** What the plugin of a Claude Code session reported, as Hoot read it. */
+const infoBarReport: InfoBarReport = {
+  model: 'claude-opus-5-5',
+  modelLabel: 'Opus 5.5',
+  effort: 'high',
+  context: 26,
+  tools: [],
+  todos: null,
+}
+const readInfoBar = vi.fn<(sessionId: string) => Promise<InfoBarReport | null>>(
+  async () => infoBarReport,
+)
+
 const sessionManager = Object.assign(emitter(), {
+  runningIdsOf: vi.fn<(toolId: string) => string[]>(() => []),
   closeOf: vi.fn<(chatId: string) => Promise<void>>(async () => {}),
   closeIn: vi.fn<(root: string, worktreePath: string) => Promise<void>>(async () => {}),
   forgetWorktree: vi.fn<(worktreePath: string) => void>(),
@@ -462,11 +477,28 @@ beforeEach(() => {
     issueWindow,
     folderAccess,
     fileWatcher,
+    readInfoBar,
   } as unknown as Parameters<typeof registerIpc>[0])
 })
 
 const invoke = (channel: string, ...args: unknown[]) =>
   electron.handlers.get(channel)?.(trusted, ...args)
+
+describe("a Claude Code session's info bar", () => {
+  it('reads the report of a Claude Code session that runs, and of no other', async () => {
+    sessionManager.runningIdsOf.mockImplementation((toolId) =>
+      toolId === 'claude' ? ['claude-1'] : ['codex-1'],
+    )
+    expect(await invoke(IpcChannel.getInfoBarReport, 'claude-1')).toEqual(infoBarReport)
+    expect(readInfoBar).toHaveBeenCalledWith('claude-1')
+    for (const id of ['codex-1', 'gone', 7, '']) {
+      expect(await invoke(IpcChannel.getInfoBarReport, id)).toBeNull()
+    }
+    expect(readInfoBar).toHaveBeenCalledTimes(1)
+    sessionManager.runningIdsOf.mockReset()
+    sessionManager.runningIdsOf.mockReturnValue([])
+  })
+})
 
 describe("the window's own buttons", () => {
   it('minimize, maximize or restore, and close the window', () => {

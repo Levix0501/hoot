@@ -43,6 +43,7 @@ import { codexProviderLaunch, tomlString } from '../providers/codex-config'
 import type { LoginEnvironment } from '../tools/tool-service'
 import type { SessionFiles } from '../workflows/workflow-executor'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
+import { infoBarFilePath } from './claude-code-plugin'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig } from './opencode-plugin'
 import { SessionError, type SessionLaunch } from './session-manager'
 
@@ -113,6 +114,13 @@ export interface LaunchContext {
   settingsFolder: string
   /** What the session's process needs to run hoot, Hoot's command line program. */
   hoot: HootCliEnvOptions
+  /**
+   * The folder a Claude Code session with the environment `env` loads the
+   * plugin Hoot gives Claude Code from (see `claudeCodePluginCopyPath`);
+   * `null` for one that starts without it, as where the organization's
+   * managed settings forbid it (see `forbidsPluginFolders`).
+   */
+  claudeCodePlugin(env: Env): Promise<string | null>
   /** The folder of the plugin Hoot gives OpenCode (see `openCodePluginFolder`). */
   openCodePlugin: string
   /**
@@ -606,7 +614,10 @@ export async function agentCommandOf(
  * the chosen model and effort, and the extra arguments; then the hooks Hoot
  * adds, to Claude Code and to Codex, and, when Claude Code is sent an issue,
  * the arguments that send it, once the issue's files are written; the
- * launch's cleanup removes their folder. Codex also runs without its shared
+ * launch's cleanup removes their folder. Claude Code also gets the plugin
+ * Hoot gives it, where it may load one (see `LaunchContext.claudeCodePlugin`),
+ * which writes what the session's info bar shows to a file its environment
+ * names; the cleanup removes that file too. Codex also runs without its shared
  * background server, and on a provider of the user's, with a catalog of the
  * provider's models (see `codexSessionCatalog`). Antigravity CLI gets the
  * folder of Hoot's hooks (see `antigravityArguments`). OpenCode gets Hoot's
@@ -692,9 +703,20 @@ export async function resolveLaunch(
    * catalog, which its cleanup removes.
    */
   let settingsFile: string | null = null
+  /** The file Hoot's plugin writes what a Claude Code session's info bar shows to. */
+  let infoBarFile: string | null = null
   if (tool.id === 'claude') {
+    const plugin = await context.claudeCodePlugin(login.env)
     settingsFile = await writeClaudeSettings(context, cwd, agent)
     hookArguments = ['--settings', settingsFile]
+    if (plugin === null) {
+      // Not one inherited from another session's, as by a Hoot run from it.
+      delete env[HOOT_ENV.infoBarFile]
+    } else {
+      infoBarFile = infoBarFilePath(context.settingsFolder, context.hoot.sessionId)
+      hookArguments = [...hookArguments, '--plugin-dir', plugin]
+      env[HOOT_ENV.infoBarFile] = infoBarFile
+    }
   } else if (tool.id === 'codex') {
     // Codex runs on the session's provider by its own arguments and a
     // variable that holds the key, with a model and an effort level too.
@@ -744,6 +766,7 @@ export async function resolveLaunch(
   }
   const removeSettings = () => {
     if (settingsFile !== null) rmSync(settingsFile, { force: true })
+    if (infoBarFile !== null) rmSync(infoBarFile, { force: true })
   }
   const args = [
     ...program.args,

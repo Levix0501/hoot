@@ -28,13 +28,3 @@ export interface UsageSample {
   /** The computer's memory, in bytes: all of it, and how much is in use. */
   system: { total: number; used: number }
 }
-
-/**
- * The computer Hoot runs on, as the system names it for its user: This Mac
- * on macOS, This PC on Windows.
- */
-export function thisComputerName(platform: string): string {
-  if (platform === 'darwin') return 'This Mac'
-  if (platform === 'win32') return 'This PC'
-  return 'This computer'
-}

@@ -124,7 +124,6 @@ import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
 import type { ToolService } from './tools/tool-service'
 import type { UpdateService } from './updates/update-service'
-import type { UsageSampler } from './usage/usage-sampler'
 import type { WorkflowExecutor } from './workflows/workflow-executor'
 import { deletionInstruction } from './worktrees/deletion'
 import { mergeInstruction } from './worktrees/merge'
@@ -160,8 +159,6 @@ export interface IpcDependencies {
   chats: ChatManager
   quitGuard: QuitGuard
   updates: UpdateService
-  /** Looks at what Hoot and its sessions use of the processor and memory. */
-  usage: Pick<UsageSampler, 'sample'>
   /** The computer's memory, as it is now. */
   systemMemory(): SystemMemory
   /**
@@ -1234,7 +1231,6 @@ export function registerIpc(deps: IpcDependencies): void {
   deps.updates.on('changed', (status) => send(IpcChannel.updateStatusChanged, status))
   deps.updates.on('failed', (message) => send(IpcChannel.updateFailed, message))
 
-  handle(IpcChannel.getUsage, () => deps.usage.sample())
   handle(IpcChannel.getSystemMemory, () => deps.systemMemory())
   handle(IpcChannel.getInfoBarReport, async (_event, value) => {
     const parsed = sessionId.safeParse(value)

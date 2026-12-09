@@ -45,7 +45,7 @@ import type { ParentChange, SubIssues } from './sub-issues'
 import type { CodingToolId, ToolId } from './tools'
 import type { UpdateStatus } from './updates'
 import type { InfoBarReport } from './info-bar'
-import type { SystemMemory, UsageSample } from './usage'
+import type { SystemMemory } from './usage'
 import type { WindowControls } from './window-controls'
 import type { WindowsPty } from './windows-pty'
 import type {
@@ -404,7 +404,6 @@ export const IpcChannel = {
   checkForUpdates: 'updates:check',
   installUpdate: 'updates:install',
   updateFailed: 'updates:failed',
-  getUsage: 'usage:get',
   getSystemMemory: 'usage:system-memory',
   getInfoBarReport: 'session:info-bar',
   listWorktrees: 'worktrees:list',
@@ -759,12 +758,6 @@ export interface HootApi {
   installUpdate(): void
   /** Downloading or installing the newer version failed, for this reason. */
   onUpdateFailed(listener: (message: string) => void): () => void
-  /**
-   * A look at what Hoot and the sessions it runs use of the processor and
-   * memory, and at the computer's memory; `null` where Hoot cannot look.
-   * The processor's use is since the previous look.
-   */
-  getUsage(): Promise<UsageSample | null>
   /** The computer's memory: all of it, and how much is in use. */
   getSystemMemory(): Promise<SystemMemory>
   /**

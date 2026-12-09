@@ -72,8 +72,6 @@ function lastLine(output: string): string {
  */
 export class OpenCodeServers {
   private readonly running = new Map<string, Promise<Running>>()
-  /** The servers' processes, from their start until they end. */
-  private readonly children = new Set<ChildProcess>()
   private readonly spawn: typeof spawnProcess
   private readonly fetch: typeof fetch
   /** The configuration's text as it was last written; `null` before the first write. */
@@ -105,15 +103,6 @@ export class OpenCodeServers {
   /** Whether a server runs, or starts, for any OpenCode. */
   runsAny(): boolean {
     return this.running.size > 0
-  }
-
-  /** The processes of the servers that run, or start. */
-  pids(): number[] {
-    return [...this.children].flatMap((child) =>
-      child.pid === undefined || child.exitCode !== null || child.signalCode !== null
-        ? []
-        : [child.pid],
-    )
   }
 
   /**
@@ -205,9 +194,6 @@ export class OpenCodeServers {
         windowsHide: true,
       },
     )
-    this.children.add(child)
-    child.once('error', () => this.children.delete(child))
-    child.once('exit', () => this.children.delete(child))
     const url = await new Promise<string>((resolve, reject) => {
       let output = ''
       const timer = setTimeout(() => {

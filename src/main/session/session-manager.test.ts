@@ -223,37 +223,18 @@ describe('SessionManager', () => {
     expect(manager.runningIdsOf('codex')).toEqual([])
   })
 
-  it('tells the process of each session whose process runs, by its id', async () => {
-    const { host, manager } = setup()
-    await manager.start(request('s1'))
-    await manager.start(request('c1', 'claude'))
-    await manager.start(request('s2'))
-    host.emit('exit', 's2', 0, 0)
-    expect(manager.runningProcesses()).toEqual([
-      { id: 's1', pid: 100 },
-      { id: 'c1', pid: 101 },
-    ])
-    // Not before its process runs.
-    const pending = pendingLaunch()
-    const { manager: starting } = setup({ resolveLaunch: pending.resolveLaunch })
-    const started = starting.start(request('p1'))
-    expect(starting.runningProcesses()).toEqual([])
-    pending.release()
-    await started
-    expect(starting.runningProcesses()).toEqual([{ id: 'p1', pid: 100 }])
-  })
-
   it('tracks a session pid reported asynchronously after spawn returns 0 on Windows', async () => {
-    const { host, manager } = setup()
+    const { host, manager, signals } = setup()
     host.spawn = async (spawnRequest) => {
       host.spawned.push(spawnRequest)
       return 0
     }
     await manager.start(request('w1'))
-    // 0 must not be exposed as a running pid (on Windows PID 0 is System Idle Process).
-    expect(manager.runningProcesses()).toEqual([])
+    await manager.start(request('w2'))
     host.emit('pid', 'w1', 4242)
-    expect(manager.runningProcesses()).toEqual([{ id: 'w1', pid: 4242 }])
+    host.emit('host-exit', 9, false)
+    // 0 is never signalled (on Windows PID 0 is System Idle Process).
+    expect(signals).toEqual([[4242, 'SIGHUP']])
   })
 
   it('records the exit code or the terminating signal of each session', async () => {

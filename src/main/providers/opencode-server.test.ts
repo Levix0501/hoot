@@ -122,16 +122,6 @@ describe('OpenCodeServers', () => {
     expect(JSON.parse(fs.readFileSync(stateFile, 'utf8'))).toEqual([{ ...server, pid: start!.pid }])
   })
 
-  it('tells the processes of the servers that run', async () => {
-    const opencode = make()
-    expect(opencode.pids()).toEqual([])
-    await opencode.ensure(command, env())
-    const pid = started()[0]!.pid
-    expect(opencode.pids()).toEqual([pid])
-    process.kill(pid)
-    await until(() => opencode.pids().length === 0)
-  })
-
   it('writes the configuration again as it changes, while a server runs', async () => {
     let config: unknown = { providers: {} }
     const opencode = make(() => config)

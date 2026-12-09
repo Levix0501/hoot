@@ -53,6 +53,12 @@ export const HOOT_ENV = {
    */
   infoBarFile: 'HOOT_INFO_BAR_FILE',
   /**
+   * In a Claude Code session Hoot starts with that plugin, the effort level
+   * Hoot starts it at, where Hoot picks one, which the plugin reports until
+   * the session's first request tells the one Claude Code sends.
+   */
+  infoBarEffort: 'HOOT_INFO_BAR_EFFORT',
+  /**
    * In a Pi session Hoot starts on a provider of the user's, the file that
    * holds the provider, which the extension Hoot gives Pi reads (see
    * `PiSessionProvider`).

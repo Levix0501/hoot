@@ -28,6 +28,7 @@ import {
   MAX_INLINE_ISSUE_MESSAGE_LENGTH,
   claudeCodeSettings,
   claudeSettingsFilePath,
+  claudeStartEffort,
   codexCatalogFilePath,
   firstMessageArguments,
   issueAgentFirstMessage,
@@ -804,9 +805,13 @@ describe('resolveLaunch', () => {
 
   it('starts Claude Code without the plugin where it may load none, with no file named', async () => {
     // As in a Hoot run from another Hoot's Claude Code session.
-    const loginEnv = { PATH: onPath(bin, '/usr/bin'), HOOT_INFO_BAR_FILE: '/elsewhere/a.json' }
+    const loginEnv = {
+      PATH: onPath(bin, '/usr/bin'),
+      HOOT_INFO_BAR_FILE: '/elsewhere/a.json',
+      HOOT_INFO_BAR_EFFORT: 'low',
+    }
     const launch = await resolveLaunch(
-      { ...context(loginEnv), claudeCodePlugin: async () => null },
+      { ...context(loginEnv, { claude: { effort: 'max' } }), claudeCodePlugin: async () => null },
       'claude',
       project,
     )
@@ -816,7 +821,21 @@ describe('resolveLaunch', () => {
       claudeSettingsFilePath(settingsFolder(), hoot.sessionId),
     ])
     expect(launch.env.HOOT_INFO_BAR_FILE).toBeUndefined()
+    expect(launch.env.HOOT_INFO_BAR_EFFORT).toBeUndefined()
     launch.cleanup?.()
+  })
+
+  it('tells the plugin the effort level Claude Code starts at, where Hoot picks one, and else none', async () => {
+    // As in a Hoot run from another Hoot's Claude Code session.
+    const loginEnv = { PATH: onPath(bin, '/usr/bin'), HOOT_INFO_BAR_EFFORT: 'low' }
+    const effortOf = async (agent: Partial<AgentLaunchSettings>) => {
+      const launch = await resolveLaunch(context(loginEnv, { claude: agent }), 'claude', project)
+      launch.cleanup?.()
+      return launch.env.HOOT_INFO_BAR_EFFORT
+    }
+    expect(await effortOf({ effort: 'max' })).toBe('max')
+    expect(await effortOf({ effort: 'max', extraArgs: ['--effort', 'medium'] })).toBe('medium')
+    expect(await effortOf({})).toBeUndefined()
   })
 
   it("runs Codex on its session's provider by its arguments, the key in its environment", async () => {
@@ -1126,6 +1145,8 @@ describe('resolveLaunch', () => {
 
     const picked = await onBailian({ model: 'deepseek-v4.1-flash-1017' })
     expect(picked.args).toEqual(expect.arrayContaining(['--model', 'deepseek-v4.1-flash-1017']))
+    // The level its settings start it at is the one its info bar starts with.
+    expect(picked.env.HOOT_INFO_BAR_EFFORT).toBe('high')
     expect(writtenSettings()).toMatchObject({
       model: 'deepseek-v4.1-flash-1017',
       effortLevel: 'high',
@@ -1673,6 +1694,30 @@ describe('resolveLaunch', () => {
     await expect(
       resolveLaunch(context({ PATH: bin }), 'shell', path.join(root, 'gone')),
     ).rejects.toBeInstanceOf(SessionError)
+  })
+})
+
+describe('claudeStartEffort', () => {
+  const note = { model: '', effortLevel: 'high' }
+
+  it("takes the last --effort of the extra arguments, else the agent's, else the settings'", () => {
+    expect(
+      claudeStartEffort(
+        settings({ effort: 'max', extraArgs: ['--effort', 'low', '--verbose', '--effort=XHigh'] }),
+        note,
+      ),
+    ).toBe('xhigh')
+    expect(claudeStartEffort(settings({ effort: 'max' }), note)).toBe('max')
+    expect(claudeStartEffort(settings({}), note)).toBe('high')
+    expect(claudeStartEffort(settings({}), { model: '', effortLevel: null })).toBeNull()
+  })
+
+  it('takes none for a value Claude Code ignores, which leaves the level to it', () => {
+    expect(
+      claudeStartEffort(settings({ effort: 'max', extraArgs: ['--effort', 'hard'] }), note),
+    ).toBeNull()
+    expect(claudeStartEffort(settings({ extraArgs: ['--effort'] }), note)).toBeNull()
+    expect(claudeStartEffort(settings({ effort: '4096' }), note)).toBeNull()
   })
 })
 

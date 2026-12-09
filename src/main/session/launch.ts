@@ -10,6 +10,7 @@ import {
   agentModels,
   bareModel,
   catalogModelOf,
+  CLAUDE_EFFORTS,
   claudeDefaultEffort,
   claudeEffortsOf,
   namesClaudeModel,
@@ -303,11 +304,38 @@ function claudeSessionNote(context: LaunchContext, agent: AgentLaunchSettings): 
   return { model, effortLevel: claudeDefaultEffort(levels) }
 }
 
+/**
+ * The effort level a Claude Code session starts at where Hoot picks it: the
+ * one the last `--effort` of its extra arguments gives, else its agent's,
+ * else the one its settings name (see `ClaudeSessionNote`). `null` where
+ * Claude Code picks it, and for a value that is none of its levels, which
+ * Claude Code ignores.
+ */
+export function claudeStartEffort(
+  agent: AgentLaunchSettings,
+  note: ClaudeSessionNote,
+): string | null {
+  let given: string | undefined
+  const args = agent.extraArgs
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index] ?? ''
+    if (argument === '--effort') {
+      index += 1
+      given = args[index] ?? ''
+    } else if (argument.startsWith('--effort=')) {
+      given = argument.slice('--effort='.length)
+    }
+  }
+  const effort = (given ?? agent.effort ?? note.effortLevel)?.trim().toLowerCase()
+  return CLAUDE_EFFORTS.find((level) => level === effort) ?? null
+}
+
 /** Writes the settings of a Claude Code session in `cwd` into its file, and returns where that is. */
 async function writeClaudeSettings(
   context: LaunchContext,
   cwd: string,
   agent: AgentLaunchSettings,
+  note: ClaudeSessionNote,
 ): Promise<string> {
   const provider = context.provider
   const env =
@@ -319,11 +347,7 @@ async function writeClaudeSettings(
           await context.claudeUserVariables(cwd),
           (id) => catalogModelOf(context.catalogs(), 'claude', provider, id),
         )
-  const settings = claudeCodeSettings(
-    path.join(context.hoot.binDirectory, 'hoot'),
-    env,
-    claudeSessionNote(context, agent),
-  )
+  const settings = claudeCodeSettings(path.join(context.hoot.binDirectory, 'hoot'), env, note)
   const file = claudeSettingsFilePath(context.settingsFolder, context.hoot.sessionId)
   try {
     await fs.mkdir(context.settingsFolder, { recursive: true, mode: 0o700 })
@@ -648,19 +672,20 @@ export async function agentCommandOf(
  * launch's cleanup removes their folder. Claude Code also gets the plugin
  * Hoot gives it, where it may load one (see `LaunchContext.claudeCodePlugin`),
  * which writes what the session's info bar shows to a file its environment
- * names; the cleanup removes that file too. Codex also runs without its shared
- * background server, and on a provider of the user's, with a catalog of the
- * provider's models (see `codexSessionCatalog`). Antigravity CLI gets the
- * folder of Hoot's hooks (see `antigravityArguments`). Pi gets Hoot's
- * extension, and on a provider of the user's the file of that provider,
- * which the cleanup removes (see `PiSessionProvider`). OpenCode gets Hoot's
- * plugin instead, in its environment (see `openCodeCliConfig`), with no
- * argument for it, and connects to Hoot's server of OpenCode where it is
- * given one, with its password in its environment, unless its extra
- * arguments pick a server of their own; else to its background service. A
- * chat's session also gets the arguments that continue its conversation, and
- * those that send the first message of one it starts with one. Either
- * environment also has what hoot needs to run in the session.
+ * names, as it does the effort level the session starts at where Hoot picks
+ * one (see `claudeStartEffort`); the cleanup removes that file too. Codex also
+ * runs without its shared background server, and on a provider of the user's,
+ * with a catalog of the provider's models (see `codexSessionCatalog`).
+ * Antigravity CLI gets the folder of Hoot's hooks (see `antigravityArguments`).
+ * Pi gets Hoot's extension, and on a provider of the user's the file of that
+ * provider, which the cleanup removes (see `PiSessionProvider`). OpenCode gets
+ * Hoot's plugin instead, in its environment (see `openCodeCliConfig`), with no
+ * argument for it, and connects to Hoot's server of OpenCode where it is given
+ * one, with its password in its environment, unless its extra arguments pick a
+ * server of their own; else to its background service. A chat's session also
+ * gets the arguments that continue its conversation, and those that send the
+ * first message of one it starts with one. Either environment also has what
+ * hoot needs to run in the session.
  */
 export async function resolveLaunch(
   context: LaunchContext,
@@ -740,15 +765,18 @@ export async function resolveLaunch(
   let infoBarFile: string | null = null
   if (tool.id === 'claude') {
     const plugin = await context.claudeCodePlugin(login.env)
-    settingsFile = await writeClaudeSettings(context, cwd, agent)
+    const note = claudeSessionNote(context, agent)
+    settingsFile = await writeClaudeSettings(context, cwd, agent, note)
     hookArguments = ['--settings', settingsFile]
-    if (plugin === null) {
-      // Not one inherited from another session's, as by a Hoot run from it.
-      delete env[HOOT_ENV.infoBarFile]
-    } else {
+    // Not ones inherited from another session's, as by a Hoot run from it.
+    delete env[HOOT_ENV.infoBarFile]
+    delete env[HOOT_ENV.infoBarEffort]
+    if (plugin !== null) {
       infoBarFile = infoBarFilePath(context.settingsFolder, context.hoot.sessionId)
       hookArguments = [...hookArguments, '--plugin-dir', plugin]
       env[HOOT_ENV.infoBarFile] = infoBarFile
+      const effort = claudeStartEffort(agent, note)
+      if (effort !== null) env[HOOT_ENV.infoBarEffort] = effort
     }
   } else if (tool.id === 'codex') {
     // Codex runs on the session's provider by its own arguments and a

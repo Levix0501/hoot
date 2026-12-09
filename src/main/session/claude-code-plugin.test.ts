@@ -227,14 +227,15 @@ describe('readInfoBarReport', () => {
     const file = infoBarFilePath(sessions, 'session-1')
     expect(file).toBe(path.join(sessions, 'session-1.info-bar.json'))
     expect(await readInfoBarReport(file)).toBeNull()
-    write(file, JSON.stringify({ model: 'claude-opus-5-5', context: 3, tools: [], todos: null }))
+    write(
+      file,
+      JSON.stringify({ model: 'claude-opus-5-5', context: { percent: 3, tokens: 30_000 } }),
+    )
     expect(await readInfoBarReport(file)).toEqual({
       model: 'claude-opus-5-5',
       modelLabel: null,
       effort: null,
-      context: 3,
-      tools: [],
-      todos: null,
+      context: { percent: 3, tokens: 30_000 },
     })
     write(file, '{"model":')
     expect(await readInfoBarReport(file)).toBeNull()

@@ -7,47 +7,27 @@ describe('parseInfoBarReport', () => {
       model: 'claude-opus-5-5',
       modelLabel: 'Opus 5.5',
       effort: 'high',
-      context: 26.5,
-      tools: [{ name: 'Bash', target: 'pnpm check', startedAt: 1_000 }],
-      todos: { text: 'Write the bar', done: 1, total: 3 },
+      context: { percent: 26.5, tokens: 106_000 },
     }
     expect(parseInfoBarReport(report)).toEqual(report)
   })
 
-  it('takes a field of the wrong kind for unknown, and leaves out tools and todos that make no sense', () => {
+  it('takes a field of the wrong kind for unknown', () => {
     expect(
-      parseInfoBarReport({
-        model: 7,
-        modelLabel: '',
-        effort: null,
-        context: '26',
-        tools: [
-          { name: 'Read', startedAt: 5 },
-          { name: '', target: 'a', startedAt: 1 },
-          { name: 'Edit', target: 'a.ts', startedAt: Number.NaN },
-          'Bash',
-        ],
-        todos: { text: 4, done: 3, total: 2 },
-      }),
-    ).toEqual({
-      model: null,
-      modelLabel: null,
-      effort: null,
-      context: null,
-      tools: [{ name: 'Read', target: '', startedAt: 5 }],
-      todos: null,
-    })
-    expect(parseInfoBarReport({ todos: { text: 4, done: 0, total: 2 } })?.todos).toEqual({
-      text: null,
-      done: 0,
-      total: 2,
-    })
-    expect(parseInfoBarReport({ tools: 'Bash' })?.tools).toEqual([])
+      parseInfoBarReport({ model: 7, modelLabel: '', effort: null, context: { percent: '26' } }),
+    ).toEqual({ model: null, modelLabel: null, effort: null, context: null })
+    for (const context of [26, { percent: 26 }, { percent: 26, tokens: -1 }, { tokens: 5 }]) {
+      expect(parseInfoBarReport({ context })?.context).toBeNull()
+    }
+    expect(parseInfoBarReport({ context: { percent: Number.NaN, tokens: 5 } })?.context).toBeNull()
   })
 
   it('keeps the context within 0 and 100 percent', () => {
-    expect(parseInfoBarReport({ context: 130 })?.context).toBe(100)
-    expect(parseInfoBarReport({ context: -2 })?.context).toBe(0)
+    expect(parseInfoBarReport({ context: { percent: 130, tokens: 520_000 } })?.context).toEqual({
+      percent: 100,
+      tokens: 520_000,
+    })
+    expect(parseInfoBarReport({ context: { percent: -2, tokens: 0 } })?.context?.percent).toBe(0)
   })
 
   it('takes nothing but an object', () => {

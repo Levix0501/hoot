@@ -296,12 +296,14 @@ const sessions: SessionManager = new SessionManager({
 })
 /** How Hoot looks at the computer's processes, for what it and its sessions use. */
 const processes = processReader(process.platform)
+/** The computer's memory, as it is now. */
+const readSystemMemory = () => systemMemory(process.getSystemMemoryInfo(), process.platform)
 const usage = new UsageSampler({
   readProcesses: () => processes.read(),
   appPid: process.pid,
   sessions: () => sessions.runningProcesses(),
   openCodePids: () => openCodeServers.pids(),
-  systemMemory: () => systemMemory(process.getSystemMemoryInfo(), process.platform),
+  systemMemory: readSystemMemory,
   // Of one core on macOS, as Activity Monitor counts; of the whole processor
   // on Windows, as Task Manager does.
   cpuPercent: process.platform === 'win32' ? 100 / os.availableParallelism() : 100,
@@ -875,6 +877,7 @@ function startWithDatabase(database: DatabaseSync): void {
     quitGuard,
     updates,
     usage,
+    systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
     worktrees: worktreeService,
     projectFolders: folders,

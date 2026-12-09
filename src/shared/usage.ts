@@ -11,6 +11,12 @@ export interface ProcessUsage {
   memory: number
 }
 
+/** The computer's memory, in bytes: all of it, and how much is in use. */
+export interface SystemMemory {
+  total: number
+  used: number
+}
+
 /** A look at what Hoot and the sessions it runs use, and at the computer's memory. */
 export interface UsageSample {
   /**
@@ -25,6 +31,6 @@ export interface UsageSample {
   app: ProcessUsage
   /** The OpenCode servers Hoot runs for its OpenCode sessions; `null` while none runs. */
   openCode: ProcessUsage | null
-  /** The computer's memory, in bytes: all of it, and how much is in use. */
-  system: { total: number; used: number }
+  /** The computer's memory. */
+  system: SystemMemory
 }

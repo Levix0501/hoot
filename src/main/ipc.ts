@@ -80,6 +80,7 @@ import {
   type WireFormat,
 } from '../shared/providers'
 import { CODING_TOOL_IDS, TOOL_IDS, type CodingToolId } from '../shared/tools'
+import type { SystemMemory } from '../shared/usage'
 import { plainFirstMessage } from '../shared/workflow-text'
 import type { WorkflowStep } from '../shared/workflows'
 import type {
@@ -161,6 +162,8 @@ export interface IpcDependencies {
   updates: UpdateService
   /** Looks at what Hoot and its sessions use of the processor and memory. */
   usage: Pick<UsageSampler, 'sample'>
+  /** The computer's memory, as it is now. */
+  systemMemory(): SystemMemory
   /**
    * What the plugin Hoot gives Claude Code last reported of a session, for
    * its info bar (see `InfoBarReport`); `null` before it reported anything.
@@ -1232,6 +1235,7 @@ export function registerIpc(deps: IpcDependencies): void {
   deps.updates.on('failed', (message) => send(IpcChannel.updateFailed, message))
 
   handle(IpcChannel.getUsage, () => deps.usage.sample())
+  handle(IpcChannel.getSystemMemory, () => deps.systemMemory())
   handle(IpcChannel.getInfoBarReport, async (_event, value) => {
     const parsed = sessionId.safeParse(value)
     // Only a Claude Code session's, whose id names the file its plugin writes.

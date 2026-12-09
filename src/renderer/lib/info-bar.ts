@@ -1,4 +1,5 @@
-import type { InfoBarReport, RunningTool, TodoProgress } from '../../shared/info-bar'
+import type { ContextFill, InfoBarReport } from '../../shared/info-bar'
+import type { SystemMemory } from '../../shared/usage'
 
 /**
  * A Claude model's id as Claude Code names the model, such as `Opus 5.5` for
@@ -19,35 +20,61 @@ export function modelName(report: InfoBarReport): string | null {
   return report.model === null ? null : claudeModelName(report.model)
 }
 
-/** What the bar shows of what the session's agent does. */
-export type ShownActivity =
-  | { kind: 'tool'; tool: RunningTool }
-  | { kind: 'todos'; todos: TodoProgress }
-  | null
-
-/** How long a tool runs before the bar shows it in place of the todo list's progress. */
-export const TOOL_SHOWN_AFTER_MS = 1_000
-
-/**
- * What the bar shows of what the session's agent does at `now`: the tool it
- * has run longest, unless it has a todo list and that tool started less than
- * `TOOL_SHOWN_AFTER_MS` ago, so that the quick ones do not flicker over the
- * list's progress; else the list's progress, while it has todos left.
- */
-export function shownActivity(report: InfoBarReport, now: number): ShownActivity {
-  const tool = report.tools[0]
-  if (
-    tool !== undefined &&
-    (report.todos === null || now - tool.startedAt >= TOOL_SHOWN_AFTER_MS)
-  ) {
-    return { kind: 'tool', tool }
-  }
-  return report.todos === null ? null : { kind: 'todos', todos: report.todos }
+/** What the bar shows, all of it together. */
+export interface InfoBarContents {
+  model: string
+  /** `null` for a model that takes none, and while it is not known (see `InfoBarReport.effort`). */
+  effort: string | null
+  context: ContextFill
+  /** The computer's memory in use: in percent of all of it, and in bytes. */
+  memory: { percent: number; used: number }
 }
 
-/** The color of the context meter's fill: amber from 70 percent, red from 90. */
-export function contextFill(percent: number): string {
-  if (percent >= 90) return 'bg-red-500'
-  if (percent >= 70) return 'bg-amber-500'
-  return 'bg-foreground/45'
+/**
+ * What the bar shows of a session's report and the computer's memory: all
+ * of it once the model and the memory are known, else nothing, so that its
+ * chips show together rather than one after another. The context counts as
+ * empty before the conversation's first answer.
+ */
+export function infoBarContents(
+  report: InfoBarReport | null,
+  memory: SystemMemory | null,
+): InfoBarContents | null {
+  const model = report === null ? null : modelName(report)
+  if (report === null || model === null || memory === null || memory.total <= 0) return null
+  return {
+    model,
+    effort: report.effort,
+    context: report.context ?? { percent: 0, tokens: 0 },
+    memory: { percent: (memory.used / memory.total) * 100, used: memory.used },
+  }
+}
+
+/** A count of tokens, in thousands, or in millions from a million: `0k`, `136k`, `1.2M`. */
+export function formatTokens(tokens: number): string {
+  // From what would round to 1000k.
+  if (tokens >= 999_500) return `${(tokens / 1_000_000).toFixed(1)}M`
+  return `${Math.round(tokens / 1_000)}k`
+}
+
+/** How full a meter is, as its color tells: `high` turns it amber, `full` red. */
+export type MeterLevel = 'normal' | 'high' | 'full'
+
+/** The percents from which a meter is `high` and `full`. */
+export interface MeterLevels {
+  high: number
+  full: number
+}
+
+/** The context window's levels: compacting the conversation comes nearer from 70 percent. */
+export const CONTEXT_LEVELS: MeterLevels = { high: 70, full: 90 }
+
+/** The memory's levels, higher: a Mac keeps most of its memory in use as a matter of course. */
+export const MEMORY_LEVELS: MeterLevels = { high: 90, full: 95 }
+
+/** How full a meter at `percent` is, by its `levels`. */
+export function meterLevel(percent: number, levels: MeterLevels): MeterLevel {
+  if (percent >= levels.full) return 'full'
+  if (percent >= levels.high) return 'high'
+  return 'normal'
 }

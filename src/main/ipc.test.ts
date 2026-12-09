@@ -22,6 +22,7 @@ import {
 import type { SessionInfo } from '../shared/session'
 import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
+import type { SystemMemory } from '../shared/usage'
 import { LabelError } from './labels/label-store'
 import { deletionInstruction } from './worktrees/deletion'
 import { mergeInstruction } from './worktrees/merge'
@@ -350,13 +351,14 @@ const infoBarReport: InfoBarReport = {
   model: 'claude-opus-5-5',
   modelLabel: 'Opus 5.5',
   effort: 'high',
-  context: 26,
-  tools: [],
-  todos: null,
+  context: { percent: 26, tokens: 104_000 },
 }
 const readInfoBar = vi.fn<(sessionId: string) => Promise<InfoBarReport | null>>(
   async () => infoBarReport,
 )
+const GB = 1_024 ** 3
+/** The computer's memory, as Hoot reads it. */
+const systemMemory = vi.fn<() => SystemMemory>(() => ({ total: 24 * GB, used: 20.6 * GB }))
 
 const sessionManager = Object.assign(emitter(), {
   runningIdsOf: vi.fn<(toolId: string) => string[]>(() => []),
@@ -478,6 +480,7 @@ beforeEach(() => {
     folderAccess,
     fileWatcher,
     readInfoBar,
+    systemMemory,
   } as unknown as Parameters<typeof registerIpc>[0])
 })
 
@@ -497,6 +500,12 @@ describe("a Claude Code session's info bar", () => {
     expect(readInfoBar).toHaveBeenCalledTimes(1)
     sessionManager.runningIdsOf.mockReset()
     sessionManager.runningIdsOf.mockReturnValue([])
+  })
+
+  it("reads the computer's memory as it is at each look", async () => {
+    expect(await invoke(IpcChannel.getSystemMemory)).toEqual({ total: 24 * GB, used: 20.6 * GB })
+    systemMemory.mockReturnValueOnce({ total: 24 * GB, used: 21 * GB })
+    expect(await invoke(IpcChannel.getSystemMemory)).toEqual({ total: 24 * GB, used: 21 * GB })
   })
 })
 

@@ -1,5 +1,15 @@
 # hoot
 
+## 0.1.0-alpha.46
+
+### Minor Changes
+
+- [`b30985b`](https://github.com/Levix0501/hoot/commit/b30985b97386b778fba262a75ba044cc752c4af7) - The bar under each Claude Code session now shows only its model and effort level, the level an agent picks from the moment the session starts, and its context and the computer's memory in use as rings with their tokens and gigabytes beside them and a tooltip naming each.
+
+### Patch Changes
+
+- [`e210ca5`](https://github.com/Levix0501/hoot/commit/e210ca56e2bd04e0d0a8db54e4f31b5b52e6c5ff) - Pi joins the agents: Hoot installs, updates and uninstalls it, runs it on the providers it is signed in to or on yours, and keeps its chats in their conversations.
+
 ## 0.1.0-alpha.45
 
 ### Minor Changes

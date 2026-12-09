@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { piSessionFolders } from '../agents/pi'
 import type { Env } from '../env/env'
 import { commandProgram } from '../tools/command-program'
 import { findCommand } from '../tools/find-command'
@@ -43,6 +44,8 @@ export interface ChatConversations {
    * `null` when they cannot be read.
    */
   antigravityConversations(folder: string): Promise<AgentConversation[] | null>
+  /** The conversations Pi recorded in this folder, oldest first; `null` when they cannot be read. */
+  piConversations(folder: string): Promise<AgentConversation[] | null>
 }
 
 /** Whether two folder paths name the same folder. */
@@ -480,10 +483,124 @@ async function antigravityConversations(
   return conversations.toSorted((a, b) => a.createdAt - b.createdAt)
 }
 
+/** What Hoot reads of a session file of Pi's (see `readPiSession`). */
+interface PiSession {
+  id: string
+  /** The folder Pi worked in. */
+  folder: string
+  /** When it started, in milliseconds since the Unix epoch; `NaN` where it says none. */
+  startedAt: number
+  /** Whether a message of the user's was sent in it. */
+  messaged: boolean
+  /** The name it was last given, as with `/name`. */
+  title: string | null
+}
+
+/**
+ * What a session file of Pi's records: its first line says the
+ * conversation's id, folder and start, and whether it was made from another
+ * one, as by `/fork` or `/clone`, which copies that one's entries with their
+ * own times. A message of the user's counts as sent in it when it is no
+ * copy: in one made from another, only one no older than the file's start.
+ * `null` for a file that is no session of Pi's.
+ */
+async function readPiSession(file: string): Promise<PiSession | null> {
+  const input = createReadStream(file)
+  const lines = createInterface({ input, crlfDelay: Number.POSITIVE_INFINITY })
+  try {
+    let session: PiSession | null = null
+    let copied = false
+    for await (const line of lines) {
+      if (session === null) {
+        const header = objectLine(line)
+        if (header?.type !== 'session' || typeof header.id !== 'string') return null
+        if (typeof header.cwd !== 'string' || header.id === '') return null
+        session = {
+          id: header.id,
+          folder: header.cwd,
+          startedAt: milliseconds(header.timestamp),
+          messaged: false,
+          title: null,
+        }
+        copied = typeof header.parentSession === 'string' && header.parentSession !== ''
+        continue
+      }
+      if (!line.includes('"user"') && !line.includes('"session_info"')) continue
+      const record = objectLine(line)
+      if (record === null) continue
+      if (record.type === 'session_info') {
+        const name = typeof record.name === 'string' ? record.name.trim() : ''
+        session.title = name === '' ? null : name
+        continue
+      }
+      const message = record.message
+      if (record.type !== 'message' || typeof message !== 'object' || message === null) continue
+      if ((message as { role?: unknown }).role !== 'user') continue
+      const at = milliseconds(record.timestamp)
+      if (
+        !copied ||
+        Number.isNaN(at) ||
+        Number.isNaN(session.startedAt) ||
+        at >= session.startedAt
+      ) {
+        session.messaged = true
+      }
+    }
+    return session
+  } finally {
+    lines.close()
+    input.destroy()
+  }
+}
+
+/**
+ * The conversations Pi recorded in a folder, from the session files it keeps
+ * for it (see `piSessionFolders`), each the folder's, as its first line says.
+ * Only those in which a message was sent are conversations here: Pi writes a
+ * file once one is, but one made from another, as by `/fork`, holds copies
+ * of that one's messages (see `readPiSession`). Each has the name it was
+ * last given, if any. `null` when the files cannot be read.
+ */
+async function piConversations(
+  home: string,
+  env: Env,
+  folder: string,
+): Promise<AgentConversation[] | null> {
+  const { folders } = await piSessionFolders(home, env, folder)
+  const real = await fs.realpath(folder).catch(() => folder)
+  const conversations = new Map<string, AgentConversation>()
+  for (const sessions of folders) {
+    let names: string[]
+    try {
+      names = await fs.readdir(sessions)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      return null
+    }
+    for (const name of names) {
+      if (!name.endsWith('.jsonl')) continue
+      let session: PiSession | null
+      try {
+        session = await readPiSession(path.join(sessions, name))
+      } catch {
+        return null
+      }
+      if (session === null || !session.messaged || conversations.has(session.id)) continue
+      if (!sameFolder(session.folder, folder) && !sameFolder(session.folder, real)) continue
+      conversations.set(session.id, {
+        id: session.id,
+        title: session.title,
+        createdAt: Number.isNaN(session.startedAt) ? 0 : session.startedAt,
+      })
+    }
+  }
+  return [...conversations.values()].toSorted((a, b) => a.createdAt - b.createdAt)
+}
+
 /**
  * The agent records Hoot reads on this computer: Claude Code's transcripts,
- * Codex's session files, OpenCode's session list and Antigravity CLI's
- * summaries of its conversations.
+ * Codex's session files, OpenCode's session list, Antigravity CLI's
+ * summaries of its conversations and Pi's session files.
  */
 export function localChatConversations(options: {
   home: string
@@ -512,6 +629,9 @@ export function localChatConversations(options: {
     },
     antigravityConversations(folder) {
       return antigravityConversations(options.home, folder)
+    },
+    async piConversations(folder) {
+      return piConversations(options.home, (await options.getLoginEnvironment()).env, folder)
     },
   }
 }

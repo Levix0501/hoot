@@ -5,6 +5,7 @@ import { envVariable, type Env } from '../env/env'
 import { commandTarget } from '../tools/command-program'
 import { canonicalPath, isInside, samePath } from './agent-paths'
 import type { ComputerNpm } from './npm'
+import { piInstallRoot } from './pi'
 
 /**
  * How an agent was installed, with what updating it needs: for npm, the
@@ -46,6 +47,7 @@ export const OFFICIAL_UPDATE_COMMANDS: Record<CodingToolId, string> = {
   codex: 'update',
   opencode: 'upgrade',
   antigravity: 'update',
+  pi: 'update',
 }
 
 async function isExecutable(file: string): Promise<boolean> {
@@ -136,8 +138,10 @@ async function homebrewMethod(target: string): Promise<DetectedInstallMethod | n
  * program itself on Windows), and on Windows also in `~/.claude/bin/claude.exe`;
  * Codex's is in the `packages/standalone/` folder of where it keeps its files
  * (`CODEX_HOME`, or `~/.codex`), which holds on Windows too; OpenCode's
- * command is `~/.opencode/bin/opencode`; and Antigravity CLI's program is
- * `~/.local/bin/agy`, on Windows `%LOCALAPPDATA%\agy\bin\agy.exe`.
+ * command is `~/.opencode/bin/opencode`; Antigravity CLI's program is
+ * `~/.local/bin/agy`, on Windows `%LOCALAPPDATA%\agy\bin\agy.exe`; and Pi's
+ * launcher is beside the folder of its releases, which its installer marks
+ * (see `piInstallRoot`).
  */
 async function isOfficialInstallation(
   tool: CodingToolDefinition,
@@ -204,6 +208,8 @@ async function isOfficialInstallation(
         ) && paths.basename(command).toLowerCase() === (platform === 'win32' ? 'agy.exe' : 'agy')
       )
     }
+    case 'pi':
+      return (await piInstallRoot(target, platform)) !== null
   }
 }
 

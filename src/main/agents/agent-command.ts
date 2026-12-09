@@ -7,6 +7,7 @@ import { envVariable, type Env } from '../env/env'
 import { commandTarget } from '../tools/command-program'
 import { pathFolders } from '../tools/find-command'
 import { canonicalPath } from './agent-paths'
+import { piAgentFolder } from './pi'
 
 /** The rules by which paths are written on `platform`. */
 function pathRules(platform: NodeJS.Platform): path.PlatformPath {
@@ -20,7 +21,10 @@ function pathRules(platform: NodeJS.Platform): path.PlatformPath {
  * profile the others add theirs to. Claude Code's is `~/.local/bin`; Codex's
  * the folder `CODEX_INSTALL_DIR` names, else `~/.local/bin`, on Windows
  * `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`; OpenCode's `~/.opencode/bin`;
- * Antigravity CLI's `~/.local/bin`, on Windows `%LOCALAPPDATA%\agy\bin`.
+ * Antigravity CLI's `~/.local/bin`, on Windows `%LOCALAPPDATA%\agy\bin`;
+ * Pi's the `bin` folder of where it keeps its files (see `piAgentFolder`),
+ * which holds its launcher, and outside Windows its command too where no
+ * folder on PATH took it.
  */
 export function installerFolders(
   tool: CodingToolId,
@@ -48,6 +52,8 @@ export function installerFolders(
       const local = envVariable(env, 'LOCALAPPDATA', platform)
       return local && paths.isAbsolute(local) ? [paths.join(local, 'agy', 'bin')] : []
     }
+    case 'pi':
+      return [paths.join(piAgentFolder(home, env, platform), 'bin')]
   }
 }
 

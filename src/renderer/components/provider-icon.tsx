@@ -37,7 +37,7 @@ import { ToolIcon } from './tool-icon'
 type Svg = ComponentType<SVGProps<SVGSVGElement> & { title?: string }>
 
 /** The providers' marks, in their own colors where they have them, else in the text's. */
-const MARKS: Record<Exclude<ProviderMark, 'custom' | 'opencode'>, Svg> = {
+const MARKS: Record<Exclude<ProviderMark, 'custom' | 'opencode' | 'pi'>, Svg> = {
   ai302: Ai302Icon,
   aihubmix: AiHubMixIcon,
   anthropic: AnthropicIcon,
@@ -68,10 +68,14 @@ const MARKS: Record<Exclude<ProviderMark, 'custom' | 'opencode'>, Svg> = {
   zhipu: ZhipuIcon,
 }
 
-/** A provider's mark: its maker's, OpenCode's for its free models, or a plain one Hoot does not know. */
+/**
+ * A provider's mark: its maker's, OpenCode's for its free models, Pi's for
+ * its own providers, or a plain one Hoot does not know.
+ */
 export function ProviderMarkIcon({ mark, className }: { mark: ProviderMark; className?: string }) {
   if (mark === 'custom') return <ServerIcon className={className} aria-hidden />
   if (mark === 'opencode') return <ToolIcon toolId="opencode" className={className} />
+  if (mark === 'pi') return <ToolIcon toolId="pi" className={className} />
   const Mark = MARKS[mark]
   // Without the title its file has, which would show as a tooltip.
   return <Mark className={className} title="" aria-hidden />

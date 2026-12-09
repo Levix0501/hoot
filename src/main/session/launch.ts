@@ -8,10 +8,12 @@ import { HOOK_EVENTS, HOOT_ENV, MODEL_SWITCH_EVENT } from '../../shared/hoot-cli
 import { issueFirstMessage, type Issue } from '../../shared/issues'
 import {
   agentModels,
+  bareModel,
   catalogModelOf,
   claudeDefaultEffort,
   claudeEffortsOf,
   namesClaudeModel,
+  providerFirstModel,
   type ModelCatalogs,
   type ModelMap,
   type Provider,
@@ -45,6 +47,7 @@ import type { SessionFiles } from '../workflows/workflow-executor'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
 import { infoBarFilePath } from './claude-code-plugin'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig } from './opencode-plugin'
+import { piProviderFilePath, piSessionProvider, type PiSessionProvider } from './pi-extension'
 import { SessionError, type SessionLaunch } from './session-manager'
 
 export interface LaunchContext {
@@ -123,6 +126,8 @@ export interface LaunchContext {
   claudeCodePlugin(env: Env): Promise<string | null>
   /** The folder of the plugin Hoot gives OpenCode (see `openCodePluginFolder`). */
   openCodePlugin: string
+  /** The file of the extension Hoot gives Pi (see `piExtensionFile`). */
+  piExtension: string
   /**
    * The folder of the hooks Hoot gives Antigravity CLI, which its sessions
    * take as a folder of their workspace (see `antigravityHooksFolder`).
@@ -337,13 +342,15 @@ async function writeClaudeSettings(
  * What turns an agent's own updater off in a session of an agent that does
  * not update itself (see `LaunchContext.updatesItself`): Claude Code's
  * variable, which leaves `claude update` working; OpenCode's; Antigravity
- * CLI's, which takes nothing but `true`. Codex takes an argument instead (see
- * `CODEX_NO_UPDATE_CHECK`).
+ * CLI's, which takes nothing but `true`; Pi's, which keeps it from saying a
+ * newer version is out, as it updates only when told. Codex takes an argument
+ * instead (see `CODEX_NO_UPDATE_CHECK`).
  */
 const NO_SELF_UPDATE_ENV: Partial<Record<CodingToolId, Record<string, string>>> = {
   claude: { DISABLE_AUTOUPDATER: '1' },
   opencode: { OPENCODE_DISABLE_AUTOUPDATE: '1' },
   antigravity: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+  pi: { PI_SKIP_VERSION_CHECK: '1' },
 }
 
 /** The arguments that keep Codex from offering to update itself when a session starts. */
@@ -392,6 +399,25 @@ async function writeCodexCatalog(
     console.error("Could not write the Codex session's catalog:", error)
     await fs.rm(file, { force: true }).catch(() => {})
     return null
+  }
+}
+
+/**
+ * Writes the provider a Pi session runs on into its file, readable by its
+ * owner alone, as it holds the provider's key, and returns where that is.
+ */
+async function writePiProvider(context: LaunchContext, given: PiSessionProvider): Promise<string> {
+  const file = piProviderFilePath(context.settingsFolder, context.hoot.sessionId)
+  try {
+    await fs.mkdir(context.settingsFolder, { recursive: true, mode: 0o700 })
+    await fs.writeFile(file, JSON.stringify(given), { mode: 0o600 })
+    await fs.chmod(file, 0o600)
+    return file
+  } catch (error) {
+    await fs.rm(file, { force: true }).catch(() => {})
+    throw new SessionError(
+      `Could not write the session's provider: ${error instanceof Error ? error.message : String(error)}`,
+    )
   }
 }
 
@@ -502,9 +528,9 @@ function picksServer(extraArgs: readonly string[]): boolean {
 
 /**
  * The arguments that continue a chat's conversation: Claude Code's
- * `--resume`, OpenCode's `-s`, Codex's `resume` subcommand and Antigravity
- * CLI's `--conversation`. A new conversation starts as any other session
- * does, with an id the agent picks.
+ * `--resume`, OpenCode's `-s`, Codex's `resume` subcommand, Antigravity
+ * CLI's `--conversation` and Pi's `--session`. A new conversation starts as
+ * any other session does, with an id the agent picks.
  */
 export function chatLaunchArguments(
   tool: CodingToolId,
@@ -523,17 +549,20 @@ export function chatLaunchArguments(
       return { before: ['resume', id], after: [] }
     case 'antigravity':
       return { before: [], after: [`--conversation=${id}`] }
+    case 'pi':
+      return { before: [], after: ['--session', id] }
   }
 }
 
 /**
  * The arguments that send an agent the first message of a conversation it
- * starts, after all its others, without its NUL characters: for Claude Code
- * and Codex the message after `--`, which ends the options, so that one
+ * starts, after all its others, without its NUL characters: for Claude Code,
+ * Codex and Pi the message after `--`, which ends the options, so that one
  * starting with `-` is still the message, and for OpenCode and Antigravity
  * CLI the value of its `--prompt` or `--prompt-interactive`, given with `=`,
- * as one argument. Each agent sends it as soon as it is ready, without the
- * user typing anything.
+ * as one argument. Pi reads an argument starting with `@` as a file to
+ * attach, after `--` too, so such a message starts with a space. Each agent
+ * sends it as soon as it is ready, without the user typing anything.
  */
 export function firstMessageArguments(tool: CodingToolId, message: string): string[] {
   const text = withoutNul(message)
@@ -545,6 +574,8 @@ export function firstMessageArguments(tool: CodingToolId, message: string): stri
       return [`--prompt=${text}`]
     case 'antigravity':
       return [`--prompt-interactive=${text}`]
+    case 'pi':
+      return ['--', text.startsWith('@') ? ` ${text}` : text]
   }
 }
 
@@ -620,7 +651,9 @@ export async function agentCommandOf(
  * names; the cleanup removes that file too. Codex also runs without its shared
  * background server, and on a provider of the user's, with a catalog of the
  * provider's models (see `codexSessionCatalog`). Antigravity CLI gets the
- * folder of Hoot's hooks (see `antigravityArguments`). OpenCode gets Hoot's
+ * folder of Hoot's hooks (see `antigravityArguments`). Pi gets Hoot's
+ * extension, and on a provider of the user's the file of that provider,
+ * which the cleanup removes (see `PiSessionProvider`). OpenCode gets Hoot's
  * plugin instead, in its environment (see `openCodeCliConfig`), with no
  * argument for it, and connects to Hoot's server of OpenCode where it is
  * given one, with its password in its environment, unless its extra
@@ -763,6 +796,23 @@ export async function resolveLaunch(
     if (!ownUpdates) providerArguments = [...providerArguments, ...CODEX_NO_UPDATE_CHECK]
   } else if (tool.id === 'antigravity') {
     hookArguments = antigravityArguments(context.antigravityHooks, cwd, chat, agent.extraArgs)
+  } else if (tool.id === 'pi') {
+    // Pi runs a provider of the user's by Hoot's extension, which registers
+    // it from a file the session's environment names, under the name the
+    // session's model is picked by; on its own providers, with no file.
+    hookArguments = ['-e', context.piExtension]
+    delete env[HOOT_ENV.piProvider]
+    const provider = context.provider
+    if (provider !== null && provider.own === null) {
+      const model = agent.model ?? providerFirstModel('pi', provider, context.catalogs())
+      const given = model === null ? null : piSessionProvider(provider, context.catalogs(), model)
+      if (model === null || given === null) {
+        throw new SessionError(`${tool.label} cannot run ${provider.name}.`)
+      }
+      settingsFile = await writePiProvider(context, given)
+      env[HOOT_ENV.piProvider] = settingsFile
+      agent = { ...agent, model: `${given.name}/${bareModel(model)}` }
+    }
   }
   const removeSettings = () => {
     if (settingsFile !== null) rmSync(settingsFile, { force: true })

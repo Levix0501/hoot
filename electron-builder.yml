@@ -15,8 +15,8 @@ files:
 # The launchers of hoot, the command line program of Hoot's sessions, which
 # Hoot puts first on their PATH: files of their own, which shells can run. And
 # the plugins Hoot gives Claude Code and OpenCode, which they load from their
-# folders, and the folder of the hooks Hoot gives Antigravity CLI, which it adds to
-# the workspace.
+# folders, the extension Hoot gives Pi, which it loads from its file, and the
+# folder of the hooks Hoot gives Antigravity CLI, which it adds to the workspace.
 extraResources:
   - from: resources/bin
     to: bin
@@ -24,6 +24,8 @@ extraResources:
     to: claude-code-plugin
   - from: resources/opencode-plugin
     to: opencode-plugin
+  - from: resources/pi-extension
+    to: pi-extension
   - from: resources/antigravity-hooks
     to: antigravity-hooks
 # node-pty ships prebuilt Node-API binaries, which Electron loads as they are.

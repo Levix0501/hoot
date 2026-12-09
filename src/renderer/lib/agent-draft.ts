@@ -12,6 +12,7 @@ import {
   namesClaudeModel,
   openCodeDefaultEffort,
   openCodeEffortsOf,
+  piEffortsOf,
   providerFirstModel,
   providerFormat,
   type Agent,
@@ -84,8 +85,8 @@ export function modelChoices(
  * The effort levels of a model, or of the one an agent made without a model
  * runs, on a provider: on a provider of the user's, those models.dev lists
  * for the model, as each harness takes them (see `claudeEffortsOf`,
- * `codexEffortsOf` and `openCodeEffortsOf`); on the harness's own models,
- * those its configuration gives the model.
+ * `codexEffortsOf`, `openCodeEffortsOf` and `piEffortsOf`); on the harness's
+ * own models, those its configuration gives the model.
  */
 export function effortsOf(
   harness: CodingToolId,
@@ -108,6 +109,8 @@ export function effortsOf(
       case 'antigravity':
         // It runs no provider of the user's.
         return []
+      case 'pi':
+        return piEffortsOf(listed)
     }
   }
   const options = state?.launchOptions
@@ -123,7 +126,7 @@ export function effortsOf(
  * names where the model takes it, for Codex (see `codexDefaultEffort`) and
  * for OpenCode (see `openCodeDefaultEffort`); on the harness's own models,
  * the one its configuration names where the model takes it. `null` where
- * the harness picks one Hoot does not know.
+ * the harness picks one Hoot does not know, as Pi does.
  */
 export function defaultEffortOf(
   harness: CodingToolId,
@@ -152,6 +155,7 @@ export function defaultEffortOf(
         : openCodeDefaultEffort(catalogModelOf(catalogs, harness, provider, runs))
     }
     case 'antigravity':
+    case 'pi':
       return null
   }
 }

@@ -18,6 +18,7 @@ class FakeConversations implements ChatConversations {
   codex: AgentConversation[] | null = []
   opencode: AgentConversation[] | null = []
   antigravity: AgentConversation[] | null = []
+  pi: AgentConversation[] | null = []
 
   async claudeConversation(): Promise<boolean> {
     return this.claude
@@ -33,6 +34,10 @@ class FakeConversations implements ChatConversations {
 
   async antigravityConversations(): Promise<AgentConversation[] | null> {
     return this.antigravity
+  }
+
+  async piConversations(): Promise<AgentConversation[] | null> {
+    return this.pi
   }
 }
 
@@ -60,7 +65,7 @@ function agentOf(toolId: CodingToolId): ChatAgent {
 const endedSaved = (
   savedSessionId: string,
   worktreePath: string,
-  toolId: 'claude' | 'codex' | 'opencode',
+  toolId: CodingToolId,
 ): SessionInfo => ({
   id: `session-${savedSessionId}`,
   projectRoot: '/work/project',
@@ -79,7 +84,7 @@ const endedSaved = (
 const endedLocal = (
   savedSessionId: string,
   projectRoot: string,
-  toolId: 'claude' | 'codex' | 'opencode',
+  toolId: CodingToolId,
 ): SessionInfo => ({
   id: `session-${savedSessionId}`,
   projectRoot,
@@ -2138,6 +2143,50 @@ describe('ChatManager', () => {
     conversations.opencode.push({ id: 'ses_two', title: 'Two', createdAt: ++clock })
     again = await restarted()
     expect(again.get(saved.id)).toMatchObject({ conversationId: 'ses_two', title: 'Two' })
+  })
+
+  /** A report of a message sent in a conversation of a folder, as Hoot's extension for Pi gives it. */
+  const piMessage = (conversationId: string, folder: string): HookEventReport => ({
+    ...hook('UserPromptSubmit', conversationId, null, ++clock),
+    folder,
+  })
+
+  it('goes on only in a conversation Pi reports in the session’s folder', async () => {
+    const folder = worktreeFolder('fix-login-bug')
+    const elsewhere = worktreeFolder('another-project')
+    const saved = manager.createSavedSession('/work/project', folder, agentOf('pi'))
+    await start(saved.id)
+    manager.noteHookEvent(saved.id, piMessage('019b-one', folder))
+    await manager.flush()
+    expect(manager.get(saved.id)).toMatchObject({ conversationId: '019b-one', hasMessages: true })
+    // One of another folder, as `/resume` can pick from all of Pi's.
+    manager.noteHookEvent(saved.id, piMessage('019b-elsewhere', elsewhere))
+    await manager.flush()
+    expect(manager.get(saved.id)?.conversationId).toBe('019b-one')
+    manager.sessionEnded(endedSaved(saved.id, folder, 'pi'))
+    await manager.flush()
+    expect(manager.get(saved.id)?.conversationId).toBe('019b-one')
+  })
+
+  it('reads at its next start only the runs of a Pi session that Hoot did not see end', async () => {
+    const folder = worktreeFolder('fix-login-bug')
+    const saved = manager.createSavedSession('/work/project', folder, agentOf('pi'))
+    // Hoot's extension reports nothing, as where Pi could not load it.
+    await start(saved.id)
+    conversations.pi = [{ id: '019b-one', title: 'One', createdAt: clock }]
+    manager.sessionEnded(endedSaved(saved.id, folder, 'pi'))
+    await manager.flush()
+    expect(manager.get(saved.id)?.conversationId).toBe('019b-one')
+    // One started out of Hoot in the worktree since does not change it.
+    conversations.pi.push({ id: '019b-outside', title: 'Outside', createdAt: ++clock })
+    let again = await restarted()
+    expect(again.get(saved.id)?.conversationId).toBe('019b-one')
+    // A run Hoot did not see end, in which one started, goes on to it.
+    await again.prepareSession(saved.id)
+    again.opened(saved.id)
+    conversations.pi.push({ id: '019b-two', title: 'Two', createdAt: ++clock })
+    again = await restarted()
+    expect(again.get(saved.id)).toMatchObject({ conversationId: '019b-two', title: 'Two' })
   })
 
   it('lists none of the earlier conversations of a worktree as a session of its own', async () => {

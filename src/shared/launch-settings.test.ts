@@ -32,7 +32,7 @@ describe('launch settings', () => {
     expect(withDefaultAgent(null, 'agent-1')).toBeNull()
     expect(withHarnessOrder(settings, ['codex', 'claude'])).toEqual({
       ...settings,
-      harnessOrder: ['codex', 'claude', 'opencode', 'antigravity'],
+      harnessOrder: ['codex', 'claude', 'opencode', 'antigravity', 'pi'],
     })
     expect(withHarnessOrder(null, ['codex'])).toBeNull()
   })

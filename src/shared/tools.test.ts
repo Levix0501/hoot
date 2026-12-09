@@ -11,12 +11,13 @@ import {
 } from './tools'
 
 describe('tools', () => {
-  it('defines the five tools with their commands', () => {
+  it('defines the six tools with their commands', () => {
     expect(TOOLS.map((tool) => [tool.id, tool.label, tool.command])).toEqual([
       ['claude', 'Claude Code', 'claude'],
       ['codex', 'Codex', 'codex'],
       ['opencode', 'OpenCode', 'opencode'],
       ['antigravity', 'Antigravity CLI', 'agy'],
+      ['pi', 'Pi', 'pi'],
       ['shell', 'Terminal', null],
     ])
   })
@@ -27,6 +28,7 @@ describe('tools', () => {
       ['codex', '@openai/codex', true],
       ['opencode', '@opencode/cli', true],
       ['antigravity', null, false],
+      ['pi', '@earendil-works/pi-coding-agent', true],
     ])
     expect(getCodingTool('codex').npmPackage).toBe('@openai/codex')
     expect(() => getCodingTool('shell' as never)).toThrow(/Unknown coding tool/)
@@ -38,6 +40,7 @@ describe('tools', () => {
       ['codex', '0.163.0'],
       ['opencode', '2.1.0'],
       ['antigravity', '1.4.0'],
+      ['pi', '1.1.0'],
     ])
   })
 
@@ -46,32 +49,36 @@ describe('tools', () => {
   })
 
   it('treats every tool except the shell as a coding tool', () => {
-    expect([...CODING_TOOL_IDS]).toEqual(['claude', 'codex', 'opencode', 'antigravity'])
+    expect([...CODING_TOOL_IDS]).toEqual(['claude', 'codex', 'opencode', 'antigravity', 'pi'])
     expect(TOOLS.filter((tool) => tool.command !== null).map((tool) => tool.id)).toEqual([
       ...CODING_TOOL_IDS,
     ])
   })
 
   it('normalizes any harness order to every coding tool once', () => {
-    expect(normalizeHarnessOrder()).toEqual(['claude', 'codex', 'opencode', 'antigravity'])
-    expect(normalizeHarnessOrder(null)).toEqual(['claude', 'codex', 'opencode', 'antigravity'])
+    const all = ['claude', 'codex', 'opencode', 'antigravity', 'pi']
+    expect(normalizeHarnessOrder()).toEqual(all)
+    expect(normalizeHarnessOrder(null)).toEqual(all)
     expect(normalizeHarnessOrder(['codex', 'antigravity'])).toEqual([
       'codex',
       'antigravity',
       'claude',
       'opencode',
+      'pi',
     ])
     expect(normalizeHarnessOrder(['opencode', 'unknown', 42, 'opencode', 'claude'])).toEqual([
       'opencode',
       'claude',
       'codex',
       'antigravity',
+      'pi',
     ])
     expect(orderedCodingTools(['antigravity', 'codex']).map((tool) => tool.id)).toEqual([
       'antigravity',
       'codex',
       'claude',
       'opencode',
+      'pi',
     ])
   })
 
@@ -79,16 +86,16 @@ describe('tools', () => {
     // Only claude, opencode and antigravity are installed; codex stays at index 1.
     expect(
       reorderHarnesses(
-        ['claude', 'codex', 'opencode', 'antigravity'],
+        ['claude', 'codex', 'opencode', 'antigravity', 'pi'],
         ['antigravity', 'claude', 'opencode'],
       ),
-    ).toEqual(['antigravity', 'codex', 'claude', 'opencode'])
+    ).toEqual(['antigravity', 'codex', 'claude', 'opencode', 'pi'])
     // Reordering all harnesses replaces the full order.
     expect(
       reorderHarnesses(
-        ['claude', 'codex', 'opencode', 'antigravity'],
-        ['codex', 'opencode', 'antigravity', 'claude'],
+        ['claude', 'codex', 'opencode', 'antigravity', 'pi'],
+        ['codex', 'opencode', 'pi', 'antigravity', 'claude'],
       ),
-    ).toEqual(['codex', 'opencode', 'antigravity', 'claude'])
+    ).toEqual(['codex', 'opencode', 'pi', 'antigravity', 'claude'])
   })
 })

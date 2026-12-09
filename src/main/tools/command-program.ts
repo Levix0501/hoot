@@ -20,9 +20,10 @@ const CMD_FILE = /\.cmd$/i
 /**
  * The file that a shim of npm or pnpm points to, or `null` when the file is
  * no such shim. read-cmd-shim knows a shim by its extension spelled `.cmd`,
- * which `which` spells as PATHEXT does, usually `.CMD`. npm's own command,
- * which the Node.js installer writes, is a batch file of a kind read-cmd-shim
- * does not know: it runs the npm-cli.js beside it.
+ * which `which` spells as PATHEXT does, usually `.CMD`. Two batch files are
+ * of a kind read-cmd-shim does not know: npm's own command, which the Node.js
+ * installer writes, runs the npm-cli.js beside it, and Pi's, which Pi's
+ * official installer writes, the pi-launcher.js beside it.
  */
 async function shimTarget(shim: string): Promise<string | null> {
   const cmd = shim.replace(CMD_FILE, '.cmd')
@@ -33,9 +34,13 @@ async function shimTarget(shim: string): Promise<string | null> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOTASHIM') throw error
   }
-  if (path.basename(cmd).toLowerCase() !== 'npm.cmd') return null
-  const npmCli = path.join(path.dirname(shim), 'node_modules', 'npm', 'bin', 'npm-cli.js')
-  return (await fs.stat(npmCli).catch(() => null))?.isFile() ? npmCli : null
+  const folder = path.dirname(shim)
+  const script = {
+    'npm.cmd': path.join(folder, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    'pi.cmd': path.join(folder, 'pi-launcher.js'),
+  }[path.basename(cmd).toLowerCase()]
+  if (script === undefined) return null
+  return (await fs.stat(script).catch(() => null))?.isFile() ? script : null
 }
 
 /**

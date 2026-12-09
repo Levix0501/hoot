@@ -72,6 +72,14 @@ describe('extraArgumentKinds', () => {
       model: false,
       effort: false,
     })
+    expect(
+      extraArgumentKinds('pi', ['--provider', 'anthropic', '--model=claude-opus-4-5', '--approve']),
+    ).toEqual({ permission: false, model: true, effort: false })
+    expect(extraArgumentKinds('pi', ['--thinking=high'])).toEqual({
+      permission: false,
+      model: false,
+      effort: true,
+    })
   })
 
   it('does not take the value of a config override for another option', () => {
@@ -101,6 +109,24 @@ describe('commandSegments', () => {
     ])
     expect(segments[1]).toMatchObject({ locked: true, note: 'Added by YOLO mode' })
     expect(displayCommand(segments)).toBe('claude --dangerously-skip-permissions')
+  })
+
+  it('shows no YOLO argument for an agent that has none, as Pi, which asks about nothing it runs', () => {
+    expect(YOLO_ARGUMENTS.pi).toEqual([])
+    const segments = commandSegments({
+      tool: 'pi',
+      program: 'pi',
+      yoloMode: true,
+      settings: settings({ model: 'anthropic/claude-opus-4-5', effort: 'high' }),
+      modelEfforts: ['minimal', 'low', 'medium', 'high'],
+      defaultEfforts: [],
+    })
+    expect(segments.map((segment) => segment.text)).toEqual([
+      'pi',
+      '--model anthropic/claude-opus-4-5',
+      '--thinking high',
+    ])
+    expect(displayCommand(segments)).toBe('pi --model anthropic/claude-opus-4-5 --thinking high')
   })
 
   it('shows the chosen model and effort as their arguments', () => {

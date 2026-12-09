@@ -5,6 +5,7 @@ import { envVariable, type Env } from '../env/env'
 import { canonicalPath, isInside } from './agent-paths'
 import type { DetectedInstallMethod } from './install-method'
 import { canCreateFilesIn } from './npm'
+import { piInstallFiles, piInstallRoot } from './pi'
 
 /**
  * A command as a user would run it: on Windows, npm's batch file rather than
@@ -25,6 +26,7 @@ const INSTALL_SCRIPTS: Record<CodingToolId, string> = {
   codex: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
   opencode: 'curl -fsSL https://opencode.ai/v2/install | bash',
   antigravity: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+  pi: 'curl -fsSL https://pi.dev/install.sh | sh',
 }
 
 /**
@@ -35,6 +37,7 @@ const WINDOWS_INSTALL_SCRIPTS: Partial<Record<CodingToolId, string>> = {
   claude: 'irm https://claude.ai/install.ps1 | iex',
   codex: 'irm https://chatgpt.com/codex/install.ps1 | iex',
   antigravity: 'irm https://antigravity.google/cli/install.ps1 | iex',
+  pi: 'irm https://pi.dev/install.ps1 | iex',
 }
 
 /**
@@ -95,7 +98,7 @@ export function officialInstallCommand(
  * `upgrade` takes any version, older ones too. `null` where Hoot cannot pick
  * a version: for Homebrew, which keeps only its newest, for an installation
  * Hoot cannot tell how was made, for Codex's installer on Windows, and for
- * Antigravity CLI, whose installer and own `update` take no version.
+ * Antigravity CLI and Pi, whose installers and own `update` take no version.
  */
 export function switchCommandOf(
   tool: CodingToolDefinition,
@@ -148,9 +151,10 @@ export type UninstallPlan =
  * Codex's commands that lead into `packages/standalone` in where it keeps its
  * files, and that folder; OpenCode's program and the `opencode2` beside it,
  * which `opencode uninstall` leaves to the user; Antigravity CLI's program,
- * which its installer says to delete for a fresh installation. Codex's,
- * OpenCode's and Antigravity CLI's on Windows are left alone, untried there.
- * Settings, sign-ins and history stay.
+ * which its installer says to delete for a fresh installation; Pi's launcher,
+ * the links to it and its releases (see `piInstallFiles`). Codex's,
+ * OpenCode's, Antigravity CLI's and Pi's on Windows are left alone, untried
+ * there. Settings, sign-ins and history stay.
  */
 async function officialFiles(
   tool: CodingToolId,
@@ -183,6 +187,10 @@ async function officialFiles(
     case 'antigravity':
       if (platform === 'win32') return null
       return [command]
+    case 'pi': {
+      const root = await piInstallRoot(await canonicalPath(command), platform)
+      return root === null ? null : piInstallFiles(command, root, platform)
+    }
   }
 }
 

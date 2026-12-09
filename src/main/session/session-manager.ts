@@ -200,6 +200,11 @@ export class SessionManager extends EventEmitter<{
     if (!record.starting) this.emit('updated', { ...record.info })
   }
 
+  /** The tool a session runs, while Hoot knows the session; `null` for any other id. */
+  toolIdOf(id: string): ToolId | null {
+    return this.records.get(id)?.info.toolId ?? null
+  }
+
   /** The chat whose agent the session runs, if any. */
   chatIdOf(id: string): string | null {
     return this.records.get(id)?.info.chatId ?? null

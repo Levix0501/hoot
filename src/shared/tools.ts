@@ -1,5 +1,5 @@
 /** Tools that run an agent CLI. */
-export const CODING_TOOL_IDS = ['claude', 'codex', 'opencode', 'antigravity'] as const
+export const CODING_TOOL_IDS = ['claude', 'codex', 'opencode', 'antigravity', 'pi'] as const
 
 export const TOOL_IDS = [...CODING_TOOL_IDS, 'shell'] as const
 
@@ -77,6 +77,16 @@ export const TOOLS: readonly ToolDefinition[] = [
     minimumVersion: '1.4.0',
   },
   {
+    // Its official installer installs its latest version alone, and its own
+    // `pi update` takes no other; npm installs any of them.
+    id: 'pi',
+    label: 'Pi',
+    command: 'pi',
+    npmPackage: '@earendil-works/pi-coding-agent',
+    versions: true,
+    minimumVersion: '1.1.0',
+  },
+  {
     id: 'shell',
     label: 'Terminal',
     command: null,
@@ -92,8 +102,8 @@ export function getTool(id: ToolId): ToolDefinition {
 }
 
 /**
- * The coding tools, which run an agent: Claude Code, Codex, OpenCode and
- * Antigravity CLI, in this order.
+ * The coding tools, which run an agent: Claude Code, Codex, OpenCode,
+ * Antigravity CLI and Pi, in this order.
  */
 export const CODING_TOOLS: readonly CodingToolDefinition[] = TOOLS.filter(
   (tool): tool is CodingToolDefinition => tool.command !== null,

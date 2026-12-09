@@ -71,6 +71,14 @@ describe('defaultSessionName', () => {
     expect(defaultSessionName('claude', '✳ ✳ Twice')).toBe('✳ Twice')
   })
 
+  it('takes the name of a Pi session from its title, which names its folder, and else nothing', () => {
+    expect(defaultSessionName('pi', 'π - hoot')).toBe('Pi')
+    expect(defaultSessionName('pi', 'π - Fix login bug - hoot')).toBe('Fix login bug')
+    // A name with the separator in it, the folder after the last one.
+    expect(defaultSessionName('pi', 'π - Auth - part 2 - hoot')).toBe('Auth - part 2')
+    expect(defaultSessionName('pi', 'Set by a program')).toBe('Set by a program')
+  })
+
   it('uses the tool name when no text is left', () => {
     expect(defaultSessionName('claude', '')).toBe('Claude Code')
     expect(defaultSessionName('claude', '✳ ')).toBe('Claude Code')

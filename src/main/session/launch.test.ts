@@ -38,6 +38,7 @@ import {
   type SentIssue,
 } from './launch'
 import { infoBarFilePath } from './claude-code-plugin'
+import { piProviderFilePath } from './pi-extension'
 import { SessionError } from './session-manager'
 
 let root: string
@@ -118,6 +119,17 @@ const antigravityHooks = path.join(
   'antigravity-hooks',
 )
 
+/** The extension Hoot gives Pi, as a packaged Hoot has it. */
+const piExtension = path.join(
+  path.sep,
+  'Applications',
+  'Hoot.app',
+  'Contents',
+  'Resources',
+  'pi-extension',
+  'hoot.ts',
+)
+
 const hoot = {
   binDirectory: '/Applications/Hoot.app/Contents/Resources/bin',
   node: '/Applications/Hoot.app/Contents/MacOS/Hoot',
@@ -152,6 +164,7 @@ function context(
     hoot,
     claudeCodePlugin: async () => claudeCodePlugin(),
     openCodePlugin,
+    piExtension,
     antigravityHooks,
     openCodeServer: null,
   }
@@ -627,6 +640,56 @@ describe('resolveLaunch', () => {
     expect(ownSettings.args).toEqual([...agy.args, '--settings', '/me/agy.json', ...hooks])
   })
 
+  it("gives Pi Hoot's extension, and no file of a provider on its own ones, and continues a chat's conversation by its id", async () => {
+    const loginEnv = {
+      PATH: onPath(bin, '/usr/bin'),
+      // As a Hoot started from a Pi session of Hoot's on a provider of the user's has it.
+      HOOT_PI_PROVIDER: path.join(root, 'elsewhere.pi-provider.json'),
+    }
+    await writeNodeCommand(path.join(bin, 'pi'), '')
+    const pi = program(bin, 'pi')
+    const extension = ['-e', piExtension]
+    // YOLO mode adds nothing: Pi asks about nothing it runs.
+    const plain = await resolveLaunch(
+      {
+        ...context(loginEnv, { pi: { model: 'anthropic/claude-opus-4-5', effort: 'high' } }),
+        provider: ownProvider('pi'),
+      },
+      'pi',
+      project,
+    )
+    expect(plain.args).toEqual([
+      ...pi.args,
+      '--model',
+      'anthropic/claude-opus-4-5',
+      '--thinking',
+      'high',
+      ...extension,
+    ])
+    expect(plain.env).not.toHaveProperty('HOOT_PI_PROVIDER')
+    expect(plain.cleanup).toBeUndefined()
+    // It says when a newer version is out, as where Hoot does not keep it up to date.
+    expect(plain.env).not.toHaveProperty('PI_SKIP_VERSION_CHECK')
+
+    const resumed = await resolveLaunch(context(loginEnv, {}, false), 'pi', project, null, {
+      conversationId: '019b0f6e-3c1a-7d2e-9f4b-5a6c7d8e9f01',
+      resume: true,
+    })
+    expect(resumed.args).toEqual([
+      ...pi.args,
+      ...extension,
+      '--session',
+      '019b0f6e-3c1a-7d2e-9f4b-5a6c7d8e9f01',
+    ])
+    // A new one gets the id Pi picks, and its first message last.
+    const started = await resolveLaunch(context(loginEnv), 'pi', project, null, {
+      conversationId: null,
+      resume: false,
+      firstMessage: '@notes.md says what to do.',
+    })
+    expect(started.args).toEqual([...pi.args, ...extension, '--', ' @notes.md says what to do.'])
+  })
+
   it('gives a resumed chat the agent’s extra arguments too', async () => {
     const loginEnv = { PATH: onPath(bin, '/usr/bin') }
     const launch = await resolveLaunch(
@@ -809,6 +872,123 @@ describe('resolveLaunch', () => {
       ...codexHooks,
     ])
     expect(own.env).not.toHaveProperty('HOOT_CODEX_API_KEY')
+  })
+
+  it("runs Pi on its session's provider from a file only its owner reads, which the cleanup removes", async () => {
+    const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+    await writeNodeCommand(path.join(bin, 'pi'), '')
+    const bailian: Provider = {
+      id: 'p-bailian',
+      name: 'Bailian Plan',
+      presetId: 'bailian-plan',
+      planId: null,
+      apiKey: '!sk-$HOME',
+      keyHeader: 'bearer',
+      urls: {
+        anthropic: 'https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic/',
+        responses: 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+      },
+      models: ['deepseek-v4.1-flash-1017', 'qwen3.8-max'],
+      cloud: null,
+      own: null,
+    }
+    const models: ModelCatalogs = {
+      'alibaba-token-plan-cn': [
+        {
+          id: 'deepseek-v4.1-flash-1017',
+          context: 1_000_000,
+          output: 384_000,
+          efforts: ['low', 'high', 'max'],
+        },
+      ],
+    }
+    const onBailian = (agent: Partial<AgentLaunchSettings>, provider = bailian) =>
+      resolveLaunch(
+        { ...context(loginEnv, { pi: agent }), provider, catalogs: () => models },
+        'pi',
+        project,
+      )
+    const file = piProviderFilePath(settingsFolder(), hoot.sessionId)
+
+    // On the provider's first model, picked by the name Pi has the provider under, after its name.
+    const launch = await onBailian({ effort: 'high' })
+    expect(launch.args).toEqual([
+      ...program(bin, 'pi').args,
+      '--model',
+      'hoot-bailian-plan/deepseek-v4.1-flash-1017',
+      '--thinking',
+      'high',
+      '-e',
+      piExtension,
+    ])
+    expect(launch.env.HOOT_PI_PROVIDER).toBe(file)
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({
+      name: 'hoot-bailian-plan',
+      reportedAs: 'hoot-p-bailian',
+      config: {
+        name: 'Bailian Plan',
+        baseUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic',
+        // As Pi takes it literally, not as a command or a variable.
+        apiKey: '$!sk-$$HOME',
+        api: 'anthropic-messages',
+        authHeader: true,
+        models: [
+          {
+            id: 'deepseek-v4.1-flash-1017',
+            name: 'deepseek-v4.1-flash-1017',
+            reasoning: true,
+            input: ['text'],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            contextWindow: 1_000_000,
+            maxTokens: 384_000,
+            thinkingLevelMap: {
+              minimal: null,
+              low: 'low',
+              medium: null,
+              high: 'high',
+              xhigh: null,
+              max: 'max',
+            },
+          },
+          // One models.dev does not list, with what Pi takes for such a model.
+          {
+            id: 'qwen3.8-max',
+            name: 'qwen3.8-max',
+            reasoning: false,
+            input: ['text'],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            contextWindow: 128_000,
+            maxTokens: 16_384,
+          },
+        ],
+      },
+    })
+    expect(fs.statSync(file).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o600)
+    launch.cleanup?.()
+    expect(fs.existsSync(file)).toBe(false)
+
+    // At a Responses address alone, with the key as the provider takes it.
+    const responses = await onBailian(
+      { model: 'qwen3.8-max' },
+      { ...bailian, apiKey: 'sk-plain', urls: { responses: bailian.urls.responses } },
+    )
+    expect(responses.args).toEqual(
+      expect.arrayContaining(['--model', 'hoot-bailian-plan/qwen3.8-max']),
+    )
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({
+      config: {
+        baseUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+        apiKey: 'sk-plain',
+        api: 'openai-responses',
+      },
+    })
+    responses.cleanup?.()
+
+    // Nor one at no address Pi takes.
+    await expect(onBailian({}, { ...bailian, urls: {} })).rejects.toThrow(
+      new SessionError('Pi cannot run Bailian Plan.'),
+    )
+    expect(fs.existsSync(file)).toBe(false)
   })
 
   it("runs Claude Code on its session's provider, over the user's own, in its settings file", async () => {
@@ -1101,6 +1281,7 @@ describe('resolveLaunch', () => {
       ['codex', 'codex', 'codex-cli 0.162.1', 'codex-cli 0.163.0', 'Codex 0.163.0'],
       ['opencode', 'opencode', 'opencode v2.0.32', 'opencode v2.1.0', 'OpenCode 2.1.0'],
       ['antigravity', 'agy', '1.3.6', '1.4.0', 'Antigravity CLI 1.4.0'],
+      ['pi', 'pi', '1.0.9', '1.1.0', 'Pi 1.1.0'],
     ] as const
     for (const [tool, command, older, oldest, needed] of agents) {
       await says(command, older)
@@ -1433,8 +1614,9 @@ describe('resolveLaunch', () => {
     const loginEnv = { PATH: onPath(bin, '/usr/bin') }
     await writeNodeCommand(path.join(bin, 'opencode'), '')
     await writeNodeCommand(path.join(bin, 'agy'), '')
+    await writeNodeCommand(path.join(bin, 'pi'), '')
     try {
-      for (const tool of ['claude', 'codex', 'opencode', 'antigravity'] as const) {
+      for (const tool of ['claude', 'codex', 'opencode', 'antigravity', 'pi'] as const) {
         notUpdatingThemselves.add(tool)
       }
       const claude = await resolveLaunch(context(loginEnv), 'claude', project)
@@ -1452,6 +1634,8 @@ describe('resolveLaunch', () => {
       expect(opencode.env.OPENCODE_DISABLE_AUTOUPDATE).toBe('1')
       const agy = await resolveLaunch(context(loginEnv), 'antigravity', project)
       expect(agy.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
+      const pi = await resolveLaunch(context(loginEnv), 'pi', project)
+      expect(pi.env.PI_SKIP_VERSION_CHECK).toBe('1')
     } finally {
       notUpdatingThemselves.clear()
     }
@@ -1461,6 +1645,8 @@ describe('resolveLaunch', () => {
     expect(opencode.env).not.toHaveProperty('OPENCODE_DISABLE_AUTOUPDATE')
     const agy = await resolveLaunch(context(loginEnv), 'antigravity', project)
     expect(agy.env).not.toHaveProperty('AGY_CLI_DISABLE_AUTO_UPDATE')
+    const pi = await resolveLaunch(context(loginEnv), 'pi', project)
+    expect(pi.env).not.toHaveProperty('PI_SKIP_VERSION_CHECK')
   })
 
   it('runs an agent that its official installer put in a folder the login shell PATH lacks', async () => {
@@ -1496,6 +1682,12 @@ describe('firstMessageArguments', () => {
     expect(firstMessageArguments('codex', '-a\0b')).toEqual(['--', '-ab'])
     expect(firstMessageArguments('opencode', '-a\0b')).toEqual(['--prompt=-ab'])
     expect(firstMessageArguments('antigravity', '-a\0b')).toEqual(['--prompt-interactive=-ab'])
+    expect(firstMessageArguments('pi', '-a\0b')).toEqual(['--', '-ab'])
+  })
+
+  it('starts a message to Pi that starts with `@`, which Pi takes for a file to attach, with a space', () => {
+    expect(firstMessageArguments('pi', '@\0notes.md')).toEqual(['--', ' @notes.md'])
+    expect(firstMessageArguments('pi', 'See @notes.md')).toEqual(['--', 'See @notes.md'])
   })
 })
 

@@ -133,6 +133,7 @@ const PACKAGES: Record<NpmAgent, string> = {
   claude: '@anthropic-ai/claude-code',
   codex: '@openai/codex',
   opencode: '@opencode/cli',
+  pi: '@earendil-works/pi-coding-agent',
 }
 
 let root: string

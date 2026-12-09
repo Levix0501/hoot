@@ -26,6 +26,9 @@ import {
   openCodeEffortsOf,
   openCodeSessionEffort,
   firstPicks,
+  piEffortsOf,
+  piProviderName,
+  piReportedProvider,
   OWN_PROVIDER_IDS,
   ownHarnessOf,
   ownProvider,
@@ -36,6 +39,7 @@ import {
   providerFirstModel,
   providerFormat,
   providerMark,
+  providerOfPiReport,
   providerPlan,
   providerUrl,
   sessionAgent,
@@ -417,11 +421,11 @@ describe('presets', () => {
   })
 
   it('tells which agents can run a preset', () => {
-    expect(harnesses('deepseek')).toEqual(['claude', 'codex', 'opencode'])
-    expect(harnesses('openrouter')).toEqual(['claude', 'codex', 'opencode'])
-    expect(harnesses('siliconflow')).toEqual(['claude', 'opencode'])
-    expect(harnesses('openai')).toEqual(['codex', 'opencode'])
-    expect(harnesses('azure')).toEqual(['codex', 'opencode'])
+    expect(harnesses('deepseek')).toEqual(['claude', 'codex', 'opencode', 'pi'])
+    expect(harnesses('openrouter')).toEqual(['claude', 'codex', 'opencode', 'pi'])
+    expect(harnesses('siliconflow')).toEqual(['claude', 'opencode', 'pi'])
+    expect(harnesses('openai')).toEqual(['codex', 'opencode', 'pi'])
+    expect(harnesses('azure')).toEqual(['codex', 'opencode', 'pi'])
     expect(harnesses('vertex')).toEqual(['claude'])
   })
 
@@ -523,5 +527,42 @@ describe("OpenCode on a provider of the user's", () => {
     expect(openCodeSessionEffort('xhigh', null, 'anthropic')).toBe('xhigh')
     expect(openCodeSessionEffort('xhigh', null, 'responses')).toBeNull()
     expect(openCodeSessionEffort(null, null, 'anthropic')).toBeNull()
+  })
+})
+
+describe("Pi on a provider of the user's", () => {
+  it('names a provider of the user’s after its name for Pi, and by its id for Hoot', () => {
+    expect(piProviderName(deepseek)).toBe('hoot-deepseek')
+    expect(piProviderName({ id: 'p-1', name: ' Kimi (Moonshot) 2 ' })).toBe('hoot-kimi-moonshot-2')
+    expect(piProviderName({ id: 'p-1', name: '阿里云百炼' })).toBe('hoot-阿里云百炼')
+    // A letter written with its accent apart stays whole.
+    expect(piProviderName({ id: 'p-1', name: 'Cafe\u0301' })).toBe('hoot-cafe\u0301')
+    expect(piProviderName({ id: 'p-1', name: '🚀' })).toBe('hoot-p-1')
+    expect(providerOfPiReport(piReportedProvider(deepseek))).toBe(deepseek.id)
+    // Any other provider is one of Pi's own.
+    expect(providerOfPiReport('anthropic')).toBe(OWN_PROVIDER_IDS.pi)
+    expect(providerOfPiReport('hoot-')).toBe(OWN_PROVIDER_IDS.pi)
+  })
+
+  it('runs a provider at its Anthropic-compatible address, else at its Responses one', () => {
+    const responses: Provider = { ...custom, urls: { responses: 'https://relay.example.com/v1' } }
+    const both: Provider = { ...custom, urls: { ...custom.urls, ...responses.urls } }
+    expect(providerFormat(both, 'pi')).toBe('anthropic')
+    expect(providerUrl(both, 'pi')).toBe('https://relay.example.com')
+    expect(providerFormat(responses, 'pi')).toBe('responses')
+    expect(canRun(responses, 'pi')).toBe(true)
+    expect(canRun(ownProvider('pi'), 'pi')).toBe(true)
+    expect(canRun(ownProvider('pi'), 'claude')).toBe(false)
+  })
+
+  it('offers the levels models.dev lists that Pi takes too, in Pi’s order, and none for a model it lists none for', () => {
+    expect(piEffortsOf({ efforts: ['max', 'none', 'low', 'high', 'turbo'] })).toEqual([
+      'low',
+      'high',
+      'max',
+    ])
+    expect(piEffortsOf({ efforts: ['off', 'minimal', 'xhigh'] })).toEqual(['minimal', 'xhigh'])
+    expect(piEffortsOf({ efforts: [] })).toEqual([])
+    expect(piEffortsOf(null)).toEqual([])
   })
 })

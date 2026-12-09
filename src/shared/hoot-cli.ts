@@ -20,7 +20,8 @@
  *   `SessionRequest`.
  * - `POST /hook-events`: reports an event of a hook Hoot adds to the
  *   session's Claude Code, Codex or Antigravity CLI, or a message the plugin
- *   Hoot gives the session's OpenCode tells of, from a `HookEventReport`.
+ *   Hoot gives the session's OpenCode, or the extension it gives its Pi,
+ *   tells of, from a `HookEventReport`.
  *
  * Each request names its session in the `SESSION_HEADER` header, and each
  * answer is a JSON `HootAnswer`.
@@ -51,6 +52,12 @@ export const HOOT_ENV = {
    * writes what the session's info bar shows to (see `InfoBarReport`).
    */
   infoBarFile: 'HOOT_INFO_BAR_FILE',
+  /**
+   * In a Pi session Hoot starts on a provider of the user's, the file that
+   * holds the provider, which the extension Hoot gives Pi reads (see
+   * `PiSessionProvider`).
+   */
+  piProvider: 'HOOT_PI_PROVIDER',
 } as const
 
 /** The header that names the session a request comes from. */
@@ -249,7 +256,8 @@ export type HookEvent = (typeof REPORTED_EVENTS)[number]
 
 /**
  * An event of a hook of the session's Claude Code, Codex or Antigravity CLI,
- * or of the plugin Hoot gives its OpenCode, as hoot reports it.
+ * or of the plugin Hoot gives its OpenCode or the extension it gives its Pi,
+ * as hoot reports it.
  */
 export interface HookEventReport {
   /** The event, by the name the agent gives it. */

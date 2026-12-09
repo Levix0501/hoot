@@ -85,12 +85,20 @@ export function isClaudeCodeWorkingTitle(title: string): boolean {
 }
 
 /**
+ * The terminal titles Pi sets: `π - ` and its folder's name, after the name
+ * the conversation was given, as with `/name`, where it has one.
+ */
+const PI_TITLE = /^π - (?:(.+) - )?[^]*$/
+
+/**
  * The name of a session that the user has not named. A Terminal session's is
  * the name of the program in the foreground of its terminal (`program`), as
  * VS Code names its terminals by default: the titles shells set mostly give
  * the folder, as fish's `~/D/p/hoot` does, in a form hard to read. Any other
- * session's is its terminal title, with Claude Code's status mark removed.
- * Either way, the tool's name when that leaves no text.
+ * session's is its terminal title, with Claude Code's status mark removed,
+ * and of Pi's, the name of its conversation alone, without its folder's,
+ * none where it has none. Either way, the tool's name when that leaves no
+ * text.
  */
 export function defaultSessionName(
   toolId: ToolId,
@@ -101,6 +109,10 @@ export function defaultSessionName(
   if (toolId === 'claude') {
     const mark = CLAUDE_CODE_TITLE_MARKS.find((candidate) => text.startsWith(`${candidate} `))
     if (mark) text = text.slice(mark.length + 1)
+  }
+  if (toolId === 'pi') {
+    const named = PI_TITLE.exec(text)
+    if (named) text = named[1] ?? ''
   }
   return text === '' ? getTool(toolId).label : text
 }

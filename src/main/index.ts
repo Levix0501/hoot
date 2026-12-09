@@ -16,8 +16,10 @@ import {
   catalogModelOf,
   issueAgent,
   openCodeSessionEffort,
+  OWN_PROVIDER_IDS,
   providerFormat,
   providerOfOpenCodeId,
+  providerOfPiReport,
 } from '../shared/providers'
 import { startBlockers } from '../shared/start-blockers'
 import { toolStatus } from '../shared/tool-status'
@@ -32,6 +34,7 @@ import { AgentService } from './agents/agent-service'
 import { claudeManagedSettingsPath, readClaudeLaunchOptions } from './agents/claude-options'
 import { readCodexConfig, readCodexLaunchOptions } from './agents/codex-options'
 import { readAntigravityLaunchOptions } from './agents/antigravity'
+import { readPiLaunchOptions } from './agents/pi'
 import { fetchAgentRelease } from './agents/latest-version'
 import { fetchReleases } from './agents/releases'
 import { readAgentVersion } from './agents/version'
@@ -80,6 +83,7 @@ import {
   runForOutput,
 } from './session/claude-code-plugin'
 import { openCodePluginFolder } from './session/opencode-plugin'
+import { piExtensionFile } from './session/pi-extension'
 import { SessionError, SessionManager } from './session/session-manager'
 import { SessionStartRequests } from './session/session-starts'
 import { AgentFollowStore } from './settings/agent-follow-store'
@@ -129,6 +133,12 @@ const openCodePlugin = openCodePluginFolder({
 })
 // The folder of the hooks Hoot gives Antigravity CLI, which it adds to the workspace.
 const antigravityHooks = antigravityHooksFolder({
+  packaged: app.isPackaged,
+  resourcesPath: process.resourcesPath,
+  appPath: app.getAppPath(),
+})
+// The extension Hoot gives Pi, which Pi loads from its file.
+const piExtension = piExtensionFile({
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
   appPath: app.getAppPath(),
@@ -273,6 +283,7 @@ const sessions: SessionManager = new SessionManager({
         hoot: { ...hootCli, sessionId },
         claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env),
         openCodePlugin,
+        piExtension,
         antigravityHooks,
         openCodeServer: server,
       },
@@ -491,6 +502,9 @@ const agents = new AgentService({
     }
     if (tool === 'antigravity') {
       return readAntigravityLaunchOptions({ command, env, home: os.homedir() })
+    }
+    if (tool === 'pi') {
+      return readPiLaunchOptions({ command, env, home: os.homedir() })
     }
     return readCodexLaunchOptions({ command, env, home: os.homedir() })
   },
@@ -889,7 +903,7 @@ function startWithDatabase(database: DatabaseSync): void {
   })
 
   // The chats follow the events of their agents' sessions: the conversation
-  // Claude Code, Codex or OpenCode sends a message in, and what an ended
+  // Claude Code, Codex, OpenCode or Pi sends a message in, and what an ended
   // process left in the agent's records.
   sessions.on('hook-event', (id, report) => {
     const chatId = sessions.chatIdOf(id) ?? sessions.savedSessionIdOf(id)
@@ -925,13 +939,22 @@ function startWithDatabase(database: DatabaseSync): void {
         }
       }
     }
-    // A model picked in an OpenCode session, as with `/models`: the session
-    // and its chat go on with its provider, when it is one of Hoot's.
+    // A model picked in an OpenCode or Pi session, as with `/models` or
+    // `/model`: the session and its chat go on with its provider, when it is
+    // one of Hoot's. Pi names a model of its own providers with its provider,
+    // as its `--model` takes it.
     if (report.event === MODEL_EVENT && typeof report.provider === 'string') {
-      const providerId = providerOfOpenCodeId(report.provider)
+      const pi = sessions.toolIdOf(id) === 'pi'
+      const providerId = pi
+        ? providerOfPiReport(report.provider)
+        : providerOfOpenCodeId(report.provider)
       if (providerId === null || providers.provider(providerId) === undefined) return
+      const model =
+        pi && providerId === OWN_PROVIDER_IDS.pi && typeof report.model === 'string'
+          ? `${report.provider}/${report.model}`
+          : (report.model ?? null)
       sessions.setProvider(id, providerId)
-      if (chatId !== null) chats.setProvider(chatId, providerId, report.model ?? null)
+      if (chatId !== null) chats.setProvider(chatId, providerId, model)
     }
   })
   // The commands that leave a conversation for another, such as `/new`, for

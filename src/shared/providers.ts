@@ -9,15 +9,16 @@ export type WireFormat = 'anthropic' | 'responses'
 /**
  * The formats in which each agent can run a provider of the user's, the one
  * it takes first leading; an agent with none runs only on its own models.
- * Codex runs a provider at its Responses address alone; OpenCode at its
- * Anthropic-compatible one, else at its Responses one; Antigravity CLI runs
- * only the models of the Google account it is signed in with.
+ * Codex runs a provider at its Responses address alone; OpenCode and Pi at
+ * its Anthropic-compatible one, else at its Responses one; Antigravity CLI
+ * runs only the models of the Google account it is signed in with.
  */
 export const FORMATS_OF: Readonly<Record<CodingToolId, readonly WireFormat[]>> = {
   claude: ['anthropic'],
   codex: ['responses'],
   opencode: ['anthropic', 'responses'],
   antigravity: [],
+  pi: ['anthropic', 'responses'],
 }
 
 /**
@@ -47,6 +48,7 @@ export type ProviderMark =
   | 'openai'
   | 'opencode'
   | 'openrouter'
+  | 'pi'
   | 'qwen'
   | 'siliconcloud'
   | 'stepfun'
@@ -1112,6 +1114,7 @@ export const OWN_PROVIDER_IDS: Readonly<Record<CodingToolId, string>> = {
   codex: 'chatgpt-subscription',
   opencode: 'opencode-free',
   antigravity: 'google-account',
+  pi: 'pi-providers',
 }
 
 const OWN_PROVIDER_NAMES: Readonly<Record<CodingToolId, string>> = {
@@ -1121,12 +1124,16 @@ const OWN_PROVIDER_NAMES: Readonly<Record<CodingToolId, string>> = {
   // After Google's AI plans, such as Google AI Pro, which the account it is
   // signed in with may be on, or on none.
   antigravity: 'Google AI',
+  // As Pi calls what it reaches models through: the accounts it is signed
+  // in to and the keys it is given.
+  pi: 'Pi providers',
 }
 
 /**
  * An agent's own models: its subscription, for OpenCode the free models it
- * comes with, and for Antigravity CLI those of the Google account it is
- * signed in with.
+ * comes with, for Antigravity CLI those of the Google account it is signed
+ * in with, and for Pi those of the providers it is signed in to or has keys
+ * for.
  */
 export function ownProvider(harness: CodingToolId): Provider {
   return {
@@ -1161,8 +1168,43 @@ export function providerOfOpenCodeId(openCodeId: string): string | null {
 }
 
 /**
- * A model as OpenCode and Codex take it: without the mark at its end that
- * tells Claude Code its context, such as `[1m]`.
+ * The name under which a Pi session of Hoot's has the provider of the user's
+ * it runs on, which Hoot's extension gives it (see `PiSessionProvider`), and
+ * which Pi shows beside its models and picks them by, as
+ * `hoot-deepseek/deepseek-v4-pro`: `hoot-` and the provider's name in
+ * lowercase, each run of other than letters and digits a `-`; its id where
+ * its name has neither.
+ */
+export function piProviderName(provider: Pick<Provider, 'id' | 'name'>): string {
+  const name = provider.name
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+  return `hoot-${name || provider.id}`
+}
+
+/**
+ * How Hoot's extension for Pi tells of a model picked of the provider of the
+ * user's a session runs on, whatever Pi has it under: `hoot-` and its id.
+ */
+export function piReportedProvider(provider: Pick<Provider, 'id'>): string {
+  return `hoot-${provider.id}`
+}
+
+/**
+ * The provider of Hoot's a model picked in a Pi session is of, by how Hoot's
+ * extension tells of it: one of the user's as `piReportedProvider` names it,
+ * and any other Pi's own, which it reaches by its own sign-ins and keys.
+ */
+export function providerOfPiReport(reported: string): string {
+  return reported.startsWith('hoot-') && reported.length > 5
+    ? reported.slice(5)
+    : OWN_PROVIDER_IDS.pi
+}
+
+/**
+ * A model as OpenCode, Codex and Pi take it: without the mark at its end
+ * that tells Claude Code its context, such as `[1m]`.
  */
 export function bareModel(model: string): string {
   return model.replace(/\[[^\]]*\]$/, '')
@@ -1288,6 +1330,32 @@ export function codexSessionEffort(effort: string | null, levels: readonly strin
     : codexDefaultEffort(levels)
 }
 
+/**
+ * The thinking levels Pi takes, lowest first, as `--thinking` names them:
+ * `off` for none.
+ */
+export const PI_THINKING_LEVELS = [
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const
+
+/**
+ * The effort levels a Pi agent offers for a model of a provider of the
+ * user's: those models.dev lists for it that Pi takes too, in Pi's order,
+ * which Hoot tells Pi to send the provider as they are (see
+ * `piModelEntry`); none for a model models.dev lists none for, which Pi then
+ * runs without thinking.
+ */
+export function piEffortsOf(model: Pick<CatalogModel, 'efforts'> | null): string[] {
+  const levels = new Set(model?.efforts ?? [])
+  return PI_THINKING_LEVELS.filter((level) => level !== 'off' && levels.has(level))
+}
+
 /** Whether a model's id names one of Claude's, whose limits and effort levels Claude Code knows itself. */
 export function namesClaudeModel(model: string): boolean {
   return /claude-/i.test(model)
@@ -1403,6 +1471,8 @@ export function providerMark(provider: Pick<Provider, 'presetId' | 'own'>): Prov
       return 'opencode'
     case 'antigravity':
       return 'google'
+    case 'pi':
+      return 'pi'
     case null:
       return presetById(provider.presetId)?.mark ?? 'custom'
   }

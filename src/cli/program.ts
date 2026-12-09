@@ -291,12 +291,13 @@ function antigravityHookEvent(value: object): Omit<HookEventReport, 'startedAt'>
 /**
  * The event of a Claude Code, Codex or Antigravity CLI hook whose input is
  * `input`, the JSON the agent gives a hook on standard input, or the plugin
- * Hoot gives OpenCode gives in the same form, when it is one Hoot takes,
- * whether a subagent met it (the input names the agent), the turn it belongs
- * to, and the conversation it belongs to, with the folder the agent works in
- * for it and why a session started or ended; for a message Codex tells of,
- * the model it goes to; `null` for any other input. Antigravity CLI's tell of
- * the conversation alone (see `antigravityHookEvent`).
+ * Hoot gives OpenCode or the extension it gives Pi gives in the same form,
+ * when it is one Hoot takes, whether a subagent met it (the input names the
+ * agent), the turn it belongs to, and the conversation it belongs to, with
+ * the folder the agent works in for it and why a session started or ended;
+ * for a message Codex tells of, the model it goes to; `null` for any other
+ * input. Antigravity CLI's tell of the conversation alone (see
+ * `antigravityHookEvent`).
  */
 export function hookEventOf(input: Uint8Array): Omit<HookEventReport, 'startedAt'> | null {
   let value: unknown
@@ -840,15 +841,16 @@ export function hootProgram(io: CliIo): Command {
     })
 
   // Not for people: the command of the hooks Hoot adds to its Claude Code,
-  // Codex and Antigravity CLI sessions, and of the plugin it gives its
-  // OpenCode sessions.
+  // Codex and Antigravity CLI sessions, of the plugin it gives its OpenCode
+  // sessions and of the extension it gives its Pi sessions.
   program
     .command('hook', { hidden: true })
     .description(
       'Report the event of a Claude Code, Codex or Antigravity CLI hook, or of ' +
-        "Hoot's OpenCode plugin, from the hook's input on standard input, to Hoot, which " +
-        'shows what the session is doing and which conversation it is in. It prints ' +
-        'nothing and always succeeds, so that it never changes what the agent does.',
+        "Hoot's OpenCode plugin or Pi extension, from the hook's input on standard " +
+        'input, to Hoot, which shows what the session is doing and which conversation ' +
+        'it is in. It prints nothing and always succeeds, so that it never changes ' +
+        'what the agent does.',
     )
     .action(async () => {
       try {

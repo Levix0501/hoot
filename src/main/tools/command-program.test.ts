@@ -148,4 +148,21 @@ describe('commandTarget', () => {
     const loose = write(path.join(root, 'loose-npm', 'npm.cmd'), '@ECHO off\r\necho npm\r\n')
     expect(await commandTarget(loose, 'win32')).toBe(loose)
   })
+
+  it("tells what Pi's batch file, which its official installer writes, runs", async () => {
+    const bin = path.join(root, 'pi-agent', 'bin')
+    const piCmd = write(
+      path.join(bin, 'pi.cmd'),
+      '@ECHO off\r\nSETLOCAL\r\nSET "node=node"\r\n"%node%" "%~dp0pi-launcher.js" %*\r\n',
+    )
+    const launcher = write(path.join(bin, 'pi-launcher.js'), '// Pi\n')
+    expect(await commandTarget(path.join(bin, 'pi.CMD'), 'win32')).toBe(launcher)
+    expect(await commandProgram(piCmd, { PATH: otherNode }, 'win32')).toEqual({
+      file: path.join(otherNode, 'node.exe'),
+      args: [launcher],
+    })
+    // Without its launcher beside it, it is a batch file of its own.
+    const loose = write(path.join(root, 'loose-pi', 'pi.cmd'), '@ECHO off\r\necho pi\r\n')
+    expect(await commandTarget(loose, 'win32')).toBe(loose)
+  })
 })

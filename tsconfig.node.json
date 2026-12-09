@@ -18,6 +18,7 @@
   "include": [
     "resources/claude-code-plugin",
     "resources/opencode-plugin",
+    "resources/pi-extension",
     "src/cli",
     "src/main",
     "src/preload",

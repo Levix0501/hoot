@@ -22,6 +22,24 @@ function link(from: string, to: string): string {
   return from
 }
 
+/**
+ * Leaves the mark Pi's official installer leaves beside its launcher, in
+ * Pi's folder in the home folder, naming the command it put on PATH.
+ */
+function piMark(entrypoint: string, kind = 'pi-managed-install'): void {
+  const marker = path.join(home, '.pi', 'agent', 'install', 'managed-install.json')
+  fs.mkdirSync(path.dirname(marker), { recursive: true })
+  fs.writeFileSync(
+    marker,
+    JSON.stringify({
+      kind,
+      schemaVersion: 1,
+      layout: 'releases-v1',
+      entrypoint: { type: 'symlink', path: entrypoint },
+    }),
+  )
+}
+
 /** A program's file name as it is on this platform: with `.exe` on Windows. */
 const program = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name)
 
@@ -182,6 +200,40 @@ describe('detectInstallMethod', () => {
       kind: 'unknown',
     })
   })
+
+  it.runIf(process.platform === 'win32')(
+    "tells Pi's official installer on Windows, whose batch file runs the script beside it",
+    async () => {
+      const bin = path.join(home, '.pi', 'agent', 'bin')
+      file(path.join(bin, 'pi-launcher.js'))
+      const command = file(path.join(bin, 'pi.cmd'))
+      piMark(command)
+      expect(await detectInstallMethod(getCodingTool('pi'), command, context())).toEqual({
+        kind: 'official',
+      })
+    },
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    "tells Pi's official installer by the mark it leaves beside its launcher",
+    async () => {
+      const agent = path.join(home, '.pi', 'agent')
+      const pi = getCodingTool('pi')
+      // Its launcher, which the command on PATH, in Homebrew's folder here, is a link to.
+      const launcher = file(path.join(agent, 'bin', 'pi'))
+      const command = link(path.join(root, 'homebrew', 'bin', 'pi'), launcher)
+      piMark(command)
+      expect(await detectInstallMethod(pi, command, context())).toEqual({ kind: 'official' })
+      expect(await detectInstallMethod(pi, launcher, context())).toEqual({ kind: 'official' })
+      // A mark of another kind, or one naming a program of Windows, as WSL reaches, is not its.
+      piMark(command, 'other')
+      expect(await detectInstallMethod(pi, command, context())).toEqual({ kind: 'unknown' })
+      piMark('C:\\Users\\me\\.pi\\agent\\bin\\pi.cmd')
+      expect(await detectInstallMethod(pi, command, context())).toEqual({ kind: 'unknown' })
+      fs.rmSync(path.join(agent, 'install'), { recursive: true })
+      expect(await detectInstallMethod(pi, command, context())).toEqual({ kind: 'unknown' })
+    },
+  )
 
   it.runIf(process.platform === 'win32')(
     "tells Claude Code's official installer on Windows, which puts the program itself on PATH",

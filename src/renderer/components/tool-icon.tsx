@@ -5,6 +5,7 @@ import ClaudeCodeIcon from '../assets/brand-icons/claude-code.svg?react'
 import CodexIcon from '../assets/brand-icons/codex.svg?react'
 import OpenCodeOnDarkIcon from '../assets/brand-icons/opencode-on-dark.svg?react'
 import OpenCodeOnLightIcon from '../assets/brand-icons/opencode-on-light.svg?react'
+import PiIcon from '../assets/brand-icons/pi.svg?react'
 import { cn } from '../lib/utils'
 
 export function ToolIcon({ toolId, className }: { toolId: ToolId; className?: string }) {
@@ -33,6 +34,9 @@ export function ToolIcon({ toolId, className }: { toolId: ToolId; className?: st
       // Antigravity's mark is drawn with a mask and blurs, by ids that its
       // copies on a page would share, so it is drawn as an image of its own.
       return <img {...props} src={antigravityMark} alt="" draggable={false} aria-hidden />
+    case 'pi':
+      // Pi's mark in its own colors, which show on either background.
+      return <PiIcon {...props} aria-hidden />
     case 'shell':
       return <SquareTerminalIcon {...props} />
   }

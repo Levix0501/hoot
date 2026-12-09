@@ -1,12 +1,16 @@
 import type { AgentLaunchSettings } from './launch-settings'
 import type { CodingToolId } from './tools'
 
-/** The arguments that make an agent act without asking for approval. */
+/**
+ * The arguments that make an agent act without asking for approval; none for
+ * Pi, which never asks before it uses a tool.
+ */
 export const YOLO_ARGUMENTS: Readonly<Record<CodingToolId, readonly string[]>> = {
   claude: ['--dangerously-skip-permissions'],
   codex: ['--dangerously-bypass-approvals-and-sandbox'],
   opencode: ['--auto'],
   antigravity: ['--dangerously-skip-permissions'],
+  pi: [],
 }
 
 /** Which of an agent's own launch settings its extra arguments already decide. */
@@ -97,6 +101,10 @@ export function extraArgumentKinds(
           kinds.effort = true
         }
         break
+      case 'pi':
+        if (option === '--model' || option === '--provider') kinds.model = true
+        else if (option === '--thinking') kinds.effort = true
+        break
     }
   }
   return kinds
@@ -115,6 +123,8 @@ export function effortArguments(tool: CodingToolId, effort: string): string[] {
       return ['--effort', effort]
     case 'codex':
       return ['-c', `model_reasoning_effort=${effort}`]
+    case 'pi':
+      return ['--thinking', effort]
     case 'opencode':
       return []
   }
@@ -132,7 +142,7 @@ export interface AgentLaunchArgumentsInput {
  * The arguments of a new session, after those that run its command: the YOLO
  * arguments while YOLO mode is on and the extra arguments do not set
  * permissions, then the chosen model and effort, the extra arguments, and
- * the hooks Hoot adds.
+ * the hooks Hoot adds. Pi has no YOLO arguments: it never asks.
  */
 export function agentLaunchArguments(input: AgentLaunchArgumentsInput): string[] {
   const { tool, yoloMode, settings, hookArguments } = input
@@ -195,10 +205,10 @@ export function displayCommand(segments: readonly CommandSegment[]): string {
 
 /**
  * A command as the Agents page shows it: the program, a locked segment for
- * YOLO mode, the chosen model and effort, and every extra argument. Where the
- * extra arguments set the permissions, the model or the effort, they alone
- * show it: the segment that would is left out. The hooks Hoot adds for
- * itself are not shown.
+ * YOLO mode, where it adds arguments, the chosen model and effort, and every
+ * extra argument. Where the extra arguments set the permissions, the model or
+ * the effort, they alone show it: the segment that would is left out. The
+ * hooks Hoot adds for itself are not shown.
  */
 export function commandSegments(input: {
   tool: CodingToolId
@@ -212,7 +222,7 @@ export function commandSegments(input: {
   const kinds = extraArgumentKinds(tool, settings.extraArgs)
   const segments: CommandSegment[] = [{ kind: 'program', args: [program], text: program }]
 
-  if (yoloMode && !kinds.permission) {
+  if (yoloMode && !kinds.permission && YOLO_ARGUMENTS[tool].length > 0) {
     segments.push({
       kind: 'permission',
       args: [...YOLO_ARGUMENTS[tool]],

@@ -94,6 +94,7 @@ const SWITCH_COMMANDS: Readonly<Record<CodingToolId, readonly string[]>> = {
   codex: ['/new', '/clear', '/resume', '/fork'],
   opencode: ['/new', '/clear', '/sessions', '/resume', '/continue', '/fork'],
   antigravity: ['/new', '/clear', '/resume', '/switch', '/conversation', '/fork'],
+  pi: ['/new', '/resume', '/fork', '/clone'],
 }
 
 /** How a run of a chat's agent went, as Hoot saw it, once its process ended. */
@@ -121,19 +122,21 @@ interface EndedRun {
  * turned off Claude Code's hooks. Codex tells of the conversation each
  * message goes to through the hook Hoot gives it, once the user trusted that
  * hook, OpenCode 2.0.6 and later through the plugin Hoot gives it, unless
- * the user turned that off, and Antigravity CLI through the hooks Hoot gives
- * it, as a conversation starts and as each turn ends: a Codex, OpenCode or
- * Antigravity CLI chat in a conversation its agent told of goes on in
- * another only when the agent tells of that one, whatever the agent records
- * in the chat's folder and however a later run went. An OpenCode chat goes
- * on only in a conversation in its folder, or in a folder in it. For any
- * other Codex, OpenCode or Antigravity CLI chat, Hoot reads the agent's own
+ * the user turned that off, Antigravity CLI through the hooks Hoot gives it,
+ * as a conversation starts and as each turn ends, and Pi through the
+ * extension Hoot gives it: a Codex, OpenCode, Antigravity CLI or Pi chat in
+ * a conversation its agent told of goes on in another only when the agent
+ * tells of that one, whatever the agent records in the chat's folder and
+ * however a later run went. An OpenCode or Pi chat goes on only in a
+ * conversation in its folder, or in a folder in it: Pi's `/resume` also
+ * opens those of other folders. For any other Codex, OpenCode, Antigravity
+ * CLI or Pi chat, Hoot reads the agent's own
  * records to tell whether the chat's conversation got a message and which
  * conversation a chat went on to, as before Hoot learned conversations from
  * the agents. When a chat's process ends, and when Hoot starts for a run it
  * did not see end, the chat can go on only to one that started in that run
- * and got a message. When Hoot starts, it also reads each Codex or
- * Antigravity CLI chat in no conversation and without such a run, and each
+ * and got a message. When Hoot starts, it also reads each Codex, Antigravity
+ * CLI or Pi chat in no conversation and without such a run, and each
  * OpenCode chat in a conversation an earlier version of Hoot gave OpenCode
  * the id of and had not seen get a message, with no run to go by: such a
  * chat may take up, or go on to, one that started at any time and got a
@@ -350,7 +353,7 @@ export class ChatManager extends EventEmitter<{
     const conversationId = chat.conversationId
     const resume = chat.hasMessages && conversationId !== null
     const firstMessage = this.firstMessages.get(id)
-    // Kept until the agent of a Codex, OpenCode or Antigravity CLI chat
+    // Kept until the agent of a Codex, OpenCode, Antigravity CLI or Pi chat
     // reports a conversation in the run, or Hoot sees it end: what Hoot reads
     // when it starts again after quitting without that. A conversation its
     // agent reported is not read again.
@@ -457,7 +460,13 @@ export class ChatManager extends EventEmitter<{
     void this.enqueue(chatId, async () => {
       const toolId = this.chats.get(chatId)?.toolId
       const folder = report.folder ?? null
-      if (toolId === 'opencode' && folder !== null && !(await this.holds(chatId, folder))) return
+      if (
+        (toolId === 'opencode' || toolId === 'pi') &&
+        folder !== null &&
+        !(await this.holds(chatId, folder))
+      ) {
+        return
+      }
       const chat = this.chats.get(chatId)
       if (!chat || chat.deleted) return
       if (report.startedAt < (this.messageReportedAt.get(chatId) ?? 0)) return
@@ -588,10 +597,10 @@ export class ChatManager extends EventEmitter<{
    * Reads the records of every chat's and saved session's agent, as when Hoot
    * starts: first for those the user deleted before Hoot learned which
    * conversation they were in, so that no other takes it up. A run of a
-   * Codex, OpenCode or Antigravity CLI chat's agent that Hoot did not see
+   * Codex, OpenCode, Antigravity CLI or Pi chat's agent that Hoot did not see
    * end, as when Hoot quit without ending it, and in which the agent reported
-   * no conversation, is read as Hoot reads such a run when it ends. A Codex
-   * or Antigravity CLI chat in a conversation, or an OpenCode chat, is read
+   * no conversation, is read as Hoot reads such a run when it ends. A Codex,
+   * Antigravity CLI or Pi chat in a conversation, or an OpenCode chat, is read
    * for no other: Hoot read each
    * run it saw end when it ended, and does not read one whose conversation
    * its agent reported at all. An OpenCode chat in a conversation an earlier
@@ -609,7 +618,7 @@ export class ChatManager extends EventEmitter<{
       for (const chat of chats) {
         const run = chat.unreportedRun
         if (
-          (chat.toolId === 'codex' || chat.toolId === 'antigravity') &&
+          (chat.toolId === 'codex' || chat.toolId === 'antigravity' || chat.toolId === 'pi') &&
           chat.conversationId !== null &&
           run === null
         ) {
@@ -662,7 +671,7 @@ export class ChatManager extends EventEmitter<{
    * Deletes a chat or saved session the user no longer wants, once its agent
    * has ended: it leaves the lists for good, and the agent's own records of
    * its conversations stay as they are. As those records still hold its
-   * conversation, a Codex, OpenCode or Antigravity CLI one keeps its row,
+   * conversation, a Codex, OpenCode, Antigravity CLI or Pi one keeps its row,
    * with the conversation it was in, once Hoot read which that is: no other
    * chat or saved session in its folder takes it up then, and Hoot does not
    * list it as one of its own again. A Claude Code one, whose conversations
@@ -699,8 +708,8 @@ export class ChatManager extends EventEmitter<{
 
   /**
    * Reads what the chat's agent recorded: whether its conversation got a
-   * message, and which conversation the chat went on to. A Codex, OpenCode
-   * or Antigravity CLI chat without a conversation takes up the newest one no
+   * message, and which conversation the chat went on to. A Codex, OpenCode,
+   * Antigravity CLI or Pi chat without a conversation takes up the newest one no
    * other chat has, and one with a conversation goes on to the newest that
    * came after it, when it is the chat opened last in its folder; a conversation either
    * leaves is no longer the chat's, nor any other's. Once its agent ended,
@@ -820,6 +829,8 @@ export class ChatManager extends EventEmitter<{
         return this.conversations.openCodeConversations(chat.folder)
       case 'antigravity':
         return this.conversations.antigravityConversations(chat.folder)
+      case 'pi':
+        return this.conversations.piConversations(chat.folder)
     }
   }
 
@@ -876,7 +887,7 @@ export class ChatManager extends EventEmitter<{
 
   /**
    * Whether a chat runs in a folder Hoot made for it alone: one under
-   * `~/.hoot/chats` for a Codex, OpenCode or Antigravity CLI chat, which
+   * `~/.hoot/chats` for a Codex, OpenCode, Antigravity CLI or Pi chat, which
    * chats that earlier versions of Hoot split off from it share. Claude Code's shared folder,
    * and a saved session's worktree or project folder, are not.
    */

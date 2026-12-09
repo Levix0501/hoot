@@ -30,8 +30,9 @@ Linear-style issues, and hand an issue to a running agent by dragging it onto th
 
 ## Features
 
-- **Every agent in one window.** Claude Code, Codex, OpenCode and Antigravity CLI run in embedded
-  terminals, as many sessions at a time as you like. Sessions you are not looking at keep running.
+- **Every agent in one window.** Claude Code, Codex, OpenCode, Antigravity CLI and Pi run in
+  embedded terminals, as many sessions at a time as you like. Sessions you are not looking at keep
+  running.
 - **Chats without a project.** Click **New chat** in the sidebar to talk to the default agent
   without adding a project. Hoot keeps the chat, and resumes its conversation after the agent exits
   or Hoot restarts.
@@ -91,7 +92,8 @@ On macOS, ⌘1 to ⌘9 switch between sessions, and ⌘[ and ⌘] go back and fo
 > YOLO mode is on by default: every new session starts its agent with the option that lets it act
 > without asking for approval (`--dangerously-skip-permissions` for Claude Code and Antigravity CLI,
 > `--dangerously-bypass-approvals-and-sandbox` for Codex and `--auto` for OpenCode). Turn it off in
-> **Settings › Agents** to have each agent follow its own permission settings.
+> **Settings › Agents** to have each agent follow its own permission settings. Pi has neither: it
+> never asks for approval.
 
 ## The `hoot` command
 
@@ -130,6 +132,6 @@ run its checks and send a change. Please report security vulnerabilities private
 
 ## License
 
-Hoot is released under the [MIT License](LICENSE). The marks of Claude Code, Codex and OpenCode in
-`src/renderer/assets/brand-icons` belong to Anthropic, OpenAI and the OpenCode authors, and are not
-covered by this license.
+Hoot is released under the [MIT License](LICENSE). The marks of Claude Code, Codex, OpenCode and Pi
+in `src/renderer/assets/brand-icons` belong to Anthropic, OpenAI, the OpenCode authors and Earendil,
+and are not covered by this license.

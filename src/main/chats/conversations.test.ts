@@ -22,6 +22,29 @@ const userMessage = (text: string, timestamp = '2026-10-21T10:00:00.000Z') =>
 /** A time on the day of the session files of these tests, at a second after 10:05. */
 const at = (seconds: number) => `2026-10-21T10:05:${String(seconds).padStart(2, '0')}.000Z`
 
+/** A line of a Pi session file that records a message of the user's. */
+const piMessage = (text: string, timestamp: string) =>
+  JSON.stringify({
+    type: 'message',
+    id: text,
+    parentId: null,
+    timestamp,
+    message: { role: 'user', content: [{ type: 'text', text }], timestamp: Date.parse(timestamp) },
+  })
+
+/** A session file of Pi's, which starts with the conversation's id, folder and start. */
+function piSession(
+  directory: string,
+  header: { id: string; cwd: string; timestamp: string; parentSession?: string },
+  lines: string[],
+): void {
+  fs.mkdirSync(directory, { recursive: true })
+  fs.writeFileSync(
+    path.join(directory, `${header.timestamp.replaceAll(':', '-')}_${header.id}.jsonl`),
+    [JSON.stringify({ type: 'session', version: 3, ...header }), ...lines, ''].join('\n'),
+  )
+}
+
 describe('localChatConversations', () => {
   let home: string
   let folder: string
@@ -358,5 +381,79 @@ describe('localChatConversations', () => {
     fs.mkdirSync(antigravity(), { recursive: true })
     fs.writeFileSync(path.join(antigravity(), 'conversation_summaries.db'), 'not a database')
     expect(await conversations().antigravityConversations(folder)).toBeNull()
+  })
+
+  /**
+   * The folder Pi keeps the session files of a working folder in, named
+   * after where it is on disk, as Pi names it: its path without the slash it
+   * starts with, `/`, `\` and `:` each a `-`.
+   */
+  const piSessions = (cwd: string, sessions = path.join(home, '.pi', 'agent', 'sessions')) =>
+    path.join(
+      sessions,
+      `--${fs
+        .realpathSync(cwd)
+        .replace(/^[/\\]/, '')
+        .replace(/[/\\:]/g, '-')}--`,
+    )
+
+  it('finds the Pi conversations of a folder, with the names they were last given', async () => {
+    const cwd = fs.realpathSync(folder)
+    const directory = piSessions(folder)
+    piSession(directory, { id: 'second', cwd, timestamp: at(30) }, [
+      JSON.stringify({ type: 'model_change', timestamp: at(30), provider: 'a', modelId: 'm' }),
+      piMessage('Fix it', at(31)),
+    ])
+    piSession(directory, { id: 'first', cwd, timestamp: at(10) }, [
+      piMessage('Plan it', at(11)),
+      JSON.stringify({ type: 'session_info', timestamp: at(12), name: 'Draft' }),
+      JSON.stringify({ type: 'session_info', timestamp: at(13), name: 'The plan' }),
+    ])
+    // None was sent in it yet.
+    piSession(directory, { id: 'quiet', cwd, timestamp: at(40) }, [
+      JSON.stringify({ type: 'session_info', timestamp: at(40), name: 'Named only' }),
+    ])
+    // Another folder's, which Pi names the same.
+    piSession(directory, { id: 'other', cwd: `${cwd}-elsewhere`, timestamp: at(20) }, [
+      piMessage('Elsewhere', at(21)),
+    ])
+    expect(await conversations().piConversations(folder)).toEqual([
+      { id: 'first', title: 'The plan', createdAt: Date.parse(at(10)) },
+      { id: 'second', title: null, createdAt: Date.parse(at(30)) },
+    ])
+  })
+
+  it('counts no message a Pi conversation copied from the one it was made from, only one sent since', async () => {
+    const cwd = fs.realpathSync(folder)
+    const directory = piSessions(folder)
+    const copy = piMessage('Plan it', at(1))
+    piSession(directory, { id: 'fork', cwd, timestamp: at(10), parentSession: 'first' }, [copy])
+    piSession(directory, { id: 'clone', cwd, timestamp: at(20), parentSession: 'first' }, [
+      copy,
+      piMessage('Go on', at(21)),
+    ])
+    expect(await conversations().piConversations(folder)).toEqual([
+      { id: 'clone', title: null, createdAt: Date.parse(at(20)) },
+    ])
+  })
+
+  it('reads the Pi conversations of every folder in the one Pi is told to keep them in', async () => {
+    const shared = path.join(home, 'pi-sessions')
+    const cwd = fs.realpathSync(folder)
+    piSession(shared, { id: 'here', cwd, timestamp: at(1) }, [piMessage('Here', at(2))])
+    piSession(shared, { id: 'there', cwd: path.join(home, 'there'), timestamp: at(3) }, [
+      piMessage('There', at(4)),
+    ])
+    expect(
+      await conversations({ PI_CODING_AGENT_SESSION_DIR: shared }).piConversations(folder),
+    ).toEqual([{ id: 'here', title: null, createdAt: Date.parse(at(1)) }])
+  })
+
+  it('gives no Pi conversations when it keeps none, and none it cannot read', async () => {
+    expect(await conversations().piConversations(folder)).toEqual([])
+    const directory = piSessions(folder)
+    fs.mkdirSync(path.dirname(directory), { recursive: true })
+    fs.writeFileSync(directory, 'not a folder')
+    expect(await conversations().piConversations(folder)).toBeNull()
   })
 })

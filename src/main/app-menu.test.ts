@@ -18,6 +18,7 @@ function setup(options: { sidebarOpen?: boolean; filePanelOpen?: boolean } = {})
     selectPreviousSession: () => calls.push('selectPreviousSession'),
     goBack: () => calls.push('goBack'),
     goForward: () => calls.push('goForward'),
+    splitCommand: (command) => calls.push(command),
     sidebarOpen: options.sidebarOpen ?? true,
     toggleSidebar: () => calls.push('toggleSidebar'),
     filePanelOpen: options.filePanelOpen ?? false,
@@ -74,7 +75,7 @@ describe('appMenuTemplate', () => {
     expect(calls).toEqual(['showAbout'])
   })
 
-  it('puts New Chat and Close Session, with Cmd+N and Cmd+W, in place of Close Window in the File menu', () => {
+  it('puts New Chat, the splits and Close Tab, with Cmd+N and Cmd+W, in place of Close Window in the File menu', () => {
     const { template, calls } = setup()
     const file = submenu(template.find((item) => item.label === 'File'))
     expect(file.map((item) => [item.label ?? item.type, item.accelerator ?? null])).toEqual([
@@ -82,12 +83,16 @@ describe('appMenuTemplate', () => {
       ['separator', null],
       ['New Chat', 'CmdOrCtrl+N'],
       ['separator', null],
-      ['Close Session', 'CmdOrCtrl+W'],
+      ['Split Right', 'Cmd+D'],
+      ['Split Down', 'Cmd+Shift+D'],
+      ['separator', null],
+      ['Close Tab', 'CmdOrCtrl+W'],
     ])
     expect(file.some((item) => item.role === 'close')).toBe(false)
     click(file.find((item) => item.label === 'New Chat'))
-    click(file.find((item) => item.label === 'Close Session'))
-    expect(calls).toEqual(['newChat', 'closeSession'])
+    click(file.find((item) => item.label === 'Split Down'))
+    click(file.find((item) => item.label === 'Close Tab'))
+    expect(calls).toEqual(['newChat', 'split-down', 'closeSession'])
   })
 
   it('selects the next and previous sessions from the Window menu', () => {
@@ -113,6 +118,39 @@ describe('appMenuTemplate', () => {
     click(back)
     click(forward)
     expect(calls).toEqual(['goBack', 'goForward'])
+  })
+
+  it("selects, resizes and zooms splits from the Window menu, with Ghostty's keys", () => {
+    const { template, calls } = setup()
+    const window = submenu(template.find((item) => item.role === 'windowMenu'))
+    const zoom = window.find((item) => item.label === 'Toggle Split Zoom')
+    expect(zoom?.accelerator).toBe('Cmd+Shift+Enter')
+    const select = submenu(window.find((item) => item.label === 'Select Split'))
+    expect(select.map((item) => [item.label, item.accelerator])).toEqual([
+      ['Select Split Above', 'Cmd+Alt+Up'],
+      ['Select Split Below', 'Cmd+Alt+Down'],
+      ['Select Split Left', 'Cmd+Alt+Left'],
+      ['Select Split Right', 'Cmd+Alt+Right'],
+    ])
+    const resize = submenu(window.find((item) => item.label === 'Resize Split'))
+    expect(resize.map((item) => [item.label ?? item.type, item.accelerator ?? null])).toEqual([
+      ['Equalize Splits', 'Cmd+Ctrl+='],
+      ['separator', null],
+      ['Move Divider Up', 'Cmd+Ctrl+Up'],
+      ['Move Divider Down', 'Cmd+Ctrl+Down'],
+      ['Move Divider Left', 'Cmd+Ctrl+Left'],
+      ['Move Divider Right', 'Cmd+Ctrl+Right'],
+    ])
+    click(zoom)
+    click(select[2])
+    click(resize[0])
+    click(resize[5])
+    expect(calls).toEqual([
+      'toggle-split-zoom',
+      'select-split-left',
+      'equalize-splits',
+      'move-divider-right',
+    ])
   })
 
   it('hides or shows the sidebar from the View menu, with Cmd+B', () => {

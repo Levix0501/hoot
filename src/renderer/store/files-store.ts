@@ -1,12 +1,6 @@
 import { EditStateManager } from '@pierre/diffs/edit'
 import { create } from 'zustand'
-import {
-  FILE_EDITOR_WIDTH,
-  FILE_TREE_WIDTH,
-  fileEditorWidthWithin,
-  fileTreeWidthWithin,
-  type FilePanelLayout,
-} from '../../shared/file-panel'
+import { FILE_TREE_WIDTH, fileTreeWidthWithin, type FilePanelLayout } from '../../shared/file-panel'
 import {
   entryExtension,
   folderKey,
@@ -77,12 +71,6 @@ export interface FileTab {
   /** The file's path from the folder (see `src/shared/files.ts`). */
   path: string
   /**
-   * Whether the tab only previews its file: the next file opened from the
-   * tree with a single click takes its place, until it is edited, double
-   * clicked, or its file is opened with a double click.
-   */
-  preview: boolean
-  /**
    * What the tab of an SVG or Markdown file shows: its image or its preview,
    * as it does at first, or its text, which the user switches between; `null`
    * for any other file, and for a Markdown file too long to preview.
@@ -104,16 +92,18 @@ export function formattedView(path: string): FileView | null {
   return isMarkdownPath(path) ? 'preview' : null
 }
 
-/** What a folder's file panel has open. */
+/**
+ * The files open in a folder, in the order they were opened; where their
+ * tabs are, and which of them shows, the panes of the folder's row of tabs
+ * say (see `pane-layout.ts`).
+ */
 export interface FolderFiles {
   folder: PanelFolder
   tabs: FileTab[]
-  /** The path of the tab shown, or `null` with no tabs. */
-  active: string | null
 }
 
 export interface FilesState {
-  /** Whether the panel is shown, and how wide its parts are. */
+  /** Whether the panel of the folder's tree is shown, and how wide it is. */
   layout: FilePanelLayout
   /** Whether an edge of the panel is being dragged. */
   resizing: boolean
@@ -128,24 +118,24 @@ export interface FilesState {
   togglePanel(): void
   /** Sets the tree's width, and saves it. */
   setTreeWidth(width: number): void
-  /** Sets the open files' width, and saves it. */
-  setEditorWidth(width: number): void
   setResizing(resizing: boolean): void
-  /** Notes the folder whose panel is on screen, or `null` once none is, and looks at its files again. */
+  /** Notes the folder whose files are on screen, or `null` once none is, and looks at its files again. */
   showFolder(folder: PanelFolder | null): void
   /** Looks at the files of the folder on screen again, as when the window gets the focus. */
   refreshShown(): void
-  /** Opens a file in a tab, or shows its tab; `preview` opens it in the preview tab. */
-  openFile(folder: PanelFolder, path: string, preview: boolean): void
-  selectTab(key: string, path: string): void
-  /** Keeps a preview tab, as a double click does. */
-  pinTab(key: string, path: string): void
+  /** Opens a file in a tab of its own, or keeps it when it is open already. */
+  openFile(folder: PanelFolder, path: string): void
   /** Shows the image of an SVG file's tab, or its text. */
   setTabView(key: string, path: string, view: FileView): void
   /** Closes a tab once its edits are saved, or once the user confirms losing them. */
   closeTab(key: string, path: string): Promise<void>
-  /** Closes the tab shown in the panel on screen. */
-  closeActiveTab(): void
+  /**
+   * Closes the open files of a folder that left Hoot, a worktree Git no
+   * longer lists or a removed project's folder, without asking: edits not
+   * saved yet are saved first, as they would be a moment later, where the
+   * folder is still there.
+   */
+  closeFolderFiles(key: string): void
   confirmDiscard(): void
   cancelDiscard(): void
   /** The editor's text changed: by the user, or as the file's new text went in. */
@@ -231,9 +221,29 @@ export interface PanelEditor {
 }
 
 let nextTabId = 1
+/** How a file opens: whether its editor takes the keyboard focus. */
+export interface OpenFileOptions {
+  focus: boolean
+}
+
+type FileOpener = (folder: PanelFolder, path: string, options: OpenFileOptions) => void
+
+/** How the window opens a file: in a tab among its folder's sessions (see `setFileOpener`). */
+let fileOpener: FileOpener = (folder, path) => useFilesStore.getState().openFile(folder, path)
+
+/** Sets how the window opens a file, which the window's store does, as it lays out the tabs. */
+export function setFileOpener(opener: FileOpener): void {
+  fileOpener = opener
+}
+
+/** Opens a file as the window opens one: from the tree, or from a link in a Markdown file. */
+export function requestOpenFile(folder: PanelFolder, path: string, options: OpenFileOptions): void {
+  fileOpener(folder, path, options)
+}
+
 /** The trees of the folders the panel has shown, by folder key. */
 const trees = new Map<string, FolderTree>()
-/** The editors on screen, by tab key: one at most, the shown tab's. */
+/** The editors on screen, by tab key: the shown tabs', one for each file at most. */
 const editors = new Map<string, PanelEditor>()
 /**
  * How the editors that keep their state while their tab is not shown let it
@@ -258,10 +268,7 @@ export function folderTree(folder: PanelFolder): FolderTree {
   const key = folderKey(folder)
   let tree = trees.get(key)
   if (tree === undefined) {
-    tree = new FolderTree(folder, {
-      onSelectFile: (path) => useFilesStore.getState().openFile(folder, path, true),
-      onExpandedChange: () => followShownEntries(),
-    })
+    tree = new FolderTree(folder, { onExpandedChange: () => followShownEntries() })
     trees.set(key, tree)
   }
   return tree
@@ -609,20 +616,18 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     }
   }
 
-  /** Takes a tab out of its panel; the tab next to it is shown in its place. */
+  /** Closes a tab's file, letting go of what it holds. */
   const removeTab = (key: string, path: string, id: number) => {
     const files = get().folders[key]
     const index = files?.tabs.findIndex((tab) => tab.path === path && tab.id === id) ?? -1
     if (files === undefined || index === -1) return
     const removed = files.tabs[index]!
     const tabs = files.tabs.filter((_, at) => at !== index)
-    const active =
-      files.active !== path ? files.active : (tabs[Math.min(index, tabs.length - 1)]?.path ?? null)
     clearAutosave(key, path)
     checksAfterSave.delete(tabKey(key, path))
     lastEdits.delete(tabKey(key, path))
     if (removed.content.kind === 'text') forgetEditState(key, path, removed.content.text.generation)
-    set((state) => ({ folders: { ...state.folders, [key]: { ...files, tabs, active } } }))
+    set((state) => ({ folders: { ...state.folders, [key]: { ...files, tabs } } }))
     release(removed.content)
     followShownEntries()
   }
@@ -634,11 +639,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
   }
 
   return {
-    layout: {
-      open: false,
-      treeWidth: FILE_TREE_WIDTH.default,
-      editorWidth: FILE_EDITOR_WIDTH.default,
-    },
+    layout: { open: false, treeWidth: FILE_TREE_WIDTH.default },
     resizing: false,
     shown: null,
     folders: {},
@@ -665,13 +666,6 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       api.setFileTreeWidth(within)
     },
 
-    setEditorWidth(width) {
-      const within = fileEditorWidthWithin(width)
-      if (within === get().layout.editorWidth) return
-      set((state) => ({ layout: { ...state.layout, editorWidth: within } }))
-      api.setFileEditorWidth(within)
-    },
-
     setResizing(resizing) {
       set({ resizing })
     },
@@ -684,7 +678,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         folders:
           folder === null || key === null || state.folders[key] !== undefined
             ? state.folders
-            : { ...state.folders, [key]: { folder, tabs: [], active: null } },
+            : { ...state.folders, [key]: { folder, tabs: [] } },
       }))
       if (folder !== null && key !== null) {
         folderTree(folder)
@@ -698,65 +692,22 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       if (shown !== null) refresh(shown)
     },
 
-    openFile(folder, path, preview) {
+    openFile(folder, path) {
       if (path === '' || isFolderPath(path)) return
       const key = folderKey(folder)
-      const files = get().folders[key] ?? { folder, tabs: [], active: null }
-      const existing = files.tabs.find((tab) => tab.path === path)
-      if (existing !== undefined) {
-        set((state) => ({
-          folders: {
-            ...state.folders,
-            [key]: {
-              ...files,
-              active: path,
-              tabs: files.tabs.map((tab) =>
-                tab === existing && !preview ? { ...tab, preview: false } : tab,
-              ),
-            },
-          },
-        }))
-        return
-      }
+      const files = get().folders[key] ?? { folder, tabs: [] }
+      if (files.tabs.some((tab) => tab.path === path)) return
       const tab: FileTab = {
         id: nextTabId++,
         path,
-        preview,
         view: formattedView(path),
         content: { kind: 'loading' },
       }
-      // A preview takes the place of the preview tab, which nothing was edited in.
-      const replaced = preview ? files.tabs.find((candidate) => candidate.preview) : undefined
-      let tabs: FileTab[]
-      if (replaced !== undefined) {
-        tabs = files.tabs.map((candidate) => (candidate === replaced ? tab : candidate))
-        clearAutosave(key, replaced.path)
-        if (replaced.content.kind === 'text') {
-          forgetEditState(key, replaced.path, replaced.content.text.generation)
-        }
-        release(replaced.content)
-      } else {
-        // Right of the tab shown, or at the end.
-        const shownIndex = files.tabs.findIndex((candidate) => candidate.path === files.active)
-        const at = shownIndex === -1 ? files.tabs.length : shownIndex + 1
-        tabs = [...files.tabs.slice(0, at), tab, ...files.tabs.slice(at)]
-      }
-      set((state) => ({ folders: { ...state.folders, [key]: { folder, tabs, active: path } } }))
+      set((state) => ({
+        folders: { ...state.folders, [key]: { folder, tabs: [...files.tabs, tab] } },
+      }))
       void load(folder, path, tab.id)
       followShownEntries()
-    },
-
-    selectTab(key, path) {
-      const files = get().folders[key]
-      if (files === undefined || files.active === path) return
-      if (!files.tabs.some((tab) => tab.path === path)) return
-      set((state) => ({ folders: { ...state.folders, [key]: { ...files, active: path } } }))
-    },
-
-    pinTab(key, path) {
-      const tab = findTab(key, path)
-      if (tab?.preview === true)
-        changeTab(key, path, tab.id, (stale) => ({ ...stale, preview: false }))
     },
 
     setTabView(key, path, view) {
@@ -810,12 +761,22 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       removeTab(key, path, id)
     },
 
-    closeActiveTab() {
-      const { shown, folders } = get()
-      const active = shown === null ? null : folders[shown]?.active
-      if (shown !== null && active !== null && active !== undefined) {
-        void get().closeTab(shown, active)
+    closeFolderFiles(key) {
+      const files = get().folders[key]
+      if (files === undefined || files.tabs.length === 0) return
+      for (const tab of files.tabs) {
+        if (tab.content.kind === 'text' && isUnsaved(tab.content.text)) void save(key, tab.path)
+        clearAutosave(key, tab.path)
+        checksAfterSave.delete(tabKey(key, tab.path))
+        lastEdits.delete(tabKey(key, tab.path))
+        if (tab.content.kind === 'text') forgetEditState(key, tab.path, tab.content.text.generation)
       }
+      set((state) => ({
+        folders: { ...state.folders, [key]: { ...files, tabs: [] } },
+        discarding: state.discarding?.key === key ? null : state.discarding,
+      }))
+      for (const tab of files.tabs) release(tab.content)
+      followShownEntries()
     },
 
     confirmDiscard() {
@@ -842,7 +803,6 @@ export const useFilesStore = create<FilesState>()((set, get) => {
           ? stale
           : {
               ...stale,
-              preview: edited ? false : stale.preview,
               content: { kind: 'text', text: { ...stale.content.text, local: text } },
             },
       )

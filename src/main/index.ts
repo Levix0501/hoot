@@ -1022,6 +1022,7 @@ function startWithDatabase(database: DatabaseSync): void {
         selectPreviousSession: () => sendSessionCommand('select-previous'),
         goBack: () => sendSessionCommand('back'),
         goForward: () => sendSessionCommand('forward'),
+        splitCommand: (command) => sendSessionCommand(command),
         sidebarOpen: sidebar.open,
         toggleSidebar: () => getWindow()?.webContents.send(IpcChannel.toggleSidebarRequested),
         filePanelOpen: filePanel.layout.open,

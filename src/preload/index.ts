@@ -114,7 +114,6 @@ const api: HootApi = {
   onToggleSidebarRequested: (listener) => subscribe(IpcChannel.toggleSidebarRequested, listener),
   setFilePanelOpen: (open) => ipcRenderer.send(IpcChannel.setFilePanelOpen, open),
   setFileTreeWidth: (width) => ipcRenderer.send(IpcChannel.setFileTreeWidth, width),
-  setFileEditorWidth: (width) => ipcRenderer.send(IpcChannel.setFileEditorWidth, width),
   onToggleFilePanelRequested: (listener) =>
     subscribe(IpcChannel.toggleFilePanelRequested, listener),
   setIssueWindowOpen: (open) => ipcRenderer.send(IpcChannel.setIssueWindowOpen, open),

@@ -88,6 +88,7 @@ import {
   type SessionExit,
   type SessionInfo,
 } from '../../shared/session'
+import { folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { SidebarGroupId } from '../../shared/sidebar-groups'
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
@@ -124,6 +125,7 @@ import {
   canStep,
   currentEntry,
   emptyHistory,
+  filePage,
   forget,
   issueListPage,
   issuePage,
@@ -137,7 +139,43 @@ import {
   type Page,
   type PageHistory,
 } from './page-history'
-import { useFilesStore } from './files-store'
+import {
+  focusEditor,
+  focusNextEditor,
+  setFileOpener,
+  useFilesStore,
+  type FolderFiles,
+} from './files-store'
+import {
+  activateTab,
+  dividerToMove,
+  equalize,
+  fileTab,
+  focusedPane,
+  focusPane as focusPaneIn,
+  layoutTabs,
+  movedDivider,
+  neighborPane,
+  newLayout,
+  nodeAt,
+  paneBoxes,
+  paneOf,
+  placeTab,
+  removePane,
+  resizeSplit,
+  sessionTab,
+  splitPane,
+  tabShownAfter,
+  tabTarget,
+  toggleZoom,
+  withOpenTabs,
+  type Direction,
+  type NodePath,
+  type PaneLayout,
+  type PaneTab,
+  type Side,
+  type Size,
+} from './pane-layout'
 import {
   CHAT_TABS,
   currentAfterClosing,
@@ -146,7 +184,6 @@ import {
   sidebarOrder,
   tabKey,
   tabStrip,
-  withoutTabs,
 } from './session-order'
 import { worktreeRows, type WorktreeRow } from './worktree-rows'
 
@@ -348,12 +385,22 @@ export interface AppState {
    */
   savedSessions: SavedSessionInfo[]
   /**
-   * The order each row of tabs was dragged into, by its key (see
-   * `tabStrip`): the keys of its tabs (see `tabKey`). The tabs it does not
-   * have come after them, in the order they were made; a tab that closes
-   * leaves it, so that it comes last when it opens again.
+   * How each row of tabs, by its key (see `tabStrip`), is split into panes,
+   * and which tab each pane shows (see `pane-layout.ts`). A row's tabs are
+   * its sessions' and, for a folder, its open files'; a tab that closes
+   * leaves it, so that it comes last when it opens again. A row without tabs
+   * has none.
    */
-  tabOrders: Readonly<Record<string, readonly string[]>>
+  layouts: Readonly<Record<string, PaneLayout>>
+  /**
+   * The pane a split just added, by its row and id, while it waits for a
+   * session to start in it from the menu it opens with: it goes once the
+   * menu closes without one (`starting` false), or once what was picked
+   * started nothing there.
+   */
+  pendingPane: { strip: string; paneId: string; starting: boolean } | null
+  /** Whether a line between panes is being dragged. */
+  paneResizing: boolean
   /**
    * A folder the user picked to add as a project, while Hoot asks whether to
    * run `git init` there or make its first commit.
@@ -676,11 +723,49 @@ export interface AppState {
   /** Shows a session and puts the keyboard focus in its terminal. */
   selectSession(id: string): void
   /**
-   * Puts a row of tabs, by its key (see `tabStrip`), in the order of the
-   * keys given: after one of them was dragged. Its sessions switch in that
-   * order.
+   * Shows a tab of a row: its session's page or its file's, in its pane,
+   * which is focused; the keyboard focus goes into it unless `focus` is false.
    */
-  reorderTabs(strip: string, keys: readonly string[]): void
+  selectTab(strip: string, tab: PaneTab, focus?: boolean): void
+  /** Focuses a pane of a row: the tab it shows becomes the current page. */
+  focusPane(strip: string, paneId: string): void
+  /**
+   * Puts a tab at `index` among the tabs of pane `paneId`, as dropping it in a
+   * row of tabs does, or last without one, and shows it there; `index`
+   * counts the pane's tabs without it.
+   */
+  moveTab(strip: string, tab: PaneTab, paneId: string, index?: number): void
+  /** Puts a tab in a new pane split off `side` of pane `paneId`, as dropping it at that edge does, and shows it. */
+  splitWithTab(strip: string, tab: PaneTab, paneId: string, side: Side): void
+  /** Closes a tab: its session, as closing the session does, or its file once its edits are saved. */
+  closeTab(strip: string, tab: PaneTab): void
+  /**
+   * Opens a file of a folder in a tab of its own, in the focused pane of the
+   * folder's row of tabs, or shows it in the pane it is open in; its editor
+   * takes the keyboard focus with `focus`.
+   */
+  openFile(folder: PanelFolder, path: string, options: { focus: boolean }): void
+  /**
+   * Splits the focused pane of the row shown: a new pane, on `side` of it,
+   * opens with the menu of what can start there (see `pendingPane`).
+   */
+  splitFocusedPane(side: 'right' | 'bottom'): void
+  /**
+   * Takes away the pane `paneId` a split just added, once its menu closed
+   * without starting anything there.
+   */
+  dropPendingPane(paneId: string): void
+  /**
+   * Runs `start`, which starts a session in the row of pane `paneId`: the
+   * session's tab goes to that pane. The pane a split just added goes when
+   * `start` leaves it without a tab, as when it failed.
+   */
+  startInPane(strip: string, paneId: string, start: () => unknown): void
+  /** Shares the room of the split at `path` of a row's panes by `sizes`. */
+  resizePanes(strip: string, path: NodePath, sizes: readonly number[]): void
+  /** Shares the room of the split at `path` of a row's panes evenly; every split's without `path`. */
+  equalizePanes(strip: string, path?: NodePath): void
+  setPaneResizing(resizing: boolean): void
   runShortcut(shortcut: SessionShortcut): void
   runMenuCommand(command: SessionCommand): void
   /** Shows the page shown before the current one, if any. */
@@ -947,14 +1032,189 @@ export function currentSessionId(state: Pick<AppState, 'currentPage'>): string |
   return state.currentPage?.kind === 'session' ? state.currentPage.sessionId : null
 }
 
+/** The row of tabs and the tab of a page that shows one: a session's page or an open file's. */
+export function pageTab(
+  state: Pick<AppState, 'sessions'>,
+  page: Page | null,
+): { strip: string; tab: PaneTab } | null {
+  if (page?.kind === 'file') return { strip: page.folder, tab: fileTab(page.path) }
+  if (page?.kind !== 'session') return null
+  const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
+  return session === undefined
+    ? null
+    : { strip: tabStrip(session), tab: sessionTab(tabKey(session)) }
+}
+
+/** The session open in a row of tabs whose tab is `key`. */
+function sessionOfTab(
+  sessions: readonly UiSession[],
+  strip: string,
+  key: string,
+): UiSession | undefined {
+  return sessions.find((session) => tabStrip(session) === strip && tabKey(session) === key)
+}
+
+/** The page of a tab of a row; `null` for a session's tab without an open session. */
+export function tabPage(
+  state: Pick<AppState, 'sessions'>,
+  strip: string,
+  tab: PaneTab,
+): Page | null {
+  const target = tabTarget(tab)
+  if (target.kind === 'file') return filePage(strip, target.path)
+  const session = sessionOfTab(state.sessions, strip, target.key)
+  return session === undefined ? null : sessionPage(session.id)
+}
+
 /**
- * The session the user is viewing: the one the main area shows, while the
- * window is the system's active window; `null` for none.
+ * The tabs open in a row: its sessions', in the order they started, then for
+ * a folder its open files', in the order they opened.
  */
-export function viewedSessionId(
-  state: Pick<AppState, 'currentPage' | 'windowFocused'>,
-): string | null {
-  return state.windowFocused ? currentSessionId(state) : null
+export function openTabsOf(
+  sessions: readonly UiSession[],
+  files: FolderFiles | undefined,
+  strip: string,
+): PaneTab[] {
+  return [
+    ...sessions
+      .filter((session) => tabStrip(session) === strip)
+      .map((session) => sessionTab(tabKey(session))),
+    ...(strip === CHAT_TABS ? [] : (files?.tabs ?? []).map((tab) => fileTab(tab.path))),
+  ]
+}
+
+/** The id of the one pane of a row's layout that the window made up, with no layout kept for it. */
+const FIRST_PANE = 'pane-0'
+
+/**
+ * The layout of a row as it shows: the one kept for it, holding just the
+ * tabs open there (see `withOpenTabs`), or one pane holding them without one;
+ * `null` once the row has no tab, and no pane a split just added (`keep`).
+ */
+export function shownLayout(
+  layout: PaneLayout | undefined,
+  open: readonly PaneTab[],
+  keep: string | null,
+): PaneLayout | null {
+  return withOpenTabs(layout ?? newLayout(FIRST_PANE), open, keep)
+}
+
+/** A layout's room, which the window's panes take: the main area's, as it was last laid out. */
+let workspaceRoom: Size = { width: 0, height: 0 }
+
+/** Notes the room the panes of the row shown take, which moving a divider with the keyboard needs. */
+export function setWorkspaceRoom(room: Size): void {
+  workspaceRoom = room
+}
+
+/** How small a pane can get: room for a few tabs and a few lines of a terminal. */
+export const PANE_MIN_SIZE: Size = { width: 240, height: 120 }
+
+/** How far ⌘⌃ and an arrow key move a divider, in CSS pixels. */
+const DIVIDER_STEP = 10
+
+let paneCount = 0
+
+/** A new pane's id, which no other pane has. */
+function newPaneId(): string {
+  paneCount += 1
+  return `pane-${paneCount}`
+}
+
+/** The pane a split just added in a row, which stays without tabs until a session starts in it. */
+function keptPane(state: Pick<AppState, 'pendingPane'>, strip: string): string | null {
+  return state.pendingPane?.strip === strip ? state.pendingPane.paneId : null
+}
+
+/** A row's layout as it shows (see `shownLayout`), with the sessions of `state` and the files open. */
+export function layoutIn(
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
+  strip: string,
+): PaneLayout | null {
+  return shownLayout(
+    state.layouts[strip],
+    openTabsOf(state.sessions, useFilesStore.getState().folders[strip], strip),
+    keptPane(state, strip),
+  )
+}
+
+/** The layouts with a row's replaced by `layout`; without a layout for the row when `null`. */
+function withLayout(
+  layouts: AppState['layouts'],
+  strip: string,
+  layout: PaneLayout | null,
+): AppState['layouts'] {
+  if (layouts[strip] === layout) return layouts
+  const changed = { ...layouts }
+  if (layout === null) delete changed[strip]
+  else changed[strip] = layout
+  return changed
+}
+
+/**
+ * The layouts with the tab of `page`, if it has one, shown in its pane,
+ * which is focused. A tab just placed in its row's layout shows there, also
+ * before what it stands for is open: a file's tab goes in before its file
+ * opens (see `openFile`).
+ */
+function withPageShown(
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
+  page: Page | null,
+): AppState['layouts'] {
+  const shown = pageTab(state, page)
+  if (shown === null) return state.layouts
+  const raw = state.layouts[shown.strip]
+  if (raw !== undefined && paneOf(raw, shown.tab) !== null) {
+    return withLayout(state.layouts, shown.strip, activateTab(raw, shown.tab))
+  }
+  const layout = layoutIn(state, shown.strip)
+  return withLayout(
+    state.layouts,
+    shown.strip,
+    layout === null ? null : activateTab(layout, shown.tab),
+  )
+}
+
+/**
+ * A file's tab that moved to another pane: the editor its file shows in
+ * there takes the keyboard focus once it is on screen, in place of the one
+ * it had, which goes. A session's terminal takes it by itself.
+ */
+function focusMovedEditor(strip: string, tab: PaneTab): void {
+  const target = tabTarget(tab)
+  if (target.kind === 'file') focusNextEditor(strip, target.path)
+}
+
+/** The tab each pane shown in a layout shows, by pane. */
+function shownTabs(layout: PaneLayout): Array<[string, PaneTab]> {
+  return [...paneBoxes(layout).keys()].flatMap((paneId) => {
+    const active = layout.panes[paneId]?.active
+    return active === null || active === undefined ? [] : [[paneId, active] as [string, PaneTab]]
+  })
+}
+
+/**
+ * The sessions the user is viewing, while the window is the system's active
+ * window: the one the main area shows, and those the other panes of its row
+ * show beside it.
+ */
+export function viewedSessionIds(
+  state: Pick<AppState, 'currentPage' | 'windowFocused' | 'sessions' | 'layouts'>,
+): ReadonlySet<string> {
+  const viewed = new Set<string>()
+  if (!state.windowFocused) return viewed
+  const current = currentSessionId(state)
+  if (current !== null) viewed.add(current)
+  const shown = pageTab(state, state.currentPage)
+  const layout = shown === null ? undefined : state.layouts[shown.strip]
+  if (shown === null || layout === undefined) return viewed
+  for (const [, tab] of shownTabs(layout)) {
+    const target = tabTarget(tab)
+    if (target.kind !== 'session') continue
+    const session = sessionOfTab(state.sessions, shown.strip, target.key)
+    if (session !== undefined) viewed.add(session.id)
+  }
+  return viewed
 }
 
 /**
@@ -968,6 +1228,11 @@ function pageIn(
 ): boolean {
   if (page.kind === 'session') return sessionIds.has(page.sessionId)
   return page.kind === 'issue' && issueIds.has(page.issueId)
+}
+
+/** Whether a page is the page of one of the files `paths` of the folder `folder`. */
+function filePageIn(page: Page, folder: string, paths: ReadonlySet<string>): boolean {
+  return page.kind === 'file' && page.folder === folder && paths.has(page.path)
 }
 
 /** What is checked in the issue list's Project filter, without the projects that left the list. */
@@ -1408,29 +1673,40 @@ export function sessionWorktrees(sessions: readonly UiSession[], projectRoot: st
   ]
 }
 
+/** The keys of the sessions' tabs in layouts, in the order of their tabs (see `layoutTabs`). */
+function sessionKeys(layouts: readonly PaneLayout[]): string[] {
+  return layouts.flatMap((layout) =>
+    layoutTabs(layout).flatMap((tab) => {
+      const target = tabTarget(tab)
+      return target.kind === 'session' ? [target.key] : []
+    }),
+  )
+}
+
 /**
  * Every session in switch order, which is the order of the tabs: the
  * sessions of the projects in sidebar order, those of a worktree in the order
- * of its tabs, then the chats' sessions in the order of their tabs, as chats
- * come after the projects in the sidebar.
+ * of its tabs, pane by pane, then the chats' sessions in the order of their
+ * tabs, as chats come after the projects in the sidebar.
  */
 export function orderedSessions(
-  state: Pick<AppState, 'projects' | 'worktrees' | 'knownWorktrees' | 'sessions' | 'tabOrders'>,
+  state: Pick<AppState, 'projects' | 'worktrees' | 'knownWorktrees' | 'sessions' | 'layouts'>,
 ): UiSession[] {
+  const { [CHAT_TABS]: chatLayout, ...folderLayouts } = state.layouts
   const sessions = sidebarOrder(
     state.projects,
     // No two rows have a tab with the same key, as the keys are ids.
     inTabOrder(
       state.sessions.filter((session) => session.chatId === null),
       tabKey,
-      Object.values(state.tabOrders).flat(),
+      sessionKeys(Object.values(folderLayouts)),
     ),
     (root) => projectWorktreeRows(state, root).map((row) => row.path),
   )
   const chats = inTabOrder(
     state.sessions.filter((session) => session.chatId !== null),
     tabKey,
-    state.tabOrders[CHAT_TABS] ?? [],
+    sessionKeys(chatLayout === undefined ? [] : [chatLayout]),
   )
   return [...sessions, ...chats]
 }
@@ -1443,9 +1719,11 @@ function updateSession(
   return sessions.map((session) => (session.id === id ? { ...session, ...changes } : session))
 }
 
-/** Puts the keyboard focus in the current session's terminal. */
+/** Puts the keyboard focus in what the current page shows: its session's terminal, or its file's editor. */
 export function focusCurrentTerminal(): void {
-  getSessionTerminal(currentSessionId(useAppStore.getState()))?.terminal.focus()
+  const { currentPage } = useAppStore.getState()
+  if (currentPage?.kind === 'file') focusEditor(currentPage.folder, currentPage.path)
+  else getSessionTerminal(currentSessionId(useAppStore.getState()))?.terminal.focus()
 }
 
 /** A menu or dialog that is open, as Base UI marks its popup. */
@@ -1453,8 +1731,8 @@ const OPEN_OVERLAY = ':is([role="menu"], [role="dialog"], [role="alertdialog"])[
 
 /**
  * Where a menu or dialog moves the keyboard focus when it closes: into the
- * current session's terminal, or where it would go anyway when the main area
- * shows no session. A menu that opened the picker of issues leaves the focus
+ * current session's terminal or the current file's editor, or where it would
+ * go anyway when the main area shows neither. A menu that opened the picker of issues leaves the focus
  * where the picker put it, and so does one closed while another menu or
  * dialog took the focus: the dialog that one of its items opened, say, or the
  * menu of another row that was right-clicked. (Base UI leaves such focus
@@ -1466,6 +1744,11 @@ export function focusAfterOverlay(): HTMLElement | boolean {
   // Base UI calls this once the closing one has played its exit animation,
   // by when the other one has taken the focus.
   if (document.activeElement?.closest(OPEN_OVERLAY)) return false
+  const { currentPage } = useAppStore.getState()
+  if (currentPage?.kind === 'file') {
+    focusEditor(currentPage.folder, currentPage.path)
+    return false
+  }
   const id = currentSessionId(useAppStore.getState())
   if (id === null) return true
   // A terminal that is not on screen yet takes the focus once it is.
@@ -1492,7 +1775,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     const sessionTerminal = createSessionTerminal(systemColorScheme(), (status) => {
       const session = findSession(id)
       if (!session) return
-      const change = afterProgramStatus(session, status, viewedSessionId(get()) === id)
+      const change = afterProgramStatus(session, status, viewedSessionIds(get()).has(id))
       if (Object.keys(change).length === 0) return
       set((state) => ({ sessions: updateSession(state.sessions, id, change) }))
     })
@@ -1508,7 +1791,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const session = findSession(id)
       if (!session || session.title === title) return
       const arrivedAt = arrivals.get(id)?.[0] ?? Date.now()
-      const change = afterTitle(session, title, viewedSessionId(get()) === id, arrivedAt)
+      const change = afterTitle(session, title, viewedSessionIds(get()).has(id), arrivedAt)
       set((state) => ({
         sessions: updateSession(state.sessions, id, { title, ...change }),
         ...(session.chatId === null || title === ''
@@ -1570,36 +1853,39 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Shows a page other than by going back or forward, recording it in the
-   * history. Showing the current session again only puts the keyboard focus
-   * in its terminal.
+   * history; a session's or a file's in its pane, which is focused. Showing
+   * the current page again only puts the keyboard focus in it. Unless
+   * `focus` is false, the keyboard focus goes into the page: a session's
+   * terminal takes it once it is shown, a file's editor here.
    */
-  const showPage = (page: Page) => {
+  const showPage = (page: Page, focus = true) => {
     const { currentPage } = get()
     // Also a session shown again becomes current again.
     expandParentsOf(page)
     if (samePage(currentPage, page)) {
-      if (page.kind === 'session') focusCurrentTerminal()
+      if (focus && (page.kind === 'session' || page.kind === 'file')) focusCurrentTerminal()
       return
     }
     getSessionTerminal(currentSessionId(get()))?.terminal.blur()
-    // The terminal view of a session takes the focus once it is shown.
     set((state) => ({
       currentPage: page,
       history: visit(state.history, page),
+      layouts: withPageShown(state, page),
       newIssueDialogOpen: false,
     }))
+    if (focus && page.kind === 'file') focusEditor(page.folder, page.path)
   }
 
   /**
    * Takes the pages of closed sessions, and of the issues of removed
    * projects, out of the window, and the closed sessions with their
    * terminals and tabs; the issue list stays. When the current page is among
-   * them, a closed session gives way to the next tab in its row (or the
-   * previous one when there is none after it), and once its row has none
-   * left, to the next session in switch order (or the previous one), which
-   * is recorded in the history (see `currentAfterClosing`); without another
-   * session, and for the page of a removed project's issue, the page of the
-   * history's current entry is shown, or the empty page without one.
+   * them, a closed session gives way to the tab its pane shows next (see
+   * `tabShownAfter`), and once its row has none left, to the next session in
+   * switch order (or the previous one), which is recorded in the history
+   * (see `currentAfterClosing`); without another session, and for the page
+   * of a removed project's issue, the page of the history's current entry
+   * is shown, or the empty page without one.
    */
   const removePages = (
     ids: ReadonlySet<string>,
@@ -1617,28 +1903,49 @@ export const useAppStore = create<AppState>()((set, get) => {
       const gone = (page: Page) => pageIn(page, ids, goneIssues)
       // The history forgets the pages before it records the one shown instead.
       let history = forget(state.history, gone)
+      const closed = state.sessions.filter((session) => ids.has(session.id))
+      const sessions = state.sessions.filter((session) => !ids.has(session.id))
+      // The rows of the closed sessions lose their tabs.
+      let layouts = state.layouts
+      for (const strip of new Set(closed.map(tabStrip))) {
+        layouts = withLayout(layouts, strip, layoutIn({ ...state, sessions }, strip))
+      }
       let currentPage = state.currentPage
       if (currentPage !== null && gone(currentPage)) {
-        const next =
-          currentPage.kind === 'session'
-            ? currentAfterClosing(orderedSessions(state), currentPage.sessionId, ids, tabStrip)
-            : null
+        const current = currentPage
+        const session = closed.find(
+          (candidate) => current.kind === 'session' && candidate.id === current.sessionId,
+        )
+        let next: Page | null = null
+        if (session !== undefined) {
+          const strip = tabStrip(session)
+          const tab = tabShownAfter(
+            layoutIn(state, strip) ?? undefined,
+            layouts[strip],
+            sessionTab(tabKey(session)),
+          )
+          next = tab === null ? null : tabPage({ sessions }, strip, tab)
+          if (next === null) {
+            const id = currentAfterClosing(orderedSessions(state), session.id, ids, tabStrip)
+            next = id === null ? null : sessionPage(id)
+          }
+        }
         if (next !== null) {
-          currentPage = sessionPage(next)
+          currentPage = next
           history = visit(history, currentPage)
-          sessionShown = true
+          sessionShown = next.kind === 'session'
         } else {
           currentPage = currentEntry(history)
           sessionShown = currentPage?.kind === 'session'
         }
+        layouts = withPageShown({ ...state, sessions, layouts }, currentPage)
       }
       for (const id of goneIssues) unsavedChanges.delete(id)
       const draft = state.newIssueDraft
-      const closed = state.sessions.filter((session) => ids.has(session.id))
       return {
         projects: projects ?? state.projects,
-        sessions: state.sessions.filter((session) => !ids.has(session.id)),
-        tabOrders: withoutTabs(state.tabOrders, new Set(closed.map(tabKey))),
+        sessions,
+        layouts,
         currentPage,
         history,
         renamingSessionId: keep(state.renamingSessionId),
@@ -1885,6 +2192,11 @@ export const useAppStore = create<AppState>()((set, get) => {
     const orphaned = state.sessions
       .filter((session) => session.chatId === null && !roots.has(session.projectRoot))
       .map((session) => session.id)
+    // The files of their folders close first, so that none shows in place of a closed session.
+    const files = useFilesStore.getState()
+    for (const [key, open] of Object.entries(files.folders)) {
+      if (!roots.has(open.folder.projectRoot)) files.closeFolderFiles(key)
+    }
     // Their processes have all ended: a project cannot be removed while one runs.
     if (orphaned.length > 0 || removed.size > 0) removePages(new Set(orphaned), removed, projects)
     else set({ projects })
@@ -1966,6 +2278,12 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /** Applies a project's worktrees as Git lists them now. */
   const applyWorktrees = (projectRoot: string, worktrees: WorktreeInfo[]) => {
+    // The files of the worktrees Git no longer lists close, leaving their
+    // rows of tabs and the history; a missing one's stay while it is listed.
+    const listed = new Set(worktrees.map((worktree) => worktree.path))
+    for (const worktree of get().worktrees[projectRoot] ?? []) {
+      if (!listed.has(worktree.path)) useFilesStore.getState().closeFolderFiles(worktree.path)
+    }
     set((state) => ({
       worktrees: { ...state.worktrees, [projectRoot]: worktrees },
       knownWorktrees: {
@@ -2130,15 +2448,26 @@ export const useAppStore = create<AppState>()((set, get) => {
     getSessionTerminal(currentSessionId(get()))?.terminal.blur()
     if (isSettingsPage(page)) blurBeforeSettings()
     // The terminal view of a session takes the focus once it is shown.
-    set({ history: stepped, currentPage: page, newIssueDialogOpen: false })
+    set((state) => ({
+      history: stepped,
+      currentPage: page,
+      layouts: withPageShown(state, page),
+      newIssueDialogOpen: false,
+    }))
+    if (page.kind === 'file') focusEditor(page.folder, page.path)
     expandParentsOf(page)
   }
+
+  /** The pane a session started from a pane's `+` goes to, while it starts (see `startInPane`). */
+  let placement: { strip: string; paneId: string } | null = null
 
   /**
    * Adds a session, which is shown at once unless `show` is false; its
    * terminal view starts the process with the size the terminal has on
-   * screen, once it is shown. `createdAt` is now, unless it continues a
-   * session whose tab it takes the place of. Returns its id.
+   * screen, once it is shown. Its tab goes last in the focused pane of its
+   * row, or in the pane it was started from (see `startInPane`); a session
+   * that continues another, whose tab key it has, takes the place of its
+   * tab, and `createdAt` is then the other's. Returns its id.
    */
   const addSession = (
     projectRoot: string,
@@ -2154,53 +2483,194 @@ export const useAppStore = create<AppState>()((set, get) => {
     const id = crypto.randomUUID()
     openTerminal(id)
     if (show) getSessionTerminal(currentSessionId(get()))?.terminal.blur()
-    set((state) => ({
-      sessions: [
-        ...state.sessions,
-        {
-          id,
-          projectRoot,
-          worktreePath,
-          chatId: chat?.id ?? null,
-          savedSessionId: saved?.id ?? null,
-          toolId,
-          agentId: agent?.id ?? null,
-          providerId: saved?.providerId ?? chat?.providerId ?? agent?.providerId ?? null,
-          issueId,
-          status: 'starting',
-          exit: null,
-          title: saved?.title ?? chat?.title ?? '',
-          program: null,
-          workingSince: null,
-          attention: null,
-          turns: [],
-          failure: null,
-          programStatus: null,
-          unread: false,
-          customName: saved?.customName ?? chat?.customName ?? null,
-          createdAt,
-        },
-      ],
-      ...(show
-        ? {
-            currentPage: sessionPage(id),
-            history: visit(state.history, sessionPage(id)),
-            newIssueDialogOpen: false,
-          }
-        : {}),
-    }))
+    const target = placement
+    let placed = false
+    set((state) => {
+      const session: UiSession = {
+        id,
+        projectRoot,
+        worktreePath,
+        chatId: chat?.id ?? null,
+        savedSessionId: saved?.id ?? null,
+        toolId,
+        agentId: agent?.id ?? null,
+        providerId: saved?.providerId ?? chat?.providerId ?? agent?.providerId ?? null,
+        issueId,
+        status: 'starting',
+        exit: null,
+        title: saved?.title ?? chat?.title ?? '',
+        program: null,
+        workingSince: null,
+        attention: null,
+        turns: [],
+        failure: null,
+        programStatus: null,
+        unread: false,
+        customName: saved?.customName ?? chat?.customName ?? null,
+        createdAt,
+      }
+      const sessions = [...state.sessions, session]
+      const strip = tabStrip(session)
+      const tab = sessionTab(tabKey(session))
+      const raw = state.layouts[strip]
+      // The tab of the session it continues keeps its place.
+      const continues = raw !== undefined && paneOf(raw, tab) !== null
+      const open = openTabsOf(sessions, useFilesStore.getState().folders[strip], strip)
+      let layout =
+        shownLayout(
+          raw,
+          continues ? open : open.filter((candidate) => candidate !== tab),
+          keptPane(state, strip),
+        ) ?? newLayout(newPaneId())
+      let { pendingPane } = state
+      if (continues) {
+        if (show) layout = activateTab(layout, tab)
+      } else {
+        const paneId =
+          target?.strip === strip && layout.panes[target.paneId] !== undefined
+            ? target.paneId
+            : focusedPane(layout)
+        placed = paneId === target?.paneId
+        layout = placeTab(layout, tab, paneId, undefined, show)
+        if (pendingPane?.strip === strip && pendingPane.paneId === paneId) pendingPane = null
+      }
+      return {
+        sessions,
+        layouts: withLayout(state.layouts, strip, layout),
+        pendingPane,
+        ...(show
+          ? {
+              currentPage: sessionPage(id),
+              history: visit(state.history, sessionPage(id)),
+              newIssueDialogOpen: false,
+            }
+          : {}),
+      }
+    })
+    if (placed && placement === target) placement = null
     // Its row shows in the sidebar, also when its project or its worktree was collapsed.
     expandParentsOf(sessionPage(id))
     return id
   }
 
+  /**
+   * Closes what ⌘W closes: the pane a split just added, while it waits for
+   * a session, or else the current page's file or session.
+   */
   const closeCurrent = () => {
-    const { quitConfirmation } = get()
+    const { quitConfirmation, currentPage, pendingPane } = get()
+    // While Hoot asks whether to quit, ⌘W closes nothing.
+    if (quitConfirmation !== null) return
+    if (pendingPane !== null && !pendingPane.starting) {
+      get().dropPendingPane(pendingPane.paneId)
+      return
+    }
+    if (currentPage?.kind === 'file') {
+      void useFilesStore.getState().closeTab(currentPage.folder, currentPage.path)
+      return
+    }
+    // Without a session shown, it closes nothing.
     const id = currentSessionId(get())
-    // While Hoot asks whether to quit, ⌘W closes nothing; and without a
-    // session shown, it closes nothing.
-    if (id === null || quitConfirmation !== null) return
-    get().requestCloseSession(id)
+    if (id !== null) get().requestCloseSession(id)
+  }
+
+  /**
+   * Takes the tabs of files that closed out of their row, and their pages out
+   * of the window, as `removePages` does a closed session's: when the
+   * current page is among them, the tab its pane shows next is shown, or
+   * once the row has none left, the page of the history's current entry.
+   */
+  const closeFileTabs = (strip: string, paths: ReadonlySet<string>) => {
+    let changed = false
+    set((state) => {
+      const gone = (page: Page) => filePageIn(page, strip, paths)
+      const before = state.layouts[strip]
+      const after = layoutIn(state, strip)
+      let history = forget(state.history, gone)
+      let currentPage = state.currentPage
+      let layouts = withLayout(state.layouts, strip, after)
+      if (currentPage?.kind === 'file' && gone(currentPage)) {
+        const tab = tabShownAfter(before, after, fileTab(currentPage.path))
+        const next = tab === null ? null : tabPage(state, strip, tab)
+        if (next !== null) {
+          currentPage = next
+          history = visit(history, next)
+        } else currentPage = currentEntry(history)
+        layouts = withPageShown({ ...state, layouts }, currentPage)
+        changed = true
+      }
+      return { layouts, history, currentPage }
+    })
+    if (!changed) return
+    expandParentsOf(get().currentPage)
+    // A newly shown session's terminal takes the focus by itself; once the
+    // window no longer shows the files, the page shown instead takes it if
+    // what had it went away.
+    setTimeout(() => {
+      const focused = document.activeElement
+      if (focused === null || focused === document.body) focusCurrentTerminal()
+    }, 0)
+  }
+
+  // A file whose tab closed leaves its row of tabs.
+  useFilesStore.subscribe((files, previous) => {
+    if (files.folders === previous.folders) return
+    for (const [key, before] of Object.entries(previous.folders)) {
+      const open = new Set(files.folders[key]?.tabs.map((tab) => tab.path))
+      const closed = new Set(
+        before.tabs.filter((tab) => !open.has(tab.path)).map((tab) => tab.path),
+      )
+      if (closed.size > 0) closeFileTabs(key, closed)
+    }
+  })
+
+  /** The row the current page's tab is in, with its layout as it shows. */
+  const currentRow = (): { strip: string; layout: PaneLayout } | null => {
+    const state = get()
+    const shown = pageTab(state, state.currentPage)
+    const layout = shown === null ? null : layoutIn(state, shown.strip)
+    return shown === null || layout === null ? null : { strip: shown.strip, layout }
+  }
+
+  /** Focuses the pane next to the focused one toward `direction`, if there is one. */
+  const focusNeighbor = (direction: Direction) => {
+    const row = currentRow()
+    if (row === null) return
+    const neighbor = neighborPane(row.layout, focusedPane(row.layout), direction)
+    if (neighbor !== null) get().focusPane(row.strip, neighbor)
+  }
+
+  /** Zooms the focused pane of the row shown, or stops its zoom. */
+  const toggleZoomShown = () => {
+    const row = currentRow()
+    if (row === null) return
+    set((state) => ({ layouts: withLayout(state.layouts, row.strip, toggleZoom(row.layout)) }))
+  }
+
+  /** Shares the room of every split of the row shown evenly. */
+  const equalizeShown = () => {
+    const row = currentRow()
+    if (row !== null) get().equalizePanes(row.strip)
+  }
+
+  /** Moves the divider of the focused pane toward `direction` (see `dividerToMove`). */
+  const moveDivider = (direction: Direction) => {
+    const row = currentRow()
+    if (row === null) return
+    const divider = dividerToMove(row.layout, focusedPane(row.layout), direction)
+    const split = divider === null ? null : nodeAt(row.layout.root, divider.path)
+    if (divider === null || split?.kind !== 'split') return
+    const delta = direction === 'left' || direction === 'up' ? -DIVIDER_STEP : DIVIDER_STEP
+    const sizes = movedDivider(
+      row.layout,
+      divider.path,
+      divider.index,
+      split.sizes,
+      delta,
+      workspaceRoom,
+      PANE_MIN_SIZE,
+    )
+    if (sizes !== null) get().resizePanes(row.strip, divider.path, sizes)
   }
 
   /** Changes to issues not sent to the main process yet, by issue id. */
@@ -2444,7 +2914,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     sessions: [],
     chats: [],
     savedSessions: [],
-    tabOrders: {},
+    layouts: {},
+    pendingPane: null,
+    paneResizing: false,
     addProjectConfirmation: null,
     startingIssues: [],
     sendingIssues: [],
@@ -3386,8 +3858,143 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (findSession(id)) showPage(sessionPage(id))
     },
 
-    reorderTabs(strip, keys) {
-      set((state) => ({ tabOrders: { ...state.tabOrders, [strip]: keys } }))
+    selectTab(strip, tab, focus = true) {
+      const page = tabPage(get(), strip, tab)
+      if (page !== null) showPage(page, focus)
+    },
+
+    focusPane(strip, paneId) {
+      const layout = layoutIn(get(), strip)
+      const pane = layout?.panes[paneId]
+      if (layout === null || pane === undefined) return
+      const page = pane.active === null ? null : tabPage(get(), strip, pane.active)
+      if (page !== null) showPage(page)
+      else
+        set((state) => ({ layouts: withLayout(state.layouts, strip, focusPaneIn(layout, paneId)) }))
+    },
+
+    moveTab(strip, tab, paneId, index) {
+      const layout = layoutIn(get(), strip)
+      const from = layout === null ? null : paneOf(layout, tab)
+      if (layout === null || from === null) return
+      set((state) => ({
+        layouts: withLayout(state.layouts, strip, placeTab(layout, tab, paneId, index)),
+      }))
+      get().selectTab(strip, tab)
+      if (from !== paneId) focusMovedEditor(strip, tab)
+    },
+
+    splitWithTab(strip, tab, paneId, side) {
+      const layout = layoutIn(get(), strip)
+      const from = layout === null ? null : paneOf(layout, tab)
+      if (layout === null || from === null || layout.panes[paneId] === undefined) return
+      // A pane's only tab does not leave it for a pane split off it.
+      if (from === paneId && layout.panes[paneId]!.tabs.length === 1) return
+      const added = newPaneId()
+      const split = placeTab(splitPane(layout, paneId, side, added), tab, added)
+      set((state) => ({ layouts: withLayout(state.layouts, strip, split) }))
+      get().selectTab(strip, tab)
+      focusMovedEditor(strip, tab)
+    },
+
+    closeTab(strip, tab) {
+      const target = tabTarget(tab)
+      if (target.kind === 'file') {
+        void useFilesStore.getState().closeTab(strip, target.path)
+        return
+      }
+      const page = tabPage(get(), strip, tab)
+      if (page?.kind === 'session') get().requestCloseSession(page.sessionId)
+    },
+
+    openFile(folder, path, { focus }) {
+      if (path === '' || isFolderPath(path)) return
+      const strip = folderKey(folder)
+      const tab = fileTab(path)
+      const files = useFilesStore.getState().folders[strip]
+      const isOpen = files?.tabs.some((candidate) => candidate.path === path) === true
+      set((state) => {
+        const layout = layoutIn(state, strip)
+        if (isOpen && layout !== null && paneOf(layout, tab) !== null) {
+          // A file open in a pane shows there.
+          return { layouts: withLayout(state.layouts, strip, activateTab(layout, tab)) }
+        }
+        const shown = layout ?? newLayout(newPaneId())
+        return {
+          layouts: withLayout(state.layouts, strip, placeTab(shown, tab, focusedPane(shown))),
+        }
+      })
+      showPage(filePage(strip, path), focus)
+      useFilesStore.getState().openFile(folder, path)
+    },
+
+    splitFocusedPane(side) {
+      const row = currentRow()
+      if (row === null || get().pendingPane !== null) return
+      const paneId = newPaneId()
+      set((state) => ({
+        layouts: withLayout(
+          state.layouts,
+          row.strip,
+          splitPane(row.layout, focusedPane(row.layout), side, paneId),
+        ),
+        pendingPane: { strip: row.strip, paneId, starting: false },
+      }))
+    },
+
+    dropPendingPane(paneId) {
+      const pending = get().pendingPane
+      if (pending === null || pending.paneId !== paneId || pending.starting) return
+      set((state) => {
+        const layout = state.layouts[pending.strip]
+        const pane = layout?.panes[paneId]
+        return {
+          pendingPane: null,
+          layouts:
+            layout === undefined || pane === undefined || pane.tabs.length > 0
+              ? state.layouts
+              : withLayout(state.layouts, pending.strip, removePane(layout, paneId)),
+        }
+      })
+      // The keyboard focus goes back to the page shown.
+      setTimeout(focusCurrentTerminal, 0)
+    },
+
+    startInPane(strip, paneId, start) {
+      const pending = get().pendingPane
+      if (pending?.paneId === paneId) set({ pendingPane: { ...pending, starting: true } })
+      const target = { strip, paneId }
+      placement = target
+      void (async () => {
+        try {
+          await start()
+        } finally {
+          if (placement === target) placement = null
+          // The pane a split added goes when nothing started in it.
+          if (get().pendingPane?.paneId === paneId) {
+            set({ pendingPane: { strip, paneId, starting: false } })
+            get().dropPendingPane(paneId)
+          }
+        }
+      })()
+    },
+
+    resizePanes(strip, path, sizes) {
+      const layout = layoutIn(get(), strip)
+      if (layout === null) return
+      set((state) => ({
+        layouts: withLayout(state.layouts, strip, resizeSplit(layout, path, sizes)),
+      }))
+    },
+
+    equalizePanes(strip, path) {
+      const layout = layoutIn(get(), strip)
+      if (layout === null) return
+      set((state) => ({ layouts: withLayout(state.layouts, strip, equalize(layout, path)) }))
+    },
+
+    setPaneResizing(resizing) {
+      set({ paneResizing: resizing })
     },
 
     runShortcut(shortcut) {
@@ -3416,6 +4023,21 @@ export const useAppStore = create<AppState>()((set, get) => {
         case 'files':
           useFilesStore.getState().togglePanel()
           break
+        case 'split':
+          get().splitFocusedPane(shortcut.side)
+          break
+        case 'focus-pane':
+          focusNeighbor(shortcut.direction)
+          break
+        case 'move-divider':
+          moveDivider(shortcut.direction)
+          break
+        case 'equalize-panes':
+          equalizeShown()
+          break
+        case 'zoom-pane':
+          toggleZoomShown()
+          break
       }
     },
 
@@ -3438,6 +4060,42 @@ export const useAppStore = create<AppState>()((set, get) => {
           break
         case 'forward':
           stepHistory(1)
+          break
+        case 'split-right':
+          get().splitFocusedPane('right')
+          break
+        case 'split-down':
+          get().splitFocusedPane('bottom')
+          break
+        case 'select-split-left':
+          focusNeighbor('left')
+          break
+        case 'select-split-right':
+          focusNeighbor('right')
+          break
+        case 'select-split-up':
+          focusNeighbor('up')
+          break
+        case 'select-split-down':
+          focusNeighbor('down')
+          break
+        case 'move-divider-left':
+          moveDivider('left')
+          break
+        case 'move-divider-right':
+          moveDivider('right')
+          break
+        case 'move-divider-up':
+          moveDivider('up')
+          break
+        case 'move-divider-down':
+          moveDivider('down')
+          break
+        case 'equalize-splits':
+          equalizeShown()
+          break
+        case 'toggle-split-zoom':
+          toggleZoomShown()
           break
       }
     },
@@ -3949,8 +4607,16 @@ export const useAppStore = create<AppState>()((set, get) => {
 // A session whose program finished something while it was not viewed is
 // done until the user views it: shown while the window is the active one.
 useAppStore.subscribe((state) => {
-  const id = viewedSessionId(state)
-  if (id !== null && state.sessions.some((session) => session.id === id && session.unread)) {
-    useAppStore.setState({ sessions: updateSession(state.sessions, id, { unread: false }) })
-  }
+  const viewed = viewedSessionIds(state)
+  const read = state.sessions.filter((session) => session.unread && viewed.has(session.id))
+  if (read.length === 0) return
+  useAppStore.setState({
+    sessions: read.reduce(
+      (sessions, session) => updateSession(sessions, session.id, { unread: false }),
+      state.sessions,
+    ),
+  })
 })
+
+// Files open as tabs among the sessions of their folder.
+setFileOpener((folder, path, options) => useAppStore.getState().openFile(folder, path, options))

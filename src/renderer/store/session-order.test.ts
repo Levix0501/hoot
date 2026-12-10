@@ -7,7 +7,6 @@ import {
   sidebarOrder,
   tabKey,
   tabStrip,
-  withoutTabs,
 } from './session-order'
 
 const project = (root: string) => ({ id: root.charCodeAt(1), root, name: root.slice(1) })
@@ -128,19 +127,6 @@ describe('tabKey', () => {
     expect(tabKey({ id: 's1', savedSessionId: 'v1', chatId: null })).toBe('v1')
     expect(tabKey({ id: 's2', savedSessionId: null, chatId: 'c1' })).toBe('c1')
     expect(tabKey({ id: 's3', savedSessionId: null, chatId: null })).toBe('s3')
-  })
-})
-
-describe('withoutTabs', () => {
-  it('drops the closed tabs from the orders, and the orders left empty', () => {
-    const orders = { '/G': ['a', 'b', 'c'], [CHAT_TABS]: ['c1'] }
-    expect(withoutTabs(orders, new Set(['b', 'c1']))).toEqual({ '/G': ['a', 'c'] })
-  })
-
-  it('gives back the same orders when they have none of the closed tabs', () => {
-    const orders = { '/G': ['a', 'b'] }
-    expect(withoutTabs(orders, new Set(['z']))).toBe(orders)
-    expect(withoutTabs(orders, new Set())).toBe(orders)
   })
 })
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { issueIdentifier, issuePasteParts } from '../../shared/issues'
 import { getTool } from '../../shared/tools'
 import { api } from '../lib/api'
@@ -18,16 +18,17 @@ import { drawWithWebgl } from '../terminal/webgl-renderer'
 const launchedSessions = new Set<string>()
 
 /**
- * Whether the terminal's width is changing: while the sidebar's edge is
- * dragged, while the sidebar slides, while an edge of the file panel is
- * dragged, and while the file panel slides.
+ * Whether the terminal's size is changing: while the sidebar's edge is
+ * dragged, while the sidebar slides, while the file panel's edge is dragged,
+ * while the file panel slides, and while a line between panes is dragged.
  */
 function sidebarMoving(): boolean {
   return (
     useAppStore.getState().sidebarResizing ||
     sidebarSlide().length > 0 ||
     useFilesStore.getState().resizing ||
-    filePanelSlide().length > 0
+    filePanelSlide().length > 0 ||
+    useAppStore.getState().paneResizing
   )
 }
 
@@ -42,21 +43,22 @@ function filePanelResizeEnded(): Promise<void> {
   })
 }
 
-/** Resolves once the sidebar's edge is let go of. */
-function sidebarResizeEnded(): Promise<void> {
+/** Resolves once the sidebar's edge, or the line between panes held, is let go of. */
+function appResizeEnded(): Promise<void> {
   return new Promise((resolve) => {
     const unsubscribe = useAppStore.subscribe((state) => {
-      if (state.sidebarResizing) return
+      if (state.sidebarResizing || state.paneResizing) return
       unsubscribe()
       resolve()
     })
   })
 }
 
-/** Resolves once the terminal's width has stopped changing. */
+/** Resolves once the terminal's size has stopped changing. */
 async function sidebarSettled(): Promise<void> {
   while (sidebarMoving()) {
-    if (useAppStore.getState().sidebarResizing) await sidebarResizeEnded()
+    const { sidebarResizing, paneResizing } = useAppStore.getState()
+    if (sidebarResizing || paneResizing) await appResizeEnded()
     else if (useFilesStore.getState().resizing) await filePanelResizeEnded()
     else if (sidebarSlide().length > 0) await sidebarSlideEnded()
     else await filePanelSlideEnded()
@@ -92,10 +94,23 @@ function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
  * reads pastes, as Claude Code, Codex and OpenCode do, takes a dropped
  * picture as an attachment. An issue dragged from the Issues window onto an
  * agent's terminal is pasted into the agent's input, which says so while it
- * is over it; nothing is sent until the user sends it.
+ * is over it; nothing is sent until the user sends it. It takes the
+ * keyboard focus as it shows, and as its pane becomes the focused one, while
+ * `focused`.
  */
-export function TerminalView({ sessionId }: { sessionId: string }) {
+export const TerminalView = memo(function TerminalView({
+  sessionId,
+  focused,
+}: {
+  sessionId: string
+  focused: boolean
+}) {
   const hostRef = useRef<HTMLDivElement>(null)
+  // Whether it takes the focus as it shows, read by the layout effect below.
+  const focusedRef = useRef(focused)
+  useLayoutEffect(() => {
+    focusedRef.current = focused
+  }, [focused])
   /** Whether an issue that can be dropped is over the terminal, and how many of its parts it is over. */
   const [issueOver, setIssueOver] = useState(false)
   const issueDepth = useRef(0)
@@ -205,7 +220,7 @@ export function TerminalView({ sessionId }: { sessionId: string }) {
     } else if (session?.status === 'running') {
       api.resizeSession(sessionId, terminal.cols, terminal.rows)
     }
-    terminal.focus()
+    if (focusedRef.current) terminal.focus()
 
     return () => {
       shown = false
@@ -213,6 +228,11 @@ export function TerminalView({ sessionId }: { sessionId: string }) {
       renderer.dispose()
     }
   }, [sessionId])
+
+  // A pane that becomes the focused one gives its terminal the focus.
+  useEffect(() => {
+    if (focused) getSessionTerminal(sessionId)?.terminal.focus()
+  }, [focused, sessionId])
 
   return (
     // The padding keeps the text clear of the main area's edges; the
@@ -239,4 +259,4 @@ export function TerminalView({ sessionId }: { sessionId: string }) {
       )}
     </div>
   )
-}
+})

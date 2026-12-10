@@ -32,6 +32,7 @@ import {
   focusNextEditor,
   keepEditState,
   registerEditor,
+  requestOpenFile,
   useFilesStore,
 } from '../../store/files-store'
 import { Button } from '../ui/button'
@@ -121,7 +122,7 @@ async function addPicture(folder: PanelFolder, document: string, file: File): Pr
 
 /**
  * Opens a link of the document `document`: a web address in the default
- * browser, a file of the folder in a tab of the panel. Nothing else opens
+ * browser, a file of the folder in a tab of its own. Nothing else opens
  * one, the window not leaving Hoot's page.
  */
 function openLink(folder: PanelFolder, document: string, href: string): boolean {
@@ -131,7 +132,9 @@ function openLink(folder: PanelFolder, document: string, href: string): boolean 
     return true
   }
   const file = referencedEntry(document, href)
-  if (file !== null && !isFolderPath(file)) useFilesStore.getState().openFile(folder, file, false)
+  if (file !== null && !isFolderPath(file)) {
+    requestOpenFile(folder, file, { focus: true })
+  }
   return true
 }
 

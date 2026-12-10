@@ -6,8 +6,6 @@ import { api } from '../lib/api'
 const ROW_HEIGHT = 28
 
 export interface FolderTreeOptions {
-  /** A file was selected on its own, with a click or the arrow keys. */
-  onSelectFile(path: string): void
   /** The folders shown expanded changed. */
   onExpandedChange(): void
 }
@@ -34,8 +32,6 @@ export class FolderTree {
   private readonly folders = new Set<string>()
   /** The folders shown expanded; the folder itself always is. */
   private expanded = new Set<string>([''])
-  /** Whether the selection is being changed here, not by the user. */
-  private selecting = false
   private disposed = false
 
   constructor(
@@ -47,11 +43,6 @@ export class FolderTree {
       itemHeight: ROW_HEIGHT,
       stickyFolders: true,
       search: false,
-      onSelectionChange: (paths) => {
-        if (this.selecting || paths.length !== 1) return
-        const [path] = paths
-        if (path !== undefined && !isFolderPath(path)) this.options.onSelectFile(path)
-      },
     })
     this.model.subscribe(() => this.followExpansion())
     void this.list('')
@@ -73,21 +64,15 @@ export class FolderTree {
   }
 
   /**
-   * Makes `path` the selected entry, without opening it, as when its file's
-   * tab is selected; nothing is selected for `null`, or for a path the tree
-   * does not hold.
+   * Makes `path` the selected entry, as when its file's tab is selected;
+   * nothing is selected for `null`, or for a path the tree does not hold.
    */
   select(path: string | null): void {
-    this.selecting = true
-    try {
-      for (const selected of this.model.getSelectedPaths()) {
-        if (selected !== path) this.model.getItem(selected)?.deselect()
-      }
-      if (path !== null && !this.model.getSelectedPaths().includes(path)) {
-        this.model.getItem(path)?.select()
-      }
-    } finally {
-      this.selecting = false
+    for (const selected of this.model.getSelectedPaths()) {
+      if (selected !== path) this.model.getItem(selected)?.deselect()
+    }
+    if (path !== null && !this.model.getSelectedPaths().includes(path)) {
+      this.model.getItem(path)?.select()
     }
   }
 

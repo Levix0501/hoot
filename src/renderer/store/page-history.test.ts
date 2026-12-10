@@ -3,6 +3,7 @@ import {
   canStep,
   currentEntry,
   emptyHistory,
+  filePage,
   forget,
   isIssuesPage,
   isRoutinesPage,
@@ -68,6 +69,16 @@ describe('samePage', () => {
     expect(samePage(null, null)).toBe(true)
     expect(samePage(page.s1, null)).toBe(false)
     expect([page.s1, page.list, page.issue10].map(isIssuesPage)).toEqual([false, true, true])
+  })
+
+  it('takes a file in another folder for another page', () => {
+    expect(samePage(filePage('/G', 'a.ts'), { kind: 'file', folder: '/G', path: 'a.ts' })).toBe(
+      true,
+    )
+    expect(samePage(filePage('/G', 'a.ts'), filePage('/W/G/x', 'a.ts'))).toBe(false)
+    expect(samePage(filePage('/G', 'a.ts'), filePage('/G', 'b.ts'))).toBe(false)
+    expect(samePage(filePage('/G', 'a.ts'), page.s1)).toBe(false)
+    expect(isIssuesPage(filePage('/G', 'a.ts'))).toBe(false)
   })
 
   it('takes the settings for one page, which is neither a session nor an Issues page', () => {

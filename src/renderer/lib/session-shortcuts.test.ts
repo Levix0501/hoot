@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { sessionShortcut } from './session-shortcuts'
 
-const press = (key: string, code: string, modifiers: { shift?: boolean; ctrl?: boolean } = {}) =>
+const press = (
+  key: string,
+  code: string,
+  modifiers: { shift?: boolean; ctrl?: boolean; alt?: boolean } = {},
+) =>
   sessionShortcut({
     key,
     code,
     metaKey: true,
     shiftKey: modifiers.shift ?? false,
     ctrlKey: modifiers.ctrl ?? false,
-    altKey: false,
+    altKey: modifiers.alt ?? false,
     isComposing: false,
   })
 
@@ -32,7 +36,7 @@ describe('sessionShortcut', () => {
     expect(press('[', 'BracketLeft', { ctrl: true })).toBeNull()
   })
 
-  it('closes the current session with W', () => {
+  it('closes the current session or file with W', () => {
     expect(press('w', 'KeyW')).toEqual({ kind: 'close' })
     expect(press('W', 'KeyW')).toEqual({ kind: 'close' })
     expect(press('W', 'KeyW', { shift: true })).toBeNull()
@@ -47,6 +51,33 @@ describe('sessionShortcut', () => {
     expect(press(',', 'Comma')).toEqual({ kind: 'settings' })
     expect(press('<', 'Comma', { shift: true })).toBeNull()
     expect(press(',', 'Comma', { ctrl: true })).toBeNull()
+  })
+
+  it('splits the focused pane to the right with D and downward with Shift and D', () => {
+    expect(press('d', 'KeyD')).toEqual({ kind: 'split', side: 'right' })
+    expect(press('D', 'KeyD', { shift: true })).toEqual({ kind: 'split', side: 'bottom' })
+    expect(press('d', 'KeyD', { ctrl: true })).toBeNull()
+  })
+
+  it('focuses a neighbor with Option and an arrow, and moves a divider with Control', () => {
+    expect(press('ArrowLeft', 'ArrowLeft', { alt: true })).toEqual({
+      kind: 'focus-pane',
+      direction: 'left',
+    })
+    expect(press('ArrowDown', 'ArrowDown', { ctrl: true })).toEqual({
+      kind: 'move-divider',
+      direction: 'down',
+    })
+    expect(press('ArrowUp', 'ArrowUp')).toBeNull()
+    expect(press('ArrowUp', 'ArrowUp', { alt: true, ctrl: true })).toBeNull()
+    expect(press('ArrowUp', 'ArrowUp', { alt: true, shift: true })).toBeNull()
+  })
+
+  it('shares the room evenly with Control and =, and zooms with Shift and Return', () => {
+    expect(press('=', 'Equal', { ctrl: true })).toEqual({ kind: 'equalize-panes' })
+    expect(press('=', 'Equal')).toBeNull()
+    expect(press('Enter', 'Enter', { shift: true })).toEqual({ kind: 'zoom-pane' })
+    expect(press('Enter', 'Enter')).toBeNull()
   })
 
   it('ignores other keys and other modifiers', () => {

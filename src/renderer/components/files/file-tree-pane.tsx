@@ -3,7 +3,7 @@ import { CopyIcon, FolderOpenIcon } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
 import { isFolderPath, type PanelFolder } from '../../../shared/files'
 import { api } from '../../lib/api'
-import { focusEditor, folderTree, useFilesStore } from '../../store/files-store'
+import { folderTree, requestOpenFile } from '../../store/files-store'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -58,33 +58,33 @@ function folderName(root: string): string {
 }
 
 /**
- * While the file panel's parts take new widths that do not follow the
- * pointer, as when a double click on an edge gives them their default
- * widths back, they slide to them as the sidebar does: in 200 ms, at an even
- * pace. The session's page says when (`data-file-panel-settling`).
+ * While the file panel takes a new width that does not follow the pointer,
+ * as when a double click on its edge gives it its default width back, it
+ * slides to it as the sidebar does: in 200 ms, at an even pace. The page
+ * says when (`data-file-panel-settling`).
  */
 export const SETTLING_WIDTH_CLASS =
   'in-data-[file-panel-settling]:transition-[width] in-data-[file-panel-settling]:duration-200 in-data-[file-panel-settling]:ease-linear'
 
 /**
  * The file panel's tree of a folder, with the folder's name in the window's
- * top row above it. Selecting a file, with a click or the arrow keys, shows
- * it in the preview tab; a double click, or Enter, opens it in a tab of its
- * own. A right click opens the menu of the entry under the pointer, or of the
- * folder itself on no entry: Reveal in Finder (File Explorer on Windows) and
- * Copy Path. It is as wide as the session's page says (`--file-tree-width`).
+ * top row above it. A click on a file opens it in a tab of its own in the
+ * focused pane, or shows it in the pane it is open in, while the tree keeps
+ * the keyboard focus; a double click, or Enter on the file the arrow keys
+ * got to, gives its editor the keyboard focus too. A right click opens the
+ * menu of the entry under the pointer, or of the folder itself on no entry:
+ * Reveal in Finder (File Explorer on Windows) and Copy Path. It is as wide as
+ * the page says (`--file-tree-width`).
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const tree = folderTree(folder)
-  const openFile = useFilesStore((state) => state.openFile)
   const [menuEntry, setMenuEntry] = useState('')
   const root = folder.worktreePath ?? folder.projectRoot
 
-  /** Opens a file in a tab of its own, whose editor takes the keyboard focus. */
-  const openPinned = (entry: string | null) => {
+  /** Opens a file in a tab of its own, or shows it; its editor takes the keyboard focus with `focus`. */
+  const open = (entry: string | null, focus: boolean) => {
     if (entry === null || entry === '' || isFolderPath(entry)) return
-    openFile(folder, entry, false)
-    focusEditor(root, entry)
+    requestOpenFile(folder, entry, { focus })
   }
 
   return (
@@ -105,9 +105,14 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
         <ContextMenuTrigger
           className="min-h-0 flex-1"
           onContextMenu={(event) => setMenuEntry(entryAt(event.nativeEvent))}
-          onDoubleClick={(event) => openPinned(entryAt(event.nativeEvent))}
+          onClick={(event) => {
+            // A click that adds to the selection or makes a range of it opens nothing.
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return
+            open(entryAt(event.nativeEvent), false)
+          }}
+          onDoubleClick={(event) => open(entryAt(event.nativeEvent), true)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') openPinned(tree.model.getFocusedPath())
+            if (event.key === 'Enter') open(tree.model.getFocusedPath(), true)
           }}
         >
           <FileTree

@@ -1,0 +1,349 @@
+import { describe, expect, it } from 'vitest'
+import {
+  activateTab,
+  dividers,
+  dividerToMove,
+  dropSide,
+  equalize,
+  fileTab,
+  focusedPane,
+  focusPane,
+  layoutTabs,
+  movedDivider,
+  neighborPane,
+  newLayout,
+  paneBoxes,
+  paneOf,
+  paneOrder,
+  placeTab,
+  removePane,
+  removeTab,
+  resizeSplit,
+  sessionTab,
+  splitPane,
+  tabShownAfter,
+  tabTarget,
+  toggleZoom,
+  withOpenTabs,
+  type PaneLayout,
+} from './pane-layout'
+
+const a = sessionTab('a')
+const b = sessionTab('b')
+const c = sessionTab('c')
+const f = fileTab('src/f.ts')
+
+/** A layout of one pane `p1` holding `tabs`, the first shown. */
+function onePane(...tabs: ReturnType<typeof sessionTab>[]): PaneLayout {
+  return tabs.reduce(
+    (layout, tab) => placeTab(layout, tab, 'p1', undefined, false),
+    newLayout('p1'),
+  )
+}
+
+/** `[p1 | p2]`, `p1` holding a and `p2` holding b, `p2` focused. */
+function twoPanes(): PaneLayout {
+  return placeTab(splitPane(onePane(a), 'p1', 'right', 'p2'), b, 'p2')
+}
+
+describe('tabs', () => {
+  it('names sessions and files apart', () => {
+    expect(tabTarget(sessionTab('s:1'))).toEqual({ kind: 'session', key: 's:1' })
+    expect(tabTarget(fileTab('a/session:b'))).toEqual({ kind: 'file', path: 'a/session:b' })
+  })
+})
+
+describe('placeTab', () => {
+  it('adds a tab at the end, or at an index, and shows the first one placed', () => {
+    const layout = placeTab(onePane(a, b), c, 'p1', 1, false)
+    expect(layout.panes.p1).toEqual({ tabs: [a, c, b], active: a })
+    expect(placeTab(layout, c, 'p1').panes.p1!.active).toBe(c)
+  })
+
+  it('moves a tab within its pane as arrayMove does', () => {
+    expect(placeTab(onePane(a, b, c), a, 'p1', 2).panes.p1!.tabs).toEqual([b, c, a])
+    expect(placeTab(onePane(a, b, c), c, 'p1', 0).panes.p1!.tabs).toEqual([c, a, b])
+  })
+
+  it('moves a tab to another pane, which a pane left without tabs leaves', () => {
+    const moved = placeTab(twoPanes(), b, 'p1', 0)
+    expect(paneOrder(moved)).toEqual(['p1'])
+    expect(moved.panes.p1).toEqual({ tabs: [b, a], active: b })
+    expect(moved.root).toEqual({ kind: 'pane', id: 'p1' })
+  })
+
+  it('leaves the same layout when nothing changes', () => {
+    const layout = onePane(a, b)
+    expect(placeTab(layout, b, 'p1', 1, false)).toBe(layout)
+  })
+})
+
+describe('removeTab', () => {
+  it('shows the tab after the one taken out, or the one before', () => {
+    const layout = activateTab(onePane(a, b, c), b)
+    expect(removeTab(layout, b).panes.p1).toEqual({ tabs: [a, c], active: c })
+    const last = activateTab(onePane(a, b, c), c)
+    expect(removeTab(last, c).panes.p1!.active).toBe(b)
+    expect(removeTab(layout, a).panes.p1!.active).toBe(b)
+  })
+
+  it('takes out a pane left without tabs, but not the only one or the one kept', () => {
+    expect(paneOrder(removeTab(twoPanes(), b))).toEqual(['p1'])
+    expect(paneOrder(removeTab(twoPanes(), b, 'p2'))).toEqual(['p1', 'p2'])
+    expect(removeTab(onePane(a), a).panes.p1).toEqual({ tabs: [], active: null })
+  })
+})
+
+describe('splitPane', () => {
+  it('splits a pane in two halves, focusing the new one', () => {
+    const layout = splitPane(onePane(a), 'p1', 'bottom', 'p2')
+    expect(layout.root).toEqual({
+      kind: 'split',
+      axis: 'column',
+      children: [
+        { kind: 'pane', id: 'p1' },
+        { kind: 'pane', id: 'p2' },
+      ],
+      sizes: [0.5, 0.5],
+    })
+    expect(focusedPane(layout)).toBe('p2')
+    expect(paneOrder(splitPane(onePane(a), 'p1', 'left', 'p2'))).toEqual(['p2', 'p1'])
+  })
+
+  it('adds to a split laid out the same way, halving the pane split', () => {
+    const layout = splitPane(twoPanes(), 'p2', 'right', 'p3')
+    expect(layout.root).toMatchObject({ axis: 'row', sizes: [0.5, 0.25, 0.25] })
+    expect(paneOrder(layout)).toEqual(['p1', 'p2', 'p3'])
+  })
+
+  it('nests a split laid out the other way', () => {
+    const layout = splitPane(twoPanes(), 'p1', 'top', 'p3')
+    expect(layout.root).toMatchObject({
+      axis: 'row',
+      children: [
+        { kind: 'split', axis: 'column' },
+        { kind: 'pane', id: 'p2' },
+      ],
+    })
+    expect(paneOrder(layout)).toEqual(['p3', 'p1', 'p2'])
+  })
+
+  it('stops a zoom', () => {
+    const zoomed = toggleZoom(twoPanes())
+    expect(zoomed.zoomed).toBe('p2')
+    expect(splitPane(zoomed, 'p2', 'right', 'p3').zoomed).toBeNull()
+  })
+})
+
+describe('removePane', () => {
+  it('gives its room to the pane before it, or after it when it was first', () => {
+    const three = resizeSplit(splitPane(twoPanes(), 'p2', 'right', 'p3'), [], [0.2, 0.3, 0.5])
+    expect(removePane(three, 'p2').root).toMatchObject({ sizes: [0.5, 0.5] })
+    expect(removePane(three, 'p1').root).toMatchObject({ sizes: [0.5, 0.5] })
+    expect(removePane(three, 'p3').root).toMatchObject({ sizes: [0.2, 0.8] })
+  })
+
+  it('gives a split of one pane way to the pane, joining splits laid out alike', () => {
+    // [p1 | [p3 / p2]] without p3 is [p1 | p2]; [p1 | [p3 / [p2 | p4]]] without p3 is [p1 | p2 | p4].
+    const nested = splitPane(twoPanes(), 'p2', 'top', 'p3')
+    expect(removePane(nested, 'p3').root).toEqual(twoPanes().root)
+    const deeper = splitPane(nested, 'p2', 'right', 'p4')
+    expect(paneOrder(removePane(deeper, 'p3'))).toEqual(['p1', 'p2', 'p4'])
+    expect(removePane(deeper, 'p3').root).toMatchObject({ axis: 'row', sizes: [0.5, 0.25, 0.25] })
+  })
+
+  it('keeps the only pane, and forgets a removed one', () => {
+    expect(removePane(onePane(a), 'p1').panes.p1).toBeDefined()
+    const layout = removePane(twoPanes(), 'p2')
+    expect(layout.recent).toEqual(['p1'])
+    expect(layout.panes.p2).toBeUndefined()
+  })
+})
+
+describe('boxes and dividers', () => {
+  it('lays panes out by their shares', () => {
+    const layout = splitPane(twoPanes(), 'p2', 'bottom', 'p3')
+    expect(Object.fromEntries(paneBoxes(layout))).toEqual({
+      p1: { x: 0, y: 0, width: 0.5, height: 1 },
+      p2: { x: 0.5, y: 0, width: 0.5, height: 0.5 },
+      p3: { x: 0.5, y: 0.5, width: 0.5, height: 0.5 },
+    })
+    expect(
+      dividers(layout).map(({ path, index, axis, position }) => [path, index, axis, position]),
+    ).toEqual([
+      [[], 0, 'row', 0.5],
+      [[1], 0, 'column', 0.5],
+    ])
+  })
+
+  it('shows the zoomed pane alone, without dividers', () => {
+    const zoomed = toggleZoom(twoPanes())
+    expect([...paneBoxes(zoomed).keys()]).toEqual(['p2'])
+    expect(dividers(zoomed)).toEqual([])
+    expect(toggleZoom(zoomed).zoomed).toBeNull()
+    expect(toggleZoom(onePane(a)).zoomed).toBeNull()
+  })
+})
+
+describe('movedDivider', () => {
+  const room = { width: 1000, height: 600 }
+  const min = { width: 200, height: 100 }
+
+  it('moves a divider by pixels', () => {
+    expect(movedDivider(twoPanes(), [], 0, [0.5, 0.5], 100, room, min)).toEqual([0.6, 0.4])
+  })
+
+  it('leaves each side the room its panes need', () => {
+    expect(movedDivider(twoPanes(), [], 0, [0.5, 0.5], 400, room, min)).toEqual([0.8, 0.2])
+    // p2 split side by side needs 400px.
+    const three = splitPane(splitPane(onePane(a), 'p1', 'right', 'p2'), 'p2', 'bottom', 'p3')
+    const nested = splitPane(three, 'p3', 'right', 'p4')
+    expect(movedDivider(nested, [], 0, [0.5, 0.5], 300, room, min)).toEqual([0.6, 0.4])
+  })
+
+  it('keeps a side that is smaller than it may be from shrinking further, not from growing', () => {
+    expect(movedDivider(twoPanes(), [], 0, [0.15, 0.85], -50, room, min)).toEqual([0.15, 0.85])
+    expect(movedDivider(twoPanes(), [], 0, [0.15, 0.85], 100, room, min)).toEqual([0.25, 0.75])
+    expect(movedDivider(twoPanes(), [], 0, [0.85, 0.15], 50, room, min)).toEqual([0.85, 0.15])
+  })
+
+  it('stays without room for both sides', () => {
+    expect(
+      movedDivider(twoPanes(), [], 0, [0.5, 0.5], 50, { width: 300, height: 600 }, min),
+    ).toEqual([0.5, 0.5])
+    expect(movedDivider(twoPanes(), [0], 0, [0.5, 0.5], 50, room, min)).toBeNull()
+  })
+})
+
+describe('equalize', () => {
+  it('evens every split, or the one at a path', () => {
+    const layout = resizeSplit(
+      resizeSplit(splitPane(twoPanes(), 'p2', 'bottom', 'p3'), [], [0.3, 0.7]),
+      [1],
+      [0.9, 0.1],
+    )
+    expect(equalize(layout).root).toMatchObject({
+      sizes: [0.5, 0.5],
+      children: [{}, { sizes: [0.5, 0.5] }],
+    })
+    expect(equalize(layout, [1]).root).toMatchObject({
+      sizes: [0.3, 0.7],
+      children: [{}, { sizes: [0.5, 0.5] }],
+    })
+    const even = equalize(layout)
+    expect(equalize(even)).toBe(even)
+  })
+})
+
+describe('neighborPane', () => {
+  // [p1 | [p2 / p3]]
+  const layout = splitPane(twoPanes(), 'p2', 'bottom', 'p3')
+
+  it('finds the pane beside an edge', () => {
+    expect(neighborPane(layout, 'p2', 'left')).toBe('p1')
+    expect(neighborPane(layout, 'p2', 'down')).toBe('p3')
+    expect(neighborPane(layout, 'p3', 'up')).toBe('p2')
+    expect(neighborPane(layout, 'p1', 'up')).toBeNull()
+    expect(neighborPane(layout, 'p3', 'right')).toBeNull()
+  })
+
+  it('picks the one sharing most of the edge, then the one focused last', () => {
+    expect(neighborPane(layout, 'p1', 'right')).toBe('p3')
+    expect(neighborPane(focusPane(layout, 'p2'), 'p1', 'right')).toBe('p2')
+    const uneven = resizeSplit(layout, [1], [0.7, 0.3])
+    expect(neighborPane(focusPane(uneven, 'p3'), 'p1', 'right')).toBe('p2')
+  })
+})
+
+describe('dividerToMove', () => {
+  it('takes the divider after the pane, or before the last one, in the nearest split that way', () => {
+    const layout = splitPane(twoPanes(), 'p2', 'bottom', 'p3')
+    expect(dividerToMove(layout, 'p1', 'right')).toEqual({ path: [], index: 0 })
+    expect(dividerToMove(layout, 'p3', 'left')).toEqual({ path: [], index: 0 })
+    expect(dividerToMove(layout, 'p3', 'up')).toEqual({ path: [1], index: 0 })
+    expect(dividerToMove(layout, 'p1', 'up')).toBeNull()
+  })
+})
+
+describe('focus', () => {
+  it('keeps the panes in the order they were focused', () => {
+    const layout = focusPane(splitPane(twoPanes(), 'p2', 'right', 'p3'), 'p1')
+    expect(layout.recent).toEqual(['p1', 'p3', 'p2'])
+    expect(focusPane(layout, 'p1')).toBe(layout)
+    expect(focusPane(layout, 'nope')).toBe(layout)
+  })
+
+  it('shows a tab and focuses its pane', () => {
+    const layout = activateTab(twoPanes(), a)
+    expect(focusedPane(layout)).toBe('p1')
+    expect(paneOf(layout, b)).toBe('p2')
+  })
+
+  it('stops the zoom of another pane', () => {
+    expect(focusPane(toggleZoom(twoPanes()), 'p1').zoomed).toBeNull()
+    expect(focusPane(toggleZoom(twoPanes()), 'p2').zoomed).toBe('p2')
+  })
+})
+
+describe('withOpenTabs', () => {
+  it('drops tabs that closed and adds the ones missing to the focused pane', () => {
+    const layout = withOpenTabs(twoPanes(), [a, f])!
+    expect(paneOrder(layout)).toEqual(['p1'])
+    expect(layout.panes.p1).toEqual({ tabs: [a, f], active: a })
+  })
+
+  it('keeps an empty pane it is told to, and gives up once nothing is left', () => {
+    const pending = splitPane(onePane(a), 'p1', 'right', 'p2')
+    expect(withOpenTabs(pending, [a], 'p2')).toBe(pending)
+    expect(paneOrder(withOpenTabs(pending, [a])!)).toEqual(['p1'])
+    expect(withOpenTabs(onePane(a), [])).toBeNull()
+    expect(layoutTabs(withOpenTabs(newLayout('p1'), [b, c])!)).toEqual([b, c])
+  })
+})
+
+describe('tabShownAfter', () => {
+  it("shows what the closed tab's pane shows next", () => {
+    const before = activateTab(onePane(a, b, c), b)
+    expect(tabShownAfter(before, removeTab(before, b), b)).toBe(c)
+  })
+
+  it('shows what the pane focused last shows once the pane has gone', () => {
+    const before = placeTab(splitPane(twoPanes(), 'p2', 'bottom', 'p3'), c, 'p3')
+    const after = removeTab(before, c)
+    expect(paneOrder(after)).toEqual(['p1', 'p2'])
+    expect(tabShownAfter(before, after, c)).toBe(b)
+  })
+
+  it('shows nothing once no pane is left', () => {
+    expect(tabShownAfter(onePane(a), null, a)).toBeNull()
+    expect(tabShownAfter(undefined, undefined, a)).toBeNull()
+  })
+})
+
+describe('dropSide', () => {
+  it('splits off the side whose edge is nearest, wherever in the pane', () => {
+    expect(dropSide(5, 50, 100, 100)).toBe('left')
+    expect(dropSide(45, 50, 100, 100)).toBe('left')
+    expect(dropSide(55, 50, 100, 100)).toBe('right')
+    expect(dropSide(50, 45, 100, 100)).toBe('top')
+    expect(dropSide(50, 55, 100, 100)).toBe('bottom')
+    expect(dropSide(20, 5, 100, 100)).toBe('top')
+    expect(dropSide(11, 80, 100, 100)).toBe('left')
+  })
+
+  it('parts the pane along its diagonals, whatever its shape', () => {
+    // Nearer to the top than to the left in pixels, nearer to the left in proportion.
+    expect(dropSide(100, 50, 1000, 200)).toBe('left')
+    expect(dropSide(300, 50, 1000, 200)).toBe('top')
+    expect(dropSide(900, 150, 1000, 200)).toBe('right')
+    expect(dropSide(500, 150, 1000, 200)).toBe('bottom')
+  })
+
+  it('takes left, right, top and bottom in that order for a point as near to two edges', () => {
+    expect(dropSide(50, 50, 100, 100)).toBe('left')
+    expect(dropSide(25, 25, 100, 100)).toBe('left')
+    expect(dropSide(75, 25, 100, 100)).toBe('right')
+    expect(dropSide(25, 75, 100, 100)).toBe('left')
+    expect(dropSide(75, 75, 100, 100)).toBe('right')
+  })
+})

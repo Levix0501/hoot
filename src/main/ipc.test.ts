@@ -320,7 +320,6 @@ const sidebar = {
 const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
   setTreeWidth: vi.fn<(width: number) => void>(),
-  setEditorWidth: vi.fn<(width: number) => void>(),
 }
 const issueWindow = {
   setOpen: vi.fn<(open: boolean) => void>(),
@@ -577,13 +576,13 @@ describe("the file panel's messages", () => {
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.filesChanged, project.root, 'a.ts')
   })
 
-  it('save whether the panel shows and how wide its parts are', () => {
+  it('save whether the panel shows and how wide its tree is', () => {
     electron.listeners.get(IpcChannel.setFilePanelOpen)!(trusted, true)
     electron.listeners.get(IpcChannel.setFileTreeWidth)!(trusted, 300)
-    electron.listeners.get(IpcChannel.setFileEditorWidth)!(trusted, 'wide')
+    electron.listeners.get(IpcChannel.setFileTreeWidth)!(trusted, 'wide')
     expect(filePanel.setOpen).toHaveBeenCalledWith(true)
+    expect(filePanel.setTreeWidth).toHaveBeenCalledTimes(1)
     expect(filePanel.setTreeWidth).toHaveBeenCalledWith(300)
-    expect(filePanel.setEditorWidth).not.toHaveBeenCalled()
   })
 })
 

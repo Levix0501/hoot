@@ -11,24 +11,28 @@ import { ToolIcon } from './tool-icon'
  * below them, set apart by a line, Terminal, which starts a Terminal session
  * there instead, the user's default shell. Terminal can be chosen whatever
  * the agents are, also while they are being checked for. `testId` is the
- * prefix of the items' test ids.
+ * prefix of the items' test ids. `run` runs what an item starts, as a pane's
+ * `+` has it start the session in the pane.
  */
 export function NewSessionMenuEntries({
   components,
   projectRoot,
   worktreePath,
   testId,
+  run = (start) => start(),
 }: {
   components: MenuParts
   projectRoot: string
   worktreePath: string | null
   testId: string
+  run?: (start: () => unknown) => void
 }) {
   const newWorktreeSession = useAppStore((state) => state.newWorktreeSession)
   const newTerminalSession = useAppStore((state) => state.newTerminalSession)
   const { Item, Separator } = components
 
-  const start = (agentId: string) => void newWorktreeSession(projectRoot, worktreePath, agentId)
+  const start = (agentId: string) =>
+    run(() => newWorktreeSession(projectRoot, worktreePath, agentId))
 
   return (
     <>
@@ -40,7 +44,7 @@ export function NewSessionMenuEntries({
       />
       <Separator />
       <Item
-        onClick={() => newTerminalSession(projectRoot, worktreePath)}
+        onClick={() => run(() => newTerminalSession(projectRoot, worktreePath))}
         data-testid={`${testId}-terminal`}
       >
         <ToolIcon toolId="shell" />

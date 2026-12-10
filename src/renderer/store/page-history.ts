@@ -1,10 +1,13 @@
 /**
- * What the window shows: in its main area a session or an Issues page (the
- * issue list, whatever projects its filter shows, or one issue), or in place
- * of the sidebar and the main area the settings.
+ * What the window shows: in its main area a session or an open file, in the
+ * panes of its folder's row of tabs, or an Issues page (the issue list,
+ * whatever projects its filter shows, or one issue), or in place of the
+ * sidebar and the main area the settings. A file's page names its folder by
+ * its key (see `folderKey`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
+  | { kind: 'file'; folder: string; path: string }
   | { kind: 'issue-list' }
   | { kind: 'issue'; issueId: number }
   | { kind: 'routines' }
@@ -15,6 +18,10 @@ export type IssuesPage = Extract<Page, { kind: 'issue-list' | 'issue' }>
 
 export function sessionPage(sessionId: string): Page {
   return { kind: 'session', sessionId }
+}
+
+export function filePage(folder: string, path: string): Page {
+  return { kind: 'file', folder, path }
 }
 
 /** The issue list, one page whichever projects its filter shows. */
@@ -46,6 +53,8 @@ export function samePage(a: Page | null, b: Page | null): boolean {
   switch (a.kind) {
     case 'session':
       return b.kind === 'session' && b.sessionId === a.sessionId
+    case 'file':
+      return b.kind === 'file' && b.folder === a.folder && b.path === a.path
     case 'issue-list':
       return b.kind === 'issue-list'
     case 'issue':

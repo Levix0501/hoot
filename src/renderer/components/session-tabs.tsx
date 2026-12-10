@@ -1,18 +1,5 @@
-import {
-  closestCenter,
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core'
-import {
-  arrayMove,
-  horizontalListSortingStrategy,
-  SortableContext,
-  useSortable,
-} from '@dnd-kit/sortable'
+import { useDroppable } from '@dnd-kit/core'
+import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { PlusIcon, XIcon } from 'lucide-react'
 import {
@@ -24,8 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { createPortal } from 'react-dom'
-import { useShallow } from 'zustand/react/shallow'
+import { entryName, type PanelFolder } from '../../shared/files'
 import type { ToolId } from '../../shared/tools'
 import { sessionState, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
@@ -34,11 +20,13 @@ import {
   projectWorktreeRows,
   shownSessionName,
   useAppStore,
-  type AppState,
   type UiSession,
 } from '../store/app-store'
-import { inTabOrder, tabKey, tabStrip } from '../store/session-order'
+import { isUnsaved, useFilesStore } from '../store/files-store'
+import { tabTarget, type PaneTab } from '../store/pane-layout'
+import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
+import { FileViewToggle, viewToggle } from './files/file-views'
 import { dropdownMenuParts } from './menu-parts'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { ChatMenu, SavedSessionMenu, SessionMenu } from './session-menus'
@@ -47,6 +35,7 @@ import { AgentIcon } from './provider-icon'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
+import { useTopRowInset } from './window-navigation'
 
 /**
  * The corners of a tab and of the `+`: a quarter rounder than `rounded-lg`,
@@ -54,10 +43,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dro
  */
 export const CORNERS = 'rounded-[12.5px] [corner-shape:superellipse(1.5)]'
 
-/**
- * A tab, on the main area's background so that it hides what it passes over
- * while dragged; the file panel's tabs look the same.
- */
+/** A tab, on the main area's background so that it hides what it passes over while dragged. */
 export const TAB = `group/tab relative flex h-7 w-full min-w-0 items-center bg-background px-2 ${CORNERS}`
 
 /**
@@ -67,34 +53,6 @@ export const TAB = `group/tab relative flex h-7 w-full min-w-0 items-center bg-b
  */
 export const LABEL =
   'relative flex min-w-0 flex-1 items-center gap-2 text-[13px]/[calc(1.25/0.875)]'
-
-/**
- * The keys of the tabs of a row (see `tabStrip`), in their order: one for
- * each session open there, starting, running, or ended while its page stays.
- */
-function stripTabs(state: Pick<AppState, 'sessions' | 'tabOrders'>, strip: string): string[] {
-  return inTabOrder(
-    state.sessions.filter((session) => tabStrip(session) === strip),
-    tabKey,
-    state.tabOrders[strip] ?? [],
-  ).map(tabKey)
-}
-
-/**
- * What a tab stands for, as the store has it: its session, and the name it
- * shows, the one of the session's saved session or chat, which keeps the
- * last title its agent set when the agent clears the terminal title, or else
- * the session's.
- */
-function useTab(key: string): { session: UiSession | undefined; name: string } {
-  const session = useAppStore((state) =>
-    state.sessions.find((candidate) => tabKey(candidate) === key),
-  )
-  const name = useAppStore((state) =>
-    session === undefined ? '' : shownSessionName(state, session),
-  )
-  return { session, name }
-}
 
 /** The shade of the current tab and of the tab being dragged, and of another under the pointer. */
 export function TabShade({ shaded }: { shaded: boolean }) {
@@ -174,25 +132,76 @@ function TabLabel({
 }
 
 /**
- * A tab of a row, by its key. Pressing it shows its session, with the
+ * The session of a tab of a row, by the tab's key, and the name it shows:
+ * the one of the session's saved session or chat, which keeps the last title
+ * its agent set when the agent clears the terminal title, or else the
+ * session's.
+ */
+function useTabSession(
+  strip: string,
+  key: string,
+): { session: UiSession | undefined; name: string } {
+  const session = useAppStore((state) =>
+    state.sessions.find((candidate) => tabStrip(candidate) === strip && tabKey(candidate) === key),
+  )
+  const name = useAppStore((state) =>
+    session === undefined ? '' : shownSessionName(state, session),
+  )
+  return { session, name }
+}
+
+/** The thin line that sets a tab off from the next one, when neither is the one its pane shows. */
+function TabSeparator({ shown }: { shown: boolean }) {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        'absolute end-0 h-3 w-px bg-border transition-opacity duration-150',
+        shown ? 'opacity-100' : 'opacity-0',
+      )}
+      data-testid="session-tab-separator"
+    />
+  )
+}
+
+/** What a tab of a pane needs: its row, its pane, and whether its pane shows it. */
+interface TabProps {
+  strip: string
+  paneId: string
+  tab: PaneTab
+  current: boolean
+  separated: boolean
+}
+
+/**
+ * A pane's tab of a session. Pressing it shows its session, with the
  * keyboard focus left out of the tab so that the session's terminal takes
  * it; moving the pointer 6px while pressing drags the tab instead. Its close
  * button shows in the place of its light while the pointer is on it, also on
  * the current tab, and closes its session, as a middle click does too; the
  * saved session or chat the session continues stays in the sidebar. A double
  * click renames it. Its context menu is the one of its session's row in the
- * sidebar. When `separated`, a thin line sets it off from the next tab.
+ * sidebar.
  */
-function SessionTab({ id, shown, separated }: { id: string; shown: string; separated: boolean }) {
-  const { session, name } = useTab(id)
-  const selectSession = useAppStore((state) => state.selectSession)
+function SessionTab({
+  strip,
+  paneId,
+  tab,
+  current,
+  separated,
+  sessionKey,
+}: TabProps & { sessionKey: string }) {
+  const { session, name } = useTabSession(strip, sessionKey)
+  const selectTab = useAppStore((state) => state.selectTab)
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
   const startRenaming = useAppStore((state) => state.startRenaming)
   const startRenamingSavedSession = useAppStore((state) => state.startRenamingSavedSession)
   const startRenamingChat = useAppStore((state) => state.startRenamingChat)
-  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id })
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: tab,
+    data: { kind: 'tab', paneId },
+  })
   const nodeRef = useRef<HTMLDivElement | null>(null)
-  const current = session?.id === shown
 
   // When the tabs do not fit, the current one scrolls into view.
   useEffect(() => {
@@ -221,9 +230,10 @@ function SessionTab({ id, shown, separated }: { id: string; shown: string; separ
       )}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       data-testid="session-tab"
-      data-tab-key={id}
+      data-tab-key={sessionKey}
       data-session-id={session.id}
       data-current={current}
+      data-pane-tab=""
     >
       <ContextMenu>
         <ContextMenuTrigger
@@ -233,7 +243,7 @@ function SessionTab({ id, shown, separated }: { id: string; shown: string; separ
             if (event.button === 1) event.preventDefault()
             if (event.button !== 0) return
             event.preventDefault()
-            selectSession(session.id)
+            selectTab(strip, tab)
           }}
           onAuxClick={(event) => {
             if (event.button !== 1) return
@@ -292,33 +302,159 @@ function SessionTab({ id, shown, separated }: { id: string; shown: string; separ
           <SessionMenu session={session} testId="session-tab-context" />
         )}
       </ContextMenu>
-      <div
-        aria-hidden
-        className={cn(
-          'absolute end-0 h-3 w-px bg-border transition-opacity duration-150',
-          separated ? 'opacity-100' : 'opacity-0',
-        )}
-        data-testid="session-tab-separator"
-      />
+      <TabSeparator shown={separated} />
     </div>
   )
 }
 
-/** The copy of a tab that follows the pointer while the tab is dragged, shaded. */
-function DraggedTab({ id, shown }: { id: string; shown: string }) {
-  const { session, name } = useTab(id)
-  if (session === undefined) return null
+/**
+ * A pane's tab of a file: its name, and right of it a dot while the file has
+ * unsaved changes (red while they cannot be saved), where its close button
+ * shows on the current tab and on another under the pointer. Pressing it
+ * shows its file, whose editor takes the keyboard focus, and moving the
+ * pointer 6px while pressing drags it; a middle click closes it.
+ */
+function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { path: string }) {
+  const file = useFilesStore((state) =>
+    state.folders[strip]?.tabs.find((candidate) => candidate.path === path),
+  )
+  const selectTab = useAppStore((state) => state.selectTab)
+  const closeTab = useAppStore((state) => state.closeTab)
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: tab,
+    data: { kind: 'tab', paneId },
+  })
+  const nodeRef = useRef<HTMLDivElement | null>(null)
+
+  // When the tabs do not fit, the current one scrolls into view.
+  useEffect(() => {
+    if (current) nodeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [current])
+
+  if (file === undefined) return null
+  const text = file.content.kind === 'text' ? file.content.text : null
+  const unsaved = text !== null && isUnsaved(text)
+  const stuck = text !== null && (text.saveError !== null || text.conflict !== null || text.deleted)
   return (
-    <div className="flex h-full items-center pe-1" data-testid="session-tab-dragged">
+    <div
+      ref={(node) => {
+        setNodeRef(node)
+        nodeRef.current = node
+      }}
+      className={cn(
+        'relative flex w-36 min-w-[72px] items-center pe-1 [app-region:no-drag]',
+        isDragging && 'opacity-0',
+      )}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      data-testid="file-tab"
+      data-path={path}
+      data-current={current}
+      data-unsaved={unsaved}
+      data-pane-tab=""
+    >
+      <div
+        className={TAB}
+        title={path}
+        {...listeners}
+        onMouseDown={(event) => {
+          if (event.button !== 0 && event.button !== 1) return
+          event.preventDefault()
+          if (event.button === 0) selectTab(strip, tab)
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return
+          event.preventDefault()
+          closeTab(strip, tab)
+        }}
+      >
+        <TabShade shaded={current} />
+        <div
+          role="tab"
+          aria-selected={current}
+          className={cn(
+            LABEL,
+            current || unsaved ? 'pe-5' : 'group-hover/tab:pe-5',
+            current ? 'text-foreground' : 'text-foreground/70',
+          )}
+        >
+          <span className="min-w-0 truncate" data-testid="file-tab-name">
+            {entryName(path)}
+          </span>
+        </div>
+        {unsaved && (
+          <span
+            aria-label="Unsaved changes"
+            className={cn(
+              'pointer-events-none absolute inset-y-0 end-2.5 my-auto size-2 rounded-full group-hover/tab:opacity-0',
+              stuck ? 'bg-destructive' : 'bg-foreground/45',
+            )}
+            data-testid="file-tab-unsaved"
+          />
+        )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={cn(
+            `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
+            (!current || unsaved) &&
+              'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+          )}
+          // Pressing it neither shows nor drags the tab, and leaves the
+          // keyboard focus where it is.
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={() => closeTab(strip, tab)}
+          aria-label="Close File"
+          data-testid="file-tab-close"
+        >
+          <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+        </Button>
+      </div>
+      <TabSeparator shown={separated} />
+    </div>
+  )
+}
+
+/** A pane's tab: its session's or its file's. */
+function PaneTabView(props: TabProps) {
+  const target = tabTarget(props.tab)
+  return target.kind === 'session' ? (
+    <SessionTab {...props} sessionKey={target.key} />
+  ) : (
+    <FileTab {...props} path={target.path} />
+  )
+}
+
+/** The copy of a tab that follows the pointer while the tab is dragged, shaded. */
+export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
+  const target = tabTarget(tab)
+  const key = target.kind === 'session' ? target.key : ''
+  const { session, name } = useTabSession(strip, key)
+  if (target.kind === 'session' && session === undefined) return null
+  return (
+    <div
+      className={cn('flex h-full items-center pe-1', target.kind === 'session' ? 'w-40' : 'w-36')}
+      data-testid="session-tab-dragged"
+    >
       <div className={TAB}>
         <TabShade shaded />
-        <div className={cn(LABEL, session.id === shown ? 'text-foreground' : 'text-foreground/70')}>
-          <TabLabel
-            toolId={session.toolId}
-            providerId={session.providerId}
-            name={name}
-            state={sessionState(session)}
-          />
+        <div className={cn(LABEL, 'text-foreground')}>
+          {session !== undefined ? (
+            <TabLabel
+              toolId={session.toolId}
+              providerId={session.providerId}
+              name={name}
+              state={sessionState(session)}
+            />
+          ) : (
+            <span className="min-w-0 truncate">
+              {target.kind === 'file' ? entryName(target.path) : ''}
+            </span>
+          )}
         </div>
       </div>
     </div>
@@ -366,17 +502,30 @@ function NewTabIcon() {
 /**
  * The `+` after the chats' tabs, drawn as `render` with `children` in it:
  * its menu lists the agents a chat can start with, as the right-click menu
- * of the Chats title does, and one of them starts a new chat.
+ * of the Chats title does, and one of them starts a new chat. `run` runs
+ * what is picked, and `open` with `onOpenChange` open and close the menu.
  */
-function NewChatButton({ render, children }: { render: ReactElement; children: ReactNode }) {
+function NewChatButton({
+  render,
+  children,
+  run,
+  open,
+  onOpenChange,
+}: {
+  render: ReactElement
+  children: ReactNode
+  run: (start: () => unknown) => void
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const newChat = useAppStore((state) => state.newChat)
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger render={render}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
         <ChatAgentMenuEntries
           components={dropdownMenuParts}
-          onSelect={(agentId) => void newChat(agentId)}
+          onSelect={(agentId) => run(() => newChat(agentId))}
           testId="session-tabs-chat-agent"
         />
       </DropdownMenuContent>
@@ -384,40 +533,76 @@ function NewChatButton({ render, children }: { render: ReactElement; children: R
   )
 }
 
+/** Where a pane lies in the room of its row's panes: whether it reaches its top, left and right edges. */
+export interface PaneEdges {
+  top: boolean
+  left: boolean
+  right: boolean
+}
+
 /**
- * The row of tabs of a session, for the main area's top row: the tabs of the
- * sessions open in its worktree or its project's own folder, or for a chat,
- * those of the chats open; in the order its sessions switch in, which
- * dragging a tab changes. The session shown has the current tab. A saved
- * session or chat that is not open has no tab: clicking its row in the
- * sidebar opens it again, with its tab last. A thin line sets off two tabs
- * next to each other when neither is the current one. Right after the last
- * tab comes a `+`: for a worktree or the project's folder, unless it is
- * missing, one that starts another session there, of an agent or a Terminal
- * session, as the `+` on its row in the sidebar does; for a chat, one
- * that starts a new chat with the agent picked from its menu. While the tabs
- * do not fit, they scroll, and the `+` stays at the end of the row. The tabs
- * fade out toward an end of the row while more of them lie beyond it.
+ * The tabs of a pane, in a row above it: its sessions' and its files', in
+ * the order dragging them sets. A pane at the top of the room has them in
+ * the window's top row, whose blank parts drag the window; while the sidebar
+ * slides, the left pane's left padding changes in step, keeping its tabs
+ * clear of the navigation, and the right one leaves room for the window's
+ * buttons on Windows, and for the file panel's button while the panel is
+ * hidden (the panel's own part of the row has them while it shows). The tab
+ * the pane shows is the current one. A thin line sets off two tabs next to
+ * each other when neither is the current one. Right after the last tab
+ * comes a `+`, unless the folder is missing: for a folder, one that starts
+ * another session there in this pane, of an agent or a Terminal session, as
+ * the `+` on its row in the sidebar does; for chats, one that starts a new
+ * chat with the agent picked from its menu. In a pane a split just added
+ * (`pending`), its menu is open from the start, and the pane goes once it
+ * closes with nothing picked. While the tabs do not fit, they scroll, and
+ * the `+` stays at the end of the row; they fade out toward an end of the
+ * row while more of them lie beyond it. An SVG or Markdown file's tab, when
+ * the pane shows it, has a button at the row's right end that switches it
+ * between its image or preview and its text.
  */
-export function SessionTabs({ session }: { session: UiSession }) {
-  const { projectRoot, worktreePath } = session
-  const chat = session.chatId !== null
-  const strip = tabStrip(session)
-  const keys = useAppStore(useShallow((state) => stripTabs(state, strip)))
-  const currentKey = tabKey(session)
+export function PaneTabs({
+  strip,
+  paneId,
+  tabs,
+  active,
+  folder,
+  edges,
+  filesShown,
+  pending,
+}: {
+  strip: string
+  paneId: string
+  tabs: readonly PaneTab[]
+  active: PaneTab | null
+  /** The folder of the row, `null` for the chats'. */
+  folder: PanelFolder | null
+  edges: PaneEdges
+  filesShown: boolean
+  pending: boolean
+}) {
   const listRef = useRef<HTMLDivElement>(null)
+  const inset = useTopRowInset()
   const missing = useAppStore((state) =>
-    chat
+    folder === null
       ? false
-      : worktreePath === null
-        ? state.projectFolders[projectRoot]?.missing === true
-        : (projectWorktreeRows(state, projectRoot).find((row) => row.path === worktreePath)
-            ?.missing ?? true),
+      : folder.worktreePath === null
+        ? state.projectFolders[folder.projectRoot]?.missing === true
+        : (projectWorktreeRows(state, folder.projectRoot).find(
+            (row) => row.path === folder.worktreePath,
+          )?.missing ?? true),
   )
-  const reorderTabs = useAppStore((state) => state.reorderTabs)
-  const [dragged, setDragged] = useState<string | null>(null)
-  // A press that moves the pointer less than 6px is a click.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const startInPane = useAppStore((state) => state.startInPane)
+  const dropPendingPane = useAppStore((state) => state.dropPendingPane)
+  const [menuOpen, setMenuOpen] = useState(pending)
+  const { setNodeRef } = useDroppable({ id: `strip:${paneId}`, data: { kind: 'strip', paneId } })
+  const shownFile = active === null ? null : tabTarget(active)
+  const file = useFilesStore((state) =>
+    shownFile?.kind === 'file'
+      ? state.folders[strip]?.tabs.find((candidate) => candidate.path === shownFile.path)
+      : undefined,
+  )
+  const toggle = file === undefined ? null : viewToggle(file)
 
   // Whether more tabs lie beyond the start of the row and beyond its end, kept
   // on the row as `data-more-before` and `data-more-after` as it scrolls, as
@@ -449,39 +634,51 @@ export function SessionTabs({ session }: { session: UiSession }) {
     }
   }, [])
 
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    setDragged(null)
-    if (over === null || active.id === over.id) return
-    const from = keys.indexOf(String(active.id))
-    const to = keys.indexOf(String(over.id))
-    if (from !== -1 && to !== -1) reorderTabs(strip, arrayMove(keys, from, to))
+  const run = (start: () => unknown) => startInPane(strip, paneId, start)
+  const onOpenChange = (open: boolean) => {
+    setMenuOpen(open)
+    // After a pick, which starts something in the pane first.
+    if (!open && pending) setTimeout(() => dropPendingPane(paneId), 0)
   }
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={({ active }) => setDragged(String(active.id))}
-      onDragEnd={onDragEnd}
-      onDragCancel={() => setDragged(null)}
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'flex shrink-0 items-center gap-3 pl-2',
+        edges.top
+          ? 'h-11.5 transition-[padding] duration-200 ease-linear [app-region:drag]'
+          : 'h-9',
+        !edges.top || !edges.right
+          ? 'pr-0'
+          : strip === CHAT_TABS
+            ? 'pr-(--window-controls-width)'
+            : filesShown
+              ? 'pr-0'
+              : 'pr-[calc(--spacing(10)+var(--window-controls-width))]',
+      )}
+      style={{ paddingLeft: edges.top && edges.left ? inset : undefined }}
+      data-testid="pane-tabs"
     >
       <div className="flex h-full min-w-0 flex-1 items-center pe-2">
         <div className="relative flex h-full min-w-0 items-center">
-          <SortableContext items={keys} strategy={horizontalListSortingStrategy}>
+          <SortableContext items={tabs as PaneTab[]} strategy={horizontalListSortingStrategy}>
             <div
               ref={listRef}
               role="tablist"
-              aria-label="Sessions"
+              aria-label="Tabs"
               className="peer/tabs flex h-full min-w-0 scroll-px-1 items-center gap-[3px] overflow-x-auto select-none [scrollbar-width:none]"
               data-testid="session-tabs"
             >
-              {keys.map((key, index) => (
-                <SessionTab
-                  key={key}
-                  id={key}
-                  shown={session.id}
+              {tabs.map((tab, index) => (
+                <PaneTabView
+                  key={tab}
+                  strip={strip}
+                  paneId={paneId}
+                  tab={tab}
+                  current={tab === active}
                   separated={
-                    index < keys.length - 1 && key !== currentKey && keys[index + 1] !== currentKey
+                    index < tabs.length - 1 && tab !== active && tabs[index + 1] !== active
                   }
                 />
               ))}
@@ -505,18 +702,24 @@ export function SessionTabs({ session }: { session: UiSession }) {
         </div>
         {!missing && (
           <div className="flex shrink-0 items-center">
-            {chat ? (
+            {folder === null ? (
               <NewChatButton
                 render={<NewTabButton label="New Chat" testId="session-tabs-new-chat" />}
+                run={run}
+                open={menuOpen}
+                onOpenChange={onOpenChange}
               >
                 <NewTabIcon />
               </NewChatButton>
             ) : (
               <NewWorktreeSessionButton
-                projectRoot={projectRoot}
-                worktreePath={worktreePath}
+                projectRoot={folder.projectRoot}
+                worktreePath={folder.worktreePath}
                 testId="session-tabs-agent"
                 render={<NewTabButton label="New Session" testId="session-tabs-new-session" />}
+                run={run}
+                open={menuOpen}
+                onOpenChange={onOpenChange}
               >
                 <NewTabIcon />
               </NewWorktreeSessionButton>
@@ -524,21 +727,14 @@ export function SessionTabs({ session }: { session: UiSession }) {
           </div>
         )}
       </div>
-      {createPortal(
-        <>
-          {/*
-            While a tab is dragged, the pointer shows a grab wherever it is,
-            and no part of the window drags the window.
-          */}
-          {dragged !== null && (
-            <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
-          )}
-          <DragOverlay zIndex={999}>
-            {dragged === null ? null : <DraggedTab id={dragged} shown={session.id} />}
-          </DragOverlay>
-        </>,
-        document.body,
+      {file !== undefined && toggle !== null && (
+        <FileViewToggle
+          folderId={strip}
+          path={file.path}
+          view={toggle.view}
+          formatted={toggle.formatted}
+        />
       )}
-    </DndContext>
+    </div>
   )
 }

@@ -73,13 +73,13 @@ export function relativeSession(
 }
 
 /**
- * The key in `tabOrders` of the chats' row of tabs, which no folder's root
+ * The key in `layouts` of the chats' row of tabs, which no folder's root
  * is: the roots of projects and worktrees are absolute paths.
  */
 export const CHAT_TABS = 'chats'
 
 /**
- * The row of tabs a session's tab is in, by its key in `tabOrders`: for a
+ * The row of tabs a session's tab is in, by its key in `layouts`: for a
  * chat's session the chats' (`CHAT_TABS`), otherwise the root of the
  * worktree the session runs in, which for the project's own folder is the
  * project's root.
@@ -106,26 +106,10 @@ export function tabKey(session: {
 }
 
 /**
- * The orders tabs were dragged into without the tabs of `closed`, by their
- * keys, so that a tab opened again comes last, as a new one does; the same
- * object when it has none of them.
- */
-export function withoutTabs(
-  orders: Readonly<Record<string, readonly string[]>>,
-  closed: ReadonlySet<string>,
-): Readonly<Record<string, readonly string[]>> {
-  const kept = Object.entries(orders).map(
-    ([strip, order]) => [strip, order.filter((key) => !closed.has(key))] as const,
-  )
-  if (kept.every(([strip, order]) => order.length === orders[strip]!.length)) return orders
-  return Object.fromEntries(kept.filter(([, order]) => order.length > 0))
-}
-
-/**
  * Tabs, or the sessions of tabs, in the order of the tabs: first those whose
- * keys `order` has, in its order, which is the order a row of tabs was
- * dragged into; then the others in the order they were made, so that a new
- * tab comes last.
+ * keys `order` has, in its order, which is the order of the tabs in their
+ * panes; then the others in the order they were made, so that a new tab
+ * comes last.
  */
 export function inTabOrder<T extends { createdAt: number }>(
   tabs: readonly T[],

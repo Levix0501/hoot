@@ -26,7 +26,6 @@ import { WindowNavigation } from './components/window-navigation'
 import { sessionShortcut } from './lib/session-shortcuts'
 import { Toasts } from './lib/toast'
 import { useAppStore } from './store/app-store'
-import { useFilesStore } from './store/files-store'
 import { isSettingsPage } from './store/page-history'
 
 /**
@@ -46,12 +45,13 @@ const SIDEBAR_RESIZING_CLASS =
   'data-resizing:**:data-[slot=sidebar-container]:transition-none data-resizing:**:data-[slot=sidebar-gap]:transition-none'
 
 /**
- * Handles the session shortcuts (⌘1–⌘9, ⌘⇧], ⌘⇧[, ⌘[, ⌘] and ⌘W), ⌘, for
+ * Handles the session shortcuts (⌘1–⌘9, ⌘⇧], ⌘⇧[, ⌘[, ⌘] and ⌘W), the
+ * split shortcuts (⌘D, ⌘⇧D, ⌘⌥ and ⌘⌃ with an arrow, ⌘⌃= and ⌘⇧↩), ⌘, for
  * the settings and ⌘⇧E for the file panel wherever the keyboard focus is in
- * the window, terminals and text fields included. The window receives these
- * key presses before the application menu does; handling them here keeps
- * them from reaching the menu, a text field, or the terminal and its
- * program. In the file panel, ⌘W closes the file shown rather than the session.
+ * the window, terminals, editors and text fields included. The window
+ * receives these key presses before the application menu does; handling
+ * them here keeps them from reaching the menu, a text field, an editor, or
+ * the terminal and its program.
  */
 function useSessionShortcuts(): void {
   const runShortcut = useAppStore((state) => state.runShortcut)
@@ -61,14 +61,6 @@ function useSessionShortcuts(): void {
       if (!shortcut) return
       event.preventDefault()
       event.stopPropagation()
-      if (
-        shortcut.kind === 'close' &&
-        event.target instanceof Element &&
-        event.target.closest('[data-file-panel]') !== null
-      ) {
-        useFilesStore.getState().closeActiveTab()
-        return
-      }
       runShortcut(shortcut)
     }
     window.addEventListener('keydown', onKeyDown, true)

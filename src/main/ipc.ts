@@ -820,10 +820,6 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.number().safeParse(width)
     if (parsed.success) deps.filePanel.setTreeWidth(parsed.data)
   })
-  on(IpcChannel.setFileEditorWidth, (width) => {
-    const parsed = z.number().safeParse(width)
-    if (parsed.success) deps.filePanel.setEditorWidth(parsed.data)
-  })
   on(IpcChannel.setIssueWindowOpen, (open) => {
     const parsed = z.boolean().safeParse(open)
     if (parsed.success) deps.issueWindow.setOpen(parsed.data)

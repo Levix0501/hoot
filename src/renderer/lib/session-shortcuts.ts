@@ -1,3 +1,5 @@
+import type { Direction } from '../store/pane-layout'
+
 /** A session command, or the settings, bound to a keyboard shortcut. */
 export type SessionShortcut =
   | { kind: 'select'; index: number }
@@ -8,34 +10,67 @@ export type SessionShortcut =
   | { kind: 'close' }
   | { kind: 'settings' }
   | { kind: 'files' }
+  | { kind: 'split'; side: 'right' | 'bottom' }
+  | { kind: 'focus-pane'; direction: Direction }
+  | { kind: 'move-divider'; direction: Direction }
+  | { kind: 'equalize-panes' }
+  | { kind: 'zoom-pane' }
 
 type ShortcutKeyEvent = Pick<
   KeyboardEvent,
   'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'isComposing'
 >
 
+/** The direction of an arrow key, by the key. */
+const ARROWS: Readonly<Record<string, Direction>> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+}
+
 /**
  * The session command of a key press: ⌘1–⌘9 select the session at that place
  * in the sidebar, ⌘⇧] and ⌘⇧[ the next and previous session, ⌘[ and ⌘] go
- * back and forward among the pages shown (sessions, Issues pages and the
- * settings), ⌘W closes the current session, ⌘, shows the settings, and ⌘⇧E
- * shows or hides the file panel.
+ * back and forward among the pages shown (sessions, files, Issues pages and
+ * the settings), ⌘W closes the current session or file, ⌘, shows the
+ * settings, and ⌘⇧E shows or hides the file panel. The panes take the keys
+ * of Ghostty's splits: ⌘D splits the focused pane to the right and ⌘⇧D
+ * downward, ⌘⌥ and an arrow focus the pane next to it that way, ⌘⌃ and an
+ * arrow move its divider that way, ⌘⌃= shares the room evenly, and ⌘⇧↩
+ * zooms it.
  * Digits are matched by the key's position on the number row, the other keys
  * by the character they type.
  */
 export function sessionShortcut(event: ShortcutKeyEvent): SessionShortcut | null {
-  if (!event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return null
+  if (!event.metaKey || event.isComposing) return null
+  const arrow = ARROWS[event.key]
+  if (event.altKey || event.ctrlKey) {
+    if (event.shiftKey || (event.altKey && event.ctrlKey)) return null
+    if (arrow !== undefined) {
+      return event.altKey
+        ? { kind: 'focus-pane', direction: arrow }
+        : { kind: 'move-divider', direction: arrow }
+    }
+    if (event.ctrlKey && (event.code === 'Equal' || event.key === '=')) {
+      return { kind: 'equalize-panes' }
+    }
+    return null
+  }
   const key = event.key.toLowerCase()
   if (event.shiftKey) {
     if (key === ']' || key === '}') return { kind: 'next' }
     if (key === '[' || key === '{') return { kind: 'previous' }
     if (key === 'e') return { kind: 'files' }
+    if (key === 'd') return { kind: 'split', side: 'bottom' }
+    if (key === 'enter') return { kind: 'zoom-pane' }
     return null
   }
   if (key === '[') return { kind: 'back' }
   if (key === ']') return { kind: 'forward' }
   if (key === 'w') return { kind: 'close' }
   if (key === ',') return { kind: 'settings' }
+  if (key === 'd') return { kind: 'split', side: 'right' }
   const digit = /^Digit([1-9])$/.exec(event.code)?.[1] ?? /^[1-9]$/.exec(event.key)?.[0]
   return digit ? { kind: 'select', index: Number(digit) - 1 } : null
 }

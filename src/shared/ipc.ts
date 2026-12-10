@@ -386,7 +386,6 @@ export const IpcChannel = {
   toggleSidebarRequested: 'window:toggle-sidebar-requested',
   setFilePanelOpen: 'window:set-file-panel-open',
   setFileTreeWidth: 'window:set-file-tree-width',
-  setFileEditorWidth: 'window:set-file-editor-width',
   toggleFilePanelRequested: 'window:toggle-file-panel-requested',
   setIssueWindowOpen: 'window:set-issue-window-open',
   setIssueWindowPosition: 'window:set-issue-window-position',
@@ -471,7 +470,9 @@ export const IpcChannel = {
 /**
  * A session command chosen in the application menu. `back` and `forward` show
  * the page shown before or after the current one: a session, an Issues page or
- * the settings.
+ * the settings. The `split` commands act on the panes of the row of tabs
+ * shown: splitting the focused one, focusing a neighbor, moving a divider,
+ * sharing the room evenly, or zooming the focused one.
  */
 export type SessionCommand =
   | 'new-chat'
@@ -480,6 +481,18 @@ export type SessionCommand =
   | 'select-previous'
   | 'back'
   | 'forward'
+  | 'split-right'
+  | 'split-down'
+  | 'select-split-left'
+  | 'select-split-right'
+  | 'select-split-up'
+  | 'select-split-down'
+  | 'move-divider-left'
+  | 'move-divider-right'
+  | 'move-divider-up'
+  | 'move-divider-down'
+  | 'equalize-splits'
+  | 'toggle-split-zoom'
 
 /** API exposed to the renderer by the preload script as `window.hoot`. */
 export interface HootApi {
@@ -712,8 +725,6 @@ export interface HootApi {
   setFilePanelOpen(open: boolean): void
   /** Saves the width of the file panel's tree, so that Hoot opens with it as wide as it was left. */
   setFileTreeWidth(width: number): void
-  /** Saves the width of the file panel's open files, so that Hoot opens with them as wide as they were left. */
-  setFileEditorWidth(width: number): void
   /** The application menu asked to show or hide the file panel. */
   onToggleFilePanelRequested(listener: () => void): () => void
   /** Saves whether the Issues window is open, so that Hoot opens with it as it was left. */

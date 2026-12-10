@@ -4,8 +4,14 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { StartSessionRequest } from '../../shared/ipc'
-import type { PtySpawnRequest } from '../../shared/pty-protocol'
-import type { SessionExit, SessionInfo } from '../../shared/session'
+import type {
+  PtySessionMetadata,
+  PtySessionRecord,
+  PtySessionSnapshot,
+  PtySpawnRequest,
+  SessionSnapshot,
+} from '../../shared/pty-protocol'
+import { isNormalExit, type SessionExit, type SessionInfo } from '../../shared/session'
 import type { ToolId } from '../../shared/tools'
 import type { Env } from '../env/env'
 import type { AgentLaunch, ChatLaunch, SentIssue } from './launch'
@@ -19,6 +25,13 @@ export interface SessionLaunch {
    * issue it sends, once the session's process has ended or did not start.
    */
   cleanup?: () => void
+  /**
+   * Files or folders handed to the detached pty host daemon so it can remove
+   * them when the session exits even if Hoot is closed.
+   */
+  cleanupPaths?: string[]
+  /** See `PtySessionMetadata.resourcesKey`. */
+  resourcesKey?: string | null
 }
 
 /** The subset of the pty host client the session manager depends on. */
@@ -27,10 +40,17 @@ export interface PtyHost {
   write(id: string, data: string, binary: boolean): void
   resize(id: string, cols: number, rows: number): void
   kill(id: string, signal: string): void
-  on(event: 'data', listener: (id: string, data: string) => void): unknown
+  updateMeta?(
+    id: string,
+    patch: Partial<Pick<PtySessionMetadata, 'providerId' | 'customName'>>,
+  ): void
+  snapshot?(id: string): Promise<PtySessionSnapshot | null>
+  remove?(id: string): void
+  on(event: 'data', listener: (id: string, data: string, seq?: number) => void): unknown
   on(event: 'exit', listener: (id: string, exitCode: number, signal: number) => void): unknown
   on(event: 'pid', listener: (id: string, pid: number) => void): unknown
   on(event: 'program', listener: (id: string, name: string) => void): unknown
+  on(event: 'hook-event', listener: (id: string, report: HookEventReport) => void): unknown
   on(event: 'host-exit', listener: (code: number, expected: boolean) => void): unknown
 }
 
@@ -69,6 +89,24 @@ interface SessionRecord {
   exitWaiters: Array<() => void>
   /** The launch's cleanup, until it has run. */
   cleanup: (() => void) | null
+  /** User-given custom name for non-chat sessions, synced with the daemon. */
+  customName: string | null
+  /** When the session was created (ms since Unix epoch). */
+  createdAt: number
+  /** True for a restored session until the renderer reads its initial snapshot. */
+  awaitingInitialSnapshot: boolean
+  /** Hook events received while no window was attached, delivered on first snapshot. */
+  pendingUiHookEvents: HookEventReport[]
+  /** See `PtySessionMetadata.resourcesKey`. */
+  resourcesKey: string | null
+  /** See `PtySpawnRequest.cleanupPaths`. */
+  cleanupPaths: string[]
+}
+
+/** Summary returned by `SessionManager.restore`. */
+export interface RestoredSessions {
+  /** The sessions taken in, which the window does not know yet, oldest first. */
+  added: SessionInfo[]
 }
 
 export function signalName(signal: number): string {
@@ -111,11 +149,13 @@ export function programName(
  * project.
  */
 export class SessionManager extends EventEmitter<{
-  data: [id: string, data: string]
+  data: [id: string, data: string, seq?: number]
   input: [id: string, data: string]
   updated: [session: SessionInfo]
   'hook-event': [id: string, report: HookEventReport]
   closed: [session: SessionInfo]
+  /** Sessions taken in from the background pty host (see `restore`), oldest first. */
+  restored: [sessions: SessionInfo[]]
 }> {
   /** In the order the sessions were started. */
   private readonly records = new Map<string, SessionRecord>()
@@ -126,8 +166,8 @@ export class SessionManager extends EventEmitter<{
     super()
     this.killTimeoutMs = options.killTimeoutMs ?? 2_000
     this.signalProcessGroup = options.signalProcessGroup ?? defaultSignalProcessGroup
-    options.host.on('data', (id, data) => {
-      if (this.records.has(id)) this.emit('data', id, data)
+    options.host.on('data', (id, data, seq) => {
+      if (this.records.has(id)) this.emit('data', id, data, seq)
     })
     options.host.on('exit', (id, exitCode, signal) => {
       this.markExited(id, {
@@ -141,7 +181,174 @@ export class SessionManager extends EventEmitter<{
       if (record && pid > 0) record.pid = pid
     })
     options.host.on('program', (id, name) => this.setProgram(id, name))
-    options.host.on('host-exit', () => this.handleHostExit())
+    options.host.on('hook-event', (id, report) => this.reportHookEvent(id, report))
+    options.host.on('host-exit', (_code, expected) => {
+      if (!expected) this.handleHostExit()
+    })
+  }
+
+  /** Total sessions tracked (running plus unclosed ended sessions). */
+  totalCount(): number {
+    return this.records.size
+  }
+
+  /** Whether Hoot tracks a session with this id. */
+  knows(id: string): boolean {
+    return this.records.has(id)
+  }
+
+  /** The files and folders the sessions still running will remove when they end. */
+  activeCleanupPaths(): Set<string> {
+    const paths = new Set<string>()
+    for (const record of this.records.values()) {
+      if (isRunning(record)) for (const target of record.cleanupPaths) paths.add(target)
+    }
+    return paths
+  }
+
+  /** The staged runtimes the environments of the sessions still running name. */
+  resourcesKeys(): Set<string> {
+    const keys = new Set<string>()
+    for (const record of this.records.values()) {
+      if (isRunning(record) && record.resourcesKey !== null) keys.add(record.resourcesKey)
+    }
+    return keys
+  }
+
+  /**
+   * Takes in the sessions the background pty host daemon holds as Hoot
+   * attaches to it: as Hoot starts or restarts after an update, every one;
+   * as it attaches again after the connection failed, those it knows are
+   * brought up to date, ending those the daemon ended or no longer has.
+   */
+  restore(daemonSessions: readonly PtySessionRecord[]): RestoredSessions {
+    const byId = new Map(daemonSessions.map((daemon) => [daemon.id, daemon]))
+    for (const record of this.records.values()) {
+      // One still starting may not have reached the daemon yet.
+      if (record.starting || record.info.status !== 'running') continue
+      const daemon = byId.get(record.info.id)
+      if (daemon === undefined) {
+        this.markExited(record.info.id, { code: null, signal: null, abnormal: true })
+        continue
+      }
+      if (daemon.pid > 0) record.pid = daemon.pid
+      for (const report of daemon.bufferedHookEvents) this.reportHookEvent(daemon.id, report)
+      if (daemon.status === 'exited' && daemon.exit !== null) {
+        this.markExited(daemon.id, exitOf(daemon.exit))
+      }
+    }
+
+    const added: SessionInfo[] = []
+    const pendingNormalExits: Array<{
+      id: string
+      record: SessionRecord
+      hookEvents: HookEventReport[]
+    }> = []
+
+    for (const daemon of daemonSessions) {
+      if (!daemon.meta || this.records.has(daemon.id)) continue
+      const meta = daemon.meta
+      const exit: SessionExit | null =
+        daemon.status === 'exited' && daemon.exit !== null ? exitOf(daemon.exit) : null
+      const program =
+        meta.toolId === 'shell' && daemon.program !== null ? programName(daemon.program) : null
+      const info: SessionInfo = {
+        id: daemon.id,
+        projectRoot: meta.projectRoot,
+        worktreePath: meta.worktreePath,
+        chatId: meta.chatId,
+        savedSessionId: meta.savedSessionId,
+        toolId: meta.toolId,
+        providerId: meta.providerId,
+        issueId: meta.issueId,
+        status: daemon.status,
+        exit,
+        program: program === '' ? null : program,
+      }
+      const record: SessionRecord = {
+        info,
+        starting: false,
+        started: Promise.resolve(),
+        pid: daemon.pid > 0 ? daemon.pid : null,
+        closing: null,
+        exitWaiters: [],
+        cleanup: null,
+        customName: meta.customName ?? null,
+        createdAt: meta.createdAt,
+        awaitingInitialSnapshot: true,
+        pendingUiHookEvents: [...daemon.bufferedHookEvents],
+        resourcesKey: meta.resourcesKey ?? null,
+        cleanupPaths: [...daemon.cleanupPaths],
+      }
+
+      if (daemon.status === 'exited' && exit !== null && isNormalExit(exit)) {
+        pendingNormalExits.push({
+          id: daemon.id,
+          record,
+          hookEvents: daemon.bufferedHookEvents,
+        })
+        continue
+      }
+
+      this.records.set(daemon.id, record)
+      added.push({ ...info })
+      // Deliver buffered hook events to main-process listeners (e.g. ChatManager)
+      // while keeping them queued in `pendingUiHookEvents` for the window.
+      if (meta.toolId !== 'shell') {
+        for (const report of daemon.bufferedHookEvents) {
+          this.emit('hook-event', daemon.id, report)
+        }
+      }
+      // One that ended while Hoot was away, which the window keeps showing:
+      // its chat reads what its run did.
+      if (exit !== null) this.emit('updated', { ...info })
+    }
+
+    // Reconcile sessions that exited normally while Hoot was closed, then drop them.
+    for (const { id, record, hookEvents } of pendingNormalExits) {
+      this.records.set(id, record)
+      if (record.info.toolId !== 'shell') {
+        for (const report of hookEvents) this.emit('hook-event', id, report)
+      }
+      this.emit('updated', { ...record.info })
+      this.records.delete(id)
+      this.options.host.remove?.(id)
+    }
+
+    if (added.length > 0)
+      this.emit(
+        'restored',
+        added.map((info) => ({ ...info })),
+      )
+    return { added }
+  }
+
+  /**
+   * Returns a serialized terminal snapshot (plus restored metadata and any
+   * hook events queued before the window attached) for a session.
+   */
+  async getSnapshot(id: string): Promise<SessionSnapshot | null> {
+    const record = this.records.get(id)
+    if (!record || record.starting) return null
+    const snapshot = await this.options.host.snapshot?.(id)
+    if (!snapshot) return null
+    record.awaitingInitialSnapshot = false
+    const hookEvents =
+      record.pendingUiHookEvents.length > 0 ? record.pendingUiHookEvents.splice(0) : undefined
+    return {
+      ...snapshot,
+      customName: record.customName,
+      createdAt: record.createdAt,
+      ...(hookEvents ? { hookEvents } : {}),
+    }
+  }
+
+  /** Updates the user-given name for a non-chat session so it survives reconnects. */
+  setCustomName(id: string, customName: string | null): void {
+    const record = this.records.get(id)
+    if (!record || record.customName === customName) return
+    record.customName = customName
+    this.options.host.updateMeta?.(id, { customName })
   }
 
   /** The sessions whose process has started, oldest first. */
@@ -188,6 +395,7 @@ export class SessionManager extends EventEmitter<{
     const record = this.records.get(id)
     if (!record || record.info.providerId === providerId) return
     record.info = { ...record.info, providerId }
+    this.options.host.updateMeta?.(id, { providerId })
     if (!record.starting) this.emit('updated', { ...record.info })
   }
 
@@ -276,6 +484,7 @@ export class SessionManager extends EventEmitter<{
   ): Promise<SessionInfo> {
     if (this.records.has(request.id)) throw new SessionError('The session already exists.')
     const { promise: started, resolve: settle } = Promise.withResolvers<void>()
+    const createdAt = Date.now()
     const record: SessionRecord = {
       info: {
         id: request.id,
@@ -296,6 +505,12 @@ export class SessionManager extends EventEmitter<{
       closing: null,
       exitWaiters: [],
       cleanup: null,
+      customName: null,
+      createdAt,
+      awaitingInitialSnapshot: false,
+      pendingUiHookEvents: [],
+      resourcesKey: null,
+      cleanupPaths: [],
     }
     this.records.set(request.id, record)
     // A session in a worktree runs in the worktree's root.
@@ -310,6 +525,8 @@ export class SessionManager extends EventEmitter<{
         request.id,
       )
       record.cleanup = launch.cleanup ?? null
+      record.resourcesKey = launch.resourcesKey ?? null
+      record.cleanupPaths = launch.cleanupPaths ?? []
       if (record.closing) throw new SessionError('The session was closed before it started.')
       try {
         const pid = await this.options.host.spawn({
@@ -321,6 +538,19 @@ export class SessionManager extends EventEmitter<{
           cols: request.cols,
           rows: request.rows,
           reportProgram: request.toolId === 'shell',
+          meta: {
+            projectRoot: record.info.projectRoot,
+            worktreePath: record.info.worktreePath,
+            chatId: record.info.chatId,
+            savedSessionId: record.info.savedSessionId,
+            toolId: record.info.toolId,
+            providerId: record.info.providerId,
+            issueId: record.info.issueId,
+            customName: record.customName,
+            createdAt,
+            resourcesKey: record.resourcesKey,
+          },
+          ...(launch.cleanupPaths ? { cleanupPaths: launch.cleanupPaths } : {}),
         })
         // On Windows node-pty returns 0 until ConPTY connects and reports the real pid via `pid`.
         if (pid > 0) record.pid = pid
@@ -357,6 +587,7 @@ export class SessionManager extends EventEmitter<{
       record.info.status === 'running' &&
       record.info.toolId !== 'shell'
     ) {
+      if (record.awaitingInitialSnapshot) record.pendingUiHookEvents.push(report)
       this.emit('hook-event', id, report)
     }
   }
@@ -429,6 +660,7 @@ export class SessionManager extends EventEmitter<{
   private drop(id: string, record: SessionRecord): void {
     if (this.records.get(id) !== record) return
     this.records.delete(id)
+    this.options.host.remove?.(id)
     this.emit('closed', { ...record.info })
   }
 
@@ -490,6 +722,15 @@ export class SessionManager extends EventEmitter<{
       }
       this.markExited(record.info.id, { code: null, signal: null, abnormal: true })
     }
+  }
+}
+
+/** How a session the daemon saw end ended, as Hoot tells it. */
+function exitOf(exit: { exitCode: number; signal: number }): SessionExit {
+  return {
+    code: exit.signal > 0 ? null : exit.exitCode,
+    signal: exit.signal > 0 ? signalName(exit.signal) : null,
+    abnormal: false,
   }
 }
 

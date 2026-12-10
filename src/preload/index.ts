@@ -70,6 +70,9 @@ const api: HootApi = {
   changeAgent: (id, change) => ipcRenderer.send(IpcChannel.changeAgent, id, change),
   deleteAgent: (id) => ipcRenderer.send(IpcChannel.deleteAgent, id),
   listSessions: () => ipcRenderer.invoke(IpcChannel.listSessions),
+  getSessionSnapshot: (id) => ipcRenderer.invoke(IpcChannel.getSessionSnapshot, id),
+  setSessionCustomName: (id, customName) =>
+    ipcRenderer.send(IpcChannel.setSessionCustomName, id, customName),
   startSession: (request) => ipcRenderer.invoke(IpcChannel.startSession, request),
   closeSession: (id) => ipcRenderer.invoke(IpcChannel.closeSession, id),
   writeSession: (id, data, binary = false) =>
@@ -77,8 +80,14 @@ const api: HootApi = {
   resizeSession: (id, cols, rows) => ipcRenderer.send(IpcChannel.resizeSession, id, cols, rows),
   onSessionData: (listener) => subscribe(IpcChannel.sessionData, listener),
   onSessionUpdated: (listener) => subscribe(IpcChannel.sessionUpdated, listener),
+  onSessionsRestored: (listener) => subscribe(IpcChannel.sessionsRestored, listener),
   onSessionHookEvent: (listener) => subscribe(IpcChannel.sessionHookEvent, listener),
   onSessionCommand: (listener) => subscribe(IpcChannel.sessionCommand, listener),
+  getSessionHostStatus: () => ipcRenderer.invoke(IpcChannel.getSessionHostStatus),
+  onSessionHostStatusChanged: (listener) =>
+    subscribe(IpcChannel.sessionHostStatusChanged, listener),
+  stopAllSessions: () => ipcRenderer.invoke(IpcChannel.stopAllSessions),
+  restartSessionHost: () => ipcRenderer.invoke(IpcChannel.restartSessionHost),
   listChats: () => ipcRenderer.invoke(IpcChannel.listChats),
   createChat: (agentId) => ipcRenderer.invoke(IpcChannel.createChat, agentId),
   renameChat: (id, name) => ipcRenderer.send(IpcChannel.renameChat, id, name),

@@ -110,6 +110,7 @@ import { LabelError, type LabelStore } from './labels/label-store'
 import type { AddProjectInspection } from './projects/add-project'
 import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
+import type { SessionHostStatus } from '../shared/pty-protocol'
 import type { QuitGuard } from './quit-guard'
 import type { RoutineStore } from './routines/routine-store'
 import type { ModelsDev } from './providers/models-dev'
@@ -152,6 +153,15 @@ export interface IpcDependencies {
   fileWatcher: FileWatcher
   appearance: AppearanceStore
   sessions: SessionManager
+  /** Controls for the detached background terminal host. */
+  sessionHost?: {
+    /** Resolves once startup reconnection to any existing background host finishes. */
+    ready?: Promise<void>
+    getStatus(): SessionHostStatus
+    stopAllSessions(): Promise<void>
+    restart(): Promise<void>
+    onStatusChanged(listener: (status: SessionHostStatus) => void): () => void
+  }
   /** The chats, which belong to no project. */
   chats: ChatManager
   quitGuard: QuitGuard
@@ -852,7 +862,50 @@ export function registerIpc(deps: IpcDependencies): void {
   })
   deps.appearance.on('changed', (appearance) => send(IpcChannel.appearanceChanged, appearance))
 
-  handle(IpcChannel.listSessions, () => deps.sessions.list())
+  handle(IpcChannel.listSessions, async () => {
+    await deps.sessionHost?.ready
+    return deps.sessions.list()
+  })
+
+  handle(IpcChannel.getSessionSnapshot, async (_event, value) => {
+    const parsed = sessionId.safeParse(value)
+    if (!parsed.success) return null
+    await deps.sessionHost?.ready
+    return deps.sessions.getSnapshot(parsed.data)
+  })
+
+  on(IpcChannel.setSessionCustomName, (...args) => {
+    const parsed = z.tuple([sessionId, z.string().max(10_000).nullable()]).safeParse(args)
+    if (parsed.success) deps.sessions.setCustomName(...parsed.data)
+  })
+
+  handle(IpcChannel.getSessionHostStatus, async (): Promise<SessionHostStatus> => {
+    await deps.sessionHost?.ready
+    return (
+      deps.sessionHost?.getStatus() ?? {
+        running: false,
+        pid: null,
+        appVersion: null,
+        outdated: false,
+        runningSessions: deps.sessions.runningCount(),
+        totalSessions: deps.sessions.totalCount(),
+      }
+    )
+  })
+
+  handle(IpcChannel.stopAllSessions, async () => {
+    await deps.sessionHost?.ready
+    if (deps.sessionHost) await deps.sessionHost.stopAllSessions()
+    else await deps.sessions.endAll()
+  })
+
+  handle(IpcChannel.restartSessionHost, async () => {
+    await deps.sessionHost?.ready
+    if (deps.sessionHost) await deps.sessionHost.restart()
+    else await deps.sessions.endAll()
+  })
+
+  deps.sessionHost?.onStatusChanged((status) => send(IpcChannel.sessionHostStatusChanged, status))
 
   handle(IpcChannel.listChats, () => deps.chats.list())
 
@@ -994,6 +1047,9 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.startSession, async (_event, value): Promise<StartSessionResult> => {
     const parsed = startSessionRequest.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid session request.' }
+    // Not before Hoot took in the background host's sessions: a session
+    // started meanwhile would start a host of its own beside it.
+    await deps.sessionHost?.ready
     const request = parsed.data
     if (request.chatId !== undefined && request.chatId !== null) {
       const chat = deps.chats.get(request.chatId)
@@ -1192,8 +1248,12 @@ export function registerIpc(deps: IpcDependencies): void {
     if (parsed.success) deps.sessions.resize(...parsed.data)
   })
 
-  deps.sessions.on('data', (id, data) => send(IpcChannel.sessionData, id, data))
+  deps.sessions.on('data', (id, data, seq) => {
+    if (seq === undefined) send(IpcChannel.sessionData, id, data)
+    else send(IpcChannel.sessionData, id, data, seq)
+  })
   deps.sessions.on('updated', (session) => send(IpcChannel.sessionUpdated, session))
+  deps.sessions.on('restored', (sessions) => send(IpcChannel.sessionsRestored, sessions))
   // Sent as the session's output is, so that the window gets the two in the order they came.
   deps.sessions.on('hook-event', (id, report) => send(IpcChannel.sessionHookEvent, id, report))
 

@@ -33,9 +33,11 @@ export function systemColorScheme(): ColorScheme {
 export function createSessionTerminal(
   scheme: ColorScheme,
   programStatusChanged: (status: ProgramState | null) => void,
+  size?: { cols: number; rows: number },
 ): SessionTerminal {
   const terminal = new Terminal({
     allowProposedApi: true,
+    ...(size ? { cols: size.cols, rows: size.rows } : {}),
     scrollback: SCROLLBACK_LINES,
     fontFamily: TERMINAL_FONT_FAMILY,
     fontSize: TERMINAL_FONT_SIZE,

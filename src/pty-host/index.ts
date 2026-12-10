@@ -1,117 +1,55 @@
 /**
- * Pty host: runs inside a dedicated Electron utility process and is the only
- * place where node-pty is loaded. The main process calls it over the utility
- * process message port (see `shared/pty-protocol`).
+ * Detached pty host daemon entry point: owns node-pty sessions independently
+ * of Hoot's main Electron process so running agents and terminals keep going
+ * when Hoot closes or restarts for an update.
+ *
+ * Configured via environment variables set by `PtyHostClient`:
+ * - `HOOT_PTY_SOCKET`: Unix domain socket path or Windows named pipe.
+ * - `HOOT_PTY_STATE`: State JSON file path, where the daemon notes its secret.
+ * - `HOOT_PTY_TOKEN`: The secret a client sends before any remote call.
+ * - `HOOT_PTY_APP_VERSION`: Hoot version that started this daemon.
+ * - `HOOT_PTY_RUNTIME_KEY`: Staged runtime key on Windows (empty elsewhere).
  */
 import { createRequire } from 'node:module'
-import { createBirpc } from 'birpc'
-import type { IPty } from 'node-pty'
-import type { PtyHostEvents, PtyHostFunctions } from '../shared/pty-protocol'
-import { CONPTY_OPTIONS } from './conpty'
-import { endWindowsSession } from './end-windows-session'
-import { watchSessionPid } from './session-pid'
+import { PtyHostDaemon, type PtyFactory } from './daemon'
+
+const socketPath = process.env.HOOT_PTY_SOCKET
+const statePath = process.env.HOOT_PTY_STATE
+const token = process.env.HOOT_PTY_TOKEN
+if (!socketPath || !statePath || !token) {
+  console.error(
+    'HOOT_PTY_SOCKET, HOOT_PTY_STATE and HOOT_PTY_TOKEN are required to start Hoot pty host.',
+  )
+  process.exit(1)
+}
 
 const require = createRequire(import.meta.url)
-const pty = require('node-pty') as typeof import('node-pty')
+const pty = require('node-pty') as PtyFactory
 
-const sessions = new Map<string, IPty>()
-
-/** How often the program in a terminal's foreground is looked up, as in VS Code's pty host. */
-const PROGRAM_POLL_MS = 200
-
-/**
- * Reports the program in the foreground of a session's terminal, as VS
- * Code's pty host does for its terminal names: once the session has started,
- * then, outside Windows, whenever another takes its place. Windows tells no
- * foreground program, so there it is the file the session started, once.
- * Returns what stops the reports.
- */
-function reportProgram(id: string, child: IPty, file: string): () => void {
-  // After the answer to the spawn, which the main process waits for.
-  if (process.platform === 'win32') {
-    const once = setTimeout(() => void main.program(id, file))
-    return () => clearTimeout(once)
-  }
-  let reported: string | undefined
-  const report = () => {
-    let name: string | undefined
-    try {
-      name = child.process
-    } catch {
-      // The terminal is closing.
-      return
-    }
-    // None while the terminal has no foreground process.
-    if (!name || name === reported) return
-    reported = name
-    void main.program(id, name)
-  }
-  const first = setTimeout(report)
-  const poll = setInterval(report, PROGRAM_POLL_MS)
-  return () => {
-    clearTimeout(first)
-    clearInterval(poll)
-  }
-}
-
-const functions: PtyHostFunctions = {
-  spawn(request) {
-    const child = pty.spawn(request.file, request.args, {
-      name: 'xterm-256color',
-      cols: request.cols,
-      rows: request.rows,
-      cwd: request.cwd,
-      env: request.env,
-      encoding: 'utf8',
-      ...CONPTY_OPTIONS,
-    })
-    sessions.set(request.id, child)
-    child.onData((data) => void main.data(request.id, data))
-    const pid = child.pid
-    const stopWatchingPid =
-      pid > 0
-        ? () => {}
-        : watchSessionPid(child, (startedPid) => void main.pid(request.id, startedPid))
-    const stopReporting = request.reportProgram
-      ? reportProgram(request.id, child, request.file)
-      : () => {}
-    child.onExit(({ exitCode, signal }) => {
-      stopWatchingPid()
-      stopReporting()
-      sessions.delete(request.id)
-      void main.exit(request.id, exitCode, signal ?? 0)
-    })
-    return pid
-  },
-  write(id, data, binary) {
-    sessions.get(id)?.write(binary ? Buffer.from(data, 'binary') : data)
-  },
-  resize(id, cols, rows) {
-    try {
-      sessions.get(id)?.resize(cols, rows)
-    } catch {
-      // The process may have exited between the request and the resize.
-    }
-  },
-  kill(id, signal) {
-    const session = sessions.get(id)
-    if (!session) return
-    if (process.platform === 'win32') {
-      void endWindowsSession(session)
-      return
-    }
-    // The session process leads its own process group; signal the whole group
-    // so that processes it started in that group end as well.
-    try {
-      process.kill(-session.pid, signal)
-    } catch {
-      session.kill(signal)
-    }
-  },
-}
-
-const main = createBirpc<PtyHostEvents, PtyHostFunctions>(functions, {
-  post: (message) => process.parentPort.postMessage(message),
-  on: (handler) => process.parentPort.on('message', (event) => handler(event.data)),
-  eventNames: ['data', 'exit', 'pid', 'program'],
+const daemon = new PtyHostDaemon({
+  socketPath,
+  statePath,
+  appVersion: process.env.HOOT_PTY_APP_VERSION || '0.0.0',
+  token,
+  runtimeKey: process.env.HOOT_PTY_RUNTIME_KEY || null,
+  pty,
+  onStopped: () => process.exit(0),
 })
+
+// Keep running on SIGHUP (e.g. parent terminal closed) and ignore broken pipes.
+process.on('SIGHUP', () => {})
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    void daemon.stop(true)
+  })
+}
+
+daemon
+  .start()
+  .then((started) => {
+    if (!started) process.exit(0)
+  })
+  .catch((error: unknown) => {
+    console.error('Could not start Hoot pty host:', error)
+    process.exit(1)
+  })

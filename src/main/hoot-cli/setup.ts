@@ -16,6 +16,8 @@ export interface HootCliSetupOptions {
   executable: string
   /** The folder of the main process's script. */
   mainDirectory: string
+  /** Optional detached pty host daemon socket for hook fallback while Hoot is closed. */
+  daemonSocket?: string
   platform?: NodeJS.Platform
   temporaryFolder?: string
 }
@@ -38,5 +40,6 @@ export function hootCliSetup(options: HootCliSetupOptions): Omit<HootCliEnvOptio
     node: options.executable,
     script: paths.join(options.mainDirectory, '..', 'cli', 'index.js'),
     socket: hootSocketPath(options.userData, platform, options.temporaryFolder ?? os.tmpdir()),
+    ...(options.daemonSocket ? { daemonSocket: options.daemonSocket } : {}),
   }
 }

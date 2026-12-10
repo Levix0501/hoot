@@ -42,6 +42,8 @@ export interface AppMenuActions {
   /** Whether the file panel is shown: the View menu offers to hide it, or else to show it. */
   filePanelOpen: boolean
   toggleFilePanel(): void
+  /** Ends all background sessions and quits Hoot. */
+  quitAndEndSessions?: () => void
   includeDeveloperItems: boolean
 }
 
@@ -53,7 +55,10 @@ export interface AppMenuActions {
  * keys, as Ghostty's: with ⌘ only, as on Windows Ctrl and D ends a shell's
  * input.
  */
-export function appMenuTemplate(actions: AppMenuActions): MenuItemConstructorOptions[] {
+export function appMenuTemplate(
+  actions: AppMenuActions,
+  platform: NodeJS.Platform = process.platform,
+): MenuItemConstructorOptions[] {
   const viewItems: MenuItemConstructorOptions[] = actions.includeDeveloperItems
     ? [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }]
     : []
@@ -79,6 +84,17 @@ export function appMenuTemplate(actions: AppMenuActions): MenuItemConstructorOpt
         { role: 'unhide' },
         { type: 'separator' },
         { role: 'quit' },
+        ...(actions.quitAndEndSessions
+          ? [
+              {
+                label: 'End All Sessions and Quit',
+                // Only ⌥⌘Q on macOS: elsewhere Ctrl+Alt is AltGr, and AltGr+Q
+                // types @ on many keyboards, as in a terminal.
+                ...(platform === 'darwin' ? { accelerator: 'Cmd+Alt+Q' } : {}),
+                click: () => actions.quitAndEndSessions?.(),
+              },
+            ]
+          : []),
       ],
     },
     {

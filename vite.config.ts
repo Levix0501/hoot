@@ -69,7 +69,10 @@ export default defineConfig({
           build: {
             outDir: 'dist-electron/pty-host',
             minify: false,
-            rolldownOptions: { external: ['node-pty'], output: { paths: originalFs } },
+            rolldownOptions: {
+              external: ['node-pty'],
+              output: { codeSplitting: false },
+            },
           },
         },
       },
@@ -81,7 +84,7 @@ export default defineConfig({
           build: {
             outDir: 'dist-electron/cli',
             minify: false,
-            rolldownOptions: { output: { paths: originalFs } },
+            rolldownOptions: { output: { codeSplitting: false, paths: originalFs } },
           },
         },
       },

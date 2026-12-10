@@ -29,6 +29,11 @@ function setup(options: {
   operations?: AgentOperationSummary[]
   /** Settles when stopping the operations is done; at once without it. */
   stopped?: Promise<void>
+  /**
+   * Whether the user was told that sessions keep running in the background;
+   * without it, the guard has no such notice.
+   */
+  noticeShown?: boolean
 }) {
   let running = options.running
   let operations = options.operations ?? []
@@ -45,6 +50,17 @@ function setup(options: {
     operations = []
   })
   const resumeAgentOperations = vi.fn<() => void>(() => calls.push('resume operations'))
+  let noticeShown = options.noticeShown
+  const notice =
+    noticeShown === undefined
+      ? {}
+      : {
+          backgroundNoticeShown: () => noticeShown === true,
+          markBackgroundNoticeShown: () => {
+            calls.push('notice shown')
+            noticeShown = true
+          },
+        }
   const guard = new QuitGuard({
     getWindow: () => options.window,
     presentWindow,
@@ -54,6 +70,7 @@ function setup(options: {
     stopAgentOperations,
     resumeAgentOperations,
     onCancel,
+    ...notice,
   })
   const setRunning = (count: number) => {
     running = count
@@ -84,84 +101,29 @@ beforeEach(() => {
 })
 
 describe('QuitGuard', () => {
-  it('lets the window close and the app quit when no session runs', () => {
+  it('lets the window close and the app quit without asking even while sessions run in the background', () => {
     const { window, send } = fakeWindow()
-    const { guard } = setup({ running: 0, window })
+    const { guard, endSessions } = setup({ running: 2, window })
     const { event, preventDefault } = quitEvent()
     guard.intercept(event)
     expect(preventDefault).not.toHaveBeenCalled()
     expect(send).not.toHaveBeenCalled()
-  })
-
-  it('stops quitting and asks in the window, with the number of running sessions', () => {
-    const { window, send } = fakeWindow()
-    const { guard, presentWindow } = setup({ running: 2, window })
-    const { event, preventDefault } = quitEvent()
-    guard.intercept(event)
-    expect(preventDefault).toHaveBeenCalled()
-    expect(presentWindow).toHaveBeenCalledWith(window)
-    expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 2, 'quit', [])
-
-    // Asking again while the question is open only brings the window back.
-    guard.intercept(quitEvent().event)
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(presentWindow).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps running when the user cancels, and asks again next time', async () => {
-    const { window, send } = fakeWindow()
-    const { guard, onCancel, endSessions } = setup({ running: 1, window })
-    guard.intercept(quitEvent().event)
-    await guard.answer(false)
-    expect(onCancel).toHaveBeenCalled()
     expect(endSessions).not.toHaveBeenCalled()
-    expect(electron.app.quit).not.toHaveBeenCalled()
-
-    const { event, preventDefault } = quitEvent()
-    guard.intercept(event)
-    expect(preventDefault).toHaveBeenCalled()
-    expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it('ends the session and quits when the user confirms', async () => {
-    const { window } = fakeWindow()
-    const { guard, endSessions } = setup({ running: 1, window })
-    guard.intercept(quitEvent().event)
-    await guard.answer(true)
-    expect(endSessions).toHaveBeenCalled()
-    expect(electron.app.quit).toHaveBeenCalled()
-
-    const { event, preventDefault } = quitEvent()
-    guard.intercept(event)
-    expect(preventDefault).not.toHaveBeenCalled()
-  })
-
-  it('asks with a native dialog when there is no window', async () => {
-    electron.dialog.showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
-    const { guard, endSessions } = setup({ running: 3, window: null })
-    guard.intercept(quitEvent().event)
-    expect(electron.dialog.showMessageBox).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: 'Quit Hoot?',
-        detail: '3 sessions are still running. Quitting will end them.',
-        buttons: ['End Sessions and Quit', 'Cancel'],
-      }),
-    )
-    await vi.waitFor(() => expect(electron.app.quit).toHaveBeenCalled())
-    expect(endSessions).toHaveBeenCalled()
-  })
-
-  it('opens a window again when the user cancels from the native dialog', async () => {
-    electron.dialog.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false })
-    const { guard, onCancel } = setup({ running: 1, window: null })
-    guard.intercept(quitEvent().event)
-    await vi.waitFor(() => expect(onCancel).toHaveBeenCalled())
-    expect(electron.app.quit).not.toHaveBeenCalled()
+  it('restarts into an update at once even while sessions run in the background', () => {
+    const { window, send } = fakeWindow()
+    const { guard, endSessions } = setup({ running: 2, window })
+    const install = vi.fn<() => void>()
+    guard.restartToUpdate(install)
+    expect(install).toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(endSessions).not.toHaveBeenCalled()
   })
 
   it('quits without asking once allowed', () => {
     const { window, send } = fakeWindow()
-    const { guard } = setup({ running: 1, window })
+    const { guard } = setup({ running: 1, window, operations: [updating] })
     guard.allow()
     const { event, preventDefault } = quitEvent()
     guard.intercept(event)
@@ -171,13 +133,23 @@ describe('QuitGuard', () => {
 })
 
 describe('QuitGuard with agents being installed or updated', () => {
-  it('asks also without a running session, naming the agents', () => {
+  it('asks when agents are being installed or updated, without counting background sessions', () => {
     const { window, send } = fakeWindow()
-    const { guard } = setup({ running: 0, window, operations: [updating, waiting] })
+    const { guard, presentWindow } = setup({
+      running: 2,
+      window,
+      operations: [updating, waiting],
+    })
     const { event, preventDefault } = quitEvent()
     guard.intercept(event)
     expect(preventDefault).toHaveBeenCalled()
+    expect(presentWindow).toHaveBeenCalledWith(window)
     expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 0, 'quit', [updating, waiting])
+
+    // Asking again while the question is open only brings the window back.
+    guard.intercept(quitEvent().event)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(presentWindow).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the operations when the user cancels', async () => {
@@ -194,27 +166,27 @@ describe('QuitGuard with agents being installed or updated', () => {
     expect(electron.app.quit).not.toHaveBeenCalled()
   })
 
-  it('stops the operations, then ends the sessions and quits, when the user confirms', async () => {
+  it('stops the operations and quits without ending background sessions when confirmed', async () => {
     const { window } = fakeWindow()
     const { guard, calls } = setup({ running: 1, window, operations: [updating] })
     guard.intercept(quitEvent().event)
     await guard.answer(true)
-    expect(calls).toEqual(['stop operations', 'end sessions'])
+    expect(calls).toEqual(['stop operations'])
     expect(electron.app.quit).toHaveBeenCalled()
   })
 
-  it('asks before restarting into an update, and stops the operations first', async () => {
+  it('asks before restarting into an update, stops the operations, and leaves sessions running', async () => {
     const { window, send } = fakeWindow()
-    const { guard, calls } = setup({ running: 0, window, operations: [updating] })
+    const { guard, calls } = setup({ running: 2, window, operations: [updating] })
     const install = vi.fn<() => void>(() => calls.push('install'))
     guard.restartToUpdate(install)
     expect(install).not.toHaveBeenCalled()
     expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 0, 'update', [updating])
     await guard.answer(true)
-    expect(calls).toEqual(['stop operations', 'end sessions', 'install'])
+    expect(calls).toEqual(['stop operations', 'install'])
   })
 
-  it('holds every other quit and close while it waits for them to stop, then quits once', async () => {
+  it('holds every other quit and close while it waits for operations to stop, then quits once', async () => {
     const { window, send } = fakeWindow()
     const stopped = Promise.withResolvers<void>()
     const { guard, calls } = setup({
@@ -226,7 +198,6 @@ describe('QuitGuard with agents being installed or updated', () => {
     guard.intercept(quitEvent().event)
     const answered = guard.answer(true)
     expect(calls).toEqual(['stop operations'])
-    // Quitting again, or closing the window, while npm finishes its step.
     for (let attempt = 0; attempt < 2; attempt++) {
       const { event, preventDefault } = quitEvent()
       guard.intercept(event)
@@ -237,14 +208,14 @@ describe('QuitGuard with agents being installed or updated', () => {
 
     stopped.resolve()
     await answered
-    expect(calls).toEqual(['stop operations', 'end sessions'])
+    expect(calls).toEqual(['stop operations'])
     expect(electron.app.quit).toHaveBeenCalledTimes(1)
     const { event, preventDefault } = quitEvent()
     guard.intercept(event)
     expect(preventDefault).not.toHaveBeenCalled()
   })
 
-  it('holds quitting and restarting again while a confirmed restart waits for them to stop', async () => {
+  it('holds quitting and restarting again while a confirmed restart waits for operations to stop', async () => {
     const { window, send } = fakeWindow()
     const stopped = Promise.withResolvers<void>()
     const { guard, calls } = setup({
@@ -265,12 +236,12 @@ describe('QuitGuard with agents being installed or updated', () => {
 
     stopped.resolve()
     await answered
-    expect(calls).toEqual(['stop operations', 'end sessions', 'install'])
+    expect(calls).toEqual(['stop operations', 'install'])
     expect(again).not.toHaveBeenCalled()
     expect(electron.app.quit).not.toHaveBeenCalled()
   })
 
-  it('still quits without asking on SIGTERM while it waits for them to stop', () => {
+  it('still quits without asking on SIGTERM while it waits for operations to stop', () => {
     const { window } = fakeWindow()
     const { guard } = setup({
       running: 0,
@@ -286,17 +257,17 @@ describe('QuitGuard with agents being installed or updated', () => {
     expect(preventDefault).not.toHaveBeenCalled()
   })
 
-  it('lets them run again when restarting into the update fails, after stopping them', async () => {
+  it('lets operations run again when restarting into the update fails', async () => {
     const { window } = fakeWindow()
     const { guard, calls } = setup({ running: 0, window, operations: [updating] })
     const install = vi.fn<() => void>(() => calls.push('install'))
     guard.restartToUpdate(install)
     await guard.answer(true)
     guard.updateFailed()
-    expect(calls).toEqual(['stop operations', 'end sessions', 'install', 'resume operations'])
+    expect(calls).toEqual(['stop operations', 'install', 'resume operations'])
   })
 
-  it('keeps them stopped while quitting, or waiting to, when an update fails then', async () => {
+  it('keeps operations stopped while quitting when an update fails then', async () => {
     const { window } = fakeWindow()
     const stopped = Promise.withResolvers<void>()
     const { guard, resumeAgentOperations } = setup({
@@ -315,10 +286,10 @@ describe('QuitGuard with agents being installed or updated', () => {
     expect(electron.app.quit).toHaveBeenCalledTimes(1)
   })
 
-  it('names them in the native dialog when there is no window', async () => {
+  it('names operations in the native dialog when there is no window', async () => {
     electron.dialog.showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
     const { guard, stopAgentOperations } = setup({
-      running: 0,
+      running: 1,
       window: null,
       operations: [updating],
     })
@@ -333,65 +304,10 @@ describe('QuitGuard with agents being installed or updated', () => {
     await vi.waitFor(() => expect(electron.app.quit).toHaveBeenCalled())
     expect(stopAgentOperations).toHaveBeenCalled()
   })
-})
 
-describe('QuitGuard.restartToUpdate', () => {
-  it('installs at once when no session runs', () => {
+  it('lets an open question about quitting stand when restartToUpdate is called', async () => {
     const { window, send } = fakeWindow()
-    const { guard, endSessions } = setup({ running: 0, window })
-    const install = vi.fn<() => void>()
-    guard.restartToUpdate(install)
-    expect(install).toHaveBeenCalled()
-    expect(send).not.toHaveBeenCalled()
-    expect(endSessions).not.toHaveBeenCalled()
-  })
-
-  it('asks in the window about restarting, then ends the sessions and installs', async () => {
-    const { window, send } = fakeWindow()
-    const { guard, presentWindow, endSessions } = setup({ running: 2, window })
-    const install = vi.fn<() => void>()
-    guard.restartToUpdate(install)
-    expect(presentWindow).toHaveBeenCalledWith(window)
-    expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 2, 'update', [])
-    expect(install).not.toHaveBeenCalled()
-
-    await guard.answer(true)
-    expect(endSessions).toHaveBeenCalled()
-    expect(install).toHaveBeenCalled()
-    expect(electron.app.quit).not.toHaveBeenCalled()
-  })
-
-  it('keeps every session when the user cancels, and quitting still asks after', async () => {
-    const { window, send } = fakeWindow()
-    const { guard, endSessions } = setup({ running: 1, window })
-    const install = vi.fn<() => void>()
-    guard.restartToUpdate(install)
-    await guard.answer(false)
-    expect(install).not.toHaveBeenCalled()
-    expect(endSessions).not.toHaveBeenCalled()
-
-    const { event, preventDefault } = quitEvent()
-    guard.intercept(event)
-    expect(preventDefault).toHaveBeenCalled()
-    expect(send).toHaveBeenLastCalledWith(IpcChannel.confirmQuit, 1, 'quit', [])
-  })
-
-  it('still asks before quitting after it ended the sessions to install', async () => {
-    const { window } = fakeWindow()
-    const { guard, setRunning } = setup({ running: 1, window })
-    guard.restartToUpdate(vi.fn<() => void>())
-    await guard.answer(true)
-
-    // The update failed to install, and a session started since.
-    setRunning(1)
-    const { event, preventDefault } = quitEvent()
-    guard.intercept(event)
-    expect(preventDefault).toHaveBeenCalled()
-  })
-
-  it('lets an open question about quitting stand', async () => {
-    const { window, send } = fakeWindow()
-    const { guard, presentWindow } = setup({ running: 1, window })
+    const { guard, presentWindow } = setup({ running: 0, window, operations: [updating] })
     guard.intercept(quitEvent().event)
     const install = vi.fn<() => void>()
     guard.restartToUpdate(install)
@@ -402,19 +318,156 @@ describe('QuitGuard.restartToUpdate', () => {
     expect(install).not.toHaveBeenCalled()
     expect(electron.app.quit).toHaveBeenCalled()
   })
+})
+
+describe('QuitGuard.quitAndEndSessions', () => {
+  it('ends sessions and quits at once when nothing is running', async () => {
+    const { window, send } = fakeWindow()
+    const { guard, endSessions } = setup({ running: 0, window })
+    guard.quitAndEndSessions()
+    await vi.waitFor(() => expect(electron.app.quit).toHaveBeenCalled())
+    expect(endSessions).toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('asks in the window with the running session count, then ends sessions and quits when confirmed', async () => {
+    const { window, send } = fakeWindow()
+    const { guard, presentWindow, calls } = setup({
+      running: 2,
+      window,
+      operations: [updating],
+    })
+    guard.quitAndEndSessions()
+    expect(presentWindow).toHaveBeenCalledWith(window)
+    expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 2, 'quit', [updating])
+
+    await guard.answer(true)
+    expect(calls).toEqual(['stop operations', 'end sessions'])
+    expect(electron.app.quit).toHaveBeenCalled()
+  })
+
+  it('keeps sessions running when the user cancels quitAndEndSessions', async () => {
+    const { window } = fakeWindow()
+    const { guard, onCancel, endSessions } = setup({ running: 2, window })
+    guard.quitAndEndSessions()
+    await guard.answer(false)
+    expect(onCancel).toHaveBeenCalled()
+    expect(endSessions).not.toHaveBeenCalled()
+    expect(electron.app.quit).not.toHaveBeenCalled()
+  })
 
   it('asks with a native dialog when there is no window', async () => {
     electron.dialog.showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
-    const { guard } = setup({ running: 1, window: null })
-    const install = vi.fn<() => void>()
-    guard.restartToUpdate(install)
+    const { guard, endSessions } = setup({ running: 3, window: null })
+    guard.quitAndEndSessions()
     expect(electron.dialog.showMessageBox).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: 'Restart to Update?',
-        detail: '1 session is still running. Restarting will end it.',
-        buttons: ['End Session and Restart', 'Cancel'],
+        message: 'Quit Hoot?',
+        detail: '3 sessions are still running. Quitting will end them.',
+        buttons: ['End Sessions and Quit', 'Cancel'],
       }),
     )
-    await vi.waitFor(() => expect(install).toHaveBeenCalled())
+    await vi.waitFor(() => expect(electron.app.quit).toHaveBeenCalled())
+    expect(endSessions).toHaveBeenCalled()
+  })
+})
+
+describe('QuitGuard telling that sessions keep running in the background', () => {
+  it('tells it once, the first time Hoot quits while sessions run', async () => {
+    const { window, send } = fakeWindow()
+    const { guard, presentWindow, calls, endSessions } = setup({
+      running: 2,
+      window,
+      noticeShown: false,
+    })
+    const first = quitEvent()
+    guard.intercept(first.event)
+    expect(first.preventDefault).toHaveBeenCalled()
+    expect(presentWindow).toHaveBeenCalledWith(window)
+    expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 2, 'background', [])
+
+    await guard.answer(true)
+    expect(calls).toEqual(['notice shown', 'stop operations'])
+    expect(endSessions).not.toHaveBeenCalled()
+    expect(electron.app.quit).toHaveBeenCalled()
+  })
+
+  it('does not tell it again once the user quit after reading it', async () => {
+    const { window, send } = fakeWindow()
+    const { guard } = setup({ running: 2, window, noticeShown: true })
+    const { event, preventDefault } = quitEvent()
+    guard.intercept(event)
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('tells it again the next time when the user kept Hoot running', async () => {
+    const { window, send } = fakeWindow()
+    const { guard, onCancel, calls } = setup({ running: 1, window, noticeShown: false })
+    guard.intercept(quitEvent().event)
+    await guard.answer(false)
+    expect(onCancel).toHaveBeenCalled()
+    expect(calls).toEqual([])
+
+    const again = quitEvent()
+    guard.intercept(again.event)
+    expect(again.preventDefault).toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells nothing while no session runs', () => {
+    const { window, send } = fakeWindow()
+    const { guard } = setup({ running: 0, window, noticeShown: false })
+    const { event, preventDefault } = quitEvent()
+    guard.intercept(event)
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('tells it with what is being installed in one question, and stops that as the user quits', async () => {
+    const { window, send } = fakeWindow()
+    const { guard, calls } = setup({
+      running: 1,
+      window,
+      operations: [updating],
+      noticeShown: false,
+    })
+    guard.intercept(quitEvent().event)
+    expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 1, 'background', [updating])
+    // The window's close, then the app's quit, while it waits for the answer.
+    const held = quitEvent()
+    guard.intercept(held.event)
+    expect(held.preventDefault).toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(1)
+
+    await guard.answer(true)
+    expect(calls).toEqual(['notice shown', 'stop operations'])
+    expect(electron.app.quit).toHaveBeenCalled()
+  })
+
+  it('tells it in a native dialog when there is no window', async () => {
+    electron.dialog.showMessageBox.mockResolvedValue({ response: 0, checkboxChecked: false })
+    const { guard, calls } = setup({ running: 1, window: null, noticeShown: false })
+    guard.intercept(quitEvent().event)
+    expect(electron.dialog.showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'info',
+        message: 'Quit Hoot?',
+        detail: expect.stringContaining('keeps running in the background'),
+        buttons: ['Quit', 'Cancel'],
+      }),
+    )
+    await vi.waitFor(() => expect(electron.app.quit).toHaveBeenCalled())
+    expect(calls).toEqual(['notice shown', 'stop operations'])
+  })
+
+  it('does not tell it as Hoot restarts into an update, or ends its sessions', async () => {
+    const { window, send } = fakeWindow()
+    const { guard } = setup({ running: 1, window, noticeShown: false })
+    const install = vi.fn<() => void>()
+    guard.restartToUpdate(install)
+    expect(install).toHaveBeenCalled()
+    guard.quitAndEndSessions()
+    expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 1, 'quit', [])
   })
 })

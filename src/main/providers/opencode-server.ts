@@ -1,6 +1,7 @@
 import { spawn as spawnProcess, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
+import path from 'node:path'
 import { setEnvVariable, type Env } from '../env/env'
 import { commandProgram } from '../tools/command-program'
 import { writeHootOpenCodeConfig, type OpenCodeServer } from './opencode-config'
@@ -20,14 +21,46 @@ const SERVER_USER = 'opencode'
 /** How much of a server's output Hoot keeps, for the error of one that did not start. */
 const OUTPUT_KEPT = 8_192
 
+/** How often Hoot reads a starting server's output for where it listens. */
+const OUTPUT_POLL_MS = 50
+
+/**
+ * Run as Node.js by Hoot's executable on Windows, detached from Hoot, with
+ * the server's program and arguments: starts the server with a console of
+ * its own that has no window, which the console programs the server starts
+ * share, passes on its output, and ends with it. A server started detached
+ * by Hoot itself would have no console, and every console program it starts
+ * would open a window; one started attached would end as Hoot quits, as
+ * Windows ends every process Node.js starts attached when it exits. Ending
+ * this process ends the server the same way.
+ */
+const WINDOWS_LAUNCHER = `const { spawn } = require('node:child_process')
+const [file, ...args] = process.argv.slice(1)
+const env = { ...process.env }
+delete env.ELECTRON_RUN_AS_NODE
+const child = spawn(file, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+child.stdout.pipe(process.stdout)
+child.stderr.pipe(process.stderr)
+child.on('error', (error) => {
+  process.stderr.write(error.message + '\\n')
+  process.exit(1)
+})
+// Once its output has all been passed on.
+child.on('close', (code) => process.exit(code ?? 1))
+`
+
 /** A server that runs, as Hoot notes it for the next Hoot (see `OpenCodeServersOptions.stateFile`). */
 interface NotedServer extends OpenCodeServer {
+  /** Its process; on Windows, that of the launcher that runs it (see `WINDOWS_LAUNCHER`). */
   pid: number
+  /** The file its output goes to. */
+  log?: string
 }
 
 interface Running {
   server: OpenCodeServer
   child: ChildProcess
+  log: string
 }
 
 export interface OpenCodeServersOptions {
@@ -45,6 +78,13 @@ export interface OpenCodeServersOptions {
   stateFile: string
   /** The folder its servers run in. */
   cwd: string
+  /**
+   * On Windows, the executable that runs `WINDOWS_LAUNCHER` as Node.js: one
+   * an update of Hoot does not replace, as the staged copy of Hoot's
+   * executable. The one running by default.
+   */
+  launcher?: () => Promise<string>
+  platform?: NodeJS.Platform
   spawn?: typeof spawnProcess
   fetch?: typeof fetch
 }
@@ -72,8 +112,13 @@ function lastLine(output: string): string {
  */
 export class OpenCodeServers {
   private readonly running = new Map<string, Promise<Running>>()
+  /** The servers' processes, from their start until they end. */
+  private readonly children = new Set<ChildProcess>()
+  /** Servers started by a previous Hoot that are still serving live sessions. */
+  private readonly adopted = new Map<number, NotedServer>()
   private readonly spawn: typeof spawnProcess
   private readonly fetch: typeof fetch
+  private readonly platform: NodeJS.Platform
   /** The configuration's text as it was last written; `null` before the first write. */
   private written: string | null = null
   /** The servers a Hoot that did not quit left running being stopped (see `stopLeftOver`). */
@@ -82,6 +127,25 @@ export class OpenCodeServers {
   constructor(private readonly options: OpenCodeServersOptions) {
     this.spawn = options.spawn ?? spawnProcess
     this.fetch = options.fetch ?? fetch
+    this.platform = options.platform ?? process.platform
+  }
+
+  /** The folder of the files the servers' output goes to, beside the state file. */
+  private logFolder(): string {
+    return path.join(path.dirname(this.options.stateFile), 'opencode-server-logs')
+  }
+
+  /** Removes the files of the servers' output, other than those of `kept`. */
+  private async removeLogs(kept: ReadonlySet<string> = new Set()): Promise<void> {
+    const folder = this.logFolder()
+    const names = await fs.readdir(folder).catch(() => [])
+    await Promise.all(
+      names
+        .map((name) => path.join(folder, name))
+        .filter((log) => !kept.has(log))
+        // One a server that is ending still holds is removed next time.
+        .map((log) => fs.rm(log, { force: true }).catch(() => {})),
+    )
   }
 
   /** The server for the OpenCode at `command`: the one that runs for it, else a new one. */
@@ -102,7 +166,7 @@ export class OpenCodeServers {
 
   /** Whether a server runs, or starts, for any OpenCode. */
   runsAny(): boolean {
-    return this.running.size > 0
+    return this.running.size > 0 || this.adopted.size > 0
   }
 
   /**
@@ -111,8 +175,17 @@ export class OpenCodeServers {
    * their models, change.
    */
   async configChanged(): Promise<void> {
-    if (this.running.size === 0) return
+    if (this.running.size === 0 && this.adopted.size === 0) return
     await this.writeConfig()
+  }
+
+  /**
+   * Detaches running servers so they stay alive for background OpenCode
+   * sessions after Hoot closes or restarts for an update. Their output goes
+   * to files, not to Hoot (see `start`).
+   */
+  detach(): void {
+    for (const child of this.children) child.unref()
   }
 
   /**
@@ -125,12 +198,52 @@ export class OpenCodeServers {
       [...this.running.values()].map((started) => started.catch(() => null)),
     )
     this.running.clear()
-    await Promise.all(running.flatMap((entry) => (entry === null ? [] : [stopChild(entry.child)])))
+    const adopted = [...this.adopted.values()]
+    this.adopted.clear()
+    await Promise.all([
+      ...running.flatMap((entry) => (entry === null ? [] : [stopChild(entry.child)])),
+      ...adopted.map(async (server) => {
+        if (await this.answersAsHoots(server)) {
+          try {
+            process.kill(server.pid)
+          } catch {
+            // Gone meanwhile.
+          }
+        }
+      }),
+    ])
     this.written = null
     await Promise.all([
       fs.rm(this.options.stateFile, { force: true }),
       fs.rm(this.options.configFile, { force: true }),
+      this.removeLogs(),
     ]).catch(() => {})
+  }
+
+  /**
+   * Adopts running servers noted by a previous Hoot when background OpenCode
+   * sessions are still alive, pruning any stale entries from the state file.
+   */
+  adoptLeftOver(): Promise<void> {
+    this.leftOver = this.adoptNoted()
+    return this.leftOver
+  }
+
+  private async adoptNoted(): Promise<void> {
+    const noted = await fs
+      .readFile(this.options.stateFile, 'utf8')
+      .then((text) => JSON.parse(text) as unknown)
+      .catch(() => null)
+    const servers = Array.isArray(noted) ? noted.filter(isNotedServer) : []
+    await Promise.all(
+      servers.map(async (server) => {
+        if (await this.answersAsHoots(server)) {
+          this.adopted.set(server.pid, server)
+        }
+      }),
+    )
+    await this.noteServers()
+    await this.removeLogs(new Set([...this.adopted.values()].flatMap((server) => server.log ?? [])))
   }
 
   /**
@@ -167,6 +280,7 @@ export class OpenCodeServers {
     await Promise.all([
       fs.rm(this.options.stateFile, { force: true }),
       fs.rm(this.options.configFile, { force: true }),
+      this.removeLogs(),
     ]).catch(() => {})
   }
 
@@ -184,43 +298,80 @@ export class OpenCodeServers {
     const serverEnv = { ...env }
     setEnvVariable(serverEnv, 'OPENCODE_CONFIG', this.options.configFile)
     setEnvVariable(serverEnv, 'OPENCODE_SERVER_PASSWORD', password)
-    const child = this.spawn(
-      program.file,
-      [...program.args, 'serve', '--port', '0', '--hostname', '127.0.0.1'],
-      {
-        cwd: this.options.cwd,
-        env: serverEnv,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      },
-    )
-    const url = await new Promise<string>((resolve, reject) => {
-      let output = ''
-      const timer = setTimeout(() => {
-        child.kill()
-        reject(new Error('OpenCode did not start its server in time.'))
-      }, START_TIMEOUT_MS)
-      const read = (chunk: Buffer) => {
-        output = (output + chunk.toString()).slice(-OUTPUT_KEPT)
-        const listening = /listening on (http:\/\/\S+)/.exec(output)
-        if (listening !== null) {
-          clearTimeout(timer)
-          resolve(listening[1]!)
-        }
+    const args = [...program.args, 'serve', '--port', '0', '--hostname', '127.0.0.1']
+    // Its output goes to a file of its own rather than to Hoot: a server that
+    // goes on serving background sessions after Hoot quits must not write
+    // into a pipe that nobody reads any more.
+    await fs.mkdir(this.logFolder(), { recursive: true })
+    const log = path.join(this.logFolder(), `server-${randomBytes(8).toString('hex')}.log`)
+    const output = await fs.open(log, 'w')
+    let child: ChildProcess
+    try {
+      if (this.platform === 'win32') {
+        const launcherEnv = { ...serverEnv }
+        setEnvVariable(launcherEnv, 'ELECTRON_RUN_AS_NODE', '1')
+        const launcher = (await this.options.launcher?.()) ?? process.execPath
+        child = this.spawn(launcher, ['-e', WINDOWS_LAUNCHER, program.file, ...args], {
+          cwd: this.options.cwd,
+          env: launcherEnv,
+          // Lives on after Hoot quits (see `WINDOWS_LAUNCHER`).
+          detached: true,
+          stdio: ['ignore', output.fd, output.fd],
+          windowsHide: true,
+        })
+      } else {
+        child = this.spawn(program.file, args, {
+          cwd: this.options.cwd,
+          env: serverEnv,
+          // In a process group of its own, which signals to Hoot's leave alone.
+          detached: true,
+          stdio: ['ignore', output.fd, output.fd],
+        })
       }
-      child.stdout?.on('data', read)
-      child.stderr?.on('data', read)
-      child.once('error', (error) => {
+    } finally {
+      // The server has a handle of its own.
+      await output.close()
+    }
+    this.children.add(child)
+    child.once('error', () => this.children.delete(child))
+    child.once('exit', () => this.children.delete(child))
+    const readOutput = async () =>
+      (await fs.readFile(log, 'utf8').catch(() => '')).slice(-OUTPUT_KEPT)
+    const url = await new Promise<string>((resolve, reject) => {
+      let settled = false
+      const finish = (settle: () => void) => {
+        if (settled) return
+        settled = true
+        clearInterval(poll)
         clearTimeout(timer)
-        reject(error)
-      })
+        settle()
+      }
+      const poll = setInterval(() => {
+        void readOutput().then((text) => {
+          const listening = /listening on (http:\/\/\S+)/.exec(text)
+          if (listening !== null) finish(() => resolve(listening[1]!))
+        })
+      }, OUTPUT_POLL_MS)
+      const timer = setTimeout(() => {
+        finish(() => {
+          child.kill()
+          reject(new Error('OpenCode did not start its server in time.'))
+        })
+      }, START_TIMEOUT_MS)
+      child.once('error', (error) => finish(() => reject(error)))
       child.once('exit', (code, signal) => {
-        clearTimeout(timer)
-        const reason = lastLine(output)
-        reject(new Error(reason === '' ? `It exited with ${code ?? signal}.` : reason))
+        void readOutput().then((text) =>
+          finish(() => {
+            const reason = lastLine(text)
+            reject(new Error(reason === '' ? `It exited with ${code ?? signal}.` : reason))
+          }),
+        )
       })
+    }).catch(async (error: unknown) => {
+      await fs.rm(log, { force: true }).catch(() => {})
+      throw error
     })
-    const running: Running = { server: { url, password }, child }
+    const running: Running = { server: { url, password }, child, log }
     // One that ends is started again for the next session that needs it.
     child.once('exit', () => {
       void (async () => {
@@ -229,6 +380,7 @@ export class OpenCodeServers {
           this.running.delete(key)
         }
         await this.noteServers()
+        await fs.rm(log, { force: true }).catch(() => {})
       })()
     })
     void this.noteServers()
@@ -249,11 +401,17 @@ export class OpenCodeServers {
     const running = await Promise.all(
       [...this.running.values()].map((started) => started.catch(() => null)),
     )
-    const noted: NotedServer[] = running.flatMap((entry) =>
+    const owned: NotedServer[] = running.flatMap((entry) =>
       entry === null || entry.child.pid === undefined || entry.child.exitCode !== null
         ? []
-        : [{ ...entry.server, pid: entry.child.pid }],
+        : [{ ...entry.server, pid: entry.child.pid, log: entry.log }],
     )
+    const adopted: NotedServer[] = []
+    for (const [pid, server] of this.adopted) {
+      if (isProcessAlive(pid)) adopted.push(server)
+      else this.adopted.delete(pid)
+    }
+    const noted = [...owned, ...adopted]
     try {
       if (noted.length === 0) await fs.rm(this.options.stateFile, { force: true })
       else await fs.writeFile(this.options.stateFile, JSON.stringify(noted), { mode: 0o600 })
@@ -298,8 +456,18 @@ function isNotedServer(value: unknown): value is NotedServer {
     typeof entry.password === 'string' &&
     typeof entry.pid === 'number' &&
     Number.isInteger(entry.pid) &&
-    entry.pid > 0
+    entry.pid > 0 &&
+    (entry.log === undefined || typeof entry.log === 'string')
   )
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Ends a server's process, by force where it does not end in a moment. */

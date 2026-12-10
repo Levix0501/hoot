@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import type { HookEvent, HookEventReport } from '../../shared/hoot-cli'
+import type { PtySessionMetadata, PtySessionRecord } from '../../shared/pty-protocol'
 import type { SessionInfo } from '../../shared/session'
 import type { AgentLaunch, ChatLaunch, SentIssue } from './launch'
 import {
@@ -39,6 +40,9 @@ class FakeHost extends EventEmitter implements PtyHost {
       setTimeout(() => this.emit('exit', id, 0, signal === 'SIGKILL' ? 9 : 1), 1)
     }
   }
+  remove?: (id: string) => void
+  updateMeta?: PtyHost['updateMeta']
+  snapshot?: PtyHost['snapshot']
 }
 
 function setup(
@@ -134,6 +138,37 @@ const report = (event: HookEvent, subagent = false): HookEventReport => ({
   startedAt: 1_000,
   subagent,
   turn: 't1',
+})
+
+/** A session the background pty host holds as Hoot attaches to it. */
+const daemonSession = (
+  id: string,
+  change: Partial<Omit<PtySessionRecord, 'meta'>> & { meta?: Partial<PtySessionMetadata> } = {},
+): PtySessionRecord => ({
+  id,
+  pid: 500,
+  status: 'running',
+  exit: null,
+  program: null,
+  title: '',
+  cols: 80,
+  rows: 24,
+  bufferedHookEvents: [],
+  cleanupPaths: [],
+  ...change,
+  meta: {
+    projectRoot: '/work/project',
+    worktreePath: null,
+    chatId: null,
+    savedSessionId: null,
+    toolId: 'claude',
+    providerId: null,
+    issueId: null,
+    customName: null,
+    createdAt: 10_000,
+    resourcesKey: null,
+    ...change.meta,
+  },
 })
 
 describe('SessionManager', () => {
@@ -728,6 +763,157 @@ describe("the cleanup of a session's launch", () => {
     expect(updates.at(-1)).toMatchObject({ id: 's1', status: 'exited' })
     await manager.close('s1')
     expect(manager.list()).toEqual([])
+  })
+
+  it('restores live and abnormally exited daemon sessions, reconciles normal exits, and replays buffered hooks', async () => {
+    const { manager, host, updates } = setup()
+    const removed: string[] = []
+    const updatedMeta: Array<[string, unknown]> = []
+    host.remove = (id: string) => removed.push(id)
+    host.updateMeta = (id: string, patch) => updatedMeta.push([id, patch])
+    host.snapshot = async (id: string) => ({
+      snapshot: `snap-${id}`,
+      tail: 'not parsed yet',
+      cols: 120,
+      rows: 40,
+      title: `Title ${id}`,
+      seq: 7,
+    })
+
+    const hookEvents: Array<[string, HookEventReport]> = []
+    manager.on('hook-event', (id, event) => hookEvents.push([id, event]))
+    const restoredEvents: string[][] = []
+    manager.on('restored', (sessions) => restoredEvents.push(sessions.map((entry) => entry.id)))
+
+    const runningHook = report('PermissionRequest')
+    const finishedHook = report('Stop')
+    const restored = manager.restore([
+      daemonSession('live-1', {
+        title: 'Working',
+        cols: 120,
+        rows: 40,
+        meta: { chatId: 'chat-1', customName: 'Keep me', resourcesKey: 'v1-key' },
+        bufferedHookEvents: [runningHook],
+        cleanupPaths: ['/tmp/s1.json'],
+      }),
+      daemonSession('crashed-1', {
+        pid: 501,
+        status: 'exited',
+        exit: { exitCode: 1, signal: 0 },
+        meta: { toolId: 'codex', createdAt: 11_000, resourcesKey: 'v0-key' },
+        cleanupPaths: ['/tmp/crashed.json'],
+      }),
+      daemonSession('done-1', {
+        pid: 502,
+        status: 'exited',
+        exit: { exitCode: 0, signal: 0 },
+        meta: { chatId: 'chat-done', createdAt: 12_000 },
+        bufferedHookEvents: [finishedHook],
+      }),
+    ])
+
+    expect(restored.added.map((session) => session.id)).toEqual(['live-1', 'crashed-1'])
+    expect(restoredEvents).toEqual([['live-1', 'crashed-1']])
+    expect(manager.knows('live-1')).toBe(true)
+    expect(manager.knows('done-1')).toBe(false)
+    // Those of the sessions that run: the files to keep, and the staged runtimes in use.
+    expect([...manager.activeCleanupPaths()]).toEqual(['/tmp/s1.json'])
+    expect([...manager.resourcesKeys()]).toEqual(['v1-key'])
+    // Normally exited session was reconciled and removed from the daemon.
+    expect(removed).toEqual(['done-1'])
+    // Both that ended while Hoot was away: their chats read what their runs did.
+    expect(updates).toContainEqual(expect.objectContaining({ id: 'crashed-1', status: 'exited' }))
+    expect(updates).toContainEqual(expect.objectContaining({ id: 'done-1', status: 'exited' }))
+    expect(hookEvents).toEqual([
+      ['live-1', runningHook],
+      ['done-1', finishedHook],
+    ])
+    expect(manager.list().map((session) => [session.id, session.status])).toEqual([
+      ['live-1', 'running'],
+      ['crashed-1', 'exited'],
+    ])
+
+    const snapshot = await manager.getSnapshot('live-1')
+    expect(snapshot).toEqual({
+      snapshot: 'snap-live-1',
+      tail: 'not parsed yet',
+      cols: 120,
+      rows: 40,
+      title: 'Title live-1',
+      seq: 7,
+      customName: 'Keep me',
+      createdAt: 10_000,
+      hookEvents: [runningHook],
+    })
+    // Buffered UI hook events are drained on the first snapshot read.
+    const secondSnapshot = await manager.getSnapshot('live-1')
+    expect(secondSnapshot?.hookEvents).toBeUndefined()
+
+    manager.setCustomName('live-1', 'Renamed')
+    expect(updatedMeta).toEqual([['live-1', { customName: 'Renamed' }]])
+  })
+
+  it('brings the sessions it knows up to date as it attaches to the daemon again', async () => {
+    const { manager, host, updates, signals } = setup()
+    host.remove = () => {}
+    manager.restore([
+      daemonSession('kept'),
+      daemonSession('gone'),
+      daemonSession('ended'),
+      daemonSession('crashed'),
+    ])
+    await manager.start(request('started', 'claude'))
+    const hookEvents: Array<[string, HookEventReport]> = []
+    manager.on('hook-event', (id, event) => hookEvents.push([id, event]))
+    const restoredEvents: string[][] = []
+    manager.on('restored', (sessions) => restoredEvents.push(sessions.map((entry) => entry.id)))
+    updates.length = 0
+
+    // The connection failed; the daemon kept some, and one started meanwhile.
+    const kept = report('PermissionRequest')
+    const { added } = manager.restore([
+      daemonSession('kept', { pid: 600, bufferedHookEvents: [kept] }),
+      daemonSession('ended', { status: 'exited', exit: { exitCode: 0, signal: 0 } }),
+      daemonSession('crashed', { status: 'exited', exit: { exitCode: 2, signal: 0 } }),
+      daemonSession('started'),
+      daemonSession('late'),
+    ])
+
+    expect(added.map((session) => session.id)).toEqual(['late'])
+    expect(restoredEvents).toEqual([['late']])
+    expect(hookEvents).toEqual([['kept', kept]])
+    // One the daemon no longer has ended in a way Hoot never saw.
+    expect(updates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'gone',
+          status: 'exited',
+          exit: expect.objectContaining({ abnormal: true }),
+        }),
+        expect.objectContaining({
+          id: 'ended',
+          status: 'exited',
+          exit: expect.objectContaining({ code: 0, abnormal: false }),
+        }),
+        expect.objectContaining({
+          id: 'crashed',
+          status: 'exited',
+          exit: expect.objectContaining({ code: 2 }),
+        }),
+      ]),
+    )
+    // Listed until the window closes them, as it does those that ended normally.
+    expect(manager.list().map((session) => [session.id, session.status])).toEqual([
+      ['kept', 'running'],
+      ['gone', 'exited'],
+      ['ended', 'exited'],
+      ['crashed', 'exited'],
+      ['started', 'running'],
+      ['late', 'running'],
+    ])
+    // By the process the daemon now tells for it.
+    host.emit('host-exit', 9, false)
+    expect(signals).toContainEqual([600, 'SIGHUP'])
   })
 })
 

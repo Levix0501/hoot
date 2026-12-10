@@ -38,6 +38,7 @@ import type {
   RunRoutineRequest,
   RunRoutineResult,
 } from './routines'
+import type { SessionHostStatus, SessionSnapshot } from './pty-protocol'
 import type { QuitReason, SessionInfo } from './session'
 import type { SidebarGroupId } from './sidebar-groups'
 import type { ParentChange, SubIssues } from './sub-issues'
@@ -347,14 +348,21 @@ export const IpcChannel = {
   changeAgent: 'agents:change',
   deleteAgent: 'agents:delete',
   listSessions: 'session:list',
+  getSessionSnapshot: 'session:get-snapshot',
+  setSessionCustomName: 'session:set-custom-name',
   startSession: 'session:start',
   closeSession: 'session:close',
   writeSession: 'session:write',
   resizeSession: 'session:resize',
   sessionData: 'session:data',
   sessionUpdated: 'session:updated',
+  sessionsRestored: 'session:restored',
   sessionHookEvent: 'session:hook-event',
   sessionCommand: 'session:command',
+  getSessionHostStatus: 'session-host:get-status',
+  sessionHostStatusChanged: 'session-host:status-changed',
+  stopAllSessions: 'session-host:stop-all-sessions',
+  restartSessionHost: 'session-host:restart',
   listChats: 'chats:list',
   createChat: 'chats:create',
   renameChat: 'chats:rename',
@@ -618,6 +626,13 @@ export interface HootApi {
   /** The sessions that have started, oldest first. */
   listSessions(): Promise<SessionInfo[]>
   /**
+   * Returns a serialized terminal snapshot (plus restored metadata and any
+   * buffered hook events) for an existing session, or `null` if unavailable.
+   */
+  getSessionSnapshot(id: string): Promise<SessionSnapshot | null>
+  /** Persists a user-given name for a non-chat session in the background host. */
+  setSessionCustomName(id: string, customName: string | null): void
+  /**
    * Starts a session's process; a chat's or saved session's once any other
    * session of it, as one the window closed, has ended.
    */
@@ -626,8 +641,14 @@ export interface HootApi {
   closeSession(id: string): Promise<void>
   writeSession(id: string, data: string, binary?: boolean): void
   resizeSession(id: string, cols: number, rows: number): void
-  onSessionData(listener: (id: string, data: string) => void): () => void
+  onSessionData(listener: (id: string, data: string, seq?: number) => void): () => void
   onSessionUpdated(listener: (session: SessionInfo) => void): () => void
+  /**
+   * Hoot took in sessions of the background terminal host that the window
+   * did not list, as when it attached to the host again after the
+   * connection to it failed.
+   */
+  onSessionsRestored(listener: (sessions: SessionInfo[]) => void): () => void
   /**
    * A running Claude Code session's hook reported an event, which comes in
    * order with the session's output, as `onSessionData` gives it.
@@ -635,6 +656,13 @@ export interface HootApi {
   onSessionHookEvent(listener: (id: string, report: HookEventReport) => void): () => void
   /** The application menu chose a session command. */
   onSessionCommand(listener: (command: SessionCommand) => void): () => void
+  /** Status of the detached background session host. */
+  getSessionHostStatus(): Promise<SessionHostStatus>
+  onSessionHostStatusChanged(listener: (status: SessionHostStatus) => void): () => void
+  /** Ends every running session and stops the background session host. */
+  stopAllSessions(): Promise<void>
+  /** Ends every running session and restarts the background session host. */
+  restartSessionHost(): Promise<void>
   /** Every chat, in the order of the sidebar's Chats group. */
   listChats(): Promise<ChatInfo[]>
   /** Makes a chat of an agent, by its id, in a new folder of its own, and says which. */

@@ -104,6 +104,9 @@ importers:
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.301
         version: 0.12.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=087b29e142c60d2aca735b690d52eb350426e26556479ef6e5b5eb334c72e5f2))
+      '@xterm/addon-serialize':
+        specifier: 0.14.0
+        version: 0.14.0
       '@xterm/addon-unicode-graphemes':
         specifier: 0.5.0-beta.301
         version: 0.5.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=087b29e142c60d2aca735b690d52eb350426e26556479ef6e5b5eb334c72e5f2))
@@ -1898,6 +1901,9 @@ packages:
     resolution: {integrity: sha512-MukRyJLAFQrW/++aM209jBZ8G9J/Ioe4SGS6c3ba87v+zYuX/I66JrDB7sVfykQ9t7DlT+c1MWl1jTlX2kyx1w==}
     peerDependencies:
       '@xterm/xterm': ^6.1.0-beta.304
+
+  '@xterm/addon-serialize@0.14.0':
+    resolution: {integrity: sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==}
 
   '@xterm/addon-unicode-graphemes@0.5.0-beta.301':
     resolution: {integrity: sha512-EBZIZYS6RItWTGO/KpLqV6y3IKGYyugbP07lK0x6G7185FVA61L2t0/XVtVEQNpczsbPo8zAxBhpoV72TP8CYw==}
@@ -6160,6 +6166,8 @@ snapshots:
   '@xterm/addon-fit@0.12.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=087b29e142c60d2aca735b690d52eb350426e26556479ef6e5b5eb334c72e5f2))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.304(patch_hash=087b29e142c60d2aca735b690d52eb350426e26556479ef6e5b5eb334c72e5f2)
+
+  '@xterm/addon-serialize@0.14.0': {}
 
   '@xterm/addon-unicode-graphemes@0.5.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=087b29e142c60d2aca735b690d52eb350426e26556479ef6e5b5eb334c72e5f2))':
     dependencies:

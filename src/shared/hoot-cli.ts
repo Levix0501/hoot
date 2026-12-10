@@ -35,6 +35,11 @@ import type { Issue, IssuePriority, IssueStatus } from './issues'
 export const HOOT_ENV = {
   /** The socket, or on Windows the named pipe, of the Hoot that started the session. */
   socket: 'HOOT_SOCKET',
+  /**
+   * The socket, or on Windows the named pipe, of the detached pty host daemon:
+   * `hoot hook` falls back to it while Hoot is closed or restarting for an update.
+   */
+  daemonSocket: 'HOOT_DAEMON_SOCKET',
   /** The session's id, by which that Hoot knows the session's project. */
   sessionId: 'HOOT_SESSION_ID',
   /** Hoot's own executable, which runs hoot's script as Node.js. */

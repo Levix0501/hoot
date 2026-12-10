@@ -145,6 +145,12 @@ export interface HootServerOptions {
   /** Where to listen: the path of a Unix domain socket, or on Windows of a named pipe. */
   address: string
   platform?: NodeJS.Platform
+  /**
+   * Settles once Hoot has taken in the sessions its background pty host
+   * kept: until then, a session that runs there would seem unknown, so
+   * requests wait for it.
+   */
+  ready?: Promise<unknown>
   /** Whether this Hoot runs a session with this id, which a chat's session has without a project. */
   hasSession(sessionId: string): boolean
   /** The project of the session with this id, which hoot runs in. */
@@ -424,6 +430,7 @@ export class HootServer {
   }
 
   private async handle(request: http.IncomingMessage): Promise<Reply> {
+    await this.options.ready?.catch(() => {})
     const sessionId = request.headers[SESSION_HEADER]
     if (typeof sessionId !== 'string' || sessionId === '') {
       return failure(400, 'The request does not say which session it comes from.')

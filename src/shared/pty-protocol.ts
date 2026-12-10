@@ -1,4 +1,45 @@
-/** Remote calls between the main process and the pty host utility process. */
+/**
+ * Remote calls and types shared between the main process, the detached pty
+ * host daemon, and the renderer's session host controls.
+ */
+import type { HookEventReport } from './hoot-cli'
+import type { ToolId } from './tools'
+
+/**
+ * The version of the protocol between the main process and the detached pty
+ * host daemon, which names the daemon's socket and state file (see
+ * `ptyHostSocketPath`), so that a Hoot only ever talks to a daemon of its own
+ * protocol. A new function the daemon provides keeps the version: a Hoot that
+ * adopts an older daemon checks `PtyHostClient.supports` before calling it.
+ * Any other change to the functions, events or their arguments bumps it; an
+ * updated Hoot then starts a daemon of its own for new sessions, while the
+ * old daemon keeps the sessions it has until they end.
+ */
+export const PTY_PROTOCOL_VERSION = 1
+
+/**
+ * Metadata stored alongside each session in the daemon so a newly started or
+ * updated Hoot can reconstruct its sessions after reconnecting.
+ */
+export interface PtySessionMetadata {
+  projectRoot: string
+  worktreePath: string | null
+  chatId: string | null
+  savedSessionId: string | null
+  toolId: ToolId
+  providerId: string | null
+  issueId: number | null
+  /** User-given name for a non-chat session, if any. */
+  customName: string | null
+  /** When the session was created, in milliseconds since the Unix epoch. */
+  createdAt: number
+  /**
+   * The staged runtime whose `hoot` and plugins the session's environment
+   * names (see `prepareDaemonRuntime`), which is kept while the session
+   * runs; `null` when the environment names the install folder's.
+   */
+  resourcesKey: string | null
+}
 
 export interface PtySpawnRequest {
   id: string
@@ -14,10 +55,92 @@ export interface PtySpawnRequest {
    * which is named after it.
    */
   reportProgram: boolean
+  /** Metadata kept by the daemon so reconnecting restores the session. */
+  meta?: PtySessionMetadata
+  /** Files or folders the daemon removes once the session exits. */
+  cleanupPaths?: string[]
 }
 
-/** Provided by the pty host. */
+/** Terminal snapshot captured in the daemon together with its stream sequence. */
+export interface PtySessionSnapshot {
+  /** Serialized ANSI state (scrollback + active screen + modes + cursor). */
+  snapshot: string
+  /**
+   * The raw output that followed the serialized state, which the daemon's
+   * terminal had not parsed yet: written after `snapshot`, it brings the
+   * terminal up to `seq`.
+   */
+  tail: string
+  cols: number
+  rows: number
+  title: string
+  /**
+   * The sequence number of the last output chunk that `snapshot` and `tail`
+   * hold together: live chunks up to it are already in them.
+   */
+  seq: number
+}
+
+/** Full session snapshot returned to the renderer when restoring a terminal. */
+export interface SessionSnapshot extends PtySessionSnapshot {
+  customName: string | null
+  createdAt: number
+  /** Hook events received while no window was attached, oldest first. */
+  hookEvents?: HookEventReport[]
+}
+
+/** State of a session held by the daemon when Hoot attaches. */
+export interface PtySessionRecord {
+  id: string
+  pid: number
+  status: 'running' | 'exited'
+  exit: { exitCode: number; signal: number } | null
+  program: string | null
+  title: string
+  cols: number
+  rows: number
+  meta: PtySessionMetadata | null
+  /** Hook events received while no Hoot main process was attached, oldest first. */
+  bufferedHookEvents: HookEventReport[]
+  /** Paths the daemon will remove when the session exits. */
+  cleanupPaths: string[]
+}
+
+/** Identity and counts reported by the detached pty host daemon. */
+export interface PtyHostHello {
+  protocolVersion: number
+  appVersion: string
+  pid: number
+  /** Staged runtime key on Windows, or `null` elsewhere. */
+  runtimeKey: string | null
+  startedAt: number
+  sessionCount: number
+  runningCount: number
+  /** The names of the functions the daemon provides (see `PtyHostClient.supports`). */
+  functions: string[]
+}
+
+/** Status of the background session host shown in Settings and controls. */
+export interface SessionHostStatus {
+  running: boolean
+  pid: number | null
+  appVersion: string | null
+  /** True when the running daemon belongs to a different version of Hoot. */
+  outdated: boolean
+  runningSessions: number
+  totalSessions: number
+}
+
+/** Provided by the pty host daemon. */
 export interface PtyHostFunctions {
+  /** Returns daemon identity, protocol version, and session counts without attaching. */
+  hello(): PtyHostHello
+  /**
+   * Attaches this client as the active Hoot main process, begins streaming
+   * live events to it, and returns every session currently held by the daemon
+   * along with any buffered hook events (which are drained on attach).
+   */
+  attach(): PtySessionRecord[]
   /**
    * Starts a process in a new pseudo terminal and returns its pid, or `0` on
    * Windows while node-pty connects ConPTY asynchronously (see `PtyHostEvents.pid`).
@@ -31,11 +154,25 @@ export interface PtyHostFunctions {
    * attached to its console instead.
    */
   kill(id: string, signal: string): void
+  /** Updates mutable session metadata stored in the daemon. */
+  updateMeta(
+    id: string,
+    patch: Partial<Pick<PtySessionMetadata, 'providerId' | 'customName'>>,
+  ): void
+  /** Flushes the session's headless terminal and returns its serialized snapshot. */
+  snapshot(id: string): Promise<PtySessionSnapshot | null>
+  /** Forgets an exited session in the daemon, freeing its terminal buffer. */
+  remove(id: string): void
+  /**
+   * Stops the daemon. With `force: false` (default), exits only when no
+   * sessions remain; with `force: true`, ends every running session first.
+   */
+  shutdown(force?: boolean): Promise<void>
 }
 
-/** Provided by the main process; the pty host reports through these. */
+/** Provided by the main process; the pty host daemon reports through these. */
 export interface PtyHostEvents {
-  data(id: string, data: string): void
+  data(id: string, data: string, seq?: number): void
   exit(id: string, exitCode: number, signal: number): void
   /**
    * The session's real pid once node-pty knows it, when `spawn` returned `0`
@@ -49,4 +186,33 @@ export interface PtyHostEvents {
    * Windows, which tells no foreground program, the file the session started.
    */
   program(id: string, name: string): void
+  /**
+   * A hook event delivered to the daemon (for example while the main app's
+   * HTTP server was restarting) while a client is attached.
+   */
+  hookEvent(id: string, report: HookEventReport): void
 }
+
+/**
+ * The first NDJSON line a client sends before any remote call: the secret
+ * the daemon noted in its state file, which only Hoot reads. A connection
+ * that sends anything else, other than a `DaemonHookMessage`, is closed, so
+ * that a session's processes, which are told where the daemon listens, can
+ * report hook events but cannot start, write to or end sessions.
+ */
+export interface DaemonAuthMessage {
+  type: 'hoot-auth'
+  token: string
+}
+
+/**
+ * One-shot NDJSON message sent by `hoot hook` to the daemon socket when the
+ * main app's HTTP server is not running (closed or restarting for an update).
+ */
+export interface DaemonHookMessage {
+  type: 'hoot-hook'
+  sessionId: string
+  report: HookEventReport
+}
+
+export type DaemonHookReply = { ok: true } | { ok: false; message: string }

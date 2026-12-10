@@ -371,13 +371,14 @@ export function hootProgram(io: CliIo): Command {
   const connect = (): HootClient => {
     const socket = io.env[HOOT_ENV.socket]
     const sessionId = io.env[HOOT_ENV.sessionId]
+    const daemonSocket = io.env[HOOT_ENV.daemonSocket]
     if (!socket || !sessionId) {
       throw new CliError(
         `hoot works only in the sessions that Hoot starts, whose environment tells it which ` +
           `Hoot and session it works for: ${HOOT_ENV.socket} and ${HOOT_ENV.sessionId} are not set.`,
       )
     }
-    return new HootClient(socket, sessionId)
+    return new HootClient(socket, sessionId, daemonSocket || undefined)
   }
 
   /** The text of a UTF-8 file, or of standard input for `-`, which is the `what` of a command. */

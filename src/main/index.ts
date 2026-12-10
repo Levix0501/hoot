@@ -70,6 +70,13 @@ import { OpenCodeServers } from './providers/opencode-server'
 import { ModelsDev } from './providers/models-dev'
 import { ProviderService } from './providers/provider-service'
 import { ProviderStore } from './providers/provider-store'
+import { otherProtocolHostRuns, ptyHostSocketPath, ptyHostStatePath } from './pty/address'
+import {
+  daemonRuntimeKey,
+  prepareDaemonRuntime,
+  pruneStaleDaemonRuntimes,
+  type DaemonRuntime,
+} from './pty/daemon-runtime'
 import { PtyHostClient } from './pty/pty-host-client'
 import { QuitGuard } from './quit-guard'
 import { RoutineStore } from './routines/routine-store'
@@ -77,6 +84,7 @@ import { agentCommandOf, resolveLaunch, type AgentLaunch, type ChatLaunch } from
 import { antigravityHooksFolder } from './session/antigravity-hooks'
 import {
   ClaudeCodePlugin,
+  claudeCodePluginCopyPath,
   claudeCodePluginFolder,
   infoBarFilePath,
   readInfoBarReport,
@@ -88,6 +96,7 @@ import { SessionError, SessionManager } from './session/session-manager'
 import { SessionStartRequests } from './session/session-starts'
 import { AgentFollowStore } from './settings/agent-follow-store'
 import { AppearanceStore } from './settings/appearance-store'
+import { BackgroundNoticeStore } from './settings/background-notice-store'
 import { FilePanelStore } from './settings/file-panel-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
@@ -114,33 +123,95 @@ if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride))
 // Runs from the repository keep their own data, apart from an installed Hoot,
 // so that both can run at the same time.
 else if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Hoot-dev'))
+const daemonSocket = ptyHostSocketPath(app.getPath('userData'))
+const daemonState = ptyHostStatePath(app.getPath('userData'))
+const daemonRuntimeOptions = {
+  userData: app.getPath('userData'),
+  packaged: app.isPackaged,
+  appVersion: app.getVersion(),
+  executable: process.execPath,
+  resourcesPath: process.resourcesPath,
+  appPath: app.getAppPath(),
+  mainDirectory: import.meta.dirname,
+}
+// On packaged Windows builds, the detached pty host and what the sessions run
+// of Hoot's are staged outside the install folder, so that an update can
+// replace it while they run (see `prepareDaemonRuntime`). The key names the
+// staged copy; `null` where nothing is staged.
+const runtimeKey = daemonRuntimeKey(daemonRuntimeOptions)
+let preparedRuntime: Promise<DaemonRuntime> | null = null
+/** Stages the runtime, once; it is the install folder's when staging fails. */
+function daemonRuntime(): Promise<DaemonRuntime> {
+  return (preparedRuntime ??= prepareDaemonRuntime(daemonRuntimeOptions))
+}
 // What every session needs to run hoot, Hoot's command line program.
-const hootCli = hootCliSetup({
+const baseHootCli = hootCliSetup({
   userData: app.getPath('userData'),
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
   appPath: app.getAppPath(),
   executable: process.execPath,
   mainDirectory: import.meta.dirname,
+  daemonSocket,
 })
 // The plugin Hoot gives OpenCode, which OpenCode loads from its folder.
-const openCodePlugin = openCodePluginFolder({
+const baseOpenCodePlugin = openCodePluginFolder({
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
   appPath: app.getAppPath(),
 })
 // The folder of the hooks Hoot gives Antigravity CLI, which it adds to the workspace.
-const antigravityHooks = antigravityHooksFolder({
+const baseAntigravityHooks = antigravityHooksFolder({
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
   appPath: app.getAppPath(),
 })
 // The extension Hoot gives Pi, which Pi loads from its file.
-const piExtension = piExtensionFile({
+const basePiExtension = piExtensionFile({
   packaged: app.isPackaged,
   resourcesPath: process.resourcesPath,
   appPath: app.getAppPath(),
 })
+
+/** What of Hoot's a session runs, and the key of the staged runtime it is in, if any. */
+interface SessionResources {
+  key: string | null
+  hootCli: typeof baseHootCli
+  openCodePlugin: string
+  piExtension: string
+  antigravityHooks: string
+}
+
+/**
+ * What of Hoot's the next session runs: the staged copies where there are
+ * (see `daemonRuntime`), which an update leaves in place while the session
+ * runs on; else those in the install folder or the repository.
+ */
+async function sessionResources(): Promise<SessionResources> {
+  const runtime = await daemonRuntime()
+  const staged = runtime.stagedResources
+  if (!staged) {
+    return {
+      key: null,
+      hootCli: baseHootCli,
+      openCodePlugin: baseOpenCodePlugin,
+      piExtension: basePiExtension,
+      antigravityHooks: baseAntigravityHooks,
+    }
+  }
+  return {
+    key: runtime.runtimeKey,
+    hootCli: {
+      ...baseHootCli,
+      binDirectory: staged.binDirectory,
+      node: staged.node,
+      script: staged.cliScript,
+    },
+    openCodePlugin: staged.openCodePlugin,
+    piExtension: staged.piExtension,
+    antigravityHooks: staged.antigravityHooks,
+  }
+}
 const testHooks = app.commandLine.hasSwitch('test-hooks')
 // For unattended runs: keep the window off screen until the user asks for it,
 // so that Hoot never covers or takes focus from other apps.
@@ -174,7 +245,14 @@ const tools = new ToolService({
   cwd: os.homedir(),
   home: os.homedir(),
 })
-const ptyHost = new PtyHostClient(path.join(import.meta.dirname, '../pty-host/index.js'))
+const ptyHost = new PtyHostClient({
+  socketPath: daemonSocket,
+  statePath: daemonState,
+  appVersion: app.getVersion(),
+  runtimeKey,
+  resolveRuntime: daemonRuntime,
+  cwd: app.getPath('userData'),
+})
 
 let terminalOptions: TerminalEnvOptions | null = null
 /**
@@ -232,6 +310,7 @@ const openCodeServers = new OpenCodeServers({
     hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
   stateFile: path.join(app.getPath('userData'), 'opencode-servers.json'),
   cwd: os.homedir(),
+  launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
 })
 /** Writes Hoot's configuration of OpenCode again, for the servers that run (see `OpenCodeServers`). */
 function writeOpenCodeConfig(): void {
@@ -247,6 +326,7 @@ const sessions: SessionManager = new SessionManager({
     // Not while the agent's files are being replaced, as an update does.
     if (toolId !== 'shell') await agents.ready(toolId)
     const agentVersion = launchVersions()
+    const resources = await sessionResources()
     const { chat, server } =
       toolId === 'opencode'
         ? await openCodeLaunch(cwd, givenChat, agent, sessionId, agentVersion)
@@ -277,18 +357,18 @@ const sessions: SessionManager = new SessionManager({
         codexCatalogSupport,
         codexNamesCatalog: async (env) => (await readCodexConfig(env, os.homedir())).hasCatalog,
         settingsFolder: sessionSettingsFolder,
-        hoot: { ...hootCli, sessionId },
+        hoot: { ...resources.hootCli, sessionId },
         claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env),
-        openCodePlugin,
-        piExtension,
-        antigravityHooks,
+        openCodePlugin: resources.openCodePlugin,
+        piExtension: resources.piExtension,
+        antigravityHooks: resources.antigravityHooks,
         openCodeServer: server,
       },
       toolId,
       cwd,
       issue,
       chat,
-    )
+    ).then((launch) => ({ ...launch, resourcesKey: resources.key }))
   },
 })
 /** The computer's memory, as it is now. */
@@ -531,18 +611,84 @@ function showMainWindow(): void {
   window.focus()
 }
 
+/** Whether the current quit was explicitly asked to end all background sessions. */
+let endSessionsOnQuit = false
+
+/** Ends every running session, stops OpenCode servers, and stops the background host. */
+async function stopAllSessionsAndHost(): Promise<void> {
+  await sessions.endAll()
+  await openCodeServers.stopAll()
+  await ptyHost.stop()
+  await pruneDaemonRuntimes()
+}
+
+/**
+ * Removes the staged runtimes that neither this Hoot, nor the daemon, nor a
+ * session uses any more (see `pruneStaleDaemonRuntimes`). None while a
+ * daemon of another protocol runs, whose sessions Hoot does not know.
+ */
+async function pruneDaemonRuntimes(): Promise<void> {
+  const userData = app.getPath('userData')
+  if (otherProtocolHostRuns(userData)) return
+  await pruneStaleDaemonRuntimes(userData, [
+    runtimeKey,
+    ptyHost.activeRuntimeKey,
+    ...sessions.resourcesKeys(),
+  ])
+}
+
+/**
+ * Removes orphaned per-session files in `folder`, leaving alone any file
+ * still referenced by a session re-adopted from the background host.
+ */
+function cleanStaleSessionSettings(folder: string, keepPaths: ReadonlySet<string>): void {
+  if (!fs.existsSync(folder)) return
+  const kept = new Set<string>()
+  for (const target of keepPaths) {
+    const resolved = path.resolve(target)
+    kept.add(process.platform === 'win32' ? resolved.toLowerCase() : resolved)
+  }
+  let entries: fs.Dirent[]
+  try {
+    entries = fs.readdirSync(folder, { withFileTypes: true })
+  } catch {
+    return
+  }
+  let remaining = 0
+  for (const entry of entries) {
+    const full = path.resolve(folder, entry.name)
+    const key = process.platform === 'win32' ? full.toLowerCase() : full
+    if (kept.has(key)) {
+      remaining += 1
+      continue
+    }
+    try {
+      fs.rmSync(full, { recursive: true, force: true })
+    } catch {
+      remaining += 1
+    }
+  }
+  if (remaining === 0) fs.rmSync(folder, { recursive: true, force: true })
+}
+
+const backgroundNotice = new BackgroundNoticeStore(app.getPath('userData'))
 const quitGuard = new QuitGuard({
   getWindow,
   presentWindow,
   runningSessionCount: () => sessions.runningCount(),
-  endSessions: () => sessions.endAll(),
+  endSessions: async () => {
+    endSessionsOnQuit = true
+    await stopAllSessionsAndHost()
+  },
   agentOperations: () => agents.pendingOperations(),
   stopAgentOperations: () => agents.stopAll(),
   resumeAgentOperations: () => agents.resume(),
-  // Keeping a running session must not leave Hoot without a window.
+  // Keeping a running session or agent operation must not leave Hoot without a window.
   onCancel: () => {
     if (!getWindow()) mainWindow = createMainWindow({ reveal: !openInBackground })
   },
+  backgroundNoticeShown: () => backgroundNotice.shown,
+  markBackgroundNoticeShown: () => backgroundNotice.markShown(),
 })
 
 // Only a Hoot installed from a release updates itself: electron-builder puts
@@ -679,10 +825,6 @@ function tryOpenDatabase(
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  // What a Hoot that did not quit left behind: the files of its sessions, and
-  // its servers of OpenCode. Only the one Hoot that runs may take them.
-  fs.rmSync(sessionSettingsFolder, { recursive: true, force: true })
-  void openCodeServers.stopLeftOver()
   // Starting Hoot again shows the window, unless that start is unattended too.
   app.on('second-instance', (_event, argv) => {
     if (!argv.includes('--background')) showMainWindow()
@@ -691,8 +833,9 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => quitGuard.intercept(event))
   app.on('window-all-closed', () => app.quit())
 
-  // Before exiting, end the sessions and stop the pty host so that no session
-  // process outlives Hoot.
+  // Normal quit and update restarts detach from the background pty host so
+  // running sessions continue uninterrupted. Only an explicit "End All
+  // Sessions and Quit" ends sessions and shuts down the host.
   let shutDown = false
   app.on('will-quit', (event) => {
     if (shutDown) return
@@ -703,14 +846,20 @@ if (!app.requestSingleInstanceLock()) {
     const shutdown = (async () => {
       // Also when Hoot quits without asking, as on SIGTERM.
       await agents.stopAll()
-      // hoot then says that Hoot is not running.
+      // hoot then says that Hoot is not running (hook events fall back to the daemon).
       await hootServer?.stop()
-      await sessions.endAll()
-      // Once its sessions ended, as their windows connect to it.
-      await openCodeServers.stopAll()
-      // What the agents recorded before they ended, such as a new conversation.
-      await chatManager?.flush()
-      await ptyHost.stop()
+      if (endSessionsOnQuit) {
+        await sessions.endAll()
+        // Once its sessions ended, as their windows connect to it.
+        await openCodeServers.stopAll()
+        await chatManager?.flush()
+        await ptyHost.stop()
+      } else {
+        if (sessions.runningIdsOf('opencode').length > 0) openCodeServers.detach()
+        else await openCodeServers.stopAll()
+        await chatManager?.flush()
+        await ptyHost.detach()
+      }
     })()
     void Promise.race([shutdown, delay(SHUTDOWN_TIMEOUT_MS)]).finally(() => {
       shutDown = true
@@ -815,6 +964,11 @@ function startWithDatabase(database: DatabaseSync): void {
     if (session.chatId === null && session.worktreePath !== null) {
       worktreeService.sessionClosed(session.projectRoot, session.worktreePath)
     }
+    if (sessions.totalCount() === 0) {
+      void ptyHost.retireIfOutdatedAndIdle().then((retired) => {
+        if (retired) void pruneDaemonRuntimes()
+      })
+    }
   })
   // Puts the workflow's group of labels in place, before anything reads the labels; none while
   // no workflow runs.
@@ -827,69 +981,12 @@ function startWithDatabase(database: DatabaseSync): void {
     window.webContents.send(IpcChannel.sessionStartRequested, request)
     return true
   })
-  // Only projects in the list are kept collapsed, so that a project added later is expanded.
-  sidebar.retainProjects(projects.list().map((project) => project.id))
-  registerIpc({
-    getWindow,
-    appInfo: readAppInfo({
-      version: app.getVersion(),
-      platform: process.platform,
-      systemVersion: process.getSystemVersion(),
-      arch: process.arch,
-      versions: process.versions,
-    }),
-    projects,
-    issues,
-    routines,
-    labels,
-    tools,
-    agents,
-    launchSettings,
-    providers,
-    models: modelsDev,
-    sidebar,
-    filePanel,
-    folderAccess: new FolderAccess({
-      isProject: (root) => projects.find(root) !== undefined,
-      isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),
-    }),
-    fileWatcher,
-    appearance,
-    sessions,
-    chats,
-    quitGuard,
-    updates,
-    systemMemory: readSystemMemory,
-    readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
-    worktrees: worktreeService,
-    projectFolders: folders,
-    workflows,
-    sessionStarts,
-    inspectProjectFolder: async (directory) => {
-      try {
-        return await inspectAddProject(directory, await projectGit())
-      } catch (error) {
-        return {
-          kind: 'error',
-          message: error instanceof Error ? error.message : String(error),
-        }
-      }
-    },
-    initializeProject: async (folder, mode) => {
-      try {
-        return await addProjectWithFirstCommit(folder, mode, await projectGit())
-      } catch (error) {
-        return {
-          ok: false,
-          message: error instanceof Error ? error.message : String(error),
-        }
-      }
-    },
-  })
 
   // The chats follow the events of their agents' sessions: the conversation
   // Claude Code, Codex, OpenCode or Pi sends a message in, and what an ended
-  // process left in the agent's records.
+  // process left in the agent's records. Before the sessions of the
+  // background pty host are taken in (see `sessionsReady`), so that the
+  // events it kept while Hoot was not running reach them too.
   sessions.on('hook-event', (id, report) => {
     const chatId = sessions.chatIdOf(id) ?? sessions.savedSessionIdOf(id)
     if (chatId !== null) chats.noteHookEvent(chatId, report)
@@ -949,12 +1046,138 @@ function startWithDatabase(database: DatabaseSync): void {
     if (chatId !== null) chats.typed(chatId, id, data)
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
-  // What happened while Hoot was not running: conversations it has not seen
-  // yet, and chats whose conversation never got a message.
-  void chats.reconcileAll()
+
+  const currentHostStatus = () => ptyHost.getStatus(sessions.runningCount(), sessions.totalCount())
+  const hostStatusListeners = new Set<(status: ReturnType<typeof currentHostStatus>) => void>()
+  const emitHostStatus = () => {
+    const status = currentHostStatus()
+    for (const listener of hostStatusListeners) listener(status)
+  }
+  ptyHost.on('status-changed', emitHostStatus)
+  sessions.on('updated', emitHostStatus)
+  sessions.on('closed', emitHostStatus)
+
+  // Each time Hoot attaches to the background pty host: as it starts, to
+  // the one that kept its sessions while it was not running, and again
+  // after the connection to it failed. The chats of sessions new to Hoot
+  // take in their runs before their sessions report how they went.
+  ptyHost.on('attached', (records) => {
+    for (const record of records) {
+      if (record.meta === null || sessions.knows(record.id)) continue
+      const chatId = record.meta.chatId ?? record.meta.savedSessionId
+      if (chatId !== null) chats.adoptRun(chatId, record.meta.createdAt)
+    }
+    sessions.restore(records)
+    emitHostStatus()
+  })
+
+  const sessionsReady = (async () => {
+    try {
+      await ptyHost.connectExisting()
+    } catch (error) {
+      console.error('Could not reconnect to the background terminal host:', error)
+    }
+    const keptSettings = new Set(sessions.activeCleanupPaths())
+    // The copy of Claude Code's plugin, which the sessions taken in may have loaded.
+    if (sessions.totalCount() > 0) keptSettings.add(claudeCodePluginCopyPath(sessionSettingsFolder))
+    cleanStaleSessionSettings(sessionSettingsFolder, keptSettings)
+    if (sessions.runningIdsOf('opencode').length > 0) {
+      void openCodeServers.adoptLeftOver()
+    } else {
+      void openCodeServers.stopLeftOver()
+    }
+    emitHostStatus()
+    // What happened while Hoot was not running: conversations it has not seen
+    // yet, and chats whose conversation never got a message (live adopted
+    // chats are skipped automatically).
+    void chats.reconcileAll()
+  })()
+  // Stages the runtime ahead of the first session, which would otherwise
+  // wait for the copy, then removes those of earlier versions.
+  void sessionsReady
+    .then(() => daemonRuntime())
+    .then(() => pruneDaemonRuntimes())
+    .catch((error: unknown) => console.error('Could not prepare the terminal host:', error))
+
+  // Only projects in the list are kept collapsed, so that a project added later is expanded.
+  sidebar.retainProjects(projects.list().map((project) => project.id))
+  registerIpc({
+    getWindow,
+    appInfo: readAppInfo({
+      version: app.getVersion(),
+      platform: process.platform,
+      systemVersion: process.getSystemVersion(),
+      arch: process.arch,
+      versions: process.versions,
+    }),
+    projects,
+    issues,
+    routines,
+    labels,
+    tools,
+    agents,
+    launchSettings,
+    providers,
+    models: modelsDev,
+    sidebar,
+    filePanel,
+    folderAccess: new FolderAccess({
+      isProject: (root) => projects.find(root) !== undefined,
+      isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),
+    }),
+    fileWatcher,
+    appearance,
+    sessions,
+    sessionHost: {
+      ready: sessionsReady,
+      getStatus: currentHostStatus,
+      stopAllSessions: stopAllSessionsAndHost,
+      restart: async () => {
+        await sessions.endAll()
+        await openCodeServers.stopAll()
+        await ptyHost.restart()
+        await pruneDaemonRuntimes()
+      },
+      onStatusChanged: (listener) => {
+        hostStatusListeners.add(listener)
+        return () => hostStatusListeners.delete(listener)
+      },
+    },
+    chats,
+    quitGuard,
+    updates,
+    systemMemory: readSystemMemory,
+    readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
+    worktrees: worktreeService,
+    projectFolders: folders,
+    workflows,
+    sessionStarts,
+    inspectProjectFolder: async (directory) => {
+      try {
+        return await inspectAddProject(directory, await projectGit())
+      } catch (error) {
+        return {
+          kind: 'error',
+          message: error instanceof Error ? error.message : String(error),
+        }
+      }
+    },
+    initializeProject: async (folder, mode) => {
+      try {
+        return await addProjectWithFirstCommit(folder, mode, await projectGit())
+      } catch (error) {
+        return {
+          ok: false,
+          message: error instanceof Error ? error.message : String(error),
+        }
+      }
+    },
+  })
 
   hootServer = new HootServer({
-    address: hootCli.socket,
+    address: baseHootCli.socket,
+    // A session Hoot adopts as it starts is known once it is taken in.
+    ready: sessionsReady,
     hasSession: (sessionId) => sessions.projectRootOf(sessionId) !== null,
     sessionProject: (sessionId) => {
       const root = sessions.projectRootOf(sessionId)
@@ -996,7 +1219,7 @@ function startWithDatabase(database: DatabaseSync): void {
     hookEvent: (sessionId, report) => sessions.reportHookEvent(sessionId, report),
   })
   hootServer.start().catch((error: unknown) => {
-    console.error(`Could not listen for hoot on ${hootCli.socket}:`, error)
+    console.error(`Could not listen for hoot on ${baseHootCli.socket}:`, error)
   })
 
   const sendSessionCommand = (command: SessionCommand) =>
@@ -1024,6 +1247,7 @@ function startWithDatabase(database: DatabaseSync): void {
         toggleSidebar: () => getWindow()?.webContents.send(IpcChannel.toggleSidebarRequested),
         filePanelOpen: filePanel.layout.open,
         toggleFilePanel: () => getWindow()?.webContents.send(IpcChannel.toggleFilePanelRequested),
+        quitAndEndSessions: () => quitGuard.quitAndEndSessions(),
       }),
     )
 

@@ -707,6 +707,23 @@ export class ChatManager extends EventEmitter<{
   }
 
   /**
+   * Takes in the run of a chat's or saved session's agent that a session
+   * Hoot adopted from its background pty host runs, or ran while Hoot was
+   * away: startup reconciliation leaves a live one to its process, and
+   * `sessionEnded` reads what one did since it began, as it does for a run
+   * this Hoot started. It began as the unreported run Hoot noted says, or
+   * else when its session was created (`sessionCreatedAt`).
+   */
+  adoptRun(chatId: string, sessionCreatedAt: number): void {
+    const chat = this.chats.get(chatId)
+    if (!chat || chat.deleted) return
+    this.running.add(chatId)
+    if (!this.runStartedAt.has(chatId)) {
+      this.runStartedAt.set(chatId, chat.unreportedRun?.startedAt ?? sessionCreatedAt)
+    }
+  }
+
+  /**
    * Reads what the chat's agent recorded: whether its conversation got a
    * message, and which conversation the chat went on to. A Codex, OpenCode,
    * Antigravity CLI or Pi chat without a conversation takes up the newest one no

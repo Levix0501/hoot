@@ -20,6 +20,11 @@ export interface HootCliEnvOptions {
   script: string
   /** Where the Hoot that starts the session listens for hoot. */
   socket: string
+  /**
+   * Where the detached pty host daemon listens, used by `hoot hook` as a
+   * fallback while Hoot is closed or restarting for an update.
+   */
+  daemonSocket?: string
   /** The session's id, by which that Hoot knows the session's project. */
   sessionId: string
 }
@@ -44,6 +49,7 @@ export function terminalEnvironment(options: TerminalEnvOptions): Env {
 export function hootCliEnvironment(options: HootCliEnvOptions): Env {
   return {
     [HOOT_ENV.socket]: options.socket,
+    ...(options.daemonSocket ? { [HOOT_ENV.daemonSocket]: options.daemonSocket } : {}),
     [HOOT_ENV.sessionId]: options.sessionId,
     [HOOT_ENV.node]: options.node,
     [HOOT_ENV.script]: options.script,

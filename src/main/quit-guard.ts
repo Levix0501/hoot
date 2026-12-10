@@ -17,6 +17,7 @@ export interface QuitGuardOptions {
    * closed, whose processes end anyway.
    */
   runningSessionCount(): number
+  /** Ends every running session and stops the background host. */
   endSessions(): Promise<void>
   /** The agents being installed or updated, and those waiting to be. */
   agentOperations(): AgentOperationSummary[]
@@ -31,17 +32,25 @@ export interface QuitGuardOptions {
   resumeAgentOperations(): void
   /** Called when the user chose to keep Hoot running. */
   onCancel(): void
+  /**
+   * Whether the user was told, once, that quitting leaves the running
+   * sessions running in the background (see `QuitReason`); none is told
+   * without it.
+   */
+  backgroundNoticeShown?(): boolean
+  /** Notes that the user was told, as they quit after reading it. */
+  markBackgroundNoticeShown?(): void
 }
 
 /**
- * Asks for confirmation before the window closes or the app quits while
- * sessions are running, saying how many, or agents are being installed or
- * updated, saying which. Confirming stops those operations, waiting for the
- * running one's process to end, then ends the sessions and quits; cancelling
- * keeps Hoot, every session and every operation running. Restarting into an
- * update asks the same way. Until that process has ended, nothing else quits
- * Hoot, closes its window or restarts it; and once confirmed, no install or
- * update runs, unless restarting into the update fails.
+ * Guards quitting and restarting into an update.
+ *
+ * Normal quit and update restarts leave running sessions alive in the
+ * background terminal host, so they only ask for confirmation when agents are
+ * currently being installed or updated (in-process tasks that quitting would
+ * interrupt), and the first time Hoot quits while sessions run, to tell the
+ * user that they keep running. `quitAndEndSessions()` explicitly asks when
+ * sessions or agent operations are running, then ends every session and quits.
  */
 export class QuitGuard {
   private allowQuit = false
@@ -53,6 +62,10 @@ export class QuitGuard {
   private stopping = false
   /** Installs the update that the open question asks to restart into. */
   private install: (() => void) | null = null
+  /** Whether the pending quit explicitly ends background sessions before exiting. */
+  private endingSessions = false
+  /** Whether the open question tells that the sessions keep running in the background. */
+  private tellingBackground = false
 
   constructor(private readonly options: QuitGuardOptions) {}
 
@@ -71,38 +84,72 @@ export class QuitGuard {
       event.preventDefault()
       return
     }
-    if (!this.needsAnswer()) return
+    const tell = !this.awaitingAnswer && this.needsBackgroundNotice()
+    if (!this.needsAnswer(false) && !tell) return
     event.preventDefault()
-    this.ask('quit')
+    if (tell) {
+      this.install = null
+      this.endingSessions = false
+      this.tellingBackground = true
+      this.ask('background', true)
+      return
+    }
+    this.ask('quit', false)
+  }
+
+  /**
+   * Explicitly ends all background sessions and quits Hoot. Asks for
+   * confirmation when sessions are running or agent operations are under way.
+   */
+  quitAndEndSessions(): void {
+    if (this.allowQuit || this.stopping) return
+    if (!this.needsAnswer(true)) {
+      this.allowQuit = true
+      void this.options.endSessions().finally(() => app.quit())
+      return
+    }
+    if (!this.awaitingAnswer) {
+      this.install = null
+      this.endingSessions = true
+      this.tellingBackground = false
+    }
+    this.ask('quit', true)
   }
 
   /**
    * Restarts Hoot into a downloaded update by calling `install`, which quits
-   * Hoot: at once while no session runs and no agent is being installed or
-   * updated, otherwise once the user confirms, after stopping those
-   * operations and ending the sessions. While Hoot already asks whether to
-   * quit, the answer to that question stands, as does a quit or restart the
-   * user confirmed, which waits for the operations to stop.
+   * Hoot: at once while no agent is being installed or updated (running
+   * sessions continue in the background host), otherwise once the user
+   * confirms and those operations stop.
    */
   restartToUpdate(install: () => void): void {
     if (this.stopping) return
-    if (!this.needsAnswer()) {
+    if (!this.needsAnswer(false)) {
       install()
       return
     }
-    if (!this.awaitingAnswer) this.install = install
-    this.ask('update')
+    if (!this.awaitingAnswer) {
+      this.install = install
+      this.endingSessions = false
+      this.tellingBackground = false
+    }
+    this.ask('update', false)
   }
 
   async answer(confirmed: boolean): Promise<void> {
     this.awaitingAnswer = false
     const install = this.install
+    const endingSessions = this.endingSessions
+    const toldBackground = this.tellingBackground
     this.install = null
+    this.endingSessions = false
+    this.tellingBackground = false
     if (this.allowQuit || this.stopping) return
     if (!confirmed) {
       this.options.onCancel()
       return
     }
+    if (toldBackground) this.options.markBackgroundNoticeShown?.()
     this.stopping = true
     try {
       await this.options.stopAgentOperations()
@@ -110,14 +157,11 @@ export class QuitGuard {
       this.stopping = false
     }
     if (install) {
-      // With no session left, the window closes for the update without
-      // asking again; should the update fail, quitting still asks.
-      await this.options.endSessions()
       install()
       return
     }
     this.allowQuit = true
-    await this.options.endSessions()
+    if (endingSessions) await this.options.endSessions()
     app.quit()
   }
 
@@ -131,25 +175,32 @@ export class QuitGuard {
     this.options.resumeAgentOperations()
   }
 
-  private needsAnswer(): boolean {
-    return this.options.runningSessionCount() > 0 || this.options.agentOperations().length > 0
+  /** Whether quitting now leaves sessions running that the user was never told of. */
+  private needsBackgroundNotice(): boolean {
+    const shown = this.options.backgroundNoticeShown
+    return shown !== undefined && !shown() && this.options.runningSessionCount() > 0
   }
 
-  private ask(reason: QuitReason): void {
+  private needsAnswer(includeSessions: boolean): boolean {
+    if (this.options.agentOperations().length > 0) return true
+    return includeSessions && this.options.runningSessionCount() > 0
+  }
+
+  private ask(reason: QuitReason, includeSessions: boolean): void {
     if (this.awaitingAnswer) {
       const window = this.options.getWindow()
       if (window) this.options.presentWindow(window)
       return
     }
     this.awaitingAnswer = true
-    const running = this.options.runningSessionCount()
+    const running = includeSessions ? this.options.runningSessionCount() : 0
     const operations = this.options.agentOperations()
     const window = this.options.getWindow()
     if (!window || window.isDestroyed() || window.webContents.isCrashed()) {
       // Without a working window, ask with a native dialog.
       void dialog
         .showMessageBox({
-          type: 'warning',
+          type: reason === 'background' ? 'info' : 'warning',
           message: quitQuestion(reason),
           detail: describeQuit(running, reason, operations),
           buttons: [quitConfirmationLabel(running, reason), 'Cancel'],

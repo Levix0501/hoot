@@ -2203,6 +2203,38 @@ describe('ChatManager', () => {
     const again = await restarted()
     expect(again.listSavedSessions().map((entry) => entry.conversationId)).toEqual(['own'])
   })
+
+  it('keeps an adopted running chat without messages when reconcileAll runs on restart', async () => {
+    const chat = await manager.create(agentOf('claude'))
+    await start(chat.id)
+    // Hoot starts again while the chat's session still runs in the background host.
+    const next = new ChatManager({ db, conversations, home: path.join(root, 'home') })
+    next.adoptRun(chat.id, clock)
+    await next.reconcileAll()
+    expect(next.get(chat.id)).toBeDefined()
+  })
+
+  it('reads what the run of an adopted session that ended while Hoot was closed did', async () => {
+    const chat = await manager.create(agentOf('codex'))
+    await start(chat.id)
+    // Hoot quits; its agent starts a conversation, then ends, before Hoot starts again.
+    conversations.codex = [{ id: 'thread-1', title: 'One', createdAt: ++clock }]
+    const next = new ChatManager({
+      db,
+      conversations,
+      home: path.join(root, 'home'),
+      now: () => ++clock,
+    })
+    next.adoptRun(chat.id, chat.createdAt)
+    next.sessionEnded(ended(chat.id, 'codex'))
+    await next.flush()
+    expect(next.get(chat.id)).toMatchObject({ conversationId: 'thread-1', hasMessages: true })
+    // Hoot read the run: the next start does not read it again, which would
+    // take a conversation that started after it.
+    conversations.codex.push({ id: 'thread-2', title: 'Two', createdAt: ++clock })
+    const again = await restarted()
+    expect(again.get(chat.id)?.conversationId).toBe('thread-1')
+  })
 })
 
 describe('ownConversations', () => {

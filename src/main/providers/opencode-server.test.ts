@@ -100,6 +100,17 @@ async function until(condition: () => boolean): Promise<void> {
 
 const env = () => ({ ...process.env, STARTS: starts }) as Record<string, string>
 
+/**
+ * The process Hoot notes for a server started as `serverPid`: on Windows,
+ * that of the launcher that runs it (see `WINDOWS_LAUNCHER`).
+ */
+const notedPid = (serverPid: number): unknown =>
+  process.platform === 'win32' ? expect.any(Number) : serverPid
+
+/** What Hoot noted of the servers that run, for the next Hoot. */
+const noted = () =>
+  JSON.parse(fs.readFileSync(stateFile, 'utf8')) as Array<{ pid: number; log?: string }>
+
 describe('OpenCodeServers', () => {
   it("starts one server for an OpenCode, on the computer's own address, with Hoot's configuration and a password of its own", async () => {
     const config = { providers: { 'hoot-p1': { name: 'Kimi' } } }
@@ -119,7 +130,9 @@ describe('OpenCodeServers', () => {
     expect((await fetch(server.url)).status).toBe(401)
     // It is noted for the next Hoot.
     await until(() => fs.existsSync(stateFile))
-    expect(JSON.parse(fs.readFileSync(stateFile, 'utf8'))).toEqual([{ ...server, pid: start!.pid }])
+    expect(noted()).toEqual([
+      { ...server, pid: notedPid(start!.pid), log: expect.any(String) as unknown },
+    ])
   })
 
   it('writes the configuration again as it changes, while a server runs', async () => {
@@ -159,6 +172,24 @@ describe('OpenCodeServers', () => {
     })
   })
 
+  it('writes what a server says to a file of its own, which goes as it stops, not as Hoot detaches', async () => {
+    const opencode = make()
+    await opencode.ensure(command, env())
+    await until(() => fs.existsSync(stateFile))
+    const log = noted()[0]!.log!
+    expect(path.dirname(log)).toBe(path.join(path.dirname(stateFile), 'opencode-server-logs'))
+    expect(fs.readFileSync(log, 'utf8')).toContain('server listening on')
+
+    // Left for the next Hoot, which adopts the server.
+    opencode.detach()
+    servers = null
+    expect(fs.existsSync(log)).toBe(true)
+    const next = make()
+    await next.adoptLeftOver()
+    await next.stopAll()
+    expect(fs.existsSync(log)).toBe(false)
+  })
+
   it('stops its servers as Hoot quits, and removes the configuration, which holds keys', async () => {
     const opencode = make()
     await opencode.ensure(command, env())
@@ -190,11 +221,10 @@ describe('OpenCodeServers', () => {
     const port = await new Promise<string>((resolve) =>
       stranger.stdout!.once('data', (chunk: Buffer) => resolve(chunk.toString().trim())),
     )
-    const noted = JSON.parse(fs.readFileSync(stateFile, 'utf8')) as unknown[]
     fs.writeFileSync(
       stateFile,
       JSON.stringify([
-        ...noted,
+        ...noted(),
         { url: `http://127.0.0.1:${port}`, password: left.password, pid: stranger.pid },
         { url: 'http://127.0.0.1:1', password: 'x', pid: stranger.pid },
         'not a server',
@@ -206,5 +236,24 @@ describe('OpenCodeServers', () => {
     expect(alive(stranger.pid!)).toBe(true)
     expect(fs.existsSync(stateFile)).toBe(false)
     expect(fs.existsSync(configFile)).toBe(false)
+  })
+
+  it('adopts running servers left by a detached Hoot and stops them on stopAll', async () => {
+    const earlier = make()
+    await earlier.ensure(command, env())
+    const { pid } = started()[0]!
+    await until(() => fs.existsSync(stateFile))
+    earlier.detach()
+    servers = null
+
+    const next = make()
+    await next.adoptLeftOver()
+    expect(next.runsAny()).toBe(true)
+    expect(alive(pid)).toBe(true)
+
+    await next.stopAll()
+    await until(() => !alive(pid))
+    expect(next.runsAny()).toBe(false)
+    expect(fs.existsSync(stateFile)).toBe(false)
   })
 })

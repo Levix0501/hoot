@@ -28,7 +28,11 @@ export function endWindowsSession(session: IPty): Promise<void> {
     }
     if (session.pid > 0) {
       // When it fails, the process has exited already, or it cannot be ended.
-      execFile(TASKKILL, ['/T', '/F', '/PID', String(session.pid)], () => closeConsole())
+      // Without a window: the detached pty host has no console that taskkill,
+      // a console program, could share, so it would open one of its own.
+      execFile(TASKKILL, ['/T', '/F', '/PID', String(session.pid)], { windowsHide: true }, () =>
+        closeConsole(),
+      )
     } else {
       closeConsole()
     }

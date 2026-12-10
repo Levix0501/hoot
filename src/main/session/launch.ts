@@ -846,6 +846,8 @@ export async function resolveLaunch(
     if (settingsFile !== null) rmSync(settingsFile, { force: true })
     if (infoBarFile !== null) rmSync(infoBarFile, { force: true })
   }
+  /** What `removeSettings` removes, which the pty host removes too where Hoot is not running. */
+  const settingsPaths = [settingsFile, infoBarFile].filter((target) => target !== null)
   const args = [
     ...program.args,
     ...chatArguments.before,
@@ -865,7 +867,9 @@ export async function resolveLaunch(
       file: program.file,
       args,
       env,
-      ...(settingsFile === null ? {} : { cleanup: removeSettings }),
+      ...(settingsPaths.length === 0
+        ? {}
+        : { cleanup: removeSettings, cleanupPaths: settingsPaths }),
     }
   }
   // Written last, so that a launch that fails leaves no folder of its own behind.
@@ -880,6 +884,7 @@ export async function resolveLaunch(
     file: program.file,
     args: [...args, ...sentIssueArgs(issueFolder, issue)],
     env,
+    cleanupPaths: [...settingsPaths, issueFolder],
     cleanup: () => {
       removeSettings()
       rmSync(issueFolder, { recursive: true, force: true })

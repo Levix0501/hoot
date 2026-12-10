@@ -2,10 +2,21 @@ import { ArrowUpRightIcon, CheckIcon, CopyIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { environmentEntries, environmentText, type AppInfo } from '../../../shared/app-info'
 import { HOOT_NEW_ISSUE_URL, HOOT_REPOSITORY_URL, releaseNotesUrl } from '../../../shared/links'
+import type { SessionHostStatus } from '../../../shared/pty-protocol'
 import { firstLine, type UpdateCheck, type UpdateState } from '../../../shared/updates'
 import hootOwl from '../../assets/hoot-owl.png'
 import { api } from '../../lib/api'
-import { useAppStore } from '../../store/app-store'
+import { focusAfterOverlay, useAppStore } from '../../store/app-store'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../ui/alert-dialog'
 import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Progress } from '../ui/progress'
@@ -324,6 +335,111 @@ function EnvironmentRows({ info }: { info: AppInfo }) {
   ))
 }
 
+/** Background session host status and manual stop/restart control. */
+function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
+  const stopAllSessions = useAppStore((state) => state.stopAllSessions)
+  const restartSessionHost = useAppStore((state) => state.restartSessionHost)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  /** What the button is doing, until it is done. */
+  const [busy, setBusy] = useState<'Stopping…' | 'Restarting…' | null>(null)
+
+  if (host === null) return <UpdateRow testId="about-session-host-unknown">{null}</UpdateRow>
+
+  const sessionCountLabel =
+    host.runningSessions === 0
+      ? 'No active sessions'
+      : host.runningSessions === 1
+        ? '1 active session'
+        : `${host.runningSessions} active sessions`
+
+  // With sessions running, it stops them and the host; without, it starts
+  // the host again, of this Hoot's version.
+  const performReset = async () => {
+    const stopping = host.runningSessions > 0
+    setBusy(stopping ? 'Stopping…' : 'Restarting…')
+    try {
+      if (stopping) await stopAllSessions()
+      else await restartSessionHost()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleAction = () => {
+    if (host.runningSessions > 0) {
+      setConfirmOpen(true)
+      return
+    }
+    void performReset()
+  }
+
+  const buttonLabel = host.runningSessions > 0 ? 'Stop All Sessions' : 'Restart Host'
+
+  return (
+    <>
+      <UpdateRow
+        testId="about-session-host-row"
+        action={
+          host.running ? (
+            <Button
+              variant={host.runningSessions > 0 ? 'destructive' : 'outline'}
+              size="sm"
+              disabled={busy !== null}
+              onClick={handleAction}
+              data-testid="about-session-host-action"
+            >
+              {busy ?? buttonLabel}
+            </Button>
+          ) : undefined
+        }
+      >
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span>
+            {host.running
+              ? `Running in background · ${sessionCountLabel}`
+              : 'Not running · Starts automatically with your next session.'}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {host.running
+              ? host.outdated && host.appVersion !== null
+                ? `PID ${host.pid} · Started by Hoot ${host.appVersion}; upgrades automatically once sessions finish.`
+                : `PID ${host.pid} · Sessions stay alive when you close or update Hoot.`
+              : 'Sessions stay alive in the background when you close or update Hoot.'}
+          </span>
+        </div>
+      </UpdateRow>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent
+          data-testid="session-host-confirm-dialog"
+          finalFocus={focusAfterOverlay}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stop All Sessions?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {host.runningSessions === 1
+                ? '1 session is still running. Stopping it will end its process and shut down the background host.'
+                : `${host.runningSessions} sessions are still running. Stopping them will end their processes and shut down the background host.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmOpen(false)
+                void performReset()
+              }}
+              data-testid="session-host-confirm"
+            >
+              {host.runningSessions === 1 ? 'Stop Session' : 'Stop All Sessions'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
 /**
  * The settings' About page: Hoot's name and version with links to what
  * changed in it, to its code and to reporting an issue; whether a newer
@@ -334,6 +450,7 @@ export function AboutPage() {
   const info = useAppStore((state) => state.appInfo)
   const update = useAppStore((state) => state.update)
   const check = useAppStore((state) => state.updateCheck)
+  const sessionHost = useAppStore((state) => state.sessionHost)
   const checkForUpdates = useAppStore((state) => state.checkForUpdates)
   useEffect(() => {
     checkForUpdates()
@@ -351,6 +468,9 @@ export function AboutPage() {
               <HootGroup info={info} />
               <Group title="Updates" testId="about-updates">
                 <UpdatesRow update={update} check={check} />
+              </Group>
+              <Group title="Background sessions" testId="about-session-host">
+                <SessionHostRow host={sessionHost} />
               </Group>
               <Group
                 title="Environment"

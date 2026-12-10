@@ -51,7 +51,8 @@ export function QuitDialog() {
         <AlertDialogFooter>
           <AlertDialogCancel data-testid="quit-cancel">Cancel</AlertDialogCancel>
           <AlertDialogAction
-            variant="destructive"
+            // Quitting ends nothing when the sessions keep running.
+            variant={shown.reason === 'background' ? 'default' : 'destructive'}
             onClick={() => answer(true)}
             data-testid="quit-confirm"
           >

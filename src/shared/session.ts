@@ -131,18 +131,27 @@ export function sessionName(session: {
 }
 
 /**
- * Why Hoot is about to quit while sessions are running: the user quits it, or
- * it restarts into a newer version of itself.
+ * Why Hoot asks before it quits: the user quits it, ending its sessions; it
+ * restarts into a newer version of itself; or the user quits it for the
+ * first time while sessions run, which keep running in the background, as
+ * Hoot tells them once.
  */
-export type QuitReason = 'quit' | 'update'
+export type QuitReason = 'quit' | 'update' | 'background'
 
 /** The question the quit confirmation asks. */
 export function quitQuestion(reason: QuitReason): string {
-  return reason === 'quit' ? 'Quit Hoot?' : 'Restart to Update?'
+  return reason === 'update' ? 'Restart to Update?' : 'Quit Hoot?'
 }
 
 /** What the quit confirmation says about the sessions that are still running. */
 export function describeRunningSessions(count: number, reason: QuitReason): string {
+  if (reason === 'background') {
+    const still =
+      count === 1
+        ? '1 session is still running. It keeps running in the background after Hoot quits'
+        : `${count} sessions are still running. They keep running in the background after Hoot quits`
+    return `${still}, and Hoot shows ${count === 1 ? 'it' : 'them'} again when it opens. To end sessions, stop them in Settings › About. Hoot tells you this once.`
+  }
   const ending = reason === 'quit' ? 'Quitting' : 'Restarting'
   return count === 1
     ? `1 session is still running. ${ending} will end it.`
@@ -168,7 +177,7 @@ export function describeAgentOperations(
     return waiting ? `${label} is waiting to be ${done}` : `${label} is being ${done}`
   })
   const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(clauses)
-  const ending = reason === 'quit' ? 'Quitting' : 'Restarting'
+  const ending = reason === 'update' ? 'Restarting' : 'Quitting'
   return `${list}. ${ending} will stop ${operations.length === 1 ? 'it' : 'them'}.`
 }
 
@@ -189,9 +198,11 @@ export function describeQuit(
 
 /**
  * The label of the button that confirms quitting: it ends the running
- * sessions, or, with none, stops what is being installed or updated.
+ * sessions, or, with none, stops what is being installed or updated; when
+ * the sessions keep running in the background, it only quits.
  */
 export function quitConfirmationLabel(count: number, reason: QuitReason): string {
+  if (reason === 'background') return 'Quit'
   const action = reason === 'quit' ? 'Quit' : 'Restart'
   if (count === 0) return `Stop and ${action}`
   return count === 1 ? `End Session and ${action}` : `End Sessions and ${action}`

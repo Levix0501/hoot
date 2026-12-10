@@ -12,6 +12,12 @@ directories:
 files:
   - dist/**/*
   - dist-electron/**/*
+# The detached pty host daemon and hoot CLI are unpacked outside app.asar so
+# background sessions never hold locks on app.asar during updates, and Windows
+# can stage them into a versioned folder outside the install directory.
+asarUnpack:
+  - dist-electron/pty-host/**/*
+  - dist-electron/cli/**/*
 # The launchers of hoot, the command line program of Hoot's sessions, which
 # Hoot puts first on their PATH: files of their own, which shells can run. And
 # the plugins Hoot gives Claude Code and OpenCode, which they load from their

@@ -792,6 +792,8 @@ describe('resolveLaunch', () => {
     const launch = await resolveLaunch(context(loginEnv), 'claude', project)
     expect(launch.args.slice(-2)).toEqual(['--plugin-dir', claudeCodePlugin()])
     expect(launch.env.HOOT_INFO_BAR_FILE).toBe(infoBarFile())
+    // Also for the pty host, which removes it where the session ends while Hoot is not running.
+    expect(launch.cleanupPaths).toContain(infoBarFile())
     fs.writeFileSync(infoBarFile(), '{}')
     launch.cleanup?.()
     expect(fs.existsSync(infoBarFile())).toBe(false)

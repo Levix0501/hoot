@@ -1,4 +1,5 @@
 import http from 'node:http'
+import net from 'node:net'
 import {
   SESSION_HEADER,
   type BatchAnswer,
@@ -18,6 +19,8 @@ import {
   type NewHootLabel,
   type SessionAnswer,
 } from '../shared/hoot-cli'
+import { readNdjson, writeNdjson } from '../pty-host/ndjson-stream'
+import type { DaemonHookMessage, DaemonHookReply } from '../shared/pty-protocol'
 
 /** Something hoot cannot do, and why; it ends hoot with exit code 1. */
 export class CliError extends Error {}
@@ -56,6 +59,16 @@ export function connectionProblem(error: NodeJS.ErrnoException): string {
 }
 
 /**
+ * The errors of a request that cannot have reached Hoot's server: none
+ * listens, as while Hoot is closed or restarting into an update, or it was
+ * closing as the request was sent.
+ */
+const UNREACHABLE = new Set(['ENOENT', 'ECONNREFUSED', 'EPIPE', 'ECONNRESET'])
+
+/** A request that did not reach Hoot (see `UNREACHABLE`). */
+class HootUnreachable extends CliError {}
+
+/**
  * Asks the Hoot that started the session hoot runs in, through the socket
  * the session's environment names.
  */
@@ -63,6 +76,7 @@ export class HootClient {
   constructor(
     private readonly socket: string,
     private readonly sessionId: string,
+    private readonly daemonSocket?: string,
   ) {}
 
   /** Every issue of the session's project. */
@@ -131,19 +145,100 @@ export class HootClient {
 
   /**
    * Reports an event of a hook that Hoot added to the session's Claude Code
-   * or Codex, or of the plugin Hoot gave its OpenCode.
+   * or Codex, or of the plugin Hoot gave its OpenCode. Falls back to the
+   * detached pty host daemon when the event did not reach Hoot, as while Hoot
+   * is closed or restarting for an update, or Hoot does not know the session:
+   * the daemon keeps it for the next Hoot. Not when Hoot was only slow to
+   * answer, which would have it twice.
    */
-  reportHookEvent(report: HookEventReport): Promise<HookEventAnswer> {
-    return this.ask('POST', '/hook-events', report, HOOK_EVENT_TIMEOUT_MS)
+  async reportHookEvent(report: HookEventReport): Promise<HookEventAnswer> {
+    let answer: HookEventAnswer
+    try {
+      const reply = await this.request<HookEventAnswer>(
+        'POST',
+        '/hook-events',
+        report,
+        HOOK_EVENT_TIMEOUT_MS,
+      )
+      if (reply.status !== 404 || !this.daemonSocket) return reply.answer
+      answer = reply.answer
+    } catch (error) {
+      if (!(error instanceof HootUnreachable) || !this.daemonSocket) throw error
+      try {
+        return await this.reportHookEventToDaemon(report)
+      } catch {
+        throw error
+      }
+    }
+    try {
+      const fallback = await this.reportHookEventToDaemon(report)
+      return fallback.ok ? fallback : answer
+    } catch {
+      return answer
+    }
+  }
+
+  private reportHookEventToDaemon(report: HookEventReport): Promise<HookEventAnswer> {
+    const daemonSocket = this.daemonSocket!
+    return new Promise((resolve, reject) => {
+      const socket = net.createConnection(daemonSocket)
+      let settled = false
+      const finish = (fn: () => void) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        detach()
+        socket.destroy()
+        fn()
+      }
+      const timer = setTimeout(
+        () => finish(() => reject(new CliError('Hoot did not answer in time.'))),
+        HOOK_EVENT_TIMEOUT_MS,
+      )
+      const detach = readNdjson(socket, (message) => {
+        const reply = message as DaemonHookReply
+        if (typeof reply === 'object' && reply !== null && typeof reply.ok === 'boolean') {
+          finish(() => resolve(reply))
+        }
+      })
+      socket.once('connect', () => {
+        const payload: DaemonHookMessage = {
+          type: 'hoot-hook',
+          sessionId: this.sessionId,
+          report,
+        }
+        writeNdjson(socket, payload)
+      })
+      socket.once('error', (error: NodeJS.ErrnoException) =>
+        finish(() => reject(new CliError(connectionProblem(error)))),
+      )
+      socket.once('close', () =>
+        finish(() => reject(new CliError('Hoot closed the connection before answering.'))),
+      )
+    })
   }
 
   /** Sends a request, and settles with Hoot's answer; rejects with a `CliError` when there is none. */
-  private ask<T extends { ok: boolean }>(
+  private async ask<T extends { ok: boolean }>(
     method: string,
     path: string,
     body?: unknown,
     timeoutMs: number = ANSWER_TIMEOUT_MS,
   ): Promise<T> {
+    return (await this.request<T>(method, path, body, timeoutMs)).answer
+  }
+
+  /**
+   * Sends a request, and settles with Hoot's answer and its HTTP status;
+   * rejects with a `CliError` when there is none, a `HootUnreachable` when
+   * the request never reached Hoot.
+   */
+  private request<T extends { ok: boolean }>(
+    method: string,
+    path: string,
+    body?: unknown,
+    timeoutMs: number = ANSWER_TIMEOUT_MS,
+  ): Promise<{ status: number; answer: T }> {
     const payload = body === undefined ? undefined : JSON.stringify(body)
     const headers: http.OutgoingHttpHeaders = { [SESSION_HEADER]: this.sessionId }
     if (payload !== undefined) {
@@ -159,7 +254,10 @@ export class HootClient {
           response.on('error', (error) => reject(new CliError(connectionProblem(error))))
           response.on('end', () => {
             try {
-              resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')) as T)
+              resolve({
+                status: response.statusCode ?? 0,
+                answer: JSON.parse(Buffer.concat(chunks).toString('utf8')) as T,
+              })
             } catch {
               reject(new CliError('Hoot gave an answer that hoot does not understand.'))
             }
@@ -169,9 +267,12 @@ export class HootClient {
       request.setTimeout(timeoutMs, () =>
         request.destroy(new CliError('Hoot did not answer in time.')),
       )
-      request.on('error', (error: NodeJS.ErrnoException) =>
-        reject(error instanceof CliError ? error : new CliError(connectionProblem(error))),
-      )
+      request.on('error', (error: NodeJS.ErrnoException) => {
+        if (error instanceof CliError) reject(error)
+        else if (UNREACHABLE.has(error.code ?? ''))
+          reject(new HootUnreachable(connectionProblem(error)))
+        else reject(new CliError(connectionProblem(error)))
+      })
       request.end(payload)
     })
   }

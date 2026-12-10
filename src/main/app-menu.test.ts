@@ -209,6 +209,43 @@ describe('appMenuTemplate', () => {
     visit(template)
     expect(accelerators.filter((accelerator) => /\+[1-9]$/.test(accelerator))).toEqual([])
   })
+
+  it.each([
+    ['darwin', 'Cmd+Alt+Q'],
+    ['win32', undefined],
+    ['linux', undefined],
+  ] as const)(
+    'includes End All Sessions and Quit in the app menu when wired, on %s',
+    (platform, accelerator) => {
+      const calls: string[] = []
+      const template = appMenuTemplate(
+        {
+          includeDeveloperItems: false,
+          showAbout: () => {},
+          showSettings: () => {},
+          addProject: () => {},
+          newChat: () => {},
+          closeSession: () => {},
+          selectNextSession: () => {},
+          selectPreviousSession: () => {},
+          goBack: () => {},
+          goForward: () => {},
+          splitCommand: () => {},
+          sidebarOpen: true,
+          toggleSidebar: () => {},
+          filePanelOpen: false,
+          toggleFilePanel: () => {},
+          quitAndEndSessions: () => calls.push('quitAndEndSessions'),
+        },
+        platform,
+      )
+      const app = submenu(template[0])
+      const item = app.find((entry) => entry.label === 'End All Sessions and Quit')
+      expect(item?.accelerator).toBe(accelerator)
+      click(item)
+      expect(calls).toEqual(['quitAndEndSessions'])
+    },
+  )
 })
 
 describe('databaseErrorMenuTemplate', () => {

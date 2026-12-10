@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.47
+
+### Minor Changes
+
+- [`e2cfe9f`](https://github.com/Levix0501/hoot/commit/e2cfe9f07f4d5e724582e726a5c2d865a771bc6e) - Files clicked in the tree open in tabs of their own among the sessions of their worktree, and the tabs split into panes side by side or one above the other, by dragging a tab onto a pane or with Ghostty's keys (⌘D, ⌘⇧D, ⌘⌥ and ⌘⌃ with an arrow, ⌘⌃=, ⌘⇧↩), with the lines between panes dragged to resize them.
+
 ## 0.1.0-alpha.46
 
 ### Minor Changes

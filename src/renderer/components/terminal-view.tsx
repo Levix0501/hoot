@@ -77,7 +77,7 @@ function canDropFiles(sessionId: string, event: React.DragEvent): boolean {
 
 /**
  * Whether what is dragged over a session's terminal is an issue from the
- * Issues window that can be dropped on it: while an agent runs there, not a
+ * sidebar that can be dropped on it: while an agent runs there, not a
  * Terminal session's shell.
  */
 function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
@@ -92,7 +92,7 @@ function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
  * Files and folders dropped on it, as from Finder, reach its program as
  * their paths, pasted as a terminal application pastes them: an agent that
  * reads pastes, as Claude Code, Codex and OpenCode do, takes a dropped
- * picture as an attachment. An issue dragged from the Issues window onto an
+ * picture as an attachment. An issue dragged from the sidebar onto an
  * agent's terminal is pasted into the agent's input, which says so while it
  * is over it; nothing is sent until the user sends it. It takes the
  * keyboard focus as it shows, and as its pane becomes the focused one, while

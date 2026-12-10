@@ -40,8 +40,8 @@ Linear-style issues, and hand an issue to a running agent by dragging it onto th
   working, waiting for your answer, or done.
 - **Issues, Linear-style.** Note what to do as local issues with statuses, priorities, labels,
   sub-issues and dependencies, and work through them from the keyboard.
-- **Issues at hand.** The Issues window floats over every page: note an issue as you think of it,
-  and drag one onto a running agent's terminal to paste it into the agent's input, ready to send.
+- **Issues at hand.** The open issues sit at the bottom of the sidebar, grouped by status: drag one
+  onto a running agent's terminal to paste it into the agent's input, ready to send.
 - **A worktree for every task.** Point at a project, click `+`, and give the worktree a name or
   leave it blank for a random one. Agents work in parallel, each on a branch and in a folder of its
   own, and the sessions you start in a worktree are kept to continue after the agent exits or Hoot

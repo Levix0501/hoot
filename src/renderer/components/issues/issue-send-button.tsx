@@ -20,23 +20,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 export function IssueSendButton({
   issue,
   tooltipSide,
-  size = 'icon-sm',
   open,
   onOpenChange,
-  finalFocus = focusAfterOverlay,
   className,
-  buttonClassName,
 }: {
   issue: Issue
   tooltipSide: 'top' | 'bottom'
-  size?: 'icon-xs' | 'icon-sm'
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  finalFocus?: () => HTMLElement | boolean
-  /** Places the button, as its row, page or window needs. */
+  /** Places the button, as its row or page needs. */
   className?: string
-  /** Extra classes for the trigger button itself. */
-  buttonClassName?: string
 }) {
   const hasProject = useAppStore(
     (state) =>
@@ -71,11 +64,8 @@ export function IssueSendButton({
             render={
               <Button
                 variant="ghost"
-                size={size}
-                className={cn(
-                  'text-muted-foreground disabled:pointer-events-auto',
-                  buttonClassName,
-                )}
+                size="icon-sm"
+                className="text-muted-foreground disabled:pointer-events-auto"
                 disabled={disabled}
                 aria-label={sending ? 'Creating worktree' : 'Send to agent'}
                 aria-busy={sending || undefined}
@@ -95,7 +85,7 @@ export function IssueSendButton({
       <DropdownMenuContent
         align="end"
         className="w-auto min-w-48 [app-region:no-drag]"
-        finalFocus={finalFocus}
+        finalFocus={focusAfterOverlay}
       >
         <ChatAgentMenuEntries
           components={dropdownMenuParts}

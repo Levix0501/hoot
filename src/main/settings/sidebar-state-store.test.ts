@@ -258,6 +258,56 @@ describe('SidebarStateStore: width', () => {
   })
 })
 
+describe('SidebarStateStore: height of the Issues group', () => {
+  it('is 340 pixels high when nothing was saved, without writing anything', () => {
+    expect(new SidebarStateStore(directory).issuesHeight).toBe(340)
+    expect(fs.existsSync(file)).toBe(false)
+  })
+
+  it('saves the height, at least 120 pixels and in whole pixels, and keeps it across instances', () => {
+    const first = new SidebarStateStore(directory)
+    first.setIssuesHeight(420.4)
+    expect(first.issuesHeight).toBe(420)
+    expect(saved()).toEqual({ issuesGroupHeight: 420 })
+    expect(new SidebarStateStore(directory).issuesHeight).toBe(420)
+    first.setIssuesHeight(40)
+    expect(saved()).toEqual({ issuesGroupHeight: 120 })
+  })
+
+  it('writes nothing when the height does not change', () => {
+    const store = new SidebarStateStore(directory)
+    store.setIssuesHeight(340)
+    expect(fs.existsSync(file)).toBe(false)
+    store.setIssuesHeight(500)
+    fs.writeFileSync(file, JSON.stringify({ issuesGroupHeight: 500, marker: true }))
+    store.setIssuesHeight(500.2)
+    expect(saved()).toEqual({ issuesGroupHeight: 500, marker: true })
+  })
+
+  it('reads a saved height below 120 as 120, and one that is not a number as the default', () => {
+    writeSettings({ issuesGroupHeight: 12 })
+    expect(new SidebarStateStore(directory).issuesHeight).toBe(120)
+    writeSettings({ issuesGroupHeight: 'tall' })
+    expect(new SidebarStateStore(directory).issuesHeight).toBe(340)
+  })
+
+  it('shares settings.json with the rest of the sidebar state', () => {
+    const sidebar = new SidebarStateStore(directory)
+    sidebar.setWidth(400)
+    sidebar.setIssuesHeight(260)
+    sidebar.setGroupCollapsed('issues', true)
+    expect(saved()).toEqual({
+      sidebarWidth: 400,
+      issuesGroupHeight: 260,
+      collapsedGroups: ['issues'],
+    })
+    const reopened = new SidebarStateStore(directory)
+    expect(reopened.width).toBe(400)
+    expect(reopened.issuesHeight).toBe(260)
+    expect(reopened.collapsedGroups).toEqual(['issues'])
+  })
+})
+
 describe('SidebarStateStore: collapsed Local rows', () => {
   it('has every Local row expanded when nothing was saved', () => {
     expect(new SidebarStateStore(directory).collapsedLocal).toEqual([])
@@ -317,8 +367,15 @@ describe('SidebarStateStore: collapsed groups', () => {
     expect(reopened.collapsedProjects).toEqual([2])
   })
 
+  it('keeps the Issues group collapsed as the other groups', () => {
+    const first = new SidebarStateStore(directory)
+    first.setGroupCollapsed('issues', true)
+    expect(saved()).toEqual({ collapsedGroups: ['issues'] })
+    expect(new SidebarStateStore(directory).collapsedGroups).toEqual(['issues'])
+  })
+
   it('leaves out saved values that are not groups, and writes nothing needlessly', () => {
-    writeSettings({ collapsedGroups: ['chats', 'issues', '', 3, null] })
+    writeSettings({ collapsedGroups: ['chats', 'routines', '', 3, null] })
     const store = new SidebarStateStore(directory)
     expect(store.collapsedGroups).toEqual(['chats'])
     fs.writeFileSync(file, JSON.stringify({ collapsedGroups: ['chats'], marker: true }))

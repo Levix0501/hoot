@@ -1,20 +1,21 @@
 import { create } from 'zustand'
 import { issueIdentifier, issuePasteParts, type Issue } from '../../shared/issues'
 
-/** The type of an issue dragged from the Issues window, whose data is its id. */
+/** The type of an issue dragged from the sidebar's Issues group, whose data is its id. */
 export const ISSUE_DRAG_TYPE = 'application/x-hoot-issue'
 
 /**
- * The issue being dragged from the Issues window, if any, which what it is
- * dragged over can name: a drag's data can be read only once it is dropped.
+ * The issue being dragged from the sidebar's Issues group, if any, which what
+ * it is dragged over can name: a drag's data can be read only once it is
+ * dropped.
  */
 export const useIssueDrag = create<{ issueId: number | null }>(() => ({ issueId: null }))
 
 /**
  * Starts dragging an issue: for Hoot as its id, and for other programs as
  * the text it pastes into an agent. It is copied into an agent's input, or
- * moved into another group of the Issues window. Under the pointer it shows
- * as a small card with its identifier and title.
+ * moved under another status in the sidebar's Issues group. Under the
+ * pointer it shows as a small card with its identifier and title.
  */
 export function startIssueDrag(event: React.DragEvent, issue: Issue): void {
   event.dataTransfer.effectAllowed = 'copyMove'

@@ -1,33 +1,33 @@
 import {
-  ChevronRightIcon,
   CircleDotIcon,
   FolderPlusIcon,
   PencilSparklesIcon,
   RepeatIcon,
   SettingsIcon,
 } from 'lucide-react'
-import { Fragment, useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
-import { isIssueOpen } from '../../shared/issues'
+import { SIDEBAR_ROWS_MIN_HEIGHT } from '../../shared/issues-group-height'
 import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { hasLocalSessions, sessionWorktrees, useAppStore } from '../store/app-store'
-import { isIssuesPage, isRoutinesPage } from '../store/page-history'
+import { isRoutinesPage } from '../store/page-history'
 import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
-import { OpenIssueCount } from './open-issue-count'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { ChatItem } from './chat-item'
+import { IssuesGroup } from './issues/issues-group'
 import { LocalItem } from './local-item'
 import { NewChatItem } from './new-chat-item'
 import { contextComponents, ProjectItem } from './project-item'
 import { SavedSessionItem } from './saved-session-item'
 import { SessionItem } from './session-item'
+import { GROUP_ACTION, GroupLabel, HIDDEN_UNDER_GROUP_ACTION } from './sidebar-group-label'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
 import { StateLight } from './state-light'
 import { UpdateButton } from './update-button'
 import { WorktreeItem } from './worktree-item'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
+import { Collapsible, CollapsibleContent } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import {
   Sidebar,
@@ -36,7 +36,6 @@ import {
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -62,70 +61,20 @@ const SLIDING =
 const SLIDING_ROWS = `${SLIDING} flex flex-col gap-px [&>:first-child]:mt-px`
 
 /**
- * A group's action, which shows only while the pointer is on the group's
- * title row or the keyboard focus is in it, with an icon as large as the
- * title's chevron rather than a row's. The row marks itself `group/title`.
+ * What the title of a collapsed group of sessions shows at its right end
+ * while the group has sessions: the light of their most pressing state, as a
+ * worktree's row shows it.
  */
-const GROUP_ACTION =
-  'opacity-0 group-hover/title:opacity-100 group-has-focus-visible/title:opacity-100 [&>svg]:size-3.5'
-
-/**
- * The title of one of the sidebar's groups, which expands and collapses the
- * group: its name, then a chevron, which points down while the group is
- * expanded and at the name while it is collapsed, and shows while the group
- * is collapsed, or while the pointer is on the title's row or the keyboard
- * focus is in it; then, while the group is collapsed and has sessions, at
- * the row's right end, the light of their most pressing state, as a
- * worktree's row shows it, hidden while the group's action shows in its
- * place. The title's row, around it and the action, marks itself
- * `group/title`.
- */
-function GroupLabel({
-  name,
-  expanded,
-  summary,
-  testId,
-  className,
-  ...props
-}: ComponentProps<'div'> & {
-  name: string
-  expanded: boolean
-  summary: SessionsSummary | null
-  testId: string
-}) {
+function SummaryLight({ summary, testId }: { summary: SessionsSummary; testId: string }) {
   return (
-    <SidebarGroupLabel
-      render={<CollapsibleTrigger />}
-      className={cn('w-full cursor-default gap-1.5', className)}
-      data-testid={`${testId}-label`}
-      {...props}
-    >
-      {name}
-      {/*
-        It turns as the group slides. Its box turns rather than the icon
-        itself, which Chromium would turn without the GPU.
-      */}
-      <span
-        className={cn(
-          'flex shrink-0 transition-[rotate] duration-200 ease-linear motion-reduce:duration-0',
-          expanded &&
-            'rotate-90 opacity-0 group-hover/title:opacity-100 group-has-focus-visible/title:opacity-100',
-        )}
-        data-testid={`${testId}-chevron`}
-      >
-        <ChevronRightIcon className="size-3.5" />
-      </span>
-      {summary && (
-        <>
-          <StateLight
-            state={summary.state}
-            className="ml-auto group-hover/title:hidden group-has-focus-visible/title:hidden"
-            testId={`${testId}-light`}
-          />
-          <span className="sr-only">{summary.description}</span>
-        </>
-      )}
-    </SidebarGroupLabel>
+    <>
+      <StateLight
+        state={summary.state}
+        className={HIDDEN_UNDER_GROUP_ACTION}
+        testId={`${testId}-light`}
+      />
+      <span className="sr-only">{summary.description}</span>
+    </>
   )
 }
 
@@ -299,13 +248,13 @@ function ProjectEntry({ project }: { project: Project }) {
 
 /**
  * The sidebar's Issues row, above the projects: it shows the issue list, with
- * what is checked in its Project filter as it is, and how many of the issues
- * the window shows are open. It is selected while an Issues page is shown.
+ * what is checked in its Project filter as it is, and is selected while the
+ * list is shown. An issue's page selects the issue's row in the Issues group
+ * instead.
  */
 function IssuesItem() {
   const showIssueList = useAppStore((state) => state.showIssueList)
-  const openIssues = useAppStore((state) => state.issues.filter(isIssueOpen).length)
-  const selected = useAppStore((state) => isIssuesPage(state.currentPage))
+  const selected = useAppStore((state) => state.currentPage?.kind === 'issue-list')
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -315,7 +264,6 @@ function IssuesItem() {
       >
         <CircleDotIcon />
         <span className="min-w-0 flex-1 truncate">Issues</span>
-        <OpenIssueCount count={openIssues} testId="sidebar-open-issues" />
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
@@ -370,7 +318,12 @@ function ProjectsGroup() {
       data-testid="projects-group"
     >
       <div className="group/title">
-        <GroupLabel name="Projects" expanded={expanded} summary={summary} testId="projects" />
+        <GroupLabel
+          name="Projects"
+          expanded={expanded}
+          end={summary && <SummaryLight summary={summary} testId="projects" />}
+          testId="projects"
+        />
         <SidebarGroupAction
           className={GROUP_ACTION}
           onClick={() => void addProject()}
@@ -431,7 +384,12 @@ function ChatsGroup() {
         <ContextMenu>
           <ContextMenuTrigger
             render={
-              <GroupLabel name="Chats" expanded={expanded} summary={summary} testId="chats" />
+              <GroupLabel
+                name="Chats"
+                expanded={expanded}
+                end={summary && <SummaryLight summary={summary} testId="chats" />}
+                testId="chats"
+              />
             }
           />
           <ContextMenuContent className="w-auto min-w-48">
@@ -496,7 +454,8 @@ export function ProjectSidebar() {
         sidebar's right border, so that the line drags the window too.
       */}
       <SidebarHeader className="-mr-px h-11.5 shrink-0 [app-region:drag]" />
-      <SidebarContent ref={listRef}>
+      {/* No lower than its lowest as the Issues group below it is made higher. */}
+      <SidebarContent ref={listRef} style={{ minHeight: SIDEBAR_ROWS_MIN_HEIGHT }}>
         <SidebarGroup className="pb-0">
           <SidebarMenu className="gap-px">
             <IssuesItem />
@@ -507,8 +466,9 @@ export function ProjectSidebar() {
         <ProjectsGroup />
         <ChatsGroup />
       </SidebarContent>
-      {/* Between the list, which scrolls, and the footer, from edge to edge. */}
-      <SidebarSeparator className="mx-0" />
+      <IssuesGroup />
+      {/* Between the Issues group and the footer, from edge to edge, 1px also in a low window. */}
+      <SidebarSeparator className="mx-0 shrink-0" />
       <SidebarFooter>
         <SidebarMenu>
           {/*

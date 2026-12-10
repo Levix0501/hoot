@@ -1,8 +1,8 @@
 /**
  * The groups of the sidebar that their titles expand and collapse: the
- * projects and the chats.
+ * projects, the chats and the open issues.
  */
-export const SIDEBAR_GROUPS = ['projects', 'chats'] as const
+export const SIDEBAR_GROUPS = ['projects', 'chats', 'issues'] as const
 
 export type SidebarGroupId = (typeof SIDEBAR_GROUPS)[number]
 

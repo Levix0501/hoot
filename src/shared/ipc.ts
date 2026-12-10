@@ -6,7 +6,6 @@ import type { Dependencies, Dependency } from './dependencies'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
 import type { PrimaryModifier } from './shortcuts'
 import type { FilePanelLayout } from './file-panel'
-import type { IssueWindowLayout, IssueWindowPosition } from './issue-window'
 import type {
   AddFileResult,
   FileVersion,
@@ -271,6 +270,8 @@ export interface WindowState {
   sidebarOpen: boolean
   /** The sidebar's width in CSS pixels, as it was last resized. */
   sidebarWidth: number
+  /** The height of the sidebar's Issues group in CSS pixels, as it was last resized. */
+  issuesGroupHeight: number
   /** The groups collapsed in the sidebar, as they were left; the others are expanded. */
   collapsedGroups: SidebarGroupId[]
   /** The ids of the projects collapsed in the sidebar, as they were left; the others are expanded. */
@@ -284,8 +285,6 @@ export interface WindowState {
   collapsedLocal: string[]
   /** Whether the file panel is shown and how wide its parts are, as they were left. */
   filePanel: FilePanelLayout
-  /** Whether the Issues window is open and where it sits, as it was left. */
-  issueWindow: IssueWindowLayout
   /** Whether the window is in full screen, where macOS hides the traffic lights. */
   fullScreen: boolean
   /** Whether the window is the system's active window. */
@@ -379,6 +378,7 @@ export const IpcChannel = {
   windowMaximizedChanged: 'window:maximized-changed',
   setSidebarOpen: 'window:set-sidebar-open',
   setSidebarWidth: 'window:set-sidebar-width',
+  setIssuesGroupHeight: 'window:set-issues-group-height',
   setGroupExpanded: 'window:set-group-expanded',
   setProjectExpanded: 'window:set-project-expanded',
   setWorktreeExpanded: 'window:set-worktree-expanded',
@@ -387,8 +387,6 @@ export const IpcChannel = {
   setFilePanelOpen: 'window:set-file-panel-open',
   setFileTreeWidth: 'window:set-file-tree-width',
   toggleFilePanelRequested: 'window:toggle-file-panel-requested',
-  setIssueWindowOpen: 'window:set-issue-window-open',
-  setIssueWindowPosition: 'window:set-issue-window-position',
   fullScreenChanged: 'window:full-screen-changed',
   windowFocusChanged: 'window:focus-changed',
   showSettingsRequested: 'settings:show-requested',
@@ -708,6 +706,11 @@ export interface HootApi {
   setSidebarOpen(open: boolean): void
   /** Saves the sidebar's width, so that Hoot opens with it as wide as it was left. */
   setSidebarWidth(width: number): void
+  /**
+   * Saves the height of the sidebar's Issues group, so that Hoot opens with
+   * it as high as it was left.
+   */
+  setIssuesGroupHeight(height: number): void
   /** Saves whether a group is expanded in the sidebar, so that Hoot opens with it as it was left. */
   setGroupExpanded(group: SidebarGroupId, expanded: boolean): void
   /** Saves whether a project is expanded in the sidebar, so that Hoot opens with it as it was left. */
@@ -727,10 +730,6 @@ export interface HootApi {
   setFileTreeWidth(width: number): void
   /** The application menu asked to show or hide the file panel. */
   onToggleFilePanelRequested(listener: () => void): () => void
-  /** Saves whether the Issues window is open, so that Hoot opens with it as it was left. */
-  setIssueWindowOpen(open: boolean): void
-  /** Saves where the Issues window sits, so that Hoot opens with it where it was left. */
-  setIssueWindowPosition(position: IssueWindowPosition): void
   onFullScreenChanged(listener: (fullScreen: boolean) => void): () => void
   /** The window became the system's active window, or stopped being it. */
   onWindowFocusChanged(listener: (focused: boolean) => void): () => void

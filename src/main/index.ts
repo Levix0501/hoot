@@ -89,7 +89,6 @@ import { SessionStartRequests } from './session/session-starts'
 import { AgentFollowStore } from './settings/agent-follow-store'
 import { AppearanceStore } from './settings/appearance-store'
 import { FilePanelStore } from './settings/file-panel-store'
-import { IssueWindowStore } from './settings/issue-window-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
 import { defaultShell } from './tools/default-shell'
@@ -159,7 +158,6 @@ const launchSettings = new LaunchSettingsStore(app.getPath('userData'))
 const agentFollows = new AgentFollowStore(app.getPath('userData'))
 const sidebar = new SidebarStateStore(app.getPath('userData'))
 const filePanel = new FilePanelStore(app.getPath('userData'))
-const issueWindow = new IssueWindowStore(app.getPath('userData'))
 /** The open files and expanded folders of the file panel, which it follows. */
 const fileWatcher = new FileWatcher()
 const appearance = new AppearanceStore(app.getPath('userData'))
@@ -851,7 +849,6 @@ function startWithDatabase(database: DatabaseSync): void {
     models: modelsDev,
     sidebar,
     filePanel,
-    issueWindow,
     folderAccess: new FolderAccess({
       isProject: (root) => projects.find(root) !== undefined,
       isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),

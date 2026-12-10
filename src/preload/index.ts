@@ -103,6 +103,7 @@ const api: HootApi = {
   onWindowMaximizedChanged: (listener) => subscribe(IpcChannel.windowMaximizedChanged, listener),
   setSidebarOpen: (open) => ipcRenderer.send(IpcChannel.setSidebarOpen, open),
   setSidebarWidth: (width) => ipcRenderer.send(IpcChannel.setSidebarWidth, width),
+  setIssuesGroupHeight: (height) => ipcRenderer.send(IpcChannel.setIssuesGroupHeight, height),
   setGroupExpanded: (group, expanded) =>
     ipcRenderer.send(IpcChannel.setGroupExpanded, group, expanded),
   setProjectExpanded: (projectId, expanded) =>
@@ -116,9 +117,6 @@ const api: HootApi = {
   setFileTreeWidth: (width) => ipcRenderer.send(IpcChannel.setFileTreeWidth, width),
   onToggleFilePanelRequested: (listener) =>
     subscribe(IpcChannel.toggleFilePanelRequested, listener),
-  setIssueWindowOpen: (open) => ipcRenderer.send(IpcChannel.setIssueWindowOpen, open),
-  setIssueWindowPosition: (position) =>
-    ipcRenderer.send(IpcChannel.setIssueWindowPosition, position),
   onFullScreenChanged: (listener) => subscribe(IpcChannel.fullScreenChanged, listener),
   onWindowFocusChanged: (listener) => subscribe(IpcChannel.windowFocusChanged, listener),
   onShowSettingsRequested: (listener) => subscribe(IpcChannel.showSettingsRequested, listener),

@@ -313,6 +313,7 @@ const worktrees = Object.assign(emitter(), {
   })),
 })
 const sidebar = {
+  setIssuesHeight: vi.fn<(height: number) => void>(),
   setGroupCollapsed: vi.fn<(group: string, collapsed: boolean) => void>(),
   setWorktreeCollapsed: vi.fn<(root: string, collapsed: boolean) => void>(),
   setLocalCollapsed: vi.fn<(root: string, collapsed: boolean) => void>(),
@@ -320,10 +321,6 @@ const sidebar = {
 const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
   setTreeWidth: vi.fn<(width: number) => void>(),
-}
-const issueWindow = {
-  setOpen: vi.fn<(open: boolean) => void>(),
-  setPosition: vi.fn<(position: unknown) => void>(),
 }
 /** The file panel may show the project's own folder only. */
 const folderAccess = {
@@ -475,7 +472,6 @@ beforeEach(() => {
     sessionStarts,
     sidebar,
     filePanel,
-    issueWindow,
     folderAccess,
     fileWatcher,
     readInfoBar,
@@ -583,21 +579,6 @@ describe("the file panel's messages", () => {
     expect(filePanel.setOpen).toHaveBeenCalledWith(true)
     expect(filePanel.setTreeWidth).toHaveBeenCalledTimes(1)
     expect(filePanel.setTreeWidth).toHaveBeenCalledWith(300)
-  })
-})
-
-describe('the messages of the Issues window', () => {
-  it('save whether it is open and where it sits, refusing what is not a position', () => {
-    electron.listeners.get(IpcChannel.setIssueWindowOpen)!(trusted, true)
-    electron.listeners.get(IpcChannel.setIssueWindowOpen)!(trusted, 'yes')
-    expect(issueWindow.setOpen).toHaveBeenCalledTimes(1)
-    expect(issueWindow.setOpen).toHaveBeenCalledWith(true)
-    const position = { side: 'left', x: 40, edge: 'top', y: 60 }
-    electron.listeners.get(IpcChannel.setIssueWindowPosition)!(trusted, position)
-    electron.listeners.get(IpcChannel.setIssueWindowPosition)!(trusted, { ...position, x: -5 })
-    electron.listeners.get(IpcChannel.setIssueWindowPosition)!(trusted, { ...position, side: 'up' })
-    expect(issueWindow.setPosition).toHaveBeenCalledTimes(1)
-    expect(issueWindow.setPosition).toHaveBeenCalledWith(position)
   })
 })
 
@@ -1809,17 +1790,25 @@ describe('the messages of the About page', () => {
 })
 
 describe('the messages of the sidebar', () => {
-  it('keep whether the Projects or the Chats group is collapsed, and nothing else', () => {
+  it('keep whether the Projects, the Chats or the Issues group is collapsed, and nothing else', () => {
     send(IpcChannel.setGroupExpanded, 'projects', false)
     send(IpcChannel.setGroupExpanded, 'chats', false)
     send(IpcChannel.setGroupExpanded, 'chats', true)
     send(IpcChannel.setGroupExpanded, 'issues', false)
+    send(IpcChannel.setGroupExpanded, 'routines', false)
     send(IpcChannel.setGroupExpanded, 'projects', 'no')
     expect(sidebar.setGroupCollapsed.mock.calls).toEqual([
       ['projects', true],
       ['chats', true],
       ['chats', false],
+      ['issues', true],
     ])
+  })
+
+  it('keep the height of the Issues group, refusing what is not a number', () => {
+    send(IpcChannel.setIssuesGroupHeight, 420)
+    send(IpcChannel.setIssuesGroupHeight, 'tall')
+    expect(sidebar.setIssuesHeight.mock.calls).toEqual([[420]])
   })
 })
 

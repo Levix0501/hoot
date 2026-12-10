@@ -42,8 +42,8 @@ import type {
   SessionStartAnswer,
   ToolsState,
 } from '../../shared/ipc'
-import { DEFAULT_ISSUE_WINDOW_POSITION, type IssueWindowPosition } from '../../shared/issue-window'
 import { issueWorktree } from '../../shared/issue-worktrees'
+import { ISSUES_GROUP_HEIGHT, issuesGroupHeightWithin } from '../../shared/issues-group-height'
 import {
   isCompleted,
   isIssueOpen,
@@ -509,10 +509,6 @@ export interface AppState {
   updateCheck: UpdateCheck | null
   /** What the About page tells of Hoot and of what it runs on; `null` until it has been read. */
   appInfo: AppInfo | null
-  /** Whether the Issues window is open, rather than closed to its button. */
-  issueWindowOpen: boolean
-  /** Where the Issues window sits, as it was last moved. */
-  issueWindowPosition: IssueWindowPosition
   /** Whether the sidebar is expanded, also while the settings are shown in its place. */
   sidebarOpen: boolean
   /**
@@ -520,6 +516,12 @@ export interface AppState {
    * narrow for it to leave the main area its narrowest width shows it narrower.
    */
   sidebarWidth: number
+  /**
+   * The height of the sidebar's Issues group in CSS pixels, as it was last
+   * resized; a sidebar too low for it to leave the rows above it their room
+   * shows it lower.
+   */
+  issuesGroupHeight: number
   /**
    * Whether the sidebar's edge is being dragged, and the sidebar's width
    * follows the pointer at once, without sliding.
@@ -826,16 +828,6 @@ export interface AppState {
    */
   createIssue(options?: { open?: boolean }): Promise<Issue | null>
   /**
-   * Creates an issue noted in the Issues window, apart from what is entered
-   * in the new issue dialog. Settles with the new issue, or `null` when none
-   * was created.
-   */
-  noteIssue(issue: NewIssue): Promise<Issue | null>
-  /** Opens the Issues window, or closes it to its button, and saves which. */
-  setIssueWindowOpen(open: boolean): void
-  /** Moves the Issues window, and saves where it sits. */
-  setIssueWindowPosition(position: IssueWindowPosition): void
-  /**
    * Changes an issue at once and saves the change in the background, one
    * save at a time for each issue, so that the latest change is saved last.
    */
@@ -917,6 +909,8 @@ export interface AppState {
   setSidebarOpen(open: boolean): void
   /** Sets the sidebar's width, brought within its limits, and saves it. */
   setSidebarWidth(width: number): void
+  /** Sets the height of the sidebar's Issues group, brought within its limits, and saves it. */
+  setIssuesGroupHeight(height: number): void
   setSidebarResizing(resizing: boolean): void
   /** Notes that the sidebar's edge is held from now until it is let go of. */
   setSidebarEdgeDragging(dragging: boolean): void
@@ -2947,10 +2941,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     update: { kind: 'none' },
     updateCheck: null,
     appInfo: null,
-    issueWindowOpen: false,
-    issueWindowPosition: DEFAULT_ISSUE_WINDOW_POSITION,
     sidebarOpen: true,
     sidebarWidth: SIDEBAR_WIDTH.default,
+    issuesGroupHeight: ISSUES_GROUP_HEIGHT.default,
     sidebarResizing: false,
     sidebarEdgeDragging: false,
     collapsedGroups: new Set(),
@@ -2976,12 +2969,12 @@ export const useAppStore = create<AppState>()((set, get) => {
         {
           sidebarOpen,
           sidebarWidth,
+          issuesGroupHeight,
           collapsedGroups,
           collapsedProjects,
           collapsedWorktrees,
           collapsedLocal,
           filePanel,
-          issueWindow,
           fullScreen,
           focused,
         },
@@ -2989,10 +2982,9 @@ export const useAppStore = create<AppState>()((set, get) => {
       ] = await Promise.all([api.getWindowState(), api.getAppearance()])
       useFilesStore.getState().setLayout(filePanel)
       set({
-        issueWindowOpen: issueWindow.open,
-        issueWindowPosition: issueWindow.position,
         sidebarOpen,
         sidebarWidth,
+        issuesGroupHeight,
         collapsedGroups: new Set(collapsedGroups),
         collapsedProjects: new Set(collapsedProjects),
         collapsedWorktrees: new Set(collapsedWorktrees),
@@ -4220,25 +4212,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       return created
     },
 
-    async noteIssue(newIssue) {
-      let created: Issue | null = null
-      await once('note', async () => {
-        created = await saveNewIssue(newIssue)
-      })
-      return created
-    },
-
-    setIssueWindowOpen(open) {
-      if (open === get().issueWindowOpen) return
-      set({ issueWindowOpen: open })
-      api.setIssueWindowOpen(open)
-    },
-
-    setIssueWindowPosition(position) {
-      set({ issueWindowPosition: position })
-      api.setIssueWindowPosition(position)
-    },
-
     updateIssue(issueId, changes) {
       const issue = findIssue(issueId)
       if (!issue) return
@@ -4464,6 +4437,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (within === get().sidebarWidth) return
       set({ sidebarWidth: within })
       api.setSidebarWidth(within)
+    },
+
+    setIssuesGroupHeight(height) {
+      const within = issuesGroupHeightWithin(height)
+      if (within === get().issuesGroupHeight) return
+      set({ issuesGroupHeight: within })
+      api.setIssuesGroupHeight(within)
     },
 
     setSidebarResizing(resizing) {

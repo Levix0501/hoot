@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.49
+
+### Minor Changes
+
+- [`3502289`](https://github.com/Levix0501/hoot/commit/350228971b773ab48415b1e5f3994d2f6435f79b) - Sessions keep running in the background when you quit Hoot or it restarts to update, and show again with their output when Hoot opens. The first time you quit with sessions running, Hoot tells you so; to end them, stop them in Settings › About, or choose Hoot › End All Sessions and Quit on macOS.
+
 ## 0.1.0-alpha.48
 
 ### Minor Changes

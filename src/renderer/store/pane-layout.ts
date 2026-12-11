@@ -2,14 +2,17 @@
  * How the tabs of a row (see `tabStrip`) are laid out in panes: a tree whose
  * leaves are panes and whose other nodes, splits, lay their children out side
  * by side (`row`) or one above the other (`column`), each child taking its
- * share of the split's room. A pane holds tabs, sessions' and files' alike,
- * and shows one of them. The functions here return a new layout and leave
- * the one they are given as it is; they return the same layout when nothing
- * changes.
+ * share of the split's room. A pane holds tabs, sessions', files' and
+ * issues' alike, and shows one of them. The functions here return a new
+ * layout and leave the one they are given as it is; they return the same
+ * layout when nothing changes.
  */
 
-/** A tab: a session's, by its tab key (see `tabKey`), or a file's, by its path in its folder. */
-export type PaneTab = `session:${string}` | `file:${string}`
+/**
+ * A tab: a session's, by its tab key (see `tabKey`), a file's, by its path in
+ * its folder, or an issue's, by its id.
+ */
+export type PaneTab = `session:${string}` | `file:${string}` | `issue:${number}`
 
 export function sessionTab(key: string): PaneTab {
   return `session:${key}`
@@ -19,13 +22,21 @@ export function fileTab(path: string): PaneTab {
   return `file:${path}`
 }
 
+export function issueTab(issueId: number): PaneTab {
+  return `issue:${issueId}`
+}
+
 /** What a tab stands for. */
-export type TabTarget = { kind: 'session'; key: string } | { kind: 'file'; path: string }
+export type TabTarget =
+  | { kind: 'session'; key: string }
+  | { kind: 'file'; path: string }
+  | { kind: 'issue'; issueId: number }
 
 export function tabTarget(tab: PaneTab): TabTarget {
-  return tab.startsWith('session:')
-    ? { kind: 'session', key: tab.slice('session:'.length) }
-    : { kind: 'file', path: tab.slice('file:'.length) }
+  if (tab.startsWith('session:')) return { kind: 'session', key: tab.slice('session:'.length) }
+  if (tab.startsWith('issue:'))
+    return { kind: 'issue', issueId: Number(tab.slice('issue:'.length)) }
+  return { kind: 'file', path: tab.slice('file:'.length) }
 }
 
 export interface Pane {
@@ -532,6 +543,29 @@ export function neighborPane(
     }
   }
   return best?.id ?? null
+}
+
+/**
+ * The layout with `tab` opened beside the focused pane, as VS Code's Open to
+ * the Side opens an editor: last in the pane right of it (see
+ * `neighborPane`), or without one, in a new pane `newId` split off its right
+ * side. While the focused pane shows a tab that `besideTab` says was opened
+ * so, the tab goes last in that pane instead, so that opening one after
+ * another does not split off pane after pane. The tab is shown, and its pane
+ * focused. `tab` is not in the layout.
+ */
+export function placeTabBeside(
+  layout: PaneLayout,
+  tab: PaneTab,
+  newId: string,
+  besideTab: (shown: PaneTab) => boolean = () => false,
+): PaneLayout {
+  const focused = focusedPane(layout)
+  const shown = layout.panes[focused]?.active ?? null
+  if (shown !== null && besideTab(shown)) return placeTab(layout, tab, focused)
+  const neighbor = neighborPane(layout, focused, 'right')
+  if (neighbor !== null) return placeTab(layout, tab, neighbor)
+  return placeTab(splitPane(layout, focused, 'right', newId), tab, newId)
 }
 
 /**

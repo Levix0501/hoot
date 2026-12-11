@@ -32,7 +32,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
-import type { PanelFolder } from '../../shared/files'
+import { folderKey, type PanelFolder } from '../../shared/files'
 import { describeExit, isNormalExit } from '../../shared/session'
 import { cn } from '../lib/utils'
 import {
@@ -48,6 +48,7 @@ import {
   dropSide,
   fileTab,
   focusedPane,
+  issueTab,
   movedDivider,
   nodeAt,
   paneBoxes,
@@ -62,6 +63,7 @@ import {
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
+import { IssuePage } from './issues/issue-page'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
 import { TerminalView } from './terminal-view'
 import { Button } from './ui/button'
@@ -97,9 +99,16 @@ function useShownLayout(strip: string): PaneLayout | null {
       strip === CHAT_TABS ? [] : (state.folders[strip]?.tabs ?? []).map((tab) => fileTab(tab.path)),
     ),
   )
+  const issues = useAppStore(
+    useShallow((state) =>
+      state.openIssues
+        .filter((open) => folderKey(open.folder) === strip)
+        .map((open) => issueTab(open.issueId)),
+    ),
+  )
   return useMemo(
-    () => shownLayout(raw, [...sessions, ...files], keep),
-    [raw, sessions, files, keep],
+    () => shownLayout(raw, [...sessions, ...files, ...issues], keep),
+    [raw, sessions, files, issues, keep],
   )
 }
 
@@ -184,7 +193,7 @@ const SessionBody = memo(function SessionBody({
   )
 })
 
-/** What a pane shows of its tab: the tab's session, or its file. */
+/** What a pane shows of its tab: the tab's session, its file, or its issue. */
 function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focused: boolean }) {
   const target = tabTarget(tab)
   const key = target.kind === 'session' ? target.key : null
@@ -198,6 +207,16 @@ function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focuse
   )
   const folder = useFilesStore((state) => (path === null ? undefined : state.folders[strip]))
   const file = folder?.tabs.find((candidate) => candidate.path === path)
+  if (target.kind === 'issue') {
+    return (
+      <IssuePage
+        key={`issue-${target.issueId}`}
+        issueId={target.issueId}
+        inPane
+        focused={focused}
+      />
+    )
+  }
   if (session !== undefined) return <SessionBody session={session} focused={focused} />
   if (folder === undefined || file === undefined) return null
   return (

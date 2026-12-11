@@ -10,6 +10,7 @@ import {
   isSettingsPage,
   issueListPage,
   issuePage,
+  issueTabPage,
   routinesPage,
   samePage,
   sessionPage,
@@ -69,6 +70,14 @@ describe('samePage', () => {
     expect(samePage(null, null)).toBe(true)
     expect(samePage(page.s1, null)).toBe(false)
     expect([page.s1, page.list, page.issue10].map(isIssuesPage)).toEqual([false, true, true])
+  })
+
+  it("takes an issue open in a tab for another page than the issue's own", () => {
+    expect(samePage(issueTabPage(10), { kind: 'issue-tab', issueId: 10 })).toBe(true)
+    expect(samePage(issueTabPage(10), issueTabPage(11))).toBe(false)
+    expect(samePage(issueTabPage(10), page.issue10)).toBe(false)
+    expect(samePage(page.issue10, issueTabPage(10))).toBe(false)
+    expect(isIssuesPage(issueTabPage(10))).toBe(false)
   })
 
   it('takes a file in another folder for another page', () => {

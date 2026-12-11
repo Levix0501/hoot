@@ -1,13 +1,15 @@
 /**
- * What the window shows: in its main area a session or an open file, in the
- * panes of its folder's row of tabs, or an Issues page (the issue list,
- * whatever projects its filter shows, or one issue), or in place of the
- * sidebar and the main area the settings. A file's page names its folder by
- * its key (see `folderKey`).
+ * What the window shows: in its main area a session, an open file or an
+ * issue open in a folder's row of tabs (`issue-tab`), in the panes of its
+ * row of tabs, or an Issues page (the issue list, whatever projects its
+ * filter shows, or one issue), or in place of the sidebar and the main area
+ * the settings. A file's page names its folder by its key (see `folderKey`);
+ * an open issue's row is the one it is open in, as an open session's is.
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
   | { kind: 'file'; folder: string; path: string }
+  | { kind: 'issue-tab'; issueId: number }
   | { kind: 'issue-list' }
   | { kind: 'issue'; issueId: number }
   | { kind: 'routines' }
@@ -22,6 +24,11 @@ export function sessionPage(sessionId: string): Page {
 
 export function filePage(folder: string, path: string): Page {
   return { kind: 'file', folder, path }
+}
+
+/** The page of an issue open in a tab, in the row of tabs it is open in. */
+export function issueTabPage(issueId: number): Page {
+  return { kind: 'issue-tab', issueId }
 }
 
 /** The issue list, one page whichever projects its filter shows. */
@@ -55,6 +62,8 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'session' && b.sessionId === a.sessionId
     case 'file':
       return b.kind === 'file' && b.folder === a.folder && b.path === a.path
+    case 'issue-tab':
+      return b.kind === 'issue-tab' && b.issueId === a.issueId
     case 'issue-list':
       return b.kind === 'issue-list'
     case 'issue':

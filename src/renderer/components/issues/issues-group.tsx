@@ -56,7 +56,7 @@ const OPEN_STATUSES = STATUS_GROUP_ORDER.filter((status) => !isCompleted(status)
 function useShownProjectId(): number | null {
   return useAppStore((state) => {
     const page = state.currentPage
-    if (page?.kind === 'issue') {
+    if (page?.kind === 'issue' || page?.kind === 'issue-tab') {
       return state.issues.find((issue) => issue.id === page.issueId)?.projectId ?? null
     }
     const id = currentSessionId(state)
@@ -138,9 +138,10 @@ function IssueItem({
 }) {
   const showIssue = useAppStore((state) => state.showIssue)
   const updateIssue = useAppStore((state) => state.updateIssue)
-  const selected = useAppStore(
-    (state) => state.currentPage?.kind === 'issue' && state.currentPage.issueId === issue.id,
-  )
+  const selected = useAppStore((state) => {
+    const page = state.currentPage
+    return (page?.kind === 'issue' || page?.kind === 'issue-tab') && page.issueId === issue.id
+  })
   const sendable = useAppStore(
     (state) =>
       issue.projectId !== null && state.projects.some((project) => project.id === issue.projectId),

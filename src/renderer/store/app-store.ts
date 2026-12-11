@@ -129,6 +129,7 @@ import {
   forget,
   issueListPage,
   issuePage,
+  issueTabPage,
   isSettingsPage,
   routinesPage,
   samePage,
@@ -153,6 +154,7 @@ import {
   fileTab,
   focusedPane,
   focusPane as focusPaneIn,
+  issueTab,
   layoutTabs,
   movedDivider,
   neighborPane,
@@ -161,6 +163,7 @@ import {
   paneBoxes,
   paneOf,
   placeTab,
+  placeTabBeside,
   removePane,
   resizeSplit,
   sessionTab,
@@ -207,6 +210,13 @@ export interface UiSession {
   worktreePath: string | null
   /** The chat whose agent it runs, which belongs to no project; `null` for a session. */
   chatId: string | null
+  /**
+   * For a chat's session, the folder whose row of tabs it is open in, beside
+   * the folder's own sessions, as a chat opened while that row shows is (see
+   * `tabStrip`); `null` for one in the chats' row, and for every other
+   * session.
+   */
+  openIn: PanelFolder | null
   /**
    * The saved session whose agent it runs, in the worktree or the project's
    * own folder; `null` for every other session.
@@ -281,6 +291,15 @@ export interface UiSession {
 
 /** Whether a session's process started, or why it did not. */
 export type LaunchResult = { ok: true } | { ok: false; message: string }
+
+/**
+ * An issue open in a tab, in the row of tabs of a folder, as an issue opened
+ * while that row shows is.
+ */
+export interface OpenIssue {
+  issueId: number
+  folder: PanelFolder
+}
 
 /** What is entered in the new issue dialog, before the issue is created. */
 export interface NewIssueDraft {
@@ -387,11 +406,16 @@ export interface AppState {
   /**
    * How each row of tabs, by its key (see `tabStrip`), is split into panes,
    * and which tab each pane shows (see `pane-layout.ts`). A row's tabs are
-   * its sessions' and, for a folder, its open files'; a tab that closes
-   * leaves it, so that it comes last when it opens again. A row without tabs
-   * has none.
+   * its sessions' and, for a folder, its open files' and issues'; a tab that
+   * closes leaves it, so that it comes last when it opens again. A row
+   * without tabs has none.
    */
   layouts: Readonly<Record<string, PaneLayout>>
+  /**
+   * The issues open in tabs, in the order they opened, each in the row of
+   * one folder: an issue is open in one row at most.
+   */
+  openIssues: readonly OpenIssue[]
   /**
    * The pane a split just added, by its row and id, while it waits for a
    * session to start in it from the menu it opens with: it goes once the
@@ -614,7 +638,10 @@ export interface AppState {
   /**
    * Shows a chat's page and, when no process of it runs, starts its agent in
    * the chat's folder, continuing its conversation; a chat that ended
-   * unexpectedly continues in a new session.
+   * unexpectedly continues in a new session. While the main area shows the
+   * row of tabs of a folder, the chat opens there, beside the focused pane
+   * (see `placeTabBeside`), leaving the row it was open in; otherwise it
+   * shows where it is open, or in the chats' row.
    */
   openChat(chatId: string): void
   /**
@@ -741,12 +768,15 @@ export interface AppState {
   moveTab(strip: string, tab: PaneTab, paneId: string, index?: number): void
   /** Puts a tab in a new pane split off `side` of pane `paneId`, as dropping it at that edge does, and shows it. */
   splitWithTab(strip: string, tab: PaneTab, paneId: string, side: Side): void
-  /** Closes a tab: its session, as closing the session does, or its file once its edits are saved. */
+  /**
+   * Closes a tab: its session, as closing the session does, its file once its
+   * edits are saved, or its issue.
+   */
   closeTab(strip: string, tab: PaneTab): void
   /**
-   * Opens a file of a folder in a tab of its own, in the focused pane of the
-   * folder's row of tabs, or shows it in the pane it is open in; its editor
-   * takes the keyboard focus with `focus`.
+   * Opens a file of a folder in a tab of its own, beside the focused pane of
+   * the folder's row of tabs (see `placeTabBeside`), or shows it in the pane
+   * it is open in; its editor takes the keyboard focus with `focus`.
    */
   openFile(folder: PanelFolder, path: string, options: { focus: boolean }): void
   /**
@@ -809,6 +839,11 @@ export interface AppState {
   setIssueView(view: IssueView): void
   /** Expands or collapses a status group of the issue list. */
   setIssueGroupOpen(status: IssueStatus, open: boolean): void
+  /**
+   * Shows an issue: while the main area shows the row of tabs of a folder,
+   * in a tab there, beside the focused pane (see `placeTabBeside`), leaving
+   * the row it was open in; otherwise its page.
+   */
   showIssue(issueId: number): void
   /**
    * Opens the new issue dialog, with what was entered in it before. While its
@@ -1071,12 +1106,21 @@ export function currentSessionId(state: Pick<AppState, 'currentPage'>): string |
   return state.currentPage?.kind === 'session' ? state.currentPage.sessionId : null
 }
 
-/** The row of tabs and the tab of a page that shows one: a session's page or an open file's. */
+/**
+ * The row of tabs and the tab of a page that shows one: a session's page, an
+ * open file's or an open issue's.
+ */
 export function pageTab(
-  state: Pick<AppState, 'sessions'>,
+  state: Pick<AppState, 'sessions' | 'openIssues'>,
   page: Page | null,
 ): { strip: string; tab: PaneTab } | null {
   if (page?.kind === 'file') return { strip: page.folder, tab: fileTab(page.path) }
+  if (page?.kind === 'issue-tab') {
+    const open = state.openIssues.find((entry) => entry.issueId === page.issueId)
+    return open === undefined
+      ? null
+      : { strip: folderKey(open.folder), tab: issueTab(page.issueId) }
+  }
   if (page?.kind !== 'session') return null
   const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
   return session === undefined
@@ -1101,17 +1145,19 @@ export function tabPage(
 ): Page | null {
   const target = tabTarget(tab)
   if (target.kind === 'file') return filePage(strip, target.path)
+  if (target.kind === 'issue') return issueTabPage(target.issueId)
   const session = sessionOfTab(state.sessions, strip, target.key)
   return session === undefined ? null : sessionPage(session.id)
 }
 
 /**
  * The tabs open in a row: its sessions', in the order they started, then for
- * a folder its open files', in the order they opened.
+ * a folder its open files' and its open issues', in the order they opened.
  */
 export function openTabsOf(
   sessions: readonly UiSession[],
   files: FolderFiles | undefined,
+  openIssues: readonly OpenIssue[],
   strip: string,
 ): PaneTab[] {
   return [
@@ -1119,7 +1165,46 @@ export function openTabsOf(
       .filter((session) => tabStrip(session) === strip)
       .map((session) => sessionTab(tabKey(session))),
     ...(strip === CHAT_TABS ? [] : (files?.tabs ?? []).map((tab) => fileTab(tab.path))),
+    ...openIssues
+      .filter((open) => folderKey(open.folder) === strip)
+      .map((open) => issueTab(open.issueId)),
   ]
+}
+
+/**
+ * Whether a tab of a row was opened beside the folder's own sessions: a
+ * file's, an issue's, or a chat's session's.
+ */
+function openedBeside(state: Pick<AppState, 'sessions'>, strip: string, tab: PaneTab): boolean {
+  const target = tabTarget(tab)
+  if (target.kind !== 'session') return true
+  return (sessionOfTab(state.sessions, strip, target.key)?.chatId ?? null) !== null
+}
+
+/**
+ * The folder whose row of tabs the main area shows: the one of the session,
+ * the file or the issue shown, unless that is the chats' row; `null` when
+ * it shows no folder's row. `files` are the open files of each folder.
+ */
+export function shownFolder(
+  state: Pick<AppState, 'currentPage' | 'sessions' | 'openIssues'>,
+  files: Readonly<Record<string, FolderFiles>>,
+): PanelFolder | null {
+  const page = state.currentPage
+  switch (page?.kind) {
+    case 'session': {
+      const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
+      if (session === undefined) return null
+      if (session.chatId !== null) return session.openIn
+      return { projectRoot: session.projectRoot, worktreePath: session.worktreePath }
+    }
+    case 'file':
+      return files[page.folder]?.folder ?? null
+    case 'issue-tab':
+      return state.openIssues.find((open) => open.issueId === page.issueId)?.folder ?? null
+    default:
+      return null
+  }
 }
 
 /** The id of the one pane of a row's layout that the window made up, with no layout kept for it. */
@@ -1165,14 +1250,41 @@ function keptPane(state: Pick<AppState, 'pendingPane'>, strip: string): string |
   return state.pendingPane?.strip === strip ? state.pendingPane.paneId : null
 }
 
-/** A row's layout as it shows (see `shownLayout`), with the sessions of `state` and the files open. */
+/**
+ * The layout of a row of `state` with `tab`, whether or not the row holds it
+ * already, opened beside its focused pane (see `placeTabBeside`); in a pane
+ * of its own when the row holds no other tab.
+ */
+function withTabBeside(
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane' | 'openIssues'>,
+  strip: string,
+  tab: PaneTab,
+): PaneLayout {
+  const others = openTabsOf(
+    state.sessions,
+    useFilesStore.getState().folders[strip],
+    state.openIssues,
+    strip,
+  ).filter((candidate) => candidate !== tab)
+  const layout = shownLayout(state.layouts[strip], others, keptPane(state, strip))
+  if (layout === null) {
+    const paneId = newPaneId()
+    return placeTab(newLayout(paneId), tab, paneId)
+  }
+  return placeTabBeside(layout, tab, newPaneId(), (shown) => openedBeside(state, strip, shown))
+}
+
+/**
+ * A row's layout as it shows (see `shownLayout`), with the sessions and the
+ * issues of `state` and the files open.
+ */
 export function layoutIn(
-  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane' | 'openIssues'>,
   strip: string,
 ): PaneLayout | null {
   return shownLayout(
     state.layouts[strip],
-    openTabsOf(state.sessions, useFilesStore.getState().folders[strip], strip),
+    openTabsOf(state.sessions, useFilesStore.getState().folders[strip], state.openIssues, strip),
     keptPane(state, strip),
   )
 }
@@ -1197,7 +1309,7 @@ function withLayout(
  * opens (see `openFile`).
  */
 function withPageShown(
-  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane' | 'openIssues'>,
   page: Page | null,
 ): AppState['layouts'] {
   const shown = pageTab(state, page)
@@ -1238,7 +1350,7 @@ function shownTabs(layout: PaneLayout): Array<[string, PaneTab]> {
  * show beside it.
  */
 export function viewedSessionIds(
-  state: Pick<AppState, 'currentPage' | 'windowFocused' | 'sessions' | 'layouts'>,
+  state: Pick<AppState, 'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'openIssues'>,
 ): ReadonlySet<string> {
   const viewed = new Set<string>()
   if (!state.windowFocused) return viewed
@@ -1395,6 +1507,7 @@ function fromInfo(
 ): UiSession {
   return {
     ...info,
+    openIn: null,
     agentId: null,
     title: snapshot?.title || record?.title || '',
     workingSince: null,
@@ -2058,6 +2171,157 @@ export const useAppStore = create<AppState>()((set, get) => {
     })
   }
 
+  /**
+   * The folder whose row of tabs a chat or an issue opened now opens in: the
+   * one the main area shows (see `shownFolder`); `null` while it shows the
+   * chats' row or a page of no row.
+   */
+  const besideFolder = (): PanelFolder | null =>
+    shownFolder(get(), useFilesStore.getState().folders)
+
+  /**
+   * Moves the open session of a chat to the row of tabs of `folder`, beside
+   * its focused pane, out of the row it was in, and shows it there.
+   */
+  const moveChatTo = (session: UiSession, folder: PanelFolder) => {
+    const strip = folderKey(folder)
+    const page = sessionPage(session.id)
+    getSessionTerminal(currentSessionId(get()))?.terminal.blur()
+    set((state) => {
+      const from = tabStrip(session)
+      const sessions = updateSession(state.sessions, session.id, { openIn: folder })
+      const moved = { ...state, sessions }
+      const layouts = withLayout(state.layouts, from, layoutIn(moved, from))
+      return {
+        sessions,
+        layouts: withLayout(
+          layouts,
+          strip,
+          withTabBeside({ ...moved, layouts }, strip, sessionTab(tabKey(session))),
+        ),
+        currentPage: page,
+        history: visit(state.history, page),
+        newIssueDialogOpen: false,
+      }
+    })
+    expandParentsOf(page)
+  }
+
+  /**
+   * Opens an issue in a tab of the row of `folder`, beside its focused pane,
+   * out of the row it was open in, and shows it; open there already, it only
+   * shows.
+   */
+  const openIssueIn = (issueId: number, folder: PanelFolder) => {
+    const strip = folderKey(folder)
+    const page = issueTabPage(issueId)
+    const was = get().openIssues.find((open) => open.issueId === issueId)
+    if (was !== undefined && folderKey(was.folder) === strip) {
+      showPage(page)
+      return
+    }
+    getSessionTerminal(currentSessionId(get()))?.terminal.blur()
+    set((state) => {
+      const openIssues = [
+        ...state.openIssues.filter((open) => open.issueId !== issueId),
+        { issueId, folder },
+      ]
+      const moved = { ...state, openIssues }
+      let { layouts } = state
+      if (was !== undefined) {
+        const from = folderKey(was.folder)
+        layouts = withLayout(layouts, from, layoutIn(moved, from))
+      }
+      return {
+        openIssues,
+        layouts: withLayout(
+          layouts,
+          strip,
+          withTabBeside({ ...moved, layouts }, strip, issueTab(issueId)),
+        ),
+        currentPage: page,
+        history: visit(state.history, page),
+        newIssueDialogOpen: false,
+      }
+    })
+  }
+
+  /**
+   * Closes the tabs of issues, which leave their rows of tabs, and their
+   * pages the window, as closed files' do (see `closeFileTabs`).
+   */
+  const closeIssueTabs = (ids: ReadonlySet<number>) => {
+    let changed = false
+    const gone = (page: Page) => page.kind === 'issue-tab' && ids.has(page.issueId)
+    set((state) => {
+      const closing = state.openIssues.filter((open) => ids.has(open.issueId))
+      if (closing.length === 0) return {}
+      const openIssues = state.openIssues.filter((open) => !ids.has(open.issueId))
+      const after = { ...state, openIssues }
+      let history = forget(state.history, gone)
+      let { layouts } = state
+      for (const strip of new Set(closing.map((open) => folderKey(open.folder)))) {
+        layouts = withLayout(layouts, strip, layoutIn({ ...after, layouts }, strip))
+      }
+      let { currentPage } = state
+      const shown = currentPage !== null && gone(currentPage) ? pageTab(state, currentPage) : null
+      if (shown !== null) {
+        const tab = tabShownAfter(
+          layoutIn(state, shown.strip) ?? undefined,
+          layouts[shown.strip],
+          shown.tab,
+        )
+        const next = tab === null ? null : tabPage(after, shown.strip, tab)
+        if (next !== null) {
+          currentPage = next
+          history = visit(history, next)
+        } else currentPage = currentEntry(history)
+        layouts = withPageShown({ ...after, layouts }, currentPage)
+        changed = true
+      }
+      return { openIssues, layouts, history, currentPage }
+    })
+    if (!changed) return
+    expandParentsOf(get().currentPage)
+    // A newly shown session's terminal takes the focus by itself; otherwise
+    // the page shown takes it if what had it went with the issue.
+    setTimeout(() => {
+      const focused = document.activeElement
+      if (focused === null || focused === document.body) focusCurrentTerminal()
+    }, 0)
+  }
+
+  /**
+   * Takes what was opened in the rows of tabs of folders that went (`gone`)
+   * out of them: their chats go back to the chats' row, and their issues
+   * close.
+   */
+  const leaveFolders = (gone: (folder: PanelFolder) => boolean) => {
+    closeIssueTabs(
+      new Set(
+        get()
+          .openIssues.filter((open) => gone(open.folder))
+          .map((open) => open.issueId),
+      ),
+    )
+    const leaving = get().sessions.filter(
+      (session) => session.openIn !== null && gone(session.openIn),
+    )
+    if (leaving.length === 0) return
+    set((state) => {
+      const ids = new Set(leaving.map((session) => session.id))
+      const sessions = state.sessions.map((session) =>
+        ids.has(session.id) ? { ...session, openIn: null } : session,
+      )
+      const after = { ...state, sessions }
+      let { layouts } = state
+      for (const strip of new Set([...leaving.map(tabStrip), CHAT_TABS])) {
+        layouts = withLayout(layouts, strip, layoutIn({ ...after, layouts }, strip))
+      }
+      return { sessions, layouts: withPageShown({ ...after, layouts }, state.currentPage) }
+    })
+  }
+
   /** Whether the issues have been read since Hoot started. */
   let issuesRead = false
 
@@ -2216,7 +2480,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         console.error('Could not read the dependencies of the issues:', error),
       )
     void api.listIssues().then(
-      (issues) =>
+      (issues) => {
         set((state) => {
           const listed = new Set(state.projects.map((project) => project.id))
           return {
@@ -2224,7 +2488,17 @@ export const useAppStore = create<AppState>()((set, get) => {
               .filter((issue) => issue.projectId === null || listed.has(issue.projectId))
               .map((issue) => withChanges(issue, unsavedChanges.get(issue.id))),
           }
-        }),
+        })
+        // The tabs of issues that are no longer there close.
+        const shown = new Set(get().issues.map((issue) => issue.id))
+        closeIssueTabs(
+          new Set(
+            get()
+              .openIssues.filter((open) => !shown.has(open.issueId))
+              .map((open) => open.issueId),
+          ),
+        )
+      },
       (error: unknown) => console.error('Could not list the issues:', error),
     )
   }
@@ -2246,11 +2520,22 @@ export const useAppStore = create<AppState>()((set, get) => {
     const orphaned = state.sessions
       .filter((session) => session.chatId === null && !roots.has(session.projectRoot))
       .map((session) => session.id)
-    // The files of their folders close first, so that none shows in place of a closed session.
+    // The files of their folders close first, so that none shows in place of
+    // a closed session; so do the issues open in their folders and those of
+    // the projects, wherever they are open, and the chats open in their
+    // folders go back to the chats' row.
     const files = useFilesStore.getState()
     for (const [key, open] of Object.entries(files.folders)) {
       if (!roots.has(open.folder.projectRoot)) files.closeFolderFiles(key)
     }
+    leaveFolders((folder) => !roots.has(folder.projectRoot))
+    closeIssueTabs(
+      new Set(
+        state.issues
+          .filter((issue) => issue.projectId !== null && removed.has(issue.projectId))
+          .map((issue) => issue.id),
+      ),
+    )
     // Their processes have all ended: a project cannot be removed while one runs.
     if (orphaned.length > 0 || removed.size > 0) removePages(new Set(orphaned), removed, projects)
     else set({ projects })
@@ -2332,11 +2617,18 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /** Applies a project's worktrees as Git lists them now. */
   const applyWorktrees = (projectRoot: string, worktrees: WorktreeInfo[]) => {
-    // The files of the worktrees Git no longer lists close, leaving their
-    // rows of tabs and the history; a missing one's stay while it is listed.
+    // The files and issues open in the worktrees Git no longer lists close,
+    // leaving their rows of tabs and the history, and the chats open there go
+    // back to the chats' row; a missing one's stay while it is listed.
     const listed = new Set(worktrees.map((worktree) => worktree.path))
-    for (const worktree of get().worktrees[projectRoot] ?? []) {
-      if (!listed.has(worktree.path)) useFilesStore.getState().closeFolderFiles(worktree.path)
+    const unlisted = new Set(
+      (get().worktrees[projectRoot] ?? [])
+        .map((worktree) => worktree.path)
+        .filter((path) => !listed.has(path)),
+    )
+    for (const path of unlisted) useFilesStore.getState().closeFolderFiles(path)
+    if (unlisted.size > 0) {
+      leaveFolders((folder) => folder.worktreePath !== null && unlisted.has(folder.worktreePath))
     }
     set((state) => ({
       worktrees: { ...state.worktrees, [projectRoot]: worktrees },
@@ -2519,9 +2811,11 @@ export const useAppStore = create<AppState>()((set, get) => {
    * Adds a session, which is shown at once unless `show` is false; its
    * terminal view starts the process with the size the terminal has on
    * screen, once it is shown. Its tab goes last in the focused pane of its
-   * row, or in the pane it was started from (see `startInPane`); a session
-   * that continues another, whose tab key it has, takes the place of its
-   * tab, and `createdAt` is then the other's. Returns its id.
+   * row, or in the pane it was started from (see `startInPane`); a chat's,
+   * opened in the row of the folder `openIn`, goes beside the focused pane
+   * there (see `placeTabBeside`). A session that continues another, whose
+   * tab key it has, takes the place of its tab, and `createdAt` is then the
+   * other's. Returns its id.
    */
   const addSession = (
     projectRoot: string,
@@ -2533,6 +2827,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     saved: SavedSessionInfo | null = null,
     createdAt = Date.now(),
     agent: Agent | null = null,
+    openIn: PanelFolder | null = null,
   ): string => {
     const id = crypto.randomUUID()
     openTerminal(id)
@@ -2545,6 +2840,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         projectRoot,
         worktreePath,
         chatId: chat?.id ?? null,
+        openIn: chat === null ? null : openIn,
         savedSessionId: saved?.id ?? null,
         toolId,
         agentId: agent?.id ?? null,
@@ -2569,7 +2865,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       const raw = state.layouts[strip]
       // The tab of the session it continues keeps its place.
       const continues = raw !== undefined && paneOf(raw, tab) !== null
-      const open = openTabsOf(sessions, useFilesStore.getState().folders[strip], strip)
+      const open = openTabsOf(
+        sessions,
+        useFilesStore.getState().folders[strip],
+        state.openIssues,
+        strip,
+      )
       let layout =
         shownLayout(
           raw,
@@ -2577,13 +2878,15 @@ export const useAppStore = create<AppState>()((set, get) => {
           keptPane(state, strip),
         ) ?? newLayout(newPaneId())
       let { pendingPane } = state
+      const targetPane =
+        target?.strip === strip && layout.panes[target.paneId] !== undefined ? target.paneId : null
       if (continues) {
         if (show) layout = activateTab(layout, tab)
+      } else if (session.openIn !== null && show && targetPane === null) {
+        // A chat opened in a folder's row goes beside the focused pane.
+        layout = withTabBeside({ ...state, sessions }, strip, tab)
       } else {
-        const paneId =
-          target?.strip === strip && layout.panes[target.paneId] !== undefined
-            ? target.paneId
-            : focusedPane(layout)
+        const paneId = targetPane ?? focusedPane(layout)
         placed = paneId === target?.paneId
         layout = placeTab(layout, tab, paneId, undefined, show)
         if (pendingPane?.strip === strip && pendingPane.paneId === paneId) pendingPane = null
@@ -2609,7 +2912,7 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Closes what ⌘W closes: the pane a split just added, while it waits for
-   * a session, or else the current page's file or session.
+   * a session, or else the current page's file, issue tab or session.
    */
   const closeCurrent = () => {
     const { quitConfirmation, currentPage, pendingPane } = get()
@@ -2621,6 +2924,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
     if (currentPage?.kind === 'file') {
       void useFilesStore.getState().closeTab(currentPage.folder, currentPage.path)
+      return
+    }
+    if (currentPage?.kind === 'issue-tab') {
+      closeIssueTabs(new Set([currentPage.issueId]))
       return
     }
     // Without a session shown, it closes nothing.
@@ -2969,6 +3276,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     chats: [],
     savedSessions: [],
     layouts: {},
+    openIssues: [],
     pendingPane: null,
     paneResizing: false,
     addProjectConfirmation: null,
@@ -3529,26 +3837,41 @@ export const useAppStore = create<AppState>()((set, get) => {
     openChat(chatId) {
       const chat = get().chats.find((candidate) => candidate.id === chatId)
       if (!chat) return
+      const beside = besideFolder()
       const running = get().sessions.find(
         (session) => session.chatId === chatId && isSessionRunning(session),
       )
       if (running) {
-        // A chat that is running only shows its page, without another process.
-        showPage(sessionPage(running.id))
+        // A chat that is running only shows its page, without another process:
+        // in the row of the folder shown, if one is, which it moves to.
+        if (beside !== null && tabStrip(running) !== folderKey(beside)) {
+          moveChatTo(running, beside)
+        } else showPage(sessionPage(running.id))
         return
       }
       // An agent that ended unexpectedly leaves its page with the last output
-      // and a Resume button; continuing it starts a new session.
+      // and a Resume button; continuing it starts a new session, in the row of
+      // the folder shown, if one is, or else where it was.
       const ended = get().sessions.find((session) => session.chatId === chatId)
+      const openIn = beside ?? ended?.openIn ?? null
       if (ended) {
         void api.closeSession(ended.id)
         // Its page goes with it, as a closed session's does, so that going
         // back does not show the page of a session that is no longer there.
         const endedPages = new Set([ended.id])
-        set((state) => ({
-          sessions: state.sessions.filter((session) => session.id !== ended.id),
-          history: forget(state.history, (page) => pageIn(page, endedPages, new Set<number>())),
-        }))
+        set((state) => {
+          const sessions = state.sessions.filter((session) => session.id !== ended.id)
+          const from = tabStrip(ended)
+          return {
+            sessions,
+            // Its tab leaves the row it was in, unless it continues there.
+            layouts:
+              from === tabStrip({ ...ended, openIn })
+                ? state.layouts
+                : withLayout(state.layouts, from, layoutIn({ ...state, sessions }, from)),
+            history: forget(state.history, (page) => pageIn(page, endedPages, new Set<number>())),
+          }
+        })
         // Its terminal goes once the new page is in place.
         setTimeout(() => {
           terminals.get(ended.id)?.terminal.dispose()
@@ -3557,7 +3880,18 @@ export const useAppStore = create<AppState>()((set, get) => {
         }, 0)
       }
       // Continuing the chat, it takes the place of the tab of the one that ended.
-      addSession(chat.folder, chat.toolId, null, null, true, chat, null, ended?.createdAt)
+      addSession(
+        chat.folder,
+        chat.toolId,
+        null,
+        null,
+        true,
+        chat,
+        null,
+        ended?.createdAt,
+        null,
+        openIn,
+      )
     },
 
     resumeChat(chatId) {
@@ -4043,6 +4377,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         void useFilesStore.getState().closeTab(strip, target.path)
         return
       }
+      if (target.kind === 'issue') {
+        closeIssueTabs(new Set([target.issueId]))
+        return
+      }
       const page = tabPage(get(), strip, tab)
       if (page?.kind === 'session') get().requestCloseSession(page.sessionId)
     },
@@ -4059,10 +4397,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           // A file open in a pane shows there.
           return { layouts: withLayout(state.layouts, strip, activateTab(layout, tab)) }
         }
-        const shown = layout ?? newLayout(newPaneId())
-        return {
-          layouts: withLayout(state.layouts, strip, placeTab(shown, tab, focusedPane(shown))),
-        }
+        return { layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, tab)) }
       })
       showPage(filePage(strip, path), focus)
       useFilesStore.getState().openFile(folder, path)
@@ -4319,7 +4654,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     showIssue(issueId) {
-      if (findIssue(issueId)) showPage(issuePage(issueId))
+      if (!findIssue(issueId)) return
+      const beside = besideFolder()
+      if (beside === null) showPage(issuePage(issueId))
+      else openIssueIn(issueId, beside)
     },
 
     openNewIssue(projectId, preset = {}) {
@@ -4397,6 +4735,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           toast.error('Could not delete the issue.', { description: result.message })
           return
         }
+        closeIssueTabs(new Set([issueId]))
         set((state) => {
           // Its activity went with it.
           const { [issueId]: _deleted, ...labelEvents } = state.labelEvents

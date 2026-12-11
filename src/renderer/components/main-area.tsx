@@ -1,5 +1,5 @@
 import { useShallow } from 'zustand/react/shallow'
-import { pageTab, useAppStore } from '../store/app-store'
+import { pageTab, shownFolder, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { CHAT_TABS } from '../store/session-order'
 import { IssueListPage } from './issues/issue-list-page'
@@ -8,8 +8,9 @@ import { RoutinesPage } from './routines/routines-page'
 import { NoSession, WorkspacePage } from './session-area'
 
 /**
- * The row of tabs of the current page, for a session's page or a file's, and
- * the folder it is of: the session's, or the file's.
+ * The row of tabs of the current page, for a session's page, a file's or an
+ * open issue's, and the folder it is of: the session's, or for a chat or an
+ * issue open in a folder's row, that folder; or the file's.
  */
 function useShownRow(): {
   strip: string
@@ -20,16 +21,14 @@ function useShownRow(): {
     useShallow((state) => {
       const row = pageTab(state, state.currentPage)
       if (row === null) return null
-      const page = state.currentPage
-      const session =
-        page?.kind === 'session'
-          ? state.sessions.find((candidate) => candidate.id === page.sessionId)
-          : undefined
+      const file = state.currentPage?.kind === 'file'
+      // A file's folder follows the open files, below.
+      const folder = file ? null : shownFolder(state, useFilesStore.getState().folders)
       return {
         strip: row.strip,
-        projectRoot: session?.projectRoot ?? null,
-        worktreePath: session?.worktreePath ?? null,
-        file: page?.kind === 'file',
+        projectRoot: folder?.projectRoot ?? null,
+        worktreePath: folder?.worktreePath ?? null,
+        file,
       }
     }),
   )
@@ -44,13 +43,14 @@ function useShownRow(): {
       ? null
       : { strip: shown.strip, projectRoot: folder.projectRoot, worktreePath: folder.worktreePath }
   }
+  if (shown.projectRoot === null) return null
   return { strip: shown.strip, projectRoot: shown.projectRoot, worktreePath: shown.worktreePath }
 }
 
 /**
  * What the main area shows: the current page, or the empty page without one.
- * A session's page and a file's show the panes of their row of tabs. The
- * settings are shown in place of the main area, not in it.
+ * A session's page, a file's and an open issue's show the panes of their row
+ * of tabs. The settings are shown in place of the main area, not in it.
  */
 export function MainArea() {
   const page = useAppStore((state) => state.currentPage)
@@ -58,6 +58,7 @@ export function MainArea() {
   switch (page?.kind) {
     case 'session':
     case 'file':
+    case 'issue-tab':
       return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
     case 'issue-list':
       return <IssueListPage />

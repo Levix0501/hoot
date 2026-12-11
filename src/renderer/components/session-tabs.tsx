@@ -12,7 +12,9 @@ import {
   type ReactNode,
 } from 'react'
 import { entryName, type PanelFolder } from '../../shared/files'
+import type { IssueStatus } from '../../shared/issues'
 import type { ToolId } from '../../shared/tools'
+import { STATUS_OPTIONS } from '../lib/issue-properties'
 import { sessionState, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
@@ -27,13 +29,16 @@ import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { FileViewToggle, viewToggle } from './files/file-views'
+import { StatusIcon } from './issues/issue-icons'
+import { pickByDigit, PropertyMenuItems, type PropertyMenu } from './issues/property-menu'
+import { StatusOptionIcon } from './issues/property-picker'
 import { dropdownMenuParts } from './menu-parts'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { ChatMenu, SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
 import { AgentIcon } from './provider-icon'
 import { Button } from './ui/button'
-import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { useTopRowInset } from './window-navigation'
 
@@ -419,14 +424,146 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
   )
 }
 
-/** A pane's tab: its session's or its file's. */
+/**
+ * Where the keyboard focus goes as an issue tab's context menu closes: where
+ * it goes as any overlay closes, except back to the tab, which cannot take
+ * it, so that it does not go to whatever had it before.
+ */
+function focusAfterTabMenu(): HTMLElement | boolean {
+  const target = focusAfterOverlay()
+  return target === true ? false : target
+}
+
+/**
+ * A pane's tab of an issue: its status's icon and its title, and right of
+ * them, on the current tab and on another under the pointer, its close
+ * button. Pressing it shows its issue, and moving the pointer 6px while
+ * pressing drags it; a middle click closes it. Its context menu changes the
+ * issue's status, as the one of its row in the sidebar does.
+ */
+function IssueTab({
+  strip,
+  paneId,
+  tab,
+  current,
+  separated,
+  issueId,
+}: TabProps & { issueId: number }) {
+  const issue = useAppStore((state) => state.issues.find((candidate) => candidate.id === issueId))
+  const selectTab = useAppStore((state) => state.selectTab)
+  const closeTab = useAppStore((state) => state.closeTab)
+  const updateIssue = useAppStore((state) => state.updateIssue)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: tab,
+    data: { kind: 'tab', paneId },
+  })
+  const nodeRef = useRef<HTMLDivElement | null>(null)
+
+  // When the tabs do not fit, the current one scrolls into view.
+  useEffect(() => {
+    if (current) nodeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [current])
+
+  if (issue === undefined) return null
+  const status: PropertyMenu<IssueStatus> = {
+    Icon: StatusOptionIcon,
+    options: STATUS_OPTIONS,
+    value: issue.status,
+    onChange: (next) => updateIssue(issue.id, { status: next }),
+  }
+  return (
+    <div
+      ref={(node) => {
+        setNodeRef(node)
+        nodeRef.current = node
+      }}
+      className={cn(
+        'relative flex w-40 min-w-[90px] items-center pe-1 [app-region:no-drag]',
+        isDragging && 'opacity-0',
+      )}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      data-testid="issue-tab"
+      data-issue-id={issueId}
+      data-current={current}
+      data-pane-tab=""
+    >
+      <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <ContextMenuTrigger
+          className={TAB}
+          {...listeners}
+          onMouseDown={(event) => {
+            if (event.button !== 0 && event.button !== 1) return
+            event.preventDefault()
+            if (event.button === 0) selectTab(strip, tab)
+          }}
+          onAuxClick={(event) => {
+            if (event.button !== 1) return
+            event.preventDefault()
+            closeTab(strip, tab)
+          }}
+        >
+          <TabShade shaded={current || menuOpen} />
+          <div
+            role="tab"
+            aria-selected={current}
+            className={cn(
+              LABEL,
+              current ? 'pe-5' : 'group-hover/tab:pe-5',
+              current ? 'text-foreground' : 'text-foreground/70',
+            )}
+          >
+            <StatusIcon status={issue.status} className="size-3.5" />
+            <span className="min-w-0 truncate" data-user-text="" data-testid="issue-tab-name">
+              {issue.title}
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
+              !current &&
+                'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+            )}
+            // Pressing it neither shows nor drags the tab, and leaves the
+            // keyboard focus where it is.
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onClick={() => closeTab(strip, tab)}
+            aria-label="Close Issue"
+            data-testid="issue-tab-close"
+          >
+            <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+          </Button>
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          className="min-w-44"
+          finalFocus={focusAfterTabMenu}
+          onKeyDown={pickByDigit(status, () => setMenuOpen(false))}
+        >
+          <PropertyMenuItems {...status} />
+        </ContextMenuContent>
+      </ContextMenu>
+      <TabSeparator shown={separated} />
+    </div>
+  )
+}
+
+/** A pane's tab: its session's, its file's or its issue's. */
 function PaneTabView(props: TabProps) {
   const target = tabTarget(props.tab)
-  return target.kind === 'session' ? (
-    <SessionTab {...props} sessionKey={target.key} />
-  ) : (
-    <FileTab {...props} path={target.path} />
-  )
+  switch (target.kind) {
+    case 'session':
+      return <SessionTab {...props} sessionKey={target.key} />
+    case 'file':
+      return <FileTab {...props} path={target.path} />
+    case 'issue':
+      return <IssueTab {...props} issueId={target.issueId} />
+  }
 }
 
 /** The copy of a tab that follows the pointer while the tab is dragged, shaded. */
@@ -434,10 +571,16 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
   const target = tabTarget(tab)
   const key = target.kind === 'session' ? target.key : ''
   const { session, name } = useTabSession(strip, key)
+  const issue = useAppStore((state) =>
+    target.kind === 'issue'
+      ? state.issues.find((candidate) => candidate.id === target.issueId)
+      : undefined,
+  )
   if (target.kind === 'session' && session === undefined) return null
+  if (target.kind === 'issue' && issue === undefined) return null
   return (
     <div
-      className={cn('flex h-full items-center pe-1', target.kind === 'session' ? 'w-40' : 'w-36')}
+      className={cn('flex h-full items-center pe-1', target.kind === 'file' ? 'w-36' : 'w-40')}
       data-testid="session-tab-dragged"
     >
       <div className={TAB}>
@@ -450,6 +593,13 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
               name={name}
               state={sessionState(session)}
             />
+          ) : issue !== undefined ? (
+            <>
+              <StatusIcon status={issue.status} className="size-3.5" />
+              <span className="min-w-0 truncate" data-user-text="">
+                {issue.title}
+              </span>
+            </>
           ) : (
             <span className="min-w-0 truncate">
               {target.kind === 'file' ? entryName(target.path) : ''}

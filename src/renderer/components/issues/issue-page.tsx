@@ -250,9 +250,20 @@ function IssueTitle({ issue, onEnter }: { issue: Issue; onEnter(): void }) {
  * narrow one. The title and the description are edited where they show, and
  * saved as they change. J and K show the next and previous issue of the
  * issue list, S and P change the status and priority, ⌘⇧O adds a sub-issue,
- * ⌘⇧P picks the parent, and Esc goes back to the list.
+ * ⌘⇧P picks the parent, and Esc goes back to the list. In a pane (`inPane`),
+ * where its tab names it, it has no title row, its menu shows beside its
+ * actions, and its keys work only while the pane is the focused one
+ * (`focused`), without J, K and Esc.
  */
-export function IssuePage({ issueId }: { issueId: number }) {
+export function IssuePage({
+  issueId,
+  inPane = false,
+  focused = true,
+}: {
+  issueId: number
+  inPane?: boolean
+  focused?: boolean
+}) {
   const issue = useAppStore((state) => state.issues.find(({ id }) => id === issueId))
   const view = useAppStore((state) => state.issueView)
   const issues = useAppStore((state) => state.issues)
@@ -283,35 +294,41 @@ export function IssuePage({ issueId }: { issueId: number }) {
     if (position !== -1 && next) showIssue(next.id)
   }
 
-  useIssueShortcuts('issue', (shortcut) => {
-    if (!issue) return false
-    switch (shortcut.kind) {
-      case 'new-issue':
-        openNewIssue(issue.projectId)
-        return true
-      case 'move':
-        step(shortcut.offset)
-        return true
-      case 'status':
-        setStatusOpen(true)
-        return true
-      case 'priority':
-        setPriorityOpen(true)
-        return true
-      case 'delete':
-        requestDeleteIssue(issue.id)
-        return true
-      case 'back-to-list':
-        showIssueList()
-        return true
-      case 'new-sub-issue':
-        subIssues.current?.openCard()
-        return true
-      case 'set-parent':
-        openIssuePicker('parent', issue.id)
-        return true
-    }
-  })
+  useIssueShortcuts(
+    'issue',
+    (shortcut) => {
+      if (!issue) return false
+      switch (shortcut.kind) {
+        case 'new-issue':
+          openNewIssue(issue.projectId)
+          return true
+        case 'move':
+          if (inPane) return false
+          step(shortcut.offset)
+          return true
+        case 'status':
+          setStatusOpen(true)
+          return true
+        case 'priority':
+          setPriorityOpen(true)
+          return true
+        case 'delete':
+          requestDeleteIssue(issue.id)
+          return true
+        case 'back-to-list':
+          if (inPane) return false
+          showIssueList()
+          return true
+        case 'new-sub-issue':
+          subIssues.current?.openCard()
+          return true
+        case 'set-parent':
+          openIssuePicker('parent', issue.id)
+          return true
+      }
+    },
+    focused,
+  )
 
   if (!issue) return null
 
@@ -320,40 +337,43 @@ export function IssuePage({ issueId }: { issueId: number }) {
       className="flex min-h-0 flex-1 flex-col bg-background text-foreground"
       data-testid="issue-page"
       data-issue-id={issue.id}
+      data-in-pane={inPane || undefined}
     >
-      <IssuesTopRow>
-        <IssuesBreadcrumb issue={issue} />
-        <IssueMenu issue={issue} />
-        <div className="min-w-2 flex-1" />
-        {position !== -1 && (
-          <div className="flex shrink-0 items-center gap-0.5" data-testid="issue-stepper">
-            <span
-              className="px-1.5 text-xs text-muted-foreground tabular-nums"
-              data-testid="issue-position"
-            >
-              {position + 1} / {order.length}
-            </span>
-            <StepButton
-              label="Next issue"
-              shortcut="J"
-              disabled={position === order.length - 1}
-              onClick={() => step(1)}
-              testId="issue-next"
-            >
-              <ArrowDownIcon />
-            </StepButton>
-            <StepButton
-              label="Previous issue"
-              shortcut="K"
-              disabled={position === 0}
-              onClick={() => step(-1)}
-              testId="issue-previous"
-            >
-              <ArrowUpIcon />
-            </StepButton>
-          </div>
-        )}
-      </IssuesTopRow>
+      {!inPane && (
+        <IssuesTopRow>
+          <IssuesBreadcrumb issue={issue} />
+          <IssueMenu issue={issue} />
+          <div className="min-w-2 flex-1" />
+          {position !== -1 && (
+            <div className="flex shrink-0 items-center gap-0.5" data-testid="issue-stepper">
+              <span
+                className="px-1.5 text-xs text-muted-foreground tabular-nums"
+                data-testid="issue-position"
+              >
+                {position + 1} / {order.length}
+              </span>
+              <StepButton
+                label="Next issue"
+                shortcut="J"
+                disabled={position === order.length - 1}
+                onClick={() => step(1)}
+                testId="issue-next"
+              >
+                <ArrowDownIcon />
+              </StepButton>
+              <StepButton
+                label="Previous issue"
+                shortcut="K"
+                disabled={position === 0}
+                onClick={() => step(-1)}
+                testId="issue-previous"
+              >
+                <ArrowUpIcon />
+              </StepButton>
+            </div>
+          )}
+        </IssuesTopRow>
+      )}
       <div className="@container/issue min-h-0 flex-1 overflow-y-auto" data-testid="issue-scroll">
         <div className="mx-auto grid w-full max-w-6xl gap-x-12 gap-y-4 px-6 pt-1 pb-12 [grid-template-areas:'toolbar'_'title'_'properties'_'description'_'sub-issues'_'activity'] @2xl/issue:grid-cols-[minmax(0,1fr)_15rem] @2xl/issue:grid-rows-[auto_auto_auto_auto_1fr] @2xl/issue:[grid-template-areas:'._toolbar'_'title_properties'_'description_properties'_'sub-issues_properties'_'activity_properties']">
           <div
@@ -366,6 +386,7 @@ export function IssuePage({ issueId }: { issueId: number }) {
               ) : (
                 <IssueStartButton issue={issue} tooltipSide="bottom" />
               ))}
+            {inPane && <IssueMenu issue={issue} />}
           </div>
           <div className="min-w-0 [grid-area:title]">
             <IssueTitle issue={issue} onEnter={() => description.current?.focus()} />

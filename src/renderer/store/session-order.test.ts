@@ -114,11 +114,23 @@ describe('relativeSession', () => {
 
 describe('tabStrip', () => {
   it("is the root of a session's worktree, its project's for the project's own folder, and the chats' for a chat", () => {
-    expect(tabStrip({ projectRoot: '/G', worktreePath: '/W/G/a-tree', chatId: null })).toBe(
+    expect(
+      tabStrip({ projectRoot: '/G', worktreePath: '/W/G/a-tree', chatId: null, openIn: null }),
+    ).toBe('/W/G/a-tree')
+    expect(tabStrip({ projectRoot: '/G', worktreePath: null, chatId: null, openIn: null })).toBe(
+      '/G',
+    )
+    expect(tabStrip({ projectRoot: '/C/c1', worktreePath: null, chatId: 'c1', openIn: null })).toBe(
+      CHAT_TABS,
+    )
+  })
+
+  it('is the row of the folder a chat is open in', () => {
+    const chat = { projectRoot: '/C/c1', worktreePath: null, chatId: 'c1' }
+    expect(tabStrip({ ...chat, openIn: { projectRoot: '/G', worktreePath: '/W/G/a-tree' } })).toBe(
       '/W/G/a-tree',
     )
-    expect(tabStrip({ projectRoot: '/G', worktreePath: null, chatId: null })).toBe('/G')
-    expect(tabStrip({ projectRoot: '/C/c1', worktreePath: null, chatId: 'c1' })).toBe(CHAT_TABS)
+    expect(tabStrip({ ...chat, openIn: { projectRoot: '/G', worktreePath: null } })).toBe('/G')
   })
 })
 

@@ -1,3 +1,4 @@
+import { folderKey, type PanelFolder } from '../../shared/files'
 import type { Project } from '../../shared/ipc'
 
 /**
@@ -80,7 +81,8 @@ export const CHAT_TABS = 'chats'
 
 /**
  * The row of tabs a session's tab is in, by its key in `layouts`: for a
- * chat's session the chats' (`CHAT_TABS`), otherwise the root of the
+ * chat's session, the row of the folder it is open in (`openIn`), or the
+ * chats' (`CHAT_TABS`) when it is open in none; otherwise the root of the
  * worktree the session runs in, which for the project's own folder is the
  * project's root.
  */
@@ -88,8 +90,10 @@ export function tabStrip(session: {
   projectRoot: string
   worktreePath: string | null
   chatId: string | null
+  openIn: PanelFolder | null
 }): string {
-  return session.chatId === null ? (session.worktreePath ?? session.projectRoot) : CHAT_TABS
+  if (session.chatId === null) return session.worktreePath ?? session.projectRoot
+  return session.openIn === null ? CHAT_TABS : folderKey(session.openIn)
 }
 
 /**

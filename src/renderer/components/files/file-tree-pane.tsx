@@ -1,6 +1,7 @@
 import { FileTree } from '@pierre/trees/react'
 import {
   CopyIcon,
+  CornerDownLeftIcon,
   DeleteIcon,
   FilePlusIcon,
   FolderOpenIcon,
@@ -8,9 +9,10 @@ import {
   PencilIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/files'
 import { api } from '../../lib/api'
+import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
 import {
   ContextMenu,
@@ -77,18 +79,6 @@ function inNameField(event: Event): boolean {
   return nameField(event) !== null
 }
 
-/**
- * Whether a key press deletes what is selected in the tree: ⌘⌫ on macOS,
- * as in Finder, and Delete on Windows and Linux, as in File Explorer. A
- * held key deletes once.
- */
-function isDeleteKey(event: KeyboardEvent): boolean {
-  if (event.altKey || event.shiftKey || event.repeat || event.nativeEvent.isComposing) return false
-  return api.primaryModifier === 'meta'
-    ? event.metaKey && !event.ctrlKey && event.key === 'Backspace'
-    : !event.metaKey && !event.ctrlKey && event.key === 'Delete'
-}
-
 /** The folder a new entry goes in from the menu of `entry`: a folder's own, a file's, or the folder itself for `''`. */
 function newEntryParent(entry: string): string {
   return entry === '' || isFolderPath(entry) ? entry : parentPath(entry)
@@ -112,14 +102,16 @@ export const SETTLING_WIDTH_CLASS =
  * The file panel's tree of a folder, with the folder's name in the window's
  * top row above it. A click on a file opens it in a tab of its own in the
  * focused pane, or shows it in the pane it is open in, while the tree keeps
- * the keyboard focus; a double click, or Enter on the file the arrow keys
- * got to, gives its editor the keyboard focus too. A right click opens the
- * menu of the entry under the pointer, or of the folder itself on no entry:
- * New File and New Folder, in the folder or beside the file, Reveal in Finder
- * (File Explorer on Windows), Copy Path, and for an entry Rename (also F2)
- * and Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes every
- * selected entry when the entry is one of them. It is as wide as the page
- * says (`--file-tree-width`).
+ * the keyboard focus; a double click, or ⌘↓ on the file the arrow keys got
+ * to (Enter on Windows and Linux), gives its editor the keyboard focus too.
+ * A right click opens the menu of the entry under the pointer, or of the
+ * folder itself on no entry: New File and New Folder, in the folder or
+ * beside the file, Reveal in Finder (File Explorer on Windows), Copy Path,
+ * and for an entry Rename (also Return on macOS, or F2) and Delete (also
+ * ⌘⌫, or Delete on Windows and Linux), which deletes every selected entry
+ * when the entry is one of them. Its keys are those of the platform's file
+ * manager (see `fileTreeShortcut`). It is as wide as the page says
+ * (`--file-tree-width`).
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const tree = folderTree(folder)
@@ -201,17 +193,25 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             const field = nameField(event.nativeEvent)
             if (field !== null) tree.emptyNewEntryField(field)
           }}
-          onKeyDown={(event) => {
+          // The keys are taken before the tree gets them: it would take ⌘↓
+          // for ↓, and Return for closing the field that Return opens.
+          onKeyDownCapture={(event) => {
             if (inNameField(event.nativeEvent)) return
-            if (event.key === 'Enter') open(tree.model.getFocusedPath(), true)
-            if (isDeleteKey(event)) {
+            const shortcut = fileTreeShortcut(event.nativeEvent, api.primaryModifier)
+            if (shortcut === null) return
+            const focused = tree.model.getFocusedPath()
+            if (shortcut === 'delete') {
               const selected = tree.model.getSelectedPaths()
-              const focused = tree.model.getFocusedPath()
               const entries = selected.length > 0 ? selected : focused === null ? [] : [focused]
               if (entries.length === 0) return
-              event.preventDefault()
               requestDelete(folder, entries)
+            } else {
+              if (focused === null) return
+              if (shortcut === 'open') open(focused, true)
+              else tree.startRenaming(focused)
             }
+            event.preventDefault()
+            event.stopPropagation()
           }}
         >
           <FileTree
@@ -271,7 +271,13 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
               >
                 <PencilIcon />
                 Rename…
-                <ContextMenuShortcut>F2</ContextMenuShortcut>
+                <ContextMenuShortcut className="flex items-center">
+                  {api.primaryModifier === 'meta' ? (
+                    <CornerDownLeftIcon className="size-3.5" />
+                  ) : (
+                    'F2'
+                  )}
+                </ContextMenuShortcut>
               </ContextMenuItem>
               <ContextMenuItem
                 variant="destructive"

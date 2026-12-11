@@ -45,9 +45,9 @@ function isExpanded(item: FileTreeItemHandle | null): boolean {
  * left when the panel shows the folder again.
  *
  * Its rows also take names: a new file's or folder's, in a row of its own,
- * and an entry's new name, in the entry's row (F2). The tree shows the name
- * at once, as the change on disk is made, and puts back what it showed
- * before when that fails.
+ * and an entry's new name, in the entry's row (F2, or Return on macOS). The
+ * tree shows the name at once, as the change on disk is made, and puts back
+ * what it showed before when that fails.
  */
 export class FolderTree {
   readonly model: FileTree

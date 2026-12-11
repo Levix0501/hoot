@@ -1,5 +1,17 @@
 # hoot
 
+## 0.1.0-alpha.53
+
+### Minor Changes
+
+- [`c3f6e2a`](https://github.com/Levix0501/hoot/commit/c3f6e2a197139b90975b09debb91141a6c2e9a83) - The file tree's context menu now creates files and folders, renames an entry (also F2) with its open tabs following it, and moves entries to the Trash (also ⌘⌫, or Delete on Windows) after asking.
+
+### Patch Changes
+
+- [`52d15b4`](https://github.com/Levix0501/hoot/commit/52d15b4eb3a5fcaed1951f6b3327790607ad042f) - Worktrees created when sending an issue to an agent are now named `issue-<number>` instead of including the issue's title.
+
+- [`395c047`](https://github.com/Levix0501/hoot/commit/395c047485d26375547ee48c2f9a8acfe38614a0) - The trackpad and mouse wheel now scroll Claude Code's fullscreen interface, OpenCode and other programs that take the wheel about as far as they scroll a terminal's own history, instead of about a third as far.
+
 ## 0.1.0-alpha.52
 
 ### Minor Changes

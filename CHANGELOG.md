@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.50
+
+### Patch Changes
+
+- [`1cc15d1`](https://github.com/Levix0501/hoot/commit/1cc15d1ecd730aca39ee3d22ed40c9e65aba3263) - On macOS, sessions start again: since sessions began running in the background, every one failed with "Could not start the session: [object Object]", and a session that cannot start now says why.
+
 ## 0.1.0-alpha.49
 
 ### Minor Changes

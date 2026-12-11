@@ -73,6 +73,7 @@ const api: HootApi = {
   getSessionSnapshot: (id) => ipcRenderer.invoke(IpcChannel.getSessionSnapshot, id),
   setSessionCustomName: (id, customName) =>
     ipcRenderer.send(IpcChannel.setSessionCustomName, id, customName),
+  noteSessionUnread: (id, unread) => ipcRenderer.send(IpcChannel.noteSessionUnread, id, unread),
   startSession: (request) => ipcRenderer.invoke(IpcChannel.startSession, request),
   closeSession: (id) => ipcRenderer.invoke(IpcChannel.closeSession, id),
   writeSession: (id, data, binary = false) =>

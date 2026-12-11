@@ -517,6 +517,7 @@ export class PtyHostDaemon {
                 record.pty.write(reply)
               }
             },
+            windowHasIt: () => record.rendererAttached,
           }),
           pid: child.pid,
           status: 'running',
@@ -596,6 +597,10 @@ export class PtyHostDaemon {
         this.terminatePty(session.pty, signal)
       },
 
+      noteUnread: (id: string, unread: boolean): void => {
+        this.sessions.get(id)?.screen.noteUnread(unread)
+      },
+
       updateMeta: (id, patch): void => {
         const session = this.sessions.get(id)
         if (!session?.meta) return
@@ -644,6 +649,7 @@ export class PtyHostDaemon {
     if (this.platform === 'win32') {
       const once = setTimeout(() => {
         record.program = file
+        record.screen.foregroundChanged(file)
         if (this.activeClient !== null) {
           void this.activeClient.rpc.program(record.id, file)
         }
@@ -661,6 +667,7 @@ export class PtyHostDaemon {
       if (!name || name === reported) return
       reported = name
       record.program = name
+      record.screen.foregroundChanged(name)
       if (this.activeClient !== null) {
         void this.activeClient.rpc.program(record.id, name)
       }

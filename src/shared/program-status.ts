@@ -1,5 +1,3 @@
-import type { Terminal } from '@xterm/xterm'
-
 /*
  * The Program Status Protocol (OSC 7501), revision 0.4: a program tells the
  * terminal it runs in what it is doing, as Claude Code, Codex, OpenCode and
@@ -9,6 +7,8 @@ import type { Terminal } from '@xterm/xterm'
 
 /** A state a program reports of one of its records. */
 export type ProgramState = 'idle' | 'working' | 'blocked' | 'done' | 'error'
+
+const PROGRAM_STATES: readonly ProgramState[] = ['idle', 'working', 'blocked', 'done', 'error']
 
 /** What a report says, as Hoot takes it: about which record, and what of it. */
 export interface ProgramStatusReport {
@@ -121,6 +121,12 @@ const ROOT = ''
  */
 const CHILD_STATES: readonly ProgramState[] = ['working', 'error', 'done', 'idle']
 
+/** A record of what a program reports: its id, `null` for the root record, and its state. */
+export interface ProgramStatusRecord {
+  id: string | null
+  state: ProgramState
+}
+
 /**
  * What the programs in a terminal report of their status: a record for each
  * id, with the state of the last report about it, until a report clears it
@@ -129,6 +135,33 @@ const CHILD_STATES: readonly ProgramState[] = ['working', 'error', 'done', 'idle
 export class ProgramStatusRecords {
   /** In the order they were last reported, the oldest first. */
   private readonly states = new Map<string, ProgramState>()
+
+  /** Records that hold `records`, as `list` gives them (see `replace`). */
+  static from(records: readonly ProgramStatusRecord[]): ProgramStatusRecords {
+    const taken = new ProgramStatusRecords()
+    taken.replace(records)
+    return taken
+  }
+
+  /** Every record, the one reported longest ago first. */
+  list(): ProgramStatusRecord[] {
+    return [...this.states].map(([key, state]) => ({ id: key === ROOT ? null : key, state }))
+  }
+
+  /**
+   * Takes `records`, as `list` gives them, in place of its own: those of a
+   * known state, about the root record or an id that is one, up to the limit.
+   */
+  replace(records: readonly ProgramStatusRecord[]): void {
+    this.states.clear()
+    for (const { id, state } of records) {
+      if (!PROGRAM_STATES.includes(state) || (id !== null && !ID.test(id))) continue
+      const key = id ?? ROOT
+      this.states.delete(key)
+      this.states.set(key, state)
+    }
+    for (const key of [...this.states.keys()].slice(0, -RECORD_LIMIT)) this.states.delete(key)
+  }
 
   /**
    * Takes a report: it replaces its record, which past the limit takes the
@@ -193,6 +226,17 @@ export class ProgramStatusRecords {
  */
 export const PROGRAM_STATUS_REPLY = '\x1b]7501;?\x1b\\'
 
+/**
+ * What a terminal keeps of what the programs in it reported of their status
+ * (see `ProgramStatusWatch.kept`), for another terminal that takes over the
+ * session's screen to go on from.
+ */
+export interface KeptProgramStatus {
+  records: ProgramStatusRecord[]
+  /** The program that had the terminal's foreground first, its shell; `null` before one had it. */
+  shell: string | null
+}
+
 /** Follows what the programs in a terminal report of their status; see `watchProgramStatus`. */
 export interface ProgramStatusWatch {
   /**
@@ -204,6 +248,24 @@ export interface ProgramStatusWatch {
    * or idle at is over.
    */
   foregroundChanged(program: string): void
+  /** What it keeps of the reports so far. */
+  kept(): KeptProgramStatus
+  /**
+   * Goes on from what another terminal kept of the session's reports (see
+   * `kept`) in place of what it keeps, as a terminal that takes over the
+   * session's screen from it, before it reads the screen. `changed` is not
+   * called: the light shows what the records do (see `ProgramStatusRecords.from`).
+   */
+  takeOver(kept: KeptProgramStatus): void
+}
+
+/** What a terminal needs for its programs' reports to be followed: xterm.js's, or its headless one's. */
+export interface ProgramStatusTerminal {
+  input(data: string, wasUserInput?: boolean): void
+  parser: {
+    registerOscHandler(ident: number, callback: (data: string) => boolean): unknown
+    registerEscHandler(id: { final: string }, callback: () => boolean): unknown
+  }
 }
 
 /**
@@ -215,9 +277,7 @@ export interface ProgramStatusWatch {
  * whenever that changes.
  */
 export function watchProgramStatus(
-  terminal: Pick<Terminal, 'input'> & {
-    parser: Pick<Terminal['parser'], 'registerOscHandler' | 'registerEscHandler'>
-  },
+  terminal: ProgramStatusTerminal,
   changed: (status: ProgramState | null) => void,
 ): ProgramStatusWatch {
   const records = new ProgramStatusRecords()
@@ -255,5 +315,46 @@ export function watchProgramStatus(
         update()
       }
     },
+    kept: () => ({ records: records.list(), shell }),
+    takeOver(kept) {
+      records.replace(kept.records)
+      shell = kept.shell
+      status = records.status
+    },
   }
+}
+
+/**
+ * What a session's light keeps of what its program reports: what it reports
+ * of its status (see `ProgramStatusRecords.status`), `null` while it reports
+ * none; and whether it stopped working, or waiting for the user, while the
+ * session was not being viewed, or reported that it is done then, and the
+ * user has not viewed it since.
+ */
+export interface ProgramLight {
+  programStatus: ProgramState | null
+  unread: boolean
+}
+
+/**
+ * What changes about a session's light when what its program reports of its
+ * status changes to `status`, given whether the user is viewing the session.
+ * Once it works again, what it did before has been seen. Once it stops
+ * working, or waiting for the user, it is done unless the user is viewing
+ * it, as when it reports that it is done: a program that does not, such as
+ * Codex, reports that it is idle.
+ */
+export function afterProgramStatus(
+  light: Pick<ProgramLight, 'programStatus'>,
+  status: ProgramState | null,
+  viewed: boolean,
+): Partial<ProgramLight> {
+  const before = light.programStatus
+  if (status === before) return {}
+  if (status === 'working') return { programStatus: status, unread: false }
+  const stopped = before === 'working' || before === 'blocked'
+  if (status === 'done' || (status === 'idle' && stopped)) {
+    return { programStatus: status, unread: !viewed }
+  }
+  return { programStatus: status }
 }

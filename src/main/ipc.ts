@@ -879,6 +879,11 @@ export function registerIpc(deps: IpcDependencies): void {
     if (parsed.success) deps.sessions.setCustomName(...parsed.data)
   })
 
+  on(IpcChannel.noteSessionUnread, (...args) => {
+    const parsed = z.tuple([sessionId, z.boolean()]).safeParse(args)
+    if (parsed.success) deps.sessions.noteUnread(...parsed.data)
+  })
+
   handle(IpcChannel.getSessionHostStatus, async (): Promise<SessionHostStatus> => {
     await deps.sessionHost?.ready
     return (

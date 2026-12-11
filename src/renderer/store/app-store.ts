@@ -104,18 +104,16 @@ import {
   type WorkflowProgress,
 } from '../../shared/workflows'
 import type { CreateIssueWorktreeResult, WorktreeInfo } from '../../shared/worktrees'
-import {
-  afterHookEvent,
-  afterProgramStatus,
-  afterTitle,
-  type Attention,
-  type Failure,
-} from '../lib/session-state'
+import { afterHookEvent, afterTitle, type Attention, type Failure } from '../lib/session-state'
 import { api } from '../lib/api'
 import { isOnList, type ProjectChoice } from '../lib/project-choices'
 import type { SessionShortcut } from '../lib/session-shortcuts'
 import { toast } from '../lib/toast'
-import type { ProgramState } from '../terminal/program-status'
+import {
+  afterProgramStatus,
+  ProgramStatusRecords,
+  type ProgramState,
+} from '../../shared/program-status'
 import {
   createSessionTerminal,
   setTerminalColorScheme,
@@ -1403,8 +1401,11 @@ function fromInfo(
     attention: null,
     turns: [],
     failure: null,
-    programStatus: null,
-    unread: false,
+    // As the background terminal host's terminal kept them, where it does.
+    programStatus: snapshot?.programStatus
+      ? ProgramStatusRecords.from(snapshot.programStatus.records).status
+      : null,
+    unread: snapshot?.unread ?? false,
     customName: record?.customName ?? snapshot?.customName ?? null,
     createdAt: snapshot?.createdAt ?? Date.now(),
   }
@@ -3199,6 +3200,9 @@ export const useAppStore = create<AppState>()((set, get) => {
             info.id,
             snapshot ? { cols: snapshot.cols, rows: snapshot.rows } : undefined,
           )
+          // What its programs reported up to its snapshot, which the reports after it add to.
+          if (snapshot?.programStatus)
+            sessionTerminal.programStatus.takeOver(snapshot.programStatus)
           if (info.status === 'exited') setTerminalInputEnabled(sessionTerminal, false)
         }
         const shown = get().currentPage
@@ -3237,8 +3241,9 @@ export const useAppStore = create<AppState>()((set, get) => {
             hydratingTerminals.add(info.id)
             writeArrived(info.id, kept, () => hydratingTerminals.delete(info.id))
           }
-          // Most likely its shell, which has the foreground between commands.
-          if (info.program !== null) {
+          // Most likely its shell, which has the foreground between commands,
+          // where the host's terminal did not keep which program is.
+          if (info.program !== null && !snapshot?.programStatus) {
             terminals.get(info.id)?.programStatus.foregroundChanged(info.program)
           }
           // Those its hooks reported while no window showed it.
@@ -4751,6 +4756,19 @@ useAppStore.subscribe((state) => {
       state.sessions,
     ),
   })
+})
+
+// The background terminal host keeps whether each session's program finished
+// something the user has not viewed, for the window that takes the session
+// over when Hoot starts again, as after an update.
+useAppStore.subscribe((state, previous) => {
+  if (state.sessions === previous.sessions) return
+  const before = new Map(previous.sessions.map((session) => [session.id, session.unread]))
+  for (const session of state.sessions) {
+    if (session.unread !== (before.get(session.id) ?? false)) {
+      api.noteSessionUnread(session.id, session.unread)
+    }
+  }
 })
 
 // Files open as tabs among the sessions of their folder.

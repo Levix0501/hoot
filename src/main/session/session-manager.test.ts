@@ -42,6 +42,7 @@ class FakeHost extends EventEmitter implements PtyHost {
   }
   remove?: (id: string) => void
   updateMeta?: PtyHost['updateMeta']
+  noteUnread?: PtyHost['noteUnread']
   snapshot?: PtyHost['snapshot']
 }
 
@@ -763,6 +764,16 @@ describe("the cleanup of a session's launch", () => {
     expect(updates.at(-1)).toMatchObject({ id: 's1', status: 'exited' })
     await manager.close('s1')
     expect(manager.list()).toEqual([])
+  })
+
+  it('notes in the host whether a session it has finished something unseen', () => {
+    const { manager, host } = setup()
+    const noted: Array<[string, boolean]> = []
+    host.noteUnread = (id, unread) => noted.push([id, unread])
+    manager.restore([daemonSession('live-1')])
+    manager.noteUnread('live-1', true)
+    manager.noteUnread('unknown', true)
+    expect(noted).toEqual([['live-1', true]])
   })
 
   it('restores live and abnormally exited daemon sessions, reconciles normal exits, and replays buffered hooks', async () => {

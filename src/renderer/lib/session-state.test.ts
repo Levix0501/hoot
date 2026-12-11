@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { HookEvent, HookEventReport } from '../../shared/hoot-cli'
 import type { SessionExit } from '../../shared/session'
-import type { ProgramState } from '../terminal/program-status'
+import { afterProgramStatus, type ProgramState } from '../../shared/program-status'
 import {
   afterHookEvent,
-  afterProgramStatus,
   afterTitle,
   sessionsSummary,
   sessionState,

@@ -44,6 +44,7 @@ export interface PtyHost {
     id: string,
     patch: Partial<Pick<PtySessionMetadata, 'providerId' | 'customName'>>,
   ): void
+  noteUnread?(id: string, unread: boolean): void
   snapshot?(id: string): Promise<PtySessionSnapshot | null>
   remove?(id: string): void
   on(event: 'data', listener: (id: string, data: string, seq?: number) => void): unknown
@@ -341,6 +342,15 @@ export class SessionManager extends EventEmitter<{
       createdAt: record.createdAt,
       ...(hookEvents ? { hookEvents } : {}),
     }
+  }
+
+  /**
+   * Notes whether the window has the session's program as having finished
+   * something the user has not viewed since, so that a window that takes the
+   * session over shows it so too (see `PtySessionSnapshot.unread`).
+   */
+  noteUnread(id: string, unread: boolean): void {
+    if (this.records.has(id)) this.options.host.noteUnread?.(id, unread)
   }
 
   /** Updates the user-given name for a non-chat session so it survives reconnects. */

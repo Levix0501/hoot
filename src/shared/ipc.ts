@@ -350,6 +350,7 @@ export const IpcChannel = {
   listSessions: 'session:list',
   getSessionSnapshot: 'session:get-snapshot',
   setSessionCustomName: 'session:set-custom-name',
+  noteSessionUnread: 'session:note-unread',
   startSession: 'session:start',
   closeSession: 'session:close',
   writeSession: 'session:write',
@@ -632,6 +633,12 @@ export interface HootApi {
   getSessionSnapshot(id: string): Promise<SessionSnapshot | null>
   /** Persists a user-given name for a non-chat session in the background host. */
   setSessionCustomName(id: string, customName: string | null): void
+  /**
+   * Notes whether the window has the session's program as having finished
+   * something the user has not viewed since, for a window that takes the
+   * session over after Hoot restarts.
+   */
+  noteSessionUnread(id: string, unread: boolean): void
   /**
    * Starts a session's process; a chat's or saved session's once any other
    * session of it, as one the window closed, has ended.

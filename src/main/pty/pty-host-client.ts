@@ -217,6 +217,15 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
     void this.connection?.rpc.updateMeta(id, patch)
   }
 
+  /**
+   * Notes in the daemon whether the window has the session's program as
+   * having finished something unseen, where the daemon takes that (see
+   * `PtyHostFunctions.noteUnread`).
+   */
+  noteUnread(id: string, unread: boolean): void {
+    if (this.supports('noteUnread')) void this.connection?.rpc.noteUnread(id, unread)
+  }
+
   async snapshot(id: string): Promise<PtySessionSnapshot | null> {
     const connection = this.connection
     if (!connection) return null

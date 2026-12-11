@@ -203,6 +203,33 @@ describe('ProgramStatusRecords', () => {
   })
 })
 
+describe('ProgramStatusRecords.list and from', () => {
+  it('gives the records the one reported longest ago first, which records made from them take', () => {
+    const records = recordsOf('state=working:id=build', 'state=idle', 'state=blocked:id=build/test')
+    expect(records.list()).toEqual([
+      { id: 'build', state: 'working' },
+      { id: null, state: 'idle' },
+      { id: 'build/test', state: 'blocked' },
+    ])
+    const taken = ProgramStatusRecords.from(records.list())
+    expect(taken.list()).toEqual(records.list())
+    expect(taken.status).toBe('blocked')
+  })
+
+  it('takes only records of a known state, about the root record or an id that is one, up to the limit', () => {
+    const records = ProgramStatusRecords.from([
+      { id: null, state: 'working' },
+      { id: 'a b', state: 'done' },
+      { id: 'x', state: 'clear' as ProgramState },
+      ...Array.from({ length: 256 }, (_, n) => ({ id: `n${n}`, state: 'done' as const })),
+    ])
+    expect(records.list()).toHaveLength(256)
+    // The oldest gave way, the root record among them.
+    expect(records.list()[0]).toEqual({ id: 'n0', state: 'done' })
+    expect(records.status).toBe('done')
+  })
+})
+
 describe('watchProgramStatus', () => {
   it('answers a program asking whether it takes reports, before the device attributes asked next', async () => {
     const { answers, write } = watched()
@@ -232,6 +259,32 @@ describe('watchProgramStatus', () => {
     await write('\x1b]7501;state=done\x1b\\')
     await write('\x1bc')
     expect(changes).toEqual(['done', null])
+  })
+
+  it('goes on from what another terminal kept of the reports, without telling of it', async () => {
+    const before = watched()
+    before.watch.foregroundChanged('zsh')
+    before.watch.foregroundChanged('codex')
+    await before.write('\x1b]7501;state=working:id=one\x1b\\\x1b]7501;state=done:id=two\x1b\\')
+    const kept = before.watch.kept()
+    expect(kept).toEqual({
+      records: [
+        { id: 'one', state: 'working' },
+        { id: 'two', state: 'done' },
+      ],
+      shell: 'zsh',
+    })
+
+    const after = watched()
+    after.watch.takeOver(kept)
+    expect(after.changes).toEqual([])
+    // A report after them changes what the light shows of them all.
+    await after.write('\x1b]7501;state=clear:id=one\x1b\\')
+    expect(after.changes).toEqual(['done'])
+    // The shell it kept is the one whose foreground ends what the program was doing.
+    await after.write('\x1b]7501;state=working:id=three\x1b\\')
+    after.watch.foregroundChanged('zsh')
+    expect(after.changes).toEqual(['done', 'working', 'done'])
   })
 
   it('drops what the program was doing, waiting for or idle at, once its shell has the foreground back', async () => {

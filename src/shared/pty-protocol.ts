@@ -3,15 +3,18 @@
  * host daemon, and the renderer's session host controls.
  */
 import type { HookEventReport } from './hoot-cli'
+import type { KeptProgramStatus } from './program-status'
 import type { ToolId } from './tools'
 
 /**
  * The version of the protocol between the main process and the detached pty
  * host daemon, which names the daemon's socket and state file (see
  * `ptyHostSocketPath`), so that a Hoot only ever talks to a daemon of its own
- * protocol. A new function the daemon provides keeps the version: a Hoot that
- * adopts an older daemon checks `PtyHostClient.supports` before calling it.
- * Any other change to the functions, events or their arguments bumps it; an
+ * protocol. A new function the daemon provides keeps the version, as does a
+ * new field of what a function returns that a Hoot can do without: a Hoot
+ * that adopts an older daemon checks `PtyHostClient.supports` before calling
+ * a function, and finds such a field absent. Any other change to the
+ * functions, events or their arguments bumps it; an
  * updated Hoot then starts a daemon of its own for new sessions, while the
  * old daemon keeps the sessions it has until they end.
  */
@@ -79,6 +82,19 @@ export interface PtySessionSnapshot {
    * hold together: live chunks up to it are already in them.
    */
   seq: number
+  /**
+   * What the daemon's terminal kept of what the session's programs reported
+   * of their status up to `snapshot`, which the window's terminal goes on
+   * from before it reads `tail`; absent from a daemon older than that.
+   */
+  programStatus?: KeptProgramStatus
+  /**
+   * Whether the session's program finished something that no window has
+   * shown since (see `ProgramLight.unread`): as the last window to show the
+   * session noted it, and after what its program reported while no window
+   * had it; absent from a daemon older than that.
+   */
+  unread?: boolean
 }
 
 /** Full session snapshot returned to the renderer when restoring a terminal. */
@@ -154,6 +170,11 @@ export interface PtyHostFunctions {
    * attached to its console instead.
    */
   kill(id: string, signal: string): void
+  /**
+   * Notes whether the window has the session's program as having finished
+   * something the user has not viewed since (see `PtySessionSnapshot.unread`).
+   */
+  noteUnread(id: string, unread: boolean): void
   /** Updates mutable session metadata stored in the daemon. */
   updateMeta(
     id: string,

@@ -1,7 +1,7 @@
 import type { HookEventReport } from '../../shared/hoot-cli'
 import { describeExit, isClaudeCodeWorkingTitle, type SessionExit } from '../../shared/session'
 import type { ToolId } from '../../shared/tools'
-import type { ProgramState } from '../terminal/program-status'
+import type { ProgramState } from '../../shared/program-status'
 
 /**
  * What the hooks of a Claude Code session last said waits for the user, until
@@ -122,7 +122,7 @@ export type StateChange = Partial<
  * session. Claude Code working again ends the dialog it waited on, which the
  * user answered. When it stops working, it is done unless the user is
  * viewing it; while it reports its status, what it reports tells that
- * instead (see `afterProgramStatus`).
+ * instead (see `afterProgramStatus` in shared/program-status.ts).
  */
 export function afterTitle(
   session: StateSource,
@@ -140,29 +140,6 @@ export function afterTitle(
     return { unread: !viewed }
   }
   return {}
-}
-
-/**
- * What changes about a session's state when what its program reports of its
- * status changes to `status`, given whether the user is viewing the session.
- * Once it works again, what it did before has been seen. Once it stops
- * working, or waiting for the user, it is done unless the user is viewing
- * it, as when it reports that it is done: a program that does not, such as
- * Codex, reports that it is idle.
- */
-export function afterProgramStatus(
-  session: StateSource,
-  status: ProgramState | null,
-  viewed: boolean,
-): StateChange {
-  const before = session.programStatus
-  if (status === before) return {}
-  if (status === 'working') return { programStatus: status, unread: false }
-  const stopped = before === 'working' || before === 'blocked'
-  if (status === 'done' || (status === 'idle' && stopped)) {
-    return { programStatus: status, unread: !viewed }
-  }
-  return { programStatus: status }
 }
 
 /**

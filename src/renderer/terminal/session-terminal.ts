@@ -1,7 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { api } from '../lib/api'
-import { watchProgramStatus, type ProgramState, type ProgramStatusWatch } from './program-status'
+import {
+  watchProgramStatus,
+  type ProgramState,
+  type ProgramStatusWatch,
+} from '../../shared/program-status'
 import { connectClipboard } from './terminal-clipboard'
 import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
 import { terminalTheme, type ColorScheme } from './themes'

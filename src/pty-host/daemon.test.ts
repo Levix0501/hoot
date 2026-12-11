@@ -257,6 +257,48 @@ describe('TerminalScreen', () => {
     }
   })
 
+  it('keeps what the programs report of their status, and what they finished while no window had the session', async () => {
+    let windowHasIt = true
+    const screen = new TerminalScreen({ cols: 80, rows: 24, windowHasIt: () => windowHasIt })
+    try {
+      screen.write('\x1b]7501;state=working:app=claude-code\x1b\\')
+      expect(await screen.snapshot()).toMatchObject({
+        programStatus: { records: [{ id: null, state: 'working' }], shell: null },
+        unread: false,
+      })
+      // A window that has the session says whether the user saw it finish.
+      screen.write('\x1b]7501;state=done:app=claude-code\x1b\\')
+      expect((await screen.snapshot()).unread).toBe(false)
+      screen.noteUnread(true)
+      expect((await screen.snapshot()).unread).toBe(true)
+      screen.noteUnread(false)
+
+      // Without one, no one sees it work and finish again.
+      windowHasIt = false
+      screen.write('\x1b]7501;state=working:app=claude-code\x1b\\')
+      screen.write('\x1b]7501;state=done:app=claude-code\x1b\\')
+      expect(await screen.snapshot()).toMatchObject({
+        programStatus: { records: [{ id: null, state: 'done' }] },
+        unread: true,
+      })
+    } finally {
+      screen.dispose()
+    }
+  })
+
+  it('drops what a program was doing once the shell has the foreground back, after what it wrote before', async () => {
+    const screen = new TerminalScreen({ cols: 80, rows: 24 })
+    try {
+      screen.foregroundChanged('zsh')
+      screen.foregroundChanged('codex')
+      screen.write('\x1b]7501;state=working:app=codex\x1b\\')
+      screen.foregroundChanged('zsh')
+      expect((await screen.snapshot()).programStatus).toEqual({ records: [], shell: 'zsh' })
+    } finally {
+      screen.dispose()
+    }
+  })
+
   it('emits VT query replies through onQueryReply when requested', async () => {
     const replies: string[] = []
     const screen = new TerminalScreen({
@@ -342,6 +384,42 @@ describe('PtyHostDaemon & PtyHostClient', () => {
     expect(secondChunks).toHaveLength(1)
     expect(secondChunks[0]![0]).toBe('after reopen\r\n')
     expect(secondChunks[0]![1]).toBeGreaterThan(snap!.seq)
+  })
+
+  it('gives a window that takes a session over what its program reported, and whether it finished something unseen', async () => {
+    const { factory, spawned } = makeFakePtyFactory()
+    expect(await makeDaemon({ pty: factory }).start()).toBe(true)
+
+    const first = makeClient('1.0.0')
+    await first.spawn(spawnRequest('working'))
+    await first.spawn(spawnRequest('finishing'))
+    for (const session of spawned)
+      session.pty.emitData('\x1b]7501;state=working:app=claude-code\x1b\\')
+    await delay(30)
+    expect(first.supports('noteUnread')).toBe(true)
+
+    // Hoot quits to update while both work; one finishes before Hoot is back.
+    await first.detach()
+    spawned[1]!.pty.emitData('\x1b]7501;state=done:app=claude-code\x1b\\')
+    await delay(30)
+
+    const second = makeClient('1.1.0')
+    expect(await attach(second)).toHaveLength(2)
+    expect(await second.snapshot('working')).toMatchObject({
+      programStatus: { records: [{ id: null, state: 'working' }], shell: null },
+      unread: false,
+    })
+    expect(await second.snapshot('finishing')).toMatchObject({
+      programStatus: { records: [{ id: null, state: 'done' }], shell: null },
+      unread: true,
+    })
+
+    // The window that has them now says what the user has seen.
+    second.noteUnread('finishing', false)
+    spawned[0]!.pty.emitData('\x1b]7501;state=done:app=claude-code\x1b\\')
+    await delay(30)
+    expect((await second.snapshot('finishing'))!.unread).toBe(false)
+    expect((await second.snapshot('working'))!.unread).toBe(false)
   })
 
   it('answers only a client that sends the secret it noted, and takes hook events from any', async () => {

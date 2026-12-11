@@ -487,7 +487,8 @@ export function IssuesGroup() {
       data-testid="issues-group"
     >
       {expanded && <GroupEdge group={group} />}
-      <div className="group/title relative shrink-0 px-2 pt-2">
+      {/* Collapsed, the title sits as far from the line below it as from its own top border. */}
+      <div className={cn('group/title relative shrink-0 px-2 pt-2', !expanded && 'pb-2')}>
         <GroupLabel
           name="Issues"
           expanded={expanded}

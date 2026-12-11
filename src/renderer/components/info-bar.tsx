@@ -187,16 +187,16 @@ function Contents({ contents }: { contents: InfoBarContents }) {
  * and its effort level, and how full its context window is, as the plugin
  * Hoot gives Claude Code reports them (see `InfoBarReport`), then how much of
  * the computer's memory is in use. All of it shows at once, once all of it is
- * known (see `infoBarContents`), lined up with the terminal's text. The Issues
- * window's button floats over the bar's right end, so the bar keeps clear of
- * it. Shown for one session only: a bar for another session is another bar,
- * keyed by it.
+ * known (see `infoBarContents`), lined up with the terminal's text. It is as
+ * high as the sidebar's footer, so that at the window's bottom it lines up
+ * with Settings. Shown for one session only: a bar for another session is
+ * another bar, keyed by it.
  */
 export function InfoBar({ sessionId }: { sessionId: string }) {
   const contents = infoBarContents(useInfoBarReport(sessionId), useSystemMemory())
   return (
     <div
-      className="flex h-8 shrink-0 items-center gap-4 bg-background pr-28 pl-3.5 text-xs text-muted-foreground"
+      className="flex h-11.5 shrink-0 items-center gap-4 bg-background px-3.5 text-[13px] text-muted-foreground"
       data-testid="info-bar"
     >
       {contents !== null && <Contents contents={contents} />}

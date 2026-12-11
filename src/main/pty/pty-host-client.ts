@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createBirpc, type BirpcReturn } from 'birpc'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import { readNdjson, writeNdjson } from '../../pty-host/ndjson-stream'
+import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
 import {
   PTY_PROTOCOL_VERSION,
   type DaemonAuthMessage,
@@ -415,6 +416,8 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
         on: (handler) => {
           rpcHandler = handler
         },
+        serialize: serializeRpcMessage,
+        deserialize: deserializeRpcMessage,
         eventNames: ['write', 'resize', 'kill', 'updateMeta', 'remove'],
         timeout: this.options.callTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS,
       },

@@ -8,6 +8,9 @@ patchedDependencies:
   '@xterm/xterm@6.1.0-beta.304':
     hash: 087b29e142c60d2aca735b690d52eb350426e26556479ef6e5b5eb334c72e5f2
     path: patches/@xterm__xterm@6.1.0-beta.304.patch
+  node-pty@1.2.0-beta.15:
+    hash: 40e111f2434f48f001fb0f383670c8c2cf304cb4c4ea050f32477a77f7900a8c
+    path: patches/node-pty@1.2.0-beta.15.patch
 
 importers:
 
@@ -24,7 +27,7 @@ importers:
         version: 4.2.2
       node-pty:
         specifier: 1.2.0-beta.15
-        version: 1.2.0-beta.15
+        version: 1.2.0-beta.15(patch_hash=40e111f2434f48f001fb0f383670c8c2cf304cb4c4ea050f32477a77f7900a8c)
       smol-toml:
         specifier: ^1.9.1
         version: 1.9.1
@@ -7694,7 +7697,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pty@1.2.0-beta.15:
+  node-pty@1.2.0-beta.15(patch_hash=40e111f2434f48f001fb0f383670c8c2cf304cb4c4ea050f32477a77f7900a8c):
     dependencies:
       node-addon-api: 7.1.1
 

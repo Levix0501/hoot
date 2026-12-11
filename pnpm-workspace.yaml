@@ -10,5 +10,12 @@ ignoredBuiltDependencies:
 # previous one's mouseup was handled removed the drag and release listeners for good, so clicks
 # stopped working. Only lib/xterm.mjs, the build Vite bundles, is patched. Remove the patch once a
 # published @xterm/xterm has both.
+#
+# A fix to node-pty from its pull request microsoft/node-pty#924 (open): node-pty turns the path
+# of its spawn-helper from app.asar into app.asar.unpacked also when it was loaded from
+# app.asar.unpacked already, as the pty host daemon of a packaged Hoot loads it, and the path it
+# gets does not exist, so on macOS no session could start. Only lib/unixTerminal.js, the file
+# that runs, is patched. Remove the patch once a published node-pty has the fix.
 patchedDependencies:
   '@xterm/xterm@6.1.0-beta.304': patches/@xterm__xterm@6.1.0-beta.304.patch
+  node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch

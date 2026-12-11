@@ -19,6 +19,7 @@ import {
 } from '../shared/pty-protocol'
 import { PtyHostDaemon, type PtyFactory, type PtyHostDaemonOptions } from './daemon'
 import { readNdjson, writeNdjson } from './ndjson-stream'
+import { deserializeRpcMessage } from './rpc-errors'
 import { TerminalScreen } from './terminal-screen'
 
 class FakePty {
@@ -513,6 +514,24 @@ describe('PtyHostDaemon & PtyHostClient', () => {
     await daemon.stop(true)
     expect(await exited).toEqual([1, false])
     expect(client.getStatus(0, 0).running).toBe(false)
+  })
+
+  it('gives Hoot the reason a session could not start', async () => {
+    const factory: PtyFactory = {
+      spawn() {
+        throw new Error('posix_spawn failed: No such file or directory')
+      },
+    }
+    await makeDaemon({ pty: factory }).start()
+    const failed = makeClient().spawn(spawnRequest('s1'))
+    await expect(failed).rejects.toBeInstanceOf(Error)
+    await expect(failed).rejects.toThrow('posix_spawn failed: No such file or directory')
+  })
+
+  it('says so when a daemon of an earlier Hoot gives no reason', () => {
+    // How that daemon answered a call that failed.
+    const reply = deserializeRpcMessage({ t: 's', i: 'call-1', e: {} }) as { e: unknown }
+    expect(reply.e).toEqual(new Error('The terminal host did not say what went wrong.'))
   })
 
   it.skipIf(!fs.existsSync(builtDaemon))(

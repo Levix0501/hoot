@@ -7,6 +7,7 @@ import type { IPty } from 'node-pty'
 import { z } from 'zod'
 import { REPORTED_EVENTS, type HookEventReport } from '../shared/hoot-cli'
 import { readNdjson, writeNdjson } from './ndjson-stream'
+import { deserializeRpcMessage, serializeRpcMessage } from './rpc-errors'
 import {
   PTY_PROTOCOL_VERSION,
   type DaemonHookMessage,
@@ -378,6 +379,8 @@ export class PtyHostDaemon {
           on: (handler) => {
             rpcHandler = handler
           },
+          serialize: serializeRpcMessage,
+          deserialize: deserializeRpcMessage,
           eventNames: ['data', 'exit', 'pid', 'program', 'hookEvent'],
         },
       )

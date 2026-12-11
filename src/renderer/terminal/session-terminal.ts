@@ -8,6 +8,7 @@ import {
 } from '../../shared/program-status'
 import { connectClipboard } from './terminal-clipboard'
 import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
+import { connectLinks } from './terminal-links'
 import { terminalTheme, type ColorScheme } from './themes'
 import { applyCurrentUnicodeWidths } from './unicode-widths'
 
@@ -66,6 +67,7 @@ export function createSessionTerminal(
   const fit = new FitAddon()
   terminal.loadAddon(fit)
   connectClipboard(terminal)
+  connectLinks(terminal)
   applyCurrentUnicodeWidths(terminal)
   return { terminal, fit, programStatus: watchProgramStatus(terminal, programStatusChanged) }
 }

@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.51
+
+### Patch Changes
+
+- [`635b8dc`](https://github.com/Levix0501/hoot/commit/635b8dccae8e0fa0182ca68577ba3f1b0aa6f80c) - The collapsed Issues group's title sits centered between the lines around it, and the info bar under a Claude Code session is as high as the sidebar's Settings row and lines up with it, in slightly larger text.
+
 ## 0.1.0-alpha.50
 
 ### Patch Changes

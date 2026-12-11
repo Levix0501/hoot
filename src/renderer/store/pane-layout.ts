@@ -176,6 +176,27 @@ export function removeTab(
 }
 
 /**
+ * Gives tabs other names where they are, as a file's once it is renamed:
+ * `renamed` gives a tab's new name, or the tab itself to keep it. The same
+ * layout when no tab changes.
+ */
+export function renameTabs(layout: PaneLayout, renamed: (tab: PaneTab) => PaneTab): PaneLayout {
+  let changed = false
+  const panes: Record<string, Pane> = {}
+  for (const [id, pane] of Object.entries(layout.panes)) {
+    const tabs = pane.tabs.map(renamed)
+    const active = pane.active === null ? null : renamed(pane.active)
+    if (active === pane.active && tabs.every((tab, index) => tab === pane.tabs[index])) {
+      panes[id] = pane
+      continue
+    }
+    changed = true
+    panes[id] = { tabs, active }
+  }
+  return changed ? { ...layout, panes } : layout
+}
+
+/**
  * Puts `tab` in pane `paneId` at `index` (at its end without one), taking it
  * out of the pane it was in first: `index` counts the pane's tabs without it.
  * There it is shown, and its pane focused, when `activate`. A pane it leaves

@@ -4,7 +4,16 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_OPENED_FILE_BYTES } from '../../shared/files'
 import { removeTestFolder } from '../test-support'
-import { addFileNextTo, entryLocation, listFolder, readFile, writeTextFile } from './folder-files'
+import {
+  addFileNextTo,
+  createEntry,
+  entryLocation,
+  listFolder,
+  readFile,
+  renameEntry,
+  trashEntries,
+  writeTextFile,
+} from './folder-files'
 
 describe('folder files', () => {
   let root: string
@@ -279,6 +288,133 @@ describe('folder files', () => {
         expect((await addFileNextTo(folder, document, 'a.png', bytes, '')).kind).toBe('error')
       }
       expect(fs.existsSync(path.join(root, 'a.png'))).toBe(false)
+    })
+  })
+
+  describe('createEntry', () => {
+    it('creates an empty file, or an empty folder for a folder path', async () => {
+      expect(await createEntry(folder, 'src/new.ts')).toEqual({ kind: 'created' })
+      expect(bytesOf('src/new.ts')).toEqual([])
+      expect(await createEntry(folder, 'docs/')).toEqual({ kind: 'created' })
+      expect(fs.readdirSync(path.join(folder, 'docs'))).toEqual([])
+    })
+
+    it('writes over nothing that has the name already', async () => {
+      write('a.ts', 'kept')
+      expect(await createEntry(folder, 'a.ts')).toEqual({ kind: 'exists' })
+      expect(await createEntry(folder, 'a.ts/')).toEqual({ kind: 'exists' })
+      expect(await createEntry(folder, 'src')).toEqual({ kind: 'exists' })
+      expect(await createEntry(folder, 'src/')).toEqual({ kind: 'exists' })
+      expect(fs.readFileSync(path.join(folder, 'a.ts'), 'utf8')).toBe('kept')
+    })
+
+    it('creates nothing outside the folder, nor the folder itself, nor in a folder that is gone', async () => {
+      for (const entry of ['', '../x.ts', 'src/../../x/']) {
+        expect((await createEntry(folder, entry)).kind).toBe('error')
+      }
+      expect((await createEntry(folder, 'gone/x.ts')).kind).toBe('error')
+      expect(fs.existsSync(path.join(root, 'x.ts'))).toBe(false)
+      expect(fs.existsSync(path.join(folder, 'gone'))).toBe(false)
+    })
+  })
+
+  describe('renameEntry', () => {
+    it('renames a file, and a folder with what it holds', async () => {
+      write('a.ts', 'a')
+      write('src/index.ts', 'index')
+      expect(await renameEntry(folder, 'a.ts', 'b.ts')).toEqual({ kind: 'renamed' })
+      expect(fs.readFileSync(path.join(folder, 'b.ts'), 'utf8')).toBe('a')
+      expect(fs.existsSync(path.join(folder, 'a.ts'))).toBe(false)
+      expect(await renameEntry(folder, 'src/', 'lib/')).toEqual({ kind: 'renamed' })
+      expect(fs.readFileSync(path.join(folder, 'lib', 'index.ts'), 'utf8')).toBe('index')
+      expect(fs.existsSync(path.join(folder, 'src'))).toBe(false)
+    })
+
+    it('renames nothing over another entry', async () => {
+      write('a.ts', 'a')
+      write('b.ts', 'b')
+      fs.mkdirSync(path.join(folder, 'lib'))
+      expect(await renameEntry(folder, 'a.ts', 'b.ts')).toEqual({ kind: 'exists' })
+      expect(await renameEntry(folder, 'src/', 'lib/')).toEqual({ kind: 'exists' })
+      expect(fs.readFileSync(path.join(folder, 'a.ts'), 'utf8')).toBe('a')
+      expect(fs.readFileSync(path.join(folder, 'b.ts'), 'utf8')).toBe('b')
+      expect(fs.existsSync(path.join(folder, 'src'))).toBe(true)
+    })
+
+    it('gives an entry its own name in another case', async () => {
+      write('readme.md', 'hi')
+      expect(await renameEntry(folder, 'readme.md', 'README.md')).toEqual({ kind: 'renamed' })
+      expect(fs.readdirSync(folder).toSorted()).toEqual(['README.md', 'src'])
+      expect(await renameEntry(folder, 'src/', 'Src/')).toEqual({ kind: 'renamed' })
+      expect(fs.readdirSync(folder).toSorted()).toEqual(['README.md', 'Src'])
+    })
+
+    it('says when the entry is gone', async () => {
+      expect(await renameEntry(folder, 'gone.ts', 'b.ts')).toEqual({ kind: 'missing' })
+    })
+
+    it('keeps a folder out of itself, and files and folders apart', async () => {
+      write('a.ts', '')
+      for (const [from, to] of [
+        ['src/', 'src/deep/'],
+        ['a.ts', 'a/'],
+        ['src/', 'lib'],
+        ['', 'x/'],
+        ['a.ts', '../a.ts'],
+      ] as const) {
+        expect((await renameEntry(folder, from, to)).kind).toBe('error')
+      }
+      expect(fs.readdirSync(folder).toSorted()).toEqual(['a.ts', 'src'])
+    })
+  })
+
+  describe('trashEntries', () => {
+    const trashed: string[] = []
+    const trash = async (location: string) => {
+      trashed.push(location)
+      await fs.promises.rm(location, { recursive: true })
+    }
+
+    beforeEach(() => {
+      trashed.length = 0
+    })
+
+    it('moves the entries to the Trash, one after another', async () => {
+      write('a.ts', '')
+      write('src/index.ts', '')
+      expect(await trashEntries(folder, ['a.ts', 'src/'], trash)).toEqual({
+        kind: 'trashed',
+        failed: [],
+      })
+      expect(trashed).toEqual([path.join(folder, 'a.ts'), path.join(folder, 'src')])
+      expect(fs.readdirSync(folder)).toEqual([])
+    })
+
+    it('leaves out what is gone already', async () => {
+      write('src/index.ts', '')
+      expect(await trashEntries(folder, ['src/', 'src/index.ts', 'gone.ts'], trash)).toEqual({
+        kind: 'trashed',
+        failed: [],
+      })
+      expect(trashed).toEqual([path.join(folder, 'src')])
+    })
+
+    it('says which entries did not go, and why', async () => {
+      write('a.ts', '')
+      write('b.ts', '')
+      const refusing = async (location: string) => {
+        if (location === path.join(folder, 'a.ts')) throw new Error('Not today.')
+        await trash(location)
+      }
+      expect(await trashEntries(folder, ['a.ts', 'b.ts', '', '../x'], refusing)).toEqual({
+        kind: 'trashed',
+        failed: [
+          { entry: 'a.ts', message: 'Not today.' },
+          { entry: '', message: '"" is not in the folder.' },
+          { entry: '../x', message: '"../x" is not in the folder.' },
+        ],
+      })
+      expect(fs.readdirSync(folder).toSorted()).toEqual(['a.ts', 'src'])
     })
   })
 })

@@ -3,16 +3,22 @@ import { create } from 'zustand'
 import { FILE_TREE_WIDTH, fileTreeWidthWithin, type FilePanelLayout } from '../../shared/file-panel'
 import {
   entryExtension,
+  entryName,
   folderKey,
   isFolderPath,
+  isInEntry,
   isMarkdownPath,
+  outermostEntries,
+  parentPath,
+  renamedPath,
   type FileVersion,
   type PanelFolder,
   type ReadFileResult,
 } from '../../shared/files'
-import { FolderTree } from '../files/folder-tree'
+import { FolderTree, type Naming } from '../files/folder-tree'
 import { api } from '../lib/api'
 import { diskChange } from '../lib/file-sync'
+import { toast } from '../lib/toast'
 
 /** How long a file waits after its last edit before it is saved, in milliseconds. */
 export const AUTOSAVE_DELAY_MS = 3_000
@@ -102,6 +108,14 @@ export interface FolderFiles {
   tabs: FileTab[]
 }
 
+/** Entries of a folder the user asked to move to the Trash, until they say whether to. */
+export interface Deletion {
+  key: string
+  folder: PanelFolder
+  /** The entries, none of them in another (see `outermostEntries`). */
+  entries: string[]
+}
+
 export interface FilesState {
   /** Whether the panel of the folder's tree is shown, and how wide it is. */
   layout: FilePanelLayout
@@ -113,6 +127,8 @@ export interface FilesState {
   folders: Record<string, FolderFiles>
   /** A tab with edits that could not be saved, which closing loses once the user confirms. */
   discarding: { key: string; path: string } | null
+  /** Entries that go to the Trash once the user confirms it. */
+  deleting: Deletion | null
   setLayout(layout: FilePanelLayout): void
   setPanelOpen(open: boolean): void
   togglePanel(): void
@@ -146,6 +162,25 @@ export interface FilesState {
   resolveConflict(key: string, path: string, keep: 'mine' | 'disk'): void
   /** An entry the panel follows changed on disk; `root` is its folder's root. */
   fileChanged(root: string, entry: string): void
+  /**
+   * Creates an entry named in the tree: an empty file, which opens, or an
+   * empty folder for a folder path. Resolves with whether it was created.
+   */
+  createEntry(folder: PanelFolder, entry: string): Promise<boolean>
+  /**
+   * Renames an entry renamed in the tree, and the tabs of its files with it,
+   * which keep their edits. Resolves with whether it was renamed.
+   */
+  renameEntry(folder: PanelFolder, from: string, to: string): Promise<boolean>
+  /** Gives the tabs of files whose paths changed their new paths: `renames` maps old paths to new. */
+  renameTabs(key: string, renames: ReadonlyMap<string, string>): void
+  /** Asks the user whether to move entries of a folder, and what is in them, to the Trash. */
+  requestDelete(folder: PanelFolder, entries: readonly string[]): void
+  /**
+   * The user's answer: the entries go to the Trash, and the tabs of their
+   * files close, edits and all; or nothing happens.
+   */
+  answerDelete(confirmed: boolean): void
 }
 
 export function isUnsaved(text: OpenText): boolean {
@@ -241,6 +276,20 @@ export function requestOpenFile(folder: PanelFolder, path: string, options: Open
   fileOpener(folder, path, options)
 }
 
+type FileTabsRenamer = (key: string, renames: ReadonlyMap<string, string>) => void
+
+/** How the window renames the tabs of files whose paths changed (see `setFileTabsRenamer`). */
+let fileTabsRenamer: FileTabsRenamer = (key, renames) =>
+  useFilesStore.getState().renameTabs(key, renames)
+
+/**
+ * Sets how the window renames the tabs of files whose paths changed, which
+ * the window's store does, as its rows of tabs and its pages name them too.
+ */
+export function setFileTabsRenamer(renamer: FileTabsRenamer): void {
+  fileTabsRenamer = renamer
+}
+
 /** The trees of the folders the panel has shown, by folder key. */
 const trees = new Map<string, FolderTree>()
 /** The editors on screen, by tab key: the shown tabs', one for each file at most. */
@@ -258,6 +307,11 @@ const saves = new Map<string, Promise<void>>()
 const checksAfterSave = new Set<string>()
 /** When each tab was last edited, by tab key. */
 const lastEdits = new Map<string, number>()
+/**
+ * The tabs whose file is being renamed or moved to the Trash, by tab key:
+ * nothing saves them, or looks at their file again, meanwhile.
+ */
+const held = new Set<string>()
 /** The entries last followed, so that the same ones are not asked for again. */
 let watched = ''
 /** The tab whose editor takes the keyboard focus once it is on screen. */
@@ -268,10 +322,37 @@ export function folderTree(folder: PanelFolder): FolderTree {
   const key = folderKey(folder)
   let tree = trees.get(key)
   if (tree === undefined) {
-    tree = new FolderTree(folder, { onExpandedChange: () => followShownEntries() })
+    tree = new FolderTree(folder, {
+      onExpandedChange: () => followShownEntries(),
+      create: (entry) => useFilesStore.getState().createEntry(folder, entry),
+      rename: (from, to) => useFilesStore.getState().renameEntry(folder, from, to),
+      refused: (naming, entry, message) =>
+        toast.error(namingFailure(naming, entry), { description: message }),
+    })
     trees.set(key, tree)
   }
   return tree
+}
+
+/** An entry's path as messages show it: a folder's without its last `/`. */
+function shownPath(entry: string): string {
+  return isFolderPath(entry) ? entry.slice(0, -1) : entry
+}
+
+/** What a toast says when a name typed into the tree could not be taken. */
+function namingFailure(naming: Naming, entry: string): string {
+  switch (naming) {
+    case 'file':
+      return 'Could not create the file.'
+    case 'folder':
+      return 'Could not create the folder.'
+    case 'rename':
+      return `Could not rename "${entryName(entry)}".`
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /** Notes the editor of a tab shown, which takes a file's new text as an edit. */
@@ -331,6 +412,18 @@ function clearAutosave(key: string, path: string): void {
   const at = tabKey(key, path)
   clearTimeout(autosaves.get(at))
   autosaves.delete(at)
+}
+
+/**
+ * Holds the tabs of a folder's files `paths` (see {@link held}): their
+ * waiting saves are called off, and the saves under way are waited for.
+ */
+async function hold(key: string, paths: readonly string[]): Promise<void> {
+  for (const path of paths) {
+    clearAutosave(key, path)
+    held.add(tabKey(key, path))
+  }
+  await Promise.all(paths.map((path) => saves.get(tabKey(key, path))?.catch(() => undefined)))
 }
 
 /**
@@ -433,6 +526,8 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     if (files === undefined || tab?.content.kind !== 'text') return null
     const { text } = tab.content
     if (!isUnsaved(text) || text.conflict !== null || text.deleted) return null
+    // Saved once its file has its new name, or closed once it went to the Trash.
+    if (held.has(tabKey(key, path))) return null
     const { id } = tab
     const content = text.local
     changeText(key, path, id, (current) => ({ ...current, saving: true }))
@@ -531,8 +626,10 @@ export const useFilesStore = create<FilesState>()((set, get) => {
   const check = async (key: string, path: string): Promise<void> => {
     const files = get().folders[key]
     const tab = findTab(key, path)
-    // A file being read is read as it is now anyway.
+    // A file being read is read as it is now anyway; one being renamed or
+    // moved to the Trash is looked at once that is done.
     if (files === undefined || tab === undefined || tab.content.kind === 'loading') return
+    if (held.has(tabKey(key, path))) return
     if (tab.content.kind === 'text' && tab.content.text.saving) {
       checksAfterSave.add(tabKey(key, path))
       return
@@ -540,7 +637,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     const { id } = tab
     const result = await api.readFile(files.folder, path)
     const current = findTab(key, path, id)
-    if (current === undefined) return
+    if (current === undefined || held.has(tabKey(key, path))) return
     if (current.content.kind !== 'text') {
       // A picture, or a file the tab could not show, is shown as it is now:
       // a picture only once it changed.
@@ -638,12 +735,68 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     trees.get(key)?.refreshExpanded()
   }
 
+  /** The paths of a folder's open files in the entries `entries`, or in a folder among them. */
+  const openPathsIn = (key: string, entries: readonly string[]): string[] =>
+    (get().folders[key]?.tabs ?? [])
+      .map((tab) => tab.path)
+      .filter((path) => entries.some((entry) => isInEntry(path, entry)))
+
+  /** Lets go of held tabs: their edits are saved in turn, and their files looked at again. */
+  const unhold = (key: string, paths: readonly string[]) => {
+    for (const path of paths) {
+      held.delete(tabKey(key, path))
+      const tab = findTab(key, path)
+      if (tab?.content.kind === 'text' && isUnsaved(tab.content.text)) scheduleSave(key, path)
+      void check(key, path)
+    }
+  }
+
+  /**
+   * Moves entries of a folder to the Trash, then closes the tabs of the
+   * files that went with them, without saving them; says which entries did
+   * not go, whose tabs stay.
+   */
+  const trash = async (folder: PanelFolder, entries: readonly string[]): Promise<void> => {
+    const key = folderKey(folder)
+    const paths = openPathsIn(key, entries)
+    await hold(key, paths)
+    const result = await api
+      .trashEntries(folder, [...entries])
+      .catch((error: unknown) => ({ kind: 'error' as const, message: errorMessage(error) }))
+    const failed =
+      result.kind === 'error'
+        ? entries.map((entry) => ({ entry, message: result.message }))
+        : result.failed
+    const kept = new Set(failed.map((failure) => failure.entry))
+    const trashed = entries.filter((entry) => !kept.has(entry))
+    const gone = new Set(paths.filter((path) => trashed.some((entry) => isInEntry(path, entry))))
+    for (const path of gone) {
+      held.delete(tabKey(key, path))
+      const tab = findTab(key, path)
+      if (tab !== undefined) removeTab(key, path, tab.id)
+    }
+    unhold(
+      key,
+      paths.filter((path) => !gone.has(path)),
+    )
+    const tree = trees.get(key)
+    for (const parent of new Set(entries.map(parentPath))) tree?.refresh(parent)
+    const [first] = failed
+    if (first === undefined) return
+    const title =
+      failed.length === 1
+        ? `Could not move "${entryName(first.entry)}" to the ${api.trashName}.`
+        : `Could not move ${failed.length} items to the ${api.trashName}.`
+    toast.error(title, { description: first.message })
+  }
+
   return {
     layout: { open: false, treeWidth: FILE_TREE_WIDTH.default },
     resizing: false,
     shown: null,
     folders: {},
     discarding: null,
+    deleting: null,
 
     setLayout(layout) {
       set({ layout })
@@ -850,6 +1003,111 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       if (get().folders[root] === undefined) return
       if (entry === '' || isFolderPath(entry)) trees.get(root)?.refresh(entry)
       else void check(root, entry)
+    },
+
+    async createEntry(folder, entry) {
+      const result = await api
+        .createEntry(folder, entry)
+        .catch((error: unknown) => ({ kind: 'error' as const, message: errorMessage(error) }))
+      if (result.kind === 'created') {
+        if (!isFolderPath(entry)) requestOpenFile(folder, entry, { focus: true })
+        return true
+      }
+      toast.error(namingFailure(isFolderPath(entry) ? 'folder' : 'file', entry), {
+        description:
+          result.kind === 'exists' ? `"${shownPath(entry)}" already exists.` : result.message,
+      })
+      return false
+    },
+
+    async renameEntry(folder, from, to) {
+      const key = folderKey(folder)
+      const paths = openPathsIn(key, [from])
+      await hold(key, paths)
+      const result = await api
+        .renameEntry(folder, from, to)
+        .catch((error: unknown) => ({ kind: 'error' as const, message: errorMessage(error) }))
+      if (result.kind !== 'renamed') {
+        unhold(key, paths)
+        const description =
+          result.kind === 'exists'
+            ? `"${shownPath(to)}" already exists.`
+            : result.kind === 'missing'
+              ? `"${shownPath(from)}" is no longer there.`
+              : result.message
+        toast.error(namingFailure('rename', from), { description })
+        return false
+      }
+      const renames = new Map<string, string>()
+      for (const path of paths) {
+        held.delete(tabKey(key, path))
+        const renamed = renamedPath(path, from, to)
+        if (renamed !== null) renames.set(path, renamed)
+      }
+      if (renames.size > 0) fileTabsRenamer(key, renames)
+      unhold(key, [...renames.values()])
+      return true
+    },
+
+    renameTabs(key, renames) {
+      const files = get().folders[key]
+      if (files === undefined) return
+      let changed = false
+      const tabs = files.tabs.map((tab): FileTab => {
+        const to = renames.get(tab.path)
+        if (to === undefined) return tab
+        changed = true
+        const from = tab.path
+        const [before, after] = [tabKey(key, from), tabKey(key, to)]
+        clearAutosave(key, from)
+        if (checksAfterSave.delete(before)) checksAfterSave.add(after)
+        const edited = lastEdits.get(before)
+        lastEdits.delete(before)
+        if (edited !== undefined) lastEdits.set(after, edited)
+        if (focusPending === before) focusPending = after
+        // Its editor starts over under its new path, with the text it holds.
+        if (tab.content.kind === 'text') forgetEditState(key, from, tab.content.text.generation)
+        // A file that shows otherwise by its new name, as one named `.md` now, shows so.
+        let view = formattedView(from) === formattedView(to) ? tab.view : formattedView(to)
+        if (
+          view === 'preview' &&
+          tab.content.kind === 'text' &&
+          tab.content.text.local.length > MARKDOWN_PREVIEW_MAX_LENGTH
+        ) {
+          view = null
+        }
+        return {
+          ...tab,
+          path: to,
+          view,
+          content:
+            tab.content.kind === 'text'
+              ? { kind: 'text', text: { ...tab.content.text, deleted: false } }
+              : tab.content,
+        }
+      })
+      if (!changed) return
+      set((state) => {
+        const discarding = state.discarding
+        const renamed = discarding?.key === key ? renames.get(discarding.path) : undefined
+        return {
+          folders: { ...state.folders, [key]: { ...files, tabs } },
+          discarding: renamed === undefined ? discarding : { key, path: renamed },
+        }
+      })
+      followShownEntries()
+    },
+
+    requestDelete(folder, entries) {
+      const outermost = outermostEntries(entries.filter((entry) => entry !== ''))
+      if (outermost.length === 0) return
+      set({ deleting: { key: folderKey(folder), folder, entries: outermost } })
+    },
+
+    answerDelete(confirmed) {
+      const { deleting } = get()
+      set({ deleting: null })
+      if (deleting !== null && confirmed) void trash(deleting.folder, deleting.entries)
     },
   }
 })

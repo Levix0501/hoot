@@ -6,3 +6,12 @@
 export function fileManagerName(platform: string): string {
   return platform === 'win32' ? 'File Explorer' : 'Finder'
 }
+
+/**
+ * Where deleted files go on `platform` (a `process.platform` value), by the
+ * name buttons give it, as in Move to Trash: the Recycle Bin on Windows, the
+ * Trash elsewhere.
+ */
+export function trashName(platform: string): string {
+  return platform === 'win32' ? 'Recycle Bin' : 'Trash'
+}

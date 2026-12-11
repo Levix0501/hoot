@@ -84,6 +84,25 @@ export type AddFileResult =
   /** The file is in the folder, at `file`: its path from the folder. */
   { kind: 'added'; file: string } | { kind: 'error'; message: string }
 
+export type CreateEntryResult =
+  | { kind: 'created' }
+  /** Something has the name already, which creating would have written over. */
+  | { kind: 'exists' }
+  | { kind: 'error'; message: string }
+
+export type RenameEntryResult =
+  | { kind: 'renamed' }
+  /** Something else has the new name already, which renaming would have written over. */
+  | { kind: 'exists' }
+  /** The entry is no longer there. */
+  | { kind: 'missing' }
+  | { kind: 'error'; message: string }
+
+export type TrashEntriesResult =
+  /** Every entry but those of `failed` went to the Trash, or was gone already. */
+  | { kind: 'trashed'; failed: { entry: string; message: string }[] }
+  | { kind: 'error'; message: string }
+
 /** The folder a file panel shows: a project's own folder, or one of its worktrees. */
 export interface PanelFolder {
   projectRoot: string
@@ -134,6 +153,35 @@ export function parentPath(entry: string): string {
   const trimmed = isFolderPath(entry) ? entry.slice(0, -1) : entry
   const slash = trimmed.lastIndexOf('/')
   return slash === -1 ? '' : trimmed.slice(0, slash + 1)
+}
+
+/**
+ * Whether `path` is the entry `entry`, or for a folder one of the entries in
+ * it, however deep: `docs/a.md` is in `docs/`, and `docs/` itself too.
+ */
+export function isInEntry(path: string, entry: string): boolean {
+  return path === entry || (isFolderPath(entry) && path.startsWith(entry))
+}
+
+/**
+ * The path `path` has once the entry `from` is named `to`: `to` for the entry
+ * itself, the new path of one in it for a folder (`lib/a.ts` of `src/a.ts`
+ * once `src/` is `lib/`), and `null` for any other entry.
+ */
+export function renamedPath(path: string, from: string, to: string): string | null {
+  if (!isInEntry(path, from)) return null
+  return `${to}${path.slice(from.length)}`
+}
+
+/**
+ * The entries of `entries` that no other of them holds, in their order: a
+ * folder's, without those in it, which go with it.
+ */
+export function outermostEntries(entries: readonly string[]): string[] {
+  const unique = [...new Set(entries)]
+  return unique.filter(
+    (entry) => !unique.some((other) => other !== entry && isInEntry(entry, other)),
+  )
 }
 
 /** A reference that names its scheme, such as `https://…` or `mailto:…`, or a host (`//…`). */

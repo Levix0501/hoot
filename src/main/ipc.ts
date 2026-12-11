@@ -49,8 +49,11 @@ import {
   MAX_ADDED_FILE_BYTES,
   MAX_OPENED_FILE_BYTES,
   type AddFileResult,
+  type CreateEntryResult,
   type ListFolderResult,
   type ReadFileResult,
+  type RenameEntryResult,
+  type TrashEntriesResult,
   type WriteFileResult,
 } from '../shared/files'
 import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
@@ -99,9 +102,12 @@ import type { FileWatcher } from './files/file-watcher'
 import type { FolderAccess } from './files/folder-access'
 import {
   addFileNextTo,
+  createEntry,
   entryLocation,
   listFolder,
   readFile,
+  renameEntry,
+  trashEntries,
   writeTextFile,
 } from './files/folder-files'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from './issues/issue-schemas'
@@ -1569,6 +1575,28 @@ export function registerIpc(deps: IpcDependencies): void {
     void panelEntryLocation(args).then((location) => {
       if (location !== null) clipboard.writeText(location)
     })
+  })
+  handle(IpcChannel.createEntry, async (_event, ...args): Promise<CreateEntryResult> => {
+    const parsed = z.tuple([...panelFolder, entryPath]).safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
+    const [root, worktreePath, entry] = parsed.data
+    const folder = await deps.folderAccess.folder(root, worktreePath)
+    return folder === null ? { kind: 'error', message: notShown } : createEntry(folder, entry)
+  })
+  handle(IpcChannel.renameEntry, async (_event, ...args): Promise<RenameEntryResult> => {
+    const parsed = z.tuple([...panelFolder, entryPath, entryPath]).safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
+    const [root, worktreePath, from, to] = parsed.data
+    const folder = await deps.folderAccess.folder(root, worktreePath)
+    return folder === null ? { kind: 'error', message: notShown } : renameEntry(folder, from, to)
+  })
+  handle(IpcChannel.trashEntries, async (_event, ...args): Promise<TrashEntriesResult> => {
+    const parsed = z.tuple([...panelFolder, z.array(entryPath).max(10_000)]).safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Not entries of the panel.' }
+    const [root, worktreePath, entries] = parsed.data
+    const folder = await deps.folderAccess.folder(root, worktreePath)
+    if (folder === null) return { kind: 'error', message: notShown }
+    return trashEntries(folder, entries, (location) => shell.trashItem(location))
   })
 
   const noIssue = 'The issue no longer exists.'

@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { useEffect } from 'react'
 import { AddProjectDialog } from './components/add-project-dialog'
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
-import { DiscardChangesDialog } from './components/files/file-panel'
+import { DeleteEntriesDialog, DiscardChangesDialog } from './components/files/file-panel'
 import { DeleteIssueDialog } from './components/issues/delete-issue-dialog'
 import { DependentIssueDialogView } from './components/issues/dependent-issue-dialog'
 import { IssuePickerDialog } from './components/issues/issue-picker-dialog'
@@ -135,6 +135,7 @@ export function App() {
       <DependentIssueDialogView />
       <AddProjectDialog />
       <DiscardChangesDialog />
+      <DeleteEntriesDialog />
       <QuitDialog />
       <Toasts />
     </TooltipProvider>

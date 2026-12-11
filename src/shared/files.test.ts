@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   entryExtension,
   entryReference,
+  isInEntry,
   isMarkdownPath,
+  outermostEntries,
   parentPath,
   referencedEntry,
+  renamedPath,
 } from './files'
 
 describe('isMarkdownPath', () => {
@@ -24,6 +27,56 @@ describe('parentPath', () => {
     expect(parentPath('docs/api/')).toBe('docs/')
     expect(parentPath('a.md')).toBe('')
     expect(parentPath('docs/')).toBe('')
+  })
+})
+
+describe('isInEntry', () => {
+  it('takes an entry as in itself, and the entries of a folder as in it', () => {
+    expect(isInEntry('a.md', 'a.md')).toBe(true)
+    expect(isInEntry('docs/', 'docs/')).toBe(true)
+    expect(isInEntry('docs/a.md', 'docs/')).toBe(true)
+    expect(isInEntry('docs/api/a.md', 'docs/')).toBe(true)
+  })
+
+  it('takes nothing else as in it', () => {
+    expect(isInEntry('docs.md', 'docs')).toBe(false)
+    expect(isInEntry('docs/a.md', 'docs')).toBe(false)
+    expect(isInEntry('docs-old/a.md', 'docs/')).toBe(false)
+    expect(isInEntry('docs/', 'docs/a.md')).toBe(false)
+  })
+})
+
+describe('renamedPath', () => {
+  it('gives a renamed entry its new path', () => {
+    expect(renamedPath('a.ts', 'a.ts', 'b.ts')).toBe('b.ts')
+    expect(renamedPath('src/', 'src/', 'lib/')).toBe('lib/')
+  })
+
+  it('moves the entries of a renamed folder with it', () => {
+    expect(renamedPath('src/a.ts', 'src/', 'lib/')).toBe('lib/a.ts')
+    expect(renamedPath('src/deep/', 'src/', 'lib/')).toBe('lib/deep/')
+  })
+
+  it('leaves other entries alone', () => {
+    expect(renamedPath('src-old/a.ts', 'src/', 'lib/')).toBeNull()
+    expect(renamedPath('a.tsx', 'a.ts', 'b.ts')).toBeNull()
+  })
+})
+
+describe('outermostEntries', () => {
+  it('leaves out what a folder among them holds', () => {
+    expect(outermostEntries(['src/a.ts', 'README.md', 'src/', 'src/deep/b.ts'])).toEqual([
+      'README.md',
+      'src/',
+    ])
+  })
+
+  it('keeps each entry once', () => {
+    expect(outermostEntries(['a.ts', 'a.ts', 'docs/', 'docs-old/'])).toEqual([
+      'a.ts',
+      'docs/',
+      'docs-old/',
+    ])
   })
 })
 

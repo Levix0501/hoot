@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { droppedPathQuotingFor } from '../shared/dropped-path-quoting'
-import { fileManagerName } from '../shared/file-manager'
+import { fileManagerName, trashName } from '../shared/file-manager'
 import { IpcChannel, type HootApi } from '../shared/ipc'
 import { managesAgents } from '../shared/managed-agents'
 import { primaryModifierFor } from '../shared/shortcuts'
@@ -24,6 +24,7 @@ const api: HootApi = {
   windowsClipboardKeys: process.platform === 'win32',
   primaryModifier: primaryModifierFor(process.platform),
   fileManager: fileManagerName(process.platform),
+  trashName: trashName(process.platform),
   manageAgents: managesAgents(process.platform),
   windowsPty: windowsPtyFor(process.platform, process.getSystemVersion()),
   droppedPathQuoting: droppedPathQuotingFor(process.platform),
@@ -206,6 +207,12 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.revealFile, folder.projectRoot, folder.worktreePath, entry),
   copyFilePath: (folder, entry) =>
     ipcRenderer.send(IpcChannel.copyFilePath, folder.projectRoot, folder.worktreePath, entry),
+  createEntry: (folder, entry) =>
+    ipcRenderer.invoke(IpcChannel.createEntry, folder.projectRoot, folder.worktreePath, entry),
+  renameEntry: (folder, from, to) =>
+    ipcRenderer.invoke(IpcChannel.renameEntry, folder.projectRoot, folder.worktreePath, from, to),
+  trashEntries: (folder, entries) =>
+    ipcRenderer.invoke(IpcChannel.trashEntries, folder.projectRoot, folder.worktreePath, entries),
   listIssues: () => ipcRenderer.invoke(IpcChannel.listIssues),
   createIssue: (issue) => ipcRenderer.invoke(IpcChannel.createIssue, issue),
   updateIssue: (id, changes) => ipcRenderer.invoke(IpcChannel.updateIssue, id, changes),

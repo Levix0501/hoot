@@ -1,3 +1,4 @@
+import type { BigIntStats } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -8,10 +9,13 @@ import {
   isFolderPath,
   parentPath,
   type AddFileResult,
+  type CreateEntryResult,
   type FileVersion,
   type FolderEntry,
   type ListFolderResult,
   type ReadFileResult,
+  type RenameEntryResult,
+  type TrashEntriesResult,
   type WriteFileResult,
 } from '../../shared/files'
 
@@ -276,4 +280,128 @@ export async function addFileNextTo(
     }
   }
   return { kind: 'error', message: `The folder already has files named like "${name}".` }
+}
+
+/** Where an entry of the folder is on disk, for a change to it: never the folder itself. */
+function changedEntryLocation(folder: string, entry: string): string | null {
+  return entry === '' ? null : entryLocation(folder, entry)
+}
+
+/**
+ * Creates an entry of the panel's folder in a folder that is there: an empty
+ * file, or an empty folder for a folder path. It never writes over anything:
+ * when something has the name already, also in another case on a system
+ * that takes both for the same name, nothing changes.
+ */
+export async function createEntry(folder: string, entry: string): Promise<CreateEntryResult> {
+  const location = changedEntryLocation(folder, entry)
+  if (location === null) return { kind: 'error', message: `"${entry}" is not a name it can have.` }
+  try {
+    if (isFolderPath(entry)) await fs.mkdir(location)
+    else await fs.writeFile(location, '', { flag: 'wx' })
+    return { kind: 'created' }
+  } catch (error) {
+    if (errorCode(error) === 'EEXIST') return { kind: 'exists' }
+    return { kind: 'error', message: errorMessage(error) }
+  }
+}
+
+/** A name as the systems that take names in either case for the same one compare it. */
+function spelled(location: string): string {
+  return path.basename(location).normalize('NFC').toLowerCase()
+}
+
+/**
+ * Whether the entry at `location`, as `stats` found it, is the one already
+ * at `source`, as `before` found it: the same entry of the same folder by a
+ * name that differs only in case, as on the systems that take both names
+ * for the same one (macOS and Windows by default).
+ */
+function isSameEntry(
+  source: string,
+  before: BigIntStats,
+  location: string,
+  stats: BigIntStats,
+): boolean {
+  return (
+    stats.dev === before.dev &&
+    stats.ino === before.ino &&
+    path.dirname(location) === path.dirname(source) &&
+    spelled(location) === spelled(source)
+  )
+}
+
+/**
+ * Renames the entry `from` of the panel's folder to `to`: a file to a file's
+ * path, a folder to a folder's, never into itself and never over another
+ * entry. A link is renamed, not what it leads to. A new name that differs
+ * only in case is the entry's own on a system that takes both for the same
+ * name, where the entry takes it all the same.
+ */
+export async function renameEntry(
+  folder: string,
+  from: string,
+  to: string,
+): Promise<RenameEntryResult> {
+  const source = changedEntryLocation(folder, from)
+  const target = changedEntryLocation(folder, to)
+  if (source === null || target === null || isFolderPath(from) !== isFolderPath(to)) {
+    return { kind: 'error', message: `"${from}" cannot be named "${to}".` }
+  }
+  if (target === source) return { kind: 'renamed' }
+  // By its spelling: a folder named again in another case is not in itself.
+  if (target.startsWith(`${source}${path.sep}`)) {
+    return { kind: 'error', message: `"${from}" cannot go into itself.` }
+  }
+  try {
+    const before = await fs.lstat(source, { bigint: true })
+    const there = await fs.lstat(target, { bigint: true }).catch((error: unknown) => {
+      if (errorCode(error) === 'ENOENT') return null
+      throw error
+    })
+    if (there !== null && !isSameEntry(source, before, target, there)) return { kind: 'exists' }
+    await fs.rename(source, target)
+    return { kind: 'renamed' }
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'missing' }
+    if (code === 'EEXIST' || code === 'ENOTEMPTY') return { kind: 'exists' }
+    return { kind: 'error', message: errorMessage(error) }
+  }
+}
+
+/**
+ * Moves entries of the panel's folder to the Trash (the Recycle Bin on
+ * Windows) with `trash`, one after another: a link, not what it leads to.
+ * An entry that is already gone, as one in a folder that went first, has
+ * nothing left to do.
+ */
+export async function trashEntries(
+  folder: string,
+  entries: readonly string[],
+  trash: (location: string) => Promise<void>,
+): Promise<TrashEntriesResult> {
+  const failed: { entry: string; message: string }[] = []
+  for (const entry of entries) {
+    const location = changedEntryLocation(folder, entry)
+    if (location === null) {
+      failed.push({ entry, message: `"${entry}" is not in the folder.` })
+      continue
+    }
+    try {
+      await fs.lstat(location)
+    } catch (error) {
+      const code = errorCode(error)
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+        failed.push({ entry, message: errorMessage(error) })
+      }
+      continue
+    }
+    try {
+      await trash(location)
+    } catch (error) {
+      failed.push({ entry, message: errorMessage(error) })
+    }
+  }
+  return { kind: 'trashed', failed }
 }

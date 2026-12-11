@@ -8,10 +8,13 @@ import type { PrimaryModifier } from './shortcuts'
 import type { FilePanelLayout } from './file-panel'
 import type {
   AddFileResult,
+  CreateEntryResult,
   FileVersion,
   ListFolderResult,
   PanelFolder,
   ReadFileResult,
+  RenameEntryResult,
+  TrashEntriesResult,
   WriteFileResult,
 } from './files'
 import type { HookEventReport } from './hoot-cli'
@@ -437,6 +440,9 @@ export const IpcChannel = {
   filesChanged: 'files:changed',
   revealFile: 'files:reveal',
   copyFilePath: 'files:copy-path',
+  createEntry: 'files:create',
+  renameEntry: 'files:rename',
+  trashEntries: 'files:trash',
   listIssues: 'issues:list',
   createIssue: 'issues:create',
   updateIssue: 'issues:update',
@@ -519,6 +525,8 @@ export interface HootApi {
   primaryModifier: PrimaryModifier
   /** The app that shows files and folders: Finder, or File Explorer on Windows. */
   fileManager: string
+  /** Where deleted files go: the Trash, or the Recycle Bin on Windows. */
+  trashName: string
   /**
    * Whether Hoot manages agents here: shows the Agents page in the settings,
    * and sends to it from the new session menu. On macOS and Windows.
@@ -931,6 +939,15 @@ export interface HootApi {
   revealFile(folder: PanelFolder, entry: string): void
   /** Puts the full path of an entry of a file panel's folder on the clipboard. */
   copyFilePath(folder: PanelFolder, entry: string): void
+  /**
+   * Creates an entry of a file panel's folder: an empty file, or an empty
+   * folder for a folder path; never over anything that has the name.
+   */
+  createEntry(folder: PanelFolder, entry: string): Promise<CreateEntryResult>
+  /** Renames an entry of a file panel's folder, never over another entry. */
+  renameEntry(folder: PanelFolder, from: string, to: string): Promise<RenameEntryResult>
+  /** Moves entries of a file panel's folder to the Trash (the Recycle Bin on Windows). */
+  trashEntries(folder: PanelFolder, entries: string[]): Promise<TrashEntriesResult>
   /**
    * The issues without a project and those of the projects in the list, in
    * the order they were created.

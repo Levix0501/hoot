@@ -9,9 +9,10 @@ import {
 } from 'react'
 import { PanelRightIcon } from 'lucide-react'
 import { FILE_TREE_WIDTH, draggedPanelEdge } from '../../../shared/file-panel'
-import { entryName, type PanelFolder } from '../../../shared/files'
+import { entryName, isFolderPath, type PanelFolder } from '../../../shared/files'
+import { api } from '../../lib/api'
 import { filePanelSlideEnded } from '../../lib/sidebar-slide'
-import { useFilesStore } from '../../store/files-store'
+import { useFilesStore, type Deletion } from '../../store/files-store'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -330,6 +331,65 @@ export function DiscardChangesDialog() {
             data-testid="discard-file-confirm"
           >
             Discard Changes
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** What the dialog asks of a deletion: its title, and what goes to the Trash. */
+function deletionQuestion(deletion: Deletion): { title: string; what: string | null } {
+  const [only] = deletion.entries
+  if (deletion.entries.length > 1 || only === undefined) {
+    return { title: `Delete ${deletion.entries.length} items?`, what: null }
+  }
+  return { title: isFolderPath(only) ? 'Delete this folder?' : 'Delete this file?', what: only }
+}
+
+/**
+ * Asks before entries of a file panel's folder go to the Trash (the Recycle
+ * Bin on Windows), with what is in them, as their menu's Delete or ⌘⌫ in
+ * the tree asks for.
+ */
+export function DeleteEntriesDialog() {
+  const deleting = useFilesStore((state) => state.deleting)
+  const answerDelete = useFilesStore((state) => state.answerDelete)
+  // Kept while the dialog fades out after the answer.
+  const [shown, setShown] = useState<Deletion | null>(null)
+  if (deleting !== null && deleting !== shown) setShown(deleting)
+  const question = shown === null ? null : deletionQuestion(shown)
+  return (
+    <AlertDialog
+      open={deleting !== null}
+      onOpenChange={(open) => {
+        if (!open) answerDelete(false)
+      }}
+    >
+      <AlertDialogContent data-testid="delete-entries-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{question?.title}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {question?.what != null ? (
+              <>
+                <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                  {entryName(question.what)}
+                </span>
+                {`${isFolderPath(question.what) ? ' and its contents' : ''} will be moved to the ${api.trashName}.`}
+              </>
+            ) : (
+              `They will be moved to the ${api.trashName}.`
+            )}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel data-testid="delete-entries-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => answerDelete(true)}
+            data-testid="delete-entries-confirm"
+          >
+            Move to {api.trashName}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

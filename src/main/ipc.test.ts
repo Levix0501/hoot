@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentsState } from '../shared/agents'
@@ -24,6 +27,7 @@ import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
 import type { SystemMemory } from '../shared/usage'
 import { LabelError } from './labels/label-store'
+import { removeTestFolder } from './test-support'
 import { deletionInstruction } from './worktrees/deletion'
 import { mergeInstruction } from './worktrees/merge'
 
@@ -42,7 +46,10 @@ const electron = vi.hoisted(() => {
     clipboard: { writeText: vi.fn<(text: string) => Promise<void>>(async () => {}) },
     app: {},
     dialog: {},
-    shell: { showItemInFolder: vi.fn<(path: string) => void>() },
+    shell: {
+      showItemInFolder: vi.fn<(path: string) => void>(),
+      trashItem: vi.fn<(path: string) => Promise<void>>(async () => {}),
+    },
   }
 })
 vi.mock('electron', () => electron)
@@ -557,6 +564,40 @@ describe("the file panel's messages", () => {
     expect(
       await invoke(IpcChannel.addFile, project.root, null, 'a.md', 'a.png', 'not bytes', ''),
     ).toEqual({ kind: 'error', message: 'Not a file of the panel.' })
+  })
+
+  it('create, rename and delete only in a folder the panel may show', async () => {
+    const refused = { kind: 'error', message: 'This folder is no longer in Hoot.' }
+    expect(await invoke(IpcChannel.createEntry, '/elsewhere', null, 'a.ts')).toEqual(refused)
+    expect(await invoke(IpcChannel.renameEntry, '/elsewhere', null, 'a.ts', 'b.ts')).toEqual(
+      refused,
+    )
+    expect(await invoke(IpcChannel.trashEntries, project.root, '/work/other', ['a.ts'])).toEqual(
+      refused,
+    )
+    expect(await invoke(IpcChannel.renameEntry, project.root, null, 'a.ts', 7)).toEqual({
+      kind: 'error',
+      message: 'Not an entry of the panel.',
+    })
+    expect(await invoke(IpcChannel.trashEntries, project.root, null, 'a.ts')).toEqual({
+      kind: 'error',
+      message: 'Not entries of the panel.',
+    })
+    expect(electron.shell.trashItem).not.toHaveBeenCalled()
+  })
+
+  it('move entries to the Trash as the system does', async () => {
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-')))
+    try {
+      fs.writeFileSync(path.join(folder, 'a.ts'), '')
+      folderAccess.folder.mockResolvedValueOnce(folder)
+      expect(
+        await invoke(IpcChannel.trashEntries, project.root, null, ['a.ts', 'gone.ts']),
+      ).toEqual({ kind: 'trashed', failed: [] })
+      expect(electron.shell.trashItem).toHaveBeenCalledExactlyOnceWith(path.join(folder, 'a.ts'))
+    } finally {
+      await removeTestFolder(folder)
+    }
   })
 
   it('follow the entries asked for, and pass on their changes to the window', async () => {

@@ -144,6 +144,7 @@ import {
   focusEditor,
   focusNextEditor,
   setFileOpener,
+  setFileTabsRenamer,
   useFilesStore,
   type FolderFiles,
 } from './files-store'
@@ -165,6 +166,7 @@ import {
   placeTab,
   placeTabBeside,
   removePane,
+  renameTabs,
   resizeSplit,
   sessionTab,
   splitPane,
@@ -779,6 +781,12 @@ export interface AppState {
    * it is open in; its editor takes the keyboard focus with `focus`.
    */
   openFile(folder: PanelFolder, path: string, options: { focus: boolean }): void
+  /**
+   * Gives the tabs of a folder's files that were renamed their new paths,
+   * where they are, in the row's layout and in the pages shown and visited:
+   * `renames` maps the old paths to the new.
+   */
+  renameFileTabs(strip: string, renames: ReadonlyMap<string, string>): void
   /**
    * Splits the focused pane of the row shown: a new pane, on `side` of it,
    * opens with the menu of what can start there (see `pendingPane`).
@@ -4385,6 +4393,32 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (page?.kind === 'session') get().requestCloseSession(page.sessionId)
     },
 
+    renameFileTabs(strip, renames) {
+      const renamedTab = (tab: PaneTab): PaneTab => {
+        const target = tabTarget(tab)
+        const to = target.kind === 'file' ? renames.get(target.path) : undefined
+        return to === undefined ? tab : fileTab(to)
+      }
+      const renamedPage = (page: Page): Page => {
+        const to =
+          page.kind === 'file' && page.folder === strip ? renames.get(page.path) : undefined
+        return to === undefined ? page : filePage(strip, to)
+      }
+      // The window's own first, so that the files' new paths find their tabs.
+      set((state) => {
+        const layout = state.layouts[strip]
+        return {
+          layouts:
+            layout === undefined
+              ? state.layouts
+              : withLayout(state.layouts, strip, renameTabs(layout, renamedTab)),
+          history: { ...state.history, entries: state.history.entries.map(renamedPage) },
+          currentPage: state.currentPage === null ? null : renamedPage(state.currentPage),
+        }
+      })
+      useFilesStore.getState().renameTabs(strip, renames)
+    },
+
     openFile(folder, path, { focus }) {
       if (path === '' || isFolderPath(path)) return
       const strip = folderKey(folder)
@@ -5112,3 +5146,5 @@ useAppStore.subscribe((state, previous) => {
 
 // Files open as tabs among the sessions of their folder.
 setFileOpener((folder, path, options) => useAppStore.getState().openFile(folder, path, options))
+// And keep their places there as they are renamed.
+setFileTabsRenamer((strip, renames) => useAppStore.getState().renameFileTabs(strip, renames))

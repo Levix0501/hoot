@@ -1,13 +1,23 @@
 import { FileTree } from '@pierre/trees/react'
-import { CopyIcon, FolderOpenIcon } from 'lucide-react'
-import { useState, type CSSProperties } from 'react'
-import { isFolderPath, type PanelFolder } from '../../../shared/files'
+import {
+  CopyIcon,
+  DeleteIcon,
+  FilePlusIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  PencilIcon,
+  Trash2Icon,
+} from 'lucide-react'
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/files'
 import { api } from '../../lib/api'
-import { folderTree, requestOpenFile } from '../../store/files-store'
+import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from '../ui/context-menu'
 
@@ -52,6 +62,38 @@ function entryAt(event: Event): string {
   return ''
 }
 
+/** The field of a row that takes a name, if an event happened in one. */
+function nameField(event: Event): HTMLInputElement | null {
+  for (const target of event.composedPath()) {
+    if (target instanceof HTMLInputElement && target.dataset.itemRenameInput !== undefined) {
+      return target
+    }
+  }
+  return null
+}
+
+/** Whether an event happened in the field of a row that takes a name. */
+function inNameField(event: Event): boolean {
+  return nameField(event) !== null
+}
+
+/**
+ * Whether a key press deletes what is selected in the tree: ⌘⌫ on macOS,
+ * as in Finder, and Delete on Windows and Linux, as in File Explorer. A
+ * held key deletes once.
+ */
+function isDeleteKey(event: KeyboardEvent): boolean {
+  if (event.altKey || event.shiftKey || event.repeat || event.nativeEvent.isComposing) return false
+  return api.primaryModifier === 'meta'
+    ? event.metaKey && !event.ctrlKey && event.key === 'Backspace'
+    : !event.metaKey && !event.ctrlKey && event.key === 'Delete'
+}
+
+/** The folder a new entry goes in from the menu of `entry`: a folder's own, a file's, or the folder itself for `''`. */
+function newEntryParent(entry: string): string {
+  return entry === '' || isFolderPath(entry) ? entry : parentPath(entry)
+}
+
 /** The last part of a folder's path, on any system. */
 function folderName(root: string): string {
   return root.split(/[\\/]/).findLast((part) => part !== '') ?? root
@@ -73,19 +115,41 @@ export const SETTLING_WIDTH_CLASS =
  * the keyboard focus; a double click, or Enter on the file the arrow keys
  * got to, gives its editor the keyboard focus too. A right click opens the
  * menu of the entry under the pointer, or of the folder itself on no entry:
- * Reveal in Finder (File Explorer on Windows) and Copy Path. It is as wide as
- * the page says (`--file-tree-width`).
+ * New File and New Folder, in the folder or beside the file, Reveal in Finder
+ * (File Explorer on Windows), Copy Path, and for an entry Rename (also F2)
+ * and Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes every
+ * selected entry when the entry is one of them. It is as wide as the page
+ * says (`--file-tree-width`).
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const tree = folderTree(folder)
-  const [menuEntry, setMenuEntry] = useState('')
+  const requestDelete = useFilesStore((state) => state.requestDelete)
+  const [menu, setMenu] = useState<{ entry: string; selected: readonly string[] }>({
+    entry: '',
+    selected: [],
+  })
+  // A row's field opens once the menu has closed. It takes the keyboard
+  // focus, as the dialog of Delete does, so the menu then leaves the focus
+  // alone instead of giving it back to the tree.
+  const afterMenu = useRef<(() => void) | null>(null)
+  const focusTaken = useRef(false)
   const root = folder.worktreePath ?? folder.projectRoot
+
+  /** Opens a row's field with `start` once the menu has closed. */
+  const openField = (start: () => void) => {
+    afterMenu.current = start
+    focusTaken.current = true
+  }
 
   /** Opens a file in a tab of its own, or shows it; its editor takes the keyboard focus with `focus`. */
   const open = (entry: string | null, focus: boolean) => {
     if (entry === null || entry === '' || isFolderPath(entry)) return
     requestOpenFile(folder, entry, { focus })
   }
+
+  /** What the menu's Delete deletes: every selected entry when it is one of them, else its own. */
+  const menuDeletes =
+    menu.selected.length > 1 && menu.selected.includes(menu.entry) ? menu.selected : [menu.entry]
 
   return (
     <div
@@ -101,18 +165,53 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
           {folderName(root)}
         </span>
       </div>
-      <ContextMenu>
+      <ContextMenu
+        onOpenChange={(menuOpen) => {
+          if (!menuOpen) return
+          afterMenu.current = null
+          focusTaken.current = false
+        }}
+        onOpenChangeComplete={(menuOpen) => {
+          if (menuOpen) return
+          const action = afterMenu.current
+          afterMenu.current = null
+          action?.()
+        }}
+      >
         <ContextMenuTrigger
           className="min-h-0 flex-1"
-          onContextMenu={(event) => setMenuEntry(entryAt(event.nativeEvent))}
+          onContextMenu={(event) => {
+            // The field of a row that takes a name has no menu.
+            if (inNameField(event.nativeEvent)) {
+              event.preventBaseUIHandler()
+              return
+            }
+            setMenu({ entry: entryAt(event.nativeEvent), selected: tree.model.getSelectedPaths() })
+          }}
           onClick={(event) => {
             // A click that adds to the selection or makes a range of it opens nothing.
             if (event.metaKey || event.ctrlKey || event.shiftKey) return
+            if (inNameField(event.nativeEvent)) return
             open(entryAt(event.nativeEvent), false)
           }}
-          onDoubleClick={(event) => open(entryAt(event.nativeEvent), true)}
+          onDoubleClick={(event) => {
+            if (!inNameField(event.nativeEvent)) open(entryAt(event.nativeEvent), true)
+          }}
+          onFocus={(event) => {
+            const field = nameField(event.nativeEvent)
+            if (field !== null) tree.emptyNewEntryField(field)
+          }}
           onKeyDown={(event) => {
+            if (inNameField(event.nativeEvent)) return
             if (event.key === 'Enter') open(tree.model.getFocusedPath(), true)
+            if (isDeleteKey(event)) {
+              const selected = tree.model.getSelectedPaths()
+              const focused = tree.model.getFocusedPath()
+              const entries = selected.length > 0 ? selected : focused === null ? [] : [focused]
+              if (entries.length === 0) return
+              event.preventDefault()
+              requestDelete(folder, entries)
+            }
           }}
         >
           <FileTree
@@ -122,21 +221,80 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             data-testid="file-tree"
           />
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-auto min-w-36">
+        <ContextMenuContent
+          className="w-auto min-w-36"
+          // Base UI asks once the menu has played its exit animation.
+          finalFocus={() => !focusTaken.current}
+        >
           <ContextMenuItem
-            onClick={() => api.revealFile(folder, menuEntry)}
+            onClick={() =>
+              openField(() => void tree.startCreating(newEntryParent(menu.entry), 'file'))
+            }
+            data-testid="file-tree-new-file"
+          >
+            <FilePlusIcon />
+            New File…
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={() =>
+              openField(() => void tree.startCreating(newEntryParent(menu.entry), 'folder'))
+            }
+            data-testid="file-tree-new-folder"
+          >
+            <FolderPlusIcon />
+            New Folder…
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            onClick={() => api.revealFile(folder, menu.entry)}
             data-testid="file-tree-reveal"
           >
             <FolderOpenIcon />
             Reveal in {api.fileManager}
           </ContextMenuItem>
           <ContextMenuItem
-            onClick={() => api.copyFilePath(folder, menuEntry)}
+            onClick={() => api.copyFilePath(folder, menu.entry)}
             data-testid="file-tree-copy-path"
           >
             <CopyIcon />
             Copy Path
           </ContextMenuItem>
+          {menu.entry !== '' && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                onClick={() => {
+                  const { entry } = menu
+                  openField(() => tree.startRenaming(entry))
+                }}
+                data-testid="file-tree-rename"
+              >
+                <PencilIcon />
+                Rename…
+                <ContextMenuShortcut>F2</ContextMenuShortcut>
+              </ContextMenuItem>
+              <ContextMenuItem
+                variant="destructive"
+                onClick={() => {
+                  focusTaken.current = true
+                  requestDelete(folder, menuDeletes)
+                }}
+                data-testid="file-tree-delete"
+              >
+                <Trash2Icon />
+                Delete…
+                <ContextMenuShortcut className="flex items-center">
+                  {api.primaryModifier === 'meta' ? (
+                    <>
+                      ⌘<DeleteIcon className="size-3.5" />
+                    </>
+                  ) : (
+                    'Delete'
+                  )}
+                </ContextMenuShortcut>
+              </ContextMenuItem>
+            </>
+          )}
         </ContextMenuContent>
       </ContextMenu>
     </div>

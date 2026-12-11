@@ -20,6 +20,7 @@ import {
   placeTabBeside,
   removePane,
   removeTab,
+  renameTabs,
   resizeSplit,
   sessionTab,
   splitPane,
@@ -145,6 +146,26 @@ describe('removeTab', () => {
     expect(paneOrder(removeTab(twoPanes(), b))).toEqual(['p1'])
     expect(paneOrder(removeTab(twoPanes(), b, 'p2'))).toEqual(['p1', 'p2'])
     expect(removeTab(onePane(a), a).panes.p1).toEqual({ tabs: [], active: null })
+  })
+})
+
+describe('renameTabs', () => {
+  const g = fileTab('lib/f.ts')
+  const toLib = (tab: ReturnType<typeof fileTab>) => (tab === f ? g : tab)
+
+  it('gives tabs their new names where they are, shown or not', () => {
+    const split = placeTab(splitPane(placeTab(onePane(a), f, 'p1'), 'p1', 'right', 'p2'), b, 'p2')
+    const renamed = renameTabs(split, toLib)
+    expect(renamed.panes.p1).toEqual({ tabs: [a, g], active: g })
+    expect(renamed.panes.p2).toBe(split.panes.p2)
+    expect(renamed.recent).toBe(split.recent)
+    const hidden = renameTabs(activateTab(placeTab(onePane(a), f, 'p1'), a), toLib)
+    expect(hidden.panes.p1).toEqual({ tabs: [a, g], active: a })
+  })
+
+  it('leaves the same layout when no tab changes', () => {
+    const layout = onePane(a, b)
+    expect(renameTabs(layout, toLib)).toBe(layout)
   })
 })
 

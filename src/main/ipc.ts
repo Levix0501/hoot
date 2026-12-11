@@ -1353,10 +1353,9 @@ export function registerIpc(deps: IpcDependencies): void {
       if (!project) {
         return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
       }
-      // Named after the issue as it is saved now.
       const found = issueOfProject(deps.issues, project.id, issueId)
       if (!found.ok) return { ok: false, reason: 'invalid', message: found.message }
-      return deps.worktrees.createForIssue(root, found.issue)
+      return deps.worktrees.createForIssue(root, found.issue.id)
     },
   )
 
@@ -1374,7 +1373,7 @@ export function registerIpc(deps: IpcDependencies): void {
     }
     const found = issueOfProject(deps.issues, project.id, issueId)
     if (!found.ok) return { ok: false, reason: 'invalid', message: found.message }
-    const created = await deps.worktrees.createForIssue(root, found.issue)
+    const created = await deps.worktrees.createForIssue(root, found.issue.id)
     if (!created.ok) return created
     if (!deps.projects.find(root)) {
       return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }

@@ -587,11 +587,8 @@ describe('WorktreeService', () => {
     fs.mkdirSync(empty)
     git(empty, 'init', '-q', '-b', 'main')
     await start()
-    const result = await service.createForIssue(project, {
-      id: 12,
-      title: 'Fix the login bug on Safari',
-    })
-    const branch = 'iss-12-fix-the-login-bug-on-safari'
+    const result = await service.createForIssue(project, 12)
+    const branch = 'issue-12'
     const R = path.join(W, 'project', branch)
     expect(result).toEqual({ ok: true, path: R, branch, warning: null })
     expect(linkedWorktrees(project)).toEqual([{ path: R, prunable: false }])
@@ -617,27 +614,22 @@ describe('WorktreeService', () => {
   })
 
   it("names an issue's branch with -2, -3 and on while a repository that takes part has the name", async () => {
-    git(deep, 'branch', 'iss-7-suffix')
-    git(project, 'branch', 'iss-7-suffix-2')
+    git(deep, 'branch', 'issue-7')
+    git(project, 'branch', 'issue-7-2')
     await start()
-    const result = await service.createForIssue(project, { id: 7, title: 'Suffix' })
-    const R = path.join(W, 'project', 'iss-7-suffix-3')
-    expect(result).toEqual({ ok: true, path: R, branch: 'iss-7-suffix-3', warning: null })
-    expect(branches(project)).toEqual(['develop', 'iss-7-suffix-2', 'iss-7-suffix-3', 'main'])
-    expect(branches(inner)).toEqual(['develop', 'iss-7-suffix-3', 'main'])
-    expect(branches(deep)).toEqual(['iss-7-suffix', 'iss-7-suffix-3', 'main'])
+    const result = await service.createForIssue(project, 7)
+    const R = path.join(W, 'project', 'issue-7-3')
+    expect(result).toEqual({ ok: true, path: R, branch: 'issue-7-3', warning: null })
+    expect(branches(project)).toEqual(['develop', 'issue-7-2', 'issue-7-3', 'main'])
+    expect(branches(inner)).toEqual(['develop', 'issue-7-3', 'main'])
+    expect(branches(deep)).toEqual(['issue-7', 'issue-7-3', 'main'])
 
-    // The suffix comes after the 60 code points the name keeps of the title.
-    const long = `iss-8-${'y'.repeat(54)}`
-    git(project, 'branch', long)
-    const again = await service.createForIssue(project, { id: 8, title: 'y'.repeat(60) })
-    expect(again).toMatchObject({ ok: true, branch: `${long}-2` })
-    // Named after the issue as it is, also when its worktree's folder is taken.
-    fs.mkdirSync(path.join(W, 'project', 'iss-9-taken'), { recursive: true })
-    expect(await service.createForIssue(project, { id: 9, title: 'Taken' })).toEqual({
+    // Named `issue-<id>` also when its worktree's folder is taken.
+    fs.mkdirSync(path.join(W, 'project', 'issue-9'), { recursive: true })
+    expect(await service.createForIssue(project, 9)).toEqual({
       ok: true,
-      path: path.join(W, 'project', 'iss-9-taken-2'),
-      branch: 'iss-9-taken',
+      path: path.join(W, 'project', 'issue-9-2'),
+      branch: 'issue-9',
       warning: null,
     })
   })
@@ -645,7 +637,7 @@ describe('WorktreeService', () => {
   it("creates no issue's worktree when the base branch of the project or of an inner repository cannot be told", async () => {
     git(project, 'checkout', '-q', '--detach')
     await start()
-    const detached = await service.createForIssue(project, { id: 1, title: 'Detached' })
+    const detached = await service.createForIssue(project, 1)
     expect(detached).toMatchObject({ ok: false, reason: 'no-base' })
     expect(detached.ok === false && detached.message).toMatch(/no branch checked out.*detached/)
     expect(detached.ok === false && detached.message).toContain("project's + button")
@@ -654,7 +646,7 @@ describe('WorktreeService', () => {
     // inner/deep has no branch named main, and none checked out.
     git(deep, 'branch', '-m', 'main', 'other')
     git(deep, 'checkout', '-q', '--detach')
-    const undecided = await service.createForIssue(project, { id: 2, title: 'Inner two' })
+    const undecided = await service.createForIssue(project, 2)
     expect(undecided).toEqual({
       ok: false,
       reason: 'no-base',
@@ -673,7 +665,7 @@ describe('WorktreeService', () => {
     fs.mkdirSync(fresh)
     git(fresh, 'init', '-q', '-b', 'main')
     service.addProject(fresh)
-    expect(await service.createForIssue(fresh, { id: 1, title: 'First' })).toEqual({
+    expect(await service.createForIssue(fresh, 1)).toEqual({
       ok: false,
       reason: 'no-base',
       message:
@@ -686,7 +678,7 @@ describe('WorktreeService', () => {
     const plain = path.join(root, 'plain')
     fs.mkdirSync(plain)
     service.addProject(plain)
-    expect(await service.createForIssue(plain, { id: 1, title: 'Plain' })).toEqual({
+    expect(await service.createForIssue(plain, 1)).toEqual({
       ok: false,
       reason: 'invalid',
       message: 'This project is not a Git repository, so it cannot have worktrees.',
@@ -695,14 +687,14 @@ describe('WorktreeService', () => {
   })
 
   it("says what Git said, and leaves nothing behind, when Git cannot create an issue's worktree", async () => {
-    fs.writeFileSync(path.join(project, '.git', 'refs', 'heads', 'iss-3-locked-ref.lock'), '')
+    fs.writeFileSync(path.join(project, '.git', 'refs', 'heads', 'issue-3.lock'), '')
     await start()
-    const result = await service.createForIssue(project, { id: 3, title: 'Locked ref' })
+    const result = await service.createForIssue(project, 3)
     expect(result).toMatchObject({ ok: false, reason: 'failed' })
-    expect(result.ok === false && result.message).toContain('iss-3-locked-ref.lock')
+    expect(result.ok === false && result.message).toContain('issue-3.lock')
     for (const repository of [project, inner, deep]) {
       expect(linkedWorktrees(repository)).toEqual([])
-      expect(branches(repository)).not.toContain('iss-3-locked-ref')
+      expect(branches(repository)).not.toContain('issue-3')
     }
     expect(fs.existsSync(path.join(W, 'project'))).toBe(false)
   })
@@ -714,8 +706,8 @@ describe('WorktreeService', () => {
       { mode: 0o755 },
     )
     await start()
-    const result = await service.createForIssue(project, { id: 4, title: 'Hooked' })
-    expect(result).toMatchObject({ ok: true, branch: 'iss-4-hooked' })
+    const result = await service.createForIssue(project, 4)
+    expect(result).toMatchObject({ ok: true, branch: 'issue-4' })
     expect(result.ok && result.warning).toContain('hook says no')
     expect(linkedWorktrees(project)).toHaveLength(1)
   })

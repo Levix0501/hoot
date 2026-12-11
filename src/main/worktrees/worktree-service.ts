@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { issueBranchAttempt, issueBranchName } from '../../shared/issue-worktrees'
-import type { Issue } from '../../shared/issues'
 import {
   randomWorktreeName,
   worktreeBranchAttempt,
@@ -843,22 +842,19 @@ export class WorktreeService extends EventEmitter<{
 
   /**
    * Creates the worktree of an issue, without asking anything: a new branch
-   * named after the issue, from the branch checked out in the main worktree,
-   * with the inner repositories the new worktree dialog includes by default
-   * (those with commits, each from its branch named like the project's base
-   * branch, or else from the branch it has checked out). While a repository
-   * that takes part has a branch of the name, the name gets `-2`, `-3` and
-   * on. Nothing is created when a base branch cannot be told: the main
-   * worktree's HEAD is detached, or an inner repository has neither.
+   * named `issue-<id>`, from the branch checked out in the main worktree, with
+   * the inner repositories the new worktree dialog includes by default (those
+   * with commits, each from its branch named like the project's base branch, or
+   * else from the branch it has checked out). While a repository that takes
+   * part has a branch of the name, the name gets `-2`, `-3` and on. Nothing is
+   * created when a base branch cannot be told: the main worktree's HEAD is
+   * detached, or an inner repository has neither.
    */
-  async createForIssue(
-    projectRoot: string,
-    issue: Pick<Issue, 'id' | 'title'>,
-  ): Promise<CreateIssueWorktreeResult> {
+  async createForIssue(projectRoot: string, issueId: number): Promise<CreateIssueWorktreeResult> {
     const bases = await this.defaultWorktreeBases(projectRoot, "the issue's branch")
     if (!bases.ok) return bases
     const { base, nested } = bases
-    const branchName = issueBranchName(issue.id, issue.title)
+    const branchName = issueBranchName(issueId)
     for (let attempt = 1; attempt <= ISSUE_BRANCH_ATTEMPTS; attempt++) {
       const branch = issueBranchAttempt(branchName, attempt)
       const result = await this.create({ projectRoot, branch, base, nested })

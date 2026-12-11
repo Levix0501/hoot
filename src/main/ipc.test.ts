@@ -298,7 +298,7 @@ const worktrees = Object.assign(emitter(), {
     message: 'No.',
   })),
   createNamed: vi.fn<(request: unknown) => Promise<unknown>>(),
-  createForIssue: vi.fn<(root: string, issue: unknown) => Promise<unknown>>(),
+  createForIssue: vi.fn<(root: string, issueId: number) => Promise<unknown>>(),
   createForRoutine: vi.fn<(root: string, name: string) => Promise<unknown>>(),
   removeMissing: vi.fn<
     (root: string, worktreePath: string, closeSessions: () => Promise<void>) => Promise<unknown>
@@ -971,7 +971,7 @@ describe('the messages of chats', () => {
     issues.get.mockImplementation((id) =>
       id === projectIssue.id ? projectIssue : id === 3 ? created : null,
     )
-    const worktreePath = '/work/project/iss-12-fix-login'
+    const worktreePath = '/work/project/issue-12'
     const issueSession: SavedSessionInfo = {
       ...saved,
       id: 'saved-issue-12',
@@ -984,7 +984,7 @@ describe('the messages of chats', () => {
     worktrees.createForIssue.mockResolvedValueOnce({
       ok: true,
       path: worktreePath,
-      branch: 'iss-12-fix-login',
+      branch: 'issue-12',
       warning: 'post-checkout failed',
     })
     chats.createSavedSession.mockReturnValueOnce(issueSession)
@@ -992,11 +992,11 @@ describe('the messages of chats', () => {
       expect(await invoke(IpcChannel.sendIssueToAgent, project.root, 12, 'codex')).toEqual({
         ok: true,
         path: worktreePath,
-        branch: 'iss-12-fix-login',
+        branch: 'issue-12',
         session: issueSession,
         warning: 'post-checkout failed',
       })
-      expect(worktrees.createForIssue).toHaveBeenCalledWith(project.root, projectIssue)
+      expect(worktrees.createForIssue).toHaveBeenCalledWith(project.root, projectIssue.id)
       expect(chats.createSavedSession).toHaveBeenCalledWith(
         project.root,
         worktreePath,

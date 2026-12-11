@@ -1,34 +1,11 @@
 import { compareWorktrees, type WorktreeInfo } from './worktrees'
 
 /**
- * The longest name, in code points, that an issue's branch gets from the
- * issue; a suffix that tells it from a branch that already exists comes on
- * top of it.
+ * The name of the branch Hoot creates for an issue: `issue-` and its number,
+ * such as `issue-12`.
  */
-export const ISSUE_BRANCH_MAX_LENGTH = 60
-
-/** What every branch of an issue starts with: `iss-` and the issue's number, as in `iss-12`. */
-function issueBranchPrefix(issueId: number): string {
-  return `iss-${issueId}`
-}
-
-/** Letters and digits of any script, which an issue's branch keeps from its title. */
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
-
-/**
- * The name of the branch Hoot creates for an issue: `iss-`, its number and
- * its title, with the title's letters and digits in lower case and each run
- * of anything else a single `-`, at most 60 code points long, and without a
- * `-` at the end; such as `iss-12-fix-the-login-bug-on-safari`, or `iss-12`
- * for a title without letters and digits.
- */
-export function issueBranchName(issueId: number, title: string): string {
-  let name = `${issueBranchPrefix(issueId)}-`
-  for (const character of title) {
-    name += LETTER_OR_DIGIT.test(character) ? character.toLowerCase() : '-'
-  }
-  const kept = Array.from(name.replace(/-+/g, '-')).slice(0, ISSUE_BRANCH_MAX_LENGTH).join('')
-  return kept.endsWith('-') ? kept.slice(0, -1) : kept
+export function issueBranchName(issueId: number): string {
+  return `issue-${issueId}`
 }
 
 /**
@@ -40,9 +17,9 @@ export function issueBranchAttempt(name: string, attempt: number): string {
   return attempt === 1 ? name : `${name}-${attempt}`
 }
 
-/** Whether a branch is one of an issue's: `iss-12`, or a name that starts with `iss-12-`. */
+/** Whether a branch is one of an issue's: `issue-12`, or a name that starts with `issue-12-`. */
 export function isIssueBranch(branch: string, issueId: number): boolean {
-  const prefix = issueBranchPrefix(issueId)
+  const prefix = issueBranchName(issueId)
   return branch === prefix || branch.startsWith(`${prefix}-`)
 }
 

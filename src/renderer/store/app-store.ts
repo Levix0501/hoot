@@ -3183,7 +3183,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     const quiet = by === 'agent'
     const identifier = issueIdentifier(issueId)
     return queuedForIssue(issueId, async () => {
-      // The worktree is named after the issue as it is saved, which Claude Code is sent.
+      // Save pending edits before sending the issue to Claude Code.
       for (const flush of issueEditorFlushes) flush()
       await get().whenIssueSaved(issueId)
       const saved = findIssue(issueId)
@@ -4221,7 +4221,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       setSending(issueId, true)
       try {
-        // Save pending edits before naming the worktree and sending the issue.
+        // Save pending edits before sending the issue.
         for (const flush of issueEditorFlushes) flush()
         await get().whenIssueSaved(issueId)
         const issue = findIssue(issueId)

@@ -4,12 +4,18 @@ onlyBuiltDependencies:
 # built with NSIS.
 ignoredBuiltDependencies:
   - electron-winstaller
-# Two fixes to xterm.js's mouse reports, taken from its pull requests. xtermjs/xterm.js#6204
-# (merged): a terminal taken off the page, as a hidden session's is, sent NaN coordinates, which
-# the program in it took for typed text. xtermjs/xterm.js#6316 (open): a mousedown before the
-# previous one's mouseup was handled removed the drag and release listeners for good, so clicks
-# stopped working. Only lib/xterm.mjs, the build Vite bundles, is patched. Remove the patch once a
-# published @xterm/xterm has both.
+# Three fixes to xterm.js's mouse reports. Two are taken from its pull requests.
+# xtermjs/xterm.js#6204 (merged): a terminal taken off the page, as a hidden session's is, sent
+# NaN coordinates, which the program in it took for typed text. xtermjs/xterm.js#6316 (open): a
+# mousedown before the previous one's mouseup was handled removed the drag and release listeners
+# for good, so clicks stopped working. The third is for xtermjs/xterm.js#6181 (open): a program
+# that takes the wheel, as Claude Code's fullscreen interface and OpenCode do, got at most one
+# report per wheel event, after a trackpad's small deltas were cut to 0.3 (which
+# xtermjs/xterm.js#6182, open, drops), so it scrolled about a third as far as the scrollback does.
+# It now gets a report, or a cursor key in the alternate screen when it takes no mouse reports,
+# for each row the wheel moves, as xterm.js already sends them for touch scrolling and Ghostty for
+# the wheel. Only lib/xterm.mjs, the build Vite bundles, is patched. Remove the patch once a
+# published @xterm/xterm has all three.
 #
 # A fix to node-pty from its pull request microsoft/node-pty#924 (open): node-pty turns the path
 # of its spawn-helper from app.asar into app.asar.unpacked also when it was loaded from

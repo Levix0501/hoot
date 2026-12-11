@@ -1,5 +1,17 @@
 # hoot
 
+## 0.1.0-alpha.52
+
+### Minor Changes
+
+- [`97f2153`](https://github.com/Levix0501/hoot/commit/97f21534a43749abec687cf358406cc37e8f1aff) - While a worktree shows, chats, issues and files opened from the sidebar or the file tree now open beside the focused pane, in the pane to its right or in one split off there, and a chat or an issue opened again from another worktree moves there.
+
+### Patch Changes
+
+- [`9d605e2`](https://github.com/Levix0501/hoot/commit/9d605e2a29491a19b432b0cb861af0b4184ec5d3) - After Hoot restarts, as for an update, a session's light shows what its agent was doing instead of turning idle: one at work still shows it working, and one that finished unseen still shows it done.
+
+- [`23d1885`](https://github.com/Levix0501/hoot/commit/23d1885cec26e0cd92399cf1026970b5256367a5) - Links in the terminal, web addresses in plain text included, open in the default browser with ⌘-click on macOS and Ctrl-click on Windows, where a click on one used to ask whether to open it and then open nothing.
+
 ## 0.1.0-alpha.51
 
 ### Patch Changes

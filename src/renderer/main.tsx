@@ -9,6 +9,7 @@ import { WindowControls } from './components/window-controls'
 import { WindowControlsPlaceholder } from './components/window-controls-placeholder'
 import { api } from './lib/api'
 import { useAppStore } from './store/app-store'
+import { useRemoteStore } from './store/remote-store'
 import { loadTerminalFont } from './terminal/terminal-font'
 
 function render(content: ReactNode): void {
@@ -37,7 +38,11 @@ if (startup.kind === 'database-error') {
   render(<DatabaseErrorPage message={startup.message} path={startup.path} />)
 } else {
   // Terminals measure their cells with their font when they open, and the
-  // sidebar opens as it was left.
-  await Promise.all([loadTerminalFont(), useAppStore.getState().initializeWindow()])
+  // sidebar opens as it was left, with the other computers' groups.
+  await Promise.all([
+    loadTerminalFont(),
+    useAppStore.getState().initializeWindow(),
+    useRemoteStore.getState().initialize(),
+  ])
   render(<App />)
 }

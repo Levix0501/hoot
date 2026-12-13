@@ -193,7 +193,14 @@ import {
 import { worktreeRows, type WorktreeRow } from './worktree-rows'
 
 /** The pages of the settings, in the order the settings list them. */
-export type SettingsSection = 'agents' | 'providers' | 'appearance' | 'labels' | 'archive' | 'about'
+export type SettingsSection =
+  | 'agents'
+  | 'providers'
+  | 'computers'
+  | 'appearance'
+  | 'labels'
+  | 'archive'
+  | 'about'
 
 /**
  * How the issue list's Label filter matches the labels checked in it: issues

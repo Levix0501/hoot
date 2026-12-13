@@ -32,6 +32,7 @@ import type {
   ProvidersState,
 } from './providers'
 import type { ProjectFolderInfo } from './project-folders'
+import type { AddComputerResult, RemoteState } from './remote'
 import type {
   DeleteRoutineResult,
   Routine,
@@ -287,6 +288,8 @@ export interface WindowState {
    * they were left; the others are expanded.
    */
   collapsedLocal: string[]
+  /** The ids of the other computers whose groups are collapsed in the sidebar, as they were left. */
+  collapsedComputers: string[]
   /** Whether the file panel is shown and how wide its parts are, as they were left. */
   filePanel: FilePanelLayout
   /** Whether the window is in full screen, where macOS hides the traffic lights. */
@@ -395,6 +398,7 @@ export const IpcChannel = {
   setProjectExpanded: 'window:set-project-expanded',
   setWorktreeExpanded: 'window:set-worktree-expanded',
   setLocalExpanded: 'window:set-local-expanded',
+  setComputerExpanded: 'window:set-computer-expanded',
   toggleSidebarRequested: 'window:toggle-sidebar-requested',
   setFilePanelOpen: 'window:set-file-panel-open',
   setFileTreeWidth: 'window:set-file-tree-width',
@@ -478,6 +482,17 @@ export const IpcChannel = {
   answerSessionStart: 'session:answer-start',
   writeClipboardText: 'clipboard:write-text',
   openExternalLink: 'links:open-external',
+  getRemoteState: 'remote:get-state',
+  remoteStateChanged: 'remote:changed',
+  setRemoteSharing: 'remote:set-sharing',
+  startPairing: 'remote:start-pairing',
+  stopPairing: 'remote:stop-pairing',
+  computerPaired: 'remote:paired',
+  removePairedComputer: 'remote:remove-paired',
+  addComputer: 'remote:add-computer',
+  removeComputer: 'remote:remove-computer',
+  reconnectComputer: 'remote:reconnect-computer',
+  openLocalNetworkSettings: 'remote:open-local-network-settings',
 } as const
 
 /**
@@ -765,6 +780,11 @@ export interface HootApi {
    * Hoot opens with it as it was left.
    */
   setLocalExpanded(projectRoot: string, expanded: boolean): void
+  /**
+   * Saves whether another computer's group is expanded in the sidebar, so
+   * that Hoot opens with it as it was left.
+   */
+  setComputerExpanded(id: string, expanded: boolean): void
   /** The application menu asked to show or hide the sidebar. */
   onToggleSidebarRequested(listener: () => void): () => void
   /** Saves whether the file panel is shown, so that Hoot opens with it as it was left. */
@@ -1044,4 +1064,29 @@ export interface HootApi {
   writeClipboardText(text: string): void
   /** Opens an http or https address in the default browser; other addresses are ignored. */
   openExternalLink(url: string): void
+  /** What the settings call this computer: This Mac, This PC on Windows. */
+  thisComputer: string
+  /** This computer's sharing, the computers that paired with it, and the ones it connects to. */
+  getRemoteState(): Promise<RemoteState>
+  onRemoteStateChanged(listener: (state: RemoteState) => void): () => void
+  /** Lets other computers connect to this one, or no longer. */
+  setRemoteSharing(on: boolean): Promise<void>
+  /** Shows a code to pair a computer with, a new one each time the last runs out. */
+  startPairing(): void
+  stopPairing(): void
+  /** A computer paired with this one, with the code it showed. */
+  onComputerPaired(listener: (name: string) => void): () => void
+  /** Forgets a computer that paired with this one, which can no longer connect. */
+  removePairedComputer(id: string): void
+  /**
+   * Pairs with the computer at an address, with the code it shows, and adds
+   * it; in the place of the computer with the id `replacing`, when it is
+   * given, which paired again.
+   */
+  addComputer(address: string, code: string, replacing?: string): Promise<AddComputerResult>
+  removeComputer(id: string): void
+  /** Tries again now to connect to a computer. */
+  reconnectComputer(id: string): void
+  /** Opens the Local Network page of macOS's Privacy & Security settings. */
+  openLocalNetworkSettings(): void
 }

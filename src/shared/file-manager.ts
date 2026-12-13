@@ -15,3 +15,13 @@ export function fileManagerName(platform: string): string {
 export function trashName(platform: string): string {
   return platform === 'win32' ? 'Recycle Bin' : 'Trash'
 }
+
+/**
+ * What the settings call the computer Hoot runs on, on `platform` (a
+ * `process.platform` value): This Mac on macOS, This PC on Windows, This
+ * Computer elsewhere.
+ */
+export function thisComputerName(platform: string): string {
+  if (platform === 'darwin') return 'This Mac'
+  return platform === 'win32' ? 'This PC' : 'This Computer'
+}

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { droppedPathQuotingFor } from '../shared/dropped-path-quoting'
-import { fileManagerName, trashName } from '../shared/file-manager'
+import { fileManagerName, thisComputerName, trashName } from '../shared/file-manager'
 import { IpcChannel, type HootApi } from '../shared/ipc'
 import { managesAgents } from '../shared/managed-agents'
 import { primaryModifierFor } from '../shared/shortcuts'
@@ -123,6 +123,8 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.setWorktreeExpanded, projectRoot, worktreePath, expanded),
   setLocalExpanded: (projectRoot, expanded) =>
     ipcRenderer.send(IpcChannel.setLocalExpanded, projectRoot, expanded),
+  setComputerExpanded: (id, expanded) =>
+    ipcRenderer.send(IpcChannel.setComputerExpanded, id, expanded),
   onToggleSidebarRequested: (listener) => subscribe(IpcChannel.toggleSidebarRequested, listener),
   setFilePanelOpen: (open) => ipcRenderer.send(IpcChannel.setFilePanelOpen, open),
   setFileTreeWidth: (width) => ipcRenderer.send(IpcChannel.setFileTreeWidth, width),
@@ -253,6 +255,19 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.answerSessionStart, requestId, answer),
   writeClipboardText: (text) => ipcRenderer.send(IpcChannel.writeClipboardText, text),
   openExternalLink: (url) => ipcRenderer.send(IpcChannel.openExternalLink, url),
+  thisComputer: thisComputerName(process.platform),
+  getRemoteState: () => ipcRenderer.invoke(IpcChannel.getRemoteState),
+  onRemoteStateChanged: (listener) => subscribe(IpcChannel.remoteStateChanged, listener),
+  setRemoteSharing: (on) => ipcRenderer.invoke(IpcChannel.setRemoteSharing, on),
+  startPairing: () => ipcRenderer.send(IpcChannel.startPairing),
+  stopPairing: () => ipcRenderer.send(IpcChannel.stopPairing),
+  onComputerPaired: (listener) => subscribe(IpcChannel.computerPaired, listener),
+  removePairedComputer: (id) => ipcRenderer.send(IpcChannel.removePairedComputer, id),
+  addComputer: (address, code, replacing) =>
+    ipcRenderer.invoke(IpcChannel.addComputer, address, code, replacing),
+  removeComputer: (id) => ipcRenderer.send(IpcChannel.removeComputer, id),
+  reconnectComputer: (id) => ipcRenderer.send(IpcChannel.reconnectComputer, id),
+  openLocalNetworkSettings: () => ipcRenderer.send(IpcChannel.openLocalNetworkSettings),
 }
 
 contextBridge.exposeInMainWorld('hoot', api)

@@ -1,0 +1,437 @@
+import { EventEmitter } from 'node:events'
+import tls, { type TLSSocket } from 'node:tls'
+import { createBirpc } from 'birpc'
+import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
+import {
+  formatAddress,
+  parseAddress,
+  REMOTE_PROTOCOL_VERSION,
+  type AddComputerError,
+  type AddComputerResult,
+  type RemoteAddress,
+  type RemoteComputer,
+  type RemoteConnection,
+  type RemoteProject,
+} from '../../shared/remote'
+import { fingerprintOf } from './certificate'
+import { readLines, writeLine } from './lines'
+import { pairAsClient, PAIRING_PROTOCOL } from './pairing'
+import {
+  CALL_TIMEOUT_MS,
+  GREETING_TIMEOUT_MS,
+  IDLE_TIMEOUT_MS,
+  MAX_GREETING_LINE,
+  MAX_SESSION_LINE,
+  PING_INTERVAL_MS,
+  refusedMessage,
+  remoteProjects,
+  rpcMessage,
+  SESSION_PROTOCOL,
+  welcomeMessage,
+  type ClientFunctions,
+  type HostFunctions,
+} from './remote-protocol'
+import type { Identity, RemoteStore, StoredComputer } from './remote-store'
+
+/** How long to wait before each try to connect again, the last over and over. */
+const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000]
+
+/** How long connecting, through the TLS handshake, may take. */
+const CONNECT_TIMEOUT_MS = 10_000
+
+/** How long a pairing connection is given to close by itself once pairing ended. */
+const CLOSE_TIMEOUT_MS = 5_000
+
+/** Errors of connecting that mean nothing could be reached at the address. */
+const UNREACHABLE = new Set([
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'EHOSTDOWN',
+  'ENETUNREACH',
+  'ENETDOWN',
+  'EADDRNOTAVAIL',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EAI_FAIL',
+  'EAI_NONAME',
+])
+
+type Opened =
+  | { ok: true; socket: TLSSocket; fingerprint: string }
+  | { ok: false; error: AddComputerError; localNetwork?: boolean }
+
+/**
+ * Opens a TLS connection of `protocol` to an address, and gives the
+ * fingerprint of the certificate the other end showed, which the caller
+ * checks: no one signed it.
+ */
+function open(address: RemoteAddress, identity: Identity, protocol: string): Promise<Opened> {
+  return new Promise((resolve) => {
+    let settled = false
+    const socket = tls.connect({
+      host: address.host,
+      port: address.port,
+      key: identity.key,
+      cert: identity.cert,
+      minVersion: 'TLSv1.3',
+      ALPNProtocols: [protocol],
+      rejectUnauthorized: false,
+    })
+    const finish = (opened: Opened) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      if (!opened.ok) socket.destroy()
+      resolve(opened)
+    }
+    const timer = setTimeout(() => finish({ ok: false, error: 'unreachable' }), CONNECT_TIMEOUT_MS)
+    socket.on('error', (error: NodeJS.ErrnoException) => {
+      const code = error.code ?? ''
+      if (code === 'ECONNREFUSED') finish({ ok: false, error: 'not-sharing' })
+      else if (UNREACHABLE.has(code)) {
+        // What macOS answers when it keeps Hoot from the local network, too.
+        const localNetwork = process.platform === 'darwin' && code === 'EHOSTUNREACH'
+        finish({ ok: false, error: 'unreachable', ...(localNetwork && { localNetwork }) })
+      }
+      // A handshake that failed: whatever answered does not speak Hoot's TLS.
+      else finish({ ok: false, error: 'not-hoot' })
+    })
+    socket.once('secureConnect', () => {
+      const raw = (socket.getPeerCertificate(true) as { raw?: Buffer } | null)?.raw
+      if (socket.alpnProtocol !== protocol || !raw) finish({ ok: false, error: 'not-hoot' })
+      else finish({ ok: true, socket, fingerprint: fingerprintOf(raw) })
+    })
+  })
+}
+
+interface LinkOptions {
+  identity(): Identity
+  name(): string
+  changed(): void
+  /** The name the computer gave when it welcomed this one. */
+  named(name: string): void
+  /** The projects the computer listed. */
+  listed(projects: RemoteProject[]): void
+}
+
+/**
+ * The connection to one computer: kept open while it can be, and tried
+ * again, less and less often, while it cannot; not once the computer
+ * refuses this one, until asked to. Another computer at its address, or
+ * this one with a new certificate, shows it unpaired, but it is still
+ * looked for there, now and then: the address may have been another's
+ * only for a while.
+ */
+class ComputerLink {
+  connection: RemoteConnection = 'connecting'
+  private socket: TLSSocket | null = null
+  private trying = false
+  private retry: NodeJS.Timeout | null = null
+  private failures = 0
+  private stopped = false
+
+  constructor(
+    private readonly computer: StoredComputer,
+    private readonly options: LinkOptions,
+  ) {}
+
+  start(): void {
+    void this.connect()
+  }
+
+  stop(): void {
+    this.stopped = true
+    if (this.retry !== null) clearTimeout(this.retry)
+    this.retry = null
+    this.socket?.destroy()
+  }
+
+  /** Tries again now, unless it is connected or trying already. */
+  reconnect(): void {
+    if (this.stopped || this.trying || this.socket !== null) return
+    if (this.retry !== null) clearTimeout(this.retry)
+    this.retry = null
+    this.failures = 0
+    this.set('connecting')
+    void this.connect()
+  }
+
+  private set(connection: RemoteConnection): void {
+    if (this.connection === connection) return
+    this.connection = connection
+    this.options.changed()
+  }
+
+  /** Tries again later, showing the computer as `connection` until then. */
+  private retryLater(connection: RemoteConnection = 'offline'): void {
+    if (this.stopped) return
+    const delay = RETRY_DELAYS_MS[Math.min(this.failures, RETRY_DELAYS_MS.length - 1)]!
+    this.failures++
+    this.set(connection)
+    this.retry = setTimeout(() => {
+      this.retry = null
+      void this.connect()
+    }, delay)
+  }
+
+  private async connect(): Promise<void> {
+    this.trying = true
+    let identity: Identity
+    try {
+      identity = this.options.identity()
+    } catch (error) {
+      console.error('Could not read this computer’s certificate:', error)
+      this.trying = false
+      this.retryLater()
+      return
+    }
+    const opened = await open(
+      { host: this.computer.host, port: this.computer.port },
+      identity,
+      SESSION_PROTOCOL,
+    )
+    if (this.stopped) {
+      if (opened.ok) opened.socket.destroy()
+      this.trying = false
+      return
+    }
+    if (!opened.ok) {
+      this.trying = false
+      this.retryLater()
+      return
+    }
+    const { socket, fingerprint } = opened
+    if (fingerprint !== this.computer.id) {
+      socket.destroy()
+      this.trying = false
+      this.failures = RETRY_DELAYS_MS.length - 1
+      this.retryLater('unpaired')
+      return
+    }
+    this.socket = socket
+    this.greet(socket)
+  }
+
+  private greet(socket: TLSSocket): void {
+    let refusal: 'unpaired' | 'incompatible' | null = null
+    let pinger: NodeJS.Timeout | null = null
+    let close: (() => void) | null = null
+    const greeting = setTimeout(() => socket.destroy(), GREETING_TIMEOUT_MS)
+    socket.setTimeout(IDLE_TIMEOUT_MS, () => socket.destroy())
+    let onMessage = (message: unknown) => {
+      clearTimeout(greeting)
+      const refused = refusedMessage.safeParse(message)
+      if (refused.success) {
+        refusal = refused.data.reason
+        socket.destroy()
+        return
+      }
+      const welcome = welcomeMessage.safeParse(message)
+      if (!welcome.success) {
+        socket.destroy()
+        return
+      }
+      if (welcome.data.protocol !== REMOTE_PROTOCOL_VERSION) {
+        refusal = 'incompatible'
+        socket.destroy()
+        return
+      }
+      let rpcHandler: ((message: unknown) => unknown) | null = null
+      const functions: ClientFunctions = {
+        projectsChanged: (projects) => this.list(projects),
+      }
+      const rpc = createBirpc<HostFunctions, ClientFunctions>(functions, {
+        post: (next) => writeLine(socket, next),
+        on: (handler) => {
+          rpcHandler = handler
+        },
+        serialize: serializeRpcMessage,
+        deserialize: deserializeRpcMessage,
+        timeout: CALL_TIMEOUT_MS,
+        resolver: (name, resolved) => (Object.hasOwn(functions, name) ? resolved : undefined),
+      })
+      close = () => {
+        if (!rpc.$closed) rpc.$close(new Error('The connection closed.'))
+      }
+      onMessage = (next) => {
+        const parsed = rpcMessage.safeParse(next)
+        if (!parsed.success || rpcHandler === null) {
+          socket.destroy()
+          return
+        }
+        void Promise.resolve(rpcHandler(parsed.data)).catch(() => socket.destroy())
+      }
+      this.failures = 0
+      this.trying = false
+      if (welcome.data.name !== this.computer.name) this.options.named(welcome.data.name)
+      this.set('connected')
+      rpc.listProjects().then(
+        (projects) => this.list(projects),
+        () => {},
+      )
+      pinger = setInterval(() => {
+        rpc.ping().catch(() => socket.destroy())
+      }, PING_INTERVAL_MS)
+    }
+    readLines(
+      socket,
+      () => (this.connection === 'connected' ? MAX_SESSION_LINE : MAX_GREETING_LINE),
+      (message) => onMessage(message),
+    )
+    socket.once('close', () => {
+      clearTimeout(greeting)
+      if (pinger !== null) clearInterval(pinger)
+      close?.()
+      if (this.socket !== socket) return
+      this.socket = null
+      this.trying = false
+      if (this.stopped) return
+      if (refusal !== null) this.set(refusal)
+      else this.retryLater()
+    })
+    writeLine(socket, {
+      type: 'hello',
+      protocol: REMOTE_PROTOCOL_VERSION,
+      name: this.options.name(),
+    })
+  }
+
+  /** Projects as the computer listed them, which may be anything. */
+  private list(value: unknown): void {
+    const parsed = remoteProjects.safeParse(value)
+    if (parsed.success) this.options.listed(parsed.data)
+  }
+}
+
+/**
+ * The computers this one connects to: it pairs with one when the user adds
+ * it, and stays connected to each, to show its projects.
+ */
+export class RemoteComputers extends EventEmitter<{ changed: [] }> {
+  private readonly links = new Map<string, ComputerLink>()
+
+  constructor(
+    private readonly options: {
+      store: RemoteStore
+      /** This computer's name, as the others show it. */
+      name(): string
+    },
+  ) {
+    super()
+  }
+
+  /** Connects to every computer that was added. */
+  start(): void {
+    for (const computer of this.options.store.computers()) this.link(computer)
+    this.emit('changed')
+  }
+
+  stop(): void {
+    for (const link of this.links.values()) link.stop()
+    this.links.clear()
+  }
+
+  list(): RemoteComputer[] {
+    return this.options.store.computers().map((computer) => this.view(computer))
+  }
+
+  /**
+   * Pairs with the computer at an address, with the code it shows, and adds
+   * it, in the place of the one with the id `replacing` when it is given:
+   * the computer paired again.
+   */
+  async add(text: string, code: string, replacing?: string): Promise<AddComputerResult> {
+    const address = parseAddress(text)
+    if (address === null) return { ok: false, error: 'invalid-address' }
+    const { store } = this.options
+    const identity = store.identity()
+    const opened = await open(address, identity, PAIRING_PROTOCOL)
+    if (!opened.ok) return opened
+    const { socket, fingerprint } = opened
+    try {
+      if (fingerprint === identity.fingerprint) return { ok: false, error: 'self' }
+      const outcome = await pairAsClient(socket, {
+        code,
+        name: this.options.name(),
+        fingerprint: identity.fingerprint,
+        hostFingerprint: fingerprint,
+      })
+      if (!outcome.ok) return { ok: false, error: outcome.error }
+      const previous = store.computers().find((known) => known.id === fingerprint)
+      const computer: StoredComputer = {
+        id: fingerprint,
+        name: outcome.hostName,
+        host: address.host,
+        port: address.port,
+        addedAt: previous?.addedAt ?? Date.now(),
+        projects: previous?.projects ?? [],
+      }
+      for (const id of [fingerprint, replacing]) {
+        if (id === undefined) continue
+        this.links.get(id)?.stop()
+        this.links.delete(id)
+      }
+      store.saveComputer(computer, replacing ?? fingerprint)
+      this.link(computer)
+      this.emit('changed')
+      return { ok: true, computer: this.view(computer) }
+    } finally {
+      socket.end()
+      setTimeout(() => socket.destroy(), CLOSE_TIMEOUT_MS).unref()
+    }
+  }
+
+  remove(id: string): void {
+    this.links.get(id)?.stop()
+    this.links.delete(id)
+    this.options.store.removeComputer(id)
+    this.emit('changed')
+  }
+
+  reconnect(id: string): void {
+    this.links.get(id)?.reconnect()
+  }
+
+  /** Tries again now to connect to every computer that is offline: after sleep, say. */
+  reconnectOffline(): void {
+    for (const link of this.links.values()) {
+      if (link.connection === 'offline') link.reconnect()
+    }
+  }
+
+  private view(computer: StoredComputer): RemoteComputer {
+    return {
+      id: computer.id,
+      name: computer.name,
+      address: formatAddress({ host: computer.host, port: computer.port }),
+      // Until Hoot starts connecting, as it does once it is ready.
+      connection: this.links.get(computer.id)?.connection ?? 'connecting',
+      projects: computer.projects,
+    }
+  }
+
+  private link(computer: StoredComputer): void {
+    const { store } = this.options
+    this.links.get(computer.id)?.stop()
+    const update = (change: (computer: StoredComputer) => StoredComputer) => {
+      if (this.links.get(computer.id) !== link) return
+      const current = store.computers().find((known) => known.id === computer.id)
+      if (current === undefined) return
+      const changed = change(current)
+      if (JSON.stringify(changed) === JSON.stringify(current)) return
+      store.saveComputer(changed)
+      this.emit('changed')
+    }
+    const link: ComputerLink = new ComputerLink(computer, {
+      identity: () => store.identity(),
+      name: this.options.name,
+      changed: () => {
+        if (this.links.get(computer.id) === link) this.emit('changed')
+      },
+      named: (name) => update((current) => ({ ...current, name })),
+      listed: (projects) => update((current) => ({ ...current, projects })),
+    })
+    this.links.set(computer.id, link)
+    link.start()
+  }
+}

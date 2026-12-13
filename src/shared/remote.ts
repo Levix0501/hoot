@@ -1,0 +1,170 @@
+/**
+ * The version of the protocol two Hoots speak over the network. A Hoot
+ * connects only to one that speaks the same version.
+ */
+export const REMOTE_PROTOCOL_VERSION = 1
+
+/** The port Hoot listens on for its other computers, unless another program has it. */
+export const DEFAULT_REMOTE_PORT = 4668
+
+/** How long a pairing code can be used, in milliseconds. */
+export const PAIRING_CODE_LIFETIME_MS = 5 * 60_000
+
+/** How many digits a pairing code has. */
+export const PAIRING_CODE_LENGTH = 6
+
+/**
+ * Whether other computers may connect to this one, where they find it, and
+ * the code that pairs one, while it is shown.
+ */
+export interface SharingState {
+  /** Whether the user let other computers connect. */
+  on: boolean
+  /** Listening for them, or why not: `failed` when no port could be listened on. */
+  status: 'off' | 'listening' | 'failed'
+  /** What listening failed with, while `status` is `failed`. */
+  error: string | null
+  /**
+   * The addresses on the local network that this computer can be reached
+   * at, with the port when it is not the usual one; none while not listening.
+   */
+  addresses: string[]
+  /**
+   * The code to type on the other computer, while pairing; `locked` once
+   * too many wrong codes were typed, until pairing starts again; `null`
+   * otherwise.
+   */
+  pairing: { code: string; expiresAt: number } | 'locked' | null
+}
+
+/** A computer that paired with this one, which may connect to it. */
+export interface PairedComputer {
+  /** The SHA-256 fingerprint of its certificate, in hex. */
+  id: string
+  /** Its name, as it gave it when it paired. */
+  name: string
+  /** Whether it is connected now. */
+  connected: boolean
+}
+
+/**
+ * How this computer's connection to another is: `unpaired` when the other
+ * no longer knows it, or no longer is the computer it paired with, and
+ * `incompatible` when it runs a Hoot that speaks another protocol version.
+ * In neither case does Hoot try again on its own.
+ */
+export type RemoteConnection = 'connecting' | 'connected' | 'offline' | 'unpaired' | 'incompatible'
+
+/** A project on another computer, as that computer lists it. */
+export interface RemoteProject {
+  /** Its id on that computer. */
+  id: number
+  /** Its folder on that computer. */
+  root: string
+  name: string
+}
+
+/** Another computer, whose projects this one shows: as it last listed them while connected. */
+export interface RemoteComputer {
+  /** The SHA-256 fingerprint of its certificate, in hex. */
+  id: string
+  name: string
+  /** The address it was added with, as `formatAddress` writes it. */
+  address: string
+  connection: RemoteConnection
+  projects: RemoteProject[]
+}
+
+/** Everything about other computers that the window shows. */
+export interface RemoteState {
+  sharing: SharingState
+  paired: PairedComputer[]
+  computers: RemoteComputer[]
+}
+
+/** Why adding a computer failed. */
+export type AddComputerError =
+  /** The address could not be read. */
+  | 'invalid-address'
+  /** Nothing could be reached at the address. */
+  | 'unreachable'
+  /** The computer is there, but nothing listens on the port: sharing is off. */
+  | 'not-sharing'
+  /** Something answered that is not Hoot, or not a Hoot that can pair. */
+  | 'not-hoot'
+  /** The address is this computer's own. */
+  | 'self'
+  /** The other Hoot speaks another protocol version. */
+  | 'incompatible'
+  | 'wrong-code'
+  /** The other computer shows no code now: it ran out, or pairing was closed there. */
+  | 'expired'
+  /** The other computer stopped pairing after too many wrong codes, until a new code is shown. */
+  | 'locked'
+
+export type AddComputerResult =
+  | { ok: true; computer: RemoteComputer }
+  | {
+      ok: false
+      error: AddComputerError
+      /**
+       * Whether macOS may have kept Hoot from the local network, which looks
+       * like a computer that cannot be reached.
+       */
+      localNetwork?: boolean
+    }
+
+/** An address to connect to: a host name or IP address, and a port. */
+export interface RemoteAddress {
+  host: string
+  port: number
+}
+
+const PORT = /^\d{1,5}$/
+
+function parsePort(text: string): number | null {
+  if (!PORT.test(text)) return null
+  const value = Number(text)
+  return value >= 1 && value <= 65_535 ? value : null
+}
+
+/**
+ * Reads an address as the user types it: a host name or IPv4 address, with
+ * `:port` or without; an IPv6 address, in brackets with `:port` or without,
+ * or bare. Without a port, it is Hoot's usual one.
+ */
+export function parseAddress(text: string): RemoteAddress | null {
+  const trimmed = text.trim()
+  if (trimmed === '' || /\s/.test(trimmed)) return null
+  if (trimmed.startsWith('[')) {
+    const end = trimmed.indexOf(']')
+    if (end === -1) return null
+    const host = trimmed.slice(1, end)
+    if (!host.includes(':')) return null
+    const rest = trimmed.slice(end + 1)
+    if (rest === '') return { host, port: DEFAULT_REMOTE_PORT }
+    if (!rest.startsWith(':')) return null
+    const value = parsePort(rest.slice(1))
+    return value === null ? null : { host, port: value }
+  }
+  const colons = trimmed.split(':').length - 1
+  // A bare IPv6 address, which can have no port.
+  if (colons > 1) return { host: trimmed, port: DEFAULT_REMOTE_PORT }
+  if (colons === 1) {
+    const [host, portText] = trimmed.split(':') as [string, string]
+    const value = parsePort(portText)
+    return host === '' || value === null ? null : { host, port: value }
+  }
+  return { host: trimmed, port: DEFAULT_REMOTE_PORT }
+}
+
+/** An address as Hoot shows it: without the port when it is the usual one. */
+export function formatAddress({ host, port }: RemoteAddress): string {
+  const shown = host.includes(':') ? `[${host}]` : host
+  return port === DEFAULT_REMOTE_PORT ? shown : `${shown}:${port}`
+}
+
+/** Whether `text` is a pairing code as it is typed: its six digits. */
+export function isPairingCode(text: string): boolean {
+  return new RegExp(`^\\d{${PAIRING_CODE_LENGTH}}$`).test(text)
+}

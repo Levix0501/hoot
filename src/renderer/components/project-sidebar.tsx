@@ -16,6 +16,7 @@ import { isRoutinesPage } from '../store/page-history'
 import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { ChatItem } from './chat-item'
+import { ComputerGroups } from './computer-group'
 import { IssuesGroup } from './issues/issues-group'
 import { LocalItem } from './local-item'
 import { NewChatItem } from './new-chat-item'
@@ -464,6 +465,7 @@ export function ProjectSidebar() {
           </SidebarMenu>
         </SidebarGroup>
         <ProjectsGroup />
+        <ComputerGroups />
         <ChatsGroup />
       </SidebarContent>
       <IssuesGroup />

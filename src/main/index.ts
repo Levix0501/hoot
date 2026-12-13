@@ -3,7 +3,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { DatabaseSync } from 'node:sqlite'
-import { app, BrowserWindow, Menu, nativeTheme, net, shell as desktop } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  nativeTheme,
+  net,
+  powerMonitor,
+  shell as desktop,
+} from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { ISSUE_WORKFLOW } from '../shared/built-in-workflow'
 import { usableChatAgents } from '../shared/chats'
@@ -56,6 +64,7 @@ import { LabelStore } from './labels/label-store'
 import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
+import { RemoteService } from './remote/remote-service'
 import { claudeConfigDirectory, claudeUserVariables } from './providers/claude-config'
 import { readCodexCatalogSupport, type CodexCatalogSupport } from './providers/codex-catalog'
 import {
@@ -589,6 +598,9 @@ let chatManager: ChatManager | null = null
 /** The providers and agents, once the database is open. */
 let providerService: ProviderService | null = null
 
+/** Hoot on the user's other computers, once the database is open. */
+let remoteService: RemoteService | null = null
+
 /**
  * Brings the window forward so the user can answer a question in it. In the
  * background the window is left as it is; the question waits inside it.
@@ -848,6 +860,8 @@ if (!app.requestSingleInstanceLock()) {
       await agents.stopAll()
       // hoot then says that Hoot is not running (hook events fall back to the daemon).
       await hootServer?.stop()
+      // The other computers then see this one go offline.
+      await remoteService?.stop()
       if (endSessionsOnQuit) {
         await sessions.endAll()
         // Once its sessions ended, as their windows connect to it.
@@ -1101,6 +1115,16 @@ function startWithDatabase(database: DatabaseSync): void {
 
   // Only projects in the list are kept collapsed, so that a project added later is expanded.
   sidebar.retainProjects(projects.list().map((project) => project.id))
+  const remote = new RemoteService({
+    directory: app.getPath('userData'),
+    listProjects: () =>
+      projects
+        .list()
+        .map((project) => ({ id: project.id, root: project.root, name: project.name })),
+  })
+  remoteService = remote
+  // And so are other computers' groups.
+  sidebar.retainComputers(remote.getState().computers.map((computer) => computer.id))
   registerIpc({
     getWindow,
     appInfo: readAppInfo({
@@ -1120,6 +1144,7 @@ function startWithDatabase(database: DatabaseSync): void {
     providers,
     models: modelsDev,
     sidebar,
+    remote,
     filePanel,
     folderAccess: new FolderAccess({
       isProject: (root) => projects.find(root) !== undefined,
@@ -1265,6 +1290,11 @@ function startWithDatabase(database: DatabaseSync): void {
     // Only a packaged Hoot, the one the user runs: a development run beside
     // it would update the same agents, maybe at the same time.
     if (app.isPackaged) agents.startUpdateChecks()
+    void remote.start().catch((error: unknown) => {
+      console.error('Could not start working with other computers:', error)
+    })
+    // The network is back after sleep: no need to wait for the next try.
+    powerMonitor.on('resume', () => remote.reconnectOffline())
   })
 }
 

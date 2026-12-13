@@ -384,3 +384,38 @@ describe('SidebarStateStore: collapsed groups', () => {
     expect(saved()).toEqual({ collapsedGroups: ['chats'], marker: true })
   })
 })
+
+describe("SidebarStateStore: other computers' groups", () => {
+  const macMini = 'ab'.repeat(32)
+  const studioPc = 'cd'.repeat(32)
+
+  it('has every computer expanded when nothing was saved', () => {
+    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([])
+    expect(fs.existsSync(file)).toBe(false)
+  })
+
+  it('saves which computers are collapsed across instances, and forgets removed ones', () => {
+    const first = new SidebarStateStore(directory)
+    first.setComputerCollapsed(macMini, true)
+    first.setComputerCollapsed(studioPc, true)
+    expect(saved()).toEqual({ collapsedComputers: [macMini, studioPc] })
+    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([macMini, studioPc])
+
+    first.setComputerCollapsed(macMini, false)
+    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([studioPc])
+
+    first.retainComputers([macMini])
+    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([])
+  })
+
+  it('leaves out saved values that are not computer ids, and writes nothing needlessly', () => {
+    writeSettings({ collapsedComputers: [macMini, 'Mac mini', 'AB'.repeat(32), 3, null] })
+    const store = new SidebarStateStore(directory)
+    expect(store.collapsedComputers).toEqual([macMini])
+    fs.writeFileSync(file, JSON.stringify({ collapsedComputers: [macMini], marker: true }))
+    store.setComputerCollapsed(macMini, true)
+    store.setComputerCollapsed(studioPc, false)
+    store.retainComputers([macMini, studioPc])
+    expect(saved()).toEqual({ collapsedComputers: [macMini], marker: true })
+  })
+})

@@ -4,6 +4,7 @@ import {
   BotIcon,
   InfoIcon,
   KeyRoundIcon,
+  MonitorIcon,
   SunMoonIcon,
   TagIcon,
 } from 'lucide-react'
@@ -23,12 +24,13 @@ import { AboutPage } from './about-page'
 import { AgentsPage } from './agents-page'
 import { AppearancePage } from './appearance-page'
 import { ArchivePage } from './archive-page'
+import { ComputersPage } from './computers-page'
 import { LabelsPage } from './labels-page'
 import { ProvidersPage } from './providers-page'
 
 /**
  * The pages of the settings, in the order of their list: Agents first where Hoot manages them,
- * then the providers the agents run on, About last.
+ * then the providers the agents run on and the user's other computers, About last.
  */
 const SECTIONS: ReadonlyArray<{
   id: SettingsSection
@@ -37,6 +39,7 @@ const SECTIONS: ReadonlyArray<{
 }> = [
   ...(api.manageAgents ? [{ id: 'agents' as const, label: 'Agents', icon: BotIcon }] : []),
   { id: 'providers', label: 'Providers', icon: KeyRoundIcon },
+  { id: 'computers', label: 'Computers', icon: MonitorIcon },
   { id: 'appearance', label: 'Appearance', icon: SunMoonIcon },
   { id: 'labels', label: 'Labels', icon: TagIcon },
   { id: 'archive', label: 'Archive', icon: ArchiveIcon },
@@ -159,6 +162,8 @@ export function SettingsView() {
       <SettingsNavigation />
       {section === 'providers' ? (
         <ProvidersPage />
+      ) : section === 'computers' ? (
+        <ComputersPage />
       ) : section === 'about' ? (
         <AboutPage />
       ) : section === 'labels' ? (

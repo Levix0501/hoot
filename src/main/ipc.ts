@@ -71,6 +71,7 @@ import {
   type RunRoutineRequest,
   type RunRoutineResult,
 } from '../shared/routines'
+import type { AddComputerResult } from '../shared/remote'
 import { SIDEBAR_GROUPS } from '../shared/sidebar-groups'
 import type { ParentChange } from '../shared/sub-issues'
 import {
@@ -118,6 +119,7 @@ import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
 import type { SessionHostStatus } from '../shared/pty-protocol'
 import type { QuitGuard } from './quit-guard'
+import type { RemoteService } from './remote/remote-service'
 import type { RoutineStore } from './routines/routine-store'
 import type { ModelsDev } from './providers/models-dev'
 import type { ProviderService } from './providers/provider-service'
@@ -151,6 +153,8 @@ export interface IpcDependencies {
   /** The models of the providers Hoot knows, as models.dev lists them. */
   models: ModelsDev
   sidebar: SidebarStateStore
+  /** This computer as the host of the user's other computers, and the ones it connects to. */
+  remote: RemoteService
   /** Whether the file panel is shown, and how wide its parts are. */
   filePanel: FilePanelStore
   /** Which folders the file panel may read and write files in. */
@@ -213,6 +217,8 @@ const startSessionRequest = z.object({
   rows: terminalDimension,
 }) satisfies z.ZodType<StartSessionRequest>
 const projectRoot = z.string().min(1)
+/** Another computer's id: the SHA-256 fingerprint of its certificate, in hex. */
+const computerId = z.string().regex(/^[0-9a-f]{64}$/)
 const worktreeArguments = z.tuple([projectRoot, z.string().min(1)])
 /** A project, and the root of the worktree a new one is made from, if any. */
 const newWorktreeOptionsArguments = z.tuple([projectRoot, z.string().min(1).optional()])
@@ -542,6 +548,7 @@ export function registerIpc(deps: IpcDependencies): void {
     deps.worktrees.addProject(project.root)
     deps.projectFolders.addProject(project.root)
     send(IpcChannel.projectsChanged, deps.projects.list())
+    deps.remote.projectsChanged()
     return { kind: 'added', project }
   }
 
@@ -631,6 +638,7 @@ export function registerIpc(deps: IpcDependencies): void {
     // Removing a project closes its sessions, which have all ended.
     deps.sessions.forgetProject(root)
     send(IpcChannel.projectsChanged, deps.projects.list())
+    deps.remote.projectsChanged()
     return { ok: true }
   })
 
@@ -802,6 +810,7 @@ export function registerIpc(deps: IpcDependencies): void {
     collapsedProjects: deps.sidebar.collapsedProjects,
     collapsedWorktrees: deps.sidebar.collapsedWorktrees,
     collapsedLocal: deps.sidebar.collapsedLocal,
+    collapsedComputers: deps.sidebar.collapsedComputers,
     filePanel: deps.filePanel.layout,
     fullScreen: deps.getWindow()?.isFullScreen() ?? false,
     focused: deps.getWindow()?.isFocused() ?? false,
@@ -851,6 +860,16 @@ export function registerIpc(deps: IpcDependencies): void {
     // Only a worktree of a project in the list is kept collapsed.
     if (!expanded && !deps.projects.find(root)) return
     deps.sidebar.setWorktreeCollapsed(worktreePath, !expanded)
+  })
+  on(IpcChannel.setComputerExpanded, (...args) => {
+    const parsed = z.tuple([computerId, z.boolean()]).safeParse(args)
+    if (!parsed.success) return
+    const [id, expanded] = parsed.data
+    // Only a computer that was added is kept collapsed.
+    if (!expanded && !deps.remote.getState().computers.some((computer) => computer.id === id)) {
+      return
+    }
+    deps.sidebar.setComputerCollapsed(id, !expanded)
   })
   on(IpcChannel.setLocalExpanded, (...args) => {
     const parsed = z.tuple([projectRoot, z.boolean()]).safeParse(args)
@@ -1865,5 +1884,52 @@ export function registerIpc(deps: IpcDependencies): void {
     shell.openExternal(link).catch((error: unknown) => {
       console.error(`Could not open ${link}:`, error)
     })
+  })
+
+  handle(IpcChannel.getRemoteState, () => deps.remote.getState())
+  deps.remote.on('changed', () => send(IpcChannel.remoteStateChanged, deps.remote.getState()))
+  deps.remote.on('paired', (name) => send(IpcChannel.computerPaired, name))
+  handle(IpcChannel.setRemoteSharing, async (_event, value) => {
+    const parsed = z.boolean().safeParse(value)
+    if (parsed.success) await deps.remote.setSharing(parsed.data)
+  })
+  on(IpcChannel.startPairing, () => deps.remote.startPairing())
+  on(IpcChannel.stopPairing, () => deps.remote.stopPairing())
+  on(IpcChannel.removePairedComputer, (id) => {
+    const parsed = computerId.safeParse(id)
+    if (parsed.success) deps.remote.removePaired(parsed.data)
+  })
+  handle(
+    IpcChannel.addComputer,
+    (_event, address, code, replacing): Promise<AddComputerResult> | AddComputerResult => {
+      const parsedAddress = z.string().max(1_000).safeParse(address)
+      if (!parsedAddress.success) return { ok: false, error: 'invalid-address' }
+      const parsedCode = z
+        .string()
+        .regex(/^\d{6}$/)
+        .safeParse(code)
+      if (!parsedCode.success) return { ok: false, error: 'wrong-code' }
+      // Not a computer added before: pairing must not add one beside it instead.
+      const parsedReplacing = computerId.optional().safeParse(replacing ?? undefined)
+      if (!parsedReplacing.success) throw new Error('Not the id of a computer.')
+      return deps.remote.addComputer(parsedAddress.data, parsedCode.data, parsedReplacing.data)
+    },
+  )
+  on(IpcChannel.removeComputer, (id) => {
+    const parsed = computerId.safeParse(id)
+    if (!parsed.success) return
+    deps.remote.removeComputer(parsed.data)
+    // Added again, its group is expanded.
+    deps.sidebar.retainComputers(deps.remote.getState().computers.map((computer) => computer.id))
+  })
+  on(IpcChannel.reconnectComputer, (id) => {
+    const parsed = computerId.safeParse(id)
+    if (parsed.success) deps.remote.reconnectComputer(parsed.data)
+  })
+  on(IpcChannel.openLocalNetworkSettings, () => {
+    if (process.platform !== 'darwin') return
+    shell
+      .openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork')
+      .catch((error: unknown) => console.error('Could not open the Local Network settings:', error))
   })
 }

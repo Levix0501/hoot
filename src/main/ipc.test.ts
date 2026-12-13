@@ -14,6 +14,7 @@ import type { ParentChange, SubIssues } from '../shared/sub-issues'
 import type { Labels } from '../shared/labels'
 import type { ChatInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
+import type { AddComputerResult, RemoteState } from '../shared/remote'
 import {
   findProvider,
   OWN_PROVIDER_IDS,
@@ -324,7 +325,37 @@ const sidebar = {
   setGroupCollapsed: vi.fn<(group: string, collapsed: boolean) => void>(),
   setWorktreeCollapsed: vi.fn<(root: string, collapsed: boolean) => void>(),
   setLocalCollapsed: vi.fn<(root: string, collapsed: boolean) => void>(),
+  setComputerCollapsed: vi.fn<(id: string, collapsed: boolean) => void>(),
+  retainComputers: vi.fn<(ids: Iterable<string>) => void>(),
 }
+/** The id of the one other computer added. */
+const computerId = 'ab'.repeat(32)
+const remoteState: RemoteState = {
+  sharing: { on: false, status: 'off', error: null, addresses: [], pairing: null },
+  paired: [],
+  computers: [
+    {
+      id: computerId,
+      name: 'Mac mini',
+      address: '192.168.1.20',
+      connection: 'connected',
+      projects: [],
+    },
+  ],
+}
+const remote = Object.assign(emitter(), {
+  getState: vi.fn<() => RemoteState>(() => remoteState),
+  setSharing: vi.fn<(on: boolean) => Promise<void>>(async () => {}),
+  startPairing: vi.fn<() => void>(),
+  stopPairing: vi.fn<() => void>(),
+  removePaired: vi.fn<(id: string) => void>(),
+  addComputer: vi.fn<
+    (address: string, code: string, replacing?: string) => Promise<AddComputerResult>
+  >(async () => ({ ok: false, error: 'unreachable' })),
+  removeComputer: vi.fn<(id: string) => void>(),
+  reconnectComputer: vi.fn<(id: string) => void>(),
+  projectsChanged: vi.fn<() => void>(),
+})
 const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
   setTreeWidth: vi.fn<(width: number) => void>(),
@@ -453,6 +484,7 @@ beforeEach(() => {
   worktrees.currentWorktree.mockImplementation(async () => worktreeAt)
   projectFolders.removeAllListeners()
   fileWatcher.removeAllListeners()
+  remote.removeAllListeners()
   projectFolders.current.mockReset()
   projectFolders.current.mockImplementation(async (root) =>
     root === project.root ? folderThere : null,
@@ -478,6 +510,7 @@ beforeEach(() => {
     labels,
     sessionStarts,
     sidebar,
+    remote,
     filePanel,
     folderAccess,
     fileWatcher,
@@ -1850,6 +1883,76 @@ describe('the messages of the sidebar', () => {
     send(IpcChannel.setIssuesGroupHeight, 420)
     send(IpcChannel.setIssuesGroupHeight, 'tall')
     expect(sidebar.setIssuesHeight.mock.calls).toEqual([[420]])
+  })
+
+  it('keep whether the group of a computer that was added is collapsed', () => {
+    send(IpcChannel.setComputerExpanded, computerId, false)
+    send(IpcChannel.setComputerExpanded, computerId, true)
+    // One that was not added is not kept collapsed, but is expanded.
+    send(IpcChannel.setComputerExpanded, 'cd'.repeat(32), false)
+    send(IpcChannel.setComputerExpanded, 'cd'.repeat(32), true)
+    send(IpcChannel.setComputerExpanded, 'not an id', false)
+    send(IpcChannel.setComputerExpanded, computerId, 'no')
+    expect(sidebar.setComputerCollapsed.mock.calls).toEqual([
+      [computerId, true],
+      [computerId, false],
+      ['cd'.repeat(32), false],
+    ])
+  })
+})
+
+describe('the messages of other computers', () => {
+  it('pass on what the window asks, refusing what is not an id', async () => {
+    expect(await invoke(IpcChannel.getRemoteState)).toEqual(remoteState)
+    await invoke(IpcChannel.setRemoteSharing, true)
+    await invoke(IpcChannel.setRemoteSharing, 'yes')
+    expect(remote.setSharing.mock.calls).toEqual([[true]])
+    send(IpcChannel.startPairing)
+    send(IpcChannel.stopPairing)
+    expect(remote.startPairing).toHaveBeenCalledTimes(1)
+    expect(remote.stopPairing).toHaveBeenCalledTimes(1)
+    for (const id of [computerId, 'ABC', 7]) {
+      send(IpcChannel.removePairedComputer, id)
+      send(IpcChannel.reconnectComputer, id)
+      send(IpcChannel.removeComputer, id)
+    }
+    expect(remote.removePaired.mock.calls).toEqual([[computerId]])
+    expect(remote.reconnectComputer.mock.calls).toEqual([[computerId]])
+    expect(remote.removeComputer.mock.calls).toEqual([[computerId]])
+    // A computer removed, then added again, is expanded.
+    expect(sidebar.retainComputers).toHaveBeenCalledWith([computerId])
+  })
+
+  it('add a computer with an address and a code of six digits', async () => {
+    expect(await invoke(IpcChannel.addComputer, '192.168.1.20', '482913')).toEqual({
+      ok: false,
+      error: 'unreachable',
+    })
+    await invoke(IpcChannel.addComputer, '192.168.1.20', '482913', computerId)
+    expect(remote.addComputer.mock.calls).toEqual([
+      ['192.168.1.20', '482913', undefined],
+      ['192.168.1.20', '482913', computerId],
+    ])
+    expect(await invoke(IpcChannel.addComputer, '192.168.1.20', '4829')).toEqual({
+      ok: false,
+      error: 'wrong-code',
+    })
+    expect(await invoke(IpcChannel.addComputer, 42, '482913')).toEqual({
+      ok: false,
+      error: 'invalid-address',
+    })
+    // Pairing again a computer that is not one does not add one.
+    await expect(async () =>
+      invoke(IpcChannel.addComputer, '192.168.1.20', '482913', 'ABC'),
+    ).rejects.toThrow('Not the id of a computer.')
+    expect(remote.addComputer).toHaveBeenCalledTimes(2)
+  })
+
+  it('tell the window when the state changes, or a computer paired', () => {
+    remote.emit('changed')
+    remote.emit('paired', 'MacBook Pro')
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.remoteStateChanged, remoteState)
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.computerPaired, 'MacBook Pro')
   })
 })
 

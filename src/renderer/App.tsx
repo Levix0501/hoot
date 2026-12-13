@@ -1,6 +1,7 @@
 import { cn } from 'cn'
 import { useEffect } from 'react'
 import { AddProjectDialog } from './components/add-project-dialog'
+import { AddComputerDialog, PairingCodeDialog } from './components/computer-dialogs'
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
 import { DeleteEntriesDialog, DiscardChangesDialog } from './components/files/file-panel'
 import { DeleteIssueDialog } from './components/issues/delete-issue-dialog'
@@ -134,6 +135,8 @@ export function App() {
       <IssuePickerDialog />
       <DependentIssueDialogView />
       <AddProjectDialog />
+      <AddComputerDialog />
+      <PairingCodeDialog />
       <DiscardChangesDialog />
       <DeleteEntriesDialog />
       <QuitDialog />

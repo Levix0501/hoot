@@ -25,10 +25,17 @@ interface StoredSettings {
    * every other project's is expanded.
    */
   collapsedLocal?: string[]
+  /** The ids of the other computers whose groups are collapsed; every other one is expanded. */
+  collapsedComputers?: string[]
 }
 
 function isProjectId(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0
+}
+
+/** The SHA-256 fingerprint of another computer's certificate, in hex, which is its id. */
+function isComputerId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }
 
 function isWorktreeRoot(value: unknown): value is string {
@@ -37,8 +44,8 @@ function isWorktreeRoot(value: unknown): value is string {
 
 /**
  * Whether the sidebar is expanded, how wide it is, how high its Issues group
- * is, and which of its groups, projects, worktrees and Local rows are
- * collapsed, kept in `settings.json` in the user data directory, next to the
+ * is, and which of its groups, projects, worktrees, Local rows and other
+ * computers are collapsed, kept in `settings.json` in the user data directory, next to the
  * launch settings, so that Hoot opens with the sidebar as it was left. Conf
  * reads the file before every change and writes all of it, so the settings do
  * not overwrite each other.
@@ -52,6 +59,7 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
   private collapsed: Set<number>
   private collapsedRoots: Set<string>
   private collapsedLocalRoots: Set<string>
+  private collapsedComputerIds: Set<string>
 
   constructor(directory: string) {
     super()
@@ -83,6 +91,11 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     const storedLocal: unknown = this.config.get('collapsedLocal')
     this.collapsedLocalRoots = new Set(
       Array.isArray(storedLocal) ? storedLocal.filter(isWorktreeRoot) : [],
+    )
+    // And another computer's group.
+    const storedComputers: unknown = this.config.get('collapsedComputers')
+    this.collapsedComputerIds = new Set(
+      Array.isArray(storedComputers) ? storedComputers.filter(isComputerId) : [],
     )
   }
 
@@ -225,6 +238,40 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     } catch (error) {
       // The Local rows stay as they are until Hoot quits.
       console.error('Could not save which Local rows are collapsed:', error)
+    }
+  }
+
+  /** The ids of the other computers whose groups are collapsed in the sidebar. */
+  get collapsedComputers(): string[] {
+    return [...this.collapsedComputerIds]
+  }
+
+  /** Records whether another computer's group is collapsed in the sidebar and saves it. */
+  setComputerCollapsed(id: string, collapsed: boolean): void {
+    if (this.collapsedComputerIds.has(id) === collapsed) return
+    if (collapsed) this.collapsedComputerIds.add(id)
+    else this.collapsedComputerIds.delete(id)
+    this.saveCollapsedComputers()
+  }
+
+  /**
+   * Forgets whether the computers other than `ids`, the ones added, had
+   * their groups collapsed: a computer added again is expanded.
+   */
+  retainComputers(ids: Iterable<string>): void {
+    const added = new Set(ids)
+    const kept = [...this.collapsedComputerIds].filter((id) => added.has(id))
+    if (kept.length === this.collapsedComputerIds.size) return
+    this.collapsedComputerIds = new Set(kept)
+    this.saveCollapsedComputers()
+  }
+
+  private saveCollapsedComputers(): void {
+    try {
+      this.config.set('collapsedComputers', [...this.collapsedComputerIds])
+    } catch (error) {
+      // The groups stay as they are until Hoot quits.
+      console.error('Could not save which computers are collapsed:', error)
     }
   }
 }

@@ -26,7 +26,7 @@ import {
   type SubIssueLink,
   type SubIssues,
 } from '../../shared/sub-issues'
-import { transaction } from '../database/database'
+import { observeTransactions, transaction } from '../database/database'
 
 interface IssueRow {
   id: number
@@ -100,6 +100,14 @@ export interface NewSubIssue extends NewIssue {
   blocking: readonly IssueReference[]
 }
 
+/** Issues created, changed or deleted together, as they are saved. */
+export interface IssueChange {
+  /** Those created or changed, as they are now, in the order they were created. */
+  changed: Issue[]
+  /** The ids of those deleted. */
+  deleted: number[]
+}
+
 /**
  * Changes to the parents and dependencies of issues, made together: issues
  * given other parents, or none, one after another; dependencies removed; and
@@ -117,10 +125,12 @@ export interface RelationChange {
  * by. Only the issues without a project and those of the projects in the list
  * can be read or changed; those of a removed project stay in the database
  * until it is added again, and so do their parents, sub-issues and
- * dependencies. It says when the parents of issues change, and when their
- * dependencies do, also when an issue with any is deleted.
+ * dependencies. It says when issues are created, changed or deleted, once
+ * that is saved, whoever did it; when the parents of issues change; and when
+ * their dependencies do, also when an issue with any is deleted.
  */
 export class IssueStore extends EventEmitter<{
+  'issues-changed': [change: IssueChange]
   'sub-issues-changed': [subIssues: SubIssues]
   'dependencies-changed': [dependencies: Dependencies]
 }> {
@@ -129,6 +139,8 @@ export class IssueStore extends EventEmitter<{
   private subIssueVersion = 0
   /** Grows with every change of the dependencies. */
   private dependencyVersion = 0
+  /** The issues created, changed or deleted in the transaction under way. */
+  private touched = new Set<number>()
 
   constructor(
     private readonly db: DatabaseSync,
@@ -174,6 +186,25 @@ export class IssueStore extends EventEmitter<{
         'DELETE FROM issue_dependencies WHERE issue_id = ? AND blocked_by_id = ?',
       ),
     }
+    // Said once the change is saved, also when it is part of a larger one.
+    observeTransactions(db, {
+      begin: () => {
+        this.touched = new Set()
+      },
+      beforeCommit: () => {},
+      end: (committed) => {
+        const touched = this.touched
+        this.touched = new Set()
+        if (!committed || touched.size === 0) return
+        const change: IssueChange = { changed: [], deleted: [] }
+        for (const id of [...touched].toSorted((a, b) => a - b)) {
+          const issue = this.get(id)
+          if (issue === null) change.deleted.push(id)
+          else change.changed.push(issue)
+        }
+        this.emit('issues-changed', change)
+      },
+    })
   }
 
   /**
@@ -297,6 +328,7 @@ export class IssueStore extends EventEmitter<{
           isCompleted(issue.status) ? now : null,
         )
         const id = Number(lastInsertRowid)
+        this.touched.add(id)
         if (parentId !== null) this.statements.link.run(id, parentId)
         return id
       })
@@ -339,6 +371,7 @@ export class IssueStore extends EventEmitter<{
         completedAt,
         id,
       )
+      this.touched.add(id)
       return this.get(id)
     })
   }
@@ -349,11 +382,15 @@ export class IssueStore extends EventEmitter<{
    * its dependencies, both ways, go with it.
    */
   delete(id: number): boolean {
-    const { deleted, linked, dependent } = transaction(this.db, () => ({
-      linked: this.statements.linked.get(id, id) !== undefined,
-      dependent: this.statements.dependent.get(id, id) !== undefined,
-      deleted: this.statements.delete.run(id).changes > 0,
-    }))
+    const { deleted, linked, dependent } = transaction(this.db, () => {
+      const outcome = {
+        linked: this.statements.linked.get(id, id) !== undefined,
+        dependent: this.statements.dependent.get(id, id) !== undefined,
+        deleted: this.statements.delete.run(id).changes > 0,
+      }
+      if (outcome.deleted) this.touched.add(id)
+      return outcome
+    })
     if (deleted && linked) this.subIssuesChanged()
     if (deleted && dependent) this.dependenciesChanged()
     return deleted

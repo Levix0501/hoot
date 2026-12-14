@@ -1,5 +1,5 @@
-import type { Project } from '../../shared/ipc'
 import { listOrder, type Issue, type IssueView } from '../../shared/issues'
+import { projectLabel, type IssueProject } from './issue-projects'
 import type { PropertyOption } from './issue-properties'
 
 /**
@@ -10,12 +10,20 @@ export type ProjectChoice = number | null
 
 /**
  * The choices, in the order they are offered: no project, then the projects
- * of the list in the sidebar's order.
+ * in the order given. Another computer's projects are named with the
+ * computer's name before them, unless `withComputers` is false, as when they
+ * all are of the computer of the issue they are offered for.
  */
-export function projectOptions(projects: readonly Project[]): PropertyOption<ProjectChoice>[] {
+export function projectOptions(
+  projects: readonly IssueProject[],
+  { withComputers = true }: { withComputers?: boolean } = {},
+): PropertyOption<ProjectChoice>[] {
   return [
     { value: null, label: 'No project' },
-    ...projects.map((project) => ({ value: project.id, label: project.name })),
+    ...projects.map((project) => ({
+      value: project.id,
+      label: withComputers ? projectLabel(project) : project.name,
+    })),
   ]
 }
 
@@ -37,7 +45,7 @@ export function isOnList(
  */
 export function projectFilterLabel(
   checked: readonly ProjectChoice[],
-  projects: readonly Project[],
+  projects: readonly IssueProject[],
 ): string {
   if (checked.length === 0) return 'All projects'
   if (checked.length > 1) return `${checked.length} projects`

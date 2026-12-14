@@ -24,12 +24,14 @@ import {
   helloMessage,
   IDLE_TIMEOUT_MS,
   MAX_GREETING_LINE,
+  MAX_LISTED,
   MAX_SESSION_LINE,
   rpcMessage,
   SESSION_PROTOCOL,
   type ClientFunctions,
   type HostEvents,
   type HostFunctions,
+  type HostIssues,
   type HostState,
 } from './remote-protocol'
 import type { RemoteStore } from './remote-store'
@@ -50,6 +52,34 @@ export const MAX_CONNECTIONS_PER_ADDRESS = 8
 
 /** What a paired computer's window does as a viewer of the host's sessions and files. */
 type ViewerFunctions = 'resizeSession' | 'leaveSession' | 'watchFiles'
+
+/** The most a part of a listing holds as JSON, well within a line (see `MAX_SESSION_LINE`). */
+const LISTING_PART_LENGTH = 8 * 1024 * 1024
+
+/**
+ * Items in parts of at most `MAX_LISTED` items and `LISTING_PART_LENGTH` as
+ * JSON, but for an item longer than that, which makes a part of its own.
+ */
+export function listingParts<T>(items: readonly T[]): T[][] {
+  const parts: T[][] = []
+  let part: T[] = []
+  let length = 0
+  for (const item of items) {
+    const itemLength = JSON.stringify(item).length + 1
+    if (
+      part.length === MAX_LISTED ||
+      (part.length > 0 && length + itemLength > LISTING_PART_LENGTH)
+    ) {
+      parts.push(part)
+      part = []
+      length = 0
+    }
+    part.push(item)
+    length += itemLength
+  }
+  if (part.length > 0) parts.push(part)
+  return parts
+}
 
 /**
  * What the host does for a paired computer besides listing its projects, as
@@ -73,6 +103,8 @@ export type HostApi = {
   ready(): Promise<void>
   /** What the computers show of this one now. */
   state(): HostState
+  /** What the computers show of this one's issues now. */
+  issues(): HostIssues
 }
 
 export interface RemoteHostOptions {
@@ -163,6 +195,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   private readonly apiSet = Promise.withResolvers<HostApi>()
   /** How many connections were served, which tells their viewers apart. */
   private served = 0
+  /** The ids of the projects listed last, whose issues the computers show. */
+  private listedProjects: string | null = null
 
   constructor(private readonly options: RemoteHostOptions) {
     super()
@@ -345,13 +379,28 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     this.emit('changed')
   }
 
-  /** Lists the projects again to every connected computer. */
+  /**
+   * Lists the projects again to every connected computer, and the issues
+   * when other projects are listed: those of a project removed no longer
+   * show, and those of one added again do.
+   */
   projectsChanged(): void {
-    if (this.sessions.size === 0) return
-    const projects = this.options.listProjects()
+    const before = this.listedProjects
+    const projects = this.listProjects()
+    const others = this.listedProjects !== before
     for (const session of this.sessions.values()) {
       session.rpc.projectsChanged(projects).catch(() => {})
+      if (others && this.api !== null) this.listIssues(session.rpc, this.api)
     }
+  }
+
+  /** The projects to list, whose ids it keeps. */
+  private listProjects(): RemoteProject[] {
+    const projects = this.options.listProjects()
+    this.listedProjects = JSON.stringify(
+      projects.map((project) => project.id).toSorted((a, b) => a - b),
+    )
+    return projects
   }
 
   /** Tells a computer that connected what it shows of this one besides the projects. */
@@ -365,6 +414,22 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     }
     if (rpc.$closed) return
     rpc.listed(api.state()).catch(() => {})
+    this.listIssues(rpc, api)
+  }
+
+  /** Lists this computer's issues to a computer connected, in parts (see `issuesListing`). */
+  private listIssues(rpc: BirpcReturn<ClientFunctions, HostFunctions>, api: HostApi): void {
+    let listing: HostIssues
+    try {
+      listing = api.issues()
+    } catch (error) {
+      console.error('Could not list this computer’s issues to another:', error)
+      return
+    }
+    const { issues, labelEvents, ...rest } = listing
+    for (const part of listingParts(issues)) rpc.issuesListing(part, []).catch(() => {})
+    for (const part of listingParts(labelEvents)) rpc.issuesListing([], part).catch(() => {})
+    rpc.issuesListed(rest).catch(() => {})
   }
 
   private nextCode(guesses: number): void {
@@ -503,6 +568,16 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         startMerge: (...args) => api().startMerge(...args),
         startDeletion: (...args) => api().startDeletion(...args),
         windowFocused: () => api().windowFocused(),
+        createIssue: (issue) => api().createIssue(issue),
+        updateIssue: (...args) => api().updateIssue(...args),
+        deleteIssue: (id) => api().deleteIssue(id),
+        createSubIssue: (...args) => api().createSubIssue(...args),
+        setIssueParents: (changes) => api().setIssueParents(changes),
+        changeDependencies: (change) => api().changeDependencies(change),
+        createDependentIssue: (...args) => api().createDependentIssue(...args),
+        changeIssueLabels: (...args) => api().changeIssueLabels(...args),
+        createLabel: (label) => api().createLabel(label),
+        sendIssueToAgent: (...args) => api().sendIssueToAgent(...args),
       }
       const rpc = createBirpc<ClientFunctions, HostFunctions>(functions, {
         post: (outgoing) => writeLine(socket, outgoing),
@@ -538,7 +613,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       // What the computer shows of this one, from the start: the projects at
       // once, the rest once Hoot knows it. Each is read as it is sent, so that
       // every change sent after it is newer.
-      rpc.projectsChanged(this.options.listProjects()).catch(() => {})
+      rpc.projectsChanged(this.listProjects()).catch(() => {})
       void this.list(rpc)
     }
     const greeting = setTimeout(() => socket.destroy(), GREETING_TIMEOUT_MS)

@@ -488,7 +488,14 @@ describe('HootServer', () => {
       { issueId: s1!.id, parentId: alpha.id },
       { issueId: s2!.id, parentId: alpha.id },
     ])
-    expect(hoot.created.map((entry) => entry.title)).toEqual(['New', 'S1', 'S2'])
+    expect(hoot.created.map((entry) => entry.title)).toEqual([
+      'Alpha',
+      'Beta',
+      'Charlie',
+      'New',
+      'S1',
+      'S2',
+    ])
   })
 
   it('changes nothing for a change it cannot take, and says why', async () => {
@@ -600,7 +607,6 @@ describe('HootServer', () => {
         issues: hoot.issues,
         labels: hoot.labels,
         together: (body) => body(),
-        issueCreated: () => {},
         startBlockers: () => [],
         startSession: async () => ({ ok: false, message: 'none' }),
         hookEvent: () => {},
@@ -633,7 +639,6 @@ describe('HootServer', () => {
       issues: hoot.issues,
       labels: hoot.labels,
       together: (body) => body(),
-      issueCreated: () => {},
       startBlockers: () => [],
       startSession: async () => ({ ok: false, message: 'none' }),
       hookEvent: () => {},

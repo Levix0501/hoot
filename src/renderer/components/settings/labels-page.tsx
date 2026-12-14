@@ -12,6 +12,7 @@ import {
   type Labels,
   type NamedLabel,
 } from '../../../shared/labels'
+import { ownLabels } from '../../lib/computer-labels'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { LabelDot } from '../issues/labels'
@@ -425,7 +426,9 @@ function LabelRow({
  * group of a workflow and its labels are listed too, without any of these.
  */
 export function LabelsPage() {
-  const labels = useAppStore((state) => state.labels)
+  const allLabels = useAppStore((state) => state.labels)
+  // Another computer's labels are changed on that computer.
+  const labels = useMemo(() => ownLabels(allLabels), [allLabels])
   const rows = useMemo(() => entries(labels), [labels])
   const [dialog, setDialog] = useState<
     { kind: 'label'; target: LabelDialogTarget } | { kind: 'group' } | null

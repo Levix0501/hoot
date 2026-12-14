@@ -3,19 +3,21 @@ import { useState } from 'react'
 import type { Issue } from '../../../shared/issues'
 import { cn } from '../../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
-import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { dropdownMenuParts } from '../menu-parts'
+import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { useIssueProjects } from './use-issue-projects'
 
 /**
  * The button that sends an open issue to an agent: clicking it opens the
- * usable agents menu; choosing one creates a new worktree for the issue in
- * its project and starts a saved session of that agent in it with the issue
- * as its first message. Disabled while the issue has no project or while its
- * worktree is being created, with a tooltip explaining why.
+ * usable agents menu, of the computer the issue is on; choosing one creates
+ * a new worktree for the issue in its project and starts a saved session of
+ * that agent in it with the issue as its first message. Disabled while the
+ * issue has no project or while its worktree is being created, with a
+ * tooltip explaining why.
  */
 export function IssueSendButton({
   issue,
@@ -31,10 +33,8 @@ export function IssueSendButton({
   /** Places the button, as its row or page needs. */
   className?: string
 }) {
-  const hasProject = useAppStore(
-    (state) =>
-      issue.projectId !== null && state.projects.some((project) => project.id === issue.projectId),
-  )
+  const project = useIssueProjects().find(({ id }) => id === issue.projectId)
+  const hasProject = project !== undefined
   const sending = useAppStore((state) => state.sendingIssues.includes(issue.id))
   const sendIssueToAgent = useAppStore((state) => state.sendIssueToAgent)
   const [internalOpen, setInternalOpen] = useState(false)
@@ -87,12 +87,15 @@ export function IssueSendButton({
         className="w-auto min-w-48 [app-region:no-drag]"
         finalFocus={focusAfterOverlay}
       >
-        <ChatAgentMenuEntries
-          components={dropdownMenuParts}
-          onSelect={(agentId) => void sendIssueToAgent(issue.id, agentId)}
-          testId="issue-send-agent"
-          failure="Could not start a session."
-        />
+        {project && (
+          <ProjectAgentMenuEntries
+            components={dropdownMenuParts}
+            projectRoot={project.root}
+            onSelect={(agentId) => void sendIssueToAgent(issue.id, agentId)}
+            testId="issue-send-agent"
+            failure="Could not start a session."
+          />
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

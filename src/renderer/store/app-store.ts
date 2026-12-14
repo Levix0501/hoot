@@ -92,7 +92,13 @@ import {
 } from '../../shared/session'
 import { folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
-import { isRemotePath, parseRemotePath } from '../../shared/remote'
+import {
+  isRemotePath,
+  parseRemoteId,
+  parseRemotePath,
+  remotePath,
+  type RemoteComputer,
+} from '../../shared/remote'
 import type { SidebarGroupId } from '../../shared/sidebar-groups'
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockers, startBlockerText, type StartBlocker } from '../../shared/start-blockers'
@@ -107,6 +113,7 @@ import {
 import type { CreateIssueWorktreeResult, WorktreeInfo } from '../../shared/worktrees'
 import { afterHookEvent, afterTitle, type Attention, type Failure } from '../lib/session-state'
 import { api } from '../lib/api'
+import { computerOfId } from '../lib/issue-projects'
 import { isOnList, type ProjectChoice } from '../lib/project-choices'
 import type { SessionShortcut } from '../lib/session-shortcuts'
 import { toast } from '../lib/toast'
@@ -1515,6 +1522,39 @@ function withIssue(issues: readonly Issue[], issue: Issue): Issue[] {
   return issues.map((entry) => (entry.id === issue.id ? issue : entry))
 }
 
+/**
+ * Whether the window shows an issue of a project, or of none, that the main
+ * process gave it: those without a project, those of a project of this
+ * computer's list, and those of another computer's projects, which that
+ * computer gives only of the projects it lists.
+ */
+function showsIssuesOf(projects: readonly Project[], projectId: number | null): boolean {
+  return (
+    projectId === null ||
+    parseRemoteId(projectId) !== null ||
+    projects.some((project) => project.id === projectId)
+  )
+}
+
+/** The other computer an issue, a label or a project is on, by its id; see `computerOfId`. */
+function remoteComputerOf(id: number): RemoteComputer | null | undefined {
+  return computerOfId(useRemoteStore.getState().remote?.computers ?? [], id)
+}
+
+/**
+ * The folder of a project by its id, as the window knows it (see
+ * `remotePath`): one of this computer's list, or one another computer lists;
+ * `null` for none.
+ */
+function projectRootOf(projects: readonly Project[], projectId: number | null): string | null {
+  if (projectId === null) return null
+  const remote = parseRemoteId(projectId)
+  if (remote === null) return projects.find((project) => project.id === projectId)?.root ?? null
+  const computer = remoteComputerOf(projectId)
+  const project = computer?.projects.find((candidate) => candidate.id === remote.id)
+  return computer && project ? remotePath(computer.id, project.root) : null
+}
+
 /** An issue as it is once changes not saved yet are saved, as far as Hoot can tell now. */
 function withChanges(issue: Issue, changes: IssueChanges | undefined): Issue {
   if (!changes) return issue
@@ -2547,18 +2587,54 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Shows issues as Hoot changed them other than from the window, with the
-   * changes to them not saved yet; an issue the window does not show stays
-   * out.
+   * Shows issues as Hoot has them once they were created or changed,
+   * wherever that was: in this window, by hoot in a session, or on another
+   * computer. The changes to them not saved yet still show; an issue of a
+   * project the window does not show stays out.
    */
   const applyChangedIssues = (changed: readonly Issue[]) => {
     set((state) => {
       let { issues } = state
       for (const issue of changed) {
-        issues = withIssue(issues, withChanges(issue, unsavedChanges.get(issue.id)))
+        const shown = withChanges(issue, unsavedChanges.get(issue.id))
+        if (issues.some((entry) => entry.id === issue.id)) issues = withIssue(issues, shown)
+        else if (showsIssuesOf(state.projects, issue.projectId)) issues = [...issues, shown]
       }
       return { issues }
     })
+  }
+
+  /**
+   * Takes issues that were deleted out of the window, wherever that was:
+   * their tabs close, their pages give way to the issue list, and what was
+   * open for them closes. What was still to be saved of them would only fail
+   * to be.
+   */
+  const removeIssues = (ids: ReadonlySet<number>) => {
+    for (const id of ids) unsavedChanges.delete(id)
+    closeIssueTabs(ids)
+    set((state) => ({
+      issues: state.issues.filter((issue) => !ids.has(issue.id)),
+      // Their activity went with them.
+      labelEvents: Object.fromEntries(
+        Object.entries(state.labelEvents).filter(([issueId]) => !ids.has(Number(issueId))),
+      ),
+      issuePicker:
+        state.issuePicker !== null && ids.has(state.issuePicker.issueId) ? null : state.issuePicker,
+      dependentIssueDialog:
+        state.dependentIssueDialog !== null && ids.has(state.dependentIssueDialog.issueId)
+          ? null
+          : state.dependentIssueDialog,
+      issueDeletion:
+        state.issueDeletion !== null && ids.has(state.issueDeletion) ? null : state.issueDeletion,
+    }))
+    const gone = (page: Page) => page.kind === 'issue' && ids.has(page.issueId)
+    const { currentPage } = get()
+    if (currentPage !== null && gone(currentPage)) {
+      replacePages(gone, issueListPage)
+    } else {
+      set((state) => ({ history: forget(state.history, gone) }))
+    }
   }
 
   /** Shows the parents of issues as they are now, unless newer ones are shown already. */
@@ -2590,14 +2666,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       )
     void api.listIssues().then(
       (issues) => {
-        set((state) => {
-          const listed = new Set(state.projects.map((project) => project.id))
-          return {
-            issues: issues
-              .filter((issue) => issue.projectId === null || listed.has(issue.projectId))
-              .map((issue) => withChanges(issue, unsavedChanges.get(issue.id))),
-          }
-        })
+        set((state) => ({
+          issues: issues
+            .filter((issue) => showsIssuesOf(state.projects, issue.projectId))
+            .map((issue) => withChanges(issue, unsavedChanges.get(issue.id))),
+        }))
         // The tabs of issues that are no longer there close.
         const shown = new Set(get().issues.map((issue) => issue.id))
         closeIssueTabs(
@@ -3242,12 +3315,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       return null
     }
     const { issue } = result
-    if (
-      issue.projectId !== null &&
-      !get().projects.some((project) => project.id === issue.projectId)
-    ) {
-      return null
-    }
+    if (!showsIssuesOf(get().projects, issue.projectId)) return null
     set((state) => ({
       // Unless the issues were read again meanwhile, with it.
       issues: state.issues.some((entry) => entry.id === issue.id)
@@ -3523,21 +3591,24 @@ export const useAppStore = create<AppState>()((set, get) => {
         else if (snapshotsRead.has(id)) hold(id, { kind: 'hook-event', report })
       })
       api.onProjectsChanged(applyProjects)
-      // An issue created by hoot in a session joins its project's issues, and
-      // so shows wherever they show; nothing else changes.
-      api.onIssueCreated((issue) =>
-        set((state) =>
-          state.projects.some((project) => project.id === issue.projectId) &&
-          !state.issues.some((entry) => entry.id === issue.id)
-            ? { issues: [...state.issues, issue] }
-            : state,
-        ),
-      )
       // Wherever the change came from: hoot in a session, or this window.
       api.onLabelsChanged(applyLabels)
       api.onLabelEventsAdded(addLabelEvents)
-      // As when Hoot completed an issue once its sub-issues were.
+      // Wherever the change came from: this window, hoot in a session, or
+      // another computer; as when Hoot completed an issue once its
+      // sub-issues were.
       api.onIssuesChanged(applyChangedIssues)
+      api.onIssuesDeleted((ids) => removeIssues(new Set(ids)))
+      // The Project filter forgets the projects another computer no longer
+      // lists, as those of a computer removed.
+      useRemoteStore.subscribe(({ remote }, previous) => {
+        if (remote === previous.remote) return
+        const { checkedProjects, projects } = get()
+        const kept = checkedProjects.filter(
+          (choice) => choice === null || projectRootOf(projects, choice) !== null,
+        )
+        if (kept.length !== checkedProjects.length) set({ checkedProjects: kept })
+      })
       // hoot asked for a session for an issue: started without being shown.
       api.onSessionStartRequested(({ requestId, issueId, prompt }) => {
         void get()
@@ -4414,14 +4485,21 @@ export const useAppStore = create<AppState>()((set, get) => {
     async sendIssueToAgent(issueId, agentId) {
       // Clicking again while a worktree is being created for this issue does nothing.
       if (get().sendingIssues.includes(issueId)) return
-      const { tools, providers } = get()
-      if (agentsChecking(tools, providers)) return
-      if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
-        toast.error('Could not start a session.', {
-          description: 'Set up an agent in the Agents page first.',
-        })
-        get().showSettings('agents')
-        return
+      // Another computer's issue goes to an agent there.
+      const computer = remoteComputerOf(issueId)
+      if (computer === undefined) return
+      if (computer !== null) {
+        if (!computer.agents?.some((agent) => agent.id === agentId)) return
+      } else {
+        const { tools, providers } = get()
+        if (agentsChecking(tools, providers)) return
+        if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
+          toast.error('Could not start a session.', {
+            description: 'Set up an agent in the Agents page first.',
+          })
+          get().showSettings('agents')
+          return
+        }
       }
       setSending(issueId, true)
       try {
@@ -4430,8 +4508,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         await get().whenIssueSaved(issueId)
         const issue = findIssue(issueId)
         if (!issue) return
-        const project = get().projects.find((candidate) => candidate.id === issue.projectId)
-        if (!project) {
+        const root = projectRootOf(get().projects, issue.projectId)
+        if (root === null) {
           toast.error(`Could not send ${issueIdentifier(issueId)}.`, {
             description:
               "Set a Project for this issue first: its worktree is created in the issue's project.",
@@ -4439,7 +4517,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           return
         }
         const result = await api
-          .sendIssueToAgent(project.root, issueId, agentId)
+          .sendIssueToAgent(root, issueId, agentId)
           .catch((error: unknown) => ({
             ok: false as const,
             reason: 'failed' as const,
@@ -4450,16 +4528,15 @@ export const useAppStore = create<AppState>()((set, get) => {
           return
         }
         // Unless its project left the list meanwhile.
-        if (!get().projects.some((candidate) => candidate.id === project.id)) return
+        if (projectRootOf(get().projects, issue.projectId) !== root) return
         if (result.warning) warnAboutWorktree(result.warning)
         const latest = findIssue(issueId)
         const status = latest && statusOnceStarted(latest.status)
         if (latest && status && status !== latest.status) {
           get().updateIssue(latest.id, { status })
         }
-        get().setGroupExpanded('projects', true)
-        get().setProjectExpanded(project.id, true)
-        get().setWorktreeExpanded(project.root, result.path, true)
+        get().expandProject(root)
+        get().setWorktreeExpanded(root, result.path, true)
         get().openCreatedSession(result.session)
       } finally {
         setSending(issueId, false)
@@ -4846,7 +4923,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     showProjectIssues(projectId) {
-      if (!get().projects.some((project) => project.id === projectId)) return
+      if (projectRootOf(get().projects, projectId) === null) return
       set({ checkedProjects: [projectId] })
       showPage(issueListPage)
     },
@@ -4855,7 +4932,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const { projects } = get()
       set({
         checkedProjects: checked.filter(
-          (choice) => choice === null || projects.some((project) => project.id === choice),
+          (choice) => choice === null || projectRootOf(projects, choice) !== null,
         ),
       })
     },
@@ -4892,8 +4969,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         const draft = state.newIssueDraft
         // Once something is entered, the draft keeps the project it has.
         const started = draft.title !== '' || draft.description !== ''
-        const listed =
-          projectId !== null && state.projects.some((project) => project.id === projectId)
+        const listed = projectRootOf(state.projects, projectId) !== null
         return {
           newIssueDialogOpen: true,
           newIssueDraft: {
@@ -4962,26 +5038,8 @@ export const useAppStore = create<AppState>()((set, get) => {
           toast.error('Could not delete the issue.', { description: result.message })
           return
         }
-        closeIssueTabs(new Set([issueId]))
-        set((state) => {
-          // Its activity went with it.
-          const { [issueId]: _deleted, ...labelEvents } = state.labelEvents
-          return {
-            issues: state.issues.filter((entry) => entry.id !== issueId),
-            labelEvents,
-            issuePicker: state.issuePicker?.issueId === issueId ? null : state.issuePicker,
-            dependentIssueDialog:
-              state.dependentIssueDialog?.issueId === issueId ? null : state.dependentIssueDialog,
-          }
-        })
-        // Its page has gone already if its project left the list meanwhile.
-        const gone = (page: Page) => page.kind === 'issue' && page.issueId === issueId
-        const { currentPage } = get()
-        if (currentPage !== null && gone(currentPage)) {
-          replacePages(gone, issueListPage)
-        } else {
-          set((state) => ({ history: forget(state.history, gone) }))
-        }
+        // Unless Hoot said it was deleted already.
+        if (findIssue(issueId)) removeIssues(new Set([issueId]))
       })
     },
 
@@ -4995,12 +5053,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       const { issue } = result
       // Unless its project left the list while the issue was being created.
-      if (
-        issue.projectId !== null &&
-        !get().projects.some((project) => project.id === issue.projectId)
-      ) {
-        return null
-      }
+      if (!showsIssuesOf(get().projects, issue.projectId)) return null
       set((state) => ({
         // Unless the issues were read again meanwhile, with it.
         issues: state.issues.some((entry) => entry.id === issue.id)
@@ -5066,8 +5119,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           // Unless the issues were read again meanwhile, with it, or its project left the list.
           issues:
             state.issues.some((entry) => entry.id === issue.id) ||
-            (issue.projectId !== null &&
-              !state.projects.some((project) => project.id === issue.projectId))
+            !showsIssuesOf(state.projects, issue.projectId)
               ? state.issues
               : [...state.issues, issue],
           dependentIssueDialog:

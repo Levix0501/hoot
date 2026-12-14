@@ -3,6 +3,7 @@ import { useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { issueIdentifier, type Issue, type IssueStatus } from '../../../shared/issues'
 import { progressFill, subIssueProgress, type SubIssueProgress } from '../../../shared/sub-issues'
+import { projectFolder } from '../../lib/issue-projects'
 import { formatModShortcut } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { shownParentOf, shownSubIssuesOf, useAppStore } from '../../store/app-store'
@@ -12,6 +13,7 @@ import { Kbd } from '../ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatusIcon } from './issue-icons'
 import { SubIssueCard, type SubIssueCardHandle } from './sub-issue-card'
+import { useIssueProjects } from './use-issue-projects'
 
 /** The radius of the pie inside a progress circle, which its stroke fills from the center. */
 const PIE_RADIUS = 2
@@ -151,7 +153,8 @@ export function SubIssuesSection({
   ref?: Ref<SubIssuesHandle>
 }) {
   const subIssues = useAppStore(useShallow((state) => shownSubIssuesOf(state, issue.id)))
-  const projects = useAppStore((state) => state.projects)
+  // Of the issue's computer, as its sub-issues are.
+  const projects = useIssueProjects()
   const showIssue = useAppStore((state) => state.showIssue)
   const [expanded, setExpanded] = useState(true)
   const [cardOpen, setCardOpen] = useState(false)
@@ -250,7 +253,7 @@ export function SubIssuesSection({
                       {otherProject && (
                         <span
                           className="max-w-[30%] shrink-0 truncate text-xs text-muted-foreground"
-                          title={project?.root}
+                          title={project && projectFolder(project)}
                           data-path={project ? '' : undefined}
                           data-testid="sub-issue-row-project"
                         >

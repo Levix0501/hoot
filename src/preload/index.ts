@@ -233,7 +233,6 @@ const api: HootApi = {
   runRoutine: (request) => ipcRenderer.invoke(IpcChannel.runRoutine, request),
   sendIssueToAgent: (projectRoot, issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.sendIssueToAgent, projectRoot, issueId, agentId),
-  onIssueCreated: (listener) => subscribe(IpcChannel.issueCreated, listener),
   createSubIssue: (parentId, issue) =>
     ipcRenderer.invoke(IpcChannel.createSubIssue, parentId, issue),
   listSubIssues: () => ipcRenderer.invoke(IpcChannel.listSubIssues),
@@ -245,6 +244,7 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.createDependentIssue, issue, dependency),
   onDependenciesChanged: (listener) => subscribe(IpcChannel.dependenciesChanged, listener),
   onIssuesChanged: (listener) => subscribe(IpcChannel.issuesChanged, listener),
+  onIssuesDeleted: (listener) => subscribe(IpcChannel.issuesDeleted, listener),
   listLabels: () => ipcRenderer.invoke(IpcChannel.listLabels),
   onLabelsChanged: (listener) => subscribe(IpcChannel.labelsChanged, listener),
   listLabelEvents: () => ipcRenderer.invoke(IpcChannel.listLabelEvents),

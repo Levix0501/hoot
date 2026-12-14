@@ -5,9 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SavedSessionInfo } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { StartSessionRequest } from '../../shared/ipc'
+import type { Issue } from '../../shared/issues'
+import type { Label, LabelEvent, LabelGroup } from '../../shared/labels'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { SessionSnapshot } from '../../shared/pty-protocol'
 import {
+  REMOTE_ID_SCALE,
+  remoteId,
   remotePath,
   type RemoteAgent,
   type RemoteProject,
@@ -17,8 +21,8 @@ import type { SessionInfo } from '../../shared/session'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import { removeTestFolder } from '../test-support'
 import type { RemoteComputersEvents } from './remote-computers'
-import type { HostApi } from './remote-host'
-import { MAX_REMOTE_ADDED_FILE_BYTES, type HostState } from './remote-protocol'
+import { listingParts, type HostApi } from './remote-host'
+import { MAX_REMOTE_ADDED_FILE_BYTES, type HostIssues, type HostState } from './remote-protocol'
 import { RemoteService } from './remote-service'
 
 let folder: string
@@ -123,11 +127,21 @@ function later<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), 500))
 }
 
+/** A host without issues or labels. */
+const NO_ISSUES: HostIssues = {
+  issues: [],
+  labelEvents: [],
+  labels: { groups: [], labels: [], issueLabels: [] },
+  subIssues: [],
+  dependencies: [],
+}
+
 /** What the host's Hoot does for the computers, which the tests change and look at. */
-function fakeApi(state: () => HostState) {
+function fakeApi(state: () => HostState, issues: () => HostIssues = () => NO_ISSUES) {
   return {
     ready: vi.fn<HostApi['ready']>(async () => {}),
     state: vi.fn<HostApi['state']>(state),
+    issues: vi.fn<HostApi['issues']>(issues),
     getSessionSnapshot: vi.fn<HostApi['getSessionSnapshot']>(async () => SNAPSHOT),
     startSession: vi.fn<HostApi['startSession']>(async () => ({ ok: false, message: 'Not now.' })),
     closeSession: vi.fn<HostApi['closeSession']>(async () => {}),
@@ -169,6 +183,26 @@ function fakeApi(state: () => HostState) {
       message: 'Not now.',
     })),
     windowFocused: vi.fn<HostApi['windowFocused']>(),
+    createIssue: vi.fn<HostApi['createIssue']>(async () => ({ ok: false, message: 'Not now.' })),
+    updateIssue: vi.fn<HostApi['updateIssue']>(async () => ({ ok: false, message: 'Not now.' })),
+    deleteIssue: vi.fn<HostApi['deleteIssue']>(async () => ({ ok: true })),
+    createSubIssue: vi.fn<HostApi['createSubIssue']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    setIssueParents: vi.fn<HostApi['setIssueParents']>(async () => ({ ok: true })),
+    changeDependencies: vi.fn<HostApi['changeDependencies']>(async () => ({ ok: true })),
+    createDependentIssue: vi.fn<HostApi['createDependentIssue']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    changeIssueLabels: vi.fn<HostApi['changeIssueLabels']>(async () => ({ ok: true })),
+    createLabel: vi.fn<HostApi['createLabel']>(async () => ({ ok: false, message: 'Not now.' })),
+    sendIssueToAgent: vi.fn<HostApi['sendIssueToAgent']>(async () => ({
+      ok: false,
+      reason: 'failed',
+      message: 'Not now.',
+    })),
   } satisfies HostApi
 }
 
@@ -224,6 +258,12 @@ function listen(client: RemoteService): Heard[] {
     'worktrees-removed',
     'project-folder-changed',
     'files-changed',
+    'issues-changed',
+    'issues-deleted',
+    'labels-changed',
+    'label-events-added',
+    'sub-issues-changed',
+    'dependencies-changed',
   ] as const
   for (const event of events) {
     client.computers.on(event, (...args: unknown[]) => heard.push([event, ...args] as Heard))
@@ -237,11 +277,21 @@ function listen(client: RemoteService): Heard[] {
  */
 async function connect(
   state: () => HostState = () => STATE,
-  { isLocal, callTimeoutMs }: { isLocal?: (id: string) => boolean; callTimeoutMs?: number } = {},
+  {
+    isLocal,
+    callTimeoutMs,
+    issues,
+    projects = () => PROJECTS,
+  }: {
+    isLocal?: (id: string) => boolean
+    callTimeoutMs?: number
+    issues?: () => HostIssues
+    projects?: () => RemoteProject[]
+  } = {},
 ) {
   const host = new RemoteService({
     directory: path.join(folder, 'host'),
-    listProjects: () => PROJECTS,
+    listProjects: projects,
     name: 'Mac mini',
     host: { ports: () => [0] },
   })
@@ -253,7 +303,7 @@ async function connect(
     callTimeoutMs,
   })
   services.push(host, client)
-  const api = fakeApi(state)
+  const api = fakeApi(state, issues)
   host.setHostApi(api)
   const heard = listen(client)
   await client.start()
@@ -773,5 +823,264 @@ describe('the projects of another computer', () => {
     expect(client.computers.sessions()).toEqual([])
     expect(client.computers.savedSessions()).toEqual([])
     expect(client.computers.ofPath(at(ROOT))).toBeUndefined()
+  })
+})
+
+const ISSUE: Issue = {
+  id: 12,
+  projectId: 1,
+  title: 'Retry webhooks',
+  description: 'With backoff.',
+  status: 'in_progress',
+  priority: 2,
+  createdAt: 10,
+  completedAt: null,
+}
+const LOOSE: Issue = { ...ISSUE, id: 13, projectId: null, title: 'Read the logs' }
+const KIND: LabelGroup = { id: 2, name: 'Kind', workflow: null }
+const BUG: Label = { id: 3, name: 'bug', color: 'eb5757', description: '', groupId: 2 }
+const EVENT: LabelEvent = {
+  id: 5,
+  issueId: 12,
+  kind: 'added',
+  label: 'Kind › bug',
+  color: 'eb5757',
+  actor: 'user',
+  at: 11,
+}
+const HOST_ISSUES: HostIssues = {
+  issues: [ISSUE, LOOSE],
+  labelEvents: [EVENT],
+  labels: { groups: [KIND], labels: [BUG], issueLabels: [{ issueId: 12, labelId: 3 }] },
+  subIssues: [{ issueId: 13, parentId: 12 }],
+  dependencies: [{ issueId: 12, blockedById: 13 }],
+}
+
+/** What the window hears of a computer's issues and labels, in order. */
+const ofIssues = (heard: Heard[]) => heard.filter(([event]) => /issue|label|dependenc/.test(event))
+
+/** An id of the computer's, as the window knows it: it is the first computer added. */
+const there = (id: number) => remoteId(1, id)
+
+describe('the issues of another computer', () => {
+  it('show with its labels, by ids of their own in the window', async () => {
+    const { client, heard } = await connect(() => STATE, { issues: () => HOST_ISSUES })
+    await vi.waitFor(() => expect(client.computers.dependencyLinks()).toHaveLength(1))
+
+    expect(client.getState().computers[0]?.slot).toBe(1)
+    expect(client.computers.issues()).toEqual([
+      { ...ISSUE, id: there(12), projectId: there(1) },
+      { ...LOOSE, id: there(13) },
+    ])
+    expect(client.computers.labels()).toEqual({
+      groups: [{ ...KIND, id: there(2) }],
+      labels: [{ ...BUG, id: there(3), groupId: there(2) }],
+      issueLabels: [{ issueId: there(12), labelId: there(3) }],
+    })
+    expect(client.computers.labelEvents()).toEqual([{ ...EVENT, id: there(5), issueId: there(12) }])
+    expect(client.computers.subIssueLinks()).toEqual([{ issueId: there(13), parentId: there(12) }])
+    expect(client.computers.dependencyLinks()).toEqual([
+      { issueId: there(12), blockedById: there(13) },
+    ])
+    expect(ofIssues(heard).map(([event]) => event)).toEqual([
+      'issues-changed',
+      'labels-changed',
+      'label-events-added',
+      'sub-issues-changed',
+      'dependencies-changed',
+    ])
+  })
+
+  it('come in parts, so that no line is too long', async () => {
+    expect(
+      listingParts(Array.from({ length: 25_000 }, (_, index) => index)).map((part) => part.length),
+    ).toEqual([10_000, 10_000, 5_000])
+    const long = 'x'.repeat(5 * 1024 * 1024)
+    expect(listingParts([long, long, 'short']).map((part) => part.length)).toEqual([1, 2])
+
+    const many = Array.from({ length: 25_000 }, (_, index) => ({ ...LOOSE, id: index + 1 }))
+    const { client } = await connect(() => STATE, {
+      issues: () => ({ ...HOST_ISSUES, issues: many }),
+    })
+    await vi.waitFor(() => expect(client.computers.issues()).toHaveLength(25_000))
+  })
+
+  it('pass on what happens to them there, leaving out what is not what it should be', async () => {
+    const { host, client, heard } = await connect(() => STATE, { issues: () => HOST_ISSUES })
+    await vi.waitFor(() => expect(client.computers.dependencyLinks()).toHaveLength(1))
+    heard.length = 0
+
+    host.broadcast('issuesChanged', [
+      { ...ISSUE, title: 'Retry webhooks twice' },
+      // An id no window here can take, and a status this Hoot does not know.
+      { ...ISSUE, id: REMOTE_ID_SCALE },
+      { ...ISSUE, id: 14, status: 'started' as Issue['status'] },
+    ])
+    host.broadcast('issuesDeleted', [13, 99])
+    host.broadcast('labelsChanged', {
+      groups: [],
+      labels: [{ ...BUG, groupId: null }],
+      issueLabels: [],
+    })
+    host.broadcast('labelEventsAdded', [EVENT, { ...EVENT, id: 6, kind: 'removed' }])
+    host.broadcast('subIssuesChanged', [])
+    host.broadcast('dependenciesChanged', [])
+
+    await vi.waitFor(() => expect(heard.at(-1)?.[0]).toBe('dependencies-changed'))
+    expect(heard).toEqual([
+      [
+        'issues-changed',
+        [{ ...ISSUE, id: there(12), projectId: there(1), title: 'Retry webhooks twice' }],
+      ],
+      ['issues-deleted', [there(13)]],
+      ['labels-changed'],
+      ['label-events-added', [{ ...EVENT, id: there(6), issueId: there(12), kind: 'removed' }]],
+      ['sub-issues-changed'],
+      ['dependencies-changed'],
+    ])
+    expect(client.computers.issues().map((issue) => issue.title)).toEqual(['Retry webhooks twice'])
+    expect(client.computers.labels().labels).toEqual([{ ...BUG, id: there(3), groupId: null }])
+  })
+
+  it('show again as the host lists them, once it lists other projects', async () => {
+    let projects = PROJECTS
+    let listing = HOST_ISSUES
+    const { host, client, heard, api } = await connect(() => STATE, {
+      issues: () => listing,
+      projects: () => projects,
+    })
+    await vi.waitFor(() => expect(client.computers.dependencyLinks()).toHaveLength(1))
+    heard.length = 0
+
+    // The same projects again: the issues are not listed again.
+    host.projectsChanged()
+    expect(api.issues).toHaveBeenCalledTimes(1)
+    projects = []
+    listing = { ...HOST_ISSUES, issues: [LOOSE], subIssues: [], dependencies: [] }
+    host.projectsChanged()
+    await vi.waitFor(() => expect(client.computers.issues()).toEqual([{ ...LOOSE, id: there(13) }]))
+    expect(api.issues).toHaveBeenCalledTimes(2)
+    expect(ofIssues(heard)).toEqual([
+      ['issues-deleted', [there(12)]],
+      ['sub-issues-changed'],
+      ['dependencies-changed'],
+    ])
+  })
+
+  it('change there as the window changes them, by the host’s ids', async () => {
+    const { client, api } = await connect(() => STATE, { issues: () => HOST_ISSUES })
+    await vi.waitFor(() => expect(client.computers.issues()).toHaveLength(2))
+    const issues = client.computers.ofId(there(12))!.issues
+    const draft = { title: 'New', description: '', status: 'todo' as const, priority: 0 as const }
+
+    api.createIssue.mockResolvedValueOnce({ ok: true, issue: { ...ISSUE, id: 14 } })
+    expect(await issues.createIssue({ ...draft, projectId: there(1) })).toEqual({
+      ok: true,
+      issue: { ...ISSUE, id: there(14), projectId: there(1) },
+    })
+    expect(api.createIssue).toHaveBeenCalledWith({ ...draft, projectId: 1 })
+    api.updateIssue.mockResolvedValueOnce({ ok: true, issue: { ...ISSUE, projectId: null } })
+    expect(await issues.updateIssue(there(12), { projectId: null })).toEqual({
+      ok: true,
+      issue: { ...ISSUE, id: there(12), projectId: null },
+    })
+    expect(api.updateIssue).toHaveBeenCalledWith(12, { projectId: null })
+    expect(await issues.deleteIssue(there(13))).toEqual({ ok: true })
+    expect(api.deleteIssue).toHaveBeenCalledWith(13)
+    await issues.createSubIssue(there(12), { ...draft, projectId: null })
+    expect(api.createSubIssue).toHaveBeenCalledWith(12, { ...draft, projectId: null })
+    expect(await issues.setIssueParents([{ issueId: there(13), parentId: null }])).toEqual({
+      ok: true,
+    })
+    expect(api.setIssueParents).toHaveBeenCalledWith([{ issueId: 13, parentId: null }])
+    await issues.changeDependencies({
+      add: [{ issueId: there(13), blockedById: there(12) }],
+      remove: [],
+    })
+    expect(api.changeDependencies).toHaveBeenCalledWith({
+      add: [{ issueId: 13, blockedById: 12 }],
+      remove: [],
+    })
+    await issues.createDependentIssue({ ...draft, projectId: there(1) }, { blockedBy: there(12) })
+    expect(api.createDependentIssue).toHaveBeenCalledWith(
+      { ...draft, projectId: 1 },
+      { blockedBy: 12 },
+    )
+    await issues.changeIssueLabels(there(12), { add: [there(3)], remove: [] })
+    expect(api.changeIssueLabels).toHaveBeenCalledWith(12, { add: [3], remove: [] })
+    api.createLabel.mockResolvedValueOnce({ ok: true, label: { ...BUG, id: 4 } })
+    const label = { name: 'flaw', color: 'eb5757', description: '' }
+    expect(await issues.createLabel({ ...label, groupId: there(2), issueId: there(12) })).toEqual({
+      ok: true,
+      label: { ...BUG, id: there(4), groupId: there(2) },
+    })
+    expect(api.createLabel).toHaveBeenCalledWith({ ...label, groupId: 2, issueId: 12 })
+
+    // Nothing goes there by the ids of this computer's, or of another computer's.
+    const invalid = { ok: false, message: 'Invalid request.' }
+    expect(await issues.updateIssue(12, { title: 'T' })).toEqual(invalid)
+    expect(await issues.updateIssue(there(12), { projectId: remoteId(2, 1) })).toEqual(invalid)
+    expect(
+      await issues.changeIssueLabels(there(12), { add: [remoteId(2, 3)], remove: [] }),
+    ).toEqual(invalid)
+    expect(await issues.setIssueParents([{ issueId: there(13), parentId: 12 }])).toEqual(invalid)
+    expect(api.updateIssue).toHaveBeenCalledTimes(1)
+    expect(api.changeIssueLabels).toHaveBeenCalledTimes(1)
+    expect(api.setIssueParents).toHaveBeenCalledTimes(1)
+
+    // Nor is what it answers taken when it is not what it should be.
+    api.updateIssue.mockResolvedValueOnce({ ok: true, issue: { ...ISSUE, id: 'x' } } as never)
+    expect(await issues.updateIssue(there(12), { title: 'T' })).toEqual({
+      ok: false,
+      message: 'Mac mini answered in a way this Hoot cannot read.',
+    })
+  })
+
+  it('go to an agent there, in a worktree there, under its paths', async () => {
+    const { host, client, api, at } = await connect(() => STATE, {
+      issues: () => HOST_ISSUES,
+      callTimeoutMs: 200,
+    })
+    await vi.waitFor(() => expect(client.computers.issues()).toHaveLength(2))
+    const worktree = '/Users/someone/.hoot/worktrees/api-server/issue-12'
+    const sent = { ...SAVED, id: 'saved-2', folder: worktree, worktreePath: worktree }
+    api.sendIssueToAgent.mockImplementation(async () => {
+      // Listed before the answer, as the host's chats tell of it.
+      host.broadcast('savedSessionsChanged', [SAVED, sent])
+      // Making a worktree takes Git as long as it takes.
+      return later({ ok: true, path: worktree, branch: 'issue-12', session: sent, warning: null })
+    })
+    const computer = client.computers.ofPath(at(ROOT))!
+    expect(await computer.sendIssueToAgent(at(ROOT), there(12), 'claude')).toEqual({
+      ok: true,
+      path: at(worktree),
+      branch: 'issue-12',
+      session: { ...sent, folder: at(worktree), projectRoot: at(ROOT), worktreePath: at(worktree) },
+      warning: null,
+    })
+    expect(api.sendIssueToAgent).toHaveBeenCalledWith(ROOT, 12, 'claude')
+    expect(await computer.sendIssueToAgent(at(ROOT), 12, 'claude')).toEqual({
+      ok: false,
+      reason: 'invalid',
+      message: 'Invalid request.',
+    })
+  })
+
+  it('go from the window once the computer is removed', async () => {
+    const { client, heard, id } = await connect(() => STATE, { issues: () => HOST_ISSUES })
+    await vi.waitFor(() => expect(client.computers.dependencyLinks()).toHaveLength(1))
+    heard.length = 0
+
+    client.removeComputer(id)
+    expect(ofIssues(heard)).toEqual([
+      ['issues-deleted', [there(12), there(13)]],
+      ['labels-changed'],
+      ['sub-issues-changed'],
+      ['dependencies-changed'],
+    ])
+    expect(client.computers.issues()).toEqual([])
+    expect(client.computers.labels()).toEqual({ groups: [], labels: [], issueLabels: [] })
+    expect(client.computers.labelEvents()).toEqual([])
+    expect(client.computers.ofId(there(12))).toBeUndefined()
   })
 })

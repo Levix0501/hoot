@@ -21,6 +21,7 @@ import { DescriptionEditor, type DescriptionEditorHandle } from './description-e
 import { PriorityIcon, StatusIcon } from './issue-icons'
 import { PriorityPicker, ProjectPicker, StatusPicker } from './property-picker'
 import { TitleField } from './title-field'
+import { useProjectsOfIssueComputer } from './use-issue-projects'
 
 /** The small rounded buttons of the properties, under the description. */
 const PROPERTY_CHIP = 'rounded-full'
@@ -39,7 +40,8 @@ function DependentIssueForm({
   issue: Issue
   titleRef: Ref<HTMLTextAreaElement>
 }) {
-  const projects = useAppStore((state) => state.projects)
+  // The new issue is on the computer of the issue it has a dependency on.
+  const projects = useProjectsOfIssueComputer(issue.id)
   const createDependentIssue = useAppStore((state) => state.createDependentIssue)
   const [title, setTitle] = useState(() => oneLineTitle(dialog.title))
   const [status, setStatus] = useState<IssueStatus>('backlog')
@@ -163,6 +165,8 @@ function DependentIssueForm({
           {priority === 0 ? 'Priority' : priorityLabel(priority)}
         </PriorityPicker>
         <ProjectPicker
+          projects={projects}
+          withComputers={false}
           value={project ? project.id : null}
           onChange={setProjectId}
           triggerProps={{

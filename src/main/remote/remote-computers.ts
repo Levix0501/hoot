@@ -3,13 +3,18 @@ import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
 import type { SavedSessionInfo } from '../../shared/chats'
+import type { Dependency } from '../../shared/dependencies'
 import type { HookEventReport } from '../../shared/hoot-cli'
+import type { Issue } from '../../shared/issues'
+import type { LabelEvent } from '../../shared/labels'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { SessionInfo } from '../../shared/session'
+import type { SubIssueLink } from '../../shared/sub-issues'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import {
   formatAddress,
   parseAddress,
+  parseRemoteId,
   parseRemotePath,
   REMOTE_PROTOCOL_VERSION,
   type AddComputerError,
@@ -39,6 +44,7 @@ import {
   welcomeMessage,
   type ClientFunctions,
   type HostFunctions,
+  type HostLabels,
 } from './remote-protocol'
 import type { Identity, RemoteStore, StoredComputer } from './remote-store'
 
@@ -365,6 +371,14 @@ export interface RemoteComputersEvents {
   'project-folder-changed': [root: string, folder: ProjectFolderInfo]
   /** An entry the window's file panel follows in a folder of another computer's changed. */
   'files-changed': [folder: string, entry: string]
+  /** Issues created or changed there, or that show now, by their ids in the window. */
+  'issues-changed': [issues: Issue[]]
+  /** Issues deleted there, or that no longer show. */
+  'issues-deleted': [ids: number[]]
+  'labels-changed': []
+  'label-events-added': [events: LabelEvent[]]
+  'sub-issues-changed': []
+  'dependencies-changed': []
 }
 
 /**
@@ -410,6 +424,41 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
   /** By the root of each project, as the window knows it. */
   projectFolders(): Record<string, ProjectFolderInfo> {
     return Object.fromEntries([...this.mirrors.values()].flatMap((mirror) => mirror.listFolders()))
+  }
+
+  /** The issues of the computers, by their ids in the window (see `remoteId`), as are the rest. */
+  issues(): Issue[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.list())
+  }
+
+  labels(): HostLabels {
+    const all = [...this.mirrors.values()].map((mirror) => mirror.issues.listLabels())
+    return {
+      groups: all.flatMap((labels) => labels.groups),
+      labels: all.flatMap((labels) => labels.labels),
+      issueLabels: all.flatMap((labels) => labels.issueLabels),
+    }
+  }
+
+  labelEvents(): LabelEvent[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.listLabelEvents())
+  }
+
+  subIssueLinks(): SubIssueLink[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.listSubIssues())
+  }
+
+  dependencyLinks(): Dependency[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.listDependencies())
+  }
+
+  /**
+   * The computer of an id the window gives to another computer's issue,
+   * label, group or project (see `remoteId`).
+   */
+  ofId(id: number): ComputerMirror | undefined {
+    const slot = parseRemoteId(id)?.slot
+    return [...this.mirrors.values()].find((mirror) => mirror.slot === slot)
   }
 
   /** The computer of a session the window knows, or is starting there. */
@@ -490,6 +539,9 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
       const previous = store.computers().find((known) => known.id === fingerprint)
       const computer: StoredComputer = {
         id: fingerprint,
+        // Kept for the same computer. One paired again with another certificate takes a new
+        // one: it may be Hoot set up again there, with other things under the same numbers.
+        slot: previous?.slot ?? store.newSlot(),
         name: outcome.hostName,
         host: address.host,
         port: address.port,
@@ -535,6 +587,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
   private view(computer: StoredComputer): RemoteComputer {
     return {
       id: computer.id,
+      slot: computer.slot,
       name: computer.name,
       address: formatAddress({ host: computer.host, port: computer.port }),
       // Until Hoot starts connecting, as it does once it is ready.
@@ -553,7 +606,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
   private mirrorOf(computer: StoredComputer): ComputerMirror {
     const kept = this.mirrors.get(computer.id)
     if (kept !== undefined) return kept
-    const mirror: ComputerMirror = new ComputerMirror(computer.id, {
+    const mirror: ComputerMirror = new ComputerMirror(computer.id, computer.slot, {
       name: () =>
         this.options.store.computers().find((known) => known.id === computer.id)?.name ??
         computer.name,
@@ -579,6 +632,12 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         agentsChanged: () => {
           if (this.mirrors.get(computer.id) === mirror) this.emit('changed')
         },
+        issuesChanged: (issues) => this.emit('issues-changed', issues),
+        issuesDeleted: (ids) => this.emit('issues-deleted', ids),
+        labelsChanged: () => this.emit('labels-changed'),
+        labelEventsAdded: (events) => this.emit('label-events-added', events),
+        subIssuesChanged: () => this.emit('sub-issues-changed'),
+        dependenciesChanged: () => this.emit('dependencies-changed'),
       },
     })
     this.mirrors.set(computer.id, mirror)

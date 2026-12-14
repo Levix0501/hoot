@@ -18,6 +18,7 @@ import { DescriptionEditor, type DescriptionEditorHandle } from './description-e
 import { PriorityIcon, StatusIcon } from './issue-icons'
 import { PriorityPicker, ProjectPicker, StatusPicker } from './property-picker'
 import { TitleField } from './title-field'
+import { useProjectsOfIssueComputer } from './use-issue-projects'
 
 /** The small rounded buttons of the properties, under the description. */
 const PROPERTY_CHIP = 'rounded-full'
@@ -45,7 +46,8 @@ export function SubIssueCard({
   ref?: Ref<SubIssueCardHandle>
 }) {
   const createSubIssue = useAppStore((state) => state.createSubIssue)
-  const projects = useAppStore((state) => state.projects)
+  // A sub-issue is on its parent's computer.
+  const projects = useProjectsOfIssueComputer(parent.id)
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState<IssueStatus>('backlog')
   const [priority, setPriority] = useState<IssuePriority>(parent.priority)
@@ -174,6 +176,8 @@ export function SubIssueCard({
           {priority === 0 ? 'Priority' : priorityLabel(priority)}
         </PriorityPicker>
         <ProjectPicker
+          projects={projects}
+          withComputers={false}
           value={project ? project.id : null}
           onChange={setProjectId}
           triggerProps={{

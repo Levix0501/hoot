@@ -14,7 +14,7 @@ import type { ParentChange, SubIssues } from '../shared/sub-issues'
 import type { Labels } from '../shared/labels'
 import type { ChatInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
-import { remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
+import { remoteId, remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
 import {
   findProvider,
   OWN_PROVIDER_IDS,
@@ -121,6 +121,9 @@ const created: Issue = {
   completedAt: null,
 }
 const issues = Object.assign(new EventEmitter(), {
+  list: vi.fn<() => Issue[]>(() => [created]),
+  update: vi.fn<(id: number, changes: unknown) => Issue | null>(() => created),
+  delete: vi.fn<(id: number) => boolean>(() => true),
   subIssues: vi.fn<() => SubIssues>(() => subIssues),
   setParents: vi.fn<(changes: ParentChange[]) => void>(),
   create: vi.fn<
@@ -342,6 +345,7 @@ const remoteState: RemoteState = {
   computers: [
     {
       id: computerId,
+      slot: 1,
       name: 'Mac mini',
       address: '192.168.1.20',
       connection: 'connected',
@@ -376,6 +380,16 @@ const remote = Object.assign(emitter(), {
     ofPath: vi.fn<(path: string) => typeof mirror | undefined>(() => undefined),
     hasProject: vi.fn<(root: string) => boolean>(() => false),
     leaveSessions: vi.fn<() => void>(),
+    issues: vi.fn<() => Issue[]>(() => []),
+    labels: vi.fn<() => Omit<Labels, 'version'>>(() => ({
+      groups: [],
+      labels: [],
+      issueLabels: [],
+    })),
+    labelEvents: vi.fn<() => unknown[]>(() => []),
+    subIssueLinks: vi.fn<() => SubIssues['links']>(() => []),
+    dependencyLinks: vi.fn<() => Dependencies['links']>(() => []),
+    ofId: vi.fn<(id: number) => typeof mirror | undefined>(() => undefined),
   }),
 })
 /** A session of a project of the computer added. */
@@ -456,6 +470,40 @@ const mirror = {
     ok: false,
     message: 'Not now.',
   })),
+  sendIssueToAgent: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    ok: false,
+    reason: 'failed',
+    message: 'Not now.',
+  })),
+  /** What the window does with the issues there. */
+  issues: {
+    createIssue: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    updateIssue: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    deleteIssue: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
+    createSubIssue: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    setIssueParents: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
+    changeDependencies: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: true,
+    })),
+    createDependentIssue: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    changeIssueLabels: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
+    createLabel: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+  },
 }
 const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
@@ -793,16 +841,27 @@ describe("the file panel's messages", () => {
 })
 
 describe('the messages of labels', () => {
-  it('give the labels and their activity, and pass on every change of them to the window', async () => {
-    expect(await invoke(IpcChannel.listLabels)).toBe(snapshot)
+  it('give the labels and their activity, and pass on every change of them to the window and the computers connected', async () => {
+    expect(await invoke(IpcChannel.listLabels)).toEqual({ ...snapshot, version: 0 })
     expect(await invoke(IpcChannel.listLabelEvents)).toEqual([])
-    const changed = { ...snapshot, version: 2 }
+    const bug = { id: 1, name: 'bug', color: 'ff8800', description: '', groupId: null }
+    const changed = { ...snapshot, version: 7, labels: [bug] }
     labels.emit('changed', changed)
-    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.labelsChanged, changed)
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.labelsChanged, {
+      ...changed,
+      version: 1,
+    })
+    expect(remote.broadcast).toHaveBeenCalledWith('labelsChanged', {
+      groups: [],
+      labels: [bug],
+      issueLabels: [],
+    })
     labels.emit('events-added', [{ id: 1 }])
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.labelEventsAdded, [{ id: 1 }])
+    expect(remote.broadcast).toHaveBeenCalledWith('labelEventsAdded', [{ id: 1 }])
     workflows.emit('issues-completed', [created])
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.issuesChanged, [created])
+    expect(remote.broadcast).toHaveBeenCalledWith('issuesChanged', [created])
   })
 
   it('create, change and delete labels and groups, saying why they cannot', async () => {
@@ -1643,11 +1702,15 @@ describe('the messages of worktrees', () => {
 })
 
 describe('the messages of sub-issues', () => {
-  it('give the parents of issues, and pass on every change of them to the window', async () => {
-    expect(await invoke(IpcChannel.listSubIssues)).toBe(subIssues)
+  it('give the parents of issues, and pass on every change of them to the window and the computers connected', async () => {
+    expect(await invoke(IpcChannel.listSubIssues)).toEqual({ ...subIssues, version: 0 })
     const changed: SubIssues = { version: 4, links: [] }
     issues.emit('sub-issues-changed', changed)
-    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.subIssuesChanged, changed)
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.subIssuesChanged, {
+      version: 1,
+      links: [],
+    })
+    expect(remote.broadcast).toHaveBeenCalledWith('subIssuesChanged', [])
   })
 
   it('give issues other parents, and say why they cannot', async () => {
@@ -1700,11 +1763,15 @@ describe('the messages of sub-issues', () => {
 describe('the messages of dependencies', () => {
   const issue = { projectId: null, title: 'New', description: '', status: 'backlog', priority: 0 }
 
-  it('give the dependencies, and pass on every change of them to the window', async () => {
-    expect(await invoke(IpcChannel.listDependencies)).toBe(dependencies)
+  it('give the dependencies, and pass on every change of them to the window and the computers connected', async () => {
+    expect(await invoke(IpcChannel.listDependencies)).toEqual({ ...dependencies, version: 0 })
     const changed: Dependencies = { version: 3, links: [] }
     issues.emit('dependencies-changed', changed)
-    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.dependenciesChanged, changed)
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.dependenciesChanged, {
+      version: 1,
+      links: [],
+    })
+    expect(remote.broadcast).toHaveBeenCalledWith('dependenciesChanged', [])
   })
 
   it('make and remove dependencies, and say why they cannot', async () => {
@@ -1753,6 +1820,236 @@ describe('the messages of dependencies', () => {
         message: 'Invalid issue.',
       })
     }
+  })
+})
+
+/** An id of the computer added, as the window knows it. */
+const there = (id: number) => remoteId(1, id)
+
+describe('the issues of another computer', () => {
+  const theirs: Issue = { ...created, id: there(12), projectId: there(1) }
+  const draft = { title: 'New', description: '', status: 'backlog', priority: 0 }
+  const added = () =>
+    remote.computers.ofId.mockImplementation((id) =>
+      id >= there(0) && id < remoteId(2, 0) ? mirror : undefined,
+    )
+
+  it("show among this computer's, and their changes reach the window", async () => {
+    remote.computers.issues.mockReturnValue([theirs])
+    const label = { id: there(3), name: 'bug', color: 'ff8800', description: '', groupId: null }
+    remote.computers.labels.mockReturnValue({
+      groups: [],
+      labels: [label],
+      issueLabels: [{ issueId: there(12), labelId: there(3) }],
+    })
+    remote.computers.subIssueLinks.mockReturnValue([{ issueId: there(12), parentId: there(9) }])
+    expect(await invoke(IpcChannel.listIssues)).toEqual([created, theirs])
+    expect(await invoke(IpcChannel.listLabels)).toEqual({
+      version: 0,
+      groups: [],
+      labels: [label],
+      issueLabels: [{ issueId: there(12), labelId: there(3) }],
+    })
+    expect(await invoke(IpcChannel.listSubIssues)).toEqual({
+      version: 0,
+      links: [...subIssues.links, { issueId: there(12), parentId: there(9) }],
+    })
+    remote.computers.emit('issues-changed', [theirs])
+    remote.computers.emit('issues-deleted', [there(13)])
+    remote.computers.emit('labels-changed')
+    remote.computers.emit('label-events-added', [{ id: there(1) }])
+    remote.computers.emit('sub-issues-changed')
+    remote.computers.emit('dependencies-changed')
+    expect(webContents.send.mock.calls.map(([channel, value]) => [channel, value])).toEqual([
+      [IpcChannel.issuesChanged, [theirs]],
+      [IpcChannel.issuesDeleted, [there(13)]],
+      [IpcChannel.labelsChanged, expect.objectContaining({ version: 1, labels: [label] })],
+      [IpcChannel.labelEventsAdded, [{ id: there(1) }]],
+      [
+        IpcChannel.subIssuesChanged,
+        { version: 1, links: [...subIssues.links, { issueId: there(12), parentId: there(9) }] },
+      ],
+      [IpcChannel.dependenciesChanged, { version: 1, links: dependencies.links }],
+    ])
+    // Theirs are not told to the computers connected here.
+    expect(remote.broadcast).not.toHaveBeenCalled()
+  })
+
+  it("this computer's changes reach the window and the computers connected", () => {
+    issues.emit('issues-changed', { changed: [created], deleted: [5] })
+    expect(webContents.send.mock.calls).toEqual([
+      [IpcChannel.issuesChanged, [created]],
+      [IpcChannel.issuesDeleted, [5]],
+    ])
+    expect(remote.broadcast.mock.calls).toEqual([
+      ['issuesChanged', [created]],
+      ['issuesDeleted', [5]],
+    ])
+  })
+
+  it('go there, by their ids in the window', async () => {
+    added()
+    await invoke(IpcChannel.createIssue, { ...draft, projectId: there(1) })
+    await invoke(IpcChannel.updateIssue, there(12), { title: 'T', projectId: there(2) })
+    await invoke(IpcChannel.deleteIssue, there(12))
+    await invoke(IpcChannel.createSubIssue, there(12), { ...draft, projectId: null })
+    await invoke(IpcChannel.setIssueParents, [{ issueId: there(13), parentId: there(12) }])
+    await invoke(IpcChannel.changeDependencies, {
+      add: [{ issueId: there(13), blockedById: there(12) }],
+      remove: [],
+    })
+    await invoke(
+      IpcChannel.createDependentIssue,
+      { ...draft, projectId: null },
+      {
+        blocking: there(12),
+      },
+    )
+    await invoke(IpcChannel.changeIssueLabels, there(12), { add: [there(3)], remove: [] })
+    const label = { name: 'bug', color: 'ff8800', description: '', groupId: null }
+    await invoke(IpcChannel.createLabel, { ...label, issueId: there(12) })
+    await invoke(
+      IpcChannel.sendIssueToAgent,
+      remotePath(computerId, '/Users/me/app'),
+      there(12),
+      'claude',
+    )
+    expect(mirror.issues.createIssue).toHaveBeenCalledWith({ ...draft, projectId: there(1) })
+    expect(mirror.issues.updateIssue).toHaveBeenCalledWith(there(12), {
+      title: 'T',
+      projectId: there(2),
+    })
+    expect(mirror.issues.deleteIssue).toHaveBeenCalledWith(there(12))
+    expect(mirror.issues.createSubIssue).toHaveBeenCalledWith(there(12), {
+      ...draft,
+      projectId: null,
+    })
+    expect(mirror.issues.setIssueParents).toHaveBeenCalledWith([
+      { issueId: there(13), parentId: there(12) },
+    ])
+    expect(mirror.issues.changeDependencies).toHaveBeenCalledWith({
+      add: [{ issueId: there(13), blockedById: there(12) }],
+      remove: [],
+    })
+    expect(mirror.issues.createDependentIssue).toHaveBeenCalledWith(
+      { ...draft, projectId: null },
+      { blocking: there(12) },
+    )
+    expect(mirror.issues.changeIssueLabels).toHaveBeenCalledWith(there(12), {
+      add: [there(3)],
+      remove: [],
+    })
+    expect(mirror.issues.createLabel).toHaveBeenCalledWith({ ...label, issueId: there(12) })
+    expect(mirror.sendIssueToAgent).not.toHaveBeenCalled()
+    // Nothing of this computer's changed.
+    expect(issues.create).not.toHaveBeenCalled()
+    expect(issues.update).not.toHaveBeenCalled()
+    expect(labels.changeIssueLabels).not.toHaveBeenCalled()
+    expect(labels.createLabel).not.toHaveBeenCalled()
+  })
+
+  it("send an issue there to an agent of that computer's", async () => {
+    remote.computers.ofPath.mockReturnValue(mirror)
+    const root = remotePath(computerId, '/Users/me/app')
+    expect(await invoke(IpcChannel.sendIssueToAgent, root, there(12), 'claude')).toEqual({
+      ok: false,
+      reason: 'failed',
+      message: 'Not now.',
+    })
+    expect(mirror.sendIssueToAgent).toHaveBeenCalledWith(root, there(12), 'claude')
+    remote.computers.ofPath.mockReturnValue(undefined)
+    expect(await invoke(IpcChannel.sendIssueToAgent, root, there(12), 'claude')).toEqual({
+      ok: false,
+      reason: 'invalid',
+      message: 'The computer is no longer added.',
+    })
+  })
+
+  it("say why an issue cannot go with another computer's, nor one of a computer removed", async () => {
+    added()
+    const across = {
+      ok: false,
+      message: "An issue goes only with its own computer's issues, labels and projects.",
+    }
+    const gone = { ok: false, message: 'The computer is no longer added.' }
+    expect(await invoke(IpcChannel.updateIssue, there(12), { projectId: 1 })).toEqual(across)
+    expect(await invoke(IpcChannel.updateIssue, 3, { projectId: there(1) })).toEqual(across)
+    expect(await invoke(IpcChannel.createSubIssue, there(12), { ...draft, projectId: 1 })).toEqual(
+      across,
+    )
+    expect(await invoke(IpcChannel.setIssueParents, [{ issueId: 3, parentId: there(12) }])).toEqual(
+      across,
+    )
+    expect(
+      await invoke(IpcChannel.changeDependencies, {
+        add: [{ issueId: there(13), blockedById: 3 }],
+        remove: [],
+      }),
+    ).toEqual(across)
+    expect(
+      await invoke(
+        IpcChannel.createDependentIssue,
+        { ...draft, projectId: 1 },
+        { blockedBy: there(12) },
+      ),
+    ).toEqual(across)
+    expect(await invoke(IpcChannel.changeIssueLabels, 3, { add: [there(3)], remove: [] })).toEqual(
+      across,
+    )
+    const removed = remoteId(2, 12)
+    expect(await invoke(IpcChannel.updateIssue, removed, { title: 'T' })).toEqual(gone)
+    expect(await invoke(IpcChannel.deleteIssue, removed)).toEqual(gone)
+    expect(await invoke(IpcChannel.createIssue, { ...draft, projectId: remoteId(2, 1) })).toEqual(
+      gone,
+    )
+    for (const call of Object.values(mirror.issues)) expect(call).not.toHaveBeenCalled()
+    expect(issues.update).not.toHaveBeenCalled()
+    expect(issues.setParents).not.toHaveBeenCalled()
+  })
+
+  it("leave that computer's labels and groups to it, but for creating one for an issue there", async () => {
+    added()
+    const notHere = {
+      ok: false,
+      message: 'The labels of another computer are changed on that computer.',
+    }
+    const label = { name: 'bug', color: 'ff8800', description: '' }
+    expect(await invoke(IpcChannel.createLabel, { ...label, groupId: there(2) })).toEqual(notHere)
+    expect(await invoke(IpcChannel.editLabel, there(3), { name: 'flaw' })).toEqual(notHere)
+    expect(await invoke(IpcChannel.editLabel, 3, { groupId: there(2) })).toEqual({
+      ok: false,
+      message: "An issue goes only with its own computer's issues, labels and projects.",
+    })
+    expect(await invoke(IpcChannel.deleteLabel, there(3))).toEqual(notHere)
+    expect(await invoke(IpcChannel.deleteLabelGroup, there(2))).toEqual(notHere)
+    expect(labels.editLabel).not.toHaveBeenCalled()
+    expect(labels.deleteLabel).not.toHaveBeenCalled()
+    expect(labels.deleteGroup).not.toHaveBeenCalled()
+    expect(mirror.issues.createLabel).not.toHaveBeenCalled()
+  })
+
+  it("do this computer's for the computers connected here, and never another's", async () => {
+    added()
+    const api = hostApi()
+    expect(api.issues()).toEqual({
+      issues: [created],
+      labelEvents: [],
+      labels: { groups: [], labels: [], issueLabels: [] },
+      subIssues: subIssues.links,
+      dependencies: dependencies.links,
+    })
+    expect(await api.createIssue({ ...draft, projectId: there(1) })).toEqual({
+      ok: true,
+      issue: created,
+    })
+    expect(issues.create).toHaveBeenCalledWith({ ...draft, projectId: there(1) })
+    expect(await api.updateIssue(there(12), { title: 'T' })).toEqual({ ok: true, issue: created })
+    expect(issues.update).toHaveBeenCalledWith(there(12), { title: 'T' })
+    expect(await api.changeIssueLabels(3, { add: [1], remove: [] })).toEqual({ ok: true })
+    expect(labels.changeIssueLabels).toHaveBeenCalledWith(3, { add: [1], remove: [] }, 'user')
+    expect(await api.createIssue({ title: 'x' })).toEqual({ ok: false, message: 'Invalid issue.' })
+    expect(await api.setIssueParents('#1')).toEqual({ ok: false, message: 'Invalid change.' })
+    for (const call of Object.values(mirror.issues)) expect(call).not.toHaveBeenCalled()
   })
 })
 

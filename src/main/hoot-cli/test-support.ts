@@ -64,6 +64,7 @@ export async function startTestHoot() {
     ['hotel-session', hotel.root],
   ])
   const created: Issue[] = []
+  issues.on('issues-changed', ({ changed }) => created.push(...changed))
   /** The events of hooks reported, in order, with the session each came from. */
   const hookEvents: Array<{ sessionId: string } & HookEventReport> = []
   const socket = socketIn(directory, 'hoot.sock')
@@ -79,7 +80,6 @@ export async function startTestHoot() {
     issues,
     labels,
     together: (body) => transaction(db, body),
-    issueCreated: (issue) => created.push(issue),
     startBlockers: (issue) =>
       startBlockers(
         tools,
@@ -119,7 +119,7 @@ export async function startTestHoot() {
     setStartSession(start: (issueId: number) => Promise<StartedSession>) {
       startSession = start
     },
-    /** The issues the server reported created, in order. */
+    /** The issues the store said were created or changed, in order, once they were saved. */
     created,
     /** The events of hooks the server was told of, in order. */
     hookEvents,

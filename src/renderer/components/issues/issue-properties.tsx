@@ -1,7 +1,9 @@
 import { FolderIcon, XIcon } from 'lucide-react'
+import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Dependency } from '../../../shared/dependencies'
 import { issueIdentifier, type Issue } from '../../../shared/issues'
+import { issuePlace, projectLabel, projectsOfIssueComputer } from '../../lib/issue-projects'
 import { priorityLabel, statusLabel } from '../../lib/issue-properties'
 import { cn } from '../../lib/utils'
 import { shownBlockedByOf, shownBlockingOf, useAppStore, waitCountsOf } from '../../store/app-store'
@@ -9,6 +11,7 @@ import { Button } from '../ui/button'
 import { PriorityIcon, StatusIcon } from './issue-icons'
 import { IssueLabels } from './labels'
 import { PriorityPicker, ProjectPicker, StatusPicker } from './property-picker'
+import { useComputers, useIssueProjects } from './use-issue-projects'
 
 /**
  * The buttons of the properties: a row of them under the title on a narrow
@@ -33,7 +36,7 @@ function DependencySection({
   kind: 'blocked-by' | 'blocking'
   issues: readonly Issue[]
 }) {
-  const projects = useAppStore((state) => state.projects)
+  const projects = useIssueProjects()
   const showIssue = useAppStore((state) => state.showIssue)
   const changeDependencies = useAppStore((state) => state.changeDependencies)
   if (issues.length === 0) return null
@@ -127,9 +130,12 @@ export function IssueProperties({
   className?: string
 }) {
   const updateIssue = useAppStore((state) => state.updateIssue)
-  const project = useAppStore((state) =>
-    state.projects.find((candidate) => candidate.id === issue.projectId),
-  )
+  const projects = useIssueProjects()
+  const computers = useComputers()
+  const project = projects.find((candidate) => candidate.id === issue.projectId)
+  // Another computer's issue says which computer it is on, also without a project.
+  const place = issuePlace(issue, projects, computers)
+  const choices = useMemo(() => projectsOfIssueComputer(projects, issue.id), [projects, issue.id])
   const blockedBy = useAppStore(useShallow((state) => shownBlockedByOf(state, issue.id)))
   const blocking = useAppStore(useShallow((state) => shownBlockingOf(state, issue.id)))
   const waiting = useAppStore((state) => waitCountsOf(state, issue.id).waitedOn > 0)
@@ -200,6 +206,8 @@ export function IssueProperties({
         </span>
       </PriorityPicker>
       <ProjectPicker
+        projects={choices}
+        withComputers={false}
         value={issue.projectId}
         onChange={(projectId) => updateIssue(issue.id, { projectId })}
         triggerProps={{
@@ -208,7 +216,7 @@ export function IssueProperties({
               variant="ghost"
               size="sm"
               className={PROPERTY_BUTTON}
-              aria-label={`Project: ${project?.name ?? 'No project'}`}
+              aria-label={`Project: ${project ? projectLabel(project) : 'No project'}`}
               data-testid="issue-project"
               data-project-id={issue.projectId ?? undefined}
             />
@@ -221,7 +229,7 @@ export function IssueProperties({
           data-path={project ? '' : undefined}
           data-testid="issue-project-name"
         >
-          {project ? project.name : 'Add to project'}
+          {place ?? 'Add to project'}
         </span>
       </ProjectPicker>
       <IssueLabels issue={issue} />

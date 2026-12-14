@@ -50,7 +50,10 @@ function addIssue(
   hoot.setClock(
     Date.UTC(2026, 9, 12, 6, 3) + hoot.issues.listInProject(hoot.gamma.id).length * 60_000,
   )
-  return hoot.issues.create({ projectId: hoot.gamma.id, title, description, status, priority })!
+  const issue = hoot.issues.create({ projectId: hoot.gamma.id, title, description, status, priority })!
+  // Made by the test, not by hoot: the window hears only of what hoot makes from here on.
+  hoot.created.length = 0
+  return issue
 }
 
 /** A moment in local time, to the minute, as Sweden writes it: "2026-10-12 14:03". */

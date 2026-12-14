@@ -464,7 +464,6 @@ export const IpcChannel = {
   deleteRoutine: 'routines:delete',
   runRoutine: 'routines:run',
   sendIssueToAgent: 'issues:send-to-agent',
-  issueCreated: 'issues:created',
   createSubIssue: 'issues:create-sub-issue',
   listSubIssues: 'issues:list-sub-issues',
   setIssueParents: 'issues:set-parents',
@@ -474,6 +473,7 @@ export const IpcChannel = {
   createDependentIssue: 'issues:create-dependent',
   dependenciesChanged: 'issues:dependencies-changed',
   issuesChanged: 'issues:changed',
+  issuesDeleted: 'issues:deleted',
   changeIssueLabels: 'issues:change-labels',
   listLabels: 'labels:list',
   labelsChanged: 'labels:changed',
@@ -1005,7 +1005,9 @@ export interface HootApi {
   trashEntries(folder: PanelFolder, entries: string[]): Promise<TrashEntriesResult>
   /**
    * The issues without a project and those of the projects in the list, in
-   * the order they were created.
+   * the order they were created, then those of the other computers, which
+   * their ids tell from this computer's (see `remoteId`), as are their
+   * labels, groups and projects.
    */
   listIssues(): Promise<Issue[]>
   createIssue(issue: NewIssue): Promise<IssueResult>
@@ -1034,8 +1036,6 @@ export interface HootApi {
     issueId: number,
     agentId: string,
   ): Promise<SendIssueToAgentResult>
-  /** An issue was created other than from the window: by hoot, in a session. */
-  onIssueCreated(listener: (issue: Issue) => void): () => void
   /** Creates an issue as the last sub-issue of a parent. */
   createSubIssue(parentId: number, issue: NewIssue): Promise<IssueResult>
   /** The parent of every issue that has one, those of removed projects included. */
@@ -1065,10 +1065,14 @@ export interface HootApi {
    */
   onDependenciesChanged(listener: (dependencies: Dependencies) => void): () => void
   /**
-   * Issues changed other than from the window, as when Hoot completed them
-   * once their sub-issues were completed; these are them as they are now.
+   * Issues were created or changed, from the window, by hoot in a session,
+   * as when Hoot completed them once their sub-issues were completed, or on
+   * another computer; these are them as they are now. Told before the
+   * window's own change is answered.
    */
   onIssuesChanged(listener: (issues: Issue[]) => void): () => void
+  /** Issues were deleted, from the window or on another computer, or no longer show. */
+  onIssuesDeleted(listener: (ids: number[]) => void): () => void
   /** Every label and group, and the labels of every issue, those of removed projects included. */
   listLabels(): Promise<Labels>
   /** The labels changed, from the window or from hoot; these are all of them now. */

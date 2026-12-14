@@ -13,6 +13,7 @@ import { Fragment, useMemo, type ComponentProps } from 'react'
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
 import { agentName } from '../../../shared/providers'
 import type { Routine, RoutineTarget } from '../../../shared/routines'
+import { issueProjects } from '../../lib/issue-projects'
 import type { ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
@@ -126,12 +127,14 @@ export function RoutineProjectPicker({
   onChange(projectId: ProjectChoice): void
   className?: string
 }) {
-  const project = useAppStore((state) =>
-    value === null ? undefined : state.projects.find((candidate) => candidate.id === value),
-  )
+  const projects = useAppStore((state) => state.projects)
+  const project = value === null ? undefined : projects.find(({ id }) => id === value)
+  // This computer's projects alone: a routine runs here.
+  const choices = useMemo(() => issueProjects(projects, []), [projects])
 
   return (
     <ProjectPicker
+      projects={choices}
       value={project ? project.id : null}
       onChange={onChange}
       triggerProps={{

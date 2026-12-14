@@ -10,6 +10,8 @@ import {
   sameName,
   type NamedLabel,
 } from '../../../shared/labels'
+import { labelsOfComputerOf } from '../../lib/computer-labels'
+import { computerOfId } from '../../lib/issue-projects'
 import { cn } from '../../lib/utils'
 import { issueLabelsOf, useAppStore, type LabelMatch } from '../../store/app-store'
 import { Button } from '../ui/button'
@@ -23,6 +25,7 @@ import {
   ComboboxTrigger,
 } from '../ui/combobox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { useComputers } from './use-issue-projects'
 
 /** A label's color, as a dot. */
 export function LabelDot({ color, className }: { color: string; className?: string }) {
@@ -96,12 +99,13 @@ function labelMatches(label: NamedLabel, typed: string): boolean {
 }
 
 /**
- * The label picker of an issue, as Linear's: a search field over every
- * label, each with its color, how it is written and its description, those
- * the issue has checked. Checking one gives it to the issue, which then no
- * longer has the other label of its group; unchecking it takes it off. When
- * what is typed is no label's name, its last item creates a label of that
- * name, with a color Hoot picks, and gives it to the issue.
+ * The label picker of an issue, as Linear's: a search field over every label
+ * of the issue's computer, each with its color, how it is written and its
+ * description, those the issue has checked. Checking one gives it to the
+ * issue, which then no longer has the other label of its group; unchecking
+ * it takes it off. When what is typed is no label's name, its last item
+ * creates a label of that name on that computer, with a color Hoot picks,
+ * and gives it to the issue.
  */
 export function LabelPicker({
   issue,
@@ -113,7 +117,8 @@ export function LabelPicker({
   trigger: ReactElement
   children: ReactNode
 }) {
-  const labels = useAppStore((state) => state.labels)
+  const allLabels = useAppStore((state) => state.labels)
+  const labels = useMemo(() => labelsOfComputerOf(allLabels, issue.id), [allLabels, issue.id])
   const carried = useAppStore((state) => issueLabelsOf(state, issue.id))
   const changeIssueLabels = useAppStore((state) => state.changeIssueLabels)
   const createLabel = useAppStore((state) => state.createLabel)
@@ -280,10 +285,11 @@ function filterLabel(checked: readonly NamedLabel[]): string {
  * The issue list's Label filter: which labels the issues it shows have, any
  * number of them checked at once, and whether the issues have any of them
  * or all of them, any at first. With none checked, the list shows every
- * issue.
+ * issue. Another computer's labels say which computer's they are.
  */
 export function LabelFilter() {
   const labels = useAppStore((state) => state.labels)
+  const computers = useComputers()
   const checkedIds = useAppStore((state) => state.checkedLabels)
   const match = useAppStore((state) => state.labelMatch)
   const setCheckedLabels = useAppStore((state) => state.setCheckedLabels)
@@ -348,20 +354,31 @@ export function LabelFilter() {
           <ComboboxInput showTrigger={false} placeholder="Search labels…" aria-label="Labels" />
           <ComboboxEmpty>No labels.</ComboboxEmpty>
           <ComboboxList>
-            {(label: NamedLabel) => (
-              <ComboboxItem
-                key={label.id}
-                value={label}
-                data-testid="issues-label-option"
-                data-label-id={label.id}
-                data-label={labelText(label.name, label.group)}
-              >
-                <LabelDot color={label.color} />
-                <span className="min-w-0 flex-1 truncate">
-                  {labelText(label.name, label.group)}
-                </span>
-              </ComboboxItem>
-            )}
+            {(label: NamedLabel) => {
+              const computer = computerOfId(computers, label.id)
+              return (
+                <ComboboxItem
+                  key={label.id}
+                  value={label}
+                  data-testid="issues-label-option"
+                  data-label-id={label.id}
+                  data-label={labelText(label.name, label.group)}
+                >
+                  <LabelDot color={label.color} />
+                  <span className="min-w-0 flex-1 truncate">
+                    {labelText(label.name, label.group)}
+                  </span>
+                  {computer && (
+                    <span
+                      className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground"
+                      data-testid="issues-label-option-computer"
+                    >
+                      {computer.name}
+                    </span>
+                  )}
+                </ComboboxItem>
+              )
+            }}
           </ComboboxList>
         </ComboboxContent>
       </Combobox>

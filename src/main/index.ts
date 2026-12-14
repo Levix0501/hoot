@@ -1226,8 +1226,6 @@ function startWithDatabase(database: DatabaseSync): void {
     issues,
     labels,
     together: (body) => transaction(database, body),
-    // The window shows it at once, and nothing else changes there.
-    issueCreated: (issue) => getWindow()?.webContents.send(IpcChannel.issueCreated, issue),
     // As the issue's start button tells them.
     startBlockers: (issue) =>
       startBlockers(

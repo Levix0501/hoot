@@ -1,6 +1,7 @@
 import { FolderIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { issueTitle } from '../../../shared/issues'
+import { projectLabel } from '../../lib/issue-projects'
 import { priorityLabel, statusLabel } from '../../lib/issue-properties'
 import { MODIFIER_KEYS } from '../../lib/shortcuts'
 import { useAppStore } from '../../store/app-store'
@@ -10,6 +11,7 @@ import { Kbd } from '../ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { PriorityIcon, StatusIcon } from './issue-icons'
 import { PriorityPicker, ProjectPicker, StatusPicker } from './property-picker'
+import { useIssueProjects } from './use-issue-projects'
 
 /** The small rounded buttons of the status and the priority, in the footer. */
 const PROPERTY_CHIP = 'rounded-full px-2.5'
@@ -25,9 +27,8 @@ const PROPERTY_CHIP = 'rounded-full px-2.5'
 export function NewIssueDialog() {
   const open = useAppStore((state) => state.newIssueDialogOpen)
   const draft = useAppStore((state) => state.newIssueDraft)
-  const project = useAppStore((state) =>
-    state.projects.find(({ id }) => id === state.newIssueDraft.projectId),
-  )
+  const projects = useIssueProjects()
+  const project = projects.find(({ id }) => id === draft.projectId)
   const updateNewIssueDraft = useAppStore((state) => state.updateNewIssueDraft)
   const createIssue = useAppStore((state) => state.createIssue)
   const closeNewIssue = useAppStore((state) => state.closeNewIssue)
@@ -60,6 +61,7 @@ export function NewIssueDialog() {
       }}
       headerPrefix={
         <ProjectPicker
+          projects={projects}
           value={project ? project.id : null}
           onChange={(projectId) => updateNewIssueDraft({ projectId })}
           triggerProps={{
@@ -68,7 +70,7 @@ export function NewIssueDialog() {
                 variant="secondary"
                 size="xs"
                 className="max-w-56 gap-1.5 rounded-md px-1.5 font-normal"
-                aria-label={`Project: ${project?.name ?? 'No project'}`}
+                aria-label={`Project: ${project ? projectLabel(project) : 'No project'}`}
                 data-testid="new-issue-project"
                 data-project-id={project?.id}
               />
@@ -77,7 +79,7 @@ export function NewIssueDialog() {
         >
           <FolderIcon className="size-3.5 text-muted-foreground" />
           <span className="min-w-0 truncate" data-path={project ? '' : undefined}>
-            {project ? project.name : 'No project'}
+            {project ? projectLabel(project) : 'No project'}
           </span>
         </ProjectPicker>
       }

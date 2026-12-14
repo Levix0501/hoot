@@ -6,11 +6,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Dependencies } from '../../shared/dependencies'
 import { ISSUE_STATUSES, type NewIssue } from '../../shared/issues'
 import type { SubIssues } from '../../shared/sub-issues'
-import { databaseFile } from '../database/database'
+import { databaseFile, transaction } from '../database/database'
 import { openTestDatabase } from '../database/test-support'
 import { ProjectStore } from '../projects/project-store'
 import { removeTestFolder } from '../test-support'
-import { DependencyError, IssueStore, SubIssueError, type IssueReference } from './issue-store'
+import {
+  DependencyError,
+  IssueStore,
+  SubIssueError,
+  type IssueChange,
+  type IssueReference,
+} from './issue-store'
 
 let directory: string
 let file: string
@@ -277,6 +283,52 @@ describe('IssueStore', () => {
 
     expect(projects.add('/work/alpha').project.id).toBe(project.id)
     expect(start().issues.list()).toEqual([open, done, loose])
+  })
+
+  it('tells of the issues created, changed and deleted, once that is saved, whoever made it', () => {
+    const db = openTestDatabase(file)
+    databases.push(db)
+    const projects = new ProjectStore(db)
+    const issues = new IssueStore(db, () => clock)
+    const project = projects.add('/work/alpha').project
+    const told: IssueChange[] = []
+    issues.on('issues-changed', (change) => told.push(change))
+
+    const alpha = issues.create(newIssue(project.id, 'Alpha'))!
+    const [beta, gamma] = issues.createSubIssues(alpha.id, [
+      { ...newIssue(null, 'Beta'), blockedBy: [], blocking: [] },
+      { ...newIssue(null, 'Gamma'), blockedBy: [], blocking: [] },
+    ])!
+    const done = issues.update(alpha.id, { status: 'done' })!
+    issues.delete(beta!.id)
+    expect(told).toEqual([
+      { changed: [alpha], deleted: [] },
+      { changed: [beta, gamma], deleted: [] },
+      { changed: [done], deleted: [] },
+      { changed: [], deleted: [beta!.id] },
+    ])
+    told.length = 0
+
+    // Within a larger change, once all of it is saved: as it is then.
+    transaction(db, () => {
+      issues.update(gamma!.id, { title: 'Gamma 2' })
+      issues.update(gamma!.id, { priority: 1 })
+      expect(told).toEqual([])
+    })
+    expect(told).toEqual([{ changed: [issues.get(gamma!.id)], deleted: [] }])
+    told.length = 0
+
+    // Nothing for what was undone, nor for a change refused.
+    expect(() =>
+      transaction(db, () => {
+        issues.create(newIssue(project.id, 'Delta'))
+        throw new Error('Undone.')
+      }),
+    ).toThrow('Undone.')
+    expect(() => issues.update(gamma!.id, { title: ' ' })).toThrow('An issue needs a title.')
+    expect(issues.update(99, { title: 'Nothing' })).toBeNull()
+    expect(issues.delete(99)).toBe(false)
+    expect(told).toEqual([])
   })
 
   it('keeps every issue across starts', () => {

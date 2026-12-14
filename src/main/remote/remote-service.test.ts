@@ -287,6 +287,7 @@ describe('RemoteService', () => {
       (state) => state.computers[0]?.connection === 'connected',
     )
     const id = computers[0]!.id
+    expect(computers[0]?.slot).toBe(1)
 
     host.removePaired(host.getState().paired[0]!.id)
     expect(host.getState().paired).toEqual([])
@@ -297,7 +298,27 @@ describe('RemoteService', () => {
     if (pairing === null || pairing === 'locked') throw new Error('No code shown.')
     expect(await client.addComputer(address, pairing.code, id)).toMatchObject({ ok: true })
     await until(client, (state) => state.computers[0]?.connection === 'connected')
-    expect(client.getState().computers).toHaveLength(1)
+    // With the slot it had: the window knows its issues by the same ids.
+    expect(client.getState().computers).toEqual([expect.objectContaining({ id, slot: 1 })])
+  })
+
+  it('gives a computer whose Hoot was set up again another slot', async () => {
+    const host = service('host', { projects: () => PROJECTS })
+    const client = service('client')
+    await client.start()
+    const first = await share(host)
+    await client.addComputer(first.address, first.code)
+    const id = client.getState().computers[0]!.id
+    await host.stop()
+    fs.rmSync(path.join(folder, 'host', 'remote-identity.json'))
+
+    // With another certificate, in its place: the ids of its issues may be another's now.
+    const again = service('host', { projects: () => PROJECTS })
+    const { address, code } = await share(again)
+    expect(await client.addComputer(address, code, id)).toMatchObject({ ok: true })
+    const { computers } = client.getState()
+    expect(computers).toEqual([expect.objectContaining({ slot: 2 })])
+    expect(computers[0]?.id).not.toBe(id)
   })
 
   it('shows a host that stopped sharing as offline, and connects again once it shares', async () => {

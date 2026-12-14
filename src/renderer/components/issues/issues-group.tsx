@@ -24,13 +24,14 @@ import {
   type IssueGroup,
   type IssueStatus,
 } from '../../../shared/issues'
+import { parseRemotePath, remoteId } from '../../../shared/remote'
 import { endIssueDrag, ISSUE_DRAG_TYPE, startIssueDrag, useIssueDrag } from '../../lib/issue-drag'
 import { STATUS_OPTIONS, statusLabel } from '../../lib/issue-properties'
 import { shortTimeAgo } from '../../lib/time'
 import { cn } from '../../lib/utils'
 import { currentSessionId, focusAfterOverlay, useAppStore } from '../../store/app-store'
-import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { dropdownMenuParts } from '../menu-parts'
+import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { OpenIssueCount } from '../open-issue-count'
 import { GROUP_ACTION, GroupLabel, HIDDEN_UNDER_GROUP_ACTION } from '../sidebar-group-label'
 import { Collapsible, CollapsibleContent } from '../ui/collapsible'
@@ -48,12 +49,17 @@ import { StatusIcon } from './issue-icons'
 import { pickByDigit, PropertyMenuItems, type PropertyMenu } from './property-menu'
 import { StatusOptionIcon } from './property-picker'
 import { useNow } from './relative-time'
+import { useComputers, useIssueProjects } from './use-issue-projects'
 
 /** The statuses of open issues, which the group lists them under, in the order of the issue list. */
 const OPEN_STATUSES = STATUS_GROUP_ORDER.filter((status) => !isCompleted(status))
 
-/** The project of what the main area shows: an issue's, or a session's but a chat's; `null` for none. */
+/**
+ * The project of what the main area shows, of this computer or another: an
+ * issue's, or a session's but a chat's; `null` for none.
+ */
 function useShownProjectId(): number | null {
+  const computers = useComputers()
   return useAppStore((state) => {
     const page = state.currentPage
     if (page?.kind === 'issue' || page?.kind === 'issue-tab') {
@@ -62,7 +68,13 @@ function useShownProjectId(): number | null {
     const id = currentSessionId(state)
     const session = state.sessions.find((entry) => entry.id === id)
     if (!session || session.chatId !== null) return null
-    return state.projects.find((project) => project.root === session.projectRoot)?.id ?? null
+    const remote = parseRemotePath(session.projectRoot)
+    if (remote === null) {
+      return state.projects.find((project) => project.root === session.projectRoot)?.id ?? null
+    }
+    const computer = computers.find((candidate) => candidate.id === remote.computerId)
+    const project = computer?.projects.find((candidate) => candidate.root === remote.path)
+    return computer && project ? remoteId(computer.slot, project.id) : null
   })
 }
 
@@ -75,10 +87,13 @@ function useShownProjectId(): number | null {
  */
 function SendButton({
   issue,
+  projectRoot,
   open,
   onOpenChange,
 }: {
   issue: Issue
+  /** The folder of the issue's project, as the window knows it. */
+  projectRoot: string
   open: boolean
   onOpenChange(open: boolean): void
 }) {
@@ -106,8 +121,9 @@ function SendButton({
         {sending ? <Spinner /> : <SendIcon />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
-        <ChatAgentMenuEntries
+        <ProjectAgentMenuEntries
           components={dropdownMenuParts}
+          projectRoot={projectRoot}
           onSelect={(agentId) => void sendIssueToAgent(issue.id, agentId)}
           testId="sidebar-issue-send-agent"
           failure="Could not start a session."
@@ -142,10 +158,8 @@ function IssueItem({
     const page = state.currentPage
     return (page?.kind === 'issue' || page?.kind === 'issue-tab') && page.issueId === issue.id
   })
-  const sendable = useAppStore(
-    (state) =>
-      issue.projectId !== null && state.projects.some((project) => project.id === issue.projectId),
-  )
+  const project = useIssueProjects().find(({ id }) => id === issue.projectId)
+  const sendable = project !== undefined
   const sending = useAppStore((state) => state.sendingIssues.includes(issue.id))
   const [menuOpen, setMenuOpen] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
@@ -211,7 +225,14 @@ function IssueItem({
           )}
         </SidebarMenuButton>
         {/* Beside the row's button, which it cannot be inside: clicking it does not show the issue. */}
-        {sendable && <SendButton issue={issue} open={sendOpen} onOpenChange={setSendOpen} />}
+        {project && (
+          <SendButton
+            issue={issue}
+            projectRoot={project.root}
+            open={sendOpen}
+            onOpenChange={setSendOpen}
+          />
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent
         className="min-w-44"

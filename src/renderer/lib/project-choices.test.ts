@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Project } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
+import { remoteId, type RemoteComputer } from '../../shared/remote'
+import type { IssueProject } from './issue-projects'
 import {
   issuePageOrder,
   isOnList,
@@ -9,8 +10,24 @@ import {
   projectOptions,
 } from './project-choices'
 
-const gamma: Project = { id: 1, root: '/work/gamma', name: 'gamma' }
-const hotel: Project = { id: 2, root: '/work/hotel', name: 'hotel' }
+const gamma: IssueProject = { id: 1, root: '/work/gamma', name: 'gamma', computer: null }
+const hotel: IssueProject = { id: 2, root: '/work/hotel', name: 'hotel', computer: null }
+
+const mini: RemoteComputer = {
+  id: 'a'.repeat(64),
+  slot: 1,
+  name: 'Mac mini',
+  address: 'mini.local',
+  connection: 'connected',
+  projects: [{ id: 1, root: '/srv/api-server', name: 'api-server' }],
+  agents: null,
+}
+const apiServer: IssueProject = {
+  id: remoteId(1, 1),
+  root: `hoot-remote:${mini.id}:/srv/api-server`,
+  name: 'api-server',
+  computer: mini,
+}
 
 const ids = (issues: Issue[]) => issues.map(({ id }) => id)
 
@@ -36,6 +53,18 @@ describe('projectOptions', () => {
       { value: 2, label: 'hotel' },
     ])
     expect(projectOptions([])).toEqual([{ value: null, label: 'No project' }])
+  })
+
+  it("names another computer's projects with the computer's name, unless told not to", () => {
+    expect(projectOptions([gamma, apiServer])).toEqual([
+      { value: null, label: 'No project' },
+      { value: 1, label: 'gamma' },
+      { value: remoteId(1, 1), label: 'Mac mini · api-server' },
+    ])
+    expect(projectOptions([apiServer], { withComputers: false })).toEqual([
+      { value: null, label: 'No project' },
+      { value: remoteId(1, 1), label: 'api-server' },
+    ])
   })
 })
 
@@ -63,6 +92,7 @@ describe('projectFilterLabel', () => {
     expect(projectFilterLabel([null], projects)).toBe('No project')
     expect(projectFilterLabel([1, null], projects)).toBe('2 projects')
     expect(projectFilterLabel([null, 1, 2], projects)).toBe('3 projects')
+    expect(projectFilterLabel([remoteId(1, 1)], [gamma, apiServer])).toBe('Mac mini · api-server')
   })
 })
 

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import Conf from 'conf'
 import { z } from 'zod'
-import type { RemoteProject } from '../../shared/remote'
+import { MAX_REMOTE_SLOT, type RemoteProject } from '../../shared/remote'
 import { certificateDer, fingerprintOf, makeCertificate, type Certificate } from './certificate'
 import { remoteProjects } from './remote-protocol'
 
@@ -19,6 +19,8 @@ export interface StoredPaired {
 export interface StoredComputer {
   /** The SHA-256 fingerprint of its certificate, in hex. */
   id: string
+  /** The number its ids take in the window, which no other computer added here had (see `remoteId`). */
+  slot: number
   name: string
   host: string
   port: number
@@ -38,12 +40,16 @@ interface StoredSettings {
   remotePort?: number
   remotePaired?: StoredPaired[]
   remoteComputers?: StoredComputer[]
+  /** The lowest slot no computer added here had (see `StoredComputer.slot`). */
+  remoteNextSlot?: number
 }
 
 const fingerprint = z.string().regex(/^[0-9a-f]{64}$/)
 const storedPaired = z.object({ id: fingerprint, name: z.string(), pairedAt: z.number() })
+const slot = z.number().int().min(1).max(MAX_REMOTE_SLOT)
 const storedComputer = z.object({
   id: fingerprint,
+  slot,
   name: z.string(),
   host: z.string().min(1),
   port: z.number().int().min(1).max(65_535),
@@ -74,6 +80,11 @@ function readIdentity(text: string): Identity | null {
   }
 }
 
+/** Whether a computer was kept before computers had slots. */
+function lacksSlot(entry: unknown): boolean {
+  return typeof entry === 'object' && entry !== null && !('slot' in entry)
+}
+
 /**
  * What this computer keeps about its other computers: in `settings.json` in
  * the user data directory, beside the other settings, whether others may
@@ -91,6 +102,7 @@ export class RemoteStore {
       configName: 'settings',
       clearInvalidConfig: true,
     })
+    this.giveSlots()
   }
 
   get sharing(): boolean {
@@ -149,6 +161,17 @@ export class RemoteStore {
     this.save(() => this.config.set('remoteComputers', computers))
   }
 
+  /**
+   * A slot for a computer added now, which no computer added here had
+   * before: the ids of one removed never come back as another's.
+   */
+  newSlot(): number {
+    const given = this.firstFreeSlot()
+    if (given > MAX_REMOTE_SLOT) throw new Error('No more computers can be added.')
+    this.save(() => this.config.set('remoteNextSlot', given + 1))
+    return given
+  }
+
   removeComputer(id: string): void {
     this.save(() =>
       this.config.set(
@@ -185,6 +208,28 @@ export class RemoteStore {
     }
     this.identityCache = identity
     return identity
+  }
+
+  /** The lowest slot that no computer added here had. */
+  private firstFreeSlot(): number {
+    const next = slot.safeParse(this.config.get('remoteNextSlot'))
+    const taken = Math.max(0, ...this.computers().map((computer) => computer.slot))
+    return Math.max(next.success ? next.data : 1, taken + 1)
+  }
+
+  /** Gives the computers kept before computers had slots theirs, in the order they are kept. */
+  private giveSlots(): void {
+    const kept: unknown = this.config.get('remoteComputers')
+    if (!Array.isArray(kept)) return
+    if (!kept.some(lacksSlot)) return
+    let next = this.firstFreeSlot()
+    const given = kept.map((entry: unknown) =>
+      lacksSlot(entry) ? { ...(entry as object), slot: next++ } : entry,
+    )
+    this.save(() => {
+      this.config.set('remoteComputers', given as StoredComputer[])
+      this.config.set('remoteNextSlot', next)
+    })
   }
 
   private save(write: () => void): void {

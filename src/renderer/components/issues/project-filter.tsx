@@ -13,6 +13,7 @@ import {
   ComboboxTrigger,
 } from '../ui/combobox'
 import { ProjectOptionIcon } from './property-picker'
+import { useIssueProjects } from './use-issue-projects'
 
 type ProjectOption = PropertyOption<ProjectChoice>
 
@@ -23,7 +24,7 @@ type ProjectOption = PropertyOption<ProjectChoice>
  * those whose names match. With nothing checked, the list shows every issue.
  */
 export function ProjectFilter() {
-  const projects = useAppStore((state) => state.projects)
+  const projects = useIssueProjects()
   const checked = useAppStore((state) => state.checkedProjects)
   const setCheckedProjects = useAppStore((state) => state.setCheckedProjects)
   const options = useMemo(() => projectOptions(projects), [projects])

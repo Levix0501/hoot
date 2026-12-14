@@ -87,6 +87,8 @@ export interface RemoteAgent {
 export interface RemoteComputer {
   /** The SHA-256 fingerprint of its certificate, in hex. */
   id: string
+  /** The number its ids take in the window (see `remoteId`). */
+  slot: number
   name: string
   /** The address it was added with, as `formatAddress` writes it. */
   address: string
@@ -129,6 +131,33 @@ export function parseRemotePath(value: string): { computerId: string; path: stri
  */
 export function isRemotePath(value: string): boolean {
   return value.startsWith(REMOTE_PATH_PREFIX)
+}
+
+/**
+ * How many ids each computer has room for in the window (see `remoteId`):
+ * this computer's own ids are below it.
+ */
+export const REMOTE_ID_SCALE = 2 ** 32
+
+/** The most computers a window tells apart by their ids: their ids stay safe integers. */
+export const MAX_REMOTE_SLOT = 2 ** 21 - 1
+
+/**
+ * An id of another computer's issue, label, label group or project as this
+ * one's window knows it: the computer's slot, a number this computer gave
+ * it when it was added and gives no other, times `REMOTE_ID_SCALE`, plus
+ * the id it has there. This computer's own ids are below `REMOTE_ID_SCALE`,
+ * so that the two never meet, and the window tells the computer and the
+ * number it has there from the id alone.
+ */
+export function remoteId(slot: number, id: number): number {
+  return slot * REMOTE_ID_SCALE + id
+}
+
+/** The computer's slot and its own id of an id `remoteId` made; `null` for one of this computer's. */
+export function parseRemoteId(id: number): { slot: number; id: number } | null {
+  if (id < REMOTE_ID_SCALE) return null
+  return { slot: Math.floor(id / REMOTE_ID_SCALE), id: id % REMOTE_ID_SCALE }
 }
 
 /** Everything about other computers that the window shows. */

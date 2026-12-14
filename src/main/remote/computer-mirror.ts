@@ -27,10 +27,12 @@ import type {
   CreateWorktreeResult,
   NewWorktreeOptionsResult,
   RemoveWorktreeResult,
+  SendIssueToAgentResult,
   StartDeletionResult,
   StartMergeResult,
   WorktreeInfo,
 } from '../../shared/worktrees'
+import { IssueMirror, type IssueMirrorEvents } from './issue-mirror'
 import {
   hostAddFileResult,
   hostAgent,
@@ -50,6 +52,7 @@ import {
   hostReadFileResult,
   hostRenameEntryResult,
   hostSavedSession,
+  hostSendIssueResult,
   hostSession,
   hostSessionId,
   hostSnapshot,
@@ -98,8 +101,8 @@ function creationFailedWith(message: string): { ok: false; reason: 'failed'; mes
   return { ok: false, reason: 'failed', message }
 }
 
-/** What this computer's window hears of another computer's projects. */
-export interface MirrorEvents {
+/** What this computer's window hears of another computer's projects, and of its issues. */
+export interface MirrorEvents extends IssueMirrorEvents {
   sessionData(id: string, data: string, seq: number | undefined): void
   sessionUpdated(session: SessionInfo): void
   sessionHookEvent(id: string, report: HookEventReport): void
@@ -176,11 +179,21 @@ export class ComputerMirror {
   agents: RemoteAgent[] | null = null
   /** What the window's file panel follows of a folder there, if it shows one. */
   private watching: Watch | null = null
+  /** What the window shows of the computer's issues and labels. */
+  readonly issues: IssueMirror
 
   constructor(
     readonly computerId: string,
+    /** The computer's slot (see `RemoteComputer.slot`). */
+    readonly slot: number,
     private readonly options: ComputerMirrorOptions,
-  ) {}
+  ) {
+    this.issues = new IssueMirror({
+      slot,
+      events: options.events,
+      ask: (schema, call, failure) => this.ask(schema, call, failure),
+    })
+  }
 
   /** The functions the computer calls on this one, besides listing its projects. */
   readonly functions: Omit<ClientFunctions, 'projectsChanged'> = {
@@ -198,6 +211,14 @@ export class ComputerMirror {
     projectFolderChanged: (root, folder) => this.takeFolder(root, folder),
     agentsChanged: (agents) => this.takeAgents(agents),
     filesChanged: (folder, entry) => this.takeFilesChanged(folder, entry),
+    issuesListing: (...args) => this.issues.functions.issuesListing(...args),
+    issuesListed: (rest) => this.issues.functions.issuesListed(rest),
+    issuesChanged: (issues) => this.issues.functions.issuesChanged(issues),
+    issuesDeleted: (ids) => this.issues.functions.issuesDeleted(ids),
+    labelsChanged: (labels) => this.issues.functions.labelsChanged(labels),
+    labelEventsAdded: (events) => this.issues.functions.labelEventsAdded(events),
+    subIssuesChanged: (links) => this.issues.functions.subIssuesChanged(links),
+    dependenciesChanged: (links) => this.issues.functions.dependenciesChanged(links),
   }
 
   /**
@@ -208,6 +229,7 @@ export class ComputerMirror {
   connected(rpc: HostRpc): void {
     this.rpc = rpc
     this.kept = new Set(this.sessions.keys())
+    this.issues.connected()
     const watch = this.watching
     if (watch === null) return
     rpc.watchFiles(watch.root, watch.worktreePath, watch.entries).catch(() => {})
@@ -236,6 +258,7 @@ export class ComputerMirror {
     for (const root of this.worktrees.keys()) this.options.events.worktreesChanged(root, [])
     this.worktrees.clear()
     this.folders.clear()
+    this.issues.forget()
   }
 
   listSessions(): SessionInfo[] {
@@ -662,6 +685,32 @@ export class ComputerMirror {
     return this.startWorktreeJob(root, worktreePath, (rpc, ...args) =>
       rpc.startDeletion(...args, agentId),
     )
+  }
+
+  /**
+   * Sends an issue of a project there to an agent there, in a new worktree
+   * named after the issue, as its Send does there.
+   */
+  async sendIssueToAgent(
+    root: string,
+    issueId: number,
+    agentId: string,
+  ): Promise<SendIssueToAgentResult> {
+    const projectRoot = this.ownPath(root)
+    const issue = this.issues.ownId(issueId)
+    if (projectRoot === null || issue === null) {
+      return { ok: false, reason: 'invalid', message: 'Invalid request.' }
+    }
+    const answer = await this.ask(
+      hostSendIssueResult,
+      (rpc) => rpc.sendIssueToAgent(projectRoot, issue, agentId),
+      creationFailedWith,
+    )
+    if (!answer.ok) return answer
+    // The computer listed the session before it answered, unless it was taken for another's.
+    const session = this.savedSessions.find((known) => known.id === answer.session.id)
+    if (!session) return creationFailedWith(this.unreadable())
+    return { ...answer, path: this.windowPath(answer.path), session }
   }
 
   private async startWorktreeJob(

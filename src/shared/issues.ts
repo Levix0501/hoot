@@ -1,3 +1,5 @@
+import { parseRemoteId } from './remote'
+
 /** Where an issue is in its life, named after Linear's default workflow. */
 export const ISSUE_STATUSES = ['backlog', 'todo', 'in_progress', 'done', 'canceled'] as const
 export type IssueStatus = (typeof ISSUE_STATUSES)[number]
@@ -170,9 +172,12 @@ export function listOrder<T extends Issue>(issues: readonly T[], view: IssueView
   )
 }
 
-/** How an issue is referred to: `#` and its number, such as `#12`. */
+/**
+ * How an issue is referred to: `#` and its number, such as `#12`; for
+ * another computer's issue, the number it has there.
+ */
 export function issueIdentifier(id: number): string {
-  return `#${id}`
+  return `#${parseRemoteId(id)?.id ?? id}`
 }
 
 /**

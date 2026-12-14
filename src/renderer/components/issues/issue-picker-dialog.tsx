@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { unpickableForDependency } from '../../../shared/dependencies'
 import { issueIdentifier, type Issue } from '../../../shared/issues'
 import { ancestorsOf, descendantsOf, parentOf } from '../../../shared/sub-issues'
+import { sameComputer } from '../../lib/issue-projects'
 import { formatModShortcut, isSubmitKey, MODIFIER_KEYS } from '../../lib/shortcuts'
 import { focusAfterOverlay, useAppStore, type IssuePicker } from '../../store/app-store'
 import { Button } from '../ui/button'
@@ -21,10 +22,10 @@ function matches(issue: Issue, query: string): boolean {
 }
 
 /**
- * What the picker of a parent or of sub-issues lists: the issues Hoot shows,
- * newest first, without the issue itself and, picking its parent, without
- * the issues below it, or, picking its sub-issues, without those above it.
- * Dependencies count for nothing here.
+ * What the picker of a parent or of sub-issues lists: the issues Hoot shows
+ * of the issue's own computer, newest first, without the issue itself and,
+ * picking its parent, without the issues below it, or, picking its
+ * sub-issues, without those above it. Dependencies count for nothing here.
  */
 function useCandidates(picker: IssuePicker): Issue[] {
   const issues = useAppStore((state) => state.issues)
@@ -35,7 +36,12 @@ function useCandidates(picker: IssuePicker): Issue[] {
         ? descendantsOf(links, picker.issueId)
         : ancestorsOf(links, picker.issueId)
     return issues
-      .filter((issue) => issue.id !== picker.issueId && !left.has(issue.id))
+      .filter(
+        (issue) =>
+          issue.id !== picker.issueId &&
+          !left.has(issue.id) &&
+          sameComputer(issue.id, picker.issueId),
+      )
       .toSorted((a, b) => b.id - a.id)
   }, [issues, links, picker])
 }
@@ -216,10 +222,13 @@ function DependencyPicker({ picker, issue }: { picker: IssuePicker; issue: Issue
     const left = unpickableForDependency(dependencies, issue.id, kind)
     // The issue whose identifier is typed comes first, so that Enter picks it.
     const typed = query.trim().toLowerCase()
-    const exact = (candidate: Issue) =>
-      issueIdentifier(candidate.id).toLowerCase() === typed || String(candidate.id) === typed
+    const exact = (candidate: Issue) => {
+      const identifier = issueIdentifier(candidate.id)
+      return identifier === typed || identifier === `#${typed}`
+    }
+    // Of the issue's own computer alone.
     const candidates = issues
-      .filter((candidate) => !left.has(candidate.id))
+      .filter((candidate) => !left.has(candidate.id) && sameComputer(candidate.id, issue.id))
       .toSorted((a, b) => Number(exact(b)) - Number(exact(a)) || b.id - a.id)
     return [...candidates, CREATE_ITEM]
   }, [issues, dependencies, issue.id, kind, query])

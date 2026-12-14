@@ -14,6 +14,7 @@ import { useMemo, useState } from 'react'
 import { ISSUE_WORKFLOW } from '../../../shared/built-in-workflow'
 import { isIssueOpen, issueIdentifier, type Issue } from '../../../shared/issues'
 import { api } from '../../lib/api'
+import { issuePlace, projectFolder, projectsOfIssueComputer } from '../../lib/issue-projects'
 import { PRIORITY_OPTIONS, STATUS_OPTIONS } from '../../lib/issue-properties'
 import { projectOptions } from '../../lib/project-choices'
 import { formatModShortcut } from '../../lib/shortcuts'
@@ -44,6 +45,7 @@ import { IssueStartButton } from './issue-start-button'
 import { LabelChip } from './labels'
 import { pickByDigit, PropertyMenuItems, type PropertyMenu } from './property-menu'
 import { PriorityOptionIcon, ProjectOptionIcon, StatusOptionIcon } from './property-picker'
+import { useComputers, useIssueProjects } from './use-issue-projects'
 
 /**
  * A submenu of a property's values, the issue's marked; a digit typed in it
@@ -120,9 +122,15 @@ export function IssueRow({
   /** Called with the issue when the pointer moves onto the row. */
   onHover(issueId: number): void
 }) {
-  const projects = useAppStore((state) => state.projects)
+  const projects = useIssueProjects()
+  const computers = useComputers()
   const project = projects.find(({ id }) => id === issue.projectId)
-  const projectChoices = useMemo(() => projectOptions(projects), [projects])
+  const place = issuePlace(issue, projects, computers)
+  // An issue moves only between the projects of its own computer.
+  const projectChoices = useMemo(
+    () => projectOptions(projectsOfIssueComputer(projects, issue.id), { withComputers: false }),
+    [projects, issue.id],
+  )
   const showIssue = useAppStore((state) => state.showIssue)
   const updateIssue = useAppStore((state) => state.updateIssue)
   const copyIssueIdentifier = useAppStore((state) => state.copyIssueIdentifier)
@@ -196,14 +204,14 @@ export function IssueRow({
           )}
           {waitedOn > 0 && <WaitCount kind="blocked" count={waitedOn} />}
           {waiting > 0 && <WaitCount kind="blocking" count={waiting} />}
-          {project && (
+          {place !== null && (
             <span
               className="max-w-[30%] shrink-0 truncate text-xs text-muted-foreground"
-              title={project.root}
-              data-path=""
+              title={project && projectFolder(project)}
+              data-path={project ? '' : undefined}
               data-testid="issue-row-project"
             >
-              {project.name}
+              {place}
             </span>
           )}
           <time

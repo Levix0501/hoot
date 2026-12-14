@@ -180,8 +180,6 @@ export interface HootServerOptions {
   >
   /** Makes the changes `body` makes all together, or, when it throws, none of them. */
   together<T>(body: () => T): T
-  /** Called with each issue hoot creates, once it is saved. */
-  issueCreated(issue: Issue): void
   /** Why work on an issue cannot be started now; none when it can. */
   startBlockers(issue: Issue): StartBlocker[]
   /**
@@ -400,18 +398,6 @@ export class HootServer {
     return this.withRelations([this.options.issues.getInProject(projectId, issue.id) ?? issue])[0]!
   }
 
-  /** Tells the window of each issue hoot created, once it is saved. */
-  private reportCreated(issues: readonly Issue[]): void {
-    for (const issue of issues) {
-      try {
-        this.options.issueCreated(issue)
-      } catch (error) {
-        // The issue is saved all the same; the window shows it once it reads the issues again.
-        console.error('Could not show the issue hoot created:', error)
-      }
-    }
-  }
-
   private async respond(request: http.IncomingMessage, response: http.ServerResponse) {
     let reply: Reply
     try {
@@ -611,7 +597,6 @@ export class HootServer {
       return failure(refusal(error), errorMessage(error))
     }
     if (issue === null) return failure(404, "The session's project is no longer in Hoot's list.")
-    this.reportCreated([issue])
     const answer: CreatedIssueAnswer = { ok: true, project, issue: this.current(projectId, issue) }
     return { status: 201, answer }
   }
@@ -812,7 +797,6 @@ export class HootServer {
       return failure(refusal(error), errorMessage(error))
     }
     if (created === null) return failure(404, "The session's project is no longer in Hoot's list.")
-    this.reportCreated(created)
     const answer: BatchAnswer = {
       ok: true,
       project,

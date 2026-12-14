@@ -19,13 +19,13 @@ const settings = () =>
     unknown
   >
 
-function computer(id: string, name: string): StoredComputer {
-  return { id, name, host: '192.168.1.20', port: 4668, addedAt: 1, projects: [] }
+function computer(id: string, name: string, slot: number): StoredComputer {
+  return { id, slot, name, host: '192.168.1.20', port: 4668, addedAt: 1, projects: [] }
 }
 
-const macMini = computer('ab'.repeat(32), 'Mac mini')
-const studioPc = computer('cd'.repeat(32), 'Studio PC')
-const imac = computer('ef'.repeat(32), 'iMac')
+const macMini = computer('ab'.repeat(32), 'Mac mini', 1)
+const studioPc = computer('cd'.repeat(32), 'Studio PC', 2)
+const imac = computer('ef'.repeat(32), 'iMac', 3)
 
 describe('RemoteStore', () => {
   it('keeps nothing until something changes, sharing off', () => {
@@ -52,6 +52,31 @@ describe('RemoteStore', () => {
     ])
     store.removeComputer(studioPc.id)
     expect(store.computers().map((known) => known.name)).toEqual(['iMac'])
+  })
+
+  it('never gives a slot twice, not even one of a computer removed', () => {
+    const store = new RemoteStore(directory)
+    expect(store.newSlot()).toBe(1)
+    store.saveComputer(macMini)
+    store.saveComputer(studioPc)
+    expect(store.newSlot()).toBe(3)
+    store.removeComputer(studioPc.id)
+    expect(new RemoteStore(directory).newSlot()).toBe(4)
+  })
+
+  it('gives the computers kept without a slot theirs, after the slots given', () => {
+    fs.mkdirSync(directory, { recursive: true })
+    const { slot: _, ...withoutSlot } = macMini
+    fs.writeFileSync(
+      path.join(directory, 'settings.json'),
+      JSON.stringify({
+        remoteComputers: [withoutSlot, studioPc, { ...imac, slot: undefined }],
+        remoteNextSlot: 5,
+      }),
+    )
+    const store = new RemoteStore(directory)
+    expect(store.computers()).toEqual([{ ...macMini, slot: 5 }, studioPc, { ...imac, slot: 6 }])
+    expect(store.newSlot()).toBe(7)
   })
 
   it('keeps one entry for a computer that paired again', () => {

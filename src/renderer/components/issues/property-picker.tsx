@@ -7,9 +7,9 @@ import {
   STATUS_OPTIONS,
   type PropertyOption,
 } from '../../lib/issue-properties'
+import type { IssueProject } from '../../lib/issue-projects'
 import { projectOptions, type ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
-import { useAppStore } from '../../store/app-store'
 import {
   Combobox,
   ComboboxContent,
@@ -159,10 +159,20 @@ export function ProjectOptionIcon({
   return <Icon aria-hidden className={cn('size-4 shrink-0 text-muted-foreground', className)} />
 }
 
-/** A picker of the project an issue belongs to: no project, or one of the list's, in its order. */
-export function ProjectPicker(props: PickerProps<ProjectChoice>) {
-  const projects = useAppStore((state) => state.projects)
-  const options = useMemo(() => projectOptions(projects), [projects])
+/**
+ * A picker of the project an issue belongs to: no project, or one of
+ * `projects`, in their order; another computer's are named as
+ * `projectOptions` names them.
+ */
+export function ProjectPicker({
+  projects,
+  withComputers = true,
+  ...props
+}: PickerProps<ProjectChoice> & { projects: readonly IssueProject[]; withComputers?: boolean }) {
+  const options = useMemo(
+    () => projectOptions(projects, { withComputers }),
+    [projects, withComputers],
+  )
   return (
     <PropertyPicker
       {...props}

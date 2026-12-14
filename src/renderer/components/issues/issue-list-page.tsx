@@ -203,7 +203,9 @@ export function IssueListPage() {
             <TabsContent
               key={option.value}
               value={option.value}
-              className="grid gap-1 px-2 pb-6"
+              // One column as wide as the list: rows wider than it would
+              // otherwise widen the column, not shorten their titles.
+              className="grid grid-cols-1 gap-1 px-2 pb-6"
               data-testid={`issues-${option.value}`}
             >
               {option.value !== view ? null : groups.length === 0 ? (

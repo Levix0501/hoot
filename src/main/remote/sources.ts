@@ -139,8 +139,10 @@ export function isVirtualInterface(name: string): boolean {
 
 /**
  * The IPv4 addresses other computers on the network can reach this one at:
- * every interface's, except loopback, self-assigned link-local ones and
- * those of virtual machines' and containers' networks.
+ * every interface's, except loopback, self-assigned link-local ones, those
+ * of virtual machines' and containers' networks, and those of 198.18.0.0/15,
+ * a block set aside for benchmarks that no network uses, which proxies take
+ * for their virtual interfaces in TUN mode.
  */
 export function reachableAddresses(interfaces: Interfaces = networkInterfaces()): string[] {
   const addresses: string[] = []
@@ -149,7 +151,8 @@ export function reachableAddresses(interfaces: Interfaces = networkInterfaces())
     for (const entry of entries ?? []) {
       if (entry.family !== 'IPv4' || entry.internal) continue
       const value = ipv4Number(entry.address)
-      if (value === null || inBlock(value, '169.254.0.0', 16)) continue
+      if (value === null) continue
+      if (inBlock(value, '169.254.0.0', 16) || inBlock(value, '198.18.0.0', 15)) continue
       if (!addresses.includes(entry.address)) addresses.push(entry.address)
     }
   }

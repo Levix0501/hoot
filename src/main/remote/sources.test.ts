@@ -113,6 +113,18 @@ describe('reachableAddresses', () => {
     const real = ['en0', 'en1', 'utun4', 'Wi-Fi', 'Ethernet', 'vEthernet (External)', 'eth0']
     expect(real.filter(isVirtualInterface)).toEqual([])
   })
+
+  it("leaves out the addresses of proxies' virtual interfaces", () => {
+    expect(
+      reachableAddresses({
+        Ethernet: [ipv4('192.168.110.49', '255.255.255.0')],
+        Mihomo: [ipv4('198.18.0.1', '255.255.0.0')],
+        utun7: [ipv4('198.19.255.254', '255.255.255.252')],
+        utun8: [ipv4('198.17.255.254', '255.255.255.252')],
+        utun9: [ipv4('198.20.0.1', '255.255.255.252')],
+      }),
+    ).toEqual(['192.168.110.49', '198.17.255.254', '198.20.0.1'])
+  })
 })
 
 describe('while the system cannot list the network interfaces', () => {

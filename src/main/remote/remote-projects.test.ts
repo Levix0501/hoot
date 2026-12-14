@@ -1016,7 +1016,10 @@ describe('the issues of another computer', () => {
     const { client } = await connect(() => STATE, {
       issues: () => ({ ...HOST_ISSUES, issues: many }),
     })
-    await vi.waitFor(() => expect(client.computers.issues()).toHaveLength(25_000))
+    // Megabytes go through TLS and JSON: a slow machine takes more than a second.
+    await vi.waitFor(() => expect(client.computers.issues()).toHaveLength(25_000), {
+      timeout: 20_000,
+    })
   })
 
   it('pass on what happens to them there, leaving out what is not what it should be', async () => {
@@ -1355,7 +1358,10 @@ describe('the routines of another computer', () => {
       prompt: long,
     }))
     const { client } = await connect(() => STATE, { routines: () => many })
-    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(60))
+    // Megabytes go through TLS and JSON: a slow machine takes more than a second.
+    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(60), {
+      timeout: 20_000,
+    })
   })
 
   it('show again as the host lists them, once it lists other projects', async () => {

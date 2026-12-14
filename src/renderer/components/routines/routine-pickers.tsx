@@ -12,14 +12,20 @@ import {
 import { Fragment, useMemo, type ComponentProps } from 'react'
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
 import { agentName } from '../../../shared/providers'
+import type { RemoteComputer } from '../../../shared/remote'
 import type { Routine, RoutineTarget } from '../../../shared/routines'
-import { issueProjects } from '../../lib/issue-projects'
+import { computerOfId, projectLabel, type IssueProject } from '../../lib/issue-projects'
 import type { ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
-import { resolveRoutineAgent, useRoutinesStore } from '../../store/routines-store'
+import {
+  resolveRemoteRoutineAgent,
+  resolveRoutineAgent,
+  useRoutinesStore,
+} from '../../store/routines-store'
 import { ProjectPicker } from '../issues/property-picker'
-import { AgentIcon } from '../provider-icon'
+import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
+import { AgentIcon, MarkedAgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -46,8 +52,68 @@ export function useUsableAgents() {
   return { providers, usable, defaultAgent }
 }
 
-/** Compact inline visual tag for a routine's agent (icon + name). */
+/**
+ * The other computer a routine is of, by its id in the window (see
+ * `remoteId`); `null` for this computer's, and for one of a computer no
+ * longer added.
+ */
+export function useRoutineComputer(routineId: number | null): RemoteComputer | null {
+  const computers = useComputers()
+  return routineId === null ? null : (computerOfId(computers, routineId) ?? null)
+}
+
+/** Compact inline visual tag for a routine's agent (icon + name), among its computer's agents. */
 export function RoutineAgentTag({
+  routineId,
+  agentId,
+  className,
+}: {
+  routineId: number
+  agentId: string | null
+  className?: string
+}) {
+  const computer = useRoutineComputer(routineId)
+  return computer === null ? (
+    <LocalRoutineAgentTag agentId={agentId} className={className} />
+  ) : (
+    <RemoteRoutineAgentTag agentId={agentId} computer={computer} className={className} />
+  )
+}
+
+/** The tag of another computer's routine's agent, among that computer's agents. */
+function RemoteRoutineAgentTag({
+  agentId,
+  computer,
+  className,
+}: {
+  agentId: string | null
+  computer: RemoteComputer
+  className?: string
+}) {
+  const resolved = resolveRemoteRoutineAgent(agentId, computer.agents)
+  return (
+    <span
+      className={cn(
+        'inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground',
+        resolved.unavailable && 'opacity-60',
+        className,
+      )}
+    >
+      {resolved.agent ? (
+        <MarkedAgentIcon
+          harness={resolved.agent.harness}
+          mark={resolved.agent.mark}
+          className="size-3.5 shrink-0"
+        />
+      ) : (
+        <BotIcon className="size-3.5 shrink-0" />
+      )}
+      <span className="truncate">{resolved.isDefault ? 'Default' : resolved.label}</span>
+    </span>
+  )
+}
+
+function LocalRoutineAgentTag({
   agentId,
   className,
 }: {
@@ -78,19 +144,25 @@ export function RoutineAgentTag({
   )
 }
 
-/** Compact inline visual tag for a routine's project (or Global when unset). */
+/**
+ * Compact inline visual tag for a routine's project (or Global when unset),
+ * with the computer's name before it for another computer's routine.
+ */
 export function RoutineProjectTag({
+  routineId,
   projectId,
   target,
   className,
 }: {
+  routineId: number
   projectId: number | null
   target: RoutineTarget
   className?: string
 }) {
-  const project = useAppStore((state) =>
-    projectId === null ? undefined : state.projects.find((candidate) => candidate.id === projectId),
-  )
+  const projects = useIssueProjects()
+  const computer = useRoutineComputer(routineId)
+  const project =
+    projectId === null ? undefined : projects.find((candidate) => candidate.id === projectId)
   return (
     <span
       className={cn(
@@ -101,7 +173,9 @@ export function RoutineProjectTag({
       {project ? (
         <>
           <FolderIcon className="size-3.5 shrink-0" />
-          <span className="truncate">{project.name}</span>
+          <span className="truncate" data-user-text="">
+            {projectLabel(project)}
+          </span>
           <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground/75">
             <span>·</span>
             {target === 'worktree' ? 'Worktree' : 'Local'}
@@ -110,31 +184,43 @@ export function RoutineProjectTag({
       ) : (
         <>
           <GlobeIcon className="size-3.5 shrink-0" />
-          <span className="truncate">Global</span>
+          <span className="truncate" data-user-text={computer === null ? undefined : ''}>
+            {computer === null ? 'Global' : `${computer.name} · Global`}
+          </span>
         </>
       )}
     </span>
   )
 }
 
-/** Project picker reusing Hoot's Combobox `ProjectPicker`. */
+/**
+ * Project picker reusing Hoot's Combobox `ProjectPicker`, offering
+ * `projects`; another computer's are named with the computer's name before
+ * them. No project is `computer`'s: this computer's for `null`.
+ */
 export function RoutineProjectPicker({
   value,
   onChange,
+  projects,
+  computer,
   className,
 }: {
   value: ProjectChoice
   onChange(projectId: ProjectChoice): void
+  projects: readonly IssueProject[]
+  computer: RemoteComputer | null
   className?: string
 }) {
-  const projects = useAppStore((state) => state.projects)
   const project = value === null ? undefined : projects.find(({ id }) => id === value)
-  // This computer's projects alone: a routine runs here.
-  const choices = useMemo(() => issueProjects(projects, []), [projects])
+  const label = project
+    ? projectLabel(project)
+    : computer === null
+      ? 'No project'
+      : `${computer.name} · No project`
 
   return (
     <ProjectPicker
-      projects={choices}
+      projects={projects}
       value={project ? project.id : null}
       onChange={onChange}
       triggerProps={{
@@ -143,7 +229,7 @@ export function RoutineProjectPicker({
             variant="secondary"
             size="xs"
             className={cn('max-w-56 gap-1.5 rounded-md px-2 font-normal', className)}
-            aria-label={`Project: ${project?.name ?? 'No project'}`}
+            aria-label={`Project: ${label}`}
             data-testid="routine-project-picker"
           />
         ),
@@ -154,18 +240,134 @@ export function RoutineProjectPicker({
       ) : (
         <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />
       )}
-      <span className={cn('min-w-0 truncate', !project && 'text-muted-foreground')}>
-        {project ? project.name : 'No project'}
+      <span
+        className={cn('min-w-0 truncate', !project && 'text-muted-foreground')}
+        data-user-text={project || computer !== null ? '' : undefined}
+      >
+        {label}
       </span>
     </ProjectPicker>
   )
 }
 
 /**
- * Agent picker listing Hoot's default agent plus every usable agent grouped by
- * harness, matching Hoot's `ChatAgentMenuEntries`.
+ * Agent picker listing the default agent plus every usable agent grouped by
+ * harness: this computer's, matching Hoot's `ChatAgentMenuEntries`, or for
+ * `computer`, that computer's, as its menus list them.
  */
 export function RoutineAgentPicker({
+  computer,
+  ...props
+}: {
+  computer: RemoteComputer | null
+  value: string | null
+  onChange(agentId: string | null): void
+  align?: 'start' | 'end'
+  className?: string
+}) {
+  return computer === null ? (
+    <LocalRoutineAgentPicker {...props} />
+  ) : (
+    <RemoteRoutineAgentPicker computer={computer} {...props} />
+  )
+}
+
+/** The agent picker of another computer's routine: that computer's agents, as its menus list them. */
+function RemoteRoutineAgentPicker({
+  computer,
+  value,
+  onChange,
+  align = 'start',
+  className,
+}: {
+  computer: RemoteComputer
+  value: string | null
+  onChange(agentId: string | null): void
+  align?: 'start' | 'end'
+  className?: string
+}) {
+  const agents = computer.agents ?? []
+  const resolved = resolveRemoteRoutineAgent(value, computer.agents)
+  const defaultAgent = resolveRemoteRoutineAgent(null, computer.agents).agent
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="xs"
+            className={cn('h-7 max-w-52 gap-1.5 rounded-full px-2.5 font-normal', className)}
+            aria-label={`Agent: ${resolved.isDefault ? 'Default' : resolved.label}`}
+            data-testid="routine-agent-picker"
+          />
+        }
+      >
+        {resolved.agent ? (
+          <MarkedAgentIcon
+            harness={resolved.agent.harness}
+            mark={resolved.agent.mark}
+            className="size-3.5 shrink-0"
+          />
+        ) : (
+          <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        )}
+        <span className={cn('min-w-0 truncate', resolved.isDefault && 'text-muted-foreground')}>
+          {resolved.isDefault ? 'Default agent' : resolved.label}
+        </span>
+        <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align={align}
+        className="w-auto min-w-52 [app-region:no-drag]"
+        finalFocus={focusAfterOverlay}
+      >
+        <DropdownMenuItem onClick={() => onChange(null)} data-testid="routine-agent-default">
+          {defaultAgent ? (
+            <MarkedAgentIcon
+              harness={defaultAgent.harness}
+              mark={defaultAgent.mark}
+              className="size-4 shrink-0"
+            />
+          ) : (
+            <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
+          )}
+          <span className="truncate">Default</span>
+          {defaultAgent && (
+            <span className="ml-1 truncate text-xs text-muted-foreground">{defaultAgent.name}</span>
+          )}
+          {value === null && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
+        </DropdownMenuItem>
+        {agents.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            {agents.map((agent, index) => (
+              <Fragment key={agent.id}>
+                {index > 0 && agents[index - 1]?.harness !== agent.harness && (
+                  <DropdownMenuSeparator />
+                )}
+                <DropdownMenuItem
+                  onClick={() => onChange(agent.id)}
+                  data-testid={`routine-agent-option-${agent.id}`}
+                >
+                  <MarkedAgentIcon
+                    harness={agent.harness}
+                    mark={agent.mark}
+                    className="size-4 shrink-0"
+                  />
+                  <span className="truncate">{agent.name}</span>
+                  {value === agent.id && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
+                </DropdownMenuItem>
+              </Fragment>
+            ))}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function LocalRoutineAgentPicker({
   value,
   onChange,
   align = 'start',

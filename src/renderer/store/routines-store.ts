@@ -1,10 +1,13 @@
 import { create } from 'zustand'
 import { agentsChecking, chatAgent } from '../../shared/chats'
 import { agentName, type Agent, type ProvidersState } from '../../shared/providers'
+import { isRemotePath, type RemoteAgent } from '../../shared/remote'
 import type { Routine, RoutineChanges, RoutineDraft } from '../../shared/routines'
 import { api } from '../lib/api'
+import { computerOfId } from '../lib/issue-projects'
 import { toast } from '../lib/toast'
 import { useAppStore, warnAboutWorktree } from './app-store'
+import { useRemoteStore } from './remote-store'
 
 export interface RunRoutineOverrides {
   agentId?: string | null
@@ -25,6 +28,33 @@ interface RoutinesState {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * Resolves display info for another computer's routine's agent, among that
+ * computer's agents (see `RemoteComputer.agents`): the one it names, or the
+ * one marked Default there.
+ */
+export function resolveRemoteRoutineAgent(
+  agentId: string | null,
+  agents: readonly RemoteAgent[] | null,
+): {
+  agent: RemoteAgent | null
+  label: string
+  isDefault: boolean
+  unavailable: boolean
+} {
+  if (agentId === null) {
+    const agent = agents?.find((candidate) => candidate.isDefault) ?? agents?.[0] ?? null
+    return { agent, label: agent?.name ?? 'Default', isDefault: true, unavailable: false }
+  }
+  const agent = agents?.find((candidate) => candidate.id === agentId) ?? null
+  return {
+    agent,
+    label: agent?.name ?? 'Unavailable agent',
+    isDefault: false,
+    unavailable: agent === null,
+  }
 }
 
 /** Resolves display info for a routine's configured agent (or Hoot's current default agent). */
@@ -65,15 +95,20 @@ export function resolveRoutineAgent(
   }
 }
 
+/** How many times the main process told of a change to the routines. */
+let changesHeard = 0
+
 export const useRoutinesStore = create<RoutinesState>((set, get) => ({
   routines: [],
   loaded: false,
   runningIds: [],
 
   async loadRoutines() {
+    const heard = changesHeard
     try {
       const routines = await api.listRoutines()
-      set({ routines, loaded: true })
+      // A change told of meanwhile is newer.
+      set(changesHeard === heard ? { routines, loaded: true } : { loaded: true })
     } catch (error) {
       console.error('Could not list the routines:', error)
       set({ loaded: true })
@@ -150,30 +185,49 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
     if (!routine || get().runningIds.includes(id)) return false
 
     const app = useAppStore.getState()
-    if (agentsChecking(app.tools, app.providers)) return false
-
     const requestedAgentId = overrides?.agentId !== undefined ? overrides.agentId : routine.agentId
-    const agent = chatAgent(app.tools, app.providers, app.launchSettings, requestedAgentId)
+    // Another computer's routine runs there, with one of its agents, as its menus list them.
+    const computer = computerOfId(useRemoteStore.getState().remote?.computers ?? [], id)
+    if (computer === undefined) return false
+    let agentId: string
+    if (computer !== null) {
+      const { agent } = resolveRemoteRoutineAgent(requestedAgentId, computer.agents)
+      if (agent === null) {
+        toast.error(`Could not run "${routine.name}".`, {
+          description:
+            requestedAgentId === null
+              ? `No agent is set up on ${computer.name}.`
+              : 'The selected agent is unavailable. Choose another agent or edit the routine.',
+        })
+        return false
+      }
+      agentId = agent.id
+    } else {
+      if (agentsChecking(app.tools, app.providers)) return false
+      const agent = chatAgent(app.tools, app.providers, app.launchSettings, requestedAgentId)
 
-    if (requestedAgentId !== null && agent?.id !== requestedAgentId) {
-      toast.error(`Could not run "${routine.name}".`, {
-        description: 'The selected agent is unavailable. Choose another agent or edit the routine.',
-      })
-      return false
-    }
+      if (requestedAgentId !== null && agent?.id !== requestedAgentId) {
+        toast.error(`Could not run "${routine.name}".`, {
+          description:
+            'The selected agent is unavailable. Choose another agent or edit the routine.',
+        })
+        return false
+      }
 
-    if (agent === null) {
-      toast.error(`Could not run "${routine.name}".`, {
-        description: 'Set up an agent in the Agents page first.',
-      })
-      app.showSettings('agents')
-      return false
+      if (agent === null) {
+        toast.error(`Could not run "${routine.name}".`, {
+          description: 'Set up an agent in the Agents page first.',
+        })
+        app.showSettings('agents')
+        return false
+      }
+      agentId = agent.id
     }
 
     set((state) => ({ runningIds: [...state.runningIds, id] }))
     try {
       const result = await api
-        .runRoutine({ routineId: id, agentId: agent.id })
+        .runRoutine({ routineId: id, agentId })
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
         toast.error(`Could not run "${routine.name}".`, { description: result.message })
@@ -193,17 +247,16 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
         return true
       }
 
-      const project = latestApp.projects.find(
-        (candidate) => candidate.root === result.session.projectRoot,
-      )
-      if (!project) return false
+      const root = result.session.projectRoot
+      if (!isRemotePath(root) && !latestApp.projects.some((project) => project.root === root)) {
+        return false
+      }
       if (result.warning) warnAboutWorktree(result.warning)
-      latestApp.setGroupExpanded('projects', true)
-      latestApp.setProjectExpanded(project.id, true)
+      latestApp.expandProject(root)
       if (result.worktreePath === null) {
-        latestApp.setLocalExpanded(project.root, true)
+        latestApp.setLocalExpanded(root, true)
       } else {
-        latestApp.setWorktreeExpanded(project.root, result.worktreePath, true)
+        latestApp.setWorktreeExpanded(root, result.worktreePath, true)
       }
       latestApp.openCreatedSession(result.session)
       return true
@@ -212,6 +265,12 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
     }
   },
 }))
+
+// The main process tells of every change, to this computer's routines and to the other computers'.
+api.onRoutinesChanged((routines) => {
+  changesHeard += 1
+  useRoutinesStore.setState({ routines, loaded: true })
+})
 
 // Keep routines in sync whenever projects are added or removed.
 useAppStore.subscribe((state, previous) => {

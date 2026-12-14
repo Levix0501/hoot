@@ -1,5 +1,5 @@
 import { PlayIcon } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   ROUTINE_NAME_MAX_LENGTH,
   emptyRoutineDraft,
@@ -8,9 +8,11 @@ import {
   type Routine,
   type RoutineDraft,
 } from '../../../shared/routines'
+import { computerOfId, projectsOfIssueComputer, sameComputer } from '../../lib/issue-projects'
 import { MODIFIER_KEYS } from '../../lib/shortcuts'
 import { useRoutinesStore } from '../../store/routines-store'
 import { ComposerDialog, type ComposerDialogHandle } from '../composer-dialog'
+import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -146,6 +148,23 @@ export function RoutineComposerDialog({
   const isEdit = editingId !== null
   const canSave = !saving && normalizeRoutineName(draft.name) !== '' && !promptEmpty
 
+  const allProjects = useIssueProjects()
+  const computers = useComputers()
+  // A routine stays on its computer: an edited one is offered that computer's
+  // projects alone, a new one every computer's, and No project is this one's.
+  const projects = useMemo(
+    () => (editingId === null ? allProjects : projectsOfIssueComputer(allProjects, editingId)),
+    [allProjects, editingId],
+  )
+  const routineComputer = editingId === null ? null : (computerOfId(computers, editingId) ?? null)
+  // Where it runs, whose agents it runs with.
+  const computer =
+    editingId !== null
+      ? routineComputer
+      : draft.projectId === null
+        ? null
+        : (computerOfId(computers, draft.projectId) ?? null)
+
   const save = async (andRun: boolean) => {
     if (saving) return
     const prompt = composer.current?.flush() ?? draft.prompt
@@ -175,7 +194,19 @@ export function RoutineComposerDialog({
       headerPrefix={
         <RoutineProjectPicker
           value={draft.projectId}
-          onChange={(projectId) => setDraft((current) => ({ ...current, projectId }))}
+          onChange={(projectId) =>
+            setDraft((current) => ({
+              ...current,
+              projectId,
+              // Another computer's agents are not this one's: it starts with the default there.
+              agentId:
+                editingId !== null || sameComputer(projectId ?? 0, current.projectId ?? 0)
+                  ? current.agentId
+                  : null,
+            }))
+          }
+          projects={projects}
+          computer={routineComputer}
         />
       }
       heading={isEdit ? 'Edit routine' : 'New routine'}
@@ -196,6 +227,7 @@ export function RoutineComposerDialog({
       footerStart={
         <>
           <RoutineAgentPicker
+            computer={computer}
             value={draft.agentId}
             onChange={(agentId) => setDraft((current) => ({ ...current, agentId }))}
           />

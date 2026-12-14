@@ -13,12 +13,13 @@ import { isRemotePath } from '../../shared/remote'
 import { sessionsSummary, sessionState } from '../lib/session-state'
 import { useAppStore } from '../store/app-store'
 import { isRoutinesPage } from '../store/page-history'
-import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { ChatItem } from './chat-item'
 import { ComputerGroups } from './computer-group'
 import { IssuesGroup } from './issues/issues-group'
 import { NewChatItem } from './new-chat-item'
-import { contextComponents, ProjectItem } from './project-item'
+import { contextMenuParts } from './menu-parts'
+import { NewChatMenuEntries } from './new-session-menu-entries'
+import { ProjectItem } from './project-item'
 import { ProjectRows, SLIDING } from './project-rows'
 import { GROUP_ACTION, GroupLabel, SummaryLight } from './sidebar-group-label'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
@@ -208,9 +209,9 @@ function ChatsGroup() {
             }
           />
           <ContextMenuContent className="w-auto min-w-48">
-            <ChatAgentMenuEntries
-              components={contextComponents}
-              onSelect={(agentId) => void newChat(agentId)}
+            <NewChatMenuEntries
+              components={contextMenuParts}
+              onSelect={(agentId, computerId) => void newChat(agentId, computerId)}
               testId="chats-agent"
             />
           </ContextMenuContent>

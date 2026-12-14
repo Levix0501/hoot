@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { z } from 'zod'
-import type { ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
 import type { Dependency } from '../../shared/dependencies'
 import {
   MAX_OPENED_FILE_BYTES,
@@ -15,6 +15,8 @@ import {
 } from '../../shared/files'
 import { REPORTED_EVENTS, type HookEventReport } from '../../shared/hoot-cli'
 import type {
+  ArchiveChatResult,
+  CreateChatResult,
   CreateLabelResult,
   CreateSavedSessionResult,
   DeleteChatResult,
@@ -26,6 +28,7 @@ import type {
   StartSessionRequest,
   StartSessionResult,
   SubIssueChangeResult,
+  UnarchiveChatResult,
 } from '../../shared/ipc'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from '../../shared/issues'
 import {
@@ -43,6 +46,17 @@ import type { ProjectFolderInfo } from '../../shared/project-folders'
 import { PROVIDER_MARKS } from '../../shared/providers'
 import type { SessionSnapshot } from '../../shared/pty-protocol'
 import { REMOTE_ID_SCALE, type RemoteAgent, type RemoteProject } from '../../shared/remote'
+import {
+  ROUTINE_PROMPT_MAX_LENGTH,
+  ROUTINE_TARGETS,
+  type DeleteRoutineResult,
+  type Routine,
+  type RoutineChanges,
+  type RoutineDraft,
+  type RoutineResult,
+  type RunRoutineRequest,
+  type RunRoutineResult,
+} from '../../shared/routines'
 import type { SessionExit, SessionInfo } from '../../shared/session'
 import type { ParentChange, SubIssueLink } from '../../shared/sub-issues'
 import { CODING_TOOL_IDS, TOOL_IDS } from '../../shared/tools'
@@ -96,14 +110,17 @@ export const PING_INTERVAL_MS = 15_000
 export const IDLE_TIMEOUT_MS = 45_000
 
 /**
- * What the host shows a paired computer of its projects, besides the
- * projects: the sessions of its projects, not of its chats, their saved
- * sessions, the projects' worktrees and own folders, and the agents a
- * session there can start with. Paths are the host's.
+ * What the host shows a paired computer of itself, besides the projects and
+ * the issues: the sessions of its projects and of its chats, the projects'
+ * saved sessions, the chats, the chats and saved sessions archived, the
+ * projects' worktrees and own folders, and the agents a session there can
+ * start with. Paths are the host's.
  */
 export interface HostState {
   sessions: SessionInfo[]
   savedSessions: SavedSessionInfo[]
+  chats: ChatInfo[]
+  archived: ArchivedSessionInfo[]
   /** By the root of each project. */
   worktrees: Record<string, WorktreeInfo[]>
   /** By the root of each project. */
@@ -152,7 +169,7 @@ export type HostReadFileResult =
 export interface HostFunctions {
   ping(): true
   getSessionSnapshot(id: string): Promise<SessionSnapshot | null>
-  /** A session of a project, maybe of a saved session; not of a chat. */
+  /** A session of a project, maybe of a saved session, or of a chat; not of an issue. */
   startSession(request: StartSessionRequest): Promise<StartSessionResult>
   closeSession(id: string): Promise<void>
   writeSession(id: string, data: string, binary: boolean): void
@@ -175,6 +192,19 @@ export interface HostFunctions {
   renameSavedSession(id: string, name: string): void
   setSavedSessionTitle(id: string, title: string): void
   deleteSavedSession(id: string): Promise<DeleteChatResult>
+  /*
+   * What the host's own window does with its chats, and with the chats and
+   * saved sessions archived, by the host's ids. What it changes is listed
+   * before the answer comes.
+   */
+  /** A chat of one of the host's agents, by its id (see `RemoteAgent`). */
+  createChat(agentId: string): Promise<CreateChatResult>
+  renameChat(id: string, name: string): void
+  setChatTitle(id: string, title: string): void
+  deleteChat(id: string): Promise<DeleteChatResult>
+  /** Archives a chat or saved session, as its archive button does there. */
+  archiveSession(id: string): Promise<ArchiveChatResult>
+  unarchiveSession(id: string): Promise<UnarchiveChatResult>
   /*
    * The file panel's, in a folder of the host's projects: a project's own
    * folder, or one of its worktrees, by the host's paths. Entries are named
@@ -270,6 +300,20 @@ export interface HostFunctions {
    * answer comes.
    */
   sendIssueToAgent(root: string, issueId: number, agentId: string): Promise<SendIssueToAgentResult>
+  /*
+   * What the host's own window does with its routines, by the host's ids:
+   * they are listed again before the answer comes (see `routinesListing`).
+   */
+  createRoutine(draft: RoutineDraft): Promise<RoutineResult>
+  updateRoutine(id: number, changes: RoutineChanges): Promise<RoutineResult>
+  duplicateRoutine(id: number): Promise<RoutineResult>
+  deleteRoutine(id: number): Promise<DeleteRoutineResult>
+  /**
+   * Runs a routine with one of the host's agents: in a chat, or in a saved
+   * session of its project, maybe in a new worktree, listed before the
+   * answer comes.
+   */
+  runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult>
 }
 
 /** The host's functions that answer nothing: what the client sends as events. */
@@ -281,6 +325,8 @@ export const HOST_EVENTS = [
   'renameSession',
   'renameSavedSession',
   'setSavedSessionTitle',
+  'renameChat',
+  'setChatTitle',
   'watchFiles',
   'windowFocused',
 ] as const satisfies (keyof HostFunctions)[]
@@ -299,6 +345,7 @@ export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'startMerge',
   'startDeletion',
   'sendIssueToAgent',
+  'runRoutine',
 ]
 
 /**
@@ -324,6 +371,8 @@ export interface ClientFunctions {
    */
   sessionResized(id: string, cols: number, rows: number): void
   savedSessionsChanged(sessions: SavedSessionInfo[]): void
+  chatsChanged(chats: ChatInfo[]): void
+  archivedChanged(sessions: ArchivedSessionInfo[]): void
   worktreesChanged(root: string, worktrees: WorktreeInfo[]): void
   worktreesRemoved(root: string, paths: string[]): void
   projectFolderChanged(root: string, folder: ProjectFolderInfo): void
@@ -346,6 +395,15 @@ export interface ClientFunctions {
   labelEventsAdded(events: LabelEvent[]): void
   subIssuesChanged(links: SubIssueLink[]): void
   dependenciesChanged(links: Dependency[]): void
+  /**
+   * The host's routines, a part at a time so that no line is too long,
+   * which `routinesListed` ends: told as the computer connects, and again
+   * whenever they change, or the host lists other projects, whose routines
+   * then show or no longer do.
+   */
+  routinesListing(routines: Routine[]): void
+  /** With the parts before, the routines replace what the client kept. */
+  routinesListed(): void
 }
 
 /** Every function of `ClientFunctions`, all of which the host sends as events. */
@@ -360,6 +418,8 @@ export const CLIENT_EVENTS = [
   'sessionRenamed',
   'sessionResized',
   'savedSessionsChanged',
+  'chatsChanged',
+  'archivedChanged',
   'worktreesChanged',
   'worktreesRemoved',
   'projectFolderChanged',
@@ -373,12 +433,19 @@ export const CLIENT_EVENTS = [
   'labelEventsAdded',
   'subIssuesChanged',
   'dependenciesChanged',
+  'routinesListing',
+  'routinesListed',
 ] as const satisfies (keyof ClientFunctions)[]
 
 /** The changes the host tells every paired computer it serves. */
 export type HostEvents = Omit<
   ClientFunctions,
-  'projectsChanged' | 'listed' | 'issuesListing' | 'issuesListed'
+  | 'projectsChanged'
+  | 'listed'
+  | 'issuesListing'
+  | 'issuesListed'
+  | 'routinesListing'
+  | 'routinesListed'
 >
 
 const name = z.string().max(1_000).transform(cleanName)
@@ -441,10 +508,10 @@ const sessionExit = z.object({
 
 export const hostSession = z.object({
   id,
+  // A chat's folder, for a session of a chat.
   projectRoot: hostPath,
   worktreePath: hostPath.nullable(),
-  // The host lists no session of a chat.
-  chatId: z.null(),
+  chatId: id.nullable(),
   savedSessionId: id.nullable(),
   toolId: z.enum(TOOL_IDS),
   providerId: z.string().max(1_000).nullable(),
@@ -524,6 +591,20 @@ export const hostSavedSession = z.object({
   worktreePath: hostPath.nullable(),
 }) satisfies z.ZodType<SavedSessionInfo>
 
+export const hostChat = z.object({
+  ...chatInfo,
+  projectRoot: z.null(),
+  worktreePath: z.null(),
+}) satisfies z.ZodType<ChatInfo>
+
+/** A chat or saved session archived. */
+export const hostArchivedSession = z.object({
+  ...chatInfo,
+  projectRoot: hostPath.nullable(),
+  worktreePath: hostPath.nullable(),
+  archivedAt: time,
+}) satisfies z.ZodType<ArchivedSessionInfo>
+
 export const hostWorktree = z.object({
   path: hostPath,
   branch: z.string().max(1_000).nullable(),
@@ -562,6 +643,8 @@ export const hostAgents = z.array(z.unknown()).max(1_000).nullable()
 export const hostState = z.object({
   sessions: hostList,
   savedSessions: hostList,
+  chats: hostList,
+  archived: hostList,
   worktrees: hostByRoot,
   projectFolders: hostByRoot,
   agents: hostAgents,
@@ -725,6 +808,16 @@ export const hostCreateSavedResult = z.union([
 
 export const hostDeleteResult = z.union([z.object({ ok: z.literal(true) }), failure])
 
+export const hostCreateChatResult = z.union([
+  z.object({ ok: z.literal(true), chat: hostChat }),
+  failure,
+])
+
+export const hostArchiveResult = z.union([
+  z.object({ ok: z.literal(true), archived: z.boolean() }),
+  failure,
+])
+
 /*
  * The host's issues and labels, as the client takes them, by the host's ids:
  * each item is checked on its own, as the rest of what the host lists is.
@@ -838,6 +931,44 @@ export const hostSendIssueResult = z.union([
     reason: z.enum(['no-base', 'failed', 'invalid']),
     message: text,
   }),
+])
+
+/*
+ * The host's routines, as the client takes them, by the host's ids: each
+ * one in a listing is checked on its own, as the rest of what the host lists
+ * is.
+ */
+
+export const hostRoutine = z.object({
+  id: rowId,
+  name: z.string().max(1_000),
+  prompt: z.string().max(ROUTINE_PROMPT_MAX_LENGTH),
+  projectId: rowId.nullable(),
+  target: z.enum(ROUTINE_TARGETS),
+  agentId: z.string().max(1_000).nullable(),
+  pinned: z.boolean(),
+  lastRunAt: time.nullable(),
+  createdAt: time,
+  updatedAt: time,
+}) satisfies z.ZodType<Routine>
+
+export const hostRoutineResult = z.union([
+  z.object({ ok: z.literal(true), routine: hostRoutine }),
+  failure,
+])
+
+export const hostRunRoutineResult = z.union([
+  z.object({ ok: z.literal(true), kind: z.literal('chat'), chat: hostChat, routine: hostRoutine }),
+  z.object({
+    ok: z.literal(true),
+    kind: z.literal('saved-session'),
+    session: hostSavedSession,
+    worktreePath: hostPath.nullable(),
+    branch: branchName.nullable(),
+    warning: text.nullable(),
+    routine: hostRoutine,
+  }),
+  failure,
 ])
 
 /** A birpc message as it may come from the other end, before birpc reads it. */

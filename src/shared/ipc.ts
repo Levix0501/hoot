@@ -463,6 +463,7 @@ export const IpcChannel = {
   duplicateRoutine: 'routines:duplicate',
   deleteRoutine: 'routines:delete',
   runRoutine: 'routines:run',
+  routinesChanged: 'routines:changed',
   sendIssueToAgent: 'issues:send-to-agent',
   createSubIssue: 'issues:create-sub-issue',
   listSubIssues: 'issues:list-sub-issues',
@@ -730,8 +731,12 @@ export interface HootApi {
   restartSessionHost(): Promise<void>
   /** Every chat, in the order of the sidebar's Chats group. */
   listChats(): Promise<ChatInfo[]>
-  /** Makes a chat of an agent, by its id, in a new folder of its own, and says which. */
-  createChat(agentId: string): Promise<CreateChatResult>
+  /**
+   * Makes a chat of an agent, by its id, in a new folder of its own, and says
+   * which: of one of this computer's agents, or with a `computerId`, of one
+   * of that computer's, which makes it there.
+   */
+  createChat(agentId: string, computerId?: string): Promise<CreateChatResult>
   /** Gives a chat another name; an empty name gives it its default name again. */
   renameChat(id: string, name: string): void
   /** Notes the terminal title the chat's agent set, which names the chat. */
@@ -1015,7 +1020,10 @@ export interface HootApi {
   updateIssue(id: number, changes: IssueChanges): Promise<IssueResult>
   /** Deletes an issue for good. */
   deleteIssue(id: number): Promise<{ ok: boolean; message?: string }>
-  /** All global routines and routines of listed projects. */
+  /**
+   * This computer's global routines and those of its listed projects, and
+   * the other computers', by their ids in the window (see `remoteId`).
+   */
   listRoutines(): Promise<Routine[]>
   /** Creates a user-defined routine. */
   createRoutine(draft: RoutineDraft): Promise<RoutineResult>
@@ -1027,6 +1035,11 @@ export interface HootApi {
   deleteRoutine(id: number): Promise<DeleteRoutineResult>
   /** Launches a routine as a chat or project saved session (local or fresh worktree). */
   runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult>
+  /**
+   * The routines changed, this computer's or another's: one was made,
+   * changed, run or deleted, or another computer's show or no longer do.
+   */
+  onRoutinesChanged(listener: (routines: Routine[]) => void): () => void
   /**
    * Creates a new worktree for an issue of a project and makes a saved
    * session of an agent in it, sent the issue as its first message.

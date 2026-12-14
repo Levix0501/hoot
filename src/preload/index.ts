@@ -97,7 +97,10 @@ const api: HootApi = {
   stopAllSessions: () => ipcRenderer.invoke(IpcChannel.stopAllSessions),
   restartSessionHost: () => ipcRenderer.invoke(IpcChannel.restartSessionHost),
   listChats: () => ipcRenderer.invoke(IpcChannel.listChats),
-  createChat: (agentId) => ipcRenderer.invoke(IpcChannel.createChat, agentId),
+  createChat: (agentId, computerId) =>
+    computerId === undefined
+      ? ipcRenderer.invoke(IpcChannel.createChat, agentId)
+      : ipcRenderer.invoke(IpcChannel.createChat, agentId, computerId),
   renameChat: (id, name) => ipcRenderer.send(IpcChannel.renameChat, id, name),
   setChatTitle: (id, title) => ipcRenderer.send(IpcChannel.setChatTitle, id, title),
   deleteChat: (id) => ipcRenderer.invoke(IpcChannel.deleteChat, id),
@@ -231,6 +234,7 @@ const api: HootApi = {
   duplicateRoutine: (id) => ipcRenderer.invoke(IpcChannel.duplicateRoutine, id),
   deleteRoutine: (id) => ipcRenderer.invoke(IpcChannel.deleteRoutine, id),
   runRoutine: (request) => ipcRenderer.invoke(IpcChannel.runRoutine, request),
+  onRoutinesChanged: (listener) => subscribe(IpcChannel.routinesChanged, listener),
   sendIssueToAgent: (projectRoot, issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.sendIssueToAgent, projectRoot, issueId, agentId),
   createSubIssue: (parentId, issue) =>

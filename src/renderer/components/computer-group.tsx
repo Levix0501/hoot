@@ -41,7 +41,12 @@ function ComputerEnd({ computer, expanded }: { computer: RemoteComputer; expande
   const states = useAppStore(
     useShallow((state) =>
       state.sessions
-        .filter((session) => parseRemotePath(session.projectRoot)?.computerId === computer.id)
+        .filter(
+          (session) =>
+            // Its chats' are the Chats group's.
+            session.chatId === null &&
+            parseRemotePath(session.projectRoot)?.computerId === computer.id,
+        )
         .map((session) => sessionState(session)),
     ),
   )

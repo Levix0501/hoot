@@ -12,36 +12,13 @@ import { isRemotePath } from '../../shared/remote'
 import { sessionsSummary, sessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, isSessionRunning, useAppStore } from '../store/app-store'
-import type { ChatMenuComponents } from './chat-agent-menu'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { StateLight } from './state-light'
 import { CollapsibleTrigger } from './ui/collapsible'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from './ui/context-menu'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from './ui/dropdown-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
-
-export const dropdownComponents: ChatMenuComponents = {
-  Item: DropdownMenuItem,
-  Separator: DropdownMenuSeparator,
-}
-
-export const contextComponents: ChatMenuComponents = {
-  Item: ContextMenuItem,
-  Separator: ContextMenuSeparator,
-}
 
 /**
  * What a project's `⋯` menu and its context menu hold, the same in both: the

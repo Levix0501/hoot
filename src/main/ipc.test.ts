@@ -12,7 +12,7 @@ import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { Issue, NewIssue } from '../shared/issues'
 import type { ParentChange, SubIssues } from '../shared/sub-issues'
 import type { Labels } from '../shared/labels'
-import type { ChatInfo, SavedSessionInfo } from '../shared/chats'
+import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
 import { remoteId, remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
 import {
@@ -366,6 +366,7 @@ const remote = Object.assign(emitter(), {
   removeComputer: vi.fn<(id: string) => void>(),
   reconnectComputer: vi.fn<(id: string) => void>(),
   projectsChanged: vi.fn<() => void>(),
+  routinesChanged: vi.fn<() => void>(),
   setHostApi: vi.fn<(api: HostApi) => void>(),
   broadcast: vi.fn<(event: string, ...args: unknown[]) => void>(),
   tell: vi.fn<(viewer: string, event: string, ...args: unknown[]) => void>(),
@@ -373,10 +374,16 @@ const remote = Object.assign(emitter(), {
   computers: Object.assign(emitter(), {
     sessions: vi.fn<() => SessionInfo[]>(() => []),
     savedSessions: vi.fn<() => SavedSessionInfo[]>(() => []),
+    chats: vi.fn<() => ChatInfo[]>(() => []),
+    archived: vi.fn<() => ArchivedSessionInfo[]>(() => []),
+    routines: vi.fn<() => Routine[]>(() => []),
     worktrees: vi.fn<() => Record<string, (typeof worktreeAt)[]>>(() => ({})),
     projectFolders: () => ({}),
     ofSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     ofSavedSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
+    ofChat: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
+    ofRecord: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
+    byId: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     ofPath: vi.fn<(path: string) => typeof mirror | undefined>(() => undefined),
     hasProject: vi.fn<(root: string) => boolean>(() => false),
     leaveSessions: vi.fn<() => void>(),
@@ -475,6 +482,38 @@ const mirror = {
     reason: 'failed',
     message: 'Not now.',
   })),
+  createChat: vi.fn<(agentId: string) => Promise<unknown>>(async () => ({
+    ok: false,
+    message: 'Not now.',
+  })),
+  renameChat: vi.fn<(id: string, name: string) => void>(),
+  setChatTitle: vi.fn<(id: string, title: string) => void>(),
+  deleteChat: vi.fn<(id: string) => Promise<unknown>>(async () => ({ ok: true })),
+  archiveSession: vi.fn<(id: string) => Promise<unknown>>(async () => ({
+    ok: true,
+    archived: true,
+  })),
+  unarchiveSession: vi.fn<(id: string) => Promise<unknown>>(async () => ({ ok: true })),
+  /** What the window does with the routines there. */
+  routines: {
+    createRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    updateRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    duplicateRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    deleteRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
+    runRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+  },
   /** What the window does with the issues there. */
   issues: {
     createIssue: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
@@ -2400,6 +2439,7 @@ describe("the sessions of other computers' projects", () => {
     remote.computers.ofPath.mockReset()
     remote.computers.ofSession.mockReset()
     remote.computers.ofSavedSession.mockReset()
+    remote.computers.ofRecord.mockReset()
   })
 
   it('send what the window does with one of them to its computer, but not with one of its own', async () => {
@@ -2450,10 +2490,14 @@ describe("the sessions of other computers' projects", () => {
     send(IpcChannel.renameSavedSession, 'remote-saved-1', 'Login')
     expect(chats.rename).toHaveBeenCalledWith(saved.id, 'Login')
     expect(mirror.renameSavedSession.mock.calls).toEqual([['remote-saved-1', 'Login']])
+    // Archived there, as its archive button does there.
+    remote.computers.ofRecord.mockReturnValue(mirror)
     expect(await invoke(IpcChannel.archiveSession, 'remote-saved-1')).toEqual({
-      ok: false,
-      message: 'A session on another computer cannot be archived.',
+      ok: true,
+      archived: true,
     })
+    expect(mirror.archiveSession).toHaveBeenCalledWith('remote-saved-1')
+    expect(chats.archive).not.toHaveBeenCalled()
   })
 
   it("show the window those another computer's window started here, not those it started", async () => {
@@ -2481,12 +2525,13 @@ describe("the sessions of other computers' projects", () => {
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.sessionRenamed, own.id, 'Build')
   })
 
-  it("let another computer's window do with this computer's projects, not with its chats", async () => {
+  it("let another computer's window do with this computer's sessions, of its projects and chats", async () => {
     ownSessions.set(own.id, own)
     ownSessions.set(ofChat.id, ofChat)
     const api = hostApi()
-    expect(api.state().sessions).toEqual([own])
+    expect(api.state().sessions).toEqual([own, ofChat])
     expect(api.state().savedSessions).toEqual([saved, local])
+    expect(api.state().chats).toEqual([chat])
     const request = {
       id: 'other-window-1',
       projectRoot: project.root,
@@ -2497,53 +2542,72 @@ describe("the sessions of other computers' projects", () => {
       rows: 24,
     }
     for (const refused of [
-      { ...request, chatId: chat.id, projectRoot: chat.folder },
       { ...request, issueId: 7 },
       { ...request, projectRoot: otherSession.projectRoot },
     ]) {
       expect(await api.startSession(refused)).toMatchObject({ ok: false })
     }
     expect(sessionManager.start).not.toHaveBeenCalled()
-    // Nor once more a saved session that runs, which its window here may show.
-    sessionManager.runsOf.mockReturnValueOnce(true)
-    expect(
-      await api.startSession({
-        ...request,
-        savedSessionId: saved.id,
-        worktreePath: saved.worktreePath,
-      }),
-    ).toEqual({ ok: false, message: 'The session is already open.' })
-    for (const id of [ofChat.id, 'gone']) {
-      expect(await api.getSessionSnapshot(id)).toBeNull()
-      await api.closeSession(id)
-      api.writeSession(id, 'ls\r', false)
-      api.resizeSession('viewer', id, 100, 30)
-      api.renameSession(id, 'Build')
+    // Nor once more a saved session or chat that runs, which its window here may show.
+    for (const running of [
+      { ...request, savedSessionId: saved.id, worktreePath: saved.worktreePath },
+      { ...request, chatId: chat.id, projectRoot: chat.folder },
+    ]) {
+      sessionManager.runsOf.mockReturnValueOnce(true)
+      expect(await api.startSession(running)).toEqual({
+        ok: false,
+        message: 'The session is already open.',
+      })
     }
+    expect(sessionManager.runsOf).toHaveBeenLastCalledWith(chat.id)
+    expect(sessionManager.start).not.toHaveBeenCalled()
+    // A chat's that does not run starts, in the chat's folder.
+    sessionManager.start.mockImplementationOnce(async (asked) => ({ ...ofChat, id: asked.id }))
+    expect(
+      await api.startSession({ ...request, chatId: chat.id, projectRoot: chat.folder }),
+    ).toMatchObject({ ok: true, session: { id: request.id, chatId: chat.id } })
+    expect(chats.opened).toHaveBeenCalledWith(chat.id)
+    expect(await api.getSessionSnapshot('gone')).toBeNull()
+    await api.closeSession('gone')
+    api.writeSession('gone', 'ls\r', false)
+    api.resizeSession('viewer', 'gone', 100, 30)
+    api.renameSession('gone', 'Build')
     expect(sessionManager.getSnapshot).not.toHaveBeenCalled()
     expect(sessionManager.close).not.toHaveBeenCalled()
     expect(sessionManager.write).not.toHaveBeenCalled()
     expect(sessionManager.resize).not.toHaveBeenCalled()
     expect(sessionManager.setCustomName).not.toHaveBeenCalled()
-    await api.getSessionSnapshot(own.id)
-    api.writeSession(own.id, 'ls\r', false)
-    // What its hooks reported meanwhile stays for this computer's window.
-    expect(sessionManager.getSnapshot).toHaveBeenCalledWith(own.id, true)
-    expect(sessionManager.write).toHaveBeenCalledWith(own.id, 'ls\r', false)
+    for (const session of [own, ofChat]) {
+      await api.getSessionSnapshot(session.id)
+      api.writeSession(session.id, 'ls\r', false)
+      // What its hooks reported meanwhile stays for this computer's window.
+      expect(sessionManager.getSnapshot).toHaveBeenCalledWith(session.id, true)
+      expect(sessionManager.write).toHaveBeenCalledWith(session.id, 'ls\r', false)
+    }
+    // A chat is no saved session, nor a saved session a chat.
     api.renameSavedSession(chat.id, 'Notes')
     api.setSavedSessionTitle(chat.id, 'Notes')
+    api.renameChat(saved.id, 'Notes')
+    api.setChatTitle(saved.id, 'Notes')
     expect(await api.deleteSavedSession(chat.id)).toEqual({
       ok: false,
       message: 'Invalid request.',
     })
+    expect(await api.deleteChat(saved.id)).toEqual({ ok: false, message: 'Invalid request.' })
     expect(chats.rename).not.toHaveBeenCalled()
     expect(chats.setTitle).not.toHaveBeenCalled()
     expect(chats.delete).not.toHaveBeenCalled()
     api.renameSavedSession(saved.id, 'Login')
-    expect(chats.rename).toHaveBeenCalledWith(saved.id, 'Login')
+    api.renameChat(chat.id, 'Notes')
+    api.setChatTitle(chat.id, 'Notes')
+    expect(chats.rename.mock.calls).toEqual([
+      [saved.id, 'Login'],
+      [chat.id, 'Notes'],
+    ])
+    expect(chats.setTitle).toHaveBeenCalledWith(chat.id, 'Notes')
   })
 
-  it("tell other computers what happens to this computer's projects' sessions, not to its chats'", () => {
+  it('tell other computers what happens to the sessions of this computer, of its projects and chats', () => {
     ownSessions.set(own.id, own)
     ownSessions.set(ofChat.id, ofChat)
     for (const session of [ofChat, own]) {
@@ -2555,14 +2619,17 @@ describe("the sessions of other computers' projects", () => {
       sessionManager.emit('closed', session)
     }
     sessionManager.emit('restored', [ofChat, own])
+    sessionManager.emit('restored', [])
     expect(remote.broadcast.mock.calls).toEqual([
-      ['sessionsAdded', [own]],
-      ['sessionData', own.id, 'ls\r', 4],
-      ['sessionData', own.id, 'ls\r', null],
-      ['sessionUpdated', own],
-      ['sessionRenamed', own.id, 'Build'],
-      ['sessionClosed', own.id],
-      ['sessionsAdded', [own]],
+      ...[ofChat, own].flatMap((session) => [
+        ['sessionsAdded', [session]],
+        ['sessionData', session.id, 'ls\r', 4],
+        ['sessionData', session.id, 'ls\r', null],
+        ['sessionUpdated', session],
+        ['sessionRenamed', session.id, 'Build'],
+        ['sessionClosed', session.id],
+      ]),
+      ['sessionsAdded', [ofChat, own]],
     ])
   })
 })
@@ -2641,13 +2708,13 @@ describe("the size of a session's terminal, which windows of several computers m
     expect(sessionManager.resize).not.toHaveBeenCalled()
   })
 
-  it("stays this computer's to give to the sessions of its chats", () => {
+  it("is the smallest the windows showing it have room for also of a chat's session", () => {
     ownSessions.set(ofChat.id, ofChat)
     hostApi().resizeSession('macbook:1', ofChat.id, 90, 30)
     send(IpcChannel.resizeSession, ofChat.id, 120, 40)
-    expect(sessionManager.resize.mock.calls).toEqual([[ofChat.id, 120, 40]])
-    expect(toldWindow()).toEqual([[IpcChannel.sessionResized, ofChat.id, 120, 40]])
-    expect(remote.broadcast).not.toHaveBeenCalled()
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(ofChat.id, 90, 30)
+    expect(toldWindow().at(-1)).toEqual([IpcChannel.sessionResized, ofChat.id, 90, 30])
+    expect(remote.broadcast).toHaveBeenLastCalledWith('sessionResized', ofChat.id, 90, 30)
   })
 })
 
@@ -2954,11 +3021,188 @@ describe("the files of the folders of other computers' projects", () => {
   })
 })
 
+describe('the chats of other computers', () => {
+  const theirs: ChatInfo = {
+    ...chat,
+    id: 'remote-chat-1',
+    folder: remotePath(computerId, '/Users/me/.hoot/chats/claude-code'),
+    lastOpenedAt: 2_000,
+  }
+  const archivedThere: ArchivedSessionInfo = {
+    ...chat,
+    id: 'remote-chat-2',
+    folder: remotePath(computerId, '/Users/me/.hoot/chats/claude-code'),
+    archivedAt: 3_000,
+  }
+  const archivedHere: ArchivedSessionInfo = { ...chat, id: 'chat-2', archivedAt: 4_000 }
+
+  afterEach(() => {
+    remote.computers.chats.mockReset()
+    remote.computers.chats.mockReturnValue([])
+    remote.computers.archived.mockReset()
+    remote.computers.archived.mockReturnValue([])
+    remote.computers.ofChat.mockReset()
+    remote.computers.ofRecord.mockReset()
+    remote.computers.byId.mockReset()
+    chats.listArchived.mockReset()
+    chats.listArchived.mockReturnValue([])
+  })
+
+  it('show among this computer’s, the last opened first, as they change on either', async () => {
+    remote.computers.chats.mockReturnValue([theirs])
+    expect(await invoke(IpcChannel.listChats)).toEqual([theirs, chat])
+    chats.emit('changed', [chat])
+    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.chatsChanged, [theirs, chat])
+    remote.computers.emit('chats-changed')
+    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.chatsChanged, [theirs, chat])
+  })
+
+  it('are made there with one of its agents, and renamed and deleted there', async () => {
+    remote.computers.byId.mockImplementation((id) => (id === computerId ? mirror : undefined))
+    mirror.createChat.mockResolvedValueOnce({ ok: true, chat: theirs })
+    expect(await invoke(IpcChannel.createChat, 'agent-2', computerId)).toEqual({
+      ok: true,
+      chat: theirs,
+    })
+    expect(mirror.createChat).toHaveBeenCalledWith('agent-2')
+    expect(chats.create).not.toHaveBeenCalled()
+    expect(await invoke(IpcChannel.createChat, 'agent-2', 'cd'.repeat(32))).toEqual({
+      ok: false,
+      message: 'The computer is no longer added.',
+    })
+    expect(await invoke(IpcChannel.createChat, 'agent-2', 'not a computer')).toEqual({
+      ok: false,
+      message: 'Invalid agent.',
+    })
+    remote.computers.ofChat.mockImplementation((id) => (id === theirs.id ? mirror : undefined))
+    remote.computers.ofRecord.mockImplementation((id) =>
+      id === theirs.id || id === archivedThere.id ? mirror : undefined,
+    )
+    send(IpcChannel.renameChat, theirs.id, 'Notes')
+    send(IpcChannel.setChatTitle, theirs.id, 'Notes')
+    expect(mirror.renameChat).toHaveBeenCalledWith(theirs.id, 'Notes')
+    expect(mirror.setChatTitle).toHaveBeenCalledWith(theirs.id, 'Notes')
+    expect(await invoke(IpcChannel.deleteChat, archivedThere.id)).toEqual({ ok: true })
+    expect(mirror.deleteChat).toHaveBeenCalledWith(archivedThere.id)
+    // This computer's own stay here.
+    send(IpcChannel.renameChat, chat.id, 'Mine')
+    expect(chats.rename).toHaveBeenCalledWith(chat.id, 'Mine')
+    expect(mirror.renameChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('are archived, unarchived and deleted there, and show in the Archive page with this computer’s', async () => {
+    remote.computers.ofRecord.mockImplementation((id) =>
+      id === theirs.id || id === archivedThere.id ? mirror : undefined,
+    )
+    expect(await invoke(IpcChannel.archiveSession, theirs.id)).toEqual({ ok: true, archived: true })
+    expect(mirror.archiveSession).toHaveBeenCalledWith(theirs.id)
+    expect(sessionManager.closeOf).not.toHaveBeenCalled()
+    expect(await invoke(IpcChannel.unarchiveSession, archivedThere.id)).toEqual({ ok: true })
+    expect(mirror.unarchiveSession).toHaveBeenCalledWith(archivedThere.id)
+    expect(chats.unarchive).not.toHaveBeenCalled()
+    expect(await invoke(IpcChannel.deleteSavedSession, archivedThere.id)).toEqual({ ok: true })
+    expect(mirror.deleteSavedSession).toHaveBeenCalledWith(archivedThere.id)
+    remote.computers.archived.mockReturnValue([archivedThere])
+    chats.listArchived.mockReturnValue([archivedHere])
+    expect(await invoke(IpcChannel.listArchivedSessions)).toEqual([archivedHere, archivedThere])
+    remote.computers.emit('archived-changed')
+    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.archivedSessionsChanged, [
+      archivedHere,
+      archivedThere,
+    ])
+  })
+
+  it("let another computer's window do with this computer's chats", async () => {
+    const api = hostApi()
+    chats.listArchived.mockReturnValue([archivedHere])
+    expect(api.state()).toMatchObject({ chats: [chat], archived: [archivedHere] })
+    expect(await api.createChat('claude')).toEqual({ ok: true, chat })
+    expect(chats.create).toHaveBeenCalledWith(claudeChatAgent)
+    expect(await api.createChat(7)).toEqual({ ok: false, message: 'Invalid agent.' })
+    expect(await api.archiveSession(chat.id)).toEqual({ ok: true, archived: true })
+    expect(sessionManager.closeOf).toHaveBeenCalledWith(chat.id)
+    expect(chats.archive).toHaveBeenCalledWith(chat.id)
+    expect(await api.unarchiveSession(chat.id)).toEqual({ ok: true })
+    expect(chats.unarchive).toHaveBeenCalledWith(chat.id)
+    expect(await api.archiveSession({})).toEqual({ ok: false, message: 'Invalid request.' })
+    expect(await api.deleteChat(chat.id)).toEqual({ ok: true })
+    expect(chats.delete).toHaveBeenCalledWith(chat.id)
+    // Told as they change.
+    chats.emit('changed', [chat])
+    chats.emit('archived-changed', [archivedHere])
+    expect(remote.broadcast).toHaveBeenCalledWith('chatsChanged', [chat])
+    expect(remote.broadcast).toHaveBeenCalledWith('archivedChanged', [archivedHere])
+  })
+})
+
+describe('the routines of other computers', () => {
+  const theirs: Routine = { ...routineRecord, id: remoteId(1, 3), projectId: remoteId(1, 2) }
+
+  afterEach(() => {
+    remote.computers.ofId.mockReset()
+    remote.computers.routines.mockReset()
+    remote.computers.routines.mockReturnValue([])
+  })
+
+  it('show among this computer’s, as they change there', async () => {
+    remote.computers.routines.mockReturnValue([theirs])
+    expect(await invoke(IpcChannel.listRoutines)).toEqual([routineRecord, theirs])
+    remote.computers.emit('routines-changed')
+    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.routinesChanged, [
+      routineRecord,
+      theirs,
+    ])
+    expect(remote.routinesChanged).not.toHaveBeenCalled()
+  })
+
+  it('are made, changed, deleted and run there, by their ids or their projects’', async () => {
+    remote.computers.ofId.mockReturnValue(mirror)
+    const draft = {
+      name: theirs.name,
+      prompt: theirs.prompt,
+      projectId: theirs.projectId,
+      target: 'worktree',
+      agentId: null,
+      pinned: false,
+    }
+    await invoke(IpcChannel.createRoutine, draft)
+    expect(mirror.routines.createRoutine).toHaveBeenCalledWith(draft)
+    await invoke(IpcChannel.updateRoutine, theirs.id, { pinned: true })
+    expect(mirror.routines.updateRoutine).toHaveBeenCalledWith(theirs.id, { pinned: true })
+    await invoke(IpcChannel.duplicateRoutine, theirs.id)
+    expect(mirror.routines.duplicateRoutine).toHaveBeenCalledWith(theirs.id)
+    await invoke(IpcChannel.deleteRoutine, theirs.id)
+    expect(mirror.routines.deleteRoutine).toHaveBeenCalledWith(theirs.id)
+    await invoke(IpcChannel.runRoutine, { routineId: theirs.id, agentId: 'agent-2' })
+    expect(mirror.routines.runRoutine).toHaveBeenCalledWith({
+      routineId: theirs.id,
+      agentId: 'agent-2',
+    })
+    expect(routines.create).not.toHaveBeenCalled()
+    expect(routines.update).not.toHaveBeenCalled()
+    expect(routines.delete).not.toHaveBeenCalled()
+    expect(remote.routinesChanged).not.toHaveBeenCalled()
+    // Of a computer no longer added.
+    remote.computers.ofId.mockReturnValue(undefined)
+    expect(await invoke(IpcChannel.deleteRoutine, theirs.id)).toEqual({
+      ok: false,
+      message: 'The computer is no longer added.',
+    })
+  })
+})
+
+/** How many times the window and the computers connected were told the routines changed. */
+const toldOfRoutines = () => ({
+  window: webContents.send.mock.calls.filter(([channel]) => channel === IpcChannel.routinesChanged)
+    .length,
+  computers: remote.routinesChanged.mock.calls.length,
+})
+
 describe('the messages of routines', () => {
-  it('lists, creates, updates, duplicates, and deletes routines', () => {
-    expect(invoke(IpcChannel.listRoutines)).toEqual([routineRecord])
+  it('lists, creates, updates, duplicates, and deletes routines', async () => {
+    expect(await invoke(IpcChannel.listRoutines)).toEqual([routineRecord])
     expect(
-      invoke(IpcChannel.createRoutine, {
+      await invoke(IpcChannel.createRoutine, {
         name: routineRecord.name,
         prompt: routineRecord.prompt,
         projectId: 1,
@@ -2967,23 +3211,69 @@ describe('the messages of routines', () => {
         pinned: false,
       }),
     ).toEqual({ ok: true, routine: routineRecord })
-    expect(invoke(IpcChannel.updateRoutine, 7, { pinned: true })).toEqual({
+    expect(await invoke(IpcChannel.updateRoutine, 7, { pinned: true })).toEqual({
       ok: true,
       routine: routineRecord,
     })
-    expect(invoke(IpcChannel.updateRoutine, 999, { pinned: true })).toEqual({
+    expect(await invoke(IpcChannel.updateRoutine, 999, { pinned: true })).toEqual({
       ok: false,
       message: 'The routine no longer exists.',
     })
-    expect(invoke(IpcChannel.duplicateRoutine, 7)).toMatchObject({
+    expect(await invoke(IpcChannel.duplicateRoutine, 7)).toMatchObject({
       ok: true,
       routine: { id: 8, name: 'Sync upstream mirror copy' },
     })
-    expect(invoke(IpcChannel.deleteRoutine, 7)).toEqual({ ok: true })
-    expect(invoke(IpcChannel.deleteRoutine, 999)).toEqual({
+    expect(await invoke(IpcChannel.deleteRoutine, 7)).toEqual({ ok: true })
+    expect(await invoke(IpcChannel.deleteRoutine, 999)).toEqual({
       ok: false,
       message: 'The routine no longer exists.',
     })
+    // Of each change made, not of those refused.
+    expect(toldOfRoutines()).toEqual({ window: 4, computers: 4 })
+    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.routinesChanged, [routineRecord])
+  })
+
+  it('tells the window and the computers connected of a run, which is recorded', async () => {
+    await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
+    await invoke(IpcChannel.runRoutine, { routineId: 999, agentId: 'claude' })
+    expect(toldOfRoutines()).toEqual({ window: 1, computers: 1 })
+  })
+
+  it("lets another computer's window do with them as this one's does, by this computer's ids", async () => {
+    const api = hostApi()
+    expect(api.routines()).toEqual([routineRecord])
+    const draft = {
+      name: routineRecord.name,
+      prompt: routineRecord.prompt,
+      projectId: 1,
+      target: 'local',
+      agentId: null,
+      pinned: false,
+    }
+    expect(await api.createRoutine(draft)).toEqual({ ok: true, routine: routineRecord })
+    expect(await api.createRoutine({ ...draft, target: 'elsewhere' })).toEqual({
+      ok: false,
+      message: 'Invalid routine.',
+    })
+    expect(await api.updateRoutine(7, { pinned: true })).toEqual({
+      ok: true,
+      routine: routineRecord,
+    })
+    expect(await api.duplicateRoutine(7)).toMatchObject({ ok: true, routine: { id: 8 } })
+    expect(await api.deleteRoutine(999)).toEqual({
+      ok: false,
+      message: 'The routine no longer exists.',
+    })
+    expect(await api.runRoutine({ routineId: 7, agentId: 'claude' })).toMatchObject({
+      ok: true,
+      kind: 'saved-session',
+      session: local,
+    })
+    expect(await api.runRoutine({ routineId: 7 })).toEqual({
+      ok: false,
+      message: 'Invalid request.',
+    })
+    expect(toldOfRoutines()).toEqual({ window: 4, computers: 4 })
   })
 
   it('runs a global routine as a named chat with its prompt as first message', async () => {

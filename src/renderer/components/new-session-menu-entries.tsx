@@ -1,9 +1,11 @@
+import { MonitorIcon } from 'lucide-react'
 import { Fragment } from 'react'
 import { parseRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { useAppStore } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
+import { useComputers } from './issues/use-issue-projects'
 import type { MenuParts } from './menu-parts'
 import { MarkedAgentIcon } from './provider-icon'
 import { ToolIcon } from './tool-icon'
@@ -16,7 +18,7 @@ import { Badge } from './ui/badge'
  * marked Default. Until that computer said which it has, the menu says it is
  * checking for them.
  */
-function RemoteAgentMenuEntries({
+export function RemoteAgentMenuEntries({
   components,
   computerId,
   onSelect,
@@ -101,6 +103,53 @@ export function ProjectAgentMenuEntries({
       onSelect={onSelect}
       testId={testId}
     />
+  )
+}
+
+/**
+ * What a New chat menu holds: this computer's agents, as
+ * `ChatAgentMenuEntries` lists them, then, set apart by a line, one submenu
+ * for each other computer added, named after it, with that computer's
+ * agents, which start a chat there.
+ */
+export function NewChatMenuEntries({
+  components,
+  onSelect,
+  testId = 'chat-agent',
+}: {
+  components: MenuParts
+  /** Called with the agent's id, and for another computer's agent, with that computer's id. */
+  onSelect: (agentId: string, computerId?: string) => void
+  /** The prefix of the items' test ids. */
+  testId?: string
+}) {
+  const computers = useComputers()
+  const { Separator, Sub, SubTrigger, SubContent } = components
+  return (
+    <>
+      <ChatAgentMenuEntries
+        components={components}
+        onSelect={(agentId) => onSelect(agentId)}
+        testId={testId}
+      />
+      {computers.length > 0 && <Separator />}
+      {computers.map((computer) => (
+        <Sub key={computer.id}>
+          <SubTrigger data-testid={`${testId}-computer-${computer.slot}`}>
+            <MonitorIcon />
+            <span className="truncate">{computer.name}</span>
+          </SubTrigger>
+          <SubContent className="w-auto min-w-48">
+            <RemoteAgentMenuEntries
+              components={components}
+              computerId={computer.id}
+              onSelect={(agentId) => onSelect(agentId, computer.id)}
+              testId={`${testId}-computer-${computer.slot}-agent`}
+            />
+          </SubContent>
+        </Sub>
+      ))}
+    </>
   )
 }
 

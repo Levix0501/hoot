@@ -1,6 +1,6 @@
 import type { BirpcReturn } from 'birpc'
 import { z } from 'zod'
-import type { SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
 import type {
   AddFileResult,
   CreateEntryResult,
@@ -13,10 +13,13 @@ import type {
 } from '../../shared/files'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type {
+  ArchiveChatResult,
+  CreateChatResult,
   CreateSavedSessionResult,
   DeleteChatResult,
   StartSessionRequest,
   StartSessionResult,
+  UnarchiveChatResult,
 } from '../../shared/ipc'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { SessionSnapshot } from '../../shared/pty-protocol'
@@ -37,6 +40,10 @@ import {
   hostAddFileResult,
   hostAgent,
   hostAgents,
+  hostArchivedSession,
+  hostArchiveResult,
+  hostChat,
+  hostCreateChatResult,
   hostCreateEntryResult,
   hostCreateSavedResult,
   hostCreateWorktreeResult,
@@ -68,11 +75,14 @@ import {
   type ClientFunctions,
   type HostFunctions,
 } from './remote-protocol'
+import { RoutineMirror, type RoutineMirrorEvents } from './routine-mirror'
 
 type HostRpc = BirpcReturn<HostFunctions, ClientFunctions>
 
 type HostSession = z.infer<typeof hostSession>
 type HostSavedSession = z.infer<typeof hostSavedSession>
+type HostChat = z.infer<typeof hostChat>
+type HostArchivedSession = z.infer<typeof hostArchivedSession>
 type HostWorktree = z.infer<typeof hostWorktree>
 
 /**
@@ -101,8 +111,8 @@ function creationFailedWith(message: string): { ok: false; reason: 'failed'; mes
   return { ok: false, reason: 'failed', message }
 }
 
-/** What this computer's window hears of another computer's projects, and of its issues. */
-export interface MirrorEvents extends IssueMirrorEvents {
+/** What this computer's window hears of another computer, and of its issues and routines. */
+export interface MirrorEvents extends IssueMirrorEvents, RoutineMirrorEvents {
   sessionData(id: string, data: string, seq: number | undefined): void
   sessionUpdated(session: SessionInfo): void
   sessionHookEvent(id: string, report: HookEventReport): void
@@ -116,6 +126,8 @@ export interface MirrorEvents extends IssueMirrorEvents {
   sessionRenamed(id: string, name: string | null): void
   sessionResized(id: string, cols: number, rows: number): void
   savedSessionsChanged(): void
+  chatsChanged(): void
+  archivedChanged(): void
   worktreesChanged(root: string, worktrees: WorktreeInfo[]): void
   worktreesRemoved(root: string, paths: string[]): void
   projectFolderChanged(root: string, folder: ProjectFolderInfo): void
@@ -147,14 +159,16 @@ interface Watch {
 }
 
 /**
- * What this computer's window shows of another computer's projects, as that
- * computer lists it: its projects' sessions, their saved sessions, the
+ * What this computer's window shows of another computer, as that computer
+ * lists it: the sessions of its projects and chats, the projects' saved
+ * sessions, its chats, the chats and saved sessions it archived, the
  * projects' worktrees and own folders, with each of its paths after the
  * prefix that tells it from this computer's (see `remotePath`); and the
  * agents a session there starts with. It stays while the connection is
  * down, so that the window keeps showing it, and what the computer lists
  * once it is back replaces it. What the window does with the computer's
- * sessions and saved sessions goes there, with the computer's own paths.
+ * sessions, saved sessions and chats goes there, with the computer's own
+ * paths.
  */
 export class ComputerMirror {
   private rpc: HostRpc | null = null
@@ -171,6 +185,8 @@ export class ComputerMirror {
    */
   private kept: ReadonlySet<string> = new Set()
   private savedSessions: SavedSessionInfo[] = []
+  private chats: ChatInfo[] = []
+  private archived: ArchivedSessionInfo[] = []
   /** By the root of each project, as the window knows it. */
   private readonly worktrees = new Map<string, WorktreeInfo[]>()
   /** By the root of each project, as the window knows it. */
@@ -181,6 +197,8 @@ export class ComputerMirror {
   private watching: Watch | null = null
   /** What the window shows of the computer's issues and labels. */
   readonly issues: IssueMirror
+  /** What the window shows of the computer's routines. */
+  readonly routines: RoutineMirror
 
   constructor(
     readonly computerId: string,
@@ -192,6 +210,15 @@ export class ComputerMirror {
       slot,
       events: options.events,
       ask: (schema, call, failure) => this.ask(schema, call, failure),
+    })
+    this.routines = new RoutineMirror({
+      slot,
+      events: options.events,
+      ask: (schema, call, failure) => this.ask(schema, call, failure),
+      chat: (id) => this.chats.find((chat) => chat.id === id),
+      savedSession: (id) => this.savedSessions.find((saved) => saved.id === id),
+      windowPath: (path) => this.windowPath(path),
+      unreadable: () => this.unreadable(),
     })
   }
 
@@ -206,6 +233,8 @@ export class ComputerMirror {
     sessionRenamed: (id, name) => this.takeRenamed(id, name),
     sessionResized: (id, cols, rows) => this.takeResized(id, cols, rows),
     savedSessionsChanged: (sessions) => this.takeSavedSessions(sessions),
+    chatsChanged: (chats) => this.takeChats(chats),
+    archivedChanged: (sessions) => this.takeArchived(sessions),
     worktreesChanged: (root, worktrees) => this.takeWorktrees(root, worktrees),
     worktreesRemoved: (root, paths) => this.takeRemovedWorktrees(root, paths),
     projectFolderChanged: (root, folder) => this.takeFolder(root, folder),
@@ -219,6 +248,8 @@ export class ComputerMirror {
     labelEventsAdded: (events) => this.issues.functions.labelEventsAdded(events),
     subIssuesChanged: (links) => this.issues.functions.subIssuesChanged(links),
     dependenciesChanged: (links) => this.issues.functions.dependenciesChanged(links),
+    routinesListing: (routines) => this.routines.functions.routinesListing(routines),
+    routinesListed: () => this.routines.functions.routinesListed(),
   }
 
   /**
@@ -230,6 +261,7 @@ export class ComputerMirror {
     this.rpc = rpc
     this.kept = new Set(this.sessions.keys())
     this.issues.connected()
+    this.routines.connected()
     const watch = this.watching
     if (watch === null) return
     rpc.watchFiles(watch.root, watch.worktreePath, watch.entries).catch(() => {})
@@ -255,10 +287,19 @@ export class ComputerMirror {
       this.savedSessions = []
       this.options.events.savedSessionsChanged()
     }
+    if (this.chats.length > 0) {
+      this.chats = []
+      this.options.events.chatsChanged()
+    }
+    if (this.archived.length > 0) {
+      this.archived = []
+      this.options.events.archivedChanged()
+    }
     for (const root of this.worktrees.keys()) this.options.events.worktreesChanged(root, [])
     this.worktrees.clear()
     this.folders.clear()
     this.issues.forget()
+    this.routines.forget()
   }
 
   listSessions(): SessionInfo[] {
@@ -267,6 +308,14 @@ export class ComputerMirror {
 
   listSavedSessions(): SavedSessionInfo[] {
     return this.savedSessions
+  }
+
+  listChats(): ChatInfo[] {
+    return this.chats
+  }
+
+  listArchived(): ArchivedSessionInfo[] {
+    return this.archived
   }
 
   listWorktrees(): [root: string, worktrees: WorktreeInfo[]][] {
@@ -286,19 +335,30 @@ export class ComputerMirror {
     return this.savedSessions.some((saved) => saved.id === id)
   }
 
+  hasChat(id: string): boolean {
+    return this.chats.some((chat) => chat.id === id)
+  }
+
+  /** Whether the window knows a chat or saved session the computer archived by this id. */
+  hasArchived(id: string): boolean {
+    return this.archived.some((entry) => entry.id === id)
+  }
+
   /** The computer's own path of a path the window gives, if it is one of the computer's. */
   ownPath(value: string): string | null {
     const parsed = parseRemotePath(value)
     return parsed?.computerId === this.computerId ? parsed.path : null
   }
 
+  /** Starts a session there: of a project, maybe of a saved session, or of a chat, in its folder. */
   async startSession(request: StartSessionRequest): Promise<StartSessionResult> {
     const projectRoot = this.ownPath(request.projectRoot)
     const worktreePath = request.worktreePath === null ? null : this.ownPath(request.worktreePath)
+    const chatId = request.chatId ?? null
     if (
       projectRoot === null ||
       (request.worktreePath !== null && worktreePath === null) ||
-      (request.chatId ?? null) !== null ||
+      (chatId !== null && (!this.hasChat(chatId) || request.worktreePath !== null)) ||
       request.issueId !== null ||
       this.hasSession(request.id) ||
       this.options.taken(request.id)
@@ -315,6 +375,7 @@ export class ComputerMirror {
           id: request.id,
           projectRoot,
           worktreePath,
+          chatId,
           savedSessionId: request.savedSessionId ?? null,
           toolId: request.toolId,
           agentId: request.agentId ?? null,
@@ -438,6 +499,41 @@ export class ComputerMirror {
     } catch (error) {
       return { ok: false, message: this.failed(error) }
     }
+  }
+
+  /** Makes a chat there of one of its agents, by its id (see `RemoteAgent`). */
+  async createChat(agentId: string): Promise<CreateChatResult> {
+    const answer = await this.ask(
+      hostCreateChatResult,
+      (rpc) => rpc.createChat(agentId),
+      failedWith,
+    )
+    if (!answer.ok) return answer
+    // The computer listed it before it answered, unless it was taken for another's.
+    const chat = this.chats.find((known) => known.id === answer.chat.id)
+    return chat ? { ok: true, chat } : failedWith(this.unreadable())
+  }
+
+  renameChat(id: string, name: string): void {
+    this.rpc?.renameChat(id, name).catch(() => {})
+  }
+
+  setChatTitle(id: string, title: string): void {
+    this.rpc?.setChatTitle(id, title).catch(() => {})
+  }
+
+  /** Deletes a chat there, archived or not. */
+  deleteChat(id: string): Promise<DeleteChatResult> {
+    return this.ask(hostDeleteResult, (rpc) => rpc.deleteChat(id), failedWith)
+  }
+
+  /** Archives a chat or saved session there, as its archive button does there. */
+  archiveSession(id: string): Promise<ArchiveChatResult> {
+    return this.ask(hostArchiveResult, (rpc) => rpc.archiveSession(id), failedWith)
+  }
+
+  unarchiveSession(id: string): Promise<UnarchiveChatResult> {
+    return this.ask(hostDeleteResult, (rpc) => rpc.unarchiveSession(id), failedWith)
   }
 
   /** The computer's own paths of a folder the file panel shows there, if it is one of its. */
@@ -770,6 +866,19 @@ export class ComputerMirror {
     }
   }
 
+  private chat(chat: HostChat): ChatInfo {
+    return { ...chat, folder: this.windowPath(chat.folder) }
+  }
+
+  private archivedSession(entry: HostArchivedSession): ArchivedSessionInfo {
+    return {
+      ...entry,
+      folder: this.windowPath(entry.folder),
+      projectRoot: entry.projectRoot === null ? null : this.windowPath(entry.projectRoot),
+      worktreePath: entry.worktreePath === null ? null : this.windowPath(entry.worktreePath),
+    }
+  }
+
   private worktree(worktree: HostWorktree): WorktreeInfo {
     return { ...worktree, path: this.windowPath(worktree.path) }
   }
@@ -789,6 +898,8 @@ export class ComputerMirror {
     const { events } = this.options
     // First what the sessions' rows go below and are named after.
     this.takeSavedSessions(state.savedSessions)
+    this.takeChats(state.chats)
+    this.takeArchived(state.archived)
     const roots = new Set<string>()
     for (const [root, worktrees] of byRoot(state.worktrees)) {
       roots.add(this.windowPath(root))
@@ -893,6 +1004,24 @@ export class ComputerMirror {
       .filter((saved) => !this.options.taken(saved.id))
       .map((saved) => this.savedSession(saved))
     this.options.events.savedSessionsChanged()
+  }
+
+  private takeChats(value: unknown): void {
+    const parsed = hostList.safeParse(value)
+    if (!parsed.success) return
+    this.chats = readable(hostChat, parsed.data)
+      .filter((chat) => !this.options.taken(chat.id))
+      .map((chat) => this.chat(chat))
+    this.options.events.chatsChanged()
+  }
+
+  private takeArchived(value: unknown): void {
+    const parsed = hostList.safeParse(value)
+    if (!parsed.success) return
+    this.archived = readable(hostArchivedSession, parsed.data)
+      .filter((entry) => !this.options.taken(entry.id))
+      .map((entry) => this.archivedSession(entry))
+    this.options.events.archivedChanged()
   }
 
   private takeWorktrees(root: unknown, value: unknown): void {

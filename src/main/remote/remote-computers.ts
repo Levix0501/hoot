@@ -2,12 +2,13 @@ import { EventEmitter } from 'node:events'
 import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
-import type { SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
 import type { Dependency } from '../../shared/dependencies'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { Issue } from '../../shared/issues'
 import type { LabelEvent } from '../../shared/labels'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
+import type { Routine } from '../../shared/routines'
 import type { SessionInfo } from '../../shared/session'
 import type { SubIssueLink } from '../../shared/sub-issues'
 import type { WorktreeInfo } from '../../shared/worktrees'
@@ -366,6 +367,8 @@ export interface RemoteComputersEvents {
   'session-renamed': [id: string, name: string | null]
   'session-resized': [id: string, cols: number, rows: number]
   'saved-sessions-changed': []
+  'chats-changed': []
+  'archived-changed': []
   'worktrees-changed': [root: string, worktrees: WorktreeInfo[]]
   'worktrees-removed': [root: string, paths: string[]]
   'project-folder-changed': [root: string, folder: ProjectFolderInfo]
@@ -379,6 +382,7 @@ export interface RemoteComputersEvents {
   'label-events-added': [events: LabelEvent[]]
   'sub-issues-changed': []
   'dependencies-changed': []
+  'routines-changed': []
 }
 
 /**
@@ -412,6 +416,20 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
 
   savedSessions(): SavedSessionInfo[] {
     return [...this.mirrors.values()].flatMap((mirror) => mirror.listSavedSessions())
+  }
+
+  chats(): ChatInfo[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.listChats())
+  }
+
+  /** The chats and saved sessions the computers archived. */
+  archived(): ArchivedSessionInfo[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.listArchived())
+  }
+
+  /** The routines of the computers, by their ids in the window (see `remoteId`). */
+  routines(): Routine[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.routines.list())
   }
 
   /** By the root of each project, as the window knows it. */
@@ -468,6 +486,22 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
 
   ofSavedSession(id: string): ComputerMirror | undefined {
     return [...this.mirrors.values()].find((mirror) => mirror.hasSavedSession(id))
+  }
+
+  ofChat(id: string): ComputerMirror | undefined {
+    return [...this.mirrors.values()].find((mirror) => mirror.hasChat(id))
+  }
+
+  /** The computer of a chat or saved session the window knows, archived or not. */
+  ofRecord(id: string): ComputerMirror | undefined {
+    return [...this.mirrors.values()].find(
+      (mirror) => mirror.hasChat(id) || mirror.hasSavedSession(id) || mirror.hasArchived(id),
+    )
+  }
+
+  /** The computer added with this id. */
+  byId(id: string): ComputerMirror | undefined {
+    return this.mirrors.get(id)
   }
 
   /** The computer of a path the window gives as one of another computer's (see `remotePath`). */
@@ -613,7 +647,12 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
       taken: (id) =>
         (this.options.isLocal?.(id) ?? false) ||
         [...this.mirrors.values()].some(
-          (other) => other !== mirror && (other.hasSession(id) || other.hasSavedSession(id)),
+          (other) =>
+            other !== mirror &&
+            (other.hasSession(id) ||
+              other.hasSavedSession(id) ||
+              other.hasChat(id) ||
+              other.hasArchived(id)),
         ),
       events: {
         sessionData: (...args) => this.emit('session-data', ...args),
@@ -625,6 +664,8 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         sessionRenamed: (...args) => this.emit('session-renamed', ...args),
         sessionResized: (...args) => this.emit('session-resized', ...args),
         savedSessionsChanged: () => this.emit('saved-sessions-changed'),
+        chatsChanged: () => this.emit('chats-changed'),
+        archivedChanged: () => this.emit('archived-changed'),
         worktreesChanged: (...args) => this.emit('worktrees-changed', ...args),
         worktreesRemoved: (...args) => this.emit('worktrees-removed', ...args),
         projectFolderChanged: (...args) => this.emit('project-folder-changed', ...args),
@@ -638,6 +679,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         labelEventsAdded: (events) => this.emit('label-events-added', events),
         subIssuesChanged: () => this.emit('sub-issues-changed'),
         dependenciesChanged: () => this.emit('dependencies-changed'),
+        routinesChanged: () => this.emit('routines-changed'),
       },
     })
     this.mirrors.set(computer.id, mirror)

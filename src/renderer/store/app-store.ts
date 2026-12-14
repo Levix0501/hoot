@@ -651,8 +651,10 @@ export interface AppState {
    * shown in the main area, and its agent's process started. Without an
    * agent that can be used, opens the Agents page and says that one must be
    * set up. Until the first detection of the agents finishes, nothing happens.
+   * With another computer's id, the chat is that computer's, with one of its
+   * agents, as its menus list them, and runs there.
    */
-  newChat(agentId?: string): Promise<void>
+  newChat(agentId?: string, computerId?: string): Promise<void>
   /**
    * Shows a chat's page and, when no process of it runs, starts its agent in
    * the chat's folder, continuing its conversation; a chat that ended
@@ -4082,22 +4084,30 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.deleteAgent(id)
     },
 
-    async newChat(agentId) {
-      const { tools, providers, launchSettings } = get()
-      // The first detection of the agents says which can start a chat; until
-      // it has finished, a click does nothing. A later detection leaves the
-      // last one's agents usable meanwhile.
-      if (agentsChecking(tools, get().providers)) return
-      const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
-      if (agent === null) {
-        toast.error('Could not start a chat.', {
-          description: 'Set up an agent in the Agents page first.',
-        })
-        get().showSettings('agents')
-        return
+    async newChat(agentId, computerId) {
+      let id: string
+      if (computerId !== undefined) {
+        // One of the agents of the other computer, which checks it there.
+        if (agentId === undefined) return
+        id = agentId
+      } else {
+        const { tools, providers, launchSettings } = get()
+        // The first detection of the agents says which can start a chat;
+        // until it has finished, a click does nothing. A later detection
+        // leaves the last one's agents usable meanwhile.
+        if (agentsChecking(tools, get().providers)) return
+        const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
+        if (agent === null) {
+          toast.error('Could not start a chat.', {
+            description: 'Set up an agent in the Agents page first.',
+          })
+          get().showSettings('agents')
+          return
+        }
+        id = agent.id
       }
       const result = await api
-        .createChat(agent.id)
+        .createChat(id, computerId)
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
         toast.error('Could not start a chat.', { description: result.message })

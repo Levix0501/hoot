@@ -4,6 +4,7 @@ import type { AddressInfo, Socket } from 'node:net'
 import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc, type BirpcReturn } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
+import type { Routine } from '../../shared/routines'
 import {
   DEFAULT_REMOTE_PORT,
   formatAddress,
@@ -105,6 +106,8 @@ export type HostApi = {
   state(): HostState
   /** What the computers show of this one's issues now. */
   issues(): HostIssues
+  /** What the computers show of this one's routines now. */
+  routines(): Routine[]
 }
 
 export interface RemoteHostOptions {
@@ -381,8 +384,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
 
   /**
    * Lists the projects again to every connected computer, and the issues
-   * when other projects are listed: those of a project removed no longer
-   * show, and those of one added again do.
+   * and routines when other projects are listed: those of a project removed
+   * no longer show, and those of one added again do.
    */
   projectsChanged(): void {
     const before = this.listedProjects
@@ -390,8 +393,17 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     const others = this.listedProjects !== before
     for (const session of this.sessions.values()) {
       session.rpc.projectsChanged(projects).catch(() => {})
-      if (others && this.api !== null) this.listIssues(session.rpc, this.api)
+      if (others && this.api !== null) {
+        this.listIssues(session.rpc, this.api)
+        this.listRoutines(session.rpc, this.api)
+      }
     }
+  }
+
+  /** Lists the routines again to every connected computer: one was made, changed, run or deleted. */
+  routinesChanged(): void {
+    if (this.api === null) return
+    for (const session of this.sessions.values()) this.listRoutines(session.rpc, this.api)
   }
 
   /** The projects to list, whose ids it keeps. */
@@ -415,6 +427,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     if (rpc.$closed) return
     rpc.listed(api.state()).catch(() => {})
     this.listIssues(rpc, api)
+    this.listRoutines(rpc, api)
   }
 
   /** Lists this computer's issues to a computer connected, in parts (see `issuesListing`). */
@@ -430,6 +443,19 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     for (const part of listingParts(issues)) rpc.issuesListing(part, []).catch(() => {})
     for (const part of listingParts(labelEvents)) rpc.issuesListing([], part).catch(() => {})
     rpc.issuesListed(rest).catch(() => {})
+  }
+
+  /** Lists this computer's routines to a computer connected, in parts (see `routinesListing`). */
+  private listRoutines(rpc: BirpcReturn<ClientFunctions, HostFunctions>, api: HostApi): void {
+    let routines: Routine[]
+    try {
+      routines = api.routines()
+    } catch (error) {
+      console.error('Could not list this computer’s routines to another:', error)
+      return
+    }
+    for (const part of listingParts(routines)) rpc.routinesListing(part).catch(() => {})
+    rpc.routinesListed().catch(() => {})
   }
 
   private nextCode(guesses: number): void {
@@ -552,6 +578,12 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         renameSavedSession: (...args) => api().renameSavedSession(...args),
         setSavedSessionTitle: (...args) => api().setSavedSessionTitle(...args),
         deleteSavedSession: (id) => api().deleteSavedSession(id),
+        createChat: (agentId) => api().createChat(agentId),
+        renameChat: (...args) => api().renameChat(...args),
+        setChatTitle: (...args) => api().setChatTitle(...args),
+        deleteChat: (id) => api().deleteChat(id),
+        archiveSession: (id) => api().archiveSession(id),
+        unarchiveSession: (id) => api().unarchiveSession(id),
         listFolder: (...args) => api().listFolder(...args),
         readFile: (...args) => api().readFile(...args),
         writeFile: (...args) => api().writeFile(...args),
@@ -578,6 +610,11 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         changeIssueLabels: (...args) => api().changeIssueLabels(...args),
         createLabel: (label) => api().createLabel(label),
         sendIssueToAgent: (...args) => api().sendIssueToAgent(...args),
+        createRoutine: (draft) => api().createRoutine(draft),
+        updateRoutine: (...args) => api().updateRoutine(...args),
+        duplicateRoutine: (id) => api().duplicateRoutine(id),
+        deleteRoutine: (id) => api().deleteRoutine(id),
+        runRoutine: (request) => api().runRoutine(request),
       }
       const rpc = createBirpc<ClientFunctions, HostFunctions>(functions, {
         post: (outgoing) => writeLine(socket, outgoing),

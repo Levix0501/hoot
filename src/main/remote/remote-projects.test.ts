@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
@@ -17,6 +17,7 @@ import {
   type RemoteProject,
   type RemoteState,
 } from '../../shared/remote'
+import type { Routine } from '../../shared/routines'
 import type { SessionInfo } from '../../shared/session'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import { removeTestFolder } from '../test-support'
@@ -83,6 +84,20 @@ const SAVED: SavedSessionInfo = {
   agentId: 'claude',
 }
 
+const CHATS = '/Users/someone/.hoot/chats/claude-code'
+
+const CHAT: ChatInfo = {
+  ...SAVED,
+  id: 'chat-1',
+  folder: CHATS,
+  projectRoot: null,
+  worktreePath: null,
+  title: 'Plan the trip',
+}
+
+/** A saved session archived. */
+const ARCHIVED: ArchivedSessionInfo = { ...SAVED, id: 'saved-2', archivedAt: 8 }
+
 const WORKTREE_INFO: WorktreeInfo = {
   path: WORKTREE,
   branch: 'fix-login',
@@ -137,11 +152,16 @@ const NO_ISSUES: HostIssues = {
 }
 
 /** What the host's Hoot does for the computers, which the tests change and look at. */
-function fakeApi(state: () => HostState, issues: () => HostIssues = () => NO_ISSUES) {
+function fakeApi(
+  state: () => HostState,
+  issues: () => HostIssues = () => NO_ISSUES,
+  routines: () => Routine[] = () => [],
+) {
   return {
     ready: vi.fn<HostApi['ready']>(async () => {}),
     state: vi.fn<HostApi['state']>(state),
     issues: vi.fn<HostApi['issues']>(issues),
+    routines: vi.fn<HostApi['routines']>(routines),
     getSessionSnapshot: vi.fn<HostApi['getSessionSnapshot']>(async () => SNAPSHOT),
     startSession: vi.fn<HostApi['startSession']>(async () => ({ ok: false, message: 'Not now.' })),
     closeSession: vi.fn<HostApi['closeSession']>(async () => {}),
@@ -157,6 +177,12 @@ function fakeApi(state: () => HostState, issues: () => HostIssues = () => NO_ISS
     renameSavedSession: vi.fn<HostApi['renameSavedSession']>(),
     setSavedSessionTitle: vi.fn<HostApi['setSavedSessionTitle']>(),
     deleteSavedSession: vi.fn<HostApi['deleteSavedSession']>(async () => ({ ok: true })),
+    createChat: vi.fn<HostApi['createChat']>(async () => ({ ok: false, message: 'Not now.' })),
+    renameChat: vi.fn<HostApi['renameChat']>(),
+    setChatTitle: vi.fn<HostApi['setChatTitle']>(),
+    deleteChat: vi.fn<HostApi['deleteChat']>(async () => ({ ok: true })),
+    archiveSession: vi.fn<HostApi['archiveSession']>(async () => ({ ok: true, archived: true })),
+    unarchiveSession: vi.fn<HostApi['unarchiveSession']>(async () => ({ ok: true })),
     listFolder: vi.fn<HostApi['listFolder']>(async () => ({ kind: 'missing' })),
     readFile: vi.fn<HostApi['readFile']>(async () => ({ kind: 'missing' })),
     writeFile: vi.fn<HostApi['writeFile']>(async () => ({ kind: 'missing' })),
@@ -203,12 +229,28 @@ function fakeApi(state: () => HostState, issues: () => HostIssues = () => NO_ISS
       reason: 'failed',
       message: 'Not now.',
     })),
+    createRoutine: vi.fn<HostApi['createRoutine']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    updateRoutine: vi.fn<HostApi['updateRoutine']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    duplicateRoutine: vi.fn<HostApi['duplicateRoutine']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    deleteRoutine: vi.fn<HostApi['deleteRoutine']>(async () => ({ ok: true })),
+    runRoutine: vi.fn<HostApi['runRoutine']>(async () => ({ ok: false, message: 'Not now.' })),
   } satisfies HostApi
 }
 
 const STATE: HostState = {
   sessions: [SESSION, TERMINAL],
   savedSessions: [SAVED],
+  chats: [CHAT],
+  archived: [ARCHIVED],
   worktrees: { [ROOT]: [WORKTREE_INFO] },
   projectFolders: { [ROOT]: FOLDER },
   agents: AGENTS,
@@ -254,6 +296,8 @@ function listen(client: RemoteService): Heard[] {
     'session-renamed',
     'session-resized',
     'saved-sessions-changed',
+    'chats-changed',
+    'archived-changed',
     'worktrees-changed',
     'worktrees-removed',
     'project-folder-changed',
@@ -264,6 +308,7 @@ function listen(client: RemoteService): Heard[] {
     'label-events-added',
     'sub-issues-changed',
     'dependencies-changed',
+    'routines-changed',
   ] as const
   for (const event of events) {
     client.computers.on(event, (...args: unknown[]) => heard.push([event, ...args] as Heard))
@@ -281,11 +326,13 @@ async function connect(
     isLocal,
     callTimeoutMs,
     issues,
+    routines,
     projects = () => PROJECTS,
   }: {
     isLocal?: (id: string) => boolean
     callTimeoutMs?: number
     issues?: () => HostIssues
+    routines?: () => Routine[]
     projects?: () => RemoteProject[]
   } = {},
 ) {
@@ -303,7 +350,7 @@ async function connect(
     callTimeoutMs,
   })
   services.push(host, client)
-  const api = fakeApi(state, issues)
+  const api = fakeApi(state, issues, routines)
   host.setHostApi(api)
   const heard = listen(client)
   await client.start()
@@ -341,9 +388,15 @@ describe('the projects of another computer', () => {
       [at(ROOT)]: [{ ...WORKTREE_INFO, path: at(WORKTREE) }],
     })
     expect(client.computers.projectFolders()).toEqual({ [at(ROOT)]: FOLDER })
-    // The window hears of the saved sessions and the worktrees before the sessions below them.
+    expect(client.computers.chats()).toEqual([{ ...CHAT, folder: at(CHATS) }])
+    expect(client.computers.archived()).toEqual([
+      { ...ARCHIVED, folder: at(WORKTREE), projectRoot: at(ROOT), worktreePath: at(WORKTREE) },
+    ])
+    // The window hears of the saved sessions, chats and worktrees before the sessions below them.
     expect(heard.map(([event]) => event)).toEqual([
       'saved-sessions-changed',
+      'chats-changed',
+      'archived-changed',
       'worktrees-changed',
       'project-folder-changed',
       'sessions-added',
@@ -456,10 +509,11 @@ describe('the projects of another computer', () => {
       ...request,
       projectRoot: ROOT,
       worktreePath: WORKTREE,
+      chatId: null,
       agentId: null,
       issueId: null,
     })
-    // Not a chat, an issue's session, or one in another computer's folder.
+    // Not a chat's in a worktree, an issue's, or one in another computer's folder.
     const refused = { ok: false, message: 'Invalid session request.' }
     expect(await computer.startSession({ ...request, chatId: 'chat-1' })).toEqual(refused)
     expect(await computer.startSession({ ...request, issueId: 3 })).toEqual(refused)
@@ -513,12 +567,12 @@ describe('the projects of another computer', () => {
       ...STATE,
       sessions: [
         SESSION,
-        // A chat's, which no other computer sees, one in a folder that is no
-        // path, and one of an agent this Hoot does not know.
-        { ...TERMINAL, chatId: 'chat-1' },
+        // One in a folder that is no path, and one of an agent this Hoot does not know.
         { ...TERMINAL, projectRoot: 'relative/folder' },
         { ...TERMINAL, toolId: 'unknown' as never },
       ],
+      chats: [CHAT, { ...CHAT, id: 'chat-2', folder: 'relative/folder' }],
+      archived: [ARCHIVED, { ...ARCHIVED, id: 'saved-3', archivedAt: 'yesterday' as never }],
       worktrees: { [ROOT]: [WORKTREE_INFO, { ...WORKTREE_INFO, path: '' }], relative: [] },
       agents: [...AGENTS, { ...AGENTS[0]!, harness: 'unknown' as never }],
     }))
@@ -526,6 +580,8 @@ describe('the projects of another computer', () => {
     expect(client.computers.worktrees()).toEqual({
       [at(ROOT)]: [{ ...WORKTREE_INFO, path: at(WORKTREE) }],
     })
+    expect(client.computers.chats().map((chat) => chat.id)).toEqual([CHAT.id])
+    expect(client.computers.archived().map((entry) => entry.id)).toEqual([ARCHIVED.id])
     expect(client.getState().computers[0]?.agents).toEqual(AGENTS)
     heard.length = 0
 
@@ -541,11 +597,14 @@ describe('the projects of another computer', () => {
 
   it('never take a session or chat of this computer’s for the host’s', async () => {
     const { client } = await connect(() => STATE, {
-      isLocal: (id) => id === TERMINAL.id || id === SAVED.id,
+      isLocal: (id) => [TERMINAL.id, SAVED.id, CHAT.id, ARCHIVED.id].includes(id),
     })
     expect(client.computers.sessions().map((session) => session.id)).toEqual([SESSION.id])
     expect(client.computers.savedSessions()).toEqual([])
+    expect(client.computers.chats()).toEqual([])
+    expect(client.computers.archived()).toEqual([])
     expect(client.computers.ofSession(TERMINAL.id)).toBeUndefined()
+    expect(client.computers.ofRecord(CHAT.id)).toBeUndefined()
   })
 
   it('show again the sessions the window kept while the connection was down, as they are', async () => {
@@ -818,10 +877,14 @@ describe('the projects of another computer', () => {
       ['session-closed', SESSION.id],
       ['session-closed', TERMINAL.id],
       ['saved-sessions-changed'],
+      ['chats-changed'],
+      ['archived-changed'],
       ['worktrees-changed', at(ROOT), []],
     ])
     expect(client.computers.sessions()).toEqual([])
     expect(client.computers.savedSessions()).toEqual([])
+    expect(client.computers.chats()).toEqual([])
+    expect(client.computers.archived()).toEqual([])
     expect(client.computers.ofPath(at(ROOT))).toBeUndefined()
   })
 })
@@ -1082,5 +1145,280 @@ describe('the issues of another computer', () => {
     expect(client.computers.labels()).toEqual({ groups: [], labels: [], issueLabels: [] })
     expect(client.computers.labelEvents()).toEqual([])
     expect(client.computers.ofId(there(12))).toBeUndefined()
+  })
+})
+
+describe('the chats and the archive of another computer', () => {
+  it('pass on what happens to them there, under its paths', async () => {
+    const { host, client, heard, at } = await connect()
+    heard.length = 0
+
+    const renamed = { ...CHAT, customName: 'Trip' }
+    host.broadcast('chatsChanged', [renamed, { ...CHAT, id: 'chat-2', toolId: 'unknown' as never }])
+    host.broadcast('archivedChanged', [])
+    await vi.waitFor(() => expect(heard).toHaveLength(2))
+    expect(heard).toEqual([['chats-changed'], ['archived-changed']])
+    expect(client.computers.chats()).toEqual([{ ...renamed, folder: at(CHATS) }])
+    expect(client.computers.archived()).toEqual([])
+  })
+
+  it('start a session of a chat there, in its folder, and only of one it has', async () => {
+    const { client, api, at } = await connect()
+    const computer = client.computers.ofRecord(CHAT.id)!
+    expect(client.computers.ofChat(CHAT.id)).toBe(computer)
+    expect(client.computers.ofRecord(ARCHIVED.id)).toBe(computer)
+    const started: SessionInfo = {
+      ...TERMINAL,
+      id: '6f1d2c1e-0000-4000-8000-000000000009',
+      projectRoot: CHATS,
+      chatId: CHAT.id,
+      toolId: 'claude',
+    }
+    api.startSession.mockResolvedValueOnce({ ok: true, session: started })
+    const request: StartSessionRequest = {
+      id: started.id,
+      projectRoot: at(CHATS),
+      worktreePath: null,
+      chatId: CHAT.id,
+      toolId: 'claude',
+      issueId: null,
+      cols: 80,
+      rows: 24,
+    }
+    expect(await computer.startSession(request)).toEqual({
+      ok: true,
+      session: { ...started, projectRoot: at(CHATS), issueId: null },
+    })
+    expect(api.startSession).toHaveBeenCalledWith({
+      ...request,
+      projectRoot: CHATS,
+      savedSessionId: null,
+      agentId: null,
+    })
+    for (const refused of [
+      { ...request, id: 'other-1', chatId: 'chat-2' },
+      { ...request, id: 'other-2', worktreePath: at(WORKTREE) },
+    ]) {
+      expect(await computer.startSession(refused)).toEqual({
+        ok: false,
+        message: 'Invalid session request.',
+      })
+    }
+    expect(api.startSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('pass on what the window does with them, which the host lists before it answers', async () => {
+    const { host, client, api, at } = await connect()
+    const computer = client.computers.ofChat(CHAT.id)!
+    const made = { ...CHAT, id: 'chat-3', folder: '/Users/someone/.hoot/chats/codex-1' }
+    api.createChat.mockImplementationOnce(async () => {
+      host.broadcast('chatsChanged', [made, CHAT])
+      return { ok: true, chat: made }
+    })
+    expect(await computer.createChat('agent-2')).toEqual({
+      ok: true,
+      chat: { ...made, folder: at(made.folder) },
+    })
+    expect(api.createChat).toHaveBeenCalledWith('agent-2')
+    // One the host did not list is not taken.
+    api.createChat.mockResolvedValueOnce({ ok: true, chat: { ...made, id: 'chat-4' } })
+    expect(await computer.createChat('agent-2')).toEqual({
+      ok: false,
+      message: 'Mac mini answered in a way this Hoot cannot read.',
+    })
+    computer.renameChat(CHAT.id, 'Trip')
+    computer.setChatTitle(CHAT.id, 'Plans')
+    await vi.waitFor(() => expect(api.setChatTitle).toHaveBeenCalledWith(CHAT.id, 'Plans'))
+    expect(api.renameChat).toHaveBeenCalledWith(CHAT.id, 'Trip')
+    expect(await computer.archiveSession(CHAT.id)).toEqual({ ok: true, archived: true })
+    expect(api.archiveSession).toHaveBeenCalledWith(CHAT.id)
+    expect(await computer.unarchiveSession(ARCHIVED.id)).toEqual({ ok: true })
+    expect(api.unarchiveSession).toHaveBeenCalledWith(ARCHIVED.id)
+    expect(await computer.deleteChat(CHAT.id)).toEqual({ ok: true })
+    expect(api.deleteChat).toHaveBeenCalledWith(CHAT.id)
+  })
+
+  it('fail with why while the host is offline, and stay as last listed', async () => {
+    const { host, client, id } = await connect()
+    await host.setSharing(false)
+    await until(client, ({ computers }) => computers[0]?.connection === 'offline')
+    expect(client.computers.chats()).toHaveLength(1)
+    expect(client.computers.archived()).toHaveLength(1)
+    const computer = client.computers.byId(id)!
+    const offline = { ok: false, message: 'Mac mini is not connected.' }
+    expect(await computer.createChat('claude')).toEqual(offline)
+    expect(await computer.archiveSession(CHAT.id)).toEqual(offline)
+    expect(await computer.routines.deleteRoutine(there(3))).toEqual(offline)
+  })
+})
+
+const ROUTINE: Routine = {
+  id: 3,
+  name: 'Sync upstream mirror',
+  prompt: 'Pull upstream/main and push to mirror/main.',
+  projectId: 1,
+  target: 'worktree',
+  agentId: 'agent-2',
+  pinned: false,
+  lastRunAt: null,
+  createdAt: 20,
+  updatedAt: 20,
+}
+/** One of no project, which runs as a chat there. */
+const NEWS: Routine = { ...ROUTINE, id: 4, name: 'Read the news', projectId: null, target: 'local' }
+
+describe('the routines of another computer', () => {
+  it('show by ids of their own in the window, as the host lists them', async () => {
+    let routines = [ROUTINE, NEWS]
+    const { host, client, heard } = await connect(() => STATE, { routines: () => routines })
+    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(2))
+    expect(client.computers.routines()).toEqual([
+      { ...ROUTINE, id: there(3), projectId: there(1) },
+      { ...NEWS, id: there(4) },
+    ])
+    expect(heard.filter(([event]) => event === 'routines-changed')).toHaveLength(1)
+    heard.length = 0
+
+    // Listed again as they change there, leaving out one this Hoot cannot read.
+    routines = [
+      { ...ROUTINE, pinned: true },
+      { ...NEWS, target: 'elsewhere' as never },
+    ]
+    host.routinesChanged()
+    await vi.waitFor(() => expect(heard).toEqual([['routines-changed']]))
+    expect(client.computers.routines()).toEqual([
+      { ...ROUTINE, id: there(3), projectId: there(1), pinned: true },
+    ])
+    // Not told when nothing changed.
+    host.routinesChanged()
+    host.broadcast('sessionRenamed', SESSION.id, 'Last')
+    await vi.waitFor(() => expect(heard.at(-1)?.[0]).toBe('session-renamed'))
+    expect(heard.filter(([event]) => event === 'routines-changed')).toHaveLength(1)
+  })
+
+  it('come in parts, so that no line is too long', async () => {
+    const long = 'x'.repeat(200_000)
+    const many = Array.from({ length: 60 }, (_, index) => ({
+      ...ROUTINE,
+      id: index + 1,
+      prompt: long,
+    }))
+    const { client } = await connect(() => STATE, { routines: () => many })
+    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(60))
+  })
+
+  it('show again as the host lists them, once it lists other projects', async () => {
+    let projects = PROJECTS
+    let routines = [ROUTINE, NEWS]
+    const { host, client, api } = await connect(() => STATE, {
+      routines: () => routines,
+      projects: () => projects,
+    })
+    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(2))
+    host.projectsChanged()
+    expect(api.routines).toHaveBeenCalledTimes(1)
+    projects = []
+    routines = [NEWS]
+    host.projectsChanged()
+    await vi.waitFor(() => expect(client.computers.routines()).toEqual([{ ...NEWS, id: there(4) }]))
+  })
+
+  it('change and run there as the window changes and runs them, by the host’s ids', async () => {
+    let routines = [ROUTINE, NEWS]
+    const { host, client, api, at } = await connect(() => STATE, { routines: () => routines })
+    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(2))
+    const mirror = client.computers.ofId(there(3))!.routines
+    const draft = {
+      name: 'Tidy',
+      prompt: 'Remove what is unused.',
+      projectId: there(1),
+      target: 'local' as const,
+      agentId: null,
+      pinned: false,
+    }
+    const made: Routine = { ...ROUTINE, ...draft, id: 5, projectId: 1 }
+    api.createRoutine.mockImplementationOnce(async () => {
+      routines = [...routines, made]
+      host.routinesChanged()
+      return { ok: true, routine: made }
+    })
+    expect(await mirror.createRoutine(draft)).toEqual({
+      ok: true,
+      routine: { ...made, id: there(5), projectId: there(1) },
+    })
+    expect(api.createRoutine).toHaveBeenCalledWith({ ...draft, projectId: 1 })
+    expect(client.computers.routines()).toHaveLength(3)
+    api.updateRoutine.mockResolvedValueOnce({ ok: true, routine: { ...ROUTINE, projectId: null } })
+    expect(await mirror.updateRoutine(there(3), { projectId: null })).toEqual({
+      ok: true,
+      routine: { ...ROUTINE, id: there(3), projectId: null },
+    })
+    expect(api.updateRoutine).toHaveBeenCalledWith(3, { projectId: null })
+    await mirror.updateRoutine(there(3), { projectId: there(1), pinned: true })
+    expect(api.updateRoutine).toHaveBeenLastCalledWith(3, { projectId: 1, pinned: true })
+    await mirror.duplicateRoutine(there(3))
+    expect(api.duplicateRoutine).toHaveBeenCalledWith(3)
+    expect(await mirror.deleteRoutine(there(4))).toEqual({ ok: true })
+    expect(api.deleteRoutine).toHaveBeenCalledWith(4)
+
+    // Nothing goes there by the ids of this computer's, or of another computer's; one of no
+    // project is made here.
+    const invalid = { ok: false, message: 'Invalid request.' }
+    expect(await mirror.createRoutine({ ...draft, projectId: null })).toEqual(invalid)
+    expect(await mirror.createRoutine({ ...draft, projectId: 1 })).toEqual(invalid)
+    expect(await mirror.updateRoutine(3, { pinned: true })).toEqual(invalid)
+    expect(await mirror.updateRoutine(there(3), { projectId: remoteId(2, 1) })).toEqual(invalid)
+    expect(await mirror.runRoutine({ routineId: 3, agentId: 'claude' })).toEqual(invalid)
+    expect(api.createRoutine).toHaveBeenCalledTimes(1)
+    expect(api.updateRoutine).toHaveBeenCalledTimes(2)
+    expect(api.runRoutine).not.toHaveBeenCalled()
+
+    // A run there makes a saved session in a new worktree there, or a chat there, listed
+    // before the answer comes; making a worktree takes Git as long as it takes.
+    const worktree = '/Users/someone/.hoot/worktrees/api-server/sync-upstream-mirror'
+    const sent = { ...SAVED, id: 'saved-5', folder: worktree, worktreePath: worktree }
+    const ran = { ...ROUTINE, lastRunAt: 30 }
+    api.runRoutine.mockImplementationOnce(async () => {
+      host.broadcast('savedSessionsChanged', [SAVED, sent])
+      return later({
+        ok: true,
+        kind: 'saved-session',
+        session: sent,
+        worktreePath: worktree,
+        branch: 'sync-upstream-mirror',
+        warning: null,
+        routine: ran,
+      })
+    })
+    expect(await mirror.runRoutine({ routineId: there(3), agentId: 'agent-2' })).toEqual({
+      ok: true,
+      kind: 'saved-session',
+      session: { ...sent, folder: at(worktree), projectRoot: at(ROOT), worktreePath: at(worktree) },
+      worktreePath: at(worktree),
+      branch: 'sync-upstream-mirror',
+      warning: null,
+      routine: { ...ran, id: there(3), projectId: there(1) },
+    })
+    expect(api.runRoutine).toHaveBeenCalledWith({ routineId: 3, agentId: 'agent-2' })
+    const chat = { ...CHAT, id: 'chat-5', customName: NEWS.name }
+    api.runRoutine.mockImplementationOnce(async () => {
+      host.broadcast('chatsChanged', [chat, CHAT])
+      return { ok: true, kind: 'chat', chat, routine: NEWS }
+    })
+    expect(await mirror.runRoutine({ routineId: there(4), agentId: 'claude' })).toEqual({
+      ok: true,
+      kind: 'chat',
+      chat: { ...chat, folder: at(CHATS) },
+      routine: { ...NEWS, id: there(4) },
+    })
+  })
+
+  it('go from the window once the computer is removed', async () => {
+    const { client, heard, id } = await connect(() => STATE, { routines: () => [ROUTINE] })
+    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(1))
+    heard.length = 0
+    client.removeComputer(id)
+    expect(heard.filter(([event]) => event === 'routines-changed')).toHaveLength(1)
+    expect(client.computers.routines()).toEqual([])
   })
 })

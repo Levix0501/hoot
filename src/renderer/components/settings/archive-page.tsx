@@ -1,7 +1,10 @@
 import { Trash2Icon } from 'lucide-react'
 import { useId } from 'react'
 import { chatName, type ArchivedSessionInfo } from '../../../shared/chats'
+import { parseRemotePath, type RemoteComputer } from '../../../shared/remote'
+import { projectLabel, type IssueProject } from '../../lib/issue-projects'
 import { projectWorktreeRows, useAppStore } from '../../store/app-store'
+import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { AgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 
@@ -10,25 +13,54 @@ function folderName(path: string): string {
   return path.split(/[\\/]/).findLast(Boolean) ?? path
 }
 
-/** The archived chats, or the archived sessions of a project, under the name of the group. */
+/**
+ * The archived chats of a computer, or the archived sessions of a project,
+ * under the name of the group.
+ */
 interface ArchiveGroup {
-  /** The project's folder, or `null` for the chats. */
+  /** What tells it from the other groups. */
+  key: string
+  /** The project's folder, or `null` for chats. */
   projectRoot: string | null
+  /** The other computer it is of; `null` for this computer's. */
+  computerId: string | null
   entries: ArchivedSessionInfo[]
 }
 
 /**
- * The archived chats and the archived sessions of each project, each group in
- * the order of its last archived one, as its entries are.
+ * The archived chats of each computer and the archived sessions of each
+ * project, each group in the order of its last archived one, as its entries
+ * are.
  */
 function archiveGroups(entries: readonly ArchivedSessionInfo[]): ArchiveGroup[] {
-  const groups = new Map<string | null, ArchiveGroup>()
+  const groups = new Map<string, ArchiveGroup>()
   for (const entry of entries) {
-    const group = groups.get(entry.projectRoot)
+    const computerId = parseRemotePath(entry.projectRoot ?? entry.folder)?.computerId ?? null
+    // No folder starts as the chats' keys do.
+    const key = entry.projectRoot ?? `chats:${computerId ?? ''}`
+    const group = groups.get(key)
     if (group) group.entries.push(entry)
-    else groups.set(entry.projectRoot, { projectRoot: entry.projectRoot, entries: [entry] })
+    else groups.set(key, { key, projectRoot: entry.projectRoot, computerId, entries: [entry] })
   }
   return [...groups.values()]
+}
+
+/**
+ * What a group of archived sessions is called: its project's name, or Chats,
+ * with its computer's name before it for another computer's, such as
+ * "Mac mini · api-server" or "Mac mini · Chats".
+ */
+function groupTitle(
+  group: ArchiveGroup,
+  projects: readonly IssueProject[],
+  computers: readonly RemoteComputer[],
+): string {
+  const computer = computers.find(({ id }) => id === group.computerId)
+  const named = (name: string) => (computer === undefined ? name : `${computer.name} · ${name}`)
+  if (group.projectRoot === null) return named('Chats')
+  const project = projects.find(({ root }) => root === group.projectRoot)
+  if (project !== undefined) return projectLabel(project)
+  return named(folderName(parseRemotePath(group.projectRoot)?.path ?? group.projectRoot))
 }
 
 /** The name of the worktree an archived session was in, as its row shows it, or `null` for one of a project's own folder or a chat. */
@@ -103,16 +135,13 @@ function ArchivedRow({ entry }: { entry: ArchivedSessionInfo }) {
   )
 }
 
-/** A group of archived sessions: the project's name, or Chats, above their rows. */
+/** A group of archived sessions: its title (see `groupTitle`) above their rows. */
 function ArchivedGroup({ group }: { group: ArchiveGroup }) {
   const heading = useId()
-  const { projectRoot } = group
-  const title = useAppStore((state) =>
-    projectRoot === null
-      ? 'Chats'
-      : (state.projects.find((project) => project.root === projectRoot)?.name ??
-        folderName(projectRoot)),
-  )
+  const projects = useIssueProjects()
+  const computers = useComputers()
+  const { projectRoot, computerId } = group
+  const title = groupTitle(group, projects, computers)
   return (
     <section
       className="flex flex-col gap-2"
@@ -123,7 +152,7 @@ function ArchivedGroup({ group }: { group: ArchiveGroup }) {
       <h2
         id={heading}
         className="truncate text-sm font-medium"
-        data-user-text={projectRoot === null ? undefined : ''}
+        data-user-text={projectRoot === null && computerId === null ? undefined : ''}
       >
         {title}
       </h2>
@@ -138,8 +167,9 @@ function ArchivedGroup({ group }: { group: ArchiveGroup }) {
 
 /**
  * The settings' Archive page: the archived chats and the archived sessions of
- * each project, in groups, the last archived first. An archived session can
- * be brought back to the sidebar, or deleted for good after a confirmation.
+ * each project, this computer's and the other computers', in groups, the last
+ * archived first. An archived session can be brought back to the sidebar, or
+ * deleted for good after a confirmation, on the computer it is of.
  */
 export function ArchivePage() {
   const archived = useAppStore((state) => state.archivedSessions)
@@ -157,7 +187,7 @@ export function ArchivePage() {
           ) : (
             <div className="flex flex-col gap-6" data-testid="archive-list">
               {archiveGroups(archived).map((group) => (
-                <ArchivedGroup key={group.projectRoot ?? ''} group={group} />
+                <ArchivedGroup key={group.key} group={group} />
               ))}
             </div>
           )}

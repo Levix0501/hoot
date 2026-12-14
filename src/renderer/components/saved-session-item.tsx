@@ -1,5 +1,4 @@
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
-import { isRemotePath } from '../../shared/remote'
 import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { currentSessionId, isSessionRunning, useAppStore } from '../store/app-store'
@@ -27,7 +26,7 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
  * continuing its conversation when it is not open; double-click it or use
  * its context menu to rename it. Its context menu also closes an open one;
  * its archive button takes the session out of the sidebar, to the settings'
- * Archive page. One on another computer has no archive button.
+ * Archive page.
  */
 export function SavedSessionItem({ saved }: { saved: SavedSessionInfo }) {
   const open = useAppStore((state) =>
@@ -44,7 +43,6 @@ export function SavedSessionItem({ saved }: { saved: SavedSessionInfo }) {
   const startRenaming = useAppStore((state) => state.startRenamingSavedSession)
   const name = chatName(saved)
   const state = open ? sessionState(open) : null
-  const archivable = !isRemotePath(saved.projectRoot)
 
   return (
     <ContextMenu>
@@ -77,7 +75,7 @@ export function SavedSessionItem({ saved }: { saved: SavedSessionInfo }) {
           >
             {name}
           </span>
-          {archivable && <ArchiveButtonRoom open={open !== undefined} />}
+          <ArchiveButtonRoom open={open !== undefined} />
           {open && state !== null && (
             <>
               <StateLight
@@ -90,15 +88,13 @@ export function SavedSessionItem({ saved }: { saved: SavedSessionInfo }) {
           )}
         </SidebarMenuButton>
         {/* As much smaller as the row's icon. */}
-        {archivable && (
-          <SessionArchiveButton
-            id={saved.id}
-            name={name}
-            open={open !== undefined}
-            className="[&>svg]:size-3.5"
-            testId="saved-session-item-archive"
-          />
-        )}
+        <SessionArchiveButton
+          id={saved.id}
+          name={name}
+          open={open !== undefined}
+          className="[&>svg]:size-3.5"
+          testId="saved-session-item-archive"
+        />
         {open && (
           <SessionCloseButton
             session={open}

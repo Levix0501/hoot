@@ -16,11 +16,13 @@ import {
   sortRoutines,
   type Routine,
 } from '../../../shared/routines'
+import { projectLabel } from '../../lib/issue-projects'
 import { resolveRoutineScope, type RoutineScope } from '../../lib/routine-scopes'
-import { useAppStore } from '../../store/app-store'
 import { useRoutinesStore } from '../../store/routines-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
+import { useIssueProjects } from '../issues/use-issue-projects'
 import { dropdownMenuParts } from '../menu-parts'
+import { RemoteAgentMenuEntries } from '../new-session-menu-entries'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -41,7 +43,12 @@ import {
   type RoutineEditorTarget,
 } from './routine-editor'
 import { RoutineFilterBar, type RoutineAgentFilterValue } from './routine-filter-bar'
-import { RoutineAgentTag, RoutineProjectTag, RoutineRunButton } from './routine-pickers'
+import {
+  RoutineAgentTag,
+  RoutineProjectTag,
+  RoutineRunButton,
+  useRoutineComputer,
+} from './routine-pickers'
 
 function RoutineCard({
   routine,
@@ -55,6 +62,8 @@ function RoutineCard({
   const duplicateRoutine = useRoutinesStore((state) => state.duplicateRoutine)
   const togglePin = useRoutinesStore((state) => state.togglePin)
   const runRoutine = useRoutinesStore((state) => state.runRoutine)
+  // Another computer's routine runs there, with its agents.
+  const computer = useRoutineComputer(routine.id)
 
   return (
     <article
@@ -102,11 +111,20 @@ function RoutineCard({
                   Run with
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-auto min-w-48 [app-region:no-drag]">
-                  <ChatAgentMenuEntries
-                    components={dropdownMenuParts}
-                    onSelect={(agentId) => void runRoutine(routine.id, { agentId })}
-                    testId="routine-card-agent"
-                  />
+                  {computer === null ? (
+                    <ChatAgentMenuEntries
+                      components={dropdownMenuParts}
+                      onSelect={(agentId) => void runRoutine(routine.id, { agentId })}
+                      testId="routine-card-agent"
+                    />
+                  ) : (
+                    <RemoteAgentMenuEntries
+                      components={dropdownMenuParts}
+                      computerId={computer.id}
+                      onSelect={(agentId) => void runRoutine(routine.id, { agentId })}
+                      testId="routine-card-agent"
+                    />
+                  )}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
               <DropdownMenuSeparator />
@@ -134,8 +152,12 @@ function RoutineCard({
 
       <div className="mt-auto flex items-end gap-2 border-t border-border/60 pt-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <RoutineProjectTag projectId={routine.projectId} target={routine.target} />
-          <RoutineAgentTag agentId={routine.agentId} />
+          <RoutineProjectTag
+            routineId={routine.id}
+            projectId={routine.projectId}
+            target={routine.target}
+          />
+          <RoutineAgentTag routineId={routine.id} agentId={routine.agentId} />
         </div>
         <RoutineRunButton
           routine={routine}
@@ -148,11 +170,16 @@ function RoutineCard({
 
 /**
  * The Routines page: a scannable card deck for user-defined repeatable agent
- * routines across projects or globally.
+ * routines across projects or globally, of this computer and the others.
  */
 export function RoutinesPage() {
   const inset = useTopRowInset()
-  const projects = useAppStore((state) => state.projects)
+  const allProjects = useIssueProjects()
+  // Another computer's are named with the computer's name before them.
+  const projects = useMemo(
+    () => allProjects.map((project) => ({ id: project.id, name: projectLabel(project) })),
+    [allProjects],
+  )
   const routines = useRoutinesStore((state) => state.routines)
   const loaded = useRoutinesStore((state) => state.loaded)
   const loadRoutines = useRoutinesStore((state) => state.loadRoutines)

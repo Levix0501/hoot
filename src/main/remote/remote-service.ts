@@ -140,6 +140,11 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
     this.host.projectsChanged()
   }
 
+  /** Lists this computer's routines again to the computers connected to it. */
+  routinesChanged(): void {
+    this.host.routinesChanged()
+  }
+
   /** What this computer does for the computers connected to it, from when it can. */
   setHostApi(api: HostApi): void {
     this.host.setApi(api)

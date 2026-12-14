@@ -1,7 +1,9 @@
 import { chatName, type ChatInfo } from '../../shared/chats'
+import { parseRemotePath } from '../../shared/remote'
 import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { currentSessionId, isSessionRunning, useAppStore } from '../store/app-store'
+import { useRemoteStore } from '../store/remote-store'
 import {
   ArchiveButtonRoom,
   LIGHT_UNDER_CLOSE,
@@ -17,8 +19,9 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
 /**
  * A chat's row in the sidebar's Chats group: the agent's icon, the chat's
- * name and, while it is open, as its tab shows, at its right end, the light
- * of the agent's state. While the pointer is on the row, its archive button
+ * name, after it, lighter, for another computer's chat, that computer's name,
+ * and while it is open, as its tab shows, at its right end, the light of the
+ * agent's state. While the pointer is on the row, its archive button
  * shows at the end of the name, and the light of an open chat gives way to
  * its close button. Click it to show the chat, continuing its conversation
  * when it is not open, and double-click it or use its context menu to rename
@@ -35,6 +38,11 @@ export function ChatItem({ chat }: { chat: ChatInfo }) {
   })
   const openChat = useAppStore((state) => state.openChat)
   const startRenamingChat = useAppStore((state) => state.startRenamingChat)
+  const computer = useRemoteStore((state) => {
+    const remote = parseRemotePath(chat.folder)
+    if (remote === null) return null
+    return state.remote?.computers.find(({ id }) => id === remote.computerId)?.name ?? null
+  })
   const name = chatName(chat)
   const state = open ? sessionState(open) : null
 
@@ -64,6 +72,16 @@ export function ChatItem({ chat }: { chat: ChatInfo }) {
           >
             {name}
           </span>
+          {/* The name gives way first, then this, from half the row. */}
+          {computer !== null && (
+            <span
+              className="max-w-1/2 min-w-0 shrink-0 truncate text-muted-foreground"
+              data-user-text=""
+              data-testid="chat-item-computer"
+            >
+              {computer}
+            </span>
+          )}
           <ArchiveButtonRoom open={open !== undefined} />
           {open && state !== null && (
             <>

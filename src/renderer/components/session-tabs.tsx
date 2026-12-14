@@ -27,12 +27,12 @@ import {
 import { isUnsaved, useFilesStore } from '../store/files-store'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
-import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { StatusIcon } from './issues/issue-icons'
 import { pickByDigit, PropertyMenuItems, type PropertyMenu } from './issues/property-menu'
 import { StatusOptionIcon } from './issues/property-picker'
 import { dropdownMenuParts } from './menu-parts'
+import { NewChatMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { ChatMenu, SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
@@ -673,9 +673,9 @@ function NewChatButton({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger render={render}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
-        <ChatAgentMenuEntries
+        <NewChatMenuEntries
           components={dropdownMenuParts}
-          onSelect={(agentId) => run(() => newChat(agentId))}
+          onSelect={(agentId, computerId) => run(() => newChat(agentId, computerId))}
           testId="session-tabs-chat-agent"
         />
       </DropdownMenuContent>

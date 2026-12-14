@@ -28,7 +28,8 @@ import { RoutineAgentFilter } from './routine-pickers'
 export type RoutineAgentFilterValue = string | 'default' | null
 
 export interface RoutineFilterBarProps {
-  projects: readonly Project[]
+  /** The projects of every computer, as the scopes name them. */
+  projects: readonly Pick<Project, 'id' | 'name'>[]
   routines: readonly Routine[]
   filteredCount: number
   scope: RoutineScope

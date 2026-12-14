@@ -72,10 +72,11 @@ export type IssueFunctions = Pick<
   | 'dependenciesChanged'
 >
 
-const NOT_ITS_OWN = 'Invalid request.'
+/** Why a request about something of another computer's failed: it is not that computer's. */
+export const NOT_ITS_OWN = 'Invalid request.'
 
 /** A call's failure, saying why. */
-function failedWith(message: string): { ok: false; message: string } {
+export function failedWith(message: string): { ok: false; message: string } {
   return { ok: false, message }
 }
 
@@ -83,7 +84,7 @@ function failedWith(message: string): { ok: false; message: string } {
  * The items of a list the host sent that are what they should be: one that
  * is not is left out alone.
  */
-function readable<T>(schema: z.ZodType<T>, items: readonly unknown[]): T[] {
+export function readable<T>(schema: z.ZodType<T>, items: readonly unknown[]): T[] {
   return items.flatMap((item) => {
     const parsed = schema.safeParse(item)
     return parsed.success ? [parsed.data] : []
@@ -91,7 +92,7 @@ function readable<T>(schema: z.ZodType<T>, items: readonly unknown[]): T[] {
 }
 
 /** Whether two lists hold the same, as JSON tells. */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 

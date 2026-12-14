@@ -1,5 +1,29 @@
 # hoot
 
+## 0.1.0-alpha.54
+
+### Minor Changes
+
+- [`c1d33a0`](https://github.com/Levix0501/hoot/commit/c1d33a069aae277c39a4e91938272209b2ac7d8b) - Another computer's chats and routines show among this computer's, marked with that computer's name, and can be started, run, edited, archived, unarchived and deleted from here, staying on that computer.
+
+- [`cb58872`](https://github.com/Levix0501/hoot/commit/cb588725a8bfe4880fb349a2980927bd149e1a17) - A new Computers page in the settings pairs Hoot with Hoot on another computer on the local network, by that computer's address and a code it shows, after which that computer's projects show in the sidebar.
+
+- [`f8b1d1d`](https://github.com/Levix0501/hoot/commit/f8b1d1da318723130cf20910db74af15744a515d) - Files in another computer's projects can be browsed, opened, edited, created, renamed and deleted from this computer's file panel, which follows the changes made to them there.
+
+- [`2b57832`](https://github.com/Levix0501/hoot/commit/2b5783232d7ce5206ba70c0d22c39274c420d553) - Another computer's issues show among this computer's in the Issues page and the sidebar, marked with that computer's name, and can be created, changed, labelled with its labels, sent to its agents and deleted from here.
+
+- [`1b1cfb9`](https://github.com/Levix0501/hoot/commit/1b1cfb95755390eeac9f5db23670c6a80bae0097) - A session on another computer greys out and takes no typing while that computer is offline, and opens its links to `localhost` at that computer's address; when the two computers' Hoots can't connect, Hoot says which one to update.
+
+- [`2ba6c4d`](https://github.com/Levix0501/hoot/commit/2ba6c4dcc97bff8f4744a55af0c2d70bedf19171) - Sessions in another computer's projects can be started, used and closed from this computer's window, live alongside that computer's own window, each terminal at the size of the smallest window showing it.
+
+- [`535a299`](https://github.com/Levix0501/hoot/commit/535a2991dc231c5ad414ab970a702d2f0e57c4b8) - Worktrees of another computer's projects can be created, merged, deleted and removed from this computer's sidebar, with that computer's agents, and their paths copied as that computer has them.
+
+### Patch Changes
+
+- [`d53d296`](https://github.com/Levix0501/hoot/commit/d53d29642e28aff852828cc59387650ca9d1adda) - Typing right after a file opens with its editor focused, as after a double click in the file tree or New File, goes into the file instead of being dropped until a click or an arrow key.
+
+- [`222dd7b`](https://github.com/Levix0501/hoot/commit/222dd7b24a5f66ac4a6891f90a87108a4ef6b225) - On macOS, Return renames the file or folder focused in the file tree, as in Finder, and ⌘↓ opens the focused file, which Return used to do.
+
 ## 0.1.0-alpha.53
 
 ### Minor Changes

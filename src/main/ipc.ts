@@ -12,6 +12,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron'
 import type { AppInfo } from '../shared/app-info'
+import { agentsChecking, chatAgent, usableChatAgents, type SavedSessionInfo } from '../shared/chats'
 import { APPEARANCES } from '../shared/appearance'
 import {
   IpcChannel,
@@ -71,14 +72,17 @@ import {
   type RunRoutineRequest,
   type RunRoutineResult,
 } from '../shared/routines'
-import type { AddComputerResult } from '../shared/remote'
+import { isRemotePath, type AddComputerResult, type RemoteAgent } from '../shared/remote'
 import { SIDEBAR_GROUPS } from '../shared/sidebar-groups'
 import type { ParentChange } from '../shared/sub-issues'
 import {
+  agentName,
   canRun,
   CLAUDE_ROLES,
+  findProvider,
   leavesRolesToClaude,
   modelMapOn,
+  providerMark,
   type KeyHeader,
   type ProviderCloud,
   type WireFormat,
@@ -125,6 +129,7 @@ import type { ModelsDev } from './providers/models-dev'
 import type { ProviderService } from './providers/provider-service'
 import { issueAgentFirstMessage, type AgentLaunch, type SentIssue } from './session/launch'
 import { SessionError, type SessionManager } from './session/session-manager'
+import { SessionSizes, type TerminalSize } from './session/session-sizes'
 import type { SessionStartRequests } from './session/session-starts'
 import type { AppearanceStore } from './settings/appearance-store'
 import type { FilePanelStore } from './settings/file-panel-store'
@@ -537,7 +542,61 @@ export function registerDatabaseErrorIpc(options: {
 export function registerIpc(deps: IpcDependencies): void {
   const { handle, on, send } = trustedIpc(deps.getWindow)
 
-  handle(IpcChannel.getStartupState, (): StartupState => ({ kind: 'ready' }))
+  /** A session of one of this computer's projects, which another computer's window may show. */
+  const projectSession = (id: string) =>
+    deps.sessions.knows(id) && deps.sessions.chatIdOf(id) === null
+
+  /**
+   * The sizes of this computer's sessions' terminals, as the windows showing
+   * them have room for: this computer's window, as `WINDOW`, and those of
+   * the computers connected to it, each a viewer of its own.
+   */
+  const sizes = new SessionSizes()
+  const WINDOW = 'window'
+
+  /** Tells every window that may show a session the size its terminal has now. */
+  const tellSize = (id: string, size: TerminalSize) => {
+    send(IpcChannel.sessionResized, id, size.cols, size.rows)
+    if (projectSession(id)) deps.remote.broadcast('sessionResized', id, size.cols, size.rows)
+  }
+
+  /**
+   * A viewer shows one of this computer's sessions and has room for `cols`
+   * and `rows`: the session's terminal takes the smallest size its viewers
+   * have room for, which each of them is told, the one with more room too.
+   */
+  const viewSession = (id: string, viewer: string, cols: number, rows: number) => {
+    sizes.want(id, viewer, { cols, rows })
+    const size = sizes.sizeOf(id)
+    if (size === undefined) return
+    // Also when it stays the same: the process of one that was starting
+    // until now did not take it.
+    deps.sessions.resize(id, size.cols, size.rows)
+    tellSize(id, size)
+  }
+
+  /** A viewer no longer shows one of this computer's sessions. */
+  const leaveSession = (id: string, viewer: string) => {
+    const size = sizes.leave(id, viewer)
+    if (size === null) return
+    deps.sessions.resize(id, size.cols, size.rows)
+    tellSize(id, size)
+  }
+
+  /** A viewer shows none of this computer's sessions any more. */
+  const viewerLeft = (viewer: string) => {
+    for (const [id, size] of sizes.leaveAll(viewer)) {
+      deps.sessions.resize(id, size.cols, size.rows)
+      tellSize(id, size)
+    }
+  }
+
+  // A window that loads, as after it reloaded, shows no session yet.
+  handle(IpcChannel.getStartupState, (): StartupState => {
+    viewerLeft(WINDOW)
+    deps.remote.computers.leaveSessions()
+    return { kind: 'ready' }
+  })
 
   handle(IpcChannel.listProjects, () => deps.projects.list())
 
@@ -887,25 +946,48 @@ export function registerIpc(deps: IpcDependencies): void {
   })
   deps.appearance.on('changed', (appearance) => send(IpcChannel.appearanceChanged, appearance))
 
+  /** The other computers this one connects to, and what the window shows of their projects. */
+  const { computers } = deps.remote
+
+  /**
+   * The other computer whose session the window means, unless it is one of
+   * this computer's own: which it is when both would have it.
+   */
+  const remoteSession = (id: string) =>
+    deps.sessions.knows(id) ? undefined : computers.ofSession(id)
+
+  /** The other computer whose saved session the window means, unless it is one of this one's. */
+  const remoteSavedSession = (id: string) =>
+    deps.chats.get(id) === undefined ? computers.ofSavedSession(id) : undefined
+
+  /** Why a request about another computer's project failed: the computer was removed. */
+  const NOT_ADDED = 'The computer is no longer added.'
+
   handle(IpcChannel.listSessions, async () => {
     await deps.sessionHost?.ready
-    return deps.sessions.list()
+    return [...deps.sessions.list(), ...computers.sessions()]
   })
 
   handle(IpcChannel.getSessionSnapshot, async (_event, value) => {
     const parsed = sessionId.safeParse(value)
     if (!parsed.success) return null
+    const remote = remoteSession(parsed.data)
+    if (remote) return remote.sessionSnapshot(parsed.data)
     await deps.sessionHost?.ready
     return deps.sessions.getSnapshot(parsed.data)
   })
 
   on(IpcChannel.setSessionCustomName, (...args) => {
     const parsed = z.tuple([sessionId, z.string().max(10_000).nullable()]).safeParse(args)
-    if (parsed.success) deps.sessions.setCustomName(...parsed.data)
+    if (!parsed.success) return
+    const remote = remoteSession(parsed.data[0])
+    if (remote) remote.renameSession(...parsed.data)
+    else deps.sessions.setCustomName(...parsed.data)
   })
 
   on(IpcChannel.noteSessionUnread, (...args) => {
     const parsed = z.tuple([sessionId, z.boolean()]).safeParse(args)
+    // Another computer's window shows what is new to the user there.
     if (parsed.success) deps.sessions.noteUnread(...parsed.data)
   })
 
@@ -996,49 +1078,84 @@ export function registerIpc(deps: IpcDependencies): void {
 
   handle(IpcChannel.deleteChat, (_event, value) => deleteChat(value, false))
 
-  handle(IpcChannel.listSavedSessions, () => deps.chats.listSavedSessions())
+  handle(IpcChannel.listSavedSessions, () => [
+    ...deps.chats.listSavedSessions(),
+    ...computers.savedSessions(),
+  ])
+
+  /**
+   * Makes a saved session of an agent, by its id, in a project's own folder,
+   * for a worktree of `null`, or in one of its worktrees, as the window or
+   * another computer asks.
+   */
+  const createSavedSession = async (
+    root: string,
+    worktreePath: string | null,
+    id: string,
+  ): Promise<CreateSavedSessionResult> => {
+    if (!deps.projects.find(root)) return { ok: false, message: 'The project is not in the list.' }
+    const agent = chatAgentOf(id)
+    if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+    if (worktreePath === null) {
+      // As it is now: a project folder gone since its menu showed cannot start a session.
+      const problem = await projectFolderProblem(root)
+      if (problem !== null) return { ok: false, message: problem }
+      return { ok: true, session: deps.chats.createSavedSession(root, null, agent) }
+    }
+    // As it is now: a worktree deleted or missing since its row showed cannot start a session.
+    const worktree = await deps.worktrees.currentWorktree(root, worktreePath)
+    if (!worktree) {
+      return { ok: false, message: `The worktree no longer exists: ${worktreePath}` }
+    }
+    if (worktree.missing) {
+      return { ok: false, message: `The folder of the worktree is missing: ${worktreePath}` }
+    }
+    return { ok: true, session: deps.chats.createSavedSession(root, worktreePath, agent) }
+  }
 
   handle(
     IpcChannel.createSavedSession,
     async (_event, ...args): Promise<CreateSavedSessionResult> => {
       const parsed = savedSessionArguments.safeParse(args)
       if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-      const [root, worktreePath, id] = parsed.data
-      if (!deps.projects.find(root))
-        return { ok: false, message: 'The project is not in the list.' }
-      const agent = chatAgentOf(id)
-      if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
-      if (worktreePath === null) {
-        // As it is now: a project folder gone since its menu showed cannot start a session.
-        const problem = await projectFolderProblem(root)
-        if (problem !== null) return { ok: false, message: problem }
-        return { ok: true, session: deps.chats.createSavedSession(root, null, agent) }
+      const [root] = parsed.data
+      if (isRemotePath(root)) {
+        const computer = computers.ofPath(root)
+        return computer
+          ? computer.createSavedSession(...parsed.data)
+          : { ok: false, message: NOT_ADDED }
       }
-      // As it is now: a worktree deleted or missing since its row showed cannot start a session.
-      const worktree = await deps.worktrees.currentWorktree(root, worktreePath)
-      if (!worktree) {
-        return { ok: false, message: `The worktree no longer exists: ${worktreePath}` }
-      }
-      if (worktree.missing) {
-        return { ok: false, message: `The folder of the worktree is missing: ${worktreePath}` }
-      }
-      return { ok: true, session: deps.chats.createSavedSession(root, worktreePath, agent) }
+      return createSavedSession(...parsed.data)
     },
   )
 
   on(IpcChannel.renameSavedSession, (...args) => {
     const parsed = z.tuple([sessionId, z.string().max(10_000)]).safeParse(args)
-    if (parsed.success) deps.chats.rename(...parsed.data)
+    if (!parsed.success) return
+    const remote = remoteSavedSession(parsed.data[0])
+    if (remote) remote.renameSavedSession(...parsed.data)
+    else deps.chats.rename(...parsed.data)
   })
 
   on(IpcChannel.setSavedSessionTitle, (...args) => {
     const parsed = z.tuple([sessionId, z.string().max(10_000)]).safeParse(args)
-    if (parsed.success) deps.chats.setTitle(...parsed.data)
+    if (!parsed.success) return
+    const remote = remoteSavedSession(parsed.data[0])
+    if (remote) remote.setSavedSessionTitle(...parsed.data)
+    else deps.chats.setTitle(...parsed.data)
   })
 
-  handle(IpcChannel.deleteSavedSession, (_event, value) => deleteChat(value, true))
+  handle(IpcChannel.deleteSavedSession, (_event, value) => {
+    const parsed = sessionId.safeParse(value)
+    const remote = parsed.success ? remoteSavedSession(parsed.data) : undefined
+    return remote ? remote.deleteSavedSession(parsed.data!) : deleteChat(value, true)
+  })
 
-  deps.chats.on('saved-changed', (sessions) => send(IpcChannel.savedSessionsChanged, sessions))
+  /** This computer's saved sessions, and the other computers', as the window shows them. */
+  const sendSavedSessions = (own: SavedSessionInfo[]) =>
+    send(IpcChannel.savedSessionsChanged, [...own, ...computers.savedSessions()])
+  deps.chats.on('saved-changed', sendSavedSessions)
+  computers.on('saved-sessions-changed', () => sendSavedSessions(deps.chats.listSavedSessions()))
 
   /**
    * Archives a chat or saved session: its sessions close first, as when it is
@@ -1048,6 +1165,9 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.archiveSession, async (_event, value): Promise<ArchiveChatResult> => {
     const parsed = sessionId.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+    if (remoteSavedSession(parsed.data)) {
+      return { ok: false, message: 'A session on another computer cannot be archived.' }
+    }
     try {
       await deps.sessions.closeOf(parsed.data)
       return { ok: true, archived: await deps.chats.archive(parsed.data) }
@@ -1074,13 +1194,10 @@ export function registerIpc(deps: IpcDependencies): void {
     send(IpcChannel.archivedSessionsChanged, sessions),
   )
 
-  handle(IpcChannel.startSession, async (_event, value): Promise<StartSessionResult> => {
-    const parsed = startSessionRequest.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid session request.' }
+  /** Starts a session as the window or another computer asks, once checked. */
+  const startSession = async (request: StartSessionRequest): Promise<StartSessionResult> => {
     // Not before Hoot took in the background host's sessions: a session
     // started meanwhile would start a host of its own beside it.
-    await deps.sessionHost?.ready
-    const request = parsed.data
     if (request.chatId !== undefined && request.chatId !== null) {
       const chat = deps.chats.get(request.chatId)
       if (
@@ -1252,6 +1369,26 @@ export function registerIpc(deps: IpcDependencies): void {
       if (error instanceof SessionError) return { ok: false, message: error.message }
       throw error
     }
+  }
+
+  /** The sessions this window asked to start, as they start: it has them already. */
+  const startedByWindow = new Set<string>()
+  handle(IpcChannel.startSession, async (_event, value): Promise<StartSessionResult> => {
+    const parsed = startSessionRequest.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid session request.' }
+    const { id, projectRoot: root } = parsed.data
+    if (isRemotePath(root)) {
+      const computer = computers.ofPath(root)
+      return computer ? computer.startSession(parsed.data) : { ok: false, message: NOT_ADDED }
+    }
+    // Not of another start of it, which the session manager refuses.
+    if (startedByWindow.has(id)) return { ok: false, message: 'The session is starting.' }
+    startedByWindow.add(id)
+    try {
+      return await startSession(parsed.data)
+    } finally {
+      startedByWindow.delete(id)
+    }
   })
 
   on(IpcChannel.answerSessionStart, (...args) => {
@@ -1262,30 +1399,70 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.closeSession, async (_event, value) => {
     const parsed = sessionId.safeParse(value)
     if (!parsed.success) return
-    await deps.sessions.close(parsed.data)
+    const remote = remoteSession(parsed.data)
+    if (remote) await remote.closeSession(parsed.data)
+    else await deps.sessions.close(parsed.data)
   })
 
   on(IpcChannel.writeSession, (...args) => {
     const parsed = writeArguments.safeParse(args)
-    if (parsed.success) {
-      const [id, data, binary] = parsed.data
-      deps.sessions.write(id, data, binary === true)
-    }
+    if (!parsed.success) return
+    const [id, data, binary] = parsed.data
+    const remote = remoteSession(id)
+    if (remote) remote.writeSession(id, data, binary === true)
+    else deps.sessions.write(id, data, binary === true)
   })
 
   on(IpcChannel.resizeSession, (...args) => {
     const parsed = resizeArguments.safeParse(args)
-    if (parsed.success) deps.sessions.resize(...parsed.data)
+    if (!parsed.success) return
+    const [id, cols, rows] = parsed.data
+    const remote = remoteSession(id)
+    if (remote) remote.resizeSession(id, cols, rows)
+    else if (deps.sessions.knows(id)) viewSession(id, WINDOW, cols, rows)
   })
 
-  deps.sessions.on('data', (id, data, seq) => {
+  on(IpcChannel.leaveSessionView, (value) => {
+    const parsed = sessionId.safeParse(value)
+    if (!parsed.success) return
+    const remote = remoteSession(parsed.data)
+    if (remote) remote.leaveSession(parsed.data)
+    else leaveSession(parsed.data, WINDOW)
+  })
+
+  /** The output a session wrote, as the window takes it: with its sequence number, if any. */
+  const sendData = (id: string, data: string, seq: number | undefined) => {
     if (seq === undefined) send(IpcChannel.sessionData, id, data)
     else send(IpcChannel.sessionData, id, data, seq)
-  })
+  }
+  deps.sessions.on('data', sendData)
   deps.sessions.on('updated', (session) => send(IpcChannel.sessionUpdated, session))
   deps.sessions.on('restored', (sessions) => send(IpcChannel.sessionsRestored, sessions))
+  // One that another computer's window started the window takes in, without
+  // showing it. Those it started itself it has, even one it closed while it
+  // started.
+  deps.sessions.on('started', (session) => {
+    if (!startedByWindow.has(session.id)) send(IpcChannel.sessionsAdded, [session])
+  })
+  deps.sessions.on('closed', (session) => {
+    sizes.forget(session.id)
+    send(IpcChannel.sessionClosed, session.id)
+  })
+  deps.sessions.on('renamed', (id, name) => send(IpcChannel.sessionRenamed, id, name))
   // Sent as the session's output is, so that the window gets the two in the order they came.
   deps.sessions.on('hook-event', (id, report) => send(IpcChannel.sessionHookEvent, id, report))
+
+  // The sessions of the other computers' projects, as this computer's are.
+  computers.on('session-data', sendData)
+  computers.on('session-updated', (session) => send(IpcChannel.sessionUpdated, session))
+  computers.on('sessions-added', (sessions) => send(IpcChannel.sessionsAdded, sessions))
+  computers.on('sessions-reconnected', (sessions) => send(IpcChannel.sessionsReconnected, sessions))
+  computers.on('session-closed', (id) => send(IpcChannel.sessionClosed, id))
+  computers.on('session-renamed', (id, name) => send(IpcChannel.sessionRenamed, id, name))
+  computers.on('session-resized', (id, cols, rows) =>
+    send(IpcChannel.sessionResized, id, cols, rows),
+  )
+  computers.on('session-hook-event', (id, report) => send(IpcChannel.sessionHookEvent, id, report))
 
   on(IpcChannel.quitResponse, (confirmed) => {
     void deps.quitGuard.answer(z.literal(true).safeParse(confirmed).success)
@@ -1313,9 +1490,18 @@ export function registerIpc(deps: IpcDependencies): void {
     return deps.readInfoBar(parsed.data)
   })
 
-  handle(IpcChannel.listWorktrees, () => deps.worktrees.listAll())
+  handle(IpcChannel.listWorktrees, async () => ({
+    ...(await deps.worktrees.listAll()),
+    ...computers.worktrees(),
+  }))
   deps.worktrees.on('changed', (root, worktrees) =>
     send(IpcChannel.worktreesChanged, root, worktrees),
+  )
+  computers.on('worktrees-changed', (root, worktrees) =>
+    send(IpcChannel.worktreesChanged, root, worktrees),
+  )
+  computers.on('worktrees-removed', (root, worktreePaths) =>
+    send(IpcChannel.worktreesRemoved, root, worktreePaths),
   )
   // Worktrees that were gone, cleaned up as the worktrees were read: their
   // saved sessions go with them, and one made again at a root of theirs is
@@ -1502,8 +1688,14 @@ export function registerIpc(deps: IpcDependencies): void {
     })
   })
 
-  handle(IpcChannel.listProjectFolders, () => deps.projectFolders.list())
+  handle(IpcChannel.listProjectFolders, async () => ({
+    ...(await deps.projectFolders.list()),
+    ...computers.projectFolders(),
+  }))
   deps.projectFolders.on('changed', (root, folder) =>
+    send(IpcChannel.projectFolderChanged, root, folder),
+  )
+  computers.on('project-folder-changed', (root, folder) =>
     send(IpcChannel.projectFolderChanged, root, folder),
   )
 
@@ -1932,4 +2124,156 @@ export function registerIpc(deps: IpcDependencies): void {
       .openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork')
       .catch((error: unknown) => console.error('Could not open the Local Network settings:', error))
   })
+
+  /**
+   * The agents a session of this computer's projects starts with, as their
+   * New Session menus list them; `null` while Hoot is still finding them.
+   */
+  const remoteAgents = (): RemoteAgent[] | null => {
+    const tools = deps.tools.getState()
+    const providers = deps.providers.getState()
+    if (agentsChecking(tools, providers)) return null
+    const launchSettings = deps.launchSettings.all()
+    const marked = chatAgent(tools, providers, launchSettings)
+    return usableChatAgents(tools, providers, launchSettings).map((agent) => {
+      const provider = findProvider(providers.providers, agent.providerId)
+      return {
+        id: agent.id,
+        harness: agent.harness,
+        name: agentName(agent, providers),
+        // As the menus badge the harness's icon.
+        mark: provider === undefined || provider.own !== null ? null : providerMark(provider),
+        isDefault: marked?.id === agent.id,
+      }
+    })
+  }
+
+  /** A saved session of this computer's, not a chat. */
+  const savedSession = (id: string) => (deps.chats.get(id)?.projectRoot ?? null) !== null
+
+  // What the window of a computer connected to this one does here: with the
+  // sessions of this computer's projects, not of its chats, and with their
+  // saved sessions, checked as this window's requests are.
+  deps.remote.setHostApi({
+    ready: async () => {
+      await deps.sessionHost?.ready
+      await Promise.all([deps.worktrees.listAll(), deps.projectFolders.list()])
+    },
+    state: () => ({
+      sessions: deps.sessions.list().filter((session) => session.chatId === null),
+      savedSessions: deps.chats.listSavedSessions(),
+      worktrees: deps.worktrees.known(),
+      projectFolders: deps.projectFolders.known(),
+      agents: remoteAgents(),
+    }),
+    getSessionSnapshot: async (value) => {
+      const parsed = sessionId.safeParse(value)
+      if (!parsed.success || !projectSession(parsed.data)) return null
+      // What its hooks reported meanwhile stays for this computer's window.
+      return deps.sessions.getSnapshot(parsed.data, true)
+    },
+    startSession: async (value) => {
+      const parsed = startSessionRequest.safeParse(value)
+      // Of a project, and of no issue: chats and issues stay this computer's.
+      if (
+        !parsed.success ||
+        (parsed.data.chatId ?? null) !== null ||
+        parsed.data.issueId !== null
+      ) {
+        return { ok: false, message: 'Invalid session request.' }
+      }
+      // Starting it again would end the one that runs, which its window here may show.
+      const saved = parsed.data.savedSessionId ?? null
+      if (saved !== null && deps.sessions.runsOf(saved)) {
+        return { ok: false, message: 'The session is already open.' }
+      }
+      return startSession(parsed.data)
+    },
+    closeSession: async (value) => {
+      const parsed = sessionId.safeParse(value)
+      if (parsed.success && projectSession(parsed.data)) await deps.sessions.close(parsed.data)
+    },
+    writeSession: (...args) => {
+      const parsed = writeArguments.safeParse(args)
+      if (!parsed.success || !projectSession(parsed.data[0])) return
+      const [id, data, binary] = parsed.data
+      deps.sessions.write(id, data, binary === true)
+    },
+    resizeSession: (viewer, ...args) => {
+      const parsed = resizeArguments.safeParse(args)
+      if (!parsed.success) return
+      const [id, cols, rows] = parsed.data
+      if (projectSession(id)) viewSession(id, viewer, cols, rows)
+    },
+    leaveSession: (viewer, value) => {
+      const parsed = sessionId.safeParse(value)
+      if (parsed.success) leaveSession(parsed.data, viewer)
+    },
+    viewerLeft,
+    renameSession: (...args) => {
+      const parsed = z.tuple([sessionId, z.string().max(10_000).nullable()]).safeParse(args)
+      if (parsed.success && projectSession(parsed.data[0])) {
+        deps.sessions.setCustomName(...parsed.data)
+      }
+    },
+    createSavedSession: async (...args) => {
+      const parsed = savedSessionArguments.safeParse(args)
+      return parsed.success
+        ? createSavedSession(...parsed.data)
+        : { ok: false, message: 'Invalid request.' }
+    },
+    renameSavedSession: (...args) => {
+      const parsed = z.tuple([sessionId, z.string().max(10_000)]).safeParse(args)
+      if (parsed.success && savedSession(parsed.data[0])) deps.chats.rename(...parsed.data)
+    },
+    setSavedSessionTitle: (...args) => {
+      const parsed = z.tuple([sessionId, z.string().max(10_000)]).safeParse(args)
+      if (parsed.success && savedSession(parsed.data[0])) deps.chats.setTitle(...parsed.data)
+    },
+    deleteSavedSession: (value) => deleteChat(value, true),
+  })
+
+  // What the computers connected to this one follow of its projects, as it
+  // happens. A chat's sessions stay this computer's.
+  const { broadcast } = deps.remote
+  deps.sessions.on('data', (id, data, seq) => {
+    if (projectSession(id)) broadcast('sessionData', id, data, seq ?? null)
+  })
+  deps.sessions.on('updated', (session) => {
+    if (session.chatId === null) broadcast('sessionUpdated', session)
+  })
+  deps.sessions.on('hook-event', (id, report) => {
+    if (projectSession(id)) broadcast('sessionHookEvent', id, report)
+  })
+  deps.sessions.on('started', (session) => {
+    if (session.chatId === null) broadcast('sessionsAdded', [session])
+  })
+  deps.sessions.on('restored', (sessions) => {
+    const ofProjects = sessions.filter((session) => session.chatId === null)
+    if (ofProjects.length > 0) broadcast('sessionsAdded', ofProjects)
+  })
+  deps.sessions.on('closed', (session) => {
+    if (session.chatId === null) broadcast('sessionClosed', session.id)
+  })
+  deps.sessions.on('renamed', (id, name) => {
+    if (projectSession(id)) broadcast('sessionRenamed', id, name)
+  })
+  deps.chats.on('saved-changed', (sessions) => broadcast('savedSessionsChanged', sessions))
+  deps.worktrees.on('changed', (root, worktrees) => broadcast('worktreesChanged', root, worktrees))
+  deps.worktrees.on('removed', (root, paths) => broadcast('worktreesRemoved', root, paths))
+  deps.projectFolders.on('changed', (root, folder) =>
+    broadcast('projectFolderChanged', root, folder),
+  )
+  /** The agents the computers were told of last, if any were. */
+  let agentsSent: string | null = null
+  const agentsChanged = () => {
+    const agents = remoteAgents()
+    const text = JSON.stringify(agents)
+    if (text === agentsSent) return
+    agentsSent = text
+    broadcast('agentsChanged', agents)
+  }
+  deps.tools.on('changed', agentsChanged)
+  deps.providers.on('changed', agentsChanged)
+  deps.launchSettings.on('changed', agentsChanged)
 }

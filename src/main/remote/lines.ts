@@ -40,8 +40,11 @@ export function readLines(
   return () => socket.off('data', onData)
 }
 
-/** How much may wait to be sent on a connection before its other end is taken for stuck. */
-const MAX_UNSENT = 64 * 1024 * 1024
+/**
+ * How much may wait to be sent on a connection before its other end is
+ * taken for stuck: more than the longest line (see `MAX_SESSION_LINE`).
+ */
+const MAX_UNSENT = 128 * 1024 * 1024
 
 /**
  * Writes one JSON line, unless the connection is closed; ends the

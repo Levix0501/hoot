@@ -35,12 +35,19 @@ function service(
     projects = () => [],
     allowSource,
     name = directory,
-  }: { projects?: () => RemoteProject[]; allowSource?: () => boolean; name?: string } = {},
+    isLocal,
+  }: {
+    projects?: () => RemoteProject[]
+    allowSource?: () => boolean
+    name?: string
+    isLocal?: (id: string) => boolean
+  } = {},
 ): RemoteService {
   const created = new RemoteService({
     directory: path.join(folder, directory),
     listProjects: projects,
     name,
+    isLocal,
     host: { ports: () => [0], ...(allowSource && { allowSource }) },
   })
   services.push(created)

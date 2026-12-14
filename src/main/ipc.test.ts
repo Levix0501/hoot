@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import type { Dependencies } from '../shared/dependencies'
@@ -14,7 +14,7 @@ import type { ParentChange, SubIssues } from '../shared/sub-issues'
 import type { Labels } from '../shared/labels'
 import type { ChatInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
-import type { AddComputerResult, RemoteState } from '../shared/remote'
+import { remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
 import {
   findProvider,
   OWN_PROVIDER_IDS,
@@ -28,6 +28,8 @@ import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
 import type { SystemMemory } from '../shared/usage'
 import { LabelError } from './labels/label-store'
+import type { SessionSnapshot } from '../shared/pty-protocol'
+import type { HostApi } from './remote/remote-host'
 import { removeTestFolder } from './test-support'
 import { deletionInstruction } from './worktrees/deletion'
 import { mergeInstruction } from './worktrees/merge'
@@ -300,6 +302,7 @@ const worktreeAt = {
   innerMembers: [],
 }
 const worktrees = Object.assign(emitter(), {
+  known: vi.fn<() => Record<string, unknown[]>>(() => ({ [project.root]: [worktreeAt] })),
   currentWorktree: vi.fn<() => Promise<typeof worktreeAt | null>>(async () => worktreeAt),
   newWorktreeOptions: vi.fn<(root: string, from?: string) => Promise<unknown>>(async () => ({
     ok: false,
@@ -340,6 +343,7 @@ const remoteState: RemoteState = {
       address: '192.168.1.20',
       connection: 'connected',
       projects: [],
+      agents: null,
     },
   ],
 }
@@ -355,7 +359,59 @@ const remote = Object.assign(emitter(), {
   removeComputer: vi.fn<(id: string) => void>(),
   reconnectComputer: vi.fn<(id: string) => void>(),
   projectsChanged: vi.fn<() => void>(),
+  setHostApi: vi.fn<(api: HostApi) => void>(),
+  broadcast: vi.fn<(event: string, ...args: unknown[]) => void>(),
+  /** No other computer's projects show, unless a test adds them. */
+  computers: Object.assign(emitter(), {
+    sessions: vi.fn<() => SessionInfo[]>(() => []),
+    savedSessions: vi.fn<() => SavedSessionInfo[]>(() => []),
+    worktrees: () => ({}),
+    projectFolders: () => ({}),
+    ofSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
+    ofSavedSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
+    ofPath: vi.fn<(path: string) => typeof mirror | undefined>(() => undefined),
+    leaveSessions: vi.fn<() => void>(),
+  }),
 })
+/** A session of a project of the computer added. */
+const otherSession: SessionInfo = {
+  id: 'remote-1',
+  projectRoot: remotePath(computerId, '/Users/me/app'),
+  worktreePath: null,
+  chatId: null,
+  savedSessionId: null,
+  toolId: 'shell',
+  providerId: null,
+  issueId: null,
+  status: 'running',
+  exit: null,
+  program: null,
+}
+/** What another computer's window does here, as this computer's Hoot set it. */
+const hostApi = () => remote.setHostApi.mock.lastCall![0]
+/** The sizes the window was told its sessions' terminals take. */
+const toldWindow = () =>
+  webContents.send.mock.calls.filter(([channel]) => channel === IpcChannel.sessionResized)
+/** What the window asks of the computer added goes there. */
+const mirror = {
+  startSession: vi.fn<(request: StartSessionRequest) => Promise<unknown>>(async () => ({
+    ok: true,
+    session: otherSession,
+  })),
+  sessionSnapshot: vi.fn<(id: string) => Promise<SessionSnapshot | null>>(async () => null),
+  closeSession: vi.fn<(id: string) => Promise<void>>(async () => {}),
+  writeSession: vi.fn<(id: string, data: string, binary: boolean) => void>(),
+  resizeSession: vi.fn<(id: string, cols: number, rows: number) => void>(),
+  leaveSession: vi.fn<(id: string) => void>(),
+  renameSession: vi.fn<(id: string, customName: string | null) => void>(),
+  createSavedSession: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    ok: false,
+    message: 'Not now.',
+  })),
+  renameSavedSession: vi.fn<(id: string, name: string) => void>(),
+  setSavedSessionTitle: vi.fn<(id: string, title: string) => void>(),
+  deleteSavedSession: vi.fn<(id: string) => Promise<unknown>>(async () => ({ ok: true })),
+}
 const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
   setTreeWidth: vi.fn<(width: number) => void>(),
@@ -371,6 +427,7 @@ const fileWatcher = Object.assign(emitter(), {
 })
 const folderThere: ProjectFolderInfo = { missing: false, branch: 'main', displayName: 'main' }
 const projectFolders = Object.assign(emitter(), {
+  known: vi.fn<() => Record<string, ProjectFolderInfo>>(() => ({ [project.root]: folderThere })),
   list: vi.fn<() => Promise<Record<string, ProjectFolderInfo>>>(async () => ({
     [project.root]: folderThere,
   })),
@@ -394,7 +451,20 @@ const GB = 1_024 ** 3
 /** The computer's memory, as Hoot reads it. */
 const systemMemory = vi.fn<() => SystemMemory>(() => ({ total: 24 * GB, used: 20.6 * GB }))
 
+/** The sessions the session manager has, by id. */
+const ownSessions = new Map<string, SessionInfo>()
 const sessionManager = Object.assign(emitter(), {
+  knows: vi.fn<(id: string) => boolean>((id) => ownSessions.has(id)),
+  chatIdOf: vi.fn<(id: string) => string | null>((id) => ownSessions.get(id)?.chatId ?? null),
+  list: vi.fn<() => SessionInfo[]>(() => [...ownSessions.values()]),
+  getSnapshot: vi.fn<(id: string, keep?: boolean) => Promise<SessionSnapshot | null>>(
+    async () => null,
+  ),
+  close: vi.fn<(id: string) => Promise<void>>(async () => {}),
+  write: vi.fn<(id: string, data: string, binary: boolean) => void>(),
+  resize: vi.fn<(id: string, cols: number, rows: number) => void>(),
+  setCustomName: vi.fn<(id: string, customName: string | null) => void>(),
+  runsOf: vi.fn<(chatId: string) => boolean>(() => false),
   runningIdsOf: vi.fn<(toolId: string) => string[]>(() => []),
   closeOf: vi.fn<(chatId: string) => Promise<void>>(async () => {}),
   closeIn: vi.fn<(root: string, worktreePath: string) => Promise<void>>(async () => {}),
@@ -472,6 +542,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   agents.removeAllListeners()
   launchSettings.removeAllListeners()
+  providers.removeAllListeners()
   models.removeAllListeners()
   updates.removeAllListeners()
   workflows.removeAllListeners()
@@ -485,6 +556,8 @@ beforeEach(() => {
   projectFolders.removeAllListeners()
   fileWatcher.removeAllListeners()
   remote.removeAllListeners()
+  remote.computers.removeAllListeners()
+  ownSessions.clear()
   projectFolders.current.mockReset()
   projectFolders.current.mockImplementation(async (root) =>
     root === project.root ? folderThere : null,
@@ -495,7 +568,9 @@ beforeEach(() => {
     projects,
     getWindow: () => window,
     appInfo,
-    tools: emitter(),
+    tools: Object.assign(emitter(), {
+      getState: () => ({ detecting: false, tools: [], error: null }),
+    }),
     agents,
     launchSettings,
     providers,
@@ -1953,6 +2028,268 @@ describe('the messages of other computers', () => {
     remote.emit('paired', 'MacBook Pro')
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.remoteStateChanged, remoteState)
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.computerPaired, 'MacBook Pro')
+  })
+})
+
+describe("the sessions of other computers' projects", () => {
+  /** A session of this computer's project, and one of its chat. */
+  const own = { ...otherSession, id: 'own-1', projectRoot: project.root }
+  const ofChat = { ...own, id: 'chat-session-1', projectRoot: chat.folder, chatId: chat.id }
+
+  afterEach(() => {
+    // As they were made.
+    sessionManager.start.mockReset()
+    remote.computers.ofPath.mockReset()
+    remote.computers.ofSession.mockReset()
+    remote.computers.ofSavedSession.mockReset()
+  })
+
+  it('send what the window does with one of them to its computer, but not with one of its own', async () => {
+    remote.computers.ofPath.mockImplementation((value) =>
+      value === otherSession.projectRoot ? mirror : undefined,
+    )
+    remote.computers.ofSession.mockReturnValue(mirror)
+    const request = {
+      id: 'remote-2',
+      projectRoot: otherSession.projectRoot,
+      worktreePath: null,
+      toolId: 'shell',
+      issueId: null,
+      cols: 80,
+      rows: 24,
+    }
+    expect(await invoke(IpcChannel.startSession, request)).toEqual({
+      ok: true,
+      session: otherSession,
+    })
+    expect(mirror.startSession).toHaveBeenCalledWith(request)
+    // One the computer removed meanwhile no longer starts.
+    expect(
+      await invoke(IpcChannel.startSession, {
+        ...request,
+        projectRoot: remotePath('cd'.repeat(32), '/Users/me/app'),
+      }),
+    ).toEqual({ ok: false, message: 'The computer is no longer added.' })
+    await invoke(IpcChannel.closeSession, otherSession.id)
+    send(IpcChannel.writeSession, otherSession.id, 'ls\r')
+    send(IpcChannel.resizeSession, otherSession.id, 100, 30)
+    send(IpcChannel.setSessionCustomName, otherSession.id, 'Build')
+    expect(mirror.closeSession).toHaveBeenCalledWith(otherSession.id)
+    expect(mirror.writeSession).toHaveBeenCalledWith(otherSession.id, 'ls\r', false)
+    expect(mirror.resizeSession).toHaveBeenCalledWith(otherSession.id, 100, 30)
+    expect(mirror.renameSession).toHaveBeenCalledWith(otherSession.id, 'Build')
+    // Of a session of this computer's, this computer's wins.
+    ownSessions.set(own.id, own)
+    await invoke(IpcChannel.closeSession, own.id)
+    send(IpcChannel.writeSession, own.id, 'ls\r')
+    expect(sessionManager.close).toHaveBeenCalledWith(own.id)
+    expect(sessionManager.write).toHaveBeenCalledWith(own.id, 'ls\r', false)
+    expect(mirror.closeSession).toHaveBeenCalledTimes(1)
+    expect(mirror.writeSession).toHaveBeenCalledTimes(1)
+    // And so of a saved session of this computer's.
+    remote.computers.ofSavedSession.mockReturnValue(mirror)
+    send(IpcChannel.renameSavedSession, saved.id, 'Login')
+    send(IpcChannel.renameSavedSession, 'remote-saved-1', 'Login')
+    expect(chats.rename).toHaveBeenCalledWith(saved.id, 'Login')
+    expect(mirror.renameSavedSession.mock.calls).toEqual([['remote-saved-1', 'Login']])
+    expect(await invoke(IpcChannel.archiveSession, 'remote-saved-1')).toEqual({
+      ok: false,
+      message: 'A session on another computer cannot be archived.',
+    })
+  })
+
+  it("show the window those another computer's window started here, not those it started", async () => {
+    sessionManager.start.mockImplementation(async (asked) => {
+      const info = { ...own, id: asked.id }
+      sessionManager.emit('started', info)
+      return info
+    })
+    const request = {
+      projectRoot: project.root,
+      worktreePath: null,
+      toolId: 'shell',
+      issueId: null,
+      cols: 80,
+      rows: 24,
+    }
+    await invoke(IpcChannel.startSession, { ...request, id: 'window-1' })
+    await hostApi().startSession({ ...request, id: 'other-window-1' })
+    expect(
+      webContents.send.mock.calls.filter(([channel]) => channel === IpcChannel.sessionsAdded),
+    ).toEqual([[IpcChannel.sessionsAdded, [{ ...own, id: 'other-window-1' }]]])
+    sessionManager.emit('closed', own)
+    sessionManager.emit('renamed', own.id, 'Build')
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.sessionClosed, own.id)
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.sessionRenamed, own.id, 'Build')
+  })
+
+  it("let another computer's window do with this computer's projects, not with its chats", async () => {
+    ownSessions.set(own.id, own)
+    ownSessions.set(ofChat.id, ofChat)
+    const api = hostApi()
+    expect(api.state().sessions).toEqual([own])
+    expect(api.state().savedSessions).toEqual([saved, local])
+    const request = {
+      id: 'other-window-1',
+      projectRoot: project.root,
+      worktreePath: null,
+      toolId: 'claude',
+      issueId: null,
+      cols: 80,
+      rows: 24,
+    }
+    for (const refused of [
+      { ...request, chatId: chat.id, projectRoot: chat.folder },
+      { ...request, issueId: 7 },
+      { ...request, projectRoot: otherSession.projectRoot },
+    ]) {
+      expect(await api.startSession(refused)).toMatchObject({ ok: false })
+    }
+    expect(sessionManager.start).not.toHaveBeenCalled()
+    // Nor once more a saved session that runs, which its window here may show.
+    sessionManager.runsOf.mockReturnValueOnce(true)
+    expect(
+      await api.startSession({
+        ...request,
+        savedSessionId: saved.id,
+        worktreePath: saved.worktreePath,
+      }),
+    ).toEqual({ ok: false, message: 'The session is already open.' })
+    for (const id of [ofChat.id, 'gone']) {
+      expect(await api.getSessionSnapshot(id)).toBeNull()
+      await api.closeSession(id)
+      api.writeSession(id, 'ls\r', false)
+      api.resizeSession('viewer', id, 100, 30)
+      api.renameSession(id, 'Build')
+    }
+    expect(sessionManager.getSnapshot).not.toHaveBeenCalled()
+    expect(sessionManager.close).not.toHaveBeenCalled()
+    expect(sessionManager.write).not.toHaveBeenCalled()
+    expect(sessionManager.resize).not.toHaveBeenCalled()
+    expect(sessionManager.setCustomName).not.toHaveBeenCalled()
+    await api.getSessionSnapshot(own.id)
+    api.writeSession(own.id, 'ls\r', false)
+    // What its hooks reported meanwhile stays for this computer's window.
+    expect(sessionManager.getSnapshot).toHaveBeenCalledWith(own.id, true)
+    expect(sessionManager.write).toHaveBeenCalledWith(own.id, 'ls\r', false)
+    api.renameSavedSession(chat.id, 'Notes')
+    api.setSavedSessionTitle(chat.id, 'Notes')
+    expect(await api.deleteSavedSession(chat.id)).toEqual({
+      ok: false,
+      message: 'Invalid request.',
+    })
+    expect(chats.rename).not.toHaveBeenCalled()
+    expect(chats.setTitle).not.toHaveBeenCalled()
+    expect(chats.delete).not.toHaveBeenCalled()
+    api.renameSavedSession(saved.id, 'Login')
+    expect(chats.rename).toHaveBeenCalledWith(saved.id, 'Login')
+  })
+
+  it("tell other computers what happens to this computer's projects' sessions, not to its chats'", () => {
+    ownSessions.set(own.id, own)
+    ownSessions.set(ofChat.id, ofChat)
+    for (const session of [ofChat, own]) {
+      sessionManager.emit('started', session)
+      sessionManager.emit('data', session.id, 'ls\r', 4)
+      sessionManager.emit('data', session.id, 'ls\r')
+      sessionManager.emit('updated', session)
+      sessionManager.emit('renamed', session.id, 'Build')
+      sessionManager.emit('closed', session)
+    }
+    sessionManager.emit('restored', [ofChat, own])
+    expect(remote.broadcast.mock.calls).toEqual([
+      ['sessionsAdded', [own]],
+      ['sessionData', own.id, 'ls\r', 4],
+      ['sessionData', own.id, 'ls\r', null],
+      ['sessionUpdated', own],
+      ['sessionRenamed', own.id, 'Build'],
+      ['sessionClosed', own.id],
+      ['sessionsAdded', [own]],
+    ])
+  })
+})
+
+describe("the size of a session's terminal, which windows of several computers may show", () => {
+  const own = { ...otherSession, id: 'own-1', projectRoot: project.root }
+  const ofChat = { ...own, id: 'chat-session-1', projectRoot: chat.folder, chatId: chat.id }
+
+  afterEach(() => {
+    remote.computers.ofSession.mockReset()
+  })
+
+  it("is the window's alone while it is the only one showing the session", () => {
+    ownSessions.set(own.id, own)
+    send(IpcChannel.resizeSession, own.id, 120, 40)
+    expect(sessionManager.resize.mock.calls).toEqual([[own.id, 120, 40]])
+    expect(toldWindow()).toEqual([[IpcChannel.sessionResized, own.id, 120, 40]])
+    expect(remote.broadcast).toHaveBeenCalledWith('sessionResized', own.id, 120, 40)
+    // Of one this computer does not have.
+    send(IpcChannel.resizeSession, 'gone', 100, 30)
+    send(IpcChannel.resizeSession, own.id, 0, 30)
+    expect(sessionManager.resize).toHaveBeenCalledTimes(1)
+  })
+
+  it('is the smallest that the windows showing the session have room for, until they no longer show it', () => {
+    ownSessions.set(own.id, own)
+    const api = hostApi()
+    send(IpcChannel.resizeSession, own.id, 120, 40)
+    api.resizeSession('macbook:1', own.id, 90, 50)
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 90, 40)
+    // The window with more room is told the size the terminal takes.
+    send(IpcChannel.resizeSession, own.id, 200, 60)
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 90, 50)
+    expect(toldWindow().at(-1)).toEqual([IpcChannel.sessionResized, own.id, 90, 50])
+    expect(remote.broadcast).toHaveBeenLastCalledWith('sessionResized', own.id, 90, 50)
+    // The other computer's window no longer shows it.
+    api.leaveSession('macbook:1', own.id)
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 200, 60)
+    expect(toldWindow().at(-1)).toEqual([IpcChannel.sessionResized, own.id, 200, 60])
+    // Nor one whose connection closed.
+    api.resizeSession('macbook:2', own.id, 80, 24)
+    api.viewerLeft('macbook:2')
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 200, 60)
+    // Once no window shows it, it keeps its size.
+    api.resizeSession('macbook:3', own.id, 100, 30)
+    send(IpcChannel.leaveSessionView, own.id)
+    api.leaveSession('macbook:3', own.id)
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 100, 30)
+    expect(toldWindow().at(-1)).toEqual([IpcChannel.sessionResized, own.id, 100, 30])
+  })
+
+  it('counts no window that loaded again, nor any of a session that closed', async () => {
+    ownSessions.set(own.id, own)
+    send(IpcChannel.resizeSession, own.id, 80, 24)
+    hostApi().resizeSession('macbook:1', own.id, 120, 40)
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 80, 24)
+    // The window shows no session yet, of this computer's or of the others'.
+    await invoke(IpcChannel.getStartupState)
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 120, 40)
+    expect(remote.computers.leaveSessions).toHaveBeenCalledTimes(1)
+    send(IpcChannel.resizeSession, own.id, 80, 24)
+    sessionManager.emit('closed', own)
+    // As if new: the window's size no longer counts.
+    hostApi().resizeSession('macbook:1', own.id, 120, 40)
+    expect(sessionManager.resize).toHaveBeenLastCalledWith(own.id, 120, 40)
+  })
+
+  it("is another computer's to give to its own sessions", () => {
+    remote.computers.ofSession.mockReturnValue(mirror)
+    send(IpcChannel.resizeSession, otherSession.id, 100, 30)
+    send(IpcChannel.leaveSessionView, otherSession.id)
+    expect(mirror.resizeSession).toHaveBeenCalledWith(otherSession.id, 100, 30)
+    expect(mirror.leaveSession).toHaveBeenCalledWith(otherSession.id)
+    remote.computers.emit('session-resized', otherSession.id, 90, 30)
+    expect(toldWindow()).toEqual([[IpcChannel.sessionResized, otherSession.id, 90, 30]])
+    expect(sessionManager.resize).not.toHaveBeenCalled()
+  })
+
+  it("stays this computer's to give to the sessions of its chats", () => {
+    ownSessions.set(ofChat.id, ofChat)
+    hostApi().resizeSession('macbook:1', ofChat.id, 90, 30)
+    send(IpcChannel.resizeSession, ofChat.id, 120, 40)
+    expect(sessionManager.resize.mock.calls).toEqual([[ofChat.id, 120, 40]])
+    expect(toldWindow()).toEqual([[IpcChannel.sessionResized, ofChat.id, 120, 40]])
+    expect(remote.broadcast).not.toHaveBeenCalled()
   })
 })
 

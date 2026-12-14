@@ -28,38 +28,41 @@ export const FORMATS_OF: Readonly<Record<CodingToolId, readonly WireFormat[]>> =
 export type KeyHeader = 'bearer' | 'x-api-key'
 
 /** The marks Hoot draws for providers; `custom` for one it does not know. */
-export type ProviderMark =
-  | 'ai302'
-  | 'aihubmix'
-  | 'anthropic'
-  | 'azure'
-  | 'bailian'
-  | 'bedrock'
-  | 'commandcode'
-  | 'deepseek'
-  | 'fireworks'
-  | 'google'
-  | 'groq'
-  | 'huaweicloud'
-  | 'kimi'
-  | 'minimax'
-  | 'modelscope'
-  | 'ollama'
-  | 'openai'
-  | 'opencode'
-  | 'openrouter'
-  | 'pi'
-  | 'qwen'
-  | 'siliconcloud'
-  | 'stepfun'
-  | 'tencentcloud'
-  | 'vertexai'
-  | 'volcengine'
-  | 'xai'
-  | 'xiaomimimo'
-  | 'zai'
-  | 'zhipu'
-  | 'custom'
+export const PROVIDER_MARKS = [
+  'ai302',
+  'aihubmix',
+  'anthropic',
+  'azure',
+  'bailian',
+  'bedrock',
+  'commandcode',
+  'deepseek',
+  'fireworks',
+  'google',
+  'groq',
+  'huaweicloud',
+  'kimi',
+  'minimax',
+  'modelscope',
+  'ollama',
+  'openai',
+  'opencode',
+  'openrouter',
+  'pi',
+  'qwen',
+  'siliconcloud',
+  'stepfun',
+  'tencentcloud',
+  'vertexai',
+  'volcengine',
+  'xai',
+  'xiaomimimo',
+  'zai',
+  'zhipu',
+  'custom',
+] as const
+
+export type ProviderMark = (typeof PROVIDER_MARKS)[number]
 
 /**
  * A cloud that Claude Code reaches through its own support for it rather

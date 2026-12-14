@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
+import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
 import { sessionsSummary, sessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
@@ -25,9 +26,9 @@ import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
  * What a project's Local row's `⋯` menu and its context menu hold, the same
  * in both: the agents to start a session with in the project's own folder,
  * and Terminal, which starts a Terminal session in it; Reveal in Finder
- * (File Explorer on Windows) and Copy Path, as a worktree's menus hold them.
- * There is no Delete: the folder is the project's, and the row goes once its
- * sessions do.
+ * (File Explorer on Windows) and Copy Path, as a worktree's menus hold them,
+ * but for a folder on another computer. There is no Delete: the folder is
+ * the project's, and the row goes once its sessions do.
  */
 function LocalMenuEntries({
   components,
@@ -35,7 +36,7 @@ function LocalMenuEntries({
   testId,
 }: {
   components: MenuParts
-  project: Project
+  project: Pick<Project, 'root'>
   /** The prefix of the items' test ids, which tells the `⋯` menu from the context menu. */
   testId: string
 }) {
@@ -61,14 +62,18 @@ function LocalMenuEntries({
           />
         </SubContent>
       </Sub>
-      <Item disabled={missing} onClick={reveal} data-testid={`${testId}-reveal`}>
-        <FolderOpenIcon />
-        Reveal in {api.fileManager}
-      </Item>
-      <Item onClick={copyPath} data-testid={`${testId}-copy-path`}>
-        <CopyIcon />
-        Copy Path
-      </Item>
+      {!isRemotePath(project.root) && (
+        <>
+          <Item disabled={missing} onClick={reveal} data-testid={`${testId}-reveal`}>
+            <FolderOpenIcon />
+            Reveal in {api.fileManager}
+          </Item>
+          <Item onClick={copyPath} data-testid={`${testId}-copy-path`}>
+            <CopyIcon />
+            Copy Path
+          </Item>
+        </>
+      )}
     </>
   )
 }
@@ -86,7 +91,13 @@ function LocalMenuEntries({
  * right of it, unless the folder is missing, its `+`, which starts a session
  * in the folder as a worktree's `+` does in the worktree.
  */
-export function LocalItem({ project, expanded }: { project: Project; expanded: boolean }) {
+export function LocalItem({
+  project,
+  expanded,
+}: {
+  project: Pick<Project, 'root' | 'name'>
+  expanded: boolean
+}) {
   const states = useAppStore(
     useShallow((state) =>
       state.sessions

@@ -1,5 +1,21 @@
+import path from 'node:path'
 import { z } from 'zod'
-import type { RemoteProject } from '../../shared/remote'
+import type { ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import { REPORTED_EVENTS, type HookEventReport } from '../../shared/hoot-cli'
+import type {
+  CreateSavedSessionResult,
+  DeleteChatResult,
+  StartSessionRequest,
+  StartSessionResult,
+} from '../../shared/ipc'
+import type { KeptProgramStatus } from '../../shared/program-status'
+import type { ProjectFolderInfo } from '../../shared/project-folders'
+import { PROVIDER_MARKS } from '../../shared/providers'
+import type { SessionSnapshot } from '../../shared/pty-protocol'
+import type { RemoteAgent, RemoteProject } from '../../shared/remote'
+import type { SessionExit, SessionInfo } from '../../shared/session'
+import { CODING_TOOL_IDS, TOOL_IDS } from '../../shared/tools'
+import type { WorktreeInfo } from '../../shared/worktrees'
 import { cleanName } from './pairing'
 
 /**
@@ -17,8 +33,11 @@ import { cleanName } from './pairing'
  */
 export const SESSION_PROTOCOL = 'hoot'
 
-/** The longest line of a session connection. */
-export const MAX_SESSION_LINE = 8 * 1024 * 1024
+/**
+ * The longest line of a session connection: of a snapshot of a session's
+ * terminal, with its scrollback, at most.
+ */
+export const MAX_SESSION_LINE = 64 * 1024 * 1024
 
 /** The longest line before the two ends greeted each other: before either knows the other. */
 export const MAX_GREETING_LINE = 4_096
@@ -35,16 +54,114 @@ export const PING_INTERVAL_MS = 15_000
 /** How long a connection may be silent before it is taken for dead. */
 export const IDLE_TIMEOUT_MS = 45_000
 
-/** What the host does for a paired computer. */
-export interface HostFunctions {
-  listProjects(): RemoteProject[]
-  ping(): true
+/**
+ * What the host shows a paired computer of its projects, besides the
+ * projects: the sessions of its projects, not of its chats, their saved
+ * sessions, the projects' worktrees and own folders, and the agents a
+ * session there can start with. Paths are the host's.
+ */
+export interface HostState {
+  sessions: SessionInfo[]
+  savedSessions: SavedSessionInfo[]
+  /** By the root of each project. */
+  worktrees: Record<string, WorktreeInfo[]>
+  /** By the root of each project. */
+  projectFolders: Record<string, ProjectFolderInfo>
+  agents: RemoteAgent[] | null
 }
 
-/** What a paired computer does for the host. */
+/**
+ * What a paired computer may do on the host. What it sends is checked as
+ * what the host's own window sends.
+ */
+export interface HostFunctions {
+  ping(): true
+  getSessionSnapshot(id: string): Promise<SessionSnapshot | null>
+  /** A session of a project, maybe of a saved session; not of a chat. */
+  startSession(request: StartSessionRequest): Promise<StartSessionResult>
+  closeSession(id: string): Promise<void>
+  writeSession(id: string, data: string, binary: boolean): void
+  /**
+   * The size the client's window has room for while it shows the session:
+   * the session's terminal takes the smallest of those of the windows
+   * showing it (see `ClientFunctions.sessionResized`).
+   */
+  resizeSession(id: string, cols: number, rows: number): void
+  /** The client's window no longer shows the session. */
+  leaveSession(id: string): void
+  /** The client's window shows none of the host's sessions, as after it reloaded. */
+  leaveSessions(): void
+  renameSession(id: string, name: string | null): void
+  createSavedSession(
+    root: string,
+    worktreePath: string | null,
+    agentId: string,
+  ): Promise<CreateSavedSessionResult>
+  renameSavedSession(id: string, name: string): void
+  setSavedSessionTitle(id: string, title: string): void
+  deleteSavedSession(id: string): Promise<DeleteChatResult>
+}
+
+/** The host's functions that answer nothing: what the client sends as events. */
+export const HOST_EVENTS = [
+  'writeSession',
+  'resizeSession',
+  'leaveSession',
+  'leaveSessions',
+  'renameSession',
+  'renameSavedSession',
+  'setSavedSessionTitle',
+] as const satisfies (keyof HostFunctions)[]
+
+/**
+ * What the host tells a paired computer, in order: its projects as soon as
+ * it welcomed the computer, and the rest of what it shows (see `HostState`)
+ * as soon as it knows it; then each change as it happens. The client takes
+ * them in the order they come, each newer than the last.
+ */
 export interface ClientFunctions {
   projectsChanged(projects: RemoteProject[]): void
+  listed(state: HostState): void
+  sessionData(id: string, data: string, seq: number | null): void
+  sessionUpdated(session: SessionInfo): void
+  sessionHookEvent(id: string, report: HookEventReport): void
+  /** Sessions that started, or that the host took in again after it restarted. */
+  sessionsAdded(sessions: SessionInfo[]): void
+  sessionClosed(id: string): void
+  sessionRenamed(id: string, name: string | null): void
+  /**
+   * The size of the session's terminal, which a window showing it gives it
+   * no more of: told after each window says what it has room for, or no
+   * longer shows it.
+   */
+  sessionResized(id: string, cols: number, rows: number): void
+  savedSessionsChanged(sessions: SavedSessionInfo[]): void
+  worktreesChanged(root: string, worktrees: WorktreeInfo[]): void
+  worktreesRemoved(root: string, paths: string[]): void
+  projectFolderChanged(root: string, folder: ProjectFolderInfo): void
+  agentsChanged(agents: RemoteAgent[] | null): void
 }
+
+/** Every function of `ClientFunctions`, all of which the host sends as events. */
+export const CLIENT_EVENTS = [
+  'projectsChanged',
+  'listed',
+  'sessionData',
+  'sessionUpdated',
+  'sessionHookEvent',
+  'sessionsAdded',
+  'sessionClosed',
+  'sessionRenamed',
+  'sessionResized',
+  'savedSessionsChanged',
+  'worktreesChanged',
+  'worktreesRemoved',
+  'projectFolderChanged',
+  'agentsChanged',
+] as const satisfies (keyof ClientFunctions)[]
+
+/** The changes the host tells every paired computer it serves. */
+export type HostEvents = Omit<ClientFunctions, 'projectsChanged' | 'listed'>
 
 const name = z.string().max(1_000).transform(cleanName)
 
@@ -75,6 +192,177 @@ export const remoteProject = z.object({
 })
 
 export const remoteProjects = z.array(remoteProject).max(MAX_REMOTE_PROJECTS)
+
+/*
+ * What the host sends of its sessions and the rest, as the client takes it:
+ * what it does not know is left out, and a path is one of the host's, never
+ * longer than a path can be.
+ */
+
+/** The most of each kind of thing a host lists, beyond which it is taken for broken. */
+const MAX_LISTED = 10_000
+
+const id = z.string().min(1).max(100)
+/** A path as the host has it: whole, as on macOS, Linux or Windows. */
+export const hostPath = z
+  .string()
+  .min(1)
+  .max(4_096)
+  .refine((value) => path.posix.isAbsolute(value) || path.win32.isAbsolute(value))
+const text = z.string().max(100_000)
+const count = z.number().int().nonnegative()
+const time = z.number().finite()
+
+export const hostSessionId = id
+
+const sessionExit = z.object({
+  code: z.number().int().nullable(),
+  signal: z.string().max(100).nullable(),
+  abnormal: z.boolean(),
+}) satisfies z.ZodType<SessionExit>
+
+export const hostSession = z.object({
+  id,
+  projectRoot: hostPath,
+  worktreePath: hostPath.nullable(),
+  // The host lists no session of a chat.
+  chatId: z.null(),
+  savedSessionId: id.nullable(),
+  toolId: z.enum(TOOL_IDS),
+  providerId: z.string().max(1_000).nullable(),
+  issueId: z.number().int().positive().nullable(),
+  status: z.enum(['running', 'exited']),
+  exit: sessionExit.nullable(),
+  program: z.string().max(1_000).nullable(),
+}) satisfies z.ZodType<SessionInfo>
+
+/** A list the host sends, each of whose items the client checks on its own. */
+export const hostList = z.array(z.unknown()).max(MAX_LISTED)
+
+/** What the host sends by the root of each of its projects, each of which the client checks. */
+export const hostByRoot = z
+  .record(z.string(), z.unknown())
+  .refine((byRoot) => Object.keys(byRoot).length <= MAX_REMOTE_PROJECTS)
+
+/** A hook event as the client's window takes it: without the host's folder. */
+export const hostHookEvent = z.object({
+  event: z.enum(REPORTED_EVENTS),
+  startedAt: time,
+  subagent: z.boolean(),
+  turn: z.string().min(1).max(1_000).nullable(),
+  conversationId: z.string().min(1).max(1_000).nullable().optional(),
+  source: z.string().min(1).max(1_000).nullable().optional(),
+  reason: z.string().min(1).max(1_000).nullable().optional(),
+  provider: z.string().min(1).max(1_000).nullable().optional(),
+  model: z.string().min(1).max(1_000).nullable().optional(),
+}) satisfies z.ZodType<HookEventReport>
+
+const keptProgramStatus = z.object({
+  records: z
+    .array(
+      z.object({
+        id: z.string().max(1_000).nullable(),
+        state: z.enum(['idle', 'working', 'blocked', 'done', 'error']),
+      }),
+    )
+    .max(1_000),
+  shell: z.string().max(1_000).nullable(),
+}) satisfies z.ZodType<KeptProgramStatus>
+
+export const terminalDimension = z.number().int().positive().max(9_999)
+
+export const hostSnapshot = z.object({
+  snapshot: z.string(),
+  tail: z.string(),
+  cols: terminalDimension,
+  rows: terminalDimension,
+  title: text,
+  seq: count,
+  programStatus: keptProgramStatus.optional(),
+  unread: z.boolean().optional(),
+  customName: text.nullable(),
+  createdAt: time,
+  hookEvents: z.array(hostHookEvent).max(1_000).optional(),
+}) satisfies z.ZodType<SessionSnapshot>
+
+const chatInfo = {
+  id,
+  toolId: z.enum(CODING_TOOL_IDS),
+  folder: hostPath,
+  conversationId: z.string().max(1_000).nullable(),
+  title: text,
+  customName: text.nullable(),
+  hasMessages: z.boolean(),
+  createdAt: time,
+  lastOpenedAt: time,
+  providerId: z.string().max(1_000).nullable(),
+  model: z.string().max(1_000).nullable(),
+  agentId: z.string().max(1_000).nullable(),
+} satisfies { [K in Exclude<keyof ChatInfo, 'projectRoot' | 'worktreePath'>]: z.ZodType }
+
+export const hostSavedSession = z.object({
+  ...chatInfo,
+  projectRoot: hostPath,
+  worktreePath: hostPath.nullable(),
+}) satisfies z.ZodType<SavedSessionInfo>
+
+export const hostWorktree = z.object({
+  path: hostPath,
+  branch: z.string().max(1_000).nullable(),
+  displayName: z.string().max(1_000),
+  name: z.string().max(1_000).nullable(),
+  createdAt: time,
+  missing: z.boolean(),
+  locked: z.boolean(),
+  lockReason: text.nullable(),
+  // Relative to the worktree's root.
+  innerMembers: z.array(z.string().min(1).max(4_096)).max(1_000),
+}) satisfies z.ZodType<WorktreeInfo>
+
+export const hostProjectFolder = z.object({
+  missing: z.boolean(),
+  branch: z.string().max(1_000).nullable(),
+  displayName: z.string().max(1_000),
+}) satisfies z.ZodType<ProjectFolderInfo>
+
+export const hostAgent = z.object({
+  id,
+  harness: z.enum(CODING_TOOL_IDS),
+  name: z.string().max(1_000),
+  mark: z.enum(PROVIDER_MARKS).nullable(),
+  isDefault: z.boolean(),
+}) satisfies z.ZodType<RemoteAgent>
+
+/** The agents, or `null` while the host is still finding them. */
+export const hostAgents = z.array(z.unknown()).max(1_000).nullable()
+
+/**
+ * What the host lists of itself as a computer connects (see `HostState`):
+ * each item is checked on its own, so that one this Hoot cannot read, as
+ * of an agent it does not know, leaves out only that item.
+ */
+export const hostState = z.object({
+  sessions: hostList,
+  savedSessions: hostList,
+  worktrees: hostByRoot,
+  projectFolders: hostByRoot,
+  agents: hostAgents,
+})
+
+/** Why the host did not do something, as it says it. */
+const failure = z.object({ ok: z.literal(false), message: text })
+
+export const hostStartResult = z.union([
+  z.object({ ok: z.literal(true), session: hostSession }),
+  failure,
+])
+
+export const hostCreateSavedResult = z.union([
+  z.object({ ok: z.literal(true), session: hostSavedSession }),
+  failure,
+])
+
+export const hostDeleteResult = z.union([z.object({ ok: z.literal(true) }), failure])
 
 /** A birpc message as it may come from the other end, before birpc reads it. */
 export const rpcMessage = z.union([

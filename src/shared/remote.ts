@@ -1,3 +1,6 @@
+import type { ProviderMark } from './providers'
+import type { CodingToolId } from './tools'
+
 /**
  * The version of the protocol two Hoots speak over the network. A Hoot
  * connects only to one that speaks the same version.
@@ -64,6 +67,22 @@ export interface RemoteProject {
   name: string
 }
 
+/**
+ * An agent another computer starts sessions of its projects with, as its
+ * New Session menus show it.
+ */
+export interface RemoteAgent {
+  /** Its id on that computer. */
+  id: string
+  harness: CodingToolId
+  /** Its name there. */
+  name: string
+  /** The mark of its provider, which badges the harness's icon; `null` for none. */
+  mark: ProviderMark | null
+  /** Whether a session there starts with it when none is picked. */
+  isDefault: boolean
+}
+
 /** Another computer, whose projects this one shows: as it last listed them while connected. */
 export interface RemoteComputer {
   /** The SHA-256 fingerprint of its certificate, in hex. */
@@ -73,6 +92,43 @@ export interface RemoteComputer {
   address: string
   connection: RemoteConnection
   projects: RemoteProject[]
+  /**
+   * The agents a session there can start with, in the order its menus list
+   * them; `null` until it said, and while it is still looking for them.
+   */
+  agents: RemoteAgent[] | null
+}
+
+const REMOTE_PATH_PREFIX = 'hoot-remote:'
+
+const REMOTE_PATH = /^hoot-remote:([0-9a-f]{64}):([\s\S]+)$/
+
+/**
+ * A path on another computer as this one's window knows it: after a prefix
+ * that names the computer, and that no path of this computer's starts with.
+ * Every path that comes from another computer takes it before the window
+ * sees it, and leaves it on the way back, so that nothing another computer
+ * says names a folder of this one.
+ */
+export function remotePath(computerId: string, path: string): string {
+  return `${REMOTE_PATH_PREFIX}${computerId}:${path}`
+}
+
+/**
+ * The computer and its own path of a path `remotePath` made; `null` for
+ * anything else.
+ */
+export function parseRemotePath(value: string): { computerId: string; path: string } | null {
+  const match = REMOTE_PATH.exec(value)
+  return match === null ? null : { computerId: match[1]!, path: match[2]! }
+}
+
+/**
+ * Whether a path is another computer's, also one that `parseRemotePath`
+ * cannot read: never to be taken for one of this computer's.
+ */
+export function isRemotePath(value: string): boolean {
+  return value.startsWith(REMOTE_PATH_PREFIX)
 }
 
 /** Everything about other computers that the window shows. */

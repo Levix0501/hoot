@@ -395,7 +395,14 @@ export class WorktreeService extends EventEmitter<{
   async listAll(): Promise<Record<string, WorktreeInfo[]>> {
     const states = [...this.projects.values()]
     await Promise.all(states.map((state) => state.ready))
-    return Object.fromEntries(states.map((state) => [state.root, state.worktrees]))
+    return this.known()
+  }
+
+  /** Every project's worktrees as they were read last: none for one not read yet. */
+  known(): Record<string, WorktreeInfo[]> {
+    return Object.fromEntries(
+      [...this.projects.values()].map((state) => [state.root, state.worktrees]),
+    )
   }
 
   /**

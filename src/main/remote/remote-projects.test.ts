@@ -1,0 +1,506 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SavedSessionInfo } from '../../shared/chats'
+import type { HookEventReport } from '../../shared/hoot-cli'
+import type { StartSessionRequest } from '../../shared/ipc'
+import type { ProjectFolderInfo } from '../../shared/project-folders'
+import type { SessionSnapshot } from '../../shared/pty-protocol'
+import {
+  remotePath,
+  type RemoteAgent,
+  type RemoteProject,
+  type RemoteState,
+} from '../../shared/remote'
+import type { SessionInfo } from '../../shared/session'
+import type { WorktreeInfo } from '../../shared/worktrees'
+import { removeTestFolder } from '../test-support'
+import type { RemoteComputersEvents } from './remote-computers'
+import type { HostApi } from './remote-host'
+import type { HostState } from './remote-protocol'
+import { RemoteService } from './remote-service'
+
+let folder: string
+const services: RemoteService[] = []
+
+beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-remote-projects-'))
+})
+
+afterEach(async () => {
+  await Promise.all(services.splice(0).map((running) => running.stop()))
+  await removeTestFolder(folder)
+})
+
+const ROOT = '/Users/someone/api-server'
+const WORKTREE = '/Users/someone/.hoot/worktrees/api-server/fix-login'
+const PROJECTS: RemoteProject[] = [{ id: 1, root: ROOT, name: 'api-server' }]
+
+const SESSION: SessionInfo = {
+  id: '6f1d2c1e-0000-4000-8000-000000000001',
+  projectRoot: ROOT,
+  worktreePath: WORKTREE,
+  chatId: null,
+  savedSessionId: 'saved-1',
+  toolId: 'claude',
+  providerId: 'anthropic',
+  issueId: 7,
+  status: 'running',
+  exit: null,
+  program: null,
+}
+
+const TERMINAL: SessionInfo = {
+  ...SESSION,
+  id: '6f1d2c1e-0000-4000-8000-000000000002',
+  worktreePath: null,
+  savedSessionId: null,
+  toolId: 'shell',
+  providerId: null,
+  issueId: null,
+  program: 'zsh',
+}
+
+const SAVED: SavedSessionInfo = {
+  id: 'saved-1',
+  toolId: 'claude',
+  folder: WORKTREE,
+  projectRoot: ROOT,
+  worktreePath: WORKTREE,
+  conversationId: null,
+  title: 'Fix the login',
+  customName: null,
+  hasMessages: true,
+  createdAt: 1,
+  lastOpenedAt: 2,
+  providerId: 'anthropic',
+  model: null,
+  agentId: 'claude',
+}
+
+const WORKTREE_INFO: WorktreeInfo = {
+  path: WORKTREE,
+  branch: 'fix-login',
+  displayName: 'fix-login',
+  name: 'Fix login',
+  createdAt: 3,
+  missing: false,
+  locked: false,
+  lockReason: null,
+  innerMembers: ['packages/ui'],
+}
+
+const FOLDER: ProjectFolderInfo = { missing: false, branch: 'main', displayName: 'main' }
+
+const AGENTS: RemoteAgent[] = [
+  { id: 'claude', harness: 'claude', name: 'Claude Code', mark: null, isDefault: true },
+  { id: 'agent-2', harness: 'codex', name: 'DeepSeek', mark: 'deepseek', isDefault: false },
+]
+
+const SNAPSHOT: SessionSnapshot = {
+  snapshot: '\u001b[1mhello\u001b[0m',
+  tail: '',
+  cols: 80,
+  rows: 24,
+  title: 'Claude Code',
+  seq: 12,
+  customName: null,
+  createdAt: 4,
+  hookEvents: [
+    {
+      event: 'Stop',
+      startedAt: 5,
+      subagent: false,
+      turn: null,
+      folder: WORKTREE,
+    } as HookEventReport,
+  ],
+}
+
+/** What the host's Hoot does for the computers, which the tests change and look at. */
+function fakeApi(state: () => HostState) {
+  return {
+    ready: vi.fn<HostApi['ready']>(async () => {}),
+    state: vi.fn<HostApi['state']>(state),
+    getSessionSnapshot: vi.fn<HostApi['getSessionSnapshot']>(async () => SNAPSHOT),
+    startSession: vi.fn<HostApi['startSession']>(async () => ({ ok: false, message: 'Not now.' })),
+    closeSession: vi.fn<HostApi['closeSession']>(async () => {}),
+    writeSession: vi.fn<HostApi['writeSession']>(),
+    resizeSession: vi.fn<HostApi['resizeSession']>(),
+    leaveSession: vi.fn<HostApi['leaveSession']>(),
+    viewerLeft: vi.fn<HostApi['viewerLeft']>(),
+    renameSession: vi.fn<HostApi['renameSession']>(),
+    createSavedSession: vi.fn<HostApi['createSavedSession']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    renameSavedSession: vi.fn<HostApi['renameSavedSession']>(),
+    setSavedSessionTitle: vi.fn<HostApi['setSavedSessionTitle']>(),
+    deleteSavedSession: vi.fn<HostApi['deleteSavedSession']>(async () => ({ ok: true })),
+  } satisfies HostApi
+}
+
+const STATE: HostState = {
+  sessions: [SESSION, TERMINAL],
+  savedSessions: [SAVED],
+  worktrees: { [ROOT]: [WORKTREE_INFO] },
+  projectFolders: { [ROOT]: FOLDER },
+  agents: AGENTS,
+}
+
+/** Resolves once the state of `service` passes `check`. */
+function until(
+  remote: RemoteService,
+  check: (state: RemoteState) => boolean,
+  timeoutMs = 5_000,
+): Promise<RemoteState> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      remote.off('changed', onChanged)
+      reject(new Error(`Timed out: ${JSON.stringify(remote.getState())}`))
+    }, timeoutMs)
+    const onChanged = () => {
+      const state = remote.getState()
+      if (!check(state)) return
+      clearTimeout(timer)
+      remote.off('changed', onChanged)
+      resolve(state)
+    }
+    remote.on('changed', onChanged)
+    onChanged()
+  })
+}
+
+type Heard = {
+  [K in keyof RemoteComputersEvents]: [K, ...RemoteComputersEvents[K]]
+}[keyof RemoteComputersEvents]
+
+/** Everything the client's window hears of the host's projects, in order. */
+function listen(client: RemoteService): Heard[] {
+  const heard: Heard[] = []
+  const events = [
+    'session-data',
+    'session-updated',
+    'session-hook-event',
+    'sessions-added',
+    'sessions-reconnected',
+    'session-closed',
+    'session-renamed',
+    'session-resized',
+    'saved-sessions-changed',
+    'worktrees-changed',
+    'worktrees-removed',
+    'project-folder-changed',
+  ] as const
+  for (const event of events) {
+    client.computers.on(event, (...args: unknown[]) => heard.push([event, ...args] as Heard))
+  }
+  return heard
+}
+
+/**
+ * A host with the projects and the rest of `state`, sharing, and a client
+ * paired and connected to it, which listens to what it hears of them.
+ */
+async function connect(
+  state: () => HostState = () => STATE,
+  { isLocal }: { isLocal?: (id: string) => boolean } = {},
+) {
+  const host = new RemoteService({
+    directory: path.join(folder, 'host'),
+    listProjects: () => PROJECTS,
+    name: 'Mac mini',
+    host: { ports: () => [0] },
+  })
+  const client = new RemoteService({
+    directory: path.join(folder, 'client'),
+    listProjects: () => [],
+    name: 'MacBook',
+    isLocal,
+  })
+  services.push(host, client)
+  const api = fakeApi(state)
+  host.setHostApi(api)
+  const heard = listen(client)
+  await client.start()
+  await host.start()
+  await host.setSharing(true)
+  host.startPairing()
+  const { sharing } = host.getState()
+  if (sharing.pairing === null || sharing.pairing === 'locked') throw new Error('No code shown.')
+  const settings = JSON.parse(
+    fs.readFileSync(path.join(folder, 'host', 'settings.json'), 'utf8'),
+  ) as { remotePort: number }
+  const result = await client.addComputer(`127.0.0.1:${settings.remotePort}`, sharing.pairing.code)
+  if (!result.ok) throw new Error(`Not paired: ${result.error}`)
+  const id = result.computer.id
+  await until(client, ({ computers }) => computers[0]?.agents !== null)
+  return { host, client, api, heard, id, at: (hostPath: string) => remotePath(id, hostPath) }
+}
+
+describe('the projects of another computer', () => {
+  it('show its sessions, saved sessions, worktrees, folders and agents, under its paths', async () => {
+    const { client, heard, at } = await connect()
+
+    expect(client.getState().computers[0]?.agents).toEqual(AGENTS)
+    const session = { ...SESSION, projectRoot: at(ROOT), worktreePath: at(WORKTREE), issueId: null }
+    const terminal = { ...TERMINAL, projectRoot: at(ROOT) }
+    expect(client.computers.sessions()).toEqual([session, terminal])
+    const saved = {
+      ...SAVED,
+      folder: at(WORKTREE),
+      projectRoot: at(ROOT),
+      worktreePath: at(WORKTREE),
+    }
+    expect(client.computers.savedSessions()).toEqual([saved])
+    expect(client.computers.worktrees()).toEqual({
+      [at(ROOT)]: [{ ...WORKTREE_INFO, path: at(WORKTREE) }],
+    })
+    expect(client.computers.projectFolders()).toEqual({ [at(ROOT)]: FOLDER })
+    // The window hears of the saved sessions and the worktrees before the sessions below them.
+    expect(heard.map(([event]) => event)).toEqual([
+      'saved-sessions-changed',
+      'worktrees-changed',
+      'project-folder-changed',
+      'sessions-added',
+    ])
+    expect(heard.at(-1)).toEqual(['sessions-added', [session, terminal]])
+  })
+
+  it('pass on what happens there, under its paths', async () => {
+    const { host, client, heard, at } = await connect()
+    heard.length = 0
+
+    host.broadcast('sessionData', SESSION.id, 'output', 13)
+    host.broadcast('sessionData', TERMINAL.id, 'more', null)
+    host.broadcast('sessionUpdated', { ...SESSION, status: 'exited', exit: null })
+    const report: HookEventReport = { event: 'Stop', startedAt: 6, subagent: false, turn: null }
+    host.broadcast('sessionHookEvent', SESSION.id, { ...report, folder: WORKTREE })
+    host.broadcast('sessionRenamed', TERMINAL.id, 'Build')
+    host.broadcast('sessionResized', SESSION.id, 90, 30)
+    // Of a session the window does not know, and of no size a terminal can have.
+    host.broadcast('sessionResized', 'gone', 90, 30)
+    host.broadcast('sessionResized', SESSION.id, 0, 30)
+    host.broadcast('sessionResized', SESSION.id, 90.5, 30)
+    host.broadcast('worktreesChanged', ROOT, [])
+    host.broadcast('worktreesRemoved', ROOT, [WORKTREE])
+    host.broadcast('projectFolderChanged', ROOT, { ...FOLDER, branch: 'dev' })
+    host.broadcast('savedSessionsChanged', [])
+    host.broadcast('sessionClosed', TERMINAL.id)
+    host.broadcast('agentsChanged', AGENTS.slice(1))
+
+    await until(client, ({ computers }) => computers[0]?.agents?.length === 1)
+    expect(heard).toEqual([
+      ['session-data', SESSION.id, 'output', 13],
+      ['session-data', TERMINAL.id, 'more', undefined],
+      [
+        'session-updated',
+        {
+          ...SESSION,
+          projectRoot: at(ROOT),
+          worktreePath: at(WORKTREE),
+          issueId: null,
+          status: 'exited',
+        },
+      ],
+      // Without the folder on the host, which no window here has.
+      ['session-hook-event', SESSION.id, report],
+      ['session-renamed', TERMINAL.id, 'Build'],
+      ['session-resized', SESSION.id, 90, 30],
+      ['worktrees-changed', at(ROOT), []],
+      ['worktrees-removed', at(ROOT), [at(WORKTREE)]],
+      ['project-folder-changed', at(ROOT), { ...FOLDER, branch: 'dev' }],
+      ['saved-sessions-changed'],
+      ['session-closed', TERMINAL.id],
+    ])
+    expect(client.computers.sessions().map((session) => session.id)).toEqual([SESSION.id])
+    expect(client.computers.savedSessions()).toEqual([])
+    expect(client.computers.worktrees()).toEqual({ [at(ROOT)]: [] })
+  })
+
+  it('pass on what the window does with them, with the host’s paths', async () => {
+    const { client, api, at } = await connect()
+    const computer = client.computers.ofPath(at(ROOT))!
+    expect(client.computers.ofSession(SESSION.id)).toBe(computer)
+    expect(client.computers.ofSavedSession(SAVED.id)).toBe(computer)
+
+    expect(await computer.sessionSnapshot(SESSION.id)).toEqual({
+      ...SNAPSHOT,
+      hookEvents: [{ event: 'Stop', startedAt: 5, subagent: false, turn: null }],
+    })
+    expect(api.getSessionSnapshot).toHaveBeenCalledWith(SESSION.id)
+    computer.writeSession(SESSION.id, 'ls\r', false)
+    computer.resizeSession(SESSION.id, 100, 30)
+    computer.leaveSession(SESSION.id)
+    computer.leaveSessions()
+    computer.renameSession(SESSION.id, 'Login')
+    computer.renameSavedSession(SAVED.id, 'Login')
+    computer.setSavedSessionTitle(SAVED.id, 'Fixing the login')
+    expect(await computer.deleteSavedSession(SAVED.id)).toEqual({ ok: true })
+    await computer.closeSession(TERMINAL.id)
+
+    expect(api.writeSession).toHaveBeenCalledWith(SESSION.id, 'ls\r', false)
+    expect(api.resizeSession).toHaveBeenCalledWith(expect.any(String), SESSION.id, 100, 30)
+    // As one viewer of the host's sessions.
+    const viewer = api.resizeSession.mock.lastCall![0]
+    expect(api.leaveSession).toHaveBeenCalledWith(viewer, SESSION.id)
+    expect(api.viewerLeft).toHaveBeenCalledWith(viewer)
+    expect(api.renameSession).toHaveBeenCalledWith(SESSION.id, 'Login')
+    expect(api.renameSavedSession).toHaveBeenCalledWith(SAVED.id, 'Login')
+    expect(api.setSavedSessionTitle).toHaveBeenCalledWith(SAVED.id, 'Fixing the login')
+    expect(api.deleteSavedSession).toHaveBeenCalledWith(SAVED.id)
+    expect(api.closeSession).toHaveBeenCalledWith(TERMINAL.id)
+
+    expect(await computer.createSavedSession(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+      ok: false,
+      message: 'Not now.',
+    })
+    expect(api.createSavedSession).toHaveBeenCalledWith(ROOT, WORKTREE, 'claude')
+
+    const request: StartSessionRequest = {
+      id: '6f1d2c1e-0000-4000-8000-000000000003',
+      projectRoot: at(ROOT),
+      worktreePath: at(WORKTREE),
+      savedSessionId: SAVED.id,
+      toolId: 'claude',
+      issueId: null,
+      cols: 80,
+      rows: 24,
+    }
+    expect(await computer.startSession(request)).toEqual({ ok: false, message: 'Not now.' })
+    expect(api.startSession).toHaveBeenCalledWith({
+      ...request,
+      projectRoot: ROOT,
+      worktreePath: WORKTREE,
+      agentId: null,
+      issueId: null,
+    })
+    // Not a chat, an issue's session, or one in another computer's folder.
+    const refused = { ok: false, message: 'Invalid session request.' }
+    expect(await computer.startSession({ ...request, chatId: 'chat-1' })).toEqual(refused)
+    expect(await computer.startSession({ ...request, issueId: 3 })).toEqual(refused)
+    expect(await computer.startSession({ ...request, projectRoot: ROOT })).toEqual(refused)
+    expect(
+      await computer.startSession({
+        ...request,
+        worktreePath: remotePath('cd'.repeat(32), WORKTREE),
+      }),
+    ).toEqual(refused)
+    expect(api.startSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('show a session the window started there as the host tells of it', async () => {
+    let state = STATE
+    const { host, client, api, heard, at } = await connect(() => state)
+    heard.length = 0
+    const started: SessionInfo = { ...TERMINAL, id: '6f1d2c1e-0000-4000-8000-000000000004' }
+    api.startSession.mockImplementation(async () => {
+      // As the host's Hoot does: it tells every computer, then answers.
+      host.broadcast('sessionsAdded', [started])
+      host.broadcast('sessionData', started.id, 'prompt', 1)
+      host.broadcast('sessionUpdated', { ...started, program: 'vim' })
+      state = { ...state, sessions: [...state.sessions, started] }
+      return { ok: true as const, session: started } as never
+    })
+    const computer = client.computers.ofPath(at(ROOT))!
+
+    const result = await computer.startSession({
+      id: started.id,
+      projectRoot: at(ROOT),
+      worktreePath: null,
+      toolId: 'shell',
+      issueId: null,
+      cols: 80,
+      rows: 24,
+    })
+    // What it heard last, which is newer than the answer.
+    const shown = { ...started, projectRoot: at(ROOT), program: 'vim' }
+    expect(result).toEqual({ ok: true, session: shown })
+    // The window has the session it started: it hears what it writes, not that it was added.
+    expect(heard).toEqual([
+      ['session-data', started.id, 'prompt', 1],
+      ['session-updated', shown],
+    ])
+    expect(client.computers.sessions()).toContainEqual(shown)
+  })
+
+  it('leave out what the host sends that is not what it should be', async () => {
+    const { host, client, heard, at } = await connect(() => ({
+      ...STATE,
+      sessions: [
+        SESSION,
+        // A chat's, which no other computer sees, one in a folder that is no
+        // path, and one of an agent this Hoot does not know.
+        { ...TERMINAL, chatId: 'chat-1' },
+        { ...TERMINAL, projectRoot: 'relative/folder' },
+        { ...TERMINAL, toolId: 'unknown' as never },
+      ],
+      worktrees: { [ROOT]: [WORKTREE_INFO, { ...WORKTREE_INFO, path: '' }], relative: [] },
+      agents: [...AGENTS, { ...AGENTS[0]!, harness: 'unknown' as never }],
+    }))
+    expect(client.computers.sessions().map((session) => session.id)).toEqual([SESSION.id])
+    expect(client.computers.worktrees()).toEqual({
+      [at(ROOT)]: [{ ...WORKTREE_INFO, path: at(WORKTREE) }],
+    })
+    expect(client.getState().computers[0]?.agents).toEqual(AGENTS)
+    heard.length = 0
+
+    host.broadcast('sessionData', 'unknown', 'output', 1)
+    host.broadcast('worktreesChanged', '__proto__', [])
+    host.broadcast('projectFolderChanged', ROOT, { missing: 'no' } as never)
+    host.broadcast('sessionUpdated', { ...SESSION, toolId: 'unknown' } as never)
+    host.broadcast('sessionRenamed', SESSION.id, 'Last')
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    expect(heard).toEqual([['session-renamed', SESSION.id, 'Last']])
+    expect(client.computers.projectFolders()).toEqual({ [at(ROOT)]: FOLDER })
+  })
+
+  it('never take a session or chat of this computer’s for the host’s', async () => {
+    const { client } = await connect(() => STATE, {
+      isLocal: (id) => id === TERMINAL.id || id === SAVED.id,
+    })
+    expect(client.computers.sessions().map((session) => session.id)).toEqual([SESSION.id])
+    expect(client.computers.savedSessions()).toEqual([])
+    expect(client.computers.ofSession(TERMINAL.id)).toBeUndefined()
+  })
+
+  it('show again the sessions the window kept while the connection was down, as they are', async () => {
+    let state = STATE
+    const { host, client, heard, id } = await connect(() => state)
+    heard.length = 0
+
+    await host.setSharing(false)
+    await until(client, ({ computers }) => computers[0]?.connection === 'offline')
+    // The window keeps what it showed.
+    expect(client.computers.sessions()).toHaveLength(2)
+    const added: SessionInfo = { ...TERMINAL, id: '6f1d2c1e-0000-4000-8000-000000000005' }
+    state = { ...state, sessions: [{ ...SESSION, status: 'exited' }, added] }
+    await host.setSharing(true)
+    client.reconnectComputer(id)
+    await vi.waitFor(() => expect(heard.map(([event]) => event)).toContain('sessions-reconnected'))
+
+    const events = heard.filter(([event]) => event.startsWith('session'))
+    expect(events).toEqual([
+      ['session-closed', TERMINAL.id],
+      ['sessions-added', [expect.objectContaining({ id: added.id })]],
+      ['sessions-reconnected', [expect.objectContaining({ id: SESSION.id, status: 'exited' })]],
+    ])
+  })
+
+  it('go from the window once the computer is removed', async () => {
+    const { client, heard, id, at } = await connect()
+    heard.length = 0
+
+    client.removeComputer(id)
+    expect(heard).toEqual([
+      ['session-closed', SESSION.id],
+      ['session-closed', TERMINAL.id],
+      ['saved-sessions-changed'],
+      ['worktrees-changed', at(ROOT), []],
+    ])
+    expect(client.computers.sessions()).toEqual([])
+    expect(client.computers.savedSessions()).toEqual([])
+    expect(client.computers.ofPath(at(ROOT))).toBeUndefined()
+  })
+})

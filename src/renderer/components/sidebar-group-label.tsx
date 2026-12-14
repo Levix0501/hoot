@@ -1,6 +1,8 @@
 import { ChevronRightIcon } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
+import type { SessionsSummary } from '../lib/session-state'
 import { cn } from '../lib/utils'
+import { StateLight } from './state-light'
 import { CollapsibleTrigger } from './ui/collapsible'
 import { SidebarGroupLabel } from './ui/sidebar'
 
@@ -18,6 +20,24 @@ export const GROUP_ACTION =
  */
 export const HIDDEN_UNDER_GROUP_ACTION =
   'ml-auto group-hover/title:hidden group-has-focus-visible/title:hidden'
+
+/**
+ * What the title of a collapsed group of sessions shows at its right end
+ * while the group has sessions: the light of their most pressing state, as a
+ * worktree's row shows it.
+ */
+export function SummaryLight({ summary, testId }: { summary: SessionsSummary; testId: string }) {
+  return (
+    <>
+      <StateLight
+        state={summary.state}
+        className={HIDDEN_UNDER_GROUP_ACTION}
+        testId={`${testId}-light`}
+      />
+      <span className="sr-only">{summary.description}</span>
+    </>
+  )
+}
 
 /**
  * The title of one of the sidebar's groups, which expands and collapses the

@@ -92,6 +92,7 @@ import {
 } from '../../shared/session'
 import { folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
+import { isRemotePath, parseRemotePath } from '../../shared/remote'
 import type { SidebarGroupId } from '../../shared/sidebar-groups'
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockers, startBlockerText, type StartBlocker } from '../../shared/start-blockers'
@@ -109,6 +110,7 @@ import { api } from '../lib/api'
 import { isOnList, type ProjectChoice } from '../lib/project-choices'
 import type { SessionShortcut } from '../lib/session-shortcuts'
 import { toast } from '../lib/toast'
+import { useRemoteStore } from './remote-store'
 import {
   afterProgramStatus,
   ProgramStatusRecords,
@@ -1077,6 +1079,9 @@ const restoringSessions = new Set<string>()
  */
 const snapshotsRead = new Set<string>()
 
+/** The restoring sessions that were closed while the window read their snapshots. */
+const closedWhileRestoring = new Set<string>()
+
 /**
  * What arrived for each restoring session, in the order it arrived, for its
  * terminal once that has been given the session's snapshot: its output after
@@ -1088,6 +1093,32 @@ function hold(id: string, event: HeldEvent): void {
   const held = heldEvents.get(id)
   if (held) held.push(event)
   else heldEvents.set(id, [event])
+}
+
+/**
+ * Reads what the host of each session kept of it, for sessions being
+ * restored, whose events are held meanwhile.
+ */
+async function readSnapshots(
+  infos: readonly SessionInfo[],
+): Promise<Map<string, SessionSnapshot | null>> {
+  return new Map(
+    await Promise.all(
+      infos.map(async (info) => {
+        const snapshot = await api.getSessionSnapshot(info.id).catch(() => null)
+        snapshotsRead.add(info.id)
+        return [info.id, snapshot] as const
+      }),
+    ),
+  )
+}
+
+/** A restoring session's events are no longer held: it is restored, or went. */
+function forgetRestoring(id: string): void {
+  heldEvents.delete(id)
+  snapshotsRead.delete(id)
+  restoringSessions.delete(id)
+  closedWhileRestoring.delete(id)
 }
 
 /**
@@ -1111,6 +1142,67 @@ function writeArrived(id: string, data: string, onRead?: () => void): void {
 
 export function getSessionTerminal(id: string | null): SessionTerminal | undefined {
   return id === null ? undefined : terminals.get(id)
+}
+
+/** A terminal's size, in character cells. */
+interface TerminalSize {
+  cols: number
+  rows: number
+}
+
+/**
+ * The size of each session's terminal as the session's computer gave it
+ * last: the smallest that the windows showing the session have room for,
+ * this computer's and the others'. A pane showing it gives it no more.
+ */
+const givenSizes = new Map<string, TerminalSize>()
+
+/** What the terminal of each session a pane shows has room for there, as told last. */
+const toldRooms = new Map<string, TerminalSize>()
+
+function resizeTerminal(terminal: SessionTerminal['terminal'], size: TerminalSize): void {
+  if (terminal.cols !== size.cols || terminal.rows !== size.rows) {
+    terminal.resize(size.cols, size.rows)
+  }
+}
+
+/**
+ * Fits the terminal of a session that a pane shows to the pane, short of
+ * the size the session's computer gave it, and tells the computer what it
+ * has room for once that changed, or `again`, as after the session started
+ * or its computer came back: the computer answers with the size the session
+ * takes (see `onSessionResized`).
+ */
+export function fitShownTerminal(id: string, again = false): void {
+  const sessionTerminal = terminals.get(id)
+  if (!sessionTerminal?.terminal.element?.isConnected) return
+  const { terminal, fit } = sessionTerminal
+  const room = fit.proposeDimensions()
+  if (room === undefined || !(room.cols > 0 && room.rows > 0)) return
+  const given = givenSizes.get(id) ?? room
+  resizeTerminal(terminal, {
+    cols: Math.min(room.cols, given.cols),
+    rows: Math.min(room.rows, given.rows),
+  })
+  const told = toldRooms.get(id)
+  if (!again && told?.cols === room.cols && told.rows === room.rows) return
+  toldRooms.set(id, { cols: room.cols, rows: room.rows })
+  api.resizeSession(id, room.cols, room.rows)
+}
+
+/** No pane shows the session's terminal any more. */
+export function leaveShownTerminal(id: string): void {
+  toldRooms.delete(id)
+  api.leaveSessionView(id)
+}
+
+/** Disposes of a session's terminal, once the window no longer shows the session. */
+function disposeTerminal(id: string): void {
+  terminals.get(id)?.terminal.dispose()
+  terminals.delete(id)
+  arrivals.delete(id)
+  givenSizes.delete(id)
+  toldRooms.delete(id)
 }
 
 /**
@@ -1885,6 +1977,16 @@ export function orderedSessions(
   return [...sessions, ...chats]
 }
 
+/**
+ * The sessions of this computer's background terminal host: not those of the
+ * other computers' projects, which run there.
+ */
+function ownSessionIds(sessions: readonly UiSession[]): string[] {
+  return sessions
+    .filter((session) => !isRemotePath(session.projectRoot))
+    .map((session) => session.id)
+}
+
 function updateSession(
   sessions: UiSession[],
   id: string,
@@ -1966,7 +2068,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     terminal.onBinary((data) => {
       if (!hydratingTerminals.has(id)) api.writeSession(id, data, true)
     })
-    terminal.onResize(({ cols, rows }) => api.resizeSession(id, cols, rows))
     // What Claude Code is doing follows its title too, from when the output
     // that set it arrived.
     terminal.onTitleChange((title) => {
@@ -2025,12 +2126,21 @@ export const useAppStore = create<AppState>()((set, get) => {
       setGroupExpanded('chats', true)
       return
     }
-    const project = projects.find((candidate) => candidate.root === session.projectRoot)
-    if (!project) return
-    setGroupExpanded('projects', true)
-    setProjectExpanded(project.id, true)
-    if (session.worktreePath !== null) setWorktreeExpanded(project.root, session.worktreePath, true)
-    else setLocalExpanded(project.root, true)
+    const root = session.projectRoot
+    const remote = parseRemotePath(root)
+    if (remote !== null) {
+      // Another computer's group, and in it the project.
+      const { setComputerExpanded, setRemoteProjectExpanded } = useRemoteStore.getState()
+      setComputerExpanded(remote.computerId, true)
+      setRemoteProjectExpanded(root, true)
+    } else {
+      const project = projects.find((candidate) => candidate.root === root)
+      if (!project) return
+      setGroupExpanded('projects', true)
+      setProjectExpanded(project.id, true)
+    }
+    if (session.worktreePath !== null) setWorktreeExpanded(root, session.worktreePath, true)
+    else setLocalExpanded(root, true)
   }
 
   /**
@@ -2157,11 +2267,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (sessionShown) expandParentsOf(get().currentPage)
     // Once the window no longer shows them.
     setTimeout(() => {
-      for (const id of ids) {
-        terminals.get(id)?.terminal.dispose()
-        terminals.delete(id)
-        arrivals.delete(id)
-      }
+      for (const id of ids) disposeTerminal(id)
       // A newly shown session's terminal takes the focus by itself. Otherwise
       // give the focus back to the terminal if what had it went away.
       const focused = document.activeElement
@@ -2523,17 +2629,19 @@ export const useAppStore = create<AppState>()((set, get) => {
    * closed, and the pages of their issues go; a project that left it is
    * expanded when it is added again. The issues are read once Hoot knows its
    * projects, and again when a project joins the list, bringing its issues.
+   * The other computers' projects are not in it, and stay.
    */
   const applyProjects = (projects: Project[]) => {
     const state = get()
     const ids = new Set(projects.map((project) => project.id))
     const roots = new Set(projects.map((project) => project.root))
+    const left = (root: string) => !roots.has(root) && !isRemotePath(root)
     const known = new Set(state.projects.map((project) => project.id))
     const removed = new Set(
       state.projects.filter((project) => !ids.has(project.id)).map((project) => project.id),
     )
     const orphaned = state.sessions
-      .filter((session) => session.chatId === null && !roots.has(session.projectRoot))
+      .filter((session) => session.chatId === null && left(session.projectRoot))
       .map((session) => session.id)
     // The files of their folders close first, so that none shows in place of
     // a closed session; so do the issues open in their folders and those of
@@ -2541,9 +2649,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     // folders go back to the chats' row.
     const files = useFilesStore.getState()
     for (const [key, open] of Object.entries(files.folders)) {
-      if (!roots.has(open.folder.projectRoot)) files.closeFolderFiles(key)
+      if (left(open.folder.projectRoot)) files.closeFolderFiles(key)
     }
-    leaveFolders((folder) => !roots.has(folder.projectRoot))
+    leaveFolders((folder) => left(folder.projectRoot))
     closeIssueTabs(
       new Set(
         state.issues
@@ -2559,10 +2667,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       const collapsed = [...current.collapsedProjects].filter((id) => ids.has(id))
       return {
         worktrees: Object.fromEntries(
-          Object.entries(current.worktrees).filter(([root]) => roots.has(root)),
+          Object.entries(current.worktrees).filter(([root]) => !left(root)),
         ),
         projectFolders: Object.fromEntries(
-          Object.entries(current.projectFolders).filter(([root]) => roots.has(root)),
+          Object.entries(current.projectFolders).filter(([root]) => !left(root)),
         ),
         collapsedProjects:
           collapsed.length === current.collapsedProjects.size
@@ -3493,13 +3601,55 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
 
       /**
+       * Gives a restoring session's terminal what its host kept of its
+       * screen, and then what arrived for it since, each once, and calls
+       * `onKeptRead` once the terminal has read the first, or at once if the
+       * host kept nothing; from then on, its events go to it as they arrive.
+       */
+      const hydrate = (
+        info: SessionInfo,
+        snapshot: SessionSnapshot | null,
+        onKeptRead?: () => void,
+      ) => {
+        // Its screen, and the output the host had not put on it yet.
+        const kept = snapshot === null ? '' : snapshot.snapshot + snapshot.tail
+        if (kept !== '') {
+          hydratingTerminals.add(info.id)
+          writeArrived(info.id, kept, () => {
+            hydratingTerminals.delete(info.id)
+            onKeptRead?.()
+          })
+        }
+        // Most likely its shell, which has the foreground between commands,
+        // where the host's terminal did not keep which program is.
+        if (info.program !== null && !snapshot?.programStatus) {
+          terminals.get(info.id)?.programStatus.foregroundChanged(info.program)
+        }
+        // Those its hooks reported while no window showed it.
+        for (const report of snapshot?.hookEvents ?? []) takeHookEvent(info.id, report)
+        const held = heldEvents.get(info.id) ?? []
+        forgetRestoring(info.id)
+        for (const event of held) {
+          if (event.kind === 'hook-event') takeHookEvent(info.id, event.report)
+          else if (event.kind === 'updated') takeSessionUpdate(event.info)
+          else if (snapshot === null || event.seq === undefined || event.seq > snapshot.seq) {
+            writeArrived(info.id, event.data)
+          }
+        }
+        if (kept === '') onKeptRead?.()
+      }
+
+      /**
        * Takes in sessions of the background terminal host that the window
        * does not have: those that kept running while it was closed or
-       * reloaded, and those Hoot took in as it attached to the host again.
+       * reloaded, and those Hoot took in as it attached to the host again;
+       * and those another computer's window started in this computer's
+       * projects, and the other computers' sessions this window follows.
        * Each terminal reads what the host kept of its screen, then what
-       * arrived for it since, each once.
+       * arrived for it since, each once. Unless `show` is false, the window
+       * shows the first of them if it showed nothing.
        */
-      const restoreSessions = async (infos: readonly SessionInfo[]) => {
+      const restoreSessions = async (infos: readonly SessionInfo[], show = true) => {
         const fresh = infos.filter(
           (info) =>
             !restoringSessions.has(info.id) &&
@@ -3508,21 +3658,18 @@ export const useAppStore = create<AppState>()((set, get) => {
         )
         if (fresh.length === 0) return
         for (const info of fresh) restoringSessions.add(info.id)
-        const snapshots = new Map(
-          await Promise.all(
-            fresh.map(async (info) => {
-              const snapshot = await api.getSessionSnapshot(info.id).catch(() => null)
-              snapshotsRead.add(info.id)
-              return [info.id, snapshot] as const
-            }),
-          ),
-        )
+        const snapshots = await readSnapshots(fresh)
+        // Not those that went meanwhile.
+        const open = fresh.filter((info) => !closedWhileRestoring.has(info.id))
         for (const info of fresh) {
+          if (closedWhileRestoring.has(info.id)) forgetRestoring(info.id)
+        }
+        if (open.length === 0) return
+        for (const info of open) {
           const snapshot = snapshots.get(info.id) ?? null
-          const sessionTerminal = openTerminal(
-            info.id,
-            snapshot ? { cols: snapshot.cols, rows: snapshot.rows } : undefined,
-          )
+          const size = snapshot ? { cols: snapshot.cols, rows: snapshot.rows } : undefined
+          if (size) givenSizes.set(info.id, size)
+          const sessionTerminal = openTerminal(info.id, size)
           // What its programs reported up to its snapshot, which the reports after it add to.
           if (snapshot?.programStatus)
             sessionTerminal.programStatus.takeOver(snapshot.programStatus)
@@ -3532,7 +3679,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         set((state) => {
           const all = [
             ...state.sessions,
-            ...fresh.map((info) =>
+            ...open.map((info) =>
               fromInfo(
                 info,
                 info.chatId !== null
@@ -3544,7 +3691,7 @@ export const useAppStore = create<AppState>()((set, get) => {
               ),
             ),
           ]
-          const first = orderedSessions({ ...state, sessions: all })[0]
+          const first = show ? orderedSessions({ ...state, sessions: all })[0] : undefined
           const currentPage =
             state.currentPage ?? (first === undefined ? null : sessionPage(first.id))
           return {
@@ -3556,39 +3703,90 @@ export const useAppStore = create<AppState>()((set, get) => {
                 : visit(state.history, currentPage),
           }
         })
-        for (const info of fresh) {
-          const snapshot = snapshots.get(info.id) ?? null
-          // Its screen, and the output the host had not put on it yet.
-          const kept = snapshot === null ? '' : snapshot.snapshot + snapshot.tail
-          if (kept !== '') {
-            hydratingTerminals.add(info.id)
-            writeArrived(info.id, kept, () => hydratingTerminals.delete(info.id))
-          }
-          // Most likely its shell, which has the foreground between commands,
-          // where the host's terminal did not keep which program is.
-          if (info.program !== null && !snapshot?.programStatus) {
-            terminals.get(info.id)?.programStatus.foregroundChanged(info.program)
-          }
-          // Those its hooks reported while no window showed it.
-          for (const report of snapshot?.hookEvents ?? []) takeHookEvent(info.id, report)
-          const held = heldEvents.get(info.id) ?? []
-          heldEvents.delete(info.id)
-          snapshotsRead.delete(info.id)
-          restoringSessions.delete(info.id)
-          for (const event of held) {
-            if (event.kind === 'hook-event') takeHookEvent(info.id, event.report)
-            else if (event.kind === 'updated') takeSessionUpdate(event.info)
-            else if (snapshot === null || event.seq === undefined || event.seq > snapshot.seq) {
-              writeArrived(info.id, event.data)
-            }
-          }
-        }
+        for (const info of open) hydrate(info, snapshots.get(info.id) ?? null)
         if (shown === null) expandParentsOf(get().currentPage)
       }
+
+      /**
+       * Brings up to date the sessions of another computer that the window
+       * kept while the connection to it was down, as it is back: each
+       * terminal starts again from what that computer kept of its screen,
+       * at its size, then takes what arrived since, each once, and then
+       * fills its area again, which has the session's program draw itself
+       * anew if the sizes differ.
+       */
+      const resyncSessions = async (infos: readonly SessionInfo[]) => {
+        const kept = infos.filter(
+          (info) =>
+            !restoringSessions.has(info.id) &&
+            terminals.has(info.id) &&
+            findSession(info.id) !== undefined,
+        )
+        if (kept.length === 0) return
+        for (const info of kept) restoringSessions.add(info.id)
+        const snapshots = await readSnapshots(kept)
+        for (const info of kept) {
+          const sessionTerminal = terminals.get(info.id)
+          if (
+            closedWhileRestoring.has(info.id) ||
+            sessionTerminal === undefined ||
+            findSession(info.id) === undefined
+          ) {
+            forgetRestoring(info.id)
+            continue
+          }
+          const snapshot = snapshots.get(info.id) ?? null
+          if (snapshot !== null) {
+            const size = { cols: snapshot.cols, rows: snapshot.rows }
+            givenSizes.set(info.id, size)
+            sessionTerminal.terminal.reset()
+            resizeTerminal(sessionTerminal.terminal, size)
+            if (snapshot.programStatus) {
+              sessionTerminal.programStatus.takeOver(snapshot.programStatus)
+            }
+          }
+          takeSessionUpdate(info)
+          // The computer counts this window's again, if a pane shows it.
+          hydrate(info, snapshot, () => fitShownTerminal(info.id, true))
+        }
+      }
+
       api.onSessionsRestored((infos) => {
         void restoreSessions(infos).catch((error: unknown) =>
           console.error('Could not restore the sessions:', error),
         )
+      })
+      // Started by another window: a row in the sidebar, until it is opened.
+      api.onSessionsAdded((infos) => {
+        void restoreSessions(infos, false).catch((error: unknown) =>
+          console.error('Could not take in the sessions:', error),
+        )
+      })
+      api.onSessionsReconnected((infos) => {
+        void resyncSessions(infos).catch((error: unknown) =>
+          console.error('Could not bring the sessions up to date:', error),
+        )
+      })
+      // Closed elsewhere: from another computer's window, or by Hoot, as
+      // when the agent it ran was uninstalled. Those the window closed are
+      // gone from it already.
+      api.onSessionClosed((id) => {
+        if (restoringSessions.has(id)) closedWhileRestoring.add(id)
+        if (findSession(id)) removeSessions([id])
+        else givenSizes.delete(id)
+      })
+      // A pane showing the session gives its terminal no more than this.
+      api.onSessionResized((id, cols, rows) => {
+        givenSizes.set(id, { cols, rows })
+        const sessionTerminal = terminals.get(id)
+        if (sessionTerminal?.terminal.element?.isConnected) fitShownTerminal(id)
+        else if (sessionTerminal) resizeTerminal(sessionTerminal.terminal, { cols, rows })
+      })
+      // Renamed elsewhere, or by this window.
+      api.onSessionRenamed((id, customName) => {
+        const session = findSession(id)
+        if (!session || session.customName === customName) return
+        set((state) => ({ sessions: updateSession(state.sessions, id, { customName }) }))
       })
       api.onSessionCommand((command) => get().runMenuCommand(command))
       let chatsRead = false
@@ -3888,11 +4086,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           }
         })
         // Its terminal goes once the new page is in place.
-        setTimeout(() => {
-          terminals.get(ended.id)?.terminal.dispose()
-          terminals.delete(ended.id)
-          arrivals.delete(ended.id)
-        }, 0)
+        setTimeout(() => disposeTerminal(ended.id), 0)
       }
       // Continuing the chat, it takes the place of the tab of the one that ended.
       addSession(
@@ -3957,11 +4151,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           sessions: state.sessions.filter((session) => session.id !== ended.id),
           history: forget(state.history, (page) => pageIn(page, endedPages, new Set<number>())),
         }))
-        setTimeout(() => {
-          terminals.get(ended.id)?.terminal.dispose()
-          terminals.delete(ended.id)
-          arrivals.delete(ended.id)
-        }, 0)
+        setTimeout(() => disposeTerminal(ended.id), 0)
       }
       // Continuing the session, it takes the place of the tab of the one that ended.
       addSession(
@@ -3981,18 +4171,26 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     async newWorktreeSession(projectRoot, worktreePath, agentId) {
-      const { tools, providers, launchSettings } = get()
-      if (agentsChecking(tools, get().providers)) return
-      const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
-      if (agent === null || (agentId !== undefined && agent.id !== agentId)) {
-        toast.error('Could not start a session.', {
-          description: 'Set up an agent in the Agents page first.',
-        })
-        get().showSettings('agents')
-        return
+      let id: string
+      if (isRemotePath(projectRoot)) {
+        // One of the agents of the other computer, as its menus list them.
+        if (agentId === undefined) return
+        id = agentId
+      } else {
+        const { tools, providers, launchSettings } = get()
+        if (agentsChecking(tools, get().providers)) return
+        const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
+        if (agent === null || (agentId !== undefined && agent.id !== agentId)) {
+          toast.error('Could not start a session.', {
+            description: 'Set up an agent in the Agents page first.',
+          })
+          get().showSettings('agents')
+          return
+        }
+        id = agent.id
       }
       const result = await api
-        .createSavedSession(projectRoot, worktreePath, agent.id)
+        .createSavedSession(projectRoot, worktreePath, id)
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
         toast.error('Could not start a session.', { description: result.message })
@@ -4325,12 +4523,9 @@ export const useAppStore = create<AppState>()((set, get) => {
             }),
           }))
         }
-        // Resizes made while the process was starting do not reach it, so pass
-        // on the size the terminal has now if it changed since the start request.
-        const size = terminals.get(id)?.terminal
-        if (size && (size.cols !== cols || size.rows !== rows)) {
-          api.resizeSession(id, size.cols, size.rows)
-        }
+        // Its computer counts the pane showing it from now on: what it was
+        // told while the process was starting did not reach the process.
+        fitShownTerminal(id, true)
         return { ok: true }
       }
       // hoot, which asked for it, says why.
@@ -5034,13 +5229,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     async stopAllSessions() {
-      const ids = get().sessions.map((session) => session.id)
+      const ids = ownSessionIds(get().sessions)
       if (ids.length > 0) removeSessions(ids)
       await api.stopAllSessions()
     },
 
     async restartSessionHost() {
-      const ids = get().sessions.map((session) => session.id)
+      const ids = ownSessionIds(get().sessions)
       if (ids.length > 0) removeSessions(ids)
       await api.restartSessionHost()
     },

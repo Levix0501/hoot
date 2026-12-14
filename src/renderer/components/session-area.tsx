@@ -1,8 +1,10 @@
 import { FolderPlusIcon, SquareTerminalIcon } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { TERMINAL_MIN_WIDTH } from '../../shared/file-panel'
+import { isRemotePath } from '../../shared/remote'
 import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
+import { useRemoteStore } from '../store/remote-store'
 import { FilePanel, FilePanelToggle } from './files/file-panel'
 import { Button } from './ui/button'
 import { Workspace } from './workspace'
@@ -20,7 +22,8 @@ import {
  * row's panes (see `Workspace`), and for a folder, also its file panel,
  * right of them while it is shown, and the button that shows and hides it,
  * at the top row's right end. The files of the folder on screen are looked
- * at again as the window gets the focus, and followed on disk.
+ * at again as the window gets the focus, and followed on disk. A folder on
+ * another computer has no file panel.
  */
 export function WorkspacePage({
   strip,
@@ -36,7 +39,8 @@ export function WorkspacePage({
   const treeWidth = useFilesStore((state) => state.layout.treeWidth)
   const showFolder = useFilesStore((state) => state.showFolder)
   const folder = useMemo(
-    () => (projectRoot === null ? null : { projectRoot, worktreePath }),
+    () =>
+      projectRoot === null || isRemotePath(projectRoot) ? null : { projectRoot, worktreePath },
     [projectRoot, worktreePath],
   )
 
@@ -69,7 +73,11 @@ export function WorkspacePage({
 
 /** The empty page, shown when the main area shows no other page. */
 export function NoSession() {
+  // This computer's, or another computer's in its group.
   const hasProjects = useAppStore((state) => state.projects.length > 0)
+  const hasRemoteProjects = useRemoteStore(
+    (state) => state.remote?.computers.some((computer) => computer.projects.length > 0) === true,
+  )
   const addProject = useAppStore((state) => state.addProject)
   return (
     <>
@@ -82,12 +90,12 @@ export function NoSession() {
           </EmptyMedia>
           <EmptyTitle>No session</EmptyTitle>
           <EmptyDescription>
-            {hasProjects
+            {hasProjects || hasRemoteProjects
               ? 'Start a session from a project in the sidebar.'
               : 'Add a project to get started.'}
           </EmptyDescription>
         </EmptyHeader>
-        {!hasProjects && (
+        {!hasProjects && !hasRemoteProjects && (
           <EmptyContent>
             <Button onClick={() => void addProject()}>
               <FolderPlusIcon />

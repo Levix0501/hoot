@@ -1121,6 +1121,7 @@ function startWithDatabase(database: DatabaseSync): void {
       projects
         .list()
         .map((project) => ({ id: project.id, root: project.root, name: project.name })),
+    isLocal: (id) => sessions.knows(id) || chats.get(id) !== undefined,
   })
   remoteService = remote
   // And so are other computers' groups.

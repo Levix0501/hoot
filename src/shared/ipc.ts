@@ -361,9 +361,15 @@ export const IpcChannel = {
   closeSession: 'session:close',
   writeSession: 'session:write',
   resizeSession: 'session:resize',
+  leaveSessionView: 'session:leave-view',
+  sessionResized: 'session:resized',
   sessionData: 'session:data',
   sessionUpdated: 'session:updated',
   sessionsRestored: 'session:restored',
+  sessionsAdded: 'session:added',
+  sessionsReconnected: 'session:reconnected',
+  sessionClosed: 'session:closed',
+  sessionRenamed: 'session:renamed',
   sessionHookEvent: 'session:hook-event',
   sessionCommand: 'session:command',
   getSessionHostStatus: 'session-host:get-status',
@@ -670,15 +676,44 @@ export interface HootApi {
   /** Ends the session's process if it still runs, then forgets the session. */
   closeSession(id: string): Promise<void>
   writeSession(id: string, data: string, binary?: boolean): void
+  /**
+   * What a session's terminal has room for in the pane that shows it: the
+   * session takes the smallest size of those of the windows showing it,
+   * this computer's and the others', which `onSessionResized` tells.
+   */
   resizeSession(id: string, cols: number, rows: number): void
+  /** No pane shows the session any more. */
+  leaveSessionView(id: string): void
+  /**
+   * The size of a session's terminal, as one of the windows showing it said
+   * what it has room for, or no longer shows it.
+   */
+  onSessionResized(listener: (id: string, cols: number, rows: number) => void): () => void
   onSessionData(listener: (id: string, data: string, seq?: number) => void): () => void
   onSessionUpdated(listener: (session: SessionInfo) => void): () => void
   /**
    * Hoot took in sessions of the background terminal host that the window
    * did not list, as when it attached to the host again after the
-   * connection to it failed.
+   * connection to it failed. The window takes in those it does not have.
    */
   onSessionsRestored(listener: (sessions: SessionInfo[]) => void): () => void
+  /**
+   * Sessions that another window started: of another computer's connected
+   * to this one, in this computer's projects, or on another computer this
+   * one is connected to. The window takes in those it does not have,
+   * without showing them.
+   */
+  onSessionsAdded(listener: (sessions: SessionInfo[]) => void): () => void
+  /**
+   * Sessions on another computer that the window showed while the
+   * connection to it was down, as they are now that it is back: their
+   * terminals missed what the sessions wrote meanwhile.
+   */
+  onSessionsReconnected(listener: (sessions: SessionInfo[]) => void): () => void
+  /** A session is gone: whichever window closed it, or Hoot did. */
+  onSessionClosed(listener: (id: string) => void): () => void
+  /** A session was given another name, maybe by another window; `null` for its own again. */
+  onSessionRenamed(listener: (id: string, customName: string | null) => void): () => void
   /**
    * A running Claude Code session's hook reported an event, which comes in
    * order with the session's output, as `onSessionData` gives it.

@@ -11,9 +11,9 @@ import type { SessionTerminal } from './session-terminal'
  * draws with WebGL. Where WebGL is not available, or once its context is
  * lost, the terminal is drawn by the DOM renderer that xterm.js has built in.
  * The two renderers' cells differ in size: fit the terminal after calling
- * this; after a lost context it is fitted again here.
+ * this; after a lost context `fit` is called to fit it again.
  */
-export function drawWithWebgl({ terminal, fit }: SessionTerminal): IDisposable {
+export function drawWithWebgl({ terminal }: SessionTerminal, fit: () => void): IDisposable {
   const addon = new WebglAddon()
   try {
     terminal.loadAddon(addon)
@@ -29,7 +29,7 @@ export function drawWithWebgl({ terminal, fit }: SessionTerminal): IDisposable {
   const element = terminal.element!
   const useDomRenderer = () => {
     addon.dispose()
-    fit.fit()
+    fit()
   }
   element.addEventListener('webglcontextlost', useDomRenderer, { capture: true, once: true })
   return {

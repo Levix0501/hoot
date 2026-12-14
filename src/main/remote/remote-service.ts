@@ -5,7 +5,8 @@ import { promisify } from 'node:util'
 import type { AddComputerResult, RemoteProject, RemoteState } from '../../shared/remote'
 import { cleanName } from './pairing'
 import { RemoteComputers } from './remote-computers'
-import { RemoteHost, type RemoteHostOptions } from './remote-host'
+import { RemoteHost, type HostApi, type RemoteHostOptions } from './remote-host'
+import type { HostEvents } from './remote-protocol'
 import { RemoteStore } from './remote-store'
 
 const execFileAsync = promisify(execFile)
@@ -30,6 +31,11 @@ export interface RemoteServiceOptions {
   directory: string
   /** The projects this computer lists to the others. */
   listProjects(): RemoteProject[]
+  /**
+   * Whether this computer has a session or chat of its own by an id, which
+   * none of another computer's may then have.
+   */
+  isLocal?(id: string): boolean
   /** For tests: what the host is given besides. */
   host?: Pick<RemoteHostOptions, 'allowSource' | 'ports'>
   /** For tests: this computer's name. */
@@ -43,7 +49,8 @@ export interface RemoteServiceOptions {
 export class RemoteService extends EventEmitter<{ changed: []; paired: [name: string] }> {
   private readonly store: RemoteStore
   private readonly host: RemoteHost
-  private readonly computers: RemoteComputers
+  /** The computers this one connects to, and what the window shows of their projects. */
+  readonly computers: RemoteComputers
   private name: string
   /** Whether it stopped: Hoot quits, also while it starts. */
   private stopped = false
@@ -58,7 +65,11 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
       name: () => this.name,
       ...options.host,
     })
-    this.computers = new RemoteComputers({ store: this.store, name: () => this.name })
+    this.computers = new RemoteComputers({
+      store: this.store,
+      name: () => this.name,
+      isLocal: options.isLocal,
+    })
     this.host.on('changed', () => this.emit('changed'))
     this.host.on('paired', (name) => this.emit('paired', name))
     this.computers.on('changed', () => this.emit('changed'))
@@ -124,5 +135,18 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
   /** Lists this computer's projects again to the computers connected to it. */
   projectsChanged(): void {
     this.host.projectsChanged()
+  }
+
+  /** What this computer does for the computers connected to it, from when it can. */
+  setHostApi(api: HostApi): void {
+    this.host.setApi(api)
+  }
+
+  /** Tells the computers connected to this one something that happened here. */
+  readonly broadcast = <K extends keyof HostEvents>(
+    event: K,
+    ...args: Parameters<HostEvents[K]>
+  ): void => {
+    this.host.broadcast(event, ...args)
   }
 }

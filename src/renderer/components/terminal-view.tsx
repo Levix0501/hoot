@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { issueIdentifier, issuePasteParts } from '../../shared/issues'
+import { isRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { api } from '../lib/api'
 import { ISSUE_DRAG_TYPE, useIssueDrag } from '../lib/issue-drag'
@@ -9,7 +10,12 @@ import {
   sidebarSlide,
   sidebarSlideEnded,
 } from '../lib/sidebar-slide'
-import { getSessionTerminal, useAppStore } from '../store/app-store'
+import {
+  fitShownTerminal,
+  getSessionTerminal,
+  leaveShownTerminal,
+  useAppStore,
+} from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { droppedPathsText } from '../terminal/dropped-paths'
 import { drawWithWebgl } from '../terminal/webgl-renderer'
@@ -67,23 +73,28 @@ async function sidebarSettled(): Promise<void> {
 
 /**
  * Whether what is dragged over a session's terminal can be dropped on it:
- * files or folders, while the session's process runs.
+ * files or folders, while the session's process runs on this computer,
+ * where their paths are.
  */
 function canDropFiles(sessionId: string, event: React.DragEvent): boolean {
   if (!event.dataTransfer.types.includes('Files')) return false
   const session = useAppStore.getState().sessions.find((entry) => entry.id === sessionId)
-  return session?.status === 'running'
+  return session?.status === 'running' && !isRemotePath(session.projectRoot)
 }
 
 /**
  * Whether what is dragged over a session's terminal is an issue from the
- * sidebar that can be dropped on it: while an agent runs there, not a
- * Terminal session's shell.
+ * sidebar that can be dropped on it: while an agent runs there, on this
+ * computer, whose issues it can read, not a Terminal session's shell.
  */
 function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
   if (!event.dataTransfer.types.includes(ISSUE_DRAG_TYPE)) return false
   const session = useAppStore.getState().sessions.find((entry) => entry.id === sessionId)
-  return session?.status === 'running' && session.toolId !== 'shell'
+  return (
+    session?.status === 'running' &&
+    session.toolId !== 'shell' &&
+    !isRemotePath(session.projectRoot)
+  )
 }
 
 /**
@@ -186,13 +197,14 @@ export const TerminalView = memo(function TerminalView({
     const host = hostRef.current
     const sessionTerminal = getSessionTerminal(sessionId)
     if (!host || !sessionTerminal) return
-    const { terminal, fit } = sessionTerminal
+    const { terminal } = sessionTerminal
     if (!terminal.element) terminal.open(host)
     else if (terminal.element.parentElement !== host) host.append(terminal.element)
-    const renderer = drawWithWebgl(sessionTerminal)
-    // Fill the area, which may have changed size while the session was not shown;
-    // a new size reaches the session's process through the terminal's resize event.
-    fit.fit()
+    const fit = () => fitShownTerminal(sessionId)
+    const renderer = drawWithWebgl(sessionTerminal, fit)
+    // Fill the area, which may have changed size while the session was not
+    // shown; the session's computer counts this pane from now on.
+    fit()
     // While the sidebar or the file panel slides in or out, or an edge of
     // either is dragged, the area changes width on every frame: the grid
     // keeps its size until they are in place, then takes the area's new size
@@ -201,14 +213,14 @@ export const TerminalView = memo(function TerminalView({
     let waiting = false
     const observer = new ResizeObserver(() => {
       if (!sidebarMoving()) {
-        fit.fit()
+        fit()
         return
       }
       if (waiting) return
       waiting = true
       void sidebarSettled().then(() => {
         waiting = false
-        if (shown) fit.fit()
+        if (shown) fit()
       })
     })
     observer.observe(host)
@@ -217,8 +229,6 @@ export const TerminalView = memo(function TerminalView({
     if (session?.status === 'starting' && !launchedSessions.has(sessionId)) {
       launchedSessions.add(sessionId)
       void useAppStore.getState().launchSession(sessionId, terminal.cols, terminal.rows)
-    } else if (session?.status === 'running') {
-      api.resizeSession(sessionId, terminal.cols, terminal.rows)
     }
     if (focusedRef.current) terminal.focus()
 
@@ -226,6 +236,7 @@ export const TerminalView = memo(function TerminalView({
       shown = false
       observer.disconnect()
       renderer.dispose()
+      leaveShownTerminal(sessionId)
     }
   }, [sessionId])
 

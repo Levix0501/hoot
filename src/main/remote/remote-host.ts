@@ -19,6 +19,7 @@ import { readLines, writeLine } from './lines'
 import { pairAsHost, PAIRING_PROTOCOL } from './pairing'
 import {
   CALL_TIMEOUT_MS,
+  CLIENT_EVENTS,
   GREETING_TIMEOUT_MS,
   helloMessage,
   IDLE_TIMEOUT_MS,
@@ -27,7 +28,9 @@ import {
   rpcMessage,
   SESSION_PROTOCOL,
   type ClientFunctions,
+  type HostEvents,
   type HostFunctions,
+  type HostState,
 } from './remote-protocol'
 import type { RemoteStore } from './remote-store'
 import { isLocalSource, reachableAddresses } from './sources'
@@ -44,6 +47,30 @@ export const MAX_PAIRING_GUESSES = 5
 /** How many connections may be open at once, from any computers, and from one address. */
 const MAX_CONNECTIONS = 64
 export const MAX_CONNECTIONS_PER_ADDRESS = 8
+
+/** What a paired computer's window does as a viewer of the host's sessions. */
+type ViewerFunctions = 'resizeSession' | 'leaveSession'
+
+/**
+ * What the host does for a paired computer besides listing its projects, as
+ * it does for its own window, which checks what comes in the same way: it
+ * may be anything. A paired computer's window is a viewer of the host's
+ * sessions, as the host's own is, which `viewer` names.
+ */
+export type HostApi = {
+  [K in Exclude<keyof HostFunctions, 'ping' | 'leaveSessions' | ViewerFunctions>]: (
+    ...args: unknown[]
+  ) => ReturnType<HostFunctions[K]>
+} & {
+  [K in ViewerFunctions]: (viewer: string, ...args: unknown[]) => ReturnType<HostFunctions[K]>
+} & {
+  /** A viewer shows none of the sessions: its window reloaded, or its computer's connection closed. */
+  viewerLeft(viewer: string): void
+  /** Settles once what `state` gives is known, as after Hoot started. */
+  ready(): Promise<void>
+  /** What the computers show of this one now. */
+  state(): HostState
+}
 
 export interface RemoteHostOptions {
   store: RemoteStore
@@ -65,6 +92,9 @@ interface Session {
   fingerprint: string
   rpc: BirpcReturn<ClientFunctions, HostFunctions>
 }
+
+/** Why a paired computer's call failed while the host could not take it yet. */
+const NOT_READY = 'Hoot on this computer is not ready yet.'
 
 /** The code shown while pairing, and how many times it was tried. */
 interface Pairing {
@@ -124,9 +154,31 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   /** Those whose handshakes ended, as TLS sockets. */
   private readonly sockets = new Set<TLSSocket>()
   private readonly sessions = new Map<TLSSocket, Session>()
+  private api: HostApi | null = null
+  private readonly apiSet = Promise.withResolvers<HostApi>()
+  /** How many connections were served, which tells their viewers apart. */
+  private served = 0
 
   constructor(private readonly options: RemoteHostOptions) {
     super()
+  }
+
+  /** What Hoot does for paired computers, from when it can. */
+  setApi(api: HostApi): void {
+    this.api = api
+    this.apiSet.resolve(api)
+  }
+
+  /** Tells every connected computer something that happened here. */
+  broadcast<K extends keyof HostEvents>(event: K, ...args: Parameters<HostEvents[K]>): void {
+    for (const session of this.sessions.values()) {
+      const send = session.rpc.$callEvent as (
+        name: K,
+        ...rest: Parameters<HostEvents[K]>
+      ) => Promise<void>
+      // A connection that closed meanwhile is ended already.
+      send(event, ...args).catch(() => {})
+    }
   }
 
   /** Starts listening, unless it already does; says why it could not, if it could not. */
@@ -277,7 +329,22 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   projectsChanged(): void {
     if (this.sessions.size === 0) return
     const projects = this.options.listProjects()
-    for (const session of this.sessions.values()) session.rpc.projectsChanged(projects)
+    for (const session of this.sessions.values()) {
+      session.rpc.projectsChanged(projects).catch(() => {})
+    }
+  }
+
+  /** Tells a computer that connected what it shows of this one besides the projects. */
+  private async list(rpc: BirpcReturn<ClientFunctions, HostFunctions>): Promise<void> {
+    const api = await this.apiSet.promise
+    try {
+      await api.ready()
+    } catch (error) {
+      console.error('Could not list this computer’s sessions to another:', error)
+      return
+    }
+    if (rpc.$closed) return
+    rpc.listed(api.state()).catch(() => {})
   }
 
   private nextCode(guesses: number): void {
@@ -381,9 +448,25 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         name: this.options.name(),
       })
       let rpcHandler: ((message: unknown) => unknown) | null = null
+      const viewer = `${fingerprint}:${++this.served}`
+      const api = (): HostApi => {
+        if (this.api === null) throw new Error(NOT_READY)
+        return this.api
+      }
       const functions: HostFunctions = {
-        listProjects: () => this.options.listProjects(),
         ping: () => true,
+        getSessionSnapshot: (id) => api().getSessionSnapshot(id),
+        startSession: (request) => api().startSession(request),
+        closeSession: (id) => api().closeSession(id),
+        writeSession: (...args) => api().writeSession(...args),
+        resizeSession: (...args) => api().resizeSession(viewer, ...args),
+        leaveSession: (...args) => api().leaveSession(viewer, ...args),
+        leaveSessions: () => api().viewerLeft(viewer),
+        renameSession: (...args) => api().renameSession(...args),
+        createSavedSession: (...args) => api().createSavedSession(...args),
+        renameSavedSession: (...args) => api().renameSavedSession(...args),
+        setSavedSessionTitle: (...args) => api().setSavedSessionTitle(...args),
+        deleteSavedSession: (id) => api().deleteSavedSession(id),
       }
       const rpc = createBirpc<ClientFunctions, HostFunctions>(functions, {
         post: (outgoing) => writeLine(socket, outgoing),
@@ -392,7 +475,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         },
         serialize: serializeRpcMessage,
         deserialize: deserializeRpcMessage,
-        eventNames: ['projectsChanged'],
+        eventNames: [...CLIENT_EVENTS],
         timeout: CALL_TIMEOUT_MS,
         // Only the functions above, not what their object inherits.
         resolver: (name, resolved) => (Object.hasOwn(functions, name) ? resolved : undefined),
@@ -409,9 +492,15 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       socket.once('close', () => {
         this.sessions.delete(socket)
         if (!rpc.$closed) rpc.$close(new Error('The connection closed.'))
+        this.api?.viewerLeft(viewer)
         this.emit('changed')
       })
       this.emit('changed')
+      // What the computer shows of this one, from the start: the projects at
+      // once, the rest once Hoot knows it. Each is read as it is sent, so that
+      // every change sent after it is newer.
+      rpc.projectsChanged(this.options.listProjects()).catch(() => {})
+      void this.list(rpc)
     }
     const greeting = setTimeout(() => socket.destroy(), GREETING_TIMEOUT_MS)
     socket.once('close', () => clearTimeout(greeting))

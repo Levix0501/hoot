@@ -2,6 +2,11 @@ import { EventEmitter } from 'node:events'
 import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
+import type { SavedSessionInfo } from '../../shared/chats'
+import type { HookEventReport } from '../../shared/hoot-cli'
+import type { ProjectFolderInfo } from '../../shared/project-folders'
+import type { SessionInfo } from '../../shared/session'
+import type { WorktreeInfo } from '../../shared/worktrees'
 import {
   formatAddress,
   parseAddress,
@@ -14,11 +19,13 @@ import {
   type RemoteProject,
 } from '../../shared/remote'
 import { fingerprintOf } from './certificate'
+import { ComputerMirror } from './computer-mirror'
 import { readLines, writeLine } from './lines'
 import { pairAsClient, PAIRING_PROTOCOL } from './pairing'
 import {
   CALL_TIMEOUT_MS,
   GREETING_TIMEOUT_MS,
+  HOST_EVENTS,
   IDLE_TIMEOUT_MS,
   MAX_GREETING_LINE,
   MAX_SESSION_LINE,
@@ -112,6 +119,8 @@ interface LinkOptions {
   named(name: string): void
   /** The projects the computer listed. */
   listed(projects: RemoteProject[]): void
+  /** What the window shows of the computer's projects besides them. */
+  mirror: ComputerMirror
 }
 
 /**
@@ -237,8 +246,10 @@ class ComputerLink {
         return
       }
       let rpcHandler: ((message: unknown) => unknown) | null = null
+      const { mirror } = this.options
       const functions: ClientFunctions = {
         projectsChanged: (projects) => this.list(projects),
+        ...mirror.functions,
       }
       const rpc = createBirpc<HostFunctions, ClientFunctions>(functions, {
         post: (next) => writeLine(socket, next),
@@ -247,11 +258,13 @@ class ComputerLink {
         },
         serialize: serializeRpcMessage,
         deserialize: deserializeRpcMessage,
+        eventNames: [...HOST_EVENTS],
         timeout: CALL_TIMEOUT_MS,
         resolver: (name, resolved) => (Object.hasOwn(functions, name) ? resolved : undefined),
       })
       close = () => {
         if (!rpc.$closed) rpc.$close(new Error('The connection closed.'))
+        mirror.disconnected(rpc)
       }
       onMessage = (next) => {
         const parsed = rpcMessage.safeParse(next)
@@ -264,11 +277,9 @@ class ComputerLink {
       this.failures = 0
       this.trying = false
       if (welcome.data.name !== this.computer.name) this.options.named(welcome.data.name)
+      // The computer lists its projects and the rest by itself, in order.
+      mirror.connected(rpc)
       this.set('connected')
-      rpc.listProjects().then(
-        (projects) => this.list(projects),
-        () => {},
-      )
       pinger = setInterval(() => {
         rpc.ping().catch(() => socket.destroy())
       }, PING_INTERVAL_MS)
@@ -303,21 +314,84 @@ class ComputerLink {
   }
 }
 
+/** What the window hears of the other computers' projects (see `MirrorEvents`). */
+export interface RemoteComputersEvents {
+  /** The computers changed: their names, connections, projects or agents. */
+  changed: []
+  'session-data': [id: string, data: string, seq: number | undefined]
+  'session-updated': [session: SessionInfo]
+  'session-hook-event': [id: string, report: HookEventReport]
+  'sessions-added': [sessions: SessionInfo[]]
+  'sessions-reconnected': [sessions: SessionInfo[]]
+  'session-closed': [id: string]
+  'session-renamed': [id: string, name: string | null]
+  'session-resized': [id: string, cols: number, rows: number]
+  'saved-sessions-changed': []
+  'worktrees-changed': [root: string, worktrees: WorktreeInfo[]]
+  'worktrees-removed': [root: string, paths: string[]]
+  'project-folder-changed': [root: string, folder: ProjectFolderInfo]
+}
+
 /**
  * The computers this one connects to: it pairs with one when the user adds
- * it, and stays connected to each, to show its projects.
+ * it, and stays connected to each, to show its projects, and what this
+ * computer's window shows of them besides (see `ComputerMirror`).
  */
-export class RemoteComputers extends EventEmitter<{ changed: [] }> {
+export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
   private readonly links = new Map<string, ComputerLink>()
+  /** By the computer's id, also while it is not connected. */
+  private readonly mirrors = new Map<string, ComputerMirror>()
 
   constructor(
     private readonly options: {
       store: RemoteStore
       /** This computer's name, as the others show it. */
       name(): string
+      /** Whether this computer has a session or chat of its own by an id. */
+      isLocal?(id: string): boolean
     },
   ) {
     super()
+  }
+
+  /** The sessions of the computers' projects, as the window knows them. */
+  sessions(): SessionInfo[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.listSessions())
+  }
+
+  savedSessions(): SavedSessionInfo[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.listSavedSessions())
+  }
+
+  /** By the root of each project, as the window knows it. */
+  worktrees(): Record<string, WorktreeInfo[]> {
+    return Object.fromEntries(
+      [...this.mirrors.values()].flatMap((mirror) => mirror.listWorktrees()),
+    )
+  }
+
+  /** By the root of each project, as the window knows it. */
+  projectFolders(): Record<string, ProjectFolderInfo> {
+    return Object.fromEntries([...this.mirrors.values()].flatMap((mirror) => mirror.listFolders()))
+  }
+
+  /** The computer of a session the window knows, or is starting there. */
+  ofSession(id: string): ComputerMirror | undefined {
+    return [...this.mirrors.values()].find((mirror) => mirror.hasSession(id))
+  }
+
+  ofSavedSession(id: string): ComputerMirror | undefined {
+    return [...this.mirrors.values()].find((mirror) => mirror.hasSavedSession(id))
+  }
+
+  /** The computer of a path the window gives as one of another computer's (see `remotePath`). */
+  ofPath(path: string): ComputerMirror | undefined {
+    return [...this.mirrors.values()].find((mirror) => mirror.ownPath(path) !== null)
+  }
+
+  /** The window shows none of the computers' sessions, as after it reloaded. */
+  leaveSessions(): void {
+    for (const mirror of this.mirrors.values()) mirror.leaveSessions()
   }
 
   /** Connects to every computer that was added. */
@@ -371,6 +445,8 @@ export class RemoteComputers extends EventEmitter<{ changed: [] }> {
         this.links.get(id)?.stop()
         this.links.delete(id)
       }
+      // Another computer's, which the window then no longer shows.
+      if (replacing !== undefined && replacing !== fingerprint) this.forgetMirror(replacing)
       store.saveComputer(computer, replacing ?? fingerprint)
       this.link(computer)
       this.emit('changed')
@@ -384,6 +460,7 @@ export class RemoteComputers extends EventEmitter<{ changed: [] }> {
   remove(id: string): void {
     this.links.get(id)?.stop()
     this.links.delete(id)
+    this.forgetMirror(id)
     this.options.store.removeComputer(id)
     this.emit('changed')
   }
@@ -407,7 +484,48 @@ export class RemoteComputers extends EventEmitter<{ changed: [] }> {
       // Until Hoot starts connecting, as it does once it is ready.
       connection: this.links.get(computer.id)?.connection ?? 'connecting',
       projects: computer.projects,
+      agents: this.mirrors.get(computer.id)?.agents ?? null,
     }
+  }
+
+  private forgetMirror(id: string): void {
+    this.mirrors.get(id)?.forget()
+    this.mirrors.delete(id)
+  }
+
+  /** What the window shows of a computer's projects besides them, kept from link to link. */
+  private mirrorOf(computer: StoredComputer): ComputerMirror {
+    const kept = this.mirrors.get(computer.id)
+    if (kept !== undefined) return kept
+    const mirror: ComputerMirror = new ComputerMirror(computer.id, {
+      name: () =>
+        this.options.store.computers().find((known) => known.id === computer.id)?.name ??
+        computer.name,
+      taken: (id) =>
+        (this.options.isLocal?.(id) ?? false) ||
+        [...this.mirrors.values()].some(
+          (other) => other !== mirror && (other.hasSession(id) || other.hasSavedSession(id)),
+        ),
+      events: {
+        sessionData: (...args) => this.emit('session-data', ...args),
+        sessionUpdated: (...args) => this.emit('session-updated', ...args),
+        sessionHookEvent: (...args) => this.emit('session-hook-event', ...args),
+        sessionsAdded: (...args) => this.emit('sessions-added', ...args),
+        sessionsReconnected: (...args) => this.emit('sessions-reconnected', ...args),
+        sessionClosed: (...args) => this.emit('session-closed', ...args),
+        sessionRenamed: (...args) => this.emit('session-renamed', ...args),
+        sessionResized: (...args) => this.emit('session-resized', ...args),
+        savedSessionsChanged: () => this.emit('saved-sessions-changed'),
+        worktreesChanged: (...args) => this.emit('worktrees-changed', ...args),
+        worktreesRemoved: (...args) => this.emit('worktrees-removed', ...args),
+        projectFolderChanged: (...args) => this.emit('project-folder-changed', ...args),
+        agentsChanged: () => {
+          if (this.mirrors.get(computer.id) === mirror) this.emit('changed')
+        },
+      },
+    })
+    this.mirrors.set(computer.id, mirror)
+    return mirror
   }
 
   private link(computer: StoredComputer): void {
@@ -430,6 +548,7 @@ export class RemoteComputers extends EventEmitter<{ changed: [] }> {
       },
       named: (name) => update((current) => ({ ...current, name })),
       listed: (projects) => update((current) => ({ ...current, projects })),
+      mirror: this.mirrorOf(computer),
     })
     this.links.set(computer.id, link)
     link.start()

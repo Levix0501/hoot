@@ -125,8 +125,15 @@ export class ProjectFolders extends EventEmitter<{
   async list(): Promise<Record<string, ProjectFolderInfo>> {
     const states = [...this.folders.values()]
     await Promise.all(states.map((state) => state.ready))
+    return this.known()
+  }
+
+  /** Every project's folder as it was looked at last: none for one not looked at yet. */
+  known(): Record<string, ProjectFolderInfo> {
     return Object.fromEntries(
-      states.flatMap((state) => (state.info === null ? [] : [[state.root, state.info]])),
+      [...this.folders.values()].flatMap((state) =>
+        state.info === null ? [] : [[state.root, state.info]],
+      ),
     )
   }
 

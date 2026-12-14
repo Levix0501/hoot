@@ -1,13 +1,76 @@
+import { Fragment } from 'react'
+import { parseRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { useAppStore } from '../store/app-store'
+import { useRemoteStore } from '../store/remote-store'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
 import type { MenuParts } from './menu-parts'
+import { MarkedAgentIcon } from './provider-icon'
 import { ToolIcon } from './tool-icon'
+import { Badge } from './ui/badge'
+
+/**
+ * The agents of another computer, which start sessions of its projects there,
+ * as its own menus list them: grouped by harness, each group apart from the
+ * next by a line, with the one a session starts with when none is picked
+ * marked Default. Until that computer said which it has, the menu says it is
+ * checking for them.
+ */
+function RemoteAgentMenuEntries({
+  components,
+  computerId,
+  onSelect,
+  testId,
+}: {
+  components: MenuParts
+  computerId: string
+  /** Called with the agent's id. */
+  onSelect: (agentId: string) => void
+  testId: string
+}) {
+  const agents = useRemoteStore(
+    (state) => state.remote?.computers.find((computer) => computer.id === computerId)?.agents,
+  )
+  const { Item, Separator } = components
+  if (agents === undefined || agents === null) {
+    return (
+      <Item disabled data-testid={`${testId}s-checking`}>
+        Checking…
+      </Item>
+    )
+  }
+  if (agents.length === 0) {
+    return (
+      <Item disabled data-testid={`${testId}s-none`}>
+        No agents
+      </Item>
+    )
+  }
+  return agents.map((agent, index) => (
+    <Fragment key={agent.id}>
+      {index > 0 && agents[index - 1]?.harness !== agent.harness && <Separator />}
+      <Item onClick={() => onSelect(agent.id)} data-testid={`${testId}-${agent.id}`}>
+        <MarkedAgentIcon harness={agent.harness} mark={agent.mark} className="size-4" />
+        <span className="truncate">{agent.name}</span>
+        {agent.isDefault && (
+          <Badge
+            variant="secondary"
+            className="ml-auto"
+            data-testid={`${testId}-default-${agent.id}`}
+          >
+            Default
+          </Badge>
+        )}
+      </Item>
+    </Fragment>
+  ))
+}
 
 /**
  * What a menu that starts a session in a worktree, or for a `worktreePath`
  * of `null`, in the project's own folder, holds: the agents, as the New chat
- * menu lists them, choosing one of which starts a session of it there; and
+ * menu lists them, or for another computer's project, as that computer's
+ * menus do, choosing one of which starts a session of it there; and
  * below them, set apart by a line, Terminal, which starts a Terminal session
  * there instead, the user's default shell. Terminal can be chosen whatever
  * the agents are, also while they are being checked for. `testId` is the
@@ -33,15 +96,25 @@ export function NewSessionMenuEntries({
 
   const start = (agentId: string) =>
     run(() => newWorktreeSession(projectRoot, worktreePath, agentId))
+  const remote = parseRemotePath(projectRoot)
 
   return (
     <>
-      <ChatAgentMenuEntries
-        components={components}
-        onSelect={start}
-        testId={testId}
-        failure="Could not start a session."
-      />
+      {remote === null ? (
+        <ChatAgentMenuEntries
+          components={components}
+          onSelect={start}
+          testId={testId}
+          failure="Could not start a session."
+        />
+      ) : (
+        <RemoteAgentMenuEntries
+          components={components}
+          computerId={remote.computerId}
+          onSelect={start}
+          testId={testId}
+        />
+      )}
       <Separator />
       <Item
         onClick={() => run(() => newTerminalSession(projectRoot, worktreePath))}

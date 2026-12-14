@@ -5,29 +5,24 @@ import {
   RepeatIcon,
   SettingsIcon,
 } from 'lucide-react'
-import { Fragment, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
 import { SIDEBAR_ROWS_MIN_HEIGHT } from '../../shared/issues-group-height'
-import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
-import { cn } from '../lib/utils'
-import { hasLocalSessions, sessionWorktrees, useAppStore } from '../store/app-store'
+import { isRemotePath } from '../../shared/remote'
+import { sessionsSummary, sessionState } from '../lib/session-state'
+import { useAppStore } from '../store/app-store'
 import { isRoutinesPage } from '../store/page-history'
-import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { ChatItem } from './chat-item'
 import { ComputerGroups } from './computer-group'
 import { IssuesGroup } from './issues/issues-group'
-import { LocalItem } from './local-item'
 import { NewChatItem } from './new-chat-item'
 import { contextComponents, ProjectItem } from './project-item'
-import { SavedSessionItem } from './saved-session-item'
-import { SessionItem } from './session-item'
-import { GROUP_ACTION, GroupLabel, HIDDEN_UNDER_GROUP_ACTION } from './sidebar-group-label'
+import { ProjectRows, SLIDING } from './project-rows'
+import { GROUP_ACTION, GroupLabel, SummaryLight } from './sidebar-group-label'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
-import { StateLight } from './state-light'
 import { UpdateButton } from './update-button'
-import { WorktreeItem } from './worktree-item'
 import { Collapsible, CollapsibleContent } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import {
@@ -45,184 +40,12 @@ import {
 } from './ui/sidebar'
 
 /**
- * What slides open and closed below a row or a group's title, as the sidebar
- * itself slides, or shows and hides at once when the system reduces motion.
- * What reaches more than 2px past it is cut off, so that the focus ring of a
- * row, 2px wide, shows whole, also at its top and bottom. (Chromium keeps
- * such a margin only when the sides are cut off too.)
- */
-const SLIDING =
-  'h-(--collapsible-panel-height) min-w-0 overflow-clip transition-[height] duration-200 ease-linear [overflow-clip-margin:2px] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:duration-0'
-
-/**
- * The rows below a project's or a worktree's row, which slide open and
- * closed. Like Issues and New chat, they are 1px apart, and 1px below that
- * row.
- */
-const SLIDING_ROWS = `${SLIDING} flex flex-col gap-px [&>:first-child]:mt-px`
-
-/**
- * What the title of a collapsed group of sessions shows at its right end
- * while the group has sessions: the light of their most pressing state, as a
- * worktree's row shows it.
- */
-function SummaryLight({ summary, testId }: { summary: SessionsSummary; testId: string }) {
-  return (
-    <>
-      <StateLight
-        state={summary.state}
-        className={HIDDEN_UNDER_GROUP_ACTION}
-        testId={`${testId}-light`}
-      />
-      <span className="sr-only">{summary.description}</span>
-    </>
-  )
-}
-
-/**
- * The line saying a project, a worktree or a Local row has no sessions, in
- * the place of their rows, as small as a session's name. It keeps its height
- * while the list is measured closed, before it slides open: shrunk to its
- * text there, the list would slide open short and then jump.
- */
-function NoSessions({ className, testId }: { className: string; testId: string }) {
-  return (
-    <li
-      className={cn('flex h-7.5 shrink-0 items-center text-xs text-muted-foreground', className)}
-      data-testid={testId}
-    >
-      No sessions
-    </li>
-  )
-}
-
-/**
- * A worktree's sessions, below its row, or with a `path` of `null`, those in
- * the project's own folder, below its Local row; in the order they were
- * made: the saved sessions, and the sessions started there that Hoot does not
- * keep, such as those of an issue; or a line saying there are none.
- */
-function WorktreeSessions({ projectRoot, path }: { projectRoot: string; path: string | null }) {
-  const sessions = useAppStore(
-    useShallow((state) =>
-      state.sessions.filter(
-        (session) =>
-          session.chatId === null &&
-          session.projectRoot === projectRoot &&
-          session.worktreePath === path,
-      ),
-    ),
-  )
-  const savedSessions = useAppStore(
-    useShallow((state) =>
-      state.savedSessions.filter(
-        (saved) => saved.projectRoot === projectRoot && saved.worktreePath === path,
-      ),
-    ),
-  )
-  const rows = [
-    ...savedSessions.map((saved) => ({
-      at: saved.createdAt,
-      key: `saved-${saved.id}`,
-      row: <SavedSessionItem saved={saved} />,
-    })),
-    ...sessions
-      .filter((session) => session.savedSessionId === null)
-      .map((session) => ({
-        at: session.createdAt,
-        key: session.id,
-        row: <SessionItem session={session} />,
-      })),
-  ].toSorted((a, b) => a.at - b.at)
-  if (rows.length === 0) {
-    // Where its sessions' icons would be.
-    return <NoSessions className="pl-8" testId="no-worktree-sessions" />
-  }
-  return rows.map((entry) => <Fragment key={entry.key}>{entry.row}</Fragment>)
-}
-
-/**
- * A worktree in the sidebar: its row, with the rows of its sessions below it
- * while it is expanded, or a line saying it has none.
- */
-function WorktreeEntry({ project, worktree }: { project: Project; worktree: WorktreeRow }) {
-  const expanded = useAppStore((state) => !state.collapsedWorktrees.has(worktree.path))
-  const setWorktreeExpanded = useAppStore((state) => state.setWorktreeExpanded)
-  return (
-    <Collapsible
-      render={<li />}
-      open={expanded}
-      onOpenChange={(open) => setWorktreeExpanded(project.root, worktree.path, open)}
-      data-testid="worktree"
-      data-worktree-path={worktree.path}
-    >
-      <WorktreeItem projectRoot={project.root} worktree={worktree} expanded={expanded} />
-      <CollapsibleContent render={<ul />} className={SLIDING_ROWS} data-testid="worktree-rows">
-        <WorktreeSessions projectRoot={project.root} path={worktree.path} />
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-/**
- * A project's Local row, for the sessions in its own folder, with their rows
- * below it while it is expanded; only while it has such sessions.
- */
-function LocalEntry({ project }: { project: Project }) {
-  const shown = useAppStore((state) => hasLocalSessions(state, project.root))
-  const expanded = useAppStore((state) => !state.collapsedLocal.has(project.root))
-  const setLocalExpanded = useAppStore((state) => state.setLocalExpanded)
-  if (!shown) return null
-  return (
-    <Collapsible
-      render={<li />}
-      open={expanded}
-      onOpenChange={(open) => setLocalExpanded(project.root, open)}
-      data-testid="local"
-      data-project-root={project.root}
-    >
-      <LocalItem project={project} expanded={expanded} />
-      <CollapsibleContent render={<ul />} className={SLIDING_ROWS} data-testid="local-rows">
-        <WorktreeSessions projectRoot={project.root} path={null} />
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-/**
- * A project's worktrees, after its Local row, newest first by when they were
- * made; each with its sessions below it.
- */
-function ProjectWorktrees({ project }: { project: Project }) {
-  const listed = useAppStore((state) => state.worktrees[project.root])
-  const known = useAppStore((state) => state.knownWorktrees)
-  const withSessions = useAppStore(
-    useShallow((state) => sessionWorktrees(state.sessions, project.root)),
-  )
-  const rows = useMemo(
-    () => worktreeRows(listed, withSessions, known),
-    [listed, withSessions, known],
-  )
-  return rows.map((worktree) => (
-    <WorktreeEntry key={worktree.path} project={project} worktree={worktree} />
-  ))
-}
-
-/**
  * A project in the sidebar: its row, with its Local row and its worktrees
  * below it while it is expanded, or a line saying it has no sessions.
  */
 function ProjectEntry({ project }: { project: Project }) {
   const expanded = useAppStore((state) => !state.collapsedProjects.has(project.id))
   const setProjectExpanded = useAppStore((state) => state.setProjectExpanded)
-  // Whether nothing is listed below its row: known once its worktrees have been read.
-  // Saved sessions of a worktree show only below the worktree's row.
-  const empty = useAppStore(
-    (state) =>
-      state.worktrees[project.root]?.length === 0 &&
-      !state.sessions.some((session) => session.projectRoot === project.root) &&
-      !hasLocalSessions(state, project.root),
-  )
   return (
     <Collapsible
       render={<li />}
@@ -232,17 +55,7 @@ function ProjectEntry({ project }: { project: Project }) {
       data-project-root={project.root}
     >
       <ProjectItem project={project} expanded={expanded} />
-      <CollapsibleContent render={<ul />} className={SLIDING_ROWS} data-testid="project-rows">
-        {empty ? (
-          // Where its worktrees' icons would be.
-          <NoSessions className="pl-5" testId="no-sessions" />
-        ) : (
-          <>
-            <LocalEntry project={project} />
-            <ProjectWorktrees project={project} />
-          </>
-        )}
-      </CollapsibleContent>
+      <ProjectRows project={project} />
     </Collapsible>
   )
 }
@@ -301,11 +114,12 @@ function ProjectsGroup() {
   const addProject = useAppStore((state) => state.addProject)
   const expanded = useAppStore((state) => !state.collapsedGroups.has('projects'))
   const setGroupExpanded = useAppStore((state) => state.setGroupExpanded)
-  // The states of the projects' sessions, in their own folders and their worktrees.
+  // The states of the projects' sessions, in their own folders and their
+  // worktrees; another computer's group shows those of its projects.
   const states = useAppStore(
     useShallow((state) =>
       state.sessions
-        .filter((session) => session.chatId === null)
+        .filter((session) => session.chatId === null && !isRemotePath(session.projectRoot))
         .map((session) => sessionState(session)),
     ),
   )

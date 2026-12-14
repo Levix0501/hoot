@@ -142,6 +142,23 @@ function BadgedIcon({
 }
 
 /**
+ * The icon of an agent whose provider's mark is known, as another computer
+ * tells it: its harness's mark, with the provider's as a badge, if any.
+ */
+export function MarkedAgentIcon({
+  harness,
+  mark,
+  className,
+}: {
+  harness: CodingToolId
+  mark: ProviderMark | null
+  className?: string
+}) {
+  if (mark === null) return <ToolIcon toolId={harness} className={className} />
+  return <BadgedIcon harness={harness} mark={mark} className={className} />
+}
+
+/**
  * The icon of an agent, or of a session of one: its harness's mark, with the
  * mark of the provider it runs on as a badge, unless that is the harness's
  * own models or not known. A Terminal session's is the terminal's. Give it a

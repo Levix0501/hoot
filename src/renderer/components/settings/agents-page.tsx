@@ -44,6 +44,7 @@ import {
   type AgentState,
   type InstallTarget,
 } from '../../../shared/agents'
+import { isRemotePath } from '../../../shared/remote'
 import {
   CODING_TOOLS,
   getCodingTool,
@@ -751,11 +752,16 @@ function UninstallDialog({
   // Kept while the dialog fades out after the answer.
   const [shown, setShown] = useState({ title: '', text: '' })
   const agent = ask === null ? undefined : agents?.agents.find((entry) => entry.id === ask.id)
+  // Those on this computer: the other computers' run their own copies.
   const openSessions =
     ask === null
       ? 0
-      : sessions.filter((session) => session.toolId === ask.id && session.status !== 'exited')
-          .length
+      : sessions.filter(
+          (session) =>
+            session.toolId === ask.id &&
+            session.status !== 'exited' &&
+            !isRemotePath(session.projectRoot),
+        ).length
   const current =
     ask === null || agent === undefined ? null : uninstallText(agent, ask.copy, openSessions)
   if (current !== null && (current.title !== shown.title || current.text !== shown.text)) {

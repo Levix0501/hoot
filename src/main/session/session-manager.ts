@@ -145,15 +145,19 @@ export function programName(
  * plugin of its OpenCode, following the program in the foreground of a
  * Terminal session's terminal, ending its process when it is closed or Hoot
  * quits, and marking the running ones ended when the pty host stops.
- * `updated` reports a change to a session that started; `closed` reports
- * such a session once it is gone: closed, or forgotten with its worktree or
- * project.
+ * `started` reports a session whose process started, unless it is being
+ * closed already; `updated` reports a change to a session that started;
+ * `closed` reports such a session once it is gone: closed, or forgotten
+ * with its worktree or project.
  */
 export class SessionManager extends EventEmitter<{
   data: [id: string, data: string, seq?: number]
   input: [id: string, data: string]
+  started: [session: SessionInfo]
   updated: [session: SessionInfo]
   'hook-event': [id: string, report: HookEventReport]
+  /** The name the user gave a session changed (see `setCustomName`). */
+  renamed: [id: string, customName: string | null]
   closed: [session: SessionInfo]
   /** Sessions taken in from the background pty host (see `restore`), oldest first. */
   restored: [sessions: SessionInfo[]]
@@ -326,16 +330,18 @@ export class SessionManager extends EventEmitter<{
 
   /**
    * Returns a serialized terminal snapshot (plus restored metadata and any
-   * hook events queued before the window attached) for a session.
+   * hook events queued before the window attached) for a session. With
+   * `keep`, as for another computer's window, the hook events stay queued
+   * for this computer's.
    */
-  async getSnapshot(id: string): Promise<SessionSnapshot | null> {
+  async getSnapshot(id: string, keep = false): Promise<SessionSnapshot | null> {
     const record = this.records.get(id)
     if (!record || record.starting) return null
     const snapshot = await this.options.host.snapshot?.(id)
     if (!snapshot) return null
-    record.awaitingInitialSnapshot = false
-    const hookEvents =
-      record.pendingUiHookEvents.length > 0 ? record.pendingUiHookEvents.splice(0) : undefined
+    if (!keep) record.awaitingInitialSnapshot = false
+    const queued = keep ? [...record.pendingUiHookEvents] : record.pendingUiHookEvents.splice(0)
+    const hookEvents = queued.length > 0 ? queued : undefined
     return {
       ...snapshot,
       customName: record.customName,
@@ -359,6 +365,7 @@ export class SessionManager extends EventEmitter<{
     if (!record || record.customName === customName) return
     record.customName = customName
     this.options.host.updateMeta?.(id, { customName })
+    this.emit('renamed', id, customName)
   }
 
   /** The sessions whose process has started, oldest first. */
@@ -483,6 +490,19 @@ export class SessionManager extends EventEmitter<{
   }
 
   /**
+   * Whether a session of a chat or saved session, by its id, is starting or
+   * running, other than one being closed.
+   */
+  runsOf(chatId: string): boolean {
+    return [...this.records.values()].some(
+      (record) =>
+        (record.info.chatId === chatId || record.info.savedSessionId === chatId) &&
+        isRunning(record) &&
+        record.closing === null,
+    )
+  }
+
+  /**
    * Starts a session; `issue` is what it sends Claude Code when it starts
    * from the start button of the issue the request names.
    */
@@ -571,6 +591,8 @@ export class SessionManager extends EventEmitter<{
       }
       record.starting = false
       const info = { ...record.info }
+      // Not one closed meanwhile, which is about to go.
+      if (record.closing === null) this.emit('started', { ...info })
       this.emit('updated', info)
       return info
     } catch (error) {

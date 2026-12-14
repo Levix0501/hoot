@@ -9,6 +9,7 @@ import {
 } from '@pierre/diffs/react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { entryName } from '../../../shared/files'
+import { editorFocusOptions } from '../../lib/editor-focus'
 import { textReplacement } from '../../lib/file-sync'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { editStateKey, registerEditor, useFilesStore } from '../../store/files-store'
@@ -107,7 +108,7 @@ export function TextFileEditor({
           const replacement = textReplacement(editor.getText(), text)
           if (replacement !== null) editor.applyEdits([replacement], false)
         },
-        focus: () => editor.focus({ preventScroll: true }),
+        focus: () => editor.focus(editorFocusOptions(editor.getViewState())),
       })
     },
   }))

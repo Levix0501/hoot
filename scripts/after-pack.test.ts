@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { fixedUuid, setExecutableUuids } from './after-pack'
+import { execFile } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import afterPack, { fixedUuid, setExecutableUuids } from './after-pack'
+
+const execFileAsync = promisify(execFile)
 
 const CPU_ARM64 = 0x0100000c
 const CPU_X86_64 = 0x01000007
@@ -102,5 +109,71 @@ describe('setExecutableUuids', () => {
     // Turn the LC_UUID into another command.
     binary.writeUInt32LE(0x26, 32 + 72)
     expect(() => setExecutableUuids(binary, () => Buffer.alloc(16))).toThrow('has no LC_UUID')
+  })
+})
+
+/** The Info.plist of an app bundle with this executable and identifier. */
+function infoPlist(executable: string, identifier: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>${executable}</string>
+<key>CFBundleIdentifier</key><string>${identifier}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+`
+}
+
+describe.runIf(process.platform === 'darwin')('afterPack', () => {
+  let folder: string
+
+  beforeEach(async () => {
+    folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hoot-after-pack-'))
+  })
+
+  afterEach(async () => {
+    await fs.promises.rm(folder, { recursive: true, force: true })
+  })
+
+  it('gives the executable its UUIDs and signs it while a helper app has no signature', async () => {
+    // As Electron's helper apps for Intel Macs come.
+    const app = path.join(folder, 'Fake.app')
+    const helper = path.join(app, 'Contents', 'Frameworks', 'Fake Helper.app')
+    const executable = path.join(app, 'Contents', 'MacOS', 'Fake')
+    const helperExecutable = path.join(helper, 'Contents', 'MacOS', 'Fake Helper')
+    await fs.promises.mkdir(path.dirname(executable), { recursive: true })
+    await fs.promises.mkdir(path.dirname(helperExecutable), { recursive: true })
+    await fs.promises.writeFile(
+      path.join(app, 'Contents', 'Info.plist'),
+      infoPlist('Fake', 'dev.example.fake'),
+    )
+    await fs.promises.writeFile(
+      path.join(helper, 'Contents', 'Info.plist'),
+      infoPlist('Fake Helper', 'dev.example.fake.helper'),
+    )
+    await fs.promises.copyFile('/usr/bin/true', executable)
+    await fs.promises.copyFile('/usr/bin/true', helperExecutable)
+    await execFileAsync('/usr/bin/codesign', ['--remove-signature', helperExecutable])
+
+    await afterPack({
+      appOutDir: folder,
+      electronPlatformName: 'darwin',
+      packager: { appInfo: { productFilename: 'Fake', id: 'dev.example.fake' } },
+    })
+
+    // Its UUIDs are the fixed ones already: writing them again changes nothing.
+    const binary = await fs.promises.readFile(executable)
+    const again = Buffer.from(binary)
+    expect(
+      setExecutableUuids(again, (cpuType) => fixedUuid('dev.example.fake', cpuType)),
+    ).toBeGreaterThan(0)
+    expect(again.equals(binary)).toBe(true)
+    // Its signature holds for the file on its own.
+    const copy = path.join(folder, 'Fake')
+    await fs.promises.copyFile(executable, copy)
+    await execFileAsync('/usr/bin/codesign', ['--verify', '--strict', copy])
+    const { stderr } = await execFileAsync('/usr/bin/codesign', ['--display', '--verbose', copy])
+    expect(stderr).toContain('Identifier=dev.example.fake\n')
+    expect(stderr).toContain('Signature=adhoc')
   })
 })

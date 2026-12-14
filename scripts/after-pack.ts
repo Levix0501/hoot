@@ -11,6 +11,7 @@
 import { execFile } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
@@ -85,6 +86,31 @@ export function setExecutableUuids(binary: Buffer, uuidOf: (cpuType: number) => 
   return count
 }
 
+/**
+ * Signs a Mach-O file ad hoc as a file of its own, under `identifier`.
+ * codesign takes a bundle's main executable for the whole bundle, which it
+ * refuses to sign while code inside has no signature, as Electron's helper
+ * apps for Intel Macs have none; a copy outside the bundle is signed alone.
+ */
+export async function signAdHoc(file: string, identifier: string): Promise<void> {
+  const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hoot-sign-'))
+  try {
+    const copy = path.join(folder, path.basename(file))
+    await fs.promises.copyFile(file, copy)
+    await execFileAsync('/usr/bin/codesign', [
+      '--force',
+      '--sign',
+      '-',
+      '--identifier',
+      identifier,
+      copy,
+    ])
+    await fs.promises.copyFile(copy, file)
+  } finally {
+    await fs.promises.rm(folder, { recursive: true, force: true })
+  }
+}
+
 /** What electron-builder passes the hook, as far as it is used here. */
 interface AfterPackContext {
   appOutDir: string
@@ -108,7 +134,5 @@ export default async function afterPack(context: AfterPackContext): Promise<void
   // That breaks the signature the executable came with, and Apple silicon
   // does not run an executable whose signature is broken: it is signed ad
   // hoc, for a build that is not signed. Signing the app signs it again.
-  if (process.platform === 'darwin') {
-    await execFileAsync('/usr/bin/codesign', ['--force', '--sign', '-', executable])
-  }
+  if (process.platform === 'darwin') await signAdHoc(executable, id)
 }

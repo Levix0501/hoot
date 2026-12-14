@@ -8,6 +8,7 @@ import {
   addFileNextTo,
   createEntry,
   entryLocation,
+  isWindowsName,
   listFolder,
   readFile,
   renameEntry,
@@ -42,6 +43,17 @@ describe('folder files', () => {
 
     it('names nothing outside the folder', () => {
       for (const entry of ['..', '../x', 'src/../../x', '/etc/passwd', 'src//x', './x', 'a\0b']) {
+        expect(entryLocation(folder, entry)).toBeNull()
+      }
+    })
+
+    it('takes on Windows only the names Windows takes as they are', () => {
+      expect(['README.md', '.env', 'a b', 'v1.2'].every(isWindowsName)).toBe(true)
+      expect(['a\\b', 'C:x', 'x:stream', '...', '. ', 'notes.', 'notes '].some(isWindowsName)).toBe(
+        false,
+      )
+      if (process.platform !== 'win32') return
+      for (const entry of ['...', 'src/. ', 'notes.', 'src\\x', 'C:x']) {
         expect(entryLocation(folder, entry)).toBeNull()
       }
     })

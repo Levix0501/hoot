@@ -96,6 +96,7 @@ import {
   isRemotePath,
   parseRemoteId,
   parseRemotePath,
+  remoteLinkTarget,
   remotePath,
   type RemoteComputer,
 } from '../../shared/remote'
@@ -295,6 +296,11 @@ export interface UiSession {
    * viewed, and the session has not been viewed since; see `sessionState`.
    */
   unread: boolean
+  /**
+   * Whether it runs on another computer that is not connected now: its light
+   * is grey and its terminal takes no input until the computer is back.
+   */
+  offline: boolean
   /** The name the user gave the session, if any. */
   customName: string | null
   /**
@@ -1654,6 +1660,29 @@ export function shownSessionName(
   return record === undefined ? sessionName(session) : chatName(record)
 }
 
+/**
+ * The computer a folder of another computer's is on; `undefined` for one of
+ * this computer's, or of a computer no longer added.
+ */
+function computerOfFolder(folder: string): RemoteComputer | undefined {
+  const remote = parseRemotePath(folder)
+  if (remote === null) return undefined
+  return useRemoteStore
+    .getState()
+    .remote?.computers.find((candidate) => candidate.id === remote.computerId)
+}
+
+/**
+ * Whether a session in a folder runs on another computer that is not
+ * connected now (see `UiSession.offline`).
+ */
+function isOffline(projectRoot: string): boolean {
+  return (
+    parseRemotePath(projectRoot) !== null &&
+    computerOfFolder(projectRoot)?.connection !== 'connected'
+  )
+}
+
 function fromInfo(
   info: SessionInfo,
   record?: ChatInfo,
@@ -1673,6 +1702,7 @@ function fromInfo(
       ? ProgramStatusRecords.from(snapshot.programStatus.records).status
       : null,
     unread: snapshot?.unread ?? false,
+    offline: isOffline(info.projectRoot),
     customName: record?.customName ?? snapshot?.customName ?? null,
     createdAt: snapshot?.createdAt ?? Date.now(),
   }
@@ -2092,7 +2122,12 @@ export const useAppStore = create<AppState>()((set, get) => {
   const findIssue = (id: number) => get().issues.find((issue) => issue.id === id)
 
   /** Creates a session's terminal, wired to the session's process. */
-  const openTerminal = (id: string, size?: { cols: number; rows: number }): SessionTerminal => {
+  const openTerminal = (
+    id: string,
+    projectRoot: string,
+    size?: { cols: number; rows: number },
+  ): SessionTerminal => {
+    const remote = parseRemotePath(projectRoot) !== null
     // What the session's program reports of its status is what its light
     // shows, from when the report arrived.
     const sessionTerminal = createSessionTerminal(
@@ -2104,7 +2139,20 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (Object.keys(change).length === 0) return
         set((state) => ({ sessions: updateSession(state.sessions, id, change) }))
       },
-      size,
+      {
+        size,
+        // One on another computer runs in that computer's pseudo terminal.
+        windowsPty: remote
+          ? (computerOfFolder(projectRoot)?.windowsPty ?? null)
+          : (api.windowsPty ?? null),
+        // At the computer's address when the link is clicked, which may have changed.
+        ...(remote && {
+          linkTarget: (link: string) => {
+            const computer = computerOfFolder(projectRoot)
+            return computer === undefined ? link : remoteLinkTarget(link, computer.address)
+          },
+        }),
+      },
     )
     const { terminal } = sessionTerminal
     // Also while the session is not shown: programs expect answers to their
@@ -2830,10 +2878,15 @@ export const useAppStore = create<AppState>()((set, get) => {
     set((state) => ({ projectFolders: { ...state.projectFolders, [projectRoot]: folder } }))
   }
 
-  /** The name a worktree's row shows, or its root when it has no row. */
+  /**
+   * The name a worktree's row shows, or its root when it has no row, as the
+   * computer it is on has it.
+   */
   const worktreeName = (projectRoot: string, path: string) => {
     const worktree = projectWorktreeRows(get(), projectRoot).find((row) => row.path === path)
-    return worktree ? (worktree.name ?? worktree.displayName) : path
+    return worktree
+      ? (worktree.name ?? worktree.displayName)
+      : (parseRemotePath(path)?.path ?? path)
   }
 
   /** The worktrees whose merge or deletion session is being made, by `worktreeJobKey`. */
@@ -3019,7 +3072,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     openIn: PanelFolder | null = null,
   ): string => {
     const id = crypto.randomUUID()
-    openTerminal(id)
+    openTerminal(id, projectRoot)
     if (show) getSessionTerminal(currentSessionId(get()))?.terminal.blur()
     const target = placement
     let placed = false
@@ -3045,6 +3098,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         failure: null,
         programStatus: null,
         unread: false,
+        offline: isOffline(projectRoot),
         customName: saved?.customName ?? chat?.customName ?? null,
         createdAt,
       }
@@ -3611,6 +3665,29 @@ export const useAppStore = create<AppState>()((set, get) => {
         )
         if (kept.length !== checkedProjects.length) set({ checkedProjects: kept })
       })
+      // The sessions of a computer that goes offline go grey and take no
+      // input until it is back.
+      useRemoteStore.subscribe(({ remote }, previous) => {
+        if (remote === previous.remote) return
+        const flipped = get().sessions.filter(
+          (session) => session.offline !== isOffline(session.projectRoot),
+        )
+        if (flipped.length === 0) return
+        const ids = new Set(flipped.map((session) => session.id))
+        set((state) => ({
+          sessions: state.sessions.map((session) =>
+            ids.has(session.id) ? { ...session, offline: isOffline(session.projectRoot) } : session,
+          ),
+        }))
+        for (const { id, status } of flipped) {
+          const sessionTerminal = getSessionTerminal(id)
+          // One that ended takes no input either way.
+          if (sessionTerminal === undefined || status === 'exited') continue
+          const offline = isOffline(findSession(id)?.projectRoot ?? '')
+          setTerminalInputEnabled(sessionTerminal, !offline)
+          if (offline) sessionTerminal.terminal.blur()
+        }
+      })
       // hoot asked for a session for an issue: started without being shown.
       api.onSessionStartRequested(({ requestId, issueId, prompt }) => {
         void get()
@@ -3733,7 +3810,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           const snapshot = snapshots.get(info.id) ?? null
           const size = snapshot ? { cols: snapshot.cols, rows: snapshot.rows } : undefined
           if (size) givenSizes.set(info.id, size)
-          const sessionTerminal = openTerminal(info.id, size)
+          const sessionTerminal = openTerminal(info.id, info.projectRoot, size)
           // What its programs reported up to its snapshot, which the reports after it add to.
           if (snapshot?.programStatus)
             sessionTerminal.programStatus.takeOver(snapshot.programStatus)

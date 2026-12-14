@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { issueIdentifier, issuePasteParts } from '../../shared/issues'
-import { isRemotePath } from '../../shared/remote'
+import { isRemotePath, parseRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { api } from '../lib/api'
 import { ISSUE_DRAG_TYPE, useIssueDrag } from '../lib/issue-drag'
@@ -17,6 +17,7 @@ import {
   useAppStore,
 } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
+import { useRemoteStore } from '../store/remote-store'
 import { droppedPathsText } from '../terminal/dropped-paths'
 import { drawWithWebgl } from '../terminal/webgl-renderer'
 
@@ -98,6 +99,22 @@ function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
 }
 
 /**
+ * The name of the other computer a session runs on while that computer is
+ * offline; `null` otherwise.
+ */
+function useOfflineComputer(sessionId: string): string | null {
+  const root = useAppStore((state) => {
+    const session = state.sessions.find((entry) => entry.id === sessionId)
+    return session?.offline === true ? session.projectRoot : null
+  })
+  return useRemoteStore((state) => {
+    const remote = root === null ? null : parseRemotePath(root)
+    if (remote === null) return null
+    return state.remote?.computers.find(({ id }) => id === remote.computerId)?.name ?? null
+  })
+}
+
+/**
  * Shows a session's terminal, which exists for as long as the session: it is
  * moved here when the session is shown and keeps receiving output while it is not.
  * Files and folders dropped on it, as from Finder, reach its program as
@@ -107,7 +124,9 @@ function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
  * agent's terminal is pasted into the agent's input, which says so while it
  * is over it; nothing is sent until the user sends it. It takes the
  * keyboard focus as it shows, and as its pane becomes the focused one, while
- * `focused`.
+ * `focused`. While the other computer a session runs on is offline, the
+ * terminal is dimmed under that computer's name and sends the session
+ * nothing, though its text can still be scrolled and selected.
  */
 export const TerminalView = memo(function TerminalView({
   sessionId,
@@ -130,6 +149,7 @@ export const TerminalView = memo(function TerminalView({
     const session = state.sessions.find((entry) => entry.id === sessionId)
     return session ? getTool(session.toolId).label : ''
   })
+  const offline = useOfflineComputer(sessionId)
   // A drag that ends anywhere else, or is given up, takes the hint away.
   useEffect(
     () =>
@@ -240,10 +260,11 @@ export const TerminalView = memo(function TerminalView({
     }
   }, [sessionId])
 
-  // A pane that becomes the focused one gives its terminal the focus.
+  // A pane that becomes the focused one gives its terminal the focus, as
+  // does the focused one's once its computer is back.
   useEffect(() => {
-    if (focused) getSessionTerminal(sessionId)?.terminal.focus()
-  }, [focused, sessionId])
+    if (focused && offline === null) getSessionTerminal(sessionId)?.terminal.focus()
+  }, [focused, offline, sessionId])
 
   return (
     // The padding keeps the text clear of the main area's edges; the
@@ -257,6 +278,16 @@ export const TerminalView = memo(function TerminalView({
       onDrop={drop}
     >
       <div ref={hostRef} className="size-full" data-testid="terminal" />
+      {offline !== null && (
+        <div
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background/60"
+          data-testid="terminal-offline"
+        >
+          <span className="text-sm text-muted-foreground">
+            <span data-user-text="">{offline}</span> is offline
+          </span>
+        </div>
+      )}
       {issueOver && (
         <div
           className="pointer-events-none absolute inset-1.5 flex items-center justify-center rounded-lg border-2 border-dashed border-primary/40 bg-primary/5"

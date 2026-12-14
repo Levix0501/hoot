@@ -29,7 +29,8 @@ const NOT_CONNECTED: Record<Exclude<RemoteComputer['connection'], 'connected'>, 
   connecting: 'Connecting',
   offline: 'Offline',
   unpaired: 'Unpaired',
-  incompatible: 'Incompatible',
+  'update-here': 'Update Hoot here',
+  'update-there': 'Update Hoot there',
 }
 
 /**
@@ -98,7 +99,12 @@ function ComputerMenuEntries({
         </Item>
       ) : (
         <Item
-          disabled={computer.connection === 'connected' || computer.connection === 'connecting'}
+          disabled={
+            computer.connection === 'connected' ||
+            computer.connection === 'connecting' ||
+            // Not until this computer's Hoot is updated, which starts it again.
+            computer.connection === 'update-here'
+          }
           onClick={() => reconnectComputer(computer.id)}
           data-testid="computer-reconnect"
         >

@@ -25,6 +25,8 @@ function computer(
     connection: 'connected',
     projects,
     agents: null,
+    platform: 'darwin',
+    windowsPty: null,
   }
 }
 

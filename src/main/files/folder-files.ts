@@ -63,15 +63,25 @@ function isWithin(folder: string, location: string): boolean {
 }
 
 /**
+ * Whether Windows takes a part of an entry's path for the name it is: not
+ * one holding a `\` or a `:`, which it takes for a separator or a drive, nor
+ * one ending in a dot or a space, which it drops from names, so that `...`
+ * would name the folder itself.
+ */
+export function isWindowsName(part: string): boolean {
+  return !/[\\:]/.test(part) && !/[. ]$/.test(part)
+}
+
+/**
  * Where an entry of `folder` is on disk, by its path from the folder (see
  * `src/shared/files.ts`); `null` for a path that names no entry or leads out
- * of the folder. On Windows, a part holding a `\` or a `:`, which Windows
- * takes as a separator or a drive, names no entry either.
+ * of the folder, and on Windows for one with a part that is not a Windows
+ * name (see `isWindowsName`).
  */
 export function entryLocation(folder: string, entry: string): string | null {
   if (!isEntryPath(entry)) return null
   const parts = entry.split('/').filter((part) => part !== '')
-  if (process.platform === 'win32' && parts.some((part) => /[\\:]/.test(part))) return null
+  if (process.platform === 'win32' && !parts.every(isWindowsName)) return null
   const location = path.resolve(folder, ...parts)
   return isWithin(folder, location) ? location : null
 }

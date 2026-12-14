@@ -37,7 +37,7 @@ export interface RemoteServiceOptions {
    */
   isLocal?(id: string): boolean
   /** For tests: what the host is given besides. */
-  host?: Pick<RemoteHostOptions, 'allowSource' | 'ports'>
+  host?: Pick<RemoteHostOptions, 'allowSource' | 'ports' | 'platform' | 'windowsPty'>
   /** For tests: this computer's name. */
   name?: string
   /** For tests: how long a call to another computer may wait for its answer. */

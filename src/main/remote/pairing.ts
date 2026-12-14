@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import type { TLSSocket } from 'node:tls'
 import { z } from 'zod'
-import { REMOTE_PROTOCOL_VERSION } from '../../shared/remote'
+import { olderHoot, REMOTE_PROTOCOL_VERSION, type OlderHoot } from '../../shared/remote'
 import { cpaceKey, cpaceStart, lvCat } from './cpace'
 import { messageQueue, writeLine } from './lines'
 
@@ -20,7 +20,11 @@ import { messageQueue, writeLine } from './lines'
 /**
  * The ALPN protocol of a connection that pairs. It stays the same from
  * version to version, which the messages carry, so that a Hoot can tell
- * another that their versions cannot pair.
+ * another that their versions cannot pair. Whatever else a later version
+ * changes, it keeps what they say of the version: a `pair` with the
+ * version it speaks, read before anything else of it, and a `pair-failed`
+ * with `reason` `incompatible` and its own version, so that a Hoot always
+ * tells whether it or the other is the older.
  */
 export const PAIRING_PROTOCOL = 'hoot-pair'
 
@@ -81,12 +85,9 @@ const bytes32 = z
 /** A name as it came, which goes into the key; it is cleaned to be shown. */
 const name = z.string().max(1_000)
 
-const pairMessage = z.object({
-  type: z.literal('pair'),
-  protocol: z.number(),
-  name,
-  share: bytes32,
-})
+/** What a `pair` says of the version it speaks, which is read before the rest of it. */
+const pairVersion = z.object({ type: z.literal('pair'), protocol: z.number() })
+const pairMessage = pairVersion.extend({ name, share: bytes32 })
 const replyMessage = z.object({
   type: z.literal('pair-reply'),
   name,
@@ -95,10 +96,23 @@ const replyMessage = z.object({
 })
 const confirmMessage = z.object({ type: z.literal('pair-confirm'), confirm: bytes32 })
 const failure = z.enum(['wrong-code', 'expired', 'locked', 'incompatible'])
-const failedMessage = z.object({ type: z.literal('pair-failed'), reason: failure })
+const failedMessage = z.object({
+  type: z.literal('pair-failed'),
+  reason: failure,
+  /** The version the failing computer speaks. */
+  protocol: z.number(),
+})
 const pairedMessage = z.object({ type: z.literal('paired') })
 
-export type PairingFailure = z.infer<typeof failure> | 'not-hoot'
+export type PairingFailure =
+  | Exclude<z.infer<typeof failure>, 'incompatible'>
+  | OlderHoot
+  | 'not-hoot'
+
+/** Why pairing failed, as the other computer said: which Hoot is the older, when that is why. */
+function failureOf({ reason, protocol }: z.infer<typeof failedMessage>): PairingFailure {
+  return reason === 'incompatible' ? olderHoot(protocol) : reason
+}
 
 export type ClientPairing = { ok: true; hostName: string } | { ok: false; error: PairingFailure }
 
@@ -123,7 +137,7 @@ export async function pairAsClient(
     })
     const answer = await messages.next(STEP_TIMEOUT_MS)
     const failed = failedMessage.safeParse(answer)
-    if (failed.success) return { ok: false, error: failed.data.reason }
+    if (failed.success) return { ok: false, error: failureOf(failed.data) }
     const reply = replyMessage.safeParse(answer)
     if (!reply.success) return { ok: false, error: 'not-hoot' }
     let key: Buffer
@@ -151,7 +165,7 @@ export async function pairAsClient(
       return { ok: true, hostName: cleanName(reply.data.name) }
     }
     const refused = failedMessage.safeParse(outcome)
-    return { ok: false, error: refused.success ? refused.data.reason : 'not-hoot' }
+    return { ok: false, error: refused.success ? failureOf(refused.data) : 'not-hoot' }
   } catch {
     return { ok: false, error: 'not-hoot' }
   } finally {
@@ -183,13 +197,17 @@ export async function pairAsHost(
   const messages = messageQueue(socket, MAX_LINE)
   const ownName = cleanName(options.name)
   const fail = (reason: z.infer<typeof failure>) => {
-    writeLine(socket, { type: 'pair-failed', reason })
+    writeLine(socket, { type: 'pair-failed', reason, protocol: REMOTE_PROTOCOL_VERSION })
     return { ok: false } as const
   }
   try {
-    const request = pairMessage.safeParse(await messages.next(STEP_TIMEOUT_MS))
+    const first = await messages.next(STEP_TIMEOUT_MS)
+    // The version first: a Hoot that speaks another may say the rest otherwise.
+    const version = pairVersion.safeParse(first)
+    if (!version.success) return { ok: false }
+    if (version.data.protocol !== REMOTE_PROTOCOL_VERSION) return fail('incompatible')
+    const request = pairMessage.safeParse(first)
     if (!request.success) return { ok: false }
-    if (request.data.protocol !== REMOTE_PROTOCOL_VERSION) return fail('incompatible')
     const guess = options.guess()
     if ('failure' in guess) return fail(guess.failure)
     const { code } = guess

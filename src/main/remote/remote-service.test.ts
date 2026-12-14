@@ -5,6 +5,7 @@ import path from 'node:path'
 import tls from 'node:tls'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { REMOTE_PROTOCOL_VERSION, type RemoteProject, type RemoteState } from '../../shared/remote'
+import type { WindowsPty } from '../../shared/windows-pty'
 import { removeTestFolder } from '../test-support'
 import { makeCertificate } from './certificate'
 import { readLines } from './lines'
@@ -36,11 +37,15 @@ function service(
     allowSource,
     name = directory,
     isLocal,
+    platform,
+    windowsPty,
   }: {
     projects?: () => RemoteProject[]
     allowSource?: () => boolean
     name?: string
     isLocal?: (id: string) => boolean
+    platform?: string
+    windowsPty?: WindowsPty | null
   } = {},
 ): RemoteService {
   const created = new RemoteService({
@@ -48,7 +53,12 @@ function service(
     listProjects: projects,
     name,
     isLocal,
-    host: { ports: () => [0], ...(allowSource && { allowSource }) },
+    host: {
+      ports: () => [0],
+      ...(allowSource && { allowSource }),
+      ...(platform !== undefined && { platform }),
+      ...(windowsPty !== undefined && { windowsPty }),
+    },
   })
   services.push(created)
   return created
@@ -91,13 +101,24 @@ async function share(host: RemoteService): Promise<{ address: string; code: stri
   return { address: `127.0.0.1:${settings.remotePort}`, code: sharing.pairing.code }
 }
 
+/** The certificate and key a Hoot kept in the folder `directory`. */
+function identityOf(directory: string): { key: string; cert: string } {
+  const file = path.join(folder, directory, 'remote-identity.json')
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as { key: string; cert: string }
+}
+
 /**
  * A TLS connection of `protocol` to the host at `address`, from a computer
- * that never paired, which keeps its end open until the host closes its own.
+ * that never paired, or from one with `identity`, which keeps its end open
+ * until the host closes its own.
  */
-async function stranger(address: string, protocol: string): Promise<tls.TLSSocket> {
+async function stranger(
+  address: string,
+  protocol: string,
+  identity: { key: string; cert: string } = makeCertificate(),
+): Promise<tls.TLSSocket> {
   const [host, port] = address.split(':') as [string, string]
-  const { key, cert } = makeCertificate()
+  const { key, cert } = identity
   const options: tls.ConnectionOptions & { allowHalfOpen: boolean } = {
     host,
     port: Number(port),
@@ -112,6 +133,35 @@ async function stranger(address: string, protocol: string): Promise<tls.TLSSocke
   socket.on('error', () => {})
   await new Promise((resolve) => socket.once('secureConnect', resolve))
   return socket
+}
+
+/**
+ * Something at the address `address` that answers as a Hoot with `identity`
+ * would, on connections of `protocol`: with `answer` to each line it gets,
+ * after which it ends the connection.
+ */
+async function fakeHost(
+  address: string,
+  identity: { key: string; cert: string },
+  protocol: string,
+  answer: () => unknown,
+): Promise<tls.Server> {
+  const [host, port] = address.split(':') as [string, string]
+  const server = tls.createServer(
+    {
+      ...identity,
+      minVersion: 'TLSv1.3',
+      ALPNProtocols: [protocol],
+      requestCert: true,
+      rejectUnauthorized: false,
+    },
+    (socket) => {
+      socket.on('error', () => {})
+      readLines(socket, 4_096, () => socket.end(`${JSON.stringify(answer())}\n`))
+    },
+  )
+  await new Promise<void>((resolve) => server.listen(Number(port), host, resolve))
+  return server
 }
 
 /** Resolves once the host has closed the connection, which this end writes to meanwhile. */
@@ -373,7 +423,124 @@ describe('RemoteService', () => {
     const hello = { type: 'hello', protocol: REMOTE_PROTOCOL_VERSION, name: 'Stranger' }
     socket.write(`${JSON.stringify(hello)}\n`.repeat(20))
     await closedByHost(socket)
-    expect(lines).toEqual([{ type: 'refused', reason: 'unpaired' }])
+    expect(lines).toEqual([
+      { type: 'refused', reason: 'unpaired', protocol: REMOTE_PROTOCOL_VERSION },
+    ])
+  })
+
+  it('refuses a paired computer of another protocol version, whatever else its hello says', async () => {
+    const host = service('host')
+    const client = service('client')
+    await client.start()
+    const { address, code } = await share(host)
+    await client.addComputer(address, code)
+    await client.stop()
+
+    const socket = await stranger(address, SESSION_PROTOCOL, identityOf('client'))
+    const lines: unknown[] = []
+    readLines(socket, 4_096, (message) => lines.push(message))
+    socket.write(`${JSON.stringify({ type: 'hello', protocol: REMOTE_PROTOCOL_VERSION + 1 })}\n`)
+    await closedByHost(socket)
+    expect(lines).toEqual([
+      { type: 'refused', reason: 'incompatible', protocol: REMOTE_PROTOCOL_VERSION },
+    ])
+  })
+
+  it('tells which Hoot to update when the other speaks another protocol version', async () => {
+    const host = service('host', { projects: () => PROJECTS })
+    const client = service('client')
+    await client.start()
+    const { address, code } = await share(host)
+    await client.addComputer(address, code)
+    await until(client, ({ computers }) => computers[0]?.connection === 'connected')
+    const id = client.getState().computers[0]!.id
+    await host.setSharing(false)
+    await until(client, ({ computers }) => computers[0]?.connection === 'offline')
+
+    // In the host's place, a Hoot of another version.
+    let answer: unknown = {
+      type: 'refused',
+      reason: 'incompatible',
+      protocol: REMOTE_PROTOCOL_VERSION + 1,
+    }
+    const other = await fakeHost(address, identityOf('host'), SESSION_PROTOCOL, () => answer)
+    client.reconnectComputer(id)
+    await until(client, ({ computers }) => computers[0]?.connection === 'update-here')
+
+    answer = { type: 'refused', reason: 'incompatible', protocol: REMOTE_PROTOCOL_VERSION - 1 }
+    client.reconnectComputer(id)
+    await until(client, ({ computers }) => computers[0]?.connection === 'update-there')
+
+    // One that welcomes it, but speaks another version, whatever else its welcome says.
+    answer = { type: 'welcome', protocol: REMOTE_PROTOCOL_VERSION + 1 }
+    client.reconnectComputer(id)
+    await until(client, ({ computers }) => computers[0]?.connection === 'update-here')
+    // With the projects as last listed.
+    expect(client.getState().computers[0]?.projects).toEqual(PROJECTS)
+
+    // Once the host speaks this one's version again.
+    await new Promise((resolve) => other.close(resolve))
+    await host.setSharing(true)
+    client.reconnectComputer(id)
+    await until(client, ({ computers }) => computers[0]?.connection === 'connected')
+  })
+
+  it('says which Hoot to update when the two cannot pair for their versions', async () => {
+    const client = service('client')
+    await client.start()
+    const free = net.createServer()
+    await new Promise<void>((resolve) => free.listen(0, '127.0.0.1', resolve))
+    const address = `127.0.0.1:${(free.address() as net.AddressInfo).port}`
+    await new Promise<void>((resolve) => free.close(() => resolve()))
+
+    let theirs = REMOTE_PROTOCOL_VERSION + 1
+    const other = await fakeHost(address, makeCertificate(), PAIRING_PROTOCOL, () => ({
+      type: 'pair-failed',
+      reason: 'incompatible',
+      protocol: theirs,
+    }))
+    expect(await client.addComputer(address, '123456')).toEqual({ ok: false, error: 'update-here' })
+    theirs = REMOTE_PROTOCOL_VERSION - 1
+    expect(await client.addComputer(address, '123456')).toEqual({
+      ok: false,
+      error: 'update-there',
+    })
+    await new Promise((resolve) => other.close(resolve))
+  })
+
+  it('tells a computer of another protocol version so before pairing, without taking a guess', async () => {
+    const host = service('host')
+    const { address, code } = await share(host)
+    const socket = await stranger(address, PAIRING_PROTOCOL)
+    const lines: unknown[] = []
+    readLines(socket, 4_096, (message) => lines.push(message))
+    socket.write(`${JSON.stringify({ type: 'pair', protocol: REMOTE_PROTOCOL_VERSION + 1 })}\n`)
+    await closedByHost(socket)
+    expect(lines).toEqual([
+      { type: 'pair-failed', reason: 'incompatible', protocol: REMOTE_PROTOCOL_VERSION },
+    ])
+    expect(host.getState().sharing.pairing).toMatchObject({ code })
+
+    // The code pairs a computer of the same version still.
+    const client = service('client')
+    await client.start()
+    expect(await client.addComputer(address, code)).toMatchObject({ ok: true })
+  })
+
+  it('tells its computers its system, and the pseudo terminal their sessions run in there', async () => {
+    const windowsPty: WindowsPty = { backend: 'conpty', buildNumber: 26_200 }
+    const host = service('host', { platform: 'win32', windowsPty })
+    const client = service('client')
+    await client.start()
+    const { address, code } = await share(host)
+    expect(await client.addComputer(address, code)).toMatchObject({
+      computer: { platform: null, windowsPty: null },
+    })
+    const { computers } = await until(
+      client,
+      (state) => state.computers[0]?.connection === 'connected',
+    )
+    expect(computers[0]).toMatchObject({ platform: 'win32', windowsPty })
   })
 
   it('ends a pairing connection once pairing is over, whatever the other end does', async () => {
@@ -388,7 +555,9 @@ describe('RemoteService', () => {
       `${JSON.stringify({ type: 'pair', protocol: REMOTE_PROTOCOL_VERSION, name: 'Stranger', share: share32 })}\n`,
     )
     await closedByHost(socket)
-    expect(lines).toEqual([{ type: 'pair-failed', reason: 'expired' }])
+    expect(lines).toEqual([
+      { type: 'pair-failed', reason: 'expired', protocol: REMOTE_PROTOCOL_VERSION },
+    ])
   })
 
   it('takes so many connections from one address at once', async () => {

@@ -152,6 +152,17 @@ describe('sessionState', () => {
       ).toBe('ended')
     }
   })
+
+  it('is offline while it runs on another computer that is not connected, whatever it did', () => {
+    const offline = claude({ offline: true })
+    expect(sessionState(offline)).toBe('offline')
+    expect(sessionState({ ...offline, status: 'starting' })).toBe('offline')
+    expect(sessionState({ ...offline, programStatus: 'blocked', unread: true })).toBe('offline')
+    expect(sessionState({ ...offline, attention: 'waiting', title: '◐ Fix' })).toBe('offline')
+    // Ended before the computer went, it stays so.
+    expect(sessionState({ ...offline, status: 'exited', exit: exit({ code: 0 }) })).toBe('ended')
+    expect(sessionState(claude({ offline: false, title: '◐ Fix' }))).toBe('working')
+  })
 })
 
 /** A Codex session. */
@@ -587,6 +598,7 @@ describe('stateDescription', () => {
       idle: 'Idle',
       error: 'Stopped by an error',
       running: 'Running',
+      offline: 'Offline',
     } as const
     for (const [state, name] of Object.entries(names)) {
       expect(stateDescription(state as keyof typeof names, null)).toBe(name)
@@ -660,6 +672,17 @@ describe('sessionsSummary', () => {
     expect(sessionsSummary(['running'])).toEqual({
       state: 'running',
       description: '1 session running',
+    })
+  })
+
+  it('shows offline sessions after those at work, before quiet ones', () => {
+    expect(sessionsSummary(['idle', 'offline', 'offline'])).toEqual({
+      state: 'offline',
+      description: '2 sessions offline, 1 session idle',
+    })
+    expect(sessionsSummary(['offline', 'starting'])).toEqual({
+      state: 'starting',
+      description: '1 session starting, 1 session offline',
     })
   })
 })

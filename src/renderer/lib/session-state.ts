@@ -54,15 +54,21 @@ export interface StateSource {
    * the user has not viewed it since.
    */
   unread: boolean
+  /**
+   * Whether the session runs on another computer that is not connected now,
+   * which says nothing of it meanwhile; absent for this computer's.
+   */
+  offline?: boolean
 }
 
 /**
  * The state of a session, which its light shows: starting, until its process
- * runs; ended, or ended unexpectedly when the terminal host stopped; and,
- * while it runs, what its program is doing, or running when it does not
- * tell.
+ * runs; ended, or ended unexpectedly when the terminal host stopped; offline
+ * while it runs on another computer that is not connected; and, while it
+ * runs, what its program is doing, or running when it does not tell.
  */
 export type SessionState =
+  | 'offline'
   | 'starting'
   | 'working'
   | 'waiting'
@@ -89,8 +95,9 @@ export type SessionState =
  * viewed, and is idle otherwise. Any other session runs.
  */
 export function sessionState(session: StateSource): SessionState {
-  if (session.status === 'starting') return 'starting'
   if (session.status === 'exited') return session.exit?.abnormal ? 'ended-unexpectedly' : 'ended'
+  if (session.offline === true) return 'offline'
+  if (session.status === 'starting') return 'starting'
   switch (session.programStatus) {
     case 'working':
       return 'working'
@@ -212,6 +219,7 @@ function afterTurnFailed(session: StateSource, turn: string | null): StateChange
 
 /** The names of the states of running sessions. */
 const STATE_NAMES: Record<Exclude<SessionState, 'ended' | 'ended-unexpectedly'>, string> = {
+  offline: 'Offline',
   starting: 'Starting',
   working: 'Working',
   waiting: 'Waiting for you',
@@ -248,6 +256,7 @@ const SUMMED_UP: ReadonlyArray<[SessionState, string, string]> = [
   ['done', 'session done', 'sessions done'],
   ['working', 'session working', 'sessions working'],
   ['starting', 'session starting', 'sessions starting'],
+  ['offline', 'session offline', 'sessions offline'],
   ['idle', 'session idle', 'sessions idle'],
   ['running', 'session running', 'sessions running'],
 ]

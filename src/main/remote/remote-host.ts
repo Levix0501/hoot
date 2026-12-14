@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { AddressInfo, Socket } from 'node:net'
+import os from 'node:os'
 import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc, type BirpcReturn } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
@@ -15,6 +16,7 @@ import {
   type RemoteProject,
   type SharingState,
 } from '../../shared/remote'
+import { windowsPtyFor, type WindowsPty } from '../../shared/windows-pty'
 import { fingerprintOf } from './certificate'
 import { readLines, writeLine } from './lines'
 import { pairAsHost, PAIRING_PROTOCOL } from './pairing'
@@ -23,6 +25,7 @@ import {
   CLIENT_EVENTS,
   GREETING_TIMEOUT_MS,
   helloMessage,
+  helloVersion,
   IDLE_TIMEOUT_MS,
   MAX_GREETING_LINE,
   MAX_LISTED,
@@ -120,9 +123,14 @@ export interface RemoteHostOptions {
   allowSource?(remote: string | undefined, local: string | undefined): boolean
   /**
    * The ports to listen on, the first that is free, after the one it
-   * listened on last: by default the usual one and those after it.
+   * listened on last: by default the usual one and those after it, then one
+   * the system picks.
    */
   ports?(): number[]
+  /** For tests: the system the others are told this computer has, by default its own. */
+  platform?: string
+  /** For tests: the pseudo terminal sessions here run in, by default this computer's. */
+  windowsPty?: WindowsPty | null
 }
 
 /** A paired computer connected to this one. */
@@ -146,8 +154,22 @@ function newCode(): string {
   return String(crypto.randomInt(0, 10 ** PAIRING_CODE_LENGTH)).padStart(PAIRING_CODE_LENGTH, '0')
 }
 
-/** Listens on the first of the ports that is free, and gives the port. */
-async function listen(server: tls.Server, ports: number[]): Promise<number> {
+/** What `listenOnFirstFree` needs of a server. */
+interface Listening {
+  once(event: 'error', listener: (error: Error) => void): unknown
+  once(event: 'listening', listener: () => void): unknown
+  off(event: 'error', listener: (error: Error) => void): unknown
+  off(event: 'listening', listener: () => void): unknown
+  listen(port: number): unknown
+  address(): AddressInfo | string | null
+}
+
+/**
+ * Listens on the first of the ports that is free, and gives the port. A
+ * port Windows keeps for itself, as for Hyper-V, is refused as not allowed
+ * rather than taken, and is passed over too.
+ */
+export async function listenOnFirstFree(server: Listening, ports: number[]): Promise<number> {
   let lastError: unknown = null
   for (const port of ports) {
     try {
@@ -167,7 +189,8 @@ async function listen(server: tls.Server, ports: number[]): Promise<number> {
       return (server.address() as AddressInfo).port
     } catch (error) {
       lastError = error
-      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') break
+      const { code } = error as NodeJS.ErrnoException
+      if (code !== 'EADDRINUSE' && code !== 'EACCES') break
     }
   }
   throw lastError instanceof Error ? lastError : new Error('No port was free.')
@@ -287,12 +310,14 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     this.server = server
     // The port it listened on last first, where the other computers look for it.
     const kept = this.options.store.port
-    const usual =
-      this.options.ports?.() ??
-      Array.from({ length: PORT_ATTEMPTS }, (_, index) => DEFAULT_REMOTE_PORT + index)
+    const usual = this.options.ports?.() ?? [
+      ...Array.from({ length: PORT_ATTEMPTS }, (_, index) => DEFAULT_REMOTE_PORT + index),
+      // The system's pick, which it then listens on first next time.
+      0,
+    ]
     const ports = kept === null ? usual : [kept, ...usual.filter((port) => port !== kept)]
     try {
-      const port = await listen(server, ports)
+      const port = await listenOnFirstFree(server, ports)
       if (this.server !== server) return
       this.status = 'listening'
       this.error = null
@@ -531,12 +556,13 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   private serve(socket: TLSSocket, fingerprint: string): void {
     const refuse = (reason: 'unpaired' | 'incompatible') => {
       onMessage = () => {}
-      writeLine(socket, { type: 'refused', reason })
+      writeLine(socket, { type: 'refused', reason, protocol: REMOTE_PROTOCOL_VERSION })
       socket.destroySoon()
     }
     let onMessage = (message: unknown) => {
-      const hello = helloMessage.safeParse(message)
-      if (!hello.success) {
+      // The version first: a Hoot that speaks another may say the rest otherwise.
+      const version = helloVersion.safeParse(message)
+      if (!version.success) {
         socket.destroy()
         return
       }
@@ -545,8 +571,13 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         refuse('unpaired')
         return
       }
-      if (hello.data.protocol !== REMOTE_PROTOCOL_VERSION) {
+      if (version.data.protocol !== REMOTE_PROTOCOL_VERSION) {
         refuse('incompatible')
+        return
+      }
+      const hello = helloMessage.safeParse(message)
+      if (!hello.success) {
+        socket.destroy()
         return
       }
       clearTimeout(greeting)
@@ -557,6 +588,11 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         type: 'welcome',
         protocol: REMOTE_PROTOCOL_VERSION,
         name: this.options.name(),
+        platform: this.options.platform ?? process.platform,
+        windowsPty:
+          this.options.windowsPty !== undefined
+            ? this.options.windowsPty
+            : (windowsPtyFor(process.platform, os.release()) ?? null),
       })
       let rpcHandler: ((message: unknown) => unknown) | null = null
       const viewer = `${fingerprint}:${++this.served}`

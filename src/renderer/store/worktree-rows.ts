@@ -1,3 +1,4 @@
+import { folderName } from '../../shared/paths'
 import { compareWorktrees, type WorktreeInfo } from '../../shared/worktrees'
 
 /**
@@ -10,7 +11,7 @@ function fallbackInfo(path: string): WorktreeInfo {
   return {
     path,
     branch: null,
-    displayName: path.split('/').filter(Boolean).at(-1) ?? path,
+    displayName: folderName(path),
     name: null,
     createdAt: 0,
     missing: true,

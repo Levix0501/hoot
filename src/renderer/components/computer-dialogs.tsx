@@ -223,8 +223,10 @@ function problemText({ error, address, localNetwork }: Problem): string {
       return `Something other than Hoot answered at ${address}.`
     case 'self':
       return 'That’s this computer.'
-    case 'incompatible':
-      return 'The other computer runs a version of Hoot this one can’t connect to.'
+    case 'update-here':
+      return 'The other computer runs a newer Hoot. Update this one first.'
+    case 'update-there':
+      return 'The other computer runs an older Hoot. Update it first.'
     case 'wrong-code':
       return 'Wrong code.'
     case 'expired':

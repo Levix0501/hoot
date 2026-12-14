@@ -1,17 +1,13 @@
 import { Trash2Icon } from 'lucide-react'
 import { useId } from 'react'
 import { chatName, type ArchivedSessionInfo } from '../../../shared/chats'
+import { folderName } from '../../../shared/paths'
 import { parseRemotePath, type RemoteComputer } from '../../../shared/remote'
 import { projectLabel, type IssueProject } from '../../lib/issue-projects'
 import { projectWorktreeRows, useAppStore } from '../../store/app-store'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { AgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
-
-/** The last part of a path, which names its folder. */
-function folderName(path: string): string {
-  return path.split(/[\\/]/).findLast(Boolean) ?? path
-}
 
 /**
  * The archived chats of a computer, or the archived sessions of a project,
@@ -60,7 +56,7 @@ function groupTitle(
   if (group.projectRoot === null) return named('Chats')
   const project = projects.find(({ root }) => root === group.projectRoot)
   if (project !== undefined) return projectLabel(project)
-  return named(folderName(parseRemotePath(group.projectRoot)?.path ?? group.projectRoot))
+  return named(folderName(group.projectRoot))
 }
 
 /** The name of the worktree an archived session was in, as its row shows it, or `null` for one of a project's own folder or a chat. */

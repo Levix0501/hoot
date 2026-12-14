@@ -47,14 +47,17 @@ function Shape({ state }: { state: SessionState }) {
       return <Dot className="bg-red-500" />
     case 'ended':
       return <span className="size-2 rounded-full border-[1.5px] border-muted-foreground" />
+    case 'offline':
+      return <Dot className="bg-muted-foreground/50" />
   }
 }
 
 /**
  * The light of a session state, in a place of its own that is as wide
  * whatever the state: a spinner while the session starts or Claude Code
- * works, a hollow circle once the session ended, and a dot otherwise, which
- * pulses while the session waits for the user.
+ * works, a hollow circle once the session ended, and a dot otherwise, grey
+ * while its computer is offline, which pulses while the session waits for
+ * the user.
  */
 export function StateLight({
   state,

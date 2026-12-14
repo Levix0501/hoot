@@ -351,6 +351,8 @@ const remoteState: RemoteState = {
       connection: 'connected',
       projects: [],
       agents: null,
+      platform: 'darwin',
+      windowsPty: null,
     },
   ],
 }

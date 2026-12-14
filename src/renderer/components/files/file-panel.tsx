@@ -12,7 +12,7 @@ import { FILE_TREE_WIDTH, draggedPanelEdge } from '../../../shared/file-panel'
 import { entryName, isFolderPath, type PanelFolder } from '../../../shared/files'
 import { api } from '../../lib/api'
 import { filePanelSlideEnded } from '../../lib/sidebar-slide'
-import { useFilesStore, type Deletion } from '../../store/files-store'
+import { trashNameOf, useFilesStore, type Deletion } from '../../store/files-store'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -349,8 +349,8 @@ function deletionQuestion(deletion: Deletion): { title: string; what: string | n
 
 /**
  * Asks before entries of a file panel's folder go to the Trash (the Recycle
- * Bin on Windows), with what is in them, as their menu's Delete or ⌘⌫ in
- * the tree asks for.
+ * Bin on Windows, of the computer the folder is on), with what is in them,
+ * as their menu's Delete or ⌘⌫ in the tree asks for.
  */
 export function DeleteEntriesDialog() {
   const deleting = useFilesStore((state) => state.deleting)
@@ -359,6 +359,7 @@ export function DeleteEntriesDialog() {
   const [shown, setShown] = useState<Deletion | null>(null)
   if (deleting !== null && deleting !== shown) setShown(deleting)
   const question = shown === null ? null : deletionQuestion(shown)
+  const trash = shown === null ? api.trashName : trashNameOf(shown.folder)
   return (
     <AlertDialog
       open={deleting !== null}
@@ -375,10 +376,10 @@ export function DeleteEntriesDialog() {
                 <span className="font-medium text-foreground [overflow-wrap:anywhere]">
                   {entryName(question.what)}
                 </span>
-                {`${isFolderPath(question.what) ? ' and its contents' : ''} will be moved to the ${api.trashName}.`}
+                {`${isFolderPath(question.what) ? ' and its contents' : ''} will be moved to the ${trash}.`}
               </>
             ) : (
-              `They will be moved to the ${api.trashName}.`
+              `They will be moved to the ${trash}.`
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -389,7 +390,7 @@ export function DeleteEntriesDialog() {
             onClick={() => answerDelete(true)}
             data-testid="delete-entries-confirm"
           >
-            Move to {api.trashName}
+            Move to {trash}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

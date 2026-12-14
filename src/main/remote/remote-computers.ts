@@ -11,15 +11,18 @@ import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { Routine } from '../../shared/routines'
 import type { SessionInfo } from '../../shared/session'
 import type { SubIssueLink } from '../../shared/sub-issues'
+import type { WindowsPty } from '../../shared/windows-pty'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import {
   formatAddress,
+  olderHoot,
   parseAddress,
   parseRemoteId,
   parseRemotePath,
   REMOTE_PROTOCOL_VERSION,
   type AddComputerError,
   type AddComputerResult,
+  type OlderHoot,
   type RemoteAddress,
   type RemoteComputer,
   type RemoteConnection,
@@ -43,6 +46,7 @@ import {
   SESSION_PROTOCOL,
   UNTIMED_HOST_CALLS,
   welcomeMessage,
+  welcomeVersion,
   type ClientFunctions,
   type HostFunctions,
   type HostLabels,
@@ -164,13 +168,18 @@ interface LinkOptions {
 /**
  * The connection to one computer: kept open while it can be, and tried
  * again, less and less often, while it cannot; not once the computer
- * refuses this one, until asked to. Another computer at its address, or
- * this one with a new certificate, shows it unpaired, but it is still
- * looked for there, now and then: the address may have been another's
- * only for a while.
+ * refuses this one, until asked to, but for its older Hoot, which may be
+ * updated there at any time: it is tried again now and then. Another
+ * computer at its address, or this one with a new certificate, shows it
+ * unpaired, but it is still looked for there, now and then too: the
+ * address may have been another's only for a while.
  */
 class ComputerLink {
   connection: RemoteConnection = 'connecting'
+  /** Its system, as it said when it last welcomed this one. */
+  platform: string | null = null
+  /** The pseudo terminal its sessions run in, as it said then. */
+  windowsPty: WindowsPty | null = null
   private socket: TLSSocket | null = null
   private trying = false
   private retry: NodeJS.Timeout | null = null
@@ -260,7 +269,7 @@ class ComputerLink {
   }
 
   private greet(socket: TLSSocket): void {
-    let refusal: 'unpaired' | 'incompatible' | null = null
+    let refusal: 'unpaired' | OlderHoot | null = null
     let pinger: NodeJS.Timeout | null = null
     let close: (() => void) | null = null
     const greeting = setTimeout(() => socket.destroy(), GREETING_TIMEOUT_MS)
@@ -269,7 +278,19 @@ class ComputerLink {
       clearTimeout(greeting)
       const refused = refusedMessage.safeParse(message)
       if (refused.success) {
-        refusal = refused.data.reason
+        const { reason, protocol } = refused.data
+        refusal = reason === 'incompatible' ? olderHoot(protocol) : reason
+        socket.destroy()
+        return
+      }
+      // The version first: a Hoot that speaks another may say the rest otherwise.
+      const version = welcomeVersion.safeParse(message)
+      if (!version.success) {
+        socket.destroy()
+        return
+      }
+      if (version.data.protocol !== REMOTE_PROTOCOL_VERSION) {
+        refusal = olderHoot(version.data.protocol)
         socket.destroy()
         return
       }
@@ -278,11 +299,8 @@ class ComputerLink {
         socket.destroy()
         return
       }
-      if (welcome.data.protocol !== REMOTE_PROTOCOL_VERSION) {
-        refusal = 'incompatible'
-        socket.destroy()
-        return
-      }
+      this.platform = welcome.data.platform
+      this.windowsPty = welcome.data.windowsPty
       let rpcHandler: ((message: unknown) => unknown) | null = null
       const { mirror } = this.options
       const functions: ClientFunctions = {
@@ -337,7 +355,10 @@ class ComputerLink {
       this.socket = null
       this.trying = false
       if (this.stopped) return
-      if (refusal !== null) this.set(refusal)
+      if (refusal === 'update-there') {
+        this.failures = RETRY_DELAYS_MS.length - 1
+        this.retryLater(refusal)
+      } else if (refusal !== null) this.set(refusal)
       else this.retryLater()
     })
     writeLine(socket, {
@@ -611,10 +632,13 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
     this.links.get(id)?.reconnect()
   }
 
-  /** Tries again now to connect to every computer that is offline: after sleep, say. */
+  /**
+   * Tries again now to connect to every computer that is offline, or whose
+   * Hoot was older: after sleep, say.
+   */
   reconnectOffline(): void {
     for (const link of this.links.values()) {
-      if (link.connection === 'offline') link.reconnect()
+      if (link.connection === 'offline' || link.connection === 'update-there') link.reconnect()
     }
   }
 
@@ -628,6 +652,8 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
       connection: this.links.get(computer.id)?.connection ?? 'connecting',
       projects: computer.projects,
       agents: this.mirrors.get(computer.id)?.agents ?? null,
+      platform: this.links.get(computer.id)?.platform ?? null,
+      windowsPty: this.links.get(computer.id)?.windowsPty ?? null,
     }
   }
 

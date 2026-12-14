@@ -1,11 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
-import { api } from '../lib/api'
 import {
   watchProgramStatus,
   type ProgramState,
   type ProgramStatusWatch,
 } from '../../shared/program-status'
+import type { WindowsPty } from '../../shared/windows-pty'
 import { connectClipboard } from './terminal-clipboard'
 import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
 import { connectLinks } from './terminal-links'
@@ -29,6 +29,16 @@ export function systemColorScheme(): ColorScheme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+/** How a session's terminal is set up, besides its colors. */
+export interface SessionTerminalOptions {
+  /** Its size, when the session has one already. */
+  size?: { cols: number; rows: number }
+  /** The pseudo terminal the session runs in, on Windows; `null` elsewhere. */
+  windowsPty: WindowsPty | null
+  /** The address to open for a link clicked in it (see `connectLinks`). */
+  linkTarget?: (link: string) => string
+}
+
 /**
  * Creates the terminal for a session. It exists before it is shown so that
  * xterm.js keeps any output that arrives before the terminal is on screen.
@@ -38,7 +48,7 @@ export function systemColorScheme(): ColorScheme {
 export function createSessionTerminal(
   scheme: ColorScheme,
   programStatusChanged: (status: ProgramState | null) => void,
-  size?: { cols: number; rows: number },
+  { size, windowsPty, linkTarget }: SessionTerminalOptions,
 ): SessionTerminal {
   const terminal = new Terminal({
     allowProposedApi: true,
@@ -62,12 +72,12 @@ export function createSessionTerminal(
     // screen when the terminal is resized, the line with the cursor included,
     // and leaves the terminal to reflow its screen the same way: set up as VS
     // Code sets up its terminals with that ConPTY.
-    ...(api.windowsPty && { windowsPty: api.windowsPty, reflowCursorLine: true }),
+    ...(windowsPty && { windowsPty, reflowCursorLine: true }),
   })
   const fit = new FitAddon()
   terminal.loadAddon(fit)
   connectClipboard(terminal)
-  connectLinks(terminal)
+  connectLinks(terminal, linkTarget)
   applyCurrentUnicodeWidths(terminal)
   return { terminal, fit, programStatus: watchProgramStatus(terminal, programStatusChanged) }
 }

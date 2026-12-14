@@ -21,6 +21,8 @@ const mini: RemoteComputer = {
   connection: 'connected',
   projects: [{ id: 1, root: '/srv/api-server', name: 'api-server' }],
   agents: null,
+  platform: 'darwin',
+  windowsPty: null,
 }
 const apiServer: IssueProject = {
   id: remoteId(1, 1),

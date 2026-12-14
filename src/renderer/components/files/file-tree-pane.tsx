@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState, type CSSProperties } from 'react'
 import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/files'
+import { folderName } from '../../../shared/paths'
 import { isRemotePath } from '../../../shared/remote'
 import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
@@ -83,11 +84,6 @@ function inNameField(event: Event): boolean {
 /** The folder a new entry goes in from the menu of `entry`: a folder's own, a file's, or the folder itself for `''`. */
 function newEntryParent(entry: string): string {
   return entry === '' || isFolderPath(entry) ? entry : parentPath(entry)
-}
-
-/** The last part of a folder's path, on any system. */
-function folderName(root: string): string {
-  return root.split(/[\\/]/).findLast((part) => part !== '') ?? root
 }
 
 /**

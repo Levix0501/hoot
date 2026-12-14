@@ -450,21 +450,44 @@ export type HostEvents = Omit<
 
 const name = z.string().max(1_000).transform(cleanName)
 
-export const helloMessage = z.object({
+/*
+ * How two Hoots greet each other. Whatever else a later protocol version
+ * changes, it keeps what these say of the version: a `hello` and a
+ * `welcome` with the version each speaks, read before anything else of
+ * them, and a `refused` with `reason` `incompatible` and its own version,
+ * so that a Hoot always tells whether it or the other is the older, which
+ * the user then updates.
+ */
+
+/** What a `hello` says of the version it speaks, which is read before the rest of it. */
+export const helloVersion = z.object({
   type: z.literal('hello'),
   protocol: z.number(),
-  name,
 })
 
-export const welcomeMessage = z.object({
+export const helloMessage = helloVersion.extend({ name })
+
+/** What a `welcome` says of the version it speaks, which is read before the rest of it. */
+export const welcomeVersion = z.object({
   type: z.literal('welcome'),
   protocol: z.number(),
+})
+
+export const welcomeMessage = welcomeVersion.extend({
   name,
+  /** The computer's system, as a `process.platform` value. */
+  platform: z.string().max(32),
+  /** The pseudo terminal sessions run in on the computer, if it is Windows. */
+  windowsPty: z
+    .object({ backend: z.literal('conpty'), buildNumber: z.number().int().nonnegative() })
+    .nullable(),
 })
 
 export const refusedMessage = z.object({
   type: z.literal('refused'),
   reason: z.enum(['unpaired', 'incompatible']),
+  /** The version the refusing computer speaks. */
+  protocol: z.number(),
 })
 
 /** The most projects a computer lists, which this one keeps with the other settings. */

@@ -1,11 +1,24 @@
 import type { ProviderMark } from './providers'
 import type { CodingToolId } from './tools'
+import type { WindowsPty } from './windows-pty'
 
 /**
  * The version of the protocol two Hoots speak over the network. A Hoot
- * connects only to one that speaks the same version.
+ * connects only to one that speaks the same version; of two that do not,
+ * the one with the lower version is the one to update.
  */
 export const REMOTE_PROTOCOL_VERSION = 1
+
+/**
+ * Which of two Hoots that speak different protocol versions is the older,
+ * and so the one to update: this one, or the other.
+ */
+export type OlderHoot = 'update-here' | 'update-there'
+
+/** Which is the older, of this Hoot and another that speaks protocol version `theirs`. */
+export function olderHoot(theirs: number): OlderHoot {
+  return theirs > REMOTE_PROTOCOL_VERSION ? 'update-here' : 'update-there'
+}
 
 /** The port Hoot listens on for its other computers, unless another program has it. */
 export const DEFAULT_REMOTE_PORT = 4668
@@ -52,11 +65,12 @@ export interface PairedComputer {
 
 /**
  * How this computer's connection to another is: `unpaired` when the other
- * no longer knows it, or no longer is the computer it paired with, and
- * `incompatible` when it runs a Hoot that speaks another protocol version.
- * In neither case does Hoot try again on its own.
+ * no longer knows it, or no longer is the computer it paired with;
+ * `update-here` or `update-there` when the two speak different protocol
+ * versions, and this one's Hoot or the other's is the older (see
+ * `OlderHoot`).
  */
-export type RemoteConnection = 'connecting' | 'connected' | 'offline' | 'unpaired' | 'incompatible'
+export type RemoteConnection = 'connecting' | 'connected' | 'offline' | 'unpaired' | OlderHoot
 
 /** A project on another computer, as that computer lists it. */
 export interface RemoteProject {
@@ -99,6 +113,13 @@ export interface RemoteComputer {
    * them; `null` until it said, and while it is still looking for them.
    */
   agents: RemoteAgent[] | null
+  /** Its system, as a `process.platform` value; `null` until it first connected. */
+  platform: string | null
+  /**
+   * The pseudo terminal its sessions run in, if it is Windows; `null` for
+   * none, and until it first connected.
+   */
+  windowsPty: WindowsPty | null
 }
 
 const REMOTE_PATH_PREFIX = 'hoot-remote:'
@@ -179,8 +200,10 @@ export type AddComputerError =
   | 'not-hoot'
   /** The address is this computer's own. */
   | 'self'
-  /** The other Hoot speaks another protocol version. */
-  | 'incompatible'
+  /** The other Hoot speaks a newer protocol version: this one is to be updated first. */
+  | 'update-here'
+  /** The other Hoot speaks an older protocol version: it is to be updated first. */
+  | 'update-there'
   | 'wrong-code'
   /** The other computer shows no code now: it ran out, or pairing was closed there. */
   | 'expired'
@@ -247,6 +270,43 @@ export function parseAddress(text: string): RemoteAddress | null {
 export function formatAddress({ host, port }: RemoteAddress): string {
   const shown = host.includes(':') ? `[${host}]` : host
   return port === DEFAULT_REMOTE_PORT ? shown : `${shown}:${port}`
+}
+
+/**
+ * Whether a link's host, as a URL has it, names the computer the link was
+ * printed on: `localhost`, `127.0.0.1`, `[::1]`, or the address that a
+ * server listening on all of its addresses prints, `0.0.0.0` or `[::]`.
+ */
+export function isLoopbackHost(hostname: string): boolean {
+  return (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname === '0.0.0.0' ||
+    hostname === '[::1]' ||
+    hostname === '[::]' ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)
+  )
+}
+
+/**
+ * Where a link in a session on another computer, added at `address`, leads:
+ * one to that computer itself, as `http://localhost:5173` that a program
+ * there prints for a server it started, goes to the computer at its
+ * address, at the same port and path; any other link as it is.
+ */
+export function remoteLinkTarget(link: string, address: string): string {
+  const computer = parseAddress(address)
+  if (computer === null) return link
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    return link
+  }
+  if (!isLoopbackHost(url.hostname)) return link
+  // An address a URL cannot hold, as an IPv6 address with a zone, leaves the link as it is.
+  url.hostname = computer.host.includes(':') ? `[${computer.host}]` : computer.host
+  return url.href
 }
 
 /** Whether `text` is a pairing code as it is typed: its six digits. */

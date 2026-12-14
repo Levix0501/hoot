@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -22,7 +23,7 @@ import type { SessionInfo } from '../../shared/session'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import { removeTestFolder } from '../test-support'
 import type { RemoteComputersEvents } from './remote-computers'
-import { listingParts, type HostApi } from './remote-host'
+import { listenOnFirstFree, listingParts, type HostApi } from './remote-host'
 import { MAX_REMOTE_ADDED_FILE_BYTES, type HostIssues, type HostState } from './remote-protocol'
 import { RemoteService } from './remote-service'
 
@@ -628,6 +629,56 @@ describe('the projects of another computer', () => {
       ['sessions-added', [expect.objectContaining({ id: added.id })]],
       ['sessions-reconnected', [expect.objectContaining({ id: SESSION.id, status: 'exited' })]],
     ])
+  })
+
+  it('take the paths of a Windows computer as they are, both ways', async () => {
+    const root = 'C:\\Users\\someone\\api-server'
+    const worktree = 'C:\\Users\\someone\\.hoot\\worktrees\\api-server\\fix-login'
+    const session = { ...SESSION, projectRoot: root, worktreePath: worktree, issueId: null }
+    const saved = { ...SAVED, folder: worktree, projectRoot: root, worktreePath: worktree }
+    const worktreeInfo = { ...WORKTREE_INFO, path: worktree }
+    const project = { id: 1, root, name: 'api-server' }
+    const { client, api, at } = await connect(
+      () => ({
+        ...STATE,
+        sessions: [session],
+        savedSessions: [saved],
+        chats: [],
+        archived: [],
+        worktrees: { [root]: [worktreeInfo] },
+        projectFolders: { [root]: FOLDER },
+      }),
+      { projects: () => [project] },
+    )
+    await until(client, ({ computers }) => computers[0]?.projects.length === 1)
+    expect(client.getState().computers[0]?.projects).toEqual([project])
+    expect(client.computers.sessions()).toEqual([
+      { ...session, projectRoot: at(root), worktreePath: at(worktree) },
+    ])
+    expect(client.computers.savedSessions()).toEqual([
+      { ...saved, folder: at(worktree), projectRoot: at(root), worktreePath: at(worktree) },
+    ])
+    expect(client.computers.worktrees()).toEqual({
+      [at(root)]: [{ ...worktreeInfo, path: at(worktree) }],
+    })
+
+    const computer = client.computers.ofPath(at(root))!
+    await computer.listFolder(at(root), at(worktree), 'src/')
+    expect(api.listFolder).toHaveBeenCalledWith(root, worktree, 'src/')
+    const request: StartSessionRequest = {
+      id: '6f1d2c1e-0000-4000-8000-000000000004',
+      projectRoot: at(root),
+      worktreePath: at(worktree),
+      savedSessionId: null,
+      toolId: 'shell',
+      issueId: null,
+      cols: 80,
+      rows: 24,
+    }
+    await computer.startSession(request)
+    expect(api.startSession).toHaveBeenCalledWith(
+      expect.objectContaining({ projectRoot: root, worktreePath: worktree }),
+    )
   })
 
   it('read and change the files of its folders, under its paths', async () => {
@@ -1420,5 +1471,45 @@ describe('the routines of another computer', () => {
     client.removeComputer(id)
     expect(heard.filter(([event]) => event === 'routines-changed')).toHaveLength(1)
     expect(client.computers.routines()).toEqual([])
+  })
+})
+
+describe('listenOnFirstFree', () => {
+  /** A server that cannot listen on the ports `refused` has, with the error each gives. */
+  class Server extends EventEmitter {
+    private port: number | null = null
+
+    constructor(private readonly refused: Record<number, string>) {
+      super()
+    }
+
+    listen(port: number): void {
+      const code = this.refused[port]
+      queueMicrotask(() => {
+        if (code !== undefined) {
+          this.emit('error', Object.assign(new Error(`listen ${code}`), { code }))
+          return
+        }
+        this.port = port === 0 ? 50_123 : port
+        this.emit('listening')
+      })
+    }
+
+    address() {
+      return { address: '::', family: 'IPv6', port: this.port! }
+    }
+  }
+  const server = (refused: Record<number, string>) => new Server(refused)
+
+  it('passes over the ports in use, and those Windows keeps for itself', async () => {
+    const refused = { 4668: 'EADDRINUSE', 4669: 'EACCES' }
+    expect(await listenOnFirstFree(server(refused), [4668, 4669, 4670])).toBe(4670)
+    expect(await listenOnFirstFree(server(refused), [4668, 4669, 0])).toBe(50_123)
+  })
+
+  it('gives up on any other error', async () => {
+    await expect(
+      listenOnFirstFree(server({ 4668: 'EADDRNOTAVAIL' }), [4668, 4669]),
+    ).rejects.toThrow('listen EADDRNOTAVAIL')
   })
 })

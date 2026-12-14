@@ -1,5 +1,6 @@
 import { EditStateManager } from '@pierre/diffs/edit'
 import { create } from 'zustand'
+import { trashName } from '../../shared/file-manager'
 import { FILE_TREE_WIDTH, fileTreeWidthWithin, type FilePanelLayout } from '../../shared/file-panel'
 import {
   entryExtension,
@@ -15,10 +16,12 @@ import {
   type PanelFolder,
   type ReadFileResult,
 } from '../../shared/files'
+import { parseRemotePath } from '../../shared/remote'
 import { FolderTree, type Naming } from '../files/folder-tree'
 import { api } from '../lib/api'
 import { diskChange } from '../lib/file-sync'
 import { toast } from '../lib/toast'
+import { useRemoteStore } from './remote-store'
 
 /** How long a file waits after its last edit before it is saved, in milliseconds. */
 export const AUTOSAVE_DELAY_MS = 3_000
@@ -106,6 +109,19 @@ export function formattedView(path: string): FileView | null {
 export interface FolderFiles {
   folder: PanelFolder
   tabs: FileTab[]
+}
+
+/**
+ * Where the entries of a folder go when they are deleted, by the name
+ * buttons give it: as on the computer the folder is on.
+ */
+export function trashNameOf(folder: PanelFolder): string {
+  const remote = parseRemotePath(folder.projectRoot)
+  if (remote === null) return api.trashName
+  const computer = useRemoteStore
+    .getState()
+    .remote?.computers.find((candidate) => candidate.id === remote.computerId)
+  return trashName(computer?.platform ?? '')
 }
 
 /** Entries of a folder the user asked to move to the Trash, until they say whether to. */
@@ -785,8 +801,8 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     if (first === undefined) return
     const title =
       failed.length === 1
-        ? `Could not move "${entryName(first.entry)}" to the ${api.trashName}.`
-        : `Could not move ${failed.length} items to the ${api.trashName}.`
+        ? `Could not move "${entryName(first.entry)}" to the ${trashNameOf(folder)}.`
+        : `Could not move ${failed.length} items to the ${trashNameOf(folder)}.`
     toast.error(title, { description: first.message })
   }
 

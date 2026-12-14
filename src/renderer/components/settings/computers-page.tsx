@@ -55,7 +55,8 @@ const CONNECTION_TEXT: Record<RemoteComputer['connection'], string> = {
   connected: 'Connected',
   offline: 'Offline',
   unpaired: 'Unpaired',
-  incompatible: 'Incompatible',
+  'update-here': 'Update Hoot here',
+  'update-there': 'Update Hoot there',
 }
 
 function ConnectionText({ connection }: { connection: RemoteComputer['connection'] }) {
@@ -200,7 +201,7 @@ function OtherComputersGroup({ remote }: { remote: RemoteState }) {
                     Pair Again…
                   </Button>
                 ) : (
-                  (computer.connection === 'offline' || computer.connection === 'incompatible') && (
+                  (computer.connection === 'offline' || computer.connection === 'update-there') && (
                     <Button
                       variant="outline"
                       size="sm"

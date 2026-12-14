@@ -10,6 +10,7 @@ import type { WorktreeInfo } from '../../shared/worktrees'
 import {
   formatAddress,
   parseAddress,
+  parseRemotePath,
   REMOTE_PROTOCOL_VERSION,
   type AddComputerError,
   type AddComputerResult,
@@ -34,6 +35,7 @@ import {
   remoteProjects,
   rpcMessage,
   SESSION_PROTOCOL,
+  UNTIMED_HOST_CALLS,
   welcomeMessage,
   type ClientFunctions,
   type HostFunctions,
@@ -66,6 +68,33 @@ const UNREACHABLE = new Set([
 type Opened =
   | { ok: true; socket: TLSSocket; fingerprint: string }
   | { ok: false; error: AddComputerError; localNetwork?: boolean }
+
+/**
+ * Waits for the answer `answer` brings to a call of the computer's function
+ * `name`: for as long as the connection stays up for one of
+ * `UNTIMED_HOST_CALLS`, else for `timeoutMs` at most, after which the call
+ * fails and its answer, if it comes, is dropped.
+ */
+async function awaitAnswer(name: string, answer: Promise<unknown>, timeoutMs: number) {
+  if ((UNTIMED_HOST_CALLS as readonly string[]).includes(name)) {
+    await answer
+    return
+  }
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('The other computer did not answer in time.')),
+      timeoutMs,
+    )
+    // It never keeps Hoot running by itself.
+    timer.unref()
+  })
+  try {
+    await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /**
  * Opens a TLS connection of `protocol` to an address, and gives the
@@ -114,6 +143,8 @@ function open(address: RemoteAddress, identity: Identity, protocol: string): Pro
 interface LinkOptions {
   identity(): Identity
   name(): string
+  /** How long a call waits for its answer, but one of `UNTIMED_HOST_CALLS`. */
+  callTimeoutMs: number
   changed(): void
   /** The name the computer gave when it welcomed this one. */
   named(name: string): void
@@ -259,7 +290,9 @@ class ComputerLink {
         serialize: serializeRpcMessage,
         deserialize: deserializeRpcMessage,
         eventNames: [...HOST_EVENTS],
-        timeout: CALL_TIMEOUT_MS,
+        // Each call waits for its answer as long as its function may take.
+        timeout: -1,
+        onRequest: (request, send) => awaitAnswer(request.m, send(), this.options.callTimeoutMs),
         resolver: (name, resolved) => (Object.hasOwn(functions, name) ? resolved : undefined),
       })
       close = () => {
@@ -351,6 +384,8 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
       name(): string
       /** Whether this computer has a session or chat of its own by an id. */
       isLocal?(id: string): boolean
+      /** For tests: how long a call waits for its answer, but one of `UNTIMED_HOST_CALLS`. */
+      callTimeoutMs?: number
     },
   ) {
     super()
@@ -391,9 +426,28 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
     return [...this.mirrors.values()].find((mirror) => mirror.ownPath(path) !== null)
   }
 
+  /**
+   * Whether a path the window gives is the root of a project of another
+   * computer, as that computer last listed them.
+   */
+  hasProject(root: string): boolean {
+    const there = parseRemotePath(root)
+    if (there === null) return false
+    const computer = this.options.store.computers().find((known) => known.id === there.computerId)
+    return computer?.projects.some((project) => project.root === there.path) === true
+  }
+
   /** The window shows none of the computers' sessions, as after it reloaded. */
   leaveSessions(): void {
     for (const mirror of this.mirrors.values()) mirror.leaveSessions()
+  }
+
+  /**
+   * The window got the focus: the computers connected read their projects'
+   * worktrees and folders again, as this one does then.
+   */
+  windowFocused(): void {
+    for (const mirror of this.mirrors.values()) mirror.windowFocused()
   }
 
   /** Connects to every computer that was added. */
@@ -546,6 +600,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
     const link: ComputerLink = new ComputerLink(computer, {
       identity: () => store.identity(),
       name: this.options.name,
+      callTimeoutMs: this.options.callTimeoutMs ?? CALL_TIMEOUT_MS,
       changed: () => {
         if (this.links.get(computer.id) === link) this.emit('changed')
       },

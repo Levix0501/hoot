@@ -322,6 +322,9 @@ const worktrees = Object.assign(emitter(), {
     ok: false,
     message: 'The worktree no longer exists.',
   })),
+  submodules: vi.fn<(root: string, participants: unknown[]) => Promise<string[]>>(async () => []),
+  isWorktreeOf: vi.fn<(root: string, worktreePath: string) => Promise<boolean>>(async () => true),
+  refreshAll: vi.fn<() => void>(),
 })
 const sidebar = {
   setIssuesHeight: vi.fn<(height: number) => void>(),
@@ -366,11 +369,12 @@ const remote = Object.assign(emitter(), {
   computers: Object.assign(emitter(), {
     sessions: vi.fn<() => SessionInfo[]>(() => []),
     savedSessions: vi.fn<() => SavedSessionInfo[]>(() => []),
-    worktrees: () => ({}),
+    worktrees: vi.fn<() => Record<string, (typeof worktreeAt)[]>>(() => ({})),
     projectFolders: () => ({}),
     ofSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     ofSavedSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     ofPath: vi.fn<(path: string) => typeof mirror | undefined>(() => undefined),
+    hasProject: vi.fn<(root: string) => boolean>(() => false),
     leaveSessions: vi.fn<() => void>(),
   }),
 })
@@ -433,6 +437,25 @@ const mirror = {
     kind: 'trashed',
     failed: [],
   })),
+  newWorktreeOptions: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    ok: false,
+    message: 'Not now.',
+  })),
+  worktreeSubmodules: vi.fn<(...args: unknown[]) => Promise<string[]>>(async () => []),
+  createWorktree: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    ok: false,
+    reason: 'failed',
+    message: 'Not now.',
+  })),
+  removeWorktree: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
+  startMerge: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    ok: false,
+    message: 'Not now.',
+  })),
+  startDeletion: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    ok: false,
+    message: 'Not now.',
+  })),
 }
 const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
@@ -471,6 +494,7 @@ const projectFolders = Object.assign(emitter(), {
   ),
   addProject: vi.fn<(root: string) => void>(),
   removeProject: vi.fn<(root: string) => void>(),
+  refreshAll: vi.fn<() => void>(),
 })
 /** What the plugin of a Claude Code session reported, as Hoot read it. */
 const infoBarReport: InfoBarReport = {
@@ -2327,6 +2351,175 @@ describe("the size of a session's terminal, which windows of several computers m
     expect(sessionManager.resize.mock.calls).toEqual([[ofChat.id, 120, 40]])
     expect(toldWindow()).toEqual([[IpcChannel.sessionResized, ofChat.id, 120, 40]])
     expect(remote.broadcast).not.toHaveBeenCalled()
+  })
+})
+
+describe("the worktrees of other computers' projects", () => {
+  const root = otherSession.projectRoot
+  const worktreePath = remotePath(computerId, '/Users/me/.hoot/worktrees/app/fix')
+  const notAdded = 'The computer is no longer added.'
+
+  afterEach(() => {
+    remote.computers.ofPath.mockReset()
+    remote.computers.hasProject.mockReset()
+    remote.computers.worktrees.mockReset()
+  })
+
+  it('are made, merged and deleted on the computer the project is on', async () => {
+    remote.computers.ofPath.mockImplementation((value) => (value === root ? mirror : undefined))
+    await invoke(IpcChannel.newWorktreeOptions, root, worktreePath)
+    expect(mirror.newWorktreeOptions).toHaveBeenCalledWith(root, worktreePath)
+    const participants = [{ relativePath: '', base: 'main' }]
+    await invoke(IpcChannel.worktreeSubmodules, root, participants)
+    expect(mirror.worktreeSubmodules).toHaveBeenCalledWith(root, participants)
+    const request = { projectRoot: root, name: 'Fix', agentId: 'agent-2', base: 'main', nested: [] }
+    expect(await invoke(IpcChannel.createWorktree, request)).toEqual({
+      ok: false,
+      reason: 'failed',
+      message: 'Not now.',
+    })
+    expect(mirror.createWorktree).toHaveBeenCalledWith(request)
+    expect(await invoke(IpcChannel.removeWorktree, root, worktreePath)).toEqual({ ok: true })
+    expect(mirror.removeWorktree).toHaveBeenCalledWith(root, worktreePath)
+    await invoke(IpcChannel.startMerge, root, worktreePath, 'agent-2')
+    await invoke(IpcChannel.startDeletion, root, worktreePath, 'agent-2')
+    // By that computer's agents, which this one does not know.
+    expect(mirror.startMerge).toHaveBeenCalledWith(root, worktreePath, 'agent-2')
+    expect(mirror.startDeletion).toHaveBeenCalledWith(root, worktreePath, 'agent-2')
+    expect(worktrees.newWorktreeOptions).not.toHaveBeenCalled()
+    expect(worktrees.createNamed).not.toHaveBeenCalled()
+    expect(worktrees.removeMissing).not.toHaveBeenCalled()
+    expect(chats.createSavedSession).not.toHaveBeenCalled()
+
+    // Those of a computer no longer added.
+    const gone = remotePath('cd'.repeat(32), '/Users/me/app')
+    expect(await invoke(IpcChannel.newWorktreeOptions, gone)).toEqual({
+      ok: false,
+      message: notAdded,
+    })
+    expect(await invoke(IpcChannel.worktreeSubmodules, gone, participants)).toEqual([])
+    expect(await invoke(IpcChannel.createWorktree, { ...request, projectRoot: gone })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      message: notAdded,
+    })
+    const refused = { ok: false, message: notAdded }
+    expect(await invoke(IpcChannel.removeWorktree, gone, worktreePath)).toEqual(refused)
+    expect(await invoke(IpcChannel.startMerge, gone, worktreePath, 'agent-2')).toEqual(refused)
+    expect(await invoke(IpcChannel.startDeletion, gone, worktreePath, 'agent-2')).toEqual(refused)
+  })
+
+  it('give their paths there, and show nothing here', async () => {
+    remote.computers.hasProject.mockImplementation((value) => value === root)
+    remote.computers.worktrees.mockReturnValue({
+      [root]: [{ ...worktreeAt, path: worktreePath }],
+    })
+    send(IpcChannel.copyWorktreePath, root, worktreePath)
+    expect(electron.clipboard.writeText).toHaveBeenLastCalledWith(
+      '/Users/me/.hoot/worktrees/app/fix',
+    )
+    send(IpcChannel.copyProjectFolderPath, root)
+    expect(electron.clipboard.writeText).toHaveBeenLastCalledWith('/Users/me/app')
+    // Not of a worktree or project that computer did not list.
+    electron.clipboard.writeText.mockClear()
+    send(IpcChannel.copyWorktreePath, root, remotePath(computerId, '/etc'))
+    send(IpcChannel.copyProjectFolderPath, remotePath(computerId, '/etc'))
+    send(IpcChannel.revealWorktree, root, worktreePath)
+    await Promise.resolve()
+    expect(electron.clipboard.writeText).not.toHaveBeenCalled()
+    expect(worktrees.isWorktreeOf).not.toHaveBeenCalled()
+    expect(electron.shell.showItemInFolder).not.toHaveBeenCalled()
+  })
+
+  it("let another computer's window make, merge and delete this computer's projects' worktrees", async () => {
+    const api = hostApi()
+    await api.newWorktreeOptions(project.root, null)
+    expect(worktrees.newWorktreeOptions).toHaveBeenLastCalledWith(project.root, undefined)
+    await api.newWorktreeOptions(project.root, saved.worktreePath)
+    expect(worktrees.newWorktreeOptions).toHaveBeenLastCalledWith(project.root, saved.worktreePath)
+    const participants = [{ relativePath: '', base: 'main' }]
+    await api.worktreeSubmodules(project.root, participants)
+    expect(worktrees.submodules).toHaveBeenCalledWith(project.root, participants)
+
+    // As this computer's window makes one: with a saved session of the agent picked.
+    worktrees.createNamed.mockResolvedValueOnce({
+      ok: true,
+      path: saved.worktreePath,
+      branch: 'fix-login-bug',
+      name: 'Fix login bug',
+      warning: null,
+    })
+    const request = {
+      projectRoot: project.root,
+      name: 'Fix login bug',
+      agentId: 'claude',
+      base: 'main',
+      nested: [],
+    }
+    expect(await api.createWorktree(request)).toEqual({
+      ok: true,
+      path: saved.worktreePath,
+      branch: 'fix-login-bug',
+      name: 'Fix login bug',
+      session: saved,
+      warning: null,
+    })
+    expect(chats.createSavedSession).toHaveBeenCalledWith(
+      project.root,
+      saved.worktreePath,
+      claudeChatAgent,
+    )
+    const plan = {
+      worktreeName: 'Fix login bug',
+      worktreePath: saved.worktreePath!,
+      repositories: [{ path: project.root, branch: 'fix-login-bug' }],
+    }
+    worktrees.planDeletion.mockResolvedValueOnce({ ok: true, plan })
+    expect(await api.startDeletion(project.root, saved.worktreePath, 'codex')).toEqual({
+      ok: true,
+      session: local,
+    })
+    expect(await api.startMerge(project.root, saved.worktreePath, 'codex')).toEqual({
+      ok: false,
+      message: 'The worktree no longer exists.',
+    })
+    expect(await api.removeWorktree(project.root, saved.worktreePath)).toEqual({ ok: true })
+    expect(worktrees.removeMissing).toHaveBeenCalledWith(
+      project.root,
+      saved.worktreePath,
+      expect.any(Function),
+    )
+
+    // Only of this computer's projects, and as asked.
+    vi.clearAllMocks()
+    expect(await api.removeWorktree('/etc', '/etc/x')).toEqual({
+      ok: false,
+      message: 'Invalid request.',
+    })
+    expect(await api.createWorktree({ ...request, projectRoot: '/etc' })).toMatchObject({
+      ok: false,
+      message: 'The project is not in the list.',
+    })
+    expect(await api.createWorktree({ projectRoot: 5 })).toMatchObject({
+      ok: false,
+      message: 'Invalid request.',
+    })
+    expect(await api.startMerge('/etc', saved.worktreePath, 'codex')).toMatchObject({
+      ok: false,
+      message: 'The project is not in the list.',
+    })
+    expect(await api.newWorktreeOptions(project.root, 5)).toEqual({
+      ok: false,
+      message: 'Invalid project.',
+    })
+    expect(worktrees.removeMissing).not.toHaveBeenCalled()
+    expect(worktrees.createNamed).not.toHaveBeenCalled()
+    expect(worktrees.newWorktreeOptions).not.toHaveBeenCalled()
+
+    // As the other computer's window gets the focus, as this one's does.
+    api.windowFocused()
+    expect(worktrees.refreshAll).toHaveBeenCalledTimes(1)
+    expect(projectFolders.refreshAll).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -49,7 +49,7 @@ export const contextComponents: ChatMenuComponents = {
  * as a worktree's New Session ▸ lists them; New Worktree…, which opens the
  * New Worktree dialog; and Remove from list, which cannot be chosen while one
  * of the project's sessions runs, in its folder or any of its worktrees.
- * Another computer's project has only the first.
+ * Another computer's project is not removed from here.
  */
 function ProjectMenuEntries({
   components,
@@ -86,15 +86,15 @@ function ProjectMenuEntries({
           />
         </SubContent>
       </Sub>
+      <Item
+        onClick={() => openNewWorktreeDialog(project.root)}
+        data-testid={`${testId}-new-worktree`}
+      >
+        <GitBranchPlusIcon />
+        New Worktree…
+      </Item>
       {!isRemotePath(project.root) && (
         <>
-          <Item
-            onClick={() => openNewWorktreeDialog(project.root)}
-            data-testid={`${testId}-new-worktree`}
-          >
-            <GitBranchPlusIcon />
-            New Worktree…
-          </Item>
           <Separator />
           <Item
             variant="destructive"
@@ -118,7 +118,7 @@ function ProjectMenuEntries({
  * of their most pressing state, as a worktree's row does. Pointing at it, or
  * moving the keyboard focus into it, shows its `⋯` and `+` buttons in the
  * light's place: `+` opens the New Worktree dialog, and `⋯` the same menu as
- * a right click. Another computer's project has no `+`.
+ * a right click.
  */
 export function ProjectItem({
   project,
@@ -141,11 +141,9 @@ export function ProjectItem({
 
   const newWorktree = () => openNewWorktreeDialog(project.root)
   const Folder = expanded ? FolderOpenIcon : FolderClosedIcon
-  const remote = isRemotePath(project.root)
-  // While they show, its buttons take the room of two, or of `⋯` alone for another computer's.
-  const buttonsRoom = remote
-    ? 'group-hover/menu-item:w-6 group-has-focus-visible/menu-item:w-6 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-6'
-    : 'group-hover/menu-item:w-12 group-has-focus-visible/menu-item:w-12 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-12'
+  // While they show, its buttons take the room of two.
+  const buttonsRoom =
+    'group-hover/menu-item:w-12 group-has-focus-visible/menu-item:w-12 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-12'
 
   return (
     <ContextMenu>
@@ -182,24 +180,22 @@ export function ProjectItem({
           <span className={cn('-ml-1.5 w-0 shrink-0', buttonsRoom)} aria-hidden />
         </CollapsibleTrigger>
 
-        {!remote && (
-          <SidebarMenuAction
-            showOnHover
-            className="right-1 hover:bg-sidebar-foreground/10"
-            aria-label={`New worktree in ${project.name}`}
-            onClick={newWorktree}
-            data-testid="new-worktree-button"
-          >
-            <PlusIcon />
-          </SidebarMenuAction>
-        )}
+        <SidebarMenuAction
+          showOnHover
+          className="right-1 hover:bg-sidebar-foreground/10"
+          aria-label={`New worktree in ${project.name}`}
+          onClick={newWorktree}
+          data-testid="new-worktree-button"
+        >
+          <PlusIcon />
+        </SidebarMenuAction>
 
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <SidebarMenuAction
                 showOnHover
-                className={cn('hover:bg-sidebar-foreground/10', remote ? 'right-1' : 'right-7')}
+                className="right-7 hover:bg-sidebar-foreground/10"
                 aria-label={`More actions for ${project.name}`}
                 data-testid="project-actions-button"
               />

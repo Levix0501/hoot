@@ -67,6 +67,44 @@ function RemoteAgentMenuEntries({
 }
 
 /**
+ * The agents a menu about a project's folder or worktree offers: this
+ * computer's, as the New chat menu lists them, or for another computer's
+ * project, that computer's, as its menus list them. `failure` is what the
+ * menu says when no agent of this computer's can be chosen.
+ */
+export function ProjectAgentMenuEntries({
+  components,
+  projectRoot,
+  onSelect,
+  testId,
+  failure,
+}: {
+  components: MenuParts
+  projectRoot: string
+  /** Called with the agent's id. */
+  onSelect: (agentId: string) => void
+  testId: string
+  failure: string
+}) {
+  const remote = parseRemotePath(projectRoot)
+  return remote === null ? (
+    <ChatAgentMenuEntries
+      components={components}
+      onSelect={onSelect}
+      testId={testId}
+      failure={failure}
+    />
+  ) : (
+    <RemoteAgentMenuEntries
+      components={components}
+      computerId={remote.computerId}
+      onSelect={onSelect}
+      testId={testId}
+    />
+  )
+}
+
+/**
  * What a menu that starts a session in a worktree, or for a `worktreePath`
  * of `null`, in the project's own folder, holds: the agents, as the New chat
  * menu lists them, or for another computer's project, as that computer's
@@ -96,25 +134,16 @@ export function NewSessionMenuEntries({
 
   const start = (agentId: string) =>
     run(() => newWorktreeSession(projectRoot, worktreePath, agentId))
-  const remote = parseRemotePath(projectRoot)
 
   return (
     <>
-      {remote === null ? (
-        <ChatAgentMenuEntries
-          components={components}
-          onSelect={start}
-          testId={testId}
-          failure="Could not start a session."
-        />
-      ) : (
-        <RemoteAgentMenuEntries
-          components={components}
-          computerId={remote.computerId}
-          onSelect={start}
-          testId={testId}
-        />
-      )}
+      <ProjectAgentMenuEntries
+        components={components}
+        projectRoot={projectRoot}
+        onSelect={start}
+        testId={testId}
+        failure="Could not start a session."
+      />
       <Separator />
       <Item
         onClick={() => run(() => newTerminalSession(projectRoot, worktreePath))}

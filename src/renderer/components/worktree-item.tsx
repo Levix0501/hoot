@@ -15,9 +15,8 @@ import { sessionsSummary, sessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import type { WorktreeRow } from '../store/worktree-rows'
-import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
-import { NewSessionMenuEntries } from './new-session-menu-entries'
+import { NewSessionMenuEntries, ProjectAgentMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { StateLight } from './state-light'
 import { Badge } from './ui/badge'
@@ -58,8 +57,8 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
  * on Windows) and Copy Path; and the agents to delete it with, together with
  * its branch. Merge and Delete are always available, as the agent chosen
  * judges what to do about anything in the way. A missing worktree's menus
- * hold only Remove. Those of a worktree on another computer hold only the
- * agents and Terminal, and a missing one there has none.
+ * hold only Remove. Those of a worktree on another computer offer that
+ * computer's agents, which merge and delete it there, and have no Reveal.
  */
 function WorktreeMenuEntries({
   components,
@@ -107,8 +106,6 @@ function WorktreeMenuEntries({
       </SubContent>
     </Sub>
   )
-  if (isRemotePath(projectRoot)) return newSession
-
   // A missing worktree can always be removed: also a locked one, whose lock
   // note shows below Remove, one Git no longer lists, and one with open
   // sessions, which Hoot asks to close first.
@@ -144,18 +141,21 @@ function WorktreeMenuEntries({
           )}
         </SubTrigger>
         <SubContent className="w-auto min-w-56">
-          <ChatAgentMenuEntries
+          <ProjectAgentMenuEntries
             components={components}
+            projectRoot={projectRoot}
             onSelect={merge}
             testId="worktree-merge-agent"
             failure="Could not start a session."
           />
         </SubContent>
       </Sub>
-      <Item onClick={reveal} data-testid={`${testId}-reveal`}>
-        <FolderOpenIcon />
-        Reveal in {api.fileManager}
-      </Item>
+      {!isRemotePath(projectRoot) && (
+        <Item onClick={reveal} data-testid={`${testId}-reveal`}>
+          <FolderOpenIcon />
+          Reveal in {api.fileManager}
+        </Item>
+      )}
       <Item onClick={copyPath} data-testid={`${testId}-copy-path`}>
         <CopyIcon />
         Copy Path
@@ -173,8 +173,9 @@ function WorktreeMenuEntries({
           Delete
         </SubTrigger>
         <SubContent className="w-auto min-w-56">
-          <ChatAgentMenuEntries
+          <ProjectAgentMenuEntries
             components={components}
+            projectRoot={projectRoot}
             onSelect={deleteWith}
             testId="worktree-delete-agent"
             failure="Could not start a session."
@@ -199,8 +200,7 @@ function WorktreeMenuEntries({
  * Pointing at it, or moving the keyboard focus into it, shows its `⋯` button
  * in the light's place, which opens the same menu as a right click, and right
  * of it, unless the worktree is missing, its `+`, whose menu starts a session
- * in the worktree with the agent chosen, or a Terminal session. A missing
- * worktree on another computer has neither, nor a menu.
+ * in the worktree with the agent chosen, or a Terminal session.
  */
 export function WorktreeItem({
   projectRoot,
@@ -224,17 +224,13 @@ export function WorktreeItem({
   // Its rows show the sessions themselves while it is expanded.
   const summary = expanded ? null : sessionsSummary(states)
   const title = worktree.name ?? worktree.displayName
-  // What another computer's missing worktree could do there is not done from here.
-  const inert = worktree.missing && isRemotePath(projectRoot)
   // While they show, its buttons take the room of two, or of `⋯` alone for a missing worktree.
-  const buttonsRoom = inert
-    ? ''
-    : worktree.missing
-      ? 'group-hover/menu-item:w-6 group-has-focus-visible/menu-item:w-6 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-6'
-      : 'group-hover/menu-item:w-12 group-has-focus-visible/menu-item:w-12 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-12'
+  const buttonsRoom = worktree.missing
+    ? 'group-hover/menu-item:w-6 group-has-focus-visible/menu-item:w-6 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-6'
+    : 'group-hover/menu-item:w-12 group-has-focus-visible/menu-item:w-12 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-12'
 
   return (
-    <ContextMenu disabled={inert}>
+    <ContextMenu>
       <ContextMenuTrigger
         className="group/menu-item relative"
         data-testid="worktree-item"
@@ -293,37 +289,35 @@ export function WorktreeItem({
           <span className={cn('-ml-1.5 w-0 shrink-0', buttonsRoom)} aria-hidden />
         </CollapsibleTrigger>
 
-        {!inert && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <SidebarMenuAction
-                  showOnHover
-                  // The button pointed at stands out on the highlighted row.
-                  className={cn('hover:bg-sidebar-foreground/10', !worktree.missing && 'right-7')}
-                  aria-label={`More actions for ${title}`}
-                  // Its label names the worktree.
-                  data-user-text=""
-                  data-testid="worktree-actions-button"
-                />
-              }
-            >
-              <MoreHorizontalIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="w-auto min-w-48"
-              finalFocus={focusAfterOverlay}
-            >
-              <WorktreeMenuEntries
-                components={dropdownMenuParts}
-                projectRoot={projectRoot}
-                worktree={worktree}
-                testId="worktree"
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuAction
+                showOnHover
+                // The button pointed at stands out on the highlighted row.
+                className={cn('hover:bg-sidebar-foreground/10', !worktree.missing && 'right-7')}
+                aria-label={`More actions for ${title}`}
+                // Its label names the worktree.
+                data-user-text=""
+                data-testid="worktree-actions-button"
               />
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+            }
+          >
+            <MoreHorizontalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            className="w-auto min-w-48"
+            finalFocus={focusAfterOverlay}
+          >
+            <WorktreeMenuEntries
+              components={dropdownMenuParts}
+              projectRoot={projectRoot}
+              worktree={worktree}
+              testId="worktree"
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {!worktree.missing && (
           <NewWorktreeSessionButton

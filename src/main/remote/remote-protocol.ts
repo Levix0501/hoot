@@ -26,7 +26,15 @@ import type { SessionSnapshot } from '../../shared/pty-protocol'
 import type { RemoteAgent, RemoteProject } from '../../shared/remote'
 import type { SessionExit, SessionInfo } from '../../shared/session'
 import { CODING_TOOL_IDS, TOOL_IDS } from '../../shared/tools'
-import type { WorktreeInfo } from '../../shared/worktrees'
+import type {
+  CreateWorktreeRequest,
+  CreateWorktreeResult,
+  NewWorktreeOptionsResult,
+  RemoveWorktreeResult,
+  StartDeletionResult,
+  StartMergeResult,
+  WorktreeInfo,
+} from '../../shared/worktrees'
 import { cleanName } from './pairing'
 
 /**
@@ -169,6 +177,30 @@ export interface HostFunctions {
     worktreePath: string | null,
     entries: string[],
   ): Promise<TrashEntriesResult>
+  /*
+   * What the host's own window does with its projects' worktrees, by the
+   * host's paths: the New Worktree dialog's options and its Create, Remove
+   * for a missing worktree, and the saved sessions whose agents merge or
+   * delete one. A new worktree, and each saved session, is listed before
+   * the answer comes.
+   */
+  /** For a new worktree made from the worktree at `from`, or from none for `null`. */
+  newWorktreeOptions(root: string, from: string | null): Promise<NewWorktreeOptionsResult>
+  worktreeSubmodules(
+    root: string,
+    participants: Array<{ relativePath: string; base: string }>,
+  ): Promise<string[]>
+  createWorktree(request: CreateWorktreeRequest): Promise<CreateWorktreeResult>
+  removeWorktree(root: string, worktreePath: string): Promise<RemoveWorktreeResult>
+  startMerge(root: string, worktreePath: string, agentId: string): Promise<StartMergeResult>
+  startDeletion(root: string, worktreePath: string, agentId: string): Promise<StartDeletionResult>
+  /**
+   * The client's window got the focus: the host reads its projects'
+   * worktrees and folders again, as when its own window gets it, so that
+   * what changed there outside Hoot, such as a worktree's folder deleted,
+   * shows.
+   */
+  windowFocused(): void
 }
 
 /** The host's functions that answer nothing: what the client sends as events. */
@@ -181,7 +213,23 @@ export const HOST_EVENTS = [
   'renameSavedSession',
   'setSavedSessionTitle',
   'watchFiles',
+  'windowFocused',
 ] as const satisfies (keyof HostFunctions)[]
+
+/**
+ * The host's functions whose answer a call waits for as long as the
+ * connection stays up, rather than `CALL_TIMEOUT_MS`: those that run Git
+ * there, which may take minutes, as making a worktree does, and which the
+ * host's own window waits for without a limit too.
+ */
+export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
+  'newWorktreeOptions',
+  'worktreeSubmodules',
+  'createWorktree',
+  'removeWorktree',
+  'startMerge',
+  'startDeletion',
+]
 
 /**
  * What the host tells a paired computer, in order: its projects as soon as
@@ -512,11 +560,67 @@ export const hostTrashEntriesResult = z.union([
   filesFailure,
 ]) satisfies z.ZodType<TrashEntriesResult>
 
+const branchName = z.string().min(1).max(1_000)
+const branches = z.array(branchName).max(100_000)
+/**
+ * A repository's path in a project, as the New Worktree dialog names it:
+ * `''` for the project's own.
+ */
+const repositoryPath = z.string().max(4_096)
+
+export const hostNewWorktreeOptionsResult = z.union([
+  z.object({
+    ok: z.literal(true),
+    options: z.object({
+      branches,
+      current: branchName.nullable(),
+      nested: z
+        .array(
+          z.object({
+            relativePath: repositoryPath.min(1),
+            branches,
+            current: branchName.nullable(),
+            hasCommits: z.boolean(),
+          }),
+        )
+        .max(1_000),
+      source: z
+        .object({
+          branch: branchName.nullable(),
+          innerMembers: z
+            .array(z.object({ relativePath: repositoryPath.min(1), branch: branchName.nullable() }))
+            .max(1_000),
+        })
+        .nullable(),
+    }),
+  }),
+  failure,
+]) satisfies z.ZodType<NewWorktreeOptionsResult>
+
+export const hostSubmodules = z.array(repositoryPath).max(100_000)
+
+export const hostCreateWorktreeResult = z.union([
+  z.object({
+    ok: z.literal(true),
+    path: hostPath,
+    branch: branchName,
+    name: z.string().max(10_000),
+    session: hostSavedSession,
+    warning: text.nullable(),
+  }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(['invalid', 'branch-exists', 'failed']),
+    message: text,
+  }),
+])
+
 export const hostStartResult = z.union([
   z.object({ ok: z.literal(true), session: hostSession }),
   failure,
 ])
 
+/** A saved session the host made, as for New Session, Merge or Delete, or why it made none. */
 export const hostCreateSavedResult = z.union([
   z.object({ ok: z.literal(true), session: hostSavedSession }),
   failure,

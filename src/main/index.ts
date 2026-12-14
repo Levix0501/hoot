@@ -788,10 +788,12 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
   // The worktrees are not watched: a worktree added or removed outside Hoot
   // shows within a second, while other changes, such as a worktree's folder
   // deleted, show when the window gets the focus. The projects' own folders
-  // are looked at all the time, and again then.
+  // are looked at all the time, and again then. So are those of the other
+  // computers' projects, which those computers read again.
   window.on('focus', () => {
     worktrees?.refreshAll()
     projectFolders?.refreshAll()
+    remoteService?.computers.windowFocused()
   })
   // A session shown while the window is the active one counts as seen.
   window.on('focus', () => window.webContents.send(IpcChannel.windowFocusChanged, true))

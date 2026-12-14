@@ -118,6 +118,11 @@ const SNAPSHOT: SessionSnapshot = {
   ],
 }
 
+/** `value`, half a second from now. */
+function later<T>(value: T): Promise<T> {
+  return new Promise((resolve) => setTimeout(() => resolve(value), 500))
+}
+
 /** What the host's Hoot does for the computers, which the tests change and look at. */
 function fakeApi(state: () => HostState) {
   return {
@@ -147,6 +152,23 @@ function fakeApi(state: () => HostState) {
     createEntry: vi.fn<HostApi['createEntry']>(async () => ({ kind: 'exists' })),
     renameEntry: vi.fn<HostApi['renameEntry']>(async () => ({ kind: 'missing' })),
     trashEntries: vi.fn<HostApi['trashEntries']>(async () => ({ kind: 'trashed', failed: [] })),
+    newWorktreeOptions: vi.fn<HostApi['newWorktreeOptions']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    worktreeSubmodules: vi.fn<HostApi['worktreeSubmodules']>(async () => []),
+    createWorktree: vi.fn<HostApi['createWorktree']>(async () => ({
+      ok: false,
+      reason: 'failed',
+      message: 'Not now.',
+    })),
+    removeWorktree: vi.fn<HostApi['removeWorktree']>(async () => ({ ok: true })),
+    startMerge: vi.fn<HostApi['startMerge']>(async () => ({ ok: false, message: 'Not now.' })),
+    startDeletion: vi.fn<HostApi['startDeletion']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    windowFocused: vi.fn<HostApi['windowFocused']>(),
   } satisfies HostApi
 }
 
@@ -215,7 +237,7 @@ function listen(client: RemoteService): Heard[] {
  */
 async function connect(
   state: () => HostState = () => STATE,
-  { isLocal }: { isLocal?: (id: string) => boolean } = {},
+  { isLocal, callTimeoutMs }: { isLocal?: (id: string) => boolean; callTimeoutMs?: number } = {},
 ) {
   const host = new RemoteService({
     directory: path.join(folder, 'host'),
@@ -228,6 +250,7 @@ async function connect(
     listProjects: () => [],
     name: 'MacBook',
     isLocal,
+    callTimeoutMs,
   })
   services.push(host, client)
   const api = fakeApi(state)
@@ -597,6 +620,143 @@ describe('the projects of another computer', () => {
     await vi.waitFor(() =>
       expect(api.watchFiles).toHaveBeenLastCalledWith(expect.any(String), null, null, []),
     )
+  })
+
+  it('make, merge and delete its worktrees there, under its paths', async () => {
+    const { host, client, api, heard, at } = await connect()
+    const computer = client.computers.ofPath(at(ROOT))!
+    const options = {
+      branches: ['main', 'fix-login'],
+      current: 'main',
+      nested: [
+        { relativePath: 'packages/ui', branches: ['main'], current: 'main', hasCommits: true },
+      ],
+      source: {
+        branch: 'fix-login',
+        innerMembers: [{ relativePath: 'packages/ui', branch: null }],
+      },
+    }
+    api.newWorktreeOptions.mockResolvedValueOnce({ ok: true, options })
+    expect(await computer.newWorktreeOptions(at(ROOT), at(WORKTREE))).toEqual({
+      ok: true,
+      options,
+    })
+    expect(api.newWorktreeOptions).toHaveBeenCalledWith(ROOT, WORKTREE)
+    // No worktree to make it from goes as `null`.
+    await computer.newWorktreeOptions(at(ROOT))
+    expect(api.newWorktreeOptions).toHaveBeenLastCalledWith(ROOT, null)
+    api.worktreeSubmodules.mockResolvedValueOnce(['vendor/lib'])
+    const participants = [{ relativePath: '', base: 'main' }]
+    expect(await computer.worktreeSubmodules(at(ROOT), participants)).toEqual(['vendor/lib'])
+    expect(api.worktreeSubmodules).toHaveBeenCalledWith(ROOT, participants)
+
+    // As the host's Hoot does: it lists the worktree and the session, then answers.
+    const created: WorktreeInfo = { ...WORKTREE_INFO, path: `${ROOT}-new`, name: 'New' }
+    const session: SavedSessionInfo = {
+      ...SAVED,
+      id: 'saved-2',
+      folder: created.path,
+      worktreePath: created.path,
+    }
+    api.createWorktree.mockImplementation(async () => {
+      host.broadcast('worktreesChanged', ROOT, [WORKTREE_INFO, created])
+      host.broadcast('savedSessionsChanged', [SAVED, session])
+      return { ok: true, path: created.path, branch: 'new', name: 'New', session, warning: null }
+    })
+    heard.length = 0
+    const request = {
+      projectRoot: at(ROOT),
+      name: 'New',
+      agentId: 'claude',
+      base: 'main',
+      nested: [],
+    }
+    const shown = {
+      ...session,
+      folder: at(created.path),
+      projectRoot: at(ROOT),
+      worktreePath: at(created.path),
+    }
+    expect(await computer.createWorktree(request)).toEqual({
+      ok: true,
+      path: at(created.path),
+      branch: 'new',
+      name: 'New',
+      session: shown,
+      warning: null,
+    })
+    expect(api.createWorktree).toHaveBeenCalledWith({ ...request, projectRoot: ROOT })
+    expect(heard.map(([event]) => event)).toEqual(['worktrees-changed', 'saved-sessions-changed'])
+
+    // Merge and Delete make a saved session in the project's own folder there.
+    const job: SavedSessionInfo = { ...SAVED, id: 'saved-3', folder: ROOT, worktreePath: null }
+    api.startDeletion.mockImplementation(async () => {
+      host.broadcast('savedSessionsChanged', [SAVED, session, job])
+      return { ok: true, session: job }
+    })
+    expect(await computer.startDeletion(at(ROOT), at(created.path), 'agent-2')).toEqual({
+      ok: true,
+      session: { ...job, folder: at(ROOT), projectRoot: at(ROOT), worktreePath: null },
+    })
+    expect(api.startDeletion).toHaveBeenCalledWith(ROOT, created.path, 'agent-2')
+    expect(await computer.startMerge(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+      ok: false,
+      message: 'Not now.',
+    })
+    expect(api.startMerge).toHaveBeenCalledWith(ROOT, WORKTREE, 'claude')
+    expect(await computer.removeWorktree(at(ROOT), at(WORKTREE))).toEqual({ ok: true })
+    expect(api.removeWorktree).toHaveBeenCalledWith(ROOT, WORKTREE)
+
+    // Not by this computer's paths, nor another computer's.
+    const refused = { ok: false, message: 'Invalid request.' }
+    expect(await computer.removeWorktree(ROOT, at(WORKTREE))).toEqual(refused)
+    expect(await computer.startMerge(at(ROOT), WORKTREE, 'claude')).toEqual(refused)
+    expect(
+      await computer.startDeletion(at(ROOT), remotePath('cd'.repeat(32), WORKTREE), 'claude'),
+    ).toEqual(refused)
+    expect(await computer.createWorktree({ ...request, projectRoot: ROOT })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      message: 'Invalid request.',
+    })
+    expect(await computer.newWorktreeOptions(ROOT)).toEqual({
+      ok: false,
+      message: 'Invalid project.',
+    })
+    expect(await computer.worktreeSubmodules(ROOT, participants)).toEqual([])
+    expect(api.startMerge).toHaveBeenCalledTimes(1)
+    expect(api.createWorktree).toHaveBeenCalledTimes(1)
+    // Nor a session the host did not list, or options it gave in a way this Hoot cannot read.
+    api.startMerge.mockResolvedValueOnce({ ok: true, session: { ...job, id: 'saved-9' } })
+    const unreadable = 'Mac mini answered in a way this Hoot cannot read.'
+    expect(await computer.startMerge(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+      ok: false,
+      message: unreadable,
+    })
+    api.newWorktreeOptions.mockResolvedValueOnce({
+      ok: true,
+      options: { ...options, branches: [''] },
+    })
+    expect(await computer.newWorktreeOptions(at(ROOT))).toEqual({ ok: false, message: unreadable })
+
+    // As the window gets the focus, the host reads its worktrees again: a folder gone there shows.
+    client.computers.windowFocused()
+    await vi.waitFor(() => expect(api.windowFocused).toHaveBeenCalledTimes(1))
+  })
+
+  it('wait for Git there for as long as it takes, and for the rest only so long', async () => {
+    const { api, at, client } = await connect(() => STATE, { callTimeoutMs: 200 })
+    const computer = client.computers.ofPath(at(ROOT))!
+    api.removeWorktree.mockImplementationOnce(() => later({ ok: true }))
+    expect(await computer.removeWorktree(at(ROOT), at(WORKTREE))).toEqual({ ok: true })
+    api.listFolder.mockImplementationOnce(() => later({ kind: 'missing' }))
+    expect(await computer.listFolder(at(ROOT), null, '')).toEqual({
+      kind: 'error',
+      message: 'The other computer did not answer in time.',
+    })
+    // The connection stays up, and the answer that came too late is dropped.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(await computer.listFolder(at(ROOT), null, '')).toEqual({ kind: 'missing' })
   })
 
   it('go from the window once the computer is removed', async () => {

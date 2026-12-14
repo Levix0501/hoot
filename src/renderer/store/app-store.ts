@@ -976,6 +976,11 @@ export interface AppState {
   setWorktreeExpanded(projectRoot: string, path: string, expanded: boolean): void
   /** Expands or collapses a project's Local row in the sidebar, and saves its state. */
   setLocalExpanded(projectRoot: string, expanded: boolean): void
+  /**
+   * Expands what holds a project's row in the sidebar, and the project: the
+   * Projects group, or for another computer's project, that computer's group.
+   */
+  expandProject(projectRoot: string): void
   /** Closes a session, as its × does (see `closeSession`). */
   requestCloseSession(id: string): void
   /**
@@ -2112,14 +2117,7 @@ export const useAppStore = create<AppState>()((set, get) => {
    */
   const expandParentsOf = (page: Page | null) => {
     if (page?.kind !== 'session') return
-    const {
-      sessions,
-      projects,
-      setGroupExpanded,
-      setProjectExpanded,
-      setWorktreeExpanded,
-      setLocalExpanded,
-    } = get()
+    const { sessions, projects, setGroupExpanded, setWorktreeExpanded, setLocalExpanded } = get()
     const session = sessions.find((candidate) => candidate.id === page.sessionId)
     if (!session) return
     if (session.chatId !== null) {
@@ -2127,18 +2125,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       return
     }
     const root = session.projectRoot
-    const remote = parseRemotePath(root)
-    if (remote !== null) {
-      // Another computer's group, and in it the project.
-      const { setComputerExpanded, setRemoteProjectExpanded } = useRemoteStore.getState()
-      setComputerExpanded(remote.computerId, true)
-      setRemoteProjectExpanded(root, true)
-    } else {
-      const project = projects.find((candidate) => candidate.root === root)
-      if (!project) return
-      setGroupExpanded('projects', true)
-      setProjectExpanded(project.id, true)
-    }
+    if (!isRemotePath(root) && !projects.some((candidate) => candidate.root === root)) return
+    get().expandProject(root)
     if (session.worktreePath !== null) setWorktreeExpanded(root, session.worktreePath, true)
     else setLocalExpanded(root, true)
   }
@@ -2802,15 +2790,18 @@ export const useAppStore = create<AppState>()((set, get) => {
       return
     }
     jobSessions.delete(key)
-    // As for a new session: an agent turned off since the menu showed starts nothing.
+    // As for a new session: an agent turned off since the menu showed starts
+    // nothing. Another computer's agents are that computer's to check.
     const { tools, providers } = get()
-    if (agentsChecking(tools, get().providers)) return
-    if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
-      toast.error('Could not start a session.', {
-        description: 'Install an agent or turn one on in the Agents page first.',
-      })
-      get().showSettings('agents')
-      return
+    if (!isRemotePath(projectRoot)) {
+      if (agentsChecking(tools, get().providers)) return
+      if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
+        toast.error('Could not start a session.', {
+          description: 'Install an agent or turn one on in the Agents page first.',
+        })
+        get().showSettings('agents')
+        return
+      }
     }
     // Chosen again while the first choice is being made.
     if (jobsStarting.has(key)) return
@@ -5207,6 +5198,21 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.setWorktreeExpanded(projectRoot, path, expanded)
     },
 
+    expandProject(projectRoot) {
+      const remote = parseRemotePath(projectRoot)
+      if (remote !== null) {
+        // Another computer's group, and in it the project.
+        const { setComputerExpanded, setRemoteProjectExpanded } = useRemoteStore.getState()
+        setComputerExpanded(remote.computerId, true)
+        setRemoteProjectExpanded(projectRoot, true)
+        return
+      }
+      const project = get().projects.find((candidate) => candidate.root === projectRoot)
+      if (!project) return
+      get().setGroupExpanded('projects', true)
+      get().setProjectExpanded(project.id, true)
+    },
+
     setLocalExpanded(projectRoot, expanded) {
       const { collapsedLocal } = get()
       if (collapsedLocal.has(projectRoot) === !expanded) return
@@ -5278,6 +5284,23 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     openNewWorktreeDialog(projectRoot, from = null) {
+      const remote = parseRemotePath(projectRoot)
+      if (remote !== null) {
+        const computer = useRemoteStore
+          .getState()
+          .remote?.computers.find((candidate) => candidate.id === remote.computerId)
+        if (!computer?.projects.some((project) => project.root === remote.path)) return
+        // Until that computer has said which agents it has, nothing happens.
+        if (computer.agents === null) return
+        if (computer.agents.length === 0) {
+          toast.error('Could not create a worktree.', {
+            description: `Set up an agent on ${computer.name} first.`,
+          })
+          return
+        }
+        set({ newWorktree: { projectRoot, from } })
+        return
+      }
       if (!get().projects.some((project) => project.root === projectRoot)) return
       const { tools, providers } = get()
       // Until the first detection has finished, nothing happens.

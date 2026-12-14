@@ -40,6 +40,8 @@ export interface RemoteServiceOptions {
   host?: Pick<RemoteHostOptions, 'allowSource' | 'ports'>
   /** For tests: this computer's name. */
   name?: string
+  /** For tests: how long a call to another computer may wait for its answer. */
+  callTimeoutMs?: number
 }
 
 /**
@@ -69,6 +71,7 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
       store: this.store,
       name: () => this.name,
       isLocal: options.isLocal,
+      callTimeoutMs: options.callTimeoutMs,
     })
     this.host.on('changed', () => this.emit('changed'))
     this.host.on('paired', (name) => this.emit('paired', name))

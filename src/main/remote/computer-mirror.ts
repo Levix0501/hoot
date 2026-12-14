@@ -22,19 +22,29 @@ import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { SessionSnapshot } from '../../shared/pty-protocol'
 import { parseRemotePath, remotePath, type RemoteAgent } from '../../shared/remote'
 import type { SessionInfo } from '../../shared/session'
-import type { WorktreeInfo } from '../../shared/worktrees'
+import type {
+  CreateWorktreeRequest,
+  CreateWorktreeResult,
+  NewWorktreeOptionsResult,
+  RemoveWorktreeResult,
+  StartDeletionResult,
+  StartMergeResult,
+  WorktreeInfo,
+} from '../../shared/worktrees'
 import {
   hostAddFileResult,
   hostAgent,
   hostAgents,
   hostCreateEntryResult,
   hostCreateSavedResult,
+  hostCreateWorktreeResult,
   hostDeleteResult,
   hostEntryPath,
   hostFolderEntry,
   hostHookEvent,
   hostList,
   hostListFolderResult,
+  hostNewWorktreeOptionsResult,
   hostPath,
   hostProjectFolder,
   hostReadFileResult,
@@ -45,6 +55,7 @@ import {
   hostSnapshot,
   hostStartResult,
   hostState,
+  hostSubmodules,
   hostTrashEntriesResult,
   hostWorktree,
   hostWriteFileResult,
@@ -75,6 +86,16 @@ function readable<T>(schema: z.ZodType<T>, items: readonly unknown[]): T[] {
 /** What the host sent by the root of each of its projects, where the root is a path. */
 function byRoot(value: Record<string, unknown>): [root: string, value: unknown][] {
   return Object.entries(value).filter(([root]) => hostPath.safeParse(root).success)
+}
+
+/** A call's failure, saying why. */
+function failedWith(message: string): { ok: false; message: string } {
+  return { ok: false, message }
+}
+
+/** Creating a worktree's failure, saying why: not for a request that was invalid. */
+function creationFailedWith(message: string): { ok: false; reason: 'failed'; message: string } {
+  return { ok: false, reason: 'failed', message }
 }
 
 /** What this computer's window hears of another computer's projects. */
@@ -341,6 +362,11 @@ export class ComputerMirror {
     this.rpc?.leaveSessions().catch(() => {})
   }
 
+  /** The window got the focus: the computer reads its projects' worktrees and folders again. */
+  windowFocused(): void {
+    this.rpc?.windowFocused().catch(() => {})
+  }
+
   renameSession(id: string, name: string | null): void {
     this.rpc?.renameSession(id, name).catch(() => {})
   }
@@ -403,6 +429,25 @@ export class ComputerMirror {
   }
 
   /**
+   * Asks the computer something, and checks its answer as `schema` says;
+   * when it gave none this Hoot can take, what `failure` makes of why.
+   */
+  private async ask<T, F>(
+    schema: z.ZodType<T>,
+    call: (rpc: HostRpc) => Promise<unknown>,
+    failure: (message: string) => F,
+  ): Promise<T | F> {
+    const rpc = this.rpc
+    if (rpc === null) return failure(this.notConnected())
+    try {
+      const answer = schema.safeParse(await call(rpc))
+      return answer.success ? answer.data : failure(this.unreadable())
+    } catch (error) {
+      return failure(this.failed(error))
+    }
+  }
+
+  /**
    * Asks the computer something about the files of a folder of its
    * projects, and checks its answer as `schema` says.
    */
@@ -414,14 +459,11 @@ export class ComputerMirror {
   ): Promise<T | FilesFailure> {
     const folder = this.ownFolder(root, worktreePath)
     if (folder === null) return { kind: 'error', message: 'Not a folder of the panel.' }
-    const rpc = this.rpc
-    if (rpc === null) return { kind: 'error', message: this.notConnected() }
-    try {
-      const answer = schema.safeParse(await ask(rpc, folder.root, folder.worktreePath))
-      return answer.success ? answer.data : { kind: 'error', message: this.unreadable() }
-    } catch (error) {
-      return { kind: 'error', message: this.failed(error) }
-    }
+    return this.ask(
+      schema,
+      (rpc) => ask(rpc, folder.root, folder.worktreePath),
+      (message): FilesFailure => ({ kind: 'error', message }),
+    )
   }
 
   async listFolder(
@@ -547,6 +589,98 @@ export class ComputerMirror {
     return this.askFiles(root, worktreePath, hostTrashEntriesResult, (rpc, ...folder) =>
       rpc.trashEntries(...folder, entries),
     )
+  }
+
+  /**
+   * The New Worktree dialog's options for a project there, made from the
+   * worktree at `from`, if any.
+   */
+  async newWorktreeOptions(root: string, from?: string): Promise<NewWorktreeOptionsResult> {
+    const projectRoot = this.ownPath(root)
+    const source = from === undefined ? null : this.ownPath(from)
+    if (projectRoot === null || (from !== undefined && source === null)) {
+      return { ok: false, message: 'Invalid project.' }
+    }
+    return this.ask(
+      hostNewWorktreeOptionsResult,
+      (rpc) => rpc.newWorktreeOptions(projectRoot, source),
+      failedWith,
+    )
+  }
+
+  /** The submodules of the repositories of a project there that a new worktree would take. */
+  async worktreeSubmodules(
+    root: string,
+    participants: Array<{ relativePath: string; base: string }>,
+  ): Promise<string[]> {
+    const projectRoot = this.ownPath(root)
+    if (projectRoot === null) return []
+    return this.ask(
+      hostSubmodules,
+      (rpc) => rpc.worktreeSubmodules(projectRoot, participants),
+      (): string[] => [],
+    )
+  }
+
+  /** Creates a worktree of a project there, with a saved session of the agent picked in it. */
+  async createWorktree(request: CreateWorktreeRequest): Promise<CreateWorktreeResult> {
+    const projectRoot = this.ownPath(request.projectRoot)
+    if (projectRoot === null) return { ok: false, reason: 'invalid', message: 'Invalid request.' }
+    const answer = await this.ask(
+      hostCreateWorktreeResult,
+      (rpc) => rpc.createWorktree({ ...request, projectRoot }),
+      creationFailedWith,
+    )
+    if (!answer.ok) return answer
+    // The computer listed the session before it answered, unless it was taken for another's.
+    const session = this.savedSessions.find((known) => known.id === answer.session.id)
+    if (!session) return creationFailedWith(this.unreadable())
+    return { ...answer, path: this.windowPath(answer.path), session }
+  }
+
+  /** Removes a worktree there whose folder is missing, as its Remove does there. */
+  async removeWorktree(root: string, worktreePath: string): Promise<RemoveWorktreeResult> {
+    const projectRoot = this.ownPath(root)
+    const worktree = this.ownPath(worktreePath)
+    if (projectRoot === null || worktree === null) return { ok: false, message: 'Invalid request.' }
+    return this.ask(
+      hostDeleteResult,
+      (rpc) => rpc.removeWorktree(projectRoot, worktree),
+      failedWith,
+    )
+  }
+
+  /** Makes the saved session there whose agent merges a worktree, as Merge does there. */
+  startMerge(root: string, worktreePath: string, agentId: string): Promise<StartMergeResult> {
+    return this.startWorktreeJob(root, worktreePath, (rpc, ...args) =>
+      rpc.startMerge(...args, agentId),
+    )
+  }
+
+  /** Makes the saved session there whose agent deletes a worktree, as Delete does there. */
+  startDeletion(root: string, worktreePath: string, agentId: string): Promise<StartDeletionResult> {
+    return this.startWorktreeJob(root, worktreePath, (rpc, ...args) =>
+      rpc.startDeletion(...args, agentId),
+    )
+  }
+
+  private async startWorktreeJob(
+    root: string,
+    worktreePath: string,
+    call: (rpc: HostRpc, root: string, worktreePath: string) => Promise<unknown>,
+  ): Promise<{ ok: true; session: SavedSessionInfo } | { ok: false; message: string }> {
+    const projectRoot = this.ownPath(root)
+    const worktree = this.ownPath(worktreePath)
+    if (projectRoot === null || worktree === null) return { ok: false, message: 'Invalid request.' }
+    const answer = await this.ask(
+      hostCreateSavedResult,
+      (rpc) => call(rpc, projectRoot, worktree),
+      failedWith,
+    )
+    if (!answer.ok) return answer
+    // The computer listed it before it answered, unless it was taken for another's.
+    const session = this.savedSessions.find((known) => known.id === answer.session.id)
+    return session ? { ok: true, session } : failedWith(this.unreadable())
   }
 
   private notConnected(): string {

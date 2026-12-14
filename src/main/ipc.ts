@@ -73,7 +73,12 @@ import {
   type RunRoutineRequest,
   type RunRoutineResult,
 } from '../shared/routines'
-import { isRemotePath, type AddComputerResult, type RemoteAgent } from '../shared/remote'
+import {
+  isRemotePath,
+  parseRemotePath,
+  type AddComputerResult,
+  type RemoteAgent,
+} from '../shared/remote'
 import { SIDEBAR_GROUPS } from '../shared/sidebar-groups'
 import type { ParentChange } from '../shared/sub-issues'
 import {
@@ -1519,44 +1524,129 @@ export function registerIpc(deps: IpcDependencies): void {
     send(IpcChannel.worktreesRemoved, root, worktreePaths)
   })
 
+  /**
+   * What the window does with the worktrees of this computer's projects, for
+   * its own window and for those of the computers connected to it.
+   */
+  const worktreeActions = {
+    createWorktree: async (request: CreateWorktreeRequest): Promise<CreateWorktreeResult> => {
+      if (!deps.projects.find(request.projectRoot)) {
+        return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+      }
+      const agent = chatAgentOf(request.agentId)
+      if (agent === null) {
+        return { ok: false, reason: 'invalid', message: 'The agent no longer exists.' }
+      }
+      const created = await deps.worktrees.createNamed(request)
+      if (!created.ok) return { ok: false, reason: created.reason, message: created.message }
+      try {
+        const session = deps.chats.createSavedSession(request.projectRoot, created.path, agent)
+        return {
+          ok: true,
+          path: created.path,
+          branch: created.branch,
+          name: created.name,
+          session,
+          warning: created.warning,
+        }
+      } catch (error) {
+        return { ok: false, reason: 'failed', message: errorMessage(error) }
+      }
+    },
+    removeWorktree: async (root: string, worktreePath: string): Promise<RemoveWorktreeResult> => {
+      // Its open sessions close first; the window took them out as the user
+      // confirmed.
+      const result = await deps.worktrees.removeMissing(root, worktreePath, () =>
+        deps.sessions.closeIn(root, worktreePath),
+      )
+      // Its saved sessions go with it. A worktree made again at its root is expanded.
+      if (result.ok) {
+        deps.sessions.forgetWorktree(worktreePath)
+        deps.chats.removeForWorktree(worktreePath)
+        deps.sidebar.setWorktreeCollapsed(worktreePath, false)
+      }
+      return result
+    },
+    startMerge: async (
+      root: string,
+      worktreePath: string,
+      id: string,
+    ): Promise<StartMergeResult> => {
+      if (!deps.projects.find(root))
+        return { ok: false, message: 'The project is not in the list.' }
+      const agent = chatAgentOf(id)
+      if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+      // Nothing stops the merge but a project folder or worktree that is gone:
+      // what to do about anything else in the way is the agent's to judge.
+      const planned = await deps.worktrees.planMerge(root, worktreePath)
+      if (!planned.ok) return planned
+      // A session in the project's own folder, named after the worktree, whose
+      // agent is told what to merge as it first starts, and nothing of how.
+      // Hoot follows the merge no further.
+      const session = deps.chats.createSavedSession(root, null, agent, {
+        name: `Merge ${planned.plan.worktreeName}`,
+        firstMessage: mergeInstruction(planned.plan),
+      })
+      return { ok: true, session }
+    },
+    startDeletion: async (
+      root: string,
+      worktreePath: string,
+      id: string,
+    ): Promise<StartDeletionResult> => {
+      if (!deps.projects.find(root))
+        return { ok: false, message: 'The project is not in the list.' }
+      const agent = chatAgentOf(id)
+      if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+      // Nothing stops the deletion but a project folder or worktree that is
+      // gone: what to do about anything else in the way is the agent's to judge.
+      const planned = await deps.worktrees.planDeletion(root, worktreePath)
+      if (!planned.ok) return planned
+      // A session in the project's own folder, which the worktree's deletion
+      // leaves, named after the worktree, whose agent is told what to delete as
+      // it first starts, and nothing of how. Hoot follows the deletion no
+      // further: the worktree's row goes once Git no longer lists it.
+      const session = deps.chats.createSavedSession(root, null, agent, {
+        name: `Delete ${planned.plan.worktreeName}`,
+        firstMessage: deletionInstruction(planned.plan),
+      })
+      return { ok: true, session }
+    },
+  }
+  /** The other computer a project is of, or `undefined` for one of this computer's. */
+  const remoteOf = (root: string) => (isRemotePath(root) ? computers.ofPath(root) : undefined)
+
   handle(IpcChannel.newWorktreeOptions, (_event, ...args): Promise<NewWorktreeOptionsResult> => {
     const parsed = newWorktreeOptionsArguments.safeParse(args)
-    return parsed.success
-      ? deps.worktrees.newWorktreeOptions(...parsed.data)
-      : Promise.resolve({ ok: false, message: 'Invalid project.' })
+    if (!parsed.success) return Promise.resolve({ ok: false, message: 'Invalid project.' })
+    const [root, from] = parsed.data
+    if (!isRemotePath(root)) return deps.worktrees.newWorktreeOptions(root, from)
+    return (
+      remoteOf(root)?.newWorktreeOptions(root, from) ??
+      Promise.resolve({ ok: false, message: NOT_ADDED })
+    )
   })
 
   handle(IpcChannel.worktreeSubmodules, (_event, ...args) => {
     const parsed = submoduleArguments.safeParse(args)
-    return parsed.success ? deps.worktrees.submodules(...parsed.data) : []
+    if (!parsed.success) return []
+    const [root, participants] = parsed.data
+    if (!isRemotePath(root)) return deps.worktrees.submodules(root, participants)
+    return remoteOf(root)?.worktreeSubmodules(root, participants) ?? []
   })
 
   handle(IpcChannel.createWorktree, async (_event, value): Promise<CreateWorktreeResult> => {
     const parsed = createWorktreeRequest.safeParse(value)
     if (!parsed.success) return { ok: false, reason: 'invalid', message: 'Invalid request.' }
     const request = parsed.data
-    if (!deps.projects.find(request.projectRoot)) {
-      return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
-    }
-    const agent = chatAgentOf(request.agentId)
-    if (agent === null) {
-      return { ok: false, reason: 'invalid', message: 'The agent no longer exists.' }
-    }
-    const created = await deps.worktrees.createNamed(request)
-    if (!created.ok) return { ok: false, reason: created.reason, message: created.message }
-    try {
-      const session = deps.chats.createSavedSession(request.projectRoot, created.path, agent)
-      return {
-        ok: true,
-        path: created.path,
-        branch: created.branch,
-        name: created.name,
-        session,
-        warning: created.warning,
+    if (!isRemotePath(request.projectRoot)) return worktreeActions.createWorktree(request)
+    return (
+      (await remoteOf(request.projectRoot)?.createWorktree(request)) ?? {
+        ok: false,
+        reason: 'invalid',
+        message: NOT_ADDED,
       }
-    } catch (error) {
-      return { ok: false, reason: 'failed', message: errorMessage(error) }
-    }
+    )
   })
 
   handle(
@@ -1618,66 +1708,37 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = worktreeArguments.safeParse(args)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
     const [root, worktreePath] = parsed.data
-    // Its open sessions close first; the window took them out as the user
-    // confirmed.
-    const result = await deps.worktrees.removeMissing(root, worktreePath, () =>
-      deps.sessions.closeIn(root, worktreePath),
+    if (!isRemotePath(root)) return worktreeActions.removeWorktree(root, worktreePath)
+    return (
+      (await remoteOf(root)?.removeWorktree(root, worktreePath)) ?? {
+        ok: false,
+        message: NOT_ADDED,
+      }
     )
-    // Its saved sessions go with it. A worktree made again at its root is expanded.
-    if (result.ok) {
-      deps.sessions.forgetWorktree(worktreePath)
-      deps.chats.removeForWorktree(worktreePath)
-      deps.sidebar.setWorktreeCollapsed(worktreePath, false)
-    }
-    return result
   })
 
   handle(IpcChannel.startMerge, async (_event, ...args): Promise<StartMergeResult> => {
     const parsed = worktreeAgentArguments.safeParse(args)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-    const [root, worktreePath, id] = parsed.data
-    if (!deps.projects.find(root)) return { ok: false, message: 'The project is not in the list.' }
-    const agent = chatAgentOf(id)
-    if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
-    // Nothing stops the merge but a project folder or worktree that is gone:
-    // what to do about anything else in the way is the agent's to judge.
-    const planned = await deps.worktrees.planMerge(root, worktreePath)
-    if (!planned.ok) return planned
-    // A session in the project's own folder, named after the worktree, whose
-    // agent is told what to merge as it first starts, and nothing of how.
-    // Hoot follows the merge no further.
-    const session = deps.chats.createSavedSession(root, null, agent, {
-      name: `Merge ${planned.plan.worktreeName}`,
-      firstMessage: mergeInstruction(planned.plan),
-    })
-    return { ok: true, session }
+    const [root] = parsed.data
+    if (!isRemotePath(root)) return worktreeActions.startMerge(...parsed.data)
+    return (await remoteOf(root)?.startMerge(...parsed.data)) ?? { ok: false, message: NOT_ADDED }
   })
 
   handle(IpcChannel.startDeletion, async (_event, ...args): Promise<StartDeletionResult> => {
     const parsed = worktreeAgentArguments.safeParse(args)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-    const [root, worktreePath, id] = parsed.data
-    if (!deps.projects.find(root)) return { ok: false, message: 'The project is not in the list.' }
-    const agent = chatAgentOf(id)
-    if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
-    // Nothing stops the deletion but a project folder or worktree that is
-    // gone: what to do about anything else in the way is the agent's to judge.
-    const planned = await deps.worktrees.planDeletion(root, worktreePath)
-    if (!planned.ok) return planned
-    // A session in the project's own folder, which the worktree's deletion
-    // leaves, named after the worktree, whose agent is told what to delete as
-    // it first starts, and nothing of how. Hoot follows the deletion no
-    // further: the worktree's row goes once Git no longer lists it.
-    const session = deps.chats.createSavedSession(root, null, agent, {
-      name: `Delete ${planned.plan.worktreeName}`,
-      firstMessage: deletionInstruction(planned.plan),
-    })
-    return { ok: true, session }
+    const [root] = parsed.data
+    if (!isRemotePath(root)) return worktreeActions.startDeletion(...parsed.data)
+    return (
+      (await remoteOf(root)?.startDeletion(...parsed.data)) ?? { ok: false, message: NOT_ADDED }
+    )
   })
 
   on(IpcChannel.revealWorktree, (...args) => {
     const parsed = worktreeArguments.safeParse(args)
-    if (!parsed.success) return
+    // On another computer, there is nothing to show here.
+    if (!parsed.success || isRemotePath(parsed.data[0])) return
     const [root, worktreePath] = parsed.data
     void deps.worktrees.isWorktreeOf(root, worktreePath).then((found) => {
       if (found) shell.showItemInFolder(worktreePath)
@@ -1688,6 +1749,13 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = worktreeArguments.safeParse(args)
     if (!parsed.success) return
     const [root, worktreePath] = parsed.data
+    if (isRemotePath(root)) {
+      // One that computer listed, by its path there.
+      const known = computers.worktrees()[root]?.some((worktree) => worktree.path === worktreePath)
+      const there = parseRemotePath(worktreePath)
+      if (known && there !== null) clipboard.writeText(there.path)
+      return
+    }
     void deps.worktrees.isWorktreeOf(root, worktreePath).then((found) => {
       if (found) clipboard.writeText(worktreePath)
     })
@@ -1715,7 +1783,15 @@ export function registerIpc(deps: IpcDependencies): void {
 
   on(IpcChannel.copyProjectFolderPath, (value) => {
     const parsed = projectRoot.safeParse(value)
-    if (parsed.success && deps.projects.find(parsed.data)) clipboard.writeText(parsed.data)
+    if (!parsed.success) return
+    const root = parsed.data
+    if (isRemotePath(root)) {
+      // One of that computer's projects, by its path there.
+      const there = parseRemotePath(root)
+      if (computers.hasProject(root) && there !== null) clipboard.writeText(there.path)
+      return
+    }
+    if (deps.projects.find(root)) clipboard.writeText(root)
   })
 
   // The file panel reads and writes only in the folder it shows: a project's
@@ -2412,6 +2488,43 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = trashEntriesArguments.safeParse(args)
       if (!parsed.success) return { kind: 'error', message: 'Not entries of the panel.' }
       return files.trashEntries(...parsed.data)
+    },
+    newWorktreeOptions: async (...args) => {
+      // No worktree to make it from comes as `null`.
+      const parsed = z.tuple([projectRoot, z.string().min(1).nullable()]).safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid project.' }
+      const [root, from] = parsed.data
+      return deps.worktrees.newWorktreeOptions(root, from ?? undefined)
+    },
+    worktreeSubmodules: async (...args) => {
+      const parsed = submoduleArguments.safeParse(args)
+      return parsed.success ? deps.worktrees.submodules(...parsed.data) : []
+    },
+    createWorktree: async (value) => {
+      const parsed = createWorktreeRequest.safeParse(value)
+      if (!parsed.success) return { ok: false, reason: 'invalid', message: 'Invalid request.' }
+      return worktreeActions.createWorktree(parsed.data)
+    },
+    removeWorktree: async (...args) => {
+      const parsed = worktreeArguments.safeParse(args)
+      if (!parsed.success || !deps.projects.find(parsed.data[0])) {
+        return { ok: false, message: 'Invalid request.' }
+      }
+      return worktreeActions.removeWorktree(...parsed.data)
+    },
+    startMerge: async (...args) => {
+      const parsed = worktreeAgentArguments.safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+      return worktreeActions.startMerge(...parsed.data)
+    },
+    startDeletion: async (...args) => {
+      const parsed = worktreeAgentArguments.safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+      return worktreeActions.startDeletion(...parsed.data)
+    },
+    windowFocused: () => {
+      deps.worktrees.refreshAll()
+      deps.projectFolders.refreshAll()
     },
   })
 

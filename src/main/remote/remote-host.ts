@@ -496,6 +496,13 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         createEntry: (...args) => api().createEntry(...args),
         renameEntry: (...args) => api().renameEntry(...args),
         trashEntries: (...args) => api().trashEntries(...args),
+        newWorktreeOptions: (...args) => api().newWorktreeOptions(...args),
+        worktreeSubmodules: (...args) => api().worktreeSubmodules(...args),
+        createWorktree: (request) => api().createWorktree(request),
+        removeWorktree: (...args) => api().removeWorktree(...args),
+        startMerge: (...args) => api().startMerge(...args),
+        startDeletion: (...args) => api().startDeletion(...args),
+        windowFocused: () => api().windowFocused(),
       }
       const rpc = createBirpc<ClientFunctions, HostFunctions>(functions, {
         post: (outgoing) => writeLine(socket, outgoing),

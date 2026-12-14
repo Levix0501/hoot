@@ -26,9 +26,10 @@ import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
  * What a project's Local row's `⋯` menu and its context menu hold, the same
  * in both: the agents to start a session with in the project's own folder,
  * and Terminal, which starts a Terminal session in it; Reveal in Finder
- * (File Explorer on Windows) and Copy Path, as a worktree's menus hold them,
- * but for a folder on another computer. There is no Delete: the folder is
- * the project's, and the row goes once its sessions do.
+ * (File Explorer on Windows), but for a folder on another computer, and Copy
+ * Path, which gives the path there for one that is, as a worktree's menus
+ * hold them. There is no Delete: the folder is the project's, and the row
+ * goes once its sessions do.
  */
 function LocalMenuEntries({
   components,
@@ -63,17 +64,15 @@ function LocalMenuEntries({
         </SubContent>
       </Sub>
       {!isRemotePath(project.root) && (
-        <>
-          <Item disabled={missing} onClick={reveal} data-testid={`${testId}-reveal`}>
-            <FolderOpenIcon />
-            Reveal in {api.fileManager}
-          </Item>
-          <Item onClick={copyPath} data-testid={`${testId}-copy-path`}>
-            <CopyIcon />
-            Copy Path
-          </Item>
-        </>
+        <Item disabled={missing} onClick={reveal} data-testid={`${testId}-reveal`}>
+          <FolderOpenIcon />
+          Reveal in {api.fileManager}
+        </Item>
       )}
+      <Item onClick={copyPath} data-testid={`${testId}-copy-path`}>
+        <CopyIcon />
+        Copy Path
+      </Item>
     </>
   )
 }

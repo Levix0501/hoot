@@ -6,10 +6,12 @@ import {
   SlidersHorizontalIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { chatAgent, usableChatAgents, type SavedSessionInfo } from '../../shared/chats'
 import type { Project } from '../../shared/ipc'
-import { agentName, type Agent } from '../../shared/providers'
+import { agentName } from '../../shared/providers'
+import { parseRemotePath, remotePath } from '../../shared/remote'
+import type { CodingToolId } from '../../shared/tools'
 import {
   defaultNestedBase,
   initialWorktreeChoices,
@@ -30,8 +32,9 @@ import {
   warnAboutWorktree,
   type NewWorktreeRequest,
 } from '../store/app-store'
+import { useRemoteStore } from '../store/remote-store'
 import { Spinner } from './ui/spinner'
-import { AgentIcon } from './provider-icon'
+import { AgentIcon, MarkedAgentIcon } from './provider-icon'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
@@ -150,29 +153,88 @@ function BranchSelect({
   )
 }
 
+/** A project the dialog can make a worktree in, by its root as the window knows it. */
+type DialogProject = Pick<Project, 'root' | 'name'>
+
+/** An agent the dialog can open the new worktree's session with. */
+interface AgentChoice {
+  id: string
+  name: string
+  harness: CodingToolId
+  /** Whether a new session starts with it when none is picked. */
+  isDefault: boolean
+  icon: (className: string) => ReactNode
+}
+
 /**
- * The agent choices of the dialog: the usable agents, by their ids, in the
- * menus' order, with the one a new chat starts with marked Default.
+ * The agents a new worktree of a project can open its session with, in the
+ * menus' order: this computer's usable agents, with the one a new chat
+ * starts with marked Default, or for another computer's project, that
+ * computer's, as its menus list them.
  */
-function AgentPicker({ value, onChange }: { value: string; onChange: (agentId: string) => void }) {
+function useAgentChoices(projectRoot: string): AgentChoice[] {
+  const computerId = parseRemotePath(projectRoot)?.computerId ?? null
   const tools = useAppStore((state) => state.tools)
   const providers = useAppStore((state) => state.providers)
   const launchSettings = useAppStore((state) => state.launchSettings)
-  const usable = usableChatAgents(tools, providers, launchSettings)
-  const marked = chatAgent(tools, providers, launchSettings)
-  const selected = usable.find((agent) => agent.id === value) ?? usable[0]
-  const nameOf = (agent: Agent) => (providers === null ? '' : agentName(agent, providers))
+  const remoteAgents = useRemoteStore((state) =>
+    computerId === null
+      ? undefined
+      : state.remote?.computers.find((computer) => computer.id === computerId)?.agents,
+  )
+  return useMemo(() => {
+    if (computerId !== null) {
+      return (remoteAgents ?? []).map((agent) => ({
+        id: agent.id,
+        name: agent.name,
+        harness: agent.harness,
+        isDefault: agent.isDefault,
+        icon: (className: string) => (
+          <MarkedAgentIcon harness={agent.harness} mark={agent.mark} className={className} />
+        ),
+      }))
+    }
+    if (providers === null) return []
+    const marked = chatAgent(tools, providers, launchSettings)
+    return usableChatAgents(tools, providers, launchSettings).map((agent) => ({
+      id: agent.id,
+      name: agentName(agent, providers),
+      harness: agent.harness,
+      isDefault: marked?.id === agent.id,
+      icon: (className: string) => (
+        <AgentIcon toolId={agent.harness} providerId={agent.providerId} className={className} />
+      ),
+    }))
+  }, [computerId, remoteAgents, tools, providers, launchSettings])
+}
+
+/** The agent the dialog picks at first: the Default one, else the first. */
+function defaultChoice(choices: readonly AgentChoice[]): AgentChoice | undefined {
+  return choices.find((choice) => choice.isDefault) ?? choices[0]
+}
+
+/** The agent choices of the dialog, by their ids, with the Default one marked. */
+function AgentPicker({
+  choices,
+  value,
+  onChange,
+}: {
+  choices: AgentChoice[]
+  value: string
+  onChange: (agentId: string) => void
+}) {
+  const selected = choices.find((agent) => agent.id === value) ?? choices[0]
   if (selected === undefined) return null
 
   return (
     <Combobox
-      items={usable}
+      items={choices}
       value={selected}
-      onValueChange={(agent: Agent | null) => {
+      onValueChange={(agent: AgentChoice | null) => {
         if (agent !== null) onChange(agent.id)
       }}
-      itemToStringLabel={nameOf}
-      isItemEqualToValue={(item: Agent, current: Agent) => item.id === current.id}
+      itemToStringLabel={(agent: AgentChoice) => agent.name}
+      isItemEqualToValue={(item: AgentChoice, current: AgentChoice) => item.id === current.id}
       autoHighlight
     >
       <ComboboxTrigger
@@ -181,19 +243,15 @@ function AgentPicker({ value, onChange }: { value: string; onChange: (agentId: s
             variant="outline"
             size="xs"
             className={CHIP}
-            aria-label={`Agent: ${nameOf(selected)}`}
+            aria-label={`Agent: ${selected.name}`}
             data-testid="worktree-agent-button"
             data-tool={selected.harness}
             data-agent={selected.id}
           />
         }
       >
-        <AgentIcon
-          toolId={selected.harness}
-          providerId={selected.providerId}
-          className="size-3.5"
-        />
-        <span>{nameOf(selected)}</span>
+        {selected.icon('size-3.5')}
+        <span>{selected.name}</span>
       </ComboboxTrigger>
       <ComboboxContent className="w-56">
         <ComboboxInput
@@ -204,15 +262,15 @@ function AgentPicker({ value, onChange }: { value: string; onChange: (agentId: s
         />
         <ComboboxEmpty>No matches.</ComboboxEmpty>
         <ComboboxList>
-          {(agent: Agent) => (
+          {(agent: AgentChoice) => (
             <ComboboxItem
               key={agent.id}
               value={agent}
               data-testid={`worktree-dialog-agent-${agent.id}`}
             >
-              <AgentIcon toolId={agent.harness} providerId={agent.providerId} className="size-4" />
-              <span className="min-w-0 flex-1 truncate">{nameOf(agent)}</span>
-              {marked?.id === agent.id && (
+              {agent.icon('size-4')}
+              <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+              {agent.isDefault && (
                 <Badge
                   variant="secondary"
                   className="ml-auto"
@@ -229,24 +287,54 @@ function AgentPicker({ value, onChange }: { value: string; onChange: (agentId: s
   )
 }
 
-/** The projects the dialog can make a worktree in, in the sidebar's order. */
+/**
+ * The projects of the computer a project is of, which the dialog can make a
+ * worktree in instead: this computer's, in the sidebar's order, or another
+ * computer's, as its group lists them.
+ */
+function useProjectsBeside(projectRoot: string): DialogProject[] {
+  const computerId = parseRemotePath(projectRoot)?.computerId ?? null
+  const local = useAppStore((state) => state.projects)
+  const listed = useRemoteStore((state) =>
+    computerId === null
+      ? undefined
+      : state.remote?.computers.find((computer) => computer.id === computerId)?.projects,
+  )
+  return useMemo(
+    () =>
+      computerId === null
+        ? local
+        : (listed ?? []).map((project) => ({
+            root: remotePath(computerId, project.root),
+            name: project.name,
+          })),
+    [computerId, local, listed],
+  )
+}
+
+/** The projects the dialog can make a worktree in: those of the computer the project is of. */
 function ProjectPicker({
+  projects,
   value,
   onChange,
   disabled,
 }: {
-  value: Project
-  onChange: (project: Project) => void
+  projects: DialogProject[]
+  value: DialogProject
+  onChange: (project: DialogProject) => void
   disabled: boolean
 }) {
-  const projects = useAppStore((state) => state.projects)
   return (
     <Combobox
-      items={projects as Project[]}
+      items={projects}
       value={value}
-      onValueChange={(project: Project | null) => {
+      onValueChange={(project: DialogProject | null) => {
         if (project !== null) onChange(project)
       }}
+      itemToStringLabel={(project: DialogProject) => project.name}
+      isItemEqualToValue={(item: DialogProject, current: DialogProject) =>
+        item.root === current.root
+      }
       autoHighlight
     >
       <ComboboxTrigger
@@ -273,11 +361,12 @@ function ProjectPicker({
         />
         <ComboboxEmpty>No matches.</ComboboxEmpty>
         <ComboboxList>
-          {(project: Project) => (
+          {(project: DialogProject) => (
             <ComboboxItem
-              key={project.id}
+              key={project.root}
               value={project}
-              data-testid={`worktree-dialog-project-${project.id}`}
+              data-testid="worktree-dialog-project"
+              data-project-root={project.root}
             >
               <FolderIcon className="text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate" data-path="">
@@ -476,10 +565,10 @@ function NestedRepositoryList({
  */
 function NewWorktreeForm({
   projectRoot,
-  project,
   sourceName,
   name,
   onNameChange,
+  agents,
   agent,
   onAgentChange,
   options,
@@ -487,11 +576,11 @@ function NewWorktreeForm({
   onDone,
 }: {
   projectRoot: string
-  project: Project
   /** The name of the worktree the new one is made from, as its row shows it; `null` for none. */
   sourceName: string | null
   name: string
   onNameChange: (name: string) => void
+  agents: AgentChoice[]
   /** The agent's id. */
   agent: string
   onAgentChange: (agent: string) => void
@@ -536,8 +625,7 @@ function NewWorktreeForm({
   const [submodules, setSubmodules] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const setGroupExpanded = useAppStore((state) => state.setGroupExpanded)
-  const setProjectExpanded = useAppStore((state) => state.setProjectExpanded)
+  const expandProject = useAppStore((state) => state.expandProject)
   const setWorktreeExpanded = useAppStore((state) => state.setWorktreeExpanded)
   const openCreatedSession = useAppStore((state) => state.openCreatedSession)
 
@@ -625,9 +713,8 @@ function NewWorktreeForm({
     }
     // The new worktree's row shows below the project, also when it or the
     // projects were collapsed, with its session's row below it.
-    setGroupExpanded('projects', true)
-    setProjectExpanded(project.id, true)
-    setWorktreeExpanded(project.root, result.path, true)
+    expandProject(projectRoot)
+    setWorktreeExpanded(projectRoot, result.path, true)
     if (result.warning) warnAboutWorktree(result.warning)
     const session: SavedSessionInfo = result.session
     openCreatedSession(session)
@@ -660,7 +747,7 @@ function NewWorktreeForm({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 px-4 pb-3">
-        <AgentPicker value={agent} onChange={onAgentChange} />
+        <AgentPicker choices={agents} value={agent} onChange={onAgentChange} />
         <Button
           type="button"
           variant={advancedOpen ? 'secondary' : 'outline'}
@@ -811,24 +898,21 @@ function NewWorktreeContent({
   onCreatingChange,
   onDone,
 }: {
-  initialProject: Project
+  initialProject: DialogProject
   from: NewWorktreeRequest['from']
   busy: boolean
   onCreatingChange: (creating: boolean) => void
   onDone: () => void
 }) {
-  const projects = useAppStore((state) => state.projects)
-  const tools = useAppStore((state) => state.tools)
-  const providers = useAppStore((state) => state.providers)
-  const launchSettings = useAppStore((state) => state.launchSettings)
+  const projects = useProjectsBeside(initialProject.root)
+  // The agents are those of the computer the projects are of.
+  const agents = useAgentChoices(initialProject.root)
   const [chosen, setChosen] = useState(initialProject)
   // A picked project that leaves the list gives way to the first one.
-  const project = projects.find((candidate) => candidate.id === chosen.id) ?? projects[0]
+  const project = projects.find((candidate) => candidate.root === chosen.root) ?? projects[0]
   // Kept when another project is picked, as the agent the user picked is.
   const [name, setName] = useState('')
-  const [agent, setAgent] = useState<string>(
-    () => chatAgent(tools, providers, launchSettings)?.id ?? '',
-  )
+  const [agent, setAgent] = useState<string>(() => defaultChoice(agents)?.id ?? '')
   const [loaded, setLoaded] = useState<
     { root: string; options: NewWorktreeOptionsResult } | { root: string; error: string } | null
   >(null)
@@ -868,7 +952,7 @@ function NewWorktreeContent({
   return (
     <>
       <div className="flex items-center gap-1.5 px-4 pt-3">
-        <ProjectPicker value={project} onChange={setChosen} disabled={busy} />
+        <ProjectPicker projects={projects} value={project} onChange={setChosen} disabled={busy} />
         <ChevronRightIcon className="size-3.5 text-muted-foreground" />
         <DialogTitle className="text-sm font-normal" data-testid="new-worktree-title">
           New worktree
@@ -892,16 +976,13 @@ function NewWorktreeContent({
         <NewWorktreeForm
           key={project.root}
           projectRoot={project.root}
-          project={project}
           sourceName={source?.name ?? null}
           name={name}
           onNameChange={setName}
+          agents={agents}
           agent={
             // The agent picked while it can be used, else the one the picker shows.
-            usableChatAgents(tools, providers, launchSettings).find((usable) => usable.id === agent)
-              ?.id ??
-            chatAgent(tools, providers, launchSettings)?.id ??
-            ''
+            agents.find((choice) => choice.id === agent)?.id ?? defaultChoice(agents)?.id ?? ''
           }
           onAgentChange={setAgent}
           options={options}
@@ -931,13 +1012,13 @@ function NewWorktreeContent({
  */
 export function NewWorktreeDialog() {
   const request = useAppStore((state) => state.newWorktree)
-  const projects = useAppStore((state) => state.projects)
   const close = useAppStore((state) => state.closeNewWorktreeDialog)
   // Kept while the dialog fades out after it closes.
   const [shown, setShown] = useState<NewWorktreeRequest | null>(null)
   if (request !== null && request !== shown) setShown(request)
   const creating = useRef(false)
   const [busy, setBusy] = useState(false)
+  const projects = useProjectsBeside(shown?.projectRoot ?? '')
   const project = projects.find((candidate) => candidate.root === shown?.projectRoot)
 
   return (

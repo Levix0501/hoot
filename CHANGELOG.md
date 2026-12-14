@@ -1,5 +1,13 @@
 # hoot
 
+## 0.1.0-alpha.56
+
+### Patch Changes
+
+- [`1960fcc`](https://github.com/Levix0501/hoot/commit/1960fcc8a7af99ebbd7faeecb4b402ee76e20a5a) - In a narrow window, the issue list no longer scrolls sideways when an issue's title is long, which pushed the project, date and button at the end of each row out of sight; long titles are cut short instead.
+
+- [`dc23621`](https://github.com/Levix0501/hoot/commit/dc2362139e50f198389dd6f783cf5df59c423d38) - A session on another computer no longer opens by itself when Hoot starts or when the last session of a row closes, which resized its terminal there to fit this window too; it stays in the sidebar until opened.
+
 ## 0.1.0-alpha.55
 
 ### Patch Changes

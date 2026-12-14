@@ -38,15 +38,16 @@ export function sidebarOrder<T extends { projectRoot: string; worktreePath: stri
  * The session shown once the sessions in `closing` are closed: the current
  * one if it stays; otherwise the first remaining tab after it in its row of
  * tabs, else the last remaining one before it there; once its row has no tab
- * left, the first remaining session after it in switch order, else the last
- * remaining one before it; otherwise none. `strip` gives the row of a
- * session's tab (see `tabStrip`).
+ * left, the first remaining session after it in switch order that `canShow`
+ * allows, else the last such one before it; otherwise none. `strip` gives
+ * the row of a session's tab (see `tabStrip`).
  */
 export function currentAfterClosing<T extends { id: string }>(
   order: readonly T[],
   current: string | null,
   closing: ReadonlySet<string>,
   strip: (session: T) => string,
+  canShow: (session: T) => boolean = () => true,
 ): string | null {
   if (current === null || !closing.has(current)) return current
   const index = order.findIndex((session) => session.id === current)
@@ -55,7 +56,9 @@ export function currentAfterClosing<T extends { id: string }>(
   const after = order.slice(index + 1).filter(stays)
   const before = order.slice(0, Math.max(index, 0)).filter(stays)
   const inRow = (session: T) => strip(session) === row
-  return (after.find(inRow) ?? before.findLast(inRow) ?? after[0] ?? before.at(-1))?.id ?? null
+  const next =
+    after.find(inRow) ?? before.findLast(inRow) ?? after.find(canShow) ?? before.findLast(canShow)
+  return next?.id ?? null
 }
 
 /**

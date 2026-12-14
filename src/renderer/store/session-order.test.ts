@@ -93,6 +93,24 @@ describe('currentAfterClosing', () => {
   it('shows none once every session closes', () => {
     expect(after('a1', ['a1', 'a2', 'a3', 'b1'])).toBeNull()
   })
+
+  it('moves to another row only to a session it can show there', () => {
+    // `c` is another row of tabs, whose sessions cannot be shown unless opened.
+    const rows = [...order, { id: 'c1', strip: 'c' }, { id: 'c2', strip: 'c' }]
+    const close = (current: string, closing: readonly string[]) =>
+      currentAfterClosing(
+        rows,
+        current,
+        new Set(closing),
+        (session) => session.strip,
+        (session) => session.strip !== 'c',
+      )
+    expect(close('b1', ['b1'])).toBe('a3')
+    expect(close('a1', ['a1', 'a2', 'a3', 'b1'])).toBeNull()
+    // Those of its own row are its pane's tabs.
+    expect(close('c1', ['c1'])).toBe('c2')
+    expect(close('c2', ['c1', 'c2'])).toBe('b1')
+  })
 })
 
 describe('relativeSession', () => {

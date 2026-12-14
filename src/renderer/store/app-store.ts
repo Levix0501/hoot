@@ -2055,13 +2055,19 @@ export function orderedSessions(
 }
 
 /**
+ * Whether a session runs on this computer, in its background terminal host:
+ * one in another computer's project runs there.
+ */
+function isOwnSession(session: Pick<UiSession, 'projectRoot'>): boolean {
+  return !isRemotePath(session.projectRoot)
+}
+
+/**
  * The sessions of this computer's background terminal host: not those of the
  * other computers' projects, which run there.
  */
 function ownSessionIds(sessions: readonly UiSession[]): string[] {
-  return sessions
-    .filter((session) => !isRemotePath(session.projectRoot))
-    .map((session) => session.id)
+  return sessions.filter(isOwnSession).map((session) => session.id)
 }
 
 function updateSession(
@@ -2255,11 +2261,13 @@ export const useAppStore = create<AppState>()((set, get) => {
    * projects, out of the window, and the closed sessions with their
    * terminals and tabs; the issue list stays. When the current page is among
    * them, a closed session gives way to the tab its pane shows next (see
-   * `tabShownAfter`), and once its row has none left, to the next session in
-   * switch order (or the previous one), which is recorded in the history
-   * (see `currentAfterClosing`); without another session, and for the page
-   * of a removed project's issue, the page of the history's current entry
-   * is shown, or the empty page without one.
+   * `tabShownAfter`), and once its row has none left, to the next of this
+   * computer's sessions in switch order (or the previous one), which is
+   * recorded in the history (see `currentAfterClosing`): another computer's
+   * is shown only once opened, as showing it fits its terminal there to this
+   * window too. Without another session, and for the page of a removed
+   * project's issue, the page of the history's current entry is shown, or
+   * the empty page without one.
    */
   const removePages = (
     ids: ReadonlySet<string>,
@@ -2300,7 +2308,13 @@ export const useAppStore = create<AppState>()((set, get) => {
           )
           next = tab === null ? null : tabPage({ sessions }, strip, tab)
           if (next === null) {
-            const id = currentAfterClosing(orderedSessions(state), session.id, ids, tabStrip)
+            const id = currentAfterClosing(
+              orderedSessions(state),
+              session.id,
+              ids,
+              tabStrip,
+              isOwnSession,
+            )
             next = id === null ? null : sessionPage(id)
           }
         }
@@ -3792,7 +3806,9 @@ export const useAppStore = create<AppState>()((set, get) => {
        * projects, and the other computers' sessions this window follows.
        * Each terminal reads what the host kept of its screen, then what
        * arrived for it since, each once. Unless `show` is false, the window
-       * shows the first of them if it showed nothing.
+       * shows the first of this computer's sessions if it showed nothing:
+       * another computer's is shown only once opened, as showing it fits
+       * its terminal there to this window too.
        */
       const restoreSessions = async (infos: readonly SessionInfo[], show = true) => {
         const fresh = infos.filter(
@@ -3836,7 +3852,9 @@ export const useAppStore = create<AppState>()((set, get) => {
               ),
             ),
           ]
-          const first = show ? orderedSessions({ ...state, sessions: all })[0] : undefined
+          const first = show
+            ? orderedSessions({ ...state, sessions: all }).find(isOwnSession)
+            : undefined
           const currentPage =
             state.currentPage ?? (first === undefined ? null : sessionPage(first.id))
           return {

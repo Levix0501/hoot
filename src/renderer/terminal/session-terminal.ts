@@ -6,6 +6,7 @@ import {
   type ProgramStatusWatch,
 } from '../../shared/program-status'
 import type { WindowsPty } from '../../shared/windows-pty'
+import { watchOutputParsing } from './output-parsing'
 import { connectClipboard } from './terminal-clipboard'
 import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
 import { connectLinks } from './terminal-links'
@@ -23,6 +24,11 @@ export interface SessionTerminal {
   fit: FitAddon
   /** What the programs in the terminal report of their status. */
   programStatus: ProgramStatusWatch
+  /**
+   * Whether xterm.js parses the session's output now: what it sends then
+   * answers the queries in that output, and is none of the user's input.
+   */
+  parsingOutput: () => boolean
 }
 
 export function systemColorScheme(): ColorScheme {
@@ -79,7 +85,12 @@ export function createSessionTerminal(
   connectClipboard(terminal)
   connectLinks(terminal, linkTarget)
   applyCurrentUnicodeWidths(terminal)
-  return { terminal, fit, programStatus: watchProgramStatus(terminal, programStatusChanged) }
+  return {
+    terminal,
+    fit,
+    programStatus: watchProgramStatus(terminal, programStatusChanged),
+    parsingOutput: watchOutputParsing(terminal),
+  }
 }
 
 export function setTerminalColorScheme({ terminal }: SessionTerminal, scheme: ColorScheme): void {

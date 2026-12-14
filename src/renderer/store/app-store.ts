@@ -2156,9 +2156,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     )
     const { terminal } = sessionTerminal
     // Also while the session is not shown: programs expect answers to their
-    // terminal queries, and the session's name follows its title.
+    // terminal queries, and the session's name follows its title. A session
+    // on another computer has its answers from that computer's Hoot: this
+    // window's would reach its programs once more, as if typed.
     terminal.onData((data) => {
-      if (!hydratingTerminals.has(id)) api.writeSession(id, data)
+      if (hydratingTerminals.has(id)) return
+      if (remote && sessionTerminal.parsingOutput()) return
+      api.writeSession(id, data)
     })
     terminal.onBinary((data) => {
       if (!hydratingTerminals.has(id)) api.writeSession(id, data, true)

@@ -1,5 +1,13 @@
 # hoot
 
+## 0.1.0-alpha.55
+
+### Patch Changes
+
+- [`a906f51`](https://github.com/Levix0501/hoot/commit/a906f5163133914e96d2b1973b4b9cda75d06dbe) - Settings › Computers no longer lists the address a proxy in TUN mode takes, such as `198.18.0.1`, among the addresses other computers can connect to.
+
+- [`c808441`](https://github.com/Levix0501/hoot/commit/c808441e53f925b72a727484061d3a53996c9977) - A session on another computer no longer gets stray text such as `[?1;2c` typed into it, which came from both computers' Hoots answering its programs' questions to the terminal.
+
 ## 0.1.0-alpha.54
 
 ### Minor Changes

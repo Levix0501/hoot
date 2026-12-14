@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState, type CSSProperties } from 'react'
 import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/files'
+import { isRemotePath } from '../../../shared/remote'
 import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
@@ -106,12 +107,13 @@ export const SETTLING_WIDTH_CLASS =
  * to (Enter on Windows and Linux), gives its editor the keyboard focus too.
  * A right click opens the menu of the entry under the pointer, or of the
  * folder itself on no entry: New File and New Folder, in the folder or
- * beside the file, Reveal in Finder (File Explorer on Windows), Copy Path,
- * and for an entry Rename (also Return on macOS, or F2) and Delete (also
- * ⌘⌫, or Delete on Windows and Linux), which deletes every selected entry
- * when the entry is one of them. Its keys are those of the platform's file
- * manager (see `fileTreeShortcut`). It is as wide as the page says
- * (`--file-tree-width`).
+ * beside the file, Reveal in Finder (File Explorer on Windows) unless the
+ * folder is on another computer, Copy Path, which gives the path there for
+ * one that is, and for an entry Rename (also Return on macOS, or F2) and
+ * Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes every
+ * selected entry when the entry is one of them. Its keys are those of the
+ * platform's file manager (see `fileTreeShortcut`). It is as wide as the
+ * page says (`--file-tree-width`).
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const tree = folderTree(folder)
@@ -245,13 +247,15 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             New Folder…
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem
-            onClick={() => api.revealFile(folder, menu.entry)}
-            data-testid="file-tree-reveal"
-          >
-            <FolderOpenIcon />
-            Reveal in {api.fileManager}
-          </ContextMenuItem>
+          {!isRemotePath(folder.projectRoot) && (
+            <ContextMenuItem
+              onClick={() => api.revealFile(folder, menu.entry)}
+              data-testid="file-tree-reveal"
+            >
+              <FolderOpenIcon />
+              Reveal in {api.fileManager}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem
             onClick={() => api.copyFilePath(folder, menu.entry)}
             data-testid="file-tree-copy-path"

@@ -1,7 +1,6 @@
 import { FolderPlusIcon, SquareTerminalIcon } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { TERMINAL_MIN_WIDTH } from '../../shared/file-panel'
-import { isRemotePath } from '../../shared/remote'
 import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { useRemoteStore } from '../store/remote-store'
@@ -22,8 +21,8 @@ import {
  * row's panes (see `Workspace`), and for a folder, also its file panel,
  * right of them while it is shown, and the button that shows and hides it,
  * at the top row's right end. The files of the folder on screen are looked
- * at again as the window gets the focus, and followed on disk. A folder on
- * another computer has no file panel.
+ * at again as the window gets the focus, and followed on disk, also those
+ * of a folder on another computer, which that computer follows.
  */
 export function WorkspacePage({
   strip,
@@ -39,8 +38,7 @@ export function WorkspacePage({
   const treeWidth = useFilesStore((state) => state.layout.treeWidth)
   const showFolder = useFilesStore((state) => state.showFolder)
   const folder = useMemo(
-    () =>
-      projectRoot === null || isRemotePath(projectRoot) ? null : { projectRoot, worktreePath },
+    () => (projectRoot === null ? null : { projectRoot, worktreePath }),
     [projectRoot, worktreePath],
   )
 

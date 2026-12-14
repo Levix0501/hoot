@@ -330,6 +330,8 @@ export interface RemoteComputersEvents {
   'worktrees-changed': [root: string, worktrees: WorktreeInfo[]]
   'worktrees-removed': [root: string, paths: string[]]
   'project-folder-changed': [root: string, folder: ProjectFolderInfo]
+  /** An entry the window's file panel follows in a folder of another computer's changed. */
+  'files-changed': [folder: string, entry: string]
 }
 
 /**
@@ -519,6 +521,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         worktreesChanged: (...args) => this.emit('worktrees-changed', ...args),
         worktreesRemoved: (...args) => this.emit('worktrees-removed', ...args),
         projectFolderChanged: (...args) => this.emit('project-folder-changed', ...args),
+        filesChanged: (...args) => this.emit('files-changed', ...args),
         agentsChanged: () => {
           if (this.mirrors.get(computer.id) === mirror) this.emit('changed')
         },

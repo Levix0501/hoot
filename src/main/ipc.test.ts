@@ -361,6 +361,7 @@ const remote = Object.assign(emitter(), {
   projectsChanged: vi.fn<() => void>(),
   setHostApi: vi.fn<(api: HostApi) => void>(),
   broadcast: vi.fn<(event: string, ...args: unknown[]) => void>(),
+  tell: vi.fn<(viewer: string, event: string, ...args: unknown[]) => void>(),
   /** No other computer's projects show, unless a test adds them. */
   computers: Object.assign(emitter(), {
     sessions: vi.fn<() => SessionInfo[]>(() => []),
@@ -411,6 +412,27 @@ const mirror = {
   renameSavedSession: vi.fn<(id: string, name: string) => void>(),
   setSavedSessionTitle: vi.fn<(id: string, title: string) => void>(),
   deleteSavedSession: vi.fn<(id: string) => Promise<unknown>>(async () => ({ ok: true })),
+  listFolder: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    kind: 'listed',
+    entries: [],
+  })),
+  readFile: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'missing' })),
+  writeFile: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'missing' })),
+  addFile: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    kind: 'added',
+    file: 'a.png',
+  })),
+  watchFiles:
+    vi.fn<(root: string | null, worktreePath: string | null, entries: string[]) => void>(),
+  entryLocation: vi.fn<(...args: unknown[]) => Promise<string | null>>(
+    async () => '/Users/me/app/a.ts',
+  ),
+  createEntry: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'created' })),
+  renameEntry: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'renamed' })),
+  trashEntries: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    kind: 'trashed',
+    failed: [],
+  })),
 }
 const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
@@ -424,6 +446,19 @@ const folderAccess = {
 }
 const fileWatcher = Object.assign(emitter(), {
   watch: vi.fn<(folder: string | null, entries: readonly string[]) => void>(),
+})
+/** A file watcher, as one made for another computer's window. */
+const fakeWatcher = () =>
+  Object.assign(emitter(), {
+    watch: vi.fn<(folder: string | null, entries: readonly string[]) => void>(),
+    dispose: vi.fn<() => void>(),
+  })
+/** Those made for other computers' windows, in order. */
+const madeWatchers: ReturnType<typeof fakeWatcher>[] = []
+const newFileWatcher = vi.fn<() => ReturnType<typeof fakeWatcher>>(() => {
+  const watcher = fakeWatcher()
+  madeWatchers.push(watcher)
+  return watcher
 })
 const folderThere: ProjectFolderInfo = { missing: false, branch: 'main', displayName: 'main' }
 const projectFolders = Object.assign(emitter(), {
@@ -558,6 +593,7 @@ beforeEach(() => {
   remote.removeAllListeners()
   remote.computers.removeAllListeners()
   ownSessions.clear()
+  madeWatchers.length = 0
   projectFolders.current.mockReset()
   projectFolders.current.mockImplementation(async (root) =>
     root === project.root ? folderThere : null,
@@ -589,6 +625,7 @@ beforeEach(() => {
     filePanel,
     folderAccess,
     fileWatcher,
+    newFileWatcher,
     readInfoBar,
     systemMemory,
   } as unknown as Parameters<typeof registerIpc>[0])
@@ -2290,6 +2327,140 @@ describe("the size of a session's terminal, which windows of several computers m
     expect(sessionManager.resize.mock.calls).toEqual([[ofChat.id, 120, 40]])
     expect(toldWindow()).toEqual([[IpcChannel.sessionResized, ofChat.id, 120, 40]])
     expect(remote.broadcast).not.toHaveBeenCalled()
+  })
+})
+
+describe("the files of the folders of other computers' projects", () => {
+  const root = otherSession.projectRoot
+  const refused = { kind: 'error', message: 'This folder is no longer in Hoot.' }
+
+  afterEach(() => {
+    remote.computers.ofPath.mockReset()
+    folderAccess.folder.mockReset()
+  })
+
+  it('go to the computer the folder is on, and fail once it is no longer added', async () => {
+    remote.computers.ofPath.mockImplementation((value) => (value === root ? mirror : undefined))
+    const version = { mtimeMs: 1, size: 1 }
+    expect(await invoke(IpcChannel.listFolder, root, null, 'src/')).toEqual({
+      kind: 'listed',
+      entries: [],
+    })
+    await invoke(IpcChannel.readFile, root, null, 'a.ts')
+    await invoke(IpcChannel.writeFile, root, null, 'a.ts', 'x', version, false)
+    await invoke(IpcChannel.createEntry, root, null, 'b.ts')
+    await invoke(IpcChannel.renameEntry, root, null, 'b.ts', 'c.ts')
+    await invoke(IpcChannel.trashEntries, root, null, ['c.ts'])
+    const picture = new Uint8Array([1])
+    await invoke(IpcChannel.addFile, root, null, 'a.md', 'a.png', picture, '/Users/here/a.png')
+    expect(mirror.listFolder).toHaveBeenCalledWith(root, null, 'src/')
+    expect(mirror.readFile).toHaveBeenCalledWith(root, null, 'a.ts')
+    expect(mirror.writeFile).toHaveBeenCalledWith(root, null, 'a.ts', 'x', version, false)
+    expect(mirror.createEntry).toHaveBeenCalledWith(root, null, 'b.ts')
+    expect(mirror.renameEntry).toHaveBeenCalledWith(root, null, 'b.ts', 'c.ts')
+    expect(mirror.trashEntries).toHaveBeenCalledWith(root, null, ['c.ts'])
+    // Where the picture is here says nothing there.
+    expect(mirror.addFile).toHaveBeenCalledWith(root, null, 'a.md', 'a.png', picture)
+    expect(folderAccess.folder).not.toHaveBeenCalled()
+    expect(electron.shell.trashItem).not.toHaveBeenCalled()
+    // Copy Path gives the path there; Reveal has nothing to show here.
+    send(IpcChannel.copyFilePath, root, null, 'a.ts')
+    await vi.waitFor(() =>
+      expect(electron.clipboard.writeText).toHaveBeenCalledWith('/Users/me/app/a.ts'),
+    )
+    send(IpcChannel.revealFile, root, null, 'a.ts')
+    await Promise.resolve()
+    expect(mirror.entryLocation).toHaveBeenCalledTimes(1)
+    expect(electron.shell.showItemInFolder).not.toHaveBeenCalled()
+    // One of a computer no longer added.
+    const gone = remotePath('cd'.repeat(32), '/Users/me/app')
+    expect(await invoke(IpcChannel.listFolder, gone, null, '')).toEqual(refused)
+    expect(await invoke(IpcChannel.addFile, gone, null, 'a.md', 'a.png', picture, '')).toEqual(
+      refused,
+    )
+  })
+
+  it("follow a folder's files on its computer, and this computer's here", async () => {
+    remote.computers.ofPath.mockImplementation((value) => (value === root ? mirror : undefined))
+    send(IpcChannel.watchFiles, root, null, ['src/', 'a.ts'])
+    expect(mirror.watchFiles).toHaveBeenLastCalledWith(root, null, ['src/', 'a.ts'])
+    expect(fileWatcher.watch).toHaveBeenLastCalledWith(null, [])
+    remote.computers.emit('files-changed', root, 'a.ts')
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.filesChanged, root, 'a.ts')
+    // Another folder here: that computer follows nothing any more.
+    send(IpcChannel.watchFiles, project.root, null, ['a.ts'])
+    expect(mirror.watchFiles).toHaveBeenLastCalledWith(null, null, [])
+    await vi.waitFor(() =>
+      expect(fileWatcher.watch).toHaveBeenLastCalledWith(project.root, ['a.ts']),
+    )
+  })
+
+  it("let another computer's window use the files of this computer's projects' folders", async () => {
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-')))
+    try {
+      fs.writeFileSync(path.join(folder, 'a.md'), '# A\n')
+      fs.writeFileSync(path.join(folder, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+      folderAccess.folder.mockImplementation(async (asked, worktreePath) =>
+        asked === project.root && worktreePath === null ? folder : null,
+      )
+      const api = hostApi()
+      expect(await api.listFolder(project.root, null, '')).toMatchObject({
+        kind: 'listed',
+        entries: expect.arrayContaining([{ name: 'a.md', directory: false }]),
+      })
+      // A picture's bytes in base64.
+      expect(await api.readFile(project.root, null, 'logo.png')).toMatchObject({
+        kind: 'image',
+        base64: 'iVBORw==',
+      })
+      expect(await api.readFile(project.root, null, 'a.md')).toMatchObject({
+        kind: 'text',
+        content: '# A\n',
+      })
+      const added = Buffer.from([1, 2, 3]).toString('base64')
+      expect(await api.addFile(project.root, null, 'a.md', 'b.png', added)).toEqual({
+        kind: 'added',
+        file: 'b.png',
+      })
+      expect(fs.readFileSync(path.join(folder, 'b.png'))).toEqual(Buffer.from([1, 2, 3]))
+      expect(await api.entryLocation(project.root, null, 'a.md')).toBe(path.join(folder, 'a.md'))
+      expect(await api.trashEntries(project.root, null, ['b.png'])).toEqual({
+        kind: 'trashed',
+        failed: [],
+      })
+      expect(electron.shell.trashItem).toHaveBeenCalledWith(path.join(folder, 'b.png'))
+      // Not in any other folder, of this computer's or of a third's.
+      expect(await api.listFolder('/elsewhere', null, '')).toEqual(refused)
+      expect(await api.readFile(root, null, 'a.md')).toEqual(refused)
+      expect(await api.entryLocation('/elsewhere', null, 'a.md')).toBeNull()
+      expect(await api.addFile(project.root, null, 'a.md', 'c.png', 7)).toEqual({
+        kind: 'error',
+        message: 'Not a file of the panel.',
+      })
+    } finally {
+      await removeTestFolder(folder)
+    }
+  })
+
+  it("follow the files another computer's window asks for, and tell that window alone", async () => {
+    const api = hostApi()
+    api.watchFiles('macbook:1', project.root, null, ['a.ts'])
+    api.watchFiles('mini:2', '/elsewhere', null, ['a.ts'])
+    await vi.waitFor(() => {
+      expect(madeWatchers[0]?.watch).toHaveBeenLastCalledWith(project.root, ['a.ts'])
+      expect(madeWatchers[1]?.watch).toHaveBeenLastCalledWith(null, [])
+    })
+    madeWatchers[0]!.emit('changed', project.root, 'a.ts')
+    expect(remote.tell.mock.calls).toEqual([['macbook:1', 'filesChanged', project.root, 'a.ts']])
+    // This window's follows on.
+    expect(fileWatcher.watch).not.toHaveBeenCalled()
+    api.watchFiles('macbook:1', null, null, [])
+    expect(madeWatchers[0]!.dispose).toHaveBeenCalled()
+    api.viewerLeft('mini:2')
+    expect(madeWatchers[1]!.dispose).toHaveBeenCalled()
+    // Asked for again, a new one.
+    api.watchFiles('macbook:1', project.root, null, [])
+    expect(madeWatchers).toHaveLength(3)
   })
 })
 

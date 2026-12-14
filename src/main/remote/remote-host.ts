@@ -48,8 +48,8 @@ export const MAX_PAIRING_GUESSES = 5
 const MAX_CONNECTIONS = 64
 export const MAX_CONNECTIONS_PER_ADDRESS = 8
 
-/** What a paired computer's window does as a viewer of the host's sessions. */
-type ViewerFunctions = 'resizeSession' | 'leaveSession'
+/** What a paired computer's window does as a viewer of the host's sessions and files. */
+type ViewerFunctions = 'resizeSession' | 'leaveSession' | 'watchFiles'
 
 /**
  * What the host does for a paired computer besides listing its projects, as
@@ -64,7 +64,10 @@ export type HostApi = {
 } & {
   [K in ViewerFunctions]: (viewer: string, ...args: unknown[]) => ReturnType<HostFunctions[K]>
 } & {
-  /** A viewer shows none of the sessions: its window reloaded, or its computer's connection closed. */
+  /**
+   * A viewer shows none of the sessions nor files: its window reloaded, or
+   * its computer's connection closed.
+   */
   viewerLeft(viewer: string): void
   /** Settles once what `state` gives is known, as after Hoot started. */
   ready(): Promise<void>
@@ -154,6 +157,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   /** Those whose handshakes ended, as TLS sockets. */
   private readonly sockets = new Set<TLSSocket>()
   private readonly sessions = new Map<TLSSocket, Session>()
+  /** The same, by the viewer each connection's window is. */
+  private readonly viewers = new Map<string, Session>()
   private api: HostApi | null = null
   private readonly apiSet = Promise.withResolvers<HostApi>()
   /** How many connections were served, which tells their viewers apart. */
@@ -179,6 +184,21 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       // A connection that closed meanwhile is ended already.
       send(event, ...args).catch(() => {})
     }
+  }
+
+  /** Tells one connected computer's window something meant for it alone. */
+  tell<K extends keyof HostEvents>(
+    viewer: string,
+    event: K,
+    ...args: Parameters<HostEvents[K]>
+  ): void {
+    const session = this.viewers.get(viewer)
+    if (session === undefined) return
+    const send = session.rpc.$callEvent as (
+      name: K,
+      ...rest: Parameters<HostEvents[K]>
+    ) => Promise<void>
+    send(event, ...args).catch(() => {})
   }
 
   /** Starts listening, unless it already does; says why it could not, if it could not. */
@@ -467,6 +487,15 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         renameSavedSession: (...args) => api().renameSavedSession(...args),
         setSavedSessionTitle: (...args) => api().setSavedSessionTitle(...args),
         deleteSavedSession: (id) => api().deleteSavedSession(id),
+        listFolder: (...args) => api().listFolder(...args),
+        readFile: (...args) => api().readFile(...args),
+        writeFile: (...args) => api().writeFile(...args),
+        addFile: (...args) => api().addFile(...args),
+        watchFiles: (...args) => api().watchFiles(viewer, ...args),
+        entryLocation: (...args) => api().entryLocation(...args),
+        createEntry: (...args) => api().createEntry(...args),
+        renameEntry: (...args) => api().renameEntry(...args),
+        trashEntries: (...args) => api().trashEntries(...args),
       }
       const rpc = createBirpc<ClientFunctions, HostFunctions>(functions, {
         post: (outgoing) => writeLine(socket, outgoing),
@@ -488,9 +517,12 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         }
         void Promise.resolve(rpcHandler(parsed.data)).catch(() => socket.destroy())
       }
-      this.sessions.set(socket, { fingerprint, rpc })
+      const session = { fingerprint, rpc }
+      this.sessions.set(socket, session)
+      this.viewers.set(viewer, session)
       socket.once('close', () => {
         this.sessions.delete(socket)
+        this.viewers.delete(viewer)
         if (!rpc.$closed) rpc.$close(new Error('The connection closed.'))
         this.api?.viewerLeft(viewer)
         this.emit('changed')

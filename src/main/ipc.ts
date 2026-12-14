@@ -51,6 +51,7 @@ import {
   MAX_OPENED_FILE_BYTES,
   type AddFileResult,
   type CreateEntryResult,
+  type FileVersion,
   type ListFolderResult,
   type ReadFileResult,
   type RenameEntryResult,
@@ -123,6 +124,8 @@ import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
 import type { SessionHostStatus } from '../shared/pty-protocol'
 import type { QuitGuard } from './quit-guard'
+import type { ComputerMirror } from './remote/computer-mirror'
+import { hostAddedFile } from './remote/remote-protocol'
 import type { RemoteService } from './remote/remote-service'
 import type { RoutineStore } from './routines/routine-store'
 import type { ModelsDev } from './providers/models-dev'
@@ -166,6 +169,8 @@ export interface IpcDependencies {
   folderAccess: FolderAccess
   /** The entries the file panel follows: its open files and expanded folders. */
   fileWatcher: FileWatcher
+  /** One more, for the file panel of a computer connected to this one. */
+  newFileWatcher(): FileWatcher
   appearance: AppearanceStore
   sessions: SessionManager
   /** Controls for the detached background terminal host. */
@@ -1714,31 +1719,123 @@ export function registerIpc(deps: IpcDependencies): void {
   })
 
   // The file panel reads and writes only in the folder it shows: a project's
-  // own folder, or one of the project's worktrees.
-  const notShown = 'This folder is no longer in Hoot.'
+  // own folder, or one of the project's worktrees; on another computer, one
+  // of that computer's, which checks it as this one does.
+  const notShown = { kind: 'error', message: 'This folder is no longer in Hoot.' } as const
+  /**
+   * What the file panel does in a folder of this computer's, for its window
+   * and for those of the computers connected to it.
+   */
+  const files = {
+    listFolder: async (
+      root: string,
+      worktreePath: string | null,
+      directory: string,
+    ): Promise<ListFolderResult> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? notShown : listFolder(folder, directory)
+    },
+    readFile: async (
+      root: string,
+      worktreePath: string | null,
+      file: string,
+    ): Promise<ReadFileResult> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? notShown : readFile(folder, file)
+    },
+    writeFile: async (
+      root: string,
+      worktreePath: string | null,
+      file: string,
+      content: string,
+      expected: FileVersion,
+      bom: boolean,
+    ): Promise<WriteFileResult> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? notShown : writeTextFile(folder, file, content, expected, bom)
+    },
+    addFile: async (
+      root: string,
+      worktreePath: string | null,
+      document: string,
+      name: string,
+      bytes: Uint8Array,
+      source: string,
+    ): Promise<AddFileResult> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? notShown : addFileNextTo(folder, document, name, bytes, source)
+    },
+    entryLocation: async (
+      root: string,
+      worktreePath: string | null,
+      entry: string,
+    ): Promise<string | null> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? null : entryLocation(folder, entry)
+    },
+    createEntry: async (
+      root: string,
+      worktreePath: string | null,
+      entry: string,
+    ): Promise<CreateEntryResult> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? notShown : createEntry(folder, entry)
+    },
+    renameEntry: async (
+      root: string,
+      worktreePath: string | null,
+      from: string,
+      to: string,
+    ): Promise<RenameEntryResult> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? notShown : renameEntry(folder, from, to)
+    },
+    trashEntries: async (
+      root: string,
+      worktreePath: string | null,
+      entries: string[],
+    ): Promise<TrashEntriesResult> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      if (folder === null) return notShown
+      return trashEntries(folder, entries, (location) => shell.trashItem(location))
+    },
+  }
+  /**
+   * Who does what the file panel does in a folder: this computer, or the
+   * other computer it is of; `null` for one of a computer no longer added.
+   */
+  const filesOf = (root: string) => (isRemotePath(root) ? (computers.ofPath(root) ?? null) : files)
+
+  const folderEntryArguments = z.tuple([...panelFolder, entryPath])
+  const writeFileArguments = z.tuple([
+    ...panelFolder,
+    entryPath,
+    fileContent,
+    fileVersion,
+    z.boolean(),
+  ])
+  const renameEntryArguments = z.tuple([...panelFolder, entryPath, entryPath])
+  const trashEntriesArguments = z.tuple([...panelFolder, z.array(entryPath).max(10_000)])
+  const watchFilesArguments = z.tuple([
+    z.string().min(1).nullable(),
+    z.string().min(1).nullable(),
+    z.array(entryPath).max(10_000),
+  ])
+
   handle(IpcChannel.listFolder, async (_event, ...args): Promise<ListFolderResult> => {
-    const parsed = z.tuple([...panelFolder, entryPath]).safeParse(args)
+    const parsed = folderEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not a folder of the panel.' }
-    const [root, worktreePath, directory] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    return folder === null ? { kind: 'error', message: notShown } : listFolder(folder, directory)
+    return (await filesOf(parsed.data[0])?.listFolder(...parsed.data)) ?? notShown
   })
   handle(IpcChannel.readFile, async (_event, ...args): Promise<ReadFileResult> => {
-    const parsed = z.tuple([...panelFolder, entryPath]).safeParse(args)
+    const parsed = folderEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
-    const [root, worktreePath, file] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    return folder === null ? { kind: 'error', message: notShown } : readFile(folder, file)
+    return (await filesOf(parsed.data[0])?.readFile(...parsed.data)) ?? notShown
   })
   handle(IpcChannel.writeFile, async (_event, ...args): Promise<WriteFileResult> => {
-    const parsed = z
-      .tuple([...panelFolder, entryPath, fileContent, fileVersion, z.boolean()])
-      .safeParse(args)
+    const parsed = writeFileArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
-    const [root, worktreePath, file, content, expected, bom] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    if (folder === null) return { kind: 'error', message: notShown }
-    return writeTextFile(folder, file, content, expected, bom)
+    return (await filesOf(parsed.data[0])?.writeFile(...parsed.data)) ?? notShown
   })
   handle(IpcChannel.addFile, async (_event, ...args): Promise<AddFileResult> => {
     const parsed = z
@@ -1746,22 +1843,28 @@ export function registerIpc(deps: IpcDependencies): void {
       .safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
     const [root, worktreePath, document, name, bytes, source] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    if (folder === null) return { kind: 'error', message: notShown }
-    return addFileNextTo(folder, document, name, bytes, source)
+    if (!isRemotePath(root)) return files.addFile(root, worktreePath, document, name, bytes, source)
+    // Where the picture is on this computer says nothing on another.
+    const remote = computers.ofPath(root)
+    return (await remote?.addFile(root, worktreePath, document, name, bytes)) ?? notShown
   })
   // Only the last request counts, also when the folder of an earlier one is
   // found out about after it.
   let watchRequests = 0
+  /** The other computer whose folder the file panel follows, if it follows one of another's. */
+  let watchingRemote: ComputerMirror | null = null
   on(IpcChannel.watchFiles, (...args) => {
-    const parsed = z
-      .tuple([z.string().min(1).nullable(), z.string().min(1).nullable(), z.array(entryPath)])
-      .safeParse(args)
+    const parsed = watchFilesArguments.safeParse(args)
     if (!parsed.success) return
     const request = ++watchRequests
     const [root, worktreePath, entries] = parsed.data
-    if (root === null) {
+    const remote = root !== null && isRemotePath(root) ? (computers.ofPath(root) ?? null) : null
+    if (watchingRemote !== null && watchingRemote !== remote)
+      watchingRemote.watchFiles(null, null, [])
+    watchingRemote = remote
+    if (root === null || isRemotePath(root)) {
       deps.fileWatcher.watch(null, [])
+      remote?.watchFiles(root, worktreePath, entries)
       return
     }
     void deps.folderAccess.folder(root, worktreePath).then((folder) => {
@@ -1769,45 +1872,39 @@ export function registerIpc(deps: IpcDependencies): void {
     })
   })
   deps.fileWatcher.on('changed', (folder, entry) => send(IpcChannel.filesChanged, folder, entry))
-  /** Where an entry of a file panel's folder is on disk, for the messages that take one. */
-  const panelEntryLocation = async (args: unknown[]): Promise<string | null> => {
-    const parsed = z.tuple([...panelFolder, entryPath]).safeParse(args)
-    if (!parsed.success) return null
-    const [root, worktreePath, entry] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    return folder === null ? null : entryLocation(folder, entry)
-  }
+  computers.on('files-changed', (folder, entry) => send(IpcChannel.filesChanged, folder, entry))
   on(IpcChannel.revealFile, (...args) => {
-    void panelEntryLocation(args).then((location) => {
+    const parsed = folderEntryArguments.safeParse(args)
+    // On another computer, there is nothing to show here.
+    if (!parsed.success || isRemotePath(parsed.data[0])) return
+    void files.entryLocation(...parsed.data).then((location) => {
       if (location !== null) shell.showItemInFolder(location)
     })
   })
   on(IpcChannel.copyFilePath, (...args) => {
-    void panelEntryLocation(args).then((location) => {
-      if (location !== null) clipboard.writeText(location)
-    })
+    const parsed = folderEntryArguments.safeParse(args)
+    if (!parsed.success) return
+    // On another computer, where it is there.
+    void filesOf(parsed.data[0])
+      ?.entryLocation(...parsed.data)
+      .then((location) => {
+        if (location !== null) clipboard.writeText(location)
+      })
   })
   handle(IpcChannel.createEntry, async (_event, ...args): Promise<CreateEntryResult> => {
-    const parsed = z.tuple([...panelFolder, entryPath]).safeParse(args)
+    const parsed = folderEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
-    const [root, worktreePath, entry] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    return folder === null ? { kind: 'error', message: notShown } : createEntry(folder, entry)
+    return (await filesOf(parsed.data[0])?.createEntry(...parsed.data)) ?? notShown
   })
   handle(IpcChannel.renameEntry, async (_event, ...args): Promise<RenameEntryResult> => {
-    const parsed = z.tuple([...panelFolder, entryPath, entryPath]).safeParse(args)
+    const parsed = renameEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
-    const [root, worktreePath, from, to] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    return folder === null ? { kind: 'error', message: notShown } : renameEntry(folder, from, to)
+    return (await filesOf(parsed.data[0])?.renameEntry(...parsed.data)) ?? notShown
   })
   handle(IpcChannel.trashEntries, async (_event, ...args): Promise<TrashEntriesResult> => {
-    const parsed = z.tuple([...panelFolder, z.array(entryPath).max(10_000)]).safeParse(args)
+    const parsed = trashEntriesArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not entries of the panel.' }
-    const [root, worktreePath, entries] = parsed.data
-    const folder = await deps.folderAccess.folder(root, worktreePath)
-    if (folder === null) return { kind: 'error', message: notShown }
-    return trashEntries(folder, entries, (location) => shell.trashItem(location))
+    return (await filesOf(parsed.data[0])?.trashEntries(...parsed.data)) ?? notShown
   })
 
   const noIssue = 'The issue no longer exists.'
@@ -2151,9 +2248,22 @@ export function registerIpc(deps: IpcDependencies): void {
   /** A saved session of this computer's, not a chat. */
   const savedSession = (id: string) => (deps.chats.get(id)?.projectRoot ?? null) !== null
 
+  /**
+   * What the file panels of the computers connected to this one follow, by
+   * viewer, and how many times each asked, of which the last counts.
+   */
+  const viewerWatches = new Map<string, { watcher: FileWatcher; requests: number }>()
+  /** A viewer shows none of this computer's sessions nor files any more. */
+  const viewerGone = (viewer: string) => {
+    viewerLeft(viewer)
+    viewerWatches.get(viewer)?.watcher.dispose()
+    viewerWatches.delete(viewer)
+  }
+
   // What the window of a computer connected to this one does here: with the
-  // sessions of this computer's projects, not of its chats, and with their
-  // saved sessions, checked as this window's requests are.
+  // sessions of this computer's projects, not of its chats, with their saved
+  // sessions, and with the files of their folders, checked as this window's
+  // requests are.
   deps.remote.setHostApi({
     ready: async () => {
       await deps.sessionHost?.ready
@@ -2209,7 +2319,7 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = sessionId.safeParse(value)
       if (parsed.success) leaveSession(parsed.data, viewer)
     },
-    viewerLeft,
+    viewerLeft: viewerGone,
     renameSession: (...args) => {
       const parsed = z.tuple([sessionId, z.string().max(10_000).nullable()]).safeParse(args)
       if (parsed.success && projectSession(parsed.data[0])) {
@@ -2231,6 +2341,78 @@ export function registerIpc(deps: IpcDependencies): void {
       if (parsed.success && savedSession(parsed.data[0])) deps.chats.setTitle(...parsed.data)
     },
     deleteSavedSession: (value) => deleteChat(value, true),
+    listFolder: async (...args) => {
+      const parsed = folderEntryArguments.safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not a folder of the panel.' }
+      return files.listFolder(...parsed.data)
+    },
+    readFile: async (...args) => {
+      const parsed = folderEntryArguments.safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
+      const result = await files.readFile(...parsed.data)
+      if (result.kind !== 'image') return result
+      const base64 = Buffer.from(result.bytes).toString('base64')
+      return { kind: 'image', base64, version: result.version }
+    },
+    writeFile: async (...args) => {
+      const parsed = writeFileArguments.safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
+      return files.writeFile(...parsed.data)
+    },
+    addFile: async (...args) => {
+      const parsed = z
+        .tuple([...panelFolder, entryPath, z.string().max(1_024), hostAddedFile])
+        .safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
+      const [root, worktreePath, document, name, base64] = parsed.data
+      // Where the picture was on the other computer says nothing here.
+      return files.addFile(root, worktreePath, document, name, Buffer.from(base64, 'base64'), '')
+    },
+    watchFiles: (viewer, ...args) => {
+      const parsed = watchFilesArguments.safeParse(args)
+      if (!parsed.success) return
+      const [root, worktreePath, entries] = parsed.data
+      let watch = viewerWatches.get(viewer)
+      if (root === null) {
+        watch?.watcher.dispose()
+        viewerWatches.delete(viewer)
+        return
+      }
+      if (watch === undefined) {
+        const watcher = deps.newFileWatcher()
+        // To that window alone, by this computer's path of the folder.
+        watcher.on('changed', (folder, entry) =>
+          deps.remote.tell(viewer, 'filesChanged', folder, entry),
+        )
+        watch = { watcher, requests: 0 }
+        viewerWatches.set(viewer, watch)
+      }
+      const current = watch
+      const request = ++current.requests
+      void deps.folderAccess.folder(root, worktreePath).then((folder) => {
+        if (viewerWatches.get(viewer) !== current || current.requests !== request) return
+        current.watcher.watch(folder, folder === null ? [] : entries)
+      })
+    },
+    entryLocation: async (...args) => {
+      const parsed = folderEntryArguments.safeParse(args)
+      return parsed.success ? files.entryLocation(...parsed.data) : null
+    },
+    createEntry: async (...args) => {
+      const parsed = folderEntryArguments.safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
+      return files.createEntry(...parsed.data)
+    },
+    renameEntry: async (...args) => {
+      const parsed = renameEntryArguments.safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
+      return files.renameEntry(...parsed.data)
+    },
+    trashEntries: async (...args) => {
+      const parsed = trashEntriesArguments.safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not entries of the panel.' }
+      return files.trashEntries(...parsed.data)
+    },
   })
 
   // What the computers connected to this one follow of its projects, as it

@@ -1,6 +1,16 @@
 import type { BirpcReturn } from 'birpc'
 import { z } from 'zod'
 import type { SavedSessionInfo } from '../../shared/chats'
+import type {
+  AddFileResult,
+  CreateEntryResult,
+  FileVersion,
+  ListFolderResult,
+  ReadFileResult,
+  RenameEntryResult,
+  TrashEntriesResult,
+  WriteFileResult,
+} from '../../shared/files'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type {
   CreateSavedSessionResult,
@@ -14,21 +24,32 @@ import { parseRemotePath, remotePath, type RemoteAgent } from '../../shared/remo
 import type { SessionInfo } from '../../shared/session'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import {
+  hostAddFileResult,
   hostAgent,
   hostAgents,
+  hostCreateEntryResult,
   hostCreateSavedResult,
   hostDeleteResult,
+  hostEntryPath,
+  hostFolderEntry,
   hostHookEvent,
   hostList,
+  hostListFolderResult,
   hostPath,
   hostProjectFolder,
+  hostReadFileResult,
+  hostRenameEntryResult,
   hostSavedSession,
   hostSession,
   hostSessionId,
   hostSnapshot,
   hostStartResult,
   hostState,
+  hostTrashEntriesResult,
   hostWorktree,
+  hostWriteFileResult,
+  MAX_REMOTE_ADDED_FILE_BYTES,
+  MAX_SESSION_LINE,
   terminalDimension,
   type ClientFunctions,
   type HostFunctions,
@@ -75,6 +96,7 @@ export interface MirrorEvents {
   worktreesRemoved(root: string, paths: string[]): void
   projectFolderChanged(root: string, folder: ProjectFolderInfo): void
   agentsChanged(): void
+  filesChanged(folder: string, entry: string): void
 }
 
 export interface ComputerMirrorOptions {
@@ -89,6 +111,16 @@ export interface ComputerMirrorOptions {
 }
 
 const customName = z.string().max(10_000).nullable()
+
+/** Why the file panel could not do something in a folder of the computer's. */
+type FilesFailure = { kind: 'error'; message: string }
+
+/** The folder the file panel shows there, by the computer's paths, and what of it it follows. */
+interface Watch {
+  root: string
+  worktreePath: string | null
+  entries: string[]
+}
 
 /**
  * What this computer's window shows of another computer's projects, as that
@@ -121,6 +153,8 @@ export class ComputerMirror {
   private readonly folders = new Map<string, ProjectFolderInfo>()
   /** See `RemoteComputer.agents`. */
   agents: RemoteAgent[] | null = null
+  /** What the window's file panel follows of a folder there, if it shows one. */
+  private watching: Watch | null = null
 
   constructor(
     readonly computerId: string,
@@ -142,12 +176,22 @@ export class ComputerMirror {
     worktreesRemoved: (root, paths) => this.takeRemovedWorktrees(root, paths),
     projectFolderChanged: (root, folder) => this.takeFolder(root, folder),
     agentsChanged: (agents) => this.takeAgents(agents),
+    filesChanged: (folder, entry) => this.takeFilesChanged(folder, entry),
   }
 
-  /** The connection is up: what the computer lists next replaces what the window kept. */
+  /**
+   * The connection is up: what the computer lists next replaces what the
+   * window kept. The file panel's folder there is followed again, and what
+   * it shows of it looked at again, which may have changed meanwhile.
+   */
   connected(rpc: HostRpc): void {
     this.rpc = rpc
     this.kept = new Set(this.sessions.keys())
+    const watch = this.watching
+    if (watch === null) return
+    rpc.watchFiles(watch.root, watch.worktreePath, watch.entries).catch(() => {})
+    const folder = this.windowPath(watch.worktreePath ?? watch.root)
+    for (const entry of ['', ...watch.entries]) this.options.events.filesChanged(folder, entry)
   }
 
   /**
@@ -347,6 +391,164 @@ export class ComputerMirror {
     }
   }
 
+  /** The computer's own paths of a folder the file panel shows there, if it is one of its. */
+  private ownFolder(
+    root: string,
+    worktreePath: string | null,
+  ): { root: string; worktreePath: string | null } | null {
+    const ownRoot = this.ownPath(root)
+    const ownWorktree = worktreePath === null ? null : this.ownPath(worktreePath)
+    if (ownRoot === null || (worktreePath !== null && ownWorktree === null)) return null
+    return { root: ownRoot, worktreePath: ownWorktree }
+  }
+
+  /**
+   * Asks the computer something about the files of a folder of its
+   * projects, and checks its answer as `schema` says.
+   */
+  private async askFiles<T>(
+    root: string,
+    worktreePath: string | null,
+    schema: z.ZodType<T>,
+    ask: (rpc: HostRpc, root: string, worktreePath: string | null) => Promise<unknown>,
+  ): Promise<T | FilesFailure> {
+    const folder = this.ownFolder(root, worktreePath)
+    if (folder === null) return { kind: 'error', message: 'Not a folder of the panel.' }
+    const rpc = this.rpc
+    if (rpc === null) return { kind: 'error', message: this.notConnected() }
+    try {
+      const answer = schema.safeParse(await ask(rpc, folder.root, folder.worktreePath))
+      return answer.success ? answer.data : { kind: 'error', message: this.unreadable() }
+    } catch (error) {
+      return { kind: 'error', message: this.failed(error) }
+    }
+  }
+
+  async listFolder(
+    root: string,
+    worktreePath: string | null,
+    directory: string,
+  ): Promise<ListFolderResult> {
+    const result = await this.askFiles(root, worktreePath, hostListFolderResult, (rpc, ...folder) =>
+      rpc.listFolder(...folder, directory),
+    )
+    // An entry this Hoot cannot take, as one named as no entry can be, is left out alone.
+    return result.kind === 'listed'
+      ? { kind: 'listed', entries: readable(hostFolderEntry, result.entries) }
+      : result
+  }
+
+  async readFile(root: string, worktreePath: string | null, file: string): Promise<ReadFileResult> {
+    const result = await this.askFiles(root, worktreePath, hostReadFileResult, (rpc, ...folder) =>
+      rpc.readFile(...folder, file),
+    )
+    if (result.kind !== 'image') return result
+    const bytes = Buffer.from(result.base64, 'base64')
+    return { kind: 'image', bytes: new Uint8Array(bytes), version: result.version }
+  }
+
+  async writeFile(
+    root: string,
+    worktreePath: string | null,
+    file: string,
+    content: string,
+    expected: FileVersion,
+    bom: boolean,
+  ): Promise<WriteFileResult> {
+    // Longer than a line once escaped, it would end the connection.
+    if (JSON.stringify(content).length > MAX_SESSION_LINE / 2) {
+      return { kind: 'error', message: 'The file is too large to save on another computer.' }
+    }
+    return this.askFiles(root, worktreePath, hostWriteFileResult, (rpc, ...folder) =>
+      rpc.writeFile(...folder, file, content, expected, bom),
+    )
+  }
+
+  /** Keeps a picture pasted into `document` next to it there (see `addFileNextTo`). */
+  async addFile(
+    root: string,
+    worktreePath: string | null,
+    document: string,
+    name: string,
+    bytes: Uint8Array,
+  ): Promise<AddFileResult> {
+    if (bytes.byteLength > MAX_REMOTE_ADDED_FILE_BYTES) {
+      return {
+        kind: 'error',
+        message: `Files larger than ${MAX_REMOTE_ADDED_FILE_BYTES / 1024 / 1024} MB cannot be added on another computer.`,
+      }
+    }
+    const base64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
+    return this.askFiles(root, worktreePath, hostAddFileResult, (rpc, ...folder) =>
+      rpc.addFile(...folder, document, name, base64),
+    )
+  }
+
+  /**
+   * Follows `entries` of a folder the file panel shows there, in place of
+   * what it followed before, or nothing for a `root` of `null`: also while
+   * the connection is down, from when it is back.
+   */
+  watchFiles(root: string | null, worktreePath: string | null, entries: string[]): void {
+    const folder = root === null ? null : this.ownFolder(root, worktreePath)
+    this.watching = folder === null ? null : { ...folder, entries }
+    const watch = this.watching
+    this.rpc
+      ?.watchFiles(watch?.root ?? null, watch?.worktreePath ?? null, watch?.entries ?? [])
+      .catch(() => {})
+  }
+
+  /** Where an entry of a folder there is on the computer: the path Copy Path gives. */
+  async entryLocation(
+    root: string,
+    worktreePath: string | null,
+    entry: string,
+  ): Promise<string | null> {
+    const folder = this.ownFolder(root, worktreePath)
+    const rpc = this.rpc
+    if (folder === null || rpc === null) return null
+    try {
+      const parsed = hostPath
+        .nullable()
+        .safeParse(await rpc.entryLocation(folder.root, folder.worktreePath, entry))
+      return parsed.success ? parsed.data : null
+    } catch {
+      return null
+    }
+  }
+
+  createEntry(
+    root: string,
+    worktreePath: string | null,
+    entry: string,
+  ): Promise<CreateEntryResult> {
+    return this.askFiles(root, worktreePath, hostCreateEntryResult, (rpc, ...folder) =>
+      rpc.createEntry(...folder, entry),
+    )
+  }
+
+  renameEntry(
+    root: string,
+    worktreePath: string | null,
+    from: string,
+    to: string,
+  ): Promise<RenameEntryResult> {
+    return this.askFiles(root, worktreePath, hostRenameEntryResult, (rpc, ...folder) =>
+      rpc.renameEntry(...folder, from, to),
+    )
+  }
+
+  /** Moves entries of a folder there to the computer's Trash. */
+  trashEntries(
+    root: string,
+    worktreePath: string | null,
+    entries: string[],
+  ): Promise<TrashEntriesResult> {
+    return this.askFiles(root, worktreePath, hostTrashEntriesResult, (rpc, ...folder) =>
+      rpc.trashEntries(...folder, entries),
+    )
+  }
+
   private notConnected(): string {
     return `${this.options.name()} is not connected.`
   }
@@ -537,6 +739,13 @@ export class ComputerMirror {
     const windowRoot = this.windowPath(parsedRoot.data)
     this.folders.set(windowRoot, parsed.data)
     this.options.events.projectFolderChanged(windowRoot, parsed.data)
+  }
+
+  private takeFilesChanged(folder: unknown, entry: unknown): void {
+    const parsedFolder = hostPath.safeParse(folder)
+    const parsedEntry = hostEntryPath.safeParse(entry)
+    if (!parsedFolder.success || !parsedEntry.success) return
+    this.options.events.filesChanged(this.windowPath(parsedFolder.data), parsedEntry.data)
   }
 
   private takeAgents(value: unknown): void {

@@ -18,7 +18,7 @@ import type { WorktreeInfo } from '../../shared/worktrees'
 import { removeTestFolder } from '../test-support'
 import type { RemoteComputersEvents } from './remote-computers'
 import type { HostApi } from './remote-host'
-import type { HostState } from './remote-protocol'
+import { MAX_REMOTE_ADDED_FILE_BYTES, type HostState } from './remote-protocol'
 import { RemoteService } from './remote-service'
 
 let folder: string
@@ -138,6 +138,15 @@ function fakeApi(state: () => HostState) {
     renameSavedSession: vi.fn<HostApi['renameSavedSession']>(),
     setSavedSessionTitle: vi.fn<HostApi['setSavedSessionTitle']>(),
     deleteSavedSession: vi.fn<HostApi['deleteSavedSession']>(async () => ({ ok: true })),
+    listFolder: vi.fn<HostApi['listFolder']>(async () => ({ kind: 'missing' })),
+    readFile: vi.fn<HostApi['readFile']>(async () => ({ kind: 'missing' })),
+    writeFile: vi.fn<HostApi['writeFile']>(async () => ({ kind: 'missing' })),
+    addFile: vi.fn<HostApi['addFile']>(async () => ({ kind: 'error', message: 'Not now.' })),
+    watchFiles: vi.fn<HostApi['watchFiles']>(),
+    entryLocation: vi.fn<HostApi['entryLocation']>(async () => null),
+    createEntry: vi.fn<HostApi['createEntry']>(async () => ({ kind: 'exists' })),
+    renameEntry: vi.fn<HostApi['renameEntry']>(async () => ({ kind: 'missing' })),
+    trashEntries: vi.fn<HostApi['trashEntries']>(async () => ({ kind: 'trashed', failed: [] })),
   } satisfies HostApi
 }
 
@@ -192,6 +201,7 @@ function listen(client: RemoteService): Heard[] {
     'worktrees-changed',
     'worktrees-removed',
     'project-folder-changed',
+    'files-changed',
   ] as const
   for (const event of events) {
     client.computers.on(event, (...args: unknown[]) => heard.push([event, ...args] as Heard))
@@ -486,6 +496,107 @@ describe('the projects of another computer', () => {
       ['sessions-added', [expect.objectContaining({ id: added.id })]],
       ['sessions-reconnected', [expect.objectContaining({ id: SESSION.id, status: 'exited' })]],
     ])
+  })
+
+  it('read and change the files of its folders, under its paths', async () => {
+    const { client, api, at } = await connect()
+    const computer = client.computers.ofPath(at(ROOT))!
+    const version = { mtimeMs: 7, size: 3 }
+    api.listFolder.mockResolvedValueOnce({
+      kind: 'listed',
+      entries: [
+        { name: 'src', directory: true },
+        // No name a folder's entry can have.
+        { name: '../etc', directory: false },
+        { name: 'README.md', directory: false },
+      ],
+    })
+    expect(await computer.listFolder(at(ROOT), null, '')).toEqual({
+      kind: 'listed',
+      entries: [
+        { name: 'src', directory: true },
+        { name: 'README.md', directory: false },
+      ],
+    })
+    expect(api.listFolder).toHaveBeenCalledWith(ROOT, null, '')
+    // A picture's bytes, in base64 on the way.
+    api.readFile.mockResolvedValueOnce({ kind: 'image', base64: 'AQID', version })
+    expect(await computer.readFile(at(ROOT), at(WORKTREE), 'logo.png')).toEqual({
+      kind: 'image',
+      bytes: new Uint8Array([1, 2, 3]),
+      version,
+    })
+    expect(api.readFile).toHaveBeenCalledWith(ROOT, WORKTREE, 'logo.png')
+    api.addFile.mockResolvedValueOnce({ kind: 'added', file: 'a.png' })
+    expect(
+      await computer.addFile(at(ROOT), null, 'notes.md', 'a.png', new Uint8Array([1, 2, 3])),
+    ).toEqual({ kind: 'added', file: 'a.png' })
+    expect(api.addFile).toHaveBeenCalledWith(ROOT, null, 'notes.md', 'a.png', 'AQID')
+    await computer.writeFile(at(ROOT), null, 'a.ts', 'x', version, true)
+    await computer.createEntry(at(ROOT), null, 'b.ts')
+    await computer.renameEntry(at(ROOT), null, 'b.ts', 'c.ts')
+    expect(await computer.trashEntries(at(ROOT), null, ['c.ts'])).toEqual({
+      kind: 'trashed',
+      failed: [],
+    })
+    expect(api.writeFile).toHaveBeenCalledWith(ROOT, null, 'a.ts', 'x', version, true)
+    expect(api.createEntry).toHaveBeenCalledWith(ROOT, null, 'b.ts')
+    expect(api.renameEntry).toHaveBeenCalledWith(ROOT, null, 'b.ts', 'c.ts')
+    expect(api.trashEntries).toHaveBeenCalledWith(ROOT, null, ['c.ts'])
+    api.entryLocation.mockResolvedValueOnce(`${ROOT}/a.ts`)
+    expect(await computer.entryLocation(at(ROOT), null, 'a.ts')).toBe(`${ROOT}/a.ts`)
+
+    // Not by this computer's paths, nor in another computer's worktree.
+    const refused = { kind: 'error', message: 'Not a folder of the panel.' }
+    expect(await computer.listFolder(ROOT, null, '')).toEqual(refused)
+    expect(
+      await computer.readFile(at(ROOT), remotePath('cd'.repeat(32), WORKTREE), 'a.ts'),
+    ).toEqual(refused)
+    // Nor what the host answers in a way this Hoot cannot read.
+    api.createEntry.mockResolvedValueOnce({ kind: 'made' } as never)
+    expect(await computer.createEntry(at(ROOT), null, 'd.ts')).toEqual({
+      kind: 'error',
+      message: 'Mac mini answered in a way this Hoot cannot read.',
+    })
+    // A picture too large for a line goes nowhere.
+    const large = new Uint8Array(MAX_REMOTE_ADDED_FILE_BYTES + 1)
+    expect(await computer.addFile(at(ROOT), null, 'notes.md', 'big.png', large)).toMatchObject({
+      kind: 'error',
+    })
+    expect(api.addFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('follow the files the window shows there, also after the connection was down', async () => {
+    const { host, client, api, heard, id, at } = await connect()
+    const computer = client.computers.ofPath(at(ROOT))!
+    heard.length = 0
+
+    computer.watchFiles(at(ROOT), at(WORKTREE), ['src/', 'a.ts'])
+    await vi.waitFor(() => expect(api.watchFiles).toHaveBeenCalledTimes(1))
+    const [viewer, ...asked] = api.watchFiles.mock.lastCall!
+    expect(asked).toEqual([ROOT, WORKTREE, ['src/', 'a.ts']])
+    host.tell(viewer, 'filesChanged', WORKTREE, 'a.ts')
+    await vi.waitFor(() => expect(heard).toEqual([['files-changed', at(WORKTREE), 'a.ts']]))
+
+    // Back, it follows them again, and looks at them again.
+    heard.length = 0
+    await host.setSharing(false)
+    await until(client, ({ computers }) => computers[0]?.connection === 'offline')
+    await host.setSharing(true)
+    client.reconnectComputer(id)
+    await vi.waitFor(() => expect(api.watchFiles).toHaveBeenCalledTimes(2))
+    expect(api.watchFiles.mock.lastCall!.slice(1)).toEqual([ROOT, WORKTREE, ['src/', 'a.ts']])
+    expect(api.watchFiles.mock.lastCall![0]).not.toBe(viewer)
+    expect(heard.filter(([event]) => event === 'files-changed')).toEqual([
+      ['files-changed', at(WORKTREE), ''],
+      ['files-changed', at(WORKTREE), 'src/'],
+      ['files-changed', at(WORKTREE), 'a.ts'],
+    ])
+
+    computer.watchFiles(null, null, [])
+    await vi.waitFor(() =>
+      expect(api.watchFiles).toHaveBeenLastCalledWith(expect.any(String), null, null, []),
+    )
   })
 
   it('go from the window once the computer is removed', async () => {

@@ -3,6 +3,7 @@ import { EditProvider } from '@pierre/diffs/react'
 import { CodeXmlIcon, EyeIcon, FolderOpenIcon, ImageIcon } from 'lucide-react'
 import { lazy, memo, Suspense, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { entryName, folderKey, type PanelFolder } from '../../../shared/files'
+import { isRemotePath } from '../../../shared/remote'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import {
@@ -46,7 +47,10 @@ function formatSize(bytes: number): string {
   return `${size.toFixed(1)} ${units[unit]}`
 }
 
-/** What an open file shows when it cannot be edited: why, and a way to it in Finder. */
+/**
+ * What an open file shows when it cannot be edited: why, and a way to it in
+ * Finder, unless it is on another computer.
+ */
 function Unavailable({
   folder,
   path,
@@ -62,10 +66,12 @@ function Unavailable({
       data-testid="file-unavailable"
     >
       <p className="max-w-80">{message}</p>
-      <Button variant="outline" size="sm" onClick={() => api.revealFile(folder, path)}>
-        <FolderOpenIcon />
-        Reveal in {api.fileManager}
-      </Button>
+      {!isRemotePath(folder.projectRoot) && (
+        <Button variant="outline" size="sm" onClick={() => api.revealFile(folder, path)}>
+          <FolderOpenIcon />
+          Reveal in {api.fileManager}
+        </Button>
+      )}
     </div>
   )
 }

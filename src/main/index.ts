@@ -1152,6 +1152,7 @@ function startWithDatabase(database: DatabaseSync): void {
       isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),
     }),
     fileWatcher,
+    newFileWatcher: () => new FileWatcher(),
     appearance,
     sessions,
     sessionHost: {

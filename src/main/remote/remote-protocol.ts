@@ -1,6 +1,17 @@
 import path from 'node:path'
 import { z } from 'zod'
 import type { ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import {
+  MAX_OPENED_FILE_BYTES,
+  type AddFileResult,
+  type CreateEntryResult,
+  type FileVersion,
+  type ListFolderResult,
+  type ReadFileResult,
+  type RenameEntryResult,
+  type TrashEntriesResult,
+  type WriteFileResult,
+} from '../../shared/files'
 import { REPORTED_EVENTS, type HookEventReport } from '../../shared/hoot-cli'
 import type {
   CreateSavedSessionResult,
@@ -71,6 +82,17 @@ export interface HostState {
 }
 
 /**
+ * The largest file the file panel adds to a folder of the host's, as a
+ * picture pasted into a document: as base64, it fits in a line.
+ */
+export const MAX_REMOTE_ADDED_FILE_BYTES = 32 * 1024 * 1024
+
+/** What reading a file gives over the connection: a picture's bytes in base64. */
+export type HostReadFileResult =
+  | Exclude<ReadFileResult, { kind: 'image' }>
+  | { kind: 'image'; base64: string; version: FileVersion }
+
+/**
  * What a paired computer may do on the host. What it sends is checked as
  * what the host's own window sends.
  */
@@ -100,6 +122,53 @@ export interface HostFunctions {
   renameSavedSession(id: string, name: string): void
   setSavedSessionTitle(id: string, title: string): void
   deleteSavedSession(id: string): Promise<DeleteChatResult>
+  /*
+   * The file panel's, in a folder of the host's projects: a project's own
+   * folder, or one of its worktrees, by the host's paths. Entries are named
+   * as the panel names them (see `src/shared/files.ts`).
+   */
+  listFolder(
+    root: string,
+    worktreePath: string | null,
+    directory: string,
+  ): Promise<ListFolderResult>
+  readFile(root: string, worktreePath: string | null, file: string): Promise<HostReadFileResult>
+  writeFile(
+    root: string,
+    worktreePath: string | null,
+    file: string,
+    content: string,
+    expected: FileVersion,
+    bom: boolean,
+  ): Promise<WriteFileResult>
+  /** A picture pasted into `document`, in base64, kept next to it (see `addFileNextTo`). */
+  addFile(
+    root: string,
+    worktreePath: string | null,
+    document: string,
+    name: string,
+    base64: string,
+  ): Promise<AddFileResult>
+  /**
+   * Follows these entries of the folder for the client's window, in place
+   * of what it followed before; nothing for a `root` of `null`.
+   */
+  watchFiles(root: string | null, worktreePath: string | null, entries: string[]): void
+  /** Where an entry is on the host: the path Copy Path gives. */
+  entryLocation(root: string, worktreePath: string | null, entry: string): Promise<string | null>
+  createEntry(root: string, worktreePath: string | null, entry: string): Promise<CreateEntryResult>
+  renameEntry(
+    root: string,
+    worktreePath: string | null,
+    from: string,
+    to: string,
+  ): Promise<RenameEntryResult>
+  /** Moves entries to the host's Trash. */
+  trashEntries(
+    root: string,
+    worktreePath: string | null,
+    entries: string[],
+  ): Promise<TrashEntriesResult>
 }
 
 /** The host's functions that answer nothing: what the client sends as events. */
@@ -111,6 +180,7 @@ export const HOST_EVENTS = [
   'renameSession',
   'renameSavedSession',
   'setSavedSessionTitle',
+  'watchFiles',
 ] as const satisfies (keyof HostFunctions)[]
 
 /**
@@ -140,6 +210,8 @@ export interface ClientFunctions {
   worktreesRemoved(root: string, paths: string[]): void
   projectFolderChanged(root: string, folder: ProjectFolderInfo): void
   agentsChanged(agents: RemoteAgent[] | null): void
+  /** An entry the client's window follows changed (see `watchFiles`): told that window alone. */
+  filesChanged(folder: string, entry: string): void
 }
 
 /** Every function of `ClientFunctions`, all of which the host sends as events. */
@@ -158,6 +230,7 @@ export const CLIENT_EVENTS = [
   'worktreesRemoved',
   'projectFolderChanged',
   'agentsChanged',
+  'filesChanged',
 ] as const satisfies (keyof ClientFunctions)[]
 
 /** The changes the host tells every paired computer it serves. */
@@ -351,6 +424,93 @@ export const hostState = z.object({
 
 /** Why the host did not do something, as it says it. */
 const failure = z.object({ ok: z.literal(false), message: text })
+
+/** How long base64 makes `bytes` bytes. */
+function base64Length(bytes: number): number {
+  return Math.ceil(bytes / 3) * 4
+}
+
+/** The path of an entry of a folder the file panel shows, as the host names it. */
+export const hostEntryPath = z.string().max(4_096)
+
+const fileVersion = z.object({
+  mtimeMs: z.number().finite(),
+  size: z.number().int().nonnegative(),
+}) satisfies z.ZodType<FileVersion>
+
+/** Why the host could not do something with its files, as it says it. */
+const filesFailure = z.object({ kind: z.literal('error'), message: text })
+
+/** An entry of a folder the host lists: by its name, not a path. */
+export const hostFolderEntry = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(1_024)
+    .refine((value) => !/[/\0]/.test(value) && value !== '.' && value !== '..'),
+  directory: z.boolean(),
+})
+
+/** A folder's entries, each of which the client checks on its own (see `hostFolderEntry`). */
+export const hostListFolderResult = z.union([
+  z.object({ kind: z.literal('listed'), entries: z.array(z.unknown()).max(100_000) }),
+  z.object({ kind: z.literal('missing') }),
+  filesFailure,
+])
+
+export const hostReadFileResult = z.union([
+  z.object({
+    kind: z.literal('text'),
+    content: z.string().max(MAX_OPENED_FILE_BYTES),
+    version: fileVersion,
+    bom: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('image'),
+    base64: z.string().max(base64Length(MAX_OPENED_FILE_BYTES)),
+    version: fileVersion,
+  }),
+  z.object({ kind: z.literal('not-text') }),
+  z.object({ kind: z.literal('too-large'), size: z.number().nonnegative() }),
+  z.object({ kind: z.literal('missing') }),
+  filesFailure,
+]) satisfies z.ZodType<HostReadFileResult>
+
+export const hostWriteFileResult = z.union([
+  z.object({ kind: z.literal('saved'), version: fileVersion }),
+  z.object({ kind: z.literal('changed') }),
+  z.object({ kind: z.literal('missing') }),
+  filesFailure,
+]) satisfies z.ZodType<WriteFileResult>
+
+export const hostAddFileResult = z.union([
+  z.object({ kind: z.literal('added'), file: hostEntryPath }),
+  filesFailure,
+]) satisfies z.ZodType<AddFileResult>
+
+/** A picture the file panel adds to a folder of the host's, in base64. */
+export const hostAddedFile = z.string().max(base64Length(MAX_REMOTE_ADDED_FILE_BYTES))
+
+export const hostCreateEntryResult = z.union([
+  z.object({ kind: z.literal('created') }),
+  z.object({ kind: z.literal('exists') }),
+  filesFailure,
+]) satisfies z.ZodType<CreateEntryResult>
+
+export const hostRenameEntryResult = z.union([
+  z.object({ kind: z.literal('renamed') }),
+  z.object({ kind: z.literal('exists') }),
+  z.object({ kind: z.literal('missing') }),
+  filesFailure,
+]) satisfies z.ZodType<RenameEntryResult>
+
+export const hostTrashEntriesResult = z.union([
+  z.object({
+    kind: z.literal('trashed'),
+    failed: z.array(z.object({ entry: hostEntryPath, message: text })).max(10_000),
+  }),
+  filesFailure,
+]) satisfies z.ZodType<TrashEntriesResult>
 
 export const hostStartResult = z.union([
   z.object({ ok: z.literal(true), session: hostSession }),

@@ -13,7 +13,10 @@ import type { SessionTerminal } from './session-terminal'
  * The two renderers' cells differ in size: fit the terminal after calling
  * this; after a lost context `fit` is called to fit it again.
  */
-export function drawWithWebgl({ terminal }: SessionTerminal, fit: () => void): IDisposable {
+export function drawWithWebgl(
+  { terminal }: Pick<SessionTerminal, 'terminal'>,
+  fit: () => void,
+): IDisposable {
   const addon = new WebglAddon()
   try {
     terminal.loadAddon(addon)

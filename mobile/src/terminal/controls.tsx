@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import { Icon, type IconName } from '../ui/icon'
@@ -71,80 +70,55 @@ const KEYS: { key: TerminalKey; label?: string; icon?: IconName }[] = [
   { key: 'interrupt', label: '^C' },
 ]
 
-/** The keys a phone's keyboard lacks, which terminal programs take. */
-export function KeyRow({ onKey }: { onKey(key: TerminalKey): void }) {
-  const colors = useColors()
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="always"
-      contentContainerStyle={styles.keys}
-    >
-      {KEYS.map(({ key, label, icon }) => (
-        <Pressable
-          key={key}
-          onPress={() => onKey(key)}
-          style={({ pressed }) => [
-            styles.key,
-            { backgroundColor: pressed ? colors.border : colors.field },
-          ]}
-        >
-          {icon ? (
-            <Icon name={icon} size={16} color={colors.foreground} />
-          ) : (
-            <Text style={[styles.keyText, { color: colors.foreground }]}>{label}</Text>
-          )}
-        </Pressable>
-      ))}
-    </ScrollView>
-  )
-}
-
 /**
- * Where the user writes what goes to the session: the system's keyboard,
- * with its suggestions and input methods, writes here rather than into the
- * terminal. Sending pastes the text, as the terminal pastes, then presses
- * Return; with nothing written, it only presses Return.
+ * The keys a phone's keyboard lacks, which terminal programs take, and at
+ * the row's end the key that brings the system keyboard up for the
+ * terminal, or takes it down.
  */
-export function Composer({ onSend }: { onSend(text: string): void }) {
+export function KeyRow({
+  keyboardUp,
+  onKey,
+  onKeyboard,
+}: {
+  keyboardUp: boolean
+  onKey(key: TerminalKey): void
+  onKeyboard(): void
+}) {
   const colors = useColors()
-  const [text, setText] = useState('')
-  const send = () => {
-    onSend(text)
-    setText('')
-  }
+  const keyStyle = ({ pressed }: { pressed: boolean }) => [
+    styles.key,
+    { backgroundColor: pressed ? colors.border : colors.field },
+  ]
   return (
-    <View style={styles.composer}>
-      <TextInput
-        style={[styles.field, { backgroundColor: colors.field, color: colors.foreground }]}
-        value={text}
-        onChangeText={setText}
-        multiline
-        autoCapitalize="none"
-        autoCorrect={false}
-        textAlignVertical="center"
-      />
-      <Pressable
-        hitSlop={6}
-        onPress={send}
-        style={({ pressed }) => [
-          styles.send,
-          { backgroundColor: colors.foreground, opacity: pressed ? 0.8 : 1 },
-        ]}
+    <View style={styles.row}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="always"
+        style={styles.scroll}
+        contentContainerStyle={styles.keys}
       >
-        <Icon
-          name={text === '' ? 'corner-down-left' : 'arrow-up'}
-          size={18}
-          color={colors.background}
-        />
+        {KEYS.map(({ key, label, icon }) => (
+          <Pressable key={key} onPress={() => onKey(key)} style={keyStyle}>
+            {icon ? (
+              <Icon name={icon} size={16} color={colors.foreground} />
+            ) : (
+              <Text style={[styles.keyText, { color: colors.foreground }]}>{label}</Text>
+            )}
+          </Pressable>
+        ))}
+      </ScrollView>
+      <Pressable onPress={onKeyboard} style={keyStyle}>
+        <Icon name={keyboardUp ? 'keyboard-off' : 'keyboard'} size={18} color={colors.foreground} />
       </Pressable>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  keys: { gap: 6, paddingHorizontal: 12, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingRight: 12, paddingVertical: 6 },
+  scroll: { flex: 1 },
+  keys: { gap: 6, paddingHorizontal: 12 },
   key: {
     minWidth: 40,
     height: 32,
@@ -154,23 +128,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   keyText: { fontSize: 13, fontWeight: '500' },
-  composer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 2,
-    paddingBottom: 8,
-  },
-  field: {
-    flex: 1,
-    minHeight: 38,
-    maxHeight: 120,
-    borderRadius: 19,
-    paddingHorizontal: 14,
-    paddingTop: Platform.OS === 'ios' ? 10 : 6,
-    paddingBottom: Platform.OS === 'ios' ? 10 : 6,
-    fontSize: 16,
-  },
-  send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
 })

@@ -10,8 +10,6 @@ export type TerminalKey =
   | 'escape'
   | 'tab'
   | 'backtab'
-  | 'enter'
-  | 'backspace'
   | 'interrupt'
   | 'up'
   | 'down'
@@ -33,10 +31,12 @@ export type AppMessage =
   | { type: 'resize'; cols: number; rows: number }
   /** What the computer kept of the screen has been written. */
   | { type: 'hydrated' }
-  | { type: 'paste'; text: string }
   | { type: 'key'; key: TerminalKey }
   | { type: 'scheme'; scheme: 'light' | 'dark' }
   | { type: 'scroll-to-bottom' }
+  /** The system keyboard comes up for the terminal, or goes. */
+  | { type: 'focus' }
+  | { type: 'blur' }
 
 /** What the terminal tells the app. */
 export type PageMessage =

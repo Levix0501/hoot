@@ -5,14 +5,17 @@ import { watchOutputParsing } from '../../src/renderer/terminal/output-parsing'
 import { GEIST_MONO, TERMINAL_FONT_FAMILY } from '../../src/renderer/terminal/terminal-font'
 import { terminalTheme } from '../../src/renderer/terminal/themes'
 import { applyCurrentUnicodeWidths } from '../../src/renderer/terminal/unicode-widths'
+import { drawWithWebgl } from '../../src/renderer/terminal/webgl-renderer'
 import type { AppMessage, PageMessage, PageOptions, TerminalKey } from '../src/terminal/messages'
 import './style.css'
 
 /**
  * The phone's terminal of a session: the desktop's xterm.js, set up as its
  * session terminals are, in a web view. The app gives it the session's
- * output and size, and what the user types in the app's own fields and
- * keys; it gives the app the room it has, and what the terminal sends.
+ * output and size, and the keys of its own row; it gives the app the room
+ * it has, and what the terminal sends: what the user types on the system
+ * keyboard, which comes up with the app's key only, and the clicks of their
+ * taps.
  */
 
 declare global {
@@ -25,6 +28,46 @@ declare global {
 
 /** Lines kept above the screen, as the desktop keeps them. */
 const SCROLLBACK_LINES = 10_000
+
+/** What xterm.js's touch gestures (`src/browser/scrollable/touch.ts`) tell the terminal's screen. */
+const TAP = '-xterm-gesturetap'
+const LONG_PRESS = '-xterm-gesturecontextmenu'
+
+interface Gesture extends Event {
+  pageX: number
+  pageY: number
+}
+
+/**
+ * Clicks where the user tapped, for a program that takes the mouse's clicks:
+ * the browser makes none of a touch xterm.js takes for its gestures. The
+ * terminal takes no focus from it, as it does from a mouse's press: the
+ * keyboard would come up with it.
+ */
+function click(terminal: Terminal, target: Element, { pageX, pageY }: Gesture): void {
+  const field = terminal.textarea
+  // Shadows the field's own focus while xterm.js handles the click.
+  if (field !== undefined) field.focus = () => undefined
+  try {
+    for (const type of ['mousedown', 'mouseup']) {
+      target.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          detail: 1,
+          // The page does not scroll: where it was tapped is where it shows.
+          clientX: pageX,
+          clientY: pageY,
+          button: 0,
+          buttons: type === 'mousedown' ? 1 : 0,
+        }),
+      )
+    }
+  } finally {
+    if (field !== undefined) Reflect.deleteProperty(field, 'focus')
+  }
+}
 
 function post(message: PageMessage): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify(message))
@@ -40,10 +83,6 @@ function keySequence(terminal: Terminal, key: TerminalKey): string {
       return '\t'
     case 'backtab':
       return '\x1b[Z'
-    case 'enter':
-      return '\r'
-    case 'backspace':
-      return '\x7f'
     case 'interrupt':
       return '\x03'
     case 'up':
@@ -68,7 +107,7 @@ function start({ scheme, fontSize, windowsPty }: PageOptions): void {
     lineHeight: 1,
     cursorStyle: 'block',
     cursorBlink: false,
-    // The terminal never takes the focus here, the app's own fields do: its cursor shows anyway.
+    // Its cursor shows also while the keyboard is down, as the terminal does not have the focus then.
     showCursorImmediately: true,
     cursorInactiveStyle: 'block',
     drawBoldTextInBrightColors: false,
@@ -83,8 +122,23 @@ function start({ scheme, fontSize, windowsPty }: PageOptions): void {
   const parsingOutput = watchOutputParsing(terminal)
   const element = document.getElementById('terminal')!
   terminal.open(element)
-  // The app's own fields take the typing: the system keyboard does not open for the terminal.
-  terminal.textarea?.setAttribute('inputmode', 'none')
+  drawWithWebgl({ terminal }, () => measure())
+
+  // A tap clicks there for a program that takes clicks, as Claude Code's Jump
+  // to bottom does, and leaves the keyboard as it is; a long press pastes,
+  // with the system's Paste button.
+  const screen = terminal.element!.querySelector('.xterm-screen')!
+  screen.addEventListener(TAP, (event) => {
+    if (terminal.modes.mouseTrackingMode !== 'none') click(terminal, screen, event as Gesture)
+  })
+  screen.addEventListener(LONG_PRESS, () => {
+    void navigator.clipboard
+      ?.readText()
+      .then((text) => {
+        if (text !== '') terminal.paste(text)
+      })
+      .catch(() => undefined)
+  })
 
   /** Until the screen the computer kept has been written: what the terminal sends answers it. */
   let hydrating = true
@@ -105,36 +159,42 @@ function start({ scheme, fontSize, windowsPty }: PageOptions): void {
     lastRoom = key
     post({ type: 'room', cols: room.cols, rows: room.rows })
   }
+  /** The height the terminal has room for, and its own, as last laid out. */
+  let roomHeight = 0
+  let height = 0
   /**
    * While the keyboard takes room, the terminal keeps its size and shows its
    * bottom rows, unless the cursor is above them: then the rows that end with
-   * the cursor's.
+   * the cursor's. It reads no layout, as it runs as the terminal scrolls.
    */
   const place = () => {
-    const screen = terminal.element
-    if (screen === undefined) return
-    const room = element.clientHeight
-    const height = screen.offsetHeight
+    const shown = terminal.element
+    if (shown === undefined) return
     let offset = 0
-    if (height > room && terminal.rows > 0) {
-      offset = height - room
+    if (height > roomHeight && terminal.rows > 0) {
+      offset = height - roomHeight
       const buffer = terminal.buffer.active
       const row = buffer.baseY + buffer.cursorY - buffer.viewportY
       const cell = height / terminal.rows
       if (row >= 0 && row < terminal.rows && row * cell < offset) {
-        offset = Math.max(0, (row + 1) * cell - room)
+        offset = Math.max(0, (row + 1) * cell - roomHeight)
       }
     }
-    screen.style.transform = offset === 0 ? '' : `translateY(${-offset}px)`
+    const transform = offset === 0 ? '' : `translateY(${-offset}px)`
+    if (shown.style.transform !== transform) shown.style.transform = transform
   }
   terminal.onCursorMove(place)
   terminal.onScroll(place)
-  terminal.onResize(place)
 
-  new ResizeObserver(() => {
+  const observer = new ResizeObserver(() => {
+    roomHeight = element.clientHeight
+    height = terminal.element?.offsetHeight ?? 0
     measure()
     place()
-  }).observe(element)
+  })
+  observer.observe(element)
+  // Its own height changes with its rows.
+  observer.observe(terminal.element!)
 
   window.hootTerminal = {
     receive(messages) {
@@ -158,9 +218,6 @@ function start({ scheme, fontSize, windowsPty }: PageOptions): void {
               hydrating = false
             })
             break
-          case 'paste':
-            terminal.paste(message.text)
-            break
           case 'key':
             terminal.input(keySequence(terminal, message.key), true)
             break
@@ -172,6 +229,12 @@ function start({ scheme, fontSize, windowsPty }: PageOptions): void {
           }
           case 'scroll-to-bottom':
             terminal.scrollToBottom()
+            break
+          case 'focus':
+            terminal.focus()
+            break
+          case 'blur':
+            terminal.blur()
             break
         }
       }

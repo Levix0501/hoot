@@ -24,8 +24,11 @@ const MAX_BATCH = 256 * 1024
 const BATCH_MS = 16
 
 export interface TerminalControls {
-  paste(text: string): void
   key(key: TerminalKey): void
+  /** Brings the system keyboard up for the terminal. */
+  focus(): void
+  /** Takes the system keyboard down. */
+  blur(): void
 }
 
 /**
@@ -124,6 +127,8 @@ export const TerminalView = forwardRef<TerminalControls, Props>(function Termina
   const webview = useRef<WebView<object>>(null)
   const [pipe] = useState(() => new PagePipe(webview))
   const keyboard = useRef(keyboardUp)
+  /** The room the terminal has, as it said last while the keyboard was down. */
+  const room = useRef<{ cols: number; rows: number } | null>(null)
   // Before the page's room changes with the keyboard: it says so only once the layout changed.
   useLayoutEffect(() => {
     keyboard.current = keyboardUp
@@ -132,22 +137,25 @@ export const TerminalView = forwardRef<TerminalControls, Props>(function Termina
   useImperativeHandle(
     ref,
     () => ({
-      paste: (text) => pipe.post({ type: 'paste', text }),
       key: (key) => pipe.post({ type: 'key', key }),
+      focus: () => pipe.post({ type: 'focus' }),
+      blur: () => pipe.post({ type: 'blur' }),
     }),
     [pipe],
   )
 
-  useEffect(
-    () =>
-      clientOf(computerId)?.attach(sessionId, {
-        reset: (size) => pipe.post({ type: 'reset', size }),
-        write: (data) => pipe.post({ type: 'write', data }),
-        resize: (cols, rows) => pipe.post({ type: 'resize', cols, rows }),
-        hydrated: () => pipe.post({ type: 'hydrated' }),
-      }),
-    [computerId, sessionId, pipe],
-  )
+  useEffect(() => {
+    const client = clientOf(computerId)
+    const detach = client?.attach(sessionId, {
+      reset: (size) => pipe.post({ type: 'reset', size }),
+      write: (data) => pipe.post({ type: 'write', data }),
+      resize: (cols, rows) => pipe.post({ type: 'resize', cols, rows }),
+      hydrated: () => pipe.post({ type: 'hydrated' }),
+    })
+    // Another session of the page's takes its place: the page said its room already.
+    if (room.current !== null) client?.setRoom(sessionId, room.current)
+    return detach
+  }, [computerId, sessionId, pipe])
 
   useEffect(() => pipe.post({ type: 'scheme', scheme }), [pipe, scheme])
 
@@ -168,7 +176,8 @@ export const TerminalView = forwardRef<TerminalControls, Props>(function Termina
       case 'room':
         // The keyboard takes the room for a while only.
         if (!keyboard.current) {
-          clientOf(computerId)?.setRoom(sessionId, { cols: message.cols, rows: message.rows })
+          room.current = { cols: message.cols, rows: message.rows }
+          clientOf(computerId)?.setRoom(sessionId, room.current)
         }
         break
       case 'input':
@@ -201,7 +210,8 @@ export const TerminalView = forwardRef<TerminalControls, Props>(function Termina
       bounces={false}
       overScrollMode="never"
       hideKeyboardAccessoryView
-      keyboardDisplayRequiresUserAction
+      // The key that brings the keyboard up asks the page to, outside of a tap on the page.
+      keyboardDisplayRequiresUserAction={false}
       allowsLinkPreview={false}
       textInteractionEnabled={false}
       setSupportMultipleWindows={false}

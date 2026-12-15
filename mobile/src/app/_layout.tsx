@@ -3,15 +3,19 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { startHoot } from '../state/hoot'
 import { AddComputerButton, CloseSessionButton } from '../ui/header-buttons'
+import { SessionTitle } from '../ui/tabs'
 import { useColors } from '../ui/theme'
 
-/** A session's header, whose × closes it. */
+/** A session's header: its title (see `SessionTitle`), and a × that closes it. */
 function sessionOptions({ route }: { route: { params?: object } }) {
   const { computer = '', session = '' } = (route.params ?? {}) as {
     computer?: string
     session?: string
   }
-  return { headerRight: () => <CloseSessionButton computer={computer} session={session} /> }
+  return {
+    headerTitle: () => <SessionTitle computer={computer} session={session} />,
+    headerRight: () => <CloseSessionButton computer={computer} session={session} />,
+  }
 }
 
 export default function Layout() {

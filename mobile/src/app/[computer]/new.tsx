@@ -1,24 +1,32 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, StyleSheet, View } from 'react-native'
-import { afterStart, startingSize } from '../../state/actions'
+import type { ToolId } from '../../../../src/shared/tools'
+import { afterStart, startingSize, useNextTab } from '../../state/actions'
 import type { ActionResult } from '../../state/computer-client'
 import { clientOf } from '../../state/hoot'
 import { useHoot } from '../../state/store'
+import { AgentIcon } from '../../ui/agent-icon'
 import { Row } from '../../ui/rows'
 import { Spinner } from '../../ui/spinner'
 import { useColors } from '../../ui/theme'
 
 /** What the list offers: one of the computer's agents, or its shell. */
-type Choice = { key: string; name: string; agentId: string | null }
+type Choice = { key: string; name: string; agentId: string | null; toolId: ToolId }
 
 /**
  * Starts a session: of one of the computer's agents, its default first, in
  * a project's own folder or one of its worktrees, or in a chat; or, in a
- * folder, a Terminal session.
+ * folder, a Terminal session. Opened from the tabs of a place's sessions,
+ * it hands them the session it started; otherwise it shows the session.
  */
 export default function NewSession() {
-  const params = useLocalSearchParams<{ computer: string; root?: string; worktree?: string }>()
+  const params = useLocalSearchParams<{
+    computer: string
+    root?: string
+    worktree?: string
+    tabs?: string
+  }>()
   const colors = useColors()
   const agents = useHoot((state) => state.views[params.computer]?.agents ?? null)
   const [starting, setStarting] = useState<string | null>(null)
@@ -28,8 +36,15 @@ export default function NewSession() {
   const choices: Choice[] = [
     ...(agents ?? [])
       .toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault))
-      .map((agent) => ({ key: agent.id, name: agent.name, agentId: agent.id })),
-    ...(root === null ? [] : [{ key: 'terminal', name: 'Terminal', agentId: null }]),
+      .map((agent) => ({
+        key: agent.id,
+        name: agent.name,
+        agentId: agent.id,
+        toolId: agent.harness,
+      })),
+    ...(root === null
+      ? []
+      : [{ key: 'terminal', name: 'Terminal', agentId: null, toolId: 'shell' as const }]),
   ]
 
   const start = async (choice: Choice) => {
@@ -44,6 +59,11 @@ export default function NewSession() {
     setStarting(null)
     if (!result.ok) {
       afterStart(params.computer, result, 'Could not start a session.')
+      return
+    }
+    if (params.tabs !== undefined) {
+      useNextTab.setState({ sessionId: result.sessionId })
+      router.back()
       return
     }
     router.back()
@@ -65,7 +85,7 @@ export default function NewSession() {
           renderItem={({ item }) => (
             <Row
               name={item.name}
-              icon={item.agentId === null ? 'square-terminal' : 'message-square'}
+              lead={<AgentIcon toolId={item.toolId} />}
               onPress={() => void start(item)}
               trailing={starting === item.key ? <Spinner size={16} color={colors.muted} /> : null}
             />

@@ -1,89 +1,42 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router'
-import { useMemo, useState } from 'react'
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { sessionsSummary } from '../../../../src/renderer/lib/session-state'
 import { formatAddress } from '../../../../src/shared/remote'
-import { openRow } from '../../state/actions'
+import { newSessionSheet, openPlace, openRow, showSession } from '../../state/actions'
 import { clientOf, reconnect } from '../../state/hoot'
-import { chatRows, projectSections, type ListRow } from '../../state/selectors'
+import { chatRows, needingYou, projectPlaces, stateOf } from '../../state/selectors'
 import { useHoot } from '../../state/store'
-import { GroupTitle, Row } from '../../ui/rows'
+import { ChatRow, GroupLabel, NeedsYouRow, NewChatRow, PlaceRow } from '../../ui/rows'
+import { ListTabs, type ListTab } from '../../ui/tabs'
 import { LINK_TEXT } from '../../ui/texts'
 import { useColors } from '../../ui/theme'
 
-/** What the list shows, item by item: the title of a worktree, or a row. */
-type Item =
-  | { kind: 'worktree'; key: string; name: string; root: string; path: string; missing: boolean }
-  | { kind: 'row'; key: string; row: ListRow; level: number }
-
-interface Section {
-  key: string
-  title: string
-  /** Where its `+` starts a session: a project's own folder, or the chats. */
-  root: string | null
-  data: Item[]
-}
-
 /**
- * A computer: its projects, each with the sessions of its own folder and
- * then its worktrees with theirs, and its chats, as the desktop's sidebar
- * shows another computer's.
+ * A computer, as the desktop's sidebar shows it: New chat; Needs you, while
+ * sessions wait on the user; then Projects | Chats, with a row for each
+ * folder sessions run in, a project's own and its worktrees, or for each
+ * chat.
  */
 export default function Computer() {
   const { computer: id } = useLocalSearchParams<{ computer: string }>()
   const colors = useColors()
   const view = useHoot((state) => state.views[id])
   const [refreshing, setRefreshing] = useState(false)
-
-  const sections = useMemo((): Section[] => {
-    if (view === undefined) return []
-    const projects = projectSections(view).map(({ project, groups }) => ({
-      key: `project-${project.root}`,
-      title: project.name,
-      root: project.root,
-      data: groups.flatMap((group): Item[] => {
-        const rows = group.rows.map((row) => ({
-          kind: 'row' as const,
-          key: row.key,
-          row,
-          level: group.worktreePath === null ? 0 : 1,
-        }))
-        if (group.worktreePath === null) return rows
-        return [
-          {
-            kind: 'worktree',
-            key: group.key,
-            name: group.name ?? '',
-            root: project.root,
-            path: group.worktreePath,
-            missing: group.missing,
-          },
-          ...rows,
-        ]
-      }),
-    }))
-    const chats = chatRows(view).map((row) => ({
-      kind: 'row' as const,
-      key: row.key,
-      row,
-      level: 0,
-    }))
-    return [...projects, { key: 'chats', title: 'Chats', root: null, data: chats }]
-  }, [view])
+  const [tab, setTab] = useState<ListTab>('projects')
 
   if (view === undefined) return <Stack.Screen options={{ title: '' }} />
   const connected = view.link === 'connected'
   // Unknown until the computer lists them.
   const hasAgents = view.agents === null || view.agents.length > 0
-
-  const newSession = (root: string | null, worktreePath: string | null) =>
-    router.push({
-      pathname: '/[computer]/new',
-      params: {
-        computer: id,
-        ...(root === null ? {} : { root }),
-        ...(worktreePath === null ? {} : { worktree: worktreePath }),
-      },
-    })
+  const needing = needingYou(view)
+  const sessions = Object.values(view.sessions)
+  const lightOf = (chats: boolean) =>
+    sessionsSummary(
+      sessions
+        .filter((session) => (session.info.chatId !== null) === chats)
+        .map((session) => stateOf(view, session)),
+    )?.state ?? null
 
   // Paired anew at the address it was paired at.
   const repair = () => {
@@ -104,14 +57,15 @@ export default function Computer() {
   return (
     <>
       <Stack.Screen options={{ title: view.name }} />
-      <SectionList
-        sections={sections}
-        keyExtractor={(item) => item.key}
+      <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        stickySectionHeadersEnabled={false}
+        // The tabs stay at the top while their rows scroll.
+        stickyHeaderIndices={[1]}
+        contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-        ListHeaderComponent={
-          view.link === 'connected' ? undefined : (
+      >
+        <View>
+          {view.link !== 'connected' && (
             <View style={[styles.banner, { backgroundColor: colors.accent }]}>
               <Text style={[styles.bannerText, { color: colors.muted }]}>
                 {LINK_TEXT[view.link]}
@@ -122,47 +76,53 @@ export default function Computer() {
                 </Pressable>
               )}
             </View>
-          )
-        }
-        renderSectionHeader={({ section }) => (
-          <GroupTitle
-            title={section.title}
-            muted={section.root === null}
-            // A chat needs an agent; a project has its Terminal at least.
-            action={connected && (section.root !== null || hasAgents) ? 'plus' : undefined}
-            onAction={() => newSession(section.root, null)}
-          />
-        )}
-        renderItem={({ item }) =>
-          item.kind === 'worktree' ? (
-            <GroupTitle
-              title={item.name}
-              level={1}
-              icon="git-branch"
-              action={connected && !item.missing ? 'plus' : undefined}
-              onAction={() => newSession(item.root, item.path)}
+          )}
+          {connected && hasAgents && <NewChatRow onPress={() => newSessionSheet(id, null, null)} />}
+          {needing.length > 0 && <GroupLabel>Needs you</GroupLabel>}
+          {needing.map((session) => (
+            <NeedsYouRow
+              key={session.info.id}
+              view={view}
+              session={session}
+              onPress={() => showSession(id, session.info.id)}
             />
-          ) : (
-            <Row
-              name={item.row.name}
-              level={item.level}
-              state={item.row.state}
-              onPress={() => void openRow(id, item.row.target)}
-            />
-          )
-        }
-      />
+          ))}
+        </View>
+        <ListTabs
+          tab={tab}
+          lights={{ projects: lightOf(false), chats: lightOf(true) }}
+          onChange={setTab}
+        />
+        <View>
+          {tab === 'projects'
+            ? projectPlaces(view).flatMap(({ places }) =>
+                places.map((place) => (
+                  <PlaceRow
+                    key={place.key}
+                    view={view}
+                    place={place}
+                    onPress={() => void openPlace(id, place)}
+                  />
+                )),
+              )
+            : chatRows(view).map((row) => (
+                <ChatRow key={row.key} row={row} onPress={() => void openRow(id, row.target)} />
+              ))}
+        </View>
+      </ScrollView>
     </>
   )
 }
 
 const styles = StyleSheet.create({
+  content: { paddingBottom: 24 },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginHorizontal: 16,
     marginTop: 8,
+    marginBottom: 4,
     paddingHorizontal: 14,
     height: 40,
     borderRadius: 10,

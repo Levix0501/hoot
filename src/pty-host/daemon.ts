@@ -21,6 +21,7 @@ import {
 } from '../shared/pty-protocol'
 import { CONPTY_OPTIONS } from './conpty'
 import { endWindowsSession } from './end-windows-session'
+import { programName } from './program-name'
 import { watchSessionPid } from './session-pid'
 import { TerminalScreen } from './terminal-screen'
 
@@ -646,10 +647,20 @@ export class PtyHostDaemon {
   }
 
   private reportProgram(record: DaemonSession, child: IPty, file: string): () => void {
+    // Its terminal follows the program by the name the windows have of it, as
+    // theirs do: node-pty gives the shell first as the path of the file it
+    // started, then by the name of its process.
+    let followed: string | null = null
+    const follow = (name: string) => {
+      const program = programName(name, this.platform)
+      if (program === '' || program === followed) return
+      followed = program
+      record.screen.foregroundChanged(program)
+    }
     if (this.platform === 'win32') {
       const once = setTimeout(() => {
         record.program = file
-        record.screen.foregroundChanged(file)
+        follow(file)
         if (this.activeClient !== null) {
           void this.activeClient.rpc.program(record.id, file)
         }
@@ -667,7 +678,7 @@ export class PtyHostDaemon {
       if (!name || name === reported) return
       reported = name
       record.program = name
-      record.screen.foregroundChanged(name)
+      follow(name)
       if (this.activeClient !== null) {
         void this.activeClient.rpc.program(record.id, name)
       }

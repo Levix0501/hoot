@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
-import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { programName } from '../../pty-host/program-name'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type {
@@ -121,22 +121,6 @@ function defaultSignalProcessGroup(pid: number, signal: NodeJS.Signals): void {
   } catch {
     // The group no longer exists.
   }
-}
-
-/**
- * The name of the program in a terminal's foreground, from the name the pty
- * host reports for it, as VS Code's terminals take it: on Windows, the file's
- * name without its folder and extension; elsewhere, the last part of a path,
- * or what comes before the first space of anything else.
- */
-export function programName(
-  reported: string,
-  platform: NodeJS.Platform = process.platform,
-): string {
-  if (platform === 'win32') return path.win32.parse(reported).name
-  if (reported.startsWith('/')) return path.posix.basename(reported)
-  const space = reported.indexOf(' ')
-  return space === -1 ? reported : reported.slice(0, space)
 }
 
 /**

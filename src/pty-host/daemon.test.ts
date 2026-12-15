@@ -422,6 +422,43 @@ describe('PtyHostDaemon & PtyHostClient', () => {
     expect((await second.snapshot('working'))!.unread).toBe(false)
   })
 
+  // Windows tells no foreground program.
+  it.skipIf(process.platform === 'win32')(
+    'follows the program in the foreground by the name the windows have of it, so that the shell ends what a program reported',
+    async () => {
+      const { factory, spawned } = makeFakePtyFactory()
+      const named: PtyFactory = {
+        spawn(file, args, options) {
+          const pty = factory.spawn(file, args, options)
+          // As node-pty names it until the shell runs.
+          ;(pty as unknown as FakePty).process = file
+          return pty
+        },
+      }
+      expect(await makeDaemon({ pty: named }).start()).toBe(true)
+      const client = makeClient()
+      const programs: string[] = []
+      client.on('program', (_id, name) => programs.push(name))
+      await client.spawn({
+        ...spawnRequest('shell', sampleMeta({ toolId: 'shell' })),
+        file: '/bin/zsh',
+        reportProgram: true,
+      })
+      const { pty } = spawned[0]!
+      await expect.poll(() => programs).toEqual(['/bin/zsh'])
+      pty.process = 'zsh'
+      await expect.poll(() => programs).toEqual(['/bin/zsh', 'zsh'])
+
+      // A program reports that it works, and ends without saying more.
+      pty.process = 'codex'
+      await expect.poll(() => programs).toHaveLength(3)
+      pty.emitData('\x1b]7501;state=working:app=codex\x1b\\')
+      pty.process = 'zsh'
+      await expect.poll(() => programs).toHaveLength(4)
+      expect((await client.snapshot('shell'))!.programStatus).toEqual({ records: [], shell: 'zsh' })
+    },
+  )
+
   it('answers only a client that sends the secret it noted, and takes hook events from any', async () => {
     const { factory } = makeFakePtyFactory()
     await makeDaemon({ pty: factory }).start()

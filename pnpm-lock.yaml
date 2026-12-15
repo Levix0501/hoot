@@ -5,9 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@xterm/xterm@6.1.0-beta.304':
-    hash: bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a
-    path: patches/@xterm__xterm@6.1.0-beta.304.patch
+  '@xterm/xterm@6.1.0-beta.340':
+    hash: 3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397
+    path: patches/@xterm__xterm@6.1.0-beta.340.patch
   node-pty@1.2.0-beta.15:
     hash: 40e111f2434f48f001fb0f383670c8c2cf304cb4c4ea050f32477a77f7900a8c
     path: patches/node-pty@1.2.0-beta.15.patch
@@ -108,29 +108,29 @@ importers:
         specifier: ^6.1.2
         version: 6.1.2(vite@8.3.3(@types/node@24.19.1)(jiti@2.7.0)(yaml@2.9.1))
       '@xterm/addon-clipboard':
-        specifier: 0.3.0-beta.303
-        version: 0.3.0-beta.303(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))
+        specifier: 0.3.0-beta.338
+        version: 0.3.0-beta.338(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
       '@xterm/addon-fit':
-        specifier: 0.12.0-beta.301
-        version: 0.12.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))
+        specifier: 0.12.0-beta.336
+        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
       '@xterm/addon-serialize':
         specifier: 0.14.0
         version: 0.14.0
       '@xterm/addon-unicode-graphemes':
-        specifier: 0.5.0-beta.301
-        version: 0.5.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))
+        specifier: 0.5.0-beta.334
+        version: 0.5.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
       '@xterm/addon-web-links':
-        specifier: 0.13.0-beta.301
-        version: 0.13.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))
+        specifier: 0.13.0-beta.334
+        version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
       '@xterm/addon-webgl':
-        specifier: 0.20.0-beta.300
-        version: 0.20.0-beta.300(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))
+        specifier: 0.20.0-beta.333
+        version: 0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
       '@xterm/headless':
         specifier: ^6.0.0
         version: 6.0.0
       '@xterm/xterm':
-        specifier: 6.1.0-beta.304
-        version: 6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a)
+        specifier: 6.1.0-beta.340
+        version: 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
       '@zkochan/cmd-shim':
         specifier: ^9.0.8
         version: 9.0.8
@@ -1912,39 +1912,39 @@ packages:
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
     engines: {node: '>=10.0.0'}
 
-  '@xterm/addon-clipboard@0.3.0-beta.303':
-    resolution: {integrity: sha512-AVw9y9f50uVcI1/LIzp4vkQzPXiRad8SFHjqo33kg7wWL4jes+Z/08jWDBLGvNfYNGhmElp9H2cg/ITErex55g==}
+  '@xterm/addon-clipboard@0.3.0-beta.338':
+    resolution: {integrity: sha512-fH32TpjHnW1VRSTreUEoWUV6CO+hCD7A6CKfGDKnzCSwu4Ub7Xaml4Uem9b7yl/JOXffI7VFzZvFgByKR/59vA==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
+      '@xterm/xterm': ^6.1.0-beta.340
 
-  '@xterm/addon-fit@0.12.0-beta.301':
-    resolution: {integrity: sha512-MukRyJLAFQrW/++aM209jBZ8G9J/Ioe4SGS6c3ba87v+zYuX/I66JrDB7sVfykQ9t7DlT+c1MWl1jTlX2kyx1w==}
+  '@xterm/addon-fit@0.12.0-beta.336':
+    resolution: {integrity: sha512-GaP1onQgAR6DD7vSqg6Yv+RgPpWNweu0nAgjV2/iNCfxSK77K7McV4Z6K1g9NBl2WO5Y8LcHm4Ei9WAni44qXg==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
+      '@xterm/xterm': ^6.1.0-beta.340
 
   '@xterm/addon-serialize@0.14.0':
     resolution: {integrity: sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==}
 
-  '@xterm/addon-unicode-graphemes@0.5.0-beta.301':
-    resolution: {integrity: sha512-EBZIZYS6RItWTGO/KpLqV6y3IKGYyugbP07lK0x6G7185FVA61L2t0/XVtVEQNpczsbPo8zAxBhpoV72TP8CYw==}
+  '@xterm/addon-unicode-graphemes@0.5.0-beta.334':
+    resolution: {integrity: sha512-7rNQaaA4v5ttAlWf6tbksCyhtwvUKmKXGo9nswLnu7dtflhGVXxyG06nMzLp1X7vCSXQ/Mr1ywRN6TDzdQsu2Q==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
+      '@xterm/xterm': ^6.1.0-beta.340
 
-  '@xterm/addon-web-links@0.13.0-beta.301':
-    resolution: {integrity: sha512-BpY297K+FGLsTQemnA6uOg6hk85DwVuUvWCqE9rIAcDxOOC7fP9GKAZTIfaEos/EZk2Ei23vD6w0P5Br6+RU7Q==}
+  '@xterm/addon-web-links@0.13.0-beta.334':
+    resolution: {integrity: sha512-D3tMxeJJnF5RPJsdEdCCXyO5JgmdSDV4KFRO8xypqZL5FIHH1GnVNjxGCH082VYIWayeDIENd372lVNV+BiW4w==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
+      '@xterm/xterm': ^6.1.0-beta.340
 
-  '@xterm/addon-webgl@0.20.0-beta.300':
-    resolution: {integrity: sha512-BJQiOx8I+zz2woe+/E9nWprRRPevo9slPgyOd43E8o18aG307ccsyaTJoIbSu99uqfDoVLWDRLTy91ZXTFsdig==}
+  '@xterm/addon-webgl@0.20.0-beta.333':
+    resolution: {integrity: sha512-XtI5fOB4rpnaTGMZKjpapCY9a1p/lJzRnPQK6J85WPTySEZbeVax04G3Nkd35HFtXrGC26xRMQlFQEmsE8DbeQ==}
     peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
+      '@xterm/xterm': ^6.1.0-beta.340
 
   '@xterm/headless@6.0.0':
     resolution: {integrity: sha512-5Yj1QINYCyzrZtf8OFIHi47iQtI+0qYFPHmouEfG8dHNxbZ9Tb9YGSuLcsEwj9Z+OL75GJqPyJbyoFer80a2Hw==}
 
-  '@xterm/xterm@6.1.0-beta.304':
-    resolution: {integrity: sha512-Wq9d4qFYslYQBIan+riXotdyurtREc6v+HWdAwV6Y2JSDI9eJ1dkWm/fzYb2rCGgGnM3baiYuSK4Z6OLNKLzDw==}
+  '@xterm/xterm@6.1.0-beta.340':
+    resolution: {integrity: sha512-lZcQAUI/CRT5MktEUmmEOo+MIDSEJjuHB2FxNNyJocr9jX114w2r5NL+xgTmCUmXE3YvzC79OnXOvBkLfVs8Gw==}
 
   '@zkochan/cmd-shim@9.0.8':
     resolution: {integrity: sha512-PfbYtsZwUMs7YleBJ1XD+BaKQ99MGHxAw0XZCDiUId9Yok4zNg60N3hCALnh8KsjBI/ocMstjDDTFThNweIJAw==}
@@ -6190,31 +6190,31 @@ snapshots:
 
   '@xmldom/xmldom@0.8.15': {}
 
-  '@xterm/addon-clipboard@0.3.0-beta.303(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))':
+  '@xterm/addon-clipboard@0.3.0-beta.338(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
 
-  '@xterm/addon-fit@0.12.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))':
+  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
 
   '@xterm/addon-serialize@0.14.0': {}
 
-  '@xterm/addon-unicode-graphemes@0.5.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))':
+  '@xterm/addon-unicode-graphemes@0.5.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
 
-  '@xterm/addon-web-links@0.13.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))':
+  '@xterm/addon-web-links@0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
 
-  '@xterm/addon-webgl@0.20.0-beta.300(@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a))':
+  '@xterm/addon-webgl@0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
 
   '@xterm/headless@6.0.0': {}
 
-  '@xterm/xterm@6.1.0-beta.304(patch_hash=bb855d0116e4b4bfe132b91aa56cf69a933bcf2c0b12f487237943593d66fb9a)': {}
+  '@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)': {}
 
   '@zkochan/cmd-shim@9.0.8':
     dependencies:

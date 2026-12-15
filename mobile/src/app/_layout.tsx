@@ -34,6 +34,9 @@ export default function Layout() {
       <StatusBar style={colors.scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
+          // A bar of its own color: on iOS 26 the system bar is otherwise see-through, with
+          // screens under it, and a terminal's top rows would be hidden.
+          headerStyle: { backgroundColor: colors.background },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
           headerTintColor: colors.foreground,

@@ -1,0 +1,27 @@
+# Expo
+.expo/
+expo-env.d.ts
+.metro-health-check*
+
+# The native projects, which `expo prebuild` makes from app.json
+/ios
+/android
+.kotlin/
+
+# Signing
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+*.tsbuildinfo
+
+# The terminal page, built from mobile/terminal (scripts/build-terminal.mts)
+/.terminal-build
+/src/terminal/page.generated.ts
+
+# Built by Gradle, in the local native modules
+/modules/*/android/build
+/modules/*/android/.cxx

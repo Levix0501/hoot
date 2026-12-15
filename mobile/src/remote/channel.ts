@@ -1,0 +1,112 @@
+/**
+ * A TLS connection to a computer as the protocol takes it: lines of JSON both
+ * ways. The phone's TLS runs in a native module (see `modules/hoot-tls`),
+ * which splits what comes into lines; tests run it on Node's TLS instead.
+ */
+export interface Channel {
+  /** The SHA-256 fingerprint of the certificate the computer showed, in lowercase hex. */
+  readonly fingerprint: string
+  /**
+   * The connection's channel binding, as RFC 9266 has it: 32 bytes of the
+   * TLS exporter with the label `EXPORTER-Channel-Binding`, the same on both
+   * ends of this connection and on no other.
+   */
+  readonly binding: Uint8Array
+  /** Whether the connection closed, after which nothing is sent or comes. */
+  readonly closed: boolean
+  /** Sends a message as a line of JSON, unless the connection closed. */
+  send(message: unknown): void
+  /**
+   * Takes each message that comes, in order: what came before is given to
+   * the listener at once, a line that is not JSON ends the connection.
+   * `null` keeps what comes until another listener is set.
+   */
+  listen(listener: ((message: unknown) => void) | null): void
+  /** Calls `listener` once the connection closed, or at once if it has. */
+  onClose(listener: () => void): () => void
+  /** The longest line the connection takes; a longer one ends it. */
+  setMaxLine(length: number): void
+  close(): void
+}
+
+/** Why a connection could not be opened. */
+export type OpenError =
+  /** Nothing answered at the address. */
+  | 'unreachable'
+  /** The computer is there, but nothing listens on the port: sharing is off. */
+  | 'not-sharing'
+  /** Something answered that does not speak Hoot's TLS. */
+  | 'not-hoot'
+  /** The computer showed another certificate than the one asked for. */
+  | 'wrong-computer'
+  /** The phone's system kept the app from the local network (iOS asks the user first). */
+  | 'local-network'
+
+export type Opened = { ok: true; channel: Channel } | { ok: false; error: OpenError }
+
+/** Opens TLS connections to computers, with the phone's certificate. */
+export interface Transport {
+  /**
+   * Opens a connection of the ALPN protocol `protocol`, which the computer
+   * must take. With `fingerprint`, the computer must show the certificate
+   * of it, or the handshake ends before the phone shows its own.
+   */
+  open(request: {
+    host: string
+    port: number
+    protocol: string
+    fingerprint?: string
+  }): Promise<Opened>
+}
+
+/**
+ * The messages of a connection one at a time, as an exchange of a few
+ * steps reads them: `next` gives the next message, or fails once the
+ * connection closes or nothing came in time.
+ */
+export function messageQueue(channel: Channel) {
+  const queued: unknown[] = []
+  let waiting: { resolve(message: unknown): void; reject(error: Error): void } | null = null
+  channel.listen((message) => {
+    if (waiting === null) {
+      queued.push(message)
+      return
+    }
+    const { resolve } = waiting
+    waiting = null
+    resolve(message)
+  })
+  const stopWatching = channel.onClose(() => {
+    if (waiting === null) return
+    const { reject } = waiting
+    waiting = null
+    reject(new Error('The connection closed.'))
+  })
+  return {
+    next(timeoutMs: number): Promise<unknown> {
+      if (queued.length > 0) return Promise.resolve(queued.shift())
+      if (channel.closed) return Promise.reject(new Error('The connection closed.'))
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiting = null
+          reject(new Error('The computer did not answer in time.'))
+        }, timeoutMs)
+        waiting = {
+          resolve: (message) => {
+            clearTimeout(timer)
+            resolve(message)
+          },
+          reject: (error) => {
+            clearTimeout(timer)
+            reject(error)
+          },
+        }
+      })
+    },
+    /** Stops reading, so that another reader can take the connection's next messages. */
+    stop() {
+      stopWatching()
+      channel.listen(null)
+    },
+  }
+}

@@ -1,0 +1,266 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HostApi } from '../../src/main/remote/remote-host'
+import { RemoteService } from '../../src/main/remote/remote-service'
+import { removeTestFolder } from '../../src/main/test-support'
+import type { Channel } from '../src/remote/channel'
+import { ComputerLink, type HostRpc, type LinkState } from '../src/remote/computer-link'
+import type { ClientFunctions, Welcome } from '../src/remote/host'
+import { pairAsClient } from '../src/remote/pairing'
+import { PAIRING_PROTOCOL } from '../src/remote/protocol'
+import { nodeTransport, phoneIdentity, type PhoneIdentity } from './node-transport'
+
+/*
+ * The phone against the desktop's own host: it pairs and connects as one
+ * more computer, over TLS, with the phone's certificate and protocol code.
+ */
+
+let folder: string
+const services: RemoteService[] = []
+const links: ComputerLink[] = []
+
+beforeEach(() => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-phone-'))
+})
+
+afterEach(async () => {
+  for (const link of links.splice(0)) link.stop()
+  await Promise.all(services.splice(0).map((running) => running.stop()))
+  await removeTestFolder(folder)
+})
+
+const PROJECTS = [{ id: 1, root: '/Users/me/api-server', name: 'api-server' }]
+
+/** A computer that shares, named Mac mini, with the code it shows. */
+async function computer(api?: Partial<HostApi>) {
+  const service = new RemoteService({
+    directory: path.join(folder, 'host'),
+    listProjects: () => PROJECTS,
+    name: 'Mac mini',
+    host: { ports: () => [0] },
+  })
+  services.push(service)
+  await service.start()
+  await service.setSharing(true)
+  if (api) service.setHostApi(api as HostApi)
+  service.startPairing()
+  const { sharing } = service.getState()
+  if (sharing.pairing === null || sharing.pairing === 'locked') throw new Error('No code shown.')
+  const settings = JSON.parse(
+    fs.readFileSync(path.join(folder, 'host', 'settings.json'), 'utf8'),
+  ) as { remotePort: number }
+  const identity = JSON.parse(
+    fs.readFileSync(path.join(folder, 'host', 'remote-identity.json'), 'utf8'),
+  ) as { cert: string }
+  const { fingerprintOf, certificateDer } = await import('../../src/main/remote/certificate')
+  return {
+    service,
+    port: settings.remotePort,
+    code: sharing.pairing.code,
+    fingerprint: fingerprintOf(certificateDer(identity.cert)),
+  }
+}
+
+/** Pairs the phone with a computer at `port`, with `code`. */
+async function pair(phone: PhoneIdentity, port: number, code: string) {
+  const opened = await nodeTransport(phone).open({
+    host: '127.0.0.1',
+    port,
+    protocol: PAIRING_PROTOCOL,
+  })
+  if (!opened.ok) throw new Error(`Could not connect: ${opened.error}`)
+  try {
+    return {
+      outcome: await pairAsClient(opened.channel, {
+        code,
+        name: 'Levi’s iPhone',
+        fingerprint: phone.fingerprint,
+        random: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      }),
+      channel: opened.channel,
+    }
+  } finally {
+    opened.channel.close()
+  }
+}
+
+/** What the phone hears from a computer it connects to. */
+function connect(phone: PhoneIdentity, computerId: string, port: number) {
+  const heard: { event: string; args: unknown[] }[] = []
+  const functions = new Proxy({} as ClientFunctions, {
+    get: (_target, name) => {
+      if (typeof name !== 'string') return undefined
+      return (...args: unknown[]) => {
+        heard.push({ event: name, args })
+      }
+    },
+    has: () => true,
+    getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true, writable: true }),
+  })
+  const states: LinkState[] = []
+  let rpc: HostRpc | null = null
+  let welcome: Welcome | null = null
+  const link = new ComputerLink({
+    transport: nodeTransport(phone),
+    computer: { id: computerId, host: '127.0.0.1', port },
+    name: () => 'Levi’s iPhone',
+    functions,
+    changed: (state) => states.push(state),
+    connected: (connected, welcomed) => {
+      rpc = connected
+      welcome = welcomed
+    },
+    disconnected: () => {
+      rpc = null
+    },
+  })
+  links.push(link)
+  link.start()
+  return {
+    link,
+    heard,
+    states,
+    rpc: () => rpc,
+    welcome: () => welcome,
+  }
+}
+
+describe('pairing', () => {
+  it('pairs with the code the computer shows, and the computer lists the phone', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    const { outcome, channel } = await pair(phone, host.port, host.code)
+    expect(outcome).toEqual({ ok: true, hostName: 'Mac mini' })
+    expect((channel as Channel).fingerprint).toBe(host.fingerprint)
+    expect(host.service.getState().paired).toEqual([
+      { id: phone.fingerprint, name: 'Levi’s iPhone', connected: false },
+    ])
+    // A code pairs one phone.
+    expect(host.service.getState().sharing.pairing).toBeNull()
+  })
+
+  it('says the code was wrong, and pairs nothing', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    const wrong = host.code === '000000' ? '000001' : '000000'
+    expect((await pair(phone, host.port, wrong)).outcome).toEqual({
+      ok: false,
+      error: 'wrong-code',
+    })
+    expect(host.service.getState().paired).toEqual([])
+  })
+
+  it('says no code is shown once pairing was closed', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    host.service.stopPairing()
+    expect((await pair(phone, host.port, host.code)).outcome).toEqual({
+      ok: false,
+      error: 'expired',
+    })
+  })
+})
+
+describe('the connection', () => {
+  it('is welcomed once paired, and the computer lists its projects', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, host.fingerprint, host.port)
+    await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+    expect(connection.welcome()).toMatchObject({ name: 'Mac mini', platform: process.platform })
+    await vi.waitFor(() =>
+      expect(connection.heard).toContainEqual({ event: 'projectsChanged', args: [PROJECTS] }),
+    )
+    expect(host.service.getState().paired).toEqual([
+      { id: phone.fingerprint, name: 'Levi’s iPhone', connected: true },
+    ])
+  })
+
+  it('is refused by a computer that never paired with the phone', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    const connection = connect(phone, host.fingerprint, host.port)
+    await vi.waitFor(() => expect(connection.link.state).toBe('unpaired'))
+  })
+
+  it('takes another computer at the address for one the phone did not pair with', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, 'f'.repeat(64), host.port)
+    await vi.waitFor(() => expect(connection.link.state).toBe('unpaired'))
+    expect(connection.rpc()).toBeNull()
+  })
+
+  it('ends once the computer forgets the phone, which it then refuses', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, host.fingerprint, host.port)
+    await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+    host.service.removePaired(phone.fingerprint)
+    // Tried again, the computer refuses the phone.
+    await vi.waitFor(() => expect(connection.link.state).toBe('unpaired'), { timeout: 5_000 })
+  })
+
+  it('calls the computer, which lists what it shows, and takes what the phone sends', async () => {
+    const phone = await phoneIdentity()
+    const written: unknown[][] = []
+    const left: string[] = []
+    const snapshot = {
+      snapshot: 'hello',
+      tail: '',
+      cols: 80,
+      rows: 24,
+      title: '✳ Claude Code',
+      seq: 7,
+      customName: null,
+      createdAt: 1,
+    }
+    const state = {
+      sessions: [],
+      savedSessions: [],
+      chats: [],
+      archived: [],
+      worktrees: {},
+      projectFolders: {},
+      agents: [],
+    }
+    const host = await computer({
+      ready: async () => {},
+      state: () => state,
+      issues: () => ({
+        issues: [],
+        labelEvents: [],
+        labels: { groups: [], labels: [], issueLabels: [] },
+        subIssues: [],
+        dependencies: [],
+      }),
+      routines: () => [],
+      getSessionSnapshot: async () => snapshot,
+      writeSession: (...args: unknown[]) => {
+        written.push(args)
+      },
+      viewerLeft: (viewer: string) => {
+        left.push(viewer)
+      },
+    })
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, host.fingerprint, host.port)
+    await vi.waitFor(() =>
+      expect(connection.heard).toContainEqual({ event: 'listed', args: [state] }),
+    )
+    const rpc = connection.rpc()!
+    expect(await rpc.getSessionSnapshot('s1')).toEqual(snapshot)
+    await rpc.writeSession('s1', 'yes\r', false)
+    await vi.waitFor(() => expect(written).toEqual([['s1', 'yes\r', false]]))
+    // In the background the phone closes its connection: the computer counts its window no more.
+    connection.link.pause()
+    await vi.waitFor(() => expect(left).toHaveLength(1))
+    connection.link.resume()
+    await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+  })
+})

@@ -72,9 +72,10 @@ end of the top row, to check on a Mac what they would cover.
 | `src/renderer` | The interface: React 19, zustand, Tailwind CSS 4, shadcn/ui on Base UI, and xterm.js              |
 | `src/shared`   | Types and messages used by more than one process                                                  |
 | `src/cli`      | The `hoot` command, which Hoot's executable runs as Node.js; its launchers are in `resources/bin` |
+| `mobile`       | The phone app (see [Phone app](#phone-app))                                                       |
 
-Vite builds everything with `vite-plugin-electron`, bundling every package except node-pty, the only
-runtime dependency.
+Vite builds the desktop app with `vite-plugin-electron`, bundling every package except node-pty,
+the only runtime dependency.
 
 - **Data**: projects, issues and labels are kept in a SQLite database, `data/hoot.db` in the user
   data folder, through Node's built-in `node:sqlite`; settings are in `settings.json` beside it. The
@@ -87,6 +88,25 @@ runtime dependency.
   `src/renderer/assets/provider-icons`, comes from
   [LobeHub's icons](https://github.com/lobehub/lobe-icons), under the license beside them. They
   are their owners' trademarks.
+
+## Phone app
+
+`mobile/` holds Hoot for iOS and Android, an Expo app that shows and runs the sessions of Hoot on a
+computer of the same local network. It pairs with that computer as another computer does, through
+a TLS module of its own in `mobile/modules/hoot-tls`, so it runs as a development build, which
+needs [Expo's local build tools](https://docs.expo.dev/get-started/set-up-your-environment/):
+Android Studio for Android, Xcode for iOS.
+
+```sh
+cd mobile
+pnpm install
+pnpm android  # or pnpm ios
+```
+
+On the computer, turn on **Allow other computers to connect** in **Settings › Computers**, click
+**Pair a Computer…** and type its address and code on the phone; the Android emulator reaches the Mac
+it runs on at `10.0.2.2`. `pnpm typecheck` in `mobile/` checks the app; the repository's
+`pnpm check` runs its protocol code against the desktop's.
 
 ## Commits and changesets
 

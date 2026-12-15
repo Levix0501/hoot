@@ -1,0 +1,51 @@
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
+import { useEffect } from 'react'
+import { startHoot } from '../state/hoot'
+import { AddComputerButton, CloseSessionButton } from '../ui/header-buttons'
+import { useColors } from '../ui/theme'
+
+/** A session's header, whose × closes it. */
+function sessionOptions({ route }: { route: { params?: object } }) {
+  const { computer = '', session = '' } = (route.params ?? {}) as {
+    computer?: string
+    session?: string
+  }
+  return { headerRight: () => <CloseSessionButton computer={computer} session={session} /> }
+}
+
+export default function Layout() {
+  const colors = useColors()
+  useEffect(() => startHoot(), [])
+  const base = colors.scheme === 'dark' ? DarkTheme : DefaultTheme
+  const theme = {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: colors.foreground,
+      background: colors.background,
+      card: colors.background,
+      text: colors.foreground,
+      border: colors.border,
+    },
+  }
+  return (
+    <ThemeProvider value={theme}>
+      <StatusBar style={colors.scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+          headerTintColor: colors.foreground,
+          headerTitleStyle: { fontSize: 16, fontWeight: '600' },
+          contentStyle: { backgroundColor: colors.background },
+        }}
+      >
+        <Stack.Screen name="index" options={{ title: 'Hoot', headerRight: AddComputerButton }} />
+        <Stack.Screen name="[computer]/[session]" options={sessionOptions} />
+        <Stack.Screen name="pair" options={{ presentation: 'modal', title: 'Add Computer' }} />
+        <Stack.Screen name="[computer]/new" options={{ presentation: 'modal', title: '' }} />
+      </Stack>
+    </ThemeProvider>
+  )
+}

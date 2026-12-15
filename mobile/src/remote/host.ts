@@ -1,0 +1,307 @@
+import { z } from 'zod'
+import { REPORTED_EVENTS, type HookEventReport } from '../../../src/shared/hoot-cli'
+import { CODING_TOOL_IDS, TOOL_IDS } from '../../../src/shared/tools'
+import { cleanName } from './protocol'
+
+/**
+ * What a computer tells the phone of itself, as the phone takes it: what it
+ * does not know is left out, and a path is one of the computer's, never
+ * longer than a path can be (see the desktop's `remote-protocol.ts`, which
+ * checks the same for a computer). Only what the phone shows is read.
+ */
+
+/** The most of each kind of thing a computer lists, beyond which it is taken for broken. */
+const MAX_LISTED = 10_000
+
+const id = z.string().min(1).max(100)
+const text = z.string().max(100_000)
+const count = z.number().int().nonnegative()
+const time = z.number().finite()
+
+/** Whether a path is whole, as on macOS and Linux, or on Windows. */
+function isAbsolutePath(value: string): boolean {
+  return value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\')
+}
+
+/** A path as the computer has it. */
+const hostPath = z.string().min(1).max(4_096).refine(isAbsolutePath)
+
+export const welcomeVersion = z.object({ type: z.literal('welcome'), protocol: z.number() })
+
+export const welcomeMessage = welcomeVersion.extend({
+  name: z.string().max(1_000).transform(cleanName),
+  /** The computer's system, as a `process.platform` value. */
+  platform: z.string().max(32),
+  /** The pseudo terminal sessions run in on the computer, if it is Windows. */
+  windowsPty: z
+    .object({ backend: z.literal('conpty'), buildNumber: z.number().int().nonnegative() })
+    .nullable(),
+})
+
+export type Welcome = z.infer<typeof welcomeMessage>
+
+export const refusedMessage = z.object({
+  type: z.literal('refused'),
+  reason: z.enum(['unpaired', 'incompatible']),
+  protocol: z.number(),
+})
+
+/** A project of the computer's. */
+export const remoteProject = z.object({
+  id: z.number(),
+  root: z.string().max(4_096),
+  name: z.string().max(1_000),
+})
+
+export type RemoteProject = z.infer<typeof remoteProject>
+
+export const remoteProjects = z.array(remoteProject).max(1_000)
+
+const sessionExit = z.object({
+  code: z.number().int().nullable(),
+  signal: z.string().max(100).nullable(),
+  abnormal: z.boolean(),
+})
+
+export type SessionExit = z.infer<typeof sessionExit>
+
+/** A session that runs on the computer, or ended there and is kept for reading. */
+export const hostSession = z.object({
+  id,
+  // A chat's folder, for a session of a chat.
+  projectRoot: hostPath,
+  worktreePath: hostPath.nullable(),
+  chatId: id.nullable(),
+  savedSessionId: id.nullable(),
+  toolId: z.enum(TOOL_IDS),
+  providerId: z.string().max(1_000).nullable(),
+  issueId: z.number().int().positive().nullable(),
+  status: z.enum(['running', 'exited']),
+  exit: sessionExit.nullable(),
+  program: z.string().max(1_000).nullable(),
+})
+
+export type HostSession = z.infer<typeof hostSession>
+
+const chatFields = {
+  id,
+  toolId: z.enum(CODING_TOOL_IDS),
+  folder: hostPath,
+  conversationId: z.string().max(1_000).nullable(),
+  title: text,
+  customName: text.nullable(),
+  hasMessages: z.boolean(),
+  createdAt: time,
+  lastOpenedAt: time,
+  providerId: z.string().max(1_000).nullable(),
+  model: z.string().max(1_000).nullable(),
+  agentId: z.string().max(1_000).nullable(),
+}
+
+/** A session of a project kept to continue: its agent's conversation, in a worktree or not. */
+export const hostSavedSession = z.object({
+  ...chatFields,
+  projectRoot: hostPath,
+  worktreePath: hostPath.nullable(),
+})
+
+export type SavedSession = z.infer<typeof hostSavedSession>
+
+/** A chat: an agent's conversation of no project. */
+export const hostChat = z.object({
+  ...chatFields,
+  projectRoot: z.null(),
+  worktreePath: z.null(),
+})
+
+export type Chat = z.infer<typeof hostChat>
+
+export const hostWorktree = z.object({
+  path: hostPath,
+  branch: z.string().max(1_000).nullable(),
+  displayName: z.string().max(1_000),
+  name: z.string().max(1_000).nullable(),
+  createdAt: time,
+  missing: z.boolean(),
+})
+
+export type Worktree = z.infer<typeof hostWorktree>
+
+export const hostProjectFolder = z.object({
+  missing: z.boolean(),
+  branch: z.string().max(1_000).nullable(),
+  displayName: z.string().max(1_000),
+})
+
+export type ProjectFolder = z.infer<typeof hostProjectFolder>
+
+/** An agent a session on the computer starts with, as its menus list them. */
+export const hostAgent = z.object({
+  id,
+  harness: z.enum(CODING_TOOL_IDS),
+  name: z.string().max(1_000),
+  isDefault: z.boolean(),
+})
+
+export type Agent = z.infer<typeof hostAgent>
+
+/** A list the computer sends, each of whose items is checked on its own. */
+export const hostList = z.array(z.unknown()).max(MAX_LISTED)
+
+/** What the computer sends by the root of each of its projects. */
+export const hostByRoot = z
+  .record(z.string(), z.unknown())
+  .refine((roots) => Object.keys(roots).length <= 1_000)
+
+/** What the computer lists of itself once it welcomed the phone (see the desktop's `HostState`). */
+export const hostState = z.object({
+  sessions: hostList,
+  savedSessions: hostList,
+  chats: hostList,
+  worktrees: hostByRoot,
+  projectFolders: hostByRoot,
+  agents: z.array(z.unknown()).max(1_000).nullable(),
+})
+
+const terminalDimension = z.number().int().positive().max(9_999)
+
+export const terminalSize = z.object({ cols: terminalDimension, rows: terminalDimension })
+
+/** What a hook of a session's agent reported (see the desktop's `HookEventReport`). */
+export const hostHookEvent = z.object({
+  event: z.enum(REPORTED_EVENTS),
+  startedAt: time,
+  subagent: z.boolean(),
+  turn: z.string().min(1).max(1_000).nullable(),
+  conversationId: z.string().min(1).max(1_000).nullable().optional(),
+  source: z.string().min(1).max(1_000).nullable().optional(),
+  reason: z.string().min(1).max(1_000).nullable().optional(),
+  provider: z.string().min(1).max(1_000).nullable().optional(),
+  model: z.string().min(1).max(1_000).nullable().optional(),
+}) satisfies z.ZodType<HookEventReport>
+
+const programStatusRecord = z.object({
+  id: z.string().max(1_000).nullable(),
+  state: z.enum(['idle', 'working', 'blocked', 'done', 'error']),
+})
+
+/** What the computer's terminal of a session holds: its screen and what it knows of it. */
+export const hostSnapshot = z.object({
+  snapshot: z.string(),
+  tail: z.string(),
+  cols: terminalDimension,
+  rows: terminalDimension,
+  title: text,
+  seq: count,
+  programStatus: z
+    .object({
+      records: z.array(programStatusRecord).max(1_000),
+      shell: z.string().max(1_000).nullable(),
+    })
+    .optional(),
+  unread: z.boolean().optional(),
+  customName: text.nullable(),
+  createdAt: time,
+  hookEvents: z.array(hostHookEvent).max(1_000).optional(),
+})
+
+export type Snapshot = z.infer<typeof hostSnapshot>
+
+/** Why the computer did not do something, as it says it. */
+const failure = z.object({ ok: z.literal(false), message: text })
+
+export const hostStartResult = z.union([
+  z.object({ ok: z.literal(true), session: hostSession }),
+  failure,
+])
+
+export const hostCreateSavedResult = z.union([
+  z.object({ ok: z.literal(true), session: hostSavedSession }),
+  failure,
+])
+
+export const hostCreateChatResult = z.union([
+  z.object({ ok: z.literal(true), chat: hostChat }),
+  failure,
+])
+
+/** A session to start on the computer, as its window starts one (see the desktop's `StartSessionRequest`). */
+export interface StartSessionRequest {
+  id: string
+  projectRoot: string
+  worktreePath: string | null
+  chatId: string | null
+  savedSessionId: string | null
+  toolId: string
+  agentId: string | null
+  issueId: null
+  cols: number
+  rows: number
+}
+
+/**
+ * What the phone calls on the computer, of what a paired computer may (see
+ * the desktop's `HostFunctions`). What the computer answers is checked with
+ * the schemas above, so the answers are left `unknown` here.
+ */
+export interface HostFunctions {
+  ping(): true
+  getSessionSnapshot(id: string): unknown
+  startSession(request: StartSessionRequest): unknown
+  closeSession(id: string): unknown
+  writeSession(id: string, data: string, binary: boolean): void
+  resizeSession(id: string, cols: number, rows: number): void
+  leaveSession(id: string): void
+  leaveSessions(): void
+  renameSession(id: string, name: string | null): void
+  createSavedSession(root: string, worktreePath: string | null, agentId: string): unknown
+  createChat(agentId: string): unknown
+  windowFocused(): void
+}
+
+/**
+ * What the computer tells the phone, in order (see the desktop's
+ * `ClientFunctions`): the arguments may be anything, and are checked.
+ */
+export interface ClientFunctions {
+  projectsChanged(projects: unknown): void
+  listed(state: unknown): void
+  sessionData(id: unknown, data: unknown, seq: unknown): void
+  sessionUpdated(session: unknown): void
+  sessionHookEvent(id: unknown, report: unknown): void
+  sessionsAdded(sessions: unknown): void
+  sessionClosed(id: unknown): void
+  sessionRenamed(id: unknown, name: unknown): void
+  sessionResized(id: unknown, cols: unknown, rows: unknown): void
+  savedSessionsChanged(sessions: unknown): void
+  chatsChanged(chats: unknown): void
+  archivedChanged(sessions: unknown): void
+  worktreesChanged(root: unknown, worktrees: unknown): void
+  worktreesRemoved(root: unknown, paths: unknown): void
+  projectFolderChanged(root: unknown, folder: unknown): void
+  agentsChanged(agents: unknown): void
+  filesChanged(folder: unknown, entry: unknown): void
+  issuesListing(issues: unknown, labelEvents: unknown): void
+  issuesListed(rest: unknown): void
+  issuesChanged(issues: unknown): void
+  issuesDeleted(ids: unknown): void
+  labelsChanged(labels: unknown): void
+  labelEventsAdded(events: unknown): void
+  subIssuesChanged(links: unknown): void
+  dependenciesChanged(links: unknown): void
+  routinesListing(routines: unknown): void
+  routinesListed(): void
+}
+
+/** The items of a list the computer sent that are what they should be. */
+export function readable<T>(schema: z.ZodType<T>, items: readonly unknown[]): T[] {
+  return items.flatMap((item) => {
+    const parsed = schema.safeParse(item)
+    return parsed.success ? [parsed.data] : []
+  })
+}
+
+/** What the computer sent by the root of each of its projects, where the root is a path. */
+export function byRoot(value: Record<string, unknown>): [root: string, value: unknown][] {
+  return Object.entries(value).filter(([root]) => hostPath.safeParse(root).success)
+}

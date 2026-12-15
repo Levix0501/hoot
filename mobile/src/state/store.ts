@@ -1,0 +1,103 @@
+import { create } from 'zustand'
+import type { WindowsPty } from '../../../src/shared/windows-pty'
+import type { LinkState } from '../remote/computer-link'
+import type {
+  Agent,
+  Chat,
+  HostSession,
+  ProjectFolder,
+  RemoteProject,
+  SavedSession,
+  Worktree,
+} from '../remote/host'
+import type { SessionSignals } from './session-watch'
+
+/** A computer the phone paired with: by the fingerprint of its certificate, and where it was. */
+export interface PairedComputer {
+  id: string
+  name: string
+  host: string
+  port: number
+}
+
+/** A session that runs on a computer, or ended there and is kept for reading. */
+export interface SessionView {
+  info: HostSession
+  /** Whether the computer's snapshot of it was read: until then its name and light are not known. */
+  known: boolean
+  customName: string | null
+  createdAt: number
+  signals: SessionSignals
+}
+
+/** What the phone knows of a computer: how it is connected, and what it last listed. */
+export interface ComputerView {
+  link: LinkState
+  name: string
+  platform: string | null
+  windowsPty: WindowsPty | null
+  /** Its projects; `null` until it listed them. */
+  projects: RemoteProject[] | null
+  /** Whether it listed the rest of what it shows, besides its projects. */
+  listed: boolean
+  sessions: Record<string, SessionView>
+  savedSessions: SavedSession[]
+  chats: Chat[]
+  worktrees: Record<string, Worktree[]>
+  projectFolders: Record<string, ProjectFolder>
+  /** The agents its sessions start with; `null` until it knows them. */
+  agents: Agent[] | null
+}
+
+export interface HootState {
+  /** Whether the paired computers were read. */
+  loaded: boolean
+  computers: PairedComputer[]
+  views: Record<string, ComputerView>
+}
+
+export const useHoot = create<HootState>(() => ({ loaded: false, computers: [], views: {} }))
+
+export function emptyView(name: string): ComputerView {
+  return {
+    link: 'connecting',
+    name,
+    platform: null,
+    windowsPty: null,
+    projects: null,
+    listed: false,
+    sessions: {},
+    savedSessions: [],
+    chats: [],
+    worktrees: {},
+    projectFolders: {},
+    agents: null,
+  }
+}
+
+/** Changes what the phone knows of a computer, while it is one of the paired. */
+export function updateView(
+  id: string,
+  change: (view: ComputerView) => Partial<ComputerView> | null,
+): void {
+  useHoot.setState((state) => {
+    const view = state.views[id]
+    if (view === undefined) return state
+    const changed = change(view)
+    if (changed === null) return state
+    return { views: { ...state.views, [id]: { ...view, ...changed } } }
+  })
+}
+
+/** Changes one session of a computer, while it is listed. */
+export function updateSession(
+  computerId: string,
+  sessionId: string,
+  change: (session: SessionView) => Partial<SessionView>,
+): void {
+  updateView(computerId, (view) => {
+    const session = view.sessions[sessionId]
+    if (session === undefined) return null
+    return { sessions: { ...view.sessions, [sessionId]: { ...session, ...change(session) } } }
+  })
+}

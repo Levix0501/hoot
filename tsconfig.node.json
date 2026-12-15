@@ -25,6 +25,8 @@
     "src/pty-host",
     "src/shared",
     "scripts",
+    "mobile/scripts",
+    "mobile/test",
     "vite.config.ts",
     "vitest.config.ts"
   ]

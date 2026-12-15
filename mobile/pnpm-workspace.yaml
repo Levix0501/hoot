@@ -1,0 +1,8 @@
+# The phone app is a project of its own, apart from Hoot's desktop app at the
+# repository's root: installing one does not install the other.
+packages:
+  - .
+# Peers are what the packages list as such, and nothing else: installed
+# without being asked for, optional ones came in their newest versions, as
+# @react-native/metro-config 0.89 for React Native 0.88.
+autoInstallPeers: false

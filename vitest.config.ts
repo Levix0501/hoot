@@ -2,7 +2,6 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     environment: 'node',
     testTimeout: 30_000,
     // As long for the hooks, which build Git repositories for the worktree tests.
@@ -10,5 +9,19 @@ export default defineConfig({
     // What a test polls for is often done by Git or another process, which on
     // a busy Windows runner can take longer than the default second.
     expect: { poll: { timeout: 10_000 } },
+    projects: [
+      {
+        extends: true,
+        test: { name: 'desktop', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
+      },
+      {
+        extends: true,
+        // The phone app's tests, which run its protocol code against the
+        // desktop's own, compiled as the configuration that checks them says:
+        // the app's own extends Expo's, which only the app's install has.
+        tsconfig: 'tsconfig.node.json',
+        test: { name: 'mobile', include: ['mobile/test/**/*.test.ts'] },
+      },
+    ],
   },
 })

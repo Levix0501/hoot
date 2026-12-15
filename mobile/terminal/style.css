@@ -1,0 +1,25 @@
+@import '@fontsource-variable/geist-mono';
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--background);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The room the phone has for the terminal, shorter than it while the keyboard is up (see `place` in main.ts). */
+#room {
+  position: absolute;
+  inset: 0 8px;
+  overflow: hidden;
+}
+
+#terminal {
+  position: absolute;
+  inset: 0;
+}

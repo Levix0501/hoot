@@ -1,5 +1,17 @@
 # hoot
 
+## 0.1.0-alpha.58
+
+### Minor Changes
+
+- [`d444b53`](https://github.com/Levix0501/hoot/commit/d444b5351c7aaf4743ee818e062eaeb80b08a93b) - The sidebar now lists the sessions that need you at its top, above Projects, Chats and Issues tabs, shows a project's own folder on the project's row and each worktree on a single row with its branch and its sessions, and keeps closed sessions as grey tabs after the open ones.
+
+### Patch Changes
+
+- [`d571398`](https://github.com/Levix0501/hoot/commit/d5713984fb3142e98850d10fe3a9841f2e4badd0) - A Claude Code agent on a model that models.dev does not list anywhere now offers all of Claude Code's effort levels, rather than none.
+
+- [`d571398`](https://github.com/Levix0501/hoot/commit/d5713984fb3142e98850d10fe3a9841f2e4badd0) - An agent on a model added to a provider by hand before models.dev lists it there, such as DeepSeek V4.1 Flash 1214 on Bailian Plan, now offers the effort levels and keeps to the token limits that most other providers list for that model.
+
 ## 0.1.0-alpha.57
 
 ### Patch Changes

@@ -62,7 +62,7 @@ public final class HootTlsModule: Module {
       Identity.reset()
     }
 
-    AsyncFunction("connect") { (options: ConnectOptions, promise: Promise) in
+    AsyncFunction("connect") { [self] (options: ConnectOptions, promise: Promise) in
       let identity: SecIdentity
       do {
         identity = try Identity.secIdentity()

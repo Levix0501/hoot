@@ -73,7 +73,7 @@ final class Connection {
   func send(_ line: String) {
     var data = Data(line.utf8)
     data.append(0x0A)
-    queue.async {
+    queue.async { [self] in
       guard !self.closed else { return }
       self.unsent += data.count
       if self.unsent > maxUnsent {

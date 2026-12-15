@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.57
+
+### Patch Changes
+
+- [`0a2b42e`](https://github.com/Levix0501/hoot/commit/0a2b42ed07e351c01590e676df4ffab6f8b9ef70) - A Terminal session's light no longer keeps what a program in it reported once that program ends, after Hoot restarted or when another computer shows the session.
+
 ## 0.1.0-alpha.56
 
 ### Patch Changes

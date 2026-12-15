@@ -8,6 +8,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react'
+import { useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
 import { isRemotePath } from '../../shared/remote'
@@ -18,7 +19,7 @@ import { focusAfterOverlay, isSessionRunning, useAppStore } from '../store/app-s
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
-import { PlaceLine, PlaceLineRoom, usePlace } from './place-sessions'
+import { PlaceCard, PlaceCardTrigger, PlaceLine, PlaceLineRoom, usePlace } from './place-sessions'
 import { StateLight } from './state-light'
 import { Badge } from './ui/badge'
 import { CollapsibleTrigger } from './ui/collapsible'
@@ -169,6 +170,8 @@ function ProjectMenuEntries({
  * shows its `⋯` button in the light's place, which opens the same menu as a
  * right click, and right of it, unless the folder is missing, its `+`, which
  * starts a session in the folder as a worktree's `+` does in the worktree.
+ * With more than one session in the folder, open or not, the pointer resting
+ * on it opens the card of all of them (see `PlaceCard`).
  */
 export function ProjectItem({
   project,
@@ -191,112 +194,121 @@ export function ProjectItem({
   // Expanded, its worktrees' rows show the light of their own sessions.
   const summary = expanded ? place.summary : sessionsSummary(states)
   const Folder = expanded ? FolderOpenIcon : FolderClosedIcon
+  const [newSessionOpen, setNewSessionOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const [contextOpen, setContextOpen] = useState(false)
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        className="group/menu-item relative"
-        data-testid="project-item"
-        data-project-root={project.root}
-        data-missing={missing}
-      >
-        <CollapsibleTrigger
-          render={
-            <SidebarMenuButton
-              isActive={place.current}
-              // Highlighted also while the pointer is on one of the buttons over it.
-              className={cn(
-                'cursor-default group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2',
-                place.twoLines && 'h-auto items-start py-[5px]',
-              )}
-              data-testid="project-item-button"
-            />
-          }
+    <PlaceCard place={place} blocked={newSessionOpen || actionsOpen || contextOpen}>
+      <ContextMenu onOpenChange={setContextOpen}>
+        <ContextMenuTrigger
+          render={<PlaceCardTrigger render={<div />} />}
+          className="group/menu-item relative"
+          data-scroll-scope=""
+          data-testid="project-item"
+          data-project-root={project.root}
+          data-missing={missing}
         >
-          <Folder className={cn(place.twoLines && 'mt-0.5')} data-testid="project-folder-icon" />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex min-w-0 items-center gap-1.5 leading-5">
-              <span className="min-w-0 truncate" data-testid="project-name">
-                {project.name}
-                {folder !== undefined && folder.displayName !== '' && (
-                  <BranchNote branch={folder.displayName} testId="project-branch" />
+          <CollapsibleTrigger
+            render={
+              <SidebarMenuButton
+                isActive={place.current}
+                // Highlighted also while the pointer is on one of the buttons over it.
+                className={cn(
+                  'cursor-default group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2',
+                  place.twoLines && 'h-auto items-start py-[5px]',
+                )}
+                data-testid="project-item-button"
+              />
+            }
+          >
+            <Folder className={cn(place.twoLines && 'mt-0.5')} data-testid="project-folder-icon" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5 leading-5">
+                <span className="min-w-0 truncate" data-testid="project-name">
+                  {project.name}
+                  {folder !== undefined && folder.displayName !== '' && (
+                    <BranchNote branch={folder.displayName} testId="project-branch" />
+                  )}
+                </span>
+                {missing && (
+                  <Badge variant="outline" className="shrink-0" data-testid="project-missing">
+                    Missing
+                  </Badge>
                 )}
               </span>
-              {missing && (
-                <Badge variant="outline" className="shrink-0" data-testid="project-missing">
-                  Missing
-                </Badge>
-              )}
+              {place.twoLines && <PlaceLineRoom />}
             </span>
-            {place.twoLines && <PlaceLineRoom />}
-          </span>
-          {summary && (
-            <>
-              <StateLight
-                state={summary.state}
-                className={cn(place.twoLines && 'mt-1', HIDDEN_UNDER_BUTTONS)}
-                testId="project-light"
+            {summary && (
+              <>
+                <StateLight
+                  state={summary.state}
+                  className={cn(place.twoLines && 'mt-1', HIDDEN_UNDER_BUTTONS)}
+                  testId="project-light"
+                />
+                <span className="sr-only">{summary.description}</span>
+              </>
+            )}
+            <ButtonsRoom one={missing} />
+          </CollapsibleTrigger>
+          {place.twoLines && <PlaceLine place={place} clickable />}
+
+          <DropdownMenu onOpenChange={setActionsOpen}>
+            <DropdownMenuTrigger
+              render={
+                <SidebarMenuAction
+                  showOnHover
+                  // The button pointed at stands out on the highlighted row.
+                  className={cn(
+                    'hover:bg-sidebar-foreground/10',
+                    !missing && 'right-7',
+                    place.twoLines && ON_FIRST_LINE,
+                  )}
+                  aria-label={`More actions for ${project.name}`}
+                  data-testid="project-actions-button"
+                />
+              }
+            >
+              <MoreHorizontalIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-auto min-w-48"
+              finalFocus={focusAfterOverlay}
+            >
+              <ProjectMenuEntries
+                components={dropdownMenuParts}
+                project={project}
+                testId="project-actions"
               />
-              <span className="sr-only">{summary.description}</span>
-            </>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {!missing && (
+            <NewWorktreeSessionButton
+              projectRoot={project.root}
+              worktreePath={null}
+              testId="project-new-session-agent"
+              open={newSessionOpen}
+              onOpenChange={setNewSessionOpen}
+              render={
+                <SidebarMenuAction
+                  showOnHover
+                  className={cn('hover:bg-sidebar-foreground/10', place.twoLines && ON_FIRST_LINE)}
+                  aria-label={`New session in ${project.name}`}
+                  data-testid="project-new-session-button"
+                />
+              }
+            >
+              <PlusIcon />
+            </NewWorktreeSessionButton>
           )}
-          <ButtonsRoom one={missing} />
-        </CollapsibleTrigger>
-        {place.twoLines && <PlaceLine place={place} clickable />}
+        </ContextMenuTrigger>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <SidebarMenuAction
-                showOnHover
-                // The button pointed at stands out on the highlighted row.
-                className={cn(
-                  'hover:bg-sidebar-foreground/10',
-                  !missing && 'right-7',
-                  place.twoLines && ON_FIRST_LINE,
-                )}
-                aria-label={`More actions for ${project.name}`}
-                data-testid="project-actions-button"
-              />
-            }
-          >
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="w-auto min-w-48"
-            finalFocus={focusAfterOverlay}
-          >
-            <ProjectMenuEntries
-              components={dropdownMenuParts}
-              project={project}
-              testId="project-actions"
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {!missing && (
-          <NewWorktreeSessionButton
-            projectRoot={project.root}
-            worktreePath={null}
-            testId="project-new-session-agent"
-            render={
-              <SidebarMenuAction
-                showOnHover
-                className={cn('hover:bg-sidebar-foreground/10', place.twoLines && ON_FIRST_LINE)}
-                aria-label={`New session in ${project.name}`}
-                data-testid="project-new-session-button"
-              />
-            }
-          >
-            <PlusIcon />
-          </NewWorktreeSessionButton>
-        )}
-      </ContextMenuTrigger>
-
-      <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
-        <ProjectMenuEntries components={contextMenuParts} project={project} testId="context" />
-      </ContextMenuContent>
-    </ContextMenu>
+        <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
+          <ProjectMenuEntries components={contextMenuParts} project={project} testId="context" />
+        </ContextMenuContent>
+      </ContextMenu>
+    </PlaceCard>
   )
 }

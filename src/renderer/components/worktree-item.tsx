@@ -16,7 +16,7 @@ import type { WorktreeRow } from '../store/worktree-rows'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries, ProjectAgentMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
-import { PlaceLine, PlaceLineRoom, usePlace } from './place-sessions'
+import { PlaceCard, PlaceCardTrigger, PlaceLine, PlaceLineRoom, usePlace } from './place-sessions'
 import { BranchNote, ButtonsRoom, HIDDEN_UNDER_BUTTONS, ON_FIRST_LINE } from './project-item'
 import { StateLight } from './state-light'
 import { Badge } from './ui/badge'
@@ -198,7 +198,9 @@ function WorktreeMenuEntries({
  * the keyboard focus into it, shows its `⋯` button in the light's place,
  * which opens the same menu as a right click, and right of it, unless the
  * worktree is missing, its `+`, whose menu starts a session in the worktree
- * with the agent chosen, or a Terminal session.
+ * with the agent chosen, or a Terminal session. With more than one session,
+ * open or not, the pointer resting on it opens the card of all of them (see
+ * `PlaceCard`).
  */
 export function WorktreeItem({
   projectRoot,
@@ -209,129 +211,134 @@ export function WorktreeItem({
 }) {
   const place = usePlace(projectRoot, worktree.path)
   const [newSessionOpen, setNewSessionOpen] = useState(false)
+  const [actionsOpen, setActionsOpen] = useState(false)
+  const [contextOpen, setContextOpen] = useState(false)
   const title = worktree.name ?? worktree.displayName
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        render={<SidebarMenuItem />}
-        data-testid="worktree-item"
-        data-project-root={projectRoot}
-        data-worktree-path={worktree.path}
-        data-missing={worktree.missing}
-        data-locked={worktree.locked}
-      >
-        <SidebarMenuButton
-          render={<button type="button" />}
-          isActive={place.current}
-          // Highlighted also while the pointer is on one of the buttons over
-          // it. Its name lines up with the project's.
-          className={cn(
-            'cursor-default pl-[30px] group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2',
-            place.twoLines && 'h-auto items-start py-[5px]',
-          )}
-          onClick={() => {
-            if (!place.open() && !worktree.missing) setNewSessionOpen(true)
-          }}
-          data-testid="worktree-row"
+    <PlaceCard place={place} blocked={newSessionOpen || actionsOpen || contextOpen}>
+      <ContextMenu onOpenChange={setContextOpen}>
+        <ContextMenuTrigger
+          render={<PlaceCardTrigger render={<SidebarMenuItem />} />}
+          data-scroll-scope=""
+          data-testid="worktree-item"
+          data-project-root={projectRoot}
+          data-worktree-path={worktree.path}
+          data-missing={worktree.missing}
+          data-locked={worktree.locked}
         >
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="flex min-w-0 items-center gap-1.5 leading-5">
-              <span className="min-w-0 truncate" data-testid="worktree-name">
-                <span data-user-text="">{title}</span>
-                <BranchNote branch={worktree.displayName} testId="worktree-branch" />
-              </span>
-              {worktree.missing && (
-                <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
-                  Missing
-                </Badge>
-              )}
-              {worktree.locked && (
-                <Badge variant="secondary" className="shrink-0" data-testid="worktree-locked">
-                  Locked
-                </Badge>
-              )}
-            </span>
-            {place.twoLines && <PlaceLineRoom />}
-          </span>
-          {place.summary && (
-            <>
-              <StateLight
-                state={place.summary.state}
-                className={cn(place.twoLines && 'mt-1', HIDDEN_UNDER_BUTTONS)}
-                testId="worktree-light"
-              />
-              <span className="sr-only">{place.summary.description}</span>
-            </>
-          )}
-          <ButtonsRoom one={worktree.missing} />
-        </SidebarMenuButton>
-        {place.twoLines && <PlaceLine place={place} />}
-
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <SidebarMenuAction
-                showOnHover
-                // The button pointed at stands out on the highlighted row.
-                className={cn(
-                  'hover:bg-sidebar-foreground/10',
-                  !worktree.missing && 'right-7',
-                  place.twoLines && ON_FIRST_LINE,
+          <SidebarMenuButton
+            render={<button type="button" />}
+            isActive={place.current}
+            // Highlighted also while the pointer is on one of the buttons over
+            // it. Its name lines up with the project's.
+            className={cn(
+              'cursor-default pl-[30px] group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2',
+              place.twoLines && 'h-auto items-start py-[5px]',
+            )}
+            onClick={() => {
+              if (!place.open() && !worktree.missing) setNewSessionOpen(true)
+            }}
+            data-testid="worktree-row"
+          >
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5 leading-5">
+                <span className="min-w-0 truncate" data-testid="worktree-name">
+                  <span data-user-text="">{title}</span>
+                  <BranchNote branch={worktree.displayName} testId="worktree-branch" />
+                </span>
+                {worktree.missing && (
+                  <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
+                    Missing
+                  </Badge>
                 )}
-                aria-label={`More actions for ${title}`}
-                // Its label names the worktree.
-                data-user-text=""
-                data-testid="worktree-actions-button"
+                {worktree.locked && (
+                  <Badge variant="secondary" className="shrink-0" data-testid="worktree-locked">
+                    Locked
+                  </Badge>
+                )}
+              </span>
+              {place.twoLines && <PlaceLineRoom />}
+            </span>
+            {place.summary && (
+              <>
+                <StateLight
+                  state={place.summary.state}
+                  className={cn(place.twoLines && 'mt-1', HIDDEN_UNDER_BUTTONS)}
+                  testId="worktree-light"
+                />
+                <span className="sr-only">{place.summary.description}</span>
+              </>
+            )}
+            <ButtonsRoom one={worktree.missing} />
+          </SidebarMenuButton>
+          {place.twoLines && <PlaceLine place={place} />}
+
+          <DropdownMenu onOpenChange={setActionsOpen}>
+            <DropdownMenuTrigger
+              render={
+                <SidebarMenuAction
+                  showOnHover
+                  // The button pointed at stands out on the highlighted row.
+                  className={cn(
+                    'hover:bg-sidebar-foreground/10',
+                    !worktree.missing && 'right-7',
+                    place.twoLines && ON_FIRST_LINE,
+                  )}
+                  aria-label={`More actions for ${title}`}
+                  // Its label names the worktree.
+                  data-user-text=""
+                  data-testid="worktree-actions-button"
+                />
+              }
+            >
+              <MoreHorizontalIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-auto min-w-48"
+              finalFocus={focusAfterOverlay}
+            >
+              <WorktreeMenuEntries
+                components={dropdownMenuParts}
+                projectRoot={projectRoot}
+                worktree={worktree}
+                testId="worktree"
               />
-            }
-          >
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="w-auto min-w-48"
-            finalFocus={focusAfterOverlay}
-          >
-            <WorktreeMenuEntries
-              components={dropdownMenuParts}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {!worktree.missing && (
+            <NewWorktreeSessionButton
               projectRoot={projectRoot}
-              worktree={worktree}
-              testId="worktree"
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
+              worktreePath={worktree.path}
+              testId="worktree-new-session-agent"
+              open={newSessionOpen}
+              onOpenChange={setNewSessionOpen}
+              render={
+                <SidebarMenuAction
+                  showOnHover
+                  className={cn('hover:bg-sidebar-foreground/10', place.twoLines && ON_FIRST_LINE)}
+                  aria-label={`New session in ${title}`}
+                  data-user-text=""
+                  data-testid="worktree-new-session-button"
+                />
+              }
+            >
+              <PlusIcon />
+            </NewWorktreeSessionButton>
+          )}
+        </ContextMenuTrigger>
 
-        {!worktree.missing && (
-          <NewWorktreeSessionButton
+        <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
+          <WorktreeMenuEntries
+            components={contextMenuParts}
             projectRoot={projectRoot}
-            worktreePath={worktree.path}
-            testId="worktree-new-session-agent"
-            open={newSessionOpen}
-            onOpenChange={setNewSessionOpen}
-            render={
-              <SidebarMenuAction
-                showOnHover
-                className={cn('hover:bg-sidebar-foreground/10', place.twoLines && ON_FIRST_LINE)}
-                aria-label={`New session in ${title}`}
-                data-user-text=""
-                data-testid="worktree-new-session-button"
-              />
-            }
-          >
-            <PlusIcon />
-          </NewWorktreeSessionButton>
-        )}
-      </ContextMenuTrigger>
-
-      <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
-        <WorktreeMenuEntries
-          components={contextMenuParts}
-          projectRoot={projectRoot}
-          worktree={worktree}
-          testId="worktree-context"
-        />
-      </ContextMenuContent>
-    </ContextMenu>
+            worktree={worktree}
+            testId="worktree-context"
+          />
+        </ContextMenuContent>
+      </ContextMenu>
+    </PlaceCard>
   )
 }

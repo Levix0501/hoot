@@ -1,3 +1,4 @@
+import { useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import {
@@ -19,7 +20,11 @@ import {
 import { layoutTabs, tabTarget } from '../store/pane-layout'
 import { inTabOrder, tabKey } from '../store/session-order'
 import { AgentIcon } from './provider-icon'
+import { ScrollingText } from './scrolling-text'
+import { SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
+import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from './ui/hover-card'
 
 /*
  * A place is where sessions run in a project: its own folder, whose row is
@@ -89,14 +94,16 @@ function mostPressing(sessions: readonly UiSession[]): UiSession | undefined {
 export interface Place {
   /** Its open sessions, in the order of their tabs. */
   sessions: UiSession[]
-  /** Of its saved sessions that are not open, the one opened last. */
-  latestClosed: SavedSessionInfo | undefined
+  /** Its saved sessions that are not open, the one opened last first. */
+  closed: SavedSessionInfo[]
   /** The light of its open sessions; `null` without them. */
   summary: SessionsSummary | null
   /** Whether the session shown is one of its own. */
   current: boolean
   /** Whether its row has a second line (see `PlaceLine`). */
   twoLines: boolean
+  /** Whether it has more than one session, open or closed, which its card lists (see `PlaceCard`). */
+  many: boolean
   /**
    * Opens one of its sessions: the most pressing of those open, or else the
    * one opened last; `false` when it has none.
@@ -107,16 +114,18 @@ export interface Place {
 /** A place's sessions as its row shows them (see `Place`). */
 export function usePlace(projectRoot: string, path: string | null): Place {
   const sessions = useAppStore(useShallow((state) => openSessionsOf(state, projectRoot, path)))
-  const latestClosed = useAppStore((state) => closedSessionsOf(state, projectRoot, path)[0])
+  const closed = useAppStore(useShallow((state) => closedSessionsOf(state, projectRoot, path)))
   const shown = useAppStore(currentSessionId)
   const selectSession = useAppStore((state) => state.selectSession)
   const openSavedSession = useAppStore((state) => state.openSavedSession)
+  const latestClosed = closed[0]
   return {
     sessions,
-    latestClosed,
+    closed,
     summary: sessionsSummary(sessions.map((session) => sessionState(session))),
     current: sessions.some((session) => session.id === shown),
     twoLines: sessions.length > 0 || latestClosed !== undefined,
+    many: sessions.length + closed.length > 1,
     open() {
       const target = mostPressing(sessions)
       if (target !== undefined) {
@@ -173,16 +182,19 @@ function SessionChip({ session, shown }: { session: UiSession; shown: boolean })
  * the first few of them, then how many more there are; otherwise the agent
  * and name of the session a click on the row opens, the one open or else
  * the one opened last, which a click opens too with `clickable`, for a row
- * whose own click does something else. Nothing without sessions.
+ * whose own click does something else. Cut off, the name scrolls while the
+ * pointer is on the row, which is marked `data-scroll-scope` (see
+ * `ScrollingText`). Nothing without sessions.
  */
 export function PlaceLine({ place, clickable = false }: { place: Place; clickable?: boolean }) {
   const shown = useAppStore(currentSessionId)
   const only = place.sessions.length === 1 ? place.sessions[0] : undefined
+  const latestClosed = place.closed[0]
   const name = useAppStore((state) =>
     only !== undefined
       ? shownSessionName(state, only)
-      : place.latestClosed !== undefined
-        ? chatName(place.latestClosed)
+      : latestClosed !== undefined
+        ? chatName(latestClosed)
         : null,
   )
   // Over the room the row leaves for it, where the name starts; clicks
@@ -203,14 +215,14 @@ export function PlaceLine({ place, clickable = false }: { place: Place; clickabl
       </div>
     )
   }
-  const lead = only ?? place.latestClosed
+  const lead = only ?? latestClosed
   if (lead === undefined || name === null) return null
   const label = (
     <>
       <AgentIcon toolId={lead.toolId} providerId={lead.providerId} className="size-3 shrink-0" />
-      <span className="min-w-0 truncate" data-session-name="">
+      <ScrollingText fade="1.25rem" data-session-name="">
         {name}
-      </span>
+      </ScrollingText>
     </>
   )
   return (
@@ -230,5 +242,174 @@ export function PlaceLine({ place, clickable = false }: { place: Place; clickabl
         </span>
       )}
     </div>
+  )
+}
+
+/** How long the pointer rests on a place's row before its card opens, in milliseconds. */
+const CARD_OPEN_DELAY = 300
+
+/** How long a place's card stays open after the pointer leaves it and its row, in milliseconds. */
+const CARD_CLOSE_DELAY = 150
+
+/** An item of a place's card, laid out as a menu's. */
+const CARD_ITEM =
+  'flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-sm outline-hidden select-none hover:bg-accent focus-visible:bg-accent data-current:bg-accent'
+
+/**
+ * Pressed, an item of a place's card leaves the keyboard focus where it is,
+ * for the session it opens to take.
+ */
+function keepFocus(event: MouseEvent<HTMLElement>): void {
+  if (event.button === 0) event.preventDefault()
+}
+
+/**
+ * One of a place's open sessions in its card: its agent's icon, its name and
+ * its light; shaded while it is shown. A click shows it.
+ */
+function OpenSessionItem({
+  session,
+  shown,
+  onPick,
+}: {
+  session: UiSession
+  shown: boolean
+  onPick(): void
+}) {
+  const selectSession = useAppStore((state) => state.selectSession)
+  const name = useAppStore((state) => shownSessionName(state, session))
+  const state = sessionState(session)
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<button type="button" />}
+        className={CARD_ITEM}
+        onMouseDown={keepFocus}
+        onClick={() => {
+          onPick()
+          selectSession(session.id)
+        }}
+        aria-current={shown || undefined}
+        data-current={shown || undefined}
+        data-scroll-scope=""
+        data-testid="place-card-session"
+        data-session-id={session.id}
+        data-state={state}
+      >
+        <AgentIcon
+          toolId={session.toolId}
+          providerId={session.providerId}
+          className="size-4 shrink-0"
+        />
+        <ScrollingText className="flex-auto" fade="1.25rem" data-session-name="">
+          {name}
+        </ScrollingText>
+        <StateLight state={state} />
+        <span className="sr-only">{stateDescription(state, session.exit)}</span>
+      </ContextMenuTrigger>
+      {session.savedSessionId !== null ? (
+        <SavedSessionMenu savedId={session.savedSessionId} testId="place-card-context" />
+      ) : (
+        <SessionMenu session={session} testId="place-card-context" />
+      )}
+    </ContextMenu>
+  )
+}
+
+/**
+ * One of a place's saved sessions that are not open in its card, grey: its
+ * agent's icon and its name. A click opens it again.
+ */
+function ClosedSessionItem({ saved, onPick }: { saved: SavedSessionInfo; onPick(): void }) {
+  const openSavedSession = useAppStore((state) => state.openSavedSession)
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<button type="button" />}
+        className={cn(CARD_ITEM, 'text-muted-foreground')}
+        onMouseDown={keepFocus}
+        onClick={() => {
+          onPick()
+          openSavedSession(saved.id)
+        }}
+        data-scroll-scope=""
+        data-testid="place-card-closed"
+        data-saved-id={saved.id}
+      >
+        <AgentIcon
+          toolId={saved.toolId}
+          providerId={saved.providerId}
+          className="size-4 shrink-0 opacity-50"
+        />
+        <ScrollingText className="flex-auto" fade="1.25rem" data-session-name="">
+          {chatName(saved)}
+        </ScrollingText>
+      </ContextMenuTrigger>
+      <SavedSessionMenu savedId={saved.id} testId="place-card-context" />
+    </ContextMenu>
+  )
+}
+
+/**
+ * The element a place's row is drawn as, which opens the place's card while
+ * the pointer rests on it (see `PlaceCard`), rendered as `render`.
+ */
+export function PlaceCardTrigger(props: ComponentProps<typeof HoverCardTrigger>) {
+  return <HoverCardTrigger delay={CARD_OPEN_DELAY} closeDelay={CARD_CLOSE_DELAY} {...props} />
+}
+
+/**
+ * The card a place's row (`children`, drawn as a `PlaceCardTrigger`) opens at
+ * its right while the pointer rests on it, when the place has more than one
+ * session: its open sessions, in the order of their tabs, then, set apart by
+ * a line, the others, the one opened last first, grey. A click on one shows
+ * it, or opens it again, and closes the card; its context menu is the one of
+ * its tab. A name that is cut off scrolls while the pointer is on it. While
+ * one of the row's menus is open (`blocked`), the card is not.
+ */
+export function PlaceCard({
+  place,
+  blocked,
+  children,
+}: {
+  place: Place
+  blocked: boolean
+  children: ReactNode
+}) {
+  const shown = useAppStore(currentSessionId)
+  const [open, setOpen] = useState(false)
+  if (open && blocked) setOpen(false)
+  const pick = () => setOpen(false)
+  return (
+    <HoverCard open={open && place.many} onOpenChange={(next) => setOpen(next && !blocked)}>
+      {children}
+      {/*
+        Its first name lines up with the row's. It may lie over the window's
+        top row, which drags the window, and takes the pointer there too.
+      */}
+      <HoverCardContent
+        side="right"
+        align="start"
+        sideOffset={15}
+        alignOffset={-3}
+        className="max-h-(--available-height) w-auto max-w-72 min-w-48 overflow-y-auto p-1 [app-region:no-drag]"
+        data-testid="place-card"
+      >
+        {place.sessions.map((session) => (
+          <OpenSessionItem
+            key={session.id}
+            session={session}
+            shown={session.id === shown}
+            onPick={pick}
+          />
+        ))}
+        {place.sessions.length > 0 && place.closed.length > 0 && (
+          <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+        )}
+        {place.closed.map((saved) => (
+          <ClosedSessionItem key={saved.id} saved={saved} onPick={pick} />
+        ))}
+      </HoverCardContent>
+    </HoverCard>
   )
 }

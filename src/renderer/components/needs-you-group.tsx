@@ -107,12 +107,13 @@ function NeedsYouRow({ session, onOpen }: { session: UiSession; onOpen(): void }
 }
 
 /**
- * The sidebar's Needs you group, above its tabs: every session that waits
- * on the user, of any project, computer or chat, those waiting for an
- * answer first, then those stopped by an error, then those done; the newest
- * first among each. A session shown from here keeps its row until another
- * is shown, though being viewed it no longer waits. Gone while none waits;
- * while many do, it scrolls, no higher than two fifths of the sidebar.
+ * The sidebar's Needs you group, below its tabs, above Settings: every
+ * session that waits on the user, of any project, computer or chat, those
+ * waiting for an answer first, then those stopped by an error, then those
+ * done; the newest first among each. A session shown from here keeps its
+ * row until another is shown, though being viewed it no longer waits. Gone
+ * while none waits; while many do, it scrolls, no higher than two fifths of
+ * the sidebar.
  */
 export function NeedsYouGroup() {
   const selectSession = useAppStore((state) => state.selectSession)

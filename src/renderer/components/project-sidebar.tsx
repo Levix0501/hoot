@@ -1,4 +1,4 @@
-import { FolderPlusIcon, RepeatIcon, SettingsIcon } from 'lucide-react'
+import { FolderPlusIcon, RepeatIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
@@ -11,6 +11,7 @@ import { isRoutinesPage } from '../store/page-history'
 import { ChatItem } from './chat-item'
 import { ComputerGroups } from './computer-group'
 import { IssuesPanel } from './issues/issues-panel'
+import { useShownProjectId } from './issues/use-issue-projects'
 import { NeedsYouGroup } from './needs-you-group'
 import { NewChatItem } from './new-chat-item'
 import { OpenIssueCount } from './open-issue-count'
@@ -55,7 +56,7 @@ function ProjectEntry({ project }: { project: Project }) {
   )
 }
 
-/** The row after this computer's projects that adds a project, with the folder picked. */
+/** The row above this computer's projects that adds a project, with the folder picked. */
 function AddProjectItem() {
   const addProject = useAppStore((state) => state.addProject)
   return (
@@ -73,8 +74,8 @@ function AddProjectItem() {
 }
 
 /**
- * The Projects tab: this computer's projects, each with its rows, then the
- * row that adds a project, then a group for each other computer added.
+ * The Projects tab: the row that adds a project, then this computer's
+ * projects, each with its rows, then a group for each other computer added.
  */
 function ProjectsPanel() {
   const projects = useAppStore((state) => state.projects)
@@ -82,10 +83,10 @@ function ProjectsPanel() {
     <>
       <SidebarGroup>
         <SidebarMenu className="gap-px" data-testid="project-list">
+          <AddProjectItem />
           {projects.map((project) => (
             <ProjectEntry key={project.root} project={project} />
           ))}
-          <AddProjectItem />
         </SidebarMenu>
       </SidebarGroup>
       <ComputerGroups />
@@ -246,7 +247,29 @@ function SidebarTabs() {
   )
 }
 
-/** The sidebar's Routines row, above Settings: opens the repeatable routines page. */
+/**
+ * The sidebar's New issue row, below New chat: opens the new issue dialog
+ * for the project of what the main area shows.
+ */
+function NewIssueItem() {
+  const openNewIssue = useAppStore((state) => state.openNewIssue)
+  const projectId = useShownProjectId()
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        // Pressing it leaves the keyboard focus where it is, which the dialog gives back.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => openNewIssue(projectId)}
+        data-testid="sidebar-new-issue"
+      >
+        <SquarePenIcon />
+        <span>New issue</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+/** The sidebar's Routines row, below New issue: opens the repeatable routines page. */
 function RoutinesItem() {
   const showRoutines = useAppStore((state) => state.showRoutines)
   const selected = useAppStore((state) => isRoutinesPage(state.currentPage))
@@ -278,17 +301,19 @@ export function ProjectSidebar() {
       */}
       <SidebarHeader className="-mr-px h-11.5 shrink-0 [app-region:drag]" />
       <SidebarGroup className="shrink-0 pb-0">
-        <SidebarMenu>
+        <SidebarMenu className="gap-px">
           <NewChatItem />
+          <NewIssueItem />
+          <RoutinesItem />
         </SidebarMenu>
       </SidebarGroup>
-      <NeedsYouGroup />
       <SidebarTabs />
       {/* Between the tabs and the footer, from edge to edge, 1px also in a low window. */}
       <SidebarSeparator className="mx-0 shrink-0" />
+      {/* Below the tabs, so that they stay where they are as it comes and goes. */}
+      <NeedsYouGroup />
       <SidebarFooter>
         <SidebarMenu className="gap-px">
-          <RoutinesItem />
           {/*
             While a newer version of Hoot is out, its button stands at the
             right of Settings, as far from the row's right end as from its

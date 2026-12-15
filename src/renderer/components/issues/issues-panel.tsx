@@ -1,4 +1,4 @@
-import { CircleDotIcon, PlusIcon, SendIcon, SquarePenIcon } from 'lucide-react'
+import { CircleDotIcon, PlusIcon, SendIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -11,12 +11,11 @@ import {
   type IssueGroup,
   type IssueStatus,
 } from '../../../shared/issues'
-import { parseRemotePath, remoteId } from '../../../shared/remote'
 import { endIssueDrag, ISSUE_DRAG_TYPE, startIssueDrag, useIssueDrag } from '../../lib/issue-drag'
 import { STATUS_OPTIONS, statusLabel } from '../../lib/issue-properties'
 import { shortTimeAgo } from '../../lib/time'
 import { cn } from '../../lib/utils'
-import { currentSessionId, focusAfterOverlay, useAppStore } from '../../store/app-store'
+import { focusAfterOverlay, useAppStore } from '../../store/app-store'
 import { dropdownMenuParts } from '../menu-parts'
 import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/context-menu'
@@ -33,34 +32,10 @@ import { StatusIcon } from './issue-icons'
 import { pickByDigit, PropertyMenuItems, type PropertyMenu } from './property-menu'
 import { StatusOptionIcon } from './property-picker'
 import { useNow } from './relative-time'
-import { useComputers, useIssueProjects } from './use-issue-projects'
+import { useIssueProjects, useShownProjectId } from './use-issue-projects'
 
 /** The statuses of open issues, which the tab lists them under, in the order of the issue list. */
 const OPEN_STATUSES = STATUS_GROUP_ORDER.filter((status) => !isCompleted(status))
-
-/**
- * The project of what the main area shows, of this computer or another: an
- * issue's, or a session's but a chat's; `null` for none.
- */
-function useShownProjectId(): number | null {
-  const computers = useComputers()
-  return useAppStore((state) => {
-    const page = state.currentPage
-    if (page?.kind === 'issue' || page?.kind === 'issue-tab') {
-      return state.issues.find((issue) => issue.id === page.issueId)?.projectId ?? null
-    }
-    const id = currentSessionId(state)
-    const session = state.sessions.find((entry) => entry.id === id)
-    if (!session || session.chatId !== null) return null
-    const remote = parseRemotePath(session.projectRoot)
-    if (remote === null) {
-      return state.projects.find((project) => project.root === session.projectRoot)?.id ?? null
-    }
-    const computer = computers.find((candidate) => candidate.id === remote.computerId)
-    const project = computer?.projects.find((candidate) => candidate.root === remote.path)
-    return computer && project ? remoteId(computer.slot, project.id) : null
-  })
-}
 
 /**
  * The button over the right end of an issue's row that sends the issue to an
@@ -382,38 +357,21 @@ function StatusSection({
 /**
  * The first row of the Issues tab, which shows the issue list, with what is
  * checked in its Project filter as it is, and is selected while the list is
- * shown; an issue's page selects the issue's row instead. Pointing at it,
- * or moving the keyboard focus into it, shows its button, which opens the
- * new issue dialog for the project of what the main area shows.
+ * shown; an issue's page selects the issue's row instead.
  */
 function AllIssuesItem() {
   const showIssueList = useAppStore((state) => state.showIssueList)
-  const openNewIssue = useAppStore((state) => state.openNewIssue)
   const selected = useAppStore((state) => state.currentPage?.kind === 'issue-list')
-  const projectId = useShownProjectId()
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={selected}
         onClick={() => showIssueList()}
-        // Highlighted also while the pointer is on its button.
-        className="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground"
         data-testid="sidebar-issues"
       >
         <CircleDotIcon />
-        <span className="min-w-0 flex-1 truncate">All issues</span>
+        <span>All issues</span>
       </SidebarMenuButton>
-      <SidebarMenuAction
-        showOnHover
-        className="hover:bg-sidebar-foreground/10"
-        aria-label="New issue"
-        // Pressing it leaves the keyboard focus where it is, which the dialog gives back.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => openNewIssue(projectId)}
-        data-testid="new-issue-button"
-      >
-        <SquarePenIcon />
-      </SidebarMenuAction>
     </SidebarMenuItem>
   )
 }

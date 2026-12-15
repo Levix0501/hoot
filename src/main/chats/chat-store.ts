@@ -117,11 +117,10 @@ export interface ChatChanges {
  * The chats and saved sessions, kept in the database. A chat has no project;
  * a saved session has one, and a worktree of it, or none for one in the
  * project's own folder. The chats come in the order of the sidebar's Chats
- * group, by when they were last opened, newest first; the saved sessions come
- * by when they were made, oldest first, as they show below their worktree or
- * their project's Local row. Those the user archived are in neither list,
- * but in the archive, until they are unarchived; those the user deleted are
- * in neither, and are kept with their conversations.
+ * tab, by when they were last opened, newest first; the saved sessions come
+ * by when they were made, oldest first. Those the user archived are in
+ * neither list, but in the archive, until they are unarchived; those the
+ * user deleted are in neither, and are kept with their conversations.
  */
 export class ChatStore {
   private readonly statements
@@ -178,7 +177,7 @@ export class ChatStore {
     }
   }
 
-  /** Every chat, in the order of the sidebar's Chats group. */
+  /** Every chat, in the order of the sidebar's Chats tab. */
   list(): ChatInfo[] {
     return (this.statements.chats.all() as unknown as ChatRow[]).map(chatFromRow)
   }

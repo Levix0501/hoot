@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events'
 import Conf from 'conf'
-import { issuesGroupHeightWithin } from '../../shared/issues-group-height'
-import { isSidebarGroup, type SidebarGroupId } from '../../shared/sidebar-groups'
+import { isSidebarTab, type SidebarTab } from '../../shared/sidebar-tabs'
 import { sidebarWidthWithin } from '../../shared/sidebar-width'
 
 interface StoredSettings {
@@ -9,22 +8,10 @@ interface StoredSettings {
   sidebarCollapsed?: boolean
   /** The sidebar's width in CSS pixels, as it was last resized. */
   sidebarWidth?: number
-  /**
-   * The groups collapsed in the sidebar, Projects, Chats or Issues; every
-   * other group is expanded.
-   */
-  collapsedGroups?: SidebarGroupId[]
-  /** The height of the sidebar's Issues group in CSS pixels, as it was last resized. */
-  issuesGroupHeight?: number
+  /** The sidebar's tab that was chosen last. */
+  sidebarTab?: SidebarTab
   /** The ids of the projects collapsed in the sidebar; every other project is expanded. */
   collapsedProjects?: number[]
-  /** The roots of the worktrees collapsed in the sidebar; every other worktree is expanded. */
-  collapsedWorktrees?: string[]
-  /**
-   * The roots of the projects whose Local row is collapsed in the sidebar;
-   * every other project's is expanded.
-   */
-  collapsedLocal?: string[]
   /** The ids of the other computers whose groups are collapsed; every other one is expanded. */
   collapsedComputers?: string[]
 }
@@ -38,27 +25,20 @@ function isComputerId(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 }
 
-function isWorktreeRoot(value: unknown): value is string {
-  return typeof value === 'string' && value !== ''
-}
-
 /**
- * Whether the sidebar is expanded, how wide it is, how high its Issues group
- * is, and which of its groups, projects, worktrees, Local rows and other
- * computers are collapsed, kept in `settings.json` in the user data directory, next to the
- * launch settings, so that Hoot opens with the sidebar as it was left. Conf
- * reads the file before every change and writes all of it, so the settings do
- * not overwrite each other.
+ * Whether the sidebar is expanded, how wide it is, which of its tabs is
+ * chosen, and which of its projects and other computers are collapsed, kept
+ * in `settings.json` in the user data directory, next to the launch
+ * settings, so that Hoot opens with the sidebar as it was left. Conf reads
+ * the file before every change and writes all of it, so the settings do not
+ * overwrite each other.
  */
 export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }> {
   private readonly config: Conf<StoredSettings>
   private expanded: boolean
   private sidebarWidth: number
-  private issuesGroupHeight: number
-  private collapsedGroupIds: Set<SidebarGroupId>
+  private chosenTab: SidebarTab
   private collapsed: Set<number>
-  private collapsedRoots: Set<string>
-  private collapsedLocalRoots: Set<string>
   private collapsedComputerIds: Set<string>
 
   constructor(directory: string) {
@@ -72,27 +52,13 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     this.expanded = this.config.get('sidebarCollapsed') !== true
     // The default width until the sidebar is resized for the first time.
     this.sidebarWidth = sidebarWidthWithin(this.config.get('sidebarWidth'))
-    // And the default height until the Issues group is resized.
-    this.issuesGroupHeight = issuesGroupHeightWithin(this.config.get('issuesGroupHeight'))
-    // A group is expanded until it is collapsed for the first time.
-    const storedGroups: unknown = this.config.get('collapsedGroups')
-    this.collapsedGroupIds = new Set(
-      Array.isArray(storedGroups) ? storedGroups.filter(isSidebarGroup) : [],
-    )
-    // So is a project.
+    // Projects until another tab is chosen.
+    const storedTab: unknown = this.config.get('sidebarTab')
+    this.chosenTab = isSidebarTab(storedTab) ? storedTab : 'projects'
+    // A project is expanded until it is collapsed for the first time.
     const stored: unknown = this.config.get('collapsedProjects')
     this.collapsed = new Set(Array.isArray(stored) ? stored.filter(isProjectId) : [])
-    // So is a worktree.
-    const storedRoots: unknown = this.config.get('collapsedWorktrees')
-    this.collapsedRoots = new Set(
-      Array.isArray(storedRoots) ? storedRoots.filter(isWorktreeRoot) : [],
-    )
-    // And a project's Local row.
-    const storedLocal: unknown = this.config.get('collapsedLocal')
-    this.collapsedLocalRoots = new Set(
-      Array.isArray(storedLocal) ? storedLocal.filter(isWorktreeRoot) : [],
-    )
-    // And another computer's group.
+    // So is another computer's group.
     const storedComputers: unknown = this.config.get('collapsedComputers')
     this.collapsedComputerIds = new Set(
       Array.isArray(storedComputers) ? storedComputers.filter(isComputerId) : [],
@@ -134,39 +100,20 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     }
   }
 
-  /** The height of the sidebar's Issues group in CSS pixels. */
-  get issuesHeight(): number {
-    return this.issuesGroupHeight
+  /** The sidebar's tab that is chosen. */
+  get tab(): SidebarTab {
+    return this.chosenTab
   }
 
-  /** Records the height of the sidebar's Issues group, brought within its limits, and saves it. */
-  setIssuesHeight(height: number): void {
-    const within = issuesGroupHeightWithin(height)
-    if (within === this.issuesGroupHeight) return
-    this.issuesGroupHeight = within
+  /** Records which of the sidebar's tabs is chosen and saves it. */
+  setTab(tab: SidebarTab): void {
+    if (tab === this.chosenTab) return
+    this.chosenTab = tab
     try {
-      this.config.set('issuesGroupHeight', within)
+      this.config.set('sidebarTab', tab)
     } catch (error) {
-      // The group keeps its height until Hoot quits.
-      console.error('Could not save the height of the Issues group:', error)
-    }
-  }
-
-  /** The groups collapsed in the sidebar. */
-  get collapsedGroups(): SidebarGroupId[] {
-    return [...this.collapsedGroupIds]
-  }
-
-  /** Records whether a group is collapsed in the sidebar and saves it. */
-  setGroupCollapsed(group: SidebarGroupId, collapsed: boolean): void {
-    if (this.collapsedGroupIds.has(group) === collapsed) return
-    if (collapsed) this.collapsedGroupIds.add(group)
-    else this.collapsedGroupIds.delete(group)
-    try {
-      this.config.set('collapsedGroups', [...this.collapsedGroupIds])
-    } catch (error) {
-      // The groups stay as they are until Hoot quits.
-      console.error('Could not save which groups of the sidebar are collapsed:', error)
+      // The tab stays chosen until Hoot quits.
+      console.error('Could not save the tab of the sidebar:', error)
     }
   }
 
@@ -202,42 +149,6 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     } catch (error) {
       // The projects stay as they are until Hoot quits.
       console.error('Could not save which projects are collapsed:', error)
-    }
-  }
-
-  /** The roots of the worktrees collapsed in the sidebar. */
-  get collapsedWorktrees(): string[] {
-    return [...this.collapsedRoots]
-  }
-
-  /** Records whether a worktree is collapsed in the sidebar and saves it. */
-  setWorktreeCollapsed(root: string, collapsed: boolean): void {
-    if (this.collapsedRoots.has(root) === collapsed) return
-    if (collapsed) this.collapsedRoots.add(root)
-    else this.collapsedRoots.delete(root)
-    try {
-      this.config.set('collapsedWorktrees', [...this.collapsedRoots])
-    } catch (error) {
-      // The worktrees stay as they are until Hoot quits.
-      console.error('Could not save which worktrees are collapsed:', error)
-    }
-  }
-
-  /** The roots of the projects whose Local row is collapsed in the sidebar. */
-  get collapsedLocal(): string[] {
-    return [...this.collapsedLocalRoots]
-  }
-
-  /** Records whether a project's Local row is collapsed in the sidebar and saves it. */
-  setLocalCollapsed(projectRoot: string, collapsed: boolean): void {
-    if (this.collapsedLocalRoots.has(projectRoot) === collapsed) return
-    if (collapsed) this.collapsedLocalRoots.add(projectRoot)
-    else this.collapsedLocalRoots.delete(projectRoot)
-    try {
-      this.config.set('collapsedLocal', [...this.collapsedLocalRoots])
-    } catch (error) {
-      // The Local rows stay as they are until Hoot quits.
-      console.error('Could not save which Local rows are collapsed:', error)
     }
   }
 

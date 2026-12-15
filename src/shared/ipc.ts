@@ -44,7 +44,7 @@ import type {
 } from './routines'
 import type { SessionHostStatus, SessionSnapshot } from './pty-protocol'
 import type { QuitReason, SessionInfo } from './session'
-import type { SidebarGroupId } from './sidebar-groups'
+import type { SidebarTab } from './sidebar-tabs'
 import type { ParentChange, SubIssues } from './sub-issues'
 import type { CodingToolId, ToolId } from './tools'
 import type { UpdateStatus } from './updates'
@@ -275,19 +275,10 @@ export interface WindowState {
   sidebarOpen: boolean
   /** The sidebar's width in CSS pixels, as it was last resized. */
   sidebarWidth: number
-  /** The height of the sidebar's Issues group in CSS pixels, as it was last resized. */
-  issuesGroupHeight: number
-  /** The groups collapsed in the sidebar, as they were left; the others are expanded. */
-  collapsedGroups: SidebarGroupId[]
+  /** The sidebar's tab that was chosen last. */
+  sidebarTab: SidebarTab
   /** The ids of the projects collapsed in the sidebar, as they were left; the others are expanded. */
   collapsedProjects: number[]
-  /** The roots of the worktrees collapsed in the sidebar, as they were left; the others are expanded. */
-  collapsedWorktrees: string[]
-  /**
-   * The roots of the projects whose Local row is collapsed in the sidebar, as
-   * they were left; the others are expanded.
-   */
-  collapsedLocal: string[]
   /** The ids of the other computers whose groups are collapsed in the sidebar, as they were left. */
   collapsedComputers: string[]
   /** Whether the file panel is shown and how wide its parts are, as they were left. */
@@ -399,11 +390,8 @@ export const IpcChannel = {
   windowMaximizedChanged: 'window:maximized-changed',
   setSidebarOpen: 'window:set-sidebar-open',
   setSidebarWidth: 'window:set-sidebar-width',
-  setIssuesGroupHeight: 'window:set-issues-group-height',
-  setGroupExpanded: 'window:set-group-expanded',
+  setSidebarTab: 'window:set-sidebar-tab',
   setProjectExpanded: 'window:set-project-expanded',
-  setWorktreeExpanded: 'window:set-worktree-expanded',
-  setLocalExpanded: 'window:set-local-expanded',
   setComputerExpanded: 'window:set-computer-expanded',
   toggleSidebarRequested: 'window:toggle-sidebar-requested',
   setFilePanelOpen: 'window:set-file-panel-open',
@@ -729,7 +717,7 @@ export interface HootApi {
   stopAllSessions(): Promise<void>
   /** Ends every running session and restarts the background session host. */
   restartSessionHost(): Promise<void>
-  /** Every chat, in the order of the sidebar's Chats group. */
+  /** Every chat, in the order of the sidebar's Chats tab. */
   listChats(): Promise<ChatInfo[]>
   /**
    * Makes a chat of an agent, by its id, in a new folder of its own, and says
@@ -752,8 +740,8 @@ export interface HootApi {
    */
   onChatsChanged(listener: (chats: ChatInfo[]) => void): () => void
   /**
-   * Every saved session, oldest first, as they show below their worktrees and
-   * their projects' Local rows.
+   * Every saved session, oldest first; one that is not open shows as a closed
+   * tab of its folder.
    */
   listSavedSessions(): Promise<SavedSessionInfo[]>
   /**
@@ -804,22 +792,10 @@ export interface HootApi {
   setSidebarOpen(open: boolean): void
   /** Saves the sidebar's width, so that Hoot opens with it as wide as it was left. */
   setSidebarWidth(width: number): void
-  /**
-   * Saves the height of the sidebar's Issues group, so that Hoot opens with
-   * it as high as it was left.
-   */
-  setIssuesGroupHeight(height: number): void
-  /** Saves whether a group is expanded in the sidebar, so that Hoot opens with it as it was left. */
-  setGroupExpanded(group: SidebarGroupId, expanded: boolean): void
+  /** Saves which of the sidebar's tabs is chosen, so that Hoot opens with it as it was left. */
+  setSidebarTab(tab: SidebarTab): void
   /** Saves whether a project is expanded in the sidebar, so that Hoot opens with it as it was left. */
   setProjectExpanded(projectId: number, expanded: boolean): void
-  /** Saves whether a worktree is expanded in the sidebar, so that Hoot opens with it as it was left. */
-  setWorktreeExpanded(projectRoot: string, worktreePath: string, expanded: boolean): void
-  /**
-   * Saves whether a project's Local row is expanded in the sidebar, so that
-   * Hoot opens with it as it was left.
-   */
-  setLocalExpanded(projectRoot: string, expanded: boolean): void
   /**
    * Saves whether another computer's group is expanded in the sidebar, so
    * that Hoot opens with it as it was left.

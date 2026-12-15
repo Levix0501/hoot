@@ -58,7 +58,7 @@ describe('WorktreeService', () => {
   let db: ReturnType<typeof openDatabase>
   let records: WorktreeStore
   /** What else Hoot keeps of the project's worktrees, as the tests set it. */
-  let kept: { saved: string[]; collapsed: string[]; open: string[] }
+  let kept: { saved: string[]; open: string[] }
 
   function makeService(options: { intervalMs?: number } = {}): WorktreeService {
     return new WorktreeService({
@@ -67,7 +67,6 @@ describe('WorktreeService', () => {
       gitContext: async () => context,
       keeping: {
         savedSessionPaths: (projectRoot) => (projectRoot === project ? kept.saved : []),
-        collapsedPaths: () => kept.collapsed,
         hasOpenSessions: (projectRoot, worktreePath) =>
           projectRoot === project && kept.open.includes(worktreePath),
       },
@@ -91,7 +90,7 @@ describe('WorktreeService', () => {
     git(inner, 'commit', '-q', '-m', 'ignore deep')
     addBranch(inner, 'develop')
     deep = makeRepository(path.join(inner, 'deep'))
-    kept = { saved: [], collapsed: [], open: [] }
+    kept = { saved: [], open: [] }
     service = makeService()
   })
 
@@ -978,7 +977,6 @@ describe('WorktreeService', () => {
     const R = await named('Gone soon', [{ relativePath: 'inner', base: 'main' }])
     const other = await named('Stays', [])
     kept.saved = [R]
-    kept.collapsed = [R]
     const events = reports()
     fs.rmSync(R, { recursive: true })
     service.refreshAll()
@@ -995,29 +993,22 @@ describe('WorktreeService', () => {
     expect([...records.forProject(project).keys()]).toEqual([other])
   })
 
-  it('cleans up a worktree removed outside Hoot, of which it keeps saved sessions or collapsed state', async () => {
+  it('cleans up a worktree removed outside Hoot, of which it keeps saved sessions', async () => {
     await start()
     const S = await named('Saved', [])
-    const folder = path.join(W, 'project')
-    const C = path.join(folder, 'collapsed')
-    git(project, 'worktree', 'add', '-q', '-b', 'collapsed', C)
-    // Collapsed in another project's folder: not this project's.
-    const elsewhere = path.join(W, 'other', 'x')
     kept.saved = [S]
-    kept.collapsed = [C, elsewhere]
     await service.read(project)
     const events = reports()
     git(project, 'worktree', 'remove', S)
-    git(project, 'worktree', 'remove', C)
     // Saved sessions Hoot keeps for a worktree whose record went already.
     records.remove(S)
     service.refreshAll()
     await expect.poll(() => events.length).toBe(2)
     expect(events).toEqual([
-      ['removed', [S, C]],
+      ['removed', [S]],
       ['changed', []],
     ])
-    expect(branches(project)).toEqual(expect.arrayContaining(['saved', 'collapsed']))
+    expect(branches(project)).toContain('saved')
   })
 
   it('cleans up a worktree Git no longer lists, leaving its folder and everything in it as it is', async () => {
@@ -1199,7 +1190,6 @@ describe('WorktreeService', () => {
     expect(meanwhile).toBe(path.join(W, 'project-2', 'made-meanwhile'))
     fs.writeFileSync(path.join(meanwhile, 'work.txt'), 'work\n')
     kept.saved = [before, meanwhile]
-    kept.collapsed = [meanwhile]
     const events = reports()
 
     // It is connected again.

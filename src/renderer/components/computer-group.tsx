@@ -44,7 +44,7 @@ function ComputerEnd({ computer, expanded }: { computer: RemoteComputer; expande
       state.sessions
         .filter(
           (session) =>
-            // Its chats' are the Chats group's.
+            // Its chats' are the Chats tab's.
             session.chatId === null &&
             parseRemotePath(session.projectRoot)?.computerId === computer.id,
         )
@@ -127,8 +127,8 @@ function ComputerMenuEntries({
 
 /**
  * A project of another computer in its group, as a project of this one shows
- * in Projects: its row, with its Local row and its worktrees below it while
- * it is expanded, or a line saying it has no sessions.
+ * in Projects: its row, which is also its own folder's, with its worktrees
+ * below it while it is expanded, or a line saying it has no sessions.
  */
 function RemoteProjectEntry({
   computerId,
@@ -156,11 +156,11 @@ function RemoteProjectEntry({
 }
 
 /**
- * Another computer's group in the sidebar, below Projects: its title, its
- * name, which expands and collapses it and tells how its connection is
- * going, and whose `⋯` menu, also a right click away, reconnects or removes
- * it; then its projects, as it listed them last, each with its sessions,
- * faded while it is not connected.
+ * Another computer's group in the sidebar's Projects tab, below this
+ * computer's projects: its title, its name, which expands and collapses it
+ * and tells how its connection is going, and whose `⋯` menu, also a right
+ * click away, reconnects or removes it; then its projects, as it listed them
+ * last, each with its sessions, faded while it is not connected.
  */
 function ComputerGroup({ computer }: { computer: RemoteComputer }) {
   const expanded = useRemoteStore((state) => !state.collapsedComputers.has(computer.id))

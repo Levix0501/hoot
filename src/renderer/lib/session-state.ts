@@ -241,12 +241,12 @@ export function stateDescription(state: SessionState, exit: SessionExit | null):
 }
 
 /**
- * Every state a session can be in, in the order a collapsed row (a project's,
- * a worktree's, a Local row or a group's title) picks its light from: first
- * the states that need the user, the most pressing first, then those of
- * sessions at work, and last those of sessions that run quietly. Each comes
- * with how the row's description counts its sessions in it: for one session,
- * and for more.
+ * Every state a session can be in, in the order a row that stands for
+ * several sessions (a project's, a worktree's, a group's title or a sidebar
+ * tab) picks its light from: first the states that need the user, the most
+ * pressing first, then those of sessions at work, and last those of sessions
+ * that run quietly. Each comes with how the row's description counts its
+ * sessions in it: for one session, and for more.
  */
 const SUMMED_UP: ReadonlyArray<[SessionState, string, string]> = [
   ['waiting', 'session waiting for you', 'sessions waiting for you'],
@@ -262,8 +262,8 @@ const SUMMED_UP: ReadonlyArray<[SessionState, string, string]> = [
 ]
 
 /**
- * What a collapsed row shows of the sessions below it: a light, and what it
- * says to screen readers.
+ * What a row that stands for several sessions shows of them: a light, and
+ * what it says to screen readers.
  */
 export interface SessionsSummary {
   state: SessionState
@@ -271,11 +271,10 @@ export interface SessionsSummary {
 }
 
 /**
- * What a collapsed row shows of the states of the sessions below it (for a
- * project, those of its worktrees included): the light of the state first in
- * `SUMMED_UP` that one of them is in, and a description that counts the
- * sessions in each state they are in, in that order; `null` without
- * sessions.
+ * What a row that stands for several sessions shows of their states: the
+ * light of the state first in `SUMMED_UP` that one of them is in, and a
+ * description that counts the sessions in each state they are in, in that
+ * order; `null` without sessions.
  */
 export function sessionsSummary(states: readonly SessionState[]): SessionsSummary | null {
   const counted = SUMMED_UP.flatMap(([state, one, more]) => {

@@ -86,8 +86,6 @@ interface WorktreeCreation {
 export interface WorktreeKeeping {
   /** The roots of a project's worktrees that saved sessions belong to. */
   savedSessionPaths(projectRoot: string): string[]
-  /** The roots of the worktrees collapsed in the sidebar, of every project. */
-  collapsedPaths(): string[]
   /**
    * Whether a session of a project's worktree is open: starting, running, or
    * ended while its tab stays.
@@ -149,11 +147,6 @@ interface ProjectState {
 /** The project's worktrees as Git lists them, and where they are. */
 interface ProjectEntries {
   entries: WorktreeEntry[]
-  /**
-   * The real paths, as far as they exist, of the project folder and of every
-   * other folder that belongs to the project.
-   */
-  folders: string[]
   /**
    * The project folder is a symbolic link that leads nowhere now, as when the
    * disk it was moved to is not connected: the worktrees in it are missing,
@@ -323,8 +316,8 @@ async function registrationsOf(root: string): Promise<string | null> {
  *
  * Each time they are read, the worktrees that are gone are cleaned up,
  * without asking: one Git lists whose folder is gone, and one Git no longer
- * lists that Hoot still keeps something of (its record, saved sessions or
- * collapsed state). Their registrations in Git go, and so does their record,
+ * lists that Hoot still keeps something of (its record or saved sessions).
+ * Their registrations in Git go, and so does their record,
  * while their folders, where they are left, and their branches stay;
  * `removed` reports them, for what else Hoot keeps of them to go too, before
  * `changed` reports the worktrees without them. A worktree is kept, as
@@ -1109,15 +1102,6 @@ export class WorktreeService extends EventEmitter<{
       ...records.forProject(state.root).keys(),
       ...(keeping?.savedSessionPaths(state.root) ?? []),
     ]
-    for (const collapsed of keeping?.collapsedPaths() ?? []) {
-      // Collapsed state is kept by root alone: one in a project folder is the project's.
-      if (
-        !listed.has(collapsed) &&
-        read.folders.includes(await realPath(path.dirname(collapsed)))
-      ) {
-        kept.push(collapsed)
-      }
-    }
     const unlisted = kept.filter((worktreePath) => !listed.has(worktreePath))
     // Also when Git no longer lists them, as when `git gc` pruned their
     // registrations while the disk was not connected: a worktree Hoot keeps
@@ -1205,7 +1189,7 @@ export class WorktreeService extends EventEmitter<{
       unreachable = true
       return true
     })
-    return { entries: own, folders, unreachable, dangling }
+    return { entries: own, unreachable, dangling }
   }
 
   /** The paths of a repository's linked worktrees; `null` when Git does not list them. */

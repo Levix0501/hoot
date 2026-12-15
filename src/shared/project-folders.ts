@@ -1,7 +1,7 @@
 /**
  * A project's own folder, the main worktree of its repository, as Hoot last
  * looked at it: whether it is there, and what is checked out in it, which
- * the project's Local row shows after its name.
+ * the project's row shows after its name.
  */
 export interface ProjectFolderInfo {
   /** Nothing is at the folder's path any more, or what is there is not a folder. */

@@ -18,7 +18,7 @@ export const GROUP_ACTION =
  * What the end of a group's title row shows while the group is collapsed,
  * hidden while the group's action shows in its place.
  */
-export const HIDDEN_UNDER_GROUP_ACTION =
+const HIDDEN_UNDER_GROUP_ACTION =
   'ml-auto group-hover/title:hidden group-has-focus-visible/title:hidden'
 
 /**

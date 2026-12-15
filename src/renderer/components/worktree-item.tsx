@@ -1,5 +1,4 @@
 import {
-  ChevronRightIcon,
   CopyIcon,
   FolderOpenIcon,
   GitBranchPlusIcon,
@@ -8,22 +7,22 @@ import {
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useState } from 'react'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
-import { sessionsSummary, sessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import type { WorktreeRow } from '../store/worktree-rows'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries, ProjectAgentMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
+import { PlaceLine, PlaceLineRoom, usePlace } from './place-sessions'
+import { BranchNote, ButtonsRoom, HIDDEN_UNDER_BUTTONS, ON_FIRST_LINE } from './project-item'
 import { StateLight } from './state-light'
 import { Badge } from './ui/badge'
-import { CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
-import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
+import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
 /**
  * What the menus say about a locked worktree, below Delete or Remove, which
@@ -188,106 +187,86 @@ function WorktreeMenuEntries({
 }
 
 /**
- * A worktree's row in the sidebar, below its project's Local row, if it has
- * one: click it to expand or collapse the worktree. It shows a chevron, 12px
- * further in than the project's icon, which points right while the worktree
- * is collapsed and turns down as it expands; the worktree's name when Hoot
- * made it with the New Worktree dialog, otherwise its branch (or abbreviated
- * commit); whether it is missing or locked; and, while it is collapsed and
- * has sessions, at its right end, the light of their most pressing state: one
- * that needs the user before one at work, and one at work before an idle or
- * running one.
- * Pointing at it, or moving the keyboard focus into it, shows its `⋯` button
- * in the light's place, which opens the same menu as a right click, and right
- * of it, unless the worktree is missing, its `+`, whose menu starts a session
- * in the worktree with the agent chosen, or a Terminal session.
+ * A worktree's row in the sidebar, below its project's row, with its name
+ * where the project's name starts: the worktree's name when Hoot made it
+ * with the New Worktree dialog, otherwise its branch (or abbreviated
+ * commit), and after it, lighter, its branch; whether it is missing or
+ * locked; under them, its sessions (see `PlaceLine`); and at its right end,
+ * the light of their most pressing state. A click on it opens one of its
+ * sessions (see `Place.open`), or without any, the menu of its `+`; while
+ * one of its sessions is shown, it is highlighted. Pointing at it, or moving
+ * the keyboard focus into it, shows its `⋯` button in the light's place,
+ * which opens the same menu as a right click, and right of it, unless the
+ * worktree is missing, its `+`, whose menu starts a session in the worktree
+ * with the agent chosen, or a Terminal session.
  */
 export function WorktreeItem({
   projectRoot,
   worktree,
-  expanded,
 }: {
   projectRoot: string
   worktree: WorktreeRow
-  expanded: boolean
 }) {
-  const states = useAppStore(
-    useShallow((state) =>
-      state.sessions
-        .filter(
-          (session) =>
-            session.projectRoot === projectRoot && session.worktreePath === worktree.path,
-        )
-        .map((session) => sessionState(session)),
-    ),
-  )
-  // Its rows show the sessions themselves while it is expanded.
-  const summary = expanded ? null : sessionsSummary(states)
+  const place = usePlace(projectRoot, worktree.path)
+  const [newSessionOpen, setNewSessionOpen] = useState(false)
   const title = worktree.name ?? worktree.displayName
-  // While they show, its buttons take the room of two, or of `⋯` alone for a missing worktree.
-  const buttonsRoom = worktree.missing
-    ? 'group-hover/menu-item:w-6 group-has-focus-visible/menu-item:w-6 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-6'
-    : 'group-hover/menu-item:w-12 group-has-focus-visible/menu-item:w-12 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-12'
 
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        className="group/menu-item relative"
+        render={<SidebarMenuItem />}
         data-testid="worktree-item"
         data-project-root={projectRoot}
         data-worktree-path={worktree.path}
         data-missing={worktree.missing}
         data-locked={worktree.locked}
       >
-        <CollapsibleTrigger
-          render={
-            <SidebarMenuButton
-              // Highlighted also while the pointer is on one of the buttons over it.
-              className="cursor-default pl-5 group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2"
-              data-testid="worktree-row"
-            />
-          }
+        <SidebarMenuButton
+          render={<button type="button" />}
+          isActive={place.current}
+          // Highlighted also while the pointer is on one of the buttons over
+          // it. Its name lines up with the project's.
+          className={cn(
+            'cursor-default pl-[30px] group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2',
+            place.twoLines && 'h-auto items-start py-[5px]',
+          )}
+          onClick={() => {
+            if (!place.open() && !worktree.missing) setNewSessionOpen(true)
+          }}
+          data-testid="worktree-row"
         >
-          {/*
-            It turns as the rows below slide. Its box turns rather than the
-            icon itself, which Chromium would turn without the GPU.
-          */}
-          <span
-            className={cn(
-              'flex shrink-0 transition-[rotate] duration-200 ease-linear motion-reduce:duration-0',
-              expanded && 'rotate-90',
-            )}
-            data-testid="worktree-chevron"
-          >
-            <ChevronRightIcon />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex min-w-0 items-center gap-1.5 leading-5">
+              <span className="min-w-0 truncate" data-testid="worktree-name">
+                <span data-user-text="">{title}</span>
+                <BranchNote branch={worktree.displayName} testId="worktree-branch" />
+              </span>
+              {worktree.missing && (
+                <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
+                  Missing
+                </Badge>
+              )}
+              {worktree.locked && (
+                <Badge variant="secondary" className="shrink-0" data-testid="worktree-locked">
+                  Locked
+                </Badge>
+              )}
+            </span>
+            {place.twoLines && <PlaceLineRoom />}
           </span>
-          <span className="min-w-0 truncate" data-user-text="" data-testid="worktree-name">
-            {title}
-          </span>
-          {worktree.missing && (
-            <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
-              Missing
-            </Badge>
-          )}
-          {worktree.locked && (
-            <Badge variant="secondary" className="shrink-0" data-testid="worktree-locked">
-              Locked
-            </Badge>
-          )}
-          {summary && (
+          {place.summary && (
             <>
               <StateLight
-                state={summary.state}
-                // At the row's right end, hidden while the row's buttons show in its place.
-                className="ml-auto group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:hidden"
+                state={place.summary.state}
+                className={cn(place.twoLines && 'mt-1', HIDDEN_UNDER_BUTTONS)}
                 testId="worktree-light"
               />
-              <span className="sr-only">{summary.description}</span>
+              <span className="sr-only">{place.summary.description}</span>
             </>
           )}
-          {/* Room for the row's buttons while they show, taking back the gap before it. */}
-          <span className={cn('-ml-1.5 w-0 shrink-0', buttonsRoom)} aria-hidden />
-        </CollapsibleTrigger>
+          <ButtonsRoom one={worktree.missing} />
+        </SidebarMenuButton>
+        {place.twoLines && <PlaceLine place={place} />}
 
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -295,7 +274,11 @@ export function WorktreeItem({
               <SidebarMenuAction
                 showOnHover
                 // The button pointed at stands out on the highlighted row.
-                className={cn('hover:bg-sidebar-foreground/10', !worktree.missing && 'right-7')}
+                className={cn(
+                  'hover:bg-sidebar-foreground/10',
+                  !worktree.missing && 'right-7',
+                  place.twoLines && ON_FIRST_LINE,
+                )}
                 aria-label={`More actions for ${title}`}
                 // Its label names the worktree.
                 data-user-text=""
@@ -324,10 +307,12 @@ export function WorktreeItem({
             projectRoot={projectRoot}
             worktreePath={worktree.path}
             testId="worktree-new-session-agent"
+            open={newSessionOpen}
+            onOpenChange={setNewSessionOpen}
             render={
               <SidebarMenuAction
                 showOnHover
-                className="hover:bg-sidebar-foreground/10"
+                className={cn('hover:bg-sidebar-foreground/10', place.twoLines && ON_FIRST_LINE)}
                 aria-label={`New session in ${title}`}
                 data-user-text=""
                 data-testid="worktree-new-session-button"

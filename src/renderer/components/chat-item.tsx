@@ -18,7 +18,7 @@ import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
 /**
- * A chat's row in the sidebar's Chats group: the agent's icon, the chat's
+ * A chat's row in the sidebar's Chats tab: the agent's icon, the chat's
  * name, after it, lighter, for another computer's chat, that computer's name,
  * and while it is open, as its tab shows, at its right end, the light of the
  * agent's state. While the pointer is on the row, its archive button

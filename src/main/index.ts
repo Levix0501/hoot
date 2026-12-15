@@ -968,7 +968,6 @@ function startWithDatabase(database: DatabaseSync): void {
           .flatMap((saved) =>
             saved.projectRoot === root && saved.worktreePath !== null ? [saved.worktreePath] : [],
           ),
-      collapsedPaths: () => sidebar.collapsedWorktrees,
       hasOpenSessions: (root, worktreePath) => sessions.hasOpenIn(root, worktreePath),
     },
   })

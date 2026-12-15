@@ -11,6 +11,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { entryName, type PanelFolder } from '../../shared/files'
 import type { IssueStatus } from '../../shared/issues'
 import type { ToolId } from '../../shared/tools'
@@ -18,6 +20,7 @@ import { STATUS_OPTIONS } from '../lib/issue-properties'
 import { sessionState, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
+  closedSessionsOf,
   focusAfterOverlay,
   projectWorktreeRows,
   shownSessionName,
@@ -184,9 +187,10 @@ interface TabProps {
  * it; moving the pointer 6px while pressing drags the tab instead. Its close
  * button shows in the place of its light while the pointer is on it, also on
  * the current tab, and closes its session, as a middle click does too; the
- * saved session or chat the session continues stays in the sidebar. A double
- * click renames it. Its context menu is the one of its session's row in the
- * sidebar.
+ * chat the session continues stays in the sidebar, and the saved session it
+ * continues becomes one of the folder's closed tabs. A double click renames
+ * it. Its context menu is its session's, as everywhere else (see
+ * `session-menus.tsx`).
  */
 function SessionTab({
   strip,
@@ -214,7 +218,7 @@ function SessionTab({
   }, [current])
 
   if (session === undefined) return null
-  // A saved session or a chat is renamed as its row in the sidebar renames it.
+  // A saved session or a chat is renamed itself, as its context menu renames it.
   const rename = () => {
     if (session.savedSessionId !== null) startRenamingSavedSession(session.savedSessionId)
     else if (session.chatId !== null) startRenamingChat(session.chatId)
@@ -566,6 +570,86 @@ function PaneTabView(props: TabProps) {
   }
 }
 
+/**
+ * A closed tab: a saved session of the row's folder that is not open, grey,
+ * fitting its name up to a tab's width. A click opens the session again in
+ * the tab's pane, where its tab comes last, and leaves the keyboard focus to
+ * the session's terminal. Its context menu is the one of the session's tab.
+ */
+function ClosedTab({
+  strip,
+  paneId,
+  saved,
+}: {
+  strip: string
+  paneId: string
+  saved: SavedSessionInfo
+}) {
+  const startInPane = useAppStore((state) => state.startInPane)
+  const openSavedSession = useAppStore((state) => state.openSavedSession)
+  return (
+    <div
+      className="relative flex max-w-40 shrink-0 items-center pe-1 [app-region:no-drag]"
+      data-testid="closed-session-tab"
+      data-saved-id={saved.id}
+    >
+      <ContextMenu>
+        <ContextMenuTrigger
+          className={TAB}
+          onMouseDown={(event) => {
+            if (event.button === 0) event.preventDefault()
+          }}
+          onClick={() => startInPane(strip, paneId, () => openSavedSession(saved.id))}
+        >
+          <TabShade shaded={false} />
+          <div role="tab" aria-selected={false} className={cn(LABEL, 'text-muted-foreground')}>
+            <AgentIcon
+              toolId={saved.toolId}
+              providerId={saved.providerId}
+              className="size-4 shrink-0 opacity-50"
+            />
+            <span className="min-w-0 truncate" data-session-name="">
+              {chatName(saved)}
+            </span>
+          </div>
+        </ContextMenuTrigger>
+        <SavedSessionMenu savedId={saved.id} testId="closed-session-tab-context" />
+      </ContextMenu>
+    </div>
+  )
+}
+
+/**
+ * The closed tabs of a folder's row (see `ClosedTab`), the one opened last
+ * first, after a thin line. While the row is short, they give up their room
+ * before the open tabs do, and scroll.
+ */
+function ClosedTabs({
+  strip,
+  paneId,
+  folder,
+}: {
+  strip: string
+  paneId: string
+  folder: PanelFolder
+}) {
+  const closed = useAppStore(
+    useShallow((state) => closedSessionsOf(state, folder.projectRoot, folder.worktreePath)),
+  )
+  if (closed.length === 0) return null
+  return (
+    <div
+      className="flex h-full min-w-0 shrink-[1000] items-center overflow-x-auto ps-1 select-none [scrollbar-width:none]"
+      data-testid="closed-session-tabs"
+    >
+      <div aria-hidden className="me-2 h-3 w-px shrink-0 bg-border" />
+      {closed.map((saved) => (
+        <ClosedTab key={saved.id} strip={strip} paneId={paneId} saved={saved} />
+      ))}
+    </div>
+  )
+}
+
 /** The copy of a tab that follows the pointer while the tab is dragged, shaded. */
 export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
   const target = tabTarget(tab)
@@ -707,9 +791,11 @@ export interface PaneEdges {
  * (`pending`), its menu is open from the start, and the pane goes once it
  * closes with nothing picked. While the tabs do not fit, they scroll, and
  * the `+` stays at the end of the row; they fade out toward an end of the
- * row while more of them lie beyond it. An SVG or Markdown file's tab, when
- * the pane shows it, has a button at the row's right end that switches it
- * between its image or preview and its text.
+ * row while more of them lie beyond it. After the `+` of a folder's first
+ * pane, the one at the room's top left, come the folder's closed tabs (see
+ * `ClosedTabs`). An SVG or Markdown file's tab, when the pane shows it, has
+ * a button at the row's right end that switches it between its image or
+ * preview and its text.
  */
 export function PaneTabs({
   strip,
@@ -875,6 +961,10 @@ export function PaneTabs({
               </NewWorktreeSessionButton>
             )}
           </div>
+        )}
+        {/* In the first pane alone, whose tabs come first. */}
+        {folder !== null && !missing && edges.top && edges.left && (
+          <ClosedTabs strip={strip} paneId={paneId} folder={folder} />
         )}
       </div>
       {file !== undefined && toggle !== null && (

@@ -7,7 +7,7 @@ import { getTool, type CodingToolId, type ToolId } from './tools'
 
 /**
  * A chat: a conversation with an agent that belongs to no project, which Hoot
- * keeps in the database and lists in the sidebar's Chats group.
+ * keeps in the database and lists in the sidebar's Chats tab.
  */
 export interface ChatInfo {
   id: string
@@ -54,10 +54,10 @@ export interface ChatInfo {
 }
 
 /**
- * A saved session: an agent session Hoot keeps and lists below its worktree,
- * or below its project's Local row for one in the project's own folder, which
- * it continues when the user opens it again. It is a chat of a worktree or of
- * the project folder instead of a folder of its own.
+ * A saved session: an agent session Hoot keeps for a worktree, or for its
+ * project's own folder, and shows as a closed tab of that folder while it is
+ * not open, which it continues when the user opens it again. It is a chat of
+ * a worktree or of the project folder instead of a folder of its own.
  */
 export interface SavedSessionInfo extends ChatInfo {
   projectRoot: string
@@ -81,7 +81,7 @@ export function isSavedSession(chat: ChatInfo): chat is SavedSessionInfo {
 
 /**
  * Whether a chat is a saved session in its project's own folder, which the
- * project's Local row lists, rather than in one of its worktrees.
+ * project's row stands for, rather than in one of its worktrees.
  */
 export function inProjectFolder(chat: Pick<ChatInfo, 'projectRoot' | 'worktreePath'>): boolean {
   return chat.projectRoot !== null && chat.worktreePath === null

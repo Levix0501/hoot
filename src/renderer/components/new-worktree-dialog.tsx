@@ -626,7 +626,6 @@ function NewWorktreeForm({
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const expandProject = useAppStore((state) => state.expandProject)
-  const setWorktreeExpanded = useAppStore((state) => state.setWorktreeExpanded)
   const openCreatedSession = useAppStore((state) => state.openCreatedSession)
 
   const included =
@@ -711,10 +710,8 @@ function NewWorktreeForm({
       setError(result.message)
       return
     }
-    // The new worktree's row shows below the project, also when it or the
-    // projects were collapsed, with its session's row below it.
+    // The new worktree's row shows below the project, also when it was collapsed.
     expandProject(projectRoot)
-    setWorktreeExpanded(projectRoot, result.path, true)
     if (result.warning) warnAboutWorktree(result.warning)
     const session: SavedSessionInfo = result.session
     openCreatedSession(session)

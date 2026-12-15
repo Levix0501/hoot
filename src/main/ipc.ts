@@ -88,7 +88,7 @@ import {
   type AddComputerResult,
   type RemoteAgent,
 } from '../shared/remote'
-import { SIDEBAR_GROUPS } from '../shared/sidebar-groups'
+import { SIDEBAR_TABS } from '../shared/sidebar-tabs'
 import type { ParentChange, SubIssueLink, SubIssues } from '../shared/sub-issues'
 import {
   agentName,
@@ -569,7 +569,7 @@ function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-/** Chats in the order of the Chats group, as each computer lists its own: last opened first. */
+/** Chats in the order of the Chats tab, as each computer lists its own: last opened first. */
 function byLastOpened(a: ChatInfo, b: ChatInfo): number {
   return b.lastOpenedAt - a.lastOpenedAt || b.createdAt - a.createdAt || compareIds(a.id, b.id)
 }
@@ -900,11 +900,8 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.getWindowState, (): WindowState => ({
     sidebarOpen: deps.sidebar.open,
     sidebarWidth: deps.sidebar.width,
-    issuesGroupHeight: deps.sidebar.issuesHeight,
-    collapsedGroups: deps.sidebar.collapsedGroups,
+    sidebarTab: deps.sidebar.tab,
     collapsedProjects: deps.sidebar.collapsedProjects,
-    collapsedWorktrees: deps.sidebar.collapsedWorktrees,
-    collapsedLocal: deps.sidebar.collapsedLocal,
     collapsedComputers: deps.sidebar.collapsedComputers,
     filePanel: deps.filePanel.layout,
     fullScreen: deps.getWindow()?.isFullScreen() ?? false,
@@ -922,9 +919,9 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.number().safeParse(width)
     if (parsed.success) deps.sidebar.setWidth(parsed.data)
   })
-  on(IpcChannel.setIssuesGroupHeight, (height) => {
-    const parsed = z.number().safeParse(height)
-    if (parsed.success) deps.sidebar.setIssuesHeight(parsed.data)
+  on(IpcChannel.setSidebarTab, (tab) => {
+    const parsed = z.enum(SIDEBAR_TABS).safeParse(tab)
+    if (parsed.success) deps.sidebar.setTab(parsed.data)
   })
   on(IpcChannel.setFilePanelOpen, (open) => {
     const parsed = z.boolean().safeParse(open)
@@ -934,12 +931,6 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.number().safeParse(width)
     if (parsed.success) deps.filePanel.setTreeWidth(parsed.data)
   })
-  on(IpcChannel.setGroupExpanded, (...args) => {
-    const parsed = z.tuple([z.enum(SIDEBAR_GROUPS), z.boolean()]).safeParse(args)
-    if (!parsed.success) return
-    const [group, expanded] = parsed.data
-    deps.sidebar.setGroupCollapsed(group, !expanded)
-  })
   on(IpcChannel.setProjectExpanded, (...args) => {
     const parsed = z.tuple([rowId, z.boolean()]).safeParse(args)
     if (!parsed.success) return
@@ -947,14 +938,6 @@ export function registerIpc(deps: IpcDependencies): void {
     // Only a project in the list is kept collapsed.
     if (!expanded && !deps.projects.list().some((project) => project.id === id)) return
     deps.sidebar.setProjectCollapsed(id, !expanded)
-  })
-  on(IpcChannel.setWorktreeExpanded, (...args) => {
-    const parsed = z.tuple([projectRoot, z.string().min(1), z.boolean()]).safeParse(args)
-    if (!parsed.success) return
-    const [root, worktreePath, expanded] = parsed.data
-    // Only a worktree of a project in the list is kept collapsed.
-    if (!expanded && !deps.projects.find(root)) return
-    deps.sidebar.setWorktreeCollapsed(worktreePath, !expanded)
   })
   on(IpcChannel.setComputerExpanded, (...args) => {
     const parsed = z.tuple([computerId, z.boolean()]).safeParse(args)
@@ -965,14 +948,6 @@ export function registerIpc(deps: IpcDependencies): void {
       return
     }
     deps.sidebar.setComputerCollapsed(id, !expanded)
-  })
-  on(IpcChannel.setLocalExpanded, (...args) => {
-    const parsed = z.tuple([projectRoot, z.boolean()]).safeParse(args)
-    if (!parsed.success) return
-    const [root, expanded] = parsed.data
-    // Only the Local row of a project in the list is kept collapsed.
-    if (!expanded && !deps.projects.find(root)) return
-    deps.sidebar.setLocalCollapsed(root, !expanded)
   })
 
   handle(IpcChannel.getAppearance, () => deps.appearance.appearance)
@@ -1055,7 +1030,7 @@ export function registerIpc(deps: IpcDependencies): void {
 
   deps.sessionHost?.onStatusChanged((status) => send(IpcChannel.sessionHostStatusChanged, status))
 
-  /** This computer's chats and the other computers', as the Chats group lists them. */
+  /** This computer's chats and the other computers', as the Chats tab lists them. */
   const allChats = (own: ChatInfo[] = deps.chats.list()): ChatInfo[] =>
     [...own, ...computers.chats()].toSorted(byLastOpened)
 
@@ -1589,13 +1564,9 @@ export function registerIpc(deps: IpcDependencies): void {
     send(IpcChannel.worktreesRemoved, root, worktreePaths),
   )
   // Worktrees that were gone, cleaned up as the worktrees were read: their
-  // saved sessions go with them, and one made again at a root of theirs is
-  // expanded.
+  // saved sessions go with them.
   deps.worktrees.on('removed', (root, worktreePaths) => {
-    for (const worktreePath of worktreePaths) {
-      deps.chats.removeForWorktree(worktreePath)
-      deps.sidebar.setWorktreeCollapsed(worktreePath, false)
-    }
+    for (const worktreePath of worktreePaths) deps.chats.removeForWorktree(worktreePath)
     send(IpcChannel.worktreesRemoved, root, worktreePaths)
   })
 
@@ -1634,11 +1605,10 @@ export function registerIpc(deps: IpcDependencies): void {
       const result = await deps.worktrees.removeMissing(root, worktreePath, () =>
         deps.sessions.closeIn(root, worktreePath),
       )
-      // Its saved sessions go with it. A worktree made again at its root is expanded.
+      // Its saved sessions go with it.
       if (result.ok) {
         deps.sessions.forgetWorktree(worktreePath)
         deps.chats.removeForWorktree(worktreePath)
-        deps.sidebar.setWorktreeCollapsed(worktreePath, false)
       }
       return result
     },

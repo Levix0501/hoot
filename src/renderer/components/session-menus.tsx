@@ -1,4 +1,4 @@
-import { PencilIcon, XIcon } from 'lucide-react'
+import { ArchiveIcon, PencilIcon, XIcon } from 'lucide-react'
 import { focusAfterOverlay, useAppStore, type UiSession } from '../store/app-store'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 
@@ -11,23 +11,24 @@ function focusAfterSessionMenu(dialogOpened: () => boolean): () => HTMLElement |
 }
 
 /**
- * The class of the menus a tab shares with its session's row in the sidebar.
+ * The class of the menus a tab shares with its session's rows in the sidebar.
  * Opened on a tab, such a menu lies partly over the window's top row, which
  * drags the window, and takes the pointer there too.
  */
 const SESSION_MENU_CLASS = 'w-auto min-w-36 [app-region:no-drag]'
 
 /**
- * The context menu of a saved session, the same on its row in the sidebar
- * and on its tab: Rename…, and Close while it is open, as its close button
- * closes it. The row's archive button takes the session out of the sidebar.
- * `testId` is the prefix of the items' test ids.
+ * The context menu of a saved session, the same on its tab, also while it
+ * is closed, and on the rows that show it: Rename…; Archive, which takes it
+ * to the settings' Archive page; and Close while it is open, as its close
+ * button closes it. `testId` is the prefix of the items' test ids.
  */
 export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId: string }) {
   const open = useAppStore((state) =>
     state.sessions.find((session) => session.savedSessionId === savedId),
   )
   const startRenaming = useAppStore((state) => state.startRenamingSavedSession)
+  const archive = useAppStore((state) => state.archiveSession)
   const close = useAppStore((state) => state.closeSavedSession)
   return (
     <ContextMenuContent
@@ -39,6 +40,10 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
       <ContextMenuItem onClick={() => startRenaming(savedId)} data-testid={`${testId}-rename`}>
         <PencilIcon />
         Rename…
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => void archive(savedId)} data-testid={`${testId}-archive`}>
+        <ArchiveIcon />
+        Archive
       </ContextMenuItem>
       {open && (
         <>
@@ -59,13 +64,14 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
 
 /**
  * The context menu of a chat, the same on its row in the sidebar and on its
- * tab: Rename…, and Close while it is open, as its close button closes it.
- * The row's archive button takes the chat out of the sidebar. `testId` is the
- * prefix of the items' test ids.
+ * tab: Rename…; Archive, which takes it to the settings' Archive page, as
+ * the row's archive button does; and Close while it is open, as its close
+ * button closes it. `testId` is the prefix of the items' test ids.
  */
 export function ChatMenu({ chatId, testId }: { chatId: string; testId: string }) {
   const open = useAppStore((state) => state.sessions.find((session) => session.chatId === chatId))
   const startRenaming = useAppStore((state) => state.startRenamingChat)
+  const archive = useAppStore((state) => state.archiveSession)
   const close = useAppStore((state) => state.closeChat)
   return (
     <ContextMenuContent
@@ -75,6 +81,10 @@ export function ChatMenu({ chatId, testId }: { chatId: string; testId: string })
       <ContextMenuItem onClick={() => startRenaming(chatId)} data-testid={`${testId}-rename`}>
         <PencilIcon />
         Rename…
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => void archive(chatId)} data-testid={`${testId}-archive`}>
+        <ArchiveIcon />
+        Archive
       </ContextMenuItem>
       {open && (
         <>
@@ -95,7 +105,7 @@ export function ChatMenu({ chatId, testId }: { chatId: string; testId: string })
 
 /**
  * The context menu of a session Hoot does not keep, such as one started for
- * an issue, the same on its row in the sidebar and on its tab: Rename… and
+ * an issue, the same on its tab and on the rows that show it: Rename… and
  * Close, which takes it away.
  */
 export function SessionMenu({ session, testId }: { session: UiSession; testId: string }) {

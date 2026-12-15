@@ -7,8 +7,8 @@ import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from './ui/side
 import { useAppStore } from '../store/app-store'
 
 /**
- * The sidebar's New chat row, below Issues: clicking it opens a chat with the
- * default agent, and the ⋯ at its right end, or a right click on the row,
+ * The sidebar's New chat row, above its tabs: clicking it opens a chat with
+ * the default agent, and the ⋯ at its right end, or a right click on the row,
  * opens the agents a chat can start with, this computer's and the others'.
  */
 export function NewChatItem() {

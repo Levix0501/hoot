@@ -232,7 +232,7 @@ const saved: SavedSessionInfo = {
   model: null,
   agentId: 'claude',
 }
-/** A saved session in the project's own folder, which its Local row lists. */
+/** A saved session in the project's own folder. */
 const local: SavedSessionInfo = {
   id: 'local-1',
   toolId: 'claude',
@@ -330,10 +330,7 @@ const worktrees = Object.assign(emitter(), {
   refreshAll: vi.fn<() => void>(),
 })
 const sidebar = {
-  setIssuesHeight: vi.fn<(height: number) => void>(),
-  setGroupCollapsed: vi.fn<(group: string, collapsed: boolean) => void>(),
-  setWorktreeCollapsed: vi.fn<(root: string, collapsed: boolean) => void>(),
-  setLocalCollapsed: vi.fn<(root: string, collapsed: boolean) => void>(),
+  setTab: vi.fn<(tab: string) => void>(),
   setComputerCollapsed: vi.fn<(id: string, collapsed: boolean) => void>(),
   retainComputers: vi.fn<(ids: Iterable<string>) => void>(),
 }
@@ -1579,20 +1576,6 @@ describe("the messages of a project's own folder", () => {
     expect(electron.shell.showItemInFolder).not.toHaveBeenCalled()
     expect(electron.clipboard.writeText).not.toHaveBeenCalled()
   })
-
-  it("keep whether a project's Local row is collapsed, only for a project in the list", () => {
-    const setLocalExpanded = electron.listeners.get(IpcChannel.setLocalExpanded)!
-    setLocalExpanded(trusted, project.root, false)
-    setLocalExpanded(trusted, project.root, true)
-    setLocalExpanded(trusted, '/work/other', false)
-    setLocalExpanded(trusted, '/work/other', true)
-    setLocalExpanded(trusted, project.root, 'no')
-    expect(sidebar.setLocalCollapsed.mock.calls).toEqual([
-      [project.root, true],
-      [project.root, false],
-      ['/work/other', false],
-    ])
-  })
 })
 
 describe('the messages of worktrees', () => {
@@ -1600,10 +1583,6 @@ describe('the messages of worktrees', () => {
     const gone = ['/w/project/a', '/w/project/b']
     worktrees.emit('removed', project.root, gone)
     expect(chats.removeForWorktree.mock.calls).toEqual([[gone[0]], [gone[1]]])
-    expect(sidebar.setWorktreeCollapsed.mock.calls).toEqual([
-      [gone[0], false],
-      [gone[1], false],
-    ])
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.worktreesRemoved, project.root, gone)
   })
 
@@ -1730,7 +1709,6 @@ describe('the messages of worktrees', () => {
     expect(sessionManager.closeIn).toHaveBeenCalledWith(project.root, at)
     expect(sessionManager.forgetWorktree).toHaveBeenCalledWith(at)
     expect(chats.removeForWorktree).toHaveBeenCalledWith(at)
-    expect(sidebar.setWorktreeCollapsed).toHaveBeenCalledWith(at, false)
 
     vi.clearAllMocks()
     worktrees.removeMissing.mockResolvedValueOnce({ ok: false, message: 'No.' })
@@ -2338,25 +2316,13 @@ describe('the messages of the About page', () => {
 })
 
 describe('the messages of the sidebar', () => {
-  it('keep whether the Projects, the Chats or the Issues group is collapsed, and nothing else', () => {
-    send(IpcChannel.setGroupExpanded, 'projects', false)
-    send(IpcChannel.setGroupExpanded, 'chats', false)
-    send(IpcChannel.setGroupExpanded, 'chats', true)
-    send(IpcChannel.setGroupExpanded, 'issues', false)
-    send(IpcChannel.setGroupExpanded, 'routines', false)
-    send(IpcChannel.setGroupExpanded, 'projects', 'no')
-    expect(sidebar.setGroupCollapsed.mock.calls).toEqual([
-      ['projects', true],
-      ['chats', true],
-      ['chats', false],
-      ['issues', true],
-    ])
-  })
-
-  it('keep the height of the Issues group, refusing what is not a number', () => {
-    send(IpcChannel.setIssuesGroupHeight, 420)
-    send(IpcChannel.setIssuesGroupHeight, 'tall')
-    expect(sidebar.setIssuesHeight.mock.calls).toEqual([[420]])
+  it('keep which tab is chosen, Projects, Chats or Issues, and nothing else', () => {
+    send(IpcChannel.setSidebarTab, 'chats')
+    send(IpcChannel.setSidebarTab, 'issues')
+    send(IpcChannel.setSidebarTab, 'projects')
+    send(IpcChannel.setSidebarTab, 'routines')
+    send(IpcChannel.setSidebarTab, 3)
+    expect(sidebar.setTab.mock.calls).toEqual([['chats'], ['issues'], ['projects']])
   })
 
   it('keep whether the group of a computer that was added is collapsed', () => {

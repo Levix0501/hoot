@@ -242,7 +242,6 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
 
       const latestApp = useAppStore.getState()
       if (result.kind === 'chat') {
-        latestApp.setGroupExpanded('chats', true)
         latestApp.openCreatedChat(result.chat)
         return true
       }
@@ -252,12 +251,6 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
         return false
       }
       if (result.warning) warnAboutWorktree(result.warning)
-      latestApp.expandProject(root)
-      if (result.worktreePath === null) {
-        latestApp.setLocalExpanded(root, true)
-      } else {
-        latestApp.setWorktreeExpanded(root, result.worktreePath, true)
-      }
       latestApp.openCreatedSession(result.session)
       return true
     } finally {

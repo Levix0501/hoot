@@ -106,10 +106,10 @@ interface EndedRun {
 }
 
 /**
- * The chats Hoot lists in the sidebar, and the saved sessions it lists below
- * their worktrees and their projects' Local rows, and what running them
- * takes: the folder each agent runs in (a chat's own under `~/.hoot/chats`,
- * for a saved session a worktree's root or its project's own folder), and the
+ * The chats Hoot lists in the sidebar, and the saved sessions it keeps for
+ * worktrees and projects' own folders, and what running them takes: the
+ * folder each agent runs in (a chat's own under `~/.hoot/chats`, for a saved
+ * session a worktree's root or its project's own folder), and the
  * conversation its agent continues.
  *
  * A chat is in one conversation at a time, and its agent picks the id of each
@@ -201,14 +201,14 @@ export class ChatManager extends EventEmitter<{
       })
   }
 
-  /** Every chat, in the order of the sidebar's Chats group. */
+  /** Every chat, in the order of the sidebar's Chats tab. */
   list(): ChatInfo[] {
     return this.chats.list()
   }
 
   /**
-   * Every saved session, oldest first, as they show below their worktrees and
-   * their projects' Local rows.
+   * Every saved session, oldest first; one that is not open shows as a closed
+   * tab of its folder.
    */
   listSavedSessions(): SavedSessionInfo[] {
     return this.chats.listSavedSessions()

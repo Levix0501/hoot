@@ -1,19 +1,6 @@
-import { PlusIcon, SendIcon, SquarePenIcon } from 'lucide-react'
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-} from 'react'
+import { CircleDotIcon, PlusIcon, SendIcon, SquarePenIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import {
-  ISSUES_GROUP_HEIGHT,
-  SIDEBAR_ROWS_MIN_HEIGHT,
-  draggedIssuesGroupHeight,
-} from '../../../shared/issues-group-height'
 import {
   isCompleted,
   isIssueOpen,
@@ -32,13 +19,10 @@ import { cn } from '../../lib/utils'
 import { currentSessionId, focusAfterOverlay, useAppStore } from '../../store/app-store'
 import { dropdownMenuParts } from '../menu-parts'
 import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
-import { OpenIssueCount } from '../open-issue-count'
-import { GROUP_ACTION, GroupLabel, HIDDEN_UNDER_GROUP_ACTION } from '../sidebar-group-label'
-import { Collapsible, CollapsibleContent } from '../ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import {
-  SidebarGroupAction,
+  SidebarGroup,
   SidebarMenu,
   SidebarMenuAction,
   SidebarMenuButton,
@@ -51,7 +35,7 @@ import { StatusOptionIcon } from './property-picker'
 import { useNow } from './relative-time'
 import { useComputers, useIssueProjects } from './use-issue-projects'
 
-/** The statuses of open issues, which the group lists them under, in the order of the issue list. */
+/** The statuses of open issues, which the tab lists them under, in the order of the issue list. */
 const OPEN_STATUSES = STATUS_GROUP_ORDER.filter((status) => !isCompleted(status))
 
 /**
@@ -246,7 +230,7 @@ function IssueItem({
 }
 
 /**
- * The status of the part of the group an issue is dragged over, if the issue
+ * The status of the part of the tab an issue is dragged over, if the issue
  * can take it: any but its own.
  */
 function dropTargetOf(event: DragEvent): IssueStatus | null {
@@ -260,10 +244,10 @@ function dropTargetOf(event: DragEvent): IssueStatus | null {
 }
 
 /**
- * How the group takes an issue dragged from one of its rows. Once the drag
- * has started, every open status is listed, with issues or not, so that an
- * issue can be given any of them; the status the issue is over, if not its
- * own, is the target, and the issue dropped there takes it.
+ * How the tab takes an issue dragged from one of its rows. Once the drag has
+ * started, every open status is listed, with issues or not, so that an issue
+ * can be given any of them; the status the issue is over, if not its own, is
+ * the target, and the issue dropped there takes it.
  */
 function useStatusDrop() {
   const updateIssue = useAppStore((state) => state.updateIssue)
@@ -330,7 +314,7 @@ function useStatusDrop() {
 
 /**
  * The open issues of one status, under a header that stays at the top of the
- * group while they scroll by: the status, how many issues have it, and while
+ * tab while they scroll by: the status, how many issues have it, and while
  * the pointer is on the header, a button that adds an issue with it. While an
  * issue of another status is dragged over them, they show that dropping it
  * there gives it their status.
@@ -396,84 +380,51 @@ function StatusSection({
 }
 
 /**
- * Follows the pointer that pressed the group's top edge until it is let go
- * of: the edge moves as far as the pointer, the group no lower than its
- * lowest and no higher than leaves the rows above it their lowest height.
- * The height is set on the group directly as the pointer moves, and saved
- * when it is let go of.
+ * The first row of the Issues tab, which shows the issue list, with what is
+ * checked in its Project filter as it is, and is selected while the list is
+ * shown; an issue's page selects the issue's row instead. Pointing at it,
+ * or moving the keyboard focus into it, shows its button, which opens the
+ * new issue dialog for the project of what the main area shows.
  */
-function dragGroupEdge(down: ReactPointerEvent<HTMLElement>, group: HTMLElement): void {
-  const handle = down.currentTarget
-  const rowsAbove = group.parentElement?.querySelector<HTMLElement>('[data-sidebar="content"]')
-  const { pointerId, clientY: startY } = down
-  // The pointer's events keep coming to the edge wherever the pointer goes.
-  handle.setPointerCapture(pointerId)
-  const startHeight = group.getBoundingClientRect().height
-  const room = rowsAbove ? rowsAbove.getBoundingClientRect().height - SIDEBAR_ROWS_MIN_HEIGHT : 0
-  const highest = startHeight + Math.max(0, room)
-  let height: number | null = null
-
-  const onMove = (event: PointerEvent) => {
-    if (event.pointerId !== pointerId) return
-    height = draggedIssuesGroupHeight(startHeight, startY, event.clientY, highest)
-    group.style.height = `${height}px`
-  }
-  const onUp = (event: PointerEvent) => {
-    if (event.pointerId !== pointerId) return
-    handle.removeEventListener('pointermove', onMove)
-    handle.removeEventListener('pointerup', onUp)
-    handle.removeEventListener('pointercancel', onUp)
-    delete handle.dataset.dragging
-    if (height !== null) useAppStore.getState().setIssuesGroupHeight(height)
-  }
-
-  handle.dataset.dragging = ''
-  handle.addEventListener('pointermove', onMove)
-  handle.addEventListener('pointerup', onUp)
-  handle.addEventListener('pointercancel', onUp)
-}
-
-/**
- * The group's top edge, on its border: dragging it resizes the group (see
- * {@link dragGroupEdge}), and a double click gives the group its default
- * height back. It reaches 6 pixels either side of the border, which a line
- * covers while the pointer is on the edge or drags it. Pressing it keeps the
- * keyboard focus where it is, in a terminal, say.
- */
-function GroupEdge({ group }: { group: RefObject<HTMLElement | null> }) {
-  const setHeight = useAppStore((state) => state.setIssuesGroupHeight)
+function AllIssuesItem() {
+  const showIssueList = useAppStore((state) => state.showIssueList)
+  const openNewIssue = useAppStore((state) => state.openNewIssue)
+  const selected = useAppStore((state) => state.currentPage?.kind === 'issue-list')
+  const projectId = useShownProjectId()
   return (
-    <div
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="Resize Issues"
-      className="group/edge absolute inset-x-0 -top-1.5 z-30 h-3 cursor-row-resize touch-none select-none"
-      onPointerDown={(event) => {
-        if (event.button === 0 && group.current) dragGroupEdge(event, group.current)
-      }}
-      onMouseDown={(event) => event.preventDefault()}
-      onDoubleClick={() => setHeight(ISSUES_GROUP_HEIGHT.default)}
-      data-testid="sidebar-issues-edge"
-    >
-      <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-linear-to-r from-transparent via-foreground/25 to-transparent opacity-0 group-hover/edge:opacity-100 group-data-dragging/edge:opacity-100" />
-    </div>
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={selected}
+        onClick={() => showIssueList()}
+        // Highlighted also while the pointer is on its button.
+        className="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground"
+        data-testid="sidebar-issues"
+      >
+        <CircleDotIcon />
+        <span className="min-w-0 flex-1 truncate">All issues</span>
+      </SidebarMenuButton>
+      <SidebarMenuAction
+        showOnHover
+        className="hover:bg-sidebar-foreground/10"
+        aria-label="New issue"
+        // Pressing it leaves the keyboard focus where it is, which the dialog gives back.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => openNewIssue(projectId)}
+        data-testid="new-issue-button"
+      >
+        <SquarePenIcon />
+      </SidebarMenuAction>
+    </SidebarMenuItem>
   )
 }
 
 /**
- * The sidebar's Issues group, at the sidebar's bottom, below the rows that
- * scroll: its title, which expands and collapses it, shows while collapsed
- * how many issues are open, and whose button opens the new issue dialog for
- * the project of what the main area shows; then the open issues, grouped by
- * status, in progress first, which scroll by themselves. Expanded, it is as
- * high as its top edge was dragged to, less in a sidebar too low to leave the
- * rows above it their lowest height.
+ * The sidebar's Issues tab: its All issues row, then the open issues,
+ * grouped by status, in progress first, under headers that stay at the top
+ * of the tab while the issues scroll by.
  */
-export function IssuesGroup() {
+export function IssuesPanel() {
   const openIssues = useAppStore(useShallow((state) => state.issues.filter(isIssueOpen)))
-  const expanded = useAppStore((state) => !state.collapsedGroups.has('issues'))
-  const setGroupExpanded = useAppStore((state) => state.setGroupExpanded)
-  const height = useAppStore((state) => state.issuesGroupHeight)
   const openNewIssue = useAppStore((state) => state.openNewIssue)
   const projectId = useShownProjectId()
   const drop = useStatusDrop()
@@ -490,77 +441,28 @@ export function IssuesGroup() {
     // `#` is slightly wider than a digit, which `ch` measures.
     return longest === 0 ? 0 : longest + 0.5
   }, [openIssues])
-  const group = useRef<HTMLDivElement>(null)
 
   return (
-    <Collapsible
-      ref={group}
-      render={<section />}
-      open={expanded}
-      onOpenChange={(open) => setGroupExpanded('issues', open)}
-      // Expanded, it gives up height before the rows above it go below their lowest (see
-      // `SIDEBAR_ROWS_MIN_HEIGHT`), down to its own lowest.
-      className={cn(
-        'relative flex flex-col border-t border-sidebar-border',
-        !expanded && 'shrink-0',
+    <SidebarGroup {...drop.handlers} data-testid="sidebar-issue-list">
+      <SidebarMenu className="pb-1">
+        <AllIssuesItem />
+      </SidebarMenu>
+      {groups.length === 0 ? (
+        <p className="px-2 py-1 text-sm text-muted-foreground" data-testid="no-issues">
+          No issues
+        </p>
+      ) : (
+        groups.map((entry) => (
+          <StatusSection
+            key={entry.status}
+            group={entry}
+            target={drop.target === entry.status}
+            identifierWidth={identifierWidth}
+            now={now}
+            onAdd={(status) => openNewIssue(projectId, { status })}
+          />
+        ))
       )}
-      style={expanded ? { height, minHeight: ISSUES_GROUP_HEIGHT.min } : undefined}
-      aria-label="Issues"
-      data-testid="issues-group"
-    >
-      {expanded && <GroupEdge group={group} />}
-      {/* Collapsed, the title sits as far from the line below it as from its own top border. */}
-      <div className={cn('group/title relative shrink-0 px-2 pt-2', !expanded && 'pb-2')}>
-        <GroupLabel
-          name="Issues"
-          expanded={expanded}
-          end={
-            !expanded && (
-              <OpenIssueCount
-                count={openIssues.length}
-                className={cn('text-sidebar-foreground', HIDDEN_UNDER_GROUP_ACTION)}
-                testId="issues-count"
-              />
-            )
-          }
-          testId="issues"
-        />
-        <SidebarGroupAction
-          className={GROUP_ACTION}
-          aria-label="New issue"
-          // Pressing it leaves the keyboard focus where it is, which the dialog gives back.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => openNewIssue(projectId)}
-          data-testid="new-issue-group-action"
-        >
-          <SquarePenIcon />
-        </SidebarGroupAction>
-      </div>
-      <CollapsibleContent className="flex min-h-0 flex-1 flex-col">
-        {/* A row the keyboard focus scrolls into view shows below the header over the rows. */}
-        <div
-          className="no-scrollbar min-h-0 flex-1 scroll-pt-7 overflow-y-auto px-2 pb-2"
-          {...drop.handlers}
-          data-testid="sidebar-issue-list"
-        >
-          {groups.length === 0 ? (
-            <p className="px-2 py-1 text-sm text-muted-foreground" data-testid="no-issues">
-              No issues
-            </p>
-          ) : (
-            groups.map((entry) => (
-              <StatusSection
-                key={entry.status}
-                group={entry}
-                target={drop.target === entry.status}
-                identifierWidth={identifierWidth}
-                now={now}
-                onAdd={(status) => openNewIssue(projectId, { status })}
-              />
-            ))
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+    </SidebarGroup>
   )
 }

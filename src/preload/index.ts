@@ -123,15 +123,9 @@ const api: HootApi = {
   onWindowMaximizedChanged: (listener) => subscribe(IpcChannel.windowMaximizedChanged, listener),
   setSidebarOpen: (open) => ipcRenderer.send(IpcChannel.setSidebarOpen, open),
   setSidebarWidth: (width) => ipcRenderer.send(IpcChannel.setSidebarWidth, width),
-  setIssuesGroupHeight: (height) => ipcRenderer.send(IpcChannel.setIssuesGroupHeight, height),
-  setGroupExpanded: (group, expanded) =>
-    ipcRenderer.send(IpcChannel.setGroupExpanded, group, expanded),
+  setSidebarTab: (tab) => ipcRenderer.send(IpcChannel.setSidebarTab, tab),
   setProjectExpanded: (projectId, expanded) =>
     ipcRenderer.send(IpcChannel.setProjectExpanded, projectId, expanded),
-  setWorktreeExpanded: (projectRoot, worktreePath, expanded) =>
-    ipcRenderer.send(IpcChannel.setWorktreeExpanded, projectRoot, worktreePath, expanded),
-  setLocalExpanded: (projectRoot, expanded) =>
-    ipcRenderer.send(IpcChannel.setLocalExpanded, projectRoot, expanded),
   setComputerExpanded: (id, expanded) =>
     ipcRenderer.send(IpcChannel.setComputerExpanded, id, expanded),
   onToggleSidebarRequested: (listener) => subscribe(IpcChannel.toggleSidebarRequested, listener),

@@ -45,7 +45,6 @@ import type {
   ToolsState,
 } from '../../shared/ipc'
 import { issueWorktree } from '../../shared/issue-worktrees'
-import { ISSUES_GROUP_HEIGHT, issuesGroupHeightWithin } from '../../shared/issues-group-height'
 import {
   isCompleted,
   isIssueOpen,
@@ -100,7 +99,7 @@ import {
   remotePath,
   type RemoteComputer,
 } from '../../shared/remote'
-import type { SidebarGroupId } from '../../shared/sidebar-groups'
+import type { SidebarTab } from '../../shared/sidebar-tabs'
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockers, startBlockerText, type StartBlocker } from '../../shared/start-blockers'
 import { parentOf, subIssueIdsOf, type ParentChange, type SubIssues } from '../../shared/sub-issues'
@@ -402,8 +401,8 @@ export interface AppState {
   knownWorktrees: Record<string, WorktreeInfo>
   /**
    * Each project's own folder, by project root, once Hoot has looked at it:
-   * whether it is there, and what is checked out in it, which its Local row
-   * shows.
+   * whether it is there, and what is checked out in it, which the project's
+   * row shows.
    */
   projectFolders: Record<string, ProjectFolderInfo>
   /** What the open New Worktree dialog was opened for. */
@@ -420,11 +419,11 @@ export interface AppState {
   modelCatalogs: ModelCatalogs
   /** Every session, in the order they were started. */
   sessions: UiSession[]
-  /** Every chat, in the order of the sidebar's Chats group. */
+  /** Every chat, in the order of the sidebar's Chats tab. */
   chats: ChatInfo[]
   /**
-   * Every saved session, oldest first, as they show below their worktrees and
-   * their projects' Local rows.
+   * Every saved session, oldest first; one that is not open shows as a closed
+   * tab of its folder.
    */
   savedSessions: SavedSessionInfo[]
   /**
@@ -566,12 +565,8 @@ export interface AppState {
    * narrow for it to leave the main area its narrowest width shows it narrower.
    */
   sidebarWidth: number
-  /**
-   * The height of the sidebar's Issues group in CSS pixels, as it was last
-   * resized; a sidebar too low for it to leave the rows above it their room
-   * shows it lower.
-   */
-  issuesGroupHeight: number
+  /** The sidebar's tab that is chosen: Projects, Chats or Issues. */
+  sidebarTab: SidebarTab
   /**
    * Whether the sidebar's edge is being dragged, and the sidebar's width
    * follows the pointer at once, without sliding.
@@ -584,17 +579,8 @@ export interface AppState {
    * slides out and back in as well.
    */
   sidebarEdgeDragging: boolean
-  /** The groups collapsed in the sidebar; every other group is expanded. */
-  collapsedGroups: ReadonlySet<SidebarGroupId>
   /** The projects collapsed in the sidebar, by id; every other project is expanded. */
   collapsedProjects: ReadonlySet<number>
-  /** The worktrees collapsed in the sidebar, by root; every other worktree is expanded. */
-  collapsedWorktrees: ReadonlySet<string>
-  /**
-   * The projects whose Local row is collapsed in the sidebar, by root; every
-   * other project's Local row is expanded.
-   */
-  collapsedLocal: ReadonlySet<string>
   /** Whether the window is in full screen. */
   fullScreen: boolean
   /** Whether the window is the system's active window. */
@@ -978,22 +964,16 @@ export interface AppState {
   setSidebarOpen(open: boolean): void
   /** Sets the sidebar's width, brought within its limits, and saves it. */
   setSidebarWidth(width: number): void
-  /** Sets the height of the sidebar's Issues group, brought within its limits, and saves it. */
-  setIssuesGroupHeight(height: number): void
   setSidebarResizing(resizing: boolean): void
   /** Notes that the sidebar's edge is held from now until it is let go of. */
   setSidebarEdgeDragging(dragging: boolean): void
-  /** Expands or collapses a group in the sidebar, and saves its state. */
-  setGroupExpanded(group: SidebarGroupId, expanded: boolean): void
+  /** Chooses one of the sidebar's tabs, and saves it. */
+  setSidebarTab(tab: SidebarTab): void
   /** Expands or collapses a project in the sidebar, and saves its state. */
   setProjectExpanded(projectId: number, expanded: boolean): void
-  /** Expands or collapses a worktree in the sidebar, and saves its state. */
-  setWorktreeExpanded(projectRoot: string, path: string, expanded: boolean): void
-  /** Expands or collapses a project's Local row in the sidebar, and saves its state. */
-  setLocalExpanded(projectRoot: string, expanded: boolean): void
   /**
-   * Expands what holds a project's row in the sidebar, and the project: the
-   * Projects group, or for another computer's project, that computer's group.
+   * Expands a project in the sidebar, so that the rows of its worktrees
+   * show, and for another computer's project, that computer's group.
    */
   expandProject(projectRoot: string): void
   /** Closes a session, as its × does (see `closeSession`). */
@@ -1026,21 +1006,21 @@ export interface AppState {
    * Merges a worktree into the project's own folder with an agent, as its
    * Merge menu does. While the merge session it last opened for the worktree
    * has its agent running, as it has since it started, that session shows,
-   * and nothing else happens. Otherwise it opens a new Local session of the
-   * agent, named after the worktree, which is told what to merge and judges
-   * the rest itself, with nothing checked first. Only a project folder or
-   * worktree that is gone stops it, which Hoot says.
+   * and nothing else happens. Otherwise it opens a new session of the agent
+   * in the project's own folder, named after the worktree, which is told what
+   * to merge and judges the rest itself, with nothing checked first. Only a
+   * project folder or worktree that is gone stops it, which Hoot says.
    */
   mergeWorktree(projectRoot: string, worktreePath: string, agentId: string): Promise<void>
   /**
    * Deletes a worktree and its branch with an agent, as its Delete menu
    * does. While the deletion session it last opened for the worktree has its
    * agent running, as it has since it started, that session shows, and
-   * nothing else happens. Otherwise it opens a new Local session of the
-   * agent, named after the worktree, which is told what to delete and judges
-   * the rest itself, with nothing checked first. Only a project folder or
-   * worktree that is gone stops it, which Hoot says. The worktree's row goes
-   * once Git no longer lists it.
+   * nothing else happens. Otherwise it opens a new session of the agent in
+   * the project's own folder, named after the worktree, which is told what to
+   * delete and judges the rest itself, with nothing checked first. Only a
+   * project folder or worktree that is gone stops it, which Hoot says. The
+   * worktree's row goes once Git no longer lists it.
    */
   deleteWorktree(projectRoot: string, worktreePath: string, agentId: string): Promise<void>
   /**
@@ -1980,9 +1960,9 @@ export function projectWorktreeRows(
 }
 
 /**
- * Whether a project has sessions in its own folder, which its Local row
- * lists: saved ones, whether or not their agents run, or any other session
- * started there.
+ * Whether a project has sessions in its own folder, which its row shows:
+ * saved ones, whether or not their agents run, or any other session started
+ * there.
  */
 export function hasLocalSessions(
   state: Pick<AppState, 'savedSessions' | 'sessions'>,
@@ -1999,6 +1979,25 @@ export function hasLocalSessions(
         session.worktreePath === null,
     )
   )
+}
+
+/**
+ * The saved sessions of a worktree, or with `path` `null` of a project's own
+ * folder, that are not open, the one opened last first.
+ */
+export function closedSessionsOf(
+  state: Pick<AppState, 'sessions' | 'savedSessions'>,
+  projectRoot: string,
+  path: string | null,
+): SavedSessionInfo[] {
+  return state.savedSessions
+    .filter(
+      (saved) =>
+        saved.projectRoot === projectRoot &&
+        saved.worktreePath === path &&
+        !state.sessions.some((session) => session.savedSessionId === saved.id),
+    )
+    .toSorted((a, b) => b.lastOpenedAt - a.lastOpenedAt)
 }
 
 /**
@@ -2210,25 +2209,22 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Expands what holds the row of a session that has just become the current
-   * one, however it became current, so that its row shows in the sidebar: the
-   * Chats group for a chat; otherwise the Projects group, and in it the
-   * session's project and its worktree, or its Local row.
+   * Expands what holds the row of the place of a session that has just
+   * become the current one, however it became current, so that the row
+   * shows in the sidebar's Projects tab: for a worktree's session, its
+   * project; for one in a project's own folder, whose row is the project's,
+   * only another computer's group.
    */
   const expandParentsOf = (page: Page | null) => {
     if (page?.kind !== 'session') return
-    const { sessions, projects, setGroupExpanded, setWorktreeExpanded, setLocalExpanded } = get()
+    const { sessions, projects } = get()
     const session = sessions.find((candidate) => candidate.id === page.sessionId)
-    if (!session) return
-    if (session.chatId !== null) {
-      setGroupExpanded('chats', true)
-      return
-    }
+    if (!session || session.chatId !== null) return
     const root = session.projectRoot
-    if (!isRemotePath(root) && !projects.some((candidate) => candidate.root === root)) return
-    get().expandProject(root)
-    if (session.worktreePath !== null) setWorktreeExpanded(root, session.worktreePath, true)
-    else setLocalExpanded(root, true)
+    const remote = parseRemotePath(root)
+    if (remote === null && !projects.some((candidate) => candidate.root === root)) return
+    if (session.worktreePath !== null) get().expandProject(root)
+    else if (remote !== null) useRemoteStore.getState().setComputerExpanded(remote.computerId, true)
   }
 
   /**
@@ -2814,12 +2810,12 @@ export const useAppStore = create<AppState>()((set, get) => {
   const applyAddProjectResult = (result: AddProjectResult) => {
     switch (result.kind) {
       case 'added': {
-        const { projects, setGroupExpanded } = get()
+        const { projects, setSidebarTab } = get()
         if (!projects.some((project) => project.id === result.project.id)) {
           applyProjects([...projects, result.project])
         }
-        // Its row shows, also when the projects were collapsed.
-        setGroupExpanded('projects', true)
+        // Its row shows, also when another tab was chosen.
+        setSidebarTab('projects')
         toast.success('Project added.', { description: pathText(result.project.root) })
         break
       }
@@ -2917,8 +2913,9 @@ export const useAppStore = create<AppState>()((set, get) => {
   const jobSessions = new Map<string, string>()
 
   /**
-   * Has an agent merge or delete a worktree in a new Local session, as its
-   * Merge and Delete menus do (see `mergeWorktree` and `deleteWorktree`).
+   * Has an agent merge or delete a worktree in a new session in the project's
+   * own folder, as its Merge and Delete menus do (see `mergeWorktree` and
+   * `deleteWorktree`).
    */
   const startWorktreeJob = async (
     job: WorktreeJob,
@@ -2988,31 +2985,16 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Forgets the worktrees of a project that were gone and cleaned up, as the
-   * main process did: one made again at one of their roots is expanded, and
-   * shows as Git lists it then.
+   * main process did: one made again at one of their roots shows as Git
+   * lists it then.
    */
   const forgetWorktrees = (paths: readonly string[]) => {
     const gone = new Set(paths)
     set((state) => ({
-      collapsedWorktrees: [...state.collapsedWorktrees].some((path) => gone.has(path))
-        ? new Set([...state.collapsedWorktrees].filter((path) => !gone.has(path)))
-        : state.collapsedWorktrees,
       knownWorktrees: Object.fromEntries(
         Object.entries(state.knownWorktrees).filter(([path]) => !gone.has(path)),
       ),
     }))
-  }
-
-  /**
-   * Forgets that a worktree that is gone was collapsed, as the main process
-   * does: one made again at its root is expanded.
-   */
-  const forgetCollapsedWorktree = (path: string) => {
-    const { collapsedWorktrees } = get()
-    if (!collapsedWorktrees.has(path)) return
-    const collapsed = new Set(collapsedWorktrees)
-    collapsed.delete(path)
-    set({ collapsedWorktrees: collapsed })
   }
 
   /** The missing worktrees being removed, by root, until the main process answers. */
@@ -3031,7 +3013,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       return
     }
     closeEndedSessionsIn(path)
-    forgetCollapsedWorktree(path)
   }
 
   const selectAt = (index: number) => {
@@ -3166,7 +3147,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     })
     if (placed && placement === target) placement = null
-    // Its row shows in the sidebar, also when its project or its worktree was collapsed.
+    // Its place's row shows in the sidebar, also when its project was collapsed.
     expandParentsOf(sessionPage(id))
     return id
   }
@@ -3568,13 +3549,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     sessionHost: null,
     sidebarOpen: true,
     sidebarWidth: SIDEBAR_WIDTH.default,
-    issuesGroupHeight: ISSUES_GROUP_HEIGHT.default,
+    sidebarTab: 'projects',
     sidebarResizing: false,
     sidebarEdgeDragging: false,
-    collapsedGroups: new Set(),
     collapsedProjects: new Set(),
-    collapsedWorktrees: new Set(),
-    collapsedLocal: new Set(),
     fullScreen: false,
     windowFocused: false,
     appearance: DEFAULT_APPEARANCE,
@@ -3594,11 +3572,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         {
           sidebarOpen,
           sidebarWidth,
-          issuesGroupHeight,
-          collapsedGroups,
+          sidebarTab,
           collapsedProjects,
-          collapsedWorktrees,
-          collapsedLocal,
           filePanel,
           fullScreen,
           focused,
@@ -3609,11 +3584,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({
         sidebarOpen,
         sidebarWidth,
-        issuesGroupHeight,
-        collapsedGroups: new Set(collapsedGroups),
+        sidebarTab,
         collapsedProjects: new Set(collapsedProjects),
-        collapsedWorktrees: new Set(collapsedWorktrees),
-        collapsedLocal: new Set(collapsedLocal),
         fullScreen,
         windowFocused: focused,
         appearance,
@@ -3919,7 +3891,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           console.error('Could not restore the sessions:', error),
         )
       })
-      // Started by another window: a row in the sidebar, until it is opened.
+      // Started by another window: not shown until it is picked.
       api.onSessionsAdded((infos) => {
         void restoreSessions(infos, false).catch((error: unknown) =>
           console.error('Could not take in the sessions:', error),
@@ -4645,7 +4617,6 @@ export const useAppStore = create<AppState>()((set, get) => {
           get().updateIssue(latest.id, { status })
         }
         get().expandProject(root)
-        get().setWorktreeExpanded(root, result.path, true)
         get().openCreatedSession(result.session)
       } finally {
         setSending(issueId, false)
@@ -5314,13 +5285,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.setSidebarWidth(within)
     },
 
-    setIssuesGroupHeight(height) {
-      const within = issuesGroupHeightWithin(height)
-      if (within === get().issuesGroupHeight) return
-      set({ issuesGroupHeight: within })
-      api.setIssuesGroupHeight(within)
-    },
-
     setSidebarResizing(resizing) {
       set({ sidebarResizing: resizing })
     },
@@ -5329,14 +5293,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ sidebarEdgeDragging: dragging })
     },
 
-    setGroupExpanded(group, expanded) {
-      const { collapsedGroups } = get()
-      if (collapsedGroups.has(group) === !expanded) return
-      const collapsed = new Set(collapsedGroups)
-      if (expanded) collapsed.delete(group)
-      else collapsed.add(group)
-      set({ collapsedGroups: collapsed })
-      api.setGroupExpanded(group, expanded)
+    setSidebarTab(tab) {
+      if (tab === get().sidebarTab) return
+      set({ sidebarTab: tab })
+      api.setSidebarTab(tab)
     },
 
     setProjectExpanded(projectId, expanded) {
@@ -5347,16 +5307,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       else collapsed.add(projectId)
       set({ collapsedProjects: collapsed })
       api.setProjectExpanded(projectId, expanded)
-    },
-
-    setWorktreeExpanded(projectRoot, path, expanded) {
-      const { collapsedWorktrees } = get()
-      if (collapsedWorktrees.has(path) === !expanded) return
-      const collapsed = new Set(collapsedWorktrees)
-      if (expanded) collapsed.delete(path)
-      else collapsed.add(path)
-      set({ collapsedWorktrees: collapsed })
-      api.setWorktreeExpanded(projectRoot, path, expanded)
     },
 
     expandProject(projectRoot) {
@@ -5370,18 +5320,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       const project = get().projects.find((candidate) => candidate.root === projectRoot)
       if (!project) return
-      get().setGroupExpanded('projects', true)
       get().setProjectExpanded(project.id, true)
-    },
-
-    setLocalExpanded(projectRoot, expanded) {
-      const { collapsedLocal } = get()
-      if (collapsedLocal.has(projectRoot) === !expanded) return
-      const collapsed = new Set(collapsedLocal)
-      if (expanded) collapsed.delete(projectRoot)
-      else collapsed.add(projectRoot)
-      set({ collapsedLocal: collapsed })
-      api.setLocalExpanded(projectRoot, expanded)
     },
 
     requestCloseSession(id) {

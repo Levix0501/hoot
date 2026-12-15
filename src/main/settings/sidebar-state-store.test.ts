@@ -147,62 +147,6 @@ describe('SidebarStateStore: collapsed projects', () => {
   })
 })
 
-describe('SidebarStateStore: collapsed worktrees', () => {
-  it('has every worktree expanded when nothing was saved, without writing anything', () => {
-    expect(new SidebarStateStore(directory).collapsedWorktrees).toEqual([])
-    expect(fs.existsSync(file)).toBe(false)
-  })
-
-  it('saves which worktrees are collapsed, and keeps them across instances', () => {
-    const first = new SidebarStateStore(directory)
-    first.setWorktreeCollapsed('/wt/b', true)
-    first.setWorktreeCollapsed('/wt/a', true)
-    expect(first.collapsedWorktrees).toEqual(['/wt/b', '/wt/a'])
-    expect(saved()).toEqual({ collapsedWorktrees: ['/wt/b', '/wt/a'] })
-    expect(new SidebarStateStore(directory).collapsedWorktrees).toEqual(['/wt/b', '/wt/a'])
-
-    first.setWorktreeCollapsed('/wt/b', false)
-    expect(saved()).toEqual({ collapsedWorktrees: ['/wt/a'] })
-    expect(new SidebarStateStore(directory).collapsedWorktrees).toEqual(['/wt/a'])
-  })
-
-  it('writes nothing when a worktree is already in the state asked for', () => {
-    const store = new SidebarStateStore(directory)
-    store.setWorktreeCollapsed('/wt/a', false)
-    expect(fs.existsSync(file)).toBe(false)
-    store.setWorktreeCollapsed('/wt/a', true)
-    fs.writeFileSync(file, JSON.stringify({ collapsedWorktrees: ['/wt/a'], marker: true }))
-    store.setWorktreeCollapsed('/wt/a', true)
-    expect(saved()).toEqual({ collapsedWorktrees: ['/wt/a'], marker: true })
-  })
-
-  it('shares settings.json with the collapsed projects and the rest of the sidebar state', () => {
-    const sidebar = new SidebarStateStore(directory)
-    sidebar.setProjectCollapsed(2, true)
-    sidebar.setWorktreeCollapsed('/wt/a', true)
-    sidebar.setOpen(false)
-    expect(saved()).toEqual({
-      collapsedProjects: [2],
-      collapsedWorktrees: ['/wt/a'],
-      sidebarCollapsed: true,
-    })
-    const reopened = new SidebarStateStore(directory)
-    expect(reopened.collapsedProjects).toEqual([2])
-    expect(reopened.collapsedWorktrees).toEqual(['/wt/a'])
-    expect(reopened.open).toBe(false)
-  })
-
-  it('leaves out saved values that are not worktree roots', () => {
-    writeSettings({ collapsedWorktrees: ['/wt/a', '', 3, null, '/wt/b'] })
-    expect(new SidebarStateStore(directory).collapsedWorktrees).toEqual(['/wt/a', '/wt/b'])
-    writeSettings({ collapsedWorktrees: '/wt/a' })
-    const store = new SidebarStateStore(directory)
-    expect(store.collapsedWorktrees).toEqual([])
-    store.setWorktreeCollapsed('/wt/c', true)
-    expect(saved()).toEqual({ collapsedWorktrees: ['/wt/c'] })
-  })
-})
-
 describe('SidebarStateStore: width', () => {
   it('is 275 pixels wide when nothing was saved, without writing anything', () => {
     expect(new SidebarStateStore(directory).width).toBe(275)
@@ -258,130 +202,34 @@ describe('SidebarStateStore: width', () => {
   })
 })
 
-describe('SidebarStateStore: height of the Issues group', () => {
-  it('is 340 pixels high when nothing was saved, without writing anything', () => {
-    expect(new SidebarStateStore(directory).issuesHeight).toBe(340)
+describe('SidebarStateStore: chosen tab', () => {
+  it('has Projects chosen when nothing was saved, without writing anything', () => {
+    expect(new SidebarStateStore(directory).tab).toBe('projects')
     expect(fs.existsSync(file)).toBe(false)
   })
 
-  it('saves the height, at least 120 pixels and in whole pixels, and keeps it across instances', () => {
-    const first = new SidebarStateStore(directory)
-    first.setIssuesHeight(420.4)
-    expect(first.issuesHeight).toBe(420)
-    expect(saved()).toEqual({ issuesGroupHeight: 420 })
-    expect(new SidebarStateStore(directory).issuesHeight).toBe(420)
-    first.setIssuesHeight(40)
-    expect(saved()).toEqual({ issuesGroupHeight: 120 })
-  })
-
-  it('writes nothing when the height does not change', () => {
-    const store = new SidebarStateStore(directory)
-    store.setIssuesHeight(340)
-    expect(fs.existsSync(file)).toBe(false)
-    store.setIssuesHeight(500)
-    fs.writeFileSync(file, JSON.stringify({ issuesGroupHeight: 500, marker: true }))
-    store.setIssuesHeight(500.2)
-    expect(saved()).toEqual({ issuesGroupHeight: 500, marker: true })
-  })
-
-  it('reads a saved height below 120 as 120, and one that is not a number as the default', () => {
-    writeSettings({ issuesGroupHeight: 12 })
-    expect(new SidebarStateStore(directory).issuesHeight).toBe(120)
-    writeSettings({ issuesGroupHeight: 'tall' })
-    expect(new SidebarStateStore(directory).issuesHeight).toBe(340)
-  })
-
-  it('shares settings.json with the rest of the sidebar state', () => {
-    const sidebar = new SidebarStateStore(directory)
-    sidebar.setWidth(400)
-    sidebar.setIssuesHeight(260)
-    sidebar.setGroupCollapsed('issues', true)
-    expect(saved()).toEqual({
-      sidebarWidth: 400,
-      issuesGroupHeight: 260,
-      collapsedGroups: ['issues'],
-    })
-    const reopened = new SidebarStateStore(directory)
-    expect(reopened.width).toBe(400)
-    expect(reopened.issuesHeight).toBe(260)
-    expect(reopened.collapsedGroups).toEqual(['issues'])
-  })
-})
-
-describe('SidebarStateStore: collapsed Local rows', () => {
-  it('has every Local row expanded when nothing was saved', () => {
-    expect(new SidebarStateStore(directory).collapsedLocal).toEqual([])
-    expect(fs.existsSync(file)).toBe(false)
-  })
-
-  it('saves which Local rows are collapsed, apart from the worktrees, across instances', () => {
-    const first = new SidebarStateStore(directory)
-    first.setWorktreeCollapsed('/work/project', true)
-    first.setLocalCollapsed('/work/project', true)
-    first.setLocalCollapsed('/work/other', true)
-    expect(first.collapsedLocal).toEqual(['/work/project', '/work/other'])
-    expect(saved()).toEqual({
-      collapsedWorktrees: ['/work/project'],
-      collapsedLocal: ['/work/project', '/work/other'],
-    })
-    expect(new SidebarStateStore(directory).collapsedLocal).toEqual([
-      '/work/project',
-      '/work/other',
-    ])
-
-    first.setLocalCollapsed('/work/project', false)
-    const reopened = new SidebarStateStore(directory)
-    expect(reopened.collapsedLocal).toEqual(['/work/other'])
-    expect(reopened.collapsedWorktrees).toEqual(['/work/project'])
-  })
-
-  it('leaves out saved values that are not project roots, and writes nothing needlessly', () => {
-    writeSettings({ collapsedLocal: ['/work/a', '', 3, null] })
-    const store = new SidebarStateStore(directory)
-    expect(store.collapsedLocal).toEqual(['/work/a'])
-    fs.writeFileSync(file, JSON.stringify({ collapsedLocal: ['/work/a'], marker: true }))
-    store.setLocalCollapsed('/work/a', true)
-    store.setLocalCollapsed('/work/b', false)
-    expect(saved()).toEqual({ collapsedLocal: ['/work/a'], marker: true })
-  })
-})
-
-describe('SidebarStateStore: collapsed groups', () => {
-  it('has every group expanded when nothing was saved', () => {
-    expect(new SidebarStateStore(directory).collapsedGroups).toEqual([])
-    expect(fs.existsSync(file)).toBe(false)
-  })
-
-  it('saves which groups are collapsed, apart from the projects, across instances', () => {
+  it('saves the chosen tab, apart from the projects, across instances', () => {
     const first = new SidebarStateStore(directory)
     first.setProjectCollapsed(2, true)
-    first.setGroupCollapsed('chats', true)
-    first.setGroupCollapsed('projects', true)
-    expect(first.collapsedGroups).toEqual(['chats', 'projects'])
-    expect(saved()).toEqual({ collapsedProjects: [2], collapsedGroups: ['chats', 'projects'] })
-    expect(new SidebarStateStore(directory).collapsedGroups).toEqual(['chats', 'projects'])
+    first.setTab('issues')
+    expect(first.tab).toBe('issues')
+    expect(saved()).toEqual({ collapsedProjects: [2], sidebarTab: 'issues' })
+    expect(new SidebarStateStore(directory).tab).toBe('issues')
 
-    first.setGroupCollapsed('chats', false)
+    first.setTab('chats')
     const reopened = new SidebarStateStore(directory)
-    expect(reopened.collapsedGroups).toEqual(['projects'])
+    expect(reopened.tab).toBe('chats')
     expect(reopened.collapsedProjects).toEqual([2])
   })
 
-  it('keeps the Issues group collapsed as the other groups', () => {
-    const first = new SidebarStateStore(directory)
-    first.setGroupCollapsed('issues', true)
-    expect(saved()).toEqual({ collapsedGroups: ['issues'] })
-    expect(new SidebarStateStore(directory).collapsedGroups).toEqual(['issues'])
-  })
-
-  it('leaves out saved values that are not groups, and writes nothing needlessly', () => {
-    writeSettings({ collapsedGroups: ['chats', 'routines', '', 3, null] })
+  it('reads a saved value that is not a tab as Projects, and writes nothing needlessly', () => {
+    writeSettings({ sidebarTab: 'routines' })
     const store = new SidebarStateStore(directory)
-    expect(store.collapsedGroups).toEqual(['chats'])
-    fs.writeFileSync(file, JSON.stringify({ collapsedGroups: ['chats'], marker: true }))
-    store.setGroupCollapsed('chats', true)
-    store.setGroupCollapsed('projects', false)
-    expect(saved()).toEqual({ collapsedGroups: ['chats'], marker: true })
+    expect(store.tab).toBe('projects')
+    fs.writeFileSync(file, JSON.stringify({ sidebarTab: 'chats', marker: true }))
+    const chats = new SidebarStateStore(directory)
+    chats.setTab('chats')
+    expect(saved()).toEqual({ sidebarTab: 'chats', marker: true })
   })
 })
 

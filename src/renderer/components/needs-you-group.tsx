@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { folderName } from '../../shared/paths'
 import { parseRemotePath } from '../../shared/remote'
@@ -60,7 +60,6 @@ function useWhere(session: UiSession): string {
  * the session; its context menu is the one of its tab.
  */
 function NeedsYouRow({ session, onOpen }: { session: UiSession; onOpen(): void }) {
-  const shown = useAppStore((state) => currentSessionId(state) === session.id)
   const name = useAppStore((state) => shownSessionName(state, session))
   const where = useWhere(session)
   const state = sessionState(session)
@@ -74,7 +73,6 @@ function NeedsYouRow({ session, onOpen }: { session: UiSession; onOpen(): void }
       >
         <SidebarMenuButton
           render={<button type="button" />}
-          isActive={shown}
           className="h-auto cursor-default items-start py-[5px]"
           onClick={onOpen}
         >
@@ -106,39 +104,33 @@ function NeedsYouRow({ session, onOpen }: { session: UiSession; onOpen(): void }
   )
 }
 
+/** How soon the Needs you group lists a session that waits on the user (see `NEEDING`). */
+function rank(session: UiSession): number {
+  return NEEDING[sessionState(session)] ?? 0
+}
+
 /**
  * The sidebar's Needs you group, below its tabs, above Settings: every
- * session that waits on the user, of any project, computer or chat, those
- * waiting for an answer first, then those stopped by an error, then those
- * done; the newest first among each. A session shown from here keeps its
- * row until another is shown, though being viewed it no longer waits. Gone
- * while none waits; while many do, it scrolls, no higher than two fifths of
- * the sidebar.
+ * session that waits on the user, of any project, computer or chat, but the
+ * one shown, those waiting for an answer first, then those stopped by an
+ * error, then those done; the newest first among each. Gone while none
+ * waits; while many do, it scrolls, no higher than two fifths of the
+ * sidebar.
  */
 export function NeedsYouGroup() {
   const selectSession = useAppStore((state) => state.selectSession)
-  const shown = useAppStore(currentSessionId)
   const needing = useAppStore(
-    useShallow((state) =>
-      state.sessions.filter((session) => NEEDING[sessionState(session)] !== undefined),
-    ),
+    useShallow((state) => {
+      const shown = currentSessionId(state)
+      return state.sessions.filter(
+        (session) => session.id !== shown && NEEDING[sessionState(session)] !== undefined,
+      )
+    }),
   )
-  /** The session shown from a row here, with where its row was, until another is shown. */
-  const [kept, setKept] = useState<{ id: string; rank: number } | null>(null)
-  if (kept !== null && kept.id !== shown) setKept(null)
-  const keptSession = useAppStore((state) =>
-    kept === null ? undefined : state.sessions.find((session) => session.id === kept.id),
+  const rows = useMemo(
+    () => needing.toSorted((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt),
+    [needing],
   )
-  const rows = useMemo(() => {
-    const ranked = needing.map((session) => ({
-      session,
-      rank: NEEDING[sessionState(session)] ?? 0,
-    }))
-    if (kept !== null && keptSession !== undefined && !needing.includes(keptSession)) {
-      ranked.push({ session: keptSession, rank: kept.rank })
-    }
-    return ranked.toSorted((a, b) => a.rank - b.rank || b.session.createdAt - a.session.createdAt)
-  }, [needing, kept, keptSession])
   if (rows.length === 0) return null
   return (
     <SidebarGroup
@@ -147,14 +139,11 @@ export function NeedsYouGroup() {
     >
       <SidebarGroupLabel>Needs you</SidebarGroupLabel>
       <SidebarMenu className="gap-px">
-        {rows.map(({ session, rank }) => (
+        {rows.map((session) => (
           <NeedsYouRow
             key={session.id}
             session={session}
-            onOpen={() => {
-              setKept({ id: session.id, rank })
-              selectSession(session.id)
-            }}
+            onOpen={() => selectSession(session.id)}
           />
         ))}
       </SidebarMenu>

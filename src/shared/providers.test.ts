@@ -46,6 +46,7 @@ import {
   usableAgents,
   withAgentChange,
   type Agent,
+  type CatalogModel,
   type Provider,
 } from './providers'
 
@@ -104,6 +105,18 @@ const SOL = { id: 'gpt-6.2-sol', context: 1_050_000, output: 128_000, efforts: [
 const SOL_HEALTHCARE = { ...SOL, id: 'gpt-6.2-sol-healthcare' }
 /** OpenAI's models, newest first, as models.dev lists them. */
 const OPENAI_MODELS = { openai: [SOL_HEALTHCARE, SOL, { ...SOL, id: 'gpt-6.2-astra' }] }
+
+/** DeepSeek V4.1 Flash 1214 as a provider lists it, under an id, as most do unless changed. */
+function flash1214(id: string, change: Partial<CatalogModel> = {}): CatalogModel {
+  return {
+    id,
+    canonical: 'deepseek/deepseek-v4.1-flash-1214',
+    context: 1_000_000,
+    output: 384_000,
+    efforts: ['low', 'high', 'max'],
+    ...change,
+  }
+}
 
 function agent(id: string, change: Partial<Agent> = {}): Agent {
   return {
@@ -233,7 +246,8 @@ describe('Claude Code on a provider of the user’s', () => {
       'max',
     ])
     expect(claudeEffortsOf({ efforts: [] })).toEqual([])
-    expect(claudeEffortsOf(null)).toEqual([])
+    // For a model models.dev does not list at all, all of Claude Code's.
+    expect(claudeEffortsOf(null)).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
   })
 
   it('starts at high while the agent picks no level, else the highest below it the model takes', () => {
@@ -289,6 +303,54 @@ describe('Claude Code on a provider of the user’s', () => {
     expect(catalogModelOf(CLAUDE_MODELS, 'claude', deepseek, 'claude-haiku-4-5')).toBeNull()
     expect(
       catalogModelOf(CLAUDE_MODELS, 'claude', ownProvider('claude'), 'claude-haiku-4-5'),
+    ).toBeNull()
+  })
+
+  it('finds what models.dev tells of the same model elsewhere, for one its plan’s catalog lacks', () => {
+    const bailian = {
+      ...deepseek,
+      presetId: 'bailian-plan',
+      urls: presetById('bailian-plan')!.urls!,
+    }
+    const native = { context: 1_048_576, output: 393_216 }
+    const catalogs = {
+      'alibaba-token-plan-cn': [
+        flash1214('deepseek-v4.1-flash-1017', { canonical: 'deepseek/deepseek-v4.1-flash-1017' }),
+      ],
+      // The maker's own, under two ids, which count once.
+      deepseek: [flash1214('deepseek-flash', native), flash1214('deepseek-v4-flash', native)],
+      minimax: [flash1214('DeepSeek-Flash', { output: 393_216 })],
+      'opencode-go': [flash1214('deepseek-v4.1-flash')],
+      openrouter: [
+        flash1214('deepseek/deepseek-v4.1-flash-1214', {
+          context: 1_048_576,
+          efforts: ['none', 'low', 'high', 'max'],
+        }),
+      ],
+      'tencent-token-plan': [flash1214('deepseek/deepseek-flash')],
+    }
+    // As the most of the providers that list it do, each of its limits and levels.
+    expect(catalogModelOf(catalogs, 'claude', bailian, 'deepseek-v4.1-flash-1214[1m]')).toEqual(
+      flash1214('deepseek-v4.1-flash-1214'),
+    )
+    // By its name, whatever its maker and case, on a Custom provider too.
+    expect(
+      catalogModelOf(catalogs, 'claude', custom, 'deepseek-ai/DeepSeek-V4.1-Flash-1214'),
+    ).toEqual(flash1214('deepseek-ai/DeepSeek-V4.1-Flash-1214'))
+    // The maker's own listing settles a tie.
+    const tied = { aihubmix: [flash1214('deepseek-v4.1-flash-1214')], deepseek: catalogs.deepseek }
+    expect(catalogModelOf(tied, 'claude', bailian, 'deepseek-v4.1-flash-1214')).toEqual(
+      flash1214('deepseek-v4.1-flash-1214', native),
+    )
+    // As the plan's catalog lists it under another id, whatever the others list.
+    const there = { ...catalogs, 'alibaba-token-plan-cn': [flash1214('deepseek-flash', native)] }
+    expect(catalogModelOf(there, 'codex', bailian, 'deepseek-v4.1-flash-1214')).toEqual(
+      flash1214('deepseek-v4.1-flash-1214', native),
+    )
+    // None for a model no provider names, nor for one of an agent's own models.
+    expect(catalogModelOf(catalogs, 'claude', bailian, 'deepseek-v5-flash')).toBeNull()
+    expect(
+      catalogModelOf(catalogs, 'claude', ownProvider('claude'), 'deepseek-v4.1-flash-1214'),
     ).toBeNull()
   })
 })

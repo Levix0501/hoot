@@ -49,6 +49,7 @@ function keptModel(model: Json): Json {
   return (
     defined({
       id: model.id,
+      canonical_model_id: model.canonical_model_id,
       status: model.status,
       tool_call: model.tool_call,
       modalities: defined({ output: modalities?.output }),
@@ -66,7 +67,7 @@ const file = objectOf(await response.json())
 if (file === undefined) throw new Error('models.dev answered with something other than an object.')
 
 // The form of the copy, MODELS_DEV_FORMAT in src/main/providers/models-dev.ts.
-const lines = ['{', '  "format": 2,', `  "fetchedAt": ${Date.now()},`]
+const lines = ['{', '  "format": 3,', `  "fetchedAt": ${Date.now()},`]
 lines.push(`  "etag": ${JSON.stringify(response.headers.get('etag'))},`, '  "catalogs": {')
 const ids = catalogIds()
 ids.forEach((id, index) => {

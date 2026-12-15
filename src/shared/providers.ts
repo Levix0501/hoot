@@ -876,12 +876,19 @@ export function planIdOf(preset: ProviderPreset, plan: PresetPlan): string | nul
 }
 
 /**
- * A model a models.dev provider lists, as Hoot keeps it: its id, how many
- * tokens of context it takes and of answer it gives, and the effort levels
- * it takes.
+ * A model a models.dev provider lists, as Hoot keeps it: its id, the model it
+ * is, how many tokens of context it takes and of answer it gives, and the
+ * effort levels it takes.
  */
 export interface CatalogModel {
   id: string
+  /**
+   * The model it is, as models.dev names it for every provider that lists it,
+   * by its maker and its name, such as `deepseek/deepseek-v4.1-flash-1214`,
+   * which a provider may list as `deepseek-flash`; absent where models.dev
+   * names none.
+   */
+  canonical?: string
   context: number | null
   /** The most tokens it answers with, its thinking included; `null` where that is not known. */
   output: number | null
@@ -904,8 +911,11 @@ export function catalogModelIds(catalogs: ModelCatalogs, catalog: string | null)
 /**
  * What models.dev tells of a model an agent runs on a provider of the
  * user's, by the plan of its preset the provider is on, and on a Custom one,
- * of the models of its harness's maker (see `makerCatalog`); `null` for a
- * model its catalog lacks, and for one of an agent's own models.
+ * of the models of its harness's maker (see `makerCatalog`); for a model its
+ * catalog lacks, such as one the user added before models.dev lists it
+ * there, what it tells of the same model elsewhere (see `sameModelElsewhere`).
+ * `null` for a model models.dev does not list at all, and for one of an
+ * agent's own models.
  */
 export function catalogModelOf(
   catalogs: ModelCatalogs,
@@ -922,7 +932,116 @@ export function catalogModelOf(
         : null
   if (catalog === null) return null
   const id = bareModel(model)
-  return (catalogs[catalog] ?? []).find((entry) => entry.id === id) ?? null
+  return (
+    (catalogs[catalog] ?? []).find((entry) => entry.id === id) ??
+    sameModelElsewhere(catalogs, catalog, id)
+  )
+}
+
+/** A model as a models.dev provider lists it. */
+interface Listing {
+  catalog: string
+  model: CatalogModel
+}
+
+/**
+ * The name of a model by which models.dev's names for it across providers
+ * are matched, of an id or a canonical one (see `CatalogModel.canonical`):
+ * its last part, in lower case, such as `deepseek-v4.1-flash-1214` of
+ * `deepseek/deepseek-v4.1-flash-1214`.
+ */
+function modelName(id: string): string {
+  return id.slice(id.lastIndexOf('/') + 1).toLowerCase()
+}
+
+/** Whether a listing is the maker's own, by the maker its canonical id names. */
+function isMakersOwn(listing: Listing): boolean {
+  const canonical = listing.model.canonical ?? ''
+  return listing.catalog === canonical.slice(0, canonical.indexOf('/'))
+}
+
+/** The listings of each set of catalogs by model (see `listingsByModel`), made once for each. */
+const listingsOf = new WeakMap<ModelCatalogs, ReadonlyMap<string, readonly Listing[]>>()
+
+/**
+ * The listings of the catalogs that name the model they are, by its name
+ * (see `modelName`), one of each provider, its newest of the model where it
+ * lists the model under several ids: the maker's own first, then by provider.
+ */
+function listingsByModel(catalogs: ModelCatalogs): ReadonlyMap<string, readonly Listing[]> {
+  const made = listingsOf.get(catalogs)
+  if (made !== undefined) return made
+  const byModel = new Map<string, Listing[]>()
+  for (const catalog of Object.keys(catalogs).toSorted()) {
+    for (const model of catalogs[catalog] ?? []) {
+      if (model.canonical === undefined) continue
+      const name = modelName(model.canonical)
+      const listings = byModel.get(name) ?? []
+      if (listings.at(-1)?.catalog !== catalog) listings.push({ catalog, model })
+      byModel.set(name, listings)
+    }
+  }
+  for (const listings of byModel.values()) {
+    listings.sort((a, b) => Number(isMakersOwn(b)) - Number(isMakersOwn(a)))
+  }
+  listingsOf.set(catalogs, byModel)
+  return byModel
+}
+
+/**
+ * Of what some listings give, what the most of them give, the first of those
+ * given as often settling a tie; `null` where none gives anything.
+ */
+function mostListed<T>(values: readonly (T | null)[], key: (value: T) => string): T | null {
+  const counted = new Map<string, { value: T; count: number }>()
+  for (const value of values) {
+    if (value === null) continue
+    const seen = counted.get(key(value))
+    if (seen === undefined) counted.set(key(value), { value, count: 1 })
+    else seen.count += 1
+  }
+  let most: { value: T; count: number } | null = null
+  for (const seen of counted.values()) if (most === null || seen.count > most.count) most = seen
+  return most?.value ?? null
+}
+
+/**
+ * What models.dev tells of a model that a provider's catalog lacks by its
+ * id, from the providers that list the same model under their own ids (see
+ * `CatalogModel.canonical`): the provider's own listing under another id;
+ * else, field by field, the context, answer and effort levels most of the
+ * others list, the maker's own listing settling a tie, since where a model
+ * runs bounds them: DeepSeek's API takes 1,048,576 tokens of DeepSeek V4.1
+ * Flash 1214's context, most others that run it 1,000,000. `null` where no
+ * provider lists it.
+ */
+function sameModelElsewhere(
+  catalogs: ModelCatalogs,
+  catalog: string,
+  id: string,
+): CatalogModel | null {
+  const listings = listingsByModel(catalogs).get(modelName(id))
+  if (listings === undefined) return null
+  const own = listings.find((listing) => listing.catalog === catalog)
+  if (own !== undefined) return { ...own.model, id }
+  const models = listings.map((listing) => listing.model)
+  return {
+    id,
+    canonical: models[0]!.canonical,
+    context: mostListed(
+      models.map((model) => model.context),
+      String,
+    ),
+    output: mostListed(
+      models.map((model) => model.output),
+      String,
+    ),
+    efforts:
+      mostListed(
+        models.map((model) => model.efforts),
+        (levels) => levels.join(' '),
+      ) ?? [],
+  }
 }
 
 /**
@@ -1371,10 +1490,14 @@ export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
  * The effort levels a Claude Code agent offers for a model of a provider of
  * the user's: those models.dev lists for it that Claude Code takes too, which
  * it sends the provider as they are; none for a model models.dev lists none
- * for, such as one told how many tokens to think with instead.
+ * for, such as one told how many tokens to think with instead; all of Claude
+ * Code's for a model models.dev does not list at all (see `catalogModelOf`),
+ * as Claude Code sends any of them, for the user to pick one the provider
+ * takes.
  */
 export function claudeEffortsOf(model: Pick<CatalogModel, 'efforts'> | null): string[] {
-  const levels = new Set(model?.efforts ?? [])
+  if (model === null) return [...CLAUDE_EFFORTS]
+  const levels = new Set(model.efforts)
   return CLAUDE_EFFORTS.filter((level) => levels.has(level))
 }
 

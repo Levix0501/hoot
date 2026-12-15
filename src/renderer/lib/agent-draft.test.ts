@@ -265,7 +265,14 @@ describe('the effort level of an agent', () => {
       'high',
       'max',
     ])
-    expect(effortsOf('claude', 'unknown', bailian, undefined, catalogs)).toEqual([])
+    // For a model models.dev does not list at all, all of Claude Code's.
+    expect(effortsOf('claude', 'unknown', bailian, undefined, catalogs)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
     expect(effortsOf('codex', 'deepseek-v4-pro', deepseek, undefined, catalogs)).toEqual([
       'low',
       'high',
@@ -419,7 +426,14 @@ describe('Claude Code on a Custom provider', () => {
       OPUS.efforts,
     )
     expect(effortsOf('claude', null, relay, undefined, withClaude)).toEqual(OPUS.efforts)
-    expect(effortsOf('claude', 'glm-5', mixed, undefined, withClaude)).toEqual([])
+    // Of a model models.dev does not list at all, all of Claude Code's.
+    expect(effortsOf('claude', 'glm-5', mixed, undefined, withClaude)).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
     const xhigh = stateWith({ defaultEffort: { value: 'xhigh', source: 'settings.json' } })
     expect(defaultEffortOf('claude', 'claude-opus-5-5', relay, xhigh, withClaude)).toBe('xhigh')
     expect(defaultEffortOf('claude', 'claude-opus-5-5', relay, undefined, withClaude)).toBeNull()

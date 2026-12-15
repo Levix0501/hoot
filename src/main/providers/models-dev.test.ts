@@ -139,7 +139,18 @@ describe('models.dev', () => {
     ])
   })
 
+  it('keeps the model each is, by the id models.dev names it by for every provider', () => {
+    const canonical = 'deepseek/deepseek-v4.1-flash-1214'
+    const copy = copyOf(
+      modelsDevFile({ flash: model('flash', { canonical_model_id: canonical }) }),
+      0,
+    )
+    expect(copy.catalogs.deepseek?.models.flash?.canonical_model_id).toBe(canonical)
+    expect(catalogsOf(copy).deepseek).toEqual([listed('flash', { canonical })])
+  })
+
   it('ships a copy with every provider the presets name, each with models', () => {
+    expect(SNAPSHOT.format).toBe(MODELS_DEV_FORMAT)
     const catalogs = catalogsOf(SNAPSHOT)
     expect(CATALOG_IDS.filter((id) => (catalogs[id]?.length ?? 0) === 0)).toEqual([])
   })

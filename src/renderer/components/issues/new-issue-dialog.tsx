@@ -1,4 +1,4 @@
-import { FolderIcon } from 'lucide-react'
+import { FolderIcon, SendIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { issueTitle } from '../../../shared/issues'
 import { projectLabel } from '../../lib/issue-projects'
@@ -6,7 +6,10 @@ import { priorityLabel, statusLabel } from '../../lib/issue-properties'
 import { MODIFIER_KEYS } from '../../lib/shortcuts'
 import { useAppStore } from '../../store/app-store'
 import { ComposerDialog, type ComposerDialogHandle } from '../composer-dialog'
+import { dropdownMenuParts } from '../menu-parts'
+import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { Button } from '../ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Kbd } from '../ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { PriorityIcon, StatusIcon } from './issue-icons'
@@ -19,10 +22,12 @@ const PROPERTY_CHIP = 'rounded-full px-2.5'
 /**
  * Linear's new issue dialog: the project the issue goes to over a page with
  * its title and its description, which has block handles, and its status and
- * priority beside the button that creates it. There is one draft, wherever
+ * priority beside the buttons that create it. There is one draft, wherever
  * the dialog opens: what is entered stays when the dialog closes, until the
  * issue is created. ⌘ Enter (Ctrl+Enter on Windows and Linux) creates the
- * issue and ⌘⌥ Enter (Ctrl+Alt+Enter) creates it and shows it.
+ * issue and ⌘⌥ Enter (Ctrl+Alt+Enter) creates it and shows it. Create & Send,
+ * for an issue of a project, opens the usable agents menu, as an issue's send
+ * button does: choosing one creates the issue and sends it to that agent.
  */
 export function NewIssueDialog() {
   const open = useAppStore((state) => state.newIssueDialogOpen)
@@ -31,22 +36,32 @@ export function NewIssueDialog() {
   const project = projects.find(({ id }) => id === draft.projectId)
   const updateNewIssueDraft = useAppStore((state) => state.updateNewIssueDraft)
   const createIssue = useAppStore((state) => state.createIssue)
+  const sendIssueToAgent = useAppStore((state) => state.sendIssueToAgent)
   const closeNewIssue = useAppStore((state) => state.closeNewIssue)
   const [creating, setCreating] = useState(false)
   // A new editor for each issue, since an editor only shows what it starts with.
   const [editorKey, setEditorKey] = useState(0)
   const composer = useRef<ComposerDialogHandle>(null)
   const canCreate = issueTitle(draft.title) !== '' && !creating
+  // An issue is sent to an agent in a worktree of its project.
+  const canSend = canCreate && project !== undefined
 
-  const create = async (andShow: boolean) => {
+  /** Creates the issue; with `andShow`, shows it; with `sendTo`, sends it to that agent. */
+  const create = async ({
+    andShow = false,
+    sendTo,
+  }: { andShow?: boolean; sendTo?: string } = {}) => {
     if (!canCreate) return
     // What was typed into the description a moment ago.
     composer.current?.flush()
     setCreating(true)
     try {
       const created = await createIssue({ open: andShow })
+      if (created === null) return
       // Also when the dialog opens again while it is still fading out.
-      if (created !== null) setEditorKey((key) => key + 1)
+      setEditorKey((key) => key + 1)
+      // Creating its worktree takes a while, which its send buttons show; the dialog is closed by then.
+      if (sendTo !== undefined) void sendIssueToAgent(created.id, sendTo)
     } finally {
       setCreating(false)
     }
@@ -133,36 +148,69 @@ export function NewIssueDialog() {
         </>
       }
       footerEnd={
-        <Tooltip>
-          <TooltipTrigger render={<span className="flex" />}>
-            {/* While it cannot create, it is still what the pointer is on, like any other button. */}
-            <Button
-              size="sm"
-              className="disabled:pointer-events-auto"
-              disabled={!canCreate}
-              aria-keyshortcuts={MODIFIER_KEYS.submitAriaShortcut}
-              onClick={() => void create(false)}
-              data-testid="new-issue-create"
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={!canSend}
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canSend}
+                  data-testid="new-issue-create-and-send"
+                />
+              }
             >
-              Create issue
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" className="grid justify-items-start gap-1">
-            <span className="flex items-center gap-1">
-              <Kbd>{MODIFIER_KEYS.mod}</Kbd>
-              <Kbd>Enter</Kbd>
-              to create the issue
-            </span>
-            <span className="flex items-center gap-1">
-              <Kbd>{MODIFIER_KEYS.mod}</Kbd>
-              <Kbd>{MODIFIER_KEYS.alt}</Kbd>
-              <Kbd>Enter</Kbd>
-              to create it and open it
-            </span>
-          </TooltipContent>
-        </Tooltip>
+              <SendIcon />
+              Create & Send
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side="top"
+              align="end"
+              className="w-auto min-w-48 [app-region:no-drag]"
+            >
+              {project && (
+                <ProjectAgentMenuEntries
+                  components={dropdownMenuParts}
+                  projectRoot={project.root}
+                  onSelect={(agentId) => void create({ sendTo: agentId })}
+                  testId="new-issue-send-agent"
+                  failure="Could not start a session."
+                />
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger render={<span className="flex" />}>
+              {/* While it cannot create, it is still what the pointer is on, like any other button. */}
+              <Button
+                size="sm"
+                className="disabled:pointer-events-auto"
+                disabled={!canCreate}
+                aria-keyshortcuts={MODIFIER_KEYS.submitAriaShortcut}
+                onClick={() => void create()}
+                data-testid="new-issue-create"
+              >
+                Create issue
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="grid justify-items-start gap-1">
+              <span className="flex items-center gap-1">
+                <Kbd>{MODIFIER_KEYS.mod}</Kbd>
+                <Kbd>Enter</Kbd>
+                to create the issue
+              </span>
+              <span className="flex items-center gap-1">
+                <Kbd>{MODIFIER_KEYS.mod}</Kbd>
+                <Kbd>{MODIFIER_KEYS.alt}</Kbd>
+                <Kbd>Enter</Kbd>
+                to create it and open it
+              </span>
+            </TooltipContent>
+          </Tooltip>
+        </>
       }
-      onSubmit={(andShow) => void create(andShow)}
+      onSubmit={(andShow) => void create({ andShow })}
       testId="new-issue-dialog"
       headingTestId="new-issue-heading"
       closeTestId="new-issue-close"

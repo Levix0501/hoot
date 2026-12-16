@@ -2,7 +2,7 @@ import { cn } from '../lib/utils'
 
 /**
  * How many issues are neither done nor canceled, as the sidebar's Issues
- * tab shows it while another tab is chosen; nothing when there are none.
+ * tab shows it; nothing when there are none.
  */
 export function OpenIssueCount({
   count,

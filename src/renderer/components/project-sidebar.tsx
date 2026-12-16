@@ -168,9 +168,9 @@ function TabPanel({
 }
 
 /**
- * What a tab that is not chosen shows after its name while its sessions
- * run: the light of their most pressing state, the chats' for Chats and the
- * projects' for Projects.
+ * What a tab shows after its name while its sessions run: the light of
+ * their most pressing state, the chats' for Chats and the projects' for
+ * Projects.
  */
 function TabLight({ chats }: { chats: boolean }) {
   const states = useAppStore(
@@ -196,8 +196,8 @@ function TabLight({ chats }: { chats: boolean }) {
 /**
  * The sidebar's tabs, each of which takes the rest of its height: Projects,
  * Chats and Issues. The one chosen is kept for the next time Hoot opens.
- * One that is not chosen shows after its name what needs to be seen there:
- * the light of its sessions, or the number of open issues.
+ * Each shows after its name what needs to be seen there, whichever is
+ * chosen: the light of its sessions, or the number of open issues.
  */
 function SidebarTabs() {
   const tab = useAppStore((state) => state.sidebarTab)
@@ -215,21 +215,19 @@ function SidebarTabs() {
         <TabsList className="w-full">
           <TabsTrigger value="projects" className="text-[13px]" data-testid="sidebar-tab-projects">
             Projects
-            {tab !== 'projects' && <TabLight chats={false} />}
+            <TabLight chats={false} />
           </TabsTrigger>
           <TabsTrigger value="chats" className="text-[13px]" data-testid="sidebar-tab-chats">
             Chats
-            {tab !== 'chats' && <TabLight chats />}
+            <TabLight chats />
           </TabsTrigger>
           <TabsTrigger value="issues" className="text-[13px]" data-testid="sidebar-tab-issues">
             Issues
-            {tab !== 'issues' && (
-              <OpenIssueCount
-                count={openIssues}
-                className="text-muted-foreground"
-                testId="sidebar-tab-issues-count"
-              />
-            )}
+            <OpenIssueCount
+              count={openIssues}
+              className="text-muted-foreground"
+              testId="sidebar-tab-issues-count"
+            />
           </TabsTrigger>
         </TabsList>
       </div>

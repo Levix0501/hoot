@@ -1,5 +1,21 @@
 # hoot
 
+## 0.1.0-alpha.61
+
+### Minor Changes
+
+- [`ad1e486`](https://github.com/Levix0501/hoot/commit/ad1e4866c642a561585593055010977c15cfc205) - `Merge into <branch> ▸` in a worktree's menus becomes `Merge into <branch> & Delete ▸`, whose agent then deletes the worktree and its branch too; it and `Delete ▸` close the worktree's sessions as they start and delete their own session once neither the worktree nor its branch is left and the agent has finished, and a merge makes the worktree's issue Done once the worktree is gone.
+
+### Patch Changes
+
+- [`e00a0c0`](https://github.com/Levix0501/hoot/commit/e00a0c000289f20aacebde19e622b6c32b000178) - New chat in the sidebar has a speech bubble with a plus for its icon, which no longer looks like New issue's.
+
+- [`3563afe`](https://github.com/Levix0501/hoot/commit/3563afe401ca4d03495621f6f6a6f64ff37e365c) - The sessions in a folder's card stand apart from one another, and pointing at one shows buttons that close or archive it.
+
+- [`0e4a4f7`](https://github.com/Levix0501/hoot/commit/0e4a4f7b5686312259af2253c98e250282975aad) - The card beside a folder's row opens a little sooner and without fading, and moving on to another folder's row keeps it in view until that row's card takes its place.
+
+- [`afb0041`](https://github.com/Levix0501/hoot/commit/afb0041f9dc5ea5738e1f2188059353ef2c84487) - Names and titles cut off on the rows of the sidebar's Chats and Issues tabs now scroll to their end while you point at them.
+
 ## 0.1.0-alpha.60
 
 ### Minor Changes

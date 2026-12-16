@@ -1,4 +1,11 @@
-import { useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import {
@@ -246,10 +253,22 @@ export function PlaceLine({ place, clickable = false }: { place: Place; clickabl
 }
 
 /** How long the pointer rests on a place's row before its card opens, in milliseconds. */
-const CARD_OPEN_DELAY = 300
+const CARD_OPEN_DELAY = 240
 
-/** How long a place's card stays open after the pointer leaves it and its row, in milliseconds. */
-const CARD_CLOSE_DELAY = 150
+/**
+ * How long a place's card stays open after the pointer leaves it and its
+ * row, in milliseconds: a little longer than a card takes to open, so that
+ * moving on to another row, the pointer finds the card still there until
+ * the one of that row takes its place.
+ */
+const CARD_CLOSE_DELAY = 250
+
+/**
+ * Closes the place card that is open, if one is. Only one is at a time: as
+ * one opens, the one open until then closes in the same frame, so that the
+ * card seems to move from row to row (see `PlaceCard`).
+ */
+let closeOpenCard: (() => void) | null = null
 
 /** An item of a place's card, laid out as a menu's. */
 const CARD_ITEM =
@@ -365,7 +384,10 @@ export function PlaceCardTrigger(props: ComponentProps<typeof HoverCardTrigger>)
  * a line, the others, the one opened last first, grey. A click on one shows
  * it, or opens it again, and closes the card; its context menu is the one of
  * its tab. A name that is cut off scrolls while the pointer is on it. While
- * one of the row's menus is open (`blocked`), the card is not.
+ * one of the row's menus is open (`blocked`), the card is not. The card shows
+ * and goes at once, without fading. Moving on to another row, the pointer
+ * keeps the card of the row it left until the card of the row it rests on
+ * takes its place, in the same frame (see `CARD_CLOSE_DELAY`).
  */
 export function PlaceCard({
   place,
@@ -378,21 +400,39 @@ export function PlaceCard({
 }) {
   const shown = useAppStore(currentSessionId)
   const [open, setOpen] = useState(false)
+  // The same from render to render, which tells this card from the others.
+  const close = useCallback(() => setOpen(false), [])
   if (open && blocked) setOpen(false)
-  const pick = () => setOpen(false)
+  useEffect(
+    () => () => {
+      if (closeOpenCard === close) closeOpenCard = null
+    },
+    [close],
+  )
+  const changeOpen = (next: boolean) => {
+    // Opening, it closes the card open until now, in the same render.
+    if (next && !blocked && place.many && closeOpenCard !== close) {
+      closeOpenCard?.()
+      closeOpenCard = close
+    }
+    setOpen(next && !blocked)
+  }
   return (
-    <HoverCard open={open && place.many} onOpenChange={(next) => setOpen(next && !blocked)}>
+    <HoverCard open={open && place.many} onOpenChange={changeOpen}>
       {children}
       {/*
         Its first name lines up with the row's. It may lie over the window's
         top row, which drags the window, and takes the pointer there too.
+        As it closes, it is hidden at once, for the card that may take its
+        place: without transitions, which its duration would give every
+        property, visibility too.
       */}
       <HoverCardContent
         side="right"
         align="start"
         sideOffset={15}
         alignOffset={-3}
-        className="max-h-(--available-height) w-auto max-w-72 min-w-48 overflow-y-auto p-1 [app-region:no-drag]"
+        className="max-h-(--available-height) w-auto max-w-72 min-w-48 overflow-y-auto p-1 transition-none [app-region:no-drag] data-closed:invisible data-closed:animate-none! data-open:animate-none!"
         data-testid="place-card"
       >
         {place.sessions.map((session) => (
@@ -400,14 +440,14 @@ export function PlaceCard({
             key={session.id}
             session={session}
             shown={session.id === shown}
-            onPick={pick}
+            onPick={close}
           />
         ))}
         {place.sessions.length > 0 && place.closed.length > 0 && (
           <div role="separator" className="-mx-1 my-1 h-px bg-border" />
         )}
         {place.closed.map((saved) => (
-          <ClosedSessionItem key={saved.id} saved={saved} onPick={pick} />
+          <ClosedSessionItem key={saved.id} saved={saved} onPick={close} />
         ))}
       </HoverCardContent>
     </HoverCard>

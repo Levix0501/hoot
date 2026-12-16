@@ -24,6 +24,17 @@ export function isIssueBranch(branch: string, issueId: number): boolean {
 }
 
 /**
+ * The number of the issue a branch is one of (see `isIssueBranch`): 12 for
+ * `issue-12`, `issue-12-2` or `issue-12-login`; `null` for any other name.
+ */
+export function issueOfBranch(branch: string): number | null {
+  const match = /^issue-([1-9]\d*)(?:-|$)/.exec(branch)
+  if (match === null) return null
+  const issueId = Number(match[1])
+  return Number.isSafeInteger(issueId) ? issueId : null
+}
+
+/**
  * The worktree work on an issue goes on in, among the worktrees of the
  * project the issue belongs to: one whose folder exists, on one of the
  * issue's branches; the first in the sidebar's order when there are several.

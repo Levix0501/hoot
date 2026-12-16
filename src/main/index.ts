@@ -19,6 +19,7 @@ import { waitedOnIds } from '../shared/dependencies'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT } from '../shared/hoot-cli'
+import { isIssueOpen } from '../shared/issues'
 import {
   bareModel,
   catalogModelOf,
@@ -117,6 +118,7 @@ import { systemMemory } from './usage/system-memory'
 import { WorkflowExecutor } from './workflows/workflow-executor'
 import { windowBackground } from './window-colors'
 import { WorktreeLayout } from './worktrees/layout'
+import { followProgramStatus, WorktreeJobs } from './worktrees/worktree-jobs'
 import { WorktreeService } from './worktrees/worktree-service'
 import { WorktreeStore } from './worktrees/worktree-store'
 
@@ -985,6 +987,28 @@ function startWithDatabase(database: DatabaseSync): void {
       })
     }
   })
+  // The merges and deletions of worktrees whose agents run, followed up: the
+  // worktree's sessions close, its issue is done once it is gone, and the
+  // job's session goes once nothing is left of the worktree.
+  const worktreeJobs = new WorktreeJobs({
+    closeSessionsIn: (root, worktreePath) => sessions.closeIn(root, worktreePath),
+    savedSessionIdOf: (id) => sessions.savedSessionIdOf(id),
+    followStatus: followProgramStatus,
+    completeIssue: (issueId) => {
+      const issue = issues.get(issueId)
+      if (issue !== null && isIssueOpen(issue)) issues.update(issueId, { status: 'done' })
+    },
+    nothingLeftOf: (worktreePath, branches) =>
+      worktreeService.nothingLeftOf(worktreePath, branches),
+    deleteSession: async (id) => {
+      await sessions.closeOf(id)
+      await chats.delete(id)
+    },
+  })
+  worktreeService.on('changed', (root, list) => worktreeJobs.worktreesChanged(root, list))
+  worktreeService.on('removed', (root, paths) => worktreeJobs.worktreesRemoved(root, paths))
+  sessions.on('data', (id, data) => worktreeJobs.sessionData(id, data))
+  sessions.on('closed', (session) => worktreeJobs.sessionClosed(session.savedSessionId))
   // Puts the workflow's group of labels in place, before anything reads the labels; none while
   // no workflow runs.
   const workflows =
@@ -1177,6 +1201,7 @@ function startWithDatabase(database: DatabaseSync): void {
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
     worktrees: worktreeService,
+    worktreeJobs,
     projectFolders: folders,
     workflows,
     sessionStarts,

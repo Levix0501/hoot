@@ -52,6 +52,7 @@ import {
   type IssueResult,
   type NewIssue,
 } from '../shared/issues'
+import { issueOfBranch } from '../shared/issue-worktrees'
 import type { Dependencies, Dependency } from '../shared/dependencies'
 import type { Labels } from '../shared/labels'
 import {
@@ -114,7 +115,7 @@ import type {
   RemoveWorktreeResult,
   SendIssueToAgentResult,
   StartDeletionResult,
-  StartMergeResult,
+  StartMergeAndDeletionResult,
 } from '../shared/worktrees'
 import type { AgentService } from './agents/agent-service'
 import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-manager'
@@ -158,6 +159,7 @@ import type { UpdateService } from './updates/update-service'
 import type { WorkflowExecutor } from './workflows/workflow-executor'
 import { deletionInstruction } from './worktrees/deletion'
 import { mergeInstruction } from './worktrees/merge'
+import type { WorktreeJobBranch, WorktreeJobs } from './worktrees/worktree-jobs'
 import type { WorktreeService } from './worktrees/worktree-service'
 
 export interface IpcDependencies {
@@ -209,6 +211,8 @@ export interface IpcDependencies {
    */
   readInfoBar(sessionId: string): Promise<InfoBarReport | null>
   worktrees: WorktreeService
+  /** The merges and deletions of worktrees whose agents run, which Hoot follows up. */
+  worktreeJobs: WorktreeJobs
   /** The projects' own folders: whether each is there, and what is checked out in it. */
   projectFolders: ProjectFolders
   /** Runs the issues' workflow; `null` while none runs. */
@@ -491,6 +495,30 @@ function issueOfProject(
     return { ok: false, message: 'The issue is no longer in this project.' }
   }
   return { ok: true, issue }
+}
+
+/**
+ * The issue of a project that a worktree on `branch` is of, as Send names the
+ * worktree it makes for an issue (see `issueOfBranch`); `null` when it is of
+ * none, as for a branch of another name, or of an issue of another project.
+ */
+function issueOnBranch(
+  issues: IssueStore,
+  projectId: number,
+  branch: string | null,
+): number | null {
+  const issueId = branch === null ? null : issueOfBranch(branch)
+  if (issueId === null) return null
+  return issueOfProject(issues, projectId, issueId).ok ? issueId : null
+}
+
+/** The branches a worktree's job deletes with it: those its repositories have checked out. */
+function jobBranches(
+  repositories: ReadonlyArray<{ path: string; branch: string | null }>,
+): WorktreeJobBranch[] {
+  return repositories.flatMap((repository) =>
+    repository.branch === null ? [] : [{ repository: repository.path, branch: repository.branch }],
+  )
 }
 
 /** Registers handlers that accept messages only from the main window. */
@@ -1612,25 +1640,36 @@ export function registerIpc(deps: IpcDependencies): void {
       }
       return result
     },
-    startMerge: async (
+    startMergeAndDeletion: async (
       root: string,
       worktreePath: string,
       id: string,
-    ): Promise<StartMergeResult> => {
-      if (!deps.projects.find(root))
-        return { ok: false, message: 'The project is not in the list.' }
+    ): Promise<StartMergeAndDeletionResult> => {
+      const project = deps.projects.find(root)
+      if (!project) return { ok: false, message: 'The project is not in the list.' }
       const agent = chatAgentOf(id)
       if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
       // Nothing stops the merge but a project folder or worktree that is gone:
       // what to do about anything else in the way is the agent's to judge.
       const planned = await deps.worktrees.planMerge(root, worktreePath)
       if (!planned.ok) return planned
-      // A session in the project's own folder, named after the worktree, whose
-      // agent is told what to merge as it first starts, and nothing of how.
-      // Hoot follows the merge no further.
+      const { plan } = planned
+      // A session in the project's own folder, which the worktree's deletion
+      // leaves, named after the worktree, whose agent is told what to merge
+      // and then delete as it first starts, and nothing of how. Hoot follows
+      // the job up (see `WorktreeJobs`): the worktree's sessions close, and
+      // once it is gone, the issue it is of is done.
       const session = deps.chats.createSavedSession(root, null, agent, {
-        name: `Merge ${planned.plan.worktreeName}`,
-        firstMessage: mergeInstruction(planned.plan),
+        name: `Merge & Delete ${plan.worktreeName}`,
+        firstMessage: mergeInstruction(plan),
+      })
+      deps.worktreeJobs.start({
+        kind: 'merge',
+        savedSessionId: session.id,
+        projectRoot: root,
+        worktreePath: plan.worktreePath,
+        issueId: issueOnBranch(deps.issues, project.id, plan.repositories[0]?.branch ?? null),
+        branches: jobBranches(plan.repositories),
       })
       return { ok: true, session }
     },
@@ -1647,13 +1686,23 @@ export function registerIpc(deps: IpcDependencies): void {
       // gone: what to do about anything else in the way is the agent's to judge.
       const planned = await deps.worktrees.planDeletion(root, worktreePath)
       if (!planned.ok) return planned
+      const { plan } = planned
       // A session in the project's own folder, which the worktree's deletion
       // leaves, named after the worktree, whose agent is told what to delete as
-      // it first starts, and nothing of how. Hoot follows the deletion no
-      // further: the worktree's row goes once Git no longer lists it.
+      // it first starts, and nothing of how. Hoot follows the job up (see
+      // `WorktreeJobs`): the worktree's sessions close, and its row goes once
+      // Git no longer lists it.
       const session = deps.chats.createSavedSession(root, null, agent, {
-        name: `Delete ${planned.plan.worktreeName}`,
-        firstMessage: deletionInstruction(planned.plan),
+        name: `Delete ${plan.worktreeName}`,
+        firstMessage: deletionInstruction(plan),
+      })
+      deps.worktreeJobs.start({
+        kind: 'delete',
+        savedSessionId: session.id,
+        projectRoot: root,
+        worktreePath: plan.worktreePath,
+        issueId: null,
+        branches: jobBranches(plan.repositories),
       })
       return { ok: true, session }
     },
@@ -1781,13 +1830,21 @@ export function registerIpc(deps: IpcDependencies): void {
     )
   })
 
-  handle(IpcChannel.startMerge, async (_event, ...args): Promise<StartMergeResult> => {
-    const parsed = worktreeAgentArguments.safeParse(args)
-    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-    const [root] = parsed.data
-    if (!isRemotePath(root)) return worktreeActions.startMerge(...parsed.data)
-    return (await remoteOf(root)?.startMerge(...parsed.data)) ?? { ok: false, message: NOT_ADDED }
-  })
+  handle(
+    IpcChannel.startMergeAndDeletion,
+    async (_event, ...args): Promise<StartMergeAndDeletionResult> => {
+      const parsed = worktreeAgentArguments.safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+      const [root] = parsed.data
+      if (!isRemotePath(root)) return worktreeActions.startMergeAndDeletion(...parsed.data)
+      return (
+        (await remoteOf(root)?.startMergeAndDeletion(...parsed.data)) ?? {
+          ok: false,
+          message: NOT_ADDED,
+        }
+      )
+    },
+  )
 
   handle(IpcChannel.startDeletion, async (_event, ...args): Promise<StartDeletionResult> => {
     const parsed = worktreeAgentArguments.safeParse(args)
@@ -2862,10 +2919,10 @@ export function registerIpc(deps: IpcDependencies): void {
       }
       return worktreeActions.removeWorktree(...parsed.data)
     },
-    startMerge: async (...args) => {
+    startMergeAndDeletion: async (...args) => {
       const parsed = worktreeAgentArguments.safeParse(args)
       if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-      return worktreeActions.startMerge(...parsed.data)
+      return worktreeActions.startMergeAndDeletion(...parsed.data)
     },
     startDeletion: async (...args) => {
       const parsed = worktreeAgentArguments.safeParse(args)

@@ -52,12 +52,13 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
  * a Terminal session in it; New Worktree…, which opens the New Worktree
  * dialog for a worktree made from this one; the agents to merge it with into
  * the branch checked out in the project folder, which the item names (only
- * "Merge" while the folder is on no branch); Reveal in Finder (File Explorer
- * on Windows) and Copy Path; and the agents to delete it with, together with
- * its branch. Merge and Delete are always available, as the agent chosen
- * judges what to do about anything in the way. A missing worktree's menus
- * hold only Remove. Those of a worktree on another computer offer that
- * computer's agents, which merge and delete it there, and have no Reveal.
+ * "Merge & Delete" while the folder is on no branch), and then delete it with
+ * its branch; Reveal in Finder (File Explorer on Windows) and Copy Path; and
+ * the agents to delete it with, together with its branch, without merging.
+ * Merge & Delete and Delete are always available, as the agent chosen judges
+ * what to do about anything in the way. A missing worktree's menus hold only
+ * Remove. Those of a worktree on another computer offer that computer's
+ * agents, which merge and delete it there, and have no Reveal.
  */
 function WorktreeMenuEntries({
   components,
@@ -72,7 +73,7 @@ function WorktreeMenuEntries({
   testId: string
 }) {
   const openNewWorktreeDialog = useAppStore((state) => state.openNewWorktreeDialog)
-  const mergeWorktree = useAppStore((state) => state.mergeWorktree)
+  const mergeAndDeleteWorktree = useAppStore((state) => state.mergeAndDeleteWorktree)
   const into = useAppStore((state) => state.projectFolders[projectRoot]?.branch ?? null)
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   const removeMissingWorktree = useAppStore((state) => state.removeMissingWorktree)
@@ -83,7 +84,8 @@ function WorktreeMenuEntries({
       path: worktree.path,
       name: worktree.name ?? worktree.displayName,
     })
-  const merge = (agentId: string) => void mergeWorktree(projectRoot, worktree.path, agentId)
+  const merge = (agentId: string) =>
+    void mergeAndDeleteWorktree(projectRoot, worktree.path, agentId)
   const reveal = () => api.revealWorktree(projectRoot, worktree.path)
   const copyPath = () => api.copyWorktreePath(projectRoot, worktree.path)
   const remove = () => void removeMissingWorktree(projectRoot, worktree.path)
@@ -131,11 +133,15 @@ function WorktreeMenuEntries({
         <SubTrigger data-testid={`${testId}-merge`}>
           <GitMergeIcon />
           {into === null ? (
-            'Merge'
+            'Merge & Delete'
           ) : (
-            // A long branch name widens the menu only so far.
-            <span className="max-w-80 min-w-0 truncate">
-              Merge into <span data-user-text="">{into}</span>
+            // A long branch name widens the menu only so far, and is cut short
+            // before what follows it.
+            <span className="flex max-w-80 min-w-0">
+              <span className="truncate">
+                Merge into <span data-user-text="">{into}</span>
+              </span>
+              <span className="shrink-0 whitespace-pre"> & Delete</span>
             </span>
           )}
         </SubTrigger>

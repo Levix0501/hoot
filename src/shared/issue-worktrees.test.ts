@@ -3,6 +3,7 @@ import {
   isIssueBranch,
   issueBranchAttempt,
   issueBranchName,
+  issueOfBranch,
   issueWorktree,
 } from './issue-worktrees'
 import type { WorktreeInfo } from './worktrees'
@@ -57,6 +58,40 @@ describe('isIssueBranch', () => {
     expect(isIssueBranch('issue-01', 1)).toBe(false)
     expect(isIssueBranch('iss-1', 1)).toBe(false)
     expect(isIssueBranch('iss-1-fix', 1)).toBe(false)
+  })
+})
+
+describe('issueOfBranch', () => {
+  it('is the number of the issue whose branch it is', () => {
+    expect(issueOfBranch('issue-1')).toBe(1)
+    expect(issueOfBranch('issue-12')).toBe(12)
+    expect(issueOfBranch('issue-12-2')).toBe(12)
+    expect(issueOfBranch('issue-12-login')).toBe(12)
+    expect(issueOfBranch('issue-12-')).toBe(12)
+  })
+
+  it('is none for the branches of no issue', () => {
+    for (const branch of [
+      'main',
+      'issue-',
+      'issue-x',
+      'issue-1x',
+      'issue-01',
+      'issue-0',
+      'ISSUE-1',
+      'feat/issue-1',
+      'iss-1',
+      'issue-99999999999999999999',
+    ]) {
+      expect(issueOfBranch(branch)).toBeNull()
+    }
+  })
+
+  it('agrees with isIssueBranch', () => {
+    for (const branch of ['issue-1', 'issue-1-2', 'issue-10', 'issue-10-2', 'issue-1x']) {
+      expect(isIssueBranch(branch, 1)).toBe(issueOfBranch(branch) === 1)
+      expect(isIssueBranch(branch, 10)).toBe(issueOfBranch(branch) === 10)
+    }
   })
 })
 

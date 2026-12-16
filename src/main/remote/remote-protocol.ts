@@ -67,7 +67,7 @@ import type {
   RemoveWorktreeResult,
   SendIssueToAgentResult,
   StartDeletionResult,
-  StartMergeResult,
+  StartMergeAndDeletionResult,
   WorktreeInfo,
 } from '../../shared/worktrees'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from '../issues/issue-schemas'
@@ -267,7 +267,11 @@ export interface HostFunctions {
   ): Promise<string[]>
   createWorktree(request: CreateWorktreeRequest): Promise<CreateWorktreeResult>
   removeWorktree(root: string, worktreePath: string): Promise<RemoveWorktreeResult>
-  startMerge(root: string, worktreePath: string, agentId: string): Promise<StartMergeResult>
+  startMergeAndDeletion(
+    root: string,
+    worktreePath: string,
+    agentId: string,
+  ): Promise<StartMergeAndDeletionResult>
   startDeletion(root: string, worktreePath: string, agentId: string): Promise<StartDeletionResult>
   /**
    * The client's window got the focus: the host reads its projects'
@@ -342,7 +346,7 @@ export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'worktreeSubmodules',
   'createWorktree',
   'removeWorktree',
-  'startMerge',
+  'startMergeAndDeletion',
   'startDeletion',
   'sendIssueToAgent',
   'runRoutine',

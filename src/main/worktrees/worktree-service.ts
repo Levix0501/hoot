@@ -930,6 +930,33 @@ export class WorktreeService extends EventEmitter<{
   }
 
   /**
+   * Whether nothing is left of a worktree that was deleted: nothing at its
+   * root, and none of the branches it had checked out, as Git says. Not when
+   * that cannot be told, as of a branch in a repository that is gone.
+   */
+  async nothingLeftOf(
+    worktreePath: string,
+    branches: ReadonlyArray<{ repository: string; branch: string }>,
+  ): Promise<boolean> {
+    if (!(await absent(worktreePath))) return false
+    const context = await this.options.gitContext()
+    for (const { repository, branch } of branches) {
+      const result = await git(context, [
+        '-C',
+        repository,
+        'show-ref',
+        '--verify',
+        '--quiet',
+        `refs/heads/${branch}`,
+      ])
+      // 1 is Git's answer for a branch it does not have; any other, that it has
+      // the branch, or that it cannot tell.
+      if (result.code !== 1) return false
+    }
+    return true
+  }
+
+  /**
    * The worktree at a root as Git lists it now, with the branch each of its
    * members has checked out, for a session in the project folder to work on;
    * none when no session can start there, or Hoot cannot tell what the

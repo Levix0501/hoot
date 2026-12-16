@@ -15,12 +15,12 @@ describe('mergeInstruction', () => {
     ],
   }
 
-  it('says what to merge in one sentence: the branch of each repository, into the one checked out there', () => {
+  it('says in one sentence what to merge, the branch of each repository into the one checked out there, and then to delete the worktree and its branches', () => {
     expect(mergeInstruction(plan)).toBe(
-      'Merge the worktree feature-x, at /home/me/.hoot/worktrees/app/feature-x, into the project folder: `feature-x` into `main` in /work/app and `feature-x` into `develop` in /work/app/inner1.',
+      'Merge the worktree feature-x, at /home/me/.hoot/worktrees/app/feature-x, into the project folder: `feature-x` into `main` in /work/app and `feature-x` into `develop` in /work/app/inner1; then delete the worktree and its branches.',
     )
     expect(mergeInstruction({ ...plan, repositories: plan.repositories.slice(0, 1) })).toBe(
-      'Merge the worktree feature-x, at /home/me/.hoot/worktrees/app/feature-x, into the project folder: `feature-x` into `main` in /work/app.',
+      'Merge the worktree feature-x, at /home/me/.hoot/worktrees/app/feature-x, into the project folder: `feature-x` into `main` in /work/app; then delete the worktree and its branch.',
     )
   })
 
@@ -35,13 +35,22 @@ describe('mergeInstruction', () => {
         ],
       }),
     ).toBe(
-      "Merge the worktree feature-x, at /home/me/.hoot/worktrees/app/feature-x, into the project folder: the worktree's detached HEAD into `main` in /work/app, `feature-x` into the detached HEAD in /work/app/inner1, and `feature-x` into `main` in /work/app/inner2.",
+      "Merge the worktree feature-x, at /home/me/.hoot/worktrees/app/feature-x, into the project folder: the worktree's detached HEAD into `main` in /work/app, `feature-x` into the detached HEAD in /work/app/inner1, and `feature-x` into `main` in /work/app/inner2; then delete the worktree and its branches.",
+    )
+    // Without a branch to delete, the worktree alone.
+    expect(
+      mergeInstruction({
+        ...plan,
+        repositories: [{ path: '/work/app', branch: null, into: 'main' }],
+      }),
+    ).toBe(
+      "Merge the worktree feature-x, at /home/me/.hoot/worktrees/app/feature-x, into the project folder: the worktree's detached HEAD into `main` in /work/app; then delete the worktree.",
     )
   })
 
-  it('says nothing of how to merge, which the agent judges itself', () => {
+  it('says nothing of how to merge or delete, which the agent judges itself', () => {
     expect(mergeInstruction(plan)).not.toMatch(
-      /git merge|rebase|squash|conflict|commit|push|delete|ask me|\btest|\bcheck/i,
+      /git merge|git worktree|git branch|rebase|squash|conflict|commit|push|force|-D\b|ask me|\btest|\bcheck/i,
     )
   })
 })

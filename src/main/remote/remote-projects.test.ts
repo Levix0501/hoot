@@ -204,7 +204,10 @@ function fakeApi(
       message: 'Not now.',
     })),
     removeWorktree: vi.fn<HostApi['removeWorktree']>(async () => ({ ok: true })),
-    startMerge: vi.fn<HostApi['startMerge']>(async () => ({ ok: false, message: 'Not now.' })),
+    startMergeAndDeletion: vi.fn<HostApi['startMergeAndDeletion']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
     startDeletion: vi.fn<HostApi['startDeletion']>(async () => ({
       ok: false,
       message: 'Not now.',
@@ -848,7 +851,7 @@ describe('the projects of another computer', () => {
     expect(api.createWorktree).toHaveBeenCalledWith({ ...request, projectRoot: ROOT })
     expect(heard.map(([event]) => event)).toEqual(['worktrees-changed', 'saved-sessions-changed'])
 
-    // Merge and Delete make a saved session in the project's own folder there.
+    // Merge & Delete and Delete make a saved session in the project's own folder there.
     const job: SavedSessionInfo = { ...SAVED, id: 'saved-3', folder: ROOT, worktreePath: null }
     api.startDeletion.mockImplementation(async () => {
       host.broadcast('savedSessionsChanged', [SAVED, session, job])
@@ -859,18 +862,18 @@ describe('the projects of another computer', () => {
       session: { ...job, folder: at(ROOT), projectRoot: at(ROOT), worktreePath: null },
     })
     expect(api.startDeletion).toHaveBeenCalledWith(ROOT, created.path, 'agent-2')
-    expect(await computer.startMerge(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+    expect(await computer.startMergeAndDeletion(at(ROOT), at(WORKTREE), 'claude')).toEqual({
       ok: false,
       message: 'Not now.',
     })
-    expect(api.startMerge).toHaveBeenCalledWith(ROOT, WORKTREE, 'claude')
+    expect(api.startMergeAndDeletion).toHaveBeenCalledWith(ROOT, WORKTREE, 'claude')
     expect(await computer.removeWorktree(at(ROOT), at(WORKTREE))).toEqual({ ok: true })
     expect(api.removeWorktree).toHaveBeenCalledWith(ROOT, WORKTREE)
 
     // Not by this computer's paths, nor another computer's.
     const refused = { ok: false, message: 'Invalid request.' }
     expect(await computer.removeWorktree(ROOT, at(WORKTREE))).toEqual(refused)
-    expect(await computer.startMerge(at(ROOT), WORKTREE, 'claude')).toEqual(refused)
+    expect(await computer.startMergeAndDeletion(at(ROOT), WORKTREE, 'claude')).toEqual(refused)
     expect(
       await computer.startDeletion(at(ROOT), remotePath('cd'.repeat(32), WORKTREE), 'claude'),
     ).toEqual(refused)
@@ -884,12 +887,15 @@ describe('the projects of another computer', () => {
       message: 'Invalid project.',
     })
     expect(await computer.worktreeSubmodules(ROOT, participants)).toEqual([])
-    expect(api.startMerge).toHaveBeenCalledTimes(1)
+    expect(api.startMergeAndDeletion).toHaveBeenCalledTimes(1)
     expect(api.createWorktree).toHaveBeenCalledTimes(1)
     // Nor a session the host did not list, or options it gave in a way this Hoot cannot read.
-    api.startMerge.mockResolvedValueOnce({ ok: true, session: { ...job, id: 'saved-9' } })
+    api.startMergeAndDeletion.mockResolvedValueOnce({
+      ok: true,
+      session: { ...job, id: 'saved-9' },
+    })
     const unreadable = 'Mac mini answered in a way this Hoot cannot read.'
-    expect(await computer.startMerge(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+    expect(await computer.startMergeAndDeletion(at(ROOT), at(WORKTREE), 'claude')).toEqual({
       ok: false,
       message: unreadable,
     })

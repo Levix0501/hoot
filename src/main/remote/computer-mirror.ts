@@ -32,7 +32,7 @@ import type {
   RemoveWorktreeResult,
   SendIssueToAgentResult,
   StartDeletionResult,
-  StartMergeResult,
+  StartMergeAndDeletionResult,
   WorktreeInfo,
 } from '../../shared/worktrees'
 import { IssueMirror, type IssueMirrorEvents } from './issue-mirror'
@@ -769,10 +769,17 @@ export class ComputerMirror {
     )
   }
 
-  /** Makes the saved session there whose agent merges a worktree, as Merge does there. */
-  startMerge(root: string, worktreePath: string, agentId: string): Promise<StartMergeResult> {
+  /**
+   * Makes the saved session there whose agent merges a worktree, then deletes
+   * it and its branch, as Merge & Delete does there.
+   */
+  startMergeAndDeletion(
+    root: string,
+    worktreePath: string,
+    agentId: string,
+  ): Promise<StartMergeAndDeletionResult> {
     return this.startWorktreeJob(root, worktreePath, (rpc, ...args) =>
-      rpc.startMerge(...args, agentId),
+      rpc.startMergeAndDeletion(...args, agentId),
     )
   }
 

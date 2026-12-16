@@ -60,7 +60,7 @@ import type {
   RemoveWorktreeResult,
   SendIssueToAgentResult,
   StartDeletionResult,
-  StartMergeResult,
+  StartMergeAndDeletionResult,
   WorktreeInfo,
 } from './worktrees'
 
@@ -422,7 +422,7 @@ export const IpcChannel = {
   createIssueWorktree: 'worktrees:create-for-issue',
   readWorktrees: 'worktrees:read',
   removeWorktree: 'worktrees:remove',
-  startMerge: 'worktrees:start-merge',
+  startMergeAndDeletion: 'worktrees:start-merge-and-deletion',
   startDeletion: 'worktrees:start-deletion',
   revealWorktree: 'worktrees:reveal',
   copyWorktreePath: 'worktrees:copy-path',
@@ -897,17 +897,27 @@ export interface HootApi {
   removeWorktree(projectRoot: string, worktreePath: string): Promise<RemoveWorktreeResult>
   /**
    * Makes the saved session in the project's own folder that has an agent
-   * merge a worktree into it, named after the worktree, which is sent what
-   * to merge when it first starts and judges the rest itself. Nothing is
-   * checked first; only a project folder or worktree that is gone stops it.
+   * merge a worktree into it, then delete the worktree and its branch, named
+   * after the worktree, which is sent what to merge and delete when it first
+   * starts and judges the rest itself. Nothing is checked first; only a
+   * project folder or worktree that is gone stops it. The worktree's open
+   * sessions close; once it is gone, the issue it is of is done, and once
+   * nothing is left of it and the agent is at rest, the session is deleted
+   * (see `WorktreeJobs`).
    */
-  startMerge(projectRoot: string, worktreePath: string, agentId: string): Promise<StartMergeResult>
+  startMergeAndDeletion(
+    projectRoot: string,
+    worktreePath: string,
+    agentId: string,
+  ): Promise<StartMergeAndDeletionResult>
   /**
    * Makes the saved session in the project's own folder that has an agent
    * delete a worktree and its branch, named after the worktree, which is
    * sent what to delete when it first starts and judges the rest itself.
    * Nothing is checked first; only a project folder or worktree that is
-   * gone stops it.
+   * gone stops it. The worktree's open sessions close, and once nothing is
+   * left of it and the agent is at rest, the session is deleted (see
+   * `WorktreeJobs`).
    */
   startDeletion(
     projectRoot: string,

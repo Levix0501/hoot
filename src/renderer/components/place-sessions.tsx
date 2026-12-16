@@ -1,3 +1,4 @@
+import { ArchiveIcon, XIcon } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -30,6 +31,7 @@ import { AgentIcon } from './provider-icon'
 import { ScrollingText } from './scrolling-text'
 import { SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
+import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from './ui/hover-card'
 
@@ -270,9 +272,19 @@ const CARD_CLOSE_DELAY = 250
  */
 let closeOpenCard: (() => void) | null = null
 
-/** An item of a place's card, laid out as a menu's. */
-const CARD_ITEM =
-  'flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-sm outline-hidden select-none hover:bg-accent focus-visible:bg-accent data-current:bg-accent'
+/**
+ * An item of a place's card, which holds its button and, over the button's
+ * end while the item is pointed at or the keyboard focus is in it, the
+ * buttons that act on its session.
+ */
+const CARD_ITEM = 'group/card-item relative'
+
+/**
+ * The button of an item of a place's card, laid out as a menu item's; shaded
+ * also while the pointer is on one of the buttons over it.
+ */
+const CARD_ITEM_BUTTON =
+  'flex w-full min-w-0 items-center gap-1.5 rounded-md py-1 pr-2 pl-1.5 text-left text-sm outline-hidden select-none group-hover/card-item:bg-accent focus-visible:bg-accent data-current:bg-accent'
 
 /**
  * Pressed, an item of a place's card leaves the keyboard focus where it is,
@@ -283,8 +295,32 @@ function keepFocus(event: MouseEvent<HTMLElement>): void {
 }
 
 /**
+ * A button over the end of an item of a place's card, which shows while the
+ * item is pointed at or the keyboard focus is in it, at once, as the light
+ * it may cover hides. Pressing it leaves the keyboard focus where it is.
+ */
+function CardItemButton({ className, ...props }: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      // Pointed at, it stands out on the shaded item, out to its edges.
+      className={cn(
+        'absolute top-1 size-5 rounded-md bg-clip-border opacity-0 transition-none group-hover/card-item:opacity-100 group-has-focus-visible/card-item:opacity-100 hover:bg-popover-foreground/10 dark:hover:bg-popover-foreground/10',
+        className,
+      )}
+      onMouseDown={(event) => event.preventDefault()}
+      {...props}
+    />
+  )
+}
+
+/**
  * One of a place's open sessions in its card: its agent's icon, its name and
- * its light; shaded while it is shown. A click shows it.
+ * its light; shaded while it is shown. A click shows it. While the item is
+ * pointed at, its light gives way to a button that closes the session, as
+ * its tab's close button does, and for a saved session, left of it, to one
+ * that archives the session.
  */
 function OpenSessionItem({
   session,
@@ -296,38 +332,80 @@ function OpenSessionItem({
   onPick(): void
 }) {
   const selectSession = useAppStore((state) => state.selectSession)
+  const requestCloseSession = useAppStore((state) => state.requestCloseSession)
+  const archiveSession = useAppStore((state) => state.archiveSession)
   const name = useAppStore((state) => shownSessionName(state, session))
   const state = sessionState(session)
+  const savedId = session.savedSessionId
   return (
     <ContextMenu>
-      <ContextMenuTrigger
-        render={<button type="button" />}
-        className={CARD_ITEM}
-        onMouseDown={keepFocus}
-        onClick={() => {
-          onPick()
-          selectSession(session.id)
-        }}
-        aria-current={shown || undefined}
-        data-current={shown || undefined}
-        data-scroll-scope=""
-        data-testid="place-card-session"
-        data-session-id={session.id}
-        data-state={state}
-      >
-        <AgentIcon
-          toolId={session.toolId}
-          providerId={session.providerId}
-          className="size-4 shrink-0"
-        />
-        <ScrollingText className="flex-auto" fade="1.25rem" data-session-name="">
-          {name}
-        </ScrollingText>
-        <StateLight state={state} />
-        <span className="sr-only">{stateDescription(state, session.exit)}</span>
+      <ContextMenuTrigger render={<div />} className={CARD_ITEM} data-scroll-scope="">
+        <button
+          type="button"
+          className={CARD_ITEM_BUTTON}
+          onMouseDown={keepFocus}
+          onClick={() => {
+            onPick()
+            selectSession(session.id)
+          }}
+          aria-current={shown || undefined}
+          data-current={shown || undefined}
+          data-testid="place-card-session"
+          data-session-id={session.id}
+          data-state={state}
+        >
+          <AgentIcon
+            toolId={session.toolId}
+            providerId={session.providerId}
+            className="size-4 shrink-0"
+          />
+          {/*
+            While the buttons show, the name ends 4px before them. A share of
+            the item's width, which does not count toward the card's, holds
+            it back, so that the card keeps its width.
+          */}
+          <ScrollingText
+            className={cn(
+              'flex-auto',
+              savedId === null
+                ? 'group-hover/card-item:max-w-[calc(100%-42px)] group-has-focus-visible/card-item:max-w-[calc(100%-42px)]'
+                : 'group-hover/card-item:max-w-[calc(100%-66px)] group-has-focus-visible/card-item:max-w-[calc(100%-66px)]',
+            )}
+            fade="1.25rem"
+            data-session-name=""
+          >
+            {name}
+          </ScrollingText>
+          <StateLight
+            state={state}
+            className="group-hover/card-item:invisible group-has-focus-visible/card-item:invisible"
+          />
+          <span className="sr-only">{stateDescription(state, session.exit)}</span>
+        </button>
+        {savedId !== null && (
+          <CardItemButton
+            className="right-7"
+            onClick={() => void archiveSession(savedId)}
+            aria-label={`Archive ${name}`}
+            // Its label names the session.
+            data-user-text=""
+            data-testid="place-card-archive"
+          >
+            <ArchiveIcon />
+          </CardItemButton>
+        )}
+        <CardItemButton
+          className="right-1"
+          onClick={() => requestCloseSession(session.id)}
+          aria-label={`Close ${name}`}
+          data-user-text=""
+          data-testid="place-card-close"
+        >
+          <XIcon />
+        </CardItemButton>
       </ContextMenuTrigger>
-      {session.savedSessionId !== null ? (
-        <SavedSessionMenu savedId={session.savedSessionId} testId="place-card-context" />
+      {savedId !== null ? (
+        <SavedSessionMenu savedId={savedId} testId="place-card-context" />
       ) : (
         <SessionMenu session={session} testId="place-card-context" />
       )}
@@ -337,32 +415,56 @@ function OpenSessionItem({
 
 /**
  * One of a place's saved sessions that are not open in its card, grey: its
- * agent's icon and its name. A click opens it again.
+ * agent's icon and its name. A click opens it again. While the item is
+ * pointed at, a button at its end archives the session.
  */
 function ClosedSessionItem({ saved, onPick }: { saved: SavedSessionInfo; onPick(): void }) {
   const openSavedSession = useAppStore((state) => state.openSavedSession)
+  const archiveSession = useAppStore((state) => state.archiveSession)
+  const name = chatName(saved)
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<button type="button" />}
+        render={<div />}
+        // Grey, as is its archive button but while the pointer is on it.
         className={cn(CARD_ITEM, 'text-muted-foreground')}
-        onMouseDown={keepFocus}
-        onClick={() => {
-          onPick()
-          openSavedSession(saved.id)
-        }}
         data-scroll-scope=""
-        data-testid="place-card-closed"
-        data-saved-id={saved.id}
       >
-        <AgentIcon
-          toolId={saved.toolId}
-          providerId={saved.providerId}
-          className="size-4 shrink-0 opacity-50"
-        />
-        <ScrollingText className="flex-auto" fade="1.25rem" data-session-name="">
-          {chatName(saved)}
-        </ScrollingText>
+        <button
+          type="button"
+          className={CARD_ITEM_BUTTON}
+          onMouseDown={keepFocus}
+          onClick={() => {
+            onPick()
+            openSavedSession(saved.id)
+          }}
+          data-testid="place-card-closed"
+          data-saved-id={saved.id}
+        >
+          <AgentIcon
+            toolId={saved.toolId}
+            providerId={saved.providerId}
+            className="size-4 shrink-0 opacity-50"
+          />
+          {/* As an open session's name, it ends 4px before the button. */}
+          <ScrollingText
+            className="flex-auto group-hover/card-item:max-w-[calc(100%-42px)] group-has-focus-visible/card-item:max-w-[calc(100%-42px)]"
+            fade="1.25rem"
+            data-session-name=""
+          >
+            {name}
+          </ScrollingText>
+        </button>
+        <CardItemButton
+          className="right-1"
+          onClick={() => void archiveSession(saved.id)}
+          aria-label={`Archive ${name}`}
+          // Its label names the session.
+          data-user-text=""
+          data-testid="place-card-archive"
+        >
+          <ArchiveIcon />
+        </CardItemButton>
       </ContextMenuTrigger>
       <SavedSessionMenu savedId={saved.id} testId="place-card-context" />
     </ContextMenu>
@@ -423,16 +525,17 @@ export function PlaceCard({
       {/*
         Its first name lines up with the row's. It may lie over the window's
         top row, which drags the window, and takes the pointer there too.
-        As it closes, it is hidden at once, for the card that may take its
-        place: without transitions, which its duration would give every
-        property, visibility too.
+        Its items are 1px apart, so that two shaded ones stay apart. As it
+        closes, it is hidden at once, for the card that may take its place:
+        without transitions, which its duration would give every property,
+        visibility too.
       */}
       <HoverCardContent
         side="right"
         align="start"
         sideOffset={15}
         alignOffset={-3}
-        className="max-h-(--available-height) w-auto max-w-72 min-w-48 overflow-y-auto p-1 transition-none [app-region:no-drag] data-closed:invisible data-closed:animate-none! data-open:animate-none!"
+        className="flex max-h-(--available-height) w-auto max-w-72 min-w-48 flex-col gap-px overflow-y-auto p-1 transition-none [app-region:no-drag] data-closed:invisible data-closed:animate-none! data-open:animate-none!"
         data-testid="place-card"
       >
         {place.sessions.map((session) => (
@@ -444,7 +547,8 @@ export function PlaceCard({
           />
         ))}
         {place.sessions.length > 0 && place.closed.length > 0 && (
-          <div role="separator" className="-mx-1 my-1 h-px bg-border" />
+          // With the gaps beside it, as far from the items as in a menu.
+          <div role="separator" className="-mx-1 my-0.75 h-px bg-border" />
         )}
         {place.closed.map((saved) => (
           <ClosedSessionItem key={saved.id} saved={saved} onPick={close} />

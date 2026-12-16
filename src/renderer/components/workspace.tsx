@@ -236,11 +236,9 @@ const DROP_BOXES: Record<Side, CSSProperties> = {
 
 /**
  * A pane: its tabs above, and the tab it shows below them. Pressing anywhere
- * in a pane that is not the focused one focuses it. While other panes show
- * beside it, a pane that is not focused is dimmed, as Ghostty dims its
- * unfocused splits. While a tab is dragged over its body, a box shows the
- * half of it a new pane would take, fading in and moving from one half to
- * another as VS Code's does.
+ * in a pane that is not the focused one focuses it. While a tab is dragged
+ * over its body, a box shows the half of it a new pane would take, fading in
+ * and moving from one half to another as VS Code's does.
  */
 function PaneView({
   strip,
@@ -249,7 +247,6 @@ function PaneView({
   tabs,
   active,
   focused,
-  dimmed,
   folder,
   filesShown,
   pending,
@@ -261,7 +258,6 @@ function PaneView({
   tabs: readonly PaneTab[]
   active: PaneTab | null
   focused: boolean
-  dimmed: boolean
   folder: PanelFolder | null
   filesShown: boolean
   pending: boolean
@@ -308,13 +304,6 @@ function PaneView({
       />
       <div ref={setNodeRef} className="relative flex min-h-0 flex-1 flex-col">
         {active !== null && <PaneBody strip={strip} tab={active} focused={focused} />}
-        {dimmed && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 z-10 bg-background/30"
-            data-testid="pane-dim"
-          />
-        )}
         {drop !== null && (
           <div
             aria-hidden
@@ -592,7 +581,6 @@ export function Workspace({
   if (layout === null) return <div ref={roomRef} className="relative min-h-0 flex-1" />
   const boxes = paneBoxes(layout)
   const focused = focusedPane(layout)
-  const several = boxes.size > 1
   const tabsOf = (paneId: string) => drag?.items[paneId] ?? layout.panes[paneId]?.tabs ?? []
 
   const onDragStart = ({ active }: DragStartEvent) => {
@@ -748,7 +736,6 @@ export function Workspace({
                 tabs={tabsOf(paneId)}
                 active={pane.active}
                 focused={paneId === focused}
-                dimmed={several && paneId !== focused}
                 folder={folder}
                 filesShown={filesShown}
                 pending={paneId === pendingPane}

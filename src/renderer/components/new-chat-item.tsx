@@ -1,4 +1,4 @@
-import { PencilSparklesIcon } from 'lucide-react'
+import { MessageSquarePlusIcon } from 'lucide-react'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { contextMenuParts, dropdownMenuParts } from './menu-parts'
 import { NewChatMenuEntries } from './new-session-menu-entries'
@@ -22,7 +22,7 @@ export function NewChatItem() {
             // Shaded while its menu is open, as under the pointer.
             className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
           >
-            <PencilSparklesIcon />
+            <MessageSquarePlusIcon />
             <span>New chat</span>
           </DropdownMenuTrigger>
         </ContextMenuTrigger>

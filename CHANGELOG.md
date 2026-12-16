@@ -1,5 +1,17 @@
 # hoot
 
+## 0.1.0-alpha.60
+
+### Minor Changes
+
+- [`937116e`](https://github.com/Levix0501/hoot/commit/937116ea349fd650fb5cd4cd8046e0166991772b) - Pairing now shows a QR code that the phone app scans instead of typing the address and the code, and the phone keeps every address the computer has, so that it finds the computer on any network the two share, as one that Tailscale makes.
+
+### Patch Changes
+
+- [`3007ad2`](https://github.com/Levix0501/hoot/commit/3007ad2119f925a0555f3f74ee0f8230196c3dc9) - Add Project in the Projects tab looks like New chat, New issue and All issues.
+
+- [`9c40459`](https://github.com/Levix0501/hoot/commit/9c40459bd00f89d15260ed54c90efe68b83f5373) - The Projects, Chats and Issues tabs keep showing their session light and open issue count while chosen.
+
 ## 0.1.0-alpha.59
 
 ### Minor Changes

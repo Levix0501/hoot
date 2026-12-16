@@ -18,6 +18,7 @@ import { cn } from '../../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
 import { dropdownMenuParts } from '../menu-parts'
 import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
+import { ScrollingText } from '../scrolling-text'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import {
@@ -93,13 +94,14 @@ function SendButton({
 }
 
 /**
- * An open issue's row: its identifier, status, title and age. A click shows
- * the issue's page, which selects the row, and a right-click changes its
- * status. Dragged under another status, it takes that status; onto the
- * terminal of a running agent, it pastes the issue into the agent's input,
- * unsent. While the pointer is on the row or the keyboard focus in it, the
- * button that sends the issue to an agent shows in place of its age, for an
- * issue of a project.
+ * An open issue's row: its identifier, status, title and age. Cut off, the
+ * title scrolls while the pointer is on the row (see `ScrollingText`). A
+ * click shows the issue's page, which selects the row, and a right-click
+ * changes its status. Dragged under another status, it takes that status;
+ * onto the terminal of a running agent, it pastes the issue into the agent's
+ * input, unsent. While the pointer is on the row or the keyboard focus in it,
+ * the button that sends the issue to an agent shows in place of its age, for
+ * an issue of a project.
  */
 function IssueItem({
   issue,
@@ -135,6 +137,7 @@ function IssueItem({
       <ContextMenuTrigger
         render={<SidebarMenuItem />}
         className="group/menu-item relative"
+        data-scroll-scope=""
         data-testid="sidebar-issue"
         data-issue-id={issue.id}
         data-status={issue.status}
@@ -159,9 +162,9 @@ function IssueItem({
             {issueIdentifier(issue.id)}
           </span>
           <StatusIcon status={issue.status} className="size-3.5" />
-          <span className="min-w-0 flex-1 truncate" data-user-text="">
+          <ScrollingText className="flex-auto" fade="1.25rem" data-user-text="">
             {issue.title}
-          </span>
+          </ScrollingText>
           <time
             className={cn(
               'shrink-0 text-xs text-muted-foreground tabular-nums',

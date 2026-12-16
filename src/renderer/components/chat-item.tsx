@@ -11,6 +11,7 @@ import {
   SessionArchiveButton,
   SessionCloseButton,
 } from './session-row-actions'
+import { ScrollingText } from './scrolling-text'
 import { ChatMenu } from './session-menus'
 import { StateLight } from './state-light'
 import { AgentIcon } from './provider-icon'
@@ -23,10 +24,11 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
  * and while it is open, as its tab shows, at its right end, the light of the
  * agent's state. While the pointer is on the row, its archive button
  * shows at the end of the name, and the light of an open chat gives way to
- * its close button. Click it to show the chat, continuing its conversation
- * when it is not open, and double-click it or use its context menu to rename
- * it. Its context menu also closes an open chat; its archive button takes the
- * chat out of the sidebar, to the settings' Archive page.
+ * its close button. Cut off, the name scrolls while the pointer is on the row
+ * (see `ScrollingText`). Click it to show the chat, continuing its
+ * conversation when it is not open, and double-click it or use its context
+ * menu to rename it. Its context menu also closes an open chat; its archive
+ * button takes the chat out of the sidebar, to the settings' Archive page.
  */
 export function ChatItem({ chat }: { chat: ChatInfo }) {
   const open = useAppStore((state) => state.sessions.find((session) => session.chatId === chat.id))
@@ -50,6 +52,7 @@ export function ChatItem({ chat }: { chat: ChatInfo }) {
     <ContextMenu>
       <ContextMenuTrigger
         render={<SidebarMenuItem />}
+        data-scroll-scope=""
         data-testid="chat-item"
         data-chat-id={chat.id}
         data-tool={chat.toolId}
@@ -65,13 +68,14 @@ export function ChatItem({ chat }: { chat: ChatInfo }) {
           data-testid="chat-item-button"
         >
           <AgentIcon toolId={chat.toolId} providerId={chat.providerId} className="size-4" />
-          <span
-            className="min-w-0 flex-1 truncate"
+          <ScrollingText
+            className="flex-auto"
+            fade="1.25rem"
             data-session-name=""
             data-testid="chat-item-name"
           >
             {name}
-          </span>
+          </ScrollingText>
           {/* The name gives way first, then this, from half the row. */}
           {computer !== null && (
             <span

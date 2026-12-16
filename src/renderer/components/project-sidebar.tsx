@@ -61,11 +61,7 @@ function AddProjectItem() {
   const addProject = useAppStore((state) => state.addProject)
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton
-        className="text-muted-foreground"
-        onClick={() => void addProject()}
-        data-testid="add-project"
-      >
+      <SidebarMenuButton onClick={() => void addProject()} data-testid="add-project">
         <FolderPlusIcon />
         <span>Add Project</span>
       </SidebarMenuButton>

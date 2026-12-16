@@ -1,5 +1,17 @@
 # hoot
 
+## 0.1.0-alpha.59
+
+### Minor Changes
+
+- [`b70961c`](https://github.com/Levix0501/hoot/commit/b70961c3c08591c40087e1011bf61598a69a2d82) - The sidebar now starts with New chat, whose click opens the agents to pick from, New issue and Routines, keeps Needs you above Settings so that the tabs no longer move, puts Add Project at the top of Projects, and in place of the grey tabs shows all of a folder's sessions, open or closed, in a card beside its row while you point at it; names that are cut off there, on the rows and on tabs scroll while you point at them.
+
+### Patch Changes
+
+- [`3ea44bf`](https://github.com/Levix0501/hoot/commit/3ea44bfa8d403d71f54a8d866e8aad646caf73e2) - Needs you no longer lists the session you are looking at.
+
+- [`785ed7a`](https://github.com/Levix0501/hoot/commit/785ed7a6f88eb955c1a3225d8ad68afd486b1ef9) - Terminals use a newer xterm.js, which no longer shows output twice when a terminal is resized while a lot of output arrives, nor leaves terminals blank after the GPU restarts.
+
 ## 0.1.0-alpha.58
 
 ### Minor Changes

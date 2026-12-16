@@ -475,6 +475,12 @@ export const welcomeVersion = z.object({
 
 export const welcomeMessage = welcomeVersion.extend({
   name,
+  /**
+   * The addresses the computer has now, without the port, which a phone
+   * keeps to find it again on another network they share: none from a
+   * Hoot before it said them.
+   */
+  addresses: z.array(z.string().max(253)).max(32).optional(),
   /** The computer's system, as a `process.platform` value. */
   platform: z.string().max(32),
   /** The pseudo terminal sessions run in on the computer, if it is Windows. */

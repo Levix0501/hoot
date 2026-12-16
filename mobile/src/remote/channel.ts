@@ -44,6 +44,13 @@ export type OpenError =
 
 export type Opened = { ok: true; channel: Channel } | { ok: false; error: OpenError }
 
+export interface OpenRequest {
+  host: string
+  port: number
+  protocol: string
+  fingerprint?: string
+}
+
 /** Opens TLS connections to computers, with the phone's certificate. */
 export interface Transport {
   /**
@@ -51,12 +58,56 @@ export interface Transport {
    * must take. With `fingerprint`, the computer must show the certificate
    * of it, or the handshake ends before the phone shows its own.
    */
-  open(request: {
-    host: string
-    port: number
-    protocol: string
-    fingerprint?: string
-  }): Promise<Opened>
+  open(request: OpenRequest): Promise<Opened>
+}
+
+export type Reached = { ok: true; channel: Channel; host: string } | { ok: false; error: OpenError }
+
+/** The failures to tell first, when no address of a computer answered as it. */
+const TELLING: readonly OpenError[] = ['local-network', 'not-sharing', 'not-hoot', 'unreachable']
+
+/**
+ * Opens a connection to a computer at whichever of its addresses `hosts`
+ * answers first: all are tried at once, as the phone cannot tell which
+ * network the two share now, the home's own, or one that Tailscale or the
+ * like makes. A connection that opens after the first is closed. When none
+ * opens, the failure told is the one the user can do most about: the
+ * phone's system keeping the app from the local network first, and
+ * another computer at an address only when there was one at every address,
+ * as a network the phone is on may give one of them to another computer.
+ */
+export function openFirst(
+  transport: Transport,
+  hosts: readonly string[],
+  request: Omit<OpenRequest, 'host'>,
+): Promise<Reached> {
+  if (hosts.length === 0) return Promise.resolve({ ok: false, error: 'unreachable' })
+  return new Promise((resolve) => {
+    let pending = hosts.length
+    let reached = false
+    const errors = new Set<OpenError>()
+    for (const host of hosts) {
+      transport
+        .open({ ...request, host })
+        .catch((): Opened => ({ ok: false, error: 'unreachable' }))
+        .then((opened) => {
+          pending--
+          if (opened.ok) {
+            if (reached) opened.channel.close()
+            else {
+              reached = true
+              resolve({ ok: true, channel: opened.channel, host })
+            }
+          } else errors.add(opened.error)
+          if (pending > 0 || reached) return
+          const error =
+            errors.size === 1 && errors.has('wrong-computer')
+              ? 'wrong-computer'
+              : (TELLING.find((telling) => errors.has(telling)) ?? 'unreachable')
+          resolve({ ok: false, error })
+        })
+    }
+  })
 }
 
 /**

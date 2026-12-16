@@ -1,6 +1,6 @@
 import { createBirpc, type BirpcReturn } from 'birpc'
 import { z } from 'zod'
-import type { Channel, Transport } from './channel'
+import { openFirst, type Channel, type Reached, type Transport } from './channel'
 import {
   refusedMessage,
   welcomeMessage,
@@ -30,7 +30,7 @@ export type HostRpc = BirpcReturn<HostFunctions, ClientFunctions>
 
 /**
  * How the phone's connection to a computer is: `unpaired` when the computer
- * no longer knows the phone, or another computer answers at its address;
+ * no longer knows the phone, or other computers answer at its addresses;
  * `local-network` while the phone's system keeps the app from the local
  * network; `update-here` or `update-there` when the two speak different
  * protocol versions, and the phone's Hoot or the computer's is the older.
@@ -63,18 +63,26 @@ const rpcMessage = z.union([
   }),
 ])
 
+/** Where a computer is: each of its addresses, without the port, and the port. */
+export interface Whereabouts {
+  hosts: readonly string[]
+  port: number
+}
+
 export interface LinkOptions {
   transport: Transport
-  /** The computer: the fingerprint of its certificate, and where it was paired. */
-  computer: { id: string; host: string; port: number }
+  /** The computer: the fingerprint of its certificate. */
+  id: string
+  /** Where the computer is, read for each try, as it may tell the phone of other addresses. */
+  where(): Whereabouts
   /** The phone's name, as the computer lists it. */
   name(): string
   /** What the computer calls on the phone. */
   functions: ClientFunctions
   /** The connection's state changed. */
   changed(state: LinkState): void
-  /** The computer welcomed the phone: calls go to it from now on. */
-  connected(rpc: HostRpc, welcome: Welcome): void
+  /** The computer welcomed the phone, at the address `host`: calls go to it from now on. */
+  connected(rpc: HostRpc, welcome: Welcome, host: string): void
   /** The connection the computer welcomed went down. */
   disconnected(rpc: HostRpc): void
 }
@@ -159,18 +167,12 @@ export class ComputerLink {
 
   private async connect(): Promise<void> {
     this.trying = true
-    const { host, port, id } = this.options.computer
-    let opened: Awaited<ReturnType<Transport['open']>>
-    try {
-      opened = await this.options.transport.open({
-        host,
-        port,
-        protocol: SESSION_PROTOCOL,
-        fingerprint: id,
-      })
-    } catch {
-      opened = { ok: false, error: 'unreachable' }
-    }
+    const { hosts, port } = this.options.where()
+    const opened: Reached = await openFirst(this.options.transport, hosts, {
+      port,
+      protocol: SESSION_PROTOCOL,
+      fingerprint: this.options.id,
+    })
     this.trying = false
     if (this.stopped || this.paused) {
       if (opened.ok) opened.channel.close()
@@ -178,7 +180,7 @@ export class ComputerLink {
     }
     if (!opened.ok) {
       if (opened.error === 'wrong-computer') {
-        // Another computer at the address, maybe only for a while: looked for now and then.
+        // Other computers at the addresses, maybe only for a while: looked for now and then.
         this.failures = RETRY_DELAYS_MS.length - 1
         this.retryLater('unpaired')
       } else if (opened.error === 'local-network') this.retryLater('local-network')
@@ -186,10 +188,10 @@ export class ComputerLink {
       return
     }
     this.channel = opened.channel
-    this.greet(opened.channel)
+    this.greet(opened.channel, opened.host)
   }
 
-  private greet(channel: Channel): void {
+  private greet(channel: Channel, host: string): void {
     let refusal: 'unpaired' | OlderHoot | null = null
     let rpc: HostRpc | null = null
     let pinger: ReturnType<typeof setInterval> | null = null
@@ -253,7 +255,7 @@ export class ComputerLink {
         void Promise.resolve(rpcHandler(parsed.data)).catch(() => channel.close())
       }
       this.failures = 0
-      this.options.connected(welcomed, welcome.data)
+      this.options.connected(welcomed, welcome.data, host)
       this.set('connected')
       pinger = setInterval(() => {
         welcomed.ping().catch(() => channel.close())

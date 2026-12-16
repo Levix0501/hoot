@@ -104,9 +104,10 @@ pnpm android  # or pnpm ios
 ```
 
 On the computer, turn on **Allow other computers to connect** in **Settings › Computers**, click
-**Pair a Computer…** and type its address and code on the phone; the Android emulator reaches the Mac
-it runs on at `10.0.2.2`, the iOS Simulator at `127.0.0.1`. `pnpm typecheck` in `mobile/` checks the
-app; the repository's `pnpm check` runs its protocol code against the desktop's.
+**Pair a Computer…** and scan the QR code it shows with the phone. The Android emulator and the iOS
+Simulator have no camera for it: tap **Enter Manually** and type the code with the address of the Mac
+they run on, `10.0.2.2` from the emulator and `127.0.0.1` from the Simulator. `pnpm typecheck` in
+`mobile/` checks the app; the repository's `pnpm check` runs its protocol code against the desktop's.
 
 ## Commits and changesets
 

@@ -46,11 +46,12 @@ export interface SharingState {
    */
   addresses: string[]
   /**
-   * The code to type on the other computer, while pairing; `locked` once
-   * too many wrong codes were typed, until pairing starts again; `null`
-   * otherwise.
+   * The code to type on the other computer, while pairing, with the link a
+   * phone scans instead (see `pairingLink`), `null` while this computer has
+   * no address to put in it; `locked` once too many wrong codes were typed,
+   * until pairing starts again; `null` otherwise.
    */
-  pairing: { code: string; expiresAt: number } | 'locked' | null
+  pairing: { code: string; expiresAt: number; link: string | null } | 'locked' | null
 }
 
 /** A computer that paired with this one, which may connect to it. */
@@ -312,4 +313,98 @@ export function remoteLinkTarget(link: string, address: string): string {
 /** Whether `text` is a pairing code as it is typed: its six digits. */
 export function isPairingCode(text: string): boolean {
   return new RegExp(`^\\d{${PAIRING_CODE_LENGTH}}$`).test(text)
+}
+
+/**
+ * What a phone pairs with a computer by when it scans the QR code shown
+ * beside the pairing code: every address the computer has, so that the
+ * phone finds it on whichever network the two share, the code, and the
+ * fingerprint of the computer's certificate, so that the phone pairs with
+ * no other computer that answers at one of the addresses.
+ */
+export interface PairingTarget {
+  /** The computer's addresses, without the port. */
+  hosts: string[]
+  port: number
+  code: string
+  /** The SHA-256 fingerprint of the computer's certificate, in hex. */
+  fingerprint: string
+}
+
+/** The most addresses a pairing link holds: more would make its QR code hard to read. */
+export const MAX_PAIRING_LINK_HOSTS = 8
+
+const PAIRING_LINK_START = 'hoot://pair?'
+
+const BARE_HOST = /^[\w.%:-]{1,253}$/
+
+/**
+ * Whether `text` is a host as a pairing link holds it, and a computer tells
+ * a phone it has: a name, or an IPv4 or IPv6 address, without a port.
+ */
+export function isBareHost(text: string): boolean {
+  return BARE_HOST.test(text)
+}
+
+const FINGERPRINT = /^[0-9a-f]{64}$/
+
+/**
+ * The link a computer's QR code holds for pairing:
+ * `hoot://pair?h=192.168.1.20&h=100.101.102.103&c=482913&f=…`, with an `h`
+ * for each address, and a `p` for the port when it is not the usual one.
+ * The phone app opens `hoot:` links, so that the phone's own camera takes
+ * one to it too.
+ */
+export function pairingLink({ hosts, port, code, fingerprint }: PairingTarget): string {
+  const query = hosts
+    .slice(0, MAX_PAIRING_LINK_HOSTS)
+    .map((host) => `h=${encodeURIComponent(host)}`)
+  if (port !== DEFAULT_REMOTE_PORT) query.push(`p=${port}`)
+  query.push(`c=${code}`, `f=${fingerprint}`)
+  return PAIRING_LINK_START + query.join('&')
+}
+
+/**
+ * What a pairing link holds, from the values of its query, as a router
+ * gives them too: `null` unless it holds all of it. Values it does not
+ * know are passed over, for a later Hoot may add some.
+ */
+export function pairingTarget(query: ReadonlyMap<string, readonly string[]>): PairingTarget | null {
+  const only = (key: string) => {
+    const values = query.get(key) ?? []
+    return values.length === 1 ? values[0]! : null
+  }
+  const hosts = [...new Set(query.get('h') ?? [])]
+  if (hosts.length === 0 || hosts.length > MAX_PAIRING_LINK_HOSTS || !hosts.every(isBareHost)) {
+    return null
+  }
+  const portText = query.has('p') ? only('p') : String(DEFAULT_REMOTE_PORT)
+  const port = portText === null ? null : parsePort(portText)
+  const code = only('c')
+  const fingerprint = only('f')
+  if (port === null || code === null || !isPairingCode(code)) return null
+  if (fingerprint === null || !FINGERPRINT.test(fingerprint)) return null
+  return { hosts, port, code, fingerprint }
+}
+
+/** Reads a pairing link: `null` for any other text, as other QR codes hold. */
+export function readPairingLink(text: string): PairingTarget | null {
+  if (!text.startsWith(PAIRING_LINK_START)) return null
+  const query = new Map<string, string[]>()
+  for (const part of text.slice(PAIRING_LINK_START.length).split('&')) {
+    const equals = part.indexOf('=')
+    if (equals === -1) return null
+    let key: string
+    let value: string
+    try {
+      key = decodeURIComponent(part.slice(0, equals))
+      value = decodeURIComponent(part.slice(equals + 1))
+    } catch {
+      return null
+    }
+    const values = query.get(key)
+    if (values === undefined) query.set(key, [value])
+    else values.push(value)
+  }
+  return pairingTarget(query)
 }

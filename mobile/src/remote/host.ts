@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { REPORTED_EVENTS, type HookEventReport } from '../../../src/shared/hoot-cli'
+import { isBareHost } from '../../../src/shared/remote'
 import { CODING_TOOL_IDS, TOOL_IDS } from '../../../src/shared/tools'
 import { cleanName } from './protocol'
 
@@ -30,6 +31,12 @@ export const welcomeVersion = z.object({ type: z.literal('welcome'), protocol: z
 
 export const welcomeMessage = welcomeVersion.extend({
   name: z.string().max(1_000).transform(cleanName),
+  /**
+   * The addresses the computer has now, without the port, which the phone
+   * keeps to find it on another network the two share: none from a Hoot
+   * before it said them.
+   */
+  addresses: z.array(z.string().refine(isBareHost)).max(32).optional(),
   /** The computer's system, as a `process.platform` value. */
   platform: z.string().max(32),
   /** The pseudo terminal sessions run in on the computer, if it is Windows. */

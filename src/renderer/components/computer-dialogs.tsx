@@ -1,4 +1,5 @@
 import { XIcon } from 'lucide-react'
+import { QRCodeSVG } from 'qrcode.react'
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react'
 import {
   PAIRING_CODE_LENGTH,
@@ -50,11 +51,33 @@ function DialogHeader({ title }: { title: string }) {
   )
 }
 
+/** How wide the QR code shows, in pixels. */
+const QR_SIZE = 176
+
+/**
+ * The QR code a phone scans instead of typing the address and the code:
+ * dark on light in either appearance, as cameras read best.
+ */
+function PairingQr({ link }: { link: string }) {
+  return (
+    <div className="mb-4 overflow-hidden rounded-lg" data-testid="pairing-qr">
+      <QRCodeSVG
+        value={link}
+        size={QR_SIZE}
+        level="M"
+        marginSize={4}
+        bgColor="#ffffff"
+        fgColor="#000000"
+      />
+    </div>
+  )
+}
+
 /**
  * The code shown while pairing, with the addresses to type with it on the
  * other computer, and the time it can still be used: a new one shows when
  * it runs out. Too many wrong codes typed stop pairing, until a new code is
- * asked for.
+ * asked for. Above them, the QR code a phone scans instead.
  */
 function PairingCode() {
   const sharing = useRemoteStore((state) => state.remote?.sharing)
@@ -72,6 +95,12 @@ function PairingCode() {
   }
   return (
     <div className="flex flex-col items-center gap-1 px-4 pt-6 pb-6">
+      {pairing === null ? (
+        // As high while the code is on its way.
+        <div className="mb-4" style={{ width: QR_SIZE, height: QR_SIZE }} />
+      ) : (
+        pairing.link !== null && <PairingQr link={pairing.link} />
+      )}
       <span
         className={cn(
           'font-mono text-4xl font-semibold tracking-[0.12em] tabular-nums select-text',

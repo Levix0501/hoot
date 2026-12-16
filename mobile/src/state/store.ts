@@ -12,11 +12,15 @@ import type {
 } from '../remote/host'
 import type { SessionSignals } from './session-watch'
 
-/** A computer the phone paired with: by the fingerprint of its certificate, and where it was. */
+/** A computer the phone paired with: by the fingerprint of its certificate, and where it is. */
 export interface PairedComputer {
   id: string
   name: string
-  host: string
+  /**
+   * Its addresses, without the port: all are tried at once, as the phone
+   * cannot tell which network the two share now.
+   */
+  hosts: string[]
   port: number
 }
 

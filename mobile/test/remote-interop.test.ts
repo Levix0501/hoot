@@ -8,7 +8,7 @@ import { removeTestFolder } from '../../src/main/test-support'
 import type { Channel } from '../src/remote/channel'
 import { ComputerLink, type HostRpc, type LinkState } from '../src/remote/computer-link'
 import type { ClientFunctions, Welcome } from '../src/remote/host'
-import { pairAsClient } from '../src/remote/pairing'
+import { pairAsClient, pairAt } from '../src/remote/pairing'
 import { PAIRING_PROTOCOL } from '../src/remote/protocol'
 import { nodeTransport, phoneIdentity, type PhoneIdentity } from './node-transport'
 
@@ -33,13 +33,16 @@ afterEach(async () => {
 
 const PROJECTS = [{ id: 1, root: '/Users/me/api-server', name: 'api-server' }]
 
+/** The addresses the computer says it has, besides the one the tests reach it at. */
+const ADDRESSES = ['192.168.1.20', '100.101.102.103']
+
 /** A computer that shares, named Mac mini, with the code it shows. */
 async function computer(api?: Partial<HostApi>) {
   const service = new RemoteService({
     directory: path.join(folder, 'host'),
     listProjects: () => PROJECTS,
     name: 'Mac mini',
-    host: { ports: () => [0] },
+    host: { ports: () => [0], addresses: () => ADDRESSES },
   })
   services.push(service)
   await service.start()
@@ -86,8 +89,16 @@ async function pair(phone: PhoneIdentity, port: number, code: string) {
   }
 }
 
-/** What the phone hears from a computer it connects to. */
-function connect(phone: PhoneIdentity, computerId: string, port: number) {
+/** An address where nothing answers: names under `.invalid` never resolve. */
+const NOWHERE = 'nowhere.invalid'
+
+/** What the phone hears from a computer it connects to, at the first of `hosts` that answers. */
+function connect(
+  phone: PhoneIdentity,
+  computerId: string,
+  port: number,
+  hosts: string[] = ['127.0.0.1'],
+) {
   const heard: { event: string; args: unknown[] }[] = []
   const functions = new Proxy({} as ClientFunctions, {
     get: (_target, name) => {
@@ -102,15 +113,18 @@ function connect(phone: PhoneIdentity, computerId: string, port: number) {
   const states: LinkState[] = []
   let rpc: HostRpc | null = null
   let welcome: Welcome | null = null
+  let reached: string | null = null
   const link = new ComputerLink({
     transport: nodeTransport(phone),
-    computer: { id: computerId, host: '127.0.0.1', port },
+    id: computerId,
+    where: () => ({ hosts, port }),
     name: () => 'Levi’s iPhone',
     functions,
     changed: (state) => states.push(state),
-    connected: (connected, welcomed) => {
+    connected: (connected, welcomed, host) => {
       rpc = connected
       welcome = welcomed
+      reached = host
     },
     disconnected: () => {
       rpc = null
@@ -124,6 +138,7 @@ function connect(phone: PhoneIdentity, computerId: string, port: number) {
     states,
     rpc: () => rpc,
     welcome: () => welcome,
+    reached: () => reached,
   }
 }
 
@@ -152,6 +167,53 @@ describe('pairing', () => {
     expect(host.service.getState().paired).toEqual([])
   })
 
+  it('pairs by a QR code’s link, at whichever of the computer’s addresses answers', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    const outcome = await pairAt(
+      nodeTransport(phone),
+      { hosts: [NOWHERE, '127.0.0.1'], port: host.port, fingerprint: host.fingerprint },
+      {
+        code: host.code,
+        name: 'Levi’s iPhone',
+        fingerprint: phone.fingerprint,
+        random: (length) => crypto.getRandomValues(new Uint8Array(length)),
+      },
+    )
+    expect(outcome).toEqual({
+      ok: true,
+      hostName: 'Mac mini',
+      fingerprint: host.fingerprint,
+      host: '127.0.0.1',
+    })
+    expect(host.service.getState().paired).toMatchObject([{ id: phone.fingerprint }])
+  })
+
+  it('pairs by a link with no other computer, which takes none of its guesses', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    const options = {
+      code: host.code,
+      name: 'Levi’s iPhone',
+      fingerprint: phone.fingerprint,
+      random: (length: number) => crypto.getRandomValues(new Uint8Array(length)),
+    }
+    for (let tried = 0; tried < 8; tried++) {
+      expect(
+        await pairAt(
+          nodeTransport(phone),
+          { hosts: ['127.0.0.1'], port: host.port, fingerprint: 'f'.repeat(64) },
+          options,
+        ),
+      ).toEqual({ ok: false, error: 'wrong-computer' })
+    }
+    expect(host.service.getState().paired).toEqual([])
+    expect(host.service.getState().sharing.pairing).toMatchObject({ code: host.code })
+    expect(
+      await pairAt(nodeTransport(phone), { hosts: ['127.0.0.1'], port: host.port }, options),
+    ).toMatchObject({ ok: true })
+  })
+
   it('says no code is shown once pairing was closed', async () => {
     const phone = await phoneIdentity()
     const host = await computer()
@@ -177,6 +239,24 @@ describe('the connection', () => {
     expect(host.service.getState().paired).toEqual([
       { id: phone.fingerprint, name: 'Levi’s iPhone', connected: true },
     ])
+  })
+
+  it('opens at whichever of the computer’s addresses answers, and hears the addresses it has', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, host.fingerprint, host.port, [NOWHERE, '127.0.0.1'])
+    await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+    expect(connection.reached()).toBe('127.0.0.1')
+    expect(connection.welcome()).toMatchObject({ addresses: ADDRESSES })
+  })
+
+  it('is offline while none of the computer’s addresses answers', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, host.fingerprint, host.port, [NOWHERE])
+    await vi.waitFor(() => expect(connection.link.state).toBe('offline'))
   })
 
   it('is refused by a computer that never paired with the phone', async () => {

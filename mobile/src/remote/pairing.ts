@@ -2,11 +2,12 @@ import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { z } from 'zod'
 import { fromBase64, hexToBytes, sameBytes, toBase64, utf8ToBytes } from './bytes'
-import { messageQueue, type Channel } from './channel'
+import { messageQueue, openFirst, type Channel, type OpenError, type Transport } from './channel'
 import { cpaceKey, cpaceStart, lvCat } from './cpace'
 import {
   cleanName,
   olderHoot,
+  PAIRING_PROTOCOL,
   PAIRING_STEP_TIMEOUT_MS,
   PROTOCOL_VERSION,
   type OlderHoot,
@@ -133,5 +134,47 @@ export async function pairAsClient(
     return { ok: false, error: 'not-hoot' }
   } finally {
     messages.stop()
+  }
+}
+
+/** Where to pair: a computer's addresses, its port, and its fingerprint, when a link gave it. */
+export interface PairingPlace {
+  hosts: readonly string[]
+  port: number
+  /**
+   * The fingerprint of the computer's certificate, from the QR code it
+   * shows: no other computer that answers at one of the addresses is paired
+   * with, nor even told the phone's certificate.
+   */
+  fingerprint?: string
+}
+
+export type PairedAt =
+  | { ok: true; hostName: string; fingerprint: string; host: string }
+  | { ok: false; error: PairingFailure | OpenError }
+
+/**
+ * Pairs with the computer at whichever of its addresses answers first (see
+ * `openFirst`): those that answer later are closed before they pair, which
+ * takes none of the guesses the computer allows.
+ */
+export async function pairAt(
+  transport: Transport,
+  place: PairingPlace,
+  options: PairingOptions,
+): Promise<PairedAt> {
+  const reached = await openFirst(transport, place.hosts, {
+    port: place.port,
+    protocol: PAIRING_PROTOCOL,
+    ...(place.fingerprint !== undefined && { fingerprint: place.fingerprint }),
+  })
+  if (!reached.ok) return reached
+  const { channel, host } = reached
+  try {
+    const outcome = await pairAsClient(channel, options)
+    if (!outcome.ok) return outcome
+    return { ok: true, hostName: outcome.hostName, fingerprint: channel.fingerprint, host }
+  } finally {
+    channel.close()
   }
 }

@@ -11,6 +11,7 @@ import {
   formatAddress,
   PAIRING_CODE_LENGTH,
   PAIRING_CODE_LIFETIME_MS,
+  pairingLink,
   REMOTE_PROTOCOL_VERSION,
   type PairedComputer,
   type RemoteProject,
@@ -127,6 +128,8 @@ export interface RemoteHostOptions {
    * the system picks.
    */
   ports?(): number[]
+  /** For tests: the addresses this computer has, by default those of its network interfaces. */
+  addresses?(): string[]
   /** For tests: the system the others are told this computer has, by default its own. */
   platform?: string
   /** For tests: the pseudo terminal sessions here run in, by default this computer's. */
@@ -349,6 +352,11 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 
+  /** The addresses on the network this computer can be reached at, without the port. */
+  private addresses(): string[] {
+    return this.options.addresses?.() ?? reachableAddresses()
+  }
+
   private fail(error: unknown): void {
     this.status = 'failed'
     this.error = error instanceof Error ? error.message : String(error)
@@ -358,14 +366,28 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   state(): SharingState {
     const listening = this.status === 'listening' && this.port !== null
     const port = this.port ?? DEFAULT_REMOTE_PORT
+    const hosts = listening ? this.addresses() : []
+    const { pairing } = this
     return {
       on: this.options.store.sharing,
       status: this.status,
       error: this.error,
-      addresses: listening ? reachableAddresses().map((host) => formatAddress({ host, port })) : [],
+      addresses: hosts.map((host) => formatAddress({ host, port })),
       pairing:
-        this.pairing !== null
-          ? { code: this.pairing.code, expiresAt: this.pairing.expiresAt }
+        pairing !== null
+          ? {
+              code: pairing.code,
+              expiresAt: pairing.expiresAt,
+              link:
+                hosts.length > 0
+                  ? pairingLink({
+                      hosts,
+                      port,
+                      code: pairing.code,
+                      fingerprint: this.options.store.identity().fingerprint,
+                    })
+                  : null,
+            }
           : this.locked
             ? 'locked'
             : null,
@@ -588,6 +610,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         type: 'welcome',
         protocol: REMOTE_PROTOCOL_VERSION,
         name: this.options.name(),
+        addresses: this.addresses(),
         platform: this.options.platform ?? process.platform,
         windowsPty:
           this.options.windowsPty !== undefined

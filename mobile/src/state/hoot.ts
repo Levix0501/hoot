@@ -1,26 +1,17 @@
 import * as Device from 'expo-device'
 import { File, Paths } from 'expo-file-system'
 import { AppState } from 'react-native'
-import { z } from 'zod'
-import { parseAddress } from '../../../src/shared/remote'
 import { nativeTransport, phoneFingerprint, randomBytes } from '../native/tls'
 import type { OpenError } from '../remote/channel'
-import { pairAsClient, type PairingFailure } from '../remote/pairing'
-import { PAIRING_PROTOCOL } from '../remote/protocol'
+import { pairAt, type PairingFailure, type PairingPlace } from '../remote/pairing'
 import { ComputerClient } from './computer-client'
+import { keptHosts, readComputers } from './paired'
 import { emptyView, useHoot, type PairedComputer } from './store'
 
 /**
  * The phone's computers: those it paired with, kept in a file of the app's
  * own, each with its connection while the app is in the foreground.
  */
-
-const pairedComputer = z.object({
-  id: z.string().regex(/^[0-9a-f]{64}$/),
-  name: z.string().max(1_000),
-  host: z.string().min(1).max(1_000),
-  port: z.number().int().min(1).max(65_535),
-})
 
 const file = () => new File(Paths.document, 'computers.json')
 
@@ -42,13 +33,7 @@ function save(computers: PairedComputer[]): void {
 function read(): PairedComputer[] {
   try {
     const kept = file()
-    if (!kept.exists) return []
-    const parsed = z.array(z.unknown()).safeParse(JSON.parse(kept.textSync()))
-    if (!parsed.success) return []
-    return parsed.data.flatMap((item) => {
-      const computer = pairedComputer.safeParse(item)
-      return computer.success ? [computer.data] : []
-    })
+    return kept.exists ? readComputers(kept.textSync()) : []
   } catch {
     return []
   }
@@ -59,19 +44,29 @@ function setComputers(computers: PairedComputer[]): void {
   save(computers)
 }
 
+/** Changes what the phone keeps of a computer, while it is paired, and saves it if it changed. */
+function changeComputer(id: string, change: (computer: PairedComputer) => PairedComputer): void {
+  const { computers } = useHoot.getState()
+  const kept = computers.find((computer) => computer.id === id)
+  if (kept === undefined) return
+  const changed = change(kept)
+  if (JSON.stringify(changed) === JSON.stringify(kept)) return
+  setComputers(computers.map((computer) => (computer.id === id ? changed : computer)))
+}
+
 function connect(computer: PairedComputer): void {
   clients.get(computer.id)?.stop()
   useHoot.setState((state) => ({
     views: { ...state.views, [computer.id]: emptyView(computer.name) },
   }))
-  const client = new ComputerClient(computer, nativeTransport, phoneName, (name) => {
-    setComputers(
-      useHoot
-        .getState()
-        .computers.map((candidate) =>
-          candidate.id === computer.id ? { ...candidate, name } : candidate,
-        ),
-    )
+  const client = new ComputerClient(computer, nativeTransport, phoneName, {
+    where: () => useHoot.getState().computers.find((kept) => kept.id === computer.id) ?? computer,
+    named: (name) => changeComputer(computer.id, (kept) => ({ ...kept, name })),
+    located: (told, reached) =>
+      changeComputer(computer.id, (kept) => ({
+        ...kept,
+        hosts: keptHosts(kept.hosts, told, reached),
+      })),
   })
   clients.set(computer.id, client)
   client.start()
@@ -106,37 +101,29 @@ export type PairError = PairingFailure | OpenError | 'invalid-address'
 export type PairResult = { ok: true; computer: PairedComputer } | { ok: false; error: PairError }
 
 /**
- * Pairs with the computer at `address` with the code it shows, and connects
- * to it: a computer paired before is paired anew, in its place.
+ * Pairs with the computer at `place` with the code it shows, and connects
+ * to it: a computer paired before is paired anew, in its place. The phone
+ * keeps every address it was given, as a QR code gives them.
  */
-export async function pair(address: string, code: string): Promise<PairResult> {
-  const parsed = parseAddress(address)
-  if (parsed === null) return { ok: false, error: 'invalid-address' }
+export async function pair(place: PairingPlace, code: string): Promise<PairResult> {
   const fingerprint = await phoneFingerprint()
-  const opened = await nativeTransport.open({ ...parsed, protocol: PAIRING_PROTOCOL })
-  if (!opened.ok) return opened
-  const { channel } = opened
-  try {
-    const outcome = await pairAsClient(channel, {
-      code,
-      name: phoneName(),
-      fingerprint,
-      random: randomBytes,
-    })
-    if (!outcome.ok) return outcome
-    const computer: PairedComputer = {
-      id: channel.fingerprint,
-      name: outcome.hostName,
-      host: parsed.host,
-      port: parsed.port,
-    }
-    const others = useHoot.getState().computers.filter((candidate) => candidate.id !== computer.id)
-    setComputers([...others, computer])
-    connect(computer)
-    return { ok: true, computer }
-  } finally {
-    channel.close()
+  const outcome = await pairAt(nativeTransport, place, {
+    code,
+    name: phoneName(),
+    fingerprint,
+    random: randomBytes,
+  })
+  if (!outcome.ok) return outcome
+  const computer: PairedComputer = {
+    id: outcome.fingerprint,
+    name: outcome.hostName,
+    hosts: [...new Set([outcome.host, ...place.hosts])],
+    port: place.port,
   }
+  const others = useHoot.getState().computers.filter((candidate) => candidate.id !== computer.id)
+  setComputers([...others, computer])
+  connect(computer)
+  return { ok: true, computer }
 }
 
 /** Forgets a computer: the phone no longer connects to it. */

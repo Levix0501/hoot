@@ -18,6 +18,9 @@ function sessionOptions({ route }: { route: { params?: object } }) {
   }
 }
 
+/** The computers under any page a link opens, as a pairing link the phone's camera opens. */
+export const unstable_settings = { anchor: 'index' }
+
 export default function Layout() {
   const colors = useColors()
   useEffect(() => startHoot(), [])

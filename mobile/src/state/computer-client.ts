@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto'
 import { z } from 'zod'
 import type { Transport } from '../remote/channel'
-import { ComputerLink, type HostRpc } from '../remote/computer-link'
+import { ComputerLink, type HostRpc, type Whereabouts } from '../remote/computer-link'
 import {
   byRoot,
   hostAgent,
@@ -127,16 +127,23 @@ export class ComputerClient {
     private readonly computer: PairedComputer,
     transport: Transport,
     phoneName: () => string,
-    /** The computer welcomed the phone under this name. */
-    private readonly named: (name: string) => void,
+    private readonly kept: {
+      /** Where the computer is, as the phone keeps it now. */
+      where(): Whereabouts
+      /** The computer welcomed the phone under this name. */
+      named(name: string): void
+      /** The computer told the addresses it has now, welcoming the phone at `reached`. */
+      located(told: string[], reached: string): void
+    },
   ) {
     this.link = new ComputerLink({
       transport,
-      computer,
+      id: computer.id,
+      where: () => kept.where(),
       name: phoneName,
       functions: this.functions(),
       changed: (link) => updateView(computer.id, () => ({ link })),
-      connected: (rpc, welcome) => this.connected(rpc, welcome),
+      connected: (rpc, welcome, host) => this.connected(rpc, welcome, host),
       disconnected: (rpc) => this.disconnected(rpc),
     })
   }
@@ -169,14 +176,15 @@ export class ComputerClient {
     return useHoot.getState().views[this.id]?.sessions ?? {}
   }
 
-  private connected(rpc: HostRpc, welcome: Welcome): void {
+  private connected(rpc: HostRpc, welcome: Welcome, host: string): void {
     this.rpc = rpc
     updateView(this.id, () => ({
       name: welcome.name,
       platform: welcome.platform,
       windowsPty: welcome.windowsPty,
     }))
-    if (welcome.name !== this.computer.name) this.named(welcome.name)
+    if (welcome.name !== this.computer.name) this.kept.named(welcome.name)
+    if (welcome.addresses !== undefined) this.kept.located(welcome.addresses, host)
     if (this.attachment !== null) void this.hydrate(this.attachment)
   }
 

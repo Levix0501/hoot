@@ -38,12 +38,14 @@ export default function Computer() {
         .map((session) => stateOf(view, session)),
     )?.state ?? null
 
-  // Paired anew at the address it was paired at.
+  // Paired anew, at the first address it has.
   const repair = () => {
     const computer = useHoot.getState().computers.find((candidate) => candidate.id === id)
     router.push({
       pathname: '/pair',
-      params: computer ? { address: formatAddress(computer) } : {},
+      params: computer
+        ? { address: formatAddress({ host: computer.hosts[0]!, port: computer.port }) }
+        : {},
     })
   }
 

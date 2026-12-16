@@ -5,7 +5,11 @@ import {
   isLoopbackHost,
   isPairingCode,
   olderHoot,
+  MAX_PAIRING_LINK_HOSTS,
+  pairingLink,
+  pairingTarget,
   parseAddress,
+  readPairingLink,
   REMOTE_PROTOCOL_VERSION,
   remoteLinkTarget,
 } from './remote'
@@ -71,6 +75,107 @@ describe('isPairingCode', () => {
     expect(isPairingCode('482913')).toBe(true)
     expect(isPairingCode('000000')).toBe(true)
     expect(['48291', '4829134', '482 913', '48291a', ''].some(isPairingCode)).toBe(false)
+  })
+})
+
+const FINGERPRINT = 'ab'.repeat(32)
+
+describe('pairingLink', () => {
+  it('holds every address, the code and the fingerprint, and the port only when it is not the usual one', () => {
+    const target = {
+      hosts: ['192.168.1.20', '100.101.102.103'],
+      port: DEFAULT_REMOTE_PORT,
+      code: '482913',
+      fingerprint: FINGERPRINT,
+    }
+    expect(pairingLink(target)).toBe(
+      `hoot://pair?h=192.168.1.20&h=100.101.102.103&c=482913&f=${FINGERPRINT}`,
+    )
+    expect(pairingLink({ ...target, port: 4670 })).toContain('&p=4670&')
+  })
+
+  it('reads back as it was made', () => {
+    for (const target of [
+      {
+        hosts: ['192.168.1.20'],
+        port: DEFAULT_REMOTE_PORT,
+        code: '000000',
+        fingerprint: FINGERPRINT,
+      },
+      {
+        hosts: ['fd7a:115c:a1e0::1', 'mac-mini.local'],
+        port: 4670,
+        code: '482913',
+        fingerprint: FINGERPRINT,
+      },
+    ]) {
+      expect(readPairingLink(pairingLink(target))).toEqual(target)
+    }
+  })
+
+  it('holds no more addresses than a QR code keeps easy to read', () => {
+    const hosts = Array.from(
+      { length: MAX_PAIRING_LINK_HOSTS + 3 },
+      (_, index) => `10.0.0.${index}`,
+    )
+    const link = pairingLink({
+      hosts,
+      port: DEFAULT_REMOTE_PORT,
+      code: '482913',
+      fingerprint: FINGERPRINT,
+    })
+    expect(readPairingLink(link)?.hosts).toEqual(hosts.slice(0, MAX_PAIRING_LINK_HOSTS))
+  })
+})
+
+describe('readPairingLink', () => {
+  const link = `hoot://pair?h=192.168.1.20&c=482913&f=${FINGERPRINT}`
+
+  it('passes over values it does not know, as a later Hoot may add', () => {
+    expect(readPairingLink(`${link}&n=Mac%20mini`)?.hosts).toEqual(['192.168.1.20'])
+  })
+
+  it('takes each address once', () => {
+    expect(
+      readPairingLink(`hoot://pair?h=10.0.0.2&h=10.0.0.2&c=482913&f=${FINGERPRINT}`)?.hosts,
+    ).toEqual(['10.0.0.2'])
+  })
+
+  it('takes nothing that is not a whole pairing link', () => {
+    for (const text of [
+      '',
+      'https://example.com/?h=192.168.1.20',
+      link.replace('hoot://pair?', 'hoot://pairing?'),
+      link.replace('h=192.168.1.20&', ''),
+      link.replace('c=482913', 'c=48291'),
+      link.replace('c=482913', 'c=482913&c=123456'),
+      link.replace(`f=${FINGERPRINT}`, 'f=abc'),
+      link.replace(`f=${FINGERPRINT}`, `f=${FINGERPRINT.toUpperCase()}`),
+      `${link}&p=0`,
+      `${link}&p=65536`,
+      `${link}&p=4668&p=4669`,
+      link.replace('192.168.1.20', '192.168.1.20%2Fpath'),
+      link.replace('192.168.1.20', 'mac%20mini'),
+      `${link}&%E0%A4%A=1`,
+      `${link}&broken`,
+    ]) {
+      expect(readPairingLink(text)).toBeNull()
+    }
+  })
+
+  it('reads the query a router gives', () => {
+    const query = new Map([
+      ['h', ['192.168.1.20', '100.101.102.103']],
+      ['p', ['4670']],
+      ['c', ['482913']],
+      ['f', [FINGERPRINT]],
+    ])
+    expect(pairingTarget(query)).toEqual({
+      hosts: ['192.168.1.20', '100.101.102.103'],
+      port: 4670,
+      code: '482913',
+      fingerprint: FINGERPRINT,
+    })
   })
 })
 

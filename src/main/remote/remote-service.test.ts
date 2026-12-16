@@ -4,10 +4,15 @@ import os from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { REMOTE_PROTOCOL_VERSION, type RemoteProject, type RemoteState } from '../../shared/remote'
+import {
+  readPairingLink,
+  REMOTE_PROTOCOL_VERSION,
+  type RemoteProject,
+  type RemoteState,
+} from '../../shared/remote'
 import type { WindowsPty } from '../../shared/windows-pty'
 import { removeTestFolder } from '../test-support'
-import { makeCertificate } from './certificate'
+import { certificateDer, fingerprintOf, makeCertificate } from './certificate'
 import { readLines } from './lines'
 import { MAX_NAME_LENGTH, PAIRING_PROTOCOL } from './pairing'
 import { MAX_CONNECTIONS_PER_ADDRESS, MAX_PAIRING_GUESSES } from './remote-host'
@@ -37,6 +42,7 @@ function service(
     allowSource,
     name = directory,
     isLocal,
+    addresses,
     platform,
     windowsPty,
   }: {
@@ -44,6 +50,7 @@ function service(
     allowSource?: () => boolean
     name?: string
     isLocal?: (id: string) => boolean
+    addresses?: () => string[]
     platform?: string
     windowsPty?: WindowsPty | null
   } = {},
@@ -56,6 +63,7 @@ function service(
     host: {
       ports: () => [0],
       ...(allowSource && { allowSource }),
+      ...(addresses && { addresses }),
       ...(platform !== undefined && { platform }),
       ...(windowsPty !== undefined && { windowsPty }),
     },
@@ -541,6 +549,47 @@ describe('RemoteService', () => {
       (state) => state.computers[0]?.connection === 'connected',
     )
     expect(computers[0]).toMatchObject({ platform: 'win32', windowsPty })
+  })
+
+  it('shows a link to scan with the code: its addresses, port, code and certificate', async () => {
+    const host = service('host', { addresses: () => ['192.168.1.20', '100.101.102.103'] })
+    const { address, code } = await share(host)
+    const { sharing } = host.getState()
+    if (sharing.pairing === null || sharing.pairing === 'locked') throw new Error('No code shown.')
+    expect(sharing.addresses).toEqual(
+      ['192.168.1.20', '100.101.102.103'].map((shown) => `${shown}:${address.split(':')[1]}`),
+    )
+    expect(readPairingLink(sharing.pairing.link ?? '')).toEqual({
+      hosts: ['192.168.1.20', '100.101.102.103'],
+      port: Number(address.split(':')[1]),
+      code,
+      fingerprint: fingerprintOf(certificateDer(identityOf('host').cert)),
+    })
+  })
+
+  it('shows no link to scan while it has no address', async () => {
+    const host = service('host', { addresses: () => [] })
+    await share(host)
+    expect(host.getState().sharing.pairing).toMatchObject({ link: null })
+  })
+
+  it('tells its computers the addresses it has', async () => {
+    const host = service('host', { addresses: () => ['192.168.1.20', '100.101.102.103'] })
+    const client = service('client')
+    await client.start()
+    const { address, code } = await share(host)
+    await client.addComputer(address, code)
+    await client.stop()
+
+    const socket = await stranger(address, SESSION_PROTOCOL, identityOf('client'))
+    const welcome = new Promise((resolve) => readLines(socket, 4_096, resolve))
+    const hello = { type: 'hello', protocol: REMOTE_PROTOCOL_VERSION, name: 'client' }
+    socket.write(`${JSON.stringify(hello)}\n`)
+    expect(await welcome).toMatchObject({
+      type: 'welcome',
+      addresses: ['192.168.1.20', '100.101.102.103'],
+    })
+    socket.destroy()
   })
 
   it('ends a pairing connection once pairing is over, whatever the other end does', async () => {

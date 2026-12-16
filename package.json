@@ -79,6 +79,7 @@
     "oxfmt": "0.72.0",
     "oxlint": "^1.87.0",
     "path-key": "^4.0.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "read-cmd-shim": "^7.0.1",

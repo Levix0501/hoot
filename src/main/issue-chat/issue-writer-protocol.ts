@@ -1,4 +1,4 @@
-import type { ChatIssueText, ChatTurnAttachment } from '../../shared/issue-chat'
+import type { ChatIssueText, ChatMediaKind, ChatTurnAttachment } from '../../shared/issue-chat'
 import { ISSUE_PRIORITIES, type IssuePriority } from '../../shared/issues'
 
 /**
@@ -45,12 +45,20 @@ Reply with the issue in exactly this form, with nothing before or after it:
 
 - <request> is what the user said.
 - <draft>, when present, is the issue as the user sees it now. They may have edited it by hand, so start from it and not from your earlier reply. Change what the request asks for, keep the rest word for word, and reply with the whole issue again.
-- <attachments>, when present, lists what the user attached. Pictures marked as shown come with the message; you cannot open the others, so never describe what is in them.
+- <attachments>, when present, lists what the user attached, each with its path, which may be outside the project. Pictures marked as shown come with the message. Read the files and look in the folders when they matter for the issue. You cannot see pictures and videos that are not shown, so never describe what is in them.
 
 # Instead of an issue
 
 - When you cannot write the issue without something only the user knows, ask one short question in plain text, without tags.
 - When the user asks about the project instead of asking for a change, answer briefly in plain text, without tags.`
+
+/** What each kind of attachment is called where the agent is told of it. */
+const KIND_WORDS: Record<ChatMediaKind, string> = {
+  image: 'picture',
+  video: 'video',
+  file: 'file',
+  folder: 'folder',
+}
 
 /** Something attached, with whether the model gets to see it with the message. */
 export interface ShownAttachment extends ChatTurnAttachment {
@@ -104,10 +112,12 @@ export function composeTurn({
       [
         '<attachments>',
         ...attachments.map((attachment) => {
-          const kind =
-            attachment.kind === 'image' ? 'picture' : attachment.kind === 'video' ? 'video' : 'file'
+          const what = KIND_WORDS[attachment.kind]
+          if (attachment.kind === 'file' || attachment.kind === 'folder') {
+            return `- ${attachment.name} (${what}): ${attachment.path}`
+          }
           const shown = attachment.shown ? 'shown with this message' : 'not shown'
-          return `- ${attachment.name} (${kind}, ${shown})`
+          return `- ${attachment.name} (${what}, ${shown}): ${attachment.path}`
         }),
         '</attachments>',
       ].join('\n'),

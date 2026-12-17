@@ -157,7 +157,6 @@ export function IssueCard({ card }: { card: ChatCard }) {
             if (card.stage === 'draft') chat.setProject(projectId)
             else chat.edit(card.id, { projectId })
           }}
-          variant="card"
           testId="chat-card-project"
         />
         {card.stage === 'queued' && card.agent !== null && (

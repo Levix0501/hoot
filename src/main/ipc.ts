@@ -55,6 +55,8 @@ import {
   MAX_CHAT_MEDIA_BYTES,
   MAX_CHAT_TEXT_LENGTH,
   type ChatMedia,
+  type ChatMediaAttached,
+  type ChatMediaPick,
   type ChatMediaSource,
   type ChatOutcome,
   type ChatResult,
@@ -120,7 +122,7 @@ import {
   trashEntries,
   writeTextFile,
 } from './files/folder-files'
-import type { ChatMediaStore } from './issue-chat/chat-media'
+import { attachDialogProperties, type ChatMediaStore } from './issue-chat/chat-media'
 import type { IssueWriter } from './issue-chat/issue-writer'
 import { writerModel } from './issue-chat/writer-agent'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from './issues/issue-schemas'
@@ -324,7 +326,8 @@ const runRoutineRequest = z.strictObject({
   agentId,
 }) satisfies z.ZodType<RunRoutineRequest>
 const chatConversation = z.string().min(1).max(100)
-const chatMediaKind = z.enum(['image', 'video', 'file'])
+const chatMediaKind = z.enum(['image', 'video', 'file', 'folder'])
+const chatMediaPick = z.enum(['any', 'files', 'folders']) satisfies z.ZodType<ChatMediaPick>
 const chatTurn = z.strictObject({
   conversation: chatConversation,
   folder: z.string().min(1),
@@ -2464,9 +2467,12 @@ export function registerIpc(deps: IpcDependencies): void {
     if (deps.projects.find(turn.folder) === undefined) {
       return { ok: false, message: 'The project is no longer in Hoot.' }
     }
-    if (!turn.attachments.every((attachment) => deps.issueChat.media.owns(attachment.path))) {
-      return { ok: false, message: 'Invalid request.' }
-    }
+    // A folder is attached as it is; anything else, as the chat's own copy.
+    const attachable = (attachment: ChatTurn['attachments'][number]): boolean =>
+      attachment.kind === 'folder'
+        ? path.isAbsolute(attachment.path)
+        : deps.issueChat.media.owns(attachment.path)
+    if (!turn.attachments.every(attachable)) return { ok: false, message: 'Invalid request.' }
     const { agentId: writer, ...rest } = turn
     return chatResult(() =>
       deps.issueChat.writer.send(
@@ -2490,6 +2496,21 @@ export function registerIpc(deps: IpcDependencies): void {
       return { ok: false, message: 'The file is too large.' }
     }
     return chatResult(() => deps.issueChat.media.save(parsed.data))
+  })
+  handle(IpcChannel.pickChatMedia, async (_event, value): Promise<ChatMediaAttached> => {
+    const parsed = chatMediaPick.safeParse(value)
+    if (!parsed.success) return { attached: [], failed: [] }
+    const window = deps.getWindow()
+    const options: Electron.OpenDialogOptions = {
+      title: 'Attach',
+      buttonLabel: 'Attach',
+      properties: attachDialogProperties(parsed.data, process.platform),
+    }
+    const picked = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+    if (picked.canceled) return { attached: [], failed: [] }
+    return deps.issueChat.media.saveAll(picked.filePaths)
   })
   handle(IpcChannel.readChatMedia, async (_event, value): Promise<Uint8Array | null> => {
     const parsed = z.string().min(1).safeParse(value)

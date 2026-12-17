@@ -32,9 +32,8 @@ import {
   focusChat,
   isEnter,
   ModeToggle,
-  ProjectChip,
+  ProjectTray,
   Shot,
-  useChatProjectId,
 } from './chat-parts'
 import { ManualBox } from './manual-issue'
 
@@ -220,9 +219,9 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
 
 /**
  * Where the user says what needs doing: a sentence or a page, with pictures,
- * videos and files pasted in, dropped on the page or picked with the
- * paperclip, to the agent and about the project picked in the box. Enter
- * says it; Shift+Enter breaks the line.
+ * videos, other files and folders pasted in, dropped on the page or picked
+ * with the paperclip, to the agent and about the project in the tray over
+ * it. Enter says it; Shift+Enter breaks the line.
  */
 function ChatBox({ roomy }: { roomy: boolean }) {
   const text = useIssueChat((state) => state.text)
@@ -232,8 +231,6 @@ function ChatBox({ roomy }: { roomy: boolean }) {
   const draft = useIssueChat((state) =>
     state.cards.find((card) => card.id === state.active && card.stage === 'draft'),
   )
-  const chosen = useIssueChat((state) => state.projectId)
-  const projectId = useChatProjectId(draft?.projectId ?? chosen)
   const empty = text.trim() === ''
 
   const say = () => {
@@ -272,14 +269,6 @@ function ChatBox({ roomy }: { roomy: boolean }) {
       <div className="flex items-center gap-0.5 px-2 pb-2">
         <AttachButton />
         <WriterChip finalFocus={field} />
-        <ProjectChip
-          // The draft being talked about says where the talk is.
-          projectId={projectId}
-          onChange={(picked) => useIssueChat.getState().setProject(picked)}
-          variant="box"
-          finalFocus={field}
-          testId="chat-project"
-        />
         <div className="flex-1" />
         {busy ? (
           <Button
@@ -432,6 +421,7 @@ export function IssueChat({ inset }: { inset: number | undefined }) {
         </div>
       )}
       <div className={cn(COLUMN, 'shrink-0 pb-5')}>
+        <ProjectTray />
         {mode === 'agent' ? <ChatBox roomy={blank} /> : <ManualBox roomy={blank} />}
       </div>
       {blank && <div className="flex-1" />}

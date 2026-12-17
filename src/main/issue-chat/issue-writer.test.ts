@@ -85,6 +85,11 @@ class FakeOpenCode {
         this.sessions += 1
         return json({ data: { id: `ses_${this.sessions}` } })
       }
+      if (/^\/api\/session\/[^/]+$/.test(route) && request.method === 'PATCH') {
+        response.statusCode = 204
+        response.end()
+        return
+      }
       const prompt = /^\/api\/session\/([^/]+)\/prompt$/.exec(route)
       if (prompt !== null) {
         const session = prompt[1]!
@@ -146,6 +151,13 @@ afterEach(async () => {
   writer.close()
   await fake.stop()
   await removeTestFolder(folder)
+})
+
+/** The rule of a conversation's that lets the agent read in `dir`. */
+const reading = (dir: string) => ({
+  action: 'external_directory',
+  resource: path.join(dir, '*'),
+  effect: 'allow',
 })
 
 const BIG_PICKLE = { providerID: 'opencode', id: 'big-pickle', variant: null }
@@ -230,6 +242,39 @@ describe('IssueWriter', () => {
     ])
     // The others are told of, as not shown.
     expect(String(prompts[1]?.body.text)).toContain('- shot.png (picture, not shown)')
+  })
+
+  it('lets the agent read in the folders of what is attached, by their real paths too', async () => {
+    fake.script = answers(ISSUE)
+    const real = fs.realpathSync.native(folder)
+    const media = path.join(real, 'media')
+    const designs = path.join(real, 'designs')
+    const linked = path.join(real, 'linked')
+    fs.mkdirSync(media)
+    fs.mkdirSync(designs)
+    fs.symlinkSync(designs, linked, 'junction')
+    const copy = { name: 'log.txt', kind: 'file' as const, path: path.join(media, 'a.txt') }
+    const shared = { name: 'designs', kind: 'folder' as const, path: linked }
+    await writer.send(turn({ attachments: [{ ...copy, fresh: true }] }))
+    await writer.send(
+      turn({
+        attachments: [
+          { ...copy, fresh: false },
+          { ...shared, fresh: true },
+        ],
+      }),
+    )
+    await writer.send(turn({ attachments: [{ ...copy, fresh: false }] }))
+    const created = fake.requests.filter((request) => request.route === '/api/session')
+    expect(created.map((request) => request.body.permissions)).toEqual([[reading(media)]])
+    const updates = fake.requests.filter((request) => request.method === 'PATCH')
+    expect(updates).toEqual([
+      {
+        method: 'PATCH',
+        route: '/api/session/ses_1',
+        body: { permissions: [reading(media), reading(linked), reading(designs)] },
+      },
+    ])
   })
 
   it('reads the reply from OpenCode when the events carried no text', async () => {

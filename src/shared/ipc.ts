@@ -17,7 +17,15 @@ import type {
   WriteFileResult,
 } from './files'
 import type { HookEventReport } from './hoot-cli'
-import type { ChatActivity, ChatMedia, ChatOutcome, ChatResult, ChatTurn } from './issue-chat'
+import type {
+  ChatActivity,
+  ChatMedia,
+  ChatMediaAttached,
+  ChatMediaPick,
+  ChatOutcome,
+  ChatResult,
+  ChatTurn,
+} from './issue-chat'
 import type { AddIssueMediaResult } from './issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
 import type { LaunchSettings } from './launch-settings'
@@ -404,6 +412,7 @@ export const IpcChannel = {
   forgetIssueChat: 'issue-chat:forget',
   issueChatActivity: 'issue-chat:activity',
   saveChatMedia: 'issue-chat:save-media',
+  pickChatMedia: 'issue-chat:pick-media',
   readChatMedia: 'issue-chat:read-media',
   discardChatMedia: 'issue-chat:discard-media',
   sendIssueToAgent: 'issues:send-to-agent',
@@ -491,6 +500,11 @@ export interface HootApi {
    * does elsewhere.
    */
   droppedPathQuoting: DroppedPathQuoting
+  /**
+   * Whether one open dialog picks files and folders together: on macOS.
+   * Elsewhere a dialog picks either files or folders.
+   */
+  filesAndFoldersInOneDialog: boolean
   /**
    * The path of a file or folder dropped on the window from Finder (File
    * Explorer on Windows) or another app; empty for a file that is not on disk.
@@ -973,8 +987,13 @@ export interface HootApi {
   forgetIssueChat(conversation: string): void
   /** What the chat's agent is doing in a conversation, as it changes. */
   onIssueChatActivity(listener: (conversation: string, activity: ChatActivity) => void): () => void
-  /** Keeps a copy of a file attached in the chat, for its agent and for the window to show. */
+  /**
+   * Keeps a copy of a file attached in the chat, for its agent and for the
+   * window to show; a folder is attached as it is.
+   */
   saveChatMedia(file: File): Promise<ChatResult<ChatMedia>>
+  /** Picks files and folders to attach in the chat with an open dialog, and attaches them as `saveChatMedia` does. */
+  pickChatMedia(pick: ChatMediaPick): Promise<ChatMediaAttached>
   /** What a copy of `saveChatMedia`'s holds, to show it; `null` where it cannot be shown. */
   readChatMedia(path: string): Promise<Uint8Array | null>
   /** Removes copies of `saveChatMedia`'s the chat no longer needs. */

@@ -8,7 +8,7 @@ describe('composeTurn', () => {
     )
   })
 
-  it('sends the draft as the user has it, then what is attached, then the request', () => {
+  it('sends the draft as the user has it, then what is attached with its path, then the request', () => {
     const text = composeTurn({
       text: 'Make it urgent',
       draft: { title: 'Fix the total', priority: 3, description: '\nThe cart adds tax twice.\n' },
@@ -18,6 +18,7 @@ describe('composeTurn', () => {
           { name: 'old.png', kind: 'image', path: '/media/b.png', fresh: false },
           { name: 'run.mov', kind: 'video', path: '/media/c.mov', fresh: true },
           { name: 'log.txt', kind: 'file', path: '/media/d.txt', fresh: true },
+          { name: 'designs', kind: 'folder', path: '/Users/me/designs', fresh: false },
         ],
         ['text', 'image'],
       ),
@@ -33,10 +34,11 @@ describe('composeTurn', () => {
         '</draft>',
         '',
         '<attachments>',
-        '- cart.png (picture, shown with this message)',
-        '- old.png (picture, not shown)',
-        '- run.mov (video, not shown)',
-        '- log.txt (file, not shown)',
+        '- cart.png (picture, shown with this message): /media/a.png',
+        '- old.png (picture, not shown): /media/b.png',
+        '- run.mov (video, not shown): /media/c.mov',
+        '- log.txt (file): /media/d.txt',
+        '- designs (folder): /Users/me/designs',
         '</attachments>',
         '',
         '<request>\nMake it urgent\n</request>',

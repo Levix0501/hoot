@@ -4,6 +4,8 @@ import type {
   ChatActivity,
   ChatIssueText,
   ChatMedia,
+  ChatMediaAttached,
+  ChatMediaPick,
   ChatOutcome,
   ChatTurn,
 } from '../../shared/issue-chat'
@@ -265,6 +267,19 @@ export function loadChatMedia(media: ChatMedia): void {
     })
 }
 
+/** Says what could not be attached, and why. */
+function sayNotAttached(failed: ChatMediaAttached['failed']): void {
+  const [first] = failed
+  if (first === undefined) return
+  if (failed.length === 1) {
+    toast.error(`Could not attach ${first.name}.`, { description: first.message })
+    return
+  }
+  toast.error(`Could not attach ${failed.length} items.`, {
+    description: [...new Set(failed.map((one) => one.message))].join(' '),
+  })
+}
+
 /** Every copy a conversation and its cards refer to, and the one being written has. */
 function mediaOf(state: Pick<IssueChatState, 'entries' | 'cards' | 'composing'>): ChatMedia[] {
   return [
@@ -298,7 +313,10 @@ export interface IssueChatState extends Kept {
   stop(): void
   /** Starts a new conversation, with nothing of the last one left. */
   newConversation(): void
+  /** Attaches files and folders dropped on the page or pasted. */
   attach(files: File[]): Promise<void>
+  /** Attaches files and folders picked with an open dialog. */
+  pick(pick: ChatMediaPick): Promise<void>
   detach(id: string): void
   setDragging(dragging: boolean): void
   showPreview(preview: ChatMedia | null): void
@@ -403,6 +421,15 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
         entries: [...state.entries, { key: nextKey++, kind: 'agent', text: outcome.text }],
       })
     }
+  }
+
+  /** Adds what was attached to the message being written; a folder there already is not added again. */
+  function compose(media: ChatMedia): void {
+    const { composing } = get()
+    const again =
+      media.kind === 'folder' &&
+      composing.some((other) => other.kind === 'folder' && other.path === media.path)
+    if (!again) set({ composing: [...composing, media] })
   }
 
   /** One turn with the agent, from what was said to what comes of it. */
@@ -562,13 +589,30 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
     },
 
     async attach(files) {
+      const failed: ChatMediaAttached['failed'] = []
       for (const file of files) {
-        const saved = await api.saveChatMedia(file).catch(() => null)
-        if (saved === null || !saved.ok) continue
-        // Shown from the file itself, which is at hand.
-        setMediaUrl(saved.value.id, URL.createObjectURL(file))
-        set({ composing: [...get().composing, saved.value] })
+        const saved = await api
+          .saveChatMedia(file)
+          .catch(() => ({ ok: false as const, message: 'It could not be read.' }))
+        if (!saved.ok) {
+          failed.push({ name: file.name, message: saved.message })
+          continue
+        }
+        // A picture or a video is shown from the file itself, which is at hand.
+        if (saved.value.kind === 'image' || saved.value.kind === 'video') {
+          setMediaUrl(saved.value.id, URL.createObjectURL(file))
+        }
+        compose(saved.value)
       }
+      sayNotAttached(failed)
+    },
+
+    async pick(pick) {
+      const done = await api
+        .pickChatMedia(pick)
+        .catch((): ChatMediaAttached => ({ attached: [], failed: [] }))
+      for (const media of done.attached) compose(media)
+      sayNotAttached(done.failed)
     },
 
     detach(id) {

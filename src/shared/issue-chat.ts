@@ -23,15 +23,30 @@ export interface ChatIssueText {
   description: string
 }
 
-export type ChatMediaKind = 'image' | 'video' | 'file'
+export type ChatMediaKind = 'image' | 'video' | 'file' | 'folder'
 
-/** The copy Hoot keeps of a picture, a video or another file attached in the chat. */
+/**
+ * Something attached in the chat: the copy Hoot keeps of a picture, a video
+ * or another file, or a folder, which stays where it is.
+ */
 export interface ChatMedia {
   id: string
-  /** Where the copy is, which the agent is given. */
+  /** Where the copy is, or the folder itself; the agent is given it. */
   path: string
   name: string
   kind: ChatMediaKind
+}
+
+/**
+ * What a pick of things to attach is of: files and folders together, which
+ * one dialog picks on macOS only, or files, or folders.
+ */
+export type ChatMediaPick = 'any' | 'files' | 'folders'
+
+/** What attaching came to: what was attached, and what could not be, with why. */
+export interface ChatMediaAttached {
+  attached: ChatMedia[]
+  failed: { name: string; message: string }[]
 }
 
 /** Something attached, as a turn tells the agent of it. */
@@ -66,12 +81,15 @@ export type ChatOutcome =
 /** A call's value, or what went wrong, in words the window shows. */
 export type ChatResult<T> = { ok: true; value: T } | { ok: false; message: string }
 
-/** What the window tells of a file it attaches, for Hoot to keep a copy of it. */
+/**
+ * What the window tells of a file it attaches, for Hoot to keep a copy of
+ * it, or of a folder, which is attached as it is.
+ */
 export interface ChatMediaSource {
   name: string
   /** Its media type, such as `image/png`; may be empty. */
   type: string
-  /** The file's path, for one dropped or picked; empty for a pasted one. */
+  /** The file's or the folder's path, for one dropped; empty for a pasted file. */
   path: string
   /** A pasted file's content, which has no path. */
   bytes: Uint8Array | null

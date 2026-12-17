@@ -8,21 +8,20 @@ import { PriorityIcon } from '../issues/issue-icons'
 import { PriorityPicker } from '../issues/property-picker'
 import { TitleField } from '../issues/title-field'
 import { Button } from '../ui/button'
-import { AttachButton, ChatBoxFrame, ProjectChip, useChatProjectId } from './chat-parts'
+import { AttachButton, ChatBoxFrame } from './chat-parts'
 
 /**
  * The chat's box while issues are written by hand: a title over a
- * description, with pictures, videos and files pasted in, dropped on the
- * page or picked with the paperclip, a priority, and the project it is
- * about. Confirm, or ⌘ Enter (Ctrl+Enter on Windows and Linux), puts it in
- * the conversation as a confirmed card, with the agents to queue it for
- * shown at once, as an issue the agent wrote is once confirmed.
+ * description, with pictures, videos, other files and folders pasted in,
+ * dropped on the page or picked with the paperclip, and a priority; the
+ * issue is about the project in the tray over it. Confirm, or ⌘ Enter
+ * (Ctrl+Enter on Windows and Linux), puts it in the conversation as a
+ * confirmed card, with the agents to queue it for shown at once, as an
+ * issue the agent wrote is once confirmed.
  */
 export function ManualBox({ roomy }: { roomy: boolean }) {
   const manual = useIssueChat((state) => state.manual)
   const rev = useIssueChat((state) => state.manualRev)
-  const chosen = useIssueChat((state) => state.projectId)
-  const projectId = useChatProjectId(chosen)
   const title = useRef<HTMLTextAreaElement>(null)
   const body = useRef<DescriptionEditorHandle>(null)
   const [confirming, setConfirming] = useState(false)
@@ -109,13 +108,6 @@ export function ManualBox({ roomy }: { roomy: boolean }) {
             {manual.priority === 0 ? 'Priority' : priorityLabel(manual.priority)}
           </span>
         </PriorityPicker>
-        <ProjectChip
-          projectId={projectId}
-          onChange={(picked) => useIssueChat.getState().setProject(picked)}
-          variant="box"
-          finalFocus={title}
-          testId="manual-project"
-        />
         <div className="flex-1" />
         <Button
           size="sm"

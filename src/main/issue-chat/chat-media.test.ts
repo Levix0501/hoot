@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { chatMediaKind } from '../../shared/issue-chat'
 import { removeTestFolder } from '../test-support'
-import { ChatMediaStore } from './chat-media'
+import { attachDialogProperties, ChatMediaStore } from './chat-media'
 
 let root: string
 let store: ChatMediaStore
@@ -33,15 +33,38 @@ describe('ChatMediaStore', () => {
     expect([...((await store.read(saved.path)) ?? [])]).toEqual([1, 2, 3])
   })
 
-  it('keeps a copy of a dropped file, and refuses a folder', async () => {
+  it('keeps a copy of a dropped file', async () => {
     const source = path.join(root, 'notes.txt')
     fs.writeFileSync(source, 'hello')
     const saved = await store.save({ name: 'notes.txt', type: '', path: source, bytes: null })
     expect(saved.kind).toBe('file')
     expect(fs.readFileSync(saved.path, 'utf8')).toBe('hello')
-    await expect(store.save({ name: 'x', type: '', path: root, bytes: null })).rejects.toThrow(
-      'Only files can be attached.',
-    )
+  })
+
+  it('attaches a folder as it is, and never removes it', async () => {
+    const designs = path.join(root, 'designs')
+    fs.mkdirSync(designs)
+    fs.writeFileSync(path.join(designs, 'a.txt'), 'a')
+    const saved = await store.save({ name: 'x', type: '', path: designs, bytes: null })
+    expect(saved).toEqual({ id: saved.id, path: designs, name: 'designs', kind: 'folder' })
+    expect(fs.existsSync(path.join(root, 'media'))).toBe(false)
+    expect(store.owns(saved.path)).toBe(false)
+    await store.discard([saved.path])
+    expect(fs.readFileSync(path.join(designs, 'a.txt'), 'utf8')).toBe('a')
+  })
+
+  it('attaches what was picked, telling what could not be', async () => {
+    const source = path.join(root, 'notes.txt')
+    fs.writeFileSync(source, 'hello')
+    const gone = path.join(root, 'gone.txt')
+    const done = await store.saveAll([source, root, gone])
+    expect(done.attached.map((media) => [media.name, media.kind])).toEqual([
+      ['notes.txt', 'file'],
+      [path.basename(root), 'folder'],
+    ])
+    expect(done.failed).toEqual([
+      { name: 'gone.txt', message: 'Only files and folders can be attached.' },
+    ])
   })
 
   it('shows and removes only its own copies', async () => {
@@ -55,6 +78,19 @@ describe('ChatMediaStore', () => {
     await store.discard([saved.path, other])
     expect(fs.existsSync(saved.path)).toBe(false)
     expect(fs.existsSync(other)).toBe(true)
+  })
+})
+
+describe('attachDialogProperties', () => {
+  it('picks files and folders in one dialog on macOS only', () => {
+    expect(attachDialogProperties('any', 'darwin')).toEqual([
+      'openFile',
+      'openDirectory',
+      'multiSelections',
+    ])
+    expect(attachDialogProperties('any', 'win32')).toEqual(['openFile', 'multiSelections'])
+    expect(attachDialogProperties('files', 'darwin')).toEqual(['openFile', 'multiSelections'])
+    expect(attachDialogProperties('folders', 'linux')).toEqual(['openDirectory', 'multiSelections'])
   })
 })
 

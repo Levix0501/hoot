@@ -1,7 +1,12 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { ChatActivity, ChatOutcome, ChatTurn } from '../../shared/issue-chat'
+import type {
+  ChatActivity,
+  ChatOutcome,
+  ChatTurn,
+  ChatTurnAttachment,
+} from '../../shared/issue-chat'
 import { setEnvVariable, type Env } from '../env/env'
 import type { OpenCodeServer } from '../providers/opencode-config'
 import { composeTurn, ISSUE_WRITER_PROMPT, parseReply, withShown } from './issue-writer-protocol'
@@ -55,6 +60,34 @@ const PERMISSIONS = [
   { action: 'grep', resource: '*', effect: 'allow' },
   { action: 'glob', resource: '*', effect: 'allow' },
 ]
+
+/**
+ * The folders outside the project the agent may read in for what is
+ * attached: each folder attached, and the folder of each copy, also by its
+ * real path, which is the one OpenCode checks.
+ */
+export async function attachedFolders(
+  attachments: readonly ChatTurnAttachment[],
+): Promise<string[]> {
+  const folders = new Set<string>()
+  for (const attachment of attachments) {
+    const folder = path.resolve(
+      attachment.kind === 'folder' ? attachment.path : path.dirname(attachment.path),
+    )
+    folders.add(folder)
+    const real = await fs.realpath(folder).catch(() => null)
+    if (real !== null) folders.add(real)
+  }
+  return [...folders]
+}
+
+/** A conversation's own rules, which come after the agent's: reading in `folders` too. */
+const readingIn = (folders: readonly string[]) =>
+  folders.map((folder) => ({
+    action: 'external_directory',
+    resource: path.join(folder, '*'),
+    effect: 'allow',
+  }))
 
 /** The configuration of the chat's server of OpenCode, with its one agent. */
 export function issueWriterConfig(): Record<string, unknown> {
@@ -292,6 +325,8 @@ interface Conversation {
   folder: string
   /** See `modelKey`. */
   model: string
+  /** The folders outside the project the agent may read in (see `attachedFolders`). */
+  readable: string[]
 }
 
 /**
@@ -400,15 +435,27 @@ export class IssueWriter {
     return ['text']
   }
 
-  /** The conversation of OpenCode's `conversation` goes on in, made where there is none for it. */
+  /**
+   * The conversation of OpenCode's `conversation` goes on in, made where
+   * there is none for it, in which the agent may also read in `readable`.
+   */
   private async sessionFor(
     server: OpenCodeServer,
     conversation: string,
     folder: string,
     model: WriterModel,
+    readable: readonly string[],
   ): Promise<string> {
     const known = this.conversations.get(conversation)
     if (known !== undefined && known.folder === folder && known.model === modelKey(model)) {
+      const more = readable.filter((one) => !known.readable.includes(one))
+      if (more.length > 0) {
+        const all = [...known.readable, ...more]
+        await this.call(server, 'PATCH', `/api/session/${known.sessionId}`, {
+          permissions: readingIn(all),
+        })
+        known.readable = all
+      }
       return known.sessionId
     }
     const created = await this.call(server, 'POST', '/api/session', {
@@ -420,10 +467,16 @@ export class IssueWriter {
       },
       location: { directory: folder },
       title: 'Issue',
+      ...(readable.length > 0 ? { permissions: readingIn(readable) } : {}),
     })
     const data = (created.data ?? {}) as Record<string, unknown>
     if (typeof data.id !== 'string') throw new Error('OpenCode did not start a conversation.')
-    this.conversations.set(conversation, { sessionId: data.id, folder, model: modelKey(model) })
+    this.conversations.set(conversation, {
+      sessionId: data.id,
+      folder,
+      model: modelKey(model),
+      readable: [...readable],
+    })
     return data.id
   }
 
@@ -450,7 +503,8 @@ export class IssueWriter {
       const stream = await this.ready()
       const { server } = stream
       const sees = await this.takes(server, turn.model)
-      const sessionId = await this.sessionFor(server, conversation, folder, turn.model)
+      const readable = await attachedFolders(turn.attachments)
+      const sessionId = await this.sessionFor(server, conversation, folder, turn.model, readable)
       if (control.stopped) return { kind: 'stopped' }
       control.interrupt = () =>
         this.call(server, 'POST', `/api/session/${sessionId}/interrupt`).then(

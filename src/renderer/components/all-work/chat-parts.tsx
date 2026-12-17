@@ -1,23 +1,28 @@
+import { Combobox as ComboboxPrimitive } from '@base-ui/react'
 import {
-  ChevronDownIcon,
   FileIcon,
   FolderIcon,
-  FolderPlusIcon,
   PaperclipIcon,
   PlayIcon,
+  PlusIcon,
+  SearchIcon,
   XIcon,
 } from 'lucide-react'
 import {
+  cloneElement,
   useEffect,
-  useRef,
+  useMemo,
+  useState,
   useSyncExternalStore,
   type ComponentProps,
   type KeyboardEvent,
+  type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react'
-import type { ChatMedia } from '../../../shared/issue-chat'
+import type { ChatMedia, ChatMediaPick } from '../../../shared/issue-chat'
 import { agentName } from '../../../shared/providers'
+import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
@@ -29,12 +34,18 @@ import {
 } from '../../store/issue-chat-store'
 import { Button } from '../ui/button'
 import {
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxGroup,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxSeparator,
+} from '../ui/combobox'
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs'
@@ -70,9 +81,10 @@ export function ChatBoxFrame({
   return (
     <div
       className={cn(
-        'rounded-[25px] bg-background shadow-[0_0_0_1px_var(--border),0_2px_8px_0_#0000000a,0_4px_80px_8px_#00000006] [corner-shape:superellipse(1.5)] dark:bg-input/30 dark:shadow-[inset_0_0_0_1px_var(--border)]',
+        // Its tints are laid over the page's color, so that it hides the foot of the tray over it.
+        'relative rounded-[25px] bg-background shadow-[0_0_0_1px_var(--border),0_2px_8px_0_#0000000a,0_4px_80px_8px_#00000006] [corner-shape:superellipse(1.5)] dark:bg-linear-to-b dark:from-input/30 dark:to-input/30 dark:shadow-[inset_0_0_0_1px_var(--border)]',
         dragging &&
-          'bg-ring/8 outline-2 -outline-offset-2 outline-ring/60 outline-dashed dark:bg-ring/8',
+          'bg-linear-to-b from-ring/8 to-ring/8 outline-2 -outline-offset-2 outline-ring/60 outline-dashed dark:from-ring/8 dark:to-ring/8',
       )}
       onMouseDown={(event) => {
         if (event.target !== event.currentTarget) return
@@ -102,35 +114,51 @@ function ComposingMedia() {
   )
 }
 
-/** The paperclip, which picks files to attach; the keyboard stays where it was. */
+/** Picks what to attach with an open dialog, then puts the keyboard back in the chat's box. */
+const pickMedia = (pick: ChatMediaPick): void => {
+  void useIssueChat.getState().pick(pick).then(focusChat)
+}
+
+/**
+ * The paperclip, which picks files and folders to attach: in one dialog on
+ * macOS, elsewhere from a menu of the two, as a dialog there picks either.
+ */
 export function AttachButton() {
-  const picker = useRef<HTMLInputElement>(null)
-  return (
-    <>
+  const button = {
+    variant: 'ghost',
+    size: 'icon-sm',
+    className: 'shrink-0 rounded-full text-muted-foreground',
+    'aria-label': 'Attach',
+    'data-testid': 'chat-attach',
+  } as const
+  if (api.filesAndFoldersInOneDialog) {
+    return (
       <Button
-        variant="ghost"
-        size="icon-sm"
-        className="shrink-0 rounded-full text-muted-foreground"
+        {...button}
+        // The box's field keeps the keyboard.
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => picker.current?.click()}
-        aria-label="Attach"
-        data-testid="chat-attach"
+        onClick={() => pickMedia('any')}
       >
         <PaperclipIcon />
       </Button>
-      <input
-        ref={picker}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          void useIssueChat.getState().attach(Array.from(event.target.files ?? []))
-          event.target.value = ''
-          focusChat()
-        }}
-        data-testid="chat-picker"
-      />
-    </>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button {...button} />}>
+        <PaperclipIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto min-w-36" finalFocus={chatField}>
+        <DropdownMenuItem onClick={() => pickMedia('files')} data-testid="chat-attach-files">
+          <FileIcon className="text-muted-foreground" />
+          Files…
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => pickMedia('folders')} data-testid="chat-attach-folders">
+          <FolderIcon className="text-muted-foreground" />
+          Folders…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -183,100 +211,256 @@ export function queuedAgent(agentId: string): QueuedAgent | null {
   }
 }
 
+/** One of this computer's projects in `ProjectPicker`. */
+interface ProjectOption {
+  value: number
+  label: string
+}
+
+/** The item at the end of `ProjectPicker`, which adds a project. */
+const ADD_PROJECT: ProjectOption = { value: -1, label: 'Add Project…' }
+
+/** What `ProjectPicker` lists: the projects, which scroll, then the item that adds one. */
+interface ProjectGroup {
+  value: 'projects' | 'add'
+  items: ProjectOption[]
+}
+
+/** Whether the search of the `ProjectPicker` this is in finds any project. */
+const useProjectFound = (): boolean =>
+  ComboboxPrimitive.useFilteredItems<ProjectGroup>().some((group) => group.value === 'projects')
+
 /**
- * The project something is about, picked among this computer's projects;
- * a new one is added from the menu. Without any, a press adds one.
+ * The search field of `ProjectPicker`. Where it finds no project, Enter adds
+ * none, until the arrows go to the item that adds one (`aimed`).
+ */
+function ProjectSearch({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
+  const found = useProjectFound()
+  return (
+    <ComboboxPrimitive.Input
+      placeholder="Search projects"
+      aria-label="Projects"
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') onAim()
+        else if (isEnter(event) && !found && !aimed) {
+          event.preventDefault()
+          event.preventBaseUIHandler()
+        }
+      }}
+      className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+      data-testid="chat-project-search"
+    />
+  )
+}
+
+/**
+ * The item at the end of `ProjectPicker` that adds a project. Where the
+ * search finds no project, it is highlighted on its own, but only looks so
+ * once the arrows or the pointer go to it (`aimed`), as only then does Enter
+ * pick it.
+ */
+function AddProjectItem({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
+  const found = useProjectFound()
+  return (
+    <ComboboxItem
+      value={ADD_PROJECT}
+      onPointerMove={onAim}
+      className={cn(!found && !aimed && 'data-highlighted:bg-transparent')}
+      data-testid="chat-add-project"
+    >
+      <PlusIcon className="text-muted-foreground" />
+      {ADD_PROJECT.label}
+    </ComboboxItem>
+  )
+}
+
+/**
+ * This computer's projects, to pick one from, with a search over their names
+ * and, under them, an item that adds a project, whatever is searched for.
+ * `trigger` opens it, showing `children`; without any project, it adds one
+ * at once.
+ */
+function ProjectPicker({
+  projectId,
+  onChange,
+  side,
+  finalFocus,
+  trigger,
+  children,
+}: {
+  projectId: number | null
+  onChange(projectId: number): void
+  side: 'top' | 'bottom'
+  finalFocus?: ComponentProps<typeof ComboboxContent>['finalFocus']
+  trigger: ReactElement<Record<string, unknown>>
+  children: ReactNode
+}) {
+  const projects = useAppStore((state) => state.projects)
+  const addProject = useAppStore((state) => state.addProject)
+  const { contains } = ComboboxPrimitive.useFilter()
+  const [aimed, setAimed] = useState(false)
+  const aim = () => setAimed(true)
+  const groups = useMemo(
+    (): ProjectGroup[] => [
+      {
+        value: 'projects',
+        items: projects.map((project) => ({ value: project.id, label: project.name })),
+      },
+      { value: 'add', items: [ADD_PROJECT] },
+    ],
+    [projects],
+  )
+  if (projects.length === 0) {
+    return cloneElement(trigger, { onClick: () => void addProject() }, children)
+  }
+  const selected = groups[0]!.items.find((option) => option.value === projectId) ?? null
+  return (
+    <Combobox
+      items={groups}
+      value={selected}
+      onValueChange={(option: ProjectOption | null) => {
+        if (option === ADD_PROJECT) void addProject()
+        else if (option !== null && option.value !== projectId) onChange(option.value)
+      }}
+      filter={(option: ProjectOption, query, toString) =>
+        option === ADD_PROJECT || contains(option, query, toString)
+      }
+      onInputValueChange={() => setAimed(false)}
+      autoHighlight
+    >
+      {/* Without the chevron of the pickers that show a value: it adds one. */}
+      <ComboboxPrimitive.Trigger render={trigger}>{children}</ComboboxPrimitive.Trigger>
+      <ComboboxContent
+        side={side}
+        finalFocus={finalFocus}
+        className="flex w-64 flex-col [app-region:no-drag]"
+        data-testid="chat-project-picker"
+      >
+        <label className="flex h-9 shrink-0 items-center gap-2 px-2.5 text-sm">
+          <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+          <ProjectSearch aimed={aimed} onAim={aim} />
+        </label>
+        <ComboboxSeparator className="mx-3 my-0" />
+        <ComboboxList className="flex max-h-none min-h-0 flex-col overflow-visible p-0">
+          {(group: ProjectGroup) =>
+            group.value === 'projects' ? (
+              <ComboboxGroup key="projects" items={group.items} className="flex min-h-0 flex-col">
+                <div className="no-scrollbar max-h-63 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1">
+                  <ComboboxCollection>
+                    {(option: ProjectOption) => (
+                      <ComboboxItem
+                        key={option.value}
+                        value={option}
+                        data-testid="chat-project-option"
+                        data-project={option.value}
+                      >
+                        <FolderIcon className="text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate" data-user-text="">
+                          {option.label}
+                        </span>
+                      </ComboboxItem>
+                    )}
+                  </ComboboxCollection>
+                </div>
+                <ComboboxSeparator className="mx-3 my-0" />
+              </ComboboxGroup>
+            ) : (
+              <ComboboxGroup key="add" items={group.items} className="shrink-0 p-1">
+                <AddProjectItem aimed={aimed} onAim={aim} />
+              </ComboboxGroup>
+            )
+          }
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
+/**
+ * The project an issue on a card is about, one of the issue's properties,
+ * picked among this computer's projects.
  */
 export function ProjectChip({
   projectId,
   onChange,
-  variant,
-  finalFocus,
   testId,
 }: {
   projectId: number | null
   onChange(projectId: number): void
-  /** In the chat's box it is quiet; on a card it is one of the issue's properties. */
-  variant: 'box' | 'card'
-  finalFocus?: RefObject<HTMLElement | null>
   testId: string
 }) {
-  const projects = useAppStore((state) => state.projects)
-  const addProject = useAppStore((state) => state.addProject)
-  const project = projects.find((candidate) => candidate.id === projectId) ?? null
-  const look =
-    variant === 'box'
-      ? ({ variant: 'ghost', size: 'sm' } as const)
-      : ({ variant: 'outline', size: 'xs' } as const)
-  const button = {
-    ...look,
-    className: cn(
-      'min-w-0 shrink rounded-full',
-      variant === 'box' ? 'font-normal text-muted-foreground' : 'px-2.5',
-    ),
-    'aria-label': project === null ? 'Project' : `Project: ${project.name}`,
-    'data-testid': testId,
-    'data-project': project?.id ?? '',
-  }
-  const inside = (
-    <>
-      <FolderIcon
-        className={cn('shrink-0', variant === 'card' && 'size-3.5 text-muted-foreground')}
-      />
+  const project = useAppStore(
+    (state) => state.projects.find((candidate) => candidate.id === projectId) ?? null,
+  )
+  return (
+    <ProjectPicker
+      projectId={project?.id ?? null}
+      onChange={onChange}
+      side="bottom"
+      trigger={
+        <Button
+          variant="outline"
+          size="xs"
+          className="min-w-0 shrink rounded-full px-2.5"
+          aria-label={project === null ? 'Project' : `Project: ${project.name}`}
+          data-testid={testId}
+          data-project={project?.id ?? ''}
+        />
+      }
+    >
+      <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate" data-user-text="">
         {project === null ? 'Project' : project.name}
       </span>
-      {variant === 'box' && <ChevronDownIcon className="shrink-0 opacity-60" />}
-    </>
+    </ProjectPicker>
   )
-  if (projects.length === 0) {
-    return (
-      <Button
-        {...button}
-        // The box's field keeps the keyboard.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => void addProject()}
-      >
-        {inside}
-      </Button>
-    )
-  }
+}
+
+/**
+ * The strip over the chat's box with the project what is said next is
+ * about; the draft being talked about moves with it to another.
+ */
+export function ProjectTray() {
+  const chosen = useIssueChat((state) => state.projectId)
+  const drafted = useIssueChat(
+    (state) =>
+      state.cards.find((card) => card.id === state.active && card.stage === 'draft')?.projectId,
+  )
+  const projectId = useChatProjectId(drafted ?? chosen)
+  const project = useAppStore(
+    (state) => state.projects.find((candidate) => candidate.id === projectId) ?? null,
+  )
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button {...button} />}>{inside}</DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="w-auto max-w-80 min-w-52"
-        finalFocus={finalFocus}
+    <div
+      // Its foot goes under the box, which hides its corners.
+      className="mx-3.25 -mb-5 flex rounded-t-2xl bg-muted px-1.5 pt-1.5 pb-6.5 dark:bg-input/15"
+      data-testid="chat-tray"
+    >
+      <ProjectPicker
+        projectId={projectId}
+        onChange={(picked) => useIssueChat.getState().setProject(picked)}
+        side="top"
+        finalFocus={chatField}
+        trigger={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="max-w-60 min-w-0 rounded-full font-normal hover:bg-accent aria-expanded:bg-accent dark:hover:bg-accent"
+            aria-label={project === null ? 'Project' : `Project: ${project.name}`}
+            data-testid="chat-project"
+            data-project={project?.id ?? ''}
+          />
+        }
       >
-        <DropdownMenuRadioGroup
-          value={project?.id ?? null}
-          onValueChange={(value) => {
-            if (typeof value === 'number' && value !== project?.id) onChange(value)
-          }}
+        <FolderIcon className="text-muted-foreground" />
+        <span
+          className={cn('truncate', project === null && 'text-muted-foreground')}
+          data-user-text=""
         >
-          {projects.map((candidate) => (
-            <DropdownMenuRadioItem
-              key={candidate.id}
-              value={candidate.id}
-              closeOnClick
-              data-testid="chat-project-option"
-              data-project={candidate.id}
-            >
-              <FolderIcon className="text-muted-foreground" />
-              <span className="truncate" data-user-text="">
-                {candidate.name}
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void addProject()} data-testid="chat-add-project">
-          <FolderPlusIcon className="text-muted-foreground" />
-          Add Project…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {project === null ? 'Choose project' : project.name}
+        </span>
+      </ProjectPicker>
+    </div>
   )
 }
 
@@ -297,15 +481,20 @@ function useChatMediaUrl(media: ChatMedia): string | null | undefined {
   return url
 }
 
-/** A file that is neither a picture nor a video, or one that cannot be shown: its icon and its name. */
+/**
+ * A folder, a file that is neither a picture nor a video, or one that
+ * cannot be shown: its icon and its name.
+ */
 function FileTile({ media }: { media: ChatMedia }) {
+  const folder = media.kind === 'folder'
+  const Icon = folder ? FolderIcon : FileIcon
   return (
     <span
       className="flex h-16 max-w-48 items-center gap-2 rounded-lg border bg-muted/50 px-3 text-[13px]"
       data-testid="chat-shot"
-      data-kind="file"
+      data-kind={folder ? 'folder' : 'file'}
     >
-      <FileIcon className="size-4 shrink-0 text-muted-foreground" />
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
       <span className="truncate" data-user-text="">
         {media.name}
       </span>
@@ -315,11 +504,17 @@ function FileTile({ media }: { media: ChatMedia }) {
 
 /**
  * A picture, or a video's first frame, cut to a square; a click shows it
- * large. Any other file is its icon and its name.
+ * large. A folder, or any other file, is its icon and its name.
  */
 export function Shot({ media, className }: { media: ChatMedia; className?: string }) {
+  if (media.kind === 'file' || media.kind === 'folder') return <FileTile media={media} />
+  return <Picture media={media} className={className} />
+}
+
+/** A picture or a video of `Shot`'s, read from Hoot the first time; one that cannot be shown is a file. */
+function Picture({ media, className }: { media: ChatMedia; className?: string }) {
   const url = useChatMediaUrl(media)
-  if (media.kind === 'file' || url === null) return <FileTile media={media} />
+  if (url === null) return <FileTile media={media} />
   return (
     <button
       type="button"

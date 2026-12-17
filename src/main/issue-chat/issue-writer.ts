@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { Project } from '../../shared/ipc'
 import type {
   ChatActivity,
   ChatOutcome,
@@ -9,14 +10,24 @@ import type {
 } from '../../shared/issue-chat'
 import { setEnvVariable, type Env } from '../env/env'
 import type { OpenCodeServer } from '../providers/opencode-config'
-import { composeTurn, ISSUE_WRITER_PROMPT, parseReply, withShown } from './issue-writer-protocol'
+import {
+  composeTurn,
+  ISSUE_WRITER_PROMPT,
+  issueProject,
+  parseReply,
+  projectNames,
+  withShown,
+} from './issue-writer-protocol'
 
 /**
  * The chat's agent: OpenCode, on the model of the agent of Hoot's the user
- * picked to write issues, asked to turn what the user says into an issue, in
- * a server of OpenCode's of its own (see `issueWriterEnv`), which it talks
- * to through OpenCode's HTTP API. One conversation of OpenCode's for each of
- * the chat's, in the project's folder, with an agent that can only look.
+ * picked to write issues, asked to turn what the user says into an issue
+ * about one of their projects, in a server of OpenCode's of its own (see
+ * `issueWriterEnv`), which it talks to through OpenCode's HTTP API. One
+ * conversation of OpenCode's for each of the chat's, in a folder of the
+ * agent's own that holds nothing, with an agent that can only look, and
+ * only at what is attached: it writes from what it is told and given, and
+ * leaves the projects' code to the agent that takes the issue.
  */
 
 /** The name of the agent the chat's server of OpenCode defines (see `issueWriterConfig`). */
@@ -48,8 +59,10 @@ const RECONNECT_MS = 500
 /**
  * What the agent may do: look, and nothing else. Later rules win, so
  * everything is refused first, and reading, searching and finding files are
- * let through after that, other than reading secrets in `.env` files.
- * Nothing is ever asked, since nobody sits at this OpenCode to answer.
+ * let through after that, other than reading secrets in `.env` files. Its
+ * folder holds nothing, and each conversation lets it look outside that
+ * folder only at what is attached (see `readingIn`). Nothing is ever asked,
+ * since nobody sits at this OpenCode to answer.
  */
 const PERMISSIONS = [
   { action: '*', resource: '*', effect: 'deny' },
@@ -62,9 +75,9 @@ const PERMISSIONS = [
 ]
 
 /**
- * The folders outside the project the agent may read in for what is
- * attached: each folder attached, and the folder of each copy, also by its
- * real path, which is the one OpenCode checks.
+ * The folders outside its own the agent may read in for what is attached:
+ * each folder attached, and the folder of each copy, also by its real path,
+ * which is the one OpenCode checks.
  */
 export async function attachedFolders(
   attachments: readonly ChatTurnAttachment[],
@@ -267,8 +280,16 @@ function authorization(server: OpenCodeServer): string {
   return `Basic ${Buffer.from(`${SERVER_USER}:${server.password}`).toString('base64')}`
 }
 
-/** What a tool call looks at, short enough for one line: a read's file, a search's pattern. */
-export function toolTarget(name: string, input: unknown, folder: string): string {
+/**
+ * What a tool call looks at, short enough for one line: a read's file, a
+ * search's pattern. A path goes by the name of what is attached, from an
+ * attached folder's name on in that folder, and by its last part elsewhere.
+ */
+export function toolTarget(
+  name: string,
+  input: unknown,
+  attachments: readonly ChatTurnAttachment[],
+): string {
   const given = (typeof input === 'object' && input !== null ? input : {}) as Record<
     string,
     unknown
@@ -279,9 +300,17 @@ export function toolTarget(name: string, input: unknown, folder: string): string
       : (given.pattern ?? given.query ?? given.filePath ?? given.path ?? given.command)
   if (typeof value !== 'string') return ''
   if (!path.isAbsolute(value)) return value
-  const relative = path.relative(folder, value)
-  if (relative === '') return path.basename(folder)
-  return relative.startsWith('..') ? value : relative
+  const target = path.resolve(value)
+  for (const attachment of attachments) {
+    const attached = path.resolve(attachment.path)
+    if (target === attached) return attachment.name
+    if (attachment.kind !== 'folder') continue
+    const inside = path.relative(attached, target)
+    if (!inside.startsWith('..') && !path.isAbsolute(inside)) {
+      return path.join(attachment.name, inside)
+    }
+  }
+  return path.basename(target) || target
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -292,6 +321,8 @@ export interface IssueWriterOptions {
    * configuration: the one that runs, else a new one.
    */
   server(): Promise<OpenCodeServer>
+  /** The agent's own folder, which holds nothing, where its conversations are; made when missing. */
+  folder: string
   fetch?: typeof fetch
   log?(message: string): void
   /** How long a run may stay silent before it is given up on. */
@@ -305,8 +336,11 @@ export interface WriterModel {
   variant: string | null
 }
 
-/** A turn of the chat's, with the model its agent runs on in place of the agent. */
-export type WriterTurn = Omit<ChatTurn, 'agentId'> & { model: WriterModel }
+/**
+ * A turn of the chat's, with the model its agent runs on in place of the
+ * agent, and this computer's projects, which the issue is about one of.
+ */
+export type WriterTurn = Omit<ChatTurn, 'agentId'> & { model: WriterModel; projects: Project[] }
 
 /** A model as a conversation of OpenCode's keeps to it: another one starts another conversation. */
 const modelKey = (model: WriterModel): string =>
@@ -322,10 +356,9 @@ interface RunControl {
 /** A conversation of the chat's, as it goes on in OpenCode. */
 interface Conversation {
   sessionId: string
-  folder: string
   /** See `modelKey`. */
   model: string
-  /** The folders outside the project the agent may read in (see `attachedFolders`). */
+  /** The folders outside its own the agent may read in (see `attachedFolders`). */
   readable: string[]
 }
 
@@ -442,12 +475,11 @@ export class IssueWriter {
   private async sessionFor(
     server: OpenCodeServer,
     conversation: string,
-    folder: string,
     model: WriterModel,
     readable: readonly string[],
   ): Promise<string> {
     const known = this.conversations.get(conversation)
-    if (known !== undefined && known.folder === folder && known.model === modelKey(model)) {
+    if (known !== undefined && known.model === modelKey(model)) {
       const more = readable.filter((one) => !known.readable.includes(one))
       if (more.length > 0) {
         const all = [...known.readable, ...more]
@@ -458,6 +490,7 @@ export class IssueWriter {
       }
       return known.sessionId
     }
+    await fs.mkdir(this.options.folder, { recursive: true })
     const created = await this.call(server, 'POST', '/api/session', {
       agent: AGENT,
       model: {
@@ -465,7 +498,7 @@ export class IssueWriter {
         id: model.id,
         ...(model.variant === null ? {} : { variant: model.variant }),
       },
-      location: { directory: folder },
+      location: { directory: this.options.folder },
       title: 'Issue',
       ...(readable.length > 0 ? { permissions: readingIn(readable) } : {}),
     })
@@ -473,7 +506,6 @@ export class IssueWriter {
     if (typeof data.id !== 'string') throw new Error('OpenCode did not start a conversation.')
     this.conversations.set(conversation, {
       sessionId: data.id,
-      folder,
       model: modelKey(model),
       readable: [...readable],
     })
@@ -488,7 +520,7 @@ export class IssueWriter {
     turn: WriterTurn,
     onActivity: (activity: ChatActivity) => void = () => {},
   ): Promise<ChatOutcome> {
-    const { conversation, folder } = turn
+    const { conversation } = turn
     if (this.running.has(conversation)) throw new Error('The agent is still at work.')
     // Taken at once, so that a second turn of the same conversation starts none.
     const control: RunControl = { stopped: false, interrupt: async () => {} }
@@ -497,14 +529,11 @@ export class IssueWriter {
       await control.interrupt()
     })
     try {
-      if (!(await fs.stat(folder).catch(() => null))?.isDirectory()) {
-        throw new Error("The project's folder is gone.")
-      }
       const stream = await this.ready()
       const { server } = stream
       const sees = await this.takes(server, turn.model)
       const readable = await attachedFolders(turn.attachments)
-      const sessionId = await this.sessionFor(server, conversation, folder, turn.model, readable)
+      const sessionId = await this.sessionFor(server, conversation, turn.model, readable)
       if (control.stopped) return { kind: 'stopped' }
       control.interrupt = () =>
         this.call(server, 'POST', `/api/session/${sessionId}/interrupt`).then(
@@ -515,9 +544,9 @@ export class IssueWriter {
       if (said === null) return { kind: 'stopped' }
       const reply = parseReply(said)
       if (reply.kind === 'empty') throw new Error('The model answered with nothing.')
-      return reply.kind === 'issue'
-        ? { kind: 'issue', issue: reply.issue }
-        : { kind: 'reply', text: reply.text }
+      if (reply.kind === 'reply') return { kind: 'reply', text: reply.text }
+      const { project, ...issue } = reply.issue
+      return { kind: 'issue', issue: { ...issue, projectId: issueProject(project, turn) } }
     } catch (error) {
       // What went wrong may have left its conversation unusable: the next turn starts afresh.
       this.conversations.delete(conversation)
@@ -545,6 +574,9 @@ export class IssueWriter {
     const files = attachments
       .filter((attachment) => attachment.shown)
       .map((attachment) => ({ uri: pathToFileURL(attachment.path).href, name: attachment.name }))
+    const names = projectNames(turn.projects)
+    const nameOf = (projectId: number | null): string | null =>
+      projectId === null ? null : (names.get(projectId) ?? null)
     /** The texts of each message of the agent's, in the order they were written. */
     const texts = new Map<string, string[]>()
     const tools = new Map<string, string>()
@@ -582,7 +614,7 @@ export class IssueWriter {
               onActivity({
                 kind: 'tool',
                 tool: name,
-                target: toolTarget(name, data.input, turn.folder),
+                target: toolTarget(name, data.input, turn.attachments),
               })
               break
             }
@@ -623,8 +655,23 @@ export class IssueWriter {
             default:
           }
         })
+        const { draft } = turn
         this.call(server, 'POST', `/api/session/${sessionId}/prompt`, {
-          text: composeTurn({ text: turn.text, draft: turn.draft, attachments }),
+          text: composeTurn({
+            text: turn.text,
+            projects: [...names.values()],
+            picked: nameOf(turn.picked),
+            draft:
+              draft === null
+                ? null
+                : {
+                    title: draft.title,
+                    project: nameOf(draft.projectId),
+                    priority: draft.priority,
+                    description: draft.description,
+                  },
+            attachments,
+          }),
           ...(files.length > 0 ? { files } : {}),
         }).then(
           // Stopped while it was being sent: it stops once it runs.

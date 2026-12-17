@@ -1,17 +1,66 @@
 import { describe, expect, it } from 'vitest'
-import { composeTurn, parseReply, withShown } from './issue-writer-protocol'
+import type { Project } from '../../shared/ipc'
+import {
+  composeTurn,
+  issueProject,
+  parseReply,
+  projectNamed,
+  projectNames,
+  withShown,
+} from './issue-writer-protocol'
+
+const HOOT: Project = { id: 1, root: '/work/hoot', name: 'hoot' }
+const HAITU: Project = { id: 2, root: '/work/earn-haitu', name: 'earn-haitu' }
+const APP_A: Project = { id: 3, root: '/a/app', name: 'app' }
+const APP_B: Project = { id: 4, root: '/b/App', name: 'App' }
 
 describe('composeTurn', () => {
   it('puts the request alone when nothing else goes with it', () => {
-    expect(composeTurn({ text: '  The total is wrong \n', draft: null, attachments: [] })).toBe(
-      '<request>\nThe total is wrong\n</request>',
+    expect(
+      composeTurn({
+        text: '  The total is wrong \n',
+        projects: [],
+        picked: null,
+        draft: null,
+        attachments: [],
+      }),
+    ).toBe('<request>\nThe total is wrong\n</request>')
+  })
+
+  it('names the projects and the one picked, then the request', () => {
+    expect(
+      composeTurn({
+        text: 'The total is wrong',
+        projects: ['hoot', 'earn-haitu'],
+        picked: 'hoot',
+        draft: null,
+        attachments: [],
+      }),
+    ).toBe(
+      [
+        '<projects>',
+        '- hoot',
+        '- earn-haitu',
+        '</projects>',
+        '',
+        '<picked-project>hoot</picked-project>',
+        '',
+        '<request>\nThe total is wrong\n</request>',
+      ].join('\n'),
     )
   })
 
   it('sends the draft as the user has it, then what is attached with its path, then the request', () => {
     const text = composeTurn({
       text: 'Make it urgent',
-      draft: { title: 'Fix the total', priority: 3, description: '\nThe cart adds tax twice.\n' },
+      projects: [],
+      picked: null,
+      draft: {
+        title: 'Fix the total',
+        project: 'earn-haitu',
+        priority: 3,
+        description: '\nThe cart adds tax twice.\n',
+      },
       attachments: withShown(
         [
           { name: 'cart.png', kind: 'image', path: '/media/a.png', fresh: true },
@@ -27,6 +76,7 @@ describe('composeTurn', () => {
       [
         '<draft>',
         '<title>Fix the total</title>',
+        '<project>earn-haitu</project>',
         '<priority>medium</priority>',
         '<description>',
         'The cart adds tax twice.',
@@ -45,6 +95,86 @@ describe('composeTurn', () => {
       ].join('\n'),
     )
   })
+
+  it('sends a draft without a project with its project empty', () => {
+    expect(
+      composeTurn({
+        text: 'Make it urgent',
+        projects: [],
+        picked: null,
+        draft: { title: 'Fix it', project: null, priority: 0, description: 'Why' },
+        attachments: [],
+      }),
+    ).toContain('<title>Fix it</title>\n<project></project>\n<priority>none</priority>')
+  })
+})
+
+describe('projectNames', () => {
+  it('names each project by its name, and those of the same name with their folders too', () => {
+    expect(projectNames([HOOT, APP_A, HAITU, APP_B])).toEqual(
+      new Map([
+        [1, 'hoot'],
+        [3, 'app (/a/app)'],
+        [2, 'earn-haitu'],
+        [4, 'App (/b/App)'],
+      ]),
+    )
+  })
+})
+
+describe('projectNamed', () => {
+  it('finds the project of a name as it is listed, whatever its case, spaces and punctuation', () => {
+    const projects = [HOOT, HAITU, APP_A, APP_B]
+    expect(projectNamed('hoot', projects)).toBe(1)
+    expect(projectNamed('Earn Haitu', projects)).toBe(2)
+    expect(projectNamed('App (/b/App)', projects)).toBe(4)
+    expect(projectNamed('app (a/app)', projects)).toBe(3)
+  })
+
+  it('finds none for a name no project is listed by', () => {
+    const projects = [HOOT, APP_A, APP_B]
+    expect(projectNamed('notra', projects)).toBeNull()
+    // Two projects have that name.
+    expect(projectNamed('app', projects)).toBeNull()
+    expect(projectNamed('…', projects)).toBeNull()
+  })
+
+  it('compares names in any script', () => {
+    const chart: Project = { id: 9, root: '/work/海图', name: '海图' }
+    expect(projectNamed('海图', [HOOT, chart])).toBe(9)
+  })
+})
+
+describe('issueProject', () => {
+  const turn = {
+    draft: null,
+    picked: null,
+    projects: [HOOT, HAITU],
+  }
+
+  it('takes the project the agent named', () => {
+    expect(issueProject('earn-haitu', { ...turn, picked: 1 })).toBe(2)
+    expect(issueProject('hoot', { ...turn, draft: { projectId: 2 } })).toBe(1)
+  })
+
+  it('keeps the draft in its project where the agent named none of them', () => {
+    expect(issueProject(null, { ...turn, draft: { projectId: 2 } })).toBe(2)
+    expect(issueProject('notra', { ...turn, draft: { projectId: 2 } })).toBe(2)
+    expect(issueProject(null, { ...turn, draft: { projectId: null }, picked: 1 })).toBeNull()
+  })
+
+  it('puts a new issue of no project named in the one picked, else in the only one', () => {
+    expect(issueProject(null, { ...turn, picked: 2 })).toBe(2)
+    expect(issueProject(null, turn)).toBeNull()
+    expect(issueProject(null, { ...turn, projects: [HAITU] })).toBe(2)
+    // One picked that is gone is none.
+    expect(issueProject(null, { ...turn, picked: 7 })).toBeNull()
+  })
+
+  it('puts a new issue of a project no one is listed by in none', () => {
+    expect(issueProject('notra', { ...turn, picked: 1 })).toBeNull()
+    expect(issueProject('notra', { ...turn, projects: [HAITU] })).toBeNull()
+  })
 })
 
 describe('withShown', () => {
@@ -58,20 +188,31 @@ describe('withShown', () => {
   })
 })
 
+/** A reply with an issue whose project is written as `project`. */
+const withProject = (project: string) =>
+  parseReply(`<issue><title>A</title><project>${project}</project><description>B</description>`)
+
 describe('parseReply', () => {
   it('reads an issue', () => {
     expect(
       parseReply(
-        '<issue>\n<title>Fix the cart total</title>\n<priority>High</priority>\n<description>\nTax is added twice in `cart.js`.\n\n- [ ] Totals match\n</description>\n</issue>',
+        '<issue>\n<title>Fix the cart total</title>\n<project>storefront</project>\n<priority>High</priority>\n<description>\nTax is added twice in `cart.js`.\n\n- [ ] Totals match\n</description>\n</issue>',
       ),
     ).toEqual({
       kind: 'issue',
       issue: {
         title: 'Fix the cart total',
+        project: 'storefront',
         priority: 2,
         description: 'Tax is added twice in `cart.js`.\n\n- [ ] Totals match',
       },
     })
+  })
+
+  it("reads a project's name without the quotes around it, and an empty one as none", () => {
+    expect(withProject(' `earn-haitu` ')).toMatchObject({ issue: { project: 'earn-haitu' } })
+    expect(withProject('“海图”')).toMatchObject({ issue: { project: '海图' } })
+    expect(withProject('  ')).toMatchObject({ issue: { project: null } })
   })
 
   it('tidies the title and takes an unknown priority as none', () => {
@@ -81,7 +222,7 @@ describe('parseReply', () => {
       ),
     ).toEqual({
       kind: 'issue',
-      issue: { title: 'Fix the total', priority: 0, description: 'Body' },
+      issue: { title: 'Fix the total', project: null, priority: 0, description: 'Body' },
     })
   })
 
@@ -90,13 +231,19 @@ describe('parseReply', () => {
       parseReply(
         '<issue><title>A</title><priority>low</priority><description>\n```markdown\n- one\n```\n</description></issue>',
       ),
-    ).toEqual({ kind: 'issue', issue: { title: 'A', priority: 4, description: '- one' } })
+    ).toEqual({
+      kind: 'issue',
+      issue: { title: 'A', project: null, priority: 4, description: '- one' },
+    })
   })
 
   it('keeps what was written of a reply cut off inside the description', () => {
     expect(
       parseReply('<issue><title>Fix it</title><priority>urgent</priority><description>Half of'),
-    ).toEqual({ kind: 'issue', issue: { title: 'Fix it', priority: 1, description: 'Half of' } })
+    ).toEqual({
+      kind: 'issue',
+      issue: { title: 'Fix it', project: null, priority: 1, description: 'Half of' },
+    })
   })
 
   it("takes the description's first line as a missing title", () => {
@@ -104,14 +251,25 @@ describe('parseReply', () => {
       parseReply('<issue><priority>none</priority><description>Totals are off\nmore</description>'),
     ).toEqual({
       kind: 'issue',
-      issue: { title: 'Totals are off', priority: 0, description: 'Totals are off\nmore' },
+      issue: {
+        title: 'Totals are off',
+        project: null,
+        priority: 0,
+        description: 'Totals are off\nmore',
+      },
     })
   })
 
   it('reads an issue written as JSON', () => {
     expect(
       parseReply('```json\n{"title": "Fix it", "priority": "medium", "body": "Why"}\n```'),
-    ).toEqual({ kind: 'issue', issue: { title: 'Fix it', priority: 3, description: 'Why' } })
+    ).toEqual({
+      kind: 'issue',
+      issue: { title: 'Fix it', project: null, priority: 3, description: 'Why' },
+    })
+    expect(parseReply('{"title": "Fix it", "project": "hoot"}')).toMatchObject({
+      issue: { project: 'hoot' },
+    })
   })
 
   it('takes anything else as what the agent says', () => {

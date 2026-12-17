@@ -331,11 +331,16 @@ const chatMediaKind = z.enum(['image', 'video', 'file', 'folder'])
 const chatMediaPick = z.enum(['any', 'files', 'folders']) satisfies z.ZodType<ChatMediaPick>
 const chatTurn = z.strictObject({
   conversation: chatConversation,
-  folder: z.string().min(1),
+  picked: rowId.nullable(),
   agentId,
   text: z.string().min(1).max(MAX_CHAT_TEXT_LENGTH),
   draft: z
-    .strictObject({ title: issueTitle, priority: issuePriority, description: issueDescription })
+    .strictObject({
+      title: issueTitle,
+      projectId: rowId.nullable(),
+      priority: issuePriority,
+      description: issueDescription,
+    })
     .nullable(),
   attachments: z
     .array(
@@ -2476,24 +2481,25 @@ export function registerIpc(deps: IpcDependencies): void {
       .warm()
       .catch((error: unknown) => console.error("Could not start the chat's OpenCode:", error))
   })
-  // Only about a project of this computer's, with only the chat's own copies attached.
+  // A folder is attached as it is; anything else, as the chat's own copy.
+  const attachable = (attachment: ChatTurn['attachments'][number]): boolean =>
+    attachment.kind === 'folder'
+      ? path.isAbsolute(attachment.path)
+      : deps.issueChat.media.owns(attachment.path)
+  // About one of this computer's projects, with only the chat's own copies attached.
   handle(IpcChannel.sendIssueChat, async (_event, value): Promise<ChatResult<ChatOutcome>> => {
     const parsed = chatTurn.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
     const turn = parsed.data
-    if (deps.projects.find(turn.folder) === undefined) {
-      return { ok: false, message: 'The project is no longer in Hoot.' }
-    }
-    // A folder is attached as it is; anything else, as the chat's own copy.
-    const attachable = (attachment: ChatTurn['attachments'][number]): boolean =>
-      attachment.kind === 'folder'
-        ? path.isAbsolute(attachment.path)
-        : deps.issueChat.media.owns(attachment.path)
     if (!turn.attachments.every(attachable)) return { ok: false, message: 'Invalid request.' }
     const { agentId: writer, ...rest } = turn
     return chatResult(() =>
       deps.issueChat.writer.send(
-        { ...rest, model: writerModel(writer, deps.providers, deps.models.catalogs()) },
+        {
+          ...rest,
+          model: writerModel(writer, deps.providers, deps.models.catalogs()),
+          projects: deps.projects.list(),
+        },
         (activity) => send(IpcChannel.issueChatActivity, turn.conversation, activity),
       ),
     )

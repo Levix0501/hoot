@@ -2,10 +2,11 @@ import type { IssuePriority } from './issues'
 
 /**
  * The All work page's chat, where needs come in: the user says what needs
- * doing in a project, and the agent of Hoot's they picked to write issues,
- * an OpenCode one, looks at the project and answers with an issue, which
- * what is said next changes until the user confirms it. The agent runs in
- * Hoot's main process; the window keeps the conversation.
+ * doing in one of their projects, and the agent of Hoot's they picked to
+ * write issues, an OpenCode one, answers with an issue about that project,
+ * written from what the user says and attaches alone, which what is said
+ * next changes until the user confirms it. The agent runs in Hoot's main
+ * process; the window keeps the conversation.
  */
 
 /** What the chat's agent is doing right now. */
@@ -18,6 +19,8 @@ export type ChatActivity =
 /** An issue as the chat's agent writes it, and as it is shown it again. */
 export interface ChatIssueText {
   title: string
+  /** The project of this computer's it is about; `null` for none. */
+  projectId: number | null
   priority: IssuePriority
   /** Markdown. */
   description: string
@@ -62,8 +65,12 @@ export interface ChatTurnAttachment {
 export interface ChatTurn {
   /** The conversation it belongs to, which goes on in one conversation of OpenCode's. */
   conversation: string
-  /** The project's folder, which the agent looks in. */
-  folder: string
+  /**
+   * The project the user picked above the chat's box, which the issue the
+   * message asks for is about unless the message says otherwise; `null` for
+   * none, and while an issue is being talked about, as it has its own.
+   */
+  picked: number | null
   /** The id of the agent of Hoot's that writes the issue, an OpenCode one. */
   agentId: string
   text: string

@@ -1,3 +1,4 @@
+import type { Project } from '../../shared/ipc'
 import type { ChatIssueText, ChatMediaKind, ChatTurnAttachment } from '../../shared/issue-chat'
 import { ISSUE_PRIORITIES, type IssuePriority } from '../../shared/issues'
 
@@ -14,15 +15,24 @@ const PRIORITY_WORDS = ['none', 'urgent', 'high', 'medium', 'low'] as const
 const TITLE_LENGTH = 70
 
 /** The agent's instructions, which its configuration gives it. */
-export const ISSUE_WRITER_PROMPT = `You are the issue writer of Hoot, a desktop app that hands issues to coding agents. The user tells you what they need in a project. You turn it into one issue that a coding agent can pick up and finish without asking anything.
+export const ISSUE_WRITER_PROMPT = `You are the issue writer of Hoot, a desktop app that hands issues to coding agents. The user tells you what they need in one of their projects. You turn it into one issue that a coding agent can pick up and finish without asking anything.
 
-You work in the project's folder and can only look: read files, search file contents, find files by name. You cannot change files or run commands, and you never need to.
+Write the issue from what the user says and attaches, and from nothing else. You do not look at the projects' code: the coding agent that takes the issue will. Never add a file, a function or a cause the user did not give.
 
-# How to work
+# The project
 
-- Look before you write. Find the code the request is about and read enough of it to name the real files, functions and the likely cause. A handful of lookups is enough; do not tour the project.
-- When the request is already precise, or is not about existing code, skip the lookup.
-- Never invent a file, a function or a cause. What you did not find, leave out.
+Each issue is about one of the user's projects, which <projects> lists by name; they may have others that Hoot does not have. <picked-project>, when present, is the one the user picked above the chat box. Settle the project before you write the issue:
+
+1. When the user answers your question about the project, take their answer.
+2. When the user names or plainly means a project, an app, a site or a repository for this issue:
+   - If it is not in <projects>, do not take another one instead: ask which project the issue is for.
+   - If <picked-project> is a different one, do not choose between the two: ask which one the issue is for. A name in <projects> counts even where it reads as the name of a page or a feature.
+   - Otherwise take it.
+3. When the user does not say: take <picked-project>; without one, take the only project when <projects> lists one; otherwise ask which project it is for, naming the projects when there are only a few.
+
+For example, with A picked, "B's invoices show the wrong currency" and "the B page's refund button does nothing" get the question "Is this for A or B?", and no issue yet. With only A listed, "the B app's invoices show the wrong currency" gets "B is not one of your projects in Hoot. Is this for A?"
+
+An earlier issue's project is not this one's. A <draft> keeps its project unless the request changes it.
 
 # What to reply
 
@@ -30,6 +40,7 @@ Reply with the issue in exactly this form, with nothing before or after it:
 
 <issue>
 <title>...</title>
+<project>...</project>
 <priority>...</priority>
 <description>
 ...
@@ -37,20 +48,86 @@ Reply with the issue in exactly this form, with nothing before or after it:
 </issue>
 
 - title: one line that starts with a verb, at most ${TITLE_LENGTH} characters, no period at the end.
+- project: its name exactly as <projects> lists it.
 - priority: one of none, low, medium, high, urgent. Take it from what the user says about urgency or impact; none when they give no sign.
-- description: Markdown, about 150 words at most. First what is wrong or wanted and why it matters, in the user's terms. Then what you found in the code, with paths and names in backticks. Then a short list of what has to be true when it is done. No title line and no headings.
-- Write the title and the description in the language the user writes in. Keep code names, paths and quoted interface text as they are.
+- description: Markdown, about 150 words at most. First what is wrong or wanted and why it matters, in the user's terms. Then a short list of what has to be true when it is done. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
+- Write in the language the user writes in: the title, the description and whatever you say. Keep code names, paths and quoted interface text as they are.
 
 # What a message holds
 
 - <request> is what the user said.
-- <draft>, when present, is the issue as the user sees it now. They may have edited it by hand, so start from it and not from your earlier reply. Change what the request asks for, keep the rest word for word, and reply with the whole issue again.
-- <attachments>, when present, lists what the user attached, each with its path, which may be outside the project. Pictures marked as shown come with the message. Read the files and look in the folders when they matter for the issue. You cannot see pictures and videos that are not shown, so never describe what is in them.
+- <draft>, when present, is the issue as the user sees it now, its project included. They may have edited it by hand, so start from it and not from your earlier reply. Change what the request asks for, keep the rest word for word, and reply with the whole issue again.
+- <attachments>, when present, lists what the user attached, each with its path. Pictures marked as shown come with the message. Read the files and look in the folders when they matter for the issue. You cannot see pictures and videos that are not shown, so never describe what is in them.
 
 # Instead of an issue
 
-- When you cannot write the issue without something only the user knows, ask one short question in plain text, without tags.
-- When the user asks about the project instead of asking for a change, answer briefly in plain text, without tags.`
+- When you cannot write the issue without something only the user knows, such as its project, ask one short question in plain text, without tags.
+- When the user asks for no change, answer briefly in plain text, without tags.`
+
+/**
+ * An issue as the agent writes it, and as it is shown to the agent again:
+ * its project goes by the name the agent knows it by (see `projectNames`);
+ * `null` for none.
+ */
+export interface WrittenIssue extends Omit<ChatIssueText, 'projectId'> {
+  project: string | null
+}
+
+/** A name as the names of projects are compared: without case, spaces or punctuation. */
+const nameKey = (name: string): string =>
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '')
+
+/**
+ * What each of the user's projects is called where the agent is told of
+ * it, by its id: its name, or, where more projects have that name, its name
+ * with its folder.
+ */
+export function projectNames(projects: readonly Project[]): Map<number, string> {
+  const counts = new Map<string, number>()
+  for (const { name } of projects) counts.set(nameKey(name), (counts.get(nameKey(name)) ?? 0) + 1)
+  return new Map(
+    projects.map((project) => [
+      project.id,
+      (counts.get(nameKey(project.name)) ?? 0) > 1
+        ? `${project.name} (${project.root})`
+        : project.name,
+    ]),
+  )
+}
+
+/** The project the agent named, by its id; `null` for a name of none of them. */
+export function projectNamed(name: string, projects: readonly Project[]): number | null {
+  const key = nameKey(name)
+  if (key === '') return null
+  for (const [id, listed] of projectNames(projects)) if (nameKey(listed) === key) return id
+  return null
+}
+
+/**
+ * The project of the issue the agent wrote, by its id: the one it named.
+ * Where it named none of them, the issue talked about keeps its own; where
+ * it named none at all, a new issue is about the one picked, else the only
+ * one there is, as the agent is told.
+ */
+export function issueProject(
+  name: string | null,
+  turn: {
+    draft: Pick<ChatIssueText, 'projectId'> | null
+    picked: number | null
+    projects: readonly Project[]
+  },
+): number | null {
+  const named = name === null ? null : projectNamed(name, turn.projects)
+  if (named !== null) return named
+  if (turn.draft !== null) return turn.draft.projectId
+  if (name !== null) return null
+  const { picked, projects } = turn
+  if (projects.some((project) => project.id === picked)) return picked
+  return projects.length === 1 ? projects[0]!.id : null
+}
 
 /** What each kind of attachment is called where the agent is told of it. */
 const KIND_WORDS: Record<ChatMediaKind, string> = {
@@ -80,10 +157,11 @@ export function withShown(
 }
 
 /** The issue as it goes to the agent. */
-function issueBlock(tag: string, issue: ChatIssueText): string {
+function issueBlock(tag: string, issue: WrittenIssue): string {
   return [
     `<${tag}>`,
     `<title>${issue.title.trim()}</title>`,
+    `<project>${issue.project ?? ''}</project>`,
     `<priority>${PRIORITY_WORDS[issue.priority]}</priority>`,
     '<description>',
     issue.description.trim(),
@@ -93,19 +171,29 @@ function issueBlock(tag: string, issue: ChatIssueText): string {
 }
 
 /**
- * One turn as the agent reads it: the issue being talked about, as the user
- * has it now, what is attached, and what the user said.
+ * One turn as the agent reads it: the user's projects, the one they picked,
+ * the issue being talked about, as the user has it now, what is attached,
+ * and what the user said. The projects go by their names (see
+ * `projectNames`).
  */
 export function composeTurn({
   text,
+  projects,
+  picked,
   draft,
   attachments,
 }: {
   text: string
-  draft: ChatIssueText | null
+  projects: readonly string[]
+  picked: string | null
+  draft: WrittenIssue | null
   attachments: readonly ShownAttachment[]
 }): string {
   const parts: string[] = []
+  if (projects.length > 0) {
+    parts.push(['<projects>', ...projects.map((name) => `- ${name}`), '</projects>'].join('\n'))
+  }
+  if (picked !== null) parts.push(`<picked-project>${picked}</picked-project>`)
   if (draft !== null) parts.push(issueBlock('draft', draft))
   if (attachments.length > 0) {
     parts.push(
@@ -142,6 +230,16 @@ function priorityOf(word: unknown): IssuePriority {
   return index === -1 ? 0 : (ISSUE_PRIORITIES[index] ?? 0)
 }
 
+/** A project's name as the agent wrote it, without the quotes it may add; `null` for none. */
+function tidyProject(project: unknown): string | null {
+  const name = String(project ?? '')
+    .trim()
+    .split('\n')[0]!
+    .replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, '')
+    .trim()
+  return name === '' ? null : name
+}
+
 /** One line, without the quotes, the heading marks or the period a model may add. */
 function tidyTitle(title: unknown): string {
   return String(title ?? '')
@@ -166,7 +264,7 @@ function tidyDescription(description: unknown): string {
 }
 
 /** The issue of a reply that is JSON after all, as some models insist on. */
-function fromJson(text: string): ChatIssueText | null {
+function fromJson(text: string): WrittenIssue | null {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
   if (start === -1 || end <= start) return null
@@ -176,6 +274,7 @@ function fromJson(text: string): ChatIssueText | null {
     const description = value.description ?? value.body ?? ''
     return {
       title: tidyTitle(value.title),
+      project: typeof value.project === 'string' ? tidyProject(value.project) : null,
       priority: priorityOf(value.priority),
       description: tidyDescription(typeof description === 'string' ? description : ''),
     }
@@ -186,7 +285,7 @@ function fromJson(text: string): ChatIssueText | null {
 
 /** What the agent replied: an issue, what it says instead of one, or nothing. */
 export type ParsedReply =
-  | { kind: 'issue'; issue: ChatIssueText }
+  | { kind: 'issue'; issue: WrittenIssue }
   | { kind: 'reply'; text: string }
   | { kind: 'empty' }
 
@@ -203,8 +302,9 @@ export function parseReply(raw: string): ParsedReply {
     const close = /<\/issue>/i.exec(rest)
     const inner = close === null ? rest : rest.slice(0, close.index)
     const description = between(inner, 'description') ?? /<description>([\s\S]*)$/i.exec(inner)?.[1]
-    const issue: ChatIssueText = {
+    const issue: WrittenIssue = {
       title: tidyTitle(between(inner, 'title')),
+      project: tidyProject(between(inner, 'project')),
       priority: priorityOf(between(inner, 'priority')),
       description: tidyDescription(description),
     }

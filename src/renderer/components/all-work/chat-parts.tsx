@@ -28,6 +28,7 @@ import { useAppStore } from '../../store/app-store'
 import {
   chatMediaUrl,
   loadChatMedia,
+  pickedProject,
   subscribeChatMedia,
   useIssueChat,
   type QueuedAgent,
@@ -420,19 +421,24 @@ export function ProjectChip({
 }
 
 /**
- * The strip over the chat's box with the project what is said next is
- * about; the draft being talked about moves with it to another.
+ * The strip over the chat's box with the project picked there, which the
+ * draft being talked about moves with to another. With the agent, it shows
+ * none until one is picked, and the draft's own while there is one; by
+ * hand, the first project until one is picked.
  */
 export function ProjectTray() {
+  const mode = useIssueChat((state) => state.mode)
   const chosen = useIssueChat((state) => state.projectId)
+  // `undefined` while no draft is talked about.
   const drafted = useIssueChat(
     (state) =>
       state.cards.find((card) => card.id === state.active && card.stage === 'draft')?.projectId,
   )
-  const projectId = useChatProjectId(drafted ?? chosen)
-  const project = useAppStore(
-    (state) => state.projects.find((candidate) => candidate.id === projectId) ?? null,
-  )
+  const byHand = useChatProjectId(drafted ?? chosen)
+  const projects = useAppStore((state) => state.projects)
+  const projectId =
+    mode === 'manual' ? byHand : pickedProject(drafted === undefined ? chosen : drafted, projects)
+  const project = projects.find((candidate) => candidate.id === projectId) ?? null
   return (
     <div
       // Its foot goes under the box, which hides its corners.

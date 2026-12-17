@@ -63,7 +63,7 @@ export interface ChatCard {
   /** Its description, as Markdown. */
   body: string
   priority: IssuePriority
-  /** The project it is about, which the agent looked in; `null` once that is no longer known. */
+  /** The project it is about, as the agent or the user set it; `null` for none. */
   projectId: number | null
   media: ChatMedia[]
   stage: ChatCardStage
@@ -90,7 +90,12 @@ interface Kept {
   /** The id of the agent picked to write issues (see `chatWriter`); `null` for none picked. */
   writer: string | null
   mode: ChatMode
-  /** The project what is said next is about; the first project's while none was picked. */
+  /**
+   * The project picked above the chat's box: the agent takes it for the
+   * issue asked for next, unless what is said points elsewhere (see
+   * `pickedProject`); an issue written by hand is about it, or the first
+   * project while none was picked (see `chatProject`).
+   */
   projectId: number | null
   conversation: string
   entries: ChatEntry[]
@@ -214,6 +219,14 @@ export function chatProject(projectId: number | null): { id: number; root: strin
   return projects.find((project) => project.id === projectId) ?? projects[0] ?? null
 }
 
+/** `projectId` while it is one of this computer's projects; else `null`, as for none picked. */
+export function pickedProject(
+  projectId: number | null,
+  projects: readonly { id: number }[] = useAppStore.getState().projects,
+): number | null {
+  return projects.some((project) => project.id === projectId) ? projectId : null
+}
+
 /**
  * What shows each copy in the window, by its id, for as long as the window
  * lasts: the attached file itself, or what Hoot gave of the copy; `null` for
@@ -305,7 +318,7 @@ export interface IssueChatState extends Kept {
   setWriter(id: string): void
   setMode(mode: ChatMode): void
   setText(text: string): void
-  /** The project what is said next is about; the draft being talked about moves with it. */
+  /** Picks the project above the chat's box (see `projectId`); the draft being talked about moves with it. */
   setProject(projectId: number): void
   /** Says the message being written to the agent, with what is attached; `false` where it could not be said. */
   send(): Promise<boolean>
@@ -352,8 +365,8 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
     return cards.find((card) => card.id === active && card.stage === 'draft') ?? null
   }
 
-  /** What the agent made of a turn, as entries and cards. */
-  function take(outcome: ChatOutcome, media: ChatMedia[], projectId: number): void {
+  /** What the agent made of a turn, as entries and cards; `sent` is the draft as the turn had it. */
+  function take(outcome: ChatOutcome, media: ChatMedia[], sent: ChatIssueText | null): void {
     const state = get()
     const draft = activeDraft()
     if (outcome.kind === 'issue') {
@@ -372,6 +385,10 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
                   title: written.title,
                   body: written.description,
                   priority: written.priority,
+                  // Moved to another project above the box meanwhile, it stays
+                  // there, unless the agent moved it too.
+                  projectId:
+                    written.projectId === sent?.projectId ? card.projectId : written.projectId,
                   media: [...card.media, ...media],
                   rev: card.rev + 1,
                   changed,
@@ -395,7 +412,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
             title: written.title,
             body: written.description,
             priority: written.priority,
-            projectId,
+            projectId: written.projectId,
             media,
             stage: 'draft',
             agent: null,
@@ -437,8 +454,6 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
   async function run(text: string, media: ChatMedia[]): Promise<void> {
     const state = get()
     const draft = activeDraft()
-    const project = chatProject(draft?.projectId ?? state.projectId)
-    if (project === null) return
     const writer = chatWriter(state.writer)
     if (writer === null) {
       set({
@@ -450,15 +465,22 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       return
     }
     const { conversation } = state
+    const sent: ChatIssueText | null =
+      draft === null
+        ? null
+        : {
+            title: draft.title,
+            projectId: draft.projectId,
+            priority: draft.priority,
+            description: draft.body,
+          }
     const turn: ChatTurn = {
       conversation,
-      folder: project.root,
+      // While a draft is talked about, the project above the box is the draft's own.
+      picked: draft === null ? pickedProject(state.projectId) : null,
       agentId: writer.id,
       text,
-      draft:
-        draft === null
-          ? null
-          : { title: draft.title, priority: draft.priority, description: draft.body },
+      draft: sent,
       attachments: [
         ...(draft?.media ?? []).map((attachment) => ({
           name: attachment.name,
@@ -480,7 +502,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       .catch((error: unknown) => ({ ok: false as const, message: String(error) }))
     // A new conversation was started meanwhile: this answer belongs to none.
     if (get().conversation !== conversation) return
-    if (answer.ok) take(answer.value, media, project.id)
+    if (answer.ok) take(answer.value, media, sent)
     else
       set({ entries: [...get().entries, { key: nextKey++, kind: 'error', text: answer.message }] })
     set({ work: null })
@@ -493,7 +515,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
   async function projectOrAdded(projectId: number | null): Promise<{ id: number } | null> {
     const project = chatProject(projectId)
     if (project !== null) return project
-    // Nothing can be looked at without a project: one is added first.
+    // An issue is about one of Hoot's projects: one is added first.
     await useAppStore.getState().addProject()
     const added = chatProject(null)
     if (added !== null) get().setProject(added.id)

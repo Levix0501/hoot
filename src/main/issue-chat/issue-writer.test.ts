@@ -119,7 +119,10 @@ class FakeOpenCode {
 }
 
 const ISSUE =
-  '<issue><title>Fix the total</title><priority>high</priority><description>Tax is added twice.</description></issue>'
+  '<issue><title>Fix the total</title><project>storefront</project><priority>high</priority><description>Tax is added twice.</description></issue>'
+
+const STOREFRONT = { id: 1, root: '/work/storefront', name: 'storefront' }
+const DOCS = { id: 2, root: '/work/docs', name: 'docs' }
 
 /** A run that reads a file, then writes `reply`, and succeeds. */
 const answers =
@@ -134,15 +137,19 @@ const answers =
   ]
 
 let folder: string
+/** The folder of the agent's own. */
+let work: string
 let fake: FakeOpenCode
 let writer: IssueWriter
 
 beforeEach(async () => {
   folder = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-issue-writer-'))
+  work = path.join(folder, 'work')
   fake = new FakeOpenCode()
   await fake.start()
   writer = new IssueWriter({
     server: async () => ({ url: fake.url, password: PASSWORD }),
+    folder: work,
     log: () => {},
   })
 })
@@ -165,57 +172,100 @@ const SEER = { providerID: 'opencode', id: 'seer', variant: null }
 
 const turn = (changes: Partial<WriterTurn> = {}): WriterTurn => ({
   conversation: 'c1',
-  folder,
+  picked: null,
   model: BIG_PICKLE,
+  projects: [STOREFRONT, DOCS],
   text: 'The total is wrong',
   draft: null,
   attachments: [],
   ...changes,
 })
 
+/** The text of each prompt sent. */
+const promptTexts = (): string[] =>
+  fake.requests
+    .filter((request) => request.route.endsWith('/prompt'))
+    .map((request) => String(request.body.text))
+
 describe('IssueWriter', () => {
-  it('turns what was said into an issue, telling what the agent does meanwhile', async () => {
+  it('turns what was said into an issue about the project it names, telling what the agent does meanwhile', async () => {
     fake.script = answers(ISSUE)
     const activities: ChatActivity[] = []
     const outcome = await writer.send(turn(), (activity) => activities.push(activity))
     expect(outcome).toEqual({
       kind: 'issue',
-      issue: { title: 'Fix the total', priority: 2, description: 'Tax is added twice.' },
+      issue: {
+        title: 'Fix the total',
+        projectId: 1,
+        priority: 2,
+        description: 'Tax is added twice.',
+      },
     })
     expect(activities).toEqual([
       { kind: 'thinking' },
-      { kind: 'tool', tool: 'read', target: '/project/src/cart.js' },
+      { kind: 'tool', tool: 'read', target: 'cart.js' },
       { kind: 'writing' },
     ])
+    // In a folder of its own, which holds nothing, rather than in a project's.
     const created = fake.requests.find((request) => request.route === '/api/session')
     expect(created?.body).toEqual({
       agent: 'issue-writer',
       model: { providerID: 'opencode', id: 'big-pickle' },
-      location: { directory: folder },
+      location: { directory: work },
       title: 'Issue',
     })
+    expect(fs.readdirSync(work)).toEqual([])
     const prompt = fake.requests.find((request) => request.route.endsWith('/prompt'))
-    expect(prompt?.body).toEqual({ text: '<request>\nThe total is wrong\n</request>' })
+    expect(prompt?.body).toEqual({
+      text: '<projects>\n- storefront\n- docs\n</projects>\n\n<request>\nThe total is wrong\n</request>',
+    })
+  })
+
+  it('tells the agent of the project picked, and puts an issue that names none there', async () => {
+    fake.script = answers(
+      '<issue><title>Fix the total</title><priority>high</priority><description>Why</description></issue>',
+    )
+    const outcome = await writer.send(turn({ picked: 2 }))
+    expect(outcome).toMatchObject({ kind: 'issue', issue: { projectId: 2 } })
+    expect(promptTexts()[0]).toContain('</projects>\n\n<picked-project>docs</picked-project>\n\n')
+  })
+
+  it("gives an issue that names no project of the user's none", async () => {
+    fake.script = answers(
+      '<issue><title>Fix the editor</title><project>notra</project><description>Why</description></issue>',
+    )
+    const outcome = await writer.send(turn({ picked: 1 }))
+    expect(outcome).toMatchObject({ kind: 'issue', issue: { projectId: null } })
   })
 
   it('goes on in the same conversation of OpenCode, with the draft as the user has it', async () => {
     fake.script = answers(ISSUE)
     await writer.send(turn())
     fake.script = answers('Which tax do you mean?')
-    const draft = { title: 'Fix it', priority: 0 as const, description: 'Edited' }
+    const draft = { title: 'Fix it', projectId: 2, priority: 0 as const, description: 'Edited' }
     expect(await writer.send(turn({ text: 'Only VAT', draft }))).toEqual({
       kind: 'reply',
       text: 'Which tax do you mean?',
     })
-    const prompts = fake.requests.filter((request) => request.route.endsWith('/prompt'))
-    expect(prompts.map((request) => request.route)).toEqual([
+    const sent = fake.requests.filter((request) => request.route.endsWith('/prompt'))
+    expect(sent.map((request) => request.route)).toEqual([
       '/api/session/ses_1/prompt',
       '/api/session/ses_1/prompt',
     ])
-    expect(String(prompts[1]?.body.text)).toContain('<draft>\n<title>Fix it</title>')
+    expect(promptTexts()[1]).toContain('<draft>\n<title>Fix it</title>\n<project>docs</project>')
   })
 
-  it('starts a new conversation of OpenCode for another project, model or effort level', async () => {
+  it('keeps a draft in its project where the agent names none of them', async () => {
+    const draft = { title: 'Fix it', projectId: 2, priority: 0 as const, description: 'Edited' }
+    fake.script = answers(
+      '<issue><title>Fix it now</title><project>nowhere</project><description>Edited</description></issue>',
+    )
+    expect(await writer.send(turn({ draft }))).toMatchObject({ issue: { projectId: 2 } })
+    fake.script = answers(ISSUE)
+    expect(await writer.send(turn({ draft }))).toMatchObject({ issue: { projectId: 1 } })
+  })
+
+  it('starts a new conversation of OpenCode for another model or effort level', async () => {
     fake.script = answers(ISSUE)
     await writer.send(turn())
     await writer.send(turn({ model: SEER }))
@@ -318,6 +368,7 @@ describe('IssueWriter', () => {
     writer.close()
     writer = new IssueWriter({
       server: async () => ({ url: fake.url, password: PASSWORD }),
+      folder: work,
       log: () => {},
       silenceMs: 100,
     })
@@ -325,15 +376,12 @@ describe('IssueWriter', () => {
     await expect(writer.send(turn())).rejects.toThrow('The model stopped answering.')
   })
 
-  it('refuses a turn while one of the same conversation runs, and one in a folder that is gone', async () => {
+  it('refuses a turn while one of the same conversation runs', async () => {
     fake.script = () => [{ type: 'session.step.started' }]
     const sent = writer.send(turn())
     await expect(writer.send(turn())).rejects.toThrow('The agent is still at work.')
     await writer.stop('c1')
     await sent
-    await expect(writer.send(turn({ folder: path.join(folder, 'gone') }))).rejects.toThrow(
-      "The project's folder is gone.",
-    )
   })
 
   it('fails a run whose server ends, and starts another server for the next turn', async () => {
@@ -344,6 +392,7 @@ describe('IssueWriter', () => {
         starts += 1
         return { url: fake.url, password: PASSWORD }
       },
+      folder: work,
       log: () => {},
     })
     fake.script = () => [{ type: 'session.step.started' }]
@@ -420,11 +469,24 @@ describe('parseEventBlock', () => {
 })
 
 describe('toolTarget', () => {
-  it("names a read's file and a search's pattern, inside the folder relative to it", () => {
-    expect(toolTarget('read', { filePath: '/p/src/a.ts' }, '/p')).toBe('src/a.ts')
-    expect(toolTarget('read', { filePath: '/elsewhere/a.ts' }, '/p')).toBe('/elsewhere/a.ts')
-    expect(toolTarget('glob', { pattern: '**/*.ts', path: '/p' }, '/p')).toBe('**/*.ts')
-    expect(toolTarget('grep', { path: '/p' }, '/p')).toBe('p')
-    expect(toolTarget('read', null, '/p')).toBe('')
+  const attached = [
+    { name: 'log.txt', kind: 'file' as const, path: '/media/0a1b.txt', fresh: true },
+    { name: 'designs', kind: 'folder' as const, path: '/Users/me/designs', fresh: false },
+  ]
+
+  it("names a read's file by what was attached, and a search's pattern", () => {
+    expect(toolTarget('read', { filePath: '/media/0a1b.txt' }, attached)).toBe('log.txt')
+    expect(toolTarget('read', { filePath: '/Users/me/designs/a/b.md' }, attached)).toBe(
+      path.join('designs', 'a', 'b.md'),
+    )
+    expect(toolTarget('grep', { path: '/Users/me/designs' }, attached)).toBe('designs')
+    expect(toolTarget('glob', { pattern: '**/*.ts', path: '/p' }, attached)).toBe('**/*.ts')
+    expect(toolTarget('read', null, attached)).toBe('')
+  })
+
+  it('names what is not attached by the last part of its path alone', () => {
+    expect(toolTarget('read', { filePath: '/Users/me/designs-old/a.md' }, attached)).toBe('a.md')
+    expect(toolTarget('read', { filePath: '/elsewhere/a.ts' }, [])).toBe('a.ts')
+    expect(toolTarget('read', { filePath: 'src/a.ts' }, [])).toBe('src/a.ts')
   })
 })

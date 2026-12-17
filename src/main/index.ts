@@ -337,7 +337,10 @@ const openCodeServers = new OpenCodeServers({
   cwd: os.homedir(),
   launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
 })
-/** Where the All work page's chat keeps what is its own: its server of OpenCode's home, and its copies. */
+/**
+ * Where the All work page's chat keeps what is its own: its server of
+ * OpenCode's home, the folder its agent works in, and its copies.
+ */
 const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
 const issueChatHome = path.join(issueChatFolder, 'home')
 /**
@@ -374,6 +377,7 @@ const issueWriter = new IssueWriter({
     await prepareIssueWriterHome(issueChatHome)
     return issueChatServers.ensure(command, issueWriterEnv(login.env, issueChatHome))
   },
+  folder: path.join(issueChatFolder, 'work'),
 })
 const chatMedia = new ChatMediaStore(path.join(issueChatFolder, 'media'))
 

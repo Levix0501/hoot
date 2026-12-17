@@ -128,6 +128,7 @@ import { writerModel } from './issue-chat/writer-agent'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from './issues/issue-schemas'
 import { givenIssueMedia, type IssueMediaSource, type IssueMediaStore } from './issues/issue-media'
 import {
+  ISSUE_MEDIA_SCHEME,
   issueMediaNameOf,
   issueMediaNames,
   issueMediaType,
@@ -2190,6 +2191,22 @@ export function registerIpc(deps: IpcDependencies): void {
     const refusal = remoteAddRefusal(stats.size)
     if (refusal !== null) return { kind: 'error', message: refusal }
     return there.addIssueMedia(type, new Uint8Array(await fs.promises.readFile(source)))
+  })
+
+  // Once a run: a window read again keeps what it kept as it was first read.
+  let issueMediaTidied = false
+  on(IpcChannel.tidyIssueMedia, (value) => {
+    const parsed = z.array(z.string().max(255)).max(100_000).safeParse(value)
+    if (!parsed.success || issueMediaTidied) return
+    issueMediaTidied = true
+    const referenced = new Set([
+      ...deps.issues.descriptionsWith(`${ISSUE_MEDIA_SCHEME}:`).flatMap(issueMediaNames),
+      ...parsed.data,
+    ])
+    // What no description needs any more: taken out of one, or of an issue deleted.
+    void deps.issueMedia
+      .removeUnreferenced(referenced, Date.now())
+      .catch((error: unknown) => console.error('Could not tidy the pictures of issues:', error))
   })
 
   handle(IpcChannel.givenIssueDescription, async (_event, ...args): Promise<string | null> => {

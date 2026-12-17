@@ -18,7 +18,7 @@ import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT } from '../shared/hoot-cli'
-import { ISSUE_MEDIA_SCHEME, issueMediaNames } from '../shared/issue-media'
+import { ISSUE_MEDIA_SCHEME } from '../shared/issue-media'
 import { isIssueOpen } from '../shared/issues'
 import {
   bareModel,
@@ -980,14 +980,8 @@ if (!app.requestSingleInstanceLock()) {
 function startWithDatabase(database: DatabaseSync): void {
   const projects = new ProjectStore(database)
   const issues = new IssueStore(database)
+  // Tidied once the window has read what it keeps besides issues (see `tidyIssueMedia`).
   const issueMedia = new IssueMediaStore(issueMediaFolder(app.getPath('userData')))
-  // What no description needs any more: taken out of one, or of an issue deleted.
-  void issueMedia
-    .removeUnreferenced(
-      new Set(issues.descriptionsWith(`${ISSUE_MEDIA_SCHEME}:`).flatMap(issueMediaNames)),
-      Date.now(),
-    )
-    .catch((error: unknown) => console.error('Could not tidy the pictures of issues:', error))
   const routines = new RoutineStore(database)
   const providers = new ProviderService({ store: new ProviderStore(database) })
   providerService = providers

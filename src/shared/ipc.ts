@@ -417,6 +417,7 @@ export const IpcChannel = {
   discardChatMedia: 'issue-chat:discard-media',
   sendIssueToAgent: 'issues:send-to-agent',
   addIssueMedia: 'issues:add-media',
+  tidyIssueMedia: 'issues:tidy-media',
   givenIssueDescription: 'issues:given-description',
   issuesChanged: 'issues:changed',
   issuesDeleted: 'issues:deleted',
@@ -1020,6 +1021,13 @@ export interface HootApi {
     bytes: Uint8Array | null,
     source: string,
   ): Promise<AddIssueMediaResult>
+  /**
+   * Removes the pictures and videos this computer keeps that no description
+   * of its issues refers to any more, but those named in `kept`, which the
+   * window refers to elsewhere (the All work page's chat). Once a run, as the
+   * window has read what it keeps; later calls do nothing.
+   */
+  tidyIssueMedia(kept: string[]): void
   /**
    * An issue's description as the agent of a session of this computer's is
    * given it: with the paths of copies of its pictures and videos, in the

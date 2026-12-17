@@ -10,14 +10,7 @@ import {
   createNotraExtensions,
   markdownFeatures,
 } from 'notra-editor'
-import {
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useSyncExternalStore,
-} from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import { issueMediaNameOf, issueMediaUrl } from '../../../shared/issue-media'
 import { browserLink } from '../../../shared/links'
 import { api } from '../../lib/api'
@@ -82,6 +75,20 @@ async function addMedia(placeId: number | null, file: File): Promise<string> {
   throw new Error(result.message)
 }
 
+/** What notra-editor's handling of pasted and dropped files (Tiptap's FileHandler) is made with. */
+interface FileHandling {
+  allowedMimeTypes?: string[]
+  onDrop?: (editor: Editor, files: File[], position: number) => void
+}
+
+/** How the editor takes files dropped on it; `null` where it takes none (without `mediaPlaceId`). */
+function fileHandling(editor: Editor): FileHandling | null {
+  const handler = editor.extensionManager.extensions.find(
+    (extension) => extension.name === 'fileHandler',
+  )
+  return handler === undefined ? null : (handler.options as FileHandling)
+}
+
 /** notra-editor's `/` menu, while it is open. */
 const SLASH_MENU = '[data-notra-slash-menu]'
 
@@ -97,35 +104,6 @@ const DisabledEditorShortcuts = Extension.create({
     'Mod-Enter': () => true,
   }),
 })
-
-/**
- * Whether the editor is up: notra-editor's block handle reads its view as
- * it mounts and throws once there is none, which leaves the window blank,
- * and `useEditor` can destroy the editor it has just made before the handle
- * mounts. An editor says it is created a moment after it is made.
- */
-function useViewMounted(editor: Editor | null): boolean {
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      if (editor === null) return () => {}
-      // `create` comes just before `isInitialized` is set.
-      const created = () => queueMicrotask(onChange)
-      editor.on('create', created)
-      editor.on('unmount', onChange)
-      editor.on('destroy', onChange)
-      return () => {
-        editor.off('create', created)
-        editor.off('unmount', onChange)
-        editor.off('destroy', onChange)
-      }
-    },
-    [editor],
-  )
-  return useSyncExternalStore(
-    subscribe,
-    () => editor !== null && editor.isInitialized && !editor.isDestroyed,
-  )
-}
 
 /** Whether the document holds no non-whitespace text or non-text Markdown blocks. */
 function isEditorEmpty(editor: Editor): boolean {
@@ -208,6 +186,12 @@ export default function DescriptionNotra({
       ],
       content: markdown,
       contentType: 'markdown',
+      // Made once mounted, not while rendering: `useEditor` destroys an
+      // editor made while rendering unless its effects run within a
+      // millisecond, which a render not committed at once misses, and
+      // notra-editor's handle, menus and panels mounted with it then read a
+      // view and storage that are gone, which leaves the window blank.
+      immediatelyRender: false,
       shouldRerenderOnTransaction: false,
       editorProps: {
         attributes: {
@@ -256,8 +240,6 @@ export default function DescriptionNotra({
     editorRef.current = editor
   }, [editor])
 
-  const viewMounted = useViewMounted(editor)
-
   // Before the editor goes, which happens after the layout effects are cleaned up.
   useLayoutEffect(
     () => () => {
@@ -288,12 +270,23 @@ export default function DescriptionNotra({
       view.focus()
     },
     flush,
+    addFiles: (files, point) => {
+      if (!editor || editor.isDestroyed) return false
+      const handling = fileHandling(editor)
+      const allowed = handling?.allowedMimeTypes
+      const taken = files.filter((file) => allowed === undefined || allowed.includes(file.type))
+      if (handling?.onDrop === undefined || taken.length === 0) return false
+      const { state, view } = editor
+      const dropped = point && view.posAtCoords({ left: point.x, top: point.y })
+      handling.onDrop(editor, taken, dropped ? dropped.pos : state.doc.content.size)
+      return true
+    },
   }))
 
   return (
     <NotraEditorView
       editor={editor}
-      blockHandle={blockHandle && viewMounted}
+      blockHandle={blockHandle}
       className={cn('issue-description min-w-0', className)}
     />
   )

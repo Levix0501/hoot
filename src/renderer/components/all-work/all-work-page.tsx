@@ -4,6 +4,7 @@ import { useIssueChat } from '../../store/issue-chat-store'
 import { useTopRowInset } from '../window-navigation'
 import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
+import { addToManualIssue } from './manual-issue'
 
 /** Whether a drag carries files from outside the window. */
 const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes('Files')
@@ -12,7 +13,8 @@ const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.inc
  * The All work page: on its left the chat where needs are said and become
  * issues (see `IssueChat`); its right half is kept for the work itself, and
  * gives way to the chat where the page has no room for both. Files dropped
- * anywhere on it go to the message being written.
+ * anywhere on it go to the message being written, or, while an issue is
+ * written by hand, into its description.
  */
 export function AllWorkPage() {
   const inset = useTopRowInset()
@@ -34,15 +36,22 @@ export function AllWorkPage() {
         depth.current = Math.max(0, depth.current - 1)
         if (depth.current === 0) useIssueChat.getState().setDragging(false)
       }}
-      // Before the description of an issue written by hand, which would take them as text.
+      // Before the descriptions on the page, which would take the files they
+      // do not show as text. They leave alone a drop whose default is
+      // prevented, and it still reaches them, so that their drop cursors go.
       onDropCapture={(event) => {
         if (!carriesFiles(event)) return
         event.preventDefault()
-        event.stopPropagation()
         depth.current = 0
-        const { setDragging, attach } = useIssueChat.getState()
+        const { mode, setDragging, attach } = useIssueChat.getState()
         setDragging(false)
-        void attach(Array.from(event.dataTransfer.files))
+        const files = Array.from(event.dataTransfer.files)
+        if (mode === 'manual') {
+          // Where they were dropped on the description, else at its end.
+          addToManualIssue(files, { x: event.clientX, y: event.clientY })
+          return
+        }
+        void attach(files)
         requestAnimationFrame(focusChat)
       }}
       data-testid="all-work-page"

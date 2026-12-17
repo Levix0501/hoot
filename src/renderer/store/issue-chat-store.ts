@@ -9,6 +9,7 @@ import type {
   ChatOutcome,
   ChatTurn,
 } from '../../shared/issue-chat'
+import { issueMediaNames } from '../../shared/issue-media'
 import type { IssuePriority } from '../../shared/issues'
 import type { Agent } from '../../shared/providers'
 import type { CodingToolId } from '../../shared/tools'
@@ -27,10 +28,10 @@ import { useAppStore, type AppState } from './app-store'
 /** How issues are written: by the agent from what is said, or by hand. */
 export type ChatMode = 'agent' | 'manual'
 
-/** An issue being written by hand, before it is confirmed. */
+/** An issue being written by hand, before it is queued. */
 export interface ManualIssue {
   title: string
-  /** Markdown. */
+  /** Markdown, with its pictures and videos in it (see `issueMediaReference`). */
   body: string
   priority: IssuePriority
 }
@@ -98,7 +99,7 @@ interface Kept {
   active: number | null
   /** The message being written. */
   text: string
-  /** What is attached to the message, or to the issue, being written. */
+  /** What is attached to the message being written. */
   composing: ChatMedia[]
   manual: ManualIssue
 }
@@ -328,11 +329,11 @@ export interface IssueChatState extends Kept {
   confirm(id: number): void
   editManual(changes: Partial<ManualIssue>): void
   /**
-   * Makes the issue written by hand a confirmed card, with what is attached,
-   * about the chat's project, and opens its menu of agents; `body` is its
-   * description as the editor has it now. `false` where it could not be made.
+   * Queues the issue written by hand for an agent, as a queued card of the
+   * conversation about the chat's project, and starts the issue written by
+   * hand over empty. `false` where it could not be queued.
    */
-  confirmManual(body?: string): Promise<boolean>
+  queueManual(agent: QueuedAgent): Promise<boolean>
   setPicking(id: number | null): void
   /** Queues an issue for an agent. Nothing takes it from the queue yet. */
   enqueue(id: number, agent: QueuedAgent): void
@@ -655,15 +656,13 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       set({ manual: { ...get().manual, ...changes } })
     },
 
-    async confirmManual(body) {
-      const written = { ...get().manual, ...(body === undefined ? {} : { body }) }
-      if (written.title.trim() === '') return false
+    async queueManual(agent) {
+      if (get().manual.title.trim() === '') return false
       const project = await projectOrAdded(get().projectId)
-      if (project === null) {
-        set({ manual: written })
-        return false
-      }
+      if (project === null) return false
       const state = get()
+      const written = state.manual
+      if (written.title.trim() === '') return false
       const id = nextCard++
       set({
         cards: [
@@ -674,18 +673,17 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
             body: written.body,
             priority: written.priority,
             projectId: project.id,
-            media: state.composing,
-            stage: 'confirmed',
-            agent: null,
+            // Its pictures and videos are in its description.
+            media: [],
+            stage: 'queued',
+            agent,
             rev: 0,
             changed: [],
           },
         ],
         entries: [...state.entries, { key: nextKey++, kind: 'card', id }],
-        composing: [],
         manual: NO_MANUAL_ISSUE,
         manualRev: state.manualRev + 1,
-        picking: id,
       })
       return true
     },
@@ -751,6 +749,15 @@ window.addEventListener('pagehide', () => {
 
 // A turn that was under way when the window last closed is not waited for.
 api.stopIssueChat(kept.conversation)
+
+// The pictures and videos of issues no description needs go, but those of
+// the issue written by hand and of the cards, which only the window keeps.
+api.tidyIssueMedia(
+  [kept.manual.body, ...kept.cards.map((card) => card.body)]
+    // What was kept is not checked.
+    .filter((body): body is string => typeof body === 'string')
+    .flatMap(issueMediaNames),
+)
 
 // What the agent is doing goes to the conversation it is doing it in.
 api.onIssueChatActivity((conversation, activity) => {

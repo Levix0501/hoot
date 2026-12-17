@@ -35,13 +35,25 @@ import {
   ProjectTray,
   Shot,
 } from './chat-parts'
-import { ManualBox } from './manual-issue'
+import { ManualIssue } from './manual-issue'
 
 /** What the agent says, shown with notra-editor, which is loaded the first time it shows. */
 const ChatProse = lazy(() => import('./chat-prose'))
 
 /** The column the conversation and its box share. */
 const COLUMN = 'mx-auto w-full max-w-[46rem] px-8 @max-[30rem]/chat:px-5'
+
+/**
+ * Scrolls the conversation to its end and notes where that left it in
+ * `scrolledTo`. The scroll event that follows tells nothing of where the
+ * user wants the conversation: it comes a frame later, once what grew in
+ * the meantime, such as a description shown or a picture loaded, has left
+ * that place short of the end.
+ */
+function scrollToEnd(element: HTMLElement, scrolledTo: { current: number | null }): void {
+  element.scrollTop = element.scrollHeight
+  scrolledTo.current = element.scrollTop
+}
 
 /** What the user said, with what they attached to it. */
 function Said({ entry }: { entry: Extract<ChatEntry, { kind: 'you' }> }) {
@@ -319,42 +331,47 @@ function Turn({ entry, cards, last }: { entry: ChatEntry; cards: ChatCard[]; las
 /**
  * The All work page's chat (see `useIssueChat`), under the page's part of
  * the window's top row, which switches between the agent writing issues and
- * writing them by hand, and, once something was said, has the button that
- * starts a new conversation. `inset` keeps the row's content clear of the
- * navigation while the sidebar is collapsed.
+ * writing them by hand. With the agent, once something was said, the row
+ * has the button that starts a new conversation; by hand, the chat is the
+ * issue being written (see `ManualIssue`). `inset` keeps the row's content
+ * clear of the navigation while the sidebar is collapsed.
  */
 export function IssueChat({ inset }: { inset: number | undefined }) {
   const entries = useIssueChat((state) => state.entries)
   const cards = useIssueChat((state) => state.cards)
   const work = useIssueChat((state) => state.work)
+  const mode = useIssueChat((state) => state.mode)
   const blank = entries.length === 0 && work === null
+  // The conversation shows while issues are written with the agent, once something was said.
+  const talking = mode === 'agent' && !blank
   const thread = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   // Whether the end of the conversation is in view.
   const atEnd = useRef(true)
+  // Where the conversation was last scrolled to its end (see `scrollToEnd`).
+  const scrolledTo = useRef<number | null>(null)
   const lastSaid = entries.at(-1)?.key
-  // What was said last comes into view.
+  // What was said last comes into view, also as the conversation shows again.
   useLayoutEffect(() => {
     const element = thread.current
-    if (element === null || lastSaid === undefined) return
-    element.scrollTop = element.scrollHeight
+    if (!talking || element === null || lastSaid === undefined) return
+    scrollToEnd(element, scrolledTo)
     atEnd.current = true
-  }, [lastSaid])
+  }, [lastSaid, talking])
   // While the end of the conversation is in view, it stays in view as what
   // is being done changes, as a card grows while it is written in, and as
   // the box below grows.
   useEffect(() => {
     const element = thread.current
     const content = column.current
-    if (blank || element === null || content === null) return
+    if (!talking || element === null || content === null) return
     const observer = new ResizeObserver(() => {
-      if (atEnd.current) element.scrollTop = element.scrollHeight
+      if (atEnd.current) scrollToEnd(element, scrolledTo)
     })
     observer.observe(element)
     observer.observe(content)
     return () => observer.disconnect()
-  }, [blank])
-  const mode = useIssueChat((state) => state.mode)
+  }, [talking])
   // The agent's OpenCode starts as the page shows, so that the first turn need not wait for it.
   useEffect(() => {
     if (mode === 'agent') api.warmIssueChat()
@@ -372,7 +389,7 @@ export function IssueChat({ inset }: { inset: number | undefined }) {
       >
         <ModeToggle />
         <div className="min-w-2 flex-1" />
-        {!blank && (
+        {mode === 'agent' && !blank && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -395,7 +412,9 @@ export function IssueChat({ inset }: { inset: number | undefined }) {
           </Tooltip>
         )}
       </header>
-      {blank ? (
+      {mode === 'manual' ? (
+        <ManualIssue />
+      ) : blank ? (
         <div className="flex-[0.62]" />
       ) : (
         <div
@@ -403,6 +422,9 @@ export function IssueChat({ inset }: { inset: number | undefined }) {
           className="min-h-0 flex-1 overflow-y-auto"
           onScroll={(event) => {
             const element = event.currentTarget
+            // Its own scroll to the end, which what grew since may have left short of it.
+            if (element.scrollTop === scrolledTo.current) return
+            scrolledTo.current = null
             atEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight < 32
           }}
           data-testid="chat-thread"
@@ -420,11 +442,13 @@ export function IssueChat({ inset }: { inset: number | undefined }) {
           </div>
         </div>
       )}
-      <div className={cn(COLUMN, 'shrink-0 pb-5')}>
-        <ProjectTray />
-        {mode === 'agent' ? <ChatBox roomy={blank} /> : <ManualBox roomy={blank} />}
-      </div>
-      {blank && <div className="flex-1" />}
+      {mode === 'agent' && (
+        <div className={cn(COLUMN, 'shrink-0 pb-5')}>
+          <ProjectTray />
+          <ChatBox roomy={blank} />
+        </div>
+      )}
+      {mode === 'agent' && blank && <div className="flex-1" />}
     </section>
   )
 }

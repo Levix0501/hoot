@@ -377,16 +377,19 @@ function ProjectPicker({
 }
 
 /**
- * The project an issue on a card is about, one of the issue's properties,
- * picked among this computer's projects.
+ * The project an issue on a card, or the issue written by hand, is about,
+ * one of the issue's properties, picked among this computer's projects in a
+ * picker that opens on `side` of it.
  */
 export function ProjectChip({
   projectId,
   onChange,
+  side = 'bottom',
   testId,
 }: {
   projectId: number | null
   onChange(projectId: number): void
+  side?: 'top' | 'bottom'
   testId: string
 }) {
   const project = useAppStore(
@@ -396,7 +399,7 @@ export function ProjectChip({
     <ProjectPicker
       projectId={project?.id ?? null}
       onChange={onChange}
-      side="bottom"
+      side={side}
       trigger={
         <Button
           variant="outline"

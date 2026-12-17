@@ -6,6 +6,13 @@ export interface DescriptionEditorHandle {
   focus(at?: 'start' | 'end'): void
   /** Hands on what was typed and not handed on yet, returning the current Markdown when mounted. */
   flush(): string | undefined
+  /**
+   * Adds the pictures and videos among `files` as dropping them would (see
+   * `mediaPlaceId`): at `point`, a place in the window over the description,
+   * else at its end. Other files are left out, as when dropped. Returns
+   * whether any was added.
+   */
+  addFiles(files: File[], point?: { x: number; y: number }): boolean
 }
 
 export interface DescriptionEditorProps {

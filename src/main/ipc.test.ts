@@ -121,6 +121,7 @@ const issues = Object.assign(new EventEmitter(), {
   delete: vi.fn<(id: number) => boolean>(() => true),
   create: vi.fn<(issue: NewIssue) => Issue | null>(() => created),
   get: vi.fn<(id: number) => Issue | null>((id) => (id === 3 ? created : null)),
+  descriptionsWith: vi.fn<(text: string) => string[]>(() => []),
 })
 
 const routineRecord: Routine = {
@@ -557,6 +558,9 @@ const issueMedia = {
       length: number,
     ) => Promise<{ bytes: Uint8Array; size: number } | null>
   >(async () => null),
+  removeUnreferenced: vi.fn<(referenced: ReadonlySet<string>, now: number) => Promise<number>>(
+    async () => 0,
+  ),
 }
 
 /** The sessions the session manager has, by id. */
@@ -2834,6 +2838,23 @@ describe('the pictures and videos of issues', () => {
     expect(await invoke(IpcChannel.addIssueMedia, 'x', 'image/png', bytes, '')).toEqual(invalid)
     expect(await invoke(IpcChannel.addIssueMedia, null, 7, bytes, '')).toEqual(invalid)
     expect(issueMedia.add).toHaveBeenCalledTimes(2)
+  })
+
+  it('that no description needs go, once the window has said which it keeps besides', () => {
+    const tidy = electron.listeners.get(IpcChannel.tidyIssueMedia)!
+    const kept = 'fedcba9876543210fedcba98.png'
+    issues.descriptionsWith.mockReturnValueOnce([`![a](hoot-media:${OUR_PICTURE})`])
+    tidy(trusted, 'not a list')
+    expect(issueMedia.removeUnreferenced).not.toHaveBeenCalled()
+    tidy(trusted, [kept])
+    expect(issues.descriptionsWith).toHaveBeenCalledWith('hoot-media:')
+    expect(issueMedia.removeUnreferenced).toHaveBeenCalledWith(
+      new Set([OUR_PICTURE, kept]),
+      expect.any(Number),
+    )
+    // Once a run: a window read again does not tidy them again.
+    tidy(trusted, [])
+    expect(issueMedia.removeUnreferenced).toHaveBeenCalledTimes(1)
   })
 
   it('are kept on the computer of the issue or the project, from the bytes of the file', async () => {

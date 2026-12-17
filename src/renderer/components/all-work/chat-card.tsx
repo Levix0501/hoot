@@ -116,6 +116,8 @@ export function IssueCard({ card }: { card: ChatCard }) {
         key={card.rev}
         markdown={card.body}
         onChange={(body) => useIssueChat.getState().edit(card.id, { body })}
+        // Pictures and videos in it, as an issue written by hand has, are on this computer.
+        mediaPlaceId={null}
         className={cn('mt-2 rounded-md', flash('body'))}
         testId="chat-card-body"
       />

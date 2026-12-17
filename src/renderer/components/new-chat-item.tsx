@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dro
 import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
 /**
- * The sidebar's New chat row, its first: a click on it, or a right click,
+ * The sidebar's New chat row, below All work: a click on it, or a right click,
  * opens the agents a chat can start with, this computer's and the others',
  * and picking one starts a chat with it.
  */

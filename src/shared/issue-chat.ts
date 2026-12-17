@@ -1,0 +1,98 @@
+import type { IssuePriority } from './issues'
+
+/**
+ * The All work page's chat, where needs come in: the user says what needs
+ * doing in a project, and the agent of Hoot's they picked to write issues,
+ * an OpenCode one, looks at the project and answers with an issue, which
+ * what is said next changes until the user confirms it. The agent runs in
+ * Hoot's main process; the window keeps the conversation.
+ */
+
+/** What the chat's agent is doing right now. */
+export type ChatActivity =
+  | { kind: 'thinking' }
+  | { kind: 'tool'; tool: string; target: string }
+  | { kind: 'writing' }
+  | { kind: 'retrying'; message: string }
+
+/** An issue as the chat's agent writes it, and as it is shown it again. */
+export interface ChatIssueText {
+  title: string
+  priority: IssuePriority
+  /** Markdown. */
+  description: string
+}
+
+export type ChatMediaKind = 'image' | 'video' | 'file'
+
+/** The copy Hoot keeps of a picture, a video or another file attached in the chat. */
+export interface ChatMedia {
+  id: string
+  /** Where the copy is, which the agent is given. */
+  path: string
+  name: string
+  kind: ChatMediaKind
+}
+
+/** Something attached, as a turn tells the agent of it. */
+export interface ChatTurnAttachment {
+  name: string
+  kind: ChatMediaKind
+  path: string
+  /** Attached to this very message, rather than to an earlier one. */
+  fresh: boolean
+}
+
+/** One message to the chat's agent, with what it is about. */
+export interface ChatTurn {
+  /** The conversation it belongs to, which goes on in one conversation of OpenCode's. */
+  conversation: string
+  /** The project's folder, which the agent looks in. */
+  folder: string
+  /** The id of the agent of Hoot's that writes the issue, an OpenCode one. */
+  agentId: string
+  text: string
+  /** The issue being talked about, as the user has it now; `null` for none. */
+  draft: ChatIssueText | null
+  attachments: ChatTurnAttachment[]
+}
+
+/** What the agent made of a turn: an issue, what it says instead, or nothing as it was stopped. */
+export type ChatOutcome =
+  | { kind: 'issue'; issue: ChatIssueText }
+  | { kind: 'reply'; text: string }
+  | { kind: 'stopped' }
+
+/** A call's value, or what went wrong, in words the window shows. */
+export type ChatResult<T> = { ok: true; value: T } | { ok: false; message: string }
+
+/** What the window tells of a file it attaches, for Hoot to keep a copy of it. */
+export interface ChatMediaSource {
+  name: string
+  /** Its media type, such as `image/png`; may be empty. */
+  type: string
+  /** The file's path, for one dropped or picked; empty for a pasted one. */
+  path: string
+  /** A pasted file's content, which has no path. */
+  bytes: Uint8Array | null
+}
+
+/** The most a file attached in the chat may hold. */
+export const MAX_CHAT_MEDIA_BYTES = 512 * 1024 * 1024
+
+/** The most a message to the chat's agent may hold. */
+export const MAX_CHAT_TEXT_LENGTH = 100_000
+
+const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp']
+const VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm', '.m4v', '.ogv']
+
+/** What a file attached in the chat shows as: by its media type, else by its extension. */
+export function chatMediaKind(type: string, name: string): ChatMediaKind {
+  if (type.startsWith('image/')) return 'image'
+  if (type.startsWith('video/')) return 'video'
+  const dot = name.lastIndexOf('.')
+  const extension = dot === -1 ? '' : name.slice(dot).toLowerCase()
+  if (IMAGE_EXTENSIONS.includes(extension)) return 'image'
+  if (VIDEO_EXTENSIONS.includes(extension)) return 'video'
+  return 'file'
+}

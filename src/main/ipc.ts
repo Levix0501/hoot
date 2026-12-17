@@ -68,6 +68,15 @@ import {
   type WriteFileResult,
 } from '../shared/files'
 import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
+import {
+  MAX_CHAT_MEDIA_BYTES,
+  MAX_CHAT_TEXT_LENGTH,
+  type ChatMedia,
+  type ChatMediaSource,
+  type ChatOutcome,
+  type ChatResult,
+  type ChatTurn,
+} from '../shared/issue-chat'
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
 import {
@@ -131,6 +140,9 @@ import {
   trashEntries,
   writeTextFile,
 } from './files/folder-files'
+import type { ChatMediaStore } from './issue-chat/chat-media'
+import type { IssueWriter } from './issue-chat/issue-writer'
+import { writerModel } from './issue-chat/writer-agent'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from './issues/issue-schemas'
 import type { IssueStore } from './issues/issue-store'
 import { LabelError, type LabelStore } from './labels/label-store'
@@ -219,6 +231,8 @@ export interface IpcDependencies {
   workflows: WorkflowExecutor | null
   /** The sessions hoot asked for, which the window answers. */
   sessionStarts: SessionStartRequests
+  /** The All work page's chat: its agent, and the copies of what is attached in it. */
+  issueChat: { writer: IssueWriter; media: ChatMediaStore }
   /** What adding a folder as a project takes: nothing, or a first commit after a confirmation. */
   inspectProjectFolder(directory: string): Promise<AddProjectInspection>
   /** Runs `git init` in a folder, or makes the first commit of a repository without one. */
@@ -329,6 +343,33 @@ const runRoutineRequest = z.strictObject({
   routineId: rowId,
   agentId,
 }) satisfies z.ZodType<RunRoutineRequest>
+const chatConversation = z.string().min(1).max(100)
+const chatMediaKind = z.enum(['image', 'video', 'file'])
+const chatTurn = z.strictObject({
+  conversation: chatConversation,
+  folder: z.string().min(1),
+  agentId,
+  text: z.string().min(1).max(MAX_CHAT_TEXT_LENGTH),
+  draft: z
+    .strictObject({ title: issueTitle, priority: issuePriority, description: issueDescription })
+    .nullable(),
+  attachments: z
+    .array(
+      z.strictObject({
+        name: z.string().max(1_000),
+        kind: chatMediaKind,
+        path: z.string().min(1),
+        fresh: z.boolean(),
+      }),
+    )
+    .max(200),
+}) satisfies z.ZodType<ChatTurn>
+const chatMediaSource = z.strictObject({
+  name: z.string().max(1_000),
+  type: z.string().max(200),
+  path: z.string(),
+  bytes: z.instanceof(Uint8Array).nullable(),
+}) satisfies z.ZodType<ChatMediaSource>
 const labelField = z.string().max(100_000)
 const newLabelRequest = z.strictObject({
   name: labelField,
@@ -605,6 +646,15 @@ function byLastOpened(a: ChatInfo, b: ChatInfo): number {
 /** Archived chats and saved sessions in the order of the Archive page: last archived first. */
 function byLastArchived(a: ArchivedSessionInfo, b: ArchivedSessionInfo): number {
   return b.archivedAt - a.archivedAt || b.createdAt - a.createdAt || compareIds(a.id, b.id)
+}
+
+/** What a call of the All work page's chat came to, or what went wrong, in words. */
+async function chatResult<T>(call: () => Promise<T>): Promise<ChatResult<T>> {
+  try {
+    return { ok: true, value: await call() }
+  } catch (error) {
+    return { ok: false, message: errorMessage(error) }
+  }
 }
 
 export function registerIpc(deps: IpcDependencies): void {
@@ -2509,6 +2559,55 @@ export function registerIpc(deps: IpcDependencies): void {
     const there = computerOfId(parsed.data.routineId)
     if (there === undefined) return { ok: false, message: NOT_ADDED }
     return there === null ? routineActions.run(parsed.data) : there.routines.runRoutine(parsed.data)
+  })
+
+  on(IpcChannel.warmIssueChat, () => {
+    deps.issueChat.writer
+      .warm()
+      .catch((error: unknown) => console.error("Could not start the chat's OpenCode:", error))
+  })
+  // Only about a project of this computer's, with only the chat's own copies attached.
+  handle(IpcChannel.sendIssueChat, async (_event, value): Promise<ChatResult<ChatOutcome>> => {
+    const parsed = chatTurn.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+    const turn = parsed.data
+    if (deps.projects.find(turn.folder) === undefined) {
+      return { ok: false, message: 'The project is no longer in Hoot.' }
+    }
+    if (!turn.attachments.every((attachment) => deps.issueChat.media.owns(attachment.path))) {
+      return { ok: false, message: 'Invalid request.' }
+    }
+    const { agentId: writer, ...rest } = turn
+    return chatResult(() =>
+      deps.issueChat.writer.send(
+        { ...rest, model: writerModel(writer, deps.providers, deps.models.catalogs()) },
+        (activity) => send(IpcChannel.issueChatActivity, turn.conversation, activity),
+      ),
+    )
+  })
+  on(IpcChannel.stopIssueChat, (value) => {
+    const parsed = chatConversation.safeParse(value)
+    if (parsed.success) void deps.issueChat.writer.stop(parsed.data)
+  })
+  on(IpcChannel.forgetIssueChat, (value) => {
+    const parsed = chatConversation.safeParse(value)
+    if (parsed.success) deps.issueChat.writer.forget(parsed.data)
+  })
+  handle(IpcChannel.saveChatMedia, async (_event, value): Promise<ChatResult<ChatMedia>> => {
+    const parsed = chatMediaSource.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+    if ((parsed.data.bytes?.byteLength ?? 0) > MAX_CHAT_MEDIA_BYTES) {
+      return { ok: false, message: 'The file is too large.' }
+    }
+    return chatResult(() => deps.issueChat.media.save(parsed.data))
+  })
+  handle(IpcChannel.readChatMedia, async (_event, value): Promise<Uint8Array | null> => {
+    const parsed = z.string().min(1).safeParse(value)
+    return parsed.success ? deps.issueChat.media.read(parsed.data) : null
+  })
+  on(IpcChannel.discardChatMedia, (value) => {
+    const parsed = z.array(z.string().min(1)).max(10_000).safeParse(value)
+    if (parsed.success) void deps.issueChat.media.discard(parsed.data)
   })
 
   // Issues Hoot completed once their sub-issues were.

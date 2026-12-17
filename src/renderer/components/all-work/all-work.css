@@ -1,0 +1,28 @@
+/*
+ * What the chat's agent changed on an issue's card: a ring around it that
+ * fades.
+ */
+@keyframes chat-flash {
+  from {
+    outline-color: color-mix(in oklab, var(--ring) 60%, transparent);
+  }
+  to {
+    outline-color: transparent;
+  }
+}
+.chat-flash {
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+  animation: chat-flash 2.2s ease-out 0.2s backwards;
+}
+
+/*
+ * What the agent says in plain words is shown, not typed in: the empty last
+ * paragraph the editor keeps for typing in takes no room there.
+ */
+.chat-prose .notra-content > p:last-child:has(> br.ProseMirror-trailingBreak:only-child) {
+  display: none;
+}
+.chat-prose .notra-content > :last-child {
+  margin-bottom: 0;
+}

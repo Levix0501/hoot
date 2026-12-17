@@ -131,6 +131,7 @@ import {
   type SessionTerminal,
 } from '../terminal/session-terminal'
 import {
+  allWorkPage,
   canStep,
   currentEntry,
   emptyHistory,
@@ -844,6 +845,8 @@ export interface AppState {
    * is. The list is one page in the history, whatever is checked.
    */
   showIssueList(): void
+  /** Shows the All work page. */
+  showAllWork(): void
   /** Shows the Routines page. */
   showRoutines(): void
   /** Shows the issue list with only a project checked in its Project filter. */
@@ -5010,6 +5013,10 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     showIssueList() {
       showPage(issueListPage)
+    },
+
+    showAllWork() {
+      showPage(allWorkPage)
     },
 
     showRoutines() {

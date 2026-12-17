@@ -2,6 +2,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { pageTab, shownFolder, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { CHAT_TABS } from '../store/session-order'
+import { AllWorkPage } from './all-work/all-work-page'
 import { IssueListPage } from './issues/issue-list-page'
 import { IssuePage } from './issues/issue-page'
 import { RoutinesPage } from './routines/routines-page'
@@ -64,6 +65,8 @@ export function MainArea() {
       return <IssueListPage />
     case 'issue':
       return <IssuePage key={`issue-${page.issueId}`} issueId={page.issueId} />
+    case 'all-work':
+      return <AllWorkPage />
     case 'routines':
       return <RoutinesPage />
     case 'settings':

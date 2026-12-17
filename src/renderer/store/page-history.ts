@@ -1,10 +1,11 @@
 /**
  * What the window shows: in its main area a session, an open file or an
  * issue open in a folder's row of tabs (`issue-tab`), in the panes of its
- * row of tabs, or an Issues page (the issue list, whatever projects its
- * filter shows, or one issue), or in place of the sidebar and the main area
- * the settings. A file's page names its folder by its key (see `folderKey`);
- * an open issue's row is the one it is open in, as an open session's is.
+ * row of tabs, an Issues page (the issue list, whatever projects its filter
+ * shows, or one issue), the All work page or the Routines page, or in place
+ * of the sidebar and the main area the settings. A file's page names its
+ * folder by its key (see `folderKey`); an open issue's row is the one it is
+ * open in, as an open session's is.
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
@@ -12,6 +13,7 @@ export type Page =
   | { kind: 'issue-tab'; issueId: number }
   | { kind: 'issue-list' }
   | { kind: 'issue'; issueId: number }
+  | { kind: 'all-work' }
   | { kind: 'routines' }
   | { kind: 'settings' }
 
@@ -38,12 +40,18 @@ export function issuePage(issueId: number): Page {
   return { kind: 'issue', issueId }
 }
 
+export const allWorkPage: Page = { kind: 'all-work' }
+
 export const routinesPage: Page = { kind: 'routines' }
 
 export const settingsPage: Page = { kind: 'settings' }
 
 export function isIssuesPage(page: Page | null): page is IssuesPage {
   return page?.kind === 'issue-list' || page?.kind === 'issue'
+}
+
+export function isAllWorkPage(page: Page | null): boolean {
+  return page?.kind === 'all-work'
 }
 
 export function isRoutinesPage(page: Page | null): boolean {
@@ -68,6 +76,8 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'issue-list'
     case 'issue':
       return b.kind === 'issue' && b.issueId === a.issueId
+    case 'all-work':
+      return b.kind === 'all-work'
     case 'routines':
       return b.kind === 'routines'
     case 'settings':

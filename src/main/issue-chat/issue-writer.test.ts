@@ -1,0 +1,385 @@
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { ChatActivity } from '../../shared/issue-chat'
+import { removeTestFolder } from '../test-support'
+import {
+  IssueWriter,
+  issueWriterEnv,
+  parseEventBlock,
+  prepareIssueWriterHome,
+  toolTarget,
+  type WriterTurn,
+} from './issue-writer'
+
+const PASSWORD = 'secret'
+
+/** What the stand-in does with a prompt: the events it sends, given the conversation's id. */
+type Script = (session: string, body: Record<string, unknown>) => Record<string, unknown>[]
+
+/**
+ * A stand-in for OpenCode's server: its API as the chat's agent uses it,
+ * asking for its password, with an event stream that sends what `script`
+ * says for each prompt.
+ */
+class FakeOpenCode {
+  readonly requests: { method: string; route: string; body: Record<string, unknown> }[] = []
+  private readonly streams = new Set<http.ServerResponse>()
+  private sessions = 0
+  models: unknown[] = [
+    { id: 'big-pickle', providerID: 'opencode', capabilities: { input: ['text'] } },
+    { id: 'seer', providerID: 'opencode', capabilities: { input: ['text', 'image'] } },
+  ]
+  /** What the last message of the agent's says, read from the API. */
+  lastMessage = ''
+  script: Script = () => []
+  private readonly server = http.createServer((request, response) => this.answer(request, response))
+  url = ''
+
+  async start(): Promise<void> {
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve))
+    this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`
+  }
+
+  async stop(): Promise<void> {
+    for (const stream of this.streams) stream.destroy()
+    this.server.closeAllConnections()
+    await new Promise((resolve) => this.server.close(resolve))
+  }
+
+  /** Sends an event to every open stream. */
+  emit(type: string, data: Record<string, unknown>): void {
+    for (const stream of this.streams) stream.write(`data: ${JSON.stringify({ type, data })}\n\n`)
+  }
+
+  private answer(request: http.IncomingMessage, response: http.ServerResponse): void {
+    const expected = `Basic ${Buffer.from(`opencode:${PASSWORD}`).toString('base64')}`
+    if (request.headers.authorization !== expected) {
+      response.statusCode = 401
+      response.end()
+      return
+    }
+    let text = ''
+    request.on('data', (chunk) => (text += String(chunk)))
+    request.on('end', () => {
+      const body = (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>
+      const route = request.url ?? ''
+      this.requests.push({ method: request.method ?? '', route, body })
+      const json = (value: unknown) => {
+        response.setHeader('content-type', 'application/json')
+        response.end(JSON.stringify(value))
+      }
+      if (route === '/api/event') {
+        response.writeHead(200, { 'content-type': 'text/event-stream' })
+        response.write(': open\n\n')
+        this.streams.add(response)
+        response.on('close', () => this.streams.delete(response))
+        return
+      }
+      if (route === '/api/model') return json({ data: this.models })
+      if (route === '/api/session' && request.method === 'POST') {
+        this.sessions += 1
+        return json({ data: { id: `ses_${this.sessions}` } })
+      }
+      const prompt = /^\/api\/session\/([^/]+)\/prompt$/.exec(route)
+      if (prompt !== null) {
+        const session = prompt[1]!
+        json({ data: {} })
+        // After the answer, as OpenCode runs a prompt once it is queued.
+        setTimeout(() => {
+          for (const event of this.script(session, body)) {
+            const { type, ...data } = event
+            this.emit(String(type), { sessionID: session, ...data })
+          }
+        }, 10)
+        return
+      }
+      const interrupt = /^\/api\/session\/([^/]+)\/interrupt$/.exec(route)
+      if (interrupt !== null) {
+        json({ data: true })
+        this.emit('session.execution.interrupted', { sessionID: interrupt[1] })
+        return
+      }
+      if (/^\/api\/session\/[^/]+\/message/.test(route)) {
+        return json({ data: [{ content: [{ type: 'text', text: this.lastMessage }] }] })
+      }
+      response.statusCode = 404
+      json({ message: `No route ${route}` })
+    })
+  }
+}
+
+const ISSUE =
+  '<issue><title>Fix the total</title><priority>high</priority><description>Tax is added twice.</description></issue>'
+
+/** A run that reads a file, then writes `reply`, and succeeds. */
+const answers =
+  (reply: string): Script =>
+  () => [
+    { type: 'session.step.started' },
+    { type: 'session.tool.input.started', id: 't1', name: 'read' },
+    { type: 'session.tool.called', id: 't1', input: { filePath: '/project/src/cart.js' } },
+    { type: 'session.text.started' },
+    { type: 'session.text.ended', assistantMessageID: 'm1', text: reply },
+    { type: 'session.execution.succeeded' },
+  ]
+
+let folder: string
+let fake: FakeOpenCode
+let writer: IssueWriter
+
+beforeEach(async () => {
+  folder = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-issue-writer-'))
+  fake = new FakeOpenCode()
+  await fake.start()
+  writer = new IssueWriter({
+    server: async () => ({ url: fake.url, password: PASSWORD }),
+    log: () => {},
+  })
+})
+
+afterEach(async () => {
+  writer.close()
+  await fake.stop()
+  await removeTestFolder(folder)
+})
+
+const BIG_PICKLE = { providerID: 'opencode', id: 'big-pickle', variant: null }
+const SEER = { providerID: 'opencode', id: 'seer', variant: null }
+
+const turn = (changes: Partial<WriterTurn> = {}): WriterTurn => ({
+  conversation: 'c1',
+  folder,
+  model: BIG_PICKLE,
+  text: 'The total is wrong',
+  draft: null,
+  attachments: [],
+  ...changes,
+})
+
+describe('IssueWriter', () => {
+  it('turns what was said into an issue, telling what the agent does meanwhile', async () => {
+    fake.script = answers(ISSUE)
+    const activities: ChatActivity[] = []
+    const outcome = await writer.send(turn(), (activity) => activities.push(activity))
+    expect(outcome).toEqual({
+      kind: 'issue',
+      issue: { title: 'Fix the total', priority: 2, description: 'Tax is added twice.' },
+    })
+    expect(activities).toEqual([
+      { kind: 'thinking' },
+      { kind: 'tool', tool: 'read', target: '/project/src/cart.js' },
+      { kind: 'writing' },
+    ])
+    const created = fake.requests.find((request) => request.route === '/api/session')
+    expect(created?.body).toEqual({
+      agent: 'issue-writer',
+      model: { providerID: 'opencode', id: 'big-pickle' },
+      location: { directory: folder },
+      title: 'Issue',
+    })
+    const prompt = fake.requests.find((request) => request.route.endsWith('/prompt'))
+    expect(prompt?.body).toEqual({ text: '<request>\nThe total is wrong\n</request>' })
+  })
+
+  it('goes on in the same conversation of OpenCode, with the draft as the user has it', async () => {
+    fake.script = answers(ISSUE)
+    await writer.send(turn())
+    fake.script = answers('Which tax do you mean?')
+    const draft = { title: 'Fix it', priority: 0 as const, description: 'Edited' }
+    expect(await writer.send(turn({ text: 'Only VAT', draft }))).toEqual({
+      kind: 'reply',
+      text: 'Which tax do you mean?',
+    })
+    const prompts = fake.requests.filter((request) => request.route.endsWith('/prompt'))
+    expect(prompts.map((request) => request.route)).toEqual([
+      '/api/session/ses_1/prompt',
+      '/api/session/ses_1/prompt',
+    ])
+    expect(String(prompts[1]?.body.text)).toContain('<draft>\n<title>Fix it</title>')
+  })
+
+  it('starts a new conversation of OpenCode for another project, model or effort level', async () => {
+    fake.script = answers(ISSUE)
+    await writer.send(turn())
+    await writer.send(turn({ model: SEER }))
+    await writer.send(turn({ model: { ...SEER, variant: 'high' } }))
+    writer.forget('c1')
+    await writer.send(turn({ model: { ...SEER, variant: 'high' } }))
+    const created = fake.requests.filter((request) => request.route === '/api/session')
+    expect(created).toHaveLength(4)
+    expect(created[2]?.body.model).toEqual({ providerID: 'opencode', id: 'seer', variant: 'high' })
+  })
+
+  it('shows the model the pictures of this message, where OpenCode lists it as taking pictures', async () => {
+    fake.script = answers(ISSUE)
+    const picture = path.join(folder, 'a.png')
+    const attachments = [{ name: 'shot.png', kind: 'image' as const, path: picture, fresh: true }]
+    await writer.send(turn({ model: SEER, attachments }))
+    await writer.send(turn({ conversation: 'c2', attachments }))
+    await writer.send(turn({ conversation: 'c3', model: { ...SEER, id: 'unlisted' }, attachments }))
+    const prompts = fake.requests.filter((request) => request.route.endsWith('/prompt'))
+    expect(prompts.map((request) => request.body.files)).toEqual([
+      [{ uri: pathToFileURL(picture).href, name: 'shot.png' }],
+      undefined,
+      undefined,
+    ])
+    // The others are told of, as not shown.
+    expect(String(prompts[1]?.body.text)).toContain('- shot.png (picture, not shown)')
+  })
+
+  it('reads the reply from OpenCode when the events carried no text', async () => {
+    fake.script = () => [{ type: 'session.execution.succeeded' }]
+    fake.lastMessage = ISSUE
+    expect((await writer.send(turn())).kind).toBe('issue')
+  })
+
+  it('stops a run when asked', async () => {
+    fake.script = () => [{ type: 'session.step.started' }]
+    const sent = writer.send(turn())
+    await expect
+      .poll(() => fake.requests.some((request) => request.route.endsWith('/prompt')))
+      .toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await writer.stop('c1')
+    expect(await sent).toEqual({ kind: 'stopped' })
+  })
+
+  it('says why a run failed, and starts afresh after it', async () => {
+    fake.script = () => [
+      { type: 'session.execution.failed', error: { message: 'Model unavailable' } },
+    ]
+    await expect(writer.send(turn())).rejects.toThrow('Model unavailable')
+    fake.script = answers(ISSUE)
+    await writer.send(turn())
+    expect(fake.requests.filter((request) => request.route === '/api/session')).toHaveLength(2)
+  })
+
+  it('gives up on a model that cannot be reached after a few tries', async () => {
+    fake.script = () =>
+      [1, 2, 3, 4].map((attempt) => ({
+        type: 'session.retry.scheduled',
+        attempt,
+        error: { type: 'provider.transport', message: 'ECONNREFUSED' },
+      }))
+    await expect(writer.send(turn())).rejects.toThrow('ECONNREFUSED')
+  })
+
+  it('gives up on a run that stays silent', async () => {
+    writer.close()
+    writer = new IssueWriter({
+      server: async () => ({ url: fake.url, password: PASSWORD }),
+      log: () => {},
+      silenceMs: 100,
+    })
+    fake.script = () => []
+    await expect(writer.send(turn())).rejects.toThrow('The model stopped answering.')
+  })
+
+  it('refuses a turn while one of the same conversation runs, and one in a folder that is gone', async () => {
+    fake.script = () => [{ type: 'session.step.started' }]
+    const sent = writer.send(turn())
+    await expect(writer.send(turn())).rejects.toThrow('The agent is still at work.')
+    await writer.stop('c1')
+    await sent
+    await expect(writer.send(turn({ folder: path.join(folder, 'gone') }))).rejects.toThrow(
+      "The project's folder is gone.",
+    )
+  })
+
+  it('fails a run whose server ends, and starts another server for the next turn', async () => {
+    let starts = 0
+    writer.close()
+    writer = new IssueWriter({
+      server: async () => {
+        starts += 1
+        return { url: fake.url, password: PASSWORD }
+      },
+      log: () => {},
+    })
+    fake.script = () => [{ type: 'session.step.started' }]
+    const sent = writer.send(turn())
+    await expect
+      .poll(() => fake.requests.some((request) => request.route.endsWith('/prompt')))
+      .toBe(true)
+    await fake.stop()
+    await expect(sent).rejects.toThrow('OpenCode ended.')
+    fake = new FakeOpenCode()
+    await fake.start()
+    fake.script = answers(ISSUE)
+    expect((await writer.send(turn())).kind).toBe('issue')
+    expect(starts).toBe(2)
+  })
+})
+
+describe('issueWriterEnv', () => {
+  it('gives OpenCode a home of its own, without the variables that set it up otherwise', () => {
+    expect(
+      issueWriterEnv(
+        { PATH: '/usr/bin', HOME: '/Users/me', OPENCODE_CONFIG: '/x', opencode_api_key: 'k' },
+        '/data/home',
+        'darwin',
+      ),
+    ).toEqual({
+      PATH: '/usr/bin',
+      HOME: '/data/home',
+      XDG_CONFIG_HOME: '/data/home/.config',
+      XDG_DATA_HOME: '/data/home/.local/share',
+      XDG_CACHE_HOME: '/data/home/.cache',
+      XDG_STATE_HOME: '/data/home/.local/state',
+      OPENCODE_DISABLE_AUTOUPDATE: '1',
+    })
+  })
+
+  it('leaves the home alone on Windows, whose programs find it by USERPROFILE', () => {
+    const env = issueWriterEnv(
+      { Path: 'C:\\bin', USERPROFILE: 'C:\\Users\\me', xdg_config_home: 'C:\\x' },
+      'C:\\data\\home',
+      'win32',
+    )
+    expect(env).toEqual({
+      Path: 'C:\\bin',
+      USERPROFILE: 'C:\\Users\\me',
+      XDG_CONFIG_HOME: 'C:\\data\\home\\.config',
+      XDG_DATA_HOME: 'C:\\data\\home\\.local\\share',
+      XDG_CACHE_HOME: 'C:\\data\\home\\.cache',
+      XDG_STATE_HOME: 'C:\\data\\home\\.local\\state',
+      OPENCODE_DISABLE_AUTOUPDATE: '1',
+    })
+  })
+})
+
+describe('prepareIssueWriterHome', () => {
+  it("turns OpenCode's background service off in the home", async () => {
+    await prepareIssueWriterHome(path.join(folder, 'home'))
+    expect(
+      fs.readFileSync(path.join(folder, 'home', '.config', 'opencode', 'service.json'), 'utf8'),
+    ).toBe('{"disabled": true}\n')
+  })
+})
+
+describe('parseEventBlock', () => {
+  it('reads the JSON of the data lines', () => {
+    expect(parseEventBlock('event: message\ndata: {"type":"a","data":{"x":1}}')).toEqual({
+      type: 'a',
+      data: { x: 1 },
+    })
+    expect(parseEventBlock(': comment')).toBeNull()
+    expect(parseEventBlock('data: not json')).toBeNull()
+    expect(parseEventBlock('data: {"data":{}}')).toBeNull()
+  })
+})
+
+describe('toolTarget', () => {
+  it("names a read's file and a search's pattern, inside the folder relative to it", () => {
+    expect(toolTarget('read', { filePath: '/p/src/a.ts' }, '/p')).toBe('src/a.ts')
+    expect(toolTarget('read', { filePath: '/elsewhere/a.ts' }, '/p')).toBe('/elsewhere/a.ts')
+    expect(toolTarget('glob', { pattern: '**/*.ts', path: '/p' }, '/p')).toBe('**/*.ts')
+    expect(toolTarget('grep', { path: '/p' }, '/p')).toBe('p')
+    expect(toolTarget('read', null, '/p')).toBe('')
+  })
+})

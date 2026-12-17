@@ -77,6 +77,13 @@ import {
   type OpenCodeServer,
 } from './providers/opencode-config'
 import { OpenCodeServers } from './providers/opencode-server'
+import { ChatMediaStore } from './issue-chat/chat-media'
+import {
+  IssueWriter,
+  issueWriterConfig,
+  issueWriterEnv,
+  prepareIssueWriterHome,
+} from './issue-chat/issue-writer'
 import { ModelsDev } from './providers/models-dev'
 import { ProviderService } from './providers/provider-service'
 import { ProviderStore } from './providers/provider-store'
@@ -323,13 +330,61 @@ const openCodeServers = new OpenCodeServers({
   cwd: os.homedir(),
   launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
 })
+/** Where the All work page's chat keeps what is its own: its server of OpenCode's home, and its copies. */
+const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
+const issueChatHome = path.join(issueChatFolder, 'home')
+/**
+ * The server of OpenCode's the All work page's chat runs its agent on, with
+ * a home of its own (see `issueWriterEnv`), the agent's configuration and
+ * the user's providers, as Hoot's own servers take them.
+ */
+const issueChatServers = new OpenCodeServers({
+  configFile: path.join(issueChatFolder, 'opencode.json'),
+  config: () => ({
+    ...issueWriterConfig(),
+    ...hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
+  }),
+  stateFile: path.join(issueChatFolder, 'servers.json'),
+  cwd: issueChatHome,
+  launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
+})
+/**
+ * The chat's agent, on the OpenCode its sessions run (see `agentCommandOf`),
+ * found again whenever its server is started.
+ */
+const issueWriter = new IssueWriter({
+  server: async () => {
+    // Not while OpenCode's files are being replaced, as an update does.
+    await agents.ready('opencode')
+    const login = await tools.getLoginEnvironment()
+    const readVersion = launchVersions()
+    const command = await agentCommandOf(
+      getCodingTool('opencode'),
+      login.env,
+      os.homedir(),
+      (found) => readVersion('opencode', found, login.env),
+    )
+    await prepareIssueWriterHome(issueChatHome)
+    return issueChatServers.ensure(command, issueWriterEnv(login.env, issueChatHome))
+  },
+})
+const chatMedia = new ChatMediaStore(path.join(issueChatFolder, 'media'))
+
+/** Stops the chat's agent and its server of OpenCode, as Hoot quits or OpenCode is replaced. */
+async function stopIssueChat(): Promise<void> {
+  issueWriter.close()
+  await issueChatServers.stopAll()
+}
+
 /** Writes Hoot's configuration of OpenCode again, for the servers that run (see `OpenCodeServers`). */
 function writeOpenCodeConfig(): void {
-  openCodeServers
-    .configChanged()
-    .catch((error: unknown) =>
-      console.error("Could not write Hoot's OpenCode configuration:", error),
-    )
+  for (const servers of [openCodeServers, issueChatServers]) {
+    servers
+      .configChanged()
+      .catch((error: unknown) =>
+        console.error("Could not write Hoot's OpenCode configuration:", error),
+      )
+  }
 }
 const sessions: SessionManager = new SessionManager({
   host: ptyHost,
@@ -545,16 +600,20 @@ const agents = new AgentService({
   follows: agentFollows,
   systemFolders: systemFolders(),
   runningSessions: (id) => sessions.runningIdsOf(id),
-  // Hoot's servers of OpenCode run its program too.
+  // Hoot's servers of OpenCode run its program too, as does the chat's.
   closeSessions: async (id) => {
     await sessions.closeAllOf(id)
-    if (id === 'opencode') await openCodeServers.stopAll()
+    if (id === 'opencode') {
+      await openCodeServers.stopAll()
+      await stopIssueChat()
+    }
   },
   // Windows keeps a running program's files from being replaced.
   holdUpdates:
     process.platform === 'win32'
       ? (id) =>
-          sessions.runningIdsOf(id).length > 0 || (id === 'opencode' && openCodeServers.runsAny())
+          sessions.runningIdsOf(id).length > 0 ||
+          (id === 'opencode' && (openCodeServers.runsAny() || issueChatServers.runsAny()))
       : undefined,
   launchOptions: async (tool, detection) => {
     const { env } = detection.login
@@ -841,6 +900,10 @@ function tryOpenDatabase(
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
+  // The chat's server that a Hoot that did not quit left running serves
+  // nobody now; this Hoot's first waits for it to be stopped.
+  void issueChatServers.stopLeftOver()
+
   // Starting Hoot again shows the window, unless that start is unattended too.
   app.on('second-instance', (_event, argv) => {
     if (!argv.includes('--background')) showMainWindow()
@@ -862,6 +925,8 @@ if (!app.requestSingleInstanceLock()) {
     const shutdown = (async () => {
       // Also when Hoot quits without asking, as on SIGTERM.
       await agents.stopAll()
+      // Its conversation is the window's, which goes on with a new server.
+      await stopIssueChat()
       // hoot then says that Hoot is not running (hook events fall back to the daemon).
       await hootServer?.stop()
       // The other computers then see this one go offline.
@@ -1205,6 +1270,7 @@ function startWithDatabase(database: DatabaseSync): void {
     projectFolders: folders,
     workflows,
     sessionStarts,
+    issueChat: { writer: issueWriter, media: chatMedia },
     inspectProjectFolder: async (directory) => {
       try {
         return await inspectAddProject(directory, await projectGit())

@@ -18,6 +18,7 @@ import type {
   WriteFileResult,
 } from './files'
 import type { HookEventReport } from './hoot-cli'
+import type { ChatActivity, ChatMedia, ChatOutcome, ChatResult, ChatTurn } from './issue-chat'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
 import type { Label, LabelActor, LabelEvent, LabelGroup, Labels } from './labels'
 import type { LaunchSettings } from './launch-settings'
@@ -452,6 +453,14 @@ export const IpcChannel = {
   deleteRoutine: 'routines:delete',
   runRoutine: 'routines:run',
   routinesChanged: 'routines:changed',
+  warmIssueChat: 'issue-chat:warm',
+  sendIssueChat: 'issue-chat:send',
+  stopIssueChat: 'issue-chat:stop',
+  forgetIssueChat: 'issue-chat:forget',
+  issueChatActivity: 'issue-chat:activity',
+  saveChatMedia: 'issue-chat:save-media',
+  readChatMedia: 'issue-chat:read-media',
+  discardChatMedia: 'issue-chat:discard-media',
   sendIssueToAgent: 'issues:send-to-agent',
   createSubIssue: 'issues:create-sub-issue',
   listSubIssues: 'issues:list-sub-issues',
@@ -1026,6 +1035,22 @@ export interface HootApi {
    * changed, run or deleted, or another computer's show or no longer do.
    */
   onRoutinesChanged(listener: (routines: Routine[]) => void): () => void
+  /** Starts the OpenCode the All work page's chat runs its agent on, so that its first turn need not wait. */
+  warmIssueChat(): void
+  /** Says a turn of the All work page's chat to its agent; resolves with what the agent made of it. */
+  sendIssueChat(turn: ChatTurn): Promise<ChatResult<ChatOutcome>>
+  /** Stops what the chat's agent does in a conversation. */
+  stopIssueChat(conversation: string): void
+  /** A conversation of the chat's that is over: its next message would start afresh. */
+  forgetIssueChat(conversation: string): void
+  /** What the chat's agent is doing in a conversation, as it changes. */
+  onIssueChatActivity(listener: (conversation: string, activity: ChatActivity) => void): () => void
+  /** Keeps a copy of a file attached in the chat, for its agent and for the window to show. */
+  saveChatMedia(file: File): Promise<ChatResult<ChatMedia>>
+  /** What a copy of `saveChatMedia`'s holds, to show it; `null` where it cannot be shown. */
+  readChatMedia(path: string): Promise<Uint8Array | null>
+  /** Removes copies of `saveChatMedia`'s the chat no longer needs. */
+  discardChatMedia(paths: string[]): void
   /**
    * Creates a new worktree for an issue of a project and makes a saved
    * session of an agent in it, sent the issue as its first message.

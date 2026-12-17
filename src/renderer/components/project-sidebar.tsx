@@ -1,4 +1,4 @@
-import { FolderPlusIcon, RepeatIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
+import { FolderPlusIcon, ListTodoIcon, RepeatIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
@@ -7,7 +7,7 @@ import { isSidebarTab, type SidebarTab } from '../../shared/sidebar-tabs'
 import { sessionsSummary, sessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
-import { isRoutinesPage } from '../store/page-history'
+import { isAllWorkPage, isRoutinesPage } from '../store/page-history'
 import { ChatItem } from './chat-item'
 import { ComputerGroups } from './computer-group'
 import { IssuesPanel } from './issues/issues-panel'
@@ -242,6 +242,27 @@ function SidebarTabs() {
 }
 
 /**
+ * The sidebar's first row, above New chat: opens the All work page, where
+ * needs are said and become issues.
+ */
+function AllWorkItem() {
+  const showAllWork = useAppStore((state) => state.showAllWork)
+  const selected = useAppStore((state) => isAllWorkPage(state.currentPage))
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={selected}
+        onClick={() => showAllWork()}
+        data-testid="sidebar-all-work"
+      >
+        <ListTodoIcon />
+        <span>All work</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+/**
  * The sidebar's New issue row, below New chat: opens the new issue dialog
  * for the project of what the main area shows.
  */
@@ -296,6 +317,7 @@ export function ProjectSidebar() {
       <SidebarHeader className="-mr-px h-11.5 shrink-0 [app-region:drag]" />
       <SidebarGroup className="shrink-0 pb-0">
         <SidebarMenu className="gap-px">
+          <AllWorkItem />
           <NewChatItem />
           <NewIssueItem />
           <RoutinesItem />

@@ -229,6 +229,23 @@ const api: HootApi = {
   deleteRoutine: (id) => ipcRenderer.invoke(IpcChannel.deleteRoutine, id),
   runRoutine: (request) => ipcRenderer.invoke(IpcChannel.runRoutine, request),
   onRoutinesChanged: (listener) => subscribe(IpcChannel.routinesChanged, listener),
+  warmIssueChat: () => ipcRenderer.send(IpcChannel.warmIssueChat),
+  sendIssueChat: (turn) => ipcRenderer.invoke(IpcChannel.sendIssueChat, turn),
+  stopIssueChat: (conversation) => ipcRenderer.send(IpcChannel.stopIssueChat, conversation),
+  forgetIssueChat: (conversation) => ipcRenderer.send(IpcChannel.forgetIssueChat, conversation),
+  onIssueChatActivity: (listener) => subscribe(IpcChannel.issueChatActivity, listener),
+  // A pasted file has no path: its content goes over instead.
+  saveChatMedia: async (file) => {
+    const path = webUtils.getPathForFile(file)
+    return ipcRenderer.invoke(IpcChannel.saveChatMedia, {
+      name: file.name,
+      type: file.type,
+      path,
+      bytes: path === '' ? new Uint8Array(await file.arrayBuffer()) : null,
+    })
+  },
+  readChatMedia: (path) => ipcRenderer.invoke(IpcChannel.readChatMedia, path),
+  discardChatMedia: (paths) => ipcRenderer.send(IpcChannel.discardChatMedia, paths),
   sendIssueToAgent: (projectRoot, issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.sendIssueToAgent, projectRoot, issueId, agentId),
   createSubIssue: (parentId, issue) =>

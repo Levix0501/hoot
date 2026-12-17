@@ -389,6 +389,15 @@ export class SessionManager extends EventEmitter<{
   }
 
   /**
+   * The folder a session runs in: its worktree, or its project's root, for
+   * a session `projectRootOf` gives a root of; `null` for any other id.
+   */
+  folderOf(id: string): string | null {
+    const info = this.records.get(id)?.info
+    return info === undefined ? null : (info.worktreePath ?? info.projectRoot)
+  }
+
+  /**
    * Records that a running session's agent went on with another provider, as
    * OpenCode's `/models` can switch to.
    */

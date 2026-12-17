@@ -133,6 +133,7 @@ export function SubIssueCard({
         onChange={(markdown) => {
           description.current = markdown
         }}
+        mediaPlaceId={parent.id}
         className="text-sm [&_.tiptap]:min-h-6"
         testId="sub-issue-card-description"
       />

@@ -18,8 +18,10 @@ import {
   useRef,
   useSyncExternalStore,
 } from 'react'
+import { issueMediaNameOf, issueMediaUrl } from '../../../shared/issue-media'
 import { browserLink } from '../../../shared/links'
 import { api } from '../../lib/api'
+import { toast } from '../../lib/toast'
 import { cn } from '../../lib/utils'
 import { onFlushIssueEdits } from '../../store/app-store'
 import type { DescriptionEditorProps } from './description-editor'
@@ -30,9 +32,55 @@ const SETTLE_MS = 300
 
 /**
  * What a description holds: what GitHub Flavored Markdown keeps, without
- * underlines, which it cannot keep, and without pictures for now.
+ * underlines, which it cannot keep, and with pictures and videos where a
+ * computer keeps them (see `mediaPlaceId`).
  */
 const FEATURES = { ...markdownFeatures, underline: false, image: false }
+const FEATURES_WITH_MEDIA = { ...markdownFeatures, underline: false, video: true }
+
+/** The schemes of the addresses of pictures and videos shown as they are: on the web, or in the address itself. */
+const SHOWN_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'data:', 'blob:'])
+
+/**
+ * The address a picture or a video of a description shows from: one a
+ * computer keeps, from the computer of `placeId` (see `issueMediaUrl`), and
+ * one on the web as it is. Nothing else shows.
+ */
+function mediaUrl(placeId: number | null, src: string): string {
+  const name = issueMediaNameOf(src)
+  if (name !== null) return issueMediaUrl(placeId, name)
+  const scheme = /^[A-Za-z][A-Za-z\d+.-]*:/.exec(src)?.[0].toLowerCase()
+  if (scheme !== undefined && SHOWN_SCHEMES.has(scheme)) return src
+  if (src.startsWith('//')) return `https:${src}`
+  throw new Error(`"${src}" is not shown.`)
+}
+
+/** What notra-editor is made with for a description whose pictures and videos the computer of `placeId` keeps. */
+function mediaOptions(placeId: number | null) {
+  return {
+    features: FEATURES_WITH_MEDIA,
+    uploadImage: (file: File) => addMedia(placeId, file),
+    uploadVideo: (file: File) => addMedia(placeId, file),
+    resolveImageUrl: (src: string) => mediaUrl(placeId, src),
+    resolveVideoUrl: (src: string) => mediaUrl(placeId, src),
+  }
+}
+
+/**
+ * Keeps a picture or a video pasted, dropped or picked into a description
+ * on the computer of `placeId` (see `addIssueMedia`), and gives what the
+ * description refers to it with; or says why it is not kept.
+ */
+async function addMedia(placeId: number | null, file: File): Promise<string> {
+  const source = api.pathForFile(file)
+  // Only what is in no file is read here: a picture pasted from the clipboard.
+  const bytes = source === '' ? new Uint8Array(await file.arrayBuffer()) : null
+  const result = await api.addIssueMedia(placeId, file.type, bytes, source)
+  if (result.kind === 'added') return result.reference
+  const what = file.type.startsWith('video/') ? 'video' : 'picture'
+  toast.error(`Could not add the ${what}.`, { description: result.message })
+  throw new Error(result.message)
+}
 
 /** notra-editor's `/` menu, while it is open. */
 const SLASH_MENU = '[data-notra-slash-menu]'
@@ -98,6 +146,7 @@ export default function DescriptionNotra({
   ariaLabel = 'Description',
   escapeBlurs = false,
   blockHandle = false,
+  mediaPlaceId,
   className,
   testId,
   ref,
@@ -135,7 +184,7 @@ export default function DescriptionNotra({
         ...createNotraExtensions({
           dictionary: createDictionary(),
           placeholder,
-          features: FEATURES,
+          ...(mediaPlaceId === undefined ? { features: FEATURES } : mediaOptions(mediaPlaceId)),
           markdown: { preserveSource: true },
           onLinkClick: (href) => {
             const target = browserLink(href)

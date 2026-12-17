@@ -669,6 +669,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         changeIssueLabels: (...args) => api().changeIssueLabels(...args),
         createLabel: (label) => api().createLabel(label),
         sendIssueToAgent: (...args) => api().sendIssueToAgent(...args),
+        addIssueMedia: (...args) => api().addIssueMedia(...args),
+        readIssueMedia: (...args) => api().readIssueMedia(...args),
         createRoutine: (draft) => api().createRoutine(draft),
         updateRoutine: (...args) => api().updateRoutine(...args),
         duplicateRoutine: (id) => api().duplicateRoutine(id),

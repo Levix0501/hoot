@@ -104,6 +104,9 @@ export function NewIssueDialog() {
       titlePlaceholder="Issue title"
       body={draft.description}
       onBodyChange={(description) => updateNewIssueDraft({ description })}
+      // On this computer, whichever project the issue is for: they go with it to the
+      // computer of its project as it is created (see `createIssue`).
+      bodyMediaPlaceId={null}
       editorKey={editorKey}
       footerStart={
         <>

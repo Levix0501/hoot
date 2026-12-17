@@ -20,6 +20,12 @@ export interface DescriptionEditorProps {
   escapeBlurs?: boolean
   /** Whether the block under the pointer shows its handle (+ and the grip that drags it) at its left. */
   blockHandle?: boolean
+  /**
+   * The issue or the project whose computer keeps the pictures and videos
+   * added to the description, by its id, or `null` for this computer;
+   * without it, none can be added. Only read when the editor is made.
+   */
+  mediaPlaceId?: number | null
   /** Classes of the element around the editor; `[&_.tiptap]:` ones reach the editor itself. */
   className?: string
   testId: string
@@ -32,8 +38,9 @@ const NotraDescription = lazy(() => import('./description-notra'))
 /**
  * An issue's description, edited in place as Linear's are, in notra-editor:
  * formatted as it is typed (`# `, `- `, `[ ] ` and the like), with a `/`
- * menu of blocks and a toolbar over selected text, and kept as GitHub
- * Flavored Markdown. What is typed is handed to `onChange` as Markdown once
+ * menu of blocks and a toolbar over selected text, and pictures and videos
+ * pasted, dropped or picked, and kept as GitHub Flavored Markdown (see
+ * `issueMediaReference`). What is typed is handed to `onChange` as Markdown once
  * typing pauses, when the editor loses the focus or goes away, and before an
  * issue is sent to an agent; never just for showing the description.
  */

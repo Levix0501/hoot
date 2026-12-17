@@ -1,9 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { issueIdentifier, issuePasteParts } from '../../shared/issues'
+import { issueMediaNames } from '../../shared/issue-media'
+import { issueIdentifier, issuePasteParts, type Issue } from '../../shared/issues'
 import { isRemotePath, parseRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { api } from '../lib/api'
 import { ISSUE_DRAG_TYPE, useIssueDrag } from '../lib/issue-drag'
+import { toast } from '../lib/toast'
 import {
   filePanelSlide,
   filePanelSlideEnded,
@@ -96,6 +98,20 @@ function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
     session.toolId !== 'shell' &&
     !isRemotePath(session.projectRoot)
   )
+}
+
+/**
+ * An issue as the agent of a session is given it: with the paths of copies
+ * of its pictures and videos in the session's folder, which the agent can
+ * open, in place of what refers to them (see `givenIssueDescription`); or
+ * as it is, which a toast says, when they could not be copied.
+ */
+async function givenIssue(issue: Issue, sessionId: string): Promise<Issue> {
+  if (issueMediaNames(issue.description).length === 0) return issue
+  const description = await api.givenIssueDescription(issue.id, sessionId)
+  if (description !== null) return { ...issue, description }
+  toast.error("Could not give the agent the issue's pictures and videos.")
+  return issue
 }
 
 /**
@@ -194,8 +210,10 @@ export const TerminalView = memo(function TerminalView({
       // it from the terminal, and Claude Code at times loses a paste that
       // the report of its coming back follows.
       terminal.focus()
-      // As pastes, which the agent takes as text, not as keys that send it.
-      for (const part of issuePasteParts(issue)) terminal.paste(part)
+      void givenIssue(issue, sessionId).then((given) => {
+        // As pastes, which the agent takes as text, not as keys that send it.
+        for (const part of issuePasteParts(given)) terminal.paste(part)
+      })
       return
     }
     if (!canDropFiles(sessionId, event)) return

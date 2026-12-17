@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises'
 import type { BirpcReturn } from 'birpc'
 import { z } from 'zod'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
@@ -23,6 +24,7 @@ import type {
 } from '../../shared/ipc'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { SessionSnapshot } from '../../shared/pty-protocol'
+import type { AddIssueMediaResult } from '../../shared/issue-media'
 import { parseRemotePath, remotePath, type RemoteAgent } from '../../shared/remote'
 import type { SessionInfo } from '../../shared/session'
 import type {
@@ -35,6 +37,7 @@ import type {
   StartMergeAndDeletionResult,
   WorktreeInfo,
 } from '../../shared/worktrees'
+import type { IssueMediaSource } from '../issues/issue-media'
 import { IssueMirror, type IssueMirrorEvents } from './issue-mirror'
 import {
   hostAddFileResult,
@@ -69,6 +72,9 @@ import {
   hostTrashEntriesResult,
   hostWorktree,
   hostWriteFileResult,
+  hostAddIssueMediaResult,
+  hostReadIssueMediaResult,
+  MAX_ISSUE_MEDIA_PART_BYTES,
   MAX_REMOTE_ADDED_FILE_BYTES,
   MAX_SESSION_LINE,
   terminalDimension,
@@ -84,6 +90,13 @@ type HostSavedSession = z.infer<typeof hostSavedSession>
 type HostChat = z.infer<typeof hostChat>
 type HostArchivedSession = z.infer<typeof hostArchivedSession>
 type HostWorktree = z.infer<typeof hostWorktree>
+
+/** Why a file of `size` bytes cannot be added to another computer: it is too large; `null` when it can. */
+export function remoteAddRefusal(size: number): string | null {
+  return size > MAX_REMOTE_ADDED_FILE_BYTES
+    ? `Files larger than ${MAX_REMOTE_ADDED_FILE_BYTES / 1024 / 1024} MB cannot be added on another computer.`
+    : null
+}
 
 /**
  * The items of a list the host sent that are what they should be: one that
@@ -633,16 +646,66 @@ export class ComputerMirror {
     name: string,
     bytes: Uint8Array,
   ): Promise<AddFileResult> {
-    if (bytes.byteLength > MAX_REMOTE_ADDED_FILE_BYTES) {
-      return {
-        kind: 'error',
-        message: `Files larger than ${MAX_REMOTE_ADDED_FILE_BYTES / 1024 / 1024} MB cannot be added on another computer.`,
-      }
-    }
+    const refusal = remoteAddRefusal(bytes.byteLength)
+    if (refusal !== null) return { kind: 'error', message: refusal }
     const base64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
     return this.askFiles(root, worktreePath, hostAddFileResult, (rpc, ...folder) =>
       rpc.addFile(...folder, document, name, base64),
     )
+  }
+
+  /** Keeps a picture or a video added to the description of an issue there (see `IssueMediaStore.add`). */
+  async addIssueMedia(type: string, bytes: Uint8Array): Promise<AddIssueMediaResult> {
+    const refusal = remoteAddRefusal(bytes.byteLength)
+    if (refusal !== null) return { kind: 'error', message: refusal }
+    const base64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
+    return this.ask(
+      hostAddIssueMediaResult,
+      (rpc) => rpc.addIssueMedia(type, base64),
+      (message): AddIssueMediaResult => ({ kind: 'error', message }),
+    )
+  }
+
+  /**
+   * Up to `length` bytes of a picture or a video of an issue there, from
+   * `start`, with the size of the whole file: at most
+   * `MAX_ISSUE_MEDIA_PART_BYTES` at a time. `null` when there is no such
+   * file, or the computer could not say.
+   */
+  async readIssueMedia(
+    name: string,
+    start: number,
+    length: number,
+  ): Promise<{ bytes: Uint8Array; size: number } | null> {
+    const answer = await this.ask(
+      hostReadIssueMediaResult,
+      (rpc) => rpc.readIssueMedia(name, start, Math.min(length, MAX_ISSUE_MEDIA_PART_BYTES)),
+      () => null,
+    )
+    if (answer === null) return null
+    return { bytes: new Uint8Array(Buffer.from(answer.base64, 'base64')), size: answer.size }
+  }
+
+  /** The pictures and videos of the issues there, copied a part at a time (see `givenIssueMedia`). */
+  readonly issueMedia: IssueMediaSource = {
+    size: async (name) => (await this.readIssueMedia(name, 0, 0))?.size ?? null,
+    copy: async (name, destination) => {
+      const file = await fs.open(destination, 'w')
+      try {
+        for (let start = 0; ;) {
+          const part = await this.readIssueMedia(name, start, MAX_ISSUE_MEDIA_PART_BYTES)
+          if (part === null) throw new Error(`Could not read "${name}" on ${this.options.name()}.`)
+          await file.write(part.bytes)
+          start += part.bytes.byteLength
+          if (start >= part.size || part.bytes.byteLength === 0) break
+        }
+      } catch (error) {
+        await file.close()
+        await fs.rm(destination, { force: true })
+        throw error
+      }
+      await file.close()
+    },
   }
 
   /**

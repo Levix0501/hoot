@@ -19,6 +19,7 @@ import type {
 } from './files'
 import type { HookEventReport } from './hoot-cli'
 import type { ChatActivity, ChatMedia, ChatOutcome, ChatResult, ChatTurn } from './issue-chat'
+import type { AddIssueMediaResult } from './issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
 import type { Label, LabelActor, LabelEvent, LabelGroup, Labels } from './labels'
 import type { LaunchSettings } from './launch-settings'
@@ -462,6 +463,8 @@ export const IpcChannel = {
   readChatMedia: 'issue-chat:read-media',
   discardChatMedia: 'issue-chat:discard-media',
   sendIssueToAgent: 'issues:send-to-agent',
+  addIssueMedia: 'issues:add-media',
+  givenIssueDescription: 'issues:given-description',
   createSubIssue: 'issues:create-sub-issue',
   listSubIssues: 'issues:list-sub-issues',
   setIssueParents: 'issues:set-parents',
@@ -1060,6 +1063,26 @@ export interface HootApi {
     issueId: number,
     agentId: string,
   ): Promise<SendIssueToAgentResult>
+  /**
+   * Keeps a picture or a video added to a description, on the computer of the
+   * issue or project with the id `placeId` (`null` for this computer): from
+   * the file at `source` on this computer, or from `bytes` for one that is
+   * not on disk (`source` is `''`). Resolves with what the description
+   * refers to it with.
+   */
+  addIssueMedia(
+    placeId: number | null,
+    type: string,
+    bytes: Uint8Array | null,
+    source: string,
+  ): Promise<AddIssueMediaResult>
+  /**
+   * An issue's description as the agent of a session of this computer's is
+   * given it: with the paths of copies of its pictures and videos, in the
+   * session's folder, in place of their references (see `withMediaPaths`);
+   * `null` when the session or the issue is gone.
+   */
+  givenIssueDescription(issueId: number, sessionId: string): Promise<string | null>
   /** Creates an issue as the last sub-issue of a parent. */
   createSubIssue(parentId: number, issue: NewIssue): Promise<IssueResult>
   /** The parent of every issue that has one, those of removed projects included. */

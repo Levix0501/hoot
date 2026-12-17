@@ -498,6 +498,42 @@ describe('HootServer', () => {
     ])
   })
 
+  it("gives the agent each issue's pictures and videos, and refers to them again in what it writes", async () => {
+    const picture = 'hoot-media:0123456789abcdef01234567.png'
+    hoot.setMedia({
+      given: async (sessionId, description) =>
+        description.replaceAll('hoot-media:', `/${sessionId}/.hoot/tmp/media/`),
+      written: async (description) =>
+        description.replaceAll('/gamma-session/.hoot/tmp/media/', 'hoot-media:'),
+    })
+    const saved = hoot.issues.create({
+      projectId: hoot.gamma.id,
+      ...issue,
+      title: 'Shot',
+      description: `![shot](${picture})`,
+    })!
+    const given = `![shot](/gamma-session/.hoot/tmp/media/${picture.slice('hoot-media:'.length)})`
+    const listed = await request('GET', '/issues')
+    expect((listed.answer.issues as HootIssue[]).map((entry) => entry.description)).toEqual([given])
+    const shown = await request('GET', `/issues/${saved.id}`)
+    expect((shown.answer.issue as HootIssue).description).toBe(given)
+    const created = await request('POST', '/issues', {
+      body: JSON.stringify({ ...issue, title: 'Again', description: `Like ${given}` }),
+    })
+    expect((created.answer.issue as HootIssue).description).toBe(`Like ${given}`)
+    const split = await request('POST', `/issues/${saved.id}/sub-issues`, {
+      body: JSON.stringify({
+        issues: [{ ...issue, description: given, blockedBy: [], blocking: [], labels: [] }],
+      }),
+    })
+    expect((split.answer.issues as HootIssue[])[0]!.description).toBe(given)
+    expect(hoot.issues.list().map((entry) => entry.description)).toEqual([
+      `![shot](${picture})`,
+      `Like ![shot](${picture})`,
+      `![shot](${picture})`,
+    ])
+  })
+
   it('changes nothing for a change it cannot take, and says why', async () => {
     const alpha = hoot.issues.create({ projectId: hoot.gamma.id, ...issue, title: 'Alpha' })!
     const refused: Array<[string, string, number, string]> = [

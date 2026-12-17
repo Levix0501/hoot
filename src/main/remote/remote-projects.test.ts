@@ -233,6 +233,11 @@ function fakeApi(
       reason: 'failed',
       message: 'Not now.',
     })),
+    addIssueMedia: vi.fn<HostApi['addIssueMedia']>(async () => ({
+      kind: 'error',
+      message: 'Not now.',
+    })),
+    readIssueMedia: vi.fn<HostApi['readIssueMedia']>(async () => null),
     createRoutine: vi.fn<HostApi['createRoutine']>(async () => ({
       ok: false,
       message: 'Not now.',

@@ -30,6 +30,8 @@ export interface ComposerDialogProps {
   onBodyEmptyChange?(empty: boolean): void
   bodyPlaceholder?: string
   bodyAriaLabel?: string
+  /** Where the pictures and videos added to the body are kept (see `DescriptionEditor`'s `mediaPlaceId`); without it, none can be added. */
+  bodyMediaPlaceId?: number | null
   /** Changing this key remounts the body editor so it loads the current `body` Markdown. */
   editorKey?: string | number
   /** Controls placed on the left side of the footer. */
@@ -69,6 +71,7 @@ export function ComposerDialog({
   onBodyEmptyChange,
   bodyPlaceholder = 'Press / to insert blocks',
   bodyAriaLabel,
+  bodyMediaPlaceId,
   editorKey,
   footerStart,
   footerEnd,
@@ -166,6 +169,7 @@ export function ComposerDialog({
             placeholder={bodyPlaceholder}
             ariaLabel={bodyAriaLabel}
             blockHandle
+            mediaPlaceId={bodyMediaPlaceId}
             className="mt-4 [&_.tiptap]:min-h-40"
             testId={bodyTestId}
           />

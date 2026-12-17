@@ -141,6 +141,22 @@ export type SessionProject = { ok: true; project: Project } | { ok: false; messa
 /** A session started for an issue: the root of the worktree it runs in; or why it did not start. */
 export type StartedSession = { ok: true; worktreePath: string } | { ok: false; message: string }
 
+/** What becomes of the pictures and videos of the descriptions hoot reads and writes. */
+export interface HootIssueMedia {
+  /**
+   * A description as the agent of the session with this id is given it:
+   * with the paths of copies of its pictures and videos in the session's
+   * folder in place of what refers to them (see `givenIssueMedia`).
+   */
+  given(sessionId: string, description: string): Promise<string>
+  /**
+   * A description an agent wrote, with what refers to each picture and
+   * video Hoot keeps in place of the path of a copy it was given (see
+   * `withMediaReferences`).
+   */
+  written(description: string): Promise<string>
+}
+
 export interface HootServerOptions {
   /** Where to listen: the path of a Unix domain socket, or on Windows of a named pipe. */
   address: string
@@ -180,6 +196,8 @@ export interface HootServerOptions {
   >
   /** Makes the changes `body` makes all together, or, when it throws, none of them. */
   together<T>(body: () => T): T
+  /** The pictures and videos of the descriptions; without it, they are read and written as they are. */
+  media?: HootIssueMedia
   /** Why work on an issue cannot be started now; none when it can. */
   startBlockers(issue: Issue): StartBlocker[]
   /**
@@ -398,6 +416,26 @@ export class HootServer {
     return this.withRelations([this.options.issues.getInProject(projectId, issue.id) ?? issue])[0]!
   }
 
+  /**
+   * Issues as the agent of the session is given them: with the paths of
+   * copies of their pictures and videos in place of what refers to them.
+   */
+  private async given(sessionId: string, issues: readonly HootIssue[]): Promise<HootIssue[]> {
+    const { media } = this.options
+    if (media === undefined) return [...issues]
+    const given: HootIssue[] = []
+    // One at a time: issues can have the same file, which one copy is made of.
+    for (const issue of issues) {
+      given.push({ ...issue, description: await media.given(sessionId, issue.description) })
+    }
+    return given
+  }
+
+  /** A description an agent wrote, with what refers to the pictures and videos Hoot keeps in place of their copies' paths. */
+  private written(description: string): Promise<string> {
+    return this.options.media?.written(description) ?? Promise.resolve(description)
+  }
+
   private async respond(request: http.IncomingMessage, response: http.ServerResponse) {
     let reply: Reply
     try {
@@ -441,7 +479,10 @@ export class HootServer {
       const answer: IssueListAnswer = {
         ok: true,
         project,
-        issues: this.withRelations(this.options.issues.listInProject(projectId)),
+        issues: await this.given(
+          sessionId,
+          this.withRelations(this.options.issues.listInProject(projectId)),
+        ),
       }
       return { status: 200, answer }
     }
@@ -452,7 +493,8 @@ export class HootServer {
       const answer: IssueAnswer = {
         ok: true,
         project,
-        issue: issue === null ? null : this.withRelations([issue])[0]!,
+        issue:
+          issue === null ? null : (await this.given(sessionId, this.withRelations([issue])))[0]!,
       }
       return { status: 200, answer }
     }
@@ -460,20 +502,25 @@ export class HootServer {
     if (pathname === '/issues' && request.method === 'POST') {
       const parsed = newHootIssue.safeParse(await readJson(request))
       if (!parsed.success) return failure(400, 'Invalid issue.')
-      return this.create(projectId, project, parsed.data)
+      const description = await this.written(parsed.data.description)
+      return this.create(sessionId, projectId, project, { ...parsed.data, description })
     }
 
     if (numbered && request.method === 'PATCH') {
       const parsed = issueEdit.safeParse(await readJson(request))
       if (!parsed.success) return failure(400, 'Invalid change.')
-      return this.edit(projectId, project, numbered[1]!, parsed.data)
+      return this.edit(sessionId, projectId, project, numbered[1]!, parsed.data)
     }
 
     const batch = /^\/issues\/(\d+)\/sub-issues$/.exec(pathname)
     if (batch && request.method === 'POST') {
       const parsed = batchRequest.safeParse(await readJson(request))
       if (!parsed.success) return failure(400, 'Invalid issues.')
-      return this.createBatch(projectId, project, batch[1]!, parsed.data.issues)
+      const issues: BatchIssue[] = []
+      for (const issue of parsed.data.issues) {
+        issues.push({ ...issue, description: await this.written(issue.description) })
+      }
+      return this.createBatch(sessionId, projectId, project, batch[1]!, issues)
     }
 
     if (pathname === '/labels' && request.method === 'GET') {
@@ -554,7 +601,12 @@ export class HootServer {
   }
 
   /** Creates an issue in the project, with its parent, dependencies and labels, or nothing. */
-  private create(projectId: number, project: HootProject, request: NewHootIssue): Reply {
+  private async create(
+    sessionId: string,
+    projectId: number,
+    project: HootProject,
+    request: NewHootIssue,
+  ): Promise<Reply> {
     const {
       parent: parentDigits,
       priority,
@@ -597,7 +649,8 @@ export class HootServer {
       return failure(refusal(error), errorMessage(error))
     }
     if (issue === null) return failure(404, "The session's project is no longer in Hoot's list.")
-    const answer: CreatedIssueAnswer = { ok: true, project, issue: this.current(projectId, issue) }
+    const [current] = await this.given(sessionId, [this.current(projectId, issue)])
+    const answer: CreatedIssueAnswer = { ok: true, project, issue: current! }
     return { status: 201, answer }
   }
 
@@ -605,7 +658,13 @@ export class HootServer {
    * Changes the parent, the sub-issues, the dependencies and the labels of an
    * issue of the project, all together or not at all.
    */
-  private edit(projectId: number, project: HootProject, digits: string, edit: IssueEdit): Reply {
+  private async edit(
+    sessionId: string,
+    projectId: number,
+    project: HootProject,
+    digits: string,
+    edit: IssueEdit,
+  ): Promise<Reply> {
     const {
       parent,
       removeParent = false,
@@ -731,7 +790,8 @@ export class HootServer {
     } catch (error) {
       return failure(refusal(error), errorMessage(error))
     }
-    const answer: EditedIssueAnswer = { ok: true, project, issue: this.current(projectId, issue) }
+    const [current] = await this.given(sessionId, [this.current(projectId, issue)])
+    const answer: EditedIssueAnswer = { ok: true, project, issue: current! }
     return { status: 200, answer }
   }
 
@@ -740,12 +800,13 @@ export class HootServer {
    * and labels, all together or, when one of them cannot be created, none,
    * and reports each once it is saved.
    */
-  private createBatch(
+  private async createBatch(
+    sessionId: string,
     projectId: number,
     project: HootProject,
     digits: string,
     issues: readonly BatchIssue[],
-  ): Reply {
+  ): Promise<Reply> {
     const parent = this.issueOf(projectId, digits)
     if (parent === null) return failure(404, noSuchIssue(digits, project))
     const reference = (given: BatchIssue['blockedBy'][number], index: number): IssueReference => {
@@ -800,7 +861,10 @@ export class HootServer {
     const answer: BatchAnswer = {
       ok: true,
       project,
-      issues: created.map((issue) => this.current(projectId, issue)),
+      issues: await this.given(
+        sessionId,
+        created.map((issue) => this.current(projectId, issue)),
+      ),
     }
     return { status: 201, answer }
   }

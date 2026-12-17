@@ -17,7 +17,7 @@ import { LabelStore } from '../labels/label-store'
 import { ProjectStore } from '../projects/project-store'
 import { removeTestFolder } from '../test-support'
 import { WorkflowExecutor } from '../workflows/workflow-executor'
-import { HootServer, type StartedSession } from './hoot-server'
+import { HootServer, type HootIssueMedia, type StartedSession } from './hoot-server'
 
 /** The tools state once a detection has found Claude Code. */
 export const CLAUDE_FOUND: ToolsState = {
@@ -36,7 +36,8 @@ export const CLAUDE_FOUND: ToolsState = {
  * listening on a socket in the same folder (see `socketIn`). Sessions it is
  * asked for are started as `setStartSession` says, by default in the worktree
  * `/worktrees/<project>/iss-<n>`, giving the issue the label of the step it
- * starts at as the window does.
+ * starts at as the window does. Descriptions are read and written as they
+ * are, unless `setMedia` says otherwise.
  */
 export async function startTestHoot() {
   const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-cli-')))
@@ -63,6 +64,10 @@ export async function startTestHoot() {
     ['gamma-session', gamma.root],
     ['hotel-session', hotel.root],
   ])
+  let media: HootIssueMedia = {
+    given: async (_sessionId, description) => description,
+    written: async (description) => description,
+  }
   const created: Issue[] = []
   issues.on('issues-changed', ({ changed }) => created.push(...changed))
   /** The events of hooks reported, in order, with the session each came from. */
@@ -80,6 +85,10 @@ export async function startTestHoot() {
     issues,
     labels,
     together: (body) => transaction(db, body),
+    media: {
+      given: (sessionId, description) => media.given(sessionId, description),
+      written: (description) => media.written(description),
+    },
     startBlockers: (issue) =>
       startBlockers(
         tools,
@@ -118,6 +127,10 @@ export async function startTestHoot() {
     /** Sets how the sessions hoot asks for start from now on. */
     setStartSession(start: (issueId: number) => Promise<StartedSession>) {
       startSession = start
+    },
+    /** Sets what the descriptions hoot reads and writes become from now on. */
+    setMedia(next: HootIssueMedia) {
+      media = next
     },
     /** The issues the store said were created or changed, in order, once they were saved. */
     created,

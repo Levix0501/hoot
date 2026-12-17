@@ -420,6 +420,8 @@ const hostApi = () => remote.setHostApi.mock.lastCall![0]
 const toldWindow = () =>
   webContents.send.mock.calls.filter(([channel]) => channel === IpcChannel.sessionResized)
 /** What the window asks of the computer added goes there. */
+/** A picture another computer keeps. */
+const THEIR_PICTURE = 'fedcba9876543210fedcba98.png'
 const mirror = {
   startSession: vi.fn<(request: StartSessionRequest) => Promise<unknown>>(async () => ({
     ok: true,
@@ -482,6 +484,10 @@ const mirror = {
     ok: false,
     reason: 'failed',
     message: 'Not now.',
+  })),
+  addIssueMedia: vi.fn<(type: string, bytes: Uint8Array) => Promise<unknown>>(async () => ({
+    kind: 'added',
+    reference: `hoot-media:${THEIR_PICTURE}`,
   })),
   createChat: vi.fn<(agentId: string) => Promise<unknown>>(async () => ({
     ok: false,
@@ -597,11 +603,33 @@ const readInfoBar = vi.fn<(sessionId: string) => Promise<InfoBarReport | null>>(
 const GB = 1_024 ** 3
 /** The computer's memory, as Hoot reads it. */
 const systemMemory = vi.fn<() => SystemMemory>(() => ({ total: 24 * GB, used: 20.6 * GB }))
+/** A picture this computer keeps. */
+const OUR_PICTURE = '0123456789abcdef01234567.png'
+/** The pictures and videos of this computer's issues. */
+const issueMedia = {
+  add: vi.fn<(type: string, content: unknown) => Promise<unknown>>(async () => ({
+    kind: 'added',
+    reference: `hoot-media:${OUR_PICTURE}`,
+  })),
+  size: vi.fn<(name: string) => Promise<number | null>>(async () => null),
+  copy: vi.fn<(name: string, destination: string) => Promise<void>>(async () => {}),
+  read: vi.fn<
+    (
+      name: string,
+      start: number,
+      length: number,
+    ) => Promise<{ bytes: Uint8Array; size: number } | null>
+  >(async () => null),
+}
 
 /** The sessions the session manager has, by id. */
 const ownSessions = new Map<string, SessionInfo>()
 const sessionManager = Object.assign(emitter(), {
   knows: vi.fn<(id: string) => boolean>((id) => ownSessions.has(id)),
+  folderOf: vi.fn<(id: string) => string | null>((id) => {
+    const session = ownSessions.get(id)
+    return session === undefined ? null : (session.worktreePath ?? session.projectRoot)
+  }),
   chatIdOf: vi.fn<(id: string) => string | null>((id) => ownSessions.get(id)?.chatId ?? null),
   list: vi.fn<() => SessionInfo[]>(() => [...ownSessions.values()]),
   getSnapshot: vi.fn<(id: string, keep?: boolean) => Promise<SessionSnapshot | null>>(
@@ -741,6 +769,7 @@ beforeEach(() => {
     newFileWatcher,
     readInfoBar,
     systemMemory,
+    issueMedia,
   } as unknown as Parameters<typeof registerIpc>[0])
 })
 
@@ -3164,6 +3193,137 @@ describe('the chats of other computers', () => {
     chats.emit('archived-changed', [archivedHere])
     expect(remote.broadcast).toHaveBeenCalledWith('chatsChanged', [chat])
     expect(remote.broadcast).toHaveBeenCalledWith('archivedChanged', [archivedHere])
+  })
+})
+
+describe('the pictures and videos of issues', () => {
+  let folder: string
+
+  beforeEach(() => {
+    folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-media-')))
+  })
+
+  afterEach(async () => {
+    remote.computers.ofId.mockReset()
+    await removeTestFolder(folder)
+  })
+
+  it("are kept on this computer, from a file's path or from the bytes pasted", async () => {
+    const added = { kind: 'added', reference: `hoot-media:${OUR_PICTURE}` }
+    expect(
+      await invoke(IpcChannel.addIssueMedia, null, 'image/png', null, '/Users/me/a.png'),
+    ).toEqual(added)
+    expect(issueMedia.add).toHaveBeenLastCalledWith('image/png', { source: '/Users/me/a.png' })
+    const bytes = new Uint8Array([1, 2])
+    expect(await invoke(IpcChannel.addIssueMedia, 3, 'image/png', bytes, '')).toEqual(added)
+    expect(issueMedia.add).toHaveBeenLastCalledWith('image/png', { bytes })
+    const invalid = { kind: 'error', message: 'Invalid file.' }
+    expect(await invoke(IpcChannel.addIssueMedia, null, 'image/png', null, '')).toEqual(invalid)
+    expect(await invoke(IpcChannel.addIssueMedia, 'x', 'image/png', bytes, '')).toEqual(invalid)
+    expect(await invoke(IpcChannel.addIssueMedia, null, 7, bytes, '')).toEqual(invalid)
+    expect(issueMedia.add).toHaveBeenCalledTimes(2)
+  })
+
+  it('are kept on the computer of the issue or the project, from the bytes of the file', async () => {
+    remote.computers.ofId.mockReturnValue(mirror)
+    const source = path.join(folder, 'clip.mov')
+    fs.writeFileSync(source, 'moving')
+    expect(
+      await invoke(IpcChannel.addIssueMedia, remoteId(1, 5), 'video/quicktime', null, source),
+    ).toEqual({ kind: 'added', reference: `hoot-media:${THEIR_PICTURE}` })
+    expect(mirror.addIssueMedia).toHaveBeenLastCalledWith(
+      'video/quicktime',
+      new Uint8Array(Buffer.from('moving')),
+    )
+    // Up to what a computer takes in one message.
+    const large = path.join(folder, 'large.mov')
+    fs.writeFileSync(large, '')
+    fs.truncateSync(large, 33 * 1024 * 1024)
+    expect(
+      await invoke(IpcChannel.addIssueMedia, remoteId(1, 5), 'video/quicktime', null, large),
+    ).toEqual({
+      kind: 'error',
+      message: 'Files larger than 32 MB cannot be added on another computer.',
+    })
+    expect(mirror.addIssueMedia).toHaveBeenCalledTimes(1)
+    remote.computers.ofId.mockReturnValue(undefined)
+    expect(
+      await invoke(IpcChannel.addIssueMedia, remoteId(1, 5), 'video/quicktime', null, source),
+    ).toEqual({ kind: 'error', message: 'The computer is no longer added.' })
+    expect(issueMedia.add).not.toHaveBeenCalled()
+  })
+
+  it('go with a new issue to the computer of its project, which keeps them under its own names', async () => {
+    remote.computers.ofId.mockReturnValue(mirror)
+    // One kept here, and one kept there already.
+    const elsewhere = '76543210fedcba9876543210.png'
+    issueMedia.size.mockResolvedValueOnce(2).mockResolvedValueOnce(null)
+    issueMedia.read.mockResolvedValueOnce({ bytes: new Uint8Array([7, 8]), size: 2 })
+    const draft = {
+      title: 'Shot',
+      description: `![a](hoot-media:${OUR_PICTURE}) ![b](hoot-media:${elsewhere})`,
+      status: 'backlog',
+      priority: 0,
+      projectId: remoteId(1, 2),
+    }
+    await invoke(IpcChannel.createIssue, draft)
+    expect(issueMedia.read).toHaveBeenCalledWith(OUR_PICTURE, 0, 2)
+    expect(mirror.addIssueMedia).toHaveBeenCalledWith('image/png', new Uint8Array([7, 8]))
+    expect(mirror.issues.createIssue).toHaveBeenLastCalledWith({
+      ...draft,
+      description: `![a](hoot-media:${THEIR_PICTURE}) ![b](hoot-media:${elsewhere})`,
+    })
+    // Nothing is created when one cannot go.
+    issueMedia.size.mockResolvedValueOnce(40 * 1024 * 1024)
+    expect(await invoke(IpcChannel.createIssue, draft)).toEqual({
+      ok: false,
+      message: 'Files larger than 32 MB cannot be added on another computer.',
+    })
+    expect(mirror.issues.createIssue).toHaveBeenCalledTimes(1)
+  })
+
+  it("are given to a session's agent as copies in the session's folder", async () => {
+    ownSessions.set('own-1', {
+      ...otherSession,
+      id: 'own-1',
+      projectRoot: folder,
+      toolId: 'claude',
+    })
+    issues.get.mockReturnValueOnce({ ...created, description: `![](hoot-media:${OUR_PICTURE})` })
+    issueMedia.size.mockResolvedValueOnce(2)
+    issueMedia.copy.mockImplementationOnce(async (_name, destination) =>
+      fs.writeFileSync(destination, 'ab'),
+    )
+    const copy = path.join(folder, '.hoot', 'tmp', 'media', OUR_PICTURE)
+    expect(await invoke(IpcChannel.givenIssueDescription, 3, 'own-1')).toBe(`![](${copy})`)
+    expect(fs.readFileSync(copy, 'utf8')).toBe('ab')
+    expect(await invoke(IpcChannel.givenIssueDescription, 3, 'gone')).toBeNull()
+    expect(await invoke(IpcChannel.givenIssueDescription, 99, 'own-1')).toBeNull()
+  })
+
+  it("are kept and read here for another computer's window", async () => {
+    const api = hostApi()
+    expect(await api.addIssueMedia('image/png', Buffer.from([1, 2, 3]).toString('base64'))).toEqual(
+      {
+        kind: 'added',
+        reference: `hoot-media:${OUR_PICTURE}`,
+      },
+    )
+    expect(issueMedia.add).toHaveBeenLastCalledWith('image/png', {
+      bytes: Buffer.from([1, 2, 3]),
+    })
+    expect(await api.addIssueMedia('image/png', 7 as unknown as string)).toEqual({
+      kind: 'error',
+      message: 'Invalid file.',
+    })
+    issueMedia.read.mockResolvedValueOnce({ bytes: new Uint8Array([4, 5]), size: 9 })
+    expect(await api.readIssueMedia(OUR_PICTURE, 2, 10 * 1024 * 1024)).toEqual({
+      base64: Buffer.from([4, 5]).toString('base64'),
+      size: 9,
+    })
+    // A part at most as large as a message takes.
+    expect(issueMedia.read).toHaveBeenLastCalledWith(OUR_PICTURE, 2, 4 * 1024 * 1024)
+    expect(await api.readIssueMedia(OUR_PICTURE, -1, 2)).toBeNull()
   })
 })
 

@@ -34,6 +34,7 @@ import {
   type TerminalEnvOptions,
 } from '../env/session-env'
 import { commandProgram } from '../tools/command-program'
+import { temporaryFolderOf } from './temporary-folder'
 import type { SessionShell } from '../tools/default-shell'
 import { claudeSessionEnv, claudeSessionModel } from '../providers/claude-config'
 import {
@@ -191,17 +192,6 @@ export interface SentIssue extends Pick<Issue, 'title' | 'description'> {
   firstMessage(files: SessionFiles): string
 }
 
-/**
- * Where, in its working directory, each session started from an issue gets a
- * folder of its own for the issue's files. Git ignores this folder by the
- * `.gitignore` in it, which leaves the rest of `.hoot` to files a project
- * might commit.
- */
-const TEMPORARY_FOLDER = path.join('.hoot', 'tmp')
-
-/** The `.gitignore` of `TEMPORARY_FOLDER`: Git ignores everything in it, this file included. */
-const TEMPORARY_GITIGNORE = '# Created by Hoot automatically.\n*\n'
-
 /** The name of the file that holds an issue sent to a session, in the session's own folder. */
 const ISSUE_FILE_NAME = 'issue.md'
 
@@ -211,8 +201,8 @@ const WORKFLOW_FILE_NAME = 'workflow.md'
 /**
  * The longest issue message, in UTF-16 code units, sent inline on an agent's
  * command line: well below Windows' command-line limit and Linux's
- * per-argument limit. Longer issues are written to a file in
- * `TEMPORARY_FOLDER` inside the worktree and referenced by path instead.
+ * per-argument limit. Longer issues are written to a file in `.hoot/tmp`
+ * inside the worktree (see `temporaryFolderOf`) and referenced by path instead.
  */
 export const MAX_INLINE_ISSUE_MESSAGE_LENGTH = 16_000
 
@@ -482,23 +472,13 @@ export function sentIssueArgs(issueFolder: string, issue: SentIssue): string[] {
 
 /**
  * Writes the file of an issue sent to a session, and the file of its
- * workflow if it has one, in a new folder of the session's own in
- * `TEMPORARY_FOLDER` of its working directory, and returns that folder. The
- * `.gitignore` there is written when it is missing and stays afterwards, as
- * does the folder that holds it: another session's folder may be beside this
- * one.
+ * workflow if it has one, in a new folder of the session's own in `.hoot/tmp`
+ * of its working directory (see `temporaryFolderOf`), and returns that folder.
  */
 async function writeIssueFolder(cwd: string, issue: SentIssue): Promise<string> {
   let folder: string | null = null
   try {
-    const temporaryFolder = path.join(cwd, TEMPORARY_FOLDER)
-    await fs.mkdir(temporaryFolder, { recursive: true })
-    await fs
-      .writeFile(path.join(temporaryFolder, '.gitignore'), TEMPORARY_GITIGNORE, { flag: 'wx' })
-      .catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'EEXIST') throw error
-      })
-    folder = await fs.mkdtemp(path.join(temporaryFolder, 'issue-'))
+    folder = await fs.mkdtemp(path.join(await temporaryFolderOf(cwd), 'issue-'))
     await fs.writeFile(path.join(folder, ISSUE_FILE_NAME), issueFileText(issue))
     if (issue.workflowFile !== null) {
       await fs.writeFile(path.join(folder, WORKFLOW_FILE_NAME), issue.workflowFile)

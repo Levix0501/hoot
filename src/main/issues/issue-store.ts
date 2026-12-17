@@ -171,6 +171,9 @@ export class IssueStore extends EventEmitter<{
          WHERE id = ? AND ${SHOWN}`,
       ),
       delete: db.prepare(`DELETE FROM issues WHERE id = ? AND ${SHOWN}`),
+      descriptionsWith: db.prepare(
+        'SELECT description FROM issues WHERE instr(description, ?) > 0',
+      ),
       links: db.prepare('SELECT issue_id, parent_id FROM sub_issues ORDER BY id'),
       linked: db.prepare('SELECT 1 FROM sub_issues WHERE issue_id = ? OR parent_id = ? LIMIT 1'),
       link: db.prepare('INSERT INTO sub_issues (issue_id, parent_id) VALUES (?, ?)'),
@@ -218,6 +221,16 @@ export class IssueStore extends EventEmitter<{
   get(id: number): Issue | null {
     const row = this.statements.get.get(id) as IssueRow | undefined
     return row ? issueFromRow(row) : null
+  }
+
+  /**
+   * The descriptions that hold `text`, of every issue: also of the issues of
+   * projects removed from the list, which may come back.
+   */
+  descriptionsWith(text: string): string[] {
+    return (this.statements.descriptionsWith.all(text) as { description: string }[]).map(
+      (row) => row.description,
+    )
   }
 
   /** The issues of a project in the list, in the order they were created; none for any other project. */

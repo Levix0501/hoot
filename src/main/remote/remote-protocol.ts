@@ -30,6 +30,7 @@ import type {
   SubIssueChangeResult,
   UnarchiveChatResult,
 } from '../../shared/ipc'
+import { issueMediaNameOf, type AddIssueMediaResult } from '../../shared/issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from '../../shared/issues'
 import {
   isLabelColor,
@@ -304,6 +305,21 @@ export interface HostFunctions {
    * answer comes.
    */
   sendIssueToAgent(root: string, issueId: number, agentId: string): Promise<SendIssueToAgentResult>
+  /**
+   * Keeps a picture or a video added to the description of an issue there,
+   * of the type `type`, in base64 (see `IssueMediaStore.add`).
+   */
+  addIssueMedia(type: string, base64: string): Promise<AddIssueMediaResult>
+  /**
+   * Up to `length` bytes of a picture or a video of an issue there, from
+   * `start`, in base64, with the size of the whole file; `null` when there
+   * is no such file.
+   */
+  readIssueMedia(
+    name: string,
+    start: number,
+    length: number,
+  ): Promise<{ base64: string; size: number } | null>
   /*
    * What the host's own window does with its routines, by the host's ids:
    * they are listed again before the answer comes (see `routinesListing`).
@@ -339,7 +355,8 @@ export const HOST_EVENTS = [
  * The host's functions whose answer a call waits for as long as the
  * connection stays up, rather than `CALL_TIMEOUT_MS`: those that run Git
  * there, which may take minutes, as making a worktree does, and which the
- * host's own window waits for without a limit too.
+ * host's own window waits for without a limit too; and adding a picture or a
+ * video to an issue there, which takes as long as the file is large.
  */
 export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'newWorktreeOptions',
@@ -350,6 +367,7 @@ export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'startDeletion',
   'sendIssueToAgent',
   'runRoutine',
+  'addIssueMedia',
 ]
 
 /**
@@ -945,6 +963,27 @@ export const hostIssueResult = z.union([
   z.object({ ok: z.literal(true), issue: hostIssue }),
   failure,
 ])
+
+/** The most of a picture or a video of an issue a client reads at a time: as base64, well within a line. */
+export const MAX_ISSUE_MEDIA_PART_BYTES = 4 * 1024 * 1024
+
+/** A picture or a video a client adds to the description of an issue of the host's, in base64. */
+export const hostAddedIssueMedia = z.string().max(base64Length(MAX_REMOTE_ADDED_FILE_BYTES))
+
+export const hostAddIssueMediaResult = z.union([
+  z.object({
+    kind: z.literal('added'),
+    reference: z.string().refine((value) => issueMediaNameOf(value) !== null),
+  }),
+  z.object({ kind: z.literal('error'), message: text }),
+]) satisfies z.ZodType<AddIssueMediaResult>
+
+export const hostReadIssueMediaResult = z
+  .object({
+    base64: z.string().max(base64Length(MAX_ISSUE_MEDIA_PART_BYTES)),
+    size: z.number().int().nonnegative(),
+  })
+  .nullable()
 
 export const hostCreateLabelResult = z.union([
   z.object({ ok: z.literal(true), label: hostLabel }),

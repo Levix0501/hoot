@@ -497,6 +497,11 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
    */
   ofId(id: number): ComputerMirror | undefined {
     const slot = parseRemoteId(id)?.slot
+    return slot === undefined ? undefined : this.ofSlot(slot)
+  }
+
+  /** The computer with this slot (see `RemoteComputer.slot`). */
+  ofSlot(slot: number): ComputerMirror | undefined {
     return [...this.mirrors.values()].find((mirror) => mirror.slot === slot)
   }
 

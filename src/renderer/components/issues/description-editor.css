@@ -45,7 +45,11 @@
     hr,
     .tableWrapper,
     [data-type='details'],
-    [data-type='callout']
+    [data-type='callout'],
+    img,
+    [data-type='image-placeholder'],
+    [data-type='video'],
+    [data-type='video-placeholder']
   ) {
   margin-top: 0.5rem;
 }
@@ -71,7 +75,11 @@
     hr,
     .tableWrapper,
     [data-type='details'],
-    [data-type='callout']
+    [data-type='callout'],
+    img,
+    [data-type='image-placeholder'],
+    [data-type='video'],
+    [data-type='video-placeholder']
   ):first-child {
   margin-top: 0;
 }

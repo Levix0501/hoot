@@ -405,6 +405,7 @@ export function IssuePage({
             markdown={issue.description}
             onChange={(markdown) => updateIssue(issue.id, { description: markdown })}
             escapeBlurs
+            mediaPlaceId={issue.id}
             className="[grid-area:description] [&_.tiptap]:min-h-24"
             testId="issue-description"
           />

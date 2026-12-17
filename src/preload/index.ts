@@ -248,6 +248,10 @@ const api: HootApi = {
   discardChatMedia: (paths) => ipcRenderer.send(IpcChannel.discardChatMedia, paths),
   sendIssueToAgent: (projectRoot, issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.sendIssueToAgent, projectRoot, issueId, agentId),
+  addIssueMedia: (placeId, type, bytes, source) =>
+    ipcRenderer.invoke(IpcChannel.addIssueMedia, placeId, type, bytes, source),
+  givenIssueDescription: (issueId, sessionId) =>
+    ipcRenderer.invoke(IpcChannel.givenIssueDescription, issueId, sessionId),
   createSubIssue: (parentId, issue) =>
     ipcRenderer.invoke(IpcChannel.createSubIssue, parentId, issue),
   listSubIssues: () => ipcRenderer.invoke(IpcChannel.listSubIssues),

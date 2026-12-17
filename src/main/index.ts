@@ -10,6 +10,7 @@ import {
   nativeTheme,
   net,
   powerMonitor,
+  protocol,
   shell as desktop,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
@@ -19,6 +20,7 @@ import { waitedOnIds } from '../shared/dependencies'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT } from '../shared/hoot-cli'
+import { ISSUE_MEDIA_SCHEME, issueMediaNames } from '../shared/issue-media'
 import { isIssueOpen } from '../shared/issues'
 import {
   bareModel,
@@ -60,6 +62,13 @@ import { gitEnvironment } from './git/git'
 import { HootServer } from './hoot-cli/hoot-server'
 import { hootCliSetup } from './hoot-cli/setup'
 import { registerDatabaseErrorIpc, registerIpc } from './ipc'
+import {
+  givenIssueMedia,
+  issueMediaFolder,
+  IssueMediaStore,
+  writtenIssueMedia,
+} from './issues/issue-media'
+import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media-protocol'
 import { IssueStore } from './issues/issue-store'
 import { LabelStore } from './labels/label-store'
 import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
@@ -141,6 +150,8 @@ if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride))
 // Runs from the repository keep their own data, apart from an installed Hoot,
 // so that both can run at the same time.
 else if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Hoot-dev'))
+// Before the app is ready, as Electron asks: the pictures and videos of issues.
+protocol.registerSchemesAsPrivileged([ISSUE_MEDIA_PRIVILEGES])
 const daemonSocket = ptyHostSocketPath(app.getPath('userData'))
 const daemonState = ptyHostStatePath(app.getPath('userData'))
 const daemonRuntimeOptions = {
@@ -973,6 +984,14 @@ if (!app.requestSingleInstanceLock()) {
 function startWithDatabase(database: DatabaseSync): void {
   const projects = new ProjectStore(database)
   const issues = new IssueStore(database)
+  const issueMedia = new IssueMediaStore(issueMediaFolder(app.getPath('userData')))
+  // What no description needs any more: taken out of one, or of an issue deleted.
+  void issueMedia
+    .removeUnreferenced(
+      new Set(issues.descriptionsWith(`${ISSUE_MEDIA_SCHEME}:`).flatMap(issueMediaNames)),
+      Date.now(),
+    )
+    .catch((error: unknown) => console.error('Could not tidy the pictures of issues:', error))
   const routines = new RoutineStore(database)
   const labels = new LabelStore(database)
   const providers = new ProviderService({ store: new ProviderStore(database) })
@@ -1218,6 +1237,7 @@ function startWithDatabase(database: DatabaseSync): void {
   sidebar.retainComputers(remote.getState().computers.map((computer) => computer.id))
   registerIpc({
     getWindow,
+    issueMedia,
     appInfo: readAppInfo({
       version: app.getVersion(),
       platform: process.platform,
@@ -1316,6 +1336,13 @@ function startWithDatabase(database: DatabaseSync): void {
     issues,
     labels,
     together: (body) => transaction(database, body),
+    media: {
+      given: async (sessionId, description) => {
+        const folder = sessions.folderOf(sessionId)
+        return folder === null ? description : givenIssueMedia(description, folder, issueMedia)
+      },
+      written: (description) => writtenIssueMedia(description, issueMedia),
+    },
     // As the issue's start button tells them.
     startBlockers: (issue) =>
       startBlockers(
@@ -1369,6 +1396,14 @@ function startWithDatabase(database: DatabaseSync): void {
     )
 
   void app.whenReady().then(() => {
+    // This computer's pictures and videos of issues, and those of the computers it connects to.
+    protocol.handle(ISSUE_MEDIA_SCHEME, (request) =>
+      issueMediaResponse(request, (slot) => {
+        if (slot === null) return (...args) => issueMedia.read(...args)
+        const there = remote.computers.ofSlot(slot)
+        return there === undefined ? null : (...args) => there.readIssueMedia(...args)
+      }),
+    )
     updateApplicationMenu()
     sidebar.on('changed', updateApplicationMenu)
     filePanel.on('changed', updateApplicationMenu)

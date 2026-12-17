@@ -144,6 +144,14 @@ import type { ChatMediaStore } from './issue-chat/chat-media'
 import type { IssueWriter } from './issue-chat/issue-writer'
 import { writerModel } from './issue-chat/writer-agent'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from './issues/issue-schemas'
+import { givenIssueMedia, type IssueMediaSource, type IssueMediaStore } from './issues/issue-media'
+import {
+  issueMediaNameOf,
+  issueMediaNames,
+  issueMediaType,
+  withMediaRenamed,
+  type AddIssueMediaResult,
+} from '../shared/issue-media'
 import type { IssueStore } from './issues/issue-store'
 import { LabelError, type LabelStore } from './labels/label-store'
 import type { AddProjectInspection } from './projects/add-project'
@@ -151,9 +159,14 @@ import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
 import type { SessionHostStatus } from '../shared/pty-protocol'
 import type { QuitGuard } from './quit-guard'
-import type { ComputerMirror } from './remote/computer-mirror'
+import { remoteAddRefusal, type ComputerMirror } from './remote/computer-mirror'
 import { listingParts } from './remote/remote-host'
-import { hostAddedFile, type DeleteIssueResult } from './remote/remote-protocol'
+import {
+  hostAddedFile,
+  hostAddedIssueMedia,
+  MAX_ISSUE_MEDIA_PART_BYTES,
+  type DeleteIssueResult,
+} from './remote/remote-protocol'
 import type { RemoteService } from './remote/remote-service'
 import type { RoutineStore } from './routines/routine-store'
 import type { ModelsDev } from './providers/models-dev'
@@ -180,6 +193,8 @@ export interface IpcDependencies {
   appInfo: AppInfo
   projects: ProjectStore
   issues: IssueStore
+  /** The pictures and videos of this computer's issues. */
+  issueMedia: IssueMediaStore
   routines: RoutineStore
   labels: LabelStore
   tools: ToolService
@@ -245,6 +260,8 @@ export interface IpcDependencies {
 const sessionId = z.string().min(1).max(100)
 const terminalDimension = z.number().int().positive().max(9_999)
 const rowId = z.number().int().positive()
+/** A place in a file, or a number of its bytes. */
+const byteCount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const startSessionRequest = z.object({
   id: sessionId,
   projectRoot: z.string().min(1),
@@ -1487,9 +1504,19 @@ export function registerIpc(deps: IpcDependencies): void {
           first = start.firstMessage
         }
         const { prompt } = request
+        let description: string
+        try {
+          description = await givenIssueMedia(
+            saved.description,
+            request.worktreePath,
+            deps.issueMedia,
+          )
+        } catch (error) {
+          return { ok: false, message: errorMessage(error) }
+        }
         issue = {
           title: saved.title,
-          description: saved.description,
+          description,
           branch: worktree.branch,
           workflowFile,
           firstMessage: prompt === undefined ? first : () => prompt,
@@ -1834,7 +1861,15 @@ export function registerIpc(deps: IpcDependencies): void {
       return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
     }
     try {
-      const firstMessage = await issueAgentFirstMessage(created.path, found.issue)
+      const description = await givenIssueMedia(
+        found.issue.description,
+        created.path,
+        deps.issueMedia,
+      )
+      const firstMessage = await issueAgentFirstMessage(created.path, {
+        title: found.issue.title,
+        description,
+      })
       const session = deps.chats.createSavedSession(root, created.path, agent, { firstMessage })
       return {
         ok: true,
@@ -2256,6 +2291,60 @@ export function registerIpc(deps: IpcDependencies): void {
 
   handle(IpcChannel.listIssues, () => [...deps.issues.list(), ...computers.issues()])
 
+  /**
+   * What keeps the pictures and videos of the issues of the computer an
+   * issue's or a project's id is of: this one, or another; `undefined` for
+   * one no longer added.
+   */
+  const issueMediaOf = (id: number): IssueMediaSource | undefined => {
+    const there = computerOfId(id)
+    if (there === undefined) return undefined
+    return there === null ? deps.issueMedia : there.issueMedia
+  }
+
+  handle(IpcChannel.addIssueMedia, async (_event, ...args): Promise<AddIssueMediaResult> => {
+    const parsed = z
+      .tuple([rowId.nullable(), z.string().max(255), addedFile.nullable(), z.string().max(4_096)])
+      .safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Invalid file.' }
+    const [placeId, type, bytes, source] = parsed.data
+    const there = placeId === null ? null : computerOfId(placeId)
+    if (there === undefined) return { kind: 'error', message: NOT_ADDED }
+    if (there === null) {
+      if (source !== '') return deps.issueMedia.add(type, { source })
+      if (bytes === null) return { kind: 'error', message: 'Invalid file.' }
+      return deps.issueMedia.add(type, { bytes })
+    }
+    // Where the file is on this computer says nothing on another: its bytes go there.
+    if (bytes !== null) return there.addIssueMedia(type, bytes)
+    const stats = source === '' ? null : await fs.promises.stat(source).catch(() => null)
+    if (stats === null || !stats.isFile()) return { kind: 'error', message: 'Invalid file.' }
+    const refusal = remoteAddRefusal(stats.size)
+    if (refusal !== null) return { kind: 'error', message: refusal }
+    return there.addIssueMedia(type, new Uint8Array(await fs.promises.readFile(source)))
+  })
+
+  handle(IpcChannel.givenIssueDescription, async (_event, ...args): Promise<string | null> => {
+    const parsed = z.tuple([rowId, sessionId]).safeParse(args)
+    if (!parsed.success) return null
+    const [issueId, id] = parsed.data
+    const folder = deps.sessions.folderOf(id)
+    const there = computerOfId(issueId)
+    const issue =
+      there === null
+        ? deps.issues.get(issueId)
+        : there?.issues.list().find((entry) => entry.id === issueId)
+    const source = issueMediaOf(issueId)
+    if (folder === null || isRemotePath(folder) || issue == null || source === undefined) {
+      return null
+    }
+    try {
+      return await givenIssueMedia(issue.description, folder, source)
+    } catch {
+      return null
+    }
+  })
+
   // Wherever the change came from: this window, hoot in a session, or
   // another computer's window, which those of the computers connected
   // here then show too.
@@ -2272,15 +2361,42 @@ export function registerIpc(deps: IpcDependencies): void {
   computers.on('issues-changed', (issues) => send(IpcChannel.issuesChanged, issues))
   computers.on('issues-deleted', (ids) => send(IpcChannel.issuesDeleted, ids))
 
+  /**
+   * A description with the pictures and videos this computer keeps for it
+   * sent to another computer, which keeps them under names of its own; or
+   * why they could not be sent. Those this computer does not keep are left
+   * as they are.
+   */
+  const sentIssueMedia = async (
+    description: string,
+    there: ComputerMirror,
+  ): Promise<{ ok: true; description: string } | { ok: false; message: string }> => {
+    const renamed = new Map<string, string>()
+    for (const name of issueMediaNames(description)) {
+      const size = await deps.issueMedia.size(name)
+      if (size === null) continue
+      const refusal = remoteAddRefusal(size)
+      if (refusal !== null) return { ok: false, message: refusal }
+      const file = await deps.issueMedia.read(name, 0, size)
+      if (file === null) continue
+      const result = await there.addIssueMedia(issueMediaType(name), file.bytes)
+      if (result.kind === 'error') return { ok: false, message: result.message }
+      renamed.set(name, issueMediaNameOf(result.reference)!)
+    }
+    return { ok: true, description: withMediaRenamed(description, renamed) }
+  }
+
   handle(IpcChannel.createIssue, async (_event, value): Promise<IssueResult> => {
     const parsed = newIssue.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
     const issue = parsed.data
     const place = computerOfIds(given(issue.projectId))
     if (!place.ok) return place
-    return place.there === null
-      ? issueActions.createIssue(issue)
-      : place.there.issues.createIssue(issue)
+    if (place.there === null) return issueActions.createIssue(issue)
+    // The new issue dialog keeps them on this computer, whichever project the issue is for.
+    const sent = await sentIssueMedia(issue.description, place.there)
+    if (!sent.ok) return sent
+    return place.there.issues.createIssue({ ...issue, description: sent.description })
   })
 
   handle(IpcChannel.updateIssue, async (_event, ...args): Promise<IssueResult> => {
@@ -3092,6 +3208,24 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = z.tuple([projectRoot, rowId, agentId]).safeParse(args)
       if (!parsed.success) return { ok: false, reason: 'invalid', message: 'Invalid request.' }
       return sendIssueToAgent(...parsed.data)
+    },
+    addIssueMedia: async (...args) => {
+      const parsed = z.tuple([z.string().max(255), hostAddedIssueMedia]).safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Invalid file.' }
+      const [type, base64] = parsed.data
+      return deps.issueMedia.add(type, { bytes: Buffer.from(base64, 'base64') })
+    },
+    readIssueMedia: async (...args) => {
+      const parsed = z.tuple([z.string().max(255), byteCount, byteCount]).safeParse(args)
+      if (!parsed.success) return null
+      const [name, start, length] = parsed.data
+      const part = await deps.issueMedia.read(
+        name,
+        start,
+        Math.min(length, MAX_ISSUE_MEDIA_PART_BYTES),
+      )
+      if (part === null) return null
+      return { base64: Buffer.from(part.bytes).toString('base64'), size: part.size }
     },
     // Those of this computer alone, as are the issues.
     routines: () => deps.routines.list(),

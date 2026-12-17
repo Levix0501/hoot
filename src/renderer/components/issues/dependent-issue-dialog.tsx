@@ -121,6 +121,7 @@ function DependentIssueForm({
           onChange={(markdown) => {
             description.current = markdown
           }}
+          mediaPlaceId={issue.id}
           className="[&_.tiptap]:min-h-16"
           testId="dependent-issue-description"
         />

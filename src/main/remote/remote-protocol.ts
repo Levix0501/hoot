@@ -1,7 +1,6 @@
 import path from 'node:path'
 import { z } from 'zod'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
-import type { Dependency } from '../../shared/dependencies'
 import {
   MAX_OPENED_FILE_BYTES,
   type AddFileResult,
@@ -17,31 +16,14 @@ import { REPORTED_EVENTS, type HookEventReport } from '../../shared/hoot-cli'
 import type {
   ArchiveChatResult,
   CreateChatResult,
-  CreateLabelResult,
   CreateSavedSessionResult,
   DeleteChatResult,
-  DependencyChangeResult,
-  IssueLabelsRequest,
-  LabelChangeResult,
-  NewIssueDependency,
-  NewLabelRequest,
   StartSessionRequest,
   StartSessionResult,
-  SubIssueChangeResult,
   UnarchiveChatResult,
 } from '../../shared/ipc'
 import { issueMediaNameOf, type AddIssueMediaResult } from '../../shared/issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from '../../shared/issues'
-import {
-  isLabelColor,
-  LABEL_DESCRIPTION_MAX_LENGTH,
-  LABEL_NAME_MAX_LENGTH,
-  type IssueLabel,
-  type Label,
-  type LabelEvent,
-  type LabelGroup,
-  type Labels,
-} from '../../shared/labels'
 import type { KeptProgramStatus } from '../../shared/program-status'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import { PROVIDER_MARKS } from '../../shared/providers'
@@ -59,7 +41,6 @@ import {
   type RunRoutineResult,
 } from '../../shared/routines'
 import type { SessionExit, SessionInfo } from '../../shared/session'
-import type { ParentChange, SubIssueLink } from '../../shared/sub-issues'
 import { CODING_TOOL_IDS, TOOL_IDS } from '../../shared/tools'
 import type {
   CreateWorktreeRequest,
@@ -127,26 +108,6 @@ export interface HostState {
   /** By the root of each project. */
   projectFolders: Record<string, ProjectFolderInfo>
   agents: RemoteAgent[] | null
-}
-
-/** What the host shows of its labels: every label and group, and the labels of its issues. */
-export type HostLabels = Omit<Labels, 'version'>
-
-/** What the host lists of its issues after them and their labels' activity (see `issuesListing`). */
-export interface HostIssueRest {
-  labels: HostLabels
-  subIssues: SubIssueLink[]
-  dependencies: Dependency[]
-}
-
-/**
- * What the host shows a paired computer of its issues, by its own ids: those
- * its own window shows, with the activity of their labels, the labels, and
- * the issues' parents and dependencies.
- */
-export interface HostIssues extends HostIssueRest {
-  issues: Issue[]
-  labelEvents: LabelEvent[]
 }
 
 /** Whether an issue was deleted, or why not. */
@@ -282,23 +243,13 @@ export interface HostFunctions {
    */
   windowFocused(): void
   /*
-   * What the host's own window does with its issues and their labels, by
-   * the host's ids. What it changes is told before the answer comes (see
+   * What the host's own window does with its issues, by the host's ids.
+   * What it changes is told before the answer comes (see
    * `ClientFunctions.issuesChanged`).
    */
   createIssue(issue: NewIssue): Promise<IssueResult>
   updateIssue(id: number, changes: IssueChanges): Promise<IssueResult>
   deleteIssue(id: number): Promise<DeleteIssueResult>
-  createSubIssue(parentId: number, issue: NewIssue): Promise<IssueResult>
-  setIssueParents(changes: ParentChange[]): Promise<SubIssueChangeResult>
-  changeDependencies(change: {
-    add: Dependency[]
-    remove: Dependency[]
-  }): Promise<DependencyChangeResult>
-  createDependentIssue(issue: NewIssue, dependency: NewIssueDependency): Promise<IssueResult>
-  changeIssueLabels(issueId: number, change: IssueLabelsRequest): Promise<LabelChangeResult>
-  /** A label created from an issue's label picker, given to the issue. */
-  createLabel(label: NewLabelRequest): Promise<CreateLabelResult>
   /**
    * Sends an issue of a project to an agent: in a new worktree named after
    * the issue, a saved session sent the issue first, both listed before the
@@ -402,21 +353,17 @@ export interface ClientFunctions {
   /** An entry the client's window follows changed (see `watchFiles`): told that window alone. */
   filesChanged(folder: string, entry: string): void
   /**
-   * The host's issues and the activity of their labels, a part at a time so
-   * that no line is too long, which `issuesListed` ends with the rest (see
-   * `HostIssues`): told as the computer connects, and again whenever the
-   * host lists other projects, whose issues then show or no longer do.
+   * The issues the host's own window shows, a part at a time so that no line
+   * is too long, which `issuesListed` ends: told as the computer connects,
+   * and again whenever the host lists other projects, whose issues then show
+   * or no longer do.
    */
-  issuesListing(issues: Issue[], labelEvents: LabelEvent[]): void
-  /** The rest of what the host shows of its issues: with the parts before, it replaces what the client kept. */
-  issuesListed(rest: HostIssueRest): void
+  issuesListing(issues: Issue[]): void
+  /** With the parts before, the issues replace what the client kept. */
+  issuesListed(): void
   /** Issues created or changed, as they are now. */
   issuesChanged(issues: Issue[]): void
   issuesDeleted(ids: number[]): void
-  labelsChanged(labels: HostLabels): void
-  labelEventsAdded(events: LabelEvent[]): void
-  subIssuesChanged(links: SubIssueLink[]): void
-  dependenciesChanged(links: Dependency[]): void
   /**
    * The host's routines, a part at a time so that no line is too long,
    * which `routinesListed` ends: told as the computer connects, and again
@@ -451,10 +398,6 @@ export const CLIENT_EVENTS = [
   'issuesListed',
   'issuesChanged',
   'issuesDeleted',
-  'labelsChanged',
-  'labelEventsAdded',
-  'subIssuesChanged',
-  'dependenciesChanged',
   'routinesListing',
   'routinesListed',
 ] as const satisfies (keyof ClientFunctions)[]
@@ -870,25 +813,19 @@ export const hostArchiveResult = z.union([
 ])
 
 /*
- * The host's issues and labels, as the client takes them, by the host's ids:
- * each item is checked on its own, as the rest of what the host lists is.
+ * The host's issues, as the client takes them, by the host's ids: each item
+ * is checked on its own, as the rest of what the host lists is.
  */
 
-/** An id of the host's issues, labels and the rest that a window here can take (see `remoteId`). */
+/** An id of the host's issues and the rest that a window here can take (see `remoteId`). */
 export const hostRowId = z.number().int().positive().lt(REMOTE_ID_SCALE)
 const rowId = hostRowId
 
-/**
- * The most issues, labels' activity, labels of issues, parents or
- * dependencies the host lists, beyond which it is taken for broken.
- */
+/** The most issues the host lists, beyond which it is taken for broken. */
 export const MAX_ISSUE_ITEMS = 1_000_000
 
 /** A part of a listing (see `issuesListing`), whose items the client checks on its own. */
 export const hostListingPart = z.array(z.unknown()).max(MAX_LISTED)
-
-/** A list of the host's issues' parents, dependencies or labels, whose items the client checks on its own. */
-const hostLinks = z.array(z.unknown()).max(MAX_ISSUE_ITEMS)
 
 export const hostIssue = z.object({
   id: rowId,
@@ -900,61 +837,6 @@ export const hostIssue = z.object({
   createdAt: time,
   completedAt: time.nullable(),
 }) satisfies z.ZodType<Issue>
-
-const labelColor = z.string().refine(isLabelColor)
-const labelName = z.string().max(LABEL_NAME_MAX_LENGTH)
-
-export const hostLabelGroup = z.object({
-  id: rowId,
-  name: labelName,
-  workflow: z.string().max(1_000).nullable(),
-}) satisfies z.ZodType<LabelGroup>
-
-export const hostLabel = z.object({
-  id: rowId,
-  name: labelName,
-  color: labelColor,
-  description: z.string().max(LABEL_DESCRIPTION_MAX_LENGTH),
-  groupId: rowId.nullable(),
-}) satisfies z.ZodType<Label>
-
-export const hostIssueLabel = z.object({
-  issueId: rowId,
-  labelId: rowId,
-}) satisfies z.ZodType<IssueLabel>
-
-export const hostLabelEvent = z.object({
-  id: rowId,
-  issueId: rowId,
-  kind: z.enum(['added', 'removed']),
-  // With its group's name.
-  label: z.string().max(1_000),
-  color: labelColor,
-  actor: z.enum(['user', 'agent']),
-  at: time,
-}) satisfies z.ZodType<LabelEvent>
-
-export const hostSubIssueLink = z.object({
-  issueId: rowId,
-  parentId: rowId,
-}) satisfies z.ZodType<SubIssueLink>
-
-export const hostDependency = z.object({
-  issueId: rowId,
-  blockedById: rowId,
-}) satisfies z.ZodType<Dependency>
-
-export const hostLabels = z.object({
-  groups: hostList,
-  labels: hostList,
-  issueLabels: hostLinks,
-})
-
-export const hostIssueRest = z.object({
-  labels: hostLabels,
-  subIssues: hostLinks,
-  dependencies: hostLinks,
-})
 
 /** Issues, or ids, the host told of together: at most as many as a part of a listing. */
 export const hostIssueList = hostListingPart
@@ -984,11 +866,6 @@ export const hostReadIssueMediaResult = z
     size: z.number().int().nonnegative(),
   })
   .nullable()
-
-export const hostCreateLabelResult = z.union([
-  z.object({ ok: z.literal(true), label: hostLabel }),
-  failure,
-])
 
 export const hostSendIssueResult = z.union([
   z.object({

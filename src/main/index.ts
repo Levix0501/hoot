@@ -14,9 +14,7 @@ import {
   shell as desktop,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
-import { ISSUE_WORKFLOW } from '../shared/built-in-workflow'
 import { usableChatAgents } from '../shared/chats'
-import { waitedOnIds } from '../shared/dependencies'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT } from '../shared/hoot-cli'
@@ -55,7 +53,7 @@ import { ChatManager } from './chats/chat-manager'
 import { localChatConversations } from './chats/conversations'
 import { FileWatcher } from './files/file-watcher'
 import { FolderAccess } from './files/folder-access'
-import { databaseFile, openDatabase, transaction } from './database/database'
+import { databaseFile, openDatabase } from './database/database'
 import { captureBaseEnv, type Env } from './env/env'
 import { fallbackUtf8Locale, type TerminalEnvOptions } from './env/session-env'
 import { gitEnvironment } from './git/git'
@@ -70,7 +68,6 @@ import {
 } from './issues/issue-media'
 import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media-protocol'
 import { IssueStore } from './issues/issue-store'
-import { LabelStore } from './labels/label-store'
 import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
@@ -131,7 +128,6 @@ import { findCommand } from './tools/find-command'
 import { ToolService } from './tools/tool-service'
 import { UpdateService } from './updates/update-service'
 import { systemMemory } from './usage/system-memory'
-import { WorkflowExecutor } from './workflows/workflow-executor'
 import { windowBackground } from './window-colors'
 import { WorktreeLayout } from './worktrees/layout'
 import { followProgramStatus, WorktreeJobs } from './worktrees/worktree-jobs'
@@ -993,7 +989,6 @@ function startWithDatabase(database: DatabaseSync): void {
     )
     .catch((error: unknown) => console.error('Could not tidy the pictures of issues:', error))
   const routines = new RoutineStore(database)
-  const labels = new LabelStore(database)
   const providers = new ProviderService({ store: new ProviderStore(database) })
   providerService = providers
   // Electron's network stack works once the app is ready.
@@ -1093,11 +1088,7 @@ function startWithDatabase(database: DatabaseSync): void {
   worktreeService.on('removed', (root, paths) => worktreeJobs.worktreesRemoved(root, paths))
   sessions.on('data', (id, data) => worktreeJobs.sessionData(id, data))
   sessions.on('closed', (session) => worktreeJobs.sessionClosed(session.savedSessionId))
-  // Puts the workflow's group of labels in place, before anything reads the labels; none while
-  // no workflow runs.
-  const workflows =
-    ISSUE_WORKFLOW === null ? null : new WorkflowExecutor(database, ISSUE_WORKFLOW, labels)
-  // hoot's sessions, which the window starts as an issue's start button does.
+  // The sessions hoot asks for, which the window starts in their issues' worktrees.
   const sessionStarts = new SessionStartRequests((request) => {
     const window = getWindow()
     if (!window) return false
@@ -1248,7 +1239,6 @@ function startWithDatabase(database: DatabaseSync): void {
     projects,
     issues,
     routines,
-    labels,
     tools,
     agents,
     launchSettings,
@@ -1288,7 +1278,6 @@ function startWithDatabase(database: DatabaseSync): void {
     worktrees: worktreeService,
     worktreeJobs,
     projectFolders: folders,
-    workflows,
     sessionStarts,
     issueChat: { writer: issueWriter, media: chatMedia },
     inspectProjectFolder: async (directory) => {
@@ -1332,10 +1321,7 @@ function startWithDatabase(database: DatabaseSync): void {
         ? { ok: true, project }
         : { ok: false, message: "The session's project is no longer in Hoot's list." }
     },
-    listProjects: () => projects.list(),
     issues,
-    labels,
-    together: (body) => transaction(database, body),
     media: {
       given: async (sessionId, description) => {
         const folder = sessions.folderOf(sessionId)
@@ -1343,17 +1329,10 @@ function startWithDatabase(database: DatabaseSync): void {
       },
       written: (description) => writtenIssueMedia(description, issueMedia),
     },
-    // As the issue's start button tells them.
     startBlockers: (issue) =>
       startBlockers(
         tools.getState(),
         issue,
-        waitedOnIds(
-          new Map(issues.list().map((shown) => [shown.id, shown])),
-          issues.dependencies().links,
-          issue.id,
-        ),
-        workflows?.progress(issue.id) ?? { kind: 'not-started' },
         issueAgent(
           usableChatAgents(tools.getState(), providers.getState()),
           launchSettings.all().defaultAgent,

@@ -521,4 +521,14 @@ export const MIGRATIONS: readonly string[] = [
   DROP TABLE agents;
   ALTER TABLE agents_17 RENAME TO agents;
   `,
+  // 18: issues without labels, sub-issues, dependencies or the activity of their labels.
+  `
+  -- Each table goes before those it refers to, and its indexes with it.
+  DROP TABLE issue_labels;
+  DROP TABLE label_events;
+  DROP TABLE labels;
+  DROP TABLE label_groups;
+  DROP TABLE issue_dependencies;
+  DROP TABLE sub_issues;
+  `,
 ]

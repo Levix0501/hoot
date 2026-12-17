@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { BUILT_IN_WORKFLOW } from './built-in-workflow'
 import type { ToolsState } from './ipc'
 import { startBlockers, startBlockerText } from './start-blockers'
 import { toolStatus } from './tool-status'
 import { getTool } from './tools'
-import type { WorkflowProgress } from './workflows'
-
-const notStarted: WorkflowProgress = { kind: 'not-started' }
-const atTriage: WorkflowProgress = { kind: 'at-step', step: BUILT_IN_WORKFLOW.steps[0]! }
-const readyToDesign: WorkflowProgress = { kind: 'ready', step: BUILT_IN_WORKFLOW.steps[1]! }
-const split: WorkflowProgress = { kind: 'finished', label: BUILT_IN_WORKFLOW.endLabels[0]! }
 
 /**
  * The tools state once a detection has found Claude Code, reporting
@@ -63,46 +56,27 @@ describe('startBlockers', () => {
   const inProject = { projectId: 1 }
   const withoutProject = { projectId: null }
 
-  it('has none once Claude Code is found, for an issue in a project that waits on nothing', () => {
-    expect(startBlockers(detected(true), inProject, [], notStarted)).toEqual([])
-    expect(startBlockers(detected(true), inProject, [], atTriage)).toEqual([])
-    expect(startBlockers(detected(true), inProject, [], readyToDesign)).toEqual([])
+  it('has none once Claude Code is found, for an issue in a project', () => {
+    expect(startBlockers(detected(true), inProject)).toEqual([])
   })
 
   it('says Claude Code is still being checked for, is not installed, or is too old', () => {
-    expect(startBlockers(firstDetection, inProject, [], notStarted)).toEqual([{ kind: 'checking' }])
-    expect(startBlockers(detected(false), inProject, [], notStarted)).toEqual([
-      { kind: 'not-installed' },
-    ])
-    expect(startBlockers(detected(true, '2.1.200'), inProject, [], notStarted)).toEqual([
-      { kind: 'outdated' },
-    ])
+    expect(startBlockers(firstDetection, inProject)).toEqual([{ kind: 'checking' }])
+    expect(startBlockers(detected(false), inProject)).toEqual([{ kind: 'not-installed' }])
+    expect(startBlockers(detected(true, '2.1.200'), inProject)).toEqual([{ kind: 'outdated' }])
   })
 
-  it('says an issue without a project has none to create its worktree in', () => {
-    expect(startBlockers(detected(true), withoutProject, [], notStarted)).toEqual([
-      { kind: 'no-project' },
-    ])
-  })
-
-  it('lists the issues it waits on, and the end label of a finished workflow, besides any other reason', () => {
-    expect(startBlockers(detected(true), inProject, [3, 2], notStarted)).toEqual([
-      { kind: 'waiting', issueIds: [3, 2] },
-    ])
-    expect(startBlockers(detected(true), inProject, [], split)).toEqual([
-      { kind: 'finished', label: 'waiting on sub-issues' },
-    ])
-    expect(startBlockers(firstDetection, withoutProject, [4], split)).toEqual([
+  it('says an issue without a project has none to create its worktree in, besides any other reason', () => {
+    expect(startBlockers(detected(true), withoutProject)).toEqual([{ kind: 'no-project' }])
+    expect(startBlockers(firstDetection, withoutProject)).toEqual([
       { kind: 'checking' },
       { kind: 'no-project' },
-      { kind: 'waiting', issueIds: [4] },
-      { kind: 'finished', label: 'waiting on sub-issues' },
     ])
   })
 })
 
 describe('startBlockerText', () => {
-  it('says each reason, naming the issues waited on', () => {
+  it('says each reason', () => {
     expect(startBlockerText({ kind: 'checking' })).toBe(
       'Hoot is still checking whether Claude Code is installed.',
     )
@@ -111,14 +85,5 @@ describe('startBlockerText', () => {
       'Hoot needs Claude Code 2.1.295 or later: update it in the Agents page.',
     )
     expect(startBlockerText({ kind: 'no-project' })).toMatch(/^It has no project/)
-    expect(startBlockerText({ kind: 'waiting', issueIds: [3] })).toBe(
-      'It waits on #3, which is neither done nor canceled.',
-    )
-    expect(startBlockerText({ kind: 'waiting', issueIds: [3, 4, 5] })).toBe(
-      'It waits on #3, #4, and #5, which are neither done nor canceled.',
-    )
-    expect(startBlockerText({ kind: 'finished', label: 'waiting on sub-issues' })).toBe(
-      'Its workflow is finished: it has the label "waiting on sub-issues".',
-    )
   })
 })

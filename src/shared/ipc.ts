@@ -2,7 +2,6 @@ import type { AgentFollow, AgentOperationSummary, AgentsState, InstallRoute } fr
 import type { AppInfo } from './app-info'
 import type { Appearance } from './appearance'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from './chats'
-import type { Dependencies, Dependency } from './dependencies'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
 import type { PrimaryModifier } from './shortcuts'
 import type { FilePanelLayout } from './file-panel'
@@ -21,7 +20,6 @@ import type { HookEventReport } from './hoot-cli'
 import type { ChatActivity, ChatMedia, ChatOutcome, ChatResult, ChatTurn } from './issue-chat'
 import type { AddIssueMediaResult } from './issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
-import type { Label, LabelActor, LabelEvent, LabelGroup, Labels } from './labels'
 import type { LaunchSettings } from './launch-settings'
 import type {
   Agent,
@@ -47,7 +45,6 @@ import type {
 import type { SessionHostStatus, SessionSnapshot } from './pty-protocol'
 import type { QuitReason, SessionInfo } from './session'
 import type { SidebarTab } from './sidebar-tabs'
-import type { ParentChange, SubIssues } from './sub-issues'
 import type { CodingToolId, ToolId } from './tools'
 import type { UpdateStatus } from './updates'
 import type { InfoBarReport } from './info-bar'
@@ -164,15 +161,9 @@ export interface StartSessionRequest {
    */
   issueId: number | null
   /**
-   * Who opened a session started from an issue: the user, with its start
-   * button or Start new session, or an agent, with `hoot session start`.
-   * The user when it is left out.
-   */
-  startedBy?: LabelActor
-  /**
    * The first message of a session started from an issue, given by
-   * `hoot session start --prompt-file`, instead of the one of the issue's
-   * workflow.
+   * `hoot session start --prompt-file`, instead of the one that points the
+   * agent to the issue's file.
    */
   prompt?: string
   cols: number
@@ -210,62 +201,15 @@ export type ArchiveChatResult = { ok: true; archived: boolean } | { ok: false; m
 /** Whether an archived chat or saved session was brought back, or why not. */
 export type UnarchiveChatResult = { ok: true } | { ok: false; message: string }
 
-/** Whether the parents of issues were changed, or why not. */
-export type SubIssueChangeResult = { ok: true } | { ok: false; message: string }
-
-/** Whether dependencies were made or removed, or why not. */
-export type DependencyChangeResult = { ok: true } | { ok: false; message: string }
-
-/**
- * The dependency a new issue is created with: the issue it blocks, which is
- * then blocked by it, or the issue it is blocked by.
- */
-export type NewIssueDependency = { blocking: number } | { blockedBy: number }
-
-/** Whether labels or groups were created, changed or deleted, or given to an issue, or why not. */
-export type LabelChangeResult = { ok: true } | { ok: false; message: string }
-
-/** A label created, or why none was. */
-export type CreateLabelResult = { ok: true; label: Label } | { ok: false; message: string }
-
-/** A group created, or why none was. */
-export type CreateLabelGroupResult =
-  | { ok: true; group: LabelGroup }
-  | { ok: false; message: string }
-
-/** A label to create, from the window: its name as entered, color, description and group. */
-export interface NewLabelRequest {
-  name: string
-  color: string
-  description: string
-  groupId: number | null
-  /** An issue to give the new label to, as the label picker of an issue's page does. */
-  issueId?: number
-}
-
-/** What changes about a label, from the window; what is left out stays as it is. */
-export interface LabelChangeRequest {
-  name?: string
-  color?: string
-  description?: string
-  groupId?: number | null
-}
-
-/** Labels to give an issue, in order, and labels to take off it, by id. */
-export interface IssueLabelsRequest {
-  add: number[]
-  remove: number[]
-}
-
 /**
  * That hoot asked for a session for an issue, with `hoot session start`:
- * the window starts it as the issue's start button does, without showing
- * it, and answers with `answerSessionStart` under the request's id.
+ * the window starts it in the issue's worktree, without showing it, and
+ * answers with `answerSessionStart` under the request's id.
  */
 export interface SessionStartRequest {
   requestId: string
   issueId: number
-  /** The first message, instead of the one of the issue's workflow; `null` for that one. */
+  /** The first message, instead of the one that points the agent to the issue's file; `null` for that one. */
   prompt: string | null
 }
 
@@ -465,26 +409,8 @@ export const IpcChannel = {
   sendIssueToAgent: 'issues:send-to-agent',
   addIssueMedia: 'issues:add-media',
   givenIssueDescription: 'issues:given-description',
-  createSubIssue: 'issues:create-sub-issue',
-  listSubIssues: 'issues:list-sub-issues',
-  setIssueParents: 'issues:set-parents',
-  subIssuesChanged: 'issues:sub-issues-changed',
-  listDependencies: 'issues:list-dependencies',
-  changeDependencies: 'issues:change-dependencies',
-  createDependentIssue: 'issues:create-dependent',
-  dependenciesChanged: 'issues:dependencies-changed',
   issuesChanged: 'issues:changed',
   issuesDeleted: 'issues:deleted',
-  changeIssueLabels: 'issues:change-labels',
-  listLabels: 'labels:list',
-  labelsChanged: 'labels:changed',
-  listLabelEvents: 'labels:list-events',
-  labelEventsAdded: 'labels:events-added',
-  createLabel: 'labels:create',
-  editLabel: 'labels:edit',
-  deleteLabel: 'labels:delete',
-  createLabelGroup: 'labels:create-group',
-  deleteLabelGroup: 'labels:delete-group',
   sessionStartRequested: 'session:start-requested',
   answerSessionStart: 'session:answer-start',
   writeClipboardText: 'clipboard:write-text',
@@ -890,10 +816,9 @@ export interface HootApi {
   ): Promise<string[]>
   createWorktree(request: CreateWorktreeRequest): Promise<CreateWorktreeResult>
   /**
-   * Creates the worktree of an issue of the project, as its start button
-   * does: a new branch named after the issue, from the branch checked out in
-   * the main worktree, with the inner repositories the new worktree dialog
-   * includes by default.
+   * Creates the worktree of an issue of the project: a new branch named after
+   * the issue, from the branch checked out in the main worktree, with the
+   * inner repositories the new worktree dialog includes by default.
    */
   createIssueWorktree(projectRoot: string, issueId: number): Promise<CreateIssueWorktreeResult>
   /**
@@ -1010,7 +935,7 @@ export interface HootApi {
    * The issues without a project and those of the projects in the list, in
    * the order they were created, then those of the other computers, which
    * their ids tell from this computer's (see `remoteId`), as are their
-   * labels, groups and projects.
+   * projects.
    */
   listIssues(): Promise<Issue[]>
   createIssue(issue: NewIssue): Promise<IssueResult>
@@ -1083,62 +1008,14 @@ export interface HootApi {
    * `null` when the session or the issue is gone.
    */
   givenIssueDescription(issueId: number, sessionId: string): Promise<string | null>
-  /** Creates an issue as the last sub-issue of a parent. */
-  createSubIssue(parentId: number, issue: NewIssue): Promise<IssueResult>
-  /** The parent of every issue that has one, those of removed projects included. */
-  listSubIssues(): Promise<SubIssues>
-  /** Gives issues other parents, or none, all together or, when one cannot be given, not at all. */
-  setIssueParents(changes: ParentChange[]): Promise<SubIssueChangeResult>
-  /**
-   * The parents of issues changed, from the window or from hoot, or an issue
-   * with a parent or sub-issues was deleted; these are all of them now.
-   */
-  onSubIssuesChanged(listener: (subIssues: SubIssues) => void): () => void
-  /** Every dependency, those of the issues of removed projects included. */
-  listDependencies(): Promise<Dependencies>
-  /**
-   * Removes dependencies and makes others, all together or, when one cannot
-   * be, not at all.
-   */
-  changeDependencies(change: {
-    add: Dependency[]
-    remove: Dependency[]
-  }): Promise<DependencyChangeResult>
-  /** Creates an issue with a dependency on another, or neither when the dependency cannot be made. */
-  createDependentIssue(issue: NewIssue, dependency: NewIssueDependency): Promise<IssueResult>
-  /**
-   * The dependencies changed, from the window or from hoot, or an issue with
-   * some was deleted; these are all of them now.
-   */
-  onDependenciesChanged(listener: (dependencies: Dependencies) => void): () => void
   /**
    * Issues were created or changed, from the window, by hoot in a session,
-   * as when Hoot completed them once their sub-issues were completed, or on
-   * another computer; these are them as they are now. Told before the
+   * or on another computer; these are them as they are now. Told before the
    * window's own change is answered.
    */
   onIssuesChanged(listener: (issues: Issue[]) => void): () => void
   /** Issues were deleted, from the window or on another computer, or no longer show. */
   onIssuesDeleted(listener: (ids: number[]) => void): () => void
-  /** Every label and group, and the labels of every issue, those of removed projects included. */
-  listLabels(): Promise<Labels>
-  /** The labels changed, from the window or from hoot; these are all of them now. */
-  onLabelsChanged(listener: (labels: Labels) => void): () => void
-  /** The activity of the labels of the issues Hoot shows, in the order it happened. */
-  listLabelEvents(): Promise<LabelEvent[]>
-  /** Issues were given labels or had labels taken off: these entries of their activity are new. */
-  onLabelEventsAdded(listener: (events: LabelEvent[]) => void): () => void
-  /** Creates a label, and gives it to the issue the request names, if any. */
-  createLabel(label: NewLabelRequest): Promise<CreateLabelResult>
-  /** Changes a label's name, color, description or group. */
-  editLabel(id: number, changes: LabelChangeRequest): Promise<LabelChangeResult>
-  /** Deletes a label, which every issue carrying it no longer does. */
-  deleteLabel(id: number): Promise<LabelChangeResult>
-  createLabelGroup(name: string): Promise<CreateLabelGroupResult>
-  /** Deletes a group; its labels stay, without a group. */
-  deleteLabelGroup(id: number): Promise<LabelChangeResult>
-  /** Gives an issue labels and takes others off it, as the user does. */
-  changeIssueLabels(issueId: number, change: IssueLabelsRequest): Promise<LabelChangeResult>
   /** hoot asked for a session for an issue, which the window starts without showing it. */
   onSessionStartRequested(listener: (request: SessionStartRequest) => void): () => void
   /** Says how a session that hoot asked for started. */

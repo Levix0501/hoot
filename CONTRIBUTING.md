@@ -77,8 +77,8 @@ end of the top row, to check on a Mac what they would cover.
 Vite builds the desktop app with `vite-plugin-electron`, bundling every package except node-pty,
 the only runtime dependency.
 
-- **Data**: projects, issues and labels are kept in a SQLite database, `data/hoot.db` in the user
-  data folder, through Node's built-in `node:sqlite`; settings are in `settings.json` beside it. The
+- **Data**: projects and issues are kept in a SQLite database, `data/hoot.db` in the user data
+  folder, through Node's built-in `node:sqlite`; settings are in `settings.json` beside it. The
   database changes only through a new migration added at the end of `src/main/database`, which keeps
   the data already there. A migration that has been released is never changed.
 - **Icons** come from [lucide](https://lucide.dev), except the agents' marks in

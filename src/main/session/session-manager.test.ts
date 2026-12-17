@@ -510,7 +510,6 @@ describe('SessionManager', () => {
       title: 'Fix the login bug',
       description: 'Steps',
       branch: 'iss-7-fix',
-      workflowFile: '# Workflow\n',
       firstMessage: () => 'Start.',
     }
     const worktree = '/home/.hoot/worktrees/project/iss-7-fix'

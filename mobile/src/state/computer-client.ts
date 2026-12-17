@@ -337,10 +337,6 @@ export class ComputerClient {
       issuesListed: noop,
       issuesChanged: noop,
       issuesDeleted: noop,
-      labelsChanged: noop,
-      labelEventsAdded: noop,
-      subIssuesChanged: noop,
-      dependenciesChanged: noop,
       routinesListing: noop,
       routinesListed: noop,
     }

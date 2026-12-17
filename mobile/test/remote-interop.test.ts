@@ -312,13 +312,7 @@ describe('the connection', () => {
     const host = await computer({
       ready: async () => {},
       state: () => state,
-      issues: () => ({
-        issues: [],
-        labelEvents: [],
-        labels: { groups: [], labels: [], issueLabels: [] },
-        subIssues: [],
-        dependencies: [],
-      }),
+      issues: () => [],
       routines: () => [],
       getSessionSnapshot: async () => snapshot,
       writeSession: (...args: unknown[]) => {

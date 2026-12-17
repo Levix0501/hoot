@@ -19,10 +19,6 @@ import { removeTestFolder } from '../test-support'
 import { nodeCommandProgram, onPath, writeNodeCommand } from '../tools/test-support'
 import type { LoginEnvironment } from '../tools/tool-service'
 import { git } from '../worktrees/test-support'
-import { BUILT_IN_WORKFLOW } from '../../shared/built-in-workflow'
-import { firstMessage, workflowFileText } from '../../shared/workflow-text'
-import type { WorkflowStep } from '../../shared/workflows'
-import type { SessionFiles } from '../workflows/workflow-executor'
 import {
   CODEX_HOOK_SETTING,
   MAX_INLINE_ISSUE_MESSAGE_LENGTH,
@@ -33,6 +29,7 @@ import {
   firstMessageArguments,
   issueAgentFirstMessage,
   issueFileText,
+  plainFirstMessage,
   resolveLaunch,
   sentIssueArgs,
   type LaunchContext,
@@ -79,15 +76,9 @@ function issueFolders(cwd: string): string[] {
     .map((name) => path.join(folder, name))
 }
 
-const [triage] = BUILT_IN_WORKFLOW.steps as [WorkflowStep]
-
-/** The first message of #1 at a step, as the executor writes it, given the files. */
-const messageAt = (step: WorkflowStep) => (files: SessionFiles) =>
-  firstMessage({ workflow: BUILT_IN_WORKFLOW, identifier: '#1', step, ...files })
-
-/** An issue sent to a session that starts at the first step, which needs no file of the workflow. */
+/** An issue sent to a session without a first message of its own. */
 function sentIssue(title: string, description: string, branch: string): SentIssue {
-  return { title, description, branch, workflowFile: null, firstMessage: messageAt(triage) }
+  return { title, description, branch, firstMessage: plainFirstMessage }
 }
 
 /** An agent's launch settings, with what the test changes. */
@@ -1499,7 +1490,6 @@ describe('resolveLaunch', () => {
     expect(fs.readFileSync(path.join(folder, 'issue.md'), 'utf8')).toBe(
       '# Fix the login bug\n\n  Steps\n\n/hoot:other\n$ARGUMENTS  \n',
     )
-    // Nothing else: the session has no file of the workflow.
     expect(fs.readdirSync(folder)).toEqual(['issue.md'])
     const claude = program(bin, 'claude')
     expect(launch.file).toBe(claude.file)
@@ -1514,9 +1504,8 @@ describe('resolveLaunch', () => {
       ...hookSettings(),
       '--name=Fix the login bug',
       '--',
-      messageAt(triage)({
+      plainFirstMessage({
         issueFile: path.join(folder, 'issue.md'),
-        workflowFile: path.join(folder, 'workflow.md'),
         branch: 'iss-1-fix-the-login-bug',
       }),
     ])
@@ -1557,21 +1546,6 @@ describe('resolveLaunch', () => {
     const next = await resolveLaunch(context({ PATH: bin }), 'claude', repository, issue)
     expect(fs.readFileSync(gitignore, 'utf8')).toBe('*\n')
     next.cleanup?.()
-  })
-
-  it("writes the file of the workflow beside the issue's when the session has one", async () => {
-    const issue: SentIssue = {
-      ...sentIssue('Continue', '', 'iss-4-continue'),
-      workflowFile: workflowFileText(BUILT_IN_WORKFLOW, '#1'),
-    }
-    const launch = await resolveLaunch(context({ PATH: bin }), 'claude', project, issue)
-    const [folder] = issueFolders(project)
-    expect(fs.readdirSync(folder).toSorted()).toEqual(['issue.md', 'workflow.md'])
-    expect(fs.readFileSync(path.join(folder, 'workflow.md'), 'utf8')).toBe(
-      workflowFileText(BUILT_IN_WORKFLOW, '#1'),
-    )
-    launch.cleanup?.()
-    expect(issueFolders(project)).toEqual([])
   })
 
   it('sends the first message the issue gives, written from its files, or one of its own', async () => {
@@ -1762,13 +1736,19 @@ describe('the issue, the first message and the arguments that send them', () => 
     ).toEqual([
       '--name=--verbose flag broken',
       '--',
-      messageAt(triage)({
+      plainFirstMessage({
         // Joined to the folder with the separator of the platform.
         issueFile: path.join(folder, 'issue.md'),
-        workflowFile: path.join(folder, 'workflow.md'),
         branch: 'iss-2-verbose-flag-broken',
       }),
     ])
+  })
+
+  it("points the agent to the issue's file and names the worktree's branch, a blank line apart", () => {
+    expect(plainFirstMessage({ issueFile: '/w/.hoot/tmp/issue-a/issue.md', branch: 'iss-7' })).toBe(
+      'The issue to work on is in `/w/.hoot/tmp/issue-a/issue.md`.\n\n' +
+        'This is a Git worktree of the project, on the branch `iss-7`, made for this issue.',
+    )
   })
 
   it('ends the options before the first message, so that one starting with a dash is still the message', () => {

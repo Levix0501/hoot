@@ -101,8 +101,8 @@ export function isIssueOpen(issue: Pick<Issue, 'status'>): boolean {
 
 /**
  * The status of an issue once work on it has started, that is once a session
- * started from its start button runs: In Progress for an issue in the
- * backlog or to do, and any other status as it is.
+ * started for it runs: In Progress for an issue in the backlog or to do, and
+ * any other status as it is.
  */
 export function statusOnceStarted(status: IssueStatus): IssueStatus {
   return status === 'backlog' || status === 'todo' ? 'in_progress' : status

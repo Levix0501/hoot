@@ -497,7 +497,7 @@ export class SessionManager extends EventEmitter<{
 
   /**
    * Starts a session; `issue` is what it sends Claude Code when it starts
-   * from the start button of the issue the request names.
+   * for the issue the request names.
    */
   async start(
     request: StartSessionRequest,

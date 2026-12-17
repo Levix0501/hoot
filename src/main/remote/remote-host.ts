@@ -5,6 +5,7 @@ import os from 'node:os'
 import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc, type BirpcReturn } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
+import type { Issue } from '../../shared/issues'
 import type { Routine } from '../../shared/routines'
 import {
   DEFAULT_REMOTE_PORT,
@@ -36,7 +37,6 @@ import {
   type ClientFunctions,
   type HostEvents,
   type HostFunctions,
-  type HostIssues,
   type HostState,
 } from './remote-protocol'
 import type { RemoteStore } from './remote-store'
@@ -109,7 +109,7 @@ export type HostApi = {
   /** What the computers show of this one now. */
   state(): HostState
   /** What the computers show of this one's issues now. */
-  issues(): HostIssues
+  issues(): Issue[]
   /** What the computers show of this one's routines now. */
   routines(): Routine[]
 }
@@ -479,17 +479,15 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
 
   /** Lists this computer's issues to a computer connected, in parts (see `issuesListing`). */
   private listIssues(rpc: BirpcReturn<ClientFunctions, HostFunctions>, api: HostApi): void {
-    let listing: HostIssues
+    let issues: Issue[]
     try {
-      listing = api.issues()
+      issues = api.issues()
     } catch (error) {
       console.error('Could not list this computer’s issues to another:', error)
       return
     }
-    const { issues, labelEvents, ...rest } = listing
-    for (const part of listingParts(issues)) rpc.issuesListing(part, []).catch(() => {})
-    for (const part of listingParts(labelEvents)) rpc.issuesListing([], part).catch(() => {})
-    rpc.issuesListed(rest).catch(() => {})
+    for (const part of listingParts(issues)) rpc.issuesListing(part).catch(() => {})
+    rpc.issuesListed().catch(() => {})
   }
 
   /** Lists this computer's routines to a computer connected, in parts (see `routinesListing`). */
@@ -662,12 +660,6 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         createIssue: (issue) => api().createIssue(issue),
         updateIssue: (...args) => api().updateIssue(...args),
         deleteIssue: (id) => api().deleteIssue(id),
-        createSubIssue: (...args) => api().createSubIssue(...args),
-        setIssueParents: (changes) => api().setIssueParents(changes),
-        changeDependencies: (change) => api().changeDependencies(change),
-        createDependentIssue: (...args) => api().createDependentIssue(...args),
-        changeIssueLabels: (...args) => api().changeIssueLabels(...args),
-        createLabel: (label) => api().createLabel(label),
         sendIssueToAgent: (...args) => api().sendIssueToAgent(...args),
         addIssueMedia: (...args) => api().addIssueMedia(...args),
         readIssueMedia: (...args) => api().readIssueMedia(...args),

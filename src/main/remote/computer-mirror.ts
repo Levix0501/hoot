@@ -208,7 +208,7 @@ export class ComputerMirror {
   agents: RemoteAgent[] | null = null
   /** What the window's file panel follows of a folder there, if it shows one. */
   private watching: Watch | null = null
-  /** What the window shows of the computer's issues and labels. */
+  /** What the window shows of the computer's issues. */
   readonly issues: IssueMirror
   /** What the window shows of the computer's routines. */
   readonly routines: RoutineMirror
@@ -253,14 +253,10 @@ export class ComputerMirror {
     projectFolderChanged: (root, folder) => this.takeFolder(root, folder),
     agentsChanged: (agents) => this.takeAgents(agents),
     filesChanged: (folder, entry) => this.takeFilesChanged(folder, entry),
-    issuesListing: (...args) => this.issues.functions.issuesListing(...args),
-    issuesListed: (rest) => this.issues.functions.issuesListed(rest),
+    issuesListing: (issues) => this.issues.functions.issuesListing(issues),
+    issuesListed: () => this.issues.functions.issuesListed(),
     issuesChanged: (issues) => this.issues.functions.issuesChanged(issues),
     issuesDeleted: (ids) => this.issues.functions.issuesDeleted(ids),
-    labelsChanged: (labels) => this.issues.functions.labelsChanged(labels),
-    labelEventsAdded: (events) => this.issues.functions.labelEventsAdded(events),
-    subIssuesChanged: (links) => this.issues.functions.subIssuesChanged(links),
-    dependenciesChanged: (links) => this.issues.functions.dependenciesChanged(links),
     routinesListing: (routines) => this.routines.functions.routinesListing(routines),
     routinesListed: () => this.routines.functions.routinesListed(),
   }

@@ -1,17 +1,5 @@
-import {
-  CopyIcon,
-  CornerLeftUpIcon,
-  DeleteIcon,
-  FlagIcon,
-  LinkIcon,
-  ListTreeIcon,
-  OctagonMinusIcon,
-  SquarePlusIcon,
-  Trash2Icon,
-  UnlinkIcon,
-} from 'lucide-react'
+import { CopyIcon, DeleteIcon, LinkIcon, Trash2Icon } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { ISSUE_WORKFLOW } from '../../../shared/built-in-workflow'
 import { isIssueOpen, issueIdentifier, type Issue } from '../../../shared/issues'
 import { api } from '../../lib/api'
 import { issuePlace, projectFolder, projectsOfIssueComputer } from '../../lib/issue-projects'
@@ -19,15 +7,7 @@ import { PRIORITY_OPTIONS, STATUS_OPTIONS } from '../../lib/issue-properties'
 import { projectOptions } from '../../lib/project-choices'
 import { formatModShortcut } from '../../lib/shortcuts'
 import { dateTime, shortDate } from '../../lib/time'
-import { cn } from '../../lib/utils'
-import {
-  focusAfterOverlay,
-  issueLabelsOf,
-  shownParentOf,
-  startBlockersOf,
-  useAppStore,
-  waitCountsOf,
-} from '../../store/app-store'
+import { focusAfterOverlay, useAppStore } from '../../store/app-store'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -41,8 +21,6 @@ import {
 } from '../ui/context-menu'
 import { PriorityIcon, StatusIcon } from './issue-icons'
 import { IssueSendButton } from './issue-send-button'
-import { IssueStartButton } from './issue-start-button'
-import { LabelChip } from './labels'
 import { pickByDigit, PropertyMenuItems, type PropertyMenu } from './property-menu'
 import { PriorityOptionIcon, ProjectOptionIcon, StatusOptionIcon } from './property-picker'
 import { useComputers, useIssueProjects } from './use-issue-projects'
@@ -72,42 +50,12 @@ function PropertySubmenu<T extends string | number | null>({
   )
 }
 
-/** A count of issues, as a title says it: "1 issue", "2 issues". */
-const issueCount = (count: number) => (count === 1 ? '1 issue' : `${count} issues`)
-
-/**
- * How many issues an issue waits on (`blocked`), with a red icon, or how
- * many wait on it (`blocking`), as Linear's rows show them.
- */
-function WaitCount({ kind, count }: { kind: 'blocked' | 'blocking'; count: number }) {
-  const Icon = kind === 'blocked' ? OctagonMinusIcon : FlagIcon
-  return (
-    <span
-      className="flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-xs text-muted-foreground tabular-nums"
-      title={
-        kind === 'blocked' ? `Blocked by ${issueCount(count)}` : `Blocking ${issueCount(count)}`
-      }
-      data-testid={`issue-row-${kind}`}
-      data-count={count}
-    >
-      <Icon
-        aria-hidden
-        className={cn('size-3', kind === 'blocked' ? 'text-red-500' : 'text-orange-500')}
-      />
-      {count}
-    </span>
-  )
-}
-
 /**
  * An issue in the list, as Linear shows it: its priority, its identifier, its
- * status, its title, followed by its labels, how many issues it waits on and
- * how many wait on it, its project if any, and when it was created, and at
- * the end, for an issue neither done nor canceled, its start button. Click it
- * to show its page; right-click it to change its status, priority or
- * project, start a new session for it, copy it, give it a parent or
- * sub-issues, take it from its parent, mark it as blocked by an issue or
- * blocking one, or delete it.
+ * status, its title, its project if any, and when it was created, and at the
+ * end, for an issue neither done nor canceled, its send button. Click it to
+ * show its page; right-click it to change its status, priority or project,
+ * copy it, or delete it.
  */
 export function IssueRow({
   issue,
@@ -136,16 +84,8 @@ export function IssueRow({
   const copyIssueIdentifier = useAppStore((state) => state.copyIssueIdentifier)
   const copyIssueTitle = useAppStore((state) => state.copyIssueTitle)
   const requestDeleteIssue = useAppStore((state) => state.requestDeleteIssue)
-  const openIssuePicker = useAppStore((state) => state.openIssuePicker)
-  const setIssueParents = useAppStore((state) => state.setIssueParents)
-  const hasParent = useAppStore((state) => shownParentOf(state, issue.id) !== undefined)
   const [menuOpen, setMenuOpen] = useState(false)
   const [sendOpen, setSendOpen] = useState(false)
-  const labels = useAppStore((state) => issueLabelsOf(state, issue.id))
-  const startNewSession = useAppStore((state) => state.startNewSession)
-  const canStart = useAppStore((state) => startBlockersOf(state, issue).length === 0)
-  const waitedOn = useAppStore((state) => waitCountsOf(state, issue.id).waitedOn)
-  const waiting = useAppStore((state) => waitCountsOf(state, issue.id).waiting)
 
   return (
     <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -174,36 +114,13 @@ export function IssueRow({
             {issueIdentifier(issue.id)}
           </span>
           <StatusIcon status={issue.status} />
-          {labels.length === 0 ? (
-            <span
-              className="min-w-0 flex-1 truncate font-medium"
-              data-user-text=""
-              data-testid="issue-row-title"
-            >
-              {issue.title}
-            </span>
-          ) : (
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              {/* Room for the ink of its last letter, which its width would cut. */}
-              <span
-                className="min-w-0 truncate pr-0.5 font-medium"
-                data-user-text=""
-                data-testid="issue-row-title"
-              >
-                {issue.title}
-              </span>
-              <span
-                className="flex max-w-[45%] shrink-0 items-center gap-1 overflow-hidden"
-                data-testid="issue-row-labels"
-              >
-                {labels.map((label) => (
-                  <LabelChip key={label.id} label={label} className="h-5 shrink-0" />
-                ))}
-              </span>
-            </span>
-          )}
-          {waitedOn > 0 && <WaitCount kind="blocked" count={waitedOn} />}
-          {waiting > 0 && <WaitCount kind="blocking" count={waiting} />}
+          <span
+            className="min-w-0 flex-1 truncate font-medium"
+            data-user-text=""
+            data-testid="issue-row-title"
+          >
+            {issue.title}
+          </span>
           {place !== null && (
             <span
               className="max-w-[30%] shrink-0 truncate text-xs text-muted-foreground"
@@ -224,22 +141,15 @@ export function IssueRow({
           </time>
         </button>
         {/* Beside the row's button, which it cannot be inside: clicking it does not show the issue. */}
-        {isIssueOpen(issue) &&
-          (ISSUE_WORKFLOW === null ? (
-            <IssueSendButton
-              issue={issue}
-              tooltipSide="top"
-              open={sendOpen}
-              onOpenChange={setSendOpen}
-              className="absolute top-1/2 right-2 -translate-y-1/2"
-            />
-          ) : (
-            <IssueStartButton
-              issue={issue}
-              tooltipSide="top"
-              className="absolute top-1/2 right-2 -translate-y-1/2"
-            />
-          ))}
+        {isIssueOpen(issue) && (
+          <IssueSendButton
+            issue={issue}
+            tooltipSide="top"
+            open={sendOpen}
+            onOpenChange={setSendOpen}
+            className="absolute top-1/2 right-2 -translate-y-1/2"
+          />
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-48 [app-region:no-drag]" finalFocus={focusAfterOverlay}>
         <PropertySubmenu
@@ -267,19 +177,6 @@ export function IssueRow({
           close={() => setMenuOpen(false)}
         />
         <ContextMenuSeparator />
-        {ISSUE_WORKFLOW !== null && (
-          <>
-            <ContextMenuItem
-              disabled={!canStart}
-              onClick={() => void startNewSession(issue.id)}
-              data-testid="issue-menu-start-new-session"
-            >
-              <SquarePlusIcon />
-              Start new session
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-          </>
-        )}
         <ContextMenuItem
           onClick={() => copyIssueIdentifier(issue.id)}
           data-testid="issue-menu-copy-id"
@@ -293,49 +190,6 @@ export function IssueRow({
         >
           <CopyIcon />
           Copy title
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          onClick={() => openIssuePicker('parent', issue.id)}
-          data-testid="issue-menu-sub-issue-of"
-        >
-          <CornerLeftUpIcon />
-          Sub-issue of…
-        </ContextMenuItem>
-        <ContextMenuItem
-          onClick={() => openIssuePicker('sub-issues', issue.id)}
-          data-testid="issue-menu-parent-of"
-        >
-          <ListTreeIcon />
-          Parent of…
-        </ContextMenuItem>
-        {hasParent && (
-          <ContextMenuItem
-            onClick={() =>
-              void setIssueParents(
-                [{ issueId: issue.id, parentId: null }],
-                'Could not remove the parent issue.',
-              )
-            }
-            data-testid="issue-menu-remove-parent"
-          >
-            <UnlinkIcon />
-            Remove parent
-          </ContextMenuItem>
-        )}
-        <ContextMenuItem
-          onClick={() => openIssuePicker('blocked-by', issue.id)}
-          data-testid="issue-menu-blocked-by"
-        >
-          <OctagonMinusIcon />
-          Blocked by…
-        </ContextMenuItem>
-        <ContextMenuItem
-          onClick={() => openIssuePicker('blocking', issue.id)}
-          data-testid="issue-menu-blocking"
-        >
-          <FlagIcon />
-          Blocking…
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem

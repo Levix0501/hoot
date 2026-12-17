@@ -6,7 +6,6 @@ import {
   KeyRoundIcon,
   MonitorIcon,
   SunMoonIcon,
-  TagIcon,
 } from 'lucide-react'
 import { useEffect, type ComponentType } from 'react'
 import { api } from '../../lib/api'
@@ -25,7 +24,6 @@ import { AgentsPage } from './agents-page'
 import { AppearancePage } from './appearance-page'
 import { ArchivePage } from './archive-page'
 import { ComputersPage } from './computers-page'
-import { LabelsPage } from './labels-page'
 import { ProvidersPage } from './providers-page'
 
 /**
@@ -41,7 +39,6 @@ const SECTIONS: ReadonlyArray<{
   { id: 'providers', label: 'Providers', icon: KeyRoundIcon },
   { id: 'computers', label: 'Computers', icon: MonitorIcon },
   { id: 'appearance', label: 'Appearance', icon: SunMoonIcon },
-  { id: 'labels', label: 'Labels', icon: TagIcon },
   { id: 'archive', label: 'Archive', icon: ArchiveIcon },
   { id: 'about', label: 'About', icon: InfoIcon },
 ]
@@ -166,8 +163,6 @@ export function SettingsView() {
         <ComputersPage />
       ) : section === 'about' ? (
         <AboutPage />
-      ) : section === 'labels' ? (
-        <LabelsPage />
       ) : section === 'archive' ? (
         <ArchivePage />
       ) : section === 'agents' && api.manageAgents ? (

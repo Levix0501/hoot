@@ -57,7 +57,7 @@ export function computerOfId(
   return computers.find((computer) => computer.slot === remote.slot)
 }
 
-/** Whether two ids in the window are of the same computer's issues, labels or projects. */
+/** Whether two ids in the window are of the same computer's issues or projects. */
 export function sameComputer(a: number, b: number): boolean {
   return (parseRemoteId(a)?.slot ?? 0) === (parseRemoteId(b)?.slot ?? 0)
 }

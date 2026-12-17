@@ -2,21 +2,12 @@ import http from 'node:http'
 import net from 'node:net'
 import {
   SESSION_HEADER,
-  type BatchAnswer,
-  type BatchIssue,
   type CreatedIssueAnswer,
-  type DeletedLabelAnswer,
-  type EditedIssueAnswer,
   type HookEventAnswer,
   type HookEventReport,
   type IssueAnswer,
-  type IssueEdit,
   type IssueListAnswer,
-  type LabelAnswer,
-  type LabelEdit,
-  type LabelListAnswer,
   type NewHootIssue,
-  type NewHootLabel,
   type SessionAnswer,
 } from '../shared/hoot-cli'
 import { readNdjson, writeNdjson } from '../pty-host/ndjson-stream'
@@ -92,42 +83,6 @@ export class HootClient {
   /** Creates an issue in the session's project. */
   createIssue(issue: NewHootIssue): Promise<CreatedIssueAnswer> {
     return this.ask('POST', '/issues', issue)
-  }
-
-  /**
-   * Changes the parent, the sub-issues, the dependencies and the labels of
-   * the issue with this number, given in decimal digits, in the session's
-   * project.
-   */
-  editIssue(digits: string, edit: IssueEdit): Promise<EditedIssueAnswer> {
-    return this.ask('PATCH', `/issues/${digits}`, edit)
-  }
-
-  /**
-   * Creates sub-issues of the issue with this number, given in decimal
-   * digits, in the session's project, all together or none.
-   */
-  createBatch(digits: string, issues: BatchIssue[]): Promise<BatchAnswer> {
-    return this.ask('POST', `/issues/${digits}/sub-issues`, { issues })
-  }
-
-  /** Every label. */
-  listLabels(): Promise<LabelListAnswer> {
-    return this.ask('GET', '/labels')
-  }
-
-  createLabel(label: NewHootLabel): Promise<LabelAnswer> {
-    return this.ask('POST', '/labels', label)
-  }
-
-  /** Changes the label with this name. */
-  editLabel(name: string, edit: LabelEdit): Promise<LabelAnswer> {
-    return this.ask('PATCH', `/labels/${encodeURIComponent(name)}`, edit)
-  }
-
-  /** Deletes the label with this name. */
-  deleteLabel(name: string): Promise<DeletedLabelAnswer> {
-    return this.ask('DELETE', `/labels/${encodeURIComponent(name)}`)
   }
 
   /**

@@ -45,7 +45,6 @@ import {
 } from '../providers/codex-catalog'
 import { codexProviderLaunch, tomlString } from '../providers/codex-config'
 import type { LoginEnvironment } from '../tools/tool-service'
-import type { SessionFiles } from '../workflows/workflow-executor'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
 import { infoBarFilePath } from './claude-code-plugin'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig } from './opencode-plugin'
@@ -180,23 +179,37 @@ export interface ChatLaunch {
   ownFolder?: boolean
 }
 
+/** The file of a session started from an issue, and the branch of its worktree. */
+export interface SessionFiles {
+  /** The absolute path of the issue's file. */
+  issueFile: string
+  branch: string
+}
+
 /**
  * What a session started from an issue sends Claude Code: the issue's title
- * and description, the text of the file of its workflow, if the session has
- * one, and the first message, given the files once they are written and the
- * branch of the worktree the session runs in.
+ * and description, and the first message, given the issue's file once it is
+ * written and the branch of the worktree the session runs in.
  */
 export interface SentIssue extends Pick<Issue, 'title' | 'description'> {
   branch: string
-  workflowFile: string | null
   firstMessage(files: SessionFiles): string
+}
+
+/**
+ * The first message of a session started from an issue, without one of its
+ * own: where the issue's file is, and the branch of the worktree made for the
+ * issue, in which the agent works on it.
+ */
+export function plainFirstMessage({ issueFile, branch }: SessionFiles): string {
+  return [
+    `The issue to work on is in \`${issueFile}\`.`,
+    `This is a Git worktree of the project, on the branch \`${branch}\`, made for this issue.`,
+  ].join('\n\n')
 }
 
 /** The name of the file that holds an issue sent to a session, in the session's own folder. */
 const ISSUE_FILE_NAME = 'issue.md'
-
-/** The name of the file of the issue's workflow, beside the issue's file. */
-const WORKFLOW_FILE_NAME = 'workflow.md'
 
 /**
  * The longest issue message, in UTF-16 code units, sent inline on an agent's
@@ -448,9 +461,9 @@ export function issueFileText(issue: Pick<Issue, 'title' | 'description'>): stri
 /**
  * The arguments that send an issue to Claude Code, after its own: the issue's
  * title as the session's name, and the first message, which points to the
- * files and starts the step, without its NUL characters. The folder of the
- * files is in the session's working directory, where Claude Code reads them
- * at any permission level without asking. Each option and its value are one
+ * issue's file, without its NUL characters. The folder of the file is in the
+ * session's working directory, where Claude Code reads it at any permission
+ * level without asking. Each option and its value are one
  * argument, so that a title starting with `-` is still the name, and `--` ends
  * the options, so that a first message starting with `-`, such as one from
  * `hoot session start --prompt-file` that starts with a list, is still the
@@ -463,7 +476,6 @@ export function sentIssueArgs(issueFolder: string, issue: SentIssue): string[] {
     withoutNul(
       issue.firstMessage({
         issueFile: path.join(issueFolder, ISSUE_FILE_NAME),
-        workflowFile: path.join(issueFolder, WORKFLOW_FILE_NAME),
         branch: issue.branch,
       }),
     ),
@@ -471,18 +483,15 @@ export function sentIssueArgs(issueFolder: string, issue: SentIssue): string[] {
 }
 
 /**
- * Writes the file of an issue sent to a session, and the file of its
- * workflow if it has one, in a new folder of the session's own in `.hoot/tmp`
- * of its working directory (see `temporaryFolderOf`), and returns that folder.
+ * Writes the file of an issue sent to a session in a new folder of the
+ * session's own in `.hoot/tmp` of its working directory (see
+ * `temporaryFolderOf`), and returns that folder.
  */
 async function writeIssueFolder(cwd: string, issue: SentIssue): Promise<string> {
   let folder: string | null = null
   try {
     folder = await fs.mkdtemp(path.join(await temporaryFolderOf(cwd), 'issue-'))
     await fs.writeFile(path.join(folder, ISSUE_FILE_NAME), issueFileText(issue))
-    if (issue.workflowFile !== null) {
-      await fs.writeFile(path.join(folder, WORKFLOW_FILE_NAME), issue.workflowFile)
-    }
     return folder
   } catch (error) {
     if (folder !== null) await fs.rm(folder, { recursive: true, force: true }).catch(() => {})
@@ -508,7 +517,6 @@ export async function issueAgentFirstMessage(
     title: issue.title,
     description: issue.description,
     branch: '',
-    workflowFile: null,
     firstMessage: () => '',
   })
   const file = path.join(folder, ISSUE_FILE_NAME)

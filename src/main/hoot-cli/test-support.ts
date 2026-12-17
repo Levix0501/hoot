@@ -4,19 +4,15 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { BUILT_IN_WORKFLOW } from '../../shared/built-in-workflow'
-import { waitedOnIds } from '../../shared/dependencies'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { ToolsState } from '../../shared/ipc'
-import { issueIdentifier, type Issue } from '../../shared/issues'
+import type { Issue } from '../../shared/issues'
 import { startBlockers } from '../../shared/start-blockers'
-import { databaseFile, transaction } from '../database/database'
+import { databaseFile } from '../database/database'
 import { openTestDatabase } from '../database/test-support'
 import { IssueStore } from '../issues/issue-store'
-import { LabelStore } from '../labels/label-store'
 import { ProjectStore } from '../projects/project-store'
 import { removeTestFolder } from '../test-support'
-import { WorkflowExecutor } from '../workflows/workflow-executor'
 import { HootServer, type HootIssueMedia, type StartedSession } from './hoot-server'
 
 /** The tools state once a detection has found Claude Code. */
@@ -31,13 +27,12 @@ export const CLAUDE_FOUND: ToolsState = {
 
 /**
  * A Hoot for hoot to talk to in tests: its database in a temporary folder,
- * with the projects `gamma` and `hotel`, a session in each, the labels, the
- * executor of the issues' workflow, and the server that answers hoot,
- * listening on a socket in the same folder (see `socketIn`). Sessions it is
- * asked for are started as `setStartSession` says, by default in the worktree
- * `/worktrees/<project>/iss-<n>`, giving the issue the label of the step it
- * starts at as the window does. Descriptions are read and written as they
- * are, unless `setMedia` says otherwise.
+ * with the projects `gamma` and `hotel`, a session in each, and the server
+ * that answers hoot, listening on a socket in the same folder (see
+ * `socketIn`). Sessions it is asked for are started as `setStartSession`
+ * says, by default in the worktree `/worktrees/<project>/iss-<n>`.
+ * Descriptions are read and written as they are, unless `setMedia` says
+ * otherwise.
  */
 export async function startTestHoot() {
   const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-cli-')))
@@ -45,16 +40,12 @@ export async function startTestHoot() {
   let clock = Date.UTC(2026, 9, 12, 6, 3)
   const projects = new ProjectStore(db)
   const issues = new IssueStore(db, () => clock)
-  const labels = new LabelStore(db, () => clock)
-  const workflows = new WorkflowExecutor(db, BUILT_IN_WORKFLOW, labels, () => clock)
   let tools: ToolsState = CLAUDE_FOUND
   /** The sessions asked for, in order: the issue and the first message given, if any. */
   const startedSessions: Array<{ issueId: number; prompt: string | null }> = []
   let startSession = async (issueId: number): Promise<StartedSession> => {
     const issue = issues.get(issueId)!
     const project = projects.list().find((candidate) => candidate.id === issue.projectId)!
-    const start = workflows.sessionStart(issueId, issueIdentifier(issueId))
-    if (start.ok) workflows.sessionStarted(issueId, start.step, 'agent')
     return { ok: true, worktreePath: `/worktrees/${project.name}/iss-${issueId}` }
   }
   const gamma = projects.add('/work/gamma').project
@@ -81,25 +72,12 @@ export async function startTestHoot() {
       const project = root === undefined ? undefined : projects.find(root)
       return project ? { ok: true, project } : { ok: false, message: 'No such session.' }
     },
-    listProjects: () => projects.list(),
     issues,
-    labels,
-    together: (body) => transaction(db, body),
     media: {
       given: (sessionId, description) => media.given(sessionId, description),
       written: (description) => media.written(description),
     },
-    startBlockers: (issue) =>
-      startBlockers(
-        tools,
-        issue,
-        waitedOnIds(
-          new Map(issues.list().map((shown) => [shown.id, shown])),
-          issues.dependencies().links,
-          issue.id,
-        ),
-        workflows.progress(issue.id),
-      ),
+    startBlockers: (issue) => startBlockers(tools, issue),
     startSession: (issueId, prompt) => {
       startedSessions.push({ issueId, prompt })
       return startSession(issueId)
@@ -116,8 +94,6 @@ export async function startTestHoot() {
     gamma,
     hotel,
     sessions,
-    labels,
-    workflows,
     /** The sessions hoot asked for, in order. */
     startedSessions,
     /** Sets what Hoot knows of the tools from now on. */

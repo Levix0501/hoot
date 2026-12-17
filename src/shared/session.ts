@@ -36,8 +36,8 @@ export interface SessionInfo {
    */
   providerId: string | null
   /**
-   * The issue whose start button started the session, which Claude Code was
-   * sent when it started; `null` for any other session.
+   * The issue the session was started for, which Claude Code was sent when
+   * it started; `null` for any other session.
    */
   issueId: number | null
   status: SessionStatus

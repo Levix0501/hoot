@@ -252,29 +252,8 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.addIssueMedia, placeId, type, bytes, source),
   givenIssueDescription: (issueId, sessionId) =>
     ipcRenderer.invoke(IpcChannel.givenIssueDescription, issueId, sessionId),
-  createSubIssue: (parentId, issue) =>
-    ipcRenderer.invoke(IpcChannel.createSubIssue, parentId, issue),
-  listSubIssues: () => ipcRenderer.invoke(IpcChannel.listSubIssues),
-  setIssueParents: (changes) => ipcRenderer.invoke(IpcChannel.setIssueParents, changes),
-  onSubIssuesChanged: (listener) => subscribe(IpcChannel.subIssuesChanged, listener),
-  listDependencies: () => ipcRenderer.invoke(IpcChannel.listDependencies),
-  changeDependencies: (change) => ipcRenderer.invoke(IpcChannel.changeDependencies, change),
-  createDependentIssue: (issue, dependency) =>
-    ipcRenderer.invoke(IpcChannel.createDependentIssue, issue, dependency),
-  onDependenciesChanged: (listener) => subscribe(IpcChannel.dependenciesChanged, listener),
   onIssuesChanged: (listener) => subscribe(IpcChannel.issuesChanged, listener),
   onIssuesDeleted: (listener) => subscribe(IpcChannel.issuesDeleted, listener),
-  listLabels: () => ipcRenderer.invoke(IpcChannel.listLabels),
-  onLabelsChanged: (listener) => subscribe(IpcChannel.labelsChanged, listener),
-  listLabelEvents: () => ipcRenderer.invoke(IpcChannel.listLabelEvents),
-  onLabelEventsAdded: (listener) => subscribe(IpcChannel.labelEventsAdded, listener),
-  createLabel: (label) => ipcRenderer.invoke(IpcChannel.createLabel, label),
-  editLabel: (id, changes) => ipcRenderer.invoke(IpcChannel.editLabel, id, changes),
-  deleteLabel: (id) => ipcRenderer.invoke(IpcChannel.deleteLabel, id),
-  createLabelGroup: (name) => ipcRenderer.invoke(IpcChannel.createLabelGroup, name),
-  deleteLabelGroup: (id) => ipcRenderer.invoke(IpcChannel.deleteLabelGroup, id),
-  changeIssueLabels: (issueId, change) =>
-    ipcRenderer.invoke(IpcChannel.changeIssueLabels, issueId, change),
   onSessionStartRequested: (listener) => subscribe(IpcChannel.sessionStartRequested, listener),
   answerSessionStart: (requestId, answer) =>
     ipcRenderer.send(IpcChannel.answerSessionStart, requestId, answer),

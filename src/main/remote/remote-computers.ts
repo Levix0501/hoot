@@ -3,14 +3,11 @@ import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
-import type { Dependency } from '../../shared/dependencies'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { Issue } from '../../shared/issues'
-import type { LabelEvent } from '../../shared/labels'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { Routine } from '../../shared/routines'
 import type { SessionInfo } from '../../shared/session'
-import type { SubIssueLink } from '../../shared/sub-issues'
 import type { WindowsPty } from '../../shared/windows-pty'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import {
@@ -49,7 +46,6 @@ import {
   welcomeVersion,
   type ClientFunctions,
   type HostFunctions,
-  type HostLabels,
 } from './remote-protocol'
 import type { Identity, RemoteStore, StoredComputer } from './remote-store'
 
@@ -399,10 +395,6 @@ export interface RemoteComputersEvents {
   'issues-changed': [issues: Issue[]]
   /** Issues deleted there, or that no longer show. */
   'issues-deleted': [ids: number[]]
-  'labels-changed': []
-  'label-events-added': [events: LabelEvent[]]
-  'sub-issues-changed': []
-  'dependencies-changed': []
   'routines-changed': []
 }
 
@@ -468,27 +460,6 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
   /** The issues of the computers, by their ids in the window (see `remoteId`), as are the rest. */
   issues(): Issue[] {
     return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.list())
-  }
-
-  labels(): HostLabels {
-    const all = [...this.mirrors.values()].map((mirror) => mirror.issues.listLabels())
-    return {
-      groups: all.flatMap((labels) => labels.groups),
-      labels: all.flatMap((labels) => labels.labels),
-      issueLabels: all.flatMap((labels) => labels.issueLabels),
-    }
-  }
-
-  labelEvents(): LabelEvent[] {
-    return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.listLabelEvents())
-  }
-
-  subIssueLinks(): SubIssueLink[] {
-    return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.listSubIssues())
-  }
-
-  dependencyLinks(): Dependency[] {
-    return [...this.mirrors.values()].flatMap((mirror) => mirror.issues.listDependencies())
   }
 
   /**
@@ -706,10 +677,6 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         },
         issuesChanged: (issues) => this.emit('issues-changed', issues),
         issuesDeleted: (ids) => this.emit('issues-deleted', ids),
-        labelsChanged: () => this.emit('labels-changed'),
-        labelEventsAdded: (events) => this.emit('label-events-added', events),
-        subIssuesChanged: () => this.emit('sub-issues-changed'),
-        dependenciesChanged: () => this.emit('dependencies-changed'),
         routinesChanged: () => this.emit('routines-changed'),
       },
     })

@@ -2,31 +2,18 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CopyIcon,
-  CornerLeftUpIcon,
   DeleteIcon,
   EllipsisIcon,
-  FlagIcon,
   LinkIcon,
-  ListTreeIcon,
-  OctagonMinusIcon,
-  SquarePlusIcon,
   Trash2Icon,
-  UnlinkIcon,
 } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { ISSUE_WORKFLOW } from '../../../shared/built-in-workflow'
 import { isIssueOpen, issueTitle, type Issue } from '../../../shared/issues'
 import { api } from '../../lib/api'
 import { issuePageOrder } from '../../lib/project-choices'
 import { formatModShortcut } from '../../lib/shortcuts'
-import {
-  focusAfterOverlay,
-  isListed,
-  shownParentOf,
-  startBlockersOf,
-  useAppStore,
-} from '../../store/app-store'
+import { focusAfterOverlay, isListed, useAppStore } from '../../store/app-store'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -39,29 +26,17 @@ import {
 import { Kbd } from '../ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { DescriptionEditor, type DescriptionEditorHandle } from './description-editor'
-import { IssueActivity } from './issue-activity'
 import { IssueProperties } from './issue-properties'
 import { IssueSendButton } from './issue-send-button'
-import { IssueStartButton } from './issue-start-button'
 import { IssuesBreadcrumb, IssuesTopRow } from './issues-top-row'
-import { ParentLine, SubIssuesSection, type SubIssuesHandle } from './sub-issues'
 import { TitleField } from './title-field'
 import { useIssueShortcuts } from './use-issue-shortcuts'
 
-/**
- * The issue's menu in the title row: starting a new session for it, copying
- * it, giving it a parent or sub-issues, taking it from its parent, marking it
- * as blocked by an issue or blocking one, and deleting it.
- */
+/** The issue's menu in the title row: copying it, and deleting it. */
 function IssueMenu({ issue }: { issue: Issue }) {
   const copyIssueIdentifier = useAppStore((state) => state.copyIssueIdentifier)
   const copyIssueTitle = useAppStore((state) => state.copyIssueTitle)
   const requestDeleteIssue = useAppStore((state) => state.requestDeleteIssue)
-  const openIssuePicker = useAppStore((state) => state.openIssuePicker)
-  const setIssueParents = useAppStore((state) => state.setIssueParents)
-  const hasParent = useAppStore((state) => shownParentOf(state, issue.id) !== undefined)
-  const startNewSession = useAppStore((state) => state.startNewSession)
-  const canStart = useAppStore((state) => startBlockersOf(state, issue).length === 0)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -81,19 +56,6 @@ function IssueMenu({ issue }: { issue: Issue }) {
         className="w-auto min-w-48 [app-region:no-drag]"
         finalFocus={focusAfterOverlay}
       >
-        {ISSUE_WORKFLOW !== null && (
-          <>
-            <DropdownMenuItem
-              disabled={!canStart}
-              onClick={() => void startNewSession(issue.id)}
-              data-testid="issue-menu-start-new-session"
-            >
-              <SquarePlusIcon />
-              Start new session
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
         <DropdownMenuItem
           onClick={() => copyIssueIdentifier(issue.id)}
           data-testid="issue-menu-copy-id"
@@ -107,52 +69,6 @@ function IssueMenu({ issue }: { issue: Issue }) {
         >
           <CopyIcon />
           Copy title
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={() => openIssuePicker('parent', issue.id)}
-          data-testid="issue-menu-sub-issue-of"
-        >
-          <CornerLeftUpIcon />
-          Sub-issue of…
-          <DropdownMenuShortcut>
-            {formatModShortcut({ shift: true, key: 'P' })}
-          </DropdownMenuShortcut>
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => openIssuePicker('sub-issues', issue.id)}
-          data-testid="issue-menu-parent-of"
-        >
-          <ListTreeIcon />
-          Parent of…
-        </DropdownMenuItem>
-        {hasParent && (
-          <DropdownMenuItem
-            onClick={() =>
-              void setIssueParents(
-                [{ issueId: issue.id, parentId: null }],
-                'Could not remove the parent issue.',
-              )
-            }
-            data-testid="issue-menu-remove-parent"
-          >
-            <UnlinkIcon />
-            Remove parent
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onClick={() => openIssuePicker('blocked-by', issue.id)}
-          data-testid="issue-menu-blocked-by"
-        >
-          <OctagonMinusIcon />
-          Blocked by…
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => openIssuePicker('blocking', issue.id)}
-          data-testid="issue-menu-blocking"
-        >
-          <FlagIcon />
-          Blocking…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -244,16 +160,14 @@ function IssueTitle({ issue, onEnter }: { issue: Issue; onEnter(): void }) {
 }
 
 /**
- * An issue's page, laid out as Linear's: the title, with the issue it is a
- * sub-issue of under it, the description, its sub-issues and the activity,
- * with the properties beside them on a wide page or under the title on a
- * narrow one. The title and the description are edited where they show, and
- * saved as they change. J and K show the next and previous issue of the
- * issue list, S and P change the status and priority, ⌘⇧O adds a sub-issue,
- * ⌘⇧P picks the parent, and Esc goes back to the list. In a pane (`inPane`),
- * where its tab names it, it has no title row, its menu shows beside its
- * actions, and its keys work only while the pane is the focused one
- * (`focused`), without J, K and Esc.
+ * An issue's page, laid out as Linear's: the title and the description, with
+ * the properties beside them on a wide page or under the title on a narrow
+ * one. The title and the description are edited where they show, and saved
+ * as they change. J and K show the next and previous issue of the issue list,
+ * S and P change the status and priority, and Esc goes back to the list. In a
+ * pane (`inPane`), where its tab names it, it has no title row, its menu
+ * shows beside its actions, and its keys work only while the pane is the
+ * focused one (`focused`), without J, K and Esc.
  */
 export function IssuePage({
   issueId,
@@ -275,11 +189,9 @@ export function IssuePage({
   const openNewIssue = useAppStore((state) => state.openNewIssue)
   const requestDeleteIssue = useAppStore((state) => state.requestDeleteIssue)
   const updateIssue = useAppStore((state) => state.updateIssue)
-  const openIssuePicker = useAppStore((state) => state.openIssuePicker)
   const [statusOpen, setStatusOpen] = useState(false)
   const [priorityOpen, setPriorityOpen] = useState(false)
   const description = useRef<DescriptionEditorHandle>(null)
-  const subIssues = useRef<SubIssuesHandle>(null)
 
   // The issues in the order of the issue list as it is, or of every issue
   // when the list does not show this one.
@@ -318,12 +230,6 @@ export function IssuePage({
         case 'back-to-list':
           if (inPane) return false
           showIssueList()
-          return true
-        case 'new-sub-issue':
-          subIssues.current?.openCard()
-          return true
-        case 'set-parent':
-          openIssuePicker('parent', issue.id)
           return true
       }
     },
@@ -375,22 +281,16 @@ export function IssuePage({
         </IssuesTopRow>
       )}
       <div className="@container/issue min-h-0 flex-1 overflow-y-auto" data-testid="issue-scroll">
-        <div className="mx-auto grid w-full max-w-6xl gap-x-12 gap-y-4 px-6 pt-1 pb-12 [grid-template-areas:'toolbar'_'title'_'properties'_'description'_'sub-issues'_'activity'] @2xl/issue:grid-cols-[minmax(0,1fr)_15rem] @2xl/issue:grid-rows-[auto_auto_auto_auto_1fr] @2xl/issue:[grid-template-areas:'._toolbar'_'title_properties'_'description_properties'_'sub-issues_properties'_'activity_properties']">
+        <div className="mx-auto grid w-full max-w-6xl gap-x-12 gap-y-4 px-6 pt-1 pb-12 [grid-template-areas:'toolbar'_'title'_'properties'_'description'] @2xl/issue:grid-cols-[minmax(0,1fr)_15rem] @2xl/issue:grid-rows-[auto_auto_1fr] @2xl/issue:[grid-template-areas:'._toolbar'_'title_properties'_'description_properties']">
           <div
             className="flex min-h-7 justify-end gap-2 [grid-area:toolbar]"
             data-testid="issue-actions"
           >
-            {isIssueOpen(issue) &&
-              (ISSUE_WORKFLOW === null ? (
-                <IssueSendButton issue={issue} tooltipSide="bottom" />
-              ) : (
-                <IssueStartButton issue={issue} tooltipSide="bottom" />
-              ))}
+            {isIssueOpen(issue) && <IssueSendButton issue={issue} tooltipSide="bottom" />}
             {inPane && <IssueMenu issue={issue} />}
           </div>
           <div className="min-w-0 [grid-area:title]">
             <IssueTitle issue={issue} onEnter={() => description.current?.focus()} />
-            <ParentLine issue={issue} />
           </div>
           <IssueProperties
             issue={issue}
@@ -406,15 +306,9 @@ export function IssuePage({
             onChange={(markdown) => updateIssue(issue.id, { description: markdown })}
             escapeBlurs
             mediaPlaceId={issue.id}
-            className="[grid-area:description] [&_.tiptap]:min-h-24"
+            className="self-start [grid-area:description] [&_.tiptap]:min-h-24"
             testId="issue-description"
           />
-          <SubIssuesSection
-            ref={subIssues}
-            issue={issue}
-            className="self-start [grid-area:sub-issues]"
-          />
-          <IssueActivity issue={issue} className="mt-6 self-start [grid-area:activity]" />
         </div>
       </div>
     </div>

@@ -27,34 +27,17 @@ import {
   type AddProjectResult,
   type ArchiveChatResult,
   type CreateChatResult,
-  type CreateLabelGroupResult,
-  type CreateLabelResult,
   type CreateSavedSessionResult,
   type DeleteChatResult,
-  type DependencyChangeResult,
-  type IssueLabelsRequest,
-  type LabelChangeRequest,
-  type LabelChangeResult,
-  type NewIssueDependency,
-  type NewLabelRequest,
   type SessionStartAnswer,
   type StartSessionRequest,
   type StartSessionResult,
   type StartupState,
-  type SubIssueChangeResult,
   type UnarchiveChatResult,
   type WindowState,
 } from '../shared/ipc'
-import {
-  issueIdentifier,
-  type Issue,
-  type IssueChanges,
-  type IssueResult,
-  type NewIssue,
-} from '../shared/issues'
+import type { Issue, IssueChanges, IssueResult, NewIssue } from '../shared/issues'
 import { issueOfBranch } from '../shared/issue-worktrees'
-import type { Dependencies, Dependency } from '../shared/dependencies'
-import type { Labels } from '../shared/labels'
 import {
   MAX_ADDED_FILE_BYTES,
   MAX_OPENED_FILE_BYTES,
@@ -99,7 +82,6 @@ import {
   type RemoteAgent,
 } from '../shared/remote'
 import { SIDEBAR_TABS } from '../shared/sidebar-tabs'
-import type { ParentChange, SubIssueLink, SubIssues } from '../shared/sub-issues'
 import {
   agentName,
   canRun,
@@ -114,8 +96,6 @@ import {
 } from '../shared/providers'
 import { CODING_TOOL_IDS, TOOL_IDS, type CodingToolId } from '../shared/tools'
 import type { SystemMemory } from '../shared/usage'
-import { plainFirstMessage } from '../shared/workflow-text'
-import type { WorkflowStep } from '../shared/workflows'
 import type {
   CreateIssueWorktreeResult,
   CreateWorktreeRequest,
@@ -153,7 +133,6 @@ import {
   type AddIssueMediaResult,
 } from '../shared/issue-media'
 import type { IssueStore } from './issues/issue-store'
-import { LabelError, type LabelStore } from './labels/label-store'
 import type { AddProjectInspection } from './projects/add-project'
 import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
@@ -171,7 +150,12 @@ import type { RemoteService } from './remote/remote-service'
 import type { RoutineStore } from './routines/routine-store'
 import type { ModelsDev } from './providers/models-dev'
 import type { ProviderService } from './providers/provider-service'
-import { issueAgentFirstMessage, type AgentLaunch, type SentIssue } from './session/launch'
+import {
+  issueAgentFirstMessage,
+  plainFirstMessage,
+  type AgentLaunch,
+  type SentIssue,
+} from './session/launch'
 import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
 import type { SessionStartRequests } from './session/session-starts'
@@ -181,7 +165,6 @@ import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
 import type { ToolService } from './tools/tool-service'
 import type { UpdateService } from './updates/update-service'
-import type { WorkflowExecutor } from './workflows/workflow-executor'
 import { deletionInstruction } from './worktrees/deletion'
 import { mergeInstruction } from './worktrees/merge'
 import type { WorktreeJobBranch, WorktreeJobs } from './worktrees/worktree-jobs'
@@ -196,7 +179,6 @@ export interface IpcDependencies {
   /** The pictures and videos of this computer's issues. */
   issueMedia: IssueMediaStore
   routines: RoutineStore
-  labels: LabelStore
   tools: ToolService
   agents: AgentService
   launchSettings: LaunchSettingsStore
@@ -242,8 +224,6 @@ export interface IpcDependencies {
   worktreeJobs: WorktreeJobs
   /** The projects' own folders: whether each is there, and what is checked out in it. */
   projectFolders: ProjectFolders
-  /** Runs the issues' workflow; `null` while none runs. */
-  workflows: WorkflowExecutor | null
   /** The sessions hoot asked for, which the window answers. */
   sessionStarts: SessionStartRequests
   /** The All work page's chat: its agent, and the copies of what is attached in it. */
@@ -271,7 +251,6 @@ const startSessionRequest = z.object({
   toolId: z.enum(TOOL_IDS),
   agentId: z.string().min(1).max(100).nullable().optional(),
   issueId: rowId.nullable(),
-  startedBy: z.enum(['user', 'agent']).optional(),
   prompt: z.string().max(MAX_PROMPT_LENGTH).optional(),
   cols: terminalDimension,
   rows: terminalDimension,
@@ -313,22 +292,6 @@ const newIssue = z.object({
   status: issueStatus,
   priority: issuePriority,
 }) satisfies z.ZodType<NewIssue>
-const parentChanges = z
-  .array(z.strictObject({ issueId: rowId, parentId: rowId.nullable() }))
-  .min(1)
-  .max(1_000) satisfies z.ZodType<ParentChange[]>
-const dependency = z.strictObject({
-  issueId: rowId,
-  blockedById: rowId,
-}) satisfies z.ZodType<Dependency>
-const dependencyChange = z.strictObject({
-  add: z.array(dependency).max(1_000),
-  remove: z.array(dependency).max(1_000),
-})
-const newIssueDependency = z.union([
-  z.strictObject({ blocking: rowId }),
-  z.strictObject({ blockedBy: rowId }),
-]) satisfies z.ZodType<NewIssueDependency>
 const issueChanges = z.strictObject({
   title: issueTitle.optional(),
   description: issueDescription.optional(),
@@ -387,24 +350,6 @@ const chatMediaSource = z.strictObject({
   path: z.string(),
   bytes: z.instanceof(Uint8Array).nullable(),
 }) satisfies z.ZodType<ChatMediaSource>
-const labelField = z.string().max(100_000)
-const newLabelRequest = z.strictObject({
-  name: labelField,
-  color: labelField,
-  description: labelField,
-  groupId: rowId.nullable(),
-  issueId: rowId.optional(),
-}) satisfies z.ZodType<NewLabelRequest>
-const labelChangeRequest = z.strictObject({
-  name: labelField.optional(),
-  color: labelField.optional(),
-  description: labelField.optional(),
-  groupId: rowId.nullable().optional(),
-}) satisfies z.ZodType<LabelChangeRequest>
-const issueLabelsRequest = z.strictObject({
-  add: z.array(rowId).max(1_000),
-  remove: z.array(rowId).max(1_000),
-}) satisfies z.ZodType<IssueLabelsRequest>
 const sessionStartAnswer = z.union([
   z.strictObject({ ok: z.literal(true), worktreePath: z.string() }),
   z.strictObject({ ok: z.literal(false), message: z.string().max(100_000) }),
@@ -521,20 +466,9 @@ function changeRoutine(change: () => Routine | null, missing: string): RoutineRe
   }
 }
 
-/** Runs a change to labels, saying why it cannot be made instead of throwing a `LabelError`. */
-function changeLabels(change: () => void): LabelChangeResult {
-  try {
-    change()
-    return { ok: true }
-  } catch (error) {
-    if (error instanceof LabelError) return { ok: false, message: error.message }
-    throw error
-  }
-}
-
 /**
- * An issue of a project as it is saved now, which a session started from its
- * start button is sent, and whose worktree is named after it. Or why there is
+ * An issue of a project as it is saved now, which a session started for it is
+ * sent, and whose worktree is named after it. Or why there is
  * none: the issue is gone, or belongs to another project or to none.
  */
 function issueOfProject(
@@ -1467,8 +1401,6 @@ export function registerIpc(deps: IpcDependencies): void {
       saved = found.issue
     }
     let issue: SentIssue | null = null
-    /** The step of the issue's workflow the session starts at. */
-    let step: WorkflowStep | null = null
     if (request.worktreePath !== null) {
       // As it is now, which the sidebar then shows: it may be gone or missing since it last did.
       const worktree = await deps.worktrees.currentWorktree(
@@ -1492,17 +1424,6 @@ export function registerIpc(deps: IpcDependencies): void {
             message: `The worktree has no branch checked out: ${request.worktreePath}`,
           }
         }
-        // And, while the issues' workflow runs, the step of it the session
-        // starts at: the one of the label the issue carries now.
-        let workflowFile: string | null = null
-        let first: SentIssue['firstMessage'] = plainFirstMessage
-        if (deps.workflows !== null) {
-          const start = deps.workflows.sessionStart(saved.id, issueIdentifier(saved.id))
-          if (!start.ok) return start
-          step = start.step
-          workflowFile = start.workflowFile
-          first = start.firstMessage
-        }
         const { prompt } = request
         let description: string
         try {
@@ -1518,17 +1439,12 @@ export function registerIpc(deps: IpcDependencies): void {
           title: saved.title,
           description,
           branch: worktree.branch,
-          workflowFile,
-          firstMessage: prompt === undefined ? first : () => prompt,
+          firstMessage: prompt === undefined ? plainFirstMessage : () => prompt,
         }
       }
     }
     try {
       const session = await deps.sessions.start(request, issue, null, agent)
-      // Work on the issue goes on in the session from now on.
-      if (request.issueId !== null && step !== null) {
-        deps.workflows?.sessionStarted(request.issueId, step, request.startedBy ?? 'user')
-      }
       return { ok: true, session }
     } catch (error) {
       if (error instanceof SessionError) return { ok: false, message: error.message }
@@ -2192,9 +2108,9 @@ export function registerIpc(deps: IpcDependencies): void {
   const noIssue = 'The issue no longer exists.'
 
   /**
-   * What the window does with this computer's issues and their labels, for
-   * its own window and for those of the computers connected to it, as the
-   * user: by this computer's ids.
+   * What the window does with this computer's issues, for its own window and
+   * for those of the computers connected to it, as the user: by this
+   * computer's ids.
    */
   const issueActions = {
     createIssue: (issue: NewIssue): IssueResult =>
@@ -2208,63 +2124,12 @@ export function registerIpc(deps: IpcDependencies): void {
         return { ok: false, message: errorMessage(error) }
       }
     },
-    createSubIssue: (parentId: number, issue: NewIssue): IssueResult =>
-      changeIssue(() => deps.issues.create(issue, parentId), 'The project is not in the list.'),
-    setIssueParents: (changes: ParentChange[]): SubIssueChangeResult => {
-      try {
-        deps.issues.setParents(changes)
-        return { ok: true }
-      } catch (error) {
-        return { ok: false, message: errorMessage(error) }
-      }
-    },
-    changeDependencies: (change: {
-      add: Dependency[]
-      remove: Dependency[]
-    }): DependencyChangeResult => {
-      try {
-        deps.issues.changeRelations({
-          removeDependencies: change.remove,
-          addDependencies: change.add,
-        })
-        return { ok: true }
-      } catch (error) {
-        return { ok: false, message: errorMessage(error) }
-      }
-    },
-    createDependentIssue: (issue: NewIssue, made: NewIssueDependency): IssueResult =>
-      changeIssue(
-        () =>
-          deps.issues.create(
-            issue,
-            null,
-            'blocking' in made ? { blocking: [made.blocking] } : { blockedBy: [made.blockedBy] },
-          ),
-        'The project is not in the list.',
-      ),
-    changeIssueLabels: (issueId: number, change: IssueLabelsRequest): LabelChangeResult => {
-      if (deps.issues.get(issueId) === null) return { ok: false, message: noIssue }
-      return changeLabels(() => deps.labels.changeIssueLabels(issueId, change, 'user'))
-    },
-    createLabel: ({ issueId, ...label }: NewLabelRequest): CreateLabelResult => {
-      try {
-        const created = deps.labels.createLabel(
-          label,
-          issueId === undefined ? undefined : { issueId, actor: 'user' },
-        )
-        const { group: _group, ...saved } = created
-        return { ok: true, label: saved }
-      } catch (error) {
-        if (error instanceof LabelError) return { ok: false, message: error.message }
-        throw error
-      }
-    },
   }
 
   /**
-   * The other computer an issue, label, group or project is of, by its id
-   * in the window (see `remoteId`): `null` for one of this computer's, and
-   * `undefined` for one of a computer no longer added.
+   * The other computer an issue or project is of, by its id in the window
+   * (see `remoteId`): `null` for one of this computer's, and `undefined` for
+   * one of a computer no longer added.
    */
   const computerOfId = (id: number): ComputerMirror | null | undefined =>
     parseRemoteId(id) === null ? null : computers.ofId(id)
@@ -2283,7 +2148,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (places.some((place) => place !== there)) {
       return {
         ok: false,
-        message: "An issue goes only with its own computer's issues, labels and projects.",
+        message: "An issue goes only with its own computer's projects.",
       }
     }
     return { ok: true, there }
@@ -2408,97 +2273,6 @@ export function registerIpc(deps: IpcDependencies): void {
     return place.there === null
       ? issueActions.updateIssue(id, changes)
       : place.there.issues.updateIssue(id, changes)
-  })
-
-  handle(IpcChannel.createSubIssue, async (_event, ...args): Promise<IssueResult> => {
-    const parsed = z.tuple([rowId, newIssue]).safeParse(args)
-    if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
-    const [parentId, issue] = parsed.data
-    const place = computerOfIds([parentId, ...given(issue.projectId)])
-    if (!place.ok) return place
-    return place.there === null
-      ? issueActions.createSubIssue(parentId, issue)
-      : place.there.issues.createSubIssue(parentId, issue)
-  })
-
-  /** Grow with every change of the labels, the parents or the dependencies the window shows. */
-  const versions = { labels: 0, subIssues: 0, dependencies: 0 }
-
-  /** The parents of this computer's issues and of the other computers' as the window knows them. */
-  const allSubIssues = (own: SubIssueLink[] = deps.issues.subIssues().links): SubIssues => ({
-    version: versions.subIssues,
-    links: [...own, ...computers.subIssueLinks()],
-  })
-  const sendSubIssues = (own?: SubIssueLink[]) => {
-    versions.subIssues++
-    send(IpcChannel.subIssuesChanged, allSubIssues(own))
-  }
-
-  handle(IpcChannel.listSubIssues, () => allSubIssues())
-  // Wherever the change came from: this window, hoot in a session, or
-  // another computer's window.
-  deps.issues.on('sub-issues-changed', ({ links }) => {
-    sendSubIssues(links)
-    deps.remote.broadcast('subIssuesChanged', links)
-  })
-  computers.on('sub-issues-changed', () => sendSubIssues())
-
-  handle(IpcChannel.setIssueParents, async (_event, value): Promise<SubIssueChangeResult> => {
-    const parsed = parentChanges.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid change.' }
-    const place = computerOfIds(
-      parsed.data.flatMap(({ issueId, parentId }) => [issueId, ...given(parentId)]),
-    )
-    if (!place.ok) return place
-    return place.there === null
-      ? issueActions.setIssueParents(parsed.data)
-      : place.there.issues.setIssueParents(parsed.data)
-  })
-
-  /** The dependencies of this computer's issues and of the other computers' as the window knows them. */
-  const allDependencies = (own: Dependency[] = deps.issues.dependencies().links): Dependencies => ({
-    version: versions.dependencies,
-    links: [...own, ...computers.dependencyLinks()],
-  })
-  const sendDependencies = (own?: Dependency[]) => {
-    versions.dependencies++
-    send(IpcChannel.dependenciesChanged, allDependencies(own))
-  }
-
-  handle(IpcChannel.listDependencies, () => allDependencies())
-  // Wherever the change came from: this window, hoot in a session, or
-  // another computer's window.
-  deps.issues.on('dependencies-changed', ({ links }) => {
-    sendDependencies(links)
-    deps.remote.broadcast('dependenciesChanged', links)
-  })
-  computers.on('dependencies-changed', () => sendDependencies())
-
-  handle(IpcChannel.changeDependencies, async (_event, value): Promise<DependencyChangeResult> => {
-    const parsed = dependencyChange.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid change.' }
-    const place = computerOfIds(
-      [...parsed.data.add, ...parsed.data.remove].flatMap(({ issueId, blockedById }) => [
-        issueId,
-        blockedById,
-      ]),
-    )
-    if (!place.ok) return place
-    return place.there === null
-      ? issueActions.changeDependencies(parsed.data)
-      : place.there.issues.changeDependencies(parsed.data)
-  })
-
-  handle(IpcChannel.createDependentIssue, async (_event, ...args): Promise<IssueResult> => {
-    const parsed = z.tuple([newIssue, newIssueDependency]).safeParse(args)
-    if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
-    const [issue, made] = parsed.data
-    const other = 'blocking' in made ? made.blocking : made.blockedBy
-    const place = computerOfIds([other, ...given(issue.projectId)])
-    if (!place.ok) return place
-    return place.there === null
-      ? issueActions.createDependentIssue(issue, made)
-      : place.there.issues.createDependentIssue(issue, made)
   })
 
   handle(IpcChannel.deleteIssue, async (_event, value): Promise<DeleteIssueResult> => {
@@ -2724,110 +2498,6 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.discardChatMedia, (value) => {
     const parsed = z.array(z.string().min(1)).max(10_000).safeParse(value)
     if (parsed.success) void deps.issueChat.media.discard(parsed.data)
-  })
-
-  // Issues Hoot completed once their sub-issues were.
-  deps.workflows?.on('issues-completed', (issues) => {
-    send(IpcChannel.issuesChanged, issues)
-    for (const part of listingParts(issues)) deps.remote.broadcast('issuesChanged', part)
-  })
-
-  /** This computer's labels and the other computers' as the window knows them. */
-  const allLabels = (own: Labels = deps.labels.snapshot()): Labels => {
-    const theirs = computers.labels()
-    return {
-      version: versions.labels,
-      groups: [...own.groups, ...theirs.groups],
-      labels: [...own.labels, ...theirs.labels],
-      issueLabels: [...own.issueLabels, ...theirs.issueLabels],
-    }
-  }
-  const sendLabels = (own?: Labels) => {
-    versions.labels++
-    send(IpcChannel.labelsChanged, allLabels(own))
-  }
-
-  handle(IpcChannel.listLabels, () => allLabels())
-  // Wherever the change came from: this window, hoot in a session, or
-  // another computer's window.
-  deps.labels.on('changed', (own) => {
-    sendLabels(own)
-    const { version: _version, ...labels } = own
-    deps.remote.broadcast('labelsChanged', labels)
-  })
-  computers.on('labels-changed', () => sendLabels())
-  handle(IpcChannel.listLabelEvents, () => [
-    ...deps.labels.eventsOfShown(),
-    ...computers.labelEvents(),
-  ])
-  deps.labels.on('events-added', (events) => {
-    send(IpcChannel.labelEventsAdded, events)
-    for (const part of listingParts(events)) deps.remote.broadcast('labelEventsAdded', part)
-  })
-  computers.on('label-events-added', (events) => send(IpcChannel.labelEventsAdded, events))
-
-  /** Why the window cannot change another computer's labels and groups but on its issues. */
-  const notHere = 'The labels of another computer are changed on that computer.'
-
-  handle(IpcChannel.createLabel, async (_event, value): Promise<CreateLabelResult> => {
-    const parsed = newLabelRequest.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid label.' }
-    const { issueId, groupId } = parsed.data
-    // Not given to an issue, as from the Labels settings, it is this computer's.
-    const place = computerOfIds(
-      issueId === undefined ? given(groupId) : [issueId, ...given(groupId)],
-    )
-    if (!place.ok) return place
-    if (place.there === null) return issueActions.createLabel(parsed.data)
-    return issueId === undefined
-      ? { ok: false, message: notHere }
-      : place.there.issues.createLabel(parsed.data)
-  })
-
-  handle(IpcChannel.editLabel, (_event, ...args): LabelChangeResult => {
-    const parsed = z.tuple([rowId, labelChangeRequest]).safeParse(args)
-    if (!parsed.success) return { ok: false, message: 'Invalid change.' }
-    const [id, changes] = parsed.data
-    const place = computerOfIds([id, ...given(changes.groupId)])
-    if (!place.ok) return place
-    if (place.there !== null) return { ok: false, message: notHere }
-    return changeLabels(() => deps.labels.editLabel(id, changes))
-  })
-
-  handle(IpcChannel.deleteLabel, (_event, value): LabelChangeResult => {
-    const parsed = rowId.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid label.' }
-    if (computerOfId(parsed.data) !== null) return { ok: false, message: notHere }
-    return changeLabels(() => deps.labels.deleteLabel(parsed.data))
-  })
-
-  handle(IpcChannel.createLabelGroup, (_event, value): CreateLabelGroupResult => {
-    const parsed = labelField.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid group.' }
-    try {
-      return { ok: true, group: deps.labels.createGroup(parsed.data) }
-    } catch (error) {
-      if (error instanceof LabelError) return { ok: false, message: error.message }
-      throw error
-    }
-  })
-
-  handle(IpcChannel.deleteLabelGroup, (_event, value): LabelChangeResult => {
-    const parsed = rowId.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid group.' }
-    if (computerOfId(parsed.data) !== null) return { ok: false, message: notHere }
-    return changeLabels(() => deps.labels.deleteGroup(parsed.data))
-  })
-
-  handle(IpcChannel.changeIssueLabels, async (_event, ...args): Promise<LabelChangeResult> => {
-    const parsed = z.tuple([rowId, issueLabelsRequest]).safeParse(args)
-    if (!parsed.success) return { ok: false, message: 'Invalid change.' }
-    const [issueId, change] = parsed.data
-    const place = computerOfIds([issueId, ...change.add, ...change.remove])
-    if (!place.ok) return place
-    return place.there === null
-      ? issueActions.changeIssueLabels(issueId, change)
-      : place.there.issues.changeIssueLabels(issueId, change)
   })
 
   on(IpcChannel.writeClipboardText, (value) => {
@@ -3149,16 +2819,7 @@ export function registerIpc(deps: IpcDependencies): void {
       deps.projectFolders.refreshAll()
     },
     // Those of this computer alone: an id of another computer's means nothing here.
-    issues: () => {
-      const { version: _version, ...labels } = deps.labels.snapshot()
-      return {
-        issues: deps.issues.list(),
-        labelEvents: deps.labels.eventsOfShown(),
-        labels,
-        subIssues: deps.issues.subIssues().links,
-        dependencies: deps.issues.dependencies().links,
-      }
-    },
+    issues: () => deps.issues.list(),
     createIssue: async (value) => {
       const parsed = newIssue.safeParse(value)
       if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
@@ -3173,36 +2834,6 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = rowId.safeParse(value)
       if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
       return issueActions.deleteIssue(parsed.data)
-    },
-    createSubIssue: async (...args) => {
-      const parsed = z.tuple([rowId, newIssue]).safeParse(args)
-      if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
-      return issueActions.createSubIssue(...parsed.data)
-    },
-    setIssueParents: async (value) => {
-      const parsed = parentChanges.safeParse(value)
-      if (!parsed.success) return { ok: false, message: 'Invalid change.' }
-      return issueActions.setIssueParents(parsed.data)
-    },
-    changeDependencies: async (value) => {
-      const parsed = dependencyChange.safeParse(value)
-      if (!parsed.success) return { ok: false, message: 'Invalid change.' }
-      return issueActions.changeDependencies(parsed.data)
-    },
-    createDependentIssue: async (...args) => {
-      const parsed = z.tuple([newIssue, newIssueDependency]).safeParse(args)
-      if (!parsed.success) return { ok: false, message: 'Invalid issue.' }
-      return issueActions.createDependentIssue(...parsed.data)
-    },
-    changeIssueLabels: async (...args) => {
-      const parsed = z.tuple([rowId, issueLabelsRequest]).safeParse(args)
-      if (!parsed.success) return { ok: false, message: 'Invalid change.' }
-      return issueActions.changeIssueLabels(...parsed.data)
-    },
-    createLabel: async (value) => {
-      const parsed = newLabelRequest.safeParse(value)
-      if (!parsed.success) return { ok: false, message: 'Invalid label.' }
-      return issueActions.createLabel(parsed.data)
     },
     sendIssueToAgent: async (...args) => {
       const parsed = z.tuple([projectRoot, rowId, agentId]).safeParse(args)

@@ -5,8 +5,6 @@ import { AddComputerDialog, PairingCodeDialog } from './components/computer-dial
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
 import { DeleteEntriesDialog, DiscardChangesDialog } from './components/files/file-panel'
 import { DeleteIssueDialog } from './components/issues/delete-issue-dialog'
-import { DependentIssueDialogView } from './components/issues/dependent-issue-dialog'
-import { IssuePickerDialog } from './components/issues/issue-picker-dialog'
 import { NewIssueDialog } from './components/issues/new-issue-dialog'
 import { MainArea } from './components/main-area'
 import { NewWorktreeDialog } from './components/new-worktree-dialog'
@@ -132,8 +130,6 @@ export function App() {
       <RemoveWorktreeDialog />
       <NewIssueDialog />
       <DeleteIssueDialog />
-      <IssuePickerDialog />
-      <DependentIssueDialogView />
       <AddProjectDialog />
       <AddComputerDialog />
       <PairingCodeDialog />

@@ -263,18 +263,6 @@ describe('the upgrade to sub-issues', () => {
     expect(db.prepare('SELECT * FROM sub_issues').all()).toEqual([])
     db.close()
   })
-
-  it('refuses an issue as its own parent, or two parents for one issue', () => {
-    const db = openDatabase(file)
-    const first = insertIssue(db, {})
-    const second = insertIssue(db, {})
-    const link = db.prepare('INSERT INTO sub_issues (issue_id, parent_id) VALUES (?, ?)')
-    expect(() => link.run(first, first)).toThrow(/CHECK constraint/)
-    link.run(second, first)
-    expect(() => link.run(second, first)).toThrow(/UNIQUE constraint/)
-    expect(() => link.run(first, 99)).toThrow(/FOREIGN KEY constraint/)
-    db.close()
-  })
 })
 
 describe('the upgrade to dependencies', () => {
@@ -299,26 +287,6 @@ describe('the upgrade to dependencies', () => {
       before,
     )
     expect(db.prepare('SELECT * FROM issue_dependencies').all()).toEqual([])
-    db.close()
-  })
-
-  it('refuses an issue blocked by itself, by an issue twice, or by none, and drops the dependencies of a deleted issue', () => {
-    const db = openDatabase(file)
-    const [first, second, third] = [insertIssue(db, {}), insertIssue(db, {}), insertIssue(db, {})]
-    const depend = db.prepare(
-      'INSERT INTO issue_dependencies (issue_id, blocked_by_id) VALUES (?, ?)',
-    )
-    expect(() => depend.run(first, first)).toThrow(/CHECK constraint/)
-    depend.run(first, second)
-    expect(() => depend.run(first, second)).toThrow(/UNIQUE constraint/)
-    expect(() => depend.run(first, 99)).toThrow(/FOREIGN KEY constraint/)
-    depend.run(second, first)
-    depend.run(third, second)
-    depend.run(first, third)
-    db.exec(`DELETE FROM issues WHERE id = ${second}`)
-    expect(db.prepare('SELECT issue_id, blocked_by_id FROM issue_dependencies').all()).toEqual([
-      { issue_id: first, blocked_by_id: third },
-    ])
     db.close()
   })
 })
@@ -360,8 +328,8 @@ describe('the upgrade to labels', () => {
     const tables = ['projects', 'issues', 'sub_issues', 'issue_dependencies']
     const before = tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all())
     db.close()
-    db = openDatabase(file)
-    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    db = openDatabase(file, MIGRATIONS.slice(0, 5))
+    expect(userVersion(db)).toBe(5)
     expect(tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all())).toEqual(
       before,
     )
@@ -590,30 +558,46 @@ describe('the upgrade to labels', () => {
     ).toEqual([{ name: 'chats_by_opened' }, { name: 'chats_by_worktree' }])
     db.close()
   })
+})
 
-  it('refuses names taken whatever their case, colors that are not hexadecimal, and an issue with a label twice', () => {
-    const db = openDatabase(file)
-    const issue = insertIssue(db, {})
-    const label = db.prepare(
-      'INSERT INTO labels (name, name_key, color, description, group_id) VALUES (?, ?, ?, ?, ?)',
-    )
-    label.run('Bug', 'bug', 'ff8800', '', null)
-    expect(() => label.run('bug', 'bug', 'ff8800', '', null)).toThrow(/UNIQUE constraint/)
-    expect(() => label.run('x', 'x', 'red', '', null)).toThrow(/CHECK constraint/)
-    expect(() => label.run('y', 'y', 'FF8800', '', null)).toThrow(/CHECK constraint/)
-    expect(() => label.run('z', 'z', 'ff8800', '', 99)).toThrow(/FOREIGN KEY constraint/)
-    const carry = db.prepare('INSERT INTO issue_labels (issue_id, label_id) VALUES (?, ?)')
-    carry.run(issue, 1)
-    expect(() => carry.run(issue, 1)).toThrow(/UNIQUE constraint|PRIMARY KEY/)
-    // A group deleted leaves its labels without one; a label deleted, its issues without it.
+describe('the upgrade that takes labels, sub-issues and dependencies out', () => {
+  it('drops their tables and keeps the projects, issues and chats as they were', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 17))
     db.exec(`
-      INSERT INTO label_groups (name, name_key) VALUES ('Kind', 'kind');
-      UPDATE labels SET group_id = 1;
-      DELETE FROM label_groups;
+      INSERT INTO projects (id, root, list_position) VALUES (1, '/work/gamma', 1), (2, '/work/hotel', NULL);
+      INSERT INTO issues (project_id, title, description, status, priority, created_at, completed_at)
+        VALUES (1, 'E1', 'Desc', 'todo', 2, 100, NULL), (1, 'E2', '', 'done', 0, 200, 300),
+          (2, 'E3', '', 'backlog', 4, 400, NULL);
+      INSERT INTO sub_issues (issue_id, parent_id) VALUES (2, 1);
+      INSERT INTO issue_dependencies (issue_id, blocked_by_id) VALUES (3, 1);
+      INSERT INTO label_groups (name, name_key, workflow) VALUES ('Spec-driven', 'spec-driven', 'Spec-driven');
+      INSERT INTO labels (name, name_key, color, description, group_id)
+        VALUES ('triaging', 'triaging', '4ea7fc', '', 1), ('Bug', 'bug', 'eb5757', 'Broken', NULL);
+      INSERT INTO issue_labels (issue_id, label_id) VALUES (1, 1), (1, 2), (3, 2);
+      INSERT INTO label_events (issue_id, kind, label, color, actor, at)
+        VALUES (1, 'added', 'Spec-driven › triaging', '4ea7fc', 'agent', 500);
+      INSERT INTO chats (id, tool_id, folder, created_at, opened_at)
+        VALUES ('chat', 'pi', '/home/.hoot/chats/pi-1', 8, 8);
     `)
-    expect(db.prepare('SELECT group_id FROM labels').all()).toEqual([{ group_id: null }])
-    db.exec('DELETE FROM labels')
-    expect(db.prepare('SELECT * FROM issue_labels').all()).toEqual([])
+    const tables = ['projects', 'issues', 'chats']
+    const before = tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all())
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(18)
+    expect(tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all())).toEqual(
+      before,
+    )
+    expect(
+      db
+        .prepare(
+          `SELECT name FROM sqlite_schema WHERE tbl_name IN ('issue_labels', 'label_events',
+            'labels', 'label_groups', 'issue_dependencies', 'sub_issues')`,
+        )
+        .all(),
+    ).toEqual([])
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    db.exec(`DELETE FROM issues WHERE id = 1`)
+    expect(db.prepare('SELECT id FROM issues ORDER BY id').all()).toEqual([{ id: 2 }, { id: 3 }])
     db.close()
   })
 })

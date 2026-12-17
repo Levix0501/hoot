@@ -51,7 +51,7 @@ const LOOK_INTERVAL_MS = 1_000
 /** How many names an issue's branch is tried with before Hoot gives up: its name, then `-2` on. */
 const ISSUE_BRANCH_ATTEMPTS = 1_000
 
-/** What the start button says to do instead when it cannot tell a base branch. */
+/** What Hoot says to do instead when it cannot tell which branch to start a worktree from. */
 const PICK_BASE_IN_DIALOG =
   "Open the New Worktree dialog with the project's + button instead, and pick the base branches under Advanced."
 

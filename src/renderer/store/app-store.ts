@@ -11,7 +11,6 @@ import type { AppInfo } from '../../shared/app-info'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { SessionHostStatus, SessionSnapshot } from '../../shared/pty-protocol'
 import { DEFAULT_APPEARANCE, type Appearance } from '../../shared/appearance'
-import { ISSUE_WORKFLOW } from '../../shared/built-in-workflow'
 import {
   agentsChecking,
   chatAgent,
@@ -21,22 +20,11 @@ import {
   type ChatInfo,
   type SavedSessionInfo,
 } from '../../shared/chats'
-import {
-  blockedByIdsOf,
-  blockingIdsOf,
-  waitCounts,
-  waitedOnIds,
-  type Dependencies,
-  type Dependency,
-  type WaitCounts,
-} from '../../shared/dependencies'
 import type {
   AddProjectConfirmation,
   AddProjectResult,
   AgentResult,
   ArchiveChatResult,
-  LabelChangeRequest,
-  NewLabelRequest,
   Project,
   ProviderChangeResult,
   ProviderResult,
@@ -47,7 +35,6 @@ import type {
 import { issueWorktree } from '../../shared/issue-worktrees'
 import {
   isCompleted,
-  isIssueOpen,
   issueIdentifier,
   issueTitle,
   statusOnceStarted,
@@ -58,13 +45,6 @@ import {
   type IssueView,
   type NewIssue,
 } from '../../shared/issues'
-import {
-  labelsOfIssue,
-  type LabelActor,
-  type LabelEvent,
-  type Labels,
-  type NamedLabel,
-} from '../../shared/labels'
 import {
   withDefaultAgent,
   withHarnessOrder,
@@ -101,15 +81,9 @@ import {
 } from '../../shared/remote'
 import type { SidebarTab } from '../../shared/sidebar-tabs'
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
-import { startBlockers, startBlockerText, type StartBlocker } from '../../shared/start-blockers'
-import { parentOf, subIssueIdsOf, type ParentChange, type SubIssues } from '../../shared/sub-issues'
+import { startBlockerText } from '../../shared/start-blockers'
 import { getTool, normalizeHarnessOrder, type CodingToolId, type ToolId } from '../../shared/tools'
 import type { UpdateCheck, UpdateState } from '../../shared/updates'
-import {
-  workflowProgress,
-  type WorkflowDefinition,
-  type WorkflowProgress,
-} from '../../shared/workflows'
 import type { CreateIssueWorktreeResult, WorktreeInfo } from '../../shared/worktrees'
 import { afterHookEvent, afterTitle, type Attention, type Failure } from '../lib/session-state'
 import { api } from '../lib/api'
@@ -208,15 +182,8 @@ export type SettingsSection =
   | 'providers'
   | 'computers'
   | 'appearance'
-  | 'labels'
   | 'archive'
   | 'about'
-
-/**
- * How the issue list's Label filter matches the labels checked in it: issues
- * with any of them, or with all of them.
- */
-export type LabelMatch = 'any' | 'all'
 
 /** A session as the window shows it. */
 export interface UiSession {
@@ -348,32 +315,6 @@ export const emptyNewIssueDraft: NewIssueDraft = {
   projectId: null,
 }
 
-/** What is entered in the card for a new sub-issue, before the issue is created. */
-export type SubIssueDraft = NewIssueDraft
-
-/**
- * The picker of issues open for an issue: of its parent, for Sub-issue of…;
- * of issues to become its sub-issues, for Parent of…; of an issue it is to be
- * blocked by, for Blocked by…; or of an issue to be blocked by it, for
- * Blocking….
- */
-export interface IssuePicker {
-  kind: 'parent' | 'sub-issues' | 'blocked-by' | 'blocking'
-  issueId: number
-}
-
-/**
- * The dialog for a new issue with a dependency on an issue, open from its
- * Blocked by… picker, for a new issue that blocks it (`blocked-by`), or from
- * its Blocking… picker, for one blocked by it (`blocking`); with the title
- * typed in the picker's search field.
- */
-export interface DependentIssueDialog {
-  kind: 'blocked-by' | 'blocking'
-  issueId: number
-  title: string
-}
-
 /** What the New Worktree dialog was opened for. */
 export interface NewWorktreeRequest {
   projectRoot: string
@@ -460,21 +401,10 @@ export interface AppState {
       })
     | null
   /**
-   * The issues whose start button is creating a worktree for them, until
-   * their session shows or creating it fails.
-   */
-  startingIssues: readonly number[]
-  /**
    * The issues whose send button is creating a worktree for them, until
    * their session opens or creating it fails.
    */
   sendingIssues: readonly number[]
-  /**
-   * The issues whose start button or Start new session was clicked to start
-   * a session for them, from the click until their session shows in the
-   * sidebar, or the start ends without one: one entry for each start.
-   */
-  issueStarts: readonly number[]
   /** What the window shows; `null` for the empty page. */
   currentPage: Page | null
   /** The pages shown one after another, for going back and forward. */
@@ -482,42 +412,11 @@ export interface AppState {
   /** The issues without a project, and those of the projects in the list. */
   issues: Issue[]
   /**
-   * Every label and group, and the labels of every issue, those of removed
-   * projects included; the version is -1 until they have been read.
-   */
-  labels: Labels
-  /**
-   * The activity of the labels of the issues Hoot shows, by issue id, in the
-   * order it happened.
-   */
-  labelEvents: Record<number, LabelEvent[]>
-  /**
-   * The parent of every issue that has one, those of removed projects
-   * included; the version is -1 until they have been read.
-   */
-  subIssues: SubIssues
-  /**
-   * Every dependency, those of the issues of removed projects included; the
-   * version is -1 until they have been read.
-   */
-  dependencies: Dependencies
-  /** The picker of issues open for an issue, from Sub-issue of…, Parent of…, Blocked by… or Blocking…. */
-  issuePicker: IssuePicker | null
-  /** The dialog for a new issue with a dependency, open from a picker's last item. */
-  dependentIssueDialog: DependentIssueDialog | null
-  /**
    * What is checked in the issue list's Project filter: projects of the list,
    * and `null` for No project. The list shows every issue while nothing is
    * checked, as when Hoot starts.
    */
   checkedProjects: ProjectChoice[]
-  /**
-   * The labels checked in the issue list's Label filter, by id. The list
-   * shows every issue while none is checked, as when Hoot starts.
-   */
-  checkedLabels: number[]
-  /** Whether the Label filter shows the issues with any of its labels, or with all of them. */
-  labelMatch: LabelMatch
   /** The view the issue list shows: all issues when Hoot starts. */
   issueView: IssueView
   /** The status groups the issue list has collapsed: none when Hoot starts. */
@@ -734,26 +633,12 @@ export interface AppState {
   /** Ends renaming a chat; `null` keeps its name as it was. */
   finishRenamingChat(chatId: string, name: string | null): void
   /**
-   * Starts work on an open issue, as its start button does. While a session
-   * opened from the issue is in the sidebar, shows the one opened last,
-   * whatever project the issue belongs to since. Otherwise, unless work on
-   * it cannot be started now, opens a session for it as `startNewSession`
-   * does.
-   */
-  startIssue(issueId: number): Promise<void>
-  /**
-   * Opens another session for an issue, as its Start new session does,
-   * unless work on it cannot be started now, when it says why: saves the
-   * changes to the issue made so far, then starts Claude Code, as the Agents
-   * page has it, in the issue's worktree in the project it belongs to, after
-   * creating one when it has none; the session is shown once it is added,
-   * whatever page is shown by then, and is sent the issue.
-   */
-  startNewSession(issueId: number): Promise<void>
-  /**
-   * Starts a session for an issue as hoot asked, as `startNewSession` does,
-   * without showing it, with `prompt` as its first message when one is
-   * given; settles once it has started, or could not.
+   * Starts a session for an issue as hoot asked, without showing it: saves
+   * the changes to the issue made so far, then starts Claude Code, as the
+   * Agents page has it, in the issue's worktree in the project it belongs to,
+   * after creating one when it has none, sent the issue, or `prompt` as its
+   * first message when one is given; settles once it has started, or could
+   * not.
    */
   startSessionForAgent(issueId: number, prompt: string | null): Promise<SessionStartAnswer>
   /**
@@ -853,9 +738,6 @@ export interface AppState {
   showProjectIssues(projectId: number): void
   /** Checks these in the issue list's Project filter, and nothing else. */
   setCheckedProjects(checked: readonly ProjectChoice[]): void
-  /** Checks these labels in the issue list's Label filter, and no other. */
-  setCheckedLabels(checked: readonly number[]): void
-  setLabelMatch(match: LabelMatch): void
   /** Shows another view of the issue list; not recorded in the history. */
   setIssueView(view: IssueView): void
   /** Expands or collapses a status group of the issue list. */
@@ -897,69 +779,9 @@ export interface AppState {
   answerDeleteIssue(confirmed: boolean): void
   /** Deletes an issue for good; its page, if shown, gives way to the issue list. */
   deleteIssue(issueId: number): Promise<void>
-  /**
-   * Creates an issue as the last sub-issue of a parent, from what is entered
-   * in the card for it; says why when it cannot. Settles with the new issue,
-   * or `null` when none was created.
-   */
-  createSubIssue(parentId: number, draft: SubIssueDraft): Promise<Issue | null>
-  /**
-   * Gives issues other parents, or none, all together; says why, under
-   * `failure`, when it cannot. Settles with whether they were given.
-   */
-  setIssueParents(changes: ParentChange[], failure: string): Promise<boolean>
-  /**
-   * Opens the picker of a parent (Sub-issue of…), of sub-issues (Parent of…),
-   * of an issue it is blocked by (Blocked by…) or of one it blocks
-   * (Blocking…) for an issue.
-   */
-  openIssuePicker(kind: IssuePicker['kind'], issueId: number): void
-  closeIssuePicker(): void
-  /**
-   * Makes and removes dependencies; says why, under `failure`, when they
-   * cannot be. Settles with whether they were.
-   */
-  changeDependencies(
-    change: { add?: Dependency[]; remove?: Dependency[] },
-    failure: string,
-  ): Promise<boolean>
-  /**
-   * Closes the picker, and opens the dialog for a new issue that blocks the
-   * picker's issue (`blocked-by`) or is blocked by it (`blocking`), with a title.
-   */
-  openDependentIssue(kind: DependentIssueDialog['kind'], issueId: number, title: string): void
-  closeDependentIssue(): void
-  /**
-   * Creates an issue from what is entered in the dialog for a new issue with a
-   * dependency, with that dependency, or says why it cannot. Settles with the
-   * new issue, or `null` when none was created.
-   */
-  createDependentIssue(draft: NewIssueDraft): Promise<Issue | null>
   /** Puts an issue's identifier, such as "#12", on the clipboard. */
   copyIssueIdentifier(issueId: number): void
   copyIssueTitle(issueId: number): void
-  /**
-   * Gives an issue labels and takes others off it, as the user does; says
-   * why when it cannot. Settles with whether it did.
-   */
-  changeIssueLabels(
-    issueId: number,
-    change: { add?: number[]; remove?: number[] },
-  ): Promise<boolean>
-  /**
-   * Creates a label from what is entered, and says why when it cannot;
-   * gives it to the issue the request names, if any. Settles with whether it
-   * did.
-   */
-  createLabel(label: NewLabelRequest): Promise<boolean>
-  /** Changes a label; says why when it cannot. Settles with whether it did. */
-  editLabel(id: number, changes: LabelChangeRequest): Promise<boolean>
-  /** Deletes a label, which every issue carrying it no longer does; says why when it cannot. */
-  deleteLabel(id: number): Promise<boolean>
-  /** Creates a group of labels; says why when it cannot. Settles with whether it did. */
-  createLabelGroup(name: string): Promise<boolean>
-  /** Deletes a group, whose labels stay without one; says why when it cannot. */
-  deleteLabelGroup(id: number): Promise<boolean>
   /**
    * Expands or collapses the sidebar, and saves its state; not while the
    * settings are shown in its place.
@@ -1532,7 +1354,7 @@ function showsIssuesOf(projects: readonly Project[], projectId: number | null): 
   )
 }
 
-/** The other computer an issue, a label or a project is on, by its id; see `computerOfId`. */
+/** The other computer an issue or a project is on, by its id; see `computerOfId`. */
 function remoteComputerOf(id: number): RemoteComputer | null | undefined {
   return computerOfId(useRemoteStore.getState().remote?.computers ?? [], id)
 }
@@ -1718,196 +1540,15 @@ function fail(message: string): SessionStartAnswer {
   return { ok: false, message }
 }
 
-/** The session opened last from an issue that is in the sidebar, if any. */
-export function latestIssueSession(
-  state: Pick<AppState, 'sessions'>,
-  issueId: number,
-): UiSession | undefined {
-  return state.sessions.findLast((session) => session.issueId === issueId)
-}
-
-/** An issue's parent, unless it has none or Hoot does not show it, as of a removed project. */
-export function shownParentOf(
-  state: Pick<AppState, 'issues' | 'subIssues'>,
-  issueId: number,
-): Issue | undefined {
-  const parentId = parentOf(state.subIssues.links, issueId)
-  return parentId === null ? undefined : state.issues.find((issue) => issue.id === parentId)
-}
-
-/**
- * An issue's sub-issues that Hoot shows, without those of removed projects,
- * in the order they last became its sub-issues.
- */
-export function shownSubIssuesOf(
-  state: Pick<AppState, 'issues' | 'subIssues'>,
-  issueId: number,
-): Issue[] {
-  const byId = new Map(state.issues.map((issue) => [issue.id, issue]))
-  return subIssueIdsOf(state.subIssues.links, issueId).flatMap((id) => byId.get(id) ?? [])
-}
-
-/**
- * The issues Hoot shows that an issue is blocked by, done and canceled ones
- * too, in the order it became blocked by them.
- */
-export function shownBlockedByOf(
-  state: Pick<AppState, 'issues' | 'dependencies'>,
-  issueId: number,
-): Issue[] {
-  const byId = new Map(state.issues.map((issue) => [issue.id, issue]))
-  return blockedByIdsOf(state.dependencies.links, issueId).flatMap((id) => byId.get(id) ?? [])
-}
-
-/**
- * The issues Hoot shows that are blocked by an issue, done and canceled ones
- * too, in the order they became blocked by it.
- */
-export function shownBlockingOf(
-  state: Pick<AppState, 'issues' | 'dependencies'>,
-  issueId: number,
-): Issue[] {
-  const byId = new Map(state.issues.map((issue) => [issue.id, issue]))
-  return blockingIdsOf(state.dependencies.links, issueId).flatMap((id) => byId.get(id) ?? [])
-}
-
-const NO_WAITING: WaitCounts = { waitedOn: 0, waiting: 0 }
-
-/** The wait counts of every issue, worked out once for the issues and dependencies they are of. */
-let waitCountCache: {
-  issues: readonly Issue[]
-  links: readonly Dependency[]
-  counts: Map<number, WaitCounts>
-} | null = null
-
-/**
- * How many issues an issue waits on, and how many wait on it: an issue waits
- * on an issue it is blocked by while Hoot shows both and neither is done nor
- * canceled.
- */
-export function waitCountsOf(
-  state: Pick<AppState, 'issues' | 'dependencies'>,
-  issueId: number,
-): WaitCounts {
-  const { issues } = state
-  const { links } = state.dependencies
-  if (waitCountCache?.issues !== issues || waitCountCache.links !== links) {
-    const shown = new Map(issues.map((issue) => [issue.id, issue]))
-    waitCountCache = { issues, links, counts: waitCounts(shown, links) }
-  }
-  return waitCountCache.counts.get(issueId) ?? NO_WAITING
-}
-
-/** The labels of every issue, worked out once for the labels they are of. */
-let issueLabelCache: { labels: Labels; byIssue: Map<number, NamedLabel[]> } | null = null
-
-const NO_LABELS: NamedLabel[] = []
-
-/**
- * The labels an issue carries, with their groups' names, in the order Hoot
- * lists labels; the same array for as long as they stay the same.
- */
-export function issueLabelsOf(state: Pick<AppState, 'labels'>, issueId: number): NamedLabel[] {
-  if (issueLabelCache?.labels !== state.labels) {
-    issueLabelCache = { labels: state.labels, byIssue: new Map() }
-  }
-  const cached = issueLabelCache.byIssue.get(issueId)
-  if (cached) return cached
-  const found = labelsOfIssue(state.labels, issueId)
-  const labels = found.length === 0 ? NO_LABELS : found
-  issueLabelCache.byIssue.set(issueId, labels)
-  return labels
-}
-
-/** The id of the group of a workflow, once the labels have been read. */
-function workflowGroupId(labels: Labels, workflow: WorkflowDefinition): number | undefined {
-  return labels.groups.find((group) => group.workflow === workflow.name)?.id
-}
-
-/** Where every issue is while no workflow runs. */
-const NOT_STARTED: WorkflowProgress = { kind: 'not-started' }
-
-/** The progress of every issue, worked out once for the labels it is of. */
-let progressCache: { labels: Labels; byIssue: Map<number, WorkflowProgress> } | null = null
-
-/**
- * Where an issue is in its workflow: by the label of the workflow's group it
- * carries; the same object for as long as its labels stay the same.
- */
-export function issueProgressOf(
-  state: Pick<AppState, 'labels'>,
-  issueId: number,
-): WorkflowProgress {
-  if (ISSUE_WORKFLOW === null) return NOT_STARTED
-  if (progressCache?.labels !== state.labels) {
-    progressCache = { labels: state.labels, byIssue: new Map() }
-  }
-  const cached = progressCache.byIssue.get(issueId)
-  if (cached) return cached
-  const groupId = workflowGroupId(state.labels, ISSUE_WORKFLOW)
-  const progress = workflowProgress(
-    ISSUE_WORKFLOW,
-    issueLabelsOf(state, issueId)
-      .filter((label) => groupId !== undefined && label.groupId === groupId)
-      .map((label) => label.name),
-  )
-  progressCache.byIssue.set(issueId, progress)
-  return progress
-}
-
-/** The activity of an issue's labels, in the order it happened. */
-const NO_EVENTS: LabelEvent[] = []
-export function labelEventsOf(state: Pick<AppState, 'labelEvents'>, issueId: number): LabelEvent[] {
-  return state.labelEvents[issueId] ?? NO_EVENTS
-}
-
 /**
  * Whether the issue list shows an issue for what is checked in its Project
- * and Label filters: of a project checked, or any while none is; and with
- * any or all of the labels checked, as the filter matches them, or any
- * while none is.
+ * filter: of a project checked, or any while none is.
  */
 export function isListed(
-  state: Pick<AppState, 'checkedProjects' | 'checkedLabels' | 'labelMatch' | 'labels'>,
+  state: Pick<AppState, 'checkedProjects'>,
   issue: Pick<Issue, 'id' | 'projectId'>,
 ): boolean {
-  if (!isOnList(issue, state.checkedProjects)) return false
-  if (state.checkedLabels.length === 0) return true
-  const carried = new Set(issueLabelsOf(state, issue.id).map((label) => label.id))
-  return state.labelMatch === 'all'
-    ? state.checkedLabels.every((id) => carried.has(id))
-    : state.checkedLabels.some((id) => carried.has(id))
-}
-
-/** The issues Hoot shows by id, worked out once for the issues they are of. */
-let shownIssueCache: { issues: readonly Issue[]; shown: Map<number, Issue> } | null = null
-
-/**
- * Every reason work on an issue cannot be started now: Claude Code is being
- * checked for or is not installed, it has no project, it waits on issues, or
- * its workflow is finished. None when it can be.
- */
-export function startBlockersOf(
-  state: Pick<
-    AppState,
-    'tools' | 'issues' | 'dependencies' | 'labels' | 'providers' | 'launchSettings'
-  >,
-  issue: Pick<Issue, 'id' | 'projectId'>,
-): StartBlocker[] {
-  if (shownIssueCache?.issues !== state.issues) {
-    shownIssueCache = {
-      issues: state.issues,
-      shown: new Map(state.issues.map((entry) => [entry.id, entry])),
-    }
-  }
-  const { shown } = shownIssueCache
-  return startBlockers(
-    state.tools,
-    issue,
-    waitedOnIds(shown, state.dependencies.links, issue.id),
-    issueProgressOf(state, issue.id),
-    issueAgentOf(state) !== null,
-  )
+  return isOnList(issue, state.checkedProjects)
 }
 
 /** The agent work on an issue starts with (see `issueAgent`); `null` while there is none. */
@@ -2101,15 +1742,13 @@ const OPEN_OVERLAY = ':is([role="menu"], [role="dialog"], [role="alertdialog"])[
 /**
  * Where a menu or dialog moves the keyboard focus when it closes: into the
  * current session's terminal or the current file's editor, or where it would
- * go anyway when the main area shows neither. A menu that opened the picker of issues leaves the focus
- * where the picker put it, and so does one closed while another menu or
- * dialog took the focus: the dialog that one of its items opened, say, or the
- * menu of another row that was right-clicked. (Base UI leaves such focus
- * alone by itself only when it is not told where the focus goes.)
+ * go anyway when the main area shows neither. One closed while another menu
+ * or dialog took the focus leaves the focus there: the dialog that one of its
+ * items opened, say, or the menu of another row that was right-clicked.
+ * (Base UI leaves such focus alone by itself only when it is not told where
+ * the focus goes.)
  */
 export function focusAfterOverlay(): HTMLElement | boolean {
-  const { issuePicker, dependentIssueDialog } = useAppStore.getState()
-  if (issuePicker !== null || dependentIssueDialog !== null) return false
   // Base UI calls this once the closing one has played its exit animation,
   // by when the other one has taken the focus.
   if (document.activeElement?.closest(OPEN_OVERLAY)) return false
@@ -2357,14 +1996,6 @@ export const useAppStore = create<AppState>()((set, get) => {
           state.issueDeletion !== null && goneIssues.has(state.issueDeletion)
             ? null
             : state.issueDeletion,
-        issuePicker:
-          state.issuePicker !== null && goneIssues.has(state.issuePicker.issueId)
-            ? null
-            : state.issuePicker,
-        dependentIssueDialog:
-          state.dependentIssueDialog !== null && goneIssues.has(state.dependentIssueDialog.issueId)
-            ? null
-            : state.dependentIssueDialog,
       }
     })
     if (sessionShown) expandParentsOf(get().currentPage)
@@ -2619,49 +2250,6 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Shows the labels as they are now, unless newer ones are shown already;
-   * the Label filter forgets the labels deleted.
-   */
-  const applyLabels = (labels: Labels) => {
-    if (labels.version < get().labels.version) return
-    const ids = new Set(labels.labels.map((label) => label.id))
-    set((state) => {
-      const checked = state.checkedLabels.filter((id) => ids.has(id))
-      return {
-        labels,
-        checkedLabels:
-          checked.length === state.checkedLabels.length ? state.checkedLabels : checked,
-      }
-    })
-  }
-
-  /** Adds entries to the activity of the labels of their issues, each once. */
-  const addLabelEvents = (events: readonly LabelEvent[]) => {
-    if (events.length === 0) return
-    set((state) => {
-      const labelEvents = { ...state.labelEvents }
-      for (const event of events) {
-        const known = labelEvents[event.issueId] ?? []
-        if (known.some((entry) => entry.id === event.id)) continue
-        labelEvents[event.issueId] = [...known, event].toSorted((a, b) => a.id - b.id)
-      }
-      return { labelEvents }
-    })
-  }
-
-  /** Reads the labels and the activity of the issues' labels again. */
-  const loadLabels = () => {
-    void api
-      .listLabels()
-      .then(applyLabels, (error: unknown) => console.error('Could not read the labels:', error))
-    void api
-      .listLabelEvents()
-      .then(addLabelEvents, (error: unknown) =>
-        console.error("Could not read the activity of the issues' labels:", error),
-      )
-  }
-
-  /**
    * Shows issues as Hoot has them once they were created or changed,
    * wherever that was: in this window, by hoot in a session, or on another
    * computer. The changes to them not saved yet still show; an issue of a
@@ -2690,16 +2278,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     closeIssueTabs(ids)
     set((state) => ({
       issues: state.issues.filter((issue) => !ids.has(issue.id)),
-      // Their activity went with them.
-      labelEvents: Object.fromEntries(
-        Object.entries(state.labelEvents).filter(([issueId]) => !ids.has(Number(issueId))),
-      ),
-      issuePicker:
-        state.issuePicker !== null && ids.has(state.issuePicker.issueId) ? null : state.issuePicker,
-      dependentIssueDialog:
-        state.dependentIssueDialog !== null && ids.has(state.dependentIssueDialog.issueId)
-          ? null
-          : state.dependentIssueDialog,
       issueDeletion:
         state.issueDeletion !== null && ids.has(state.issueDeletion) ? null : state.issueDeletion,
     }))
@@ -2712,33 +2290,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
   }
 
-  /** Shows the parents of issues as they are now, unless newer ones are shown already. */
-  const applySubIssues = (subIssues: SubIssues) => {
-    if (subIssues.version >= get().subIssues.version) set({ subIssues })
-  }
-
-  /** Shows the dependencies as they are now, unless newer ones are shown already. */
-  const applyDependencies = (dependencies: Dependencies) => {
-    if (dependencies.version >= get().dependencies.version) set({ dependencies })
-  }
-
   /**
    * Reads the issues again, showing them with the changes to them not saved
    * yet; those of a project that has left the list by then stay out.
    */
   const loadIssues = () => {
     issuesRead = true
-    loadLabels()
-    void api
-      .listSubIssues()
-      .then(applySubIssues, (error: unknown) =>
-        console.error('Could not read the parents of the issues:', error),
-      )
-    void api
-      .listDependencies()
-      .then(applyDependencies, (error: unknown) =>
-        console.error('Could not read the dependencies of the issues:', error),
-      )
     void api.listIssues().then(
       (issues) => {
         set((state) => ({
@@ -3325,30 +2882,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
   }
 
-  /**
-   * Marks the start of an issue's session as under way, or no longer: a
-   * second click meanwhile does not start another.
-   */
-  const setIssueStart = (issueId: number, underWay: boolean) => {
-    set((state) => ({
-      issueStarts: underWay
-        ? [...state.issueStarts, issueId]
-        : state.issueStarts.filter((id) => id !== issueId),
-    }))
-  }
-
-  /** Shows on an issue's start button whether a worktree is being created for it. */
-  const setStarting = (issueId: number, starting: boolean) => {
-    set((state) => {
-      if (state.startingIssues.includes(issueId) === starting) return state
-      return {
-        startingIssues: starting
-          ? [...state.startingIssues, issueId]
-          : state.startingIssues.filter((id) => id !== issueId),
-      }
-    })
-  }
-
   /** Shows on an issue's send button whether a worktree is being created for it. */
   const setSending = (issueId: number, sending: boolean) => {
     set((state) => {
@@ -3397,8 +2930,11 @@ export const useAppStore = create<AppState>()((set, get) => {
     return issue
   }
 
-  /** How each session opened from an issue is to start, by its id, until it starts. */
-  const launchOptions = new Map<string, { by: LabelActor; prompt: string | null }>()
+  /**
+   * The sessions hoot asked for, by their ids, until they start: each with
+   * its first message, or `null` for the one that points to the issue's file.
+   */
+  const hootLaunches = new Map<string, string | null>()
   /** The sessions whose process has been asked to start, which is asked only once. */
   const launchesRequested = new Set<string>()
   /**
@@ -3423,18 +2959,14 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Opens a session for an issue: saves the changes to the issue made so
-   * far, then starts Claude Code, as the Agents page has it, in the issue's
-   * worktree in the project it belongs to, after creating one when it has
-   * none. A session for the user is shown once it is added and started by
-   * its terminal view; one for an agent is started at once, without being
-   * shown, and nothing is said in the window of why it could not start.
+   * Opens a session for an issue as hoot asked (see `startSessionForAgent`):
+   * it starts at once, without being shown, and nothing is said in the
+   * window of why it could not start.
    */
   const openIssueSession = (
     issueId: number,
-    { show, by, prompt }: { show: boolean; by: LabelActor; prompt: string | null },
+    prompt: string | null,
   ): Promise<SessionStartAnswer> => {
-    const quiet = by === 'agent'
     const identifier = issueIdentifier(issueId)
     return queuedForIssue(issueId, async () => {
       // Save pending edits before sending the issue to Claude Code.
@@ -3449,63 +2981,38 @@ export const useAppStore = create<AppState>()((set, get) => {
       try {
         worktrees = await api.readWorktrees(project.root)
       } catch (error) {
-        if (!quiet) {
-          toast.error(`Could not start work on ${identifier}.`, {
-            description: errorMessage(error),
-          })
-        }
         return fail(errorMessage(error))
       }
       if (worktrees === null) return fail(`${project.name} is no longer in Hoot's list.`)
       let worktreePath = issueWorktree(worktrees, issueId)?.path ?? null
       if (worktreePath === null) {
-        // Creating a worktree takes a while, which the start button shows.
-        setStarting(issueId, true)
-        try {
-          const result = await api
-            .createIssueWorktree(project.root, issueId)
-            .catch((error: unknown) => ({
-              ok: false as const,
-              reason: 'failed' as const,
-              message: errorMessage(error),
-            }))
-          if (!result.ok) {
-            if (!quiet) failToCreateIssueWorktree(issueId, result)
-            return fail(`Could not create a worktree for ${identifier}: ${result.message}`)
-          }
-          // Unless its project left the list meanwhile.
-          if (!get().projects.some((candidate) => candidate.id === project.id)) {
-            return fail(`${project.name} is no longer in Hoot's list.`)
-          }
-          if (result.warning && !quiet) warnAboutWorktree(result.warning)
-          worktreePath = result.path
-        } finally {
-          setStarting(issueId, false)
+        const result = await api
+          .createIssueWorktree(project.root, issueId)
+          .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
+        if (!result.ok) {
+          return fail(`Could not create a worktree for ${identifier}: ${result.message}`)
         }
+        // Unless its project left the list meanwhile.
+        if (!get().projects.some((candidate) => candidate.id === project.id)) {
+          return fail(`${project.name} is no longer in Hoot's list.`)
+        }
+        worktreePath = result.path
       }
-      // The agent it starts with, as its start button showed it: it may have gone meanwhile.
+      // The agent it starts with: it may have gone meanwhile.
       const agent = issueAgentOf(get())
-      if (agent === null) {
-        if (!quiet) {
-          toast.error(`Could not start work on ${identifier}.`, {
-            description: startBlockerText({ kind: 'no-agent' }),
-          })
-        }
-        return fail(startBlockerText({ kind: 'no-agent' }))
-      }
+      if (agent === null) return fail(startBlockerText({ kind: 'no-agent' }))
       const id = addSession(
         project.root,
         'claude',
         worktreePath,
         issueId,
-        show,
+        false,
         null,
         null,
         Date.now(),
         agent,
       )
-      launchOptions.set(id, { by, prompt })
-      if (show) return { ok: true, worktreePath }
+      hootLaunches.set(id, prompt)
       // Not shown, its terminal view does not start it: it starts with the terminal's size.
       const terminal = terminals.get(id)?.terminal
       const launched = await get().launchSession(id, terminal?.cols ?? 80, terminal?.rows ?? 24)
@@ -3534,21 +3041,11 @@ export const useAppStore = create<AppState>()((set, get) => {
     pendingPane: null,
     paneResizing: false,
     addProjectConfirmation: null,
-    startingIssues: [],
     sendingIssues: [],
-    issueStarts: [],
     currentPage: null,
     history: emptyHistory,
     issues: [],
-    labels: { version: -1, groups: [], labels: [], issueLabels: [] },
-    labelEvents: {},
-    subIssues: { version: -1, links: [] },
-    dependencies: { version: -1, links: [] },
-    issuePicker: null,
-    dependentIssueDialog: null,
     checkedProjects: [],
-    checkedLabels: [],
-    labelMatch: 'any',
     issueView: 'all',
     collapsedIssueGroups: [],
     newIssueDialogOpen: false,
@@ -3654,12 +3151,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         else if (snapshotsRead.has(id)) hold(id, { kind: 'hook-event', report })
       })
       api.onProjectsChanged(applyProjects)
-      // Wherever the change came from: hoot in a session, or this window.
-      api.onLabelsChanged(applyLabels)
-      api.onLabelEventsAdded(addLabelEvents)
       // Wherever the change came from: this window, hoot in a session, or
-      // another computer; as when Hoot completed an issue once its
-      // sub-issues were.
+      // another computer.
       api.onIssuesChanged(applyChangedIssues)
       api.onIssuesDeleted((ids) => removeIssues(new Set(ids)))
       // The Project filter forgets the projects another computer no longer
@@ -3702,10 +3195,6 @@ export const useAppStore = create<AppState>()((set, get) => {
           .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
           .then((answer) => api.answerSessionStart(requestId, answer))
       })
-      // Wherever the change came from: hoot in a session, or this window.
-      api.onSubIssuesChanged(applySubIssues)
-      // Wherever the change came from: hoot in a session, or this window.
-      api.onDependenciesChanged(applyDependencies)
       api.onToolsChanged((tools) => set({ tools }))
       api.onAgentsChanged((agents) => set({ agents }))
       // Set as soon as it arrives: a change reported after it is newer.
@@ -4543,41 +4032,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (name !== null) api.renameChat(chatId, name)
     },
 
-    async startIssue(issueId) {
-      const latest = latestIssueSession(get(), issueId)
-      if (latest) {
-        get().selectSession(latest.id)
-        return
-      }
-      // Clicking again while the issue's session is being started does nothing.
-      if (get().issueStarts.includes(issueId)) return
-      const issue = findIssue(issueId)
-      if (!issue || !isIssueOpen(issue)) return
-      if (startBlockersOf(get(), issue).length > 0) return
-      await get().startNewSession(issueId)
-    },
-
-    async startNewSession(issueId) {
-      const issue = findIssue(issueId)
-      if (!issue) return
-      const blockers = startBlockersOf(get(), issue)
-      if (blockers.length > 0) {
-        toast.error(`Could not start a session for ${issueIdentifier(issueId)}.`, {
-          description: blockers.map(startBlockerText).join(' '),
-        })
-        return
-      }
-      // Under way until its session shows, or until the start ends without one.
-      setIssueStart(issueId, true)
-      try {
-        await openIssueSession(issueId, { show: true, by: 'user', prompt: null })
-      } finally {
-        setIssueStart(issueId, false)
-      }
-    },
-
     startSessionForAgent(issueId, prompt) {
-      return openIssueSession(issueId, { show: false, by: 'agent', prompt })
+      return openIssueSession(issueId, prompt)
     },
 
     async sendIssueToAgent(issueId, agentId) {
@@ -4648,8 +4104,9 @@ export const useAppStore = create<AppState>()((set, get) => {
       // Once, whether its terminal view or hoot's request starts it.
       if (launchesRequested.has(id)) return { ok: false, message: 'The session is starting.' }
       launchesRequested.add(id)
-      const options = launchOptions.get(id)
-      launchOptions.delete(id)
+      const forHoot = hootLaunches.has(id)
+      const prompt = hootLaunches.get(id) ?? null
+      hootLaunches.delete(id)
       const result = await api.startSession({
         id,
         projectRoot: session.projectRoot,
@@ -4659,8 +4116,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         toolId: session.toolId,
         ...(session.agentId === null ? {} : { agentId: session.agentId }),
         issueId: session.issueId,
-        ...(options === undefined ? {} : { startedBy: options.by }),
-        ...(options === undefined || options.prompt === null ? {} : { prompt: options.prompt }),
+        ...(prompt === null ? {} : { prompt }),
         cols,
         rows,
       })
@@ -4694,7 +4150,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         return { ok: true }
       }
       // hoot, which asked for it, says why.
-      if (options?.by !== 'agent') {
+      if (!forHoot) {
         toast.error(`Could not start ${getTool(session.toolId).label}.`, {
           description: result.message,
         })
@@ -5038,15 +4494,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
     },
 
-    setCheckedLabels(checked) {
-      const ids = new Set(get().labels.labels.map((label) => label.id))
-      set({ checkedLabels: checked.filter((id) => ids.has(id)) })
-    },
-
-    setLabelMatch(match) {
-      set({ labelMatch: match })
-    },
-
     setIssueView(view) {
       set({ issueView: view })
     },
@@ -5144,93 +4591,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
     },
 
-    async createSubIssue(parentId, draft) {
-      const result = await api
-        .createSubIssue(parentId, draft)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) {
-        toast.error('Could not create the sub-issue.', { description: result.message })
-        return null
-      }
-      const { issue } = result
-      // Unless its project left the list while the issue was being created.
-      if (!showsIssuesOf(get().projects, issue.projectId)) return null
-      set((state) => ({
-        // Unless the issues were read again meanwhile, with it.
-        issues: state.issues.some((entry) => entry.id === issue.id)
-          ? state.issues
-          : [...state.issues, issue],
-      }))
-      return issue
-    },
-
-    async setIssueParents(changes, failure) {
-      const result = await api
-        .setIssueParents(changes)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) toast.error(failure, { description: result.message })
-      return result.ok
-    },
-
-    openIssuePicker(kind, issueId) {
-      if (findIssue(issueId)) set({ issuePicker: { kind, issueId } })
-    },
-
-    closeIssuePicker() {
-      set({ issuePicker: null })
-    },
-
-    async changeDependencies({ add = [], remove = [] }, failure) {
-      const result = await api
-        .changeDependencies({ add, remove })
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) toast.error(failure, { description: result.message })
-      return result.ok
-    },
-
-    openDependentIssue(kind, issueId, title) {
-      if (!findIssue(issueId)) return
-      set({ issuePicker: null, dependentIssueDialog: { kind, issueId, title } })
-    },
-
-    closeDependentIssue() {
-      set({ dependentIssueDialog: null })
-    },
-
-    async createDependentIssue(draft) {
-      const dialog = get().dependentIssueDialog
-      if (dialog === null) return null
-      let created: Issue | null = null
-      await once('create-dependent', async () => {
-        const result = await api
-          .createDependentIssue(
-            draft,
-            // From Blocked by…, the new issue blocks the dialog's issue.
-            dialog.kind === 'blocked-by'
-              ? { blocking: dialog.issueId }
-              : { blockedBy: dialog.issueId },
-          )
-          .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-        if (!result.ok) {
-          toast.error('Could not create the issue.', { description: result.message })
-          return
-        }
-        const { issue } = result
-        set((state) => ({
-          // Unless the issues were read again meanwhile, with it, or its project left the list.
-          issues:
-            state.issues.some((entry) => entry.id === issue.id) ||
-            !showsIssuesOf(state.projects, issue.projectId)
-              ? state.issues
-              : [...state.issues, issue],
-          dependentIssueDialog:
-            state.dependentIssueDialog === dialog ? null : state.dependentIssueDialog,
-        }))
-        created = issue
-      })
-      return created
-    },
-
     copyIssueIdentifier(issueId) {
       if (findIssue(issueId)) copyText(issueIdentifier(issueId))
     },
@@ -5238,58 +4598,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     copyIssueTitle(issueId) {
       const issue = findIssue(issueId)
       if (issue) copyText(issue.title)
-    },
-
-    async changeIssueLabels(issueId, { add = [], remove = [] }) {
-      const result = await api
-        .changeIssueLabels(issueId, { add, remove })
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) {
-        toast.error(`Could not change the labels of ${issueIdentifier(issueId)}.`, {
-          description: result.message,
-        })
-      }
-      return result.ok
-    },
-
-    async createLabel(label) {
-      const result = await api
-        .createLabel(label)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) toast.error('Could not create the label.', { description: result.message })
-      return result.ok
-    },
-
-    async editLabel(id, changes) {
-      const result = await api
-        .editLabel(id, changes)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) toast.error('Could not change the label.', { description: result.message })
-      return result.ok
-    },
-
-    async deleteLabel(id) {
-      const result = await api
-        .deleteLabel(id)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) toast.error('Could not delete the label.', { description: result.message })
-      return result.ok
-    },
-
-    async createLabelGroup(name) {
-      const result = await api
-        .createLabelGroup(name)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) toast.error('Could not create the group.', { description: result.message })
-      return result.ok
-    },
-
-    async deleteLabelGroup(id) {
-      const result = await api
-        .deleteLabelGroup(id)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) toast.error('Could not delete the group.', { description: result.message })
-      return result.ok
     },
 
     setSidebarOpen(open) {

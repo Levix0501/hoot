@@ -38,9 +38,9 @@ an agent.
   an agent to merge the branch and delete the worktree.
 - **See which agent needs you.** A light on every session shows whether its agent is working,
   waiting for your answer or done, and the sidebar gathers the sessions that need you.
-- **Issues built in.** Keep the work as local issues with statuses, priorities, labels, sub-issues
-  and dependencies, and send one to an agent, which starts on it in a worktree of its own. Agents
-  read and update the issues themselves with `hoot`, a command modeled on `gh issue`.
+- **Issues built in.** Keep the work as local issues with statuses and priorities, and send one to
+  an agent, which starts on it in a worktree of its own. Agents read and create issues themselves
+  with `hoot`, a command modeled on `gh issue`.
 - **Your agents, your models.** Hoot installs and updates the agents, and runs them on their own
   sign-ins or on your keys for model providers such as OpenRouter, DeepSeek and Kimi.
 - **From another computer or your phone.** Hoot on one computer opens the projects and sessions of

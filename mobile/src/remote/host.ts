@@ -288,14 +288,10 @@ export interface ClientFunctions {
   projectFolderChanged(root: unknown, folder: unknown): void
   agentsChanged(agents: unknown): void
   filesChanged(folder: unknown, entry: unknown): void
-  issuesListing(issues: unknown, labelEvents: unknown): void
-  issuesListed(rest: unknown): void
+  issuesListing(issues: unknown): void
+  issuesListed(): void
   issuesChanged(issues: unknown): void
   issuesDeleted(ids: unknown): void
-  labelsChanged(labels: unknown): void
-  labelEventsAdded(events: unknown): void
-  subIssuesChanged(links: unknown): void
-  dependenciesChanged(links: unknown): void
   routinesListing(routines: unknown): void
   routinesListed(): void
 }

@@ -51,14 +51,17 @@ const reasoningOptions = z
 /**
  * What Hoot keeps of a models.dev model: what tells whether an agent can run
  * it, how many tokens of context it takes and of answer it gives, its effort
- * levels, and the model it is, which other providers' models of it share.
+ * levels, what it takes, such as pictures, and the model it is, which other
+ * providers' models of it share.
  */
 const keptModel = z.object({
   id: z.string().min(1),
   canonical_model_id: optional(z.string().min(1)),
   status: optional(z.string()),
   tool_call: optional(z.boolean()),
-  modalities: optional(z.object({ output: optional(z.array(z.string())) })),
+  modalities: optional(
+    z.object({ input: optional(z.array(z.string())), output: optional(z.array(z.string())) }),
+  ),
   release_date: optional(z.string()),
   limit: optional(z.object({ context: optional(z.number()), output: optional(z.number()) })),
   reasoning_options: optional(reasoningOptions),
@@ -79,7 +82,7 @@ interface KeptCatalog {
  * that kept fewer of its fields does not have: Hoot reads models.dev again
  * rather than take such a copy. `scripts/models-dev-snapshot.ts` writes it too.
  */
-export const MODELS_DEV_FORMAT = 3
+export const MODELS_DEV_FORMAT = 4
 
 /** What Hoot keeps of models.dev, as it ships with Hoot and as Hoot saves it after reading it. */
 export interface ModelsDevCopy {
@@ -180,6 +183,7 @@ export function catalogsOf(copy: Pick<ModelsDevCopy, 'catalogs'>): ModelCatalogs
         context: model.limit?.context ?? null,
         output: model.limit?.output ?? null,
         efforts: [...new Set(model.reasoning_options?.flatMap((option) => option.values ?? []))],
+        ...(model.modalities?.input === undefined ? {} : { input: model.modalities.input }),
       }))
   }
   return catalogs

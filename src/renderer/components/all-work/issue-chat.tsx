@@ -154,8 +154,9 @@ function Working({ work }: { work: { activity: ChatActivity; since: number } }) 
 }
 
 /**
- * The agent that writes the issues, picked among the OpenCode agents set up
- * on the Agents page; without any, the menu opens that page.
+ * The agent that writes the issues, picked among the OpenCode and Claude
+ * Code agents set up on the Agents page; without any, the menu opens that
+ * page.
  */
 function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement | null> }) {
   const picked = useIssueChat((state) => state.writer)
@@ -359,6 +360,7 @@ export function IssueChat({
   const cards = useIssueChat((state) => state.cards)
   const work = useIssueChat((state) => state.work)
   const mode = useIssueChat((state) => state.mode)
+  const picked = useIssueChat((state) => state.writer)
   const blank = entries.length === 0 && work === null
   // The conversation shows while issues are written with the agent, once something was said.
   const talking = mode === 'agent' && !blank
@@ -390,10 +392,12 @@ export function IssueChat({
     observer.observe(content)
     return () => observer.disconnect()
   }, [talking])
-  // The agent's OpenCode starts as the page shows, so that the first turn need not wait for it.
+  // The writer's OpenCode starts as the page shows, so that the first turn
+  // need not wait for it; Claude Code starts with each turn.
+  const writerHarness = useAppStore((state) => chatWriter(picked, state)?.harness ?? null)
   useEffect(() => {
-    if (mode === 'agent') api.warmIssueChat()
-  }, [mode])
+    if (mode === 'agent' && writerHarness === 'opencode') api.warmIssueChat()
+  }, [mode, writerHarness])
   return (
     <section
       className={cn('@container/chat flex min-h-0 min-w-0 flex-1 flex-col', className)}

@@ -476,6 +476,8 @@ describe('toolTarget', () => {
 
   it("names a read's file by what was attached, and a search's pattern", () => {
     expect(toolTarget('read', { filePath: '/media/0a1b.txt' }, attached)).toBe('log.txt')
+    // As Claude Code names it.
+    expect(toolTarget('read', { file_path: '/media/0a1b.txt' }, attached)).toBe('log.txt')
     expect(toolTarget('read', { filePath: '/Users/me/designs/a/b.md' }, attached)).toBe(
       path.join('designs', 'a', 'b.md'),
     )

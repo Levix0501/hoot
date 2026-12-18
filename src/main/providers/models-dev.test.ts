@@ -61,9 +61,12 @@ function copyOf(file: Record<string, unknown>, fetchedAt: number, etag: string |
   } satisfies ModelsDevCopy
 }
 
-/** A model as Hoot lists it, of 128,000 tokens of context and 8,000 of answer unless changed. */
+/**
+ * A model as Hoot lists it, of 128,000 tokens of context and 8,000 of
+ * answer, taking text, unless changed.
+ */
 function listed(id: string, change: Partial<CatalogModel> = {}): CatalogModel {
-  return { id, context: 128_000, output: 8_000, efforts: [], ...change }
+  return { id, context: 128_000, output: 8_000, efforts: [], input: ['text'], ...change }
 }
 
 const DAY = MODELS_DEV_MAX_AGE_MS
@@ -76,7 +79,7 @@ describe('models.dev', () => {
     expect(kept.deepseek?.models.a).toEqual({
       id: 'a',
       tool_call: true,
-      modalities: { output: ['text'] },
+      modalities: { input: ['text'], output: ['text'] },
       release_date: '2026-01-01',
       limit: { context: 128_000, output: 8_000 },
     })
@@ -147,6 +150,21 @@ describe('models.dev', () => {
     )
     expect(copy.catalogs.deepseek?.models.flash?.canonical_model_id).toBe(canonical)
     expect(catalogsOf(copy).deepseek).toEqual([listed('flash', { canonical })])
+  })
+
+  it('keeps what each takes, such as pictures, where models.dev says', () => {
+    const models = {
+      sees: model('sees', {
+        modalities: { input: ['text', 'image'], output: ['text'] },
+        release_date: '2026-02-01',
+      }),
+      untold: model('untold', { modalities: { output: ['text'] } }),
+    }
+    const { input: _, ...untold } = listed('untold')
+    expect(catalogsOf(copyOf(modelsDevFile(models), 0)).deepseek).toEqual([
+      listed('sees', { input: ['text', 'image'] }),
+      untold,
+    ])
   })
 
   it('ships a copy with every provider the presets name, each with models', () => {

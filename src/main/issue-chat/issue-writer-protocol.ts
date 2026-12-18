@@ -1,5 +1,10 @@
 import type { Project } from '../../shared/ipc'
-import type { ChatIssueText, ChatMediaKind, ChatTurnAttachment } from '../../shared/issue-chat'
+import type {
+  ChatIssueText,
+  ChatMediaKind,
+  ChatOutcome,
+  ChatTurnAttachment,
+} from '../../shared/issue-chat'
 import { ISSUE_PRIORITIES, type IssuePriority } from '../../shared/issues'
 
 /**
@@ -217,6 +222,53 @@ export function composeTurn({
   }
   parts.push(`<request>\n${text.trim()}\n</request>`)
   return parts.join('\n\n')
+}
+
+/** What a turn of the chat's is about, as the agent is told of it and its reply is read back. */
+export interface TurnContext {
+  text: string
+  picked: number | null
+  draft: ChatIssueText | null
+  projects: readonly Project[]
+}
+
+/**
+ * A turn of the chat's as the agent reads it (see `composeTurn`), with the
+ * projects by the names it knows them by (see `projectNames`).
+ */
+export function turnText(turn: TurnContext, attachments: readonly ShownAttachment[]): string {
+  const names = projectNames(turn.projects)
+  const nameOf = (projectId: number | null): string | null =>
+    projectId === null ? null : (names.get(projectId) ?? null)
+  const { draft } = turn
+  return composeTurn({
+    text: turn.text,
+    projects: [...names.values()],
+    picked: nameOf(turn.picked),
+    draft:
+      draft === null
+        ? null
+        : {
+            title: draft.title,
+            project: nameOf(draft.projectId),
+            priority: draft.priority,
+            description: draft.description,
+          },
+    attachments,
+  })
+}
+
+/**
+ * What the agent's reply to a turn comes to: the issue it wrote, about the
+ * project it named (see `issueProject`), or what it says instead. Throws
+ * for a reply of nothing.
+ */
+export function turnOutcome(said: string, turn: TurnContext): ChatOutcome {
+  const reply = parseReply(said)
+  if (reply.kind === 'empty') throw new Error('The model answered with nothing.')
+  if (reply.kind === 'reply') return { kind: 'reply', text: reply.text }
+  const { project, ...issue } = reply.issue
+  return { kind: 'issue', issue: { ...issue, projectId: issueProject(project, turn) } }
 }
 
 /** The text between a tag's first opening and the closing after it. */

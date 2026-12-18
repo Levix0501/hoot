@@ -193,19 +193,21 @@ function keep(state: Kept): void {
   }
 }
 
-/** The agents that can write issues: the OpenCode ones of those a new chat can use, in their order. */
+/**
+ * The agents that can write issues: the OpenCode and Claude Code ones of
+ * those a new chat can use, in their order.
+ */
 export function writerAgents(
   state: Pick<AppState, 'tools' | 'providers' | 'launchSettings'>,
 ): Agent[] {
   return usableChatAgents(state.tools, state.providers, state.launchSettings).filter(
-    (agent) => agent.harness === 'opencode',
+    (agent) => agent.harness === 'opencode' || agent.harness === 'claude',
   )
 }
 
 /**
  * The agent that writes issues: the one picked while it can, else the
- * default agent where it is an OpenCode one, else the first that can;
- * `null` without any.
+ * default agent where it can, else the first that can; `null` without any.
  */
 export function chatWriter(
   picked: string | null,
@@ -224,7 +226,7 @@ export function chatWriter(
 /** Says that no agent can write issues, and opens the Agents page, where one is set up. */
 function noWriter(): void {
   toast.error('Could not write the issue.', {
-    description: 'Set up an OpenCode agent in the Agents page first.',
+    description: 'Set up an OpenCode or Claude Code agent in the Agents page first.',
   })
   useAppStore.getState().showSettings('agents')
 }
@@ -595,7 +597,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       set({
         entries: [
           ...state.entries,
-          { key: nextKey++, kind: 'error', text: 'No OpenCode agent can write issues.' },
+          { key: nextKey++, kind: 'error', text: 'No agent can write issues.' },
         ],
       })
       return

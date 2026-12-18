@@ -347,6 +347,20 @@ describe('Claude Code on a provider of the user’s', () => {
     expect(catalogModelOf(there, 'codex', bailian, 'deepseek-v4.1-flash-1214')).toEqual(
       flash1214('deepseek-v4.1-flash-1214', native),
     )
+    // What it takes too, as most of those that say list it.
+    const seeing = {
+      ...catalogs,
+      minimax: [flash1214('DeepSeek-Flash', { input: ['text', 'image'] })],
+      'opencode-go': [flash1214('deepseek-v4.1-flash', { input: ['text', 'image'] })],
+      openrouter: [flash1214('deepseek/deepseek-v4.1-flash-1214', { input: ['text'] })],
+    }
+    expect(catalogModelOf(seeing, 'claude', bailian, 'deepseek-v4.1-flash-1214')?.input).toEqual([
+      'text',
+      'image',
+    ])
+    expect(
+      catalogModelOf(catalogs, 'claude', bailian, 'deepseek-v4.1-flash-1214'),
+    ).not.toHaveProperty('input')
     // None for a model no provider names, nor for one of an agent's own models.
     expect(catalogModelOf(catalogs, 'claude', bailian, 'deepseek-v5-flash')).toBeNull()
     expect(

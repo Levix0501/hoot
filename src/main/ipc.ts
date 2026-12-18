@@ -58,6 +58,7 @@ import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
 import {
   MAX_CHAT_MEDIA_BYTES,
   MAX_CHAT_TEXT_LENGTH,
+  type ChatActivity,
   type ChatMedia,
   type ChatMediaAttached,
   type ChatMediaPick,
@@ -135,8 +136,9 @@ import {
   writeTextFile,
 } from './files/folder-files'
 import { attachDialogProperties, type ChatMediaStore } from './issue-chat/chat-media'
+import type { ClaudeIssueWriter } from './issue-chat/claude-writer'
 import type { IssueWriter } from './issue-chat/issue-writer'
-import { writerModel } from './issue-chat/writer-agent'
+import { writerAgent } from './issue-chat/writer-agent'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from './issues/issue-schemas'
 import { givenIssueMedia, type IssueMediaSource, type IssueMediaStore } from './issues/issue-media'
 import {
@@ -250,7 +252,13 @@ export interface IpcDependencies {
   /** The sessions hoot asked for, which the window answers. */
   sessionStarts: SessionStartRequests
   /** The All work page's chat: its agent, and the copies of what is attached in it. */
-  issueChat: { writer: IssueWriter; media: ChatMediaStore }
+  issueChat: {
+    /** The chat's agent where an OpenCode one writes the issues. */
+    writer: IssueWriter
+    /** The chat's agent where a Claude Code one writes them. */
+    claudeWriter: ClaudeIssueWriter
+    media: ChatMediaStore
+  }
   /** What adding a folder as a project takes: nothing, or a first commit after a confirmation. */
   inspectProjectFolder(directory: string): Promise<AddProjectInspection>
   /** Runs `git init` in a folder, or makes the first commit of a repository without one. */
@@ -2694,24 +2702,33 @@ export function registerIpc(deps: IpcDependencies): void {
     const turn = parsed.data
     if (!turn.attachments.every(attachable)) return { ok: false, message: 'Invalid request.' }
     const { agentId: writer, ...rest } = turn
-    return chatResult(() =>
-      deps.issueChat.writer.send(
-        {
-          ...rest,
-          model: writerModel(writer, deps.providers, deps.models.catalogs()),
-          projects: deps.projects.list(),
-        },
-        (activity) => send(IpcChannel.issueChatActivity, turn.conversation, activity),
-      ),
-    )
+    const { writer: openCode, claudeWriter: claude } = deps.issueChat
+    const onActivity = (activity: ChatActivity) =>
+      send(IpcChannel.issueChatActivity, turn.conversation, activity)
+    return chatResult(async () => {
+      const agent = writerAgent(writer, deps.providers, deps.models.catalogs())
+      const projects = deps.projects.list()
+      // A conversation goes on in the harness of the agent that writes now;
+      // back in the other one, it starts afresh there.
+      if (agent.harness === 'claude') {
+        openCode.forget(turn.conversation)
+        return claude.send({ ...rest, agent: agent.agent, projects }, onActivity)
+      }
+      claude.forget(turn.conversation)
+      return openCode.send({ ...rest, model: agent.model, projects }, onActivity)
+    })
   })
   on(IpcChannel.stopIssueChat, (value) => {
     const parsed = chatConversation.safeParse(value)
-    if (parsed.success) void deps.issueChat.writer.stop(parsed.data)
+    if (!parsed.success) return
+    void deps.issueChat.writer.stop(parsed.data)
+    void deps.issueChat.claudeWriter.stop(parsed.data)
   })
   on(IpcChannel.forgetIssueChat, (value) => {
     const parsed = chatConversation.safeParse(value)
-    if (parsed.success) deps.issueChat.writer.forget(parsed.data)
+    if (!parsed.success) return
+    deps.issueChat.writer.forget(parsed.data)
+    deps.issueChat.claudeWriter.forget(parsed.data)
   })
   handle(IpcChannel.saveChatMedia, async (_event, value): Promise<ChatResult<ChatMedia>> => {
     const parsed = chatMediaSource.safeParse(value)

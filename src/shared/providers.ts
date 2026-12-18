@@ -894,6 +894,11 @@ export interface CatalogModel {
   output: number | null
   /** The effort levels it takes, by models.dev's names, lowest first; none where it takes none. */
   efforts: string[]
+  /**
+   * What it takes, by models.dev's names, such as `text` and `image`; absent
+   * where models.dev does not say.
+   */
+  input?: string[]
 }
 
 /**
@@ -1009,11 +1014,11 @@ function mostListed<T>(values: readonly (T | null)[], key: (value: T) => string)
  * What models.dev tells of a model that a provider's catalog lacks by its
  * id, from the providers that list the same model under their own ids (see
  * `CatalogModel.canonical`): the provider's own listing under another id;
- * else, field by field, the context, answer and effort levels most of the
- * others list, the maker's own listing settling a tie, since where a model
- * runs bounds them: DeepSeek's API takes 1,048,576 tokens of DeepSeek V4.1
- * Flash 1214's context, most others that run it 1,000,000. `null` where no
- * provider lists it.
+ * else, field by field, the context, answer, effort levels and what it
+ * takes that most of the others list, the maker's own listing settling a
+ * tie, since where a model runs bounds them: DeepSeek's API takes 1,048,576
+ * tokens of DeepSeek V4.1 Flash 1214's context, most others that run it
+ * 1,000,000. `null` where no provider lists it.
  */
 function sameModelElsewhere(
   catalogs: ModelCatalogs,
@@ -1025,6 +1030,10 @@ function sameModelElsewhere(
   const own = listings.find((listing) => listing.catalog === catalog)
   if (own !== undefined) return { ...own.model, id }
   const models = listings.map((listing) => listing.model)
+  const input = mostListed(
+    models.map((model) => model.input ?? null),
+    (kinds) => kinds.join(' '),
+  )
   return {
     id,
     canonical: models[0]!.canonical,
@@ -1041,6 +1050,7 @@ function sameModelElsewhere(
         models.map((model) => model.efforts),
         (levels) => levels.join(' '),
       ) ?? [],
+    ...(input === null ? {} : { input }),
   }
 }
 

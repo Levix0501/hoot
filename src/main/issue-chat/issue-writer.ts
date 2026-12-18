@@ -10,24 +10,18 @@ import type {
 } from '../../shared/issue-chat'
 import { setEnvVariable, type Env } from '../env/env'
 import type { OpenCodeServer } from '../providers/opencode-config'
-import {
-  composeTurn,
-  ISSUE_WRITER_PROMPT,
-  issueProject,
-  parseReply,
-  projectNames,
-  withShown,
-} from './issue-writer-protocol'
+import { ISSUE_WRITER_PROMPT, turnOutcome, turnText, withShown } from './issue-writer-protocol'
 
 /**
- * The chat's agent: OpenCode, on the model of the agent of Hoot's the user
- * picked to write issues, asked to turn what the user says into an issue
- * about one of their projects, in a server of OpenCode's of its own (see
- * `issueWriterEnv`), which it talks to through OpenCode's HTTP API. One
+ * The chat's agent where the user picked an OpenCode one to write issues:
+ * OpenCode, on that agent's model, asked to turn what the user says into an
+ * issue about one of their projects, in a server of OpenCode's of its own
+ * (see `issueWriterEnv`), which it talks to through OpenCode's HTTP API. One
  * conversation of OpenCode's for each of the chat's, in a folder of the
  * agent's own that holds nothing, with an agent that can only look, and
  * only at what is attached: it writes from what it is told and given, and
- * leaves the projects' code to the agent that takes the issue.
+ * leaves the projects' code to the agent that takes the issue. A Claude Code
+ * one writes them the same way in Claude Code (see `ClaudeIssueWriter`).
  */
 
 /** The name of the agent the chat's server of OpenCode defines (see `issueWriterConfig`). */
@@ -282,8 +276,9 @@ function authorization(server: OpenCodeServer): string {
 
 /**
  * What a tool call looks at, short enough for one line: a read's file, a
- * search's pattern. A path goes by the name of what is attached, from an
- * attached folder's name on in that folder, and by its last part elsewhere.
+ * search's pattern, as OpenCode and Claude Code name them. A path goes by the
+ * name of what is attached, from an attached folder's name on in that
+ * folder, and by its last part elsewhere.
  */
 export function toolTarget(
   name: string,
@@ -296,8 +291,13 @@ export function toolTarget(
   >
   const value =
     name === 'read'
-      ? (given.filePath ?? given.path ?? given.file)
-      : (given.pattern ?? given.query ?? given.filePath ?? given.path ?? given.command)
+      ? (given.filePath ?? given.file_path ?? given.path ?? given.file)
+      : (given.pattern ??
+        given.query ??
+        given.filePath ??
+        given.file_path ??
+        given.path ??
+        given.command)
   if (typeof value !== 'string') return ''
   if (!path.isAbsolute(value)) return value
   const target = path.resolve(value)
@@ -542,11 +542,7 @@ export class IssueWriter {
         )
       const said = await this.run(stream, sessionId, turn, sees, onActivity, control)
       if (said === null) return { kind: 'stopped' }
-      const reply = parseReply(said)
-      if (reply.kind === 'empty') throw new Error('The model answered with nothing.')
-      if (reply.kind === 'reply') return { kind: 'reply', text: reply.text }
-      const { project, ...issue } = reply.issue
-      return { kind: 'issue', issue: { ...issue, projectId: issueProject(project, turn) } }
+      return turnOutcome(said, turn)
     } catch (error) {
       // What went wrong may have left its conversation unusable: the next turn starts afresh.
       this.conversations.delete(conversation)
@@ -574,9 +570,6 @@ export class IssueWriter {
     const files = attachments
       .filter((attachment) => attachment.shown)
       .map((attachment) => ({ uri: pathToFileURL(attachment.path).href, name: attachment.name }))
-    const names = projectNames(turn.projects)
-    const nameOf = (projectId: number | null): string | null =>
-      projectId === null ? null : (names.get(projectId) ?? null)
     /** The texts of each message of the agent's, in the order they were written. */
     const texts = new Map<string, string[]>()
     const tools = new Map<string, string>()
@@ -655,23 +648,8 @@ export class IssueWriter {
             default:
           }
         })
-        const { draft } = turn
         this.call(server, 'POST', `/api/session/${sessionId}/prompt`, {
-          text: composeTurn({
-            text: turn.text,
-            projects: [...names.values()],
-            picked: nameOf(turn.picked),
-            draft:
-              draft === null
-                ? null
-                : {
-                    title: draft.title,
-                    project: nameOf(draft.projectId),
-                    priority: draft.priority,
-                    description: draft.description,
-                  },
-            attachments,
-          }),
+          text: turnText(turn, attachments),
           ...(files.length > 0 ? { files } : {}),
         }).then(
           // Stopped while it was being sent: it stops once it runs.

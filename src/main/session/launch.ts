@@ -293,18 +293,32 @@ export function claudeSettingsFilePath(folder: string, sessionId: string): strin
  * does those of its own model of a role the agent leaves to it; on its
  * subscription, the account's default.
  */
-function claudeSessionNote(context: LaunchContext, agent: AgentLaunchSettings): ClaudeSessionNote {
-  const provider = context.provider
+export function claudeProviderNote(
+  provider: Provider | null,
+  agent: Pick<AgentLaunchSettings, 'model' | 'effort'>,
+  modelMap: ModelMap,
+  leavesRoles: boolean,
+  catalogs: ModelCatalogs,
+): ClaudeSessionNote {
   if (provider === null || provider.own !== null) return { model: '', effortLevel: null }
-  const runs = claudeSessionModel(provider, agent.model, context.modelMap, context.leavesRoles)
+  const runs = claudeSessionModel(provider, agent.model, modelMap, leavesRoles)
   const model = runs ?? ''
-  const claudes = runs === null ? context.leavesRoles : namesClaudeModel(runs)
+  const claudes = runs === null ? leavesRoles : namesClaudeModel(runs)
   if (agent.effort !== null || claudes) return { model, effortLevel: null }
   const levels =
-    runs === null
-      ? []
-      : claudeEffortsOf(catalogModelOf(context.catalogs(), 'claude', provider, runs))
+    runs === null ? [] : claudeEffortsOf(catalogModelOf(catalogs, 'claude', provider, runs))
   return { model, effortLevel: claudeDefaultEffort(levels) }
+}
+
+/** The model and effort level the settings of a session name (see `claudeProviderNote`). */
+function claudeSessionNote(context: LaunchContext, agent: AgentLaunchSettings): ClaudeSessionNote {
+  return claudeProviderNote(
+    context.provider,
+    agent,
+    context.modelMap,
+    context.leavesRoles,
+    context.catalogs(),
+  )
 }
 
 /**

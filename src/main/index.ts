@@ -59,7 +59,7 @@ import { markdownArguments } from './files/file-places'
 import { FileWatcher } from './files/file-watcher'
 import { FolderAccess } from './files/folder-access'
 import { databaseFile, openDatabase } from './database/database'
-import { captureBaseEnv, type Env } from './env/env'
+import { captureBaseEnv, setEnvVariable, type Env } from './env/env'
 import { fallbackUtf8Locale, type TerminalEnvOptions } from './env/session-env'
 import { gitEnvironment } from './git/git'
 import { HootServer } from './hoot-cli/hoot-server'
@@ -89,6 +89,7 @@ import {
 } from './providers/opencode-config'
 import { OpenCodeServers } from './providers/opencode-server'
 import { ChatMediaStore } from './issue-chat/chat-media'
+import { ClaudeIssueWriter } from './issue-chat/claude-writer'
 import {
   IssueWriter,
   issueWriterConfig,
@@ -128,6 +129,7 @@ import { BackgroundNoticeStore } from './settings/background-notice-store'
 import { FilePanelStore } from './settings/file-panel-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
+import { commandProgram } from './tools/command-program'
 import { defaultShell } from './tools/default-shell'
 import { findCommand } from './tools/find-command'
 import { ToolService } from './tools/tool-service'
@@ -370,7 +372,8 @@ const openCodeServers = new OpenCodeServers({
 })
 /**
  * Where the All work page's chat keeps what is its own: its server of
- * OpenCode's home, the folder its agent works in, and its copies.
+ * OpenCode's home, the folder its agent works in, the settings its runs of
+ * Claude Code start with, and its copies.
  */
 const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
 const issueChatHome = path.join(issueChatFolder, 'home')
@@ -409,6 +412,33 @@ const issueWriter = new IssueWriter({
     return issueChatServers.ensure(command, issueWriterEnv(login.env, issueChatHome))
   },
   folder: path.join(issueChatFolder, 'work'),
+})
+/**
+ * The chat's agent where a Claude Code one writes the issues: the Claude
+ * Code its sessions run (see `agentCommandOf`), found again for each turn,
+ * in the same folder as OpenCode's, with its own updater off where Hoot
+ * keeps it up to date, as in its sessions.
+ */
+const claudeIssueWriter = new ClaudeIssueWriter({
+  command: async () => {
+    // Not while Claude Code's files are being replaced, as an update does.
+    await agents.ready('claude')
+    const login = await tools.getLoginEnvironment()
+    const readVersion = launchVersions()
+    const found = await agentCommandOf(
+      getCodingTool('claude'),
+      login.env,
+      os.homedir(),
+      (command) => readVersion('claude', command, login.env),
+    )
+    const program = await commandProgram(found, login.env)
+    const env = { ...login.env }
+    if (!agents.updatesItself('claude')) setEnvVariable(env, 'DISABLE_AUTOUPDATER', '1')
+    return { file: program.file, args: program.args, env }
+  },
+  folder: path.join(issueChatFolder, 'work'),
+  settingsFolder: path.join(issueChatFolder, 'claude-settings'),
+  catalogs: () => modelsDev.catalogs(),
 })
 /** A thumbnail of a file as Finder shows one, which Quick Look makes (see `ChatMediaStore.thumbnail`). */
 async function quickLookThumbnail(file: string): Promise<string | null> {
@@ -658,13 +688,16 @@ const agents = new AgentService({
       await openCodeServers.stopAll()
       await stopIssueChat()
     }
+    // The chat's runs of Claude Code run its program too.
+    if (id === 'claude') claudeIssueWriter.close()
   },
   // Windows keeps a running program's files from being replaced.
   holdUpdates:
     process.platform === 'win32'
       ? (id) =>
           sessions.runningIdsOf(id).length > 0 ||
-          (id === 'opencode' && (openCodeServers.runsAny() || issueChatServers.runsAny()))
+          (id === 'opencode' && (openCodeServers.runsAny() || issueChatServers.runsAny())) ||
+          (id === 'claude' && claudeIssueWriter.busy())
       : undefined,
   launchOptions: async (tool, detection) => {
     const { env } = detection.login
@@ -1067,6 +1100,7 @@ if (!app.requestSingleInstanceLock()) {
       await agents.stopAll()
       // Its conversation is the window's, which goes on with a new server.
       await stopIssueChat()
+      claudeIssueWriter.close()
       // hoot then says that Hoot is not running (hook events fall back to the daemon).
       await hootServer?.stop()
       // The other computers then see this one go offline.
@@ -1448,7 +1482,7 @@ function startWithDatabase(database: DatabaseSync): void {
     worktreeJobs,
     projectFolders: folders,
     sessionStarts,
-    issueChat: { writer: issueWriter, media: chatMedia },
+    issueChat: { writer: issueWriter, claudeWriter: claudeIssueWriter, media: chatMedia },
     inspectProjectFolder: async (directory) => {
       try {
         return await inspectAddProject(directory, await projectGit())

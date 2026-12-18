@@ -174,6 +174,7 @@ import {
   tabKey,
   tabStrip,
 } from './session-order'
+import { useWorkQueue } from './work-queue-store'
 import { worktreeRows, type WorktreeRow } from './worktree-rows'
 
 /** The pages of the settings, in the order the settings list them. */
@@ -405,6 +406,11 @@ export interface AppState {
    * their session opens or creating it fails.
    */
   sendingIssues: readonly number[]
+  /**
+   * The session each Merge & Delete opened, by the worktree it merges, as
+   * long as Hoot runs; the All work page shows its state as the work's.
+   */
+  worktreeJobSessions: Readonly<Record<string, string>>
   /** What the window shows; `null` for the empty page. */
   currentPage: Page | null
   /** The pages shown one after another, for going back and forward. */
@@ -643,10 +649,12 @@ export interface AppState {
   startSessionForAgent(issueId: number, prompt: string | null): Promise<SessionStartAnswer>
   /**
    * Creates a new worktree for an issue in its project and opens a new saved
-   * session of the chosen agent in it, sent the issue as its first message.
-   * Moves an issue in the backlog or to do to In Progress once sent.
+   * session of the chosen agent in it, sent the issue as its first message:
+   * shown, or with `show: false` started where it is not seen. Moves an
+   * issue in the backlog or to do to In Progress once sent, and takes it out
+   * of the All work page's queue. Settles with whether the session was made.
    */
-  sendIssueToAgent(issueId: number, agentId: string): Promise<void>
+  sendIssueToAgent(issueId: number, agentId: string, options?: { show?: boolean }): Promise<boolean>
   /** Starts a session's process; settles with whether it started, and why not. */
   launchSession(id: string, cols: number, rows: number): Promise<LaunchResult>
   /** Shows a session and puts the keyboard focus in its terminal. */
@@ -767,6 +775,12 @@ export interface AppState {
    * issue, or `null` when none was created.
    */
   createIssue(options?: { open?: boolean }): Promise<Issue | null>
+  /**
+   * Creates an issue from what is given, as the All work page queues one;
+   * settles with it, or with `null` when none was created, which a toast
+   * says, or when its project left the list meanwhile.
+   */
+  addIssue(issue: NewIssue): Promise<Issue | null>
   /**
    * Changes an issue at once and saves the change in the background, one
    * save at a time for each issue, so that the latest change is saved last.
@@ -2546,7 +2560,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     const opened = get().sessions.find(
       (session) => session.savedSessionId === result.session.id && isSessionRunning(session),
     )
-    if (opened) jobSessions.set(key, opened.id)
+    if (opened) {
+      jobSessions.set(key, opened.id)
+      set((state) => ({
+        worktreeJobSessions: { ...state.worktreeJobSessions, [worktreePath]: opened.id },
+      }))
+    }
   }
 
   /** Closes the ended sessions of a worktree that is gone, as its deletion does. */
@@ -2931,6 +2950,31 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
+   * Opens a saved session the main process just made, without showing it,
+   * in its folder's row of tabs, and starts its agent there.
+   */
+  const startUnseen = (saved: SavedSessionInfo) => {
+    // The change event may have shown it already.
+    set((state) => ({
+      savedSessions: state.savedSessions.some((entry) => entry.id === saved.id)
+        ? state.savedSessions
+        : [...state.savedSessions, saved].toSorted((a, b) => a.createdAt - b.createdAt),
+    }))
+    const id = addSession(
+      saved.projectRoot,
+      saved.toolId,
+      saved.worktreePath,
+      null,
+      false,
+      null,
+      saved,
+    )
+    // Not shown, its terminal view does not start it: it starts with the terminal's size.
+    const terminal = terminals.get(id)?.terminal
+    void get().launchSession(id, terminal?.cols ?? 80, terminal?.rows ?? 24)
+  }
+
+  /**
    * The sessions hoot asked for, by their ids, until they start: each with
    * its first message, or `null` for the one that points to the issue's file.
    */
@@ -3042,6 +3086,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     paneResizing: false,
     addProjectConfirmation: null,
     sendingIssues: [],
+    worktreeJobSessions: {},
     currentPage: null,
     history: emptyHistory,
     issues: [],
@@ -4036,23 +4081,23 @@ export const useAppStore = create<AppState>()((set, get) => {
       return openIssueSession(issueId, prompt)
     },
 
-    async sendIssueToAgent(issueId, agentId) {
+    async sendIssueToAgent(issueId, agentId, { show = true } = {}) {
       // Clicking again while a worktree is being created for this issue does nothing.
-      if (get().sendingIssues.includes(issueId)) return
+      if (get().sendingIssues.includes(issueId)) return false
       // Another computer's issue goes to an agent there.
       const computer = remoteComputerOf(issueId)
-      if (computer === undefined) return
+      if (computer === undefined) return false
       if (computer !== null) {
-        if (!computer.agents?.some((agent) => agent.id === agentId)) return
+        if (!computer.agents?.some((agent) => agent.id === agentId)) return false
       } else {
         const { tools, providers } = get()
-        if (agentsChecking(tools, providers)) return
+        if (agentsChecking(tools, providers)) return false
         if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
           toast.error('Could not start a session.', {
             description: 'Set up an agent in the Agents page first.',
           })
           get().showSettings('agents')
-          return
+          return false
         }
       }
       setSending(issueId, true)
@@ -4061,14 +4106,14 @@ export const useAppStore = create<AppState>()((set, get) => {
         for (const flush of issueEditorFlushes) flush()
         await get().whenIssueSaved(issueId)
         const issue = findIssue(issueId)
-        if (!issue) return
+        if (!issue) return false
         const root = projectRootOf(get().projects, issue.projectId)
         if (root === null) {
           toast.error(`Could not send ${issueIdentifier(issueId)}.`, {
             description:
               "Set a Project for this issue first: its worktree is created in the issue's project.",
           })
-          return
+          return false
         }
         const result = await api
           .sendIssueToAgent(root, issueId, agentId)
@@ -4079,18 +4124,34 @@ export const useAppStore = create<AppState>()((set, get) => {
           }))
         if (!result.ok) {
           failToCreateIssueWorktree(issueId, result)
-          return
+          return false
         }
+        // Its agent has it now, wherever it was sent from. A queued issue's
+        // worktree is read from Git at once rather than at the next look, so
+        // that its row moves from the queue to the work without leaving the
+        // work list for a moment.
+        if (useWorkQueue.getState().queued.some((entry) => entry.issueId === issueId)) {
+          const listed = await api.readWorktrees(root).catch(() => null)
+          if (listed !== null && projectRootOf(get().projects, issue.projectId) === root) {
+            applyWorktrees(root, listed)
+          }
+        }
+        useWorkQueue.getState().dequeue(issueId)
         // Unless its project left the list meanwhile.
-        if (projectRootOf(get().projects, issue.projectId) !== root) return
+        if (projectRootOf(get().projects, issue.projectId) !== root) return true
         if (result.warning) warnAboutWorktree(result.warning)
         const latest = findIssue(issueId)
         const status = latest && statusOnceStarted(latest.status)
         if (latest && status && status !== latest.status) {
           get().updateIssue(latest.id, { status })
         }
-        get().expandProject(root)
-        get().openCreatedSession(result.session)
+        if (show) {
+          get().expandProject(root)
+          get().openCreatedSession(result.session)
+        } else {
+          startUnseen(result.session)
+        }
+        return true
       } finally {
         setSending(issueId, false)
       }
@@ -4547,6 +4608,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (open) get().showIssue(issue.id)
       })
       return created
+    },
+
+    addIssue(issue) {
+      return saveNewIssue(issue)
     },
 
     updateIssue(issueId, changes) {

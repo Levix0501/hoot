@@ -60,7 +60,7 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
  * Remove. Those of a worktree on another computer offer that computer's
  * agents, which merge and delete it there, and have no Reveal.
  */
-function WorktreeMenuEntries({
+export function WorktreeMenuEntries({
   components,
   projectRoot,
   worktree,

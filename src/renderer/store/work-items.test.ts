@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest'
+import type { SavedSessionInfo } from '../../shared/chats'
+import type { Issue } from '../../shared/issues'
+import { remoteId } from '../../shared/remote'
+import type { WorktreeInfo } from '../../shared/worktrees'
+import {
+  DONE_SHOWN,
+  workItems,
+  workSections,
+  type WorkSession,
+  type WorkSource,
+} from './work-items'
+import type { QueuedIssue } from './work-queue-store'
+
+const ROOT = '/projects/shop'
+const OTHER_ROOT = '/projects/blog'
+
+function issue(id: number, changes: Partial<Issue> = {}): Issue {
+  return {
+    id,
+    projectId: 1,
+    title: `Issue ${id}`,
+    description: '',
+    status: 'todo',
+    priority: 0,
+    createdAt: id,
+    completedAt: null,
+    ...changes,
+  }
+}
+
+function worktree(issueId: number, changes: Partial<WorktreeInfo> = {}): WorktreeInfo {
+  const branch = `issue-${issueId}`
+  return {
+    path: `/worktrees/shop/${branch}`,
+    branch,
+    displayName: branch,
+    name: null,
+    createdAt: issueId * 1000,
+    missing: false,
+    locked: false,
+    lockReason: null,
+    innerMembers: [],
+    ...changes,
+  }
+}
+
+let nextSession = 1
+
+/** A running Claude Code session in the worktree of `issueId`, at rest unless `changes` say otherwise. */
+function session(issueId: number | null, changes: Partial<WorkSession> = {}): WorkSession {
+  return {
+    id: `session-${nextSession++}`,
+    projectRoot: ROOT,
+    worktreePath: issueId === null ? null : worktree(issueId).path,
+    chatId: null,
+    providerId: null,
+    createdAt: nextSession,
+    toolId: 'claude',
+    status: 'running',
+    exit: null,
+    title: '',
+    workingSince: null,
+    attention: null,
+    turns: [],
+    failure: null,
+    programStatus: 'idle',
+    unread: false,
+    ...changes,
+  }
+}
+
+function saved(issueId: number, id: string, createdAt: number): SavedSessionInfo {
+  return {
+    id,
+    toolId: 'codex',
+    folder: worktree(issueId).path,
+    projectRoot: ROOT,
+    worktreePath: worktree(issueId).path,
+    conversationId: null,
+    title: '',
+    customName: null,
+    hasMessages: true,
+    createdAt,
+    lastOpenedAt: createdAt,
+    providerId: 'openai',
+    model: null,
+    agentId: null,
+  } as SavedSessionInfo
+}
+
+function queued(issueId: number, queuedAt: number): QueuedIssue {
+  return {
+    issueId,
+    agent: { id: 'agent-1', name: 'OpenCode', harness: 'opencode', providerId: 'opencode' },
+    queuedAt,
+  }
+}
+
+function source(changes: Partial<WorkSource> = {}): WorkSource {
+  return {
+    issues: [],
+    projects: [
+      { id: 1, root: ROOT, name: 'shop' },
+      { id: 2, root: OTHER_ROOT, name: 'blog' },
+    ],
+    worktrees: {},
+    sessions: [],
+    savedSessions: [],
+    jobSessions: {},
+    queued: [],
+    sending: [],
+    ...changes,
+  }
+}
+
+const stages = (work: WorkSource) =>
+  Object.fromEntries(workItems(work).map((item) => [item.issue.id, item.stage]))
+
+describe('workItems', () => {
+  it('lists a queued issue with the agent it is queued for until it has a worktree', () => {
+    const work = source({ issues: [issue(1)], queued: [queued(1, 10)] })
+    const [item] = workItems(work)
+    expect(item).toMatchObject({
+      stage: 'queued',
+      state: null,
+      worktree: null,
+      projectName: 'shop',
+      agent: { toolId: 'opencode', providerId: 'opencode' },
+    })
+    const started = workItems({ ...work, worktrees: { [ROOT]: [worktree(1)] } })
+    expect(started[0]).toMatchObject({ stage: 'needs-you', state: 'ended', queued: null })
+  })
+
+  it('keeps a queued issue in the queue while its worktree is being created, also once it is listed', () => {
+    const work = source({
+      issues: [issue(1)],
+      queued: [queued(1, 10)],
+      worktrees: { [ROOT]: [worktree(1)] },
+      sending: [1],
+    })
+    expect(workItems(work)[0]).toMatchObject({ stage: 'queued', worktree: null })
+    // Sent from elsewhere, an issue out of the queue shows its worktree as it is.
+    expect(workItems({ ...work, queued: [] })[0]).toMatchObject({ stage: 'needs-you' })
+    // Once its agent has it, it is out of the queue and no longer being sent.
+    const handed = workItems({
+      ...work,
+      queued: [],
+      sending: [],
+      sessions: [session(1, { status: 'starting' })],
+    })
+    expect(handed[0]).toMatchObject({ stage: 'working', state: 'starting' })
+  })
+
+  it('leaves out open issues that are neither queued nor have a worktree, and canceled ones', () => {
+    const work = source({
+      issues: [issue(1), issue(2, { status: 'canceled' }), issue(3, { status: 'in_progress' })],
+      queued: [queued(2, 10)],
+    })
+    expect(workItems(work)).toEqual([])
+  })
+
+  it("leaves out another computer's issues and issues without a project in the list", () => {
+    const work = source({
+      issues: [issue(remoteId(1, 4)), issue(5, { projectId: null }), issue(6, { projectId: 9 })],
+      queued: [queued(remoteId(1, 4), 1), queued(5, 2), queued(6, 3)],
+    })
+    expect(workItems(work)).toEqual([])
+  })
+
+  it("takes the state of the issue's agent that calls for the user soonest", () => {
+    const issues = [issue(1), issue(2), issue(3), issue(4)]
+    const worktrees = { [ROOT]: [worktree(1), worktree(2), worktree(3), worktree(4)] }
+    const asking = session(1, { programStatus: 'blocked' })
+    const work = source({
+      issues,
+      worktrees,
+      sessions: [
+        session(1, { programStatus: 'working' }),
+        asking,
+        session(2, { programStatus: 'working' }),
+        session(2, { programStatus: 'done', unread: true }),
+        session(3, { programStatus: 'done', unread: true }),
+        session(4),
+      ],
+    })
+    const items = Object.fromEntries(workItems(work).map((item) => [item.issue.id, item]))
+    expect(items[1]).toMatchObject({ stage: 'needs-you', state: 'waiting', sessionId: asking.id })
+    expect(items[2]).toMatchObject({ stage: 'working', state: 'working' })
+    expect(items[3]).toMatchObject({ stage: 'needs-you', state: 'done' })
+    expect(items[4]).toMatchObject({ stage: 'needs-you', state: 'idle' })
+  })
+
+  it('goes by agent sessions only, not by Terminal sessions or chats', () => {
+    const work = source({
+      issues: [issue(1)],
+      worktrees: { [ROOT]: [worktree(1)] },
+      sessions: [
+        session(1, { toolId: 'shell', programStatus: null }),
+        session(1, { chatId: 'chat-1', programStatus: 'working' }),
+      ],
+    })
+    expect(workItems(work)[0]).toMatchObject({
+      stage: 'needs-you',
+      state: 'ended',
+      sessionId: null,
+    })
+  })
+
+  it('counts the session merging a worktree as one of its agents', () => {
+    const merging = session(null, { programStatus: 'working' })
+    const work = source({
+      issues: [issue(1)],
+      worktrees: { [ROOT]: [worktree(1)] },
+      sessions: [merging],
+      jobSessions: { [worktree(1).path]: merging.id },
+    })
+    expect(workItems(work)[0]).toMatchObject({ stage: 'working', sessionId: merging.id })
+  })
+
+  it("opens the worktree's latest saved session again while none of its agents' is open", () => {
+    const work = source({
+      issues: [issue(1)],
+      worktrees: { [ROOT]: [worktree(1)] },
+      savedSessions: [saved(1, 'older', 1), saved(1, 'newer', 2)],
+    })
+    expect(workItems(work)[0]).toMatchObject({
+      state: 'ended',
+      sessionId: null,
+      savedSessionId: 'newer',
+      agent: { toolId: 'codex', providerId: 'openai' },
+    })
+  })
+
+  it('lists done issues, also those without a worktree', () => {
+    const work = source({
+      issues: [issue(1, { status: 'done', completedAt: 5 })],
+      worktrees: { [ROOT]: [worktree(1)] },
+    })
+    expect(stages(work)).toEqual({ 1: 'done' })
+  })
+})
+
+describe('workSections', () => {
+  it('orders the queue by priority, then by when the issues were added', () => {
+    const work = source({
+      issues: [
+        issue(1, { priority: 0 }),
+        issue(2, { priority: 3 }),
+        issue(3, { priority: 1 }),
+        issue(4, { priority: 3 }),
+      ],
+      queued: [queued(1, 1), queued(4, 2), queued(2, 3), queued(3, 4)],
+    })
+    const { queued: queue } = workSections(workItems(work))
+    expect(queue.map((item) => item.issue.id)).toEqual([3, 4, 2, 1])
+  })
+
+  it('puts what calls for the user soonest first, then the oldest issue', () => {
+    const work = source({
+      issues: [issue(1), issue(2), issue(3), issue(4)],
+      worktrees: { [ROOT]: [worktree(1), worktree(2), worktree(3), worktree(4)] },
+      sessions: [
+        session(1, { programStatus: 'done', unread: true }),
+        session(2, { programStatus: 'blocked' }),
+        session(3, { programStatus: 'error' }),
+        session(4, { programStatus: 'blocked' }),
+      ],
+    })
+    const { needsYou } = workSections(workItems(work))
+    expect(needsYou.map((item) => item.issue.id)).toEqual([2, 4, 3, 1])
+  })
+
+  it('puts the latest started work first', () => {
+    const work = source({
+      issues: [issue(1), issue(2)],
+      worktrees: { [ROOT]: [worktree(1, { createdAt: 20 }), worktree(2, { createdAt: 10 })] },
+      sessions: [
+        session(1, { programStatus: 'working' }),
+        session(2, { programStatus: 'working' }),
+      ],
+    })
+    const { working } = workSections(workItems(work))
+    expect(working.map((item) => item.issue.id)).toEqual([1, 2])
+  })
+
+  it(`shows the ${DONE_SHOWN} latest done issues`, () => {
+    const issues = Array.from({ length: DONE_SHOWN + 2 }, (_, index) =>
+      issue(index + 1, { status: 'done', completedAt: index }),
+    )
+    const { done } = workSections(workItems(source({ issues })))
+    expect(done.map((item) => item.issue.id)).toEqual([7, 6, 5, 4, 3])
+  })
+})

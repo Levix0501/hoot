@@ -1,23 +1,28 @@
 import './all-work.css'
-import { useRef, type DragEvent } from 'react'
+import { useRef, useState, type DragEvent } from 'react'
+import { cn } from '../../lib/utils'
 import { useIssueChat } from '../../store/issue-chat-store'
 import { useTopRowInset } from '../window-navigation'
 import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
 import { addToManualIssue } from './manual-issue'
+import { SideToggle, WorkList } from './work-list'
 
 /** Whether a drag carries files from outside the window. */
 const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes('Files')
 
 /**
  * The All work page: on its left the chat where needs are said and become
- * issues (see `IssueChat`); its right half is kept for the work itself, and
- * gives way to the chat where the page has no room for both. Files dropped
- * anywhere on it go to the message being written, or, while an issue is
- * written by hand, into its description.
+ * issues (see `IssueChat`), on its right the work they became (see
+ * `WorkList`); where the page has no room for both, one of them, with a
+ * button in its top row that shows the other. Files dropped anywhere on it
+ * go to the message being written, or, while an issue is written by hand,
+ * into its description.
  */
 export function AllWorkPage() {
   const inset = useTopRowInset()
+  // The side shown where the page has room for one only.
+  const [side, setSide] = useState<'chat' | 'work'>('chat')
   // Entering a child counts too, and leaving one; the drag left the page once they even out.
   const depth = useRef(0)
   return (
@@ -45,6 +50,7 @@ export function AllWorkPage() {
         depth.current = 0
         const { mode, setDragging, attach } = useIssueChat.getState()
         setDragging(false)
+        setSide('chat')
         const files = Array.from(event.dataTransfer.files)
         if (mode === 'manual') {
           // Where they were dropped on the description, else at its end.
@@ -56,15 +62,20 @@ export function AllWorkPage() {
       }}
       data-testid="all-work-page"
     >
-      <IssueChat inset={inset} />
-      <section
-        aria-hidden
-        className="w-1/2 max-w-[36rem] min-w-[24rem] shrink-0 border-l @max-[860px]/all-work:hidden"
-        data-testid="all-work-reserved"
-      >
-        {/* The page's part of the window's top row over it, which drags the window. */}
-        <div className="h-11.5 [app-region:drag]" />
-      </section>
+      <IssueChat
+        inset={inset}
+        className={cn(side === 'work' && '@max-[860px]/all-work:hidden')}
+        top={<SideToggle to="work" onClick={() => setSide('work')} />}
+      />
+      <WorkList
+        className={cn(
+          'w-1/2 max-w-[36rem] min-w-[24rem] shrink-0 border-l',
+          side === 'chat'
+            ? '@max-[860px]/all-work:hidden'
+            : '@max-[860px]/all-work:w-full @max-[860px]/all-work:max-w-none @max-[860px]/all-work:min-w-0 @max-[860px]/all-work:border-l-0',
+        )}
+        top={<SideToggle to="chat" onClick={() => setSide('chat')} />}
+      />
       <MediaPreview />
     </div>
   )

@@ -1,5 +1,14 @@
 import { ArrowUpIcon, BotIcon, ChevronDownIcon, SquareIcon, SquarePenIcon } from 'lucide-react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { agentsChecking } from '../../../shared/chats'
 import type { ChatActivity } from '../../../shared/issue-chat'
 import { agentName } from '../../../shared/providers'
@@ -334,9 +343,18 @@ function Turn({ entry, cards, last }: { entry: ChatEntry; cards: ChatCard[]; las
  * writing them by hand. With the agent, once something was said, the row
  * has the button that starts a new conversation; by hand, the chat is the
  * issue being written (see `ManualIssue`). `inset` keeps the row's content
- * clear of the navigation while the sidebar is collapsed.
+ * clear of the navigation while the sidebar is collapsed; `top` is what the
+ * row holds at its end.
  */
-export function IssueChat({ inset }: { inset: number | undefined }) {
+export function IssueChat({
+  inset,
+  top,
+  className,
+}: {
+  inset: number | undefined
+  top?: ReactNode
+  className?: string
+}) {
   const entries = useIssueChat((state) => state.entries)
   const cards = useIssueChat((state) => state.cards)
   const work = useIssueChat((state) => state.work)
@@ -378,7 +396,7 @@ export function IssueChat({ inset }: { inset: number | undefined }) {
   }, [mode])
   return (
     <section
-      className="@container/chat flex min-h-0 min-w-0 flex-1 flex-col"
+      className={cn('@container/chat flex min-h-0 min-w-0 flex-1 flex-col', className)}
       aria-label="Chat"
       data-testid="issue-chat"
     >
@@ -411,6 +429,7 @@ export function IssueChat({ inset }: { inset: number | undefined }) {
             <TooltipContent side="left">New conversation</TooltipContent>
           </Tooltip>
         )}
+        {top}
       </header>
       {mode === 'manual' ? (
         <ManualIssue />

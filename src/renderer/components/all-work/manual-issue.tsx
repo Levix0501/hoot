@@ -20,6 +20,7 @@ import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Kbd, KbdGroup } from '../ui/kbd'
 import { chatField, ProjectChip, queuedAgent, useChatProjectId } from './chat-parts'
+import { flyToRow } from './fly'
 
 /** The column the parts of the issue written by hand share, as wide as the New issue dialog. */
 const COLUMN = 'mx-auto w-full max-w-3xl'
@@ -180,6 +181,7 @@ export function ManualIssue() {
               setQueueing(shown)
             }}
             returnTo={queueFrom}
+            title={title}
           />
         </div>
       </div>
@@ -190,18 +192,21 @@ export function ManualIssue() {
 /**
  * Add to queue, at the end of the issue's footer: it opens the agents to
  * queue the issue for, as ⌘ Enter in the issue does (`open`). Once one is
- * picked, the issue is queued and the page starts over empty, with the
- * keyboard in its title; otherwise the keyboard goes back to `returnTo`,
- * where it was as ⌘ Enter opened them, or else to the button.
+ * picked, the issue is queued, its `title` gliding into its row of the
+ * queue, and the page starts over empty, with the keyboard in its title;
+ * otherwise the keyboard goes back to `returnTo`, where it was as ⌘ Enter
+ * opened them, or else to the button.
  */
 function QueueButton({
   open,
   onOpenChange,
   returnTo,
+  title,
 }: {
   open: boolean
   onOpenChange(open: boolean): void
   returnTo: RefObject<HTMLElement | null>
+  title: RefObject<HTMLTextAreaElement | null>
 }) {
   const titled = useIssueChat((state) => state.manual.title.trim() !== '')
   const picked = useRef(false)
@@ -233,7 +238,9 @@ function QueueButton({
             picked.current = true
             // With what was typed into the description a moment ago.
             description.current?.flush()
-            void useIssueChat.getState().queueManual(agent)
+            void useIssueChat
+              .getState()
+              .queueManual(agent, (issueId, commit) => flyToRow(title.current, issueId, commit))
           }}
         />
       </DropdownMenuContent>

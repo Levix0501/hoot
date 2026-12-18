@@ -1,0 +1,234 @@
+import type { SavedSessionInfo } from '../../shared/chats'
+import type { Project } from '../../shared/ipc'
+import { issueWorktree } from '../../shared/issue-worktrees'
+import { isCompleted, type Issue, type IssuePriority } from '../../shared/issues'
+import { parseRemoteId } from '../../shared/remote'
+import type { ToolId } from '../../shared/tools'
+import type { WorktreeInfo } from '../../shared/worktrees'
+import { sessionState, type SessionState, type StateSource } from '../lib/session-state'
+import type { QueuedIssue } from './work-queue-store'
+
+/**
+ * The work the All work page lists: this computer's issues once handed to
+ * an agent, by whose move it is. An issue waits on the user while one of its
+ * agents asks something, stopped on an error, or is done or at rest, and
+ * while none of them runs; it is worked on while one works; it is in the
+ * queue until its agent is started; and the latest done issues close the
+ * list.
+ */
+
+/** Where an issue of the list is: whose move it is, or that it is done. */
+export type WorkStage = 'needs-you' | 'working' | 'queued' | 'done'
+
+/** A session as the list goes by it. */
+export interface WorkSession extends StateSource {
+  id: string
+  projectRoot: string
+  worktreePath: string | null
+  /** The chat it runs, which is no issue's work; `null` for a session of a project. */
+  chatId: string | null
+  providerId: string | null
+  createdAt: number
+}
+
+/** The agent of an issue of the list, as its icon shows it. */
+export interface WorkAgent {
+  toolId: ToolId
+  providerId: string | null
+}
+
+/** An issue of the list. */
+export interface WorkItem {
+  issue: Issue
+  stage: WorkStage
+  /** The light of its agents, which the list shows; `null` in the queue and once done. */
+  state: SessionState | null
+  /** The open session whose state that is, which a click shows; `null` for none. */
+  sessionId: string | null
+  /**
+   * Without an open session of its agents, the latest saved session in its
+   * worktree, which a click opens again; `null` otherwise.
+   */
+  savedSessionId: string | null
+  projectRoot: string
+  projectName: string
+  /** The worktree its agents work in; `null` before they start, and once it is done. */
+  worktree: WorktreeInfo | null
+  /** The agent it is queued for, or that works on it; `null` once it is done. */
+  agent: WorkAgent | null
+  /** Its place in the queue; `null` out of it. */
+  queued: QueuedIssue | null
+}
+
+/** What the list is made from: the window's issues, projects, worktrees and sessions, and the queue. */
+export interface WorkSource {
+  issues: readonly Issue[]
+  projects: readonly Project[]
+  /** The worktrees of each project, by its folder. */
+  worktrees: Readonly<Record<string, readonly WorktreeInfo[] | undefined>>
+  sessions: readonly WorkSession[]
+  savedSessions: readonly SavedSessionInfo[]
+  /** The sessions that merge worktrees, by the worktree each merges. */
+  jobSessions: Readonly<Record<string, string>>
+  queued: readonly QueuedIssue[]
+  /** The issues whose worktree is being created for their agent. */
+  sending: readonly number[]
+}
+
+/** How many done issues the list shows, the latest first. */
+export const DONE_SHOWN = 5
+
+/**
+ * How soon each state of an issue's agents calls for the user, the soonest
+ * first: an issue shows the state of its agent that calls soonest. An agent
+ * at work holds the user's move off until it stops, so that an issue is
+ * worked on while one of its agents works and none waits.
+ */
+const URGENCY: Readonly<Record<SessionState, number>> = {
+  waiting: 0,
+  error: 1,
+  'ended-unexpectedly': 1,
+  starting: 2,
+  working: 2,
+  running: 2,
+  done: 3,
+  idle: 4,
+  ended: 5,
+  offline: 5,
+}
+
+/** The states of the agents of an issue that is being worked on. */
+const AT_WORK = URGENCY.working
+
+/** The order of the queue's priorities: urgent first, those without one last. */
+const priorityOrder = (priority: IssuePriority): number => (priority === 0 ? 5 : priority)
+
+/** An issue's item in its worktree: its agents' state, from their sessions there or the one merging it. */
+function inWorktree(
+  source: WorkSource,
+  base: Pick<WorkItem, 'issue' | 'projectRoot' | 'projectName'>,
+  worktree: WorktreeInfo,
+): WorkItem {
+  const job = source.jobSessions[worktree.path]
+  let shown: WorkSession | null = null
+  let state: SessionState = 'ended'
+  for (const session of source.sessions) {
+    if (session.chatId !== null || session.toolId === 'shell') continue
+    if (session.worktreePath !== worktree.path && session.id !== job) continue
+    const candidate = sessionState(session)
+    const sooner =
+      shown === null ||
+      URGENCY[candidate] < URGENCY[state] ||
+      (URGENCY[candidate] === URGENCY[state] && session.createdAt > shown.createdAt)
+    if (sooner) {
+      shown = session
+      state = candidate
+    }
+  }
+  const saved =
+    shown === null
+      ? (source.savedSessions
+          .filter((session) => session.worktreePath === worktree.path)
+          .toSorted((a, b) => b.createdAt - a.createdAt)[0] ?? null)
+      : null
+  const agent = shown ?? saved
+  return {
+    ...base,
+    stage: URGENCY[state] === AT_WORK ? 'working' : 'needs-you',
+    state,
+    sessionId: shown?.id ?? null,
+    savedSessionId: saved?.id ?? null,
+    worktree,
+    agent: agent === null ? null : { toolId: agent.toolId, providerId: agent.providerId },
+    queued: null,
+  }
+}
+
+/**
+ * The issues of the list, unordered: this computer's issues of its projects
+ * that are done, that have a worktree of their own, as one an agent was sent
+ * them in, or that are in the queue. A queued issue stays in the queue while
+ * its worktree is being created, also once Git lists the worktree, until
+ * its agent has it.
+ */
+export function workItems(source: WorkSource): WorkItem[] {
+  const queue = new Map(source.queued.map((entry) => [entry.issueId, entry]))
+  const sending = new Set(source.sending)
+  const items: WorkItem[] = []
+  for (const issue of source.issues) {
+    // Another computer's issues are that computer's work.
+    if (parseRemoteId(issue.id) !== null) continue
+    const project = source.projects.find((candidate) => candidate.id === issue.projectId)
+    if (project === undefined) continue
+    const base = { issue, projectRoot: project.root, projectName: project.name }
+    if (issue.status === 'done') {
+      items.push({
+        ...base,
+        stage: 'done',
+        state: null,
+        sessionId: null,
+        savedSessionId: null,
+        worktree: null,
+        agent: null,
+        queued: null,
+      })
+      continue
+    }
+    if (isCompleted(issue.status)) continue
+    const queued = queue.get(issue.id)
+    const worktree =
+      queued !== undefined && sending.has(issue.id)
+        ? null
+        : issueWorktree(source.worktrees[project.root] ?? [], issue.id)
+    if (worktree !== null) {
+      items.push(inWorktree(source, base, worktree))
+      continue
+    }
+    if (queued === undefined) continue
+    items.push({
+      ...base,
+      stage: 'queued',
+      state: null,
+      sessionId: null,
+      savedSessionId: null,
+      worktree: null,
+      agent: { toolId: queued.agent.harness, providerId: queued.agent.providerId },
+      queued,
+    })
+  }
+  return items
+}
+
+/** The list's parts, in the order it shows them, each in its own order. */
+export interface WorkSections {
+  /** What calls for the user soonest first, then the issue waiting longest. */
+  needsYou: WorkItem[]
+  /** The latest started first. */
+  working: WorkItem[]
+  /** By priority, then in the order they were added. */
+  queued: WorkItem[]
+  /** The latest done first, `DONE_SHOWN` of them at most. */
+  done: WorkItem[]
+}
+
+export function workSections(items: readonly WorkItem[]): WorkSections {
+  const at = (stage: WorkStage) => items.filter((item) => item.stage === stage)
+  const urgency = (item: WorkItem) => URGENCY[item.state ?? 'ended']
+  return {
+    needsYou: at('needs-you').toSorted(
+      (a, b) => urgency(a) - urgency(b) || a.issue.id - b.issue.id,
+    ),
+    working: at('working').toSorted(
+      (a, b) =>
+        (b.worktree?.createdAt ?? 0) - (a.worktree?.createdAt ?? 0) || b.issue.id - a.issue.id,
+    ),
+    queued: at('queued').toSorted(
+      (a, b) =>
+        priorityOrder(a.issue.priority) - priorityOrder(b.issue.priority) ||
+        (a.queued?.queuedAt ?? 0) - (b.queued?.queuedAt ?? 0),
+    ),
+    done: at('done')
+      .toSorted((a, b) => (b.issue.completedAt ?? 0) - (a.issue.completedAt ?? 0))
+      .slice(0, DONE_SHOWN),
+  }
+}

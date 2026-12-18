@@ -9,20 +9,24 @@ import type {
   ChatOutcome,
   ChatTurn,
 } from '../../shared/issue-chat'
-import { issueMediaNames } from '../../shared/issue-media'
+import { issueMediaExtension, issueMediaNames, issueMediaType } from '../../shared/issue-media'
 import type { IssuePriority } from '../../shared/issues'
 import type { Agent } from '../../shared/providers'
-import type { CodingToolId } from '../../shared/tools'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
 import { useAppStore, type AppState } from './app-store'
+import { useWorkQueue, type QueuedAgent } from './work-queue-store'
+
+export type { QueuedAgent }
 
 /**
  * The All work page's chat: the conversation, the issues written in it, by
  * the agent picked to write them or by hand, and what is being written. The
  * agent runs in Hoot's main process; here its answers become entries and
- * cards. The conversation is kept for the next time Hoot opens, until a new
- * one is started.
+ * cards. An issue added to the queue becomes one of Hoot's issues and leaves
+ * the chat for the queue (see `useWorkQueue`). The conversation is kept for
+ * the next time Hoot opens, until a new one is started, as one is once the
+ * last issue written in it went to the queue.
  */
 
 /** How issues are written: by the agent from what is said, or by hand. */
@@ -39,22 +43,21 @@ export interface ManualIssue {
 const NO_MANUAL_ISSUE: ManualIssue = { title: '', body: '', priority: 0 }
 
 /**
- * Where an issue of the chat's is: still being written with the agent,
- * confirmed and waiting for an agent of its own, or queued for that agent.
- * Nothing takes it from the queue yet.
+ * Where an issue of the chat's is: still being written with the agent, or
+ * confirmed and waiting to be added to the queue for an agent.
  */
-export type ChatCardStage = 'draft' | 'confirmed' | 'queued'
+export type ChatCardStage = 'draft' | 'confirmed'
 
 /** A part of an issue's card, which the card points out when the agent changed it. */
 export type ChatCardField = 'title' | 'body' | 'priority' | 'media'
 
-/** The agent an issue was queued for, as it was named when picked. */
-export interface QueuedAgent {
-  id: string
-  name: string
-  harness: CodingToolId
-  providerId: string
-}
+/**
+ * What lands an issue added to the queue there: applies `commit`, which
+ * takes it off the page and lists it in the queue, as the page shows that.
+ */
+export type QueueLanding = (issueId: number, commit: () => void) => void
+
+const landAtOnce: QueueLanding = (_issueId, commit) => commit()
 
 /** An issue the chat's agent wrote, as its card shows it. */
 export interface ChatCard {
@@ -67,7 +70,6 @@ export interface ChatCard {
   projectId: number | null
   media: ChatMedia[]
   stage: ChatCardStage
-  agent: QueuedAgent | null
   /** How often the agent rewrote it; its card shows each rewrite afresh. */
   rev: number
   /** What the agent changed the last time, which the card points out. */
@@ -136,8 +138,15 @@ function readKept(): Kept {
       projectId: typeof kept.projectId === 'number' ? kept.projectId : null,
       conversation: typeof kept.conversation === 'string' ? kept.conversation : fresh.conversation,
       entries: Array.isArray(kept.entries) ? kept.entries : [],
-      // Nothing is pointed out as just changed in a conversation read again.
-      cards: Array.isArray(kept.cards) ? kept.cards.map((card) => ({ ...card, changed: [] })) : [],
+      cards: Array.isArray(kept.cards)
+        ? kept.cards.map((card) => ({
+            ...card,
+            // A card marked queued before the queue was there never reached it.
+            stage: card.stage === 'draft' ? 'draft' : 'confirmed',
+            // Nothing is pointed out as just changed in a conversation read again.
+            changed: [],
+          }))
+        : [],
       active: typeof kept.active === 'number' ? kept.active : null,
       text: typeof kept.text === 'string' ? kept.text : '',
       composing: Array.isArray(kept.composing) ? kept.composing : [],
@@ -303,6 +312,65 @@ function mediaOf(state: Pick<IssueChatState, 'entries' | 'cards' | 'composing'>)
   ]
 }
 
+/**
+ * Of copies the chat no longer needs, those that no issue needs either: an
+ * issue added to the queue from the chat names the files attached to it by
+ * their copies (see `issueDescription`).
+ */
+function unneeded(media: readonly ChatMedia[]): ChatMedia[] {
+  const descriptions = useAppStore.getState().issues.map((issue) => issue.description)
+  return media.filter((copy) => !descriptions.some((text) => text.includes(copy.path)))
+}
+
+/** The extensions of the pictures and videos an issue keeps under another of their names. */
+const KEPT_EXTENSIONS: Readonly<Record<string, string>> = { jpeg: 'jpg', ogg: 'ogv' }
+
+/**
+ * The type an issue keeps a picture or a video attached in the chat with,
+ * by the extension of its name; `null` for one it does not keep, and for
+ * anything else.
+ */
+function issueMediaTypeOf(media: ChatMedia): string | null {
+  if (media.kind !== 'image' && media.kind !== 'video') return null
+  const extension = media.name.slice(media.name.lastIndexOf('.') + 1).toLowerCase()
+  const type = issueMediaType(`media.${KEPT_EXTENSIONS[extension] ?? extension}`)
+  return issueMediaExtension(type) === null ? null : type
+}
+
+/** A file's name as Markdown shows it: without what Markdown would take for a mark. */
+const markdownName = (name: string): string => name.replace(/[\\`*_[\]<>]/g, '\\$&')
+
+/** A path as code, whatever backticks it holds. */
+const codeSpan = (text: string): string =>
+  text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``
+
+/**
+ * The description of the issue a card becomes, which its agent works from:
+ * the card's own, then what was attached to it. Its pictures and videos are
+ * kept as the issue's own, as if they had been pasted into its description;
+ * anything else is given by its path, which the agent can read: a folder
+ * where it is, a file as the copy the chat keeps of it.
+ */
+async function issueDescription(card: ChatCard): Promise<string> {
+  const shown: string[] = []
+  const listed: string[] = []
+  for (const media of card.media) {
+    const type = issueMediaTypeOf(media)
+    const kept =
+      type === null ? null : await api.addIssueMedia(null, type, null, media.path).catch(() => null)
+    if (kept?.kind === 'added') {
+      shown.push(
+        media.kind === 'video'
+          ? `<video src="${kept.reference}" controls></video>`
+          : `![${markdownName(media.name)}](${kept.reference})`,
+      )
+    } else {
+      listed.push(`- ${markdownName(media.name)}: ${codeSpan(media.path)}`)
+    }
+  }
+  return [card.body.trim(), ...shown, listed.join('\n')].filter((part) => part !== '').join('\n\n')
+}
+
 export interface IssueChatState extends Kept {
   /** What the agent is doing, while it is, and since when. */
   work: { activity: ChatActivity; since: number } | null
@@ -342,15 +410,19 @@ export interface IssueChatState extends Kept {
   confirm(id: number): void
   editManual(changes: Partial<ManualIssue>): void
   /**
-   * Queues the issue written by hand for an agent, as a queued card of the
-   * conversation about the chat's project, and starts the issue written by
-   * hand over empty. `false` where it could not be queued.
+   * Adds the issue written by hand to the queue for an agent: it becomes an
+   * issue of the chat's project, to do, and the page starts over empty as
+   * `land` lists it in the queue. `false` where it was not added.
    */
-  queueManual(agent: QueuedAgent): Promise<boolean>
+  queueManual(agent: QueuedAgent, land?: QueueLanding): Promise<boolean>
   setPicking(id: number | null): void
-  /** Queues an issue for an agent. Nothing takes it from the queue yet. */
-  enqueue(id: number, agent: QueuedAgent): void
-  setAgent(id: number, agent: QueuedAgent): void
+  /**
+   * Adds a confirmed card's issue to the queue for an agent: it becomes an
+   * issue of its project, to do, and leaves the conversation as `land`
+   * lists it in the queue; a new conversation starts once no other issue
+   * written in it is left there. `false` where it was not added.
+   */
+  enqueue(id: number, agent: QueuedAgent, land?: QueueLanding): Promise<boolean>
   discard(id: number): void
 }
 
@@ -415,7 +487,6 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
             projectId: written.projectId,
             media,
             stage: 'draft',
-            agent: null,
             rev: 0,
             changed: [],
           },
@@ -509,6 +580,62 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
   }
 
   /**
+   * Starts a new conversation, with nothing of the last one left; with
+   * `writing`, it keeps what is being written: the message, what is attached
+   * to it, and the issue written by hand. Copies the conversation no longer
+   * needs go, but those an issue does (see `unneeded`).
+   */
+  function startOver(writing: boolean): void {
+    const state = get()
+    if (state.work !== null) api.stopIssueChat(state.conversation)
+    api.forgetIssueChat(state.conversation)
+    const gone = mediaOf(writing ? { ...state, composing: [] } : state)
+    api.discardChatMedia(unneeded(gone).map((copy) => copy.path))
+    forgetMediaUrls(gone)
+    set({
+      conversation: newConversation(),
+      entries: [],
+      cards: [],
+      active: null,
+      work: null,
+      preview: null,
+      picking: null,
+      ...(writing
+        ? {}
+        : {
+            text: '',
+            composing: [],
+            manual: NO_MANUAL_ISSUE,
+            manualRev: state.manualRev + 1,
+          }),
+    })
+  }
+
+  /** The cards and the issue written by hand being added to the queue. */
+  const adding = new Set<number | 'manual'>()
+
+  /**
+   * Takes a card whose issue went to the queue out of the conversation, and
+   * once no other issue written in it is left there, and the agent is not
+   * at work, the conversation with it.
+   */
+  function leave(id: number): void {
+    const state = get()
+    // Gone already, as with a conversation started over meanwhile.
+    if (!state.cards.some((card) => card.id === id)) return
+    if (state.work === null && state.cards.every((card) => card.id === id)) {
+      startOver(true)
+      return
+    }
+    set({
+      cards: state.cards.filter((card) => card.id !== id),
+      entries: state.entries.filter((entry) => !(entry.kind === 'card' && entry.id === id)),
+      active: state.active === id ? null : state.active,
+      picking: state.picking === id ? null : state.picking,
+    })
+  }
+
+  /**
    * The project something is about, the chat's; where Hoot has none, one is
    * added first. `null` where none was added.
    */
@@ -590,25 +717,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
     },
 
     newConversation() {
-      const state = get()
-      if (state.work !== null) api.stopIssueChat(state.conversation)
-      api.forgetIssueChat(state.conversation)
-      const media = mediaOf(state)
-      api.discardChatMedia(media.map((copy) => copy.path))
-      forgetMediaUrls(media)
-      set({
-        conversation: newConversation(),
-        entries: [],
-        cards: [],
-        active: null,
-        work: null,
-        text: '',
-        composing: [],
-        manual: NO_MANUAL_ISSUE,
-        manualRev: state.manualRev + 1,
-        preview: null,
-        picking: null,
-      })
+      startOver(false)
     },
 
     async attach(files) {
@@ -678,52 +787,62 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       set({ manual: { ...get().manual, ...changes } })
     },
 
-    async queueManual(agent) {
-      if (get().manual.title.trim() === '') return false
-      const project = await projectOrAdded(get().projectId)
-      if (project === null) return false
-      const state = get()
-      const written = state.manual
-      if (written.title.trim() === '') return false
-      const id = nextCard++
-      set({
-        cards: [
-          ...state.cards,
-          {
-            id,
-            title: written.title.trim(),
-            body: written.body,
-            priority: written.priority,
-            projectId: project.id,
-            // Its pictures and videos are in its description.
-            media: [],
-            stage: 'queued',
-            agent,
-            rev: 0,
-            changed: [],
-          },
-        ],
-        entries: [...state.entries, { key: nextKey++, kind: 'card', id }],
-        manual: NO_MANUAL_ISSUE,
-        manualRev: state.manualRev + 1,
-      })
-      return true
+    async queueManual(agent, land = landAtOnce) {
+      if (get().manual.title.trim() === '' || adding.has('manual')) return false
+      adding.add('manual')
+      try {
+        const project = await projectOrAdded(get().projectId)
+        if (project === null) return false
+        const written = get().manual
+        const title = written.title.trim()
+        if (title === '') return false
+        const issue = await useAppStore.getState().addIssue({
+          projectId: project.id,
+          title,
+          // Its pictures and videos are the issue's already.
+          description: written.body,
+          status: 'todo',
+          priority: written.priority,
+        })
+        if (issue === null) return false
+        land(issue.id, () => {
+          useWorkQueue.getState().enqueue(issue.id, agent)
+          set({ manual: NO_MANUAL_ISSUE, manualRev: get().manualRev + 1 })
+        })
+        return true
+      } finally {
+        adding.delete('manual')
+      }
     },
 
     setPicking(id) {
       if (get().picking !== id) set({ picking: id })
     },
 
-    enqueue(id, agent) {
-      set({
-        cards: get().cards.map((card) =>
-          card.id === id && card.stage === 'confirmed' ? { ...card, stage: 'queued', agent } : card,
-        ),
-      })
-    },
-
-    setAgent(id, agent) {
-      set({ cards: get().cards.map((card) => (card.id === id ? { ...card, agent } : card)) })
+    async enqueue(id, agent, land = landAtOnce) {
+      const card = get().cards.find((candidate) => candidate.id === id)
+      if (card === undefined || card.stage !== 'confirmed' || adding.has(id)) return false
+      const projectId = pickedProject(card.projectId)
+      const title = card.title.trim()
+      if (projectId === null || title === '') return false
+      adding.add(id)
+      try {
+        const issue = await useAppStore.getState().addIssue({
+          projectId,
+          title,
+          description: await issueDescription(card),
+          status: 'todo',
+          priority: card.priority,
+        })
+        if (issue === null) return false
+        land(issue.id, () => {
+          useWorkQueue.getState().enqueue(issue.id, agent)
+          leave(id)
+        })
+        return true
+      } finally {
+        adding.delete(id)
+      }
     },
 
     discard(id) {

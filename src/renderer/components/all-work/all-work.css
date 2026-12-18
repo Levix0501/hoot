@@ -26,3 +26,36 @@
 .chat-prose .notra-content > :last-child {
   margin-bottom: 0;
 }
+
+/*
+ * An issue added to the queue glides from where it was written into its
+ * row of the work list (see `flyToRow`), which marks the window for as long
+ * as it does; everything else changes at once, and stays clickable meanwhile.
+ */
+:root.work-flight::view-transition {
+  pointer-events: none;
+}
+:root.work-flight::view-transition-old(root),
+:root.work-flight::view-transition-new(root) {
+  animation: none;
+}
+:root.work-flight::view-transition-group(*) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0, 1);
+}
+
+/* The shadow of the issue on its way, over the others. */
+@keyframes work-lift {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgb(0 0 0 / 0),
+      0 0 0 0 rgb(0 0 0 / 0);
+  }
+  35%,
+  65% {
+    box-shadow:
+      0 14px 34px -6px rgb(0 0 0 / 0.18),
+      0 0 0 1px rgb(0 0 0 / 0.07);
+  }
+}

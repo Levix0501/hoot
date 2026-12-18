@@ -76,10 +76,10 @@ export function TasksPage() {
       />
       <WorkList
         className={cn(
-          'w-1/2 max-w-[36rem] min-w-[24rem] shrink-0 border-l',
+          'w-1/2 shrink-0 border-l',
           side === 'chat'
             ? '@max-[860px]/tasks:hidden'
-            : '@max-[860px]/tasks:w-full @max-[860px]/tasks:max-w-none @max-[860px]/tasks:min-w-0 @max-[860px]/tasks:border-l-0',
+            : '@max-[860px]/tasks:w-full @max-[860px]/tasks:border-l-0',
         )}
         top={<SideToggle to="chat" onClick={() => setSide('chat')} />}
       />

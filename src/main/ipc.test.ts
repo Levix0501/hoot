@@ -8,6 +8,7 @@ import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
+import type { ChatOutcome, ChatTurn } from '../shared/issue-chat'
 import type { Issue, NewIssue } from '../shared/issues'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
@@ -684,6 +685,27 @@ const claudeLaunch = {
   modelMap: {},
   leavesRoles: false,
 }
+/** The All work chat's agents, each answering a turn with a reply of its own. */
+const issueChat = {
+  writer: {
+    send: vi.fn<(turn: unknown) => Promise<ChatOutcome>>(async () => ({
+      kind: 'reply',
+      text: 'From OpenCode',
+    })),
+    stop: vi.fn<(conversation: string) => Promise<void>>(async () => {}),
+    forget: vi.fn<(conversation: string) => void>(),
+    warm: vi.fn<() => Promise<void>>(async () => {}),
+  },
+  claudeWriter: {
+    send: vi.fn<(turn: unknown) => Promise<ChatOutcome>>(async () => ({
+      kind: 'reply',
+      text: 'From Claude Code',
+    })),
+    stop: vi.fn<(conversation: string) => Promise<void>>(async () => {}),
+    forget: vi.fn<(conversation: string) => void>(),
+  },
+  media: { owns: vi.fn<(file: string) => boolean>(() => false) },
+}
 
 beforeEach(() => {
   electron.handlers.clear()
@@ -743,11 +765,58 @@ beforeEach(() => {
     documents,
     fileOpener,
     fileOpenRequests,
+    issueChat,
   } as unknown as Parameters<typeof registerIpc>[0])
 })
 
 const invoke = (channel: string, ...args: unknown[]) =>
   electron.handlers.get(channel)?.(trusted, ...args)
+
+/** A turn of the All work chat's, with Claude Code's own agent unless changed. */
+const chatTurn = (changes: Partial<ChatTurn> = {}): ChatTurn => ({
+  conversation: 'c1',
+  picked: null,
+  agentId: 'claude',
+  text: 'The total is wrong',
+  draft: null,
+  attachments: [],
+  ...changes,
+})
+
+describe('the All work chat', () => {
+  it("sends a turn to the picked agent's writer, with what is attached by its whole path", async () => {
+    const attachments: ChatTurn['attachments'] = [
+      // Picked or dropped, where it is.
+      { name: 'shot.png', kind: 'image', path: path.resolve('/desktop/shot.png'), fresh: true },
+      { name: 'designs', kind: 'folder', path: path.resolve('/work/designs'), fresh: false },
+    ]
+    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ attachments }))).toEqual({
+      ok: true,
+      value: { kind: 'reply', text: 'From Claude Code' },
+    })
+    expect(issueChat.claudeWriter.send).toHaveBeenCalledWith(
+      expect.objectContaining({ conversation: 'c1', attachments, projects: [project] }),
+      expect.any(Function),
+    )
+    // The conversation starts afresh in OpenCode, should it go on there.
+    expect(issueChat.writer.forget).toHaveBeenCalledWith('c1')
+    expect(issueChat.writer.send).not.toHaveBeenCalled()
+  })
+
+  it('refuses what is attached by no whole path, and an agent that writes no issues', async () => {
+    const loose = { name: 'a.txt', kind: 'file' as const, path: 'a.txt', fresh: true }
+    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ attachments: [loose] }))).toEqual({
+      ok: false,
+      message: 'Invalid request.',
+    })
+    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ agentId: 'codex' }))).toEqual({
+      ok: false,
+      message: 'Only OpenCode and Claude Code agents write issues.',
+    })
+    expect(issueChat.claudeWriter.send).not.toHaveBeenCalled()
+    expect(issueChat.writer.send).not.toHaveBeenCalled()
+  })
+})
 
 describe("a Claude Code session's info bar", () => {
   it('reads the report of a Claude Code session that runs, and of no other', async () => {

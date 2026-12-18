@@ -2695,17 +2695,16 @@ export function registerIpc(deps: IpcDependencies): void {
       .warm()
       .catch((error: unknown) => console.error("Could not start the chat's OpenCode:", error))
   })
-  // A folder is attached as it is; anything else, as the chat's own copy.
-  const attachable = (attachment: ChatTurn['attachments'][number]): boolean =>
-    attachment.kind === 'folder'
-      ? path.isAbsolute(attachment.path)
-      : deps.issueChat.media.owns(attachment.path)
-  // About one of this computer's projects, with only the chat's own copies attached.
+  // About one of this computer's projects.
   handle(IpcChannel.sendIssueChat, async (_event, value): Promise<ChatResult<ChatOutcome>> => {
     const parsed = chatTurn.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
     const turn = parsed.data
-    if (!turn.attachments.every(attachable)) return { ok: false, message: 'Invalid request.' }
+    // What is attached goes by its whole path: a file or a folder picked or
+    // dropped where it is, and a pasted file as the chat's own copy.
+    if (!turn.attachments.every((attachment) => path.isAbsolute(attachment.path))) {
+      return { ok: false, message: 'Invalid request.' }
+    }
     const { agentId: writer, ...rest } = turn
     const { writer: openCode, claudeWriter: claude } = deps.issueChat
     const onActivity = (activity: ChatActivity) =>

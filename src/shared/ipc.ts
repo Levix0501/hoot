@@ -224,6 +224,28 @@ export interface SessionStartRequest {
 /** How a session asked for by hoot started: the worktree it runs in, or why it did not start. */
 export type SessionStartAnswer = { ok: true; worktreePath: string } | { ok: false; message: string }
 
+/**
+ * A file Hoot was asked to open, as from Finder, which is in a project's own
+ * folder or in one of its worktrees: the window opens it in a tab among that
+ * folder's sessions, as a click in the folder's tree does.
+ */
+export interface FileOpenRequest {
+  folder: PanelFolder
+  /** The file's path from the folder (see `src/shared/files.ts`). */
+  entry: string
+}
+
+/**
+ * The Markdown file a document window shows: one outside every project's
+ * folder and worktree. Its folder is the one the file is in, of which the
+ * window reads only the file and the pictures it shows.
+ */
+export interface DocumentFile {
+  folder: PanelFolder
+  /** The file's name, its path from the folder. */
+  entry: string
+}
+
 export interface WindowState {
   /** Whether the sidebar is expanded, as it was when Hoot last showed or hid it. */
   sidebarOpen: boolean
@@ -395,6 +417,14 @@ export const IpcChannel = {
   createEntry: 'files:create',
   renameEntry: 'files:rename',
   trashEntries: 'files:trash',
+  openFiles: 'files:open',
+  openLinkedFile: 'files:open-linked',
+  fileOpenRequested: 'files:open-requested',
+  takeFileOpenRequests: 'files:take-open-requests',
+  findMarkdownFile: 'files:find-markdown',
+  getDocument: 'document:get',
+  documentCloseRequested: 'document:close-requested',
+  closeDocument: 'document:close',
   listIssues: 'issues:list',
   createIssue: 'issues:create',
   updateIssue: 'issues:update',
@@ -947,6 +977,42 @@ export interface HootApi {
   renameEntry(folder: PanelFolder, from: string, to: string): Promise<RenameEntryResult>
   /** Moves entries of a file panel's folder to the Trash (the Recycle Bin on Windows). */
   trashEntries(folder: PanelFolder, entries: string[]): Promise<TrashEntriesResult>
+  /**
+   * Opens Markdown files by their full paths, as dropping them on the window
+   * or ⌘-clicking them in a terminal does: one in a project's own folder or
+   * in one of its worktrees in a tab among that folder's sessions, any other
+   * in a document window of its own. Paths of anything else are ignored.
+   */
+  openFiles(paths: string[]): void
+  /**
+   * Opens a file a link of a document window's file leads to, by its path
+   * from the document's folder: one in a project's own folder or in one of
+   * its worktrees in a tab among that folder's sessions, a Markdown file
+   * elsewhere in a document window of its own, and any other file in Finder
+   * (File Explorer on Windows).
+   */
+  openLinkedFile(folder: PanelFolder, entry: string): void
+  /** Hoot was asked to open a file of a project's folder or worktree, which the window opens. */
+  onFileOpenRequested(listener: (request: FileOpenRequest) => void): () => void
+  /**
+   * The files Hoot was asked to open before the window could open them, as
+   * when it starts to open one; those asked for afterwards come through
+   * `onFileOpenRequested`.
+   */
+  takeFileOpenRequests(): Promise<FileOpenRequest[]>
+  /**
+   * The full path of the Markdown file that `text`, as a terminal shows it,
+   * names for a session: from the folder the session runs in when it is
+   * relative, from the home folder when it starts with `~/`; `null` when no
+   * such file is there.
+   */
+  findMarkdownFile(sessionId: string, text: string): Promise<string | null>
+  /** The file a document window shows; `null` in the main window. */
+  getDocument(): Promise<DocumentFile | null>
+  /** The user asked to close the document window, which closes once its edits are saved. */
+  onDocumentCloseRequested(listener: () => void): () => void
+  /** Closes the document window, whose edits were saved or given up. */
+  closeDocument(): void
   /**
    * The issues without a project and those of the projects in the list, in
    * the order they were created, then those of the other computers, which

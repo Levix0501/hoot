@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { api } from '../lib/api'
 import { Button } from './ui/button'
-import { BUTTON_CLASS } from './window-navigation'
+import { BUTTON_CLASS } from './navigation-button'
 
 /**
  * The minimize, maximize and close buttons of the window on Windows, which

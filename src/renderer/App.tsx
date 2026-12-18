@@ -3,7 +3,8 @@ import { useEffect } from 'react'
 import { AddProjectDialog } from './components/add-project-dialog'
 import { AddComputerDialog, PairingCodeDialog } from './components/computer-dialogs'
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
-import { DeleteEntriesDialog, DiscardChangesDialog } from './components/files/file-panel'
+import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
+import { DeleteEntriesDialog } from './components/files/file-panel'
 import { DeleteIssueDialog } from './components/issues/delete-issue-dialog'
 import { NewIssueDialog } from './components/issues/new-issue-dialog'
 import { MainArea } from './components/main-area'
@@ -21,6 +22,7 @@ import { sidebarWidthStyle } from './components/sidebar-resize-handle'
 import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
 import { TooltipProvider } from './components/ui/tooltip'
 import { WindowNavigation } from './components/window-navigation'
+import { useMarkdownDrops } from './lib/markdown-drops'
 import { sessionShortcut } from './lib/session-shortcuts'
 import { Toasts } from './lib/toast'
 import { useAppStore } from './store/app-store'
@@ -78,6 +80,7 @@ export function App() {
     void initialize()
   }, [initialize])
   useSessionShortcuts()
+  useMarkdownDrops()
 
   return (
     <TooltipProvider>

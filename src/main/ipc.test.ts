@@ -67,6 +67,33 @@ const windowCalls = {
 const window = { isDestroyed: () => false, webContents, ...windowCalls } as unknown as BrowserWindow
 const trusted = { sender: webContents }
 
+/** The page of a document window, and the document it shows while a test sets one. */
+const documentContents = { send: vi.fn<(channel: string, ...args: unknown[]) => void>() }
+const documentWindow = {
+  isDestroyed: () => false,
+  webContents: documentContents,
+  minimize: vi.fn<() => void>(),
+  close: vi.fn<() => void>(),
+}
+const documentWatcher = { watch: vi.fn<(folder: string | null, entries: string[]) => void>() }
+let shownDocument: { folder: string; entry: string } | null = null
+const documents = {
+  of: vi.fn<(contents: unknown) => unknown>((contents) =>
+    contents === documentContents && shownDocument !== null
+      ? {
+          window: documentWindow,
+          folder: { projectRoot: shownDocument.folder, worktreePath: null },
+          entry: shownDocument.entry,
+          watcher: documentWatcher,
+        }
+      : undefined,
+  ),
+  close: vi.fn<(contents: unknown) => void>(),
+}
+const fromDocument = { sender: documentContents }
+const fileOpener = { open: vi.fn<(file: string, scope: string) => Promise<void>>(async () => {}) }
+const fileOpenRequests = { take: vi.fn<() => unknown[]>(() => []) }
+
 const emitter = () => new EventEmitter()
 const agentsState: AgentsState = {
   agents: [],
@@ -707,6 +734,9 @@ beforeEach(() => {
     readInfoBar,
     systemMemory,
     issueMedia,
+    documents,
+    fileOpener,
+    fileOpenRequests,
   } as unknown as Parameters<typeof registerIpc>[0])
 })
 
@@ -3168,5 +3198,189 @@ describe('the messages of routines', () => {
       warning: null,
       routine: { ...worktreeRoutine, lastRunAt: 9_000 },
     })
+  })
+})
+
+/** Calls a handler, or sends to a listener, as the page `event.sender` would. */
+const invokeFrom = (event: { sender: unknown }, channel: string, ...args: unknown[]) =>
+  electron.handlers.get(channel)!(event, ...args)
+const sendFrom = (event: { sender: unknown }, channel: string, ...args: unknown[]) =>
+  electron.listeners.get(channel)!(event, ...args)
+
+describe('document windows', () => {
+  let folder: string
+
+  beforeEach(() => {
+    folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-document-')))
+    fs.writeFileSync(path.join(folder, 'notes.md'), '# Notes\n')
+    fs.writeFileSync(path.join(folder, 'other.md'), '# Other\n')
+    fs.writeFileSync(path.join(folder, 'secret.txt'), 'secret\n')
+    fs.writeFileSync(path.join(folder, 'pic.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    shownDocument = { folder, entry: 'notes.md' }
+  })
+
+  afterEach(async () => {
+    shownDocument = null
+    await removeTestFolder(folder)
+  })
+
+  it('read their own file and its pictures, nothing else', async () => {
+    expect(
+      await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'notes.md'),
+    ).toMatchObject({
+      kind: 'text',
+      content: '# Notes\n',
+    })
+    expect(
+      await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'pic.png'),
+    ).toMatchObject({
+      kind: 'image',
+    })
+    const refused = { kind: 'error', message: 'Not a file of the document.' }
+    expect(await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'other.md')).toEqual(
+      refused,
+    )
+    expect(await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'secret.txt')).toEqual(
+      refused,
+    )
+    expect(
+      await invokeFrom(fromDocument, IpcChannel.readFile, project.root, null, 'notes.md'),
+    ).toEqual(refused)
+    expect(await invokeFrom(fromDocument, IpcChannel.readFile, folder, folder, 'notes.md')).toEqual(
+      refused,
+    )
+  })
+
+  it('write only their own file', async () => {
+    const read = (await invokeFrom(
+      fromDocument,
+      IpcChannel.readFile,
+      folder,
+      null,
+      'notes.md',
+    )) as {
+      version: { mtimeMs: number; size: number }
+    }
+    expect(
+      await invokeFrom(
+        fromDocument,
+        IpcChannel.writeFile,
+        folder,
+        null,
+        'notes.md',
+        '# Saved\n',
+        read.version,
+        false,
+      ),
+    ).toMatchObject({ kind: 'saved' })
+    expect(fs.readFileSync(path.join(folder, 'notes.md'), 'utf8')).toBe('# Saved\n')
+    expect(
+      await invokeFrom(
+        fromDocument,
+        IpcChannel.writeFile,
+        folder,
+        null,
+        'other.md',
+        'x',
+        read.version,
+        false,
+      ),
+    ).toEqual({ kind: 'error', message: 'Not a file of the document.' })
+    expect(fs.readFileSync(path.join(folder, 'other.md'), 'utf8')).toBe('# Other\n')
+  })
+
+  it("are refused what only the main window's page may ask", async () => {
+    expect(() => invokeFrom(fromDocument, IpcChannel.listProjects)).toThrow('Untrusted sender.')
+    expect(() => invokeFrom(fromDocument, IpcChannel.takeFileOpenRequests)).toThrow(
+      'Untrusted sender.',
+    )
+    shownDocument = null
+    expect(() => invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'notes.md')).toThrow(
+      'Untrusted sender.',
+    )
+  })
+
+  it('say which document they show, and close once told to', async () => {
+    expect(await invokeFrom(fromDocument, IpcChannel.getDocument)).toEqual({
+      folder: { projectRoot: folder, worktreePath: null },
+      entry: 'notes.md',
+    })
+    expect(await invoke(IpcChannel.getDocument)).toBeNull()
+    sendFrom(trusted, IpcChannel.closeDocument)
+    expect(documents.close).not.toHaveBeenCalled()
+    sendFrom(fromDocument, IpcChannel.closeDocument)
+    expect(documents.close).toHaveBeenCalledWith(documentContents)
+  })
+
+  it('follow only their own file', () => {
+    sendFrom(fromDocument, IpcChannel.watchFiles, folder, null, ['notes.md', 'other.md'])
+    expect(documentWatcher.watch).toHaveBeenLastCalledWith(folder, ['notes.md'])
+    sendFrom(fromDocument, IpcChannel.watchFiles, project.root, null, ['README.md'])
+    expect(documentWatcher.watch).toHaveBeenLastCalledWith(null, [])
+  })
+
+  it('open the files their links lead to, from their own folder', () => {
+    sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, 'other.md')
+    expect(fileOpener.open).toHaveBeenCalledWith(path.join(folder, 'other.md'), 'any')
+    fileOpener.open.mockClear()
+    sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, '../elsewhere.md')
+    sendFrom(fromDocument, IpcChannel.openLinkedFile, project.root, null, 'README.md')
+    sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, 'docs/')
+    sendFrom(trusted, IpcChannel.openLinkedFile, folder, null, 'other.md')
+    expect(fileOpener.open).not.toHaveBeenCalled()
+  })
+})
+
+describe('opening files by their paths', () => {
+  it('opens the Markdown files dropped on a window', () => {
+    electron.listeners.get(IpcChannel.openFiles)!(trusted, ['/notes/a.md', '/notes/b.md'])
+    expect(fileOpener.open.mock.calls).toEqual([
+      ['/notes/a.md', 'markdown'],
+      ['/notes/b.md', 'markdown'],
+    ])
+    fileOpener.open.mockClear()
+    electron.listeners.get(IpcChannel.openFiles)!(trusted, '/notes/a.md')
+    electron.listeners.get(IpcChannel.openFiles)!(trusted, [7])
+    electron.listeners.get(IpcChannel.openFiles)!({ sender: {} }, ['/notes/a.md'])
+    expect(fileOpener.open).not.toHaveBeenCalled()
+  })
+
+  it('gives the window the files it was asked to open before it could', async () => {
+    const requests = [{ folder: { projectRoot: project.root, worktreePath: null }, entry: 'a.md' }]
+    fileOpenRequests.take.mockReturnValueOnce(requests)
+    expect(await invoke(IpcChannel.takeFileOpenRequests)).toEqual(requests)
+  })
+
+  it("finds the Markdown files a session's terminal names", async () => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-named-')))
+    try {
+      fs.mkdirSync(path.join(root, 'docs'))
+      fs.writeFileSync(path.join(root, 'docs', 'plan.md'), '# Plan\n')
+      fs.writeFileSync(path.join(root, 'notes.txt'), 'notes\n')
+      fs.mkdirSync(path.join(root, 'folder.md'))
+      ownSessions.set('s1', {
+        id: 's1',
+        projectRoot: root,
+        worktreePath: null,
+        chatId: null,
+        savedSessionId: null,
+        toolId: 'shell',
+        providerId: null,
+        issueId: null,
+        status: 'running',
+        exit: null,
+        program: null,
+      })
+      const plan = path.join(root, 'docs', 'plan.md')
+      expect(await invoke(IpcChannel.findMarkdownFile, 's1', 'docs/plan.md')).toBe(plan)
+      expect(await invoke(IpcChannel.findMarkdownFile, 's1', './docs/plan.md')).toBe(plan)
+      expect(await invoke(IpcChannel.findMarkdownFile, 's1', plan)).toBe(plan)
+      for (const name of ['notes.txt', 'missing.md', 'folder.md']) {
+        expect(await invoke(IpcChannel.findMarkdownFile, 's1', name)).toBeNull()
+      }
+      expect(await invoke(IpcChannel.findMarkdownFile, 'gone', 'docs/plan.md')).toBeNull()
+    } finally {
+      await removeTestFolder(root)
+    }
   })
 })

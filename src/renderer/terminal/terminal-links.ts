@@ -1,7 +1,8 @@
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import type { Terminal } from '@xterm/xterm'
+import type { IBufferRange, ILink, Terminal } from '@xterm/xterm'
 import { hasPrimaryModifier } from '../../shared/shortcuts'
 import { api } from '../lib/api'
+import { markdownPathsIn } from './markdown-paths'
 
 /**
  * Opens the http and https links in a session's terminal in the default
@@ -22,4 +23,98 @@ export function connectLinks(
   }
   terminal.options.linkHandler = { activate: open }
   terminal.loadAddon(new WebLinksAddon(open))
+}
+
+/** How many rows a line wrapped across is read over, either side of the row looked at. */
+const MAX_WRAPPED_ROWS = 20
+
+/** A line of the terminal's buffer as text, and the cell each of its characters is in. */
+interface BufferText {
+  text: string
+  /** For each UTF-16 unit of `text`: its cell's row and column, from 0, and the cell's width. */
+  cells: { row: number; column: number; width: number }[]
+}
+
+/** The text of the line the row `row` of the buffer is part of, with the rows it wraps across. */
+function lineAround(terminal: Terminal, row: number): BufferText {
+  const buffer = terminal.buffer.active
+  let first = row
+  while (first > row - MAX_WRAPPED_ROWS && buffer.getLine(first)?.isWrapped === true) first--
+  let last = row
+  while (last < row + MAX_WRAPPED_ROWS && buffer.getLine(last + 1)?.isWrapped === true) last++
+  const read: BufferText = { text: '', cells: [] }
+  const cell = buffer.getNullCell()
+  for (let at = first; at <= last; at++) {
+    const line = buffer.getLine(at)
+    if (line === undefined) break
+    for (let column = 0; column < line.length; column++) {
+      line.getCell(column, cell)
+      const width = cell.getWidth()
+      // The second half of a wide character.
+      if (width === 0) continue
+      const chars = cell.getChars() || ' '
+      read.text += chars
+      for (let unit = 0; unit < chars.length; unit++) read.cells.push({ row: at, column, width })
+    }
+  }
+  return read
+}
+
+/** The cells the text from `start` to `end` takes, as xterm.js gives a link's. */
+function rangeOf(read: BufferText, start: number, end: number): IBufferRange | null {
+  const first = read.cells[start]
+  const last = read.cells[end - 1]
+  if (first === undefined || last === undefined) return null
+  return {
+    start: { x: first.column + 1, y: first.row + 1 },
+    end: { x: last.column + last.width, y: last.row + 1 },
+  }
+}
+
+/**
+ * Makes the Markdown files a session's terminal names links, which open in
+ * Hoot when clicked with ⌘ held (Ctrl on Windows), as a web address opens in
+ * the browser: each where Hoot opens a file it is asked to (see
+ * `HootApi.openFiles`). `find` gives the full path of a file named, or `null`
+ * when it names none: only names of files on disk are links. Where names
+ * overlap, as a quoted path with spaces and its last part, the longest that
+ * names a file is the link.
+ */
+export function connectMarkdownLinks(
+  terminal: Terminal,
+  find: (name: string) => Promise<string | null>,
+): void {
+  terminal.registerLinkProvider({
+    provideLinks(row, callback) {
+      const read = lineAround(terminal, row - 1)
+      const matches = markdownPathsIn(read.text)
+      if (matches.length === 0) {
+        callback(undefined)
+        return
+      }
+      void Promise.all(matches.map((match) => find(match.path).catch(() => null))).then((files) => {
+        const named = matches
+          .map((match, index) => ({ ...match, file: files[index] ?? null }))
+          .filter((match) => match.file !== null)
+          .toSorted((a, b) => b.end - b.start - (a.end - a.start))
+        const links: ILink[] = []
+        const taken: { start: number; end: number }[] = []
+        for (const match of named) {
+          if (taken.some((other) => match.start < other.end && other.start < match.end)) continue
+          const range = rangeOf(read, match.start, match.end)
+          if (range === null) continue
+          taken.push(match)
+          const file = match.file!
+          links.push({
+            range,
+            text: read.text.slice(match.start, match.end),
+            activate: (event) => {
+              if (hasPrimaryModifier(event, api.primaryModifier)) api.openFiles([file])
+            },
+          })
+        }
+        callback(links.length > 0 ? links : undefined)
+      })
+    },
+  })
 }

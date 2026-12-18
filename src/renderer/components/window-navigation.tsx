@@ -1,12 +1,11 @@
 import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { api } from '../lib/api'
 import { useAppStore } from '../store/app-store'
 import { canStep } from '../store/page-history'
+import { BUTTON_CLASS, NavigationButton } from './navigation-button'
 import { Button } from './ui/button'
-import { Kbd } from './ui/kbd'
 import { SidebarTrigger, useSidebar } from './ui/sidebar'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip'
+import { TooltipProvider } from './ui/tooltip'
 
 /**
  * Where the navigation starts, in CSS pixels from the window's left edge: past
@@ -22,12 +21,6 @@ const BUTTON_GAP = 4
 const NAVIGATION_WIDTH = 3 * BUTTON_WIDTH + 2 * BUTTON_GAP
 /** Space between the navigation and the content of the main area's top row. */
 const HEADER_GAP = 12
-/**
- * The buttons have half-strength icons that keep their color while pointed
- * at, over a faint highlight.
- */
-export const BUTTON_CLASS =
-  'text-foreground/50 hover:bg-foreground/5 hover:text-foreground/50 disabled:opacity-40 dark:hover:bg-foreground/6'
 
 /** Where the navigation starts now. */
 function useNavigationStart(): number {
@@ -48,38 +41,6 @@ export function useTopRowInset(): number | undefined {
   const start = useNavigationStart()
   if (state === 'expanded') return undefined
   return start + NAVIGATION_WIDTH + HEADER_GAP
-}
-
-/**
- * A navigation button with a tooltip below it giving its name and its
- * shortcut, if it has one. The tooltip's trigger wraps the button, so that
- * it also shows while the button is disabled, and keeps the keyboard focus
- * where it is (in a terminal, say) when the button is clicked, as the
- * window's own title bar would.
- */
-export function NavigationButton({
-  label,
-  shortcut,
-  children,
-}: {
-  label: string
-  shortcut?: string
-  children: ReactNode
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<span className="flex" />}
-        onMouseDown={(event) => event.preventDefault()}
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={2}>
-        {label}
-        {shortcut !== undefined && <Kbd>{shortcut}</Kbd>}
-      </TooltipContent>
-    </Tooltip>
-  )
 }
 
 /**

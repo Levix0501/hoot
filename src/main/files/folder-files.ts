@@ -30,7 +30,7 @@ const BINARY_CHECK_BYTES = 8000
  * Chromium draws. An SVG file is text, which the panel edits, and draws from
  * its text.
  */
-const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
+export const IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
   'apng',
   'avif',
   'bmp',

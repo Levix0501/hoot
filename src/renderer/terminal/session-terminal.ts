@@ -9,7 +9,7 @@ import type { WindowsPty } from '../../shared/windows-pty'
 import { watchOutputParsing } from './output-parsing'
 import { connectClipboard } from './terminal-clipboard'
 import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
-import { connectLinks } from './terminal-links'
+import { connectLinks, connectMarkdownLinks } from './terminal-links'
 import { terminalTheme, type ColorScheme } from './themes'
 import { applyCurrentUnicodeWidths } from './unicode-widths'
 
@@ -43,6 +43,11 @@ export interface SessionTerminalOptions {
   windowsPty: WindowsPty | null
   /** The address to open for a link clicked in it (see `connectLinks`). */
   linkTarget?: (link: string) => string
+  /**
+   * The full path of a Markdown file named in it, which opens when clicked
+   * (see `connectMarkdownLinks`), or `null`; none is a link without it.
+   */
+  markdownFile?: (name: string) => Promise<string | null>
 }
 
 /**
@@ -54,7 +59,7 @@ export interface SessionTerminalOptions {
 export function createSessionTerminal(
   scheme: ColorScheme,
   programStatusChanged: (status: ProgramState | null) => void,
-  { size, windowsPty, linkTarget }: SessionTerminalOptions,
+  { size, windowsPty, linkTarget, markdownFile }: SessionTerminalOptions,
 ): SessionTerminal {
   const terminal = new Terminal({
     allowProposedApi: true,
@@ -84,6 +89,7 @@ export function createSessionTerminal(
   terminal.loadAddon(fit)
   connectClipboard(terminal)
   connectLinks(terminal, linkTarget)
+  if (markdownFile) connectMarkdownLinks(terminal, markdownFile)
   applyCurrentUnicodeWidths(terminal)
   return {
     terminal,

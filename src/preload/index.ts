@@ -219,6 +219,16 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.renameEntry, folder.projectRoot, folder.worktreePath, from, to),
   trashEntries: (folder, entries) =>
     ipcRenderer.invoke(IpcChannel.trashEntries, folder.projectRoot, folder.worktreePath, entries),
+  openFiles: (paths) => ipcRenderer.send(IpcChannel.openFiles, paths),
+  openLinkedFile: (folder, entry) =>
+    ipcRenderer.send(IpcChannel.openLinkedFile, folder.projectRoot, folder.worktreePath, entry),
+  onFileOpenRequested: (listener) => subscribe(IpcChannel.fileOpenRequested, listener),
+  takeFileOpenRequests: () => ipcRenderer.invoke(IpcChannel.takeFileOpenRequests),
+  findMarkdownFile: (sessionId, text) =>
+    ipcRenderer.invoke(IpcChannel.findMarkdownFile, sessionId, text),
+  getDocument: () => ipcRenderer.invoke(IpcChannel.getDocument),
+  onDocumentCloseRequested: (listener) => subscribe(IpcChannel.documentCloseRequested, listener),
+  closeDocument: () => ipcRenderer.send(IpcChannel.closeDocument),
   listIssues: () => ipcRenderer.invoke(IpcChannel.listIssues),
   createIssue: (issue) => ipcRenderer.invoke(IpcChannel.createIssue, issue),
   updateIssue: (id, changes) => ipcRenderer.invoke(IpcChannel.updateIssue, id, changes),

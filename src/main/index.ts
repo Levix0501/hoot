@@ -12,6 +12,7 @@ import {
   net,
   powerMonitor,
   protocol,
+  screen,
   shell as desktop,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
@@ -52,6 +53,9 @@ import { readAppInfo } from './app-info'
 import { buildAppMenu, buildDatabaseErrorMenu } from './app-menu'
 import { ChatManager } from './chats/chat-manager'
 import { localChatConversations } from './chats/conversations'
+import { DocumentWindows } from './files/document-windows'
+import { FileOpener, FileOpenRequests } from './files/file-opener'
+import { markdownArguments } from './files/file-places'
 import { FileWatcher } from './files/file-watcher'
 import { FolderAccess } from './files/folder-access'
 import { databaseFile, openDatabase } from './database/database'
@@ -257,6 +261,32 @@ const sidebar = new SidebarStateStore(app.getPath('userData'))
 const filePanel = new FilePanelStore(app.getPath('userData'))
 /** The open files and expanded folders of the file panel, which it follows. */
 const fileWatcher = new FileWatcher()
+
+/** The windows of Markdown files outside the projects' folders, once the database is open. */
+let documentWindows: DocumentWindows | null = null
+/** The files the window is to open in tabs of their folders, once the database is open. */
+let fileOpenRequests: FileOpenRequests | null = null
+/** The files Hoot was asked to open before it could open them, as when Finder starts it to. */
+const filesToOpen: string[] = []
+/** Opens a Markdown file Hoot is asked to open, once it can (see `startWithDatabase`). */
+let openMarkdownFile: ((file: string) => void) | null = null
+
+/** Opens a Markdown file Hoot is asked to open by its full path, now or once it can. */
+function requestOpen(file: string): void {
+  if (openMarkdownFile !== null) openMarkdownFile(file)
+  else filesToOpen.push(file)
+}
+
+// macOS hands Hoot the files it is asked to open (from Finder, the Dock, or
+// `open`), also as it starts Hoot to open one, which is why this listens
+// before the app is ready.
+app.on('open-file', (event, file) => {
+  event.preventDefault()
+  requestOpen(file)
+})
+// Windows passes them as arguments, as other systems may, and so do those
+// who start Hoot with a file.
+for (const file of markdownArguments(process.argv.slice(1), process.cwd())) requestOpen(file)
 const appearance = new AppearanceStore(app.getPath('userData'))
 // The appearance picked in the settings, macOS's until one is picked. Applied
 // before the window opens, so that its background and its first paint have
@@ -863,10 +893,19 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
   })
   // A window that is never shown still renders, so unattended runs can use it.
   if (options.reveal) window.once('ready-to-show', () => window.show())
-  window.on('close', (event) => quitGuard.intercept(event))
+  window.on('close', (event) => {
+    quitGuard.intercept(event)
+    // Hoot keeps running, and its document windows ask before they close.
+    if (event.defaultPrevented) documentWindows?.setQuitting(false)
+  })
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null
+    fileOpenRequests?.reset()
+    // Closing it quits Hoot, as when it is the only window.
+    if (documentWindows?.any) app.quit()
   })
+  // Files to open wait while its page loads, and go to the page once it asks for them.
+  window.webContents.on('did-start-loading', () => fileOpenRequests?.reset())
   // The worktrees are not watched: a worktree added or removed outside Hoot
   // shows within a second, while other changes, such as a worktree's folder
   // deleted, show when the window gets the focus. The projects' own folders
@@ -896,13 +935,85 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
   return window
 }
 
-// The window's colors follow the appearance in effect, also when macOS
-// changes its appearance while Hoot follows it: its background.
+// The windows' colors follow the appearance in effect, also when macOS
+// changes its appearance while Hoot follows it: their backgrounds.
 nativeTheme.on('updated', () => {
-  const window = getWindow()
-  if (!window) return
-  window.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors))
+  const background = windowBackground(nativeTheme.shouldUseDarkColors)
+  getWindow()?.setBackgroundColor(background)
+  for (const window of documentWindows?.windows() ?? []) window.setBackgroundColor(background)
 })
+
+/** How far a document window opens from the one before it, right and down, as macOS cascades. */
+const DOCUMENT_WINDOW_CASCADE = 22
+
+/**
+ * Opens the window of a Markdown file outside the projects' folders and
+ * worktrees, `file` being its full path; it shows once its first paint is
+ * ready, cascading from `near`, the document window opened before it. Like
+ * the main window, it has no title bar: its page shows the file's name and
+ * the button that shows the file's source or its preview in its top row,
+ * where the traffic lights sit (on Windows, the page draws the window's
+ * buttons at the row's right end).
+ */
+function createDocumentWindow(file: string, near: BrowserWindow | null): BrowserWindow {
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+  const bounds = near?.getBounds()
+  const window = new BrowserWindow({
+    width: Math.min(880, area.width),
+    height: Math.min(900, area.height),
+    ...(bounds && {
+      x: bounds.x + DOCUMENT_WINDOW_CASCADE,
+      y: bounds.y + DOCUMENT_WINDOW_CASCADE,
+    }),
+    minWidth: 400,
+    minHeight: 300,
+    title: path.basename(file),
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: 15, y: 16 },
+    show: false,
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+    webPreferences: {
+      preload: path.join(import.meta.dirname, '../preload/index.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      additionalArguments: [
+        ...(testHooks ? ['--hoot-test-hooks'] : []),
+        windowControlsArgument(windowControls),
+      ],
+    },
+  })
+  // macOS knows the file the window shows, as it knows a document window's.
+  if (process.platform === 'darwin') window.setRepresentedFilename(file)
+  if (!openInBackground) window.once('ready-to-show', () => window.show())
+  window.on('focus', () => window.webContents.send(IpcChannel.windowFocusChanged, true))
+  window.on('blur', () => window.webContents.send(IpcChannel.windowFocusChanged, false))
+  window.on('enter-full-screen', () => window.webContents.send(IpcChannel.fullScreenChanged, true))
+  window.on('leave-full-screen', () => window.webContents.send(IpcChannel.fullScreenChanged, false))
+  window.on('maximize', () => window.webContents.send(IpcChannel.windowMaximizedChanged, true))
+  window.on('unmaximize', () => window.webContents.send(IpcChannel.windowMaximizedChanged, false))
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
+  if (devServerUrl) void window.loadURL(new URL('document.html', devServerUrl).href)
+  else void window.loadFile(path.join(import.meta.dirname, '../../dist/document.html'))
+  return window
+}
+
+/**
+ * What tells two paths of one file apart from two files, for its document
+ * window: its real path, in lowercase on Windows, whose file names are the
+ * same whatever their case.
+ */
+function documentKey(file: string): string {
+  let real: string
+  try {
+    real = fs.realpathSync.native(file)
+  } catch {
+    real = path.resolve(file)
+  }
+  return process.platform === 'win32' ? real.toLowerCase() : real
+}
 
 /**
  * Opens the database, which holds the projects and their issues; or says why
@@ -925,12 +1036,19 @@ if (!app.requestSingleInstanceLock()) {
   // nobody now; this Hoot's first waits for it to be stopped.
   void issueChatServers.stopLeftOver()
 
-  // Starting Hoot again shows the window, unless that start is unattended too.
-  app.on('second-instance', (_event, argv) => {
-    if (!argv.includes('--background')) showMainWindow()
+  // Starting Hoot again shows the window, unless that start is unattended too;
+  // started to open files, as Windows starts it, it opens them instead, each
+  // where it goes.
+  app.on('second-instance', (_event, argv, workingDirectory) => {
+    const files = markdownArguments(argv.slice(1), workingDirectory)
+    for (const file of files) requestOpen(file)
+    if (files.length === 0 && !argv.includes('--background')) showMainWindow()
   })
 
   app.on('before-quit', (event) => quitGuard.intercept(event))
+  // Unless Hoot keeps running, its document windows close without waiting
+  // for their pages, which save what they hold as they go.
+  app.on('before-quit', (event) => documentWindows?.setQuitting(!event.defaultPrevented))
   app.on('window-all-closed', () => app.quit())
 
   // Normal quit and update restarts detach from the background pty host so
@@ -943,6 +1061,7 @@ if (!app.requestSingleInstanceLock()) {
     worktrees?.dispose()
     projectFolders?.dispose()
     fileWatcher.dispose()
+    documentWindows?.dispose()
     const shutdown = (async () => {
       // Also when Hoot quits without asking, as on SIGTERM.
       await agents.stopAll()
@@ -1234,8 +1353,50 @@ function startWithDatabase(database: DatabaseSync): void {
   remoteService = remote
   // And so are other computers' groups.
   sidebar.retainComputers(remote.getState().computers.map((computer) => computer.id))
+  // Files Hoot is asked to open: one of a project's folder or worktree in a
+  // tab of the window, a Markdown file elsewhere in a window of its own.
+  const requests = new FileOpenRequests((request) => {
+    const window = getWindow()
+    if (!window || window.webContents.isLoading()) return false
+    window.webContents.send(IpcChannel.fileOpenRequested, request)
+    return true
+  })
+  fileOpenRequests = requests
+  const documents = new DocumentWindows({
+    createWindow: createDocumentWindow,
+    fileKey: documentKey,
+    present: (window) => {
+      if (window.isMinimized()) window.restore()
+      window.show()
+      window.focus()
+    },
+  })
+  documentWindows = documents
+  const fileOpener = new FileOpener({
+    // Those of the worktrees once they have been read, as Hoot starts to open a file.
+    folders: async () => {
+      const listed = await worktreeService.listAll()
+      return [
+        ...projects.list().map((project) => ({ projectRoot: project.root, worktreePath: null })),
+        ...Object.entries(listed).flatMap(([projectRoot, list]) =>
+          list
+            .filter((worktree) => !worktree.missing)
+            .map((worktree) => ({ projectRoot, worktreePath: worktree.path })),
+        ),
+      ]
+    },
+    openInWindow: (request) => {
+      requests.request(request)
+      showMainWindow()
+    },
+    openDocument: (file) => documents.show(file),
+    reveal: (file) => desktop.showItemInFolder(file),
+  })
   registerIpc({
     getWindow,
+    documents,
+    fileOpener,
+    fileOpenRequests: requests,
     issueMedia,
     appInfo: readAppInfo({
       version: app.getVersion(),
@@ -1356,6 +1517,27 @@ function startWithDatabase(database: DatabaseSync): void {
   const sendSessionCommand = (command: SessionCommand) =>
     getWindow()?.webContents.send(IpcChannel.sessionCommand, command)
 
+  /** The document window that has the keyboard focus, if one has it. */
+  const documentInFocus = (): BrowserWindow | null => {
+    const focused = BrowserWindow.getFocusedWindow()
+    return focused !== null && documents.of(focused.webContents) !== undefined ? focused : null
+  }
+  /**
+   * A command of the main window's from the menu bar: while a document
+   * window has the focus, one that shows something of the main window's
+   * (`shows`) brings the main window forward first, and any other does
+   * nothing, as a document has no sessions, panes or sidebar.
+   */
+  const ofMainWindow =
+    (command: () => void, shows = false) =>
+    () => {
+      if (documentInFocus() !== null) {
+        if (!shows) return
+        showMainWindow()
+      }
+      command()
+    }
+
   /**
    * Sets the menu bar, again whenever the sidebar or the file panel is shown
    * or hidden: their items' labels say which.
@@ -1364,20 +1546,38 @@ function startWithDatabase(database: DatabaseSync): void {
     Menu.setApplicationMenu(
       buildAppMenu({
         includeDeveloperItems: Boolean(devServerUrl),
-        showAbout: () => getWindow()?.webContents.send(IpcChannel.showAboutRequested),
-        showSettings: () => getWindow()?.webContents.send(IpcChannel.showSettingsRequested),
-        addProject: () => getWindow()?.webContents.send(IpcChannel.addProjectRequested),
-        newChat: () => sendSessionCommand('new-chat'),
-        closeSession: () => sendSessionCommand('close-current'),
-        selectNextSession: () => sendSessionCommand('select-next'),
-        selectPreviousSession: () => sendSessionCommand('select-previous'),
-        goBack: () => sendSessionCommand('back'),
-        goForward: () => sendSessionCommand('forward'),
-        splitCommand: (command) => sendSessionCommand(command),
+        showAbout: ofMainWindow(
+          () => getWindow()?.webContents.send(IpcChannel.showAboutRequested),
+          true,
+        ),
+        showSettings: ofMainWindow(
+          () => getWindow()?.webContents.send(IpcChannel.showSettingsRequested),
+          true,
+        ),
+        addProject: ofMainWindow(
+          () => getWindow()?.webContents.send(IpcChannel.addProjectRequested),
+          true,
+        ),
+        newChat: ofMainWindow(() => sendSessionCommand('new-chat'), true),
+        // A document window closes, once its edits are saved.
+        closeSession: () => {
+          const document = documentInFocus()
+          if (document !== null) documents.requestClose(document.webContents)
+          else sendSessionCommand('close-current')
+        },
+        selectNextSession: ofMainWindow(() => sendSessionCommand('select-next')),
+        selectPreviousSession: ofMainWindow(() => sendSessionCommand('select-previous')),
+        goBack: ofMainWindow(() => sendSessionCommand('back')),
+        goForward: ofMainWindow(() => sendSessionCommand('forward')),
+        splitCommand: (command) => ofMainWindow(() => sendSessionCommand(command))(),
         sidebarOpen: sidebar.open,
-        toggleSidebar: () => getWindow()?.webContents.send(IpcChannel.toggleSidebarRequested),
+        toggleSidebar: ofMainWindow(() =>
+          getWindow()?.webContents.send(IpcChannel.toggleSidebarRequested),
+        ),
         filePanelOpen: filePanel.layout.open,
-        toggleFilePanel: () => getWindow()?.webContents.send(IpcChannel.toggleFilePanelRequested),
+        toggleFilePanel: ofMainWindow(() =>
+          getWindow()?.webContents.send(IpcChannel.toggleFilePanelRequested),
+        ),
         quitAndEndSessions: () => quitGuard.quitAndEndSessions(),
       }),
     )
@@ -1397,6 +1597,9 @@ function startWithDatabase(database: DatabaseSync): void {
     mainWindow = createMainWindow({ reveal: !openInBackground })
     // Clicking the Dock icon shows the window, also after a background start.
     app.on('activate', showMainWindow)
+    // The files Hoot was asked to open as it started open now, each where it goes.
+    openMarkdownFile = (file) => void fileOpener.open(file, 'markdown')
+    for (const file of filesToOpen.splice(0)) openMarkdownFile(file)
     void tools.detect()
     worktreeService.setProjects(projects.list().map((project) => project.root))
     folders.setProjects(projects.list().map((project) => project.root))

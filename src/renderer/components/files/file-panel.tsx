@@ -25,7 +25,7 @@ import {
 } from '../ui/alert-dialog'
 import { Button } from '../ui/button'
 import { TooltipProvider } from '../ui/tooltip'
-import { BUTTON_CLASS, NavigationButton } from '../window-navigation'
+import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { FileTreePane, SETTLING_WIDTH_CLASS } from './file-tree-pane'
 
 /**
@@ -295,46 +295,6 @@ export function FilePanelToggle() {
         </NavigationButton>
       </TooltipProvider>
     </div>
-  )
-}
-
-/** Asks before a tab is closed whose changes could not be saved, which closing it discards. */
-export function DiscardChangesDialog() {
-  const discarding = useFilesStore((state) => state.discarding)
-  const confirmDiscard = useFilesStore((state) => state.confirmDiscard)
-  const cancelDiscard = useFilesStore((state) => state.cancelDiscard)
-  // Kept while the dialog fades out after the answer.
-  const [name, setName] = useState('')
-  if (discarding !== null && entryName(discarding.path) !== name) {
-    setName(entryName(discarding.path))
-  }
-  return (
-    <AlertDialog
-      open={discarding !== null}
-      onOpenChange={(open) => {
-        if (!open) cancelDiscard()
-      }}
-    >
-      <AlertDialogContent data-testid="discard-file-dialog">
-        <AlertDialogHeader>
-          <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
-          <AlertDialogDescription>
-            <span className="font-medium text-foreground [overflow-wrap:anywhere]">{name}</span> has
-            changes that could not be saved. Closing its tab discards them.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel data-testid="discard-file-cancel">Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={confirmDiscard}
-            data-testid="discard-file-confirm"
-          >
-            Discard Changes
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   )
 }
 

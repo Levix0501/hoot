@@ -18,7 +18,7 @@ import {
 } from '../../store/files-store'
 import { Button } from '../ui/button'
 import { TooltipProvider } from '../ui/tooltip'
-import { BUTTON_CLASS, NavigationButton } from '../window-navigation'
+import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { ConflictDiff, TextFileEditor } from './code-views'
 import { Notice } from './notice'
 

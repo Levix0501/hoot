@@ -1821,6 +1821,8 @@ export const useAppStore = create<AppState>()((set, get) => {
             return computer === undefined ? link : remoteLinkTarget(link, computer.address)
           },
         }),
+        // The Markdown files it names, which open in Hoot: those on this computer.
+        ...(!remote && { markdownFile: (name: string) => api.findMarkdownFile(id, name) }),
       },
     )
     const { terminal } = sessionTerminal
@@ -3564,6 +3566,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       // What arrived for sessions the list does not have, which are gone.
       for (const id of heldEvents.keys()) if (!restoringSessions.has(id)) heldEvents.delete(id)
       await restored
+      // The files of the projects' folders and worktrees Hoot is asked to
+      // open, as from Finder, each in a tab among its folder's sessions:
+      // those asked for before the window could open them, then each as it comes.
+      api.onFileOpenRequested(({ folder, entry }) => get().openFile(folder, entry, { focus: true }))
+      for (const { folder, entry } of await api.takeFileOpenRequests()) {
+        get().openFile(folder, entry, { focus: true })
+      }
       const tools = await api.getTools()
       set({ tools })
     },

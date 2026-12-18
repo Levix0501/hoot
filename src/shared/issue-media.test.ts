@@ -14,6 +14,8 @@ import {
   issueMediaType,
   issueMediaUrl,
   issueMediaUrlSlot,
+  withMediaAtEnd,
+  withMediaKept,
   withMediaPaths,
   withMediaReferences,
   withMediaRenamed,
@@ -320,6 +322,60 @@ describe('issueMediaMarkdown', () => {
     expect(issueMediaMarkdown('/Users/me/a "b" & c.MOV')).toBe(
       '<video src="/Users/me/a &quot;b&quot; &amp; c.MOV" controls></video>',
     )
+  })
+})
+
+describe('withMediaAtEnd', () => {
+  it('puts each at the end, on a line of its own', () => {
+    expect(withMediaAtEnd('Text.\n', ['![](a)', '![](b)'])).toBe('Text.\n\n![](a)\n\n![](b)')
+    expect(withMediaAtEnd('', ['![](a)'])).toBe('![](a)')
+    expect(withMediaAtEnd('Text.\n', [])).toBe('Text.\n')
+  })
+})
+
+describe('withMediaKept', () => {
+  const picture = `![shot \\[1\\].png](hoot-media:${PICTURE})`
+  const video = `<video src="hoot-media:${VIDEO}" controls></video>`
+
+  it('puts back at the end what the new text left out, as it was shown', () => {
+    const before = `Text.\n\n${picture}\n\n${video}`
+    expect(withMediaKept(before, 'New text.')).toBe(`New text.\n\n${picture}\n\n${video}`)
+    expect(withMediaKept(before, `${video}\n\nNew text.`)).toBe(
+      `${video}\n\nNew text.\n\n${picture}`,
+    )
+  })
+
+  it('leaves what the new text still shows where it is', () => {
+    const before = `Text.\n\n${picture}`
+    expect(withMediaKept(before, `${picture}\n\nNew text.`)).toBe(`${picture}\n\nNew text.`)
+  })
+
+  it('keeps pictures of a size of their own, and titles', () => {
+    const sized = `<img src="hoot-media:${PICTURE}" alt="shot" width="320">`
+    expect(withMediaKept(`Text.\n\n${sized}`, 'New.')).toBe(`New.\n\n${sized}`)
+    const titled = `![shot](hoot-media:${PICTURE} "A title")`
+    expect(withMediaKept(titled, 'New.')).toBe(`New.\n\n${titled}`)
+  })
+
+  it('puts back nothing that was not shown, such as a link', () => {
+    expect(withMediaKept(`See [the shot](hoot-media:${PICTURE}).`, 'New.')).toBe('New.')
+  })
+
+  it('puts back pictures and videos shown by their paths, however the new text writes them', () => {
+    const shot = '![shot 1.png](</Users/me/Desktop/shot 1.png>)'
+    const clip = '<video src="/Users/me/a &amp; b.mov" controls></video>'
+    const before = `Text.\n\n${shot}\n\n${clip}`
+    expect(withMediaKept(before, 'New.')).toBe(`New.\n\n${shot}\n\n${clip}`)
+    expect(withMediaKept(before, `New.\n\n<img src="/Users/me/Desktop/shot 1.png">`)).toBe(
+      `New.\n\n<img src="/Users/me/Desktop/shot 1.png">\n\n${clip}`,
+    )
+    expect(withMediaKept(before, 'New: /Users/me/a & b.mov')).toBe(
+      `New: /Users/me/a & b.mov\n\n${shot}`,
+    )
+  })
+
+  it('puts back only what Hoot shows, not pictures on the web', () => {
+    expect(withMediaKept('![](https://example.com/a.png)', 'New.')).toBe('New.')
   })
 })
 

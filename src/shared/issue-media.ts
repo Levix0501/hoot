@@ -216,6 +216,12 @@ export function issueMediaMarkdown(file: string, alt = ''): string {
     : `![${alt}](${linkDestination(file)})`
 }
 
+/** `markdown` with `blocks`, pictures and videos (see `issueMediaMarkdown`), at its end, each on a line of its own. */
+export function withMediaAtEnd(markdown: string, blocks: readonly string[]): string {
+  if (blocks.length === 0) return markdown
+  return [markdown.trimEnd(), ...blocks].filter((part) => part !== '').join('\n\n')
+}
+
 /** A backslash in a bare destination: one that escapes punctuation, or one as it is, as before a space. */
 const BACKSLASH = String.raw`\\[!-/:-@[-\`{-~]|\\(?![!-/:-@[-\`{-~])`
 
@@ -295,6 +301,23 @@ function shownMedia(markdown: string): ShownMedia[] {
 /** Whether a description shows `src` from Hoot: a file kept, or a file on the computer of the issue. */
 const isIssueMedia = (src: string): boolean =>
   issueMediaNameOf(src) !== null || issueMediaPathType(src) !== null
+
+/**
+ * `after`, a description written again from `before`, with the pictures and
+ * videos of Hoot's `before` showed and `after` left out put back at its end,
+ * as `before` showed them: so that what an issue shows stays whatever
+ * rewrites its text. One `after` still refers to otherwise, as a link does,
+ * is not put back.
+ */
+export function withMediaKept(before: string, after: string): string {
+  const kept = new Set(shownMedia(after).map((shown) => shown.src))
+  const lost = new Map<string, string>()
+  for (const { src, written } of shownMedia(before)) {
+    if (!isIssueMedia(src) || kept.has(src) || after.includes(src) || lost.has(src)) continue
+    lost.set(src, written)
+  }
+  return withMediaAtEnd(after, [...lost.values()])
+}
 
 /**
  * A description with each picture and video it shows from Hoot shown from

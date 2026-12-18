@@ -9,7 +9,13 @@ import type {
   ChatOutcome,
   ChatTurn,
 } from '../../shared/issue-chat'
-import { issueMediaMarkdown, issueMediaNames, issueMediaPathType } from '../../shared/issue-media'
+import {
+  issueMediaMarkdown,
+  issueMediaNames,
+  issueMediaPathType,
+  withMediaAtEnd,
+  withMediaKept,
+} from '../../shared/issue-media'
 import type { IssuePriority } from '../../shared/issues'
 import type { Agent } from '../../shared/providers'
 import { api } from '../lib/api'
@@ -68,6 +74,10 @@ export interface ChatCard {
   priority: IssuePriority
   /** The project it is about, as the agent or the user set it; `null` for none. */
   projectId: number | null
+  /**
+   * What is attached to it apart from its description, which shows its
+   * pictures and videos (see `inlineMedia`): other files, and folders.
+   */
   media: ChatMedia[]
   stage: ChatCardStage
   /** How often the agent rewrote it; its card shows each rewrite afresh. */
@@ -389,10 +399,11 @@ function inlineMedia(media: readonly ChatMedia[]): { shown: string[]; attached: 
 
 /**
  * The description of the issue a card becomes, which its agent works from:
- * the card's own, then what was attached to it. Its pictures and videos show
- * from their paths, as if they had been dropped into its description;
- * anything else is given by its path, which the agent can read: where it is,
- * or, for a file pasted, the copy the chat keeps of it.
+ * the card's own, with its pictures and videos, then what else was attached
+ * to it, by its path, which the agent can read: where it is, or, for a file
+ * pasted, the copy the chat keeps of it. A picture or a video still
+ * attached, as on a card kept from before they went into the description,
+ * goes into it.
  */
 function issueDescription(card: ChatCard): string {
   const { shown, attached } = inlineMedia(card.media)
@@ -466,31 +477,47 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
     return cards.find((card) => card.id === active && card.stage === 'draft') ?? null
   }
 
-  /** What the agent made of a turn, as entries and cards; `sent` is the draft as the turn had it. */
+  /**
+   * What the agent made of a turn, as entries and cards; `sent` is the draft
+   * as the turn had it. The pictures and videos attached to the turn go into
+   * the card's description, at its end (see `inlineMedia`), and those the
+   * draft showed stay there, whatever the agent left out (see
+   * `withMediaKept`).
+   */
   function take(outcome: ChatOutcome, media: ChatMedia[], sent: ChatIssueText | null): void {
+    if (outcome.kind === 'stopped') return
+    // Attached while no issue is talked about and none is written, it stays with what was said.
+    const placed =
+      outcome.kind === 'issue' || activeDraft() !== null
+        ? inlineMedia(media)
+        : { shown: [], attached: media }
     const state = get()
     const draft = activeDraft()
     if (outcome.kind === 'issue') {
       const written: ChatIssueText = outcome.issue
+      const body = withMediaAtEnd(
+        sent === null ? written.description : withMediaKept(sent.description, written.description),
+        placed.shown,
+      )
       if (draft !== null) {
         const changed: ChatCardField[] = []
         if (written.title !== draft.title) changed.push('title')
-        if (written.description.trim() !== draft.body.trim()) changed.push('body')
+        if (body.trim() !== draft.body.trim()) changed.push('body')
         if (written.priority !== draft.priority) changed.push('priority')
-        if (media.length > 0) changed.push('media')
+        if (placed.attached.length > 0) changed.push('media')
         set({
           cards: state.cards.map((card) =>
             card.id === draft.id
               ? {
                   ...card,
                   title: written.title,
-                  body: written.description,
+                  body,
                   priority: written.priority,
                   // Moved to another project above the box meanwhile, it stays
                   // there, unless the agent moved it too.
                   projectId:
                     written.projectId === sent?.projectId ? card.projectId : written.projectId,
-                  media: [...card.media, ...media],
+                  media: [...card.media, ...placed.attached],
                   rev: card.rev + 1,
                   changed,
                 }
@@ -511,10 +538,10 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
           {
             id,
             title: written.title,
-            body: written.description,
+            body,
             priority: written.priority,
             projectId: written.projectId,
-            media,
+            media: placed.attached,
             stage: 'draft',
             rev: 0,
             changed: [],
@@ -525,20 +552,29 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       })
       return
     }
-    if (outcome.kind === 'reply') {
-      set({
-        // What was attached while a draft is talked about goes with that draft.
-        cards:
-          draft !== null && media.length > 0
-            ? state.cards.map((card) =>
-                card.id === draft.id
-                  ? { ...card, media: [...card.media, ...media], changed: ['media'] }
-                  : card,
-              )
-            : state.cards,
-        entries: [...state.entries, { key: nextKey++, kind: 'agent', text: outcome.text }],
-      })
-    }
+    const { shown, attached } = placed
+    set({
+      // What was attached while a draft is talked about goes with that draft.
+      cards:
+        draft !== null && media.length > 0
+          ? state.cards.map((card) =>
+              card.id === draft.id
+                ? {
+                    ...card,
+                    body: withMediaAtEnd(card.body, shown),
+                    media: [...card.media, ...attached],
+                    // Its description starts over with what it shows now.
+                    rev: shown.length > 0 ? card.rev + 1 : card.rev,
+                    changed: [
+                      ...(shown.length > 0 ? (['body'] as const) : []),
+                      ...(attached.length > 0 ? (['media'] as const) : []),
+                    ],
+                  }
+                : card,
+            )
+          : state.cards,
+      entries: [...state.entries, { key: nextKey++, kind: 'agent', text: outcome.text }],
+    })
   }
 
   /** Adds what was attached to the message being written; a folder there already is not added again. */

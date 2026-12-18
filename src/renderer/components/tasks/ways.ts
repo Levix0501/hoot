@@ -11,7 +11,8 @@ const inPopup = (target: Element): boolean =>
   ) !== null
 
 /** Whether a menu or a picker is open, by the button that opened it. */
-const popupOpen = (): boolean => document.querySelector('[aria-haspopup][aria-expanded=true]') !== null
+const popupOpen = (): boolean =>
+  document.querySelector('[aria-haspopup][aria-expanded=true]') !== null
 
 /** The way of writing issues that `target` is part of, as its `data-way` says; `null` for none. */
 const wayOf = (target: Element): ChatWay | null => {

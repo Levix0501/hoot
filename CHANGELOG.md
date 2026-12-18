@@ -1,5 +1,29 @@
 # hoot
 
+## 0.1.0-alpha.63
+
+### Minor Changes
+
+- [`676d779`](https://github.com/Levix0501/hoot/commit/676d7790c8f2f70082caf5aae9231174dd2e7dc9) - The agent that writes your issues also names the branch for the work, such as `fix/coupon-field-width`, and starting an issue makes its worktree on that branch instead of one named after the issue's number; `hoot issue create` takes one with `--branch`.
+
+- [`4288489`](https://github.com/Levix0501/hoot/commit/4288489b8f42457c45c178030efad26a0b332cee) - Hoot opens Markdown files from Finder's Open With, dropped on its window or ⌘-clicked in a terminal: one in a project opens in a tab beside its sessions, any other in a window of its own.
+
+### Patch Changes
+
+- [`7ba8659`](https://github.com/Levix0501/hoot/commit/7ba8659790f9054c552cc9ac90444dde72feb884) - A Claude Code agent can now write your issues in the All work chat, on its own provider, model and effort level, without your Claude Code settings, hooks, plugins or instructions.
+
+- [`22f27ca`](https://github.com/Levix0501/hoot/commit/22f27ca32ba14a9abebea3185bca7e633ae64986) - Clicking in an issue's description that ends with a list, a picture or a video no longer adds an empty line under it.
+
+- [`6b0d54f`](https://github.com/Levix0501/hoot/commit/6b0d54f2af07033e397c6f2e61b7666e0b2b7b50) - Pictures and videos you attach while an issue is written with an agent show in its card's description, like in an article, instead of as small tiles beside it.
+
+- [`fafd4ac`](https://github.com/Levix0501/hoot/commit/fafd4acdb3df77926f50204f3f3a0ad7594a613e) - Files you drop or pick into an issue or while one is written with an agent are no longer copied: the issue shows them and points agents to them where they are, and only pasted pictures are kept by Hoot.
+
+- [`1851b0e`](https://github.com/Levix0501/hoot/commit/1851b0e9e12aa7e31b626bf79307b81b5f0b6617) - The agent that writes your issues puts what you say and attach more clearly, keeping its meaning, and no longer adds details, reasons or a list of what has to be true when it is done that you did not ask for.
+
+- [`b9fca6a`](https://github.com/Levix0501/hoot/commit/b9fca6a73334e81a10e4653572a9d141e83942b5) - On the Tasks page, an issue written by hand is now a card above the agent's box instead of a separate mode, and whichever of the two is in use shows in full while the other folds to its first line.
+
+- [`be58f8e`](https://github.com/Levix0501/hoot/commit/be58f8ef128217bbc7e9f7f4fc12b2665ff76d94) - All work is now called Tasks, and its chat's box stays at the bottom of the page, also before anything is said.
+
 ## 0.1.0-alpha.62
 
 ### Minor Changes

@@ -1056,17 +1056,18 @@ export interface HootApi {
   /** What the chat's agent is doing in a conversation, as it changes. */
   onIssueChatActivity(listener: (conversation: string, activity: ChatActivity) => void): () => void
   /**
-   * Keeps a copy of a file attached in the chat, for its agent and for the
-   * window to show; a folder is attached as it is.
+   * Attaches a file or a folder in the chat, for its agent and for the window
+   * to show, by its path, as it is; a file pasted, which has no path, as a
+   * copy Hoot keeps.
    */
   saveChatMedia(file: File): Promise<ChatResult<ChatMedia>>
   /** Picks files and folders to attach in the chat with an open dialog, and attaches them as `saveChatMedia` does. */
   pickChatMedia(pick: ChatMediaPick): Promise<ChatMediaAttached>
-  /** What a copy of `saveChatMedia`'s holds, to show it; `null` where it cannot be shown. */
+  /** What a picture or a video `saveChatMedia` attached holds, to show it; `null` where it cannot be shown. */
   readChatMedia(path: string): Promise<Uint8Array | null>
   /**
-   * A thumbnail of what a copy of `saveChatMedia`'s holds, as the `data:`
-   * URL of a PNG, as macOS's Finder shows one; `null` for none.
+   * A thumbnail of what a file `saveChatMedia` attached holds, as the
+   * `data:` URL of a PNG, as macOS's Finder shows one; `null` for none.
    */
   chatMediaThumbnail(path: string): Promise<string | null>
   /** Removes copies of `saveChatMedia`'s the chat no longer needs. */
@@ -1081,11 +1082,12 @@ export interface HootApi {
     agentId: string,
   ): Promise<SendIssueToAgentResult>
   /**
-   * Keeps a picture or a video added to a description, on the computer of the
-   * issue or project with the id `placeId` (`null` for this computer): from
-   * the file at `source` on this computer, or from `bytes` for one that is
-   * not on disk (`source` is `''`). Resolves with what the description
-   * refers to it with.
+   * Adds a picture or a video to a description, on the computer of the issue
+   * or project with the id `placeId` (`null` for this computer): the file at
+   * `source` on this computer, or `bytes` for one that is not on disk
+   * (`source` is `''`). A file of this computer's, for this computer, is not
+   * copied: the description shows it by its path. Anything else is kept
+   * there as a copy. Resolves with what the description shows it from.
    */
   addIssueMedia(
     placeId: number | null,
@@ -1102,9 +1104,10 @@ export interface HootApi {
   tidyIssueMedia(kept: string[]): void
   /**
    * An issue's description as the agent of a session of this computer's is
-   * given it: with the paths of copies of its pictures and videos, in the
-   * session's folder, in place of their references (see `withMediaPaths`);
-   * `null` when the session or the issue is gone.
+   * given it: with the paths of the pictures and videos kept for it in place
+   * of their references, where this computer keeps them, or of copies in the
+   * session's folder of another computer's (see `givenIssueMedia`); `null`
+   * when the session or the issue is gone.
    */
   givenIssueDescription(issueId: number, sessionId: string): Promise<string | null>
   /**

@@ -66,8 +66,8 @@ export type StartedSession = { ok: true; worktreePath: string } | { ok: false; m
 export interface HootIssueMedia {
   /**
    * A description as the agent of the session with this id is given it:
-   * with the paths of copies of its pictures and videos in the session's
-   * folder in place of what refers to them (see `givenIssueMedia`).
+   * with the paths of the pictures and videos Hoot keeps for it in place of
+   * what refers to them (see `givenIssueMedia`).
    */
   given(sessionId: string, description: string): Promise<string>
   /**

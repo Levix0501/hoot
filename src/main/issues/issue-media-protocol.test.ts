@@ -82,12 +82,43 @@ describe('issueMediaResponse', () => {
     expect(asked).toEqual([4])
   })
 
+  it('reads a picture or a video by its path, on this computer or another', async () => {
+    const clip = '/Users/me/Desktop/Screen recording 1.MOV'
+    const asked: Array<[number | null, string]> = []
+    const readerFor =
+      (slot: number | null): IssueMediaRead =>
+      async (file, start, length) => {
+        asked.push([slot, file])
+        return { bytes: BYTES.slice(start, start + length), size: BYTES.byteLength }
+      }
+    const here = await issueMediaResponse(request(issueMediaUrl(null, clip)), readerFor)
+    expect(here.status).toBe(200)
+    expect(here.headers.get('content-type')).toBe('video/quicktime')
+    expect(new Uint8Array(await here.arrayBuffer())).toEqual(BYTES)
+    const there = await issueMediaResponse(
+      request(issueMediaUrl(remoteId(4, 9), 'C:\\Users\\jo\\Desktop\\shot.png'), 'bytes=0-1'),
+      readerFor,
+    )
+    expect(there.status).toBe(206)
+    expect(there.headers.get('content-type')).toBe('image/png')
+    expect(asked.map(([slot, file]) => `${slot}:${file}`)).toEqual([
+      `null:${clip}`,
+      `null:${clip}`,
+      '4:C:\\Users\\jo\\Desktop\\shot.png',
+      '4:C:\\Users\\jo\\Desktop\\shot.png',
+    ])
+  })
+
   it('finds nothing for other names, other hosts, files no longer kept and computers no longer added', async () => {
     const { read } = readerOf(BYTES)
     const missing = async (url: string, readerFor = () => read as IssueMediaRead | null) =>
       (await issueMediaResponse(request(url), readerFor)).status
     expect(await missing('hoot-media://local/..%2Fsecret.mp4')).toBe(404)
     expect(await missing('hoot-media://local/notes.txt')).toBe(404)
+    // Only pictures and videos are read by their paths, and only by whole paths.
+    expect(await missing(issueMediaUrl(null, '/Users/me/.ssh/id_ed25519'))).toBe(404)
+    expect(await missing(issueMediaUrl(null, 'Desktop/shot.png'))).toBe(404)
+    expect(await missing('hoot-media://local/path/%E0%A4%A')).toBe(404)
     expect(await missing(`hoot-media://elsewhere/${VIDEO}`)).toBe(404)
     expect(await missing(issueMediaUrl(null, '76543210fedcba9876543210.mp4'))).toBe(404)
     expect(await missing(issueMediaUrl(remoteId(4, 9), VIDEO), () => null)).toBe(404)

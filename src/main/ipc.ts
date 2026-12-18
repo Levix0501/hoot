@@ -143,8 +143,10 @@ import {
   ISSUE_MEDIA_SCHEME,
   issueMediaNameOf,
   issueMediaNames,
+  issueMediaPaths,
   issueMediaType,
   withMediaRenamed,
+  withMediaReplaced,
   type AddIssueMediaResult,
 } from '../shared/issue-media'
 import type { IssueStore } from './issues/issue-store'
@@ -2363,9 +2365,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const there = placeId === null ? null : computerOfId(placeId)
     if (there === undefined) return { kind: 'error', message: NOT_ADDED }
     if (there === null) {
-      if (source !== '') return deps.issueMedia.add(type, { source })
+      // A file here is shown where it is; only what is in no file is kept.
+      if (source !== '') return deps.issueMedia.inPlace(source)
       if (bytes === null) return { kind: 'error', message: 'Invalid file.' }
-      return deps.issueMedia.add(type, { bytes })
+      return deps.issueMedia.add(type, bytes)
     }
     // Where the file is on this computer says nothing on another: its bytes go there.
     if (bytes !== null) return there.addIssueMedia(type, bytes)
@@ -2430,28 +2433,48 @@ export function registerIpc(deps: IpcDependencies): void {
   computers.on('issues-deleted', (ids) => send(IpcChannel.issuesDeleted, ids))
 
   /**
-   * A description with the pictures and videos this computer keeps for it
-   * sent to another computer, which keeps them under names of its own; or
-   * why they could not be sent. Those this computer does not keep are left
-   * as they are.
+   * A description with the pictures and videos it shows from this computer
+   * sent to another computer, which keeps them under names of its own: those
+   * this computer keeps, and those it shows by their paths here, which say
+   * nothing there; or why they could not be sent. Those that are gone are
+   * left as they are.
    */
   const sentIssueMedia = async (
     description: string,
     there: ComputerMirror,
   ): Promise<{ ok: true; description: string } | { ok: false; message: string }> => {
+    /** The reference to a file sent there, by its name or path here; `null` for one that is gone. */
+    const sent = async (
+      file: string,
+    ): Promise<{ ok: true; reference: string | null } | { ok: false; message: string }> => {
+      const found = await deps.issueMedia.read(file, 0, 0)
+      if (found === null) return { ok: true, reference: null }
+      const refusal = remoteAddRefusal(found.size)
+      if (refusal !== null) return { ok: false, message: refusal }
+      const whole = await deps.issueMedia.read(file, 0, found.size)
+      if (whole === null) return { ok: true, reference: null }
+      const result = await there.addIssueMedia(issueMediaType(file), whole.bytes)
+      if (result.kind === 'error') return { ok: false, message: result.message }
+      return { ok: true, reference: result.reference }
+    }
     const renamed = new Map<string, string>()
     for (const name of issueMediaNames(description)) {
-      const size = await deps.issueMedia.size(name)
-      if (size === null) continue
-      const refusal = remoteAddRefusal(size)
-      if (refusal !== null) return { ok: false, message: refusal }
-      const file = await deps.issueMedia.read(name, 0, size)
-      if (file === null) continue
-      const result = await there.addIssueMedia(issueMediaType(name), file.bytes)
-      if (result.kind === 'error') return { ok: false, message: result.message }
-      renamed.set(name, issueMediaNameOf(result.reference)!)
+      const result = await sent(name)
+      if (!result.ok) return result
+      if (result.reference !== null) renamed.set(name, issueMediaNameOf(result.reference)!)
     }
-    return { ok: true, description: withMediaRenamed(description, renamed) }
+    const moved = new Map<string, string>()
+    for (const file of issueMediaPaths(description)) {
+      const result = await sent(file)
+      if (!result.ok) return result
+      if (result.reference !== null) moved.set(file, result.reference)
+    }
+    return {
+      ok: true,
+      description: withMediaReplaced(withMediaRenamed(description, renamed), (src) =>
+        moved.has(src) ? moved.get(src)! : null,
+      ),
+    }
   }
 
   handle(IpcChannel.createIssue, async (_event, value): Promise<IssueResult> => {
@@ -3065,14 +3088,15 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = z.tuple([z.string().max(255), hostAddedIssueMedia]).safeParse(args)
       if (!parsed.success) return { kind: 'error', message: 'Invalid file.' }
       const [type, base64] = parsed.data
-      return deps.issueMedia.add(type, { bytes: Buffer.from(base64, 'base64') })
+      return deps.issueMedia.add(type, Buffer.from(base64, 'base64'))
     },
+    // By the name of a file kept, or by the path of a picture or a video on this computer.
     readIssueMedia: async (...args) => {
-      const parsed = z.tuple([z.string().max(255), byteCount, byteCount]).safeParse(args)
+      const parsed = z.tuple([z.string().max(4_096), byteCount, byteCount]).safeParse(args)
       if (!parsed.success) return null
-      const [name, start, length] = parsed.data
+      const [file, start, length] = parsed.data
       const part = await deps.issueMedia.read(
-        name,
+        file,
         start,
         Math.min(length, MAX_ISSUE_MEDIA_PART_BYTES),
       )

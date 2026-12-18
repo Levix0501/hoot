@@ -89,8 +89,8 @@ export type ChatOutcome =
 export type ChatResult<T> = { ok: true; value: T } | { ok: false; message: string }
 
 /**
- * What the window tells of a file it attaches, for Hoot to keep a copy of
- * it, or of a folder, which is attached as it is.
+ * What the window tells of a file or a folder it attaches: one with a path
+ * is attached as it is, and a pasted file, which has none, is kept by Hoot.
  */
 export interface ChatMediaSource {
   name: string

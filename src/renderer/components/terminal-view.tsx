@@ -101,10 +101,10 @@ function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
 }
 
 /**
- * An issue as the agent of a session is given it: with the paths of copies
- * of its pictures and videos in the session's folder, which the agent can
- * open, in place of what refers to them (see `givenIssueDescription`); or
- * as it is, which a toast says, when they could not be copied.
+ * An issue as the agent of a session is given it: with the paths of the
+ * pictures and videos Hoot keeps for it, which the agent can open, in place
+ * of what refers to them (see `givenIssueDescription`); or as it is, which a
+ * toast says, when they could not be given.
  */
 async function givenIssue(issue: Issue, sessionId: string): Promise<Issue> {
   if (issueMediaNames(issue.description).length === 0) return issue

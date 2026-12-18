@@ -1,6 +1,6 @@
 import {
   ISSUE_MEDIA_SCHEME,
-  isIssueMediaName,
+  issueMediaFileOf,
   issueMediaType,
   issueMediaUrlSlot,
 } from '../../shared/issue-media'
@@ -18,9 +18,13 @@ export const ISSUE_MEDIA_PRIVILEGES = {
 /** How many bytes are read at a time while a file is sent to the window. */
 const PART_BYTES = 1024 * 1024
 
-/** Reads up to `length` bytes of a file kept, from `start`, with the file's size; `null` when there is none. */
+/**
+ * Reads up to `length` bytes of a picture or a video, from `start`, with the
+ * file's size: of the file kept under `file`, or of the file at `file`, a
+ * path; `null` when there is none.
+ */
 export type IssueMediaRead = (
-  name: string,
+  file: string,
   start: number,
   length: number,
 ) => Promise<{ bytes: Uint8Array; size: number } | null>
@@ -52,8 +56,9 @@ function requestedRange(
 
 /**
  * Answers the window's request for a picture or a video of an issue, at an
- * address `issueMediaUrl` made: with the whole file, or the part a `Range`
- * header asks for, read a part at a time as the window takes it.
+ * address `issueMediaUrl` made, of a file kept or of one by its path: with
+ * the whole file, or the part a `Range` header asks for, read a part at a
+ * time as the window takes it.
  * `readerOf` gives what reads the files of this computer (`null`) or of
  * another, by its slot; `null` for one no longer added.
  */
@@ -62,11 +67,11 @@ export async function issueMediaResponse(
   readerOf: (slot: number | null) => IssueMediaRead | null,
 ): Promise<Response> {
   const url = new URL(request.url)
-  const name = url.pathname.slice(1)
+  const file = issueMediaFileOf(url.pathname)
   const slot = issueMediaUrlSlot(url.hostname)
   const read = slot === undefined ? null : readerOf(slot)
-  if (read === null || !isIssueMediaName(name)) return new Response(null, { status: 404 })
-  const first = await read(name, 0, 0).catch(() => null)
+  if (read === null || file === null) return new Response(null, { status: 404 })
+  const first = await read(file, 0, 0).catch(() => null)
   if (first === null) return new Response(null, { status: 404 })
   const { size } = first
   const range = requestedRange(request.headers.get('range'), size)
@@ -82,7 +87,7 @@ export async function issueMediaResponse(
         controller.close()
         return
       }
-      const part = await read(name, next, Math.min(PART_BYTES, end - next + 1))
+      const part = await read(file, next, Math.min(PART_BYTES, end - next + 1))
       if (part === null || part.bytes.byteLength === 0) {
         controller.error(new Error('The file is gone or shorter than it was.'))
         return
@@ -92,7 +97,7 @@ export async function issueMediaResponse(
     },
   })
   const headers = {
-    'Content-Type': issueMediaType(name),
+    'Content-Type': issueMediaType(file),
     'Content-Length': String(Math.max(0, end - start + 1)),
     'Accept-Ranges': 'bytes',
   }

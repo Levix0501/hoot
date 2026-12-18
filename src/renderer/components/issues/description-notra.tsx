@@ -11,7 +11,7 @@ import {
   markdownFeatures,
 } from 'notra-editor'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
-import { issueMediaNameOf, issueMediaUrl } from '../../../shared/issue-media'
+import { issueMediaNameOf, issueMediaPathType, issueMediaUrl } from '../../../shared/issue-media'
 import { browserLink } from '../../../shared/links'
 import { api } from '../../lib/api'
 import { toast } from '../../lib/toast'
@@ -25,8 +25,8 @@ const SETTLE_MS = 300
 
 /**
  * What a description holds: what GitHub Flavored Markdown keeps, without
- * underlines, which it cannot keep, and with pictures and videos where a
- * computer keeps them (see `mediaPlaceId`).
+ * underlines, which it cannot keep, and with pictures and videos on the
+ * computer of the issue (see `mediaPlaceId`).
  */
 const FEATURES = { ...markdownFeatures, underline: false, image: false }
 const FEATURES_WITH_MEDIA = { ...markdownFeatures, underline: false, video: true }
@@ -35,20 +35,22 @@ const FEATURES_WITH_MEDIA = { ...markdownFeatures, underline: false, video: true
 const SHOWN_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'data:', 'blob:'])
 
 /**
- * The address a picture or a video of a description shows from: one a
- * computer keeps, from the computer of `placeId` (see `issueMediaUrl`), and
- * one on the web as it is. Nothing else shows.
+ * The address a picture or a video of a description shows from: one on the
+ * computer of `placeId`, kept there or by its path there, from that
+ * computer (see `issueMediaUrl`), and one on the web as it is. Nothing else
+ * shows.
  */
 function mediaUrl(placeId: number | null, src: string): string {
   const name = issueMediaNameOf(src)
   if (name !== null) return issueMediaUrl(placeId, name)
+  if (issueMediaPathType(src) !== null) return issueMediaUrl(placeId, src)
   const scheme = /^[A-Za-z][A-Za-z\d+.-]*:/.exec(src)?.[0].toLowerCase()
   if (scheme !== undefined && SHOWN_SCHEMES.has(scheme)) return src
   if (src.startsWith('//')) return `https:${src}`
   throw new Error(`"${src}" is not shown.`)
 }
 
-/** What notra-editor is made with for a description whose pictures and videos the computer of `placeId` keeps. */
+/** What notra-editor is made with for a description whose pictures and videos are on the computer of `placeId`. */
 function mediaOptions(placeId: number | null) {
   return {
     features: FEATURES_WITH_MEDIA,
@@ -60,9 +62,11 @@ function mediaOptions(placeId: number | null) {
 }
 
 /**
- * Keeps a picture or a video pasted, dropped or picked into a description
- * on the computer of `placeId` (see `addIssueMedia`), and gives what the
- * description refers to it with; or says why it is not kept.
+ * Adds a picture or a video pasted, dropped or picked into a description of
+ * an issue on the computer of `placeId` (see `addIssueMedia`), and gives
+ * what the description shows it from: a file on this computer, for an
+ * issue of this one, where it is, by its path; one pasted, or for another
+ * computer, a copy kept there. Or says why it is not added.
  */
 async function addMedia(placeId: number | null, file: File): Promise<string> {
   const source = api.pathForFile(file)

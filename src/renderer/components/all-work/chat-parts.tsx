@@ -511,7 +511,7 @@ export function useChatProjectId(projectId: number | null): number | null {
   )
 }
 
-/** What shows a copy in the window, read from Hoot the first time (see `chatMediaUrl`). */
+/** What shows a file attached in the window, read from Hoot the first time (see `chatMediaUrl`). */
 function useChatMediaUrl(media: ChatMedia): string | null | undefined {
   const url = useSyncExternalStore(subscribeChatMedia, () => chatMediaUrl(media.id))
   useEffect(() => {

@@ -1,11 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { constants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   chatMediaKind,
-  MAX_CHAT_MEDIA_BYTES,
   type ChatMedia,
   type ChatMediaAttached,
   type ChatMediaPick,
@@ -46,10 +44,15 @@ export function attachDialogProperties(
   return ['openFile', 'multiSelections']
 }
 
+/** Whether a file attached as it is may be read for the window to show it: a picture or a video, by its whole path. */
+const shownAsItIs = (file: string): boolean =>
+  path.isAbsolute(file) && chatMediaKind('', path.basename(file)) !== 'file'
+
 /**
- * The copies of what is attached in the All work page's chat, in a folder
- * of Hoot's own: the agent is given their paths, and the window shows them.
- * A folder attached is not copied: the agent is given its own path. The
+ * What is attached in the All work page's chat. A file or a folder dropped
+ * or picked is not copied: the agent is given its own path, and the window
+ * shows it from there. A file pasted, which is in no file, is kept in a
+ * folder of Hoot's own, as a copy the agent is given the path of. The
  * window keeps the conversation, and says which copies it no longer needs.
  */
 export class ChatMediaStore {
@@ -67,31 +70,31 @@ export class ChatMediaStore {
   ) {}
 
   /**
-   * Keeps a copy of a file the window attaches: of the file at its path, or
-   * of a pasted one's content. A folder is attached as it is.
+   * Attaches what the window attaches: a file or a folder at its path, as it
+   * is, or a pasted file's content, of which it keeps a copy.
    */
   async save(source: ChatMediaSource): Promise<ChatMedia> {
     const id = randomBytes(12).toString('hex')
     if (source.path !== '') {
-      const found = await fs.stat(source.path).catch(() => null)
-      if (found?.isDirectory() && path.isAbsolute(source.path)) {
-        const folder = path.resolve(source.path)
-        return { id, path: folder, name: path.basename(folder) || folder, kind: 'folder' }
-      }
-      if (found === null || !found.isFile()) {
+      const found = path.isAbsolute(source.path)
+        ? await fs.stat(source.path).catch(() => null)
+        : null
+      if (found === null || (!found.isFile() && !found.isDirectory())) {
         throw new Error('Only files and folders can be attached.')
       }
-      if (found.size > MAX_CHAT_MEDIA_BYTES) throw new Error('The file is too large.')
-    } else if (source.bytes === null) {
-      throw new Error('There is nothing to attach.')
+      const attached = path.resolve(source.path)
+      if (found.isDirectory()) {
+        return { id, path: attached, name: path.basename(attached) || attached, kind: 'folder' }
+      }
+      const name = source.name === '' ? path.basename(attached) : source.name
+      return { id, path: attached, name, kind: chatMediaKind(source.type, name) }
     }
+    if (source.bytes === null) throw new Error('There is nothing to attach.')
     await fs.mkdir(this.folder, { recursive: true })
     const extension = path.extname(source.name).toLowerCase()
     const name = /^\.[a-z0-9]{1,10}$/.test(extension) ? `${id}${extension}` : id
     const target = path.join(this.folder, name)
-    // A copy on write where the disk can make one, as APFS can.
-    if (source.path !== '') await fs.copyFile(source.path, target, constants.COPYFILE_FICLONE)
-    else await fs.writeFile(target, source.bytes!)
+    await fs.writeFile(target, source.bytes)
     return {
       id,
       path: target,
@@ -114,22 +117,26 @@ export class ChatMediaStore {
     return done
   }
 
-  /** What a copy holds, for the window to show; `null` for no copy of this store's, or one too large. */
+  /**
+   * What a picture or a video attached holds, for the window to show: a copy
+   * of this store's, or a file at its path that is one by the extension of
+   * its name; `null` for any other file, and for one too large.
+   */
   async read(file: string): Promise<Uint8Array | null> {
-    if (!this.owns(file)) return null
+    if (!this.owns(file) && !shownAsItIs(file)) return null
     const found = await fs.stat(file).catch(() => null)
     if (found === null || !found.isFile() || found.size > MAX_SHOWN_BYTES) return null
     return fs.readFile(file).catch(() => null)
   }
 
   /**
-   * A thumbnail of a copy, which the window shows it by: `null` for none,
-   * as for no copy of this store's, one too large, and one that takes too
-   * long. One is made at a time.
+   * A thumbnail of a file attached, which the window shows it by: `null` for
+   * none, as for no file by its whole path, one too large, and one that
+   * takes too long. One is made at a time.
    */
   async thumbnail(file: string): Promise<string | null> {
     const make = this.makeThumbnail
-    if (make === null || !this.owns(file)) return null
+    if (make === null || !path.isAbsolute(file)) return null
     const found = await fs.stat(file).catch(() => null)
     if (found === null || !found.isFile() || found.size > MAX_THUMBNAIL_BYTES) return null
     const made = this.thumbnailing.then(() =>
@@ -142,7 +149,7 @@ export class ChatMediaStore {
     return made
   }
 
-  /** Removes copies the window no longer needs, of those that are this store's; never a folder. */
+  /** Removes copies the window no longer needs, of those that are this store's; never what was attached as it is. */
   async discard(files: readonly string[]): Promise<void> {
     await Promise.all(
       files.filter((file) => this.owns(file)).map((file) => fs.rm(file, { force: true })),

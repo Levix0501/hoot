@@ -9,7 +9,7 @@ import type {
   ChatOutcome,
   ChatTurn,
 } from '../../shared/issue-chat'
-import { issueMediaExtension, issueMediaNames, issueMediaType } from '../../shared/issue-media'
+import { issueMediaMarkdown, issueMediaNames, issueMediaPathType } from '../../shared/issue-media'
 import type { IssuePriority } from '../../shared/issues'
 import type { Agent } from '../../shared/providers'
 import { api } from '../lib/api'
@@ -237,26 +237,25 @@ export function pickedProject(
 }
 
 /**
- * What shows each copy in the window, by its id, for as long as the window
- * lasts: the attached file itself, or what Hoot gave of the copy; `null` for
- * one that cannot be shown.
+ * What shows each file attached in the window, by its id, for as long as the
+ * window lasts: the file as it was attached, or what Hoot read of it; `null`
+ * for one that cannot be shown.
  */
 const mediaUrls = new Map<string, string | null>()
-/** The copies being read from Hoot, by their ids. */
+/** The files attached being read from Hoot, by their ids. */
 const mediaReads = new Set<string>()
 const mediaListeners = new Set<() => void>()
 /**
- * The thumbnail of each copy of a file, as the `data:` URL Hoot made it as,
+ * The thumbnail of each file attached, as the `data:` URL Hoot made it as,
  * by its id, for as long as the window lasts; `null` for none.
  */
 const thumbnails = new Map<string, string | null>()
-/** The thumbnails being made, by the ids of their copies. */
+/** The thumbnails being made, by the ids of their files. */
 const thumbnailsMaking = new Set<string>()
 
 /**
- * Hears whenever a copy can be shown, or turned out not to be (see
- * `chatMediaUrl`), and whenever a copy's thumbnail is made (see
- * `chatThumbnail`).
+ * Hears whenever a file attached can be shown, or turned out not to be (see
+ * `chatMediaUrl`), and whenever its thumbnail is made (see `chatThumbnail`).
  */
 export function subscribeChatMedia(listener: () => void): () => void {
   mediaListeners.add(listener)
@@ -264,8 +263,8 @@ export function subscribeChatMedia(listener: () => void): () => void {
 }
 
 /**
- * What shows a copy in the window: `undefined` until it is read (see
- * `loadChatMedia`), `null` where it cannot be shown.
+ * What shows a file attached in the window: `undefined` until it is read
+ * (see `loadChatMedia`), `null` where it cannot be shown.
  */
 export function chatMediaUrl(id: string): string | null | undefined {
   return mediaUrls.get(id)
@@ -276,7 +275,7 @@ function setMediaUrl(id: string, url: string | null): void {
   for (const listener of mediaListeners) listener()
 }
 
-/** Lets go of what showed copies that are gone. */
+/** Lets go of what showed files no longer attached. */
 function forgetMediaUrls(media: ChatMedia[]): void {
   for (const { id } of media) {
     const url = mediaUrls.get(id)
@@ -288,14 +287,14 @@ function forgetMediaUrls(media: ChatMedia[]): void {
 }
 
 /**
- * The thumbnail of a copy (see `loadChatThumbnail`): `undefined` until Hoot
- * made it, `null` for none.
+ * The thumbnail of a file attached (see `loadChatThumbnail`): `undefined`
+ * until Hoot made it, `null` for none.
  */
 export function chatThumbnail(id: string): string | null | undefined {
   return thumbnails.get(id)
 }
 
-/** Has Hoot make a copy's thumbnail, once (see `chatThumbnail`). */
+/** Has Hoot make a file's thumbnail, once (see `chatThumbnail`). */
 export function loadChatThumbnail(media: ChatMedia): void {
   if (thumbnails.has(media.id) || thumbnailsMaking.has(media.id)) return
   thumbnailsMaking.add(media.id)
@@ -303,14 +302,14 @@ export function loadChatThumbnail(media: ChatMedia): void {
     .chatMediaThumbnail(media.path)
     .catch(() => null)
     .then((url) => {
-      // Not for a copy that is gone meanwhile.
+      // Not for a file no longer attached meanwhile.
       if (!thumbnailsMaking.delete(media.id)) return
       thumbnails.set(media.id, url)
       for (const listener of mediaListeners) listener()
     })
 }
 
-/** Reads a copy from Hoot to show it, once (see `chatMediaUrl`). */
+/** Reads a file attached from Hoot to show it, once (see `chatMediaUrl`). */
 export function loadChatMedia(media: ChatMedia): void {
   if (mediaUrls.has(media.id) || mediaReads.has(media.id)) return
   mediaReads.add(media.id)
@@ -339,7 +338,7 @@ function sayNotAttached(failed: ChatMediaAttached['failed']): void {
   })
 }
 
-/** Every copy a conversation and its cards refer to, and the one being written has. */
+/** Every file attached in a conversation and its cards, and in the message being written. */
 function mediaOf(state: Pick<IssueChatState, 'entries' | 'cards' | 'composing'>): ChatMedia[] {
   return [
     ...state.entries.flatMap((entry) => (entry.kind === 'you' ? entry.media : [])),
@@ -349,29 +348,21 @@ function mediaOf(state: Pick<IssueChatState, 'entries' | 'cards' | 'composing'>)
 }
 
 /**
- * Of copies the chat no longer needs, those that no issue needs either: an
- * issue added to the queue from the chat names the files attached to it by
- * their copies (see `issueDescription`).
+ * Of the files the chat no longer needs, those that no issue needs either:
+ * an issue added to the queue from the chat names the files attached to it
+ * by their paths (see `issueDescription`).
  */
 function unneeded(media: readonly ChatMedia[]): ChatMedia[] {
   const descriptions = useAppStore.getState().issues.map((issue) => issue.description)
-  return media.filter((copy) => !descriptions.some((text) => text.includes(copy.path)))
+  return media.filter((file) => !descriptions.some((text) => text.includes(file.path)))
 }
-
-/** The extensions of the pictures and videos an issue keeps under another of their names. */
-const KEPT_EXTENSIONS: Readonly<Record<string, string>> = { jpeg: 'jpg', ogg: 'ogv' }
 
 /**
- * The type an issue keeps a picture or a video attached in the chat with,
- * by the extension of its name; `null` for one it does not keep, and for
- * anything else.
+ * Whether a description shows a picture or a video attached in the chat,
+ * from its path: one the window shows, by the extension of its name.
  */
-function issueMediaTypeOf(media: ChatMedia): string | null {
-  if (media.kind !== 'image' && media.kind !== 'video') return null
-  const extension = media.name.slice(media.name.lastIndexOf('.') + 1).toLowerCase()
-  const type = issueMediaType(`media.${KEPT_EXTENSIONS[extension] ?? extension}`)
-  return issueMediaExtension(type) === null ? null : type
-}
+const shownInDescription = (media: ChatMedia): boolean =>
+  (media.kind === 'image' || media.kind === 'video') && issueMediaPathType(media.path) !== null
 
 /** A file's name as Markdown shows it: without what Markdown would take for a mark. */
 const markdownName = (name: string): string => name.replace(/[\\`*_[\]<>]/g, '\\$&')
@@ -381,29 +372,31 @@ const codeSpan = (text: string): string =>
   text.includes('`') ? `\`\` ${text} \`\`` : `\`${text}\``
 
 /**
- * The description of the issue a card becomes, which its agent works from:
- * the card's own, then what was attached to it. Its pictures and videos are
- * kept as the issue's own, as if they had been pasted into its description;
- * anything else is given by its path, which the agent can read: a folder
- * where it is, a file as the copy the chat keeps of it.
+ * How a description shows the pictures and videos among `media`, from
+ * their paths, as if they had been dropped into it, in their order; the
+ * rest stays attached: other files, folders, and what the window does not
+ * show.
  */
-async function issueDescription(card: ChatCard): Promise<string> {
+function inlineMedia(media: readonly ChatMedia[]): { shown: string[]; attached: ChatMedia[] } {
   const shown: string[] = []
-  const listed: string[] = []
-  for (const media of card.media) {
-    const type = issueMediaTypeOf(media)
-    const kept =
-      type === null ? null : await api.addIssueMedia(null, type, null, media.path).catch(() => null)
-    if (kept?.kind === 'added') {
-      shown.push(
-        media.kind === 'video'
-          ? `<video src="${kept.reference}" controls></video>`
-          : `![${markdownName(media.name)}](${kept.reference})`,
-      )
-    } else {
-      listed.push(`- ${markdownName(media.name)}: ${codeSpan(media.path)}`)
-    }
+  const attached: ChatMedia[] = []
+  for (const item of media) {
+    if (shownInDescription(item)) shown.push(issueMediaMarkdown(item.path, markdownName(item.name)))
+    else attached.push(item)
   }
+  return { shown, attached }
+}
+
+/**
+ * The description of the issue a card becomes, which its agent works from:
+ * the card's own, then what was attached to it. Its pictures and videos show
+ * from their paths, as if they had been dropped into its description;
+ * anything else is given by its path, which the agent can read: where it is,
+ * or, for a file pasted, the copy the chat keeps of it.
+ */
+function issueDescription(card: ChatCard): string {
+  const { shown, attached } = inlineMedia(card.media)
+  const listed = attached.map((media) => `- ${markdownName(media.name)}: ${codeSpan(media.path)}`)
   return [card.body.trim(), ...shown, listed.join('\n')].filter((part) => part !== '').join('\n\n')
 }
 
@@ -618,15 +611,15 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
   /**
    * Starts a new conversation, with nothing of the last one left; with
    * `writing`, it keeps what is being written: the message, what is attached
-   * to it, and the issue written by hand. Copies the conversation no longer
-   * needs go, but those an issue does (see `unneeded`).
+   * to it, and the issue written by hand. Files Hoot kept that the
+   * conversation no longer needs go, but those an issue does (see `unneeded`).
    */
   function startOver(writing: boolean): void {
     const state = get()
     if (state.work !== null) api.stopIssueChat(state.conversation)
     api.forgetIssueChat(state.conversation)
     const gone = mediaOf(writing ? { ...state, composing: [] } : state)
-    api.discardChatMedia(unneeded(gone).map((copy) => copy.path))
+    api.discardChatMedia(unneeded(gone).map((file) => file.path))
     forgetMediaUrls(gone)
     set({
       conversation: newConversation(),
@@ -866,7 +859,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
         const issue = await useAppStore.getState().addIssue({
           projectId,
           title,
-          description: await issueDescription(card),
+          description: issueDescription(card),
           status: 'todo',
           priority: card.priority,
         })

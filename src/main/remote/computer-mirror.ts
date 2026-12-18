@@ -664,18 +664,19 @@ export class ComputerMirror {
 
   /**
    * Up to `length` bytes of a picture or a video of an issue there, from
-   * `start`, with the size of the whole file: at most
+   * `start`, with the size of the whole file: of the file kept under
+   * `file`, or of the one at `file`, a path there; at most
    * `MAX_ISSUE_MEDIA_PART_BYTES` at a time. `null` when there is no such
    * file, or the computer could not say.
    */
   async readIssueMedia(
-    name: string,
+    file: string,
     start: number,
     length: number,
   ): Promise<{ bytes: Uint8Array; size: number } | null> {
     const answer = await this.ask(
       hostReadIssueMediaResult,
-      (rpc) => rpc.readIssueMedia(name, start, Math.min(length, MAX_ISSUE_MEDIA_PART_BYTES)),
+      (rpc) => rpc.readIssueMedia(file, start, Math.min(length, MAX_ISSUE_MEDIA_PART_BYTES)),
       () => null,
     )
     if (answer === null) return null

@@ -3,9 +3,13 @@ import {
   givenMediaNames,
   isIssueMediaName,
   issueMediaExtension,
+  issueMediaFileOf,
+  issueMediaMarkdown,
   issueMediaName,
   issueMediaNameOf,
   issueMediaNames,
+  issueMediaPaths,
+  issueMediaPathType,
   issueMediaReference,
   issueMediaType,
   issueMediaUrl,
@@ -13,6 +17,7 @@ import {
   withMediaPaths,
   withMediaReferences,
   withMediaRenamed,
+  withMediaReplaced,
 } from './issue-media'
 import { remoteId } from './remote'
 
@@ -62,6 +67,36 @@ describe('names', () => {
   })
 })
 
+describe('issueMediaPathType', () => {
+  it('is the type of a picture or a video by its whole path, by the extension in any case', () => {
+    expect(issueMediaPathType('/Users/me/Desktop/Shot 1.PNG')).toBe('image/png')
+    expect(issueMediaPathType('/Users/me/Desktop/录屏2026-12-18 13.31.10.mov')).toBe(
+      'video/quicktime',
+    )
+    expect(issueMediaPathType('C:\\Users\\jo\\Desktop\\clip.mp4')).toBe('video/mp4')
+    expect(issueMediaPathType('C:/Users/jo/photo.jpeg')).toBe('image/jpeg')
+    expect(issueMediaPathType('\\\\server\\share\\take.webm')).toBe('video/webm')
+    expect(issueMediaPathType('/Users/me/take.m4v')).toBe('video/mp4')
+  })
+
+  it('is none for a path that is not whole, an address, or a file the window does not show', () => {
+    for (const src of [
+      'Desktop/shot.png',
+      './shot.png',
+      '~/shot.png',
+      '//example.com/shot.png',
+      'https://example.com/shot.png',
+      `hoot-media:${PICTURE}`,
+      '/Users/me/photo.heic',
+      '/Users/me/notes.txt',
+      '/Users/me.png/notes',
+      '/Users/me/shot.png\nmore',
+    ]) {
+      expect(issueMediaPathType(src)).toBeNull()
+    }
+  })
+})
+
 describe('issueMediaNames', () => {
   it('gives the files a description refers to, each once, in order', () => {
     const markdown = [
@@ -85,6 +120,25 @@ describe('issueMediaUrl', () => {
     expect(issueMediaUrl(null, PICTURE)).toBe(`hoot-media://local/${PICTURE}`)
     expect(issueMediaUrl(12, PICTURE)).toBe(`hoot-media://local/${PICTURE}`)
     expect(issueMediaUrl(remoteId(3, 12), PICTURE)).toBe(`hoot-media://c3/${PICTURE}`)
+  })
+
+  it('is of a file by its path, encoded, which reads back whole', () => {
+    const shot = '/Users/me/Desktop/截图 1 (2).png'
+    const url = issueMediaUrl(null, shot)
+    expect(url).toBe(`hoot-media://local/path/${encodeURIComponent(shot)}`)
+    expect(issueMediaFileOf(new URL(url).pathname)).toBe(shot)
+    const there = issueMediaUrl(remoteId(3, 12), 'C:\\Users\\jo\\clip.mov')
+    expect(new URL(there).hostname).toBe('c3')
+    expect(issueMediaFileOf(new URL(there).pathname)).toBe('C:\\Users\\jo\\clip.mov')
+    expect(issueMediaFileOf(new URL(issueMediaUrl(null, PICTURE)).pathname)).toBe(PICTURE)
+  })
+
+  it('reads back nothing but a name kept or the path of a picture or a video', () => {
+    expect(issueMediaFileOf(`/path/${encodeURIComponent('/Users/me/.ssh/id_ed25519')}`)).toBeNull()
+    expect(issueMediaFileOf(`/path/${encodeURIComponent('shot.png')}`)).toBeNull()
+    expect(issueMediaFileOf('/path/%E0%A4%A')).toBeNull()
+    expect(issueMediaFileOf('/notes.txt')).toBeNull()
+    expect(issueMediaFileOf(`/../${PICTURE}`)).toBeNull()
   })
 
   it('tells the computer from the host', () => {
@@ -197,6 +251,27 @@ describe('withMediaReferences', () => {
     expect(givenMediaNames(markdown)).toEqual([])
   })
 
+  it('takes the paths of the files where Hoot keeps them, as agents are given them now', () => {
+    const store = '/Users/Jo Doe/Library/Application Support/Hoot/data/issue-media'
+    const markdown = withMediaPaths(
+      `![shot](hoot-media:${PICTURE})\n\n<video src="hoot-media:${VIDEO}" controls></video>`,
+      (name) => `${store}/${name}`,
+    )
+    expect(markdown).toBe(
+      `![shot](<${store}/${PICTURE}>)\n\n<video src="${store}/${VIDEO}" controls></video>`,
+    )
+    expect(givenMediaNames(markdown)).toEqual([PICTURE, VIDEO])
+    expect(withMediaReferences(markdown, () => true)).toBe(
+      `![shot](hoot-media:${PICTURE})\n\n<video src="hoot-media:${VIDEO}" controls></video>`,
+    )
+    expect(
+      withMediaReferences(
+        `![](C:\\Users\\jo\\AppData\\Roaming\\Hoot\\data\\issue-media\\${PICTURE})`,
+        () => true,
+      ),
+    ).toBe(`![](hoot-media:${PICTURE})`)
+  })
+
   it('takes only what Hoot keeps, and only its copies', () => {
     const markdown = `![a](/w/.hoot/tmp/media/${PICTURE}) ![b](/w/.hoot/tmp/media/${VIDEO}) ![c](/w/media/${PICTURE}) ![d](/w/.hoot/tmp/media/${PICTURE}.bak)`
     expect(givenMediaNames(markdown)).toEqual([PICTURE, VIDEO])
@@ -218,5 +293,72 @@ describe('withMediaRenamed', () => {
       '![](hoot-media:76543210fedcba9876543210.png) ' +
         `<video src="hoot-media:${VIDEO}"></video> hoot-media:76543210fedcba9876543210.png`,
     )
+  })
+})
+
+describe('issueMediaMarkdown', () => {
+  it('shows a picture as a picture and a video as a video', () => {
+    expect(issueMediaMarkdown(`hoot-media:${PICTURE}`, 'shot.png')).toBe(
+      `![shot.png](hoot-media:${PICTURE})`,
+    )
+    expect(issueMediaMarkdown(`hoot-media:${VIDEO}`, 'clip.mov')).toBe(
+      `<video src="hoot-media:${VIDEO}" controls></video>`,
+    )
+  })
+
+  it('writes a path as Markdown and HTML read it back whole', () => {
+    expect(issueMediaMarkdown('/Users/me/shot.png', 'shot.png')).toBe(
+      '![shot.png](/Users/me/shot.png)',
+    )
+    expect(issueMediaMarkdown('/Users/me/Desktop/截图 1.png', 'a')).toBe(
+      '![a](</Users/me/Desktop/截图 1.png>)',
+    )
+    expect(issueMediaMarkdown('/Users/me/shot (1.png')).toBe('![](</Users/me/shot (1.png>)')
+    expect(issueMediaMarkdown('C:\\Users\\jo\\.hoot\\shot.png')).toBe(
+      '![](C:\\Users\\jo\\\\.hoot\\shot.png)',
+    )
+    expect(issueMediaMarkdown('/Users/me/a "b" & c.MOV')).toBe(
+      '<video src="/Users/me/a &quot;b&quot; &amp; c.MOV" controls></video>',
+    )
+  })
+})
+
+describe('withMediaReplaced', () => {
+  it('shows what it gives in place of the files a description shows, written as before', () => {
+    const markdown = [
+      '![shot](</Users/me/Desktop/shot 1.png> "A title")',
+      `<img src="hoot-media:${PICTURE}" alt="x" width="320">`,
+      "<video src='/Users/me/clip.mov' controls></video>",
+      '![web](https://example.com/a.png) and [a link](/Users/me/notes.png)',
+    ].join('\n\n')
+    const given = new Map([
+      ['/Users/me/Desktop/shot 1.png', `hoot-media:${PICTURE}`],
+      [`hoot-media:${PICTURE}`, '/Users/me/new name.png'],
+      ['/Users/me/clip.mov', `hoot-media:${VIDEO}`],
+      ['https://example.com/a.png', '/x.png'],
+    ])
+    expect(withMediaReplaced(markdown, (src) => given.get(src) ?? null)).toBe(
+      [
+        `![shot](hoot-media:${PICTURE} "A title")`,
+        '<img src="/Users/me/new name.png" alt="x" width="320">',
+        `<video src="hoot-media:${VIDEO}" controls></video>`,
+        '![web](https://example.com/a.png) and [a link](/Users/me/notes.png)',
+      ].join('\n\n'),
+    )
+  })
+})
+
+describe('issueMediaPaths', () => {
+  it('gives the files a description shows by their paths, each once, in order', () => {
+    const markdown = [
+      '![a](</Users/me/Desktop/shot 1.png>)',
+      `![b](hoot-media:${PICTURE})`,
+      '<video src="/Users/me/clip.mov" controls></video>',
+      '![c](/Users/me/Desktop/shot\\ 1.png) [d](/Users/me/notes.png) ![e](</Users/me/Desktop/shot 1.png>)',
+    ].join('\n\n')
+    expect(issueMediaPaths(markdown)).toEqual([
+      '/Users/me/Desktop/shot 1.png',
+      '/Users/me/clip.mov',
+    ])
   })
 })

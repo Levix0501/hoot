@@ -263,11 +263,12 @@ export interface HostFunctions {
   addIssueMedia(type: string, base64: string): Promise<AddIssueMediaResult>
   /**
    * Up to `length` bytes of a picture or a video of an issue there, from
-   * `start`, in base64, with the size of the whole file; `null` when there
+   * `start`, in base64, with the size of the whole file: of the file kept
+   * under `file`, or of the one at `file`, a path there; `null` when there
    * is no such file.
    */
   readIssueMedia(
-    name: string,
+    file: string,
     start: number,
     length: number,
   ): Promise<{ base64: string; size: number } | null>

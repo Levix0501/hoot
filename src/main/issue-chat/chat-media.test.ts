@@ -38,12 +38,20 @@ describe('ChatMediaStore', () => {
     expect([...((await store.read(saved.path)) ?? [])]).toEqual([1, 2, 3])
   })
 
-  it('keeps a copy of a dropped file', async () => {
+  it('attaches a dropped file as it is, copying nothing, and never removes it', async () => {
     const source = path.join(root, 'notes.txt')
     fs.writeFileSync(source, 'hello')
     const saved = await store.save({ name: 'notes.txt', type: '', path: source, bytes: null })
-    expect(saved.kind).toBe('file')
-    expect(fs.readFileSync(saved.path, 'utf8')).toBe('hello')
+    expect(saved).toEqual({ id: saved.id, path: source, name: 'notes.txt', kind: 'file' })
+    const clip = path.join(root, 'Screen recording.MOV')
+    fs.writeFileSync(clip, 'moving')
+    expect(
+      await store.save({ name: 'Screen recording.MOV', type: '', path: clip, bytes: null }),
+    ).toMatchObject({ path: clip, kind: 'video' })
+    expect(fs.existsSync(path.join(root, 'media'))).toBe(false)
+    await store.discard([source, clip])
+    expect(fs.readFileSync(source, 'utf8')).toBe('hello')
+    expect(fs.readFileSync(clip, 'utf8')).toBe('moving')
   })
 
   it('attaches a folder as it is, and never removes it', async () => {
@@ -72,17 +80,24 @@ describe('ChatMediaStore', () => {
     ])
   })
 
-  it('shows and removes only its own copies', async () => {
+  it('shows its own copies and pictures and videos where they are, and removes only its copies', async () => {
     const saved = await store.save({ name: 'a', type: '', path: '', bytes: new Uint8Array([7]) })
     const other = path.join(root, 'secret.txt')
     fs.writeFileSync(other, 'no')
+    const shot = path.join(root, 'shot.png')
+    fs.writeFileSync(shot, Buffer.from([8, 9]))
     expect(store.owns(saved.path)).toBe(true)
     expect(store.owns(other)).toBe(false)
+    expect(store.owns(shot)).toBe(false)
     expect(store.owns(path.join(root, 'media', '..', 'secret.txt'))).toBe(false)
+    expect([...((await store.read(saved.path)) ?? [])]).toEqual([7])
+    expect([...((await store.read(shot)) ?? [])]).toEqual([8, 9])
     expect(await store.read(other)).toBeNull()
-    await store.discard([saved.path, other])
+    expect(await store.read('shot.png')).toBeNull()
+    await store.discard([saved.path, other, shot])
     expect(fs.existsSync(saved.path)).toBe(false)
     expect(fs.existsSync(other)).toBe(true)
+    expect(fs.existsSync(shot)).toBe(true)
   })
 })
 
@@ -100,7 +115,7 @@ describe('ChatMediaStore thumbnails', () => {
     expect(await store.thumbnail(saved.path)).toBeNull()
   })
 
-  it('makes them of its own copies only, and not of one too large', async () => {
+  it('makes them of files by their whole paths, and not of one too large or gone', async () => {
     const made: string[] = []
     const thumbnails = thumbnailing(async (file) => {
       made.push(file)
@@ -109,13 +124,14 @@ describe('ChatMediaStore thumbnails', () => {
     const saved = await save(thumbnails, 'notes.txt')
     const large = await save(thumbnails, 'disk.dmg')
     fs.truncateSync(large.path, MAX_THUMBNAIL_BYTES + 1)
-    const other = path.join(root, 'secret.txt')
-    fs.writeFileSync(other, 'no')
+    const dropped = path.join(root, 'report.pdf')
+    fs.writeFileSync(dropped, '%PDF')
     expect(await thumbnails.thumbnail(saved.path)).toBe(PNG)
+    expect(await thumbnails.thumbnail(dropped)).toBe(PNG)
     expect(await thumbnails.thumbnail(large.path)).toBeNull()
-    expect(await thumbnails.thumbnail(other)).toBeNull()
+    expect(await thumbnails.thumbnail('report.pdf')).toBeNull()
     expect(await thumbnails.thumbnail(path.join(root, 'media', `${'0'.repeat(24)}.txt`))).toBeNull()
-    expect(made).toEqual([saved.path])
+    expect(made).toEqual([saved.path, dropped])
   })
 
   it('makes one at a time', async () => {

@@ -1,5 +1,29 @@
 # hoot
 
+## 0.1.0-alpha.62
+
+### Minor Changes
+
+- [`6e89251`](https://github.com/Levix0501/hoot/commit/6e89251de2ef87acee0c22b9d83ba54cf23c9aca) - All work, above New chat in the sidebar, opens a chat where an OpenCode agent you set up turns what needs doing into an issue to edit and confirm, or a page where you write the issue yourself, pictures and videos included.
+
+- [`d3be085`](https://github.com/Levix0501/hoot/commit/d3be085436877354b83070fb466a3f2ddff5f125) - The All work chat takes folders as well as files, dropped on it or picked with the paperclip, and its agent reads what is attached as it writes the issue.
+
+- [`6f7a9fd`](https://github.com/Levix0501/hoot/commit/6f7a9fdacd3ec06e287236f4735076971bc5ede8) - The All work chat's agent writes each issue from what you say and attach, without reading your projects' code, and takes its project from what you say or the one picked above the box, asking which one when it cannot tell or the two disagree.
+
+- [`44ecee5`](https://github.com/Levix0501/hoot/commit/44ecee54abf5cccb7d2b825d1f30338e643ea16a) - Issues written on the All work page go into a queue for the agent you pick, and the list beside the chat shows the work handed to agents: what needs you first, then what they are working on, then the queue, each started with a click, then what is done.
+
+- [`3da2c01`](https://github.com/Levix0501/hoot/commit/3da2c013b0009afa251f80342804ceaba47ebfae) - Issue descriptions take pictures and videos pasted, dropped or picked from the `/` menu, and an agent given an issue gets copies of them in `.hoot/tmp/media` of its folder, with their paths in the issue's text.
+
+- [`c964db0`](https://github.com/Levix0501/hoot/commit/c964db0c036cd822ec72adaa1f7a1931d8be92ad) - Issues no longer have labels, sub-issues, blocking issues or an activity list: what issues had of them is deleted, along with the Labels settings page and the `hoot` commands for them.
+
+### Patch Changes
+
+- [`c811092`](https://github.com/Levix0501/hoot/commit/c8110924a5ebe8e6fc2b80c926a1ee606c3c11e5) - What is attached in the All work chat's box lines up in a row that scrolls sideways, files as tiles with a preview of what they hold and folders as cards, and the page turns blue while files are dragged over it.
+
+- [`b2a0ded`](https://github.com/Levix0501/hoot/commit/b2a0dedb650ba136a3a0c524d1b5d2bd9b648f40) - The New issue dialog has a Create & Send button: pick an agent from it to create the issue and send it to that agent, as an issue's send button does.
+
+- [`e5f2686`](https://github.com/Levix0501/hoot/commit/e5f26868c2658349af0f8acb7e006d9158b73cbe) - Panes that are not focused are no longer dimmed.
+
 ## 0.1.0-alpha.61
 
 ### Minor Changes

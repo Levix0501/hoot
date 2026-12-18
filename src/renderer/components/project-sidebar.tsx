@@ -7,7 +7,7 @@ import { isSidebarTab, type SidebarTab } from '../../shared/sidebar-tabs'
 import { sessionsSummary, sessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
-import { isAllWorkPage, isRoutinesPage } from '../store/page-history'
+import { isRoutinesPage, isTasksPage } from '../store/page-history'
 import { ChatItem } from './chat-item'
 import { ComputerGroups } from './computer-group'
 import { IssuesPanel } from './issues/issues-panel'
@@ -242,21 +242,21 @@ function SidebarTabs() {
 }
 
 /**
- * The sidebar's first row, above New chat: opens the All work page, where
+ * The sidebar's first row, above New chat: opens the Tasks page, where
  * needs are said and become issues.
  */
-function AllWorkItem() {
-  const showAllWork = useAppStore((state) => state.showAllWork)
-  const selected = useAppStore((state) => isAllWorkPage(state.currentPage))
+function TasksItem() {
+  const showTasks = useAppStore((state) => state.showTasks)
+  const selected = useAppStore((state) => isTasksPage(state.currentPage))
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={selected}
-        onClick={() => showAllWork()}
-        data-testid="sidebar-all-work"
+        onClick={() => showTasks()}
+        data-testid="sidebar-tasks"
       >
         <ListTodoIcon />
-        <span>All work</span>
+        <span>Tasks</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
@@ -317,7 +317,7 @@ export function ProjectSidebar() {
       <SidebarHeader className="-mr-px h-11.5 shrink-0 [app-region:drag]" />
       <SidebarGroup className="shrink-0 pb-0">
         <SidebarMenu className="gap-px">
-          <AllWorkItem />
+          <TasksItem />
           <NewChatItem />
           <NewIssueItem />
           <RoutinesItem />

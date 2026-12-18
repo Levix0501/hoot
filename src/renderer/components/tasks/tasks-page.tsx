@@ -1,4 +1,4 @@
-import './all-work.css'
+import './tasks.css'
 import { useRef, useState, type DragEvent } from 'react'
 import { cn } from '../../lib/utils'
 import { useIssueChat } from '../../store/issue-chat-store'
@@ -12,7 +12,7 @@ import { SideToggle, WorkList } from './work-list'
 const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes('Files')
 
 /**
- * The All work page: on its left the chat where needs are said and become
+ * The Tasks page: on its left the chat where needs are said and become
  * issues (see `IssueChat`), on its right the work they became (see
  * `WorkList`); where the page has no room for both, one of them, with a
  * button in its top row that shows the other. Files dropped anywhere on it
@@ -20,7 +20,7 @@ const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.inc
  * they are dragged over it, or, while an issue is written by hand, into its
  * description.
  */
-export function AllWorkPage() {
+export function TasksPage() {
   const inset = useTopRowInset()
   const tinted = useIssueChat((state) => state.dragging && state.mode === 'agent')
   // The side shown where the page has room for one only.
@@ -29,7 +29,7 @@ export function AllWorkPage() {
   const depth = useRef(0)
   return (
     <div
-      className="@container/all-work relative flex min-h-0 flex-1 bg-background text-foreground"
+      className="@container/tasks relative flex min-h-0 flex-1 bg-background text-foreground"
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return
         depth.current += 1
@@ -62,19 +62,19 @@ export function AllWorkPage() {
         void attach(files)
         requestAnimationFrame(focusChat)
       }}
-      data-testid="all-work-page"
+      data-testid="tasks-page"
     >
       <IssueChat
         inset={inset}
-        className={cn(side === 'work' && '@max-[860px]/all-work:hidden')}
+        className={cn(side === 'work' && '@max-[860px]/tasks:hidden')}
         top={<SideToggle to="work" onClick={() => setSide('work')} />}
       />
       <WorkList
         className={cn(
           'w-1/2 max-w-[36rem] min-w-[24rem] shrink-0 border-l',
           side === 'chat'
-            ? '@max-[860px]/all-work:hidden'
-            : '@max-[860px]/all-work:w-full @max-[860px]/all-work:max-w-none @max-[860px]/all-work:min-w-0 @max-[860px]/all-work:border-l-0',
+            ? '@max-[860px]/tasks:hidden'
+            : '@max-[860px]/tasks:w-full @max-[860px]/tasks:max-w-none @max-[860px]/tasks:min-w-0 @max-[860px]/tasks:border-l-0',
         )}
         top={<SideToggle to="chat" onClick={() => setSide('chat')} />}
       />

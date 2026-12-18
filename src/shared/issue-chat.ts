@@ -1,7 +1,7 @@
 import type { IssuePriority } from './issues'
 
 /**
- * The All work page's chat, where needs come in: the user says what needs
+ * The Tasks page's chat, where needs come in: the user says what needs
  * doing in one of their projects, and the agent of Hoot's they picked to
  * write issues, an OpenCode or Claude Code one, answers with an issue about
  * that project, written from what the user says and attaches alone, which

@@ -42,11 +42,11 @@ export function addToManualIssue(files: File[], point?: { x: number; y: number }
 }
 
 /**
- * The All work page's chat while issues are written by hand, laid out as
+ * The Tasks page's chat while issues are written by hand, laid out as
  * the New issue dialog is: the issue's title and its description, which has
  * block handles and takes pictures and videos pasted, dropped or picked from
  * its `/` menu, over its priority and project beside Add to queue. Pictures
- * and videos pasted into the title, or dropped anywhere else on the All work
+ * and videos pasted into the title, or dropped anywhere else on the Tasks
  * page (see `addToManualIssue`), go at the description's end. ⌘ Enter
  * (Ctrl+Enter on Windows and Linux) opens the agents to queue the issue
  * for, as Add to queue does.

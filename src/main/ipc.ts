@@ -256,7 +256,7 @@ export interface IpcDependencies {
   projectFolders: ProjectFolders
   /** The sessions hoot asked for, which the window answers. */
   sessionStarts: SessionStartRequests
-  /** The All work page's chat: its agent, and the copies of what is attached in it. */
+  /** The Tasks page's chat: its agent, and the copies of what is attached in it. */
   issueChat: {
     /** The chat's agent where an OpenCode one writes the issues. */
     writer: IssueWriter
@@ -666,7 +666,7 @@ function openExternalLink(value: unknown): void {
   })
 }
 
-/** What a call of the All work page's chat came to, or what went wrong, in words. */
+/** What a call of the Tasks page's chat came to, or what went wrong, in words. */
 async function chatResult<T>(call: () => Promise<T>): Promise<ChatResult<T>> {
   try {
     return { ok: true, value: await call() }

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { CodingToolId } from '../../shared/tools'
 
 /**
- * The All work page's queue: the issues added to it, each waiting for the
+ * The Tasks page's queue: the issues added to it, each waiting for the
  * agent it was added for, until the user starts that agent on it. It is
  * kept for the next time Hoot opens.
  */
@@ -23,6 +23,7 @@ export interface QueuedIssue {
   queuedAt: number
 }
 
+/** The key the queue was first kept under, from when the page was called All work. */
 const KEPT_KEY = 'hoot.all-work.queue'
 
 const isQueuedAgent = (value: unknown): value is QueuedAgent => {

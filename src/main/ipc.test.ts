@@ -685,7 +685,7 @@ const claudeLaunch = {
   modelMap: {},
   leavesRoles: false,
 }
-/** The All work chat's agents, each answering a turn with a reply of its own. */
+/** The Tasks chat's agents, each answering a turn with a reply of its own. */
 const issueChat = {
   writer: {
     send: vi.fn<(turn: unknown) => Promise<ChatOutcome>>(async () => ({
@@ -772,7 +772,7 @@ beforeEach(() => {
 const invoke = (channel: string, ...args: unknown[]) =>
   electron.handlers.get(channel)?.(trusted, ...args)
 
-/** A turn of the All work chat's, with Claude Code's own agent unless changed. */
+/** A turn of the Tasks chat's, with Claude Code's own agent unless changed. */
 const chatTurn = (changes: Partial<ChatTurn> = {}): ChatTurn => ({
   conversation: 'c1',
   picked: null,
@@ -783,7 +783,7 @@ const chatTurn = (changes: Partial<ChatTurn> = {}): ChatTurn => ({
   ...changes,
 })
 
-describe('the All work chat', () => {
+describe('the Tasks chat', () => {
   it("sends a turn to the picked agent's writer, with what is attached by its whole path", async () => {
     const attachments: ChatTurn['attachments'] = [
       // Picked or dropped, where it is.

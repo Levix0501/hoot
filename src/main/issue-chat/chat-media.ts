@@ -49,7 +49,7 @@ const shownAsItIs = (file: string): boolean =>
   path.isAbsolute(file) && chatMediaKind('', path.basename(file)) !== 'file'
 
 /**
- * What is attached in the All work page's chat. A file or a folder dropped
+ * What is attached in the Tasks page's chat. A file or a folder dropped
  * or picked is not copied: the agent is given its own path, and the window
  * shows it from there. A file pasted, which is in no file, is kept in a
  * folder of Hoot's own, as a copy the agent is given the path of. The

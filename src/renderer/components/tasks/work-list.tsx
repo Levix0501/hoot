@@ -243,10 +243,10 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
           <Button
             variant="ghost"
             size={counted ? 'sm' : 'icon-sm'}
-            className="shrink-0 [app-region:no-drag] @min-[860px]/all-work:hidden"
+            className="shrink-0 [app-region:no-drag] @min-[860px]/tasks:hidden"
             onClick={onClick}
             aria-label={label}
-            data-testid={`all-work-show-${to}`}
+            data-testid={`tasks-show-${to}`}
           />
         }
       >
@@ -263,7 +263,7 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
 }
 
 /**
- * The All work page's list of the work: this computer's issues once handed
+ * The Tasks page's list of the work: this computer's issues once handed
  * to an agent (see `workItems`), by whose move it is. What waits on the
  * user leads, then what agents work on, then the queue, then the latest
  * done; the parts are apart by room alone. `top` is what the page's part

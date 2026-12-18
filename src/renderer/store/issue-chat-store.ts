@@ -27,7 +27,7 @@ import { useWorkQueue, type QueuedAgent } from './work-queue-store'
 export type { QueuedAgent }
 
 /**
- * The All work page's chat: the conversation, the issues written in it, by
+ * The Tasks page's chat: the conversation, the issues written in it, by
  * the agent picked to write them or by hand, and what is being written. The
  * agent runs in Hoot's main process; here its answers become entries and
  * cards. An issue added to the queue becomes one of Hoot's issues and leaves
@@ -127,6 +127,7 @@ interface Kept {
   manual: ManualIssue
 }
 
+/** The key the chat was first kept under, from when the page was called All work. */
 const KEPT_KEY = 'hoot.all-work.chat'
 
 const newConversation = (): string => crypto.randomUUID()

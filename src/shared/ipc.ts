@@ -1045,9 +1045,9 @@ export interface HootApi {
    * changed, run or deleted, or another computer's show or no longer do.
    */
   onRoutinesChanged(listener: (routines: Routine[]) => void): () => void
-  /** Starts the OpenCode the All work page's chat runs its agent on, so that its first turn need not wait. */
+  /** Starts the OpenCode the Tasks page's chat runs its agent on, so that its first turn need not wait. */
   warmIssueChat(): void
-  /** Says a turn of the All work page's chat to its agent; resolves with what the agent made of it. */
+  /** Says a turn of the Tasks page's chat to its agent; resolves with what the agent made of it. */
   sendIssueChat(turn: ChatTurn): Promise<ChatResult<ChatOutcome>>
   /** Stops what the chat's agent does in a conversation. */
   stopIssueChat(conversation: string): void
@@ -1098,7 +1098,7 @@ export interface HootApi {
   /**
    * Removes the pictures and videos this computer keeps that no description
    * of its issues refers to any more, but those named in `kept`, which the
-   * window refers to elsewhere (the All work page's chat). Once a run, as the
+   * window refers to elsewhere (the Tasks page's chat). Once a run, as the
    * window has read what it keeps; later calls do nothing.
    */
   tidyIssueMedia(kept: string[]): void

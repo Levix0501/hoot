@@ -105,7 +105,6 @@ import {
   type SessionTerminal,
 } from '../terminal/session-terminal'
 import {
-  allWorkPage,
   canStep,
   currentEntry,
   emptyHistory,
@@ -120,6 +119,7 @@ import {
   sessionPage,
   settingsPage,
   step,
+  tasksPage,
   visit,
   type Page,
   type PageHistory,
@@ -408,7 +408,7 @@ export interface AppState {
   sendingIssues: readonly number[]
   /**
    * The session each Merge & Delete opened, by the worktree it merges, as
-   * long as Hoot runs; the All work page shows its state as the work's.
+   * long as Hoot runs; the Tasks page shows its state as the work's.
    */
   worktreeJobSessions: Readonly<Record<string, string>>
   /** What the window shows; `null` for the empty page. */
@@ -652,7 +652,7 @@ export interface AppState {
    * session of the chosen agent in it, sent the issue as its first message:
    * shown, or with `show: false` started where it is not seen. Moves an
    * issue in the backlog or to do to In Progress once sent, and takes it out
-   * of the All work page's queue. Settles with whether the session was made.
+   * of the Tasks page's queue. Settles with whether the session was made.
    */
   sendIssueToAgent(issueId: number, agentId: string, options?: { show?: boolean }): Promise<boolean>
   /** Starts a session's process; settles with whether it started, and why not. */
@@ -738,8 +738,8 @@ export interface AppState {
    * is. The list is one page in the history, whatever is checked.
    */
   showIssueList(): void
-  /** Shows the All work page. */
-  showAllWork(): void
+  /** Shows the Tasks page. */
+  showTasks(): void
   /** Shows the Routines page. */
   showRoutines(): void
   /** Shows the issue list with only a project checked in its Project filter. */
@@ -776,7 +776,7 @@ export interface AppState {
    */
   createIssue(options?: { open?: boolean }): Promise<Issue | null>
   /**
-   * Creates an issue from what is given, as the All work page queues one;
+   * Creates an issue from what is given, as the Tasks page queues one;
    * settles with it, or with `null` when none was created, which a toast
    * says, or when its project left the list meanwhile.
    */
@@ -4541,8 +4541,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       showPage(issueListPage)
     },
 
-    showAllWork() {
-      showPage(allWorkPage)
+    showTasks() {
+      showPage(tasksPage)
     },
 
     showRoutines() {

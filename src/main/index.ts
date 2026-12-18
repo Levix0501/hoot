@@ -371,14 +371,14 @@ const openCodeServers = new OpenCodeServers({
   launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
 })
 /**
- * Where the All work page's chat keeps what is its own: its server of
+ * Where the Tasks page's chat keeps what is its own: its server of
  * OpenCode's home, the folder its agent works in, the settings its runs of
  * Claude Code start with, and its copies.
  */
 const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
 const issueChatHome = path.join(issueChatFolder, 'home')
 /**
- * The server of OpenCode's the All work page's chat runs its agent on, with
+ * The server of OpenCode's the Tasks page's chat runs its agent on, with
  * a home of its own (see `issueWriterEnv`), the agent's configuration and
  * the user's providers, as Hoot's own servers take them.
  */

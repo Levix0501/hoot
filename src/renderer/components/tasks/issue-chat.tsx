@@ -245,7 +245,7 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
  * with the paperclip, to the agent and about the project in the tray over
  * it. Enter says it; Shift+Enter breaks the line.
  */
-function ChatBox({ roomy }: { roomy: boolean }) {
+function ChatBox() {
   const text = useIssueChat((state) => state.text)
   const field = useRef<HTMLTextAreaElement>(null)
   const busy = useIssueChat((state) => state.work !== null)
@@ -281,11 +281,7 @@ function ChatBox({ roomy }: { roomy: boolean }) {
         aria-label={draft ? 'What should change?' : 'What needs doing?'}
         autoFocus
         spellCheck={false}
-        className={cn(
-          'block field-sizing-content max-h-52 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm/5 outline-none placeholder:text-muted-foreground',
-          // Room to write in before anything is said.
-          roomy ? 'min-h-20' : 'min-h-11',
-        )}
+        className="block field-sizing-content max-h-52 min-h-11 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm/5 outline-none placeholder:text-muted-foreground"
         data-testid="chat-composer"
       />
       <div className="flex items-center gap-0.5 px-2 pb-2">
@@ -339,13 +335,14 @@ function Turn({ entry, cards, last }: { entry: ChatEntry; cards: ChatCard[]; las
 }
 
 /**
- * The All work page's chat (see `useIssueChat`), under the page's part of
+ * The Tasks page's chat (see `useIssueChat`), under the page's part of
  * the window's top row, which switches between the agent writing issues and
- * writing them by hand. With the agent, once something was said, the row
- * has the button that starts a new conversation; by hand, the chat is the
- * issue being written (see `ManualIssue`). `inset` keeps the row's content
- * clear of the navigation while the sidebar is collapsed; `top` is what the
- * row holds at its end.
+ * writing them by hand. With the agent, its box stays at the foot of the
+ * page, from before anything is said, and once something was said the
+ * conversation shows over it and the row has the button that starts a new
+ * one; by hand, the chat is the issue being written (see `ManualIssue`).
+ * `inset` keeps the row's content clear of the navigation while the sidebar
+ * is collapsed; `top` is what the row holds at its end.
  */
 export function IssueChat({
   inset,
@@ -405,9 +402,9 @@ export function IssueChat({
       data-testid="issue-chat"
     >
       <header
-        className="flex h-11.5 shrink-0 items-center gap-2 pr-2.5 pl-4 text-sm transition-[padding] duration-200 ease-linear [app-region:drag] @max-[860px]/all-work:pr-[calc(--spacing(2.5)+var(--window-controls-width))]"
+        className="flex h-11.5 shrink-0 items-center gap-2 pr-2.5 pl-4 text-sm transition-[padding] duration-200 ease-linear [app-region:drag] @max-[860px]/tasks:pr-[calc(--spacing(2.5)+var(--window-controls-width))]"
         style={{ paddingLeft: inset }}
-        data-testid="all-work-top-row"
+        data-testid="tasks-top-row"
       >
         <ModeToggle />
         <div className="min-w-2 flex-1" />
@@ -438,7 +435,7 @@ export function IssueChat({
       {mode === 'manual' ? (
         <ManualIssue />
       ) : blank ? (
-        <div className="flex-[0.62]" />
+        <div className="flex-1" />
       ) : (
         <div
           ref={thread}
@@ -468,10 +465,9 @@ export function IssueChat({
       {mode === 'agent' && (
         <div className={cn(COLUMN, 'shrink-0 pb-5')}>
           <ProjectTray />
-          <ChatBox roomy={blank} />
+          <ChatBox />
         </div>
       )}
-      {mode === 'agent' && blank && <div className="flex-1" />}
     </section>
   )
 }

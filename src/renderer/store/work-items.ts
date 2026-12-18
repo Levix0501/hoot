@@ -9,7 +9,7 @@ import { sessionState, type SessionState, type StateSource } from '../lib/sessio
 import type { QueuedIssue } from './work-queue-store'
 
 /**
- * The work the All work page lists: this computer's issues once handed to
+ * The work the Tasks page lists: this computer's issues once handed to
  * an agent, by whose move it is. An issue waits on the user while one of its
  * agents asks something, stopped on an error, or is done or at rest, and
  * while none of them runs; it is worked on while one works; it is in the

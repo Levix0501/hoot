@@ -12,6 +12,7 @@ const issue: Issue = {
   priority: 3,
   createdAt: Date.UTC(2026, 9, 12, 6, 3, 7, 89),
   completedAt: null,
+  branch: null,
 }
 
 describe('issueJson', () => {
@@ -25,6 +26,10 @@ describe('issueJson', () => {
       priority: 'medium',
       createdAt: '2026-10-12T06:03:07.089Z',
       completedAt: null,
+      branch: null,
+    })
+    expect(issueJson({ ...issue, branch: 'fix/sessions' })).toMatchObject({
+      branch: 'fix/sessions',
     })
     expect(
       issueJson({ ...issue, status: 'canceled', completedAt: Date.UTC(2026, 9, 13) }),

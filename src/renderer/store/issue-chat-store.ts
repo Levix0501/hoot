@@ -16,6 +16,7 @@ import {
   withMediaAtEnd,
   withMediaKept,
 } from '../../shared/issue-media'
+import { isIssueBranchName } from '../../shared/issue-worktrees'
 import type { IssuePriority } from '../../shared/issues'
 import type { Agent } from '../../shared/providers'
 import { api } from '../lib/api'
@@ -74,6 +75,11 @@ export interface ChatCard {
   priority: IssuePriority
   /** The project it is about, as the agent or the user set it; `null` for none. */
   projectId: number | null
+  /**
+   * The branch its worktree is to be made on, as the agent named it, which
+   * the card does not show (see `Issue.branch`); `null` for none.
+   */
+  branch: string | null
   /**
    * What is attached to it apart from its description, which shows its
    * pictures and videos (see `inlineMedia`): other files, and folders.
@@ -151,6 +157,11 @@ function readKept(): Kept {
       cards: Array.isArray(kept.cards)
         ? kept.cards.map((card) => ({
             ...card,
+            // None for a card kept before cards had one, or one of no use.
+            branch:
+              typeof card.branch === 'string' && isIssueBranchName(card.branch)
+                ? card.branch
+                : null,
             // A card marked queued before the queue was there never reached it.
             stage: card.stage === 'draft' ? 'draft' : 'confirmed',
             // Nothing is pointed out as just changed in a conversation read again.
@@ -515,6 +526,8 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
                   title: written.title,
                   body,
                   priority: written.priority,
+                  // Without one written, it keeps the one it had.
+                  branch: written.branch ?? card.branch,
                   // Moved to another project above the box meanwhile, it stays
                   // there, unless the agent moved it too.
                   projectId:
@@ -543,6 +556,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
             body,
             priority: written.priority,
             projectId: written.projectId,
+            branch: written.branch,
             media: placed.attached,
             stage: 'draft',
             rev: 0,
@@ -610,6 +624,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
             title: draft.title,
             projectId: draft.projectId,
             priority: draft.priority,
+            branch: draft.branch,
             description: draft.body,
           }
     const turn: ChatTurn = {
@@ -900,6 +915,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
           description: issueDescription(card),
           status: 'todo',
           priority: card.priority,
+          branch: card.branch,
         })
         if (issue === null) return false
         land(issue.id, () => {

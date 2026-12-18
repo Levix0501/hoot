@@ -52,6 +52,12 @@ export interface Issue {
   createdAt: number
   /** When it last became done or canceled, in milliseconds since the Unix epoch; `null` while it is neither. */
   completedAt: number | null
+  /**
+   * The branch its worktree is made on, as the agent that wrote it named it,
+   * such as `fix/login-error` (see `issueBranchOf`); `null` for none, which
+   * makes it `issue-` and its number.
+   */
+  branch: string | null
 }
 
 /** The longest title and description Hoot saves, in UTF-16 code units. */
@@ -76,6 +82,8 @@ export interface NewIssue {
   description: string
   status: IssueStatus
   priority: IssuePriority
+  /** Its branch (see `Issue.branch`), which must be one an issue keeps as it is; none when left out. */
+  branch?: string | null
 }
 
 /**

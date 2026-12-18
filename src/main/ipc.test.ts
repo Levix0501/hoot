@@ -141,6 +141,7 @@ const created: Issue = {
   priority: 2,
   createdAt: 0,
   completedAt: null,
+  branch: null,
 }
 const issues = Object.assign(new EventEmitter(), {
   list: vi.fn<() => Issue[]>(() => [created]),
@@ -304,7 +305,7 @@ const worktrees = Object.assign(emitter(), {
     message: 'No.',
   })),
   createNamed: vi.fn<(request: unknown) => Promise<unknown>>(),
-  createForIssue: vi.fn<(root: string, issueId: number) => Promise<unknown>>(),
+  createForIssue: vi.fn<(root: string, issue: Pick<Issue, 'id' | 'branch'>) => Promise<unknown>>(),
   createForRoutine: vi.fn<(root: string, name: string) => Promise<unknown>>(),
   removeMissing: vi.fn<
     (root: string, worktreePath: string, closeSessions: () => Promise<void>) => Promise<unknown>
@@ -1197,11 +1198,12 @@ describe('the messages of chats', () => {
       projectId: project.id,
       title: 'Fix login',
       description: 'Broken on Safari.',
+      branch: 'fix/login-safari',
     }
     issues.get.mockImplementation((id) =>
       id === projectIssue.id ? projectIssue : id === 3 ? created : null,
     )
-    const worktreePath = '/work/project/issue-12'
+    const worktreePath = '/work/project/fix-login-safari'
     const issueSession: SavedSessionInfo = {
       ...saved,
       id: 'saved-issue-12',
@@ -1214,7 +1216,7 @@ describe('the messages of chats', () => {
     worktrees.createForIssue.mockResolvedValueOnce({
       ok: true,
       path: worktreePath,
-      branch: 'issue-12',
+      branch: 'fix/login-safari',
       warning: 'post-checkout failed',
     })
     chats.createSavedSession.mockReturnValueOnce(issueSession)
@@ -1222,11 +1224,12 @@ describe('the messages of chats', () => {
       expect(await invoke(IpcChannel.sendIssueToAgent, project.root, 12, 'codex')).toEqual({
         ok: true,
         path: worktreePath,
-        branch: 'issue-12',
+        branch: 'fix/login-safari',
         session: issueSession,
         warning: 'post-checkout failed',
       })
-      expect(worktrees.createForIssue).toHaveBeenCalledWith(project.root, projectIssue.id)
+      // Made on the issue's branch.
+      expect(worktrees.createForIssue).toHaveBeenCalledWith(project.root, projectIssue)
       expect(chats.createSavedSession).toHaveBeenCalledWith(
         project.root,
         worktreePath,
@@ -1542,6 +1545,7 @@ describe('the messages of worktrees', () => {
     const plan = {
       worktreeName: 'Fix login bug',
       worktreePath: at,
+      issueId: null,
       repositories: [
         { path: project.root, branch: 'fix-login-bug', into: 'main' },
         { path: `${project.root}/inner`, branch: null, into: 'main' },
@@ -1566,7 +1570,7 @@ describe('the messages of worktrees', () => {
         firstMessage: mergeInstruction(plan),
       },
     )
-    // Followed up from here: on a branch of no issue, of none.
+    // Followed up from here: for no issue, with none.
     expect(worktreeJobs.start).toHaveBeenCalledWith({
       kind: 'merge',
       savedSessionId: local.id,
@@ -1597,29 +1601,31 @@ describe('the messages of worktrees', () => {
 
   it("follow up a merge and deletion of an issue's worktree with the issue, when it is the project's", async () => {
     const at = saved.worktreePath!
-    const onBranch = (branch: string) => ({
-      ok: true,
-      plan: {
-        worktreeName: branch,
-        worktreePath: at,
-        repositories: [{ path: project.root, branch, into: 'main' }],
-      },
-    })
-    const startWith = async (branch: string, issue: Issue | null = null) => {
-      issues.get.mockReturnValueOnce(issue)
-      worktrees.planMerge.mockResolvedValueOnce(onBranch(branch))
+    const startWith = async (issueId: number | null, issue: Issue | null = null) => {
+      if (issueId !== null) issues.get.mockReturnValueOnce(issue)
+      worktrees.planMerge.mockResolvedValueOnce({
+        ok: true,
+        plan: {
+          worktreeName: 'fix/login-error',
+          worktreePath: at,
+          issueId,
+          repositories: [{ path: project.root, branch: 'fix/login-error', into: 'main' }],
+        },
+      })
       await invoke(IpcChannel.startMergeAndDeletion, project.root, at, 'codex')
       return worktreeJobs.start.mock.calls.at(-1)?.[0].issueId
     }
     const ours = { ...created, id: 12, projectId: project.id }
 
-    expect(await startWith('issue-12', ours)).toBe(12)
+    expect(await startWith(12, ours)).toBe(12)
     expect(issues.get).toHaveBeenLastCalledWith(12)
-    // Sent again, its worktree's branch has a number after the issue's.
-    expect(await startWith('issue-12-2', ours)).toBe(12)
     // An issue that is gone, or of another project, is none.
-    expect(await startWith('issue-12')).toBeNull()
-    expect(await startWith('issue-12', { ...ours, projectId: 2 })).toBeNull()
+    expect(await startWith(12)).toBeNull()
+    expect(await startWith(12, { ...ours, projectId: 2 })).toBeNull()
+    // So is that of a worktree for none.
+    issues.get.mockClear()
+    expect(await startWith(null)).toBeNull()
+    expect(issues.get).not.toHaveBeenCalled()
     expect(worktreeJobs.start).toHaveBeenCalledTimes(4)
   })
 

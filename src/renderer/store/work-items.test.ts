@@ -25,6 +25,7 @@ function issue(id: number, changes: Partial<Issue> = {}): Issue {
     priority: 0,
     createdAt: id,
     completedAt: null,
+    branch: null,
     ...changes,
   }
 }
@@ -36,6 +37,7 @@ function worktree(issueId: number, changes: Partial<WorktreeInfo> = {}): Worktre
     branch,
     displayName: branch,
     name: null,
+    issueId: null,
     createdAt: issueId * 1000,
     missing: false,
     locked: false,
@@ -130,6 +132,22 @@ describe('workItems', () => {
     })
     const started = workItems({ ...work, worktrees: { [ROOT]: [worktree(1)] } })
     expect(started[0]).toMatchObject({ stage: 'needs-you', state: 'ended', queued: null })
+  })
+
+  it("finds an issue's worktree by the issue Hoot made it for, not by another issue's branch it shares", () => {
+    // Issue 1 was sent first, on the branch issue 2 was written with too.
+    const first = worktree(1, {
+      path: '/worktrees/shop/fix-login',
+      branch: 'fix/login',
+      issueId: 1,
+    })
+    const work = source({
+      issues: [issue(1, { branch: 'fix/login' }), issue(2, { branch: 'fix/login' })],
+      queued: [queued(2, 10)],
+      worktrees: { [ROOT]: [first] },
+    })
+    expect(stages(work)).toEqual({ 1: 'needs-you', 2: 'queued' })
+    expect(workItems(work)[0]?.worktree).toBe(first)
   })
 
   it('keeps a queued issue in the queue while its worktree is being created, also once it is listed', () => {

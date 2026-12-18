@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
-import { issueBranchAttempt, issueBranchName } from '../../shared/issue-worktrees'
+import { issueBranchAttempt, issueBranchName, worktreeIssue } from '../../shared/issue-worktrees'
+import type { Issue } from '../../shared/issues'
 import {
   randomWorktreeName,
   worktreeBranchAttempt,
@@ -30,6 +31,7 @@ import type { DeletionPlan } from './deletion'
 import type { WorktreeLayout } from './layout'
 import { checkedOutBranch, type MergePlan, type MergeRepository } from './merge'
 import {
+  branchClash,
   findInnerRepositories,
   forgetLinkedWorktree,
   git,
@@ -77,6 +79,8 @@ interface WorktreeCreation {
   branch: string
   base: string
   nested: Array<{ relativePath: string; base: string }>
+  /** The issue it is made for, which Hoot records as it lists it; none when left out. */
+  issueId?: number
 }
 
 /**
@@ -761,6 +765,10 @@ export class WorktreeService extends EventEmitter<{
         message: [gitErrorMessage(result), ...undone].join('\n\n'),
       }
     }
+    if (request.issueId !== undefined) {
+      const at = (this.options.now ?? Date.now)()
+      this.options.records.recordForIssue(state.root, root, request.issueId, at)
+    }
     await this.refresh(state)
     return { ok: true, path: root, warning: warnings.length > 0 ? warnings.join('\n\n') : null }
   }
@@ -841,25 +849,48 @@ export class WorktreeService extends EventEmitter<{
   }
 
   /**
-   * Creates the worktree of an issue, without asking anything: a new branch
-   * named `issue-<id>`, from the branch checked out in the main worktree, with
-   * the inner repositories the new worktree dialog includes by default (those
-   * with commits, each from its branch named like the project's base branch, or
-   * else from the branch it has checked out). While a repository that takes
-   * part has a branch of the name, the name gets `-2`, `-3` and on. Nothing is
-   * created when a base branch cannot be told: the main worktree's HEAD is
-   * detached, or an inner repository has neither.
+   * Creates the worktree of an issue, without asking anything, and records
+   * that it is the issue's: a new branch named as the issue's branch, or
+   * `issue-<id>` for an issue without one, from the branch checked out in the
+   * main worktree, with the inner repositories the new worktree dialog
+   * includes by default (those with commits, each from its branch named like
+   * the project's base branch, or else from the branch it has checked out).
+   * While a repository that takes part has a branch of the name, or one in
+   * its folder (see `branchClash`), the name gets `-2`, `-3` and on; where a
+   * branch is named as one of its folders, such as `fix` for `fix/login`,
+   * its slashes become hyphens instead. Nothing is created when a base branch
+   * cannot be told: the main worktree's HEAD is detached, or an inner
+   * repository has neither.
    */
-  async createForIssue(projectRoot: string, issueId: number): Promise<CreateIssueWorktreeResult> {
+  async createForIssue(
+    projectRoot: string,
+    issue: Pick<Issue, 'id' | 'branch'>,
+  ): Promise<CreateIssueWorktreeResult> {
     const bases = await this.defaultWorktreeBases(projectRoot, "the issue's branch")
     if (!bases.ok) return bases
     const { base, nested } = bases
-    const branchName = issueBranchName(issueId)
+    const state = this.projects.get(projectRoot)
+    if (!state) return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+    const participants = [
+      state.root,
+      ...nested.flatMap(
+        (entry) =>
+          state.inner?.find((inner) => inner.relativePath === entry.relativePath)?.path ?? [],
+      ),
+    ]
+    const context = await this.options.gitContext()
+    const clashes = (branch: string) =>
+      Promise.all(participants.map((repository) => branchClash(context, repository, branch)))
+    const named = issue.branch ?? issueBranchName(issue.id)
+    // No number after the name gets past a branch named as one of its folders.
+    const blocked = (await clashes(named)).includes('blocked')
+    const branchName = blocked ? named.replaceAll('/', '-') : named
     for (let attempt = 1; attempt <= ISSUE_BRANCH_ATTEMPTS; attempt++) {
       const branch = issueBranchAttempt(branchName, attempt)
-      const result = await this.create({ projectRoot, branch, base, nested })
+      if ((await clashes(branch)).some((clash) => clash !== null)) continue
+      const result = await this.create({ projectRoot, branch, base, nested, issueId: issue.id })
       if (result.ok) return { ok: true, path: result.path, branch, warning: result.warning }
-      // Nothing was created: try the next name.
+      // Nothing was created: taken meanwhile, try the next name.
       if (result.reason === 'branch-exists') continue
       return { ok: false, reason: result.reason, message: result.message }
     }
@@ -897,6 +928,7 @@ export class WorktreeService extends EventEmitter<{
       plan: {
         worktreeName: worktree.name ?? worktree.displayName,
         worktreePath: worktree.path,
+        issueId: worktreeIssue(worktree),
         repositories,
       },
     }
@@ -1393,6 +1425,7 @@ export class WorktreeService extends EventEmitter<{
             ? shortBranchName(entry.branch)
             : await this.shortCommit(context, state, entry, missing),
           name: recorded?.name ?? null,
+          issueId: recorded?.issueId ?? null,
           createdAt: recorded?.createdAt ?? (missing ? 0 : await folderCreatedAt(entry.path)),
           missing,
           locked: entry.locked,

@@ -18,6 +18,7 @@ function worktree(path: string, changes: Partial<WorktreeInfo> = {}): WorktreeIn
     branch: 'issue-12',
     displayName: 'issue-12',
     name: null,
+    issueId: null,
     createdAt: 0,
     missing: false,
     locked: false,

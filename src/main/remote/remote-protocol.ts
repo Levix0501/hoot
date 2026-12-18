@@ -251,9 +251,9 @@ export interface HostFunctions {
   updateIssue(id: number, changes: IssueChanges): Promise<IssueResult>
   deleteIssue(id: number): Promise<DeleteIssueResult>
   /**
-   * Sends an issue of a project to an agent: in a new worktree named after
-   * the issue, a saved session sent the issue first, both listed before the
-   * answer comes.
+   * Sends an issue of a project to an agent: in a new worktree on the
+   * issue's branch, a saved session sent the issue first, both listed before
+   * the answer comes.
    */
   sendIssueToAgent(root: string, issueId: number, agentId: string): Promise<SendIssueToAgentResult>
   /**
@@ -605,6 +605,8 @@ export const hostWorktree = z.object({
   branch: z.string().max(1_000).nullable(),
   displayName: z.string().max(1_000),
   name: z.string().max(1_000).nullable(),
+  // By the host's id; none from a host of a version before Hoot recorded it.
+  issueId: z.number().int().positive().lt(REMOTE_ID_SCALE).nullable().default(null),
   createdAt: time,
   missing: z.boolean(),
   locked: z.boolean(),
@@ -837,6 +839,8 @@ export const hostIssue = z.object({
   priority: issuePriority,
   createdAt: time,
   completedAt: time.nullable(),
+  // None from a host of a version before issues had branches.
+  branch: z.string().max(1_000).nullable().default(null),
 }) satisfies z.ZodType<Issue>
 
 /** Issues, or ids, the host told of together: at most as many as a part of a listing. */

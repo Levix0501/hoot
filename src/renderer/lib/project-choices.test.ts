@@ -43,6 +43,7 @@ function issue(id: number, changes: Partial<Issue>): Issue {
     priority: 0,
     createdAt: id,
     completedAt: null,
+    branch: null,
     ...changes,
   }
 }

@@ -582,7 +582,7 @@ describe('the upgrade that takes labels, sub-issues and dependencies out', () =>
     const tables = ['projects', 'issues', 'chats']
     const before = tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all())
     db.close()
-    db = openDatabase(file)
+    db = openDatabase(file, MIGRATIONS.slice(0, 18))
     expect(userVersion(db)).toBe(18)
     expect(tables.map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all())).toEqual(
       before,
@@ -598,6 +598,51 @@ describe('the upgrade that takes labels, sub-issues and dependencies out', () =>
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     db.exec(`DELETE FROM issues WHERE id = 1`)
     expect(db.prepare('SELECT id FROM issues ORDER BY id').all()).toEqual([{ id: 2 }, { id: 3 }])
+    db.close()
+  })
+})
+
+describe('the upgrade to the branches of issues', () => {
+  it('keeps the issues, without a branch, and the worktrees named with the dialog, made for no issue', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 18))
+    db.exec(`
+      INSERT INTO projects (id, root, list_position) VALUES (1, '/work/gamma', 1);
+      INSERT INTO issues (project_id, title, description, status, priority, created_at, completed_at)
+        VALUES (1, 'E1', 'Desc', 'todo', 2, 100, NULL), (NULL, 'E2', '', 'done', 0, 200, 300);
+      INSERT INTO worktrees (path, project_root, name, created_at)
+        VALUES ('/home/.hoot/worktrees/gamma/fix-login', '/work/gamma', 'Fix login', 5);
+    `)
+    const issues = db.prepare('SELECT * FROM issues ORDER BY id').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(19)
+    expect(db.prepare('SELECT * FROM issues ORDER BY id').all()).toEqual(
+      issues.map((issue) => ({ ...issue, branch: null })),
+    )
+    expect(db.prepare('SELECT * FROM worktrees').all()).toEqual([
+      {
+        path: '/home/.hoot/worktrees/gamma/fix-login',
+        project_root: '/work/gamma',
+        name: 'Fix login',
+        issue_id: null,
+        created_at: 5,
+      },
+    ])
+    // A worktree made for an issue has no name; one with neither, or an empty branch, is refused.
+    db.exec(`INSERT INTO worktrees (path, project_root, issue_id, created_at)
+      VALUES ('/w/fix-it', '/work/gamma', 1, 6)`)
+    expect(() =>
+      db.exec(
+        `INSERT INTO worktrees (path, project_root, created_at) VALUES ('/w/x', '/work/gamma', 7)`,
+      ),
+    ).toThrow('CHECK constraint failed')
+    expect(() => db.exec(`UPDATE issues SET branch = '' WHERE id = 1`)).toThrow(
+      'CHECK constraint failed',
+    )
+    db.exec(`UPDATE issues SET branch = 'fix/login' WHERE id = 1`)
+    // The issue a worktree was made for is deleted as any other.
+    db.exec(`DELETE FROM issues WHERE id = 1`)
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     db.close()
   })
 })

@@ -17,6 +17,7 @@ import {
   type SessionRequest,
 } from '../../shared/hoot-cli'
 import type { Project } from '../../shared/ipc'
+import { issueBranchOf } from '../../shared/issue-worktrees'
 import { issueIdentifier, oneLineTitle, type Issue } from '../../shared/issues'
 import { startBlockerText, type StartBlocker } from '../../shared/start-blockers'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from '../issues/issue-schemas'
@@ -36,6 +37,7 @@ const newHootIssue = z.strictObject({
   description: issueDescription,
   status: issueStatus,
   priority: issuePriority,
+  branch: z.string().max(1_000).optional(),
 }) satisfies z.ZodType<NewHootIssue>
 
 const sessionRequest = z.strictObject({
@@ -320,6 +322,13 @@ export class HootServer {
     project: HootProject,
     request: NewHootIssue,
   ): Promise<Reply> {
+    const branch = request.branch === undefined ? null : issueBranchOf(request.branch)
+    if (request.branch !== undefined && branch === null) {
+      return failure(
+        400,
+        `"${request.branch}" cannot be a branch: name it in English, such as fix/login-error.`,
+      )
+    }
     let issue: Issue | null
     try {
       // As the new issue dialog creates it, whose title field takes the title on one line.
@@ -327,6 +336,7 @@ export class HootServer {
         projectId: project.id,
         ...request,
         title: oneLineTitle(request.title),
+        branch,
       })
     } catch (error) {
       // Such as a title of nothing but whitespace.

@@ -327,6 +327,37 @@ export async function hasBranch(
   return result.code === 0
 }
 
+/**
+ * What stands in the way of a new branch of a name in a repository, as Git
+ * keeps branches in folders by the parts of their names: `taken` when a
+ * branch has the name, or has it as one of its folders, such as `fix/login/2`
+ * for `fix/login`, which the name with a number after it gets past;
+ * `blocked` when a branch is named as one of the name's folders, such as
+ * `fix` for `fix/login`, which no number after the name gets past; `null`
+ * when nothing does.
+ */
+export async function branchClash(
+  context: GitContext,
+  repository: string,
+  branch: string,
+): Promise<'taken' | 'blocked' | null> {
+  // A pattern matches the ref of its name, and the refs in the folder of its name.
+  const found = await git(context, [
+    '-C',
+    repository,
+    'for-each-ref',
+    '--count=1',
+    '--format=%(refname)',
+    `refs/heads/${branch}`,
+  ])
+  if (found.code === 0 && found.stdout.trim() !== '') return 'taken'
+  const parts = branch.split('/')
+  for (let end = 1; end < parts.length; end++) {
+    if (await hasBranch(context, repository, parts.slice(0, end).join('/'))) return 'blocked'
+  }
+  return null
+}
+
 /** Paths of the submodules (gitlinks) in a commit of a repository. */
 export async function submodulesAt(
   context: GitContext,

@@ -18,6 +18,8 @@ export interface IssueJson {
   createdAt: string
   /** When it last became done or canceled, in UTC, in ISO 8601; `null` while it is neither. */
   completedAt: string | null
+  /** The branch its worktree is made on; `null` for none, which makes it issue- and its number. */
+  branch: string | null
 }
 
 export function issueJson(issue: Issue): IssueJson {
@@ -30,6 +32,7 @@ export function issueJson(issue: Issue): IssueJson {
     priority: PRIORITY_NAMES[issue.priority],
     createdAt: new Date(issue.createdAt).toISOString(),
     completedAt: issue.completedAt === null ? null : new Date(issue.completedAt).toISOString(),
+    branch: issue.branch,
   }
 }
 

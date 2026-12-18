@@ -13,6 +13,7 @@ function fallbackInfo(path: string): WorktreeInfo {
     branch: null,
     displayName: folderName(path),
     name: null,
+    issueId: null,
     createdAt: 0,
     missing: true,
     locked: false,

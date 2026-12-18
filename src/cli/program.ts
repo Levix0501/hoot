@@ -328,6 +328,11 @@ export function hootProgram(io: CliIo): Command {
     .addOption(
       new Option('--priority <name>', 'the priority').choices(PRIORITY_NAME_LIST).default('none'),
     )
+    .option(
+      '--branch <name>',
+      "the branch the issue's worktree is made on: its type, a slash and a few lowercase English " +
+        'words joined by hyphens, such as fix/login-error; without it, issue- and its number',
+    )
     .option('--json', 'print the new issue as a JSON object instead of its identifier')
     .action(
       async (options: {
@@ -336,6 +341,7 @@ export function hootProgram(io: CliIo): Command {
         descriptionFile?: string
         status: string
         priority: string
+        branch?: string
         json?: boolean
       }) => {
         const { title } = options
@@ -353,6 +359,7 @@ export function hootProgram(io: CliIo): Command {
             description,
             status: statusNamed(options.status)!,
             priority: priorityNamed(options.priority)!,
+            ...(options.branch === undefined ? {} : { branch: options.branch }),
           }),
         )
         io.write(options.json ? jsonText(issueJson(created)) : `${issueIdentifier(created.id)}\n`)

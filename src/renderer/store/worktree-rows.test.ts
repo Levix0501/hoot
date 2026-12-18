@@ -7,6 +7,7 @@ const worktree = (path: string, displayName: string, changes: Partial<WorktreeIn
   branch: displayName,
   displayName,
   name: null,
+  issueId: null,
   createdAt: 0,
   missing: false,
   locked: false,

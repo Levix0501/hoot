@@ -62,6 +62,7 @@ describe('IssueStore', () => {
       priority: 2,
       createdAt: 1_000_000,
       completedAt: null,
+      branch: null,
     })
     clock += 1_000
     const second = issues.create(newIssue(null, 'Second'))
@@ -74,8 +75,31 @@ describe('IssueStore', () => {
       priority: 0,
       createdAt: 1_001_000,
       completedAt: null,
+      branch: null,
     })
     expect(issues.list()).toEqual([created, second])
+  })
+
+  it('creates an issue with the branch its worktree is made on, which its changes leave as it is', () => {
+    const { projects, issues } = start()
+    const project = projects.add('/work/alpha').project
+    const created = issues.create(newIssue(project.id, 'Fix login', { branch: 'fix/login-error' }))
+    expect(created).toMatchObject({ id: 1, branch: 'fix/login-error' })
+    expect(issues.update(1, { title: 'Fix the login', status: 'done' })).toMatchObject({
+      branch: 'fix/login-error',
+    })
+    expect(issues.get(1)?.branch).toBe('fix/login-error')
+    expect(issues.create(newIssue(project.id, 'No branch', { branch: null }))?.branch).toBeNull()
+  })
+
+  it('refuses a branch an issue does not keep as it is, creating nothing', () => {
+    const { issues } = start()
+    for (const branch of ['Fix/Login', 'fix/修复', '', 'fix login']) {
+      expect(() => issues.create(newIssue(null, 'Fix login', { branch }))).toThrow(
+        'The branch is not one an issue can have.',
+      )
+    }
+    expect(issues.list()).toEqual([])
   })
 
   it('creates issues without a project while no project is in the list', () => {

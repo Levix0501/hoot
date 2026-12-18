@@ -22,6 +22,8 @@ export interface ChatIssueText {
   /** The project of this computer's it is about; `null` for none. */
   projectId: number | null
   priority: IssuePriority
+  /** The branch its worktree is made on (see `Issue.branch`); `null` for none. */
+  branch: string | null
   /** Markdown. */
   description: string
 }

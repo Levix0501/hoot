@@ -531,4 +531,35 @@ export const MIGRATIONS: readonly string[] = [
   DROP TABLE issue_dependencies;
   DROP TABLE sub_issues;
   `,
+  // 19: the branch an issue's worktree is made on, and the worktrees Hoot
+  // made for issues, which it no longer tells by their branches' names.
+  `
+  -- The branch the worktree of an issue is made on, as the agent that wrote
+  -- the issue named it; NULL for none, which makes it issue- and its number.
+  ALTER TABLE issues ADD COLUMN branch TEXT CHECK (branch <> '');
+
+  -- SQLite changes a column's constraints only by making the table again:
+  -- the worktrees made for issues have no name, but the issue.
+  CREATE TABLE worktrees_19 (
+    -- The root directory, as Git records it.
+    path TEXT PRIMARY KEY,
+    -- The root of the project whose repository the worktree belongs to.
+    project_root TEXT NOT NULL,
+    -- The name the New Worktree dialog gave it; NULL for one made for an issue.
+    name TEXT CHECK (name <> ''),
+    -- The issue it was made for; NULL for one made with the dialog. Not a
+    -- reference: the issue may be deleted, and its number is never given again.
+    issue_id INTEGER,
+    -- Milliseconds since the Unix epoch.
+    created_at INTEGER NOT NULL,
+    CHECK (name IS NOT NULL OR issue_id IS NOT NULL)
+  ) STRICT;
+
+  INSERT INTO worktrees_19 (path, project_root, name, issue_id, created_at)
+  SELECT path, project_root, name, NULL, created_at FROM worktrees;
+
+  DROP TABLE worktrees;
+  ALTER TABLE worktrees_19 RENAME TO worktrees;
+  CREATE INDEX worktrees_by_project ON worktrees (project_root, created_at);
+  `,
 ]

@@ -9,6 +9,7 @@ import {
   type IssueStatus,
   type NewIssue,
 } from '../../shared/issues'
+import { isIssueBranchName } from '../../shared/issue-worktrees'
 import { observeTransactions, transaction } from '../database/database'
 
 interface IssueRow {
@@ -20,6 +21,7 @@ interface IssueRow {
   priority: IssuePriority
   created_at: number
   completed_at: number | null
+  branch: string | null
 }
 
 function issueFromRow(row: IssueRow): Issue {
@@ -32,10 +34,12 @@ function issueFromRow(row: IssueRow): Issue {
     priority: row.priority,
     createdAt: row.created_at,
     completedAt: row.completed_at,
+    branch: row.branch,
   }
 }
 
-const COLUMNS = 'id, project_id, title, description, status, priority, created_at, completed_at'
+const COLUMNS =
+  'id, project_id, title, description, status, priority, created_at, completed_at, branch'
 /** The projects in the list. */
 const LISTED_PROJECTS = 'SELECT id FROM projects WHERE list_position IS NOT NULL'
 /** Limits a statement to the issues Hoot shows: those without a project, and those of the projects in the list. */
@@ -90,8 +94,8 @@ export class IssueStore extends EventEmitter<{
       ),
       insert: db.prepare(
         `INSERT INTO issues
-           (project_id, title, description, status, priority, created_at, completed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (project_id, title, description, status, priority, created_at, completed_at, branch)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ),
       update: db.prepare(
         `UPDATE issues SET project_id = ?, title = ?, description = ?, status = ?, priority = ?,
@@ -161,10 +165,14 @@ export class IssueStore extends EventEmitter<{
   /**
    * Creates an issue, created now, with the next number: in a project in the
    * list, or in none. `null` when the project is not in the list. Throws,
-   * creating nothing, when the title is empty.
+   * creating nothing, when the title is empty, or the branch is not one an
+   * issue keeps as it is (see `issueBranchOf`).
    */
   create(issue: NewIssue): Issue | null {
     const title = savedTitle(issue.title)
+    if (issue.branch != null && !isIssueBranchName(issue.branch)) {
+      throw new Error('The branch is not one an issue can have.')
+    }
     return transaction(this.db, () => {
       if (issue.projectId !== null && !this.isListed(issue.projectId)) return null
       const now = this.now()
@@ -176,6 +184,7 @@ export class IssueStore extends EventEmitter<{
         issue.priority,
         now,
         isCompleted(issue.status) ? now : null,
+        issue.branch ?? null,
       )
       const id = Number(lastInsertRowid)
       this.touched.add(id)

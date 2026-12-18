@@ -25,7 +25,7 @@ import type {
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { SessionSnapshot } from '../../shared/pty-protocol'
 import type { AddIssueMediaResult } from '../../shared/issue-media'
-import { parseRemotePath, remotePath, type RemoteAgent } from '../../shared/remote'
+import { parseRemotePath, remoteId, remotePath, type RemoteAgent } from '../../shared/remote'
 import type { SessionInfo } from '../../shared/session'
 import type {
   CreateWorktreeRequest,
@@ -852,7 +852,7 @@ export class ComputerMirror {
 
   /**
    * Sends an issue of a project there to an agent there, in a new worktree
-   * named after the issue, as its Send does there.
+   * on the issue's branch, as its Send does there.
    */
   async sendIssueToAgent(
     root: string,
@@ -947,7 +947,12 @@ export class ComputerMirror {
   }
 
   private worktree(worktree: HostWorktree): WorktreeInfo {
-    return { ...worktree, path: this.windowPath(worktree.path) }
+    return {
+      ...worktree,
+      path: this.windowPath(worktree.path),
+      // As the window knows the computer's issues.
+      issueId: worktree.issueId === null ? null : remoteId(this.slot, worktree.issueId),
+    }
   }
 
   /** Whether the window takes what comes for a session: one it knows, or is starting. */

@@ -137,6 +137,7 @@ describe('hoot issue view', () => {
       priority: 'high',
       createdAt: new Date(alpha.createdAt).toISOString(),
       completedAt: null,
+      branch: null,
     })
     expect(JSON.parse(stdout).createdAt).toBe('2026-10-12T06:03:00.000Z')
     const beta = JSON.parse((await run(['issue', 'view', '2', '--json'])).stdout)
@@ -284,6 +285,7 @@ describe('hoot issue list', () => {
         'priority',
         'createdAt',
         'completedAt',
+        'branch',
       ])
     }
     const started = JSON.parse(
@@ -340,9 +342,31 @@ describe('hoot issue create', () => {
       priority: 0,
       createdAt: now,
       completedAt: null,
+      branch: null,
     })
     // As the window would be told of it.
     expect(hoot.created).toEqual([created])
+  })
+
+  it("creates an issue with the branch its worktree is made on, kept as an issue's branch is", async () => {
+    const plain = await run(['issue', 'create', '--title', 'Fix login', '--branch', 'fix/login'])
+    expect(plain).toMatchObject({ code: 0, stdout: '#1\n' })
+    expect(saved().at(-1)).toMatchObject({ title: 'Fix login', branch: 'fix/login' })
+    const tidied = await run([
+      'issue',
+      'create',
+      '--title',
+      'Dark mode',
+      '--branch',
+      'Feat/Dark Mode',
+      '--json',
+    ])
+    expect(JSON.parse(tidied.stdout)).toMatchObject({ branch: 'feat/dark-mode' })
+    // One with no English to it is said, and nothing is created.
+    const refused = await run(['issue', 'create', '--title', 'Login', '--branch', 'fix/修复登录'])
+    expect(refused.code).not.toBe(0)
+    expect(refused.stderr).toContain('"fix/修复登录" cannot be a branch')
+    expect(saved()).toHaveLength(2)
   })
 
   it('saves the title on one line, as the title field of the new issue dialog takes it', async () => {
@@ -429,6 +453,7 @@ describe('hoot issue create', () => {
       priority: 'none',
       createdAt: '2026-10-14T09:30:01.002Z',
       completedAt: '2026-10-14T09:30:01.002Z',
+      branch: null,
     })
     expect(saved().at(-1)).toMatchObject({ status: 'done', createdAt: now, completedAt: now })
     await run(['issue', 'create', '--title', 'Theta', '--status', 'canceled'])

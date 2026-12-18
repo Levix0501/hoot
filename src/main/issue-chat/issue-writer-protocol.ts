@@ -5,6 +5,7 @@ import type {
   ChatOutcome,
   ChatTurnAttachment,
 } from '../../shared/issue-chat'
+import { issueBranchOf } from '../../shared/issue-worktrees'
 import { ISSUE_PRIORITIES, type IssuePriority } from '../../shared/issues'
 
 /**
@@ -49,6 +50,7 @@ Reply with the issue in exactly this form, with nothing before or after it:
 <title>...</title>
 <project>...</project>
 <priority>...</priority>
+<branch>...</branch>
 <description>
 ...
 </description>
@@ -57,6 +59,7 @@ Reply with the issue in exactly this form, with nothing before or after it:
 - title: one line that starts with a verb, at most ${TITLE_LENGTH} characters, no period at the end.
 - project: its name exactly as <projects> lists it.
 - priority: one of none, low, medium, high, urgent. Take it from what the user says about urgency or impact; none when they give no sign.
+- branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name. A <draft> keeps its branch unless the request changes what the work is.
 - description: Markdown: what the user said and attached, said clearly and in their terms, and about as long as they said it; a request of one sentence gets about one sentence. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
 - Write in the language the user writes in: the title, the description and whatever you say. Keep code names, paths and quoted interface text as they are.
 
@@ -172,6 +175,7 @@ function issueBlock(tag: string, issue: WrittenIssue): string {
     `<title>${issue.title.trim()}</title>`,
     `<project>${issue.project ?? ''}</project>`,
     `<priority>${PRIORITY_WORDS[issue.priority]}</priority>`,
+    `<branch>${issue.branch ?? ''}</branch>`,
     '<description>',
     issue.description.trim(),
     '</description>',
@@ -252,6 +256,7 @@ export function turnText(turn: TurnContext, attachments: readonly ShownAttachmen
             title: draft.title,
             project: nameOf(draft.projectId),
             priority: draft.priority,
+            branch: draft.branch,
             description: draft.description,
           },
     attachments,
@@ -332,6 +337,7 @@ function fromJson(text: string): WrittenIssue | null {
       title: tidyTitle(value.title),
       project: typeof value.project === 'string' ? tidyProject(value.project) : null,
       priority: priorityOf(value.priority),
+      branch: typeof value.branch === 'string' ? issueBranchOf(value.branch) : null,
       description: tidyDescription(typeof description === 'string' ? description : ''),
     }
   } catch {
@@ -362,6 +368,7 @@ export function parseReply(raw: string): ParsedReply {
       title: tidyTitle(between(inner, 'title')),
       project: tidyProject(between(inner, 'project')),
       priority: priorityOf(between(inner, 'priority')),
+      branch: issueBranchOf(between(inner, 'branch') ?? ''),
       description: tidyDescription(description),
     }
     if (issue.title === '' && issue.description !== '') {

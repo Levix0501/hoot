@@ -119,7 +119,7 @@ class FakeOpenCode {
 }
 
 const ISSUE =
-  '<issue><title>Fix the total</title><project>storefront</project><priority>high</priority><description>Tax is added twice.</description></issue>'
+  '<issue><title>Fix the total</title><project>storefront</project><priority>high</priority><branch>fix/cart-total</branch><description>Tax is added twice.</description></issue>'
 
 const STOREFRONT = { id: 1, root: '/work/storefront', name: 'storefront' }
 const DOCS = { id: 2, root: '/work/docs', name: 'docs' }
@@ -198,6 +198,7 @@ describe('IssueWriter', () => {
         title: 'Fix the total',
         projectId: 1,
         priority: 2,
+        branch: 'fix/cart-total',
         description: 'Tax is added twice.',
       },
     })
@@ -242,7 +243,13 @@ describe('IssueWriter', () => {
     fake.script = answers(ISSUE)
     await writer.send(turn())
     fake.script = answers('Which tax do you mean?')
-    const draft = { title: 'Fix it', projectId: 2, priority: 0 as const, description: 'Edited' }
+    const draft = {
+      title: 'Fix it',
+      projectId: 2,
+      priority: 0 as const,
+      branch: 'fix/vat',
+      description: 'Edited',
+    }
     expect(await writer.send(turn({ text: 'Only VAT', draft }))).toEqual({
       kind: 'reply',
       text: 'Which tax do you mean?',
@@ -252,11 +259,19 @@ describe('IssueWriter', () => {
       '/api/session/ses_1/prompt',
       '/api/session/ses_1/prompt',
     ])
-    expect(promptTexts()[1]).toContain('<draft>\n<title>Fix it</title>\n<project>docs</project>')
+    expect(promptTexts()[1]).toContain(
+      '<draft>\n<title>Fix it</title>\n<project>docs</project>\n<priority>none</priority>\n<branch>fix/vat</branch>',
+    )
   })
 
   it('keeps a draft in its project where the agent names none of them', async () => {
-    const draft = { title: 'Fix it', projectId: 2, priority: 0 as const, description: 'Edited' }
+    const draft = {
+      title: 'Fix it',
+      projectId: 2,
+      priority: 0 as const,
+      branch: null,
+      description: 'Edited',
+    }
     fake.script = answers(
       '<issue><title>Fix it now</title><project>nowhere</project><description>Edited</description></issue>',
     )

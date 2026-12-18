@@ -19,6 +19,11 @@ export interface WorktreeInfo {
    */
   name: string | null
   /**
+   * The issue Hoot made the worktree for, to work on it (see
+   * `worktreeIssue`); `null` for a worktree Hoot did not make that way.
+   */
+  issueId: number | null
+  /**
    * When the worktree was created, in milliseconds since the Unix epoch: when
    * Hoot made it for a named worktree, otherwise its folder's creation time.
    * `0` when it cannot be told, as for a folder that is gone.
@@ -280,8 +285,8 @@ export type CreateWorktreeResult =
     }
 
 /**
- * What creating a worktree for an issue came to: the worktree, on the branch
- * named after the issue, or why there is none.
+ * What creating a worktree for an issue came to: the worktree, on the
+ * issue's branch, or why there is none.
  */
 export type CreateIssueWorktreeResult =
   | {

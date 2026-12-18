@@ -24,6 +24,7 @@ function issue(id: number, changes: Partial<Issue>): Issue {
     priority: 0,
     createdAt: 0,
     completedAt: null,
+    branch: null,
     ...changes,
   }
 }

@@ -39,7 +39,6 @@ import {
   type WindowState,
 } from '../shared/ipc'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from '../shared/issues'
-import { issueOfBranch } from '../shared/issue-worktrees'
 import {
   MAX_ADDED_FILE_BYTES,
   MAX_OPENED_FILE_BYTES,
@@ -139,7 +138,13 @@ import { attachDialogProperties, type ChatMediaStore } from './issue-chat/chat-m
 import type { ClaudeIssueWriter } from './issue-chat/claude-writer'
 import type { IssueWriter } from './issue-chat/issue-writer'
 import { writerAgent } from './issue-chat/writer-agent'
-import { issueDescription, issuePriority, issueStatus, issueTitle } from './issues/issue-schemas'
+import {
+  issueBranch,
+  issueDescription,
+  issuePriority,
+  issueStatus,
+  issueTitle,
+} from './issues/issue-schemas'
 import { givenIssueMedia, type IssueMediaSource, type IssueMediaStore } from './issues/issue-media'
 import {
   ISSUE_MEDIA_SCHEME,
@@ -322,6 +327,7 @@ const newIssue = z.object({
   description: issueDescription,
   status: issueStatus,
   priority: issuePriority,
+  branch: issueBranch.nullable().optional(),
 }) satisfies z.ZodType<NewIssue>
 const issueChanges = z.strictObject({
   title: issueTitle.optional(),
@@ -367,6 +373,7 @@ const chatTurn = z.strictObject({
       title: issueTitle,
       projectId: rowId.nullable(),
       priority: issuePriority,
+      branch: issueBranch.nullable(),
       description: issueDescription,
     })
     .nullable(),
@@ -527,16 +534,14 @@ function issueOfProject(
 }
 
 /**
- * The issue of a project that a worktree on `branch` is of, as Send names the
- * worktree it makes for an issue (see `issueOfBranch`); `null` when it is of
- * none, as for a branch of another name, or of an issue of another project.
+ * The issue a worktree is for (see `worktreeIssue`), while it is one of the
+ * project's; `null` for none, and for an issue of another project.
  */
-function issueOnBranch(
+function projectIssue(
   issues: IssueStore,
   projectId: number,
-  branch: string | null,
+  issueId: number | null,
 ): number | null {
-  const issueId = branch === null ? null : issueOfBranch(branch)
   if (issueId === null) return null
   return issueOfProject(issues, projectId, issueId).ok ? issueId : null
 }
@@ -1736,7 +1741,7 @@ export function registerIpc(deps: IpcDependencies): void {
         savedSessionId: session.id,
         projectRoot: root,
         worktreePath: plan.worktreePath,
-        issueId: issueOnBranch(deps.issues, project.id, plan.repositories[0]?.branch ?? null),
+        issueId: projectIssue(deps.issues, project.id, plan.issueId),
         branches: jobBranches(plan.repositories),
       })
       return { ok: true, session }
@@ -1823,7 +1828,7 @@ export function registerIpc(deps: IpcDependencies): void {
       }
       const found = issueOfProject(deps.issues, project.id, issueId)
       if (!found.ok) return { ok: false, reason: 'invalid', message: found.message }
-      return deps.worktrees.createForIssue(root, found.issue.id)
+      return deps.worktrees.createForIssue(root, found.issue)
     },
   )
 
@@ -1846,7 +1851,7 @@ export function registerIpc(deps: IpcDependencies): void {
     }
     const found = issueOfProject(deps.issues, project.id, issueId)
     if (!found.ok) return { ok: false, reason: 'invalid', message: found.message }
-    const created = await deps.worktrees.createForIssue(root, found.issue.id)
+    const created = await deps.worktrees.createForIssue(root, found.issue)
     if (!created.ok) return created
     if (!deps.projects.find(root)) {
       return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }

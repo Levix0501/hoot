@@ -24,8 +24,8 @@ export interface WorktreeJob {
   projectRoot: string
   worktreePath: string
   /**
-   * For a merge, the issue the worktree is of, as its branch tells (see
-   * `issueOfBranch`); `null` when it is of none, and for a deletion.
+   * For a merge, the issue the worktree is for (see `worktreeIssue`); `null`
+   * when it is for none, and for a deletion.
    */
   issueId: number | null
   /** The branches the job deletes with the worktree. */

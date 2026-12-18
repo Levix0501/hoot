@@ -103,6 +103,7 @@ const WORKTREE_INFO: WorktreeInfo = {
   branch: 'fix-login',
   displayName: 'fix-login',
   name: 'Fix login',
+  issueId: null,
   createdAt: 3,
   missing: false,
   locked: false,
@@ -385,6 +386,24 @@ describe('the projects of another computer', () => {
       'sessions-added',
     ])
     expect(heard.at(-1)).toEqual(['sessions-added', [session, terminal]])
+  })
+
+  it("show the issue a worktree was made for by the window's id of it, and none from a computer of an earlier version", async () => {
+    const ofIssue = { ...WORKTREE_INFO, path: `${WORKTREE}-2`, issueId: 12 }
+    // A worktree as a Hoot that recorded no issue for its worktrees tells of it.
+    const earlier = Object.fromEntries(
+      Object.entries({ ...WORKTREE_INFO, path: `${WORKTREE}-3` }).filter(
+        ([key]) => key !== 'issueId',
+      ),
+    ) as unknown as WorktreeInfo
+    const { client, at } = await connect(() => ({
+      ...STATE,
+      worktrees: { [ROOT]: [ofIssue, earlier] },
+    }))
+    expect(client.computers.worktrees()[at(ROOT)]).toEqual([
+      { ...ofIssue, path: at(ofIssue.path), issueId: there(12) },
+      { ...earlier, path: at(earlier.path), issueId: null },
+    ])
   })
 
   it('pass on what happens there, under its paths', async () => {
@@ -934,8 +953,9 @@ const ISSUE: Issue = {
   priority: 2,
   createdAt: 10,
   completedAt: null,
+  branch: 'fix/retry-webhooks',
 }
-const LOOSE: Issue = { ...ISSUE, id: 13, projectId: null, title: 'Read the logs' }
+const LOOSE: Issue = { ...ISSUE, id: 13, projectId: null, title: 'Read the logs', branch: null }
 const HOST_ISSUES: Issue[] = [ISSUE, LOOSE]
 
 /** What the window hears of a computer's issues, in order. */
@@ -955,6 +975,19 @@ describe('the issues of another computer', () => {
       { ...LOOSE, id: there(13) },
     ])
     expect(ofIssues(heard).map(([event]) => event)).toEqual(['issues-changed'])
+  })
+
+  it('have no branch from a computer of a version before issues had them', async () => {
+    // As a Hoot before issues had branches tells of them.
+    const earlier = HOST_ISSUES.map(
+      (issue) =>
+        Object.fromEntries(
+          Object.entries(issue).filter(([key]) => key !== 'branch'),
+        ) as unknown as Issue,
+    )
+    const { client } = await connect(() => STATE, { issues: () => earlier })
+    await vi.waitFor(() => expect(client.computers.issues()).toHaveLength(2))
+    expect(client.computers.issues().map((issue) => issue.branch)).toEqual([null, null])
   })
 
   it('come in parts, so that no line is too long', async () => {

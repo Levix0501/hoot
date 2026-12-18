@@ -273,6 +273,7 @@ describe('ClaudeIssueWriter', () => {
         title: 'Fix the total',
         projectId: 1,
         priority: 2,
+        branch: null,
         description: 'Tax is added twice.',
       },
     })

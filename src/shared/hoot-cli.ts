@@ -81,6 +81,11 @@ export interface NewHootIssue {
   description: string
   status: IssueStatus
   priority: IssuePriority
+  /**
+   * The branch its worktree is made on, as given, which Hoot keeps as an
+   * issue's branch is kept (see `issueBranchOf`); none when left out.
+   */
+  branch?: string
 }
 
 /** The longest first message a session is given, in UTF-16 code units. */

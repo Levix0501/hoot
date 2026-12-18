@@ -59,6 +59,7 @@ describe('composeTurn', () => {
         title: 'Fix the total',
         project: 'earn-haitu',
         priority: 3,
+        branch: 'fix/cart-total',
         description: '\nThe cart adds tax twice.\n',
       },
       attachments: withShown(
@@ -78,6 +79,7 @@ describe('composeTurn', () => {
         '<title>Fix the total</title>',
         '<project>earn-haitu</project>',
         '<priority>medium</priority>',
+        '<branch>fix/cart-total</branch>',
         '<description>',
         'The cart adds tax twice.',
         '</description>',
@@ -96,16 +98,18 @@ describe('composeTurn', () => {
     )
   })
 
-  it('sends a draft without a project with its project empty', () => {
+  it('sends a draft without a project or a branch with them empty', () => {
     expect(
       composeTurn({
         text: 'Make it urgent',
         projects: [],
         picked: null,
-        draft: { title: 'Fix it', project: null, priority: 0, description: 'Why' },
+        draft: { title: 'Fix it', project: null, priority: 0, branch: null, description: 'Why' },
         attachments: [],
       }),
-    ).toContain('<title>Fix it</title>\n<project></project>\n<priority>none</priority>')
+    ).toContain(
+      '<title>Fix it</title>\n<project></project>\n<priority>none</priority>\n<branch></branch>',
+    )
   })
 })
 
@@ -192,11 +196,15 @@ describe('withShown', () => {
 const withProject = (project: string) =>
   parseReply(`<issue><title>A</title><project>${project}</project><description>B</description>`)
 
+/** A reply with an issue whose branch is written as `branch`. */
+const withBranch = (branch: string) =>
+  parseReply(`<issue><title>A</title><branch>${branch}</branch><description>B</description>`)
+
 describe('parseReply', () => {
   it('reads an issue', () => {
     expect(
       parseReply(
-        '<issue>\n<title>Fix the cart total</title>\n<project>storefront</project>\n<priority>High</priority>\n<description>\nTax is added twice in `cart.js`.\n\n- [ ] Totals match\n</description>\n</issue>',
+        '<issue>\n<title>Fix the cart total</title>\n<project>storefront</project>\n<priority>High</priority>\n<branch>fix/cart-total</branch>\n<description>\nTax is added twice in `cart.js`.\n\n- [ ] Totals match\n</description>\n</issue>',
       ),
     ).toEqual({
       kind: 'issue',
@@ -204,8 +212,19 @@ describe('parseReply', () => {
         title: 'Fix the cart total',
         project: 'storefront',
         priority: 2,
+        branch: 'fix/cart-total',
         description: 'Tax is added twice in `cart.js`.\n\n- [ ] Totals match',
       },
+    })
+  })
+
+  it('reads a branch as one Git takes, and one with no English to it as none', () => {
+    expect(withBranch(' `Feat/Dark Mode` ')).toMatchObject({ issue: { branch: 'feat/dark-mode' } })
+    expect(withBranch('fix: login error')).toMatchObject({ issue: { branch: 'fix-login-error' } })
+    expect(withBranch('fix/修复登录')).toMatchObject({ issue: { branch: null } })
+    expect(withBranch('  ')).toMatchObject({ issue: { branch: null } })
+    expect(parseReply('<issue><title>A</title><description>B</description>')).toMatchObject({
+      issue: { branch: null },
     })
   })
 
@@ -222,7 +241,13 @@ describe('parseReply', () => {
       ),
     ).toEqual({
       kind: 'issue',
-      issue: { title: 'Fix the total', project: null, priority: 0, description: 'Body' },
+      issue: {
+        title: 'Fix the total',
+        project: null,
+        priority: 0,
+        branch: null,
+        description: 'Body',
+      },
     })
   })
 
@@ -233,7 +258,7 @@ describe('parseReply', () => {
       ),
     ).toEqual({
       kind: 'issue',
-      issue: { title: 'A', project: null, priority: 4, description: '- one' },
+      issue: { title: 'A', project: null, priority: 4, branch: null, description: '- one' },
     })
   })
 
@@ -242,7 +267,7 @@ describe('parseReply', () => {
       parseReply('<issue><title>Fix it</title><priority>urgent</priority><description>Half of'),
     ).toEqual({
       kind: 'issue',
-      issue: { title: 'Fix it', project: null, priority: 1, description: 'Half of' },
+      issue: { title: 'Fix it', project: null, priority: 1, branch: null, description: 'Half of' },
     })
   })
 
@@ -255,6 +280,7 @@ describe('parseReply', () => {
         title: 'Totals are off',
         project: null,
         priority: 0,
+        branch: null,
         description: 'Totals are off\nmore',
       },
     })
@@ -265,10 +291,10 @@ describe('parseReply', () => {
       parseReply('```json\n{"title": "Fix it", "priority": "medium", "body": "Why"}\n```'),
     ).toEqual({
       kind: 'issue',
-      issue: { title: 'Fix it', project: null, priority: 3, description: 'Why' },
+      issue: { title: 'Fix it', project: null, priority: 3, branch: null, description: 'Why' },
     })
-    expect(parseReply('{"title": "Fix it", "project": "hoot"}')).toMatchObject({
-      issue: { project: 'hoot' },
+    expect(parseReply('{"title": "Fix it", "project": "hoot", "branch": "fix/it"}')).toMatchObject({
+      issue: { project: 'hoot', branch: 'fix/it' },
     })
   })
 

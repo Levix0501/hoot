@@ -46,6 +46,9 @@ function contents(folder: string): Record<string, string> {
   return files
 }
 
+/** An issue with that number, with its own branch or none. */
+const forIssue = (id: number, branch: string | null = null) => ({ id, branch })
+
 describe('WorktreeService', () => {
   let root: string
   let home: string
@@ -586,7 +589,7 @@ describe('WorktreeService', () => {
     fs.mkdirSync(empty)
     git(empty, 'init', '-q', '-b', 'main')
     await start()
-    const result = await service.createForIssue(project, 12)
+    const result = await service.createForIssue(project, forIssue(12))
     const branch = 'issue-12'
     const R = path.join(W, 'project', branch)
     expect(result).toEqual({ ok: true, path: R, branch, warning: null })
@@ -607,16 +610,49 @@ describe('WorktreeService', () => {
       // Hoot writes nothing in the worktree.
       expect(git(member, 'status', '--porcelain')).toBe('')
     }
+    // Recorded as the issue's.
     expect(await listed()).toMatchObject([
-      { path: R, branch, innerMembers: ['inner', 'inner/deep'] },
+      { path: R, branch, name: null, issueId: 12, innerMembers: ['inner', 'inner/deep'] },
     ])
+  })
+
+  it("creates an issue's worktree on the issue's own branch, in a folder named after it", async () => {
+    await start()
+    const branch = 'fix/login-error'
+    const result = await service.createForIssue(project, forIssue(5, branch))
+    const R = path.join(W, 'project', 'fix-login-error')
+    expect(result).toEqual({ ok: true, path: R, branch, warning: null })
+    for (const member of [R, path.join(R, 'inner'), path.join(R, 'inner', 'deep')]) {
+      expect(git(member, 'branch', '--show-current')).toBe(branch)
+    }
+    expect(await listed()).toMatchObject([{ path: R, branch, displayName: branch, issueId: 5 }])
+  })
+
+  it("names an issue's own branch with -2, -3 and on while a repository has it, or has a branch in its folder", async () => {
+    git(inner, 'branch', 'fix/login-error')
+    git(project, 'branch', 'fix/login-error-2/old')
+    await start()
+    const result = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
+    expect(result).toMatchObject({ ok: true, branch: 'fix/login-error-3' })
+    expect(branches(deep)).toEqual(['fix/login-error-3', 'main'])
+  })
+
+  it("makes the slashes of an issue's own branch hyphens where a repository has a branch named as one of its folders", async () => {
+    // Git keeps the branch fix where the branch fix/login-error would have its folder.
+    git(deep, 'branch', 'fix')
+    await start()
+    const result = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
+    const R = path.join(W, 'project', 'fix-login-error')
+    expect(result).toEqual({ ok: true, path: R, branch: 'fix-login-error', warning: null })
+    expect(branches(deep)).toEqual(['fix', 'fix-login-error', 'main'])
+    expect(await listed()).toMatchObject([{ path: R, issueId: 5 }])
   })
 
   it("names an issue's branch with -2, -3 and on while a repository that takes part has the name", async () => {
     git(deep, 'branch', 'issue-7')
     git(project, 'branch', 'issue-7-2')
     await start()
-    const result = await service.createForIssue(project, 7)
+    const result = await service.createForIssue(project, forIssue(7))
     const R = path.join(W, 'project', 'issue-7-3')
     expect(result).toEqual({ ok: true, path: R, branch: 'issue-7-3', warning: null })
     expect(branches(project)).toEqual(['develop', 'issue-7-2', 'issue-7-3', 'main'])
@@ -625,7 +661,7 @@ describe('WorktreeService', () => {
 
     // Named `issue-<id>` also when its worktree's folder is taken.
     fs.mkdirSync(path.join(W, 'project', 'issue-9'), { recursive: true })
-    expect(await service.createForIssue(project, 9)).toEqual({
+    expect(await service.createForIssue(project, forIssue(9))).toEqual({
       ok: true,
       path: path.join(W, 'project', 'issue-9-2'),
       branch: 'issue-9',
@@ -636,7 +672,7 @@ describe('WorktreeService', () => {
   it("creates no issue's worktree when the base branch of the project or of an inner repository cannot be told", async () => {
     git(project, 'checkout', '-q', '--detach')
     await start()
-    const detached = await service.createForIssue(project, 1)
+    const detached = await service.createForIssue(project, forIssue(1))
     expect(detached).toMatchObject({ ok: false, reason: 'no-base' })
     expect(detached.ok === false && detached.message).toMatch(/no branch checked out.*detached/)
     expect(detached.ok === false && detached.message).toContain("project's + button")
@@ -645,7 +681,7 @@ describe('WorktreeService', () => {
     // inner/deep has no branch named main, and none checked out.
     git(deep, 'branch', '-m', 'main', 'other')
     git(deep, 'checkout', '-q', '--detach')
-    const undecided = await service.createForIssue(project, 2)
+    const undecided = await service.createForIssue(project, forIssue(2))
     expect(undecided).toEqual({
       ok: false,
       reason: 'no-base',
@@ -664,7 +700,7 @@ describe('WorktreeService', () => {
     fs.mkdirSync(fresh)
     git(fresh, 'init', '-q', '-b', 'main')
     service.addProject(fresh)
-    expect(await service.createForIssue(fresh, 1)).toEqual({
+    expect(await service.createForIssue(fresh, forIssue(1))).toEqual({
       ok: false,
       reason: 'no-base',
       message:
@@ -677,7 +713,7 @@ describe('WorktreeService', () => {
     const plain = path.join(root, 'plain')
     fs.mkdirSync(plain)
     service.addProject(plain)
-    expect(await service.createForIssue(plain, 1)).toEqual({
+    expect(await service.createForIssue(plain, forIssue(1))).toEqual({
       ok: false,
       reason: 'invalid',
       message: 'This project is not a Git repository, so it cannot have worktrees.',
@@ -688,7 +724,7 @@ describe('WorktreeService', () => {
   it("says what Git said, and leaves nothing behind, when Git cannot create an issue's worktree", async () => {
     fs.writeFileSync(path.join(project, '.git', 'refs', 'heads', 'issue-3.lock'), '')
     await start()
-    const result = await service.createForIssue(project, 3)
+    const result = await service.createForIssue(project, forIssue(3))
     expect(result).toMatchObject({ ok: false, reason: 'failed' })
     expect(result.ok === false && result.message).toContain('issue-3.lock')
     for (const repository of [project, inner, deep]) {
@@ -705,7 +741,7 @@ describe('WorktreeService', () => {
       { mode: 0o755 },
     )
     await start()
-    const result = await service.createForIssue(project, 4)
+    const result = await service.createForIssue(project, forIssue(4))
     expect(result).toMatchObject({ ok: true, branch: 'issue-4' })
     expect(result.ok && result.warning).toContain('hook says no')
     expect(linkedWorktrees(project)).toHaveLength(1)
@@ -1294,6 +1330,7 @@ describe('WorktreeService', () => {
     const plan = {
       worktreeName: 'Feature X',
       worktreePath: R,
+      issueId: null,
       repositories: [
         { path: project, branch: 'feature-x', into: 'main' },
         { path: inner, branch: 'feature-x', into: 'main' },
@@ -1325,12 +1362,27 @@ describe('WorktreeService', () => {
       plan: {
         worktreeName: 'Feature X',
         worktreePath: R,
+        issueId: null,
         repositories: [
           { path: project, branch: null, into: 'main' },
           { path: inner, branch: 'feature-x', into: null },
         ],
       },
     })
+  })
+
+  it('plans the merge of the worktree of an issue with the issue: the one it was made for, or the one its branch was named after', async () => {
+    await start()
+    const created = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
+    if (!created.ok) throw new Error(created.message)
+    expect(await service.planMerge(project, created.path)).toMatchObject({
+      ok: true,
+      plan: { worktreeName: 'fix/login-error', issueId: 5 },
+    })
+    // Made by an earlier Hoot, which recorded no issue for it.
+    const earlier = path.join(W, 'project', 'issue-7-2')
+    git(project, 'worktree', 'add', '-q', '-b', 'issue-7-2', earlier)
+    expect(await service.planMerge(project, earlier)).toMatchObject({ plan: { issueId: 7 } })
   })
 
   it('plans no merge when the project folder, the worktree or its folder is gone', async () => {

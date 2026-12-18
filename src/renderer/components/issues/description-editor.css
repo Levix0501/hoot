@@ -97,3 +97,8 @@
 .issue-description .notra-content :is(th, td) {
   padding: 0.25em 0.5em;
 }
+
+/* The caret beside a block such as a picture, in the text's color rather than black. */
+.issue-description .ProseMirror-gapcursor::after {
+  border-top-color: currentColor;
+}

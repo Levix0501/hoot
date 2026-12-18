@@ -111,6 +111,21 @@ function isEditorEmpty(editor: Editor): boolean {
 }
 
 /**
+ * notra-editor's extensions, made with `options`, without the empty
+ * paragraph Tiptap's StarterKit adds at the end of a document that ends
+ * otherwise, as with a list, a picture or a video, as soon as anything
+ * happens in it: a click in the text made a description a line taller,
+ * empty below what it says. A press under such an end writes on a new line
+ * all the same (see `focus`), and arrows and clicks after a picture or a
+ * video at the end put the caret between blocks, where typing starts one.
+ */
+function descriptionExtensions(options: Parameters<typeof createNotraExtensions>[0]) {
+  return createNotraExtensions(options).map((extension) =>
+    extension.name === 'starterKit' ? extension.configure({ trailingNode: false }) : extension,
+  )
+}
+
+/**
  * The editor of `DescriptionEditor`. Blocks still as they were loaded are
  * written back as the description had them, so that only what is edited
  * changes. Links open in the default browser when clicked, and from the
@@ -159,7 +174,7 @@ export default function DescriptionNotra({
   const editor = useEditor(
     {
       extensions: [
-        ...createNotraExtensions({
+        ...descriptionExtensions({
           dictionary: createDictionary(),
           placeholder,
           ...(mediaPlaceId === undefined ? { features: FEATURES } : mediaOptions(mediaPlaceId)),
@@ -265,8 +280,15 @@ export default function DescriptionNotra({
       if (!editor) return
       // Not with the focus command, which waits for the next frame: keys typed meanwhile would go astray.
       const { state, view } = editor
-      const selection = at === 'end' ? Selection.atEnd(state.doc) : Selection.atStart(state.doc)
-      view.dispatch(state.tr.setSelection(selection).scrollIntoView())
+      const { doc, schema, tr } = state
+      if (at === 'end' && doc.lastChild?.type !== schema.nodes.paragraph) {
+        // At the end of what does not end in a paragraph, such as a list, a
+        // picture or a video, on a line of its own after it, which is no edit
+        // to undo and, left empty, none of the Markdown.
+        tr.insert(doc.content.size, schema.nodes.paragraph!.create()).setMeta('addToHistory', false)
+      }
+      const selection = at === 'end' ? Selection.atEnd(tr.doc) : Selection.atStart(tr.doc)
+      view.dispatch(tr.setSelection(selection).scrollIntoView())
       view.focus()
     },
     flush,

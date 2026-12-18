@@ -2539,6 +2539,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.string().min(1).safeParse(value)
     return parsed.success ? deps.issueChat.media.read(parsed.data) : null
   })
+  handle(IpcChannel.chatMediaThumbnail, async (_event, value): Promise<string | null> => {
+    const parsed = z.string().min(1).safeParse(value)
+    return parsed.success ? deps.issueChat.media.thumbnail(parsed.data) : null
+  })
   on(IpcChannel.discardChatMedia, (value) => {
     const parsed = z.array(z.string().min(1)).max(10_000).safeParse(value)
     if (parsed.success) void deps.issueChat.media.discard(parsed.data)

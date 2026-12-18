@@ -7,6 +7,7 @@ import {
   app,
   BrowserWindow,
   Menu,
+  nativeImage,
   nativeTheme,
   net,
   powerMonitor,
@@ -379,7 +380,16 @@ const issueWriter = new IssueWriter({
   },
   folder: path.join(issueChatFolder, 'work'),
 })
-const chatMedia = new ChatMediaStore(path.join(issueChatFolder, 'media'))
+/** A thumbnail of a file as Finder shows one, which Quick Look makes (see `ChatMediaStore.thumbnail`). */
+async function quickLookThumbnail(file: string): Promise<string | null> {
+  const image = await nativeImage.createThumbnailFromPath(file, { width: 352, height: 352 })
+  return image.isEmpty() ? null : image.toDataURL()
+}
+// Elsewhere, attached files show their kinds' icons.
+const chatMedia = new ChatMediaStore(
+  path.join(issueChatFolder, 'media'),
+  process.platform === 'darwin' ? quickLookThumbnail : null,
+)
 
 /** Stops the chat's agent and its server of OpenCode, as Hoot quits or OpenCode is replaced. */
 async function stopIssueChat(): Promise<void> {

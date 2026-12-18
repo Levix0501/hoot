@@ -414,6 +414,7 @@ export const IpcChannel = {
   saveChatMedia: 'issue-chat:save-media',
   pickChatMedia: 'issue-chat:pick-media',
   readChatMedia: 'issue-chat:read-media',
+  chatMediaThumbnail: 'issue-chat:media-thumbnail',
   discardChatMedia: 'issue-chat:discard-media',
   sendIssueToAgent: 'issues:send-to-agent',
   addIssueMedia: 'issues:add-media',
@@ -997,6 +998,11 @@ export interface HootApi {
   pickChatMedia(pick: ChatMediaPick): Promise<ChatMediaAttached>
   /** What a copy of `saveChatMedia`'s holds, to show it; `null` where it cannot be shown. */
   readChatMedia(path: string): Promise<Uint8Array | null>
+  /**
+   * A thumbnail of what a copy of `saveChatMedia`'s holds, as the `data:`
+   * URL of a PNG, as macOS's Finder shows one; `null` for none.
+   */
+  chatMediaThumbnail(path: string): Promise<string | null>
   /** Removes copies of `saveChatMedia`'s the chat no longer needs. */
   discardChatMedia(paths: string[]): void
   /**

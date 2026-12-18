@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto'
+import { constants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import {
   chatMediaKind,
   MAX_CHAT_MEDIA_BYTES,
@@ -15,6 +17,18 @@ const COPY_NAME = /^[0-9a-f]{24}(\.[a-z0-9]{1,10})?$/
 
 /** The most of a copy the window is given to show; a larger one shows as a file. */
 const MAX_SHOWN_BYTES = 64 * 1024 * 1024
+
+/** The largest copy a thumbnail is made of; a larger one shows its kind's icon. */
+export const MAX_THUMBNAIL_BYTES = 40 * 1024 * 1024
+
+/** How long a thumbnail may take to make; one that takes longer is not waited for. */
+const THUMBNAIL_TIMEOUT_MS = 5000
+
+/**
+ * Makes a picture of what a file holds, as the system's file manager shows
+ * it, as the `data:` URL of a PNG; `null`, or a failure, where it makes none.
+ */
+export type MakeThumbnail = (file: string) => Promise<string | null>
 
 /**
  * How the open dialog that picks what to attach is set up for `pick`: one
@@ -39,7 +53,18 @@ export function attachDialogProperties(
  * window keeps the conversation, and says which copies it no longer needs.
  */
 export class ChatMediaStore {
-  constructor(private readonly folder: string) {}
+  /** The thumbnail being made, which the next one waits for. */
+  private thumbnailing: Promise<unknown> = Promise.resolve()
+
+  /**
+   * `makeThumbnail` is `null` where the system makes no thumbnails, and
+   * `thumbnailTimeout` is how long, in milliseconds, a thumbnail may take.
+   */
+  constructor(
+    private readonly folder: string,
+    private readonly makeThumbnail: MakeThumbnail | null = null,
+    private readonly thumbnailTimeout = THUMBNAIL_TIMEOUT_MS,
+  ) {}
 
   /**
    * Keeps a copy of a file the window attaches: of the file at its path, or
@@ -64,7 +89,8 @@ export class ChatMediaStore {
     const extension = path.extname(source.name).toLowerCase()
     const name = /^\.[a-z0-9]{1,10}$/.test(extension) ? `${id}${extension}` : id
     const target = path.join(this.folder, name)
-    if (source.path !== '') await fs.copyFile(source.path, target)
+    // A copy on write where the disk can make one, as APFS can.
+    if (source.path !== '') await fs.copyFile(source.path, target, constants.COPYFILE_FICLONE)
     else await fs.writeFile(target, source.bytes!)
     return {
       id,
@@ -94,6 +120,26 @@ export class ChatMediaStore {
     const found = await fs.stat(file).catch(() => null)
     if (found === null || !found.isFile() || found.size > MAX_SHOWN_BYTES) return null
     return fs.readFile(file).catch(() => null)
+  }
+
+  /**
+   * A thumbnail of a copy, which the window shows it by: `null` for none,
+   * as for no copy of this store's, one too large, and one that takes too
+   * long. One is made at a time.
+   */
+  async thumbnail(file: string): Promise<string | null> {
+    const make = this.makeThumbnail
+    if (make === null || !this.owns(file)) return null
+    const found = await fs.stat(file).catch(() => null)
+    if (found === null || !found.isFile() || found.size > MAX_THUMBNAIL_BYTES) return null
+    const made = this.thumbnailing.then(() =>
+      Promise.race([
+        make(file).catch(() => null),
+        delay(this.thumbnailTimeout, null, { ref: false }),
+      ]),
+    )
+    this.thumbnailing = made
+    return made
   }
 
   /** Removes copies the window no longer needs, of those that are this store's; never a folder. */

@@ -16,18 +16,20 @@ const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.inc
  * issues (see `IssueChat`), on its right the work they became (see
  * `WorkList`); where the page has no room for both, one of them, with a
  * button in its top row that shows the other. Files dropped anywhere on it
- * go to the message being written, or, while an issue is written by hand,
- * into its description.
+ * go to the message being written, which tints it under its top row while
+ * they are dragged over it, or, while an issue is written by hand, into its
+ * description.
  */
 export function AllWorkPage() {
   const inset = useTopRowInset()
+  const tinted = useIssueChat((state) => state.dragging && state.mode === 'agent')
   // The side shown where the page has room for one only.
   const [side, setSide] = useState<'chat' | 'work'>('chat')
   // Entering a child counts too, and leaving one; the drag left the page once they even out.
   const depth = useRef(0)
   return (
     <div
-      className="@container/all-work flex min-h-0 flex-1 bg-background text-foreground"
+      className="@container/all-work relative flex min-h-0 flex-1 bg-background text-foreground"
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return
         depth.current += 1
@@ -76,6 +78,12 @@ export function AllWorkPage() {
         )}
         top={<SideToggle to="chat" onClick={() => setSide('chat')} />}
       />
+      {tinted && (
+        <div
+          className="pointer-events-none absolute inset-x-0 top-11.5 bottom-0 z-40 bg-ring/12 dark:bg-ring/18"
+          data-testid="chat-drop-tint"
+        />
+      )}
       <MediaPreview />
     </div>
   )

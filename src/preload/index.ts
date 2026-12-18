@@ -247,6 +247,7 @@ const api: HootApi = {
   },
   pickChatMedia: (pick) => ipcRenderer.invoke(IpcChannel.pickChatMedia, pick),
   readChatMedia: (path) => ipcRenderer.invoke(IpcChannel.readChatMedia, path),
+  chatMediaThumbnail: (path) => ipcRenderer.invoke(IpcChannel.chatMediaThumbnail, path),
   discardChatMedia: (paths) => ipcRenderer.send(IpcChannel.discardChatMedia, paths),
   sendIssueToAgent: (projectRoot, issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.sendIssueToAgent, projectRoot, issueId, agentId),

@@ -2,9 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { chatMediaKind } from '../../shared/issue-chat'
+import { chatFileKind, chatMediaKind, type ChatMedia } from '../../shared/issue-chat'
 import { removeTestFolder } from '../test-support'
-import { attachDialogProperties, ChatMediaStore } from './chat-media'
+import {
+  attachDialogProperties,
+  ChatMediaStore,
+  MAX_THUMBNAIL_BYTES,
+  type MakeThumbnail,
+} from './chat-media'
 
 let root: string
 let store: ChatMediaStore
@@ -81,6 +86,72 @@ describe('ChatMediaStore', () => {
   })
 })
 
+/** What a thumbnail is made as in these tests. */
+const PNG = 'data:image/png;base64,AA=='
+/** A store that makes thumbnails with `make`, giving up on one after 50 ms. */
+const thumbnailing = (make: MakeThumbnail) => new ChatMediaStore(path.join(root, 'media'), make, 50)
+/** Keeps a copy of a one-byte file named `name`. */
+const save = (into: ChatMediaStore, name: string): Promise<ChatMedia> =>
+  into.save({ name, type: '', path: '', bytes: new Uint8Array([1]) })
+
+describe('ChatMediaStore thumbnails', () => {
+  it('makes none where the system makes none', async () => {
+    const saved = await save(store, 'notes.txt')
+    expect(await store.thumbnail(saved.path)).toBeNull()
+  })
+
+  it('makes them of its own copies only, and not of one too large', async () => {
+    const made: string[] = []
+    const thumbnails = thumbnailing(async (file) => {
+      made.push(file)
+      return PNG
+    })
+    const saved = await save(thumbnails, 'notes.txt')
+    const large = await save(thumbnails, 'disk.dmg')
+    fs.truncateSync(large.path, MAX_THUMBNAIL_BYTES + 1)
+    const other = path.join(root, 'secret.txt')
+    fs.writeFileSync(other, 'no')
+    expect(await thumbnails.thumbnail(saved.path)).toBe(PNG)
+    expect(await thumbnails.thumbnail(large.path)).toBeNull()
+    expect(await thumbnails.thumbnail(other)).toBeNull()
+    expect(await thumbnails.thumbnail(path.join(root, 'media', `${'0'.repeat(24)}.txt`))).toBeNull()
+    expect(made).toEqual([saved.path])
+  })
+
+  it('makes one at a time', async () => {
+    let making = 0
+    let most = 0
+    const thumbnails = thumbnailing(async (file) => {
+      making += 1
+      most = Math.max(most, making)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      making -= 1
+      return `data:${path.extname(file)}`
+    })
+    const saved = await Promise.all(
+      ['a.txt', 'b.csv', 'c.md'].map((name) => save(thumbnails, name)),
+    )
+    const made = await Promise.all(saved.map((media) => thumbnails.thumbnail(media.path)))
+    expect(made).toEqual(['data:.txt', 'data:.csv', 'data:.md'])
+    expect(most).toBe(1)
+  })
+
+  it('gives up on one that fails or takes too long, and goes on to the next', async () => {
+    const thumbnails = thumbnailing((file) => {
+      if (file.endsWith('.bad')) return Promise.reject(new Error('Not a picture'))
+      if (file.endsWith('.slow')) return new Promise<string>(() => {})
+      return Promise.resolve(PNG)
+    })
+    const bad = await save(thumbnails, 'x.bad')
+    const slow = await save(thumbnails, 'x.slow')
+    const fine = await save(thumbnails, 'x.txt')
+    const made = await Promise.all(
+      [bad, slow, fine].map((media) => thumbnails.thumbnail(media.path)),
+    )
+    expect(made).toEqual([null, null, PNG])
+  })
+})
+
 describe('attachDialogProperties', () => {
   it('picks files and folders in one dialog on macOS only', () => {
     expect(attachDialogProperties('any', 'darwin')).toEqual([
@@ -102,5 +173,32 @@ describe('chatMediaKind', () => {
     expect(chatMediaKind('', 'shot.jpeg')).toBe('image')
     expect(chatMediaKind('application/pdf', 'a.pdf')).toBe('file')
     expect(chatMediaKind('', 'README')).toBe('file')
+  })
+})
+
+describe('chatFileKind', () => {
+  it('goes by the extension, in any case', () => {
+    expect(chatFileKind('Report.PDF')).toBe('pdf')
+    expect(chatFileKind('L2-资源账单.csv')).toBe('spreadsheet')
+    expect(chatFileKind('deck.key')).toBe('presentation')
+    expect(chatFileKind('letter.docx')).toBe('document')
+    expect(chatFileKind('README.md')).toBe('document')
+    expect(chatFileKind('saltline (1).html')).toBe('web')
+    expect(chatFileKind('operator.json')).toBe('code')
+    expect(chatFileKind('bills.tar.gz')).toBe('archive')
+    expect(chatFileKind('voice.m4a')).toBe('audio')
+    expect(chatFileKind('take.MOV')).toBe('video')
+    expect(chatFileKind('shot.heic')).toBe('image')
+    expect(chatFileKind('chair.glb')).toBe('model')
+    expect(chatFileKind('MisterDownload.dmg')).toBe('other')
+  })
+
+  it('knows names that are all extension, and some without one', () => {
+    expect(chatFileKind('.env')).toBe('document')
+    expect(chatFileKind('.gitignore')).toBe('document')
+    expect(chatFileKind('Makefile')).toBe('code')
+    expect(chatFileKind('Dockerfile')).toBe('code')
+    expect(chatFileKind('LICENSE')).toBe('other')
+    expect(chatFileKind('notes.')).toBe('other')
   })
 })

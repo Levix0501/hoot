@@ -1,12 +1,23 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react'
 import {
+  AudioLinesIcon,
+  BoxIcon,
+  CodeXmlIcon,
+  FileArchiveIcon,
   FileIcon,
+  FileTextIcon,
+  FilmIcon,
   FolderIcon,
+  GlobeIcon,
+  ImageIcon,
   PaperclipIcon,
   PlayIcon,
   PlusIcon,
+  PresentationIcon,
   SearchIcon,
+  SheetIcon,
   XIcon,
+  type LucideIcon,
 } from 'lucide-react'
 import {
   cloneElement,
@@ -20,14 +31,21 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import type { ChatMedia, ChatMediaPick } from '../../../shared/issue-chat'
+import {
+  chatFileKind,
+  type ChatFileKind,
+  type ChatMedia,
+  type ChatMediaPick,
+} from '../../../shared/issue-chat'
 import { agentName } from '../../../shared/providers'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
   chatMediaUrl,
+  chatThumbnail,
   loadChatMedia,
+  loadChatThumbnail,
   pickedProject,
   subscribeChatMedia,
   useIssueChat,
@@ -65,8 +83,9 @@ export const chatField = (): HTMLTextAreaElement | null =>
 export const focusChat = (): void => chatField()?.focus()
 
 /**
- * The box at the bottom of the chat, in either of its forms: a press on the
- * box around its fields writes in `field`.
+ * The box at the bottom of the chat, with what is attached to the message
+ * being written over its fields: a press on the box around them writes in
+ * `field`.
  */
 export function ChatBoxFrame({
   field,
@@ -81,12 +100,8 @@ export function ChatBoxFrame({
   const dragging = useIssueChat((state) => state.dragging)
   return (
     <div
-      className={cn(
-        // Its tints are laid over the page's color, so that it hides the foot of the tray over it.
-        'relative rounded-[25px] bg-background shadow-[0_0_0_1px_var(--border),0_2px_8px_0_#0000000a,0_4px_80px_8px_#00000006] [corner-shape:superellipse(1.5)] dark:bg-linear-to-b dark:from-input/30 dark:to-input/30 dark:shadow-[inset_0_0_0_1px_var(--border)]',
-        dragging &&
-          'bg-linear-to-b from-ring/8 to-ring/8 outline-2 -outline-offset-2 outline-ring/60 outline-dashed dark:from-ring/8 dark:to-ring/8',
-      )}
+      // Its tints are laid over the page's color, so that it hides the foot of the tray over it.
+      className="relative rounded-[25px] bg-background shadow-[0_0_0_1px_var(--border),0_2px_8px_0_#0000000a,0_4px_80px_8px_#00000006] [corner-shape:superellipse(1.5)] dark:bg-linear-to-b dark:from-input/30 dark:to-input/30 dark:shadow-[inset_0_0_0_1px_var(--border)]"
       onMouseDown={(event) => {
         if (event.target !== event.currentTarget) return
         event.preventDefault()
@@ -96,21 +111,36 @@ export function ChatBoxFrame({
       data-testid={testId}
       {...props}
     >
-      <ComposingMedia />
+      <ComposingMedia field={field} />
       {children}
     </div>
   )
 }
 
-/** What is attached to the message, or the issue, being written. */
-function ComposingMedia() {
+/**
+ * What is attached to the message being written, in a row that scrolls
+ * sideways: files as tiles that show what they hold, folders as cards. A
+ * press on the row, but not on its buttons, writes in `field`.
+ */
+function ComposingMedia({ field }: { field: RefObject<HTMLElement | null> }) {
   const composing = useIssueChat((state) => state.composing)
   if (composing.length === 0) return null
   return (
-    <div className="flex flex-wrap gap-2.5 px-3.5 pt-3.5" data-testid="chat-composer-media">
-      {composing.map((media) => (
-        <Attached key={media.id} media={media} />
-      ))}
+    <div
+      // Room in it around the tiles for the buttons that stick out of their corners.
+      className="no-scrollbar overflow-x-auto px-3 pt-3"
+      onMouseDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('button') !== null) return
+        event.preventDefault()
+        field.current?.focus()
+      }}
+      data-testid="chat-composer-media"
+    >
+      <div className="flex min-w-max items-end gap-2">
+        {composing.map((media) => (
+          <Attached key={media.id} media={media} />
+        ))}
+      </div>
     </div>
   )
 }
@@ -565,22 +595,184 @@ function Picture({ media, className }: { media: ChatMedia; className?: string })
   )
 }
 
-/** Something attached to the message being written, with a button that takes it off again. */
-export function Attached({ media }: { media: ChatMedia }) {
+/** The corners of the tile of a file attached to the message being written. */
+const TILE_CORNERS = 'rounded-[20px] [corner-shape:superellipse(1.5)]'
+
+/** The tile of a file attached to the message being written, without what it shows. */
+const TILE =
+  'flex size-full flex-col overflow-hidden bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-background'
+
+/** The icon of each kind of file, in the kind's color. */
+const FILE_KIND_ICONS: Record<ChatFileKind, readonly [LucideIcon, string]> = {
+  pdf: [FileTextIcon, 'text-red-500'],
+  spreadsheet: [SheetIcon, 'text-green-500'],
+  presentation: [PresentationIcon, 'text-red-500'],
+  document: [FileTextIcon, 'text-blue-500'],
+  model: [BoxIcon, 'text-muted-foreground'],
+  web: [GlobeIcon, 'text-muted-foreground'],
+  code: [CodeXmlIcon, 'text-muted-foreground'],
+  archive: [FileArchiveIcon, 'text-muted-foreground'],
+  audio: [AudioLinesIcon, 'text-violet-500'],
+  video: [FilmIcon, 'text-violet-500'],
+  image: [ImageIcon, 'text-pink-500'],
+  other: [FileIcon, 'text-muted-foreground'],
+}
+
+/** The icon of the kind of file a file's name tells (see `chatFileKind`). */
+function FileKindIcon({ name }: { name: string }) {
+  const [Icon, color] = FILE_KIND_ICONS[chatFileKind(name)]
+  return <Icon className={cn('size-4 shrink-0', color)} />
+}
+
+/** What a file's tile shows: what it holds, over its kind's icon and its name. */
+function FileFace({ media, children }: { media: ChatMedia; children: ReactNode }) {
   return (
-    <span className="group/attached relative flex">
-      <Shot media={media} className="size-16 rounded-xl" />
-      <button
-        type="button"
-        // The box's field keeps the keyboard.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => useIssueChat.getState().detach(media.id)}
-        className="absolute -top-1.5 -right-1.5 flex size-4.5 cursor-default items-center justify-center rounded-full bg-foreground text-background opacity-0 outline-none group-hover/attached:opacity-100 focus-visible:opacity-100"
-        aria-label={`Remove ${media.name}`}
-        data-testid="chat-detach"
-      >
-        <XIcon className="size-3" strokeWidth={2.5} />
-      </button>
+    <>
+      <span className="pointer-events-none flex h-22.5 shrink-0 items-center justify-center overflow-hidden">
+        {children}
+      </span>
+      <span className="pointer-events-none flex h-8 min-w-0 shrink-0 items-center gap-1 bg-background px-2 text-xs/4">
+        <FileKindIcon name={media.name} />
+        <span className="truncate" data-user-text="">
+          {media.name}
+        </span>
+      </span>
+    </>
+  )
+}
+
+/**
+ * What a file holds, as the system shows it, made by Hoot the first time
+ * (see `chatThumbnail`); where it makes none, a file's icon.
+ */
+function Thumbnail({ media }: { media: ChatMedia }) {
+  const url = useSyncExternalStore(subscribeChatMedia, () => chatThumbnail(media.id))
+  useEffect(() => {
+    loadChatThumbnail(media)
+  }, [media])
+  if (url === undefined) return null
+  if (url === null) return <FileIcon className="size-6 text-muted-foreground" strokeWidth={1.5} />
+  return (
+    <img
+      src={url}
+      alt=""
+      draggable={false}
+      // As the system's file manager shows a page: from its top.
+      className="size-full object-cover object-left-top"
+    />
+  )
+}
+
+/** A file attached that is neither a picture nor a video, or one that cannot be shown. */
+function ComposingFile({ media }: { media: ChatMedia }) {
+  return (
+    <span className={cn(TILE, TILE_CORNERS)} data-testid="chat-shot" data-kind="file">
+      <FileFace media={media}>
+        <Thumbnail media={media} />
+      </FileFace>
+    </span>
+  )
+}
+
+/**
+ * A picture attached, which fills its tile, or a video, whose first frame
+ * shows over its name, read from Hoot the first time; a click shows either
+ * large. One that cannot be shown is a file.
+ */
+function ComposingShown({ media }: { media: ChatMedia }) {
+  const url = useChatMediaUrl(media)
+  if (url === null) return <ComposingFile media={media} />
+  return (
+    <button
+      type="button"
+      className={cn(TILE, TILE_CORNERS, 'cursor-default')}
+      // The box's field keeps the keyboard.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => useIssueChat.getState().showPreview(media)}
+      aria-label={media.name}
+      data-testid="chat-shot"
+      data-kind={media.kind}
+    >
+      {url === undefined ? null : media.kind === 'image' ? (
+        <img src={url} alt="" draggable={false} className="size-full object-cover" />
+      ) : (
+        <FileFace media={media}>
+          <video
+            src={url}
+            muted
+            playsInline
+            preload="auto"
+            // Its first frame, rather than nothing, before it ever plays.
+            onLoadedMetadata={(event) => {
+              event.currentTarget.currentTime = 0.1
+            }}
+            className="size-full object-cover"
+          />
+        </FileFace>
+      )}
+    </button>
+  )
+}
+
+/** A folder attached: its icon and its name. */
+function ComposingFolder({ media }: { media: ChatMedia }) {
+  return (
+    <span
+      className="flex max-w-64 items-center gap-2.5 rounded-[12.5px] bg-foreground/7 py-1.5 ps-1.5 pe-6 ring-1 ring-border ring-inset [corner-shape:superellipse(1.5)] dark:bg-transparent"
+      data-testid="chat-shot"
+      data-kind="folder"
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground [corner-shape:superellipse(1.5)] dark:bg-background">
+        <FolderIcon className="size-6" strokeWidth={1.5} />
+      </span>
+      <span className="max-w-36 truncate text-[13px] font-medium" data-user-text="">
+        {media.name}
+      </span>
+    </span>
+  )
+}
+
+/** The button that takes something attached off the message being written again. */
+function RemoveButton({ media, className }: { media: ChatMedia; className: string }) {
+  return (
+    <button
+      type="button"
+      // The box's field keeps the keyboard.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => useIssueChat.getState().detach(media.id)}
+      className={cn(
+        // Grey laid over the page's color, which no picture under it shows through.
+        'pointer-events-none absolute isolate flex size-4 cursor-default items-center justify-center rounded-full bg-background text-background opacity-0 shadow-sm outline-none before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-muted-foreground group-hover/attached:pointer-events-auto group-hover/attached:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+        className,
+      )}
+      aria-label={`Remove ${media.name}`}
+      data-testid="chat-detach"
+    >
+      <XIcon className="size-3" strokeWidth={2} />
+    </button>
+  )
+}
+
+/** Something attached to the message being written, with a button that takes it off again. */
+function Attached({ media }: { media: ChatMedia }) {
+  if (media.kind === 'folder') {
+    return (
+      <span className="group/attached relative block shrink-0 select-none">
+        <ComposingFolder media={media} />
+        <RemoveButton media={media} className="end-1 top-1" />
+      </span>
+    )
+  }
+  return (
+    <span className="group/attached relative block size-30.5 shrink-0 select-none">
+      {media.kind === 'file' ? <ComposingFile media={media} /> : <ComposingShown media={media} />}
+      <span
+        className={cn(
+          'pointer-events-none absolute inset-0 ring-1 ring-border ring-inset group-hover/attached:bg-foreground/5',
+          TILE_CORNERS,
+        )}
+      />
+      <RemoveButton media={media} className="-top-0.5 -right-0.5" />
     </span>
   )
 }

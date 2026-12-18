@@ -111,6 +111,68 @@ export const MAX_CHAT_TEXT_LENGTH = 100_000
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.bmp']
 const VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm', '.m4v', '.ogv']
 
+/** The kind of file the icon of a file attached in the chat tells, by its name. */
+export type ChatFileKind =
+  | 'pdf'
+  | 'spreadsheet'
+  | 'presentation'
+  | 'document'
+  | 'model'
+  | 'web'
+  | 'code'
+  | 'archive'
+  | 'audio'
+  | 'video'
+  | 'image'
+  | 'other'
+
+/** A set of the names in `list`, which are apart by spaces. */
+const names = (list: string): ReadonlySet<string> => new Set(list.split(' '))
+
+const CODE_NAMES = names(
+  'bash bazel build bzl c cc cpp cs css cxx dockerfile fish gradle go h hh hpp ini ipynb java js ' +
+    'jsonc json jsx kt less lua m makefile mjs mk mm ninja php pl ps1 py rb rs scss sass sh sql ' +
+    'swift toml ts tsx vue xml yaml yml zsh',
+)
+const TEXT_NAMES = names('dotenv env gitignore lock markdown md mdown mdx mkd rtf txt')
+
+/** The kinds of files by the extensions of their names: a file is of the first that has its extension. */
+const FILE_KINDS: [ChatFileKind, ReadonlySet<string>][] = [
+  ['pdf', names('pdf')],
+  ['spreadsheet', names('csv tsv xls xlsm xlsx numbers')],
+  ['presentation', names('ppt pptx key')],
+  ['document', names('doc docx pages')],
+  ['model', names('3ds blend dae fbx glb gltf obj ply stl usdz')],
+  ['web', names('html htm')],
+  ['code', CODE_NAMES],
+  ['document', TEXT_NAMES],
+  ['archive', names('zip gz tgz tar bz2 xz 7z rar')],
+  ['audio', names('aac aif aiff flac m4a mp3 oga ogg opus wav weba wma')],
+  ['video', names('3gp avi m4v mkv mov mp4 mpeg mpg ogv webm wmv')],
+  ['image', names('avif bmp gif heic heif jfif jpeg jpg png svg tif tiff webp')],
+]
+
+/**
+ * The extension of a file's name, in lower case, as its kind goes by: all
+ * of a name that starts with its only dot, such as `.env`, and the whole of
+ * a name without one that is itself a kind's, such as `Makefile`.
+ */
+function kindExtension(name: string): string | null {
+  const dot = name.lastIndexOf('.')
+  if (dot === -1) {
+    const whole = name.toLowerCase()
+    return CODE_NAMES.has(whole) || TEXT_NAMES.has(whole) ? whole : null
+  }
+  return dot === name.length - 1 ? null : name.slice(dot + 1).toLowerCase()
+}
+
+/** What a file attached in the chat is, by the extension of its name. */
+export function chatFileKind(name: string): ChatFileKind {
+  const extension = kindExtension(name)
+  if (extension === null) return 'other'
+  return FILE_KINDS.find(([, extensions]) => extensions.has(extension))?.[0] ?? 'other'
+}
+
 /** What a file attached in the chat shows as: by its media type, else by its extension. */
 export function chatMediaKind(type: string, name: string): ChatMediaKind {
   if (type.startsWith('image/')) return 'image'

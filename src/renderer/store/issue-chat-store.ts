@@ -245,8 +245,19 @@ const mediaUrls = new Map<string, string | null>()
 /** The copies being read from Hoot, by their ids. */
 const mediaReads = new Set<string>()
 const mediaListeners = new Set<() => void>()
+/**
+ * The thumbnail of each copy of a file, as the `data:` URL Hoot made it as,
+ * by its id, for as long as the window lasts; `null` for none.
+ */
+const thumbnails = new Map<string, string | null>()
+/** The thumbnails being made, by the ids of their copies. */
+const thumbnailsMaking = new Set<string>()
 
-/** Hears whenever a copy can be shown, or turned out not to be (see `chatMediaUrl`). */
+/**
+ * Hears whenever a copy can be shown, or turned out not to be (see
+ * `chatMediaUrl`), and whenever a copy's thumbnail is made (see
+ * `chatThumbnail`).
+ */
 export function subscribeChatMedia(listener: () => void): () => void {
   mediaListeners.add(listener)
   return () => mediaListeners.delete(listener)
@@ -271,7 +282,32 @@ function forgetMediaUrls(media: ChatMedia[]): void {
     const url = mediaUrls.get(id)
     if (url) URL.revokeObjectURL(url)
     mediaUrls.delete(id)
+    thumbnails.delete(id)
+    thumbnailsMaking.delete(id)
   }
+}
+
+/**
+ * The thumbnail of a copy (see `loadChatThumbnail`): `undefined` until Hoot
+ * made it, `null` for none.
+ */
+export function chatThumbnail(id: string): string | null | undefined {
+  return thumbnails.get(id)
+}
+
+/** Has Hoot make a copy's thumbnail, once (see `chatThumbnail`). */
+export function loadChatThumbnail(media: ChatMedia): void {
+  if (thumbnails.has(media.id) || thumbnailsMaking.has(media.id)) return
+  thumbnailsMaking.add(media.id)
+  void api
+    .chatMediaThumbnail(media.path)
+    .catch(() => null)
+    .then((url) => {
+      // Not for a copy that is gone meanwhile.
+      if (!thumbnailsMaking.delete(media.id)) return
+      thumbnails.set(media.id, url)
+      for (const listener of mediaListeners) listener()
+    })
 }
 
 /** Reads a copy from Hoot to show it, once (see `chatMediaUrl`). */

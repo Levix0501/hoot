@@ -39,12 +39,13 @@ import {
   AttachButton,
   ChatBoxFrame,
   focusChat,
+  Fold,
   isEnter,
-  ModeToggle,
   ProjectTray,
   Shot,
 } from './chat-parts'
 import { ManualIssue } from './manual-issue'
+import { useFollowWayInUse, useWayInUse } from './ways'
 
 /** What the agent says, shown with notra-editor, which is loaded the first time it shows. */
 const ChatProse = lazy(() => import('./chat-prose'))
@@ -243,12 +244,15 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
  * Where the user says what needs doing: a sentence or a page, with pictures,
  * videos, other files and folders pasted in, dropped on the page or picked
  * with the paperclip, to the agent and about the project in the tray over
- * it. Enter says it; Shift+Enter breaks the line.
+ * it. Enter says it; Shift+Enter breaks the line. With `folded`, it keeps
+ * its field's first line, and the row under it goes. It takes the keyboard
+ * as the page shows during a conversation.
  */
-function ChatBox() {
+function ChatBox({ folded }: { folded: boolean }) {
   const text = useIssueChat((state) => state.text)
   const field = useRef<HTMLTextAreaElement>(null)
   const busy = useIssueChat((state) => state.work !== null)
+  const talking = useIssueChat((state) => state.entries.length > 0 || state.work !== null)
   // While an issue is being talked about, what is said changes it.
   const draft = useIssueChat((state) =>
     state.cards.find((card) => card.id === state.active && card.stage === 'draft'),
@@ -279,42 +283,48 @@ function ChatBox() {
         }}
         placeholder={draft ? 'What should change?' : 'What needs doing?'}
         aria-label={draft ? 'What should change?' : 'What needs doing?'}
-        autoFocus
+        autoFocus={talking}
         spellCheck={false}
-        className="block field-sizing-content max-h-52 min-h-11 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-sm/5 outline-none placeholder:text-muted-foreground"
+        className={cn(
+          'block field-sizing-content min-h-11 w-full resize-none bg-transparent px-4 text-sm/5 transition-[padding] duration-200 outline-none placeholder:text-muted-foreground',
+          // In full, 98px tall with the row under it while it is empty.
+          folded ? 'max-h-11 overflow-hidden py-3' : 'max-h-52 min-h-15.5 pt-3.5 pb-2',
+        )}
         data-testid="chat-composer"
       />
-      <div className="flex items-center gap-0.5 px-2 pb-2">
-        <AttachButton />
-        <WriterChip finalFocus={field} />
-        <div className="flex-1" />
-        {busy ? (
-          <Button
-            size="icon-sm"
-            className="shrink-0 rounded-full"
-            // The field keeps the keyboard.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => useIssueChat.getState().stop()}
-            aria-label="Stop"
-            data-testid="chat-stop"
-          >
-            <SquareIcon className="size-3 fill-current" />
-          </Button>
-        ) : (
-          <Button
-            size="icon-sm"
-            className="shrink-0 rounded-full"
-            disabled={empty}
-            // The field keeps the keyboard.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={say}
-            aria-label="Send"
-            data-testid="chat-send"
-          >
-            <ArrowUpIcon />
-          </Button>
-        )}
-      </div>
+      <Fold open={!folded}>
+        <div className="flex items-center gap-0.5 px-2 pb-2">
+          <AttachButton />
+          <WriterChip finalFocus={field} />
+          <div className="flex-1" />
+          {busy ? (
+            <Button
+              size="icon-sm"
+              className="shrink-0 rounded-full"
+              // The field keeps the keyboard.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => useIssueChat.getState().stop()}
+              aria-label="Stop"
+              data-testid="chat-stop"
+            >
+              <SquareIcon className="size-3 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              size="icon-sm"
+              className="shrink-0 rounded-full"
+              disabled={empty}
+              // The field keeps the keyboard.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={say}
+              aria-label="Send"
+              data-testid="chat-send"
+            >
+              <ArrowUpIcon />
+            </Button>
+          )}
+        </div>
+      </Fold>
     </ChatBoxFrame>
   )
 }
@@ -335,14 +345,15 @@ function Turn({ entry, cards, last }: { entry: ChatEntry; cards: ChatCard[]; las
 }
 
 /**
- * The Tasks page's chat (see `useIssueChat`), under the page's part of
- * the window's top row, which switches between the agent writing issues and
- * writing them by hand. With the agent, its box stays at the foot of the
- * page, from before anything is said, and once something was said the
- * conversation shows over it and the row has the button that starts a new
- * one; by hand, the chat is the issue being written (see `ManualIssue`).
- * `inset` keeps the row's content clear of the navigation while the sidebar
- * is collapsed; `top` is what the row holds at its end.
+ * The Tasks page's chat (see `useIssueChat`), under the page's part of the
+ * window's top row: the issue written by hand at the top (see
+ * `ManualIssue`), and the agent's box at the foot, with the tray of its
+ * project over it. Both show in full until one is used; the other then
+ * folds down to its first line (see `useWayInUse`). Once something was said
+ * to the agent, the conversation shows in place of the issue written by
+ * hand, and the row has the button that starts a new one, which brings the
+ * issue back. `inset` keeps the row's content clear of the navigation while
+ * the sidebar is collapsed; `top` is what the row holds at its end.
  */
 export function IssueChat({
   inset,
@@ -356,11 +367,13 @@ export function IssueChat({
   const entries = useIssueChat((state) => state.entries)
   const cards = useIssueChat((state) => state.cards)
   const work = useIssueChat((state) => state.work)
-  const mode = useIssueChat((state) => state.mode)
   const picked = useIssueChat((state) => state.writer)
-  const blank = entries.length === 0 && work === null
-  // The conversation shows while issues are written with the agent, once something was said.
-  const talking = mode === 'agent' && !blank
+  // The conversation shows once something was said.
+  const talking = entries.length > 0 || work !== null
+  useFollowWayInUse()
+  const inUse = useWayInUse()
+  // The agent's box keeps its field's line while the issue written by hand is in use.
+  const folded = !talking && inUse === 'manual'
   const thread = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   // Whether the end of the conversation is in view.
@@ -393,8 +406,8 @@ export function IssueChat({
   // need not wait for it; Claude Code starts with each turn.
   const writerHarness = useAppStore((state) => chatWriter(picked, state)?.harness ?? null)
   useEffect(() => {
-    if (mode === 'agent' && writerHarness === 'opencode') api.warmIssueChat()
-  }, [mode, writerHarness])
+    if (writerHarness === 'opencode') api.warmIssueChat()
+  }, [writerHarness])
   return (
     <section
       className={cn('@container/chat flex min-h-0 min-w-0 flex-1 flex-col', className)}
@@ -406,9 +419,8 @@ export function IssueChat({
         style={{ paddingLeft: inset }}
         data-testid="tasks-top-row"
       >
-        <ModeToggle />
         <div className="min-w-2 flex-1" />
-        {mode === 'agent' && !blank && (
+        {talking && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -416,10 +428,8 @@ export function IssueChat({
                   variant="ghost"
                   size="icon-sm"
                   className="shrink-0 [app-region:no-drag]"
-                  onClick={() => {
-                    useIssueChat.getState().newConversation()
-                    requestAnimationFrame(focusChat)
-                  }}
+                  // Both ways show in full again, the issue written by hand back at the top.
+                  onClick={() => useIssueChat.getState().newConversation()}
                   aria-label="New conversation"
                   data-testid="chat-new"
                 />
@@ -432,11 +442,7 @@ export function IssueChat({
         )}
         {top}
       </header>
-      {mode === 'manual' ? (
-        <ManualIssue />
-      ) : blank ? (
-        <div className="flex-1" />
-      ) : (
+      {talking ? (
         <div
           ref={thread}
           className="min-h-0 flex-1 overflow-y-auto"
@@ -447,9 +453,14 @@ export function IssueChat({
             scrolledTo.current = null
             atEnd.current = element.scrollHeight - element.scrollTop - element.clientHeight < 32
           }}
+          data-way="agent"
           data-testid="chat-thread"
         >
-          <div ref={column} className={cn(COLUMN, 'flex flex-col gap-4 pt-3 pb-6')}>
+          <div
+            ref={column}
+            // While it is short, it sits at its foot, next to the box.
+            className={cn(COLUMN, 'flex min-h-full flex-col justify-end gap-4 pt-3 pb-6')}
+          >
             {entries.map((entry, index) => (
               <Turn
                 key={entry.key}
@@ -461,13 +472,23 @@ export function IssueChat({
             {work !== null && <Working work={work} />}
           </div>
         </div>
-      )}
-      {mode === 'agent' && (
-        <div className={cn(COLUMN, 'shrink-0 pb-5')}>
-          <ProjectTray />
-          <ChatBox />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto" data-testid="manual-scroll">
+          <div className={cn(COLUMN, 'pt-1 pb-4')}>
+            <ManualIssue folded={inUse === 'agent'} />
+          </div>
         </div>
       )}
+      <div className={cn(COLUMN, 'shrink-0 pt-1 pb-5')} data-way="agent">
+        <Fold
+          open={!folded}
+          // Its foot goes under the box, which hides its corners.
+          className={cn('transition-[grid-template-rows,opacity,margin]', !folded && '-mb-5')}
+        >
+          <ProjectTray />
+        </Fold>
+        <ChatBox folded={folded} />
+      </div>
     </section>
   )
 }

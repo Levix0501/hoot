@@ -67,20 +67,44 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
-import { Tabs, TabsList, TabsTrigger } from '../ui/tabs'
 
 /** Enter, but not the one that picks a word from an input method's list. */
 export const isEnter = (event: KeyboardEvent): boolean =>
   event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229
 
-/** The first field of the chat's box: what is said to the agent, or the title of the issue written by hand. */
+/** The field of the chat's box, where what is said to the agent is written. */
 export const chatField = (): HTMLTextAreaElement | null =>
-  document.querySelector<HTMLTextAreaElement>(
-    '[data-testid=chat-composer], [data-testid=manual-title]',
-  )
+  document.querySelector<HTMLTextAreaElement>('[data-testid=chat-composer]')
 
-/** Puts the keyboard back in the chat's box. */
+/** Puts the keyboard in the chat's box. */
 export const focusChat = (): void => chatField()?.focus()
+
+/**
+ * What folds away with `open` unset, its height and its opacity going to
+ * nothing together; folded, it takes neither presses nor the keyboard.
+ */
+export function Fold({
+  open,
+  children,
+  className,
+}: {
+  open: boolean
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <div
+      inert={!open}
+      className={cn(
+        'grid transition-[grid-template-rows,opacity] duration-200 ease-out',
+        open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+        className,
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  )
+}
 
 /**
  * The box at the bottom of the chat, with what is attached to the message
@@ -97,7 +121,7 @@ export function ChatBoxFrame({
   children: ReactNode
   testId: string
 } & Pick<ComponentProps<'div'>, 'onKeyDownCapture' | 'onPasteCapture'>) {
-  const dragging = useIssueChat((state) => state.dragging)
+  const dragging = useIssueChat((state) => state.dragging === 'agent')
   return (
     <div
       // Its tints are laid over the page's color, so that it hides the foot of the tray over it.
@@ -193,42 +217,6 @@ export function AttachButton() {
   )
 }
 
-/**
- * Whether issues are written by the agent from what is said, or by hand, in
- * the page's part of the window's top row, which it does not drag.
- */
-export function ModeToggle() {
-  const mode = useIssueChat((state) => state.mode)
-  return (
-    <Tabs
-      value={mode}
-      onValueChange={(value) => {
-        if (value !== 'agent' && value !== 'manual') return
-        useIssueChat.getState().setMode(value)
-        requestAnimationFrame(focusChat)
-      }}
-      className="shrink-0 [app-region:no-drag]"
-    >
-      <TabsList className="rounded-full group-data-horizontal/tabs:h-7">
-        <TabsTrigger
-          value="agent"
-          className="rounded-full px-2.5 text-[13px] font-normal"
-          data-testid="chat-mode-agent"
-        >
-          Agent
-        </TabsTrigger>
-        <TabsTrigger
-          value="manual"
-          className="rounded-full px-2.5 text-[13px] font-normal"
-          data-testid="chat-mode-manual"
-        >
-          Manual
-        </TabsTrigger>
-      </TabsList>
-    </Tabs>
-  )
-}
-
 /** An agent of this computer's, as an issue is queued for it, by its id; `null` once it is gone. */
 export function queuedAgent(agentId: string): QueuedAgent | null {
   const { providers } = useAppStore.getState()
@@ -308,12 +296,15 @@ function AddProjectItem({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
 /**
  * This computer's projects, to pick one from, with a search over their names
  * and, under them, an item that adds a project, whatever is searched for.
- * `trigger` opens it, showing `children`; without any project, it adds one
- * at once.
+ * `trigger` opens it, showing `children`, and so can `open`; without any
+ * project, the trigger adds one at once.
  */
-function ProjectPicker({
+export function ProjectPicker({
   projectId,
   onChange,
+  open,
+  onOpenChange,
+  onOpenChangeComplete,
   side,
   finalFocus,
   trigger,
@@ -321,6 +312,10 @@ function ProjectPicker({
 }: {
   projectId: number | null
   onChange(projectId: number): void
+  open?: boolean
+  onOpenChange?(open: boolean): void
+  /** Once it has finished showing, or going. */
+  onOpenChangeComplete?(open: boolean): void
   side: 'top' | 'bottom'
   finalFocus?: ComponentProps<typeof ComboboxContent>['finalFocus']
   trigger: ReactElement<Record<string, unknown>>
@@ -347,6 +342,9 @@ function ProjectPicker({
   const selected = groups[0]!.items.find((option) => option.value === projectId) ?? null
   return (
     <Combobox
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
       items={groups}
       value={selected}
       onValueChange={(option: ProjectOption | null) => {
@@ -408,19 +406,16 @@ function ProjectPicker({
 }
 
 /**
- * The project an issue on a card, or the issue written by hand, is about,
- * one of the issue's properties, picked among this computer's projects in a
- * picker that opens on `side` of it.
+ * The project an issue on a card is about, one of the issue's properties,
+ * picked among this computer's projects in a picker that opens below it.
  */
 export function ProjectChip({
   projectId,
   onChange,
-  side = 'bottom',
   testId,
 }: {
   projectId: number | null
   onChange(projectId: number): void
-  side?: 'top' | 'bottom'
   testId: string
 }) {
   const project = useAppStore(
@@ -430,7 +425,7 @@ export function ProjectChip({
     <ProjectPicker
       projectId={project?.id ?? null}
       onChange={onChange}
-      side={side}
+      side="bottom"
       trigger={
         <Button
           variant="outline"
@@ -452,27 +447,23 @@ export function ProjectChip({
 
 /**
  * The strip over the chat's box with the project picked there, which the
- * draft being talked about moves with to another. With the agent, it shows
- * none until one is picked, and the draft's own while there is one; by
- * hand, the first project until one is picked.
+ * draft being talked about moves with to another: none until one is
+ * picked, and the draft's own while there is one. Its foot goes under the
+ * box, which hides its corners.
  */
 export function ProjectTray() {
-  const mode = useIssueChat((state) => state.mode)
   const chosen = useIssueChat((state) => state.projectId)
   // `undefined` while no draft is talked about.
   const drafted = useIssueChat(
     (state) =>
       state.cards.find((card) => card.id === state.active && card.stage === 'draft')?.projectId,
   )
-  const byHand = useChatProjectId(drafted ?? chosen)
   const projects = useAppStore((state) => state.projects)
-  const projectId =
-    mode === 'manual' ? byHand : pickedProject(drafted === undefined ? chosen : drafted, projects)
+  const projectId = pickedProject(drafted === undefined ? chosen : drafted, projects)
   const project = projects.find((candidate) => candidate.id === projectId) ?? null
   return (
     <div
-      // Its foot goes under the box, which hides its corners.
-      className="mx-3.25 -mb-5 flex rounded-t-2xl bg-muted px-1.5 pt-1.5 pb-6.5 dark:bg-input/15"
+      className="mx-3.25 flex rounded-t-2xl bg-muted px-1.5 pt-1.5 pb-6.5 dark:bg-input/15"
       data-testid="chat-tray"
     >
       <ProjectPicker
@@ -500,14 +491,6 @@ export function ProjectTray() {
         </span>
       </ProjectPicker>
     </div>
-  )
-}
-
-/** The project of `projectId` as the chat goes by it: that one, else the first. */
-export function useChatProjectId(projectId: number | null): number | null {
-  return useAppStore(
-    (state) =>
-      (state.projects.find((project) => project.id === projectId) ?? state.projects[0])?.id ?? null,
   )
 }
 

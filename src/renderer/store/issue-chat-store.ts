@@ -36,8 +36,8 @@ export type { QueuedAgent }
  * last issue written in it went to the queue.
  */
 
-/** How issues are written: by the agent from what is said, or by hand. */
-export type ChatMode = 'agent' | 'manual'
+/** A way of writing issues: with the agent, from what is said to it, or by hand. */
+export type ChatWay = 'agent' | 'manual'
 
 /** An issue being written by hand, before it is queued. */
 export interface ManualIssue {
@@ -107,12 +107,11 @@ export type ChatEntry =
 interface Kept {
   /** The id of the agent picked to write issues (see `chatWriter`); `null` for none picked. */
   writer: string | null
-  mode: ChatMode
   /**
-   * The project picked above the chat's box: the agent takes it for the
-   * issue asked for next, unless what is said points elsewhere (see
-   * `pickedProject`); an issue written by hand is about it, or the first
-   * project while none was picked (see `chatProject`).
+   * The project picked above the chat's box, or on the issue written by
+   * hand, which shares it: the agent takes it for the issue asked for next,
+   * unless what is said points elsewhere (see `pickedProject`); an issue
+   * written by hand is about it.
    */
   projectId: number | null
   conversation: string
@@ -135,7 +134,6 @@ const newConversation = (): string => crypto.randomUUID()
 function readKept(): Kept {
   const fresh: Kept = {
     writer: null,
-    mode: 'agent',
     projectId: null,
     conversation: newConversation(),
     entries: [],
@@ -151,7 +149,6 @@ function readKept(): Kept {
     const manual = kept.manual
     return {
       writer: typeof kept.writer === 'string' ? kept.writer : null,
-      mode: kept.mode === 'manual' ? 'manual' : 'agent',
       projectId: typeof kept.projectId === 'number' ? kept.projectId : null,
       conversation: typeof kept.conversation === 'string' ? kept.conversation : fresh.conversation,
       entries: Array.isArray(kept.entries) ? kept.entries : [],
@@ -189,7 +186,6 @@ function keep(state: Kept): void {
       KEPT_KEY,
       JSON.stringify({
         writer: state.writer,
-        mode: state.mode,
         projectId: state.projectId,
         conversation: state.conversation,
         entries: state.entries,
@@ -428,8 +424,18 @@ function issueDescription(card: ChatCard): string {
 export interface IssueChatState extends Kept {
   /** What the agent is doing, while it is, and since when. */
   work: { activity: ChatActivity; since: number } | null
-  /** Files are being dragged over the page. */
-  dragging: boolean
+  /**
+   * Where the files being dragged over the page would go, while they are:
+   * into the issue written by hand, or to the message to the agent.
+   */
+  dragging: ChatWay | null
+  /**
+   * The way of writing issues a press or the keyboard last went into, until
+   * either went elsewhere (see `useWayInUse`).
+   */
+  using: ChatWay | null
+  /** The way of writing issues last used. */
+  lastUsed: ChatWay | null
   /** The attachment shown large, over the window. */
   preview: ChatMedia | null
   /** The card whose menu of agents to queue it for is open. */
@@ -438,7 +444,7 @@ export interface IssueChatState extends Kept {
   manualRev: number
 
   setWriter(id: string): void
-  setMode(mode: ChatMode): void
+  setUsing(way: ChatWay | null): void
   setText(text: string): void
   /** Picks the project above the chat's box (see `projectId`); the draft being talked about moves with it. */
   setProject(projectId: number): void
@@ -447,14 +453,17 @@ export interface IssueChatState extends Kept {
   /** Says the last thing again, after the agent failed on it. */
   retry(): void
   stop(): void
-  /** Starts a new conversation, with nothing of the last one left. */
+  /**
+   * Starts a new conversation, with nothing of the last one left, nor of
+   * the message being written; the issue written by hand stays.
+   */
   newConversation(): void
   /** Attaches files and folders dropped on the page or pasted. */
   attach(files: File[]): Promise<void>
   /** Attaches files and folders picked with an open dialog. */
   pick(pick: ChatMediaPick): Promise<void>
   detach(id: string): void
-  setDragging(dragging: boolean): void
+  setDragging(dragging: ChatWay | null): void
   showPreview(preview: ChatMedia | null): void
   edit(
     id: number,
@@ -465,8 +474,8 @@ export interface IssueChatState extends Kept {
   editManual(changes: Partial<ManualIssue>): void
   /**
    * Adds the issue written by hand to the queue for an agent: it becomes an
-   * issue of the chat's project, to do, and the page starts over empty as
-   * `land` lists it in the queue. `false` where it was not added.
+   * issue of the chat's project, to do, and it starts over empty as `land`
+   * lists it in the queue. `false` where it was not added.
    */
   queueManual(agent: QueuedAgent, land?: QueueLanding): Promise<boolean>
   setPicking(id: number | null): void
@@ -664,9 +673,10 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
 
   /**
    * Starts a new conversation, with nothing of the last one left; with
-   * `writing`, it keeps what is being written: the message, what is attached
-   * to it, and the issue written by hand. Files Hoot kept that the
-   * conversation no longer needs go, but those an issue does (see `unneeded`).
+   * `writing`, it keeps the message being written and what is attached to
+   * it. The issue written by hand is kept either way, as it is no part of
+   * the conversation. Files Hoot kept that the conversation no longer needs
+   * go, but those an issue does (see `unneeded`).
    */
   function startOver(writing: boolean): void {
     const state = get()
@@ -683,14 +693,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       work: null,
       preview: null,
       picking: null,
-      ...(writing
-        ? {}
-        : {
-            text: '',
-            composing: [],
-            manual: NO_MANUAL_ISSUE,
-            manualRev: state.manualRev + 1,
-          }),
+      ...(writing ? {} : { text: '', composing: [] }),
     })
   }
 
@@ -735,7 +738,9 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
   return {
     ...kept,
     work: null,
-    dragging: false,
+    dragging: null,
+    using: null,
+    lastUsed: null,
     preview: null,
     picking: null,
     manualRev: 0,
@@ -744,8 +749,9 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       set({ writer: id })
     },
 
-    setMode(mode) {
-      set({ mode })
+    setUsing(way) {
+      const { using, lastUsed } = get()
+      if (way !== using) set({ using: way, lastUsed: way ?? lastUsed })
     },
 
     setText(text) {
@@ -954,7 +960,6 @@ function keepNow(): void {
 useIssueChat.subscribe((state, previous) => {
   if (
     state.writer !== previous.writer ||
-    state.mode !== previous.mode ||
     state.text !== previous.text ||
     state.manual !== previous.manual ||
     state.projectId !== previous.projectId ||

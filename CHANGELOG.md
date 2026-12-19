@@ -1,5 +1,19 @@
 # hoot
 
+## 0.1.0-alpha.64
+
+### Minor Changes
+
+- [`c45eb37`](https://github.com/Levix0501/hoot/commit/c45eb37a2acc3d74b63598f25521f837900b3f4a) - On the Tasks page, a click on an issue in the work list opens it over the page, editable, beside its agent's live terminal, which starts, resumes or continues there, and grows into the session's page at the click of a button.
+
+### Patch Changes
+
+- [`e8478d6`](https://github.com/Levix0501/hoot/commit/e8478d6bad7e6f014c70e58636ef066d860e0d16) - In the New issue and routine dialogs, the handles beside each block of the text show as soon as the pointer is over it, rather than only after a click in the text, and no longer vanish as the pointer moves over to them.
+
+- [`8ba9a16`](https://github.com/Levix0501/hoot/commit/8ba9a16552eeaec9a1dc7066896d6df948d9b493) - On the Tasks page, the descriptions of issue cards, written by hand or by the agent, work as the New issue dialog's does, with the same placeholder and a handle beside each block that drags it elsewhere.
+
+- [`018b182`](https://github.com/Levix0501/hoot/commit/018b1826e73b582dd2cf6a79d54782d2cd079427) - The Tasks page's chat and work list now always split its width evenly, whatever the window's size.
+
 ## 0.1.0-alpha.63
 
 ### Minor Changes

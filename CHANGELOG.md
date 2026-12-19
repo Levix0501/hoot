@@ -1,5 +1,13 @@
 # hoot
 
+## 0.1.0-alpha.65
+
+### Minor Changes
+
+- [`f41916a`](https://github.com/Levix0501/hoot/commit/f41916aedc4df4e11e036f716c7abddddd419711) - The sidebar now gives every open session a row of its own under its project or worktree, which a click opens, with each place's closed sessions behind a "closed" row that lists them; project and worktree rows show their branch on a second line and only expand and collapse, a collapsed one showing the agents inside it and their light, and the card that listed a folder's sessions is gone.
+
+- [`f41916a`](https://github.com/Levix0501/hoot/commit/f41916aedc4df4e11e036f716c7abddddd419711) - The sidebar now has a column of projects at its left, beside rows as wide as before: each project is a colored badge with the light of its sessions, a click shows that project alone beside the column, and Chats, Issues and Settings sit at its foot in place of the tabs.
+
 ## 0.1.0-alpha.64
 
 ### Minor Changes

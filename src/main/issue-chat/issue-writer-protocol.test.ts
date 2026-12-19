@@ -200,6 +200,10 @@ const withProject = (project: string) =>
 const withBranch = (branch: string) =>
   parseReply(`<issue><title>A</title><branch>${branch}</branch><description>B</description>`)
 
+/** A reply with an issue of `title` and `description`. */
+const described = (title: string, description: string) =>
+  parseReply(`<issue><title>${title}</title><description>\n${description}\n</description>`)
+
 describe('parseReply', () => {
   it('reads an issue', () => {
     expect(
@@ -283,6 +287,47 @@ describe('parseReply', () => {
         branch: null,
         description: 'Totals are off\nmore',
       },
+    })
+  })
+
+  it('leaves out a description that only says the title again', () => {
+    // As a model wrote it for a request short enough to be the title.
+    expect(
+      described(
+        '让 Agent 创建 issue 支持其他几个 Harness',
+        '让 Agent 创建 issue 支持其他几个 Harness。',
+      ),
+    ).toMatchObject({ issue: { description: '' } })
+    expect(described('让Agent 创建 issue', '“让 Agent 创建 Issue！”')).toMatchObject({
+      issue: { description: '' },
+    })
+    expect(described('Fix the cart total', '**Fix the  cart total.**')).toMatchObject({
+      issue: { description: '' },
+    })
+    expect(described('Fix login on Safari', 'Login on Safari.')).toMatchObject({
+      issue: { description: '' },
+    })
+    // A title taken from the description is not said twice either.
+    expect(parseReply('<issue><description>Totals are off.</description>')).toMatchObject({
+      issue: { title: 'Totals are off', description: '' },
+    })
+    expect(parseReply('{"title": "Fix it", "body": "Fix it."}')).toMatchObject({
+      issue: { title: 'Fix it', description: '' },
+    })
+  })
+
+  it('keeps a description that says anything the title does not', () => {
+    expect(
+      described('Fix the cart total', 'Fix the cart total. Tax is added twice.'),
+    ).toMatchObject({ issue: { description: 'Fix the cart total. Tax is added twice.' } })
+    expect(described('Fix the parser crash on input', 'Input `{}`')).toMatchObject({
+      issue: { description: 'Input `{}`' },
+    })
+    expect(described('Fix the parser crash', '{}')).toMatchObject({ issue: { description: '{}' } })
+    expect(
+      described('Fix the cart total', 'Fix the cart total.\n\n![cart](hoot-media://1/cart.png)'),
+    ).toMatchObject({
+      issue: { description: 'Fix the cart total.\n\n![cart](hoot-media://1/cart.png)' },
     })
   })
 

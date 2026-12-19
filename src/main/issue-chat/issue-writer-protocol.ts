@@ -60,10 +60,10 @@ Reply with the issue in exactly this form, with nothing before or after it:
 - project: its name exactly as <projects> lists it.
 - priority: one of none, low, medium, high, urgent. Take it from what the user says about urgency or impact; none when they give no sign.
 - branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name. A <draft> keeps its branch unless the request changes what the work is.
-- description: Markdown: what the user said and attached, said clearly and in their terms, and about as long as they said it; a request of one sentence gets about one sentence. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
+- description: Markdown: what the user said and attached that the title leaves out, said clearly and in their terms, and no longer than they said it. Between them, the title and the description hold every detail the user gave, each once: the description does not say the title again, in its words or in others, and it stays empty only when the title holds every detail, as it can for a request of one sentence. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
 - Write in the language the user writes in: the title, the description and whatever you say. Keep code names, paths and quoted interface text as they are.
 
-For example, "the cupon feild at checkout is to narrow cant see the hole code" gets the description "The coupon field at checkout is too narrow to show the whole code." and no more: not why it matters, how wide it should be or what has to be true when it is done. And "the button on the orders page does nothing" keeps "the button" as it is: which button they mean is not yours to guess.
+For example, "the cupon feild at checkout is to narrow cant see the hole code" gets the title "Fix the coupon field at checkout" and the description "It is too narrow to show the whole code." and no more: not why it matters, how wide it should be or what has to be true when it is done. "add a dark mode to the settings page" is all said by the title "Add a dark mode to the settings page", so its description stays empty. In "notifications come twice, but only after i log in on a second device", "only after logging in on a second device" is a detail: when the title leaves it out, the description keeps it. And "the button on the orders page does nothing" keeps "the button" as it is: which button they mean is not yours to guess.
 
 # What a message holds
 
@@ -324,6 +324,29 @@ function tidyDescription(description: unknown): string {
   return (fenced ? fenced[1]! : text).trim()
 }
 
+/**
+ * Text as it is compared for what it says: without case, spaces, or the
+ * punctuation at its ends, and with full-width letters and marks as the
+ * usual ones.
+ */
+const sayingKey = (text: string): string =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/^\p{P}+|\p{P}+$/gu, '')
+
+/**
+ * The issue without a description that says nothing its title does not,
+ * which some models write for a request short enough to be the title.
+ */
+function withoutRepeatedTitle(issue: WrittenIssue): WrittenIssue {
+  const said = sayingKey(issue.description)
+  return said !== '' && sayingKey(issue.title).includes(said)
+    ? { ...issue, description: '' }
+    : issue
+}
+
 /** The issue of a reply that is JSON after all, as some models insist on. */
 function fromJson(text: string): WrittenIssue | null {
   const start = text.indexOf('{')
@@ -354,7 +377,8 @@ export type ParsedReply =
 /**
  * Reads the agent's reply. A reply cut off inside the description still
  * gives what was written of it; one without a title takes its description's
- * first line as the title.
+ * first line as the title. A description that only says the title again is
+ * left out.
  */
 export function parseReply(raw: string): ParsedReply {
   const text = raw.trim()
@@ -374,9 +398,11 @@ export function parseReply(raw: string): ParsedReply {
     if (issue.title === '' && issue.description !== '') {
       issue.title = tidyTitle(issue.description.split('\n')[0]).slice(0, TITLE_LENGTH)
     }
-    if (issue.title !== '') return { kind: 'issue', issue }
+    if (issue.title !== '') return { kind: 'issue', issue: withoutRepeatedTitle(issue) }
   }
   const json = fromJson(text)
-  if (json !== null && json.title !== '') return { kind: 'issue', issue: json }
+  if (json !== null && json.title !== '') {
+    return { kind: 'issue', issue: withoutRepeatedTitle(json) }
+  }
   return text === '' ? { kind: 'empty' } : { kind: 'reply', text }
 }

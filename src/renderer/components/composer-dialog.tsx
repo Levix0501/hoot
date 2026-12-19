@@ -170,7 +170,9 @@ export function ComposerDialog({
             ariaLabel={bodyAriaLabel}
             blockHandle
             mediaPlaceId={bodyMediaPlaceId}
-            className="mt-4 [&_.tiptap]:min-h-40"
+            // Over the room on the page's left, where its block handles show,
+            // so that they stay as the pointer goes over to them.
+            className="mt-4 -ml-14 pl-14 [&_.tiptap]:min-h-40"
             testId={bodyTestId}
           />
         </div>

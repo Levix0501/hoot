@@ -311,6 +311,11 @@ export default function DescriptionNotra({
 
   return (
     <NotraEditorView
+      // Mounted with each editor, so that its block handles and menus show at
+      // once: a view mounted before its editor was made (see
+      // `immediatelyRender`) takes it for one that cannot be edited until the
+      // editor's first transaction, such as a click in the description.
+      key={editor?.instanceId}
       editor={editor}
       blockHandle={blockHandle}
       className={cn('issue-description min-w-0', className)}

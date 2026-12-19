@@ -20,11 +20,13 @@ const CHIP = 'rounded-full px-2.5'
 
 /**
  * An issue the chat's agent wrote, as a card: everything on it is typed or
- * picked where it shows. While it is a draft, what is said in the chat
- * changes it, and what the agent changed is pointed out; Confirm ends that,
- * and the agents to queue it for show at once. Picking one adds the issue
- * to the queue, where the card glides to (see `flyToRow`); a card whose
- * project is not one of this computer's waits for one to be picked first.
+ * picked where it shows, its description as in the New issue dialog, with
+ * block handles in the room on its left. While it is a draft, what is said
+ * in the chat changes it, and what the agent changed is pointed out;
+ * Confirm ends that, and the agents to queue it for show at once. Picking
+ * one adds the issue to the queue, where the card glides to (see
+ * `flyToRow`); a card whose project is not one of this computer's waits
+ * for one to be picked first.
  */
 export function IssueCard({ card }: { card: ChatCard }) {
   // The agents show as soon as the issue is confirmed.
@@ -43,7 +45,8 @@ export function IssueCard({ card }: { card: ChatCard }) {
     <article
       ref={article}
       className={cn(
-        'group/card relative rounded-2xl border bg-card px-5 pt-4 pb-3.5 text-card-foreground transition-opacity duration-200',
+        // On the left, the room the description's block handles show in, as in the New issue dialog.
+        'group/card relative rounded-2xl border bg-card pt-4 pr-5 pb-3.5 pl-14 text-card-foreground transition-opacity duration-200',
         rewriting && 'opacity-60',
       )}
       inert={rewriting}
@@ -78,16 +81,24 @@ export function IssueCard({ card }: { card: ChatCard }) {
           <XIcon />
         </Button>
       </div>
-      <DescriptionEditor
+      <div
         // Rewritten by the agent, it starts over with what the agent wrote.
         key={card.rev}
-        markdown={card.body}
-        onChange={(body) => useIssueChat.getState().edit(card.id, { body })}
-        // Pictures and videos in it, as an issue written by hand has, are on this computer.
-        mediaPlaceId={null}
+        // What the agent changed is pointed out around the text, not around the room on its left.
         className={cn('mt-2 rounded-md', flash('body'))}
-        testId="chat-card-body"
-      />
+      >
+        <DescriptionEditor
+          markdown={card.body}
+          onChange={(body) => useIssueChat.getState().edit(card.id, { body })}
+          placeholder="Press / to insert blocks"
+          blockHandle
+          // Pictures and videos in it, as an issue written by hand has, are on this computer.
+          mediaPlaceId={null}
+          // Over the room on the card's left, so that its handles stay as the pointer goes over to them.
+          className="-ml-14 pl-14"
+          testId="chat-card-body"
+        />
+      </div>
       {card.media.length > 0 && (
         <div
           className={cn('mt-3 flex w-fit flex-wrap gap-2 rounded-lg', flash('media'))}
@@ -98,7 +109,8 @@ export function IssueCard({ card }: { card: ChatCard }) {
           ))}
         </div>
       )}
-      <footer className="mt-4 flex flex-wrap items-center gap-1.5">
+      {/* Out over the room on the card's left, as far in as on its right. */}
+      <footer className="mt-4 -ml-14 flex flex-wrap items-center gap-1.5 pl-5">
         <PriorityPicker
           value={card.priority}
           onChange={(priority) => useIssueChat.getState().edit(card.id, { priority })}

@@ -5,11 +5,8 @@ import {
   issueBranchAttempt,
   issueBranchName,
   issueBranchOf,
-  issueOfBranch,
-  issueWorktree,
-  worktreeIssue,
 } from './issue-worktrees'
-import type { WorktreeInfo } from './worktrees'
+import { issueOfBranch, issueWorktree, worktreeIssue, type WorktreeInfo } from './worktrees'
 
 /** A worktree of the project gamma on a branch, or detached for `null`. */
 function worktree(branch: string | null, changes: Partial<WorktreeInfo> = {}): WorktreeInfo {

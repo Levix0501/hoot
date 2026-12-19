@@ -259,6 +259,9 @@ export class ComputerMirror {
     issuesDeleted: (ids) => this.issues.functions.issuesDeleted(ids),
     routinesListing: (routines) => this.routines.functions.routinesListing(routines),
     routinesListed: () => this.routines.functions.routinesListed(),
+    // The Tasks page shows this computer's work alone, and its chat writes here.
+    queueChanged: () => {},
+    issueChatActivity: () => {},
   }
 
   /**

@@ -1,5 +1,7 @@
 import { create } from 'zustand'
+import type { Issue } from '../../../src/shared/issues'
 import type { WindowsPty } from '../../../src/shared/windows-pty'
+import type { QueuedIssue } from '../../../src/shared/work-queue'
 import type { LinkState } from '../remote/computer-link'
 import type {
   Agent,
@@ -51,6 +53,15 @@ export interface ComputerView {
   projectFolders: Record<string, ProjectFolder>
   /** The agents its sessions start with; `null` until it knows them. */
   agents: Agent[] | null
+  /** Its issues; `null` until it listed them. */
+  issues: Issue[] | null
+  /**
+   * The issues in its Tasks page's queue; `null` until it told them, as a
+   * computer of a version before the queue was kept there never does.
+   */
+  queued: QueuedIssue[] | null
+  /** The issues the phone is sending to their agents: their worktrees are being made. */
+  sending: number[]
 }
 
 export interface HootState {
@@ -76,6 +87,9 @@ export function emptyView(name: string): ComputerView {
     worktrees: {},
     projectFolders: {},
     agents: null,
+    issues: null,
+    queued: null,
+    sending: [],
   }
 }
 

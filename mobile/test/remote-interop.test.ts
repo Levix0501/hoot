@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostApi } from '../../src/main/remote/remote-host'
 import { RemoteService } from '../../src/main/remote/remote-service'
 import { removeTestFolder } from '../../src/main/test-support'
+import type { ChatOutcome, ChatResult, ChatTurn } from '../../src/shared/issue-chat'
+import type { Issue } from '../../src/shared/issues'
+import type { QueuedIssue, QueueResult } from '../../src/shared/work-queue'
 import type { Channel } from '../src/remote/channel'
 import { ComputerLink, type HostRpc, type LinkState } from '../src/remote/computer-link'
 import type { ClientFunctions, Welcome } from '../src/remote/host'
@@ -92,12 +95,16 @@ async function pair(phone: PhoneIdentity, port: number, code: string) {
 /** An address where nothing answers: names under `.invalid` never resolve. */
 const NOWHERE = 'nowhere.invalid'
 
-/** What the phone hears from a computer it connects to, at the first of `hosts` that answers. */
+/**
+ * What the phone hears from a computer it connects to, at the first of
+ * `hosts` that answers; its calls wait `callTimeoutMs` for an answer.
+ */
 function connect(
   phone: PhoneIdentity,
   computerId: string,
   port: number,
   hosts: string[] = ['127.0.0.1'],
+  callTimeoutMs?: number,
 ) {
   const heard: { event: string; args: unknown[] }[] = []
   const functions = new Proxy({} as ClientFunctions, {
@@ -129,6 +136,7 @@ function connect(
     disconnected: () => {
       rpc = null
     },
+    callTimeoutMs,
   })
   links.push(link)
   link.start()
@@ -314,6 +322,7 @@ describe('the connection', () => {
       state: () => state,
       issues: () => [],
       routines: () => [],
+      queue: () => [],
       getSessionSnapshot: async () => snapshot,
       writeSession: (...args: unknown[]) => {
         written.push(args)
@@ -336,5 +345,148 @@ describe('the connection', () => {
     await vi.waitFor(() => expect(left).toHaveLength(1))
     connection.link.resume()
     await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+  })
+})
+
+/** `value`, half a second later. */
+const later = <T>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 500))
+
+describe('the queue and the agent that writes issues', () => {
+  const state = {
+    sessions: [],
+    savedSessions: [],
+    chats: [],
+    archived: [],
+    worktrees: {},
+    projectFolders: {},
+    agents: [],
+  }
+  const issue: Issue = {
+    id: 7,
+    projectId: 1,
+    title: 'Fix the login',
+    description: '',
+    status: 'todo',
+    priority: 2,
+    createdAt: 1,
+    completedAt: null,
+    branch: null,
+  }
+  const queued: QueuedIssue[] = [
+    {
+      issueId: 7,
+      agent: {
+        id: 'a1',
+        name: 'Claude Code',
+        harness: 'claude',
+        providerId: 'claude-subscription',
+      },
+      queuedAt: 5,
+    },
+  ]
+
+  it('hears the queue after the issues, and changes it by the computer’s ids', async () => {
+    const phone = await phoneIdentity()
+    const enqueueIssue = vi.fn<(...args: unknown[]) => Promise<QueueResult>>(async () => ({
+      ok: true,
+    }))
+    const dequeueIssue = vi.fn<(...args: unknown[]) => Promise<QueueResult>>(async () => ({
+      ok: true,
+    }))
+    const setQueuedAgent = vi.fn<(...args: unknown[]) => Promise<QueueResult>>(async () => ({
+      ok: false,
+      message: 'The agent no longer exists.',
+    }))
+    const host = await computer({
+      ready: async () => {},
+      state: () => state,
+      issues: () => [issue],
+      routines: () => [],
+      queue: () => queued,
+      viewerLeft: () => {},
+      enqueueIssue,
+      dequeueIssue,
+      setQueuedAgent,
+    })
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, host.fingerprint, host.port)
+    await vi.waitFor(() =>
+      expect(connection.heard).toContainEqual({ event: 'queueChanged', args: [queued] }),
+    )
+    const events = connection.heard.map((heard) => heard.event)
+    expect(events.indexOf('issuesListed')).toBeLessThan(events.indexOf('queueChanged'))
+    const rpc = connection.rpc()!
+    expect(await rpc.enqueueIssue(7, 'a1')).toEqual({ ok: true })
+    expect(enqueueIssue).toHaveBeenCalledWith(7, 'a1')
+    expect(await rpc.dequeueIssue(7)).toEqual({ ok: true })
+    expect(dequeueIssue).toHaveBeenCalledWith(7)
+    expect(await rpc.setQueuedAgent(7, 'gone')).toEqual({
+      ok: false,
+      message: 'The agent no longer exists.',
+    })
+    // The queue changed: every computer connected is told.
+    host.service.broadcast('queueChanged', [])
+    await vi.waitFor(() =>
+      expect(connection.heard).toContainEqual({ event: 'queueChanged', args: [[]] }),
+    )
+  })
+
+  it('talks to the agent as the phone that paired, for as long as the agent takes', async () => {
+    const phone = await phoneIdentity()
+    const stopIssueChat = vi.fn<(computer: string, ...args: unknown[]) => void>()
+    const forgetIssueChat = vi.fn<(computer: string, ...args: unknown[]) => void>()
+    let tell: RemoteService['tellComputer'] | null = null
+    const sendIssueChat = vi.fn<
+      (computer: string, ...args: unknown[]) => Promise<ChatResult<ChatOutcome>>
+    >(async (computerId, value) => {
+      const turn = value as ChatTurn
+      tell?.(computerId, 'issueChatActivity', turn.conversation, { kind: 'thinking' })
+      return later<ChatResult<ChatOutcome>>({
+        ok: true,
+        value: { kind: 'reply', text: 'Which project?' },
+      })
+    })
+    const host = await computer({
+      ready: async () => {},
+      state: () => state,
+      issues: () => [],
+      routines: () => [],
+      queue: () => [],
+      viewerLeft: () => {},
+      sendIssueChat,
+      stopIssueChat,
+      forgetIssueChat,
+      dequeueIssue: () => later<QueueResult>({ ok: true }),
+    })
+    tell = host.service.tellComputer
+    await pair(phone, host.port, host.code)
+    const connection = connect(phone, host.fingerprint, host.port, ['127.0.0.1'], 200)
+    await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+    const rpc = connection.rpc()!
+    const turn: ChatTurn = {
+      conversation: 'c1',
+      picked: 1,
+      agentId: 'a1',
+      text: 'The login page loses what was typed',
+      draft: null,
+      attachments: [],
+    }
+    // Past the time any other call waits for its answer.
+    expect(await rpc.sendIssueChat(turn)).toEqual({
+      ok: true,
+      value: { kind: 'reply', text: 'Which project?' },
+    })
+    expect(sendIssueChat).toHaveBeenCalledWith(phone.fingerprint, turn)
+    expect(connection.heard).toContainEqual({
+      event: 'issueChatActivity',
+      args: ['c1', { kind: 'thinking' }],
+    })
+    await expect(rpc.dequeueIssue(7)).rejects.toThrow('The computer did not answer in time.')
+    await rpc.stopIssueChat('c1')
+    await rpc.forgetIssueChat('c1')
+    await vi.waitFor(() => {
+      expect(stopIssueChat).toHaveBeenCalledWith(phone.fingerprint, 'c1')
+      expect(forgetIssueChat).toHaveBeenCalledWith(phone.fingerprint, 'c1')
+    })
   })
 })

@@ -1,7 +1,20 @@
 import { z } from 'zod'
 import { REPORTED_EVENTS, type HookEventReport } from '../../../src/shared/hoot-cli'
+import type {
+  ChatActivity,
+  ChatIssueText,
+  ChatOutcome,
+  ChatTurn,
+} from '../../../src/shared/issue-chat'
+import {
+  ISSUE_PRIORITIES,
+  ISSUE_STATUSES,
+  type Issue,
+  type NewIssue,
+} from '../../../src/shared/issues'
 import { isBareHost } from '../../../src/shared/remote'
 import { CODING_TOOL_IDS, TOOL_IDS } from '../../../src/shared/tools'
+import type { QueuedIssue } from '../../../src/shared/work-queue'
 import { cleanName } from './protocol'
 
 /**
@@ -128,6 +141,8 @@ export const hostWorktree = z.object({
   branch: z.string().max(1_000).nullable(),
   displayName: z.string().max(1_000),
   name: z.string().max(1_000).nullable(),
+  // The issue it was made for; none from a computer of a version before Hoot recorded it.
+  issueId: z.number().int().positive().nullable().default(null),
   createdAt: time,
   missing: z.boolean(),
 })
@@ -217,6 +232,84 @@ export type Snapshot = z.infer<typeof hostSnapshot>
 /** Why the computer did not do something, as it says it. */
 const failure = z.object({ ok: z.literal(false), message: text })
 
+const rowId = z.number().int().positive()
+const issuePriority = z.literal(ISSUE_PRIORITIES)
+
+/** An issue of the computer's, by its id there. */
+export const hostIssue = z.object({
+  id: rowId,
+  projectId: rowId.nullable(),
+  title: text,
+  description: text,
+  status: z.enum(ISSUE_STATUSES),
+  priority: issuePriority,
+  createdAt: time,
+  completedAt: time.nullable(),
+  // None from a computer of a version before issues had branches.
+  branch: z.string().max(1_000).nullable().default(null),
+}) satisfies z.ZodType<Issue>
+
+/** An issue in the Tasks page's queue, waiting for the agent it was added for. */
+export const hostQueued = z.object({
+  issueId: rowId,
+  agent: z.object({
+    id,
+    name: z.string().max(1_000),
+    harness: z.enum(CODING_TOOL_IDS),
+    providerId: z.string().max(1_000),
+  }),
+  queuedAt: time,
+}) satisfies z.ZodType<QueuedIssue>
+
+export const hostIssueResult = z.union([
+  z.object({ ok: z.literal(true), issue: hostIssue }),
+  failure,
+])
+
+export const hostQueueResult = z.union([z.object({ ok: z.literal(true) }), failure])
+
+/** An issue sent to an agent: in a new worktree there, a saved session sent the issue first. */
+export const hostSendIssueResult = z.union([
+  z.object({
+    ok: z.literal(true),
+    path: hostPath,
+    branch: z.string().max(1_000),
+    session: hostSavedSession,
+    warning: text.nullable(),
+  }),
+  failure,
+])
+
+/** An issue as the agent that writes issues wrote it. */
+const chatIssueText = z.object({
+  title: text,
+  projectId: rowId.nullable(),
+  priority: issuePriority,
+  branch: z.string().max(1_000).nullable(),
+  description: text,
+}) satisfies z.ZodType<ChatIssueText>
+
+/** What the agent that writes issues made of a turn. */
+export const hostChatResult = z.union([
+  z.object({
+    ok: z.literal(true),
+    value: z.union([
+      z.object({ kind: z.literal('issue'), issue: chatIssueText }),
+      z.object({ kind: z.literal('reply'), text }),
+      z.object({ kind: z.literal('stopped') }),
+    ]) satisfies z.ZodType<ChatOutcome>,
+  }),
+  failure,
+])
+
+/** What the agent that writes issues is doing. */
+export const hostChatActivity = z.union([
+  z.object({ kind: z.literal('thinking') }),
+  z.object({ kind: z.literal('tool'), tool: text, target: text }),
+  z.object({ kind: z.literal('writing') }),
+  z.object({ kind: z.literal('retrying'), message: text }),
+]) satisfies z.ZodType<ChatActivity>
+
 export const hostStartResult = z.union([
   z.object({ ok: z.literal(true), session: hostSession }),
   failure,
@@ -264,6 +357,14 @@ export interface HostFunctions {
   createSavedSession(root: string, worktreePath: string | null, agentId: string): unknown
   createChat(agentId: string): unknown
   windowFocused(): void
+  createIssue(issue: NewIssue): unknown
+  sendIssueToAgent(root: string, issueId: number, agentId: string): unknown
+  enqueueIssue(issueId: number, agentId: string): unknown
+  dequeueIssue(issueId: number): unknown
+  setQueuedAgent(issueId: number, agentId: string): unknown
+  sendIssueChat(turn: ChatTurn): unknown
+  stopIssueChat(conversation: string): void
+  forgetIssueChat(conversation: string): void
 }
 
 /**
@@ -294,6 +395,8 @@ export interface ClientFunctions {
   issuesDeleted(ids: unknown): void
   routinesListing(routines: unknown): void
   routinesListed(): void
+  queueChanged(queued: unknown): void
+  issueChatActivity(conversation: unknown, activity: unknown): void
 }
 
 /** The items of a list the computer sent that are what they should be. */

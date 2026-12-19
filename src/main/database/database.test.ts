@@ -614,7 +614,7 @@ describe('the upgrade to the branches of issues', () => {
     `)
     const issues = db.prepare('SELECT * FROM issues ORDER BY id').all()
     db.close()
-    db = openDatabase(file)
+    db = openDatabase(file, MIGRATIONS.slice(0, 19))
     expect(userVersion(db)).toBe(19)
     expect(db.prepare('SELECT * FROM issues ORDER BY id').all()).toEqual(
       issues.map((issue) => ({ ...issue, branch: null })),
@@ -642,6 +642,40 @@ describe('the upgrade to the branches of issues', () => {
     db.exec(`UPDATE issues SET branch = 'fix/login' WHERE id = 1`)
     // The issue a worktree was made for is deleted as any other.
     db.exec(`DELETE FROM issues WHERE id = 1`)
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    db.close()
+  })
+})
+
+describe('the upgrade to the queue', () => {
+  it('keeps the issues and starts with an empty queue, which an issue leaves as it is deleted', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 19))
+    db.exec(`
+      INSERT INTO projects (id, root, list_position) VALUES (1, '/work/delta', 1);
+      INSERT INTO issues (project_id, title, description, status, priority, created_at, completed_at, branch)
+        VALUES (1, 'Q1', '', 'todo', 2, 100, NULL, 'fix/q1'), (1, 'Q2', '', 'todo', 0, 200, NULL, NULL);
+    `)
+    const issues = db.prepare('SELECT * FROM issues ORDER BY id').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    expect(db.prepare('SELECT * FROM issues ORDER BY id').all()).toEqual(issues)
+    expect(db.prepare('SELECT * FROM work_queue').all()).toEqual([])
+    db.exec(`
+      INSERT INTO work_queue (issue_id, agent_id, agent_name, harness, provider_id, queued_at)
+        VALUES (1, 'a1', 'Claude Code', 'claude', 'anthropic', 5), (2, 'a1', 'Claude Code', 'claude', 'anthropic', 6);
+    `)
+    // Each issue is in it once, and only an issue that is there.
+    expect(() =>
+      db.exec(`INSERT INTO work_queue (issue_id, agent_id, agent_name, harness, provider_id, queued_at)
+        VALUES (1, 'a2', 'Pi', 'pi', 'p', 7)`),
+    ).toThrow('UNIQUE constraint failed')
+    expect(() =>
+      db.exec(`INSERT INTO work_queue (issue_id, agent_id, agent_name, harness, provider_id, queued_at)
+        VALUES (9, 'a2', 'Pi', 'pi', 'p', 7)`),
+    ).toThrow('FOREIGN KEY constraint failed')
+    db.exec(`DELETE FROM issues WHERE id = 1`)
+    expect(db.prepare('SELECT issue_id FROM work_queue').all()).toEqual([{ issue_id: 2 }])
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     db.close()
   })

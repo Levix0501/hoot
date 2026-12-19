@@ -38,7 +38,13 @@ import {
   type UnarchiveChatResult,
   type WindowState,
 } from '../shared/ipc'
-import type { Issue, IssueChanges, IssueResult, NewIssue } from '../shared/issues'
+import {
+  statusOnceStarted,
+  type Issue,
+  type IssueChanges,
+  type IssueResult,
+  type NewIssue,
+} from '../shared/issues'
 import {
   MAX_ADDED_FILE_BYTES,
   MAX_OPENED_FILE_BYTES,
@@ -101,6 +107,7 @@ import {
   type WireFormat,
 } from '../shared/providers'
 import { CODING_TOOL_IDS, TOOL_IDS, type CodingToolId } from '../shared/tools'
+import type { QueuedAgent, QueuedIssue, QueueResult } from '../shared/work-queue'
 import type { SystemMemory } from '../shared/usage'
 import type {
   CreateIssueWorktreeResult,
@@ -157,6 +164,7 @@ import {
   type AddIssueMediaResult,
 } from '../shared/issue-media'
 import type { IssueStore } from './issues/issue-store'
+import type { WorkQueue } from './issues/work-queue'
 import type { AddProjectInspection } from './projects/add-project'
 import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
@@ -200,6 +208,8 @@ export interface IpcDependencies {
   appInfo: AppInfo
   projects: ProjectStore
   issues: IssueStore
+  /** The Tasks page's queue, which this window and the computers connected to it share. */
+  workQueue: WorkQueue
   /** The pictures and videos of this computer's issues. */
   issueMedia: IssueMediaStore
   routines: RoutineStore
@@ -388,6 +398,25 @@ const chatTurn = z.strictObject({
     )
     .max(200),
 }) satisfies z.ZodType<ChatTurn>
+/**
+ * A conversation of a computer connected to this one with the Tasks page's
+ * chat, by an id of its own here: each computer names its conversations
+ * as it likes, and this window as its own.
+ */
+const computerConversation = (computer: string, conversation: string): string =>
+  `${computer}/${conversation}`
+/** The most entries of the queue a window kept, before Hoot kept it, that it takes in. */
+const MAX_KEPT_QUEUE = 10_000
+const queuedIssue = z.object({
+  issueId: rowId,
+  agent: z.object({
+    id: agentId,
+    name: z.string().max(1_000),
+    harness: z.enum(CODING_TOOL_IDS),
+    providerId: z.string().min(1).max(200),
+  }),
+  queuedAt: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+}) satisfies z.ZodType<QueuedIssue>
 const chatMediaSource = z.strictObject({
   name: z.string().max(1_000),
   type: z.string().max(200),
@@ -1872,6 +1901,7 @@ export function registerIpc(deps: IpcDependencies): void {
         description,
       })
       const session = deps.chats.createSavedSession(root, created.path, agent, { firstMessage })
+      await startedOn(root, issueId)
       return {
         ok: true,
         path: created.path,
@@ -1881,6 +1911,27 @@ export function registerIpc(deps: IpcDependencies): void {
       }
     } catch (error) {
       return { ok: false, reason: 'failed', message: errorMessage(error) }
+    }
+  }
+
+  /**
+   * What an agent sent an issue makes of it, whoever sent it: out of the
+   * queue, once its worktree is read, so that it shows with its worktree as
+   * it leaves the queue; and in progress, from the backlog or Todo.
+   */
+  const startedOn = async (root: string, issueId: number): Promise<void> => {
+    try {
+      if (deps.workQueue.has(issueId)) {
+        await deps.worktrees.read(root)
+        deps.workQueue.dequeue(issueId)
+      }
+      const issue = deps.issues.get(issueId)
+      if (issue === null) return
+      const status = statusOnceStarted(issue.status)
+      if (status !== issue.status) deps.issues.update(issueId, { status })
+    } catch (error) {
+      // The agent has the issue either way.
+      console.error('Could not take the issue its agent started on out of the queue:', error)
     }
   }
 
@@ -2529,6 +2580,72 @@ export function registerIpc(deps: IpcDependencies): void {
       : place.there.issues.deleteIssue(parsed.data)
   })
 
+  /** One of this computer's agents as the queue keeps it, named as it shows now; `null` for one that is gone. */
+  const queuedAgentOf = (id: string): QueuedAgent | null => {
+    const agent = deps.providers.agent(id)
+    if (agent === undefined) return null
+    return {
+      id: agent.id,
+      name: agentName(agent, deps.providers.getState()),
+      harness: agent.harness,
+      providerId: agent.providerId,
+    }
+  }
+
+  const noAgent = 'The agent no longer exists.'
+
+  /**
+   * What the window does with the Tasks page's queue, for its own window and
+   * for those of the computers connected to it: by this computer's ids.
+   */
+  const queueActions = {
+    enqueue: (issueId: number, id: string): QueueResult => {
+      const agent = queuedAgentOf(id)
+      if (agent === null) return { ok: false, message: noAgent }
+      return deps.workQueue.enqueue(issueId, agent) ? { ok: true } : { ok: false, message: noIssue }
+    },
+    setAgent: (issueId: number, id: string): QueueResult => {
+      const agent = queuedAgentOf(id)
+      if (agent === null) return { ok: false, message: noAgent }
+      return deps.workQueue.setAgent(issueId, agent)
+        ? { ok: true }
+        : { ok: false, message: 'The issue is no longer in the queue.' }
+    },
+  }
+
+  handle(IpcChannel.listQueue, () => deps.workQueue.list())
+  handle(IpcChannel.enqueueIssue, (_event, ...args): QueueResult => {
+    const parsed = z.tuple([rowId, agentId]).safeParse(args)
+    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+    return queueActions.enqueue(...parsed.data)
+  })
+  handle(IpcChannel.dequeueIssue, (_event, value) => {
+    const parsed = rowId.safeParse(value)
+    if (parsed.success) deps.workQueue.dequeue(parsed.data)
+  })
+  handle(IpcChannel.setQueuedAgent, (_event, ...args): QueueResult => {
+    const parsed = z.tuple([rowId, agentId]).safeParse(args)
+    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+    return queueActions.setAgent(...parsed.data)
+  })
+  // Each entry on its own: one the window kept wrong is left out.
+  handle(IpcChannel.takeKeptQueue, (_event, value) => {
+    const parsed = z.array(z.unknown()).max(MAX_KEPT_QUEUE).safeParse(value)
+    if (!parsed.success) return
+    deps.workQueue.takeKept(
+      parsed.data.flatMap((entry) => {
+        const kept = queuedIssue.safeParse(entry)
+        return kept.success ? [kept.data] : []
+      }),
+    )
+  })
+  // Wherever the change came from: this window, another computer's, an
+  // agent started on an issue in it, or the issue deleted.
+  deps.workQueue.on('changed', (queued) => {
+    send(IpcChannel.queueChanged, queued)
+    deps.remote.broadcast('queueChanged', queued)
+  })
+
   const noRoutine = 'The routine no longer exists.'
   const notListed = 'The project is not in the list.'
 
@@ -2695,6 +2812,39 @@ export function registerIpc(deps: IpcDependencies): void {
     return there === null ? routineActions.run(parsed.data) : there.routines.runRoutine(parsed.data)
   })
 
+  /**
+   * A turn of the Tasks page's chat, of this window's or of a computer
+   * connected to this one, whose conversations go by ids of their own (see
+   * `computerConversation`).
+   */
+  const issueChatTurn = (
+    turn: ChatTurn,
+    onActivity: (activity: ChatActivity) => void,
+  ): Promise<ChatResult<ChatOutcome>> => {
+    const { agentId: writer, ...rest } = turn
+    const { writer: openCode, claudeWriter: claude } = deps.issueChat
+    return chatResult(async () => {
+      const agent = writerAgent(writer, deps.providers, deps.models.catalogs())
+      const projects = deps.projects.list()
+      // A conversation goes on in the harness of the agent that writes now;
+      // back in the other one, it starts afresh there.
+      if (agent.harness === 'claude') {
+        openCode.forget(turn.conversation)
+        return claude.send({ ...rest, agent: agent.agent, projects }, onActivity)
+      }
+      claude.forget(turn.conversation)
+      return openCode.send({ ...rest, model: agent.model, projects }, onActivity)
+    })
+  }
+  const stopIssueChat = (conversation: string) => {
+    void deps.issueChat.writer.stop(conversation)
+    void deps.issueChat.claudeWriter.stop(conversation)
+  }
+  const forgetIssueChat = (conversation: string) => {
+    deps.issueChat.writer.forget(conversation)
+    deps.issueChat.claudeWriter.forget(conversation)
+  }
+
   on(IpcChannel.warmIssueChat, () => {
     deps.issueChat.writer
       .warm()
@@ -2710,34 +2860,17 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!turn.attachments.every((attachment) => path.isAbsolute(attachment.path))) {
       return { ok: false, message: 'Invalid request.' }
     }
-    const { agentId: writer, ...rest } = turn
-    const { writer: openCode, claudeWriter: claude } = deps.issueChat
-    const onActivity = (activity: ChatActivity) =>
-      send(IpcChannel.issueChatActivity, turn.conversation, activity)
-    return chatResult(async () => {
-      const agent = writerAgent(writer, deps.providers, deps.models.catalogs())
-      const projects = deps.projects.list()
-      // A conversation goes on in the harness of the agent that writes now;
-      // back in the other one, it starts afresh there.
-      if (agent.harness === 'claude') {
-        openCode.forget(turn.conversation)
-        return claude.send({ ...rest, agent: agent.agent, projects }, onActivity)
-      }
-      claude.forget(turn.conversation)
-      return openCode.send({ ...rest, model: agent.model, projects }, onActivity)
-    })
+    return issueChatTurn(turn, (activity) =>
+      send(IpcChannel.issueChatActivity, turn.conversation, activity),
+    )
   })
   on(IpcChannel.stopIssueChat, (value) => {
     const parsed = chatConversation.safeParse(value)
-    if (!parsed.success) return
-    void deps.issueChat.writer.stop(parsed.data)
-    void deps.issueChat.claudeWriter.stop(parsed.data)
+    if (parsed.success) stopIssueChat(parsed.data)
   })
   on(IpcChannel.forgetIssueChat, (value) => {
     const parsed = chatConversation.safeParse(value)
-    if (!parsed.success) return
-    deps.issueChat.writer.forget(parsed.data)
-    deps.issueChat.claudeWriter.forget(parsed.data)
+    if (parsed.success) forgetIssueChat(parsed.data)
   })
   handle(IpcChannel.saveChatMedia, async (_event, value): Promise<ChatResult<ChatMedia>> => {
     const parsed = chatMediaSource.safeParse(value)
@@ -3109,6 +3242,44 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = z.tuple([projectRoot, rowId, agentId]).safeParse(args)
       if (!parsed.success) return { ok: false, reason: 'invalid', message: 'Invalid request.' }
       return sendIssueToAgent(...parsed.data)
+    },
+    queue: () => deps.workQueue.list(),
+    enqueueIssue: async (...args) => {
+      const parsed = z.tuple([rowId, agentId]).safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+      return queueActions.enqueue(...parsed.data)
+    },
+    dequeueIssue: async (value) => {
+      const parsed = rowId.safeParse(value)
+      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+      deps.workQueue.dequeue(parsed.data)
+      return { ok: true }
+    },
+    setQueuedAgent: async (...args) => {
+      const parsed = z.tuple([rowId, agentId]).safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+      return queueActions.setAgent(...parsed.data)
+    },
+    // Nothing of the other computer's can be attached: its paths say nothing here.
+    sendIssueChat: async (computer, value) => {
+      const parsed = chatTurn.safeParse(value)
+      if (!parsed.success || parsed.data.attachments.length > 0) {
+        return { ok: false, message: 'Invalid request.' }
+      }
+      const { conversation } = parsed.data
+      return issueChatTurn(
+        { ...parsed.data, conversation: computerConversation(computer, conversation) },
+        (activity) =>
+          deps.remote.tellComputer(computer, 'issueChatActivity', conversation, activity),
+      )
+    },
+    stopIssueChat: (computer, value) => {
+      const parsed = chatConversation.safeParse(value)
+      if (parsed.success) stopIssueChat(computerConversation(computer, parsed.data))
+    },
+    forgetIssueChat: (computer, value) => {
+      const parsed = chatConversation.safeParse(value)
+      if (parsed.success) forgetIssueChat(computerConversation(computer, parsed.data))
     },
     addIssueMedia: async (...args) => {
       const parsed = z.tuple([z.string().max(255), hostAddedIssueMedia]).safeParse(args)

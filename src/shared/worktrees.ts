@@ -350,3 +350,41 @@ export type StartMergeAndDeletionResult =
 export type StartDeletionResult =
   | { ok: true; session: SavedSessionInfo }
   | { ok: false; message: string }
+
+/**
+ * The number of the issue a branch is one of, as Hoot named the branches of
+ * issues before it recorded which issue a worktree is for: 12 for `issue-12`,
+ * `issue-12-2` or `issue-12-login`; `null` for any other name.
+ */
+export function issueOfBranch(branch: string): number | null {
+  const match = /^issue-([1-9]\d*)(?:-|$)/.exec(branch)
+  if (match === null) return null
+  const issueId = Number(match[1])
+  return Number.isSafeInteger(issueId) ? issueId : null
+}
+
+/**
+ * The issue a worktree is for: the one Hoot made it for, or for one Hoot
+ * did not record, the one whose number its branch has, as Hoot named the
+ * branches of issues before (see `issueOfBranch`); `null` for none.
+ */
+export function worktreeIssue(worktree: Pick<WorktreeInfo, 'issueId' | 'branch'>): number | null {
+  if (worktree.issueId !== null) return worktree.issueId
+  return worktree.branch === null ? null : issueOfBranch(worktree.branch)
+}
+
+/**
+ * The worktree work on an issue goes on in, among the worktrees of the
+ * project the issue belongs to: one whose folder exists, for the issue (see
+ * `worktreeIssue`); the first in the sidebar's order when there are several.
+ * `null` when there is none.
+ */
+export function issueWorktree(
+  worktrees: readonly WorktreeInfo[],
+  issueId: number,
+): WorktreeInfo | null {
+  const candidates = worktrees.filter(
+    (worktree) => !worktree.missing && worktreeIssue(worktree) === issueId,
+  )
+  return candidates.toSorted(compareWorktrees)[0] ?? null
+}

@@ -22,6 +22,7 @@ import type {
   StartSessionResult,
   UnarchiveChatResult,
 } from '../../shared/ipc'
+import type { ChatActivity, ChatOutcome, ChatResult, ChatTurn } from '../../shared/issue-chat'
 import { issueMediaNameOf, type AddIssueMediaResult } from '../../shared/issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from '../../shared/issues'
 import type { KeptProgramStatus } from '../../shared/program-status'
@@ -52,6 +53,7 @@ import type {
   StartMergeAndDeletionResult,
   WorktreeInfo,
 } from '../../shared/worktrees'
+import type { QueuedIssue, QueueResult } from '../../shared/work-queue'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from '../issues/issue-schemas'
 import { cleanName } from './pairing'
 
@@ -256,6 +258,26 @@ export interface HostFunctions {
    * the answer comes.
    */
   sendIssueToAgent(root: string, issueId: number, agentId: string): Promise<SendIssueToAgentResult>
+  /*
+   * What the host's own window does with the Tasks page's queue, by the
+   * host's ids. What it changes is told before the answer comes (see
+   * `ClientFunctions.queueChanged`).
+   */
+  enqueueIssue(issueId: number, agentId: string): Promise<QueueResult>
+  dequeueIssue(issueId: number): Promise<QueueResult>
+  setQueuedAgent(issueId: number, agentId: string): Promise<QueueResult>
+  /**
+   * Says a turn of a conversation with the agent that writes issues there,
+   * with nothing attached; resolves with what the agent made of it. Each
+   * computer's conversations are its own, whatever their ids, and what the
+   * agent does in them is told that computer alone (see
+   * `ClientFunctions.issueChatActivity`).
+   */
+  sendIssueChat(turn: ChatTurn): Promise<ChatResult<ChatOutcome>>
+  /** Stops what the agent does in one of the computer's conversations. */
+  stopIssueChat(conversation: string): void
+  /** One of the computer's conversations is over: its next turn would start afresh. */
+  forgetIssueChat(conversation: string): void
   /**
    * Keeps a picture or a video added to the description of an issue there,
    * of the type `type`, in base64 (see `IssueMediaStore.add`).
@@ -301,6 +323,8 @@ export const HOST_EVENTS = [
   'setChatTitle',
   'watchFiles',
   'windowFocused',
+  'stopIssueChat',
+  'forgetIssueChat',
 ] as const satisfies (keyof HostFunctions)[]
 
 /**
@@ -308,7 +332,8 @@ export const HOST_EVENTS = [
  * connection stays up, rather than `CALL_TIMEOUT_MS`: those that run Git
  * there, which may take minutes, as making a worktree does, and which the
  * host's own window waits for without a limit too; and adding a picture or a
- * video to an issue there, which takes as long as the file is large.
+ * video to an issue there, which takes as long as the file is large; and a
+ * turn of the agent that writes issues, which takes as long as it works.
  */
 export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'newWorktreeOptions',
@@ -320,6 +345,7 @@ export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'sendIssueToAgent',
   'runRoutine',
   'addIssueMedia',
+  'sendIssueChat',
 ]
 
 /**
@@ -374,6 +400,16 @@ export interface ClientFunctions {
   routinesListing(routines: Routine[]): void
   /** With the parts before, the routines replace what the client kept. */
   routinesListed(): void
+  /**
+   * The Tasks page's queue, as it is now: told as the computer connects,
+   * after the issues, and whenever it changes.
+   */
+  queueChanged(queued: QueuedIssue[]): void
+  /**
+   * What the agent that writes issues is doing in one of the computer's
+   * conversations (see `HostFunctions.sendIssueChat`), as it changes.
+   */
+  issueChatActivity(conversation: string, activity: ChatActivity): void
 }
 
 /** Every function of `ClientFunctions`, all of which the host sends as events. */
@@ -401,6 +437,8 @@ export const CLIENT_EVENTS = [
   'issuesDeleted',
   'routinesListing',
   'routinesListed',
+  'queueChanged',
+  'issueChatActivity',
 ] as const satisfies (keyof ClientFunctions)[]
 
 /** The changes the host tells every paired computer it serves. */

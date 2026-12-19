@@ -1,88 +1,154 @@
-import { router } from 'expo-router'
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { sessionsSummary, type SessionState } from '../../../src/renderer/lib/session-state'
-import { removeComputer } from '../state/hoot'
-import { stateOf } from '../state/selectors'
-import { useHoot, type ComputerView, type PairedComputer } from '../state/store'
-import { addComputer } from '../ui/header-buttons'
-import { Icon } from '../ui/icon'
-import { Row } from '../ui/rows'
+import { router, Stack } from 'expo-router'
+import { useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { WorkItem } from '../../../src/renderer/store/work-items'
+import { formatAddress } from '../../../src/shared/remote'
+import { clientOf, reconnect } from '../state/hoot'
+import { useHoot, type PairedComputer } from '../state/store'
+import { removeFromQueue } from '../state/task-actions'
+import { useTaskSections } from '../state/tasks'
+import { choose } from '../ui/choose'
+import { addComputer, HomeTitle, NewIssueButton, ProjectsButton } from '../ui/header-buttons'
+import { ComposerLauncher, TaskList } from '../ui/tasks'
 import { LINK_TEXT } from '../ui/texts'
 import { useColors } from '../ui/theme'
 
-/** A computer's light: how its connection goes, and once connected, its sessions' most pressing state. */
-function lightOf(view: ComputerView | undefined): SessionState | null {
-  if (view === undefined) return null
-  switch (view.link) {
-    case 'connecting':
-      return 'starting'
-    case 'connected': {
-      const states = Object.values(view.sessions).map((session) => stateOf(view, session))
-      return sessionsSummary(states)?.state ?? null
-    }
-    case 'offline':
-      return 'offline'
-    default:
-      return 'error'
-  }
-}
-
-function confirmRemove(computer: PairedComputer) {
-  Alert.alert(`Remove ${computer.name}?`, undefined, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Remove', style: 'destructive', onPress: () => removeComputer(computer.id) },
-  ])
-}
-
-export default function Computers() {
+/** Over the tasks while the computer is not connected: why, and for one that forgot the phone, Pair. */
+function LinkBanner({ computer }: { computer: PairedComputer }) {
   const colors = useColors()
-  const loaded = useHoot((state) => state.loaded)
-  const computers = useHoot((state) => state.computers)
-  const views = useHoot((state) => state.views)
+  const link = useHoot((state) => state.views[computer.id]?.link ?? 'connecting')
+  if (link === 'connected') return null
+  // Paired anew, at the first address it has.
+  const repair = () =>
+    router.push({
+      pathname: '/pair',
+      params: { address: formatAddress({ host: computer.hosts[0]!, port: computer.port }) },
+    })
+  return (
+    <View style={[styles.banner, { backgroundColor: colors.accent }]}>
+      <Text style={[styles.bannerText, { color: colors.muted }]}>{LINK_TEXT[link]}</Text>
+      {link === 'unpaired' && (
+        <Pressable hitSlop={8} onPress={repair}>
+          <Text style={[styles.bannerAction, { color: colors.foreground }]}>Pair</Text>
+        </Pressable>
+      )}
+    </View>
+  )
+}
+
+/**
+ * The header over a computer's tasks: its name, which switches computers,
+ * its projects and chats, and an issue written by hand. Without a
+ * computer, it has no buttons, as an empty one would still show its
+ * background on iOS.
+ */
+const tasksHeader = {
+  headerTitle: () => <HomeTitle />,
+  headerLeft: () => <ProjectsButton />,
+  headerRight: () => <NewIssueButton />,
+}
+const emptyHeader = {
+  title: 'Hoot',
+  headerTitle: undefined,
+  headerLeft: undefined,
+  headerRight: undefined,
+}
+
+/** A long press on a queued task offers to take it out of the queue. */
+function queuedMenu(computerId: string, item: WorkItem): void {
+  choose(['Remove from queue'], () => void removeFromQueue(computerId, item.issue.id), {
+    title: item.issue.title,
+    destructive: 0,
+  })
+}
+
+/**
+ * The tasks of the computer shown, by whose move it is: those that need the
+ * user, those whose agents work, the queue, and the latest done; at the
+ * foot, the box that tells the agent writing issues what needs doing.
+ */
+function Tasks({ computer }: { computer: PairedComputer }) {
+  const insets = useSafeAreaInsets()
+  const sections = useTaskSections(computer.id)
+  const sending = useHoot((state) => state.views[computer.id]?.sending ?? [])
+  const [refreshing, setRefreshing] = useState(false)
+  const id = computer.id
+
+  const refresh = () => {
+    setRefreshing(true)
+    reconnect(id)
+    clientOf(id)?.focused()
+    setTimeout(() => setRefreshing(false), 600)
+  }
 
   return (
-    <>
-      {loaded && computers.length === 0 ? (
-        <View style={styles.empty}>
-          <Pressable
-            onPress={addComputer}
-            style={({ pressed }) => [
-              styles.primary,
-              { backgroundColor: colors.foreground, opacity: pressed ? 0.8 : 1 },
-            ]}
-          >
-            <Text style={[styles.primaryText, { color: colors.background }]}>Add Computer</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <FlatList
-          data={computers}
-          keyExtractor={(computer) => computer.id}
-          contentInsetAdjustmentBehavior="automatic"
-          renderItem={({ item }) => {
-            const view = views[item.id]
-            const link = view?.link ?? 'connecting'
-            return (
-              <Row
-                icon="monitor"
-                name={view?.name ?? item.name}
-                detail={link === 'connected' ? undefined : LINK_TEXT[link]}
-                state={lightOf(view)}
-                onPress={() =>
-                  router.push({ pathname: '/[computer]', params: { computer: item.id } })
-                }
-                onLongPress={() => confirmRemove(item)}
-                trailing={<Icon name="chevron-right" size={16} color={colors.faint} />}
-              />
-            )
-          }}
+    <View style={styles.screen}>
+      <Stack.Screen options={tasksHeader} />
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.list}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+      >
+        <LinkBanner computer={computer} />
+        {sections !== null && (
+          <TaskList
+            computerId={id}
+            sections={sections}
+            sending={sending}
+            onLongPressQueued={(item) => queuedMenu(id, item)}
+          />
+        )}
+      </ScrollView>
+      <View style={[styles.foot, { paddingBottom: insets.bottom + 6 }]}>
+        <ComposerLauncher
+          onPress={() => router.push({ pathname: '/[computer]/writer', params: { computer: id } })}
         />
-      )}
-    </>
+      </View>
+    </View>
+  )
+}
+
+/** The phone's home: the tasks of the computer chosen last, or, before it paired with any, Add Computer. */
+export default function Home() {
+  const colors = useColors()
+  const loaded = useHoot((state) => state.loaded)
+  const computer = useHoot((state) => state.computers[0])
+  if (computer !== undefined) return <Tasks computer={computer} />
+  if (!loaded) return <Stack.Screen options={emptyHeader} />
+  return (
+    <View style={styles.empty}>
+      <Stack.Screen options={emptyHeader} />
+      <Pressable
+        onPress={addComputer}
+        style={({ pressed }) => [
+          styles.primary,
+          { backgroundColor: colors.foreground, opacity: pressed ? 0.8 : 1 },
+        ]}
+      >
+        <Text style={[styles.primaryText, { color: colors.background }]}>Add Computer</Text>
+      </Pressable>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  list: { paddingTop: 6, paddingBottom: 20 },
+  foot: { paddingTop: 8 },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 16,
+    marginTop: 2,
+    marginBottom: 8,
+    paddingHorizontal: 14,
+    height: 40,
+    borderRadius: 10,
+  },
+  bannerText: { fontSize: 14 },
+  bannerAction: { fontSize: 14, fontWeight: '600' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   primary: { paddingHorizontal: 20, height: 44, borderRadius: 10, justifyContent: 'center' },
   primaryText: { fontSize: 15, fontWeight: '600' },

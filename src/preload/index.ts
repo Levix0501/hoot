@@ -269,6 +269,13 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.givenIssueDescription, issueId, sessionId),
   onIssuesChanged: (listener) => subscribe(IpcChannel.issuesChanged, listener),
   onIssuesDeleted: (listener) => subscribe(IpcChannel.issuesDeleted, listener),
+  listQueue: () => ipcRenderer.invoke(IpcChannel.listQueue),
+  enqueueIssue: (issueId, agentId) => ipcRenderer.invoke(IpcChannel.enqueueIssue, issueId, agentId),
+  dequeueIssue: (issueId) => ipcRenderer.invoke(IpcChannel.dequeueIssue, issueId),
+  setQueuedAgent: (issueId, agentId) =>
+    ipcRenderer.invoke(IpcChannel.setQueuedAgent, issueId, agentId),
+  takeKeptQueue: (kept) => ipcRenderer.invoke(IpcChannel.takeKeptQueue, kept),
+  onQueueChanged: (listener) => subscribe(IpcChannel.queueChanged, listener),
   onSessionStartRequested: (listener) => subscribe(IpcChannel.sessionStartRequested, listener),
   answerSessionStart: (requestId, answer) =>
     ipcRenderer.send(IpcChannel.answerSessionStart, requestId, answer),

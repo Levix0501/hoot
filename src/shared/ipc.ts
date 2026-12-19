@@ -28,6 +28,7 @@ import type {
 } from './issue-chat'
 import type { AddIssueMediaResult } from './issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
+import type { QueuedIssue, QueueResult } from './work-queue'
 import type { LaunchSettings } from './launch-settings'
 import type {
   Agent,
@@ -458,6 +459,12 @@ export const IpcChannel = {
   givenIssueDescription: 'issues:given-description',
   issuesChanged: 'issues:changed',
   issuesDeleted: 'issues:deleted',
+  listQueue: 'work-queue:list',
+  enqueueIssue: 'work-queue:enqueue',
+  dequeueIssue: 'work-queue:dequeue',
+  setQueuedAgent: 'work-queue:set-agent',
+  takeKeptQueue: 'work-queue:take-kept',
+  queueChanged: 'work-queue:changed',
   sessionStartRequested: 'session:start-requested',
   answerSessionStart: 'session:answer-start',
   writeClipboardText: 'clipboard:write-text',
@@ -1126,6 +1133,24 @@ export interface HootApi {
   onIssuesChanged(listener: (issues: Issue[]) => void): () => void
   /** Issues were deleted, from the window or on another computer, or no longer show. */
   onIssuesDeleted(listener: (ids: number[]) => void): () => void
+  /** The Tasks page's queue, in the order its issues were added (see `QueuedIssue`). */
+  listQueue(): Promise<QueuedIssue[]>
+  /**
+   * Adds one of this computer's issues to the queue for one of its agents, at
+   * its end, also when it was in it already.
+   */
+  enqueueIssue(issueId: number, agentId: string): Promise<QueueResult>
+  /** Takes an issue out of the queue; it stays an issue. */
+  dequeueIssue(issueId: number): Promise<void>
+  /** Queues an issue for another agent, in its place. */
+  setQueuedAgent(issueId: number, agentId: string): Promise<QueueResult>
+  /** Takes in what the window kept of the queue before Hoot kept it. */
+  takeKeptQueue(kept: QueuedIssue[]): Promise<void>
+  /**
+   * The queue changed: from the window, from a computer connected to this
+   * one, or as an agent was started on an issue in it, or the issue deleted.
+   */
+  onQueueChanged(listener: (queued: QueuedIssue[]) => void): () => void
   /** hoot asked for a session for an issue, which the window starts without showing it. */
   onSessionStartRequested(listener: (request: SessionStartRequest) => void): () => void
   /** Says how a session that hoot asked for started. */

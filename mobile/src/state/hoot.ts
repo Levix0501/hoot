@@ -121,9 +121,21 @@ export async function pair(place: PairingPlace, code: string): Promise<PairResul
     port: place.port,
   }
   const others = useHoot.getState().computers.filter((candidate) => candidate.id !== computer.id)
-  setComputers([...others, computer])
+  // The computer just paired with is the one whose tasks show.
+  setComputers([computer, ...others])
   connect(computer)
   return { ok: true, computer }
+}
+
+/**
+ * The computer the phone shows the tasks of: the first of those it paired
+ * with, which another becomes once the user chose it.
+ */
+export function chooseComputer(id: string): void {
+  const { computers } = useHoot.getState()
+  const chosen = computers.find((computer) => computer.id === id)
+  if (chosen === undefined || computers[0] === chosen) return
+  setComputers([chosen, ...computers.filter((computer) => computer !== chosen)])
 }
 
 /** Forgets a computer: the phone no longer connects to it. */

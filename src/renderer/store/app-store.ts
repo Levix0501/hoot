@@ -32,7 +32,6 @@ import type {
   SessionStartAnswer,
   ToolsState,
 } from '../../shared/ipc'
-import { issueWorktree } from '../../shared/issue-worktrees'
 import {
   isCompleted,
   issueIdentifier,
@@ -84,7 +83,11 @@ import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockerText } from '../../shared/start-blockers'
 import { getTool, normalizeHarnessOrder, type CodingToolId, type ToolId } from '../../shared/tools'
 import type { UpdateCheck, UpdateState } from '../../shared/updates'
-import type { CreateIssueWorktreeResult, WorktreeInfo } from '../../shared/worktrees'
+import {
+  issueWorktree,
+  type CreateIssueWorktreeResult,
+  type WorktreeInfo,
+} from '../../shared/worktrees'
 import { afterHookEvent, afterTitle, type Attention, type Failure } from '../lib/session-state'
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
@@ -174,7 +177,7 @@ import {
   tabKey,
   tabStrip,
 } from './session-order'
-import { useWorkQueue } from './work-queue-store'
+import { startWorkQueue } from './work-queue-store'
 import { worktreeRows, type WorktreeRow } from './worktree-rows'
 
 /** The pages of the settings, in the order the settings list them. */
@@ -3286,6 +3289,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       // another computer.
       api.onIssuesChanged(applyChangedIssues)
       api.onIssuesDeleted((ids) => removeIssues(new Set(ids)))
+      void startWorkQueue()
       // The Project filter forgets the projects another computer no longer
       // lists, as those of a computer removed.
       useRemoteStore.subscribe(({ remote }, previous) => {
@@ -4219,17 +4223,9 @@ export const useAppStore = create<AppState>()((set, get) => {
           failToCreateIssueWorktree(issueId, result)
           return false
         }
-        // Its agent has it now, wherever it was sent from. A queued issue's
-        // worktree is read from Git at once rather than at the next look, so
-        // that its row moves from the queue to the work without leaving the
-        // work list for a moment.
-        if (useWorkQueue.getState().queued.some((entry) => entry.issueId === issueId)) {
-          const listed = await api.readWorktrees(root).catch(() => null)
-          if (listed !== null && projectRootOf(get().projects, issue.projectId) === root) {
-            applyWorktrees(root, listed)
-          }
-        }
-        useWorkQueue.getState().dequeue(issueId)
+        // Its agent has it now, wherever it was sent from: Hoot took it out
+        // of the queue, once its worktree showed, and put it in progress, as
+        // the window does where another computer's Hoot left that undone.
         // Unless its project left the list meanwhile.
         if (projectRootOf(get().projects, issue.projectId) !== root) return true
         if (result.warning) warnAboutWorktree(result.warning)

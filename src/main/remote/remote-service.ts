@@ -166,4 +166,13 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
   ): void => {
     this.host.tell(viewer, event, ...args)
   }
+
+  /** Tells one paired computer something meant for it alone (see `HostApi`). */
+  readonly tellComputer = <K extends keyof HostEvents>(
+    computer: string,
+    event: K,
+    ...args: Parameters<HostEvents[K]>
+  ): void => {
+    this.host.tellComputer(computer, event, ...args)
+  }
 }

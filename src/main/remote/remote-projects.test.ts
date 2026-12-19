@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import type { BirpcReturn } from 'birpc'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
@@ -19,11 +20,17 @@ import {
 } from '../../shared/remote'
 import type { Routine } from '../../shared/routines'
 import type { SessionInfo } from '../../shared/session'
+import type { QueuedIssue } from '../../shared/work-queue'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import { removeTestFolder } from '../test-support'
 import type { RemoteComputersEvents } from './remote-computers'
 import { listenOnFirstFree, listingParts, type HostApi } from './remote-host'
-import { MAX_REMOTE_ADDED_FILE_BYTES, type HostState } from './remote-protocol'
+import {
+  MAX_REMOTE_ADDED_FILE_BYTES,
+  type ClientFunctions,
+  type HostFunctions,
+  type HostState,
+} from './remote-protocol'
 import { RemoteService } from './remote-service'
 
 let folder: string
@@ -154,6 +161,7 @@ function fakeApi(
     state: vi.fn<HostApi['state']>(state),
     issues: vi.fn<HostApi['issues']>(issues),
     routines: vi.fn<HostApi['routines']>(routines),
+    queue: vi.fn<HostApi['queue']>(() => []),
     getSessionSnapshot: vi.fn<HostApi['getSessionSnapshot']>(async () => SNAPSHOT),
     startSession: vi.fn<HostApi['startSession']>(async () => ({ ok: false, message: 'Not now.' })),
     closeSession: vi.fn<HostApi['closeSession']>(async () => {}),
@@ -217,6 +225,18 @@ function fakeApi(
       message: 'Not now.',
     })),
     readIssueMedia: vi.fn<HostApi['readIssueMedia']>(async () => null),
+    enqueueIssue: vi.fn<HostApi['enqueueIssue']>(async () => ({ ok: false, message: 'Not now.' })),
+    dequeueIssue: vi.fn<HostApi['dequeueIssue']>(async () => ({ ok: true })),
+    setQueuedAgent: vi.fn<HostApi['setQueuedAgent']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    sendIssueChat: vi.fn<HostApi['sendIssueChat']>(async () => ({
+      ok: false,
+      message: 'Not now.',
+    })),
+    stopIssueChat: vi.fn<HostApi['stopIssueChat']>(),
+    forgetIssueChat: vi.fn<HostApi['forgetIssueChat']>(),
     createRoutine: vi.fn<HostApi['createRoutine']>(async () => ({
       ok: false,
       message: 'Not now.',
@@ -1128,6 +1148,88 @@ describe('the issues of another computer', () => {
     expect(ofIssues(heard)).toEqual([['issues-deleted', [there(12), there(13)]]])
     expect(client.computers.issues()).toEqual([])
     expect(client.computers.ofId(there(12))).toBeUndefined()
+  })
+})
+
+/**
+ * The connection to the host as a computer that calls what the window here
+ * does not, such as a phone: its functions there, and its own, which a test
+ * replaces to hear what the host tells it.
+ */
+function hostRpc(client: RemoteService, root: string) {
+  const computer = client.computers.ofPath(root)
+  const rpc = (computer as unknown as { rpc: BirpcReturn<HostFunctions, ClientFunctions> | null })
+    ?.rpc
+  if (rpc == null) throw new Error('Not connected.')
+  return rpc
+}
+
+const QUEUED: QueuedIssue = {
+  issueId: 12,
+  agent: { id: 'claude', name: 'Claude subscription', harness: 'claude', providerId: 'anthropic' },
+  queuedAt: 1_000,
+}
+
+describe('the queue and the chat of a computer connected to this one', () => {
+  it('are told it as it connects, after the issues, and each change to it', async () => {
+    const { host, client, api, at } = await connect(() => STATE, { issues: () => HOST_ISSUES })
+    api.queue.mockReturnValue([QUEUED])
+    await vi.waitFor(() => expect(api.queue).toHaveBeenCalled())
+    expect(api.issues.mock.invocationCallOrder[0]).toBeLessThan(
+      api.queue.mock.invocationCallOrder[0],
+    )
+    const rpc = hostRpc(client, at(ROOT))
+    const queueChanged = vi.fn<ClientFunctions['queueChanged']>()
+    rpc.$functions.queueChanged = queueChanged
+    host.broadcast('queueChanged', [])
+    await vi.waitFor(() => expect(queueChanged).toHaveBeenCalledWith([]))
+  })
+
+  it('change the queue there by the host’s ids', async () => {
+    const { client, api, at } = await connect(() => STATE, { issues: () => HOST_ISSUES })
+    const rpc = hostRpc(client, at(ROOT))
+    api.enqueueIssue.mockResolvedValue({ ok: true })
+    expect(await rpc.enqueueIssue(12, 'claude')).toEqual({ ok: true })
+    expect(api.enqueueIssue).toHaveBeenCalledWith(12, 'claude')
+    expect(await rpc.setQueuedAgent(12, 'pi')).toEqual({ ok: false, message: 'Not now.' })
+    expect(api.setQueuedAgent).toHaveBeenCalledWith(12, 'pi')
+    expect(await rpc.dequeueIssue(12)).toEqual({ ok: true })
+    expect(api.dequeueIssue).toHaveBeenCalledWith(12)
+  })
+
+  it('talk with the agent that writes issues there as the computer they are, for as long as it takes', async () => {
+    const { host, client, api, at } = await connect(() => STATE, { callTimeoutMs: 200 })
+    // The host knows the computer by the fingerprint it paired with.
+    const id = host.getState().paired[0]!.id
+    const rpc = hostRpc(client, at(ROOT))
+    const activity = vi.fn<ClientFunctions['issueChatActivity']>()
+    rpc.$functions.issueChatActivity = activity
+    api.sendIssueChat.mockImplementation(async (computer) => {
+      host.tellComputer(computer as string, 'issueChatActivity', 'talk-1', { kind: 'thinking' })
+      // The agent takes as long as it works.
+      return later({ ok: true, value: { kind: 'reply', text: 'Which project?' } })
+    })
+    const turn = {
+      conversation: 'talk-1',
+      picked: null,
+      agentId: 'opencode',
+      text: 'The login page is slow',
+      draft: null,
+      attachments: [],
+    }
+    expect(await rpc.sendIssueChat(turn)).toEqual({
+      ok: true,
+      value: { kind: 'reply', text: 'Which project?' },
+    })
+    expect(api.sendIssueChat).toHaveBeenCalledWith(id, turn)
+    expect(activity).toHaveBeenCalledWith('talk-1', { kind: 'thinking' })
+    // Another computer hears nothing of it.
+    host.tellComputer('someone-else', 'issueChatActivity', 'talk-1', { kind: 'writing' })
+    await rpc.stopIssueChat('talk-1')
+    await rpc.forgetIssueChat('talk-1')
+    await vi.waitFor(() => expect(api.forgetIssueChat).toHaveBeenCalledWith(id, 'talk-1'))
+    expect(api.stopIssueChat).toHaveBeenCalledWith(id, 'talk-1')
+    expect(activity).toHaveBeenCalledTimes(1)
   })
 })
 

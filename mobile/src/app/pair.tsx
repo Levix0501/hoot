@@ -98,8 +98,8 @@ export default function Pair() {
   }, [typing, permission, requestPermission])
 
   /**
-   * Pairs at `place` and shows the computer, or says why not, with the
-   * address the user knows it by; one pairing at a time.
+   * Pairs at `place` and shows the computer's tasks, or says why not, with
+   * the address the user knows it by; one pairing at a time.
    */
   const run = async (
     place: PairingPlace,
@@ -116,8 +116,7 @@ export default function Pair() {
     busy.current = false
     setPairing(false)
     if (result.ok) {
-      router.dismiss()
-      router.push({ pathname: '/[computer]', params: { computer: result.computer.id } })
+      router.dismissTo('/')
       return null
     }
     setError({ error: result.error, address: shown })

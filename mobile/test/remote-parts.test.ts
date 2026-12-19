@@ -14,6 +14,7 @@ import {
   MAX_SESSION_LINE as DESKTOP_MAX_SESSION_LINE,
   PING_INTERVAL_MS as DESKTOP_PING_INTERVAL_MS,
   SESSION_PROTOCOL as DESKTOP_SESSION_PROTOCOL,
+  UNTIMED_HOST_CALLS as DESKTOP_UNTIMED_HOST_CALLS,
 } from '../../src/main/remote/remote-protocol'
 import { REMOTE_PROTOCOL_VERSION } from '../../src/shared/remote'
 import { fromBase64, toBase64 } from '../src/remote/bytes'
@@ -31,6 +32,7 @@ import {
   PING_INTERVAL_MS,
   PROTOCOL_VERSION,
   SESSION_PROTOCOL,
+  UNTIMED_HOST_CALLS,
 } from '../src/remote/protocol'
 import { phoneIdentity } from './node-transport'
 
@@ -41,6 +43,7 @@ describe('the protocol', () => {
     expect(SESSION_PROTOCOL).toBe(DESKTOP_SESSION_PROTOCOL)
     expect(PAIRING_PROTOCOL).toBe(DESKTOP_PAIRING_PROTOCOL)
     expect(HOST_EVENTS).toEqual(DESKTOP_HOST_EVENTS)
+    expect(UNTIMED_HOST_CALLS).toEqual(DESKTOP_UNTIMED_HOST_CALLS)
     expect(MAX_SESSION_LINE).toBe(DESKTOP_MAX_SESSION_LINE)
     expect(MAX_GREETING_LINE).toBe(DESKTOP_MAX_GREETING_LINE)
     expect(GREETING_TIMEOUT_MS).toBe(DESKTOP_GREETING_TIMEOUT_MS)

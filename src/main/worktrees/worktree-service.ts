@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
-import { issueBranchAttempt, issueBranchName, worktreeIssue } from '../../shared/issue-worktrees'
+import { issueBranchAttempt, issueBranchName } from '../../shared/issue-worktrees'
 import type { Issue } from '../../shared/issues'
 import {
   randomWorktreeName,
@@ -11,6 +11,7 @@ import {
 import {
   compareWorktrees,
   defaultNestedBase,
+  worktreeIssue,
   type CreateIssueWorktreeResult,
   type CreateWorktreeMembersResult,
   type CreateWorktreeRequest,

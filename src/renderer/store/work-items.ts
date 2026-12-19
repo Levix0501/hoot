@@ -1,12 +1,11 @@
 import type { SavedSessionInfo } from '../../shared/chats'
 import type { Project } from '../../shared/ipc'
-import { issueWorktree } from '../../shared/issue-worktrees'
 import { isCompleted, type Issue, type IssuePriority } from '../../shared/issues'
 import { parseRemoteId } from '../../shared/remote'
 import type { ToolId } from '../../shared/tools'
-import type { WorktreeInfo } from '../../shared/worktrees'
+import type { QueuedIssue } from '../../shared/work-queue'
+import { issueWorktree, type WorktreeInfo } from '../../shared/worktrees'
 import { sessionState, type SessionState, type StateSource } from '../lib/session-state'
-import type { QueuedIssue } from './work-queue-store'
 
 /**
  * The work the Tasks page lists: this computer's issues once handed to

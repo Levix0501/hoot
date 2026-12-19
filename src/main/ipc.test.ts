@@ -8,12 +8,14 @@ import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
-import type { ChatOutcome, ChatTurn } from '../shared/issue-chat'
+import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
 import type { Issue, NewIssue } from '../shared/issues'
+import type { QueuedAgent, QueuedIssue } from '../shared/work-queue'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
 import { remoteId, remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
 import {
+  agentName,
   findProvider,
   OWN_PROVIDER_IDS,
   ownProvider,
@@ -151,6 +153,16 @@ const issues = Object.assign(new EventEmitter(), {
   create: vi.fn<(issue: NewIssue) => Issue | null>(() => created),
   get: vi.fn<(id: number) => Issue | null>((id) => (id === 3 ? created : null)),
   descriptionsWith: vi.fn<(text: string) => string[]>(() => []),
+})
+
+/** The queue, which holds nothing unless a test says otherwise. */
+const workQueue = Object.assign(new EventEmitter(), {
+  list: vi.fn<() => QueuedIssue[]>(() => []),
+  has: vi.fn<(issueId: number) => boolean>(() => false),
+  enqueue: vi.fn<(issueId: number, agent: QueuedAgent) => boolean>(() => true),
+  dequeue: vi.fn<(issueId: number) => void>(),
+  setAgent: vi.fn<(issueId: number, agent: QueuedAgent) => boolean>(() => true),
+  takeKept: vi.fn<(kept: QueuedIssue[]) => void>(),
 })
 
 const routineRecord: Routine = {
@@ -322,6 +334,7 @@ const worktrees = Object.assign(emitter(), {
   submodules: vi.fn<(root: string, participants: unknown[]) => Promise<string[]>>(async () => []),
   isWorktreeOf: vi.fn<(root: string, worktreePath: string) => Promise<boolean>>(async () => true),
   refreshAll: vi.fn<() => void>(),
+  read: vi.fn<(root: string) => Promise<unknown[] | null>>(async () => [worktreeAt]),
 })
 const sidebar = {
   setTab: vi.fn<(tab: string) => void>(),
@@ -364,6 +377,7 @@ const remote = Object.assign(emitter(), {
   setHostApi: vi.fn<(api: HostApi) => void>(),
   broadcast: vi.fn<(event: string, ...args: unknown[]) => void>(),
   tell: vi.fn<(viewer: string, event: string, ...args: unknown[]) => void>(),
+  tellComputer: vi.fn<(computer: string, event: string, ...args: unknown[]) => void>(),
   /** No other computer's projects show, unless a test adds them. */
   computers: Object.assign(emitter(), {
     sessions: vi.fn<() => SessionInfo[]>(() => []),
@@ -698,7 +712,9 @@ const issueChat = {
     warm: vi.fn<() => Promise<void>>(async () => {}),
   },
   claudeWriter: {
-    send: vi.fn<(turn: unknown) => Promise<ChatOutcome>>(async () => ({
+    send: vi.fn<
+      (turn: unknown, onActivity: (activity: ChatActivity) => void) => Promise<ChatOutcome>
+    >(async () => ({
       kind: 'reply',
       text: 'From Claude Code',
     })),
@@ -718,6 +734,7 @@ beforeEach(() => {
   models.removeAllListeners()
   updates.removeAllListeners()
   issues.removeAllListeners()
+  workQueue.removeAllListeners()
   chats.removeAllListeners()
   worktrees.removeAllListeners()
   sessionManager.removeAllListeners()
@@ -735,6 +752,7 @@ beforeEach(() => {
   )
   registerIpc({
     issues,
+    workQueue,
     routines,
     projects,
     getWindow: () => window,
@@ -816,6 +834,107 @@ describe('the Tasks chat', () => {
     })
     expect(issueChat.claudeWriter.send).not.toHaveBeenCalled()
     expect(issueChat.writer.send).not.toHaveBeenCalled()
+  })
+
+  it("keeps each computer's conversations its own, and tells it alone what the agent does in them", async () => {
+    const api = hostApi()
+    issueChat.claudeWriter.send.mockImplementationOnce(async (_turn, onActivity) => {
+      onActivity({ kind: 'thinking' })
+      return { kind: 'reply', text: 'From Claude Code' }
+    })
+    expect(await api.sendIssueChat('phone-1', chatTurn())).toEqual({
+      ok: true,
+      value: { kind: 'reply', text: 'From Claude Code' },
+    })
+    expect(issueChat.claudeWriter.send).toHaveBeenCalledWith(
+      expect.objectContaining({ conversation: 'phone-1/c1' }),
+      expect.any(Function),
+    )
+    expect(remote.tellComputer).toHaveBeenCalledWith('phone-1', 'issueChatActivity', 'c1', {
+      kind: 'thinking',
+    })
+    expect(webContents.send).not.toHaveBeenCalledWith(
+      IpcChannel.issueChatActivity,
+      expect.anything(),
+      expect.anything(),
+    )
+    api.stopIssueChat('phone-1', 'c1')
+    api.forgetIssueChat('phone-1', 'c1')
+    expect(issueChat.claudeWriter.stop).toHaveBeenCalledWith('phone-1/c1')
+    expect(issueChat.writer.forget).toHaveBeenCalledWith('phone-1/c1')
+    // Its paths say nothing here.
+    const shot = { name: 'shot.png', kind: 'image' as const, path: '/tmp/shot.png', fresh: true }
+    expect(await api.sendIssueChat('phone-1', chatTurn({ attachments: [shot] }))).toEqual({
+      ok: false,
+      message: 'Invalid request.',
+    })
+  })
+})
+
+describe('the queue', () => {
+  const claude: QueuedAgent = {
+    id: 'claude',
+    name: agentName(madeAgents[0]!, providersState),
+    harness: 'claude',
+    providerId: OWN_PROVIDER_IDS.claude,
+  }
+  const kept: QueuedIssue = { issueId: 3, agent: claude, queuedAt: 5 }
+
+  it('takes issues for agents named as they show now, and moves and drops them', async () => {
+    expect(await invoke(IpcChannel.enqueueIssue, 3, 'claude')).toEqual({ ok: true })
+    expect(workQueue.enqueue).toHaveBeenCalledWith(3, claude)
+    expect(await invoke(IpcChannel.enqueueIssue, 3, 'gone')).toEqual({
+      ok: false,
+      message: 'The agent no longer exists.',
+    })
+    workQueue.enqueue.mockReturnValueOnce(false)
+    expect(await invoke(IpcChannel.enqueueIssue, 999, 'claude')).toEqual({
+      ok: false,
+      message: 'The issue no longer exists.',
+    })
+    expect(await invoke(IpcChannel.enqueueIssue, '3', 'claude')).toEqual({
+      ok: false,
+      message: 'Invalid request.',
+    })
+    expect(await invoke(IpcChannel.setQueuedAgent, 3, 'codex')).toEqual({ ok: true })
+    expect(workQueue.setAgent).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ id: 'codex', harness: 'codex' }),
+    )
+    workQueue.setAgent.mockReturnValueOnce(false)
+    expect(await invoke(IpcChannel.setQueuedAgent, 3, 'codex')).toEqual({
+      ok: false,
+      message: 'The issue is no longer in the queue.',
+    })
+    await invoke(IpcChannel.dequeueIssue, 3)
+    expect(workQueue.dequeue).toHaveBeenCalledWith(3)
+  })
+
+  it('takes in what the window kept, leaving out what it kept wrong', async () => {
+    const wrong = { ...kept, agent: { ...claude, harness: 'unknown' } }
+    await invoke(IpcChannel.takeKeptQueue, [kept, { issueId: 'x' }, wrong])
+    expect(workQueue.takeKept).toHaveBeenCalledWith([kept])
+  })
+
+  it('tells the window and the computers connected to this one of each change', () => {
+    workQueue.emit('changed', [kept])
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.queueChanged, [kept])
+    expect(remote.broadcast).toHaveBeenCalledWith('queueChanged', [kept])
+  })
+
+  it('does for the computers connected to this one what it does for the window', async () => {
+    workQueue.list.mockReturnValueOnce([kept])
+    const api = hostApi()
+    expect(api.queue()).toEqual([kept])
+    expect(await api.enqueueIssue(3, 'claude')).toEqual({ ok: true })
+    expect(workQueue.enqueue).toHaveBeenCalledWith(3, claude)
+    expect(await api.setQueuedAgent(3, 'gone')).toEqual({
+      ok: false,
+      message: 'The agent no longer exists.',
+    })
+    expect(await api.dequeueIssue(3)).toEqual({ ok: true })
+    expect(workQueue.dequeue).toHaveBeenCalledWith(3)
+    expect(await api.dequeueIssue('3')).toEqual({ ok: false, message: 'Invalid request.' })
   })
 })
 
@@ -1311,6 +1430,29 @@ describe('the messages of chats', () => {
         },
         { firstMessage: '# Fix login\n\nBroken on Safari.' },
       )
+      // In progress from the backlog; out of no queue, as it was in none.
+      expect(issues.update).toHaveBeenCalledWith(12, { status: 'in_progress' })
+      expect(workQueue.dequeue).not.toHaveBeenCalled()
+
+      // One in the queue leaves it once its worktree is read, whoever sent it.
+      const api = hostApi()
+      vi.clearAllMocks()
+      workQueue.has.mockReturnValueOnce(true)
+      worktrees.createForIssue.mockResolvedValueOnce({
+        ok: true,
+        path: worktreePath,
+        branch: 'fix/login-safari',
+        warning: null,
+      })
+      chats.createSavedSession.mockReturnValueOnce(issueSession)
+      expect(await api.sendIssueToAgent(project.root, 12, 'codex')).toMatchObject({
+        ok: true,
+      })
+      expect(worktrees.read).toHaveBeenCalledWith(project.root)
+      expect(workQueue.dequeue).toHaveBeenCalledWith(12)
+      expect(worktrees.read.mock.invocationCallOrder[0]).toBeLessThan(
+        workQueue.dequeue.mock.invocationCallOrder[0]!,
+      )
 
       // Worktree creation failure stops before making a saved session.
       vi.clearAllMocks()
@@ -1355,6 +1497,8 @@ describe('the messages of chats', () => {
       })
       expect(worktrees.createForIssue).not.toHaveBeenCalled()
       expect(chats.createSavedSession).not.toHaveBeenCalled()
+      expect(workQueue.dequeue).not.toHaveBeenCalled()
+      expect(issues.update).not.toHaveBeenCalled()
     } finally {
       issues.get.mockImplementation((id) => (id === 3 ? created : null))
     }

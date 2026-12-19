@@ -562,4 +562,22 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE worktrees_19 RENAME TO worktrees;
   CREATE INDEX worktrees_by_project ON worktrees (project_root, created_at);
   `,
+  // 20: the Tasks page's queue, which the window kept until now, so that the
+  // phones paired with this computer see it and add to it too.
+  `
+  -- The issues added to the queue, each waiting for the agent it was added
+  -- for until that agent is started on it. Deleting the issue takes it out.
+  CREATE TABLE work_queue (
+    issue_id INTEGER PRIMARY KEY REFERENCES issues (id) ON DELETE CASCADE,
+    -- The agent, as it was when picked, which its row shows also once the
+    -- agent is gone: its id, its name, its harness and its provider.
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    harness TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    -- When it was added, in milliseconds since the Unix epoch, which orders
+    -- the issues of one priority.
+    queued_at INTEGER NOT NULL
+  ) STRICT;
+  `,
 ]

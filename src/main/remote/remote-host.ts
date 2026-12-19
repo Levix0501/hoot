@@ -7,6 +7,7 @@ import { createBirpc, type BirpcReturn } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
 import type { Issue } from '../../shared/issues'
 import type { Routine } from '../../shared/routines'
+import type { QueuedIssue } from '../../shared/work-queue'
 import {
   DEFAULT_REMOTE_PORT,
   formatAddress,
@@ -58,6 +59,9 @@ export const MAX_CONNECTIONS_PER_ADDRESS = 8
 /** What a paired computer's window does as a viewer of the host's sessions and files. */
 type ViewerFunctions = 'resizeSession' | 'leaveSession' | 'watchFiles'
 
+/** What a paired computer does as itself, from any of its connections: its talks with the agent that writes issues. */
+type ComputerFunctions = 'sendIssueChat' | 'stopIssueChat' | 'forgetIssueChat'
+
 /** The most a part of a listing holds as JSON, well within a line (see `MAX_SESSION_LINE`). */
 const LISTING_PART_LENGTH = 8 * 1024 * 1024
 
@@ -90,14 +94,20 @@ export function listingParts<T>(items: readonly T[]): T[][] {
  * What the host does for a paired computer besides listing its projects, as
  * it does for its own window, which checks what comes in the same way: it
  * may be anything. A paired computer's window is a viewer of the host's
- * sessions, as the host's own is, which `viewer` names.
+ * sessions, as the host's own is, which `viewer` names; `computer` names the
+ * paired computer, by its fingerprint, whichever of its connections it is.
  */
 export type HostApi = {
-  [K in Exclude<keyof HostFunctions, 'ping' | 'leaveSessions' | ViewerFunctions>]: (
-    ...args: unknown[]
-  ) => ReturnType<HostFunctions[K]>
+  [
+    K in Exclude<
+      keyof HostFunctions,
+      'ping' | 'leaveSessions' | ViewerFunctions | ComputerFunctions
+    >
+  ]: (...args: unknown[]) => ReturnType<HostFunctions[K]>
 } & {
   [K in ViewerFunctions]: (viewer: string, ...args: unknown[]) => ReturnType<HostFunctions[K]>
+} & {
+  [K in ComputerFunctions]: (computer: string, ...args: unknown[]) => ReturnType<HostFunctions[K]>
 } & {
   /**
    * A viewer shows none of the sessions nor files: its window reloaded, or
@@ -112,6 +122,8 @@ export type HostApi = {
   issues(): Issue[]
   /** What the computers show of this one's routines now. */
   routines(): Routine[]
+  /** The Tasks page's queue now. */
+  queue(): QueuedIssue[]
 }
 
 export interface RemoteHostOptions {
@@ -262,6 +274,22 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       ...rest: Parameters<HostEvents[K]>
     ) => Promise<void>
     send(event, ...args).catch(() => {})
+  }
+
+  /** Tells one paired computer something meant for it alone, over each of its connections. */
+  tellComputer<K extends keyof HostEvents>(
+    computer: string,
+    event: K,
+    ...args: Parameters<HostEvents[K]>
+  ): void {
+    for (const session of this.sessions.values()) {
+      if (session.fingerprint !== computer) continue
+      const send = session.rpc.$callEvent as (
+        name: K,
+        ...rest: Parameters<HostEvents[K]>
+      ) => Promise<void>
+      send(event, ...args).catch(() => {})
+    }
   }
 
   /** Starts listening, unless it already does; says why it could not, if it could not. */
@@ -475,6 +503,19 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     rpc.listed(api.state()).catch(() => {})
     this.listIssues(rpc, api)
     this.listRoutines(rpc, api)
+    this.listQueue(rpc, api)
+  }
+
+  /** Tells a computer connected the queue, after its issues (see `queueChanged`). */
+  private listQueue(rpc: BirpcReturn<ClientFunctions, HostFunctions>, api: HostApi): void {
+    let queued: QueuedIssue[]
+    try {
+      queued = api.queue()
+    } catch (error) {
+      console.error('Could not list this computer’s queue to another:', error)
+      return
+    }
+    rpc.queueChanged(queued).catch(() => {})
   }
 
   /** Lists this computer's issues to a computer connected, in parts (see `issuesListing`). */
@@ -661,6 +702,12 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         updateIssue: (...args) => api().updateIssue(...args),
         deleteIssue: (id) => api().deleteIssue(id),
         sendIssueToAgent: (...args) => api().sendIssueToAgent(...args),
+        enqueueIssue: (...args) => api().enqueueIssue(...args),
+        dequeueIssue: (...args) => api().dequeueIssue(...args),
+        setQueuedAgent: (...args) => api().setQueuedAgent(...args),
+        sendIssueChat: (...args) => api().sendIssueChat(fingerprint, ...args),
+        stopIssueChat: (...args) => api().stopIssueChat(fingerprint, ...args),
+        forgetIssueChat: (...args) => api().forgetIssueChat(fingerprint, ...args),
         addIssueMedia: (...args) => api().addIssueMedia(...args),
         readIssueMedia: (...args) => api().readIssueMedia(...args),
         createRoutine: (draft) => api().createRoutine(draft),

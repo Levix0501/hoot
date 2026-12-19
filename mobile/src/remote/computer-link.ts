@@ -21,9 +21,35 @@ import {
   PING_INTERVAL_MS,
   PROTOCOL_VERSION,
   SESSION_PROTOCOL,
+  UNTIMED_HOST_CALLS,
   type OlderHoot,
 } from './protocol'
 import { deserializeRpcMessage, serializeRpcMessage } from './rpc-errors'
+
+/**
+ * Waits for the answer to a call of the computer's: as long as the
+ * connection stays up for one of `UNTIMED_HOST_CALLS`, `timeoutMs` for any
+ * other, as the desktop waits for the other computers.
+ */
+async function awaitAnswer(
+  name: string,
+  answer: Promise<unknown>,
+  timeoutMs: number,
+): Promise<void> {
+  if ((UNTIMED_HOST_CALLS as readonly string[]).includes(name)) {
+    await answer
+    return
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('The computer did not answer in time.')), timeoutMs)
+  })
+  try {
+    await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** The computer's functions, called over the connection. */
 export type HostRpc = BirpcReturn<HostFunctions, ClientFunctions>
@@ -85,6 +111,8 @@ export interface LinkOptions {
   connected(rpc: HostRpc, welcome: Welcome, host: string): void
   /** The connection the computer welcomed went down. */
   disconnected(rpc: HostRpc): void
+  /** How long a call waits for the computer's answer; `CALL_TIMEOUT_MS` by default. */
+  callTimeoutMs?: number
 }
 
 /**
@@ -240,7 +268,10 @@ export class ComputerLink {
         deserialize: deserializeRpcMessage,
         // The desktop's whole list: birpc only looks the names of calls up in it.
         eventNames: [...HOST_EVENTS] as (keyof HostFunctions)[],
-        timeout: CALL_TIMEOUT_MS,
+        // Each call waits for its answer as long as its function may take.
+        timeout: -1,
+        onRequest: (request, send) =>
+          awaitAnswer(request.m, send(), this.options.callTimeoutMs ?? CALL_TIMEOUT_MS),
         // Only the functions above, not what their object inherits.
         resolver: (name, resolved) => (Object.hasOwn(functions, name) ? resolved : undefined),
       })

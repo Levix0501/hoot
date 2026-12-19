@@ -73,6 +73,7 @@ import {
 } from './issues/issue-media'
 import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media-protocol'
 import { IssueStore } from './issues/issue-store'
+import { WorkQueue } from './issues/work-queue'
 import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
@@ -1147,6 +1148,7 @@ if (!app.requestSingleInstanceLock()) {
 function startWithDatabase(database: DatabaseSync): void {
   const projects = new ProjectStore(database)
   const issues = new IssueStore(database)
+  const workQueue = new WorkQueue(database, issues)
   // Tidied once the window has read what it keeps besides issues (see `tidyIssueMedia`).
   const issueMedia = new IssueMediaStore(issueMediaFolder(app.getPath('userData')))
   const routines = new RoutineStore(database)
@@ -1441,6 +1443,7 @@ function startWithDatabase(database: DatabaseSync): void {
     }),
     projects,
     issues,
+    workQueue,
     routines,
     tools,
     agents,

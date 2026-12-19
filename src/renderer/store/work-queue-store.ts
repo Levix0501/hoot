@@ -1,67 +1,39 @@
 import { create } from 'zustand'
-import type { CodingToolId } from '../../shared/tools'
+import type { QueuedAgent, QueuedIssue } from '../../shared/work-queue'
+import { api } from '../lib/api'
+import { toast } from '../lib/toast'
+
+export type { QueuedAgent, QueuedIssue } from '../../shared/work-queue'
 
 /**
  * The Tasks page's queue: the issues added to it, each waiting for the
- * agent it was added for, until the user starts that agent on it. It is
- * kept for the next time Hoot opens.
+ * agent it was added for, until that agent is started on it. Hoot keeps it
+ * (see `WorkQueue`), for this window and for the phones paired with this
+ * computer; the window shows each change at once, and then the queue as
+ * Hoot tells it.
  */
 
-/** The agent an issue is queued for, as it was named when picked. */
-export interface QueuedAgent {
-  id: string
-  name: string
-  harness: CodingToolId
-  providerId: string
-}
-
-/** An issue in the queue. */
-export interface QueuedIssue {
-  issueId: number
-  agent: QueuedAgent
-  /** When it was added, in milliseconds since the Unix epoch, which orders issues of one priority. */
-  queuedAt: number
-}
-
-/** The key the queue was first kept under, from when the page was called All work. */
+/** The key the window kept the queue under before Hoot kept it, from when the page was called All work. */
 const KEPT_KEY = 'hoot.all-work.queue'
 
-const isQueuedAgent = (value: unknown): value is QueuedAgent => {
-  if (typeof value !== 'object' || value === null) return false
-  const agent = value as Record<string, unknown>
-  return (
-    typeof agent.id === 'string' &&
-    typeof agent.name === 'string' &&
-    typeof agent.harness === 'string' &&
-    typeof agent.providerId === 'string'
-  )
-}
-
-const isQueuedIssue = (value: unknown): value is QueuedIssue => {
-  if (typeof value !== 'object' || value === null) return false
-  const entry = value as Record<string, unknown>
-  return (
-    Number.isSafeInteger(entry.issueId) &&
-    typeof entry.queuedAt === 'number' &&
-    isQueuedAgent(entry.agent)
-  )
-}
-
-function readKept(): QueuedIssue[] {
+/** What the window kept of the queue before Hoot kept it; `null` for nothing. */
+function readKept(): unknown[] | null {
   try {
-    const kept = JSON.parse(localStorage.getItem(KEPT_KEY) ?? '[]') as unknown
-    return Array.isArray(kept) ? kept.filter(isQueuedIssue) : []
+    const kept = localStorage.getItem(KEPT_KEY)
+    if (kept === null) return null
+    const parsed = JSON.parse(kept) as unknown
+    return Array.isArray(parsed) ? parsed : []
   } catch {
     // Nothing usable was kept.
     return []
   }
 }
 
-function keep(queued: readonly QueuedIssue[]): void {
+function forgetKept(): void {
   try {
-    localStorage.setItem(KEPT_KEY, JSON.stringify(queued))
+    localStorage.removeItem(KEPT_KEY)
   } catch {
-    // The issues stay in the issue list either way.
+    // It is read once more next time, and taken in as it was.
   }
 }
 
@@ -75,8 +47,17 @@ export interface WorkQueueState {
   setAgent(issueId: number, agent: QueuedAgent): void
 }
 
+/** Shows the queue as Hoot has it, after a change it refused. */
+function reload(message: string): void {
+  toast.error('Could not change the queue.', { description: message })
+  void api.listQueue().then(
+    (queued) => useWorkQueue.setState({ queued }),
+    (error: unknown) => console.error('Could not list the queue:', error),
+  )
+}
+
 export const useWorkQueue = create<WorkQueueState>()((set, get) => ({
-  queued: readKept(),
+  queued: [],
 
   enqueue(issueId, agent) {
     set({
@@ -85,13 +66,19 @@ export const useWorkQueue = create<WorkQueueState>()((set, get) => ({
         { issueId, agent, queuedAt: Date.now() },
       ],
     })
+    void api.enqueueIssue(issueId, agent.id).then(
+      (result) => {
+        if (!result.ok) reload(result.message)
+      },
+      (error: unknown) => reload(String(error)),
+    )
   },
 
   dequeue(issueId) {
     const { queued } = get()
-    if (queued.some((entry) => entry.issueId === issueId)) {
-      set({ queued: queued.filter((entry) => entry.issueId !== issueId) })
-    }
+    if (!queued.some((entry) => entry.issueId === issueId)) return
+    set({ queued: queued.filter((entry) => entry.issueId !== issueId) })
+    void api.dequeueIssue(issueId).catch((error: unknown) => reload(String(error)))
   },
 
   setAgent(issueId, agent) {
@@ -100,9 +87,34 @@ export const useWorkQueue = create<WorkQueueState>()((set, get) => ({
         entry.issueId === issueId ? { ...entry, agent } : entry,
       ),
     })
+    void api.setQueuedAgent(issueId, agent.id).then(
+      (result) => {
+        if (!result.ok) reload(result.message)
+      },
+      (error: unknown) => reload(String(error)),
+    )
   },
 }))
 
-useWorkQueue.subscribe((state, previous) => {
-  if (state.queued !== previous.queued) keep(state.queued)
-})
+/**
+ * Shows the queue as Hoot has it, and each change, wherever it came from:
+ * this window, a phone, or an agent started on an issue in it. What the
+ * window kept of it before Hoot kept it goes to Hoot first, once.
+ */
+export async function startWorkQueue(): Promise<void> {
+  api.onQueueChanged((queued) => useWorkQueue.setState({ queued }))
+  const kept = readKept()
+  if (kept !== null) {
+    try {
+      await api.takeKeptQueue(kept as QueuedIssue[])
+      forgetKept()
+    } catch (error) {
+      console.error('Could not take in the queue the window kept:', error)
+    }
+  }
+  try {
+    useWorkQueue.setState({ queued: await api.listQueue() })
+  } catch (error) {
+    console.error('Could not list the queue:', error)
+  }
+}

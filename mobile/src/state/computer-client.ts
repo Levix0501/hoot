@@ -1,17 +1,27 @@
 import { randomUUID } from 'expo-crypto'
 import { z } from 'zod'
+import type { ChatOutcome, ChatResult, ChatTurn } from '../../../src/shared/issue-chat'
+import type { Issue, NewIssue } from '../../../src/shared/issues'
+import type { QueueResult } from '../../../src/shared/work-queue'
 import type { Transport } from '../remote/channel'
 import { ComputerLink, type HostRpc, type Whereabouts } from '../remote/computer-link'
 import {
   byRoot,
   hostAgent,
   hostChat,
+  hostChatActivity,
+  hostChatResult,
   hostCreateChatResult,
   hostCreateSavedResult,
   hostHookEvent,
+  hostIssue,
+  hostIssueResult,
   hostList,
   hostProjectFolder,
+  hostQueued,
+  hostQueueResult,
   hostSavedSession,
+  hostSendIssueResult,
   hostSession,
   hostSnapshot,
   hostStartResult,
@@ -28,6 +38,7 @@ import {
 } from '../remote/host'
 import { NO_SIGNALS, SessionWatch } from './session-watch'
 import { updateSession, updateView, useHoot, type PairedComputer, type SessionView } from './store'
+import { writerActivity } from './writer'
 
 /** What a session's terminal on the phone is told. */
 export interface TerminalSink {
@@ -100,6 +111,13 @@ function failure(error: unknown): { ok: false; message: string } {
   return { ok: false, message: error instanceof Error ? error.message : String(error) }
 }
 
+/** Whether a call failed as the computer has no such function: its Hoot is of an earlier version. */
+function unknownFunction(error: unknown): boolean {
+  return error instanceof Error && /^\[birpc\] function ".*" not found$/.test(error.message)
+}
+
+const NO_ANSWER = 'The computer gave no answer it can read.'
+
 function newSession(info: HostSession): SessionView {
   return { info, known: false, customName: null, createdAt: Date.now(), signals: NO_SIGNALS }
 }
@@ -122,6 +140,8 @@ export class ComputerClient {
   private reading = 0
   private attachment: Attachment | null = null
   private active = true
+  /** The issues of a listing the computer has sent parts of (see `issuesListing`). */
+  private listing: Issue[] = []
 
   constructor(
     private readonly computer: PairedComputer,
@@ -191,6 +211,7 @@ export class ComputerClient {
   private disconnected(rpc: HostRpc): void {
     if (this.rpc !== rpc) return
     this.rpc = null
+    this.listing = []
     // What came meanwhile is missed: the snapshots are read again once it is back.
     this.watches.clear()
     this.held.clear()
@@ -330,13 +351,50 @@ export class ComputerClient {
         if (parsed.success)
           updateView(this.id, () => ({ agents: readable(hostAgent, parsed.data) }))
       },
+      issuesListing: (issues) => {
+        const parsed = hostList.safeParse(issues)
+        if (parsed.success) this.listing.push(...readable(hostIssue, parsed.data))
+      },
+      issuesListed: () => {
+        const issues = this.listing
+        this.listing = []
+        updateView(this.id, () => ({ issues }))
+      },
+      issuesChanged: (issues) => {
+        const parsed = hostList.safeParse(issues)
+        if (!parsed.success) return
+        const changed = readable(hostIssue, parsed.data)
+        const ids = new Set(changed.map((issue) => issue.id))
+        updateView(this.id, (view) =>
+          view.issues === null
+            ? null
+            : { issues: [...view.issues.filter((issue) => !ids.has(issue.id)), ...changed] },
+        )
+      },
+      issuesDeleted: (ids) => {
+        const parsed = z.array(z.number()).safeParse(ids)
+        if (!parsed.success) return
+        const deleted = new Set(parsed.data)
+        updateView(this.id, (view) =>
+          view.issues === null
+            ? null
+            : { issues: view.issues.filter((issue) => !deleted.has(issue.id)) },
+        )
+      },
+      queueChanged: (queued) => {
+        const parsed = hostList.safeParse(queued)
+        if (parsed.success)
+          updateView(this.id, () => ({ queued: readable(hostQueued, parsed.data) }))
+      },
+      issueChatActivity: (conversation, activity) => {
+        const parsed = hostChatActivity.safeParse(activity)
+        if (typeof conversation === 'string' && parsed.success) {
+          writerActivity(this.id, conversation, parsed.data)
+        }
+      },
       // What the phone does not show.
       archivedChanged: noop,
       filesChanged: noop,
-      issuesListing: noop,
-      issuesListed: noop,
-      issuesChanged: noop,
-      issuesDeleted: noop,
       routinesListing: noop,
       routinesListed: noop,
     }
@@ -683,5 +741,120 @@ export class ComputerClient {
     } catch {
       // Offline: it stays.
     }
+  }
+
+  /** Why a call failed, as the user is told: a computer of an earlier version is to be updated. */
+  private failed(error: unknown): { ok: false; message: string } {
+    if (!unknownFunction(error)) return failure(error)
+    const name = useHoot.getState().views[this.id]?.name ?? this.computer.name
+    return { ok: false, message: `Update Hoot on ${name}.` }
+  }
+
+  /** Makes an issue on the computer, which it lists before it answers. */
+  async createIssue(
+    issue: NewIssue,
+  ): Promise<{ ok: true; issue: Issue } | { ok: false; message: string }> {
+    try {
+      const parsed = hostIssueResult.safeParse(
+        await this.call((rpc) => Promise.resolve(rpc.createIssue(issue))),
+      )
+      return parsed.success ? parsed.data : { ok: false, message: NO_ANSWER }
+    } catch (error) {
+      return this.failed(error)
+    }
+  }
+
+  /** Changes the computer's queue, which it tells before it answers. */
+  private async changeQueue(change: (rpc: HostRpc) => unknown): Promise<QueueResult> {
+    try {
+      const parsed = hostQueueResult.safeParse(
+        await this.call((rpc) => Promise.resolve(change(rpc))),
+      )
+      return parsed.success ? parsed.data : { ok: false, message: NO_ANSWER }
+    } catch (error) {
+      return this.failed(error)
+    }
+  }
+
+  /** Adds an issue to the queue for an agent, at its end. */
+  enqueue(issueId: number, agentId: string): Promise<QueueResult> {
+    return this.changeQueue((rpc) => rpc.enqueueIssue(issueId, agentId))
+  }
+
+  /** Takes an issue out of the queue; it stays an issue. */
+  dequeue(issueId: number): Promise<QueueResult> {
+    return this.changeQueue((rpc) => rpc.dequeueIssue(issueId))
+  }
+
+  /** Queues an issue for another agent, in its place. */
+  setQueuedAgent(issueId: number, agentId: string): Promise<QueueResult> {
+    return this.changeQueue((rpc) => rpc.setQueuedAgent(issueId, agentId))
+  }
+
+  private setSending(issueId: number, sending: boolean): void {
+    updateView(this.id, (view) => ({
+      sending: sending
+        ? [...view.sending.filter((id) => id !== issueId), issueId]
+        : view.sending.filter((id) => id !== issueId),
+    }))
+  }
+
+  /**
+   * Starts an agent on an issue, the one it is queued for unless another is
+   * given: the computer makes it a worktree of its own and a saved session
+   * sent the issue first, which then starts here.
+   */
+  async startIssue(issueId: number, size: TerminalSize, agentId?: string): Promise<ActionResult> {
+    const view = useHoot.getState().views[this.id]
+    const issue = view?.issues?.find((candidate) => candidate.id === issueId)
+    const project = view?.projects?.find((candidate) => candidate.id === issue?.projectId)
+    const agent = agentId ?? view?.queued?.find((entry) => entry.issueId === issueId)?.agent.id
+    if (view === undefined || issue === undefined || project === undefined || agent === undefined) {
+      return { ok: false, message: 'The issue is gone.' }
+    }
+    if (view.sending.includes(issueId)) return { ok: false, message: 'The agent is starting.' }
+    this.setSending(issueId, true)
+    try {
+      const parsed = hostSendIssueResult.safeParse(
+        await this.call((rpc) =>
+          Promise.resolve(rpc.sendIssueToAgent(project.root, issueId, agent)),
+        ),
+      )
+      if (!parsed.success) return { ok: false, message: NO_ANSWER }
+      if (!parsed.data.ok) return parsed.data
+      const saved = parsed.data.session
+      updateView(this.id, (current) => ({
+        savedSessions: current.savedSessions.some((candidate) => candidate.id === saved.id)
+          ? current.savedSessions
+          : [...current.savedSessions, saved],
+      }))
+      return await this.openSaved(saved.id, size)
+    } catch (error) {
+      return this.failed(error)
+    } finally {
+      this.setSending(issueId, false)
+    }
+  }
+
+  /** Says a turn to the agent that writes issues on the computer. */
+  async sendIssueChat(turn: ChatTurn): Promise<ChatResult<ChatOutcome>> {
+    try {
+      const parsed = hostChatResult.safeParse(
+        await this.call((rpc) => Promise.resolve(rpc.sendIssueChat(turn))),
+      )
+      return parsed.success ? parsed.data : { ok: false, message: NO_ANSWER }
+    } catch (error) {
+      return this.failed(error)
+    }
+  }
+
+  /** Stops what the agent that writes issues does in a conversation. */
+  stopIssueChat(conversation: string): void {
+    this.tell((rpc) => rpc.stopIssueChat(conversation))
+  }
+
+  /** A conversation with the agent that writes issues is over. */
+  forgetIssueChat(conversation: string): void {
+    this.tell((rpc) => rpc.forgetIssueChat(conversation))
   }
 }

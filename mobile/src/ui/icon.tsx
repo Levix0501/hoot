@@ -61,6 +61,48 @@ const PATHS = {
     'M8 21h8',
     'M12 17v4',
   ],
+  play: ['M6 3l14 9-14 9V3z'],
+  square: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'],
+  check: ['M20 6 9 17l-5-5'],
+  'chevron-down': ['m6 9 6 6 6-6'],
+  'square-pen': [
+    'M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',
+    'M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z',
+  ],
+  'file-text': [
+    'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z',
+    'M14 2v4a2 2 0 0 0 2 2h4',
+    'M10 9H8',
+    'M16 13H8',
+    'M16 17H8',
+  ],
+  'rotate-ccw': ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5'],
+  'signal-high': ['M2 20h.01', 'M7 20v-4', 'M12 20v-8', 'M17 20V8'],
+  'signal-medium': ['M2 20h.01', 'M7 20v-4', 'M12 20v-8'],
+  'signal-low': ['M2 20h.01', 'M7 20v-4'],
+  'square-alert': [
+    'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
+    'M12 8v4',
+    'M12 16h.01',
+  ],
+  ellipsis: [
+    'M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z',
+    'M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z',
+    'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z',
+  ],
+  circle: ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z'],
+  'circle-dashed': [
+    'M10.1 2.182a10 10 0 0 1 3.8 0',
+    'M13.9 21.818a10 10 0 0 1-3.8 0',
+    'M17.609 3.721a10 10 0 0 1 2.69 2.7',
+    'M2.182 13.9a10 10 0 0 1 0-3.8',
+    'M20.279 17.609a10 10 0 0 1-2.7 2.69',
+    'M21.818 10.1a10 10 0 0 1 0 3.8',
+    'M3.721 6.391a10 10 0 0 1 2.7-2.69',
+    'M6.391 20.279a10 10 0 0 1-2.69-2.7',
+  ],
+  'circle-check': ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', 'm9 12 2 2 4-4'],
+  'circle-x': ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', 'm15 9-6 6', 'm9 9 6 6'],
 } as const
 
 export type IconName = keyof typeof PATHS
@@ -70,11 +112,14 @@ export function Icon({
   size = 18,
   color,
   strokeWidth = 2,
+  fill,
 }: {
   name: IconName
   size?: number
   color: string
   strokeWidth?: number
+  /** Fills the shape, as the start button's triangle. */
+  fill?: string
 }) {
   return (
     <Svg
@@ -88,7 +133,7 @@ export function Icon({
       strokeLinejoin="round"
     >
       {PATHS[name].map((d) => (
-        <Path key={d} d={d} />
+        <Path key={d} d={d} fill={fill ?? 'none'} />
       ))}
     </Svg>
   )

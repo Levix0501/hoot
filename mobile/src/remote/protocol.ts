@@ -59,6 +59,27 @@ export const HOST_EVENTS = [
   'setChatTitle',
   'watchFiles',
   'windowFocused',
+  'stopIssueChat',
+  'forgetIssueChat',
+] as const
+
+/**
+ * The host's functions whose answer a call waits for as long as the
+ * connection stays up, rather than `CALL_TIMEOUT_MS`: the desktop's
+ * `UNTIMED_HOST_CALLS`, such as sending an issue to an agent, which makes a
+ * worktree, and a turn of the agent that writes issues.
+ */
+export const UNTIMED_HOST_CALLS = [
+  'newWorktreeOptions',
+  'worktreeSubmodules',
+  'createWorktree',
+  'removeWorktree',
+  'startMergeAndDeletion',
+  'startDeletion',
+  'sendIssueToAgent',
+  'runRoutine',
+  'addIssueMedia',
+  'sendIssueChat',
 ] as const
 
 /** Which of two Hoots that speak different versions is the older, and so the one to update. */

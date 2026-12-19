@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom'
+import { useAppStore } from '../../store/app-store'
 
 /** The attribute an issue's row in the work list has, with the issue's id. */
 export const WORK_ROW = 'data-work-row'
@@ -65,5 +66,37 @@ export function flyToRow(from: Element | null, issueId: number, commit: () => vo
     lift.remove()
     document.documentElement.classList.remove(FLIGHT)
     if (row !== null) row.style.viewTransitionName = ''
+  })
+}
+
+/** What marks the window while a terminal grows into its session's page, which its styles go by. */
+const ZOOM = 'session-zoom'
+
+/**
+ * Shows the page of session `sessionId`, the terminal `from` shows it in,
+ * such as an issue's panel's, growing into the page's: its text as it is,
+ * not stretched, the page changing around it; at once where motion is
+ * reduced.
+ */
+export function zoomIntoSession(sessionId: string, from: HTMLElement | null): void {
+  const show = () => useAppStore.getState().selectSession(sessionId)
+  if (from === null || typeof document.startViewTransition !== 'function' || reducedMotion()) {
+    show()
+    return
+  }
+  from.style.viewTransitionName = ZOOM
+  document.documentElement.classList.add(ZOOM)
+  let to: HTMLElement | null = null
+  const transition = document.startViewTransition(() => {
+    from.style.viewTransitionName = ''
+    flushSync(show)
+    to = document.querySelector<HTMLElement>(
+      `[data-testid=session][data-session-id="${CSS.escape(sessionId)}"] > [data-testid=terminal-area]`,
+    )
+    if (to !== null) to.style.viewTransitionName = ZOOM
+  })
+  void transition.finished.finally(() => {
+    document.documentElement.classList.remove(ZOOM)
+    if (to !== null) to.style.viewTransitionName = ''
   })
 }

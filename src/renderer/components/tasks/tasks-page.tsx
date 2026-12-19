@@ -1,15 +1,26 @@
 import './tasks.css'
-import { useRef, useState, type DragEvent } from 'react'
+import { useCallback, useRef, useState, type DragEvent } from 'react'
 import { cn } from '../../lib/utils'
 import { useIssueChat, type ChatWay } from '../../store/issue-chat-store'
+import type { WorkItem } from '../../store/work-items'
 import { useTopRowInset } from '../window-navigation'
 import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
 import { dropOnManualIssue } from './manual-issue'
+import type { Box } from './panel-place'
 import { SideToggle, WorkList } from './work-list'
+import { boxIn, WORK_PANEL, WorkPanel } from './work-panel'
 
 /** Whether a drag carries files from outside the window. */
 const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes('Files')
+
+/**
+ * Whether a drag of files is the page's: one over an issue's panel is what
+ * it is over, as the agent's terminal or the issue's description.
+ */
+const pageDrag = (event: DragEvent): boolean =>
+  carriesFiles(event) &&
+  !(event.target instanceof Element && event.target.closest(`[${WORK_PANEL}]`) !== null)
 
 /** Where files dragged over `target` would go: into the issue written by hand, else to the agent. */
 const dropWay = (target: EventTarget | null): ChatWay =>
@@ -19,33 +30,43 @@ const dropWay = (target: EventTarget | null): ChatWay =>
  * The Tasks page: on its left the chat where needs are said and become
  * issues (see `IssueChat`), on its right the work they became (see
  * `WorkList`); where the page has no room for both, one of them, with a
- * button in its top row that shows the other. Files dropped on the issue
- * written by hand go into its description; anywhere else, to the message
- * being written, which tints the page under its top row while they are
- * dragged there.
+ * button in its top row that shows the other. A click on an issue's row of
+ * the work list opens the issue's panel over the page (see `WorkPanel`).
+ * Files dropped on the issue written by hand go into its description;
+ * anywhere else but the panel, to the message being written, which tints the
+ * page under its top row while they are dragged there.
  */
 export function TasksPage() {
   const inset = useTopRowInset()
   const tinted = useIssueChat((state) => state.dragging === 'agent')
+  const pageRef = useRef<HTMLDivElement>(null)
   // The side shown where the page has room for one only.
   const [side, setSide] = useState<'chat' | 'work'>('chat')
+  // The issue whose panel is open, and where its row was as it opened.
+  const [panel, setPanel] = useState<{ issueId: number; from: Box } | null>(null)
+  const closePanel = useCallback(() => setPanel(null), [])
+  const openPanel = (item: WorkItem, row: HTMLElement) => {
+    const page = pageRef.current
+    if (page !== null) setPanel({ issueId: item.issue.id, from: boxIn(row, page) })
+  }
   // Entering a child counts too, and leaving one; the drag left the page once they even out.
   const depth = useRef(0)
   return (
     <div
+      ref={pageRef}
       className="@container/tasks relative flex min-h-0 flex-1 bg-background text-foreground"
       onDragEnter={(event) => {
-        if (!carriesFiles(event)) return
+        if (!pageDrag(event)) return
         depth.current += 1
         useIssueChat.getState().setDragging(dropWay(event.target))
       }}
       onDragOver={(event) => {
-        if (!carriesFiles(event)) return
+        if (!pageDrag(event)) return
         event.preventDefault()
         useIssueChat.getState().setDragging(dropWay(event.target))
       }}
       onDragLeave={(event) => {
-        if (!carriesFiles(event)) return
+        if (!pageDrag(event)) return
         depth.current = Math.max(0, depth.current - 1)
         if (depth.current === 0) useIssueChat.getState().setDragging(null)
       }}
@@ -53,12 +74,14 @@ export function TasksPage() {
       // do not show as text. They leave alone a drop whose default is
       // prevented, and it still reaches them, so that their drop cursors go.
       onDropCapture={(event) => {
-        if (!carriesFiles(event)) return
+        if (!pageDrag(event)) return
         event.preventDefault()
         depth.current = 0
         const { setDragging, attach } = useIssueChat.getState()
         setDragging(null)
         setSide('chat')
+        // As a press there would, the drop closes the panel open over the page.
+        setPanel(null)
         const files = Array.from(event.dataTransfer.files)
         if (dropWay(event.target) === 'manual') {
           dropOnManualIssue(files, { x: event.clientX, y: event.clientY })
@@ -82,7 +105,16 @@ export function TasksPage() {
             : '@max-[860px]/tasks:w-full @max-[860px]/tasks:border-l-0',
         )}
         top={<SideToggle to="chat" onClick={() => setSide('chat')} />}
+        onOpen={openPanel}
       />
+      {panel !== null && (
+        <WorkPanel
+          key={panel.issueId}
+          issueId={panel.issueId}
+          from={panel.from}
+          onClose={closePanel}
+        />
+      )}
       {tinted && (
         <div
           className="pointer-events-none absolute inset-x-0 top-11.5 bottom-0 z-40 bg-ring/12 dark:bg-ring/18"

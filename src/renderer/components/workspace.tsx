@@ -19,7 +19,6 @@ import {
   type PointerSensorProps,
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
-import { PlayIcon, XIcon } from 'lucide-react'
 import {
   memo,
   useLayoutEffect,
@@ -33,7 +32,6 @@ import {
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { folderKey, type PanelFolder } from '../../shared/files'
-import { describeExit, isNormalExit } from '../../shared/session'
 import { cn } from '../lib/utils'
 import {
   PANE_MIN_SIZE,
@@ -64,9 +62,9 @@ import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
 import { IssuePage } from './issues/issue-page'
+import { SessionEnded } from './session-ended'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
 import { TerminalView } from './terminal-view'
-import { Button } from './ui/button'
 
 /** A share of the room, as a CSS length. */
 function share(value: number): string {
@@ -115,8 +113,8 @@ function useShownLayout(strip: string): PaneLayout | null {
 /**
  * A session shown in a pane: its terminal, with the info bar under it for a
  * Claude Code session while it runs, and once it ended, why, with a button
- * that resumes it or closes it. The terminal takes the keyboard focus while
- * the pane is the focused one (`focused`).
+ * that resumes it or closes it (see `SessionEnded`). The terminal takes the
+ * keyboard focus while the pane is the focused one (`focused`).
  */
 const SessionBody = memo(function SessionBody({
   session,
@@ -125,29 +123,6 @@ const SessionBody = memo(function SessionBody({
   session: UiSession
   focused: boolean
 }) {
-  const closeSession = useAppStore((state) => state.closeSession)
-  const resumeChat = useAppStore((state) => state.resumeChat)
-  const resumeSavedSession = useAppStore((state) => state.resumeSavedSession)
-  const chat = useAppStore((state) =>
-    session.chatId === null
-      ? undefined
-      : state.chats.find((candidate) => candidate.id === session.chatId),
-  )
-  const saved = useAppStore((state) =>
-    session.savedSessionId === null
-      ? undefined
-      : state.savedSessions.find((candidate) => candidate.id === session.savedSessionId),
-  )
-  // A chat or saved session whose agent ended any other way than normally
-  // keeps its last output, and can be resumed; a session, and one closed by
-  // the user, close instead.
-  const record = chat ?? saved
-  const resumable =
-    record !== undefined &&
-    session.status === 'exited' &&
-    session.exit !== null &&
-    !isNormalExit(session.exit)
-
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
@@ -160,35 +135,7 @@ const SessionBody = memo(function SessionBody({
       {session.toolId === 'claude' && session.status !== 'exited' && (
         <InfoBar key={`info-bar:${session.id}`} sessionId={session.id} />
       )}
-      {session.status === 'exited' && session.exit && (
-        <div
-          className="flex shrink-0 items-center gap-3 border-t bg-muted/50 px-4 py-2 text-sm"
-          role="status"
-          data-testid="session-ended"
-          data-abnormal={session.exit.abnormal}
-        >
-          <span
-            className={session.exit.abnormal ? 'min-w-0 flex-1 text-destructive' : 'min-w-0 flex-1'}
-            data-testid="session-exit-message"
-          >
-            {describeExit(session.exit)}
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              if (resumable && session.chatId !== null) resumeChat(session.chatId)
-              else if (resumable && session.savedSessionId !== null) {
-                resumeSavedSession(session.savedSessionId)
-              } else void closeSession(session.id)
-            }}
-            data-testid={resumable ? 'session-ended-resume' : 'session-ended-close'}
-          >
-            {resumable ? <PlayIcon /> : <XIcon />}
-            {resumable ? 'Resume' : 'Close'}
-          </Button>
-        </div>
-      )}
+      <SessionEnded session={session} />
     </div>
   )
 })

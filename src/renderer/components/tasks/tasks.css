@@ -59,3 +59,36 @@
       0 0 0 1px rgb(0 0 0 / 0.07);
   }
 }
+
+/*
+ * The terminal of an issue's panel grows into its session's page (see
+ * `zoomIntoSession`), which marks the window for as long as it does: its
+ * text as it is, not stretched, the box growing to show more of the page's
+ * terminal, which its agent redraws for its size; the page changes around
+ * it, and stays clickable meanwhile.
+ */
+:root.session-zoom::view-transition {
+  pointer-events: none;
+}
+:root.session-zoom::view-transition-group(*) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.3, 0, 0, 1);
+}
+:root.session-zoom::view-transition-old(root),
+:root.session-zoom::view-transition-new(root) {
+  animation-duration: 220ms;
+}
+:root.session-zoom::view-transition-group(session-zoom) {
+  z-index: 1;
+  overflow: clip;
+  background: var(--background);
+}
+/* Both pictures at their own size, by the bottom left corner, where the agent's prompt is. */
+:root.session-zoom::view-transition-old(session-zoom),
+:root.session-zoom::view-transition-new(session-zoom) {
+  inline-size: auto;
+  block-size: auto;
+  inset-block-start: auto;
+  inset-block-end: 0;
+  animation-duration: 140ms;
+}

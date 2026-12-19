@@ -60,18 +60,6 @@ function start(item: WorkItem): void {
   void useAppStore.getState().sendIssueToAgent(item.issue.id, item.queued.agent.id, { show: false })
 }
 
-/**
- * Shows what an issue of the list is: the session of its agent that the
- * light is of, else the saved session in its worktree, opened again, else
- * the issue itself.
- */
-function open(item: WorkItem): void {
-  const app = useAppStore.getState()
-  if (item.sessionId !== null) app.selectSession(item.sessionId)
-  else if (item.savedSessionId !== null) app.openSavedSession(item.savedSessionId)
-  else app.showIssue(item.issue.id)
-}
-
 /** What starts a queued issue's agent, over the place its light will have. */
 function StartButton({ item }: { item: WorkItem }) {
   return (
@@ -151,12 +139,13 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
  * agent it is queued for or that works on it, in the queue after how much
  * it matters; a queued issue's has the button that starts it where the
  * light will be, beside the row's own button, which it cannot be inside. A
- * click on the row shows the issue (see `open`); its context menu has what
- * can be done with it: in the queue, start it, queue it for another agent
- * or take it out; with a worktree, what the worktree's own menu has, as
- * Merge & Delete. A done issue's row has no menu.
+ * click on the row opens the issue's panel from it (`onOpen`, see
+ * `WorkPanel`); its context menu has what can be done with it: in the
+ * queue, start it, queue it for another agent or take it out; with a
+ * worktree, what the worktree's own menu has, as Merge & Delete. A done
+ * issue's row has no menu.
  */
-function WorkRow({ item }: { item: WorkItem }) {
+function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: OpenWork }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const done = item.stage === 'done'
@@ -169,7 +158,7 @@ function WorkRow({ item }: { item: WorkItem }) {
       <button
         type="button"
         className="flex h-8 w-full cursor-default items-center gap-3 rounded-lg px-3 text-left outline-none group-hover/row:bg-muted/50 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-muted"
-        onClick={() => open(item)}
+        onClick={(event) => onOpen(item, event.currentTarget)}
         data-popup-open={menuOpen || undefined}
         data-testid="work-row"
         data-issue-id={item.issue.id}
@@ -262,14 +251,25 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
   )
 }
 
+/** What a click on an issue's row of the work list calls, with the row's button. */
+export type OpenWork = (item: WorkItem, row: HTMLElement) => void
+
 /**
  * The Tasks page's list of the work: this computer's issues once handed
  * to an agent (see `workItems`), by whose move it is. What waits on the
  * user leads, then what agents work on, then the queue, then the latest
  * done; the parts are apart by room alone. `top` is what the page's part
- * of the window's top row over it holds.
+ * of the window's top row over it holds; a click on a row calls `onOpen`.
  */
-export function WorkList({ className, top }: { className?: string; top?: ReactNode }) {
+export function WorkList({
+  className,
+  top,
+  onOpen,
+}: {
+  className?: string
+  top?: ReactNode
+  onOpen: OpenWork
+}) {
   const sections = useWorkSections()
   const parts = [
     ['needs-you', sections.needsYou],
@@ -297,7 +297,7 @@ export function WorkList({ className, top }: { className?: string; top?: ReactNo
               items.length > 0 && (
                 <div key={stage} className="flex flex-col" data-testid={`work-${stage}`}>
                   {items.map((item) => (
-                    <WorkRow key={item.issue.id} item={item} />
+                    <WorkRow key={item.issue.id} item={item} onOpen={onOpen} />
                   ))}
                 </div>
               ),

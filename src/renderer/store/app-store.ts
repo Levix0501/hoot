@@ -413,6 +413,11 @@ export interface AppState {
   worktreeJobSessions: Readonly<Record<string, string>>
   /** What the window shows; `null` for the empty page. */
   currentPage: Page | null
+  /**
+   * The session an issue's panel shows on the Tasks page, over the page,
+   * which the user views there as on its own page; `null` for none.
+   */
+  workPanelSessionId: string | null
   /** The pages shown one after another, for going back and forward. */
   history: PageHistory
   /** The issues without a project, and those of the projects in the list. */
@@ -566,11 +571,16 @@ export interface AppState {
    * Opens a saved session's page: when its agent does not run, starts it in
    * the worktree, or in the project's own folder, with the session's agent,
    * continuing its conversation — or, for a worktree or project folder that
-   * is gone, says so instead and starts nothing.
+   * is gone, says so instead and starts nothing. With `show: false`, the
+   * page does not show, and the agent starts once a terminal view shows the
+   * session, as an issue's panel on the Tasks page does.
    */
-  openSavedSession(id: string): void
-  /** Continues a saved session whose agent ended unexpectedly, as its Resume button does. */
-  resumeSavedSession(id: string): void
+  openSavedSession(id: string, options?: { show?: boolean }): void
+  /**
+   * Continues a saved session whose agent ended unexpectedly, as its Resume
+   * button does, with its page shown unless `show` is false (see `openSavedSession`).
+   */
+  resumeSavedSession(id: string, options?: { show?: boolean }): void
   /**
    * Makes a saved session in a worktree, or with `null` for the worktree, in
    * the project's own folder, and opens it: of an agent, by its id, or
@@ -712,6 +722,8 @@ export interface AppState {
   /** Shares the room of the split at `path` of a row's panes evenly; every split's without `path`. */
   equalizePanes(strip: string, path?: NodePath): void
   setPaneResizing(resizing: boolean): void
+  /** Notes the session an issue's panel shows on the Tasks page; `null` once it shows none. */
+  setWorkPanelSession(id: string | null): void
   runShortcut(shortcut: SessionShortcut): void
   runMenuCommand(command: SessionCommand): void
   /** Shows the page shown before the current one, if any. */
@@ -1298,15 +1310,21 @@ function shownTabs(layout: PaneLayout): Array<[string, PaneTab]> {
 /**
  * The sessions the user is viewing, while the window is the system's active
  * window: the one the main area shows, and those the other panes of its row
- * show beside it.
+ * show beside it, or on the Tasks page the one an issue's panel shows.
  */
 export function viewedSessionIds(
-  state: Pick<AppState, 'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'openIssues'>,
+  state: Pick<
+    AppState,
+    'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'openIssues' | 'workPanelSessionId'
+  >,
 ): ReadonlySet<string> {
   const viewed = new Set<string>()
   if (!state.windowFocused) return viewed
   const current = currentSessionId(state)
   if (current !== null) viewed.add(current)
+  if (state.currentPage?.kind === 'tasks' && state.workPanelSessionId !== null) {
+    viewed.add(state.workPanelSessionId)
+  }
   const shown = pageTab(state, state.currentPage)
   const layout = shown === null ? undefined : state.layouts[shown.strip]
   if (shown === null || layout === undefined) return viewed
@@ -3090,6 +3108,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     sendingIssues: [],
     worktreeJobSessions: {},
     currentPage: null,
+    workPanelSessionId: null,
     history: emptyHistory,
     issues: [],
     checkedProjects: [],
@@ -3810,7 +3829,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       get().openChat(chatId)
     },
 
-    openSavedSession(id) {
+    openSavedSession(id, { show = true } = {}) {
       const saved = get().savedSessions.find((candidate) => candidate.id === id)
       if (!saved) return
       const running = get().sessions.find(
@@ -3818,7 +3837,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       )
       if (running) {
         // A session that is running only shows its page, without another process.
-        showPage(sessionPage(running.id))
+        if (show) showPage(sessionPage(running.id))
         return
       }
       // Hoot starts nothing in a worktree or project folder that is gone, and
@@ -3862,15 +3881,15 @@ export const useAppStore = create<AppState>()((set, get) => {
         saved.toolId,
         saved.worktreePath,
         null,
-        true,
+        show,
         null,
         saved,
         ended?.createdAt,
       )
     },
 
-    resumeSavedSession(id) {
-      get().openSavedSession(id)
+    resumeSavedSession(id, options) {
+      get().openSavedSession(id, options)
     },
 
     async newWorktreeSession(projectRoot, worktreePath, agentId) {
@@ -4397,6 +4416,10 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     setPaneResizing(resizing) {
       set({ paneResizing: resizing })
+    },
+
+    setWorkPanelSession(id) {
+      set({ workPanelSessionId: id })
     },
 
     runShortcut(shortcut) {

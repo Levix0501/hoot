@@ -233,6 +233,35 @@ describe('SidebarStateStore: chosen tab', () => {
   })
 })
 
+describe('SidebarStateStore: shown project', () => {
+  it('shows the first project when nothing was saved, without writing anything', () => {
+    expect(new SidebarStateStore(directory).project).toBeNull()
+    expect(fs.existsSync(file)).toBe(false)
+  })
+
+  it('saves the project shown, apart from the tab, across instances', () => {
+    const first = new SidebarStateStore(directory)
+    first.setTab('chats')
+    first.setProject('/Users/dev/storefront')
+    expect(first.project).toBe('/Users/dev/storefront')
+    expect(saved()).toEqual({ sidebarTab: 'chats', sidebarProject: '/Users/dev/storefront' })
+    const reopened = new SidebarStateStore(directory)
+    expect(reopened.project).toBe('/Users/dev/storefront')
+    expect(reopened.tab).toBe('chats')
+  })
+
+  it('reads a saved value that is not a root as no project, and writes nothing needlessly', () => {
+    writeSettings({ sidebarProject: 3 })
+    expect(new SidebarStateStore(directory).project).toBeNull()
+    writeSettings({ sidebarProject: '' })
+    expect(new SidebarStateStore(directory).project).toBeNull()
+    fs.writeFileSync(file, JSON.stringify({ sidebarProject: '/Users/dev/infra', marker: true }))
+    const store = new SidebarStateStore(directory)
+    store.setProject('/Users/dev/infra')
+    expect(saved()).toEqual({ sidebarProject: '/Users/dev/infra', marker: true })
+  })
+})
+
 describe("SidebarStateStore: other computers' groups", () => {
   const macMini = 'ab'.repeat(32)
   const studioPc = 'cd'.repeat(32)

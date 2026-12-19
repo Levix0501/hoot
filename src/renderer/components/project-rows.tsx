@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
-import { hasLocalSessions, sessionWorktrees, useAppStore } from '../store/app-store'
-import { worktreeRows } from '../store/worktree-rows'
-import { CollapsibleContent } from './ui/collapsible'
+import { isWorktreeExpanded, sessionWorktrees, useAppStore } from '../store/app-store'
+import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
+import { PlaceSessions, SLIDING_ROWS, usePlace } from './place-sessions'
+import { Collapsible, CollapsibleContent } from './ui/collapsible'
 import { WorktreeItem } from './worktree-item'
 
 /**
@@ -14,45 +15,45 @@ import { WorktreeItem } from './worktree-item'
 export type ListedProject = Pick<Project, 'root' | 'name'>
 
 /**
- * What slides open and closed below a row or a group's title, as the sidebar
- * itself slides, or shows and hides at once when the system reduces motion.
- * What reaches more than 2px past it is cut off, so that the focus ring of a
- * row, 2px wide, shows whole, also at its top and bottom. (Chromium keeps
- * such a margin only when the sides are cut off too.)
+ * A worktree in the sidebar: its row, with the rows of its sessions below it
+ * while it is expanded (see `isWorktreeExpanded`), which slide open and
+ * closed as a project's rows do.
  */
-export const SLIDING =
-  'h-(--collapsible-panel-height) min-w-0 overflow-clip transition-[height] duration-200 ease-linear [overflow-clip-margin:2px] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:duration-0'
-
-/**
- * The rows below a project's row, which slide open and closed. Like the
- * projects' rows, they are 1px apart, and 1px below that row.
- */
-export const SLIDING_ROWS = `${SLIDING} flex flex-col gap-px [&>:first-child]:mt-px`
-
-/**
- * The line saying a project has no sessions, in the place of its worktrees'
- * rows, as small as a session's name, where their names start. It keeps its
- * height while the list is measured closed, before it slides open: shrunk to
- * its text there, the list would slide open short and then jump.
- */
-function NoSessions() {
+function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
+  const place = usePlace(projectRoot, worktree.path)
+  const expandable = place.sessions.length + place.closed.length > 0
+  const expanded = useAppStore(
+    (state) => expandable && isWorktreeExpanded(state, worktree.path, place.sessions.length),
+  )
+  const setWorktreeExpanded = useAppStore((state) => state.setWorktreeExpanded)
   return (
-    <li
-      className="flex h-7.5 shrink-0 items-center pl-[30px] text-xs text-muted-foreground"
-      data-testid="no-sessions"
+    <Collapsible
+      render={<li />}
+      open={expanded}
+      onOpenChange={(open) => setWorktreeExpanded(worktree.path, open)}
+      data-testid="worktree"
     >
-      No sessions
-    </li>
+      <WorktreeItem
+        projectRoot={projectRoot}
+        worktree={worktree}
+        place={place}
+        expanded={expanded}
+      />
+      <CollapsibleContent render={<ul />} className={SLIDING_ROWS} data-testid="worktree-rows">
+        <PlaceSessions place={place} id={worktree.path} depth={2} />
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
 /**
- * What slides open below a project's row while it is expanded: its
- * worktrees, newest first by when they were made, each a row with its
- * sessions; or a line saying it has no sessions, while it has no worktrees
- * and no sessions in its own folder, whose row is the project's.
+ * What slides open below a project's row while it is expanded: the rows of
+ * the sessions in its own folder, whose row is the project's (see
+ * `PlaceSessions`), then its worktrees, newest first by when they were made,
+ * each with the rows of its sessions.
  */
 export function ProjectRows({ project }: { project: ListedProject }) {
+  const place = usePlace(project.root, null)
   const listed = useAppStore((state) => state.worktrees[project.root])
   const known = useAppStore((state) => state.knownWorktrees)
   const withSessions = useAppStore(
@@ -62,19 +63,12 @@ export function ProjectRows({ project }: { project: ListedProject }) {
     () => worktreeRows(listed, withSessions, known),
     [listed, withSessions, known],
   )
-  // Known once its worktrees have been read.
-  const empty = useAppStore(
-    (state) => listed?.length === 0 && rows.length === 0 && !hasLocalSessions(state, project.root),
-  )
   return (
     <CollapsibleContent render={<ul />} className={SLIDING_ROWS} data-testid="project-rows">
-      {empty ? (
-        <NoSessions />
-      ) : (
-        rows.map((worktree) => (
-          <WorktreeItem key={worktree.path} projectRoot={project.root} worktree={worktree} />
-        ))
-      )}
+      <PlaceSessions place={place} id={project.root} depth={1} />
+      {rows.map((worktree) => (
+        <WorktreeEntry key={worktree.path} projectRoot={project.root} worktree={worktree} />
+      ))}
     </CollapsibleContent>
   )
 }

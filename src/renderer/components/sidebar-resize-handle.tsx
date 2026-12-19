@@ -1,15 +1,22 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { MAIN_AREA_MIN_WIDTH, SIDEBAR_WIDTH, draggedSidebarWidth } from '../../shared/sidebar-width'
+import {
+  MAIN_AREA_MIN_WIDTH,
+  PROJECT_RAIL_WIDTH,
+  SIDEBAR_WIDTH,
+  draggedSidebarWidth,
+} from '../../shared/sidebar-width'
 import { sidebarSlideEnded } from '../lib/sidebar-slide'
 import { useAppStore } from '../store/app-store'
 
 /**
- * The sidebar's width as the sidebar's wrapper gives it to the sidebar:
- * `width`, or in a window too narrow for that, as much as leaves the main area
- * its narrowest width, but not less than the sidebar's narrowest width.
+ * The sidebar's width as the sidebar's wrapper gives it to the sidebar: its
+ * column of projects, and beside it `width`, or in a window too narrow for
+ * that, as much as leaves the main area its narrowest width, but not less
+ * than the sidebar's narrowest width.
  */
 export function sidebarWidthStyle(width: number): string {
-  return `max(${SIDEBAR_WIDTH.min}px, min(${width}px, 100vw - ${MAIN_AREA_MIN_WIDTH}px))`
+  const beside = `max(${SIDEBAR_WIDTH.min}px, min(${width}px, 100vw - ${MAIN_AREA_MIN_WIDTH + PROJECT_RAIL_WIDTH}px))`
+  return `calc(${PROJECT_RAIL_WIDTH}px + ${beside})`
 }
 
 /** Resolves at the next frame, by which the window has taken in what changed before it. */
@@ -35,7 +42,8 @@ function dragSidebarEdge(down: ReactPointerEvent<HTMLElement>): void {
   const { pointerId, clientX: startX } = down
   // The pointer's events keep coming to the edge wherever the pointer goes.
   handle.setPointerCapture(pointerId)
-  const startWidth = container.getBoundingClientRect().width
+  // Beside the column of projects, which keeps its width.
+  const startWidth = container.getBoundingClientRect().width - PROJECT_RAIL_WIDTH
   const store = useAppStore.getState
   const show = (width: number) =>
     wrapper.style.setProperty('--sidebar-width', sidebarWidthStyle(width))
@@ -50,7 +58,12 @@ function dragSidebarEdge(down: ReactPointerEvent<HTMLElement>): void {
 
   const onMove = (event: PointerEvent) => {
     if (event.pointerId !== pointerId) return
-    const next = draggedSidebarWidth(startWidth, startX, event.clientX, window.innerWidth)
+    const next = draggedSidebarWidth(
+      startWidth,
+      startX,
+      event.clientX,
+      window.innerWidth - PROJECT_RAIL_WIDTH,
+    )
     if (next === null) {
       if (phase === 'collapsed') return
       phase = 'collapsed'

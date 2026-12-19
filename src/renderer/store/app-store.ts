@@ -476,8 +476,14 @@ export interface AppState {
    * narrow for it to leave the main area its narrowest width shows it narrower.
    */
   sidebarWidth: number
-  /** The sidebar's tab that is chosen: Projects, Chats or Issues. */
+  /** What the sidebar's column of projects has chosen: a project, Chats or Issues. */
   sidebarTab: SidebarTab
+  /**
+   * The root of the project the sidebar shows while `sidebarTab` is Projects,
+   * another computer's as `remotePath` makes it; `null`, or one no longer
+   * listed, for the first one (see `useSidebarProject`).
+   */
+  sidebarProject: string | null
   /**
    * Whether the sidebar's edge is being dragged, and the sidebar's width
    * follows the pointer at once, without sliding.
@@ -492,6 +498,18 @@ export interface AppState {
   sidebarEdgeDragging: boolean
   /** The projects collapsed in the sidebar, by id; every other project is expanded. */
   collapsedProjects: ReadonlySet<number>
+  /**
+   * Whether each worktree expanded or collapsed in the sidebar since Hoot
+   * opened is expanded, by path; every other worktree is expanded while it
+   * has open sessions (see `isWorktreeExpanded`).
+   */
+  toggledWorktrees: ReadonlyMap<string, boolean>
+  /**
+   * The places whose closed sessions the sidebar lists, by a worktree's path
+   * or, for a project's own folder, the project's root; every other place's
+   * show only as their number.
+   */
+  shownClosedSessions: ReadonlySet<string>
   /** Whether the window is in full screen. */
   fullScreen: boolean
   /** Whether the window is the system's active window. */
@@ -818,15 +836,24 @@ export interface AppState {
   setSidebarResizing(resizing: boolean): void
   /** Notes that the sidebar's edge is held from now until it is let go of. */
   setSidebarEdgeDragging(dragging: boolean): void
-  /** Chooses one of the sidebar's tabs, and saves it. */
+  /** Chooses Chats or Issues in the sidebar, or Projects for the project it shows, and saves it. */
   setSidebarTab(tab: SidebarTab): void
+  /** Shows a project in the sidebar, by its root, and saves it. */
+  showSidebarProject(root: string): void
   /** Expands or collapses a project in the sidebar, and saves its state. */
   setProjectExpanded(projectId: number, expanded: boolean): void
   /**
-   * Expands a project in the sidebar, so that the rows of its worktrees
-   * show, and for another computer's project, that computer's group.
+   * Expands a project in the sidebar, so that the rows of its sessions and
+   * worktrees show, and for another computer's project, that computer's group.
    */
   expandProject(projectRoot: string): void
+  /** Expands or collapses a worktree in the sidebar until Hoot quits. */
+  setWorktreeExpanded(path: string, expanded: boolean): void
+  /**
+   * Lists or hides the closed sessions of a place in the sidebar until Hoot
+   * quits: a worktree, by its path, or a project's own folder, by its root.
+   */
+  setClosedSessionsShown(place: string, shown: boolean): void
   /** Closes a session, as its × does (see `closeSession`). */
   requestCloseSession(id: string): void
   /**
@@ -1685,6 +1712,19 @@ export function closedSessionsOf(
 }
 
 /**
+ * Whether a worktree that has sessions, open or closed, is expanded in the
+ * sidebar: as it was expanded or collapsed last since Hoot opened, or else
+ * while sessions are open in it.
+ */
+export function isWorktreeExpanded(
+  state: Pick<AppState, 'toggledWorktrees'>,
+  path: string,
+  openSessions: number,
+): boolean {
+  return state.toggledWorktrees.get(path) ?? openSessions > 0
+}
+
+/**
  * The worktrees a project's open sessions are in, without duplicates. Saved
  * sessions alone give no row: those of a worktree that is gone go with it
  * as it is cleaned up, so their row would only show as missing for a moment.
@@ -1893,11 +1933,23 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Expands what holds the row of the place of a session that has just
-   * become the current one, however it became current, so that the row
-   * shows in the sidebar's Projects tab: for a worktree's session, its
-   * project; for one in a project's own folder, whose row is the project's,
-   * only another computer's group.
+   * Records which project the sidebar shows while Projects is chosen, by its
+   * root, and saves it, leaving Chats or Issues chosen.
+   */
+  const noteSidebarProject = (root: string) => {
+    if (root === get().sidebarProject) return
+    set({ sidebarProject: root })
+    api.setSidebarProject(root)
+  }
+
+  /**
+   * Brings up what holds the row of a session that has just become the
+   * current one, however it became current, so that the row shows in the
+   * sidebar while Projects is chosen: its project, which the sidebar then
+   * shows and expands, also another computer's, and the worktree it runs in.
+   * A worktree collapsed by hand then follows its open sessions again, as one
+   * never collapsed does, and collapses once they are all closed (see
+   * `isWorktreeExpanded`).
    */
   const expandParentsOf = (page: Page | null) => {
     if (page?.kind !== 'session') return
@@ -1905,10 +1957,18 @@ export const useAppStore = create<AppState>()((set, get) => {
     const session = sessions.find((candidate) => candidate.id === page.sessionId)
     if (!session || session.chatId !== null) return
     const root = session.projectRoot
-    const remote = parseRemotePath(root)
-    if (remote === null && !projects.some((candidate) => candidate.root === root)) return
-    if (session.worktreePath !== null) get().expandProject(root)
-    else if (remote !== null) useRemoteStore.getState().setComputerExpanded(remote.computerId, true)
+    if (parseRemotePath(root) === null && !projects.some((candidate) => candidate.root === root)) {
+      return
+    }
+    noteSidebarProject(root)
+    get().expandProject(root)
+    const path = session.worktreePath
+    const { toggledWorktrees } = get()
+    if (path !== null && toggledWorktrees.get(path) === false) {
+      const toggled = new Map(toggledWorktrees)
+      toggled.delete(path)
+      set({ toggledWorktrees: toggled })
+    }
   }
 
   /**
@@ -2412,12 +2472,12 @@ export const useAppStore = create<AppState>()((set, get) => {
   const applyAddProjectResult = (result: AddProjectResult) => {
     switch (result.kind) {
       case 'added': {
-        const { projects, setSidebarTab } = get()
+        const { projects, showSidebarProject } = get()
         if (!projects.some((project) => project.id === result.project.id)) {
           applyProjects([...projects, result.project])
         }
-        // Its row shows, also when another tab was chosen.
-        setSidebarTab('projects')
+        // It shows, also while Chats or Issues was chosen.
+        showSidebarProject(result.project.root)
         toast.success('Project added.', { description: pathText(result.project.root) })
         break
       }
@@ -3130,9 +3190,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     sidebarOpen: true,
     sidebarWidth: SIDEBAR_WIDTH.default,
     sidebarTab: 'projects',
+    sidebarProject: null,
     sidebarResizing: false,
     sidebarEdgeDragging: false,
     collapsedProjects: new Set(),
+    toggledWorktrees: new Map(),
+    shownClosedSessions: new Set(),
     fullScreen: false,
     windowFocused: false,
     appearance: DEFAULT_APPEARANCE,
@@ -3153,6 +3216,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           sidebarOpen,
           sidebarWidth,
           sidebarTab,
+          sidebarProject,
           collapsedProjects,
           filePanel,
           fullScreen,
@@ -3165,6 +3229,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         sidebarOpen,
         sidebarWidth,
         sidebarTab,
+        sidebarProject,
         collapsedProjects: new Set(collapsedProjects),
         fullScreen,
         windowFocused: focused,
@@ -4725,6 +4790,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.setSidebarTab(tab)
     },
 
+    showSidebarProject(root) {
+      noteSidebarProject(root)
+      get().setSidebarTab('projects')
+    },
+
     setProjectExpanded(projectId, expanded) {
       const { collapsedProjects } = get()
       if (collapsedProjects.has(projectId) === !expanded) return
@@ -4747,6 +4817,21 @@ export const useAppStore = create<AppState>()((set, get) => {
       const project = get().projects.find((candidate) => candidate.root === projectRoot)
       if (!project) return
       get().setProjectExpanded(project.id, true)
+    },
+
+    setWorktreeExpanded(path, expanded) {
+      const { toggledWorktrees } = get()
+      if (toggledWorktrees.get(path) === expanded) return
+      set({ toggledWorktrees: new Map(toggledWorktrees).set(path, expanded) })
+    },
+
+    setClosedSessionsShown(place, shown) {
+      const { shownClosedSessions } = get()
+      if (shownClosedSessions.has(place) === shown) return
+      const next = new Set(shownClosedSessions)
+      if (shown) next.add(place)
+      else next.delete(place)
+      set({ shownClosedSessions: next })
     },
 
     requestCloseSession(id) {

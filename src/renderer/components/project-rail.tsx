@@ -1,0 +1,445 @@
+import { CircleDotIcon, MessageSquareIcon, PlusIcon, SettingsIcon } from 'lucide-react'
+import { useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { isIssueOpen } from '../../shared/issues'
+import { remotePath, type RemoteComputer } from '../../shared/remote'
+import type { SidebarTab } from '../../shared/sidebar-tabs'
+import { PROJECT_RAIL_WIDTH } from '../../shared/sidebar-width'
+import { projectHue, projectInitials } from '../lib/project-badge'
+import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
+import { formatModShortcut } from '../lib/shortcuts'
+import { cn } from '../lib/utils'
+import { focusAfterOverlay, useAppStore } from '../store/app-store'
+import { ComputerMenuEntries, computerConnectionText } from './computer-group'
+import { contextMenuParts, dropdownMenuParts } from './menu-parts'
+import { StateLight } from './state-light'
+import { UpdateButton } from './update-button'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
+import { Kbd } from './ui/kbd'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip'
+import { useComputers, useSidebarProject } from './use-sidebar-project'
+
+/**
+ * The class of a button in the column: 36px wide with rounded corners, its
+ * icon lighter than the text until it is chosen.
+ */
+const BUTTON =
+  'relative grid w-9 shrink-0 cursor-default place-items-center rounded-[11px] text-sidebar-foreground/70 outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring'
+
+/**
+ * The class of the button chosen: darker, with a bar at the column's left
+ * edge, across its middle.
+ */
+const CHOSEN =
+  'bg-sidebar-foreground/9 text-sidebar-foreground before:absolute before:top-[9px] before:bottom-[9px] before:-left-2 before:w-[3px] before:rounded-r-[3px] before:bg-sidebar-foreground hover:bg-sidebar-foreground/9 dark:bg-sidebar-foreground/12 dark:hover:bg-sidebar-foreground/12'
+
+/**
+ * How far to the right of a button in the column its tooltip is: as far as
+ * starts every tooltip 4px past the column's border, the buttons being
+ * centered in the column whatever their width.
+ */
+function tooltipOffset({ anchor }: { anchor: { width: number } }): number {
+  return PROJECT_RAIL_WIDTH / 2 + 4 - anchor.width / 2
+}
+
+/**
+ * `trigger`, a button in the column, with a tooltip to its right that gives
+ * `label`, the name of what it shows or does, and its shortcut, if it has one;
+ * none while `hidden`.
+ */
+function RailTooltip({
+  label,
+  shortcut,
+  hidden = false,
+  children: trigger,
+}: {
+  label: ReactNode
+  shortcut?: string
+  hidden?: boolean
+  children: ReactElement
+}) {
+  return (
+    <Tooltip disabled={hidden}>
+      <TooltipTrigger render={trigger} />
+      <TooltipContent side="right" sideOffset={tooltipOffset} data-testid="rail-tooltip">
+        {label}
+        {shortcut !== undefined && <Kbd>{shortcut}</Kbd>}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * A light at the corner of a button in the column, on a circle of the
+ * sidebar's color that sets it off from what it stands on.
+ */
+function CornerLight({
+  summary,
+  className,
+  testId,
+}: {
+  summary: SessionsSummary
+  className: string
+  testId: string
+}) {
+  return (
+    <>
+      <span
+        className={cn('absolute grid size-4 place-items-center rounded-full bg-sidebar', className)}
+      >
+        <StateLight state={summary.state} testId={testId} />
+      </span>
+      <span className="sr-only">{summary.description}</span>
+    </>
+  )
+}
+
+/**
+ * A project's button in the column, which shows it beside the column: its
+ * badge, the first characters of its name on a color of its own, ringed
+ * while it is shown and faded while its computer is not connected; at the
+ * badge's corner, while sessions are open in it, the light of their most
+ * pressing state; its name in its tooltip.
+ */
+function RailProject({
+  root,
+  name,
+  hue,
+  chosen,
+  faded = false,
+}: {
+  root: string
+  name: string
+  hue: number
+  chosen: boolean
+  faded?: boolean
+}) {
+  const showSidebarProject = useAppStore((state) => state.showSidebarProject)
+  const states = useAppStore(
+    useShallow((state) =>
+      state.sessions
+        .filter((session) => session.chatId === null && session.projectRoot === root)
+        .map((session) => sessionState(session)),
+    ),
+  )
+  const summary = sessionsSummary(states)
+  return (
+    <RailTooltip label={name}>
+      <button
+        type="button"
+        className={cn(BUTTON, 'h-9', chosen && CHOSEN)}
+        onClick={() => showSidebarProject(root)}
+        aria-current={chosen || undefined}
+        data-testid="rail-project"
+        data-project-root={root}
+        data-chosen={chosen}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            'grid size-8 place-items-center rounded-[10px] text-xs leading-none font-semibold tracking-[0.01em]',
+            'bg-[oklch(0.93_0.045_var(--hue))] text-[oklch(0.42_0.11_var(--hue))] dark:bg-[oklch(0.36_0.06_var(--hue))] dark:text-[oklch(0.9_0.07_var(--hue))]',
+            chosen &&
+              'shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.6_0.1_var(--hue))] dark:shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.75_0.09_var(--hue))]',
+            faded && 'opacity-50',
+          )}
+          style={{ '--hue': hue } as CSSProperties}
+          data-testid="rail-project-badge"
+        >
+          {projectInitials(name)}
+        </span>
+        <span className="sr-only">{name}</span>
+        {summary && (
+          <CornerLight
+            summary={summary}
+            className="-right-1 -bottom-1"
+            testId="rail-project-light"
+          />
+        )}
+      </button>
+    </RailTooltip>
+  )
+}
+
+/**
+ * Another computer's part of the column: a short line, then its name, in
+ * full in its tooltip with how the computer is connected while it is not,
+ * whose menu, also a right click away, reconnects or removes the computer,
+ * and hides the tooltip while it is open; then its projects' buttons, as it
+ * listed them last, faded while it is not connected.
+ */
+function RailComputer({
+  computer,
+  chosenRoot,
+}: {
+  computer: RemoteComputer
+  chosenRoot: string | null
+}) {
+  const connection = computerConnectionText(computer)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [contextMenuOpen, setContextMenuOpen] = useState(false)
+  return (
+    <>
+      <span aria-hidden className="h-px w-5.5 shrink-0 bg-sidebar-border" />
+      <ContextMenu onOpenChange={(open) => setContextMenuOpen(open)}>
+        <ContextMenuTrigger render={<div className="flex w-12 shrink-0 justify-center" />}>
+          <DropdownMenu onOpenChange={(open) => setMenuOpen(open)}>
+            <RailTooltip
+              hidden={menuOpen || contextMenuOpen}
+              label={
+                <>
+                  {computer.name}
+                  {connection !== null && (
+                    <span className="text-muted-foreground">{connection}</span>
+                  )}
+                </>
+              }
+            >
+              <DropdownMenuTrigger
+                render={
+                  <button
+                    type="button"
+                    className="max-w-12 cursor-default truncate rounded-sm px-0.5 text-[10px] leading-3.5 text-muted-foreground outline-hidden hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                    data-testid="rail-computer"
+                    data-computer-id={computer.id}
+                  />
+                }
+              >
+                {computer.name}
+                {connection !== null && <span className="sr-only">{connection}</span>}
+              </DropdownMenuTrigger>
+            </RailTooltip>
+            <DropdownMenuContent
+              align="start"
+              className="w-auto min-w-48"
+              finalFocus={focusAfterOverlay}
+            >
+              <ComputerMenuEntries components={dropdownMenuParts} computer={computer} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
+          <ComputerMenuEntries components={contextMenuParts} computer={computer} />
+        </ContextMenuContent>
+      </ContextMenu>
+      {computer.projects.map((project) => {
+        const root = remotePath(computer.id, project.root)
+        return (
+          <RailProject
+            key={root}
+            root={root}
+            name={project.name}
+            hue={projectHue(root)}
+            chosen={root === chosenRoot}
+            faded={computer.connection !== 'connected'}
+          />
+        )
+      })}
+    </>
+  )
+}
+
+/**
+ * While a newer version of Hoot is out, its button, a circle across the
+ * column's middle, which widens to the right over the sidebar beside the
+ * column to say Update while the pointer is on it.
+ */
+function RailUpdate() {
+  const shown = useAppStore((state) => state.update.kind !== 'none')
+  if (!shown) return null
+  return (
+    <div className="relative z-10 h-5 w-9 shrink-0">
+      <UpdateButton className="absolute top-0 left-2 w-max" />
+    </div>
+  )
+}
+
+/** The button at the end of the projects that adds a project, with the folder picked. */
+function AddProjectButton() {
+  const addProject = useAppStore((state) => state.addProject)
+  return (
+    <RailTooltip label="Add Project" shortcut={formatModShortcut({ key: 'O' })}>
+      <button
+        type="button"
+        className={cn(BUTTON, 'h-9 text-muted-foreground')}
+        onClick={() => void addProject()}
+        data-testid="add-project"
+      >
+        <span
+          aria-hidden
+          className="grid size-8 place-items-center rounded-[10px] border-[1.5px] border-dashed border-sidebar-border"
+        >
+          <PlusIcon className="size-4" />
+        </span>
+        <span className="sr-only">Add Project</span>
+      </button>
+    </RailTooltip>
+  )
+}
+
+/**
+ * One of the buttons at the foot of the column, as large as a project's,
+ * whose bar is as long when it is chosen: its icon, and whatever needs to be
+ * seen there; its name in its tooltip.
+ */
+function RailFootButton({
+  icon,
+  label,
+  shortcut,
+  chosen = false,
+  onClick,
+  testId,
+  children,
+}: {
+  icon: ReactNode
+  label: string
+  shortcut?: string
+  chosen?: boolean
+  onClick: () => void
+  testId: string
+  children?: ReactNode
+}) {
+  return (
+    <RailTooltip label={label} shortcut={shortcut}>
+      <button
+        type="button"
+        className={cn(BUTTON, 'h-9 [&>svg]:size-4', chosen && CHOSEN)}
+        onClick={onClick}
+        aria-current={chosen || undefined}
+        data-testid={testId}
+        data-chosen={chosen}
+      >
+        {icon}
+        <span className="sr-only">{label}</span>
+        {children}
+      </button>
+    </RailTooltip>
+  )
+}
+
+/** Chats or Issues at the foot of the column, which shows it beside the column. */
+function RailTab({
+  tab,
+  icon,
+  label,
+  children,
+}: {
+  tab: Exclude<SidebarTab, 'projects'>
+  icon: ReactNode
+  label: string
+  children?: ReactNode
+}) {
+  const chosen = useAppStore((state) => state.sidebarTab === tab)
+  const setSidebarTab = useAppStore((state) => state.setSidebarTab)
+  return (
+    <RailFootButton
+      icon={icon}
+      label={label}
+      chosen={chosen}
+      onClick={() => setSidebarTab(tab)}
+      testId={`sidebar-tab-${tab}`}
+    >
+      {children}
+    </RailFootButton>
+  )
+}
+
+/**
+ * While chats run: the light of their most pressing state, at the bottom
+ * right of Chats' icon, as a project's is at its badge's.
+ */
+function ChatsLight() {
+  const states = useAppStore(
+    useShallow((state) =>
+      state.sessions
+        .filter((session) => session.chatId !== null)
+        .map((session) => sessionState(session)),
+    ),
+  )
+  const summary = sessionsSummary(states)
+  return (
+    summary && (
+      <CornerLight
+        summary={summary}
+        className="right-0.5 bottom-0.5"
+        testId="sidebar-tab-chats-light"
+      />
+    )
+  )
+}
+
+/** While issues are open: how many, at the top right of Issues' icon. */
+function OpenIssuesCount() {
+  const count = useAppStore((state) => state.issues.filter(isIssueOpen).length)
+  if (count === 0) return null
+  return (
+    <span
+      className="absolute -top-[3px] -right-0.5 h-4 min-w-4 rounded-full bg-muted px-1 text-center text-[10px] leading-4 text-sidebar-foreground/70 tabular-nums"
+      data-testid="sidebar-tab-issues-count"
+    >
+      {count}
+    </span>
+  )
+}
+
+/**
+ * The column at the sidebar's left, which chooses what the sidebar shows
+ * beside it: each of this computer's projects, then under the name of each
+ * other computer added, its projects, then the button that adds a project,
+ * which scroll together; at its foot, the update button while a newer
+ * version of Hoot is out, then Chats, Issues, and Settings, which take the
+ * place of the sidebar, the main area and the navigation. Its tooltips wait
+ * as the top row's do.
+ */
+export function ProjectRail() {
+  const tab = useAppStore((state) => state.sidebarTab)
+  const projects = useAppStore((state) => state.projects)
+  const computers = useComputers()
+  const shown = useSidebarProject()
+  const showSettings = useAppStore((state) => state.showSettings)
+  const chosenRoot = tab === 'projects' ? (shown?.root ?? null) : null
+  return (
+    <nav
+      aria-label="Projects"
+      className="flex shrink-0 flex-col border-r border-sidebar-border"
+      style={{ width: PROJECT_RAIL_WIDTH }}
+      data-testid="project-rail"
+    >
+      <TooltipProvider delay={700} timeout={300}>
+        {/* The chosen button's bar stands in its padding, at the column's left edge. */}
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto pt-1 pb-2 pl-px">
+          {projects.map((project) => (
+            <RailProject
+              key={project.root}
+              root={project.root}
+              name={project.name}
+              hue={projectHue(project.id)}
+              chosen={project.root === chosenRoot}
+            />
+          ))}
+          {computers.map((computer) => (
+            <RailComputer key={computer.id} computer={computer} chosenRoot={chosenRoot} />
+          ))}
+          <AddProjectButton />
+        </div>
+        <div className="flex shrink-0 flex-col items-center gap-2 pt-2 pb-2.5 pl-px">
+          <RailUpdate />
+          <RailTab tab="chats" icon={<MessageSquareIcon />} label="Chats">
+            <ChatsLight />
+          </RailTab>
+          <RailTab tab="issues" icon={<CircleDotIcon />} label="Issues">
+            <OpenIssuesCount />
+          </RailTab>
+          <RailFootButton
+            icon={<SettingsIcon />}
+            label="Settings"
+            shortcut={formatModShortcut({ key: ',' })}
+            onClick={() => showSettings()}
+            testId="sidebar-settings"
+          />
+        </div>
+      </TooltipProvider>
+    </nav>
+  )
+}

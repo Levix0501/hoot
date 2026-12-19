@@ -997,6 +997,7 @@ export function registerIpc(deps: IpcDependencies): void {
     sidebarOpen: deps.sidebar.open,
     sidebarWidth: deps.sidebar.width,
     sidebarTab: deps.sidebar.tab,
+    sidebarProject: deps.sidebar.project,
     collapsedProjects: deps.sidebar.collapsedProjects,
     collapsedComputers: deps.sidebar.collapsedComputers,
     filePanel: deps.filePanel.layout,
@@ -1031,6 +1032,10 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.setSidebarTab, (tab) => {
     const parsed = z.enum(SIDEBAR_TABS).safeParse(tab)
     if (parsed.success) deps.sidebar.setTab(parsed.data)
+  })
+  on(IpcChannel.setSidebarProject, (root) => {
+    const parsed = projectRoot.safeParse(root)
+    if (parsed.success) deps.sidebar.setProject(parsed.data)
   })
   on(IpcChannel.setFilePanelOpen, (open) => {
     const parsed = z.boolean().safeParse(open)

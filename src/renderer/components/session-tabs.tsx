@@ -168,8 +168,8 @@ interface TabProps {
  * button shows in the place of its light while the pointer is on it, also on
  * the current tab, and closes its session, as a middle click does too; the
  * chat the session continues stays in the sidebar, and the saved session it
- * continues in the card of its folder's row there (see `PlaceCard`). A
- * double click renames it. Its context menu is its session's, as everywhere
+ * continues among the closed sessions of its folder there (see
+ * `PlaceSessions`). A double click renames it. Its context menu is its session's, as everywhere
  * else (see `session-menus.tsx`).
  */
 function SessionTab({

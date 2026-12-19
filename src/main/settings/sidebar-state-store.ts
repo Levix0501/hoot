@@ -10,6 +10,8 @@ interface StoredSettings {
   sidebarWidth?: number
   /** The sidebar's tab that was chosen last. */
   sidebarTab?: SidebarTab
+  /** The root of the project the sidebar showed last, another computer's as `remotePath` makes it. */
+  sidebarProject?: string
   /** The ids of the projects collapsed in the sidebar; every other project is expanded. */
   collapsedProjects?: number[]
   /** The ids of the other computers whose groups are collapsed; every other one is expanded. */
@@ -27,7 +29,8 @@ function isComputerId(value: unknown): value is string {
 
 /**
  * Whether the sidebar is expanded, how wide it is, which of its tabs is
- * chosen, and which of its projects and other computers are collapsed, kept
+ * chosen and which project it shows, and which of its projects and other
+ * computers are collapsed, kept
  * in `settings.json` in the user data directory, next to the launch
  * settings, so that Hoot opens with the sidebar as it was left. Conf reads
  * the file before every change and writes all of it, so the settings do not
@@ -38,6 +41,7 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
   private expanded: boolean
   private sidebarWidth: number
   private chosenTab: SidebarTab
+  private shownProject: string | null
   private collapsed: Set<number>
   private collapsedComputerIds: Set<string>
 
@@ -55,6 +59,10 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     // Projects until another tab is chosen.
     const storedTab: unknown = this.config.get('sidebarTab')
     this.chosenTab = isSidebarTab(storedTab) ? storedTab : 'projects'
+    // The first project until one is chosen.
+    const storedProject: unknown = this.config.get('sidebarProject')
+    this.shownProject =
+      typeof storedProject === 'string' && storedProject !== '' ? storedProject : null
     // A project is expanded until it is collapsed for the first time.
     const stored: unknown = this.config.get('collapsedProjects')
     this.collapsed = new Set(Array.isArray(stored) ? stored.filter(isProjectId) : [])
@@ -114,6 +122,26 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     } catch (error) {
       // The tab stays chosen until Hoot quits.
       console.error('Could not save the tab of the sidebar:', error)
+    }
+  }
+
+  /**
+   * The root of the project the sidebar shows while Projects is chosen;
+   * `null` until one is chosen, for the first one.
+   */
+  get project(): string | null {
+    return this.shownProject
+  }
+
+  /** Records which project the sidebar shows and saves it. */
+  setProject(root: string): void {
+    if (root === this.shownProject) return
+    this.shownProject = root
+    try {
+      this.config.set('sidebarProject', root)
+    } catch (error) {
+      // The project stays shown until Hoot quits.
+      console.error('Could not save the project of the sidebar:', error)
     }
   }
 

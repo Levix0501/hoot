@@ -325,6 +325,7 @@ const worktrees = Object.assign(emitter(), {
 })
 const sidebar = {
   setTab: vi.fn<(tab: string) => void>(),
+  setProject: vi.fn<(root: string) => void>(),
   setComputerCollapsed: vi.fn<(id: string, collapsed: boolean) => void>(),
   retainComputers: vi.fn<(ids: Iterable<string>) => void>(),
 }
@@ -2139,6 +2140,14 @@ describe('the messages of the sidebar', () => {
     send(IpcChannel.setSidebarTab, 'routines')
     send(IpcChannel.setSidebarTab, 3)
     expect(sidebar.setTab.mock.calls).toEqual([['chats'], ['issues'], ['projects']])
+  })
+
+  it('keep which project is shown, by a root, and nothing else', () => {
+    send(IpcChannel.setSidebarProject, '/Users/dev/storefront')
+    send(IpcChannel.setSidebarProject, '')
+    send(IpcChannel.setSidebarProject, 3)
+    send(IpcChannel.setSidebarProject, null)
+    expect(sidebar.setProject.mock.calls).toEqual([['/Users/dev/storefront']])
   })
 
   it('keep whether the group of a computer that was added is collapsed', () => {

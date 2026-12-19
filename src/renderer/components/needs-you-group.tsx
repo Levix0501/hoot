@@ -15,6 +15,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarSeparator,
 } from './ui/sidebar'
 
 /**
@@ -110,12 +111,12 @@ function rank(session: UiSession): number {
 }
 
 /**
- * The sidebar's Needs you group, below its tabs, above Settings: every
- * session that waits on the user, of any project, computer or chat, but the
- * one shown, those waiting for an answer first, then those stopped by an
- * error, then those done; the newest first among each. Gone while none
- * waits; while many do, it scrolls, no higher than two fifths of the
- * sidebar.
+ * The sidebar's Needs you group, at the foot of what the sidebar shows beside
+ * its column of projects, under a line: every session that waits on the
+ * user, of any project, computer or chat, but the one shown, those waiting
+ * for an answer first, then those stopped by an error, then those done; the
+ * newest first among each. Gone while none waits; while many do, it scrolls,
+ * no higher than two fifths of the sidebar.
  */
 export function NeedsYouGroup() {
   const selectSession = useAppStore((state) => state.selectSession)
@@ -133,20 +134,24 @@ export function NeedsYouGroup() {
   )
   if (rows.length === 0) return null
   return (
-    <SidebarGroup
-      className="no-scrollbar max-h-2/5 shrink-0 overflow-y-auto pb-0"
-      data-testid="needs-you"
-    >
-      <SidebarGroupLabel>Needs you</SidebarGroupLabel>
-      <SidebarMenu className="gap-px">
-        {rows.map((session) => (
-          <NeedsYouRow
-            key={session.id}
-            session={session}
-            onOpen={() => selectSession(session.id)}
-          />
-        ))}
-      </SidebarMenu>
-    </SidebarGroup>
+    <>
+      {/* Between the rows above and it, from edge to edge, 1px also in a low window. */}
+      <SidebarSeparator className="mx-0 shrink-0" />
+      <SidebarGroup
+        className="no-scrollbar max-h-2/5 shrink-0 overflow-y-auto"
+        data-testid="needs-you"
+      >
+        <SidebarGroupLabel>Needs you</SidebarGroupLabel>
+        <SidebarMenu className="gap-px">
+          {rows.map((session) => (
+            <NeedsYouRow
+              key={session.id}
+              session={session}
+              onOpen={() => selectSession(session.id)}
+            />
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+    </>
   )
 }

@@ -1,25 +1,31 @@
 import { MoreHorizontalIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import {
-  parseRemotePath,
-  remotePath,
-  type RemoteComputer,
-  type RemoteProject,
-} from '../../shared/remote'
-import { sessionsSummary, sessionState } from '../lib/session-state'
+import { remotePath, type RemoteComputer, type RemoteProject } from '../../shared/remote'
 import { cn } from '../lib/utils'
-import { focusAfterOverlay, useAppStore } from '../store/app-store'
+import { focusAfterOverlay } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { ProjectItem } from './project-item'
-import { ProjectRows, SLIDING } from './project-rows'
-import { GROUP_ACTION, GroupLabel, SummaryLight } from './sidebar-group-label'
-import { Collapsible, CollapsibleContent } from './ui/collapsible'
+import { ProjectRows } from './project-rows'
+import { Collapsible } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
-import { SidebarGroup, SidebarGroupAction, SidebarGroupContent, SidebarMenu } from './ui/sidebar'
+import {
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+} from './ui/sidebar'
 import { Spinner } from './ui/spinner'
+
+/**
+ * The class of the `⋯` button of a computer's title, which shows only while
+ * the pointer is on the title's row or the keyboard focus is in it, with an
+ * icon smaller than a row's. The row marks itself `group/title`.
+ */
+const GROUP_ACTION =
+  'opacity-0 group-hover/title:opacity-100 group-has-focus-visible/title:opacity-100 [&>svg]:size-3.5'
 
 /** Hidden while the group's button shows in its place, or its menu is open. */
 const HIDDEN_UNDER_ACTION =
@@ -34,28 +40,16 @@ const NOT_CONNECTED: Record<Exclude<RemoteComputer['connection'], 'connected'>, 
 }
 
 /**
- * The end of a computer's title: how its connection is going, unless it is
- * connected; then, while the group is collapsed and its projects have
- * sessions, the light of their most pressing state.
+ * How a computer's connection is going, in words, unless it is connected;
+ * `null` while it is.
  */
-function ComputerEnd({ computer, expanded }: { computer: RemoteComputer; expanded: boolean }) {
-  const states = useAppStore(
-    useShallow((state) =>
-      state.sessions
-        .filter(
-          (session) =>
-            // Its chats' are the Chats tab's.
-            session.chatId === null &&
-            parseRemotePath(session.projectRoot)?.computerId === computer.id,
-        )
-        .map((session) => sessionState(session)),
-    ),
-  )
-  if (computer.connection === 'connected') {
-    // Its rows show the sessions themselves while it is expanded.
-    const summary = expanded ? null : sessionsSummary(states)
-    return summary && <SummaryLight summary={summary} testId="computer" />
-  }
+export function computerConnectionText(computer: RemoteComputer): string | null {
+  return computer.connection === 'connected' ? null : NOT_CONNECTED[computer.connection]
+}
+
+/** The end of a computer's title: how its connection is going, unless it is connected. */
+function ComputerEnd({ computer }: { computer: RemoteComputer }) {
+  if (computer.connection === 'connected') return null
   if (computer.connection === 'connecting') {
     return (
       <span className={cn('ml-auto flex size-3 shrink-0 items-center', HIDDEN_UNDER_ACTION)}>
@@ -75,11 +69,11 @@ function ComputerEnd({ computer, expanded }: { computer: RemoteComputer; expande
 }
 
 /**
- * What a computer's `⋯` menu and its title's context menu hold: Reconnect,
- * or Pair Again… once the computer no longer knows this one; and Remove
- * Computer.
+ * What a computer's menus hold, its `⋯` menu, its title's context menu and
+ * its name's in the sidebar's column of projects: Reconnect, or Pair Again…
+ * once the computer no longer knows this one; and Remove Computer.
  */
-function ComputerMenuEntries({
+export function ComputerMenuEntries({
   components,
   computer,
 }: {
@@ -126,9 +120,9 @@ function ComputerMenuEntries({
 }
 
 /**
- * A project of another computer in its group, as a project of this one shows
- * in Projects: its row, which is also its own folder's, with its worktrees
- * below it while it is expanded, or a line saying it has no sessions.
+ * A project of another computer, as a project of this one shows: its row,
+ * which is also its own folder's, with the rows of its sessions and of its
+ * worktrees below it while it is expanded.
  */
 function RemoteProjectEntry({
   computerId,
@@ -156,34 +150,29 @@ function RemoteProjectEntry({
 }
 
 /**
- * Another computer's group in the sidebar's Projects tab, below this
- * computer's projects: its title, its name, which expands and collapses it
- * and tells how its connection is going, and whose `⋯` menu, also a right
- * click away, reconnects or removes it; then its projects, as it listed them
- * last, each with its sessions, faded while it is not connected.
+ * Another computer's project, as the sidebar shows it while it is chosen in
+ * the column of projects: under the computer's name, which tells how its
+ * connection is going and whose `⋯` menu, also a right click away,
+ * reconnects or removes the computer, the project as a project of this
+ * computer shows, faded while the computer is not connected.
  */
-function ComputerGroup({ computer }: { computer: RemoteComputer }) {
-  const expanded = useRemoteStore((state) => !state.collapsedComputers.has(computer.id))
-  const setComputerExpanded = useRemoteStore((state) => state.setComputerExpanded)
+export function RemoteProjectPanel({
+  computer,
+  project,
+}: {
+  computer: RemoteComputer
+  project: RemoteProject
+}) {
   return (
-    <Collapsible
-      render={<SidebarGroup />}
-      open={expanded}
-      onOpenChange={(open) => setComputerExpanded(computer.id, open)}
-      data-testid="computer-group"
-    >
-      <div className="group/title">
+    <SidebarGroup data-testid="computer-group">
+      <div className="group/title relative">
         <ContextMenu>
           <ContextMenuTrigger
-            render={
-              <GroupLabel
-                name={computer.name}
-                expanded={expanded}
-                end={<ComputerEnd computer={computer} expanded={expanded} />}
-                testId="computer"
-              />
-            }
-          />
+            render={<SidebarGroupLabel className="gap-1.5" data-testid="computer-label" />}
+          >
+            <span className="min-w-0 truncate">{computer.name}</span>
+            <ComputerEnd computer={computer} />
+          </ContextMenuTrigger>
           <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
             <ComputerMenuEntries components={contextMenuParts} computer={computer} />
           </ContextMenuContent>
@@ -209,30 +198,14 @@ function ComputerGroup({ computer }: { computer: RemoteComputer }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <CollapsibleContent className={SLIDING}>
-        <SidebarGroupContent
-          className={cn(computer.connection !== 'connected' && 'opacity-50')}
-          data-testid="computer-projects"
-        >
-          {computer.projects.length === 0 ? (
-            <p className="px-2 py-1 text-sm text-muted-foreground">No projects</p>
-          ) : (
-            <SidebarMenu className="gap-px">
-              {computer.projects.map((project) => (
-                <RemoteProjectEntry key={project.root} computerId={computer.id} project={project} />
-              ))}
-            </SidebarMenu>
-          )}
-        </SidebarGroupContent>
-      </CollapsibleContent>
-    </Collapsible>
+      <SidebarGroupContent
+        className={cn(computer.connection !== 'connected' && 'opacity-50')}
+        data-testid="computer-projects"
+      >
+        <SidebarMenu className="gap-px">
+          <RemoteProjectEntry computerId={computer.id} project={project} />
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   )
-}
-
-const NO_COMPUTERS: RemoteComputer[] = []
-
-/** A group for each computer added, in the order they were added. */
-export function ComputerGroups() {
-  const computers = useRemoteStore((state) => state.remote?.computers ?? NO_COMPUTERS)
-  return computers.map((computer) => <ComputerGroup key={computer.id} computer={computer} />)
 }

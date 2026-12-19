@@ -125,6 +125,7 @@ const api: HootApi = {
   setSidebarOpen: (open) => ipcRenderer.send(IpcChannel.setSidebarOpen, open),
   setSidebarWidth: (width) => ipcRenderer.send(IpcChannel.setSidebarWidth, width),
   setSidebarTab: (tab) => ipcRenderer.send(IpcChannel.setSidebarTab, tab),
+  setSidebarProject: (root) => ipcRenderer.send(IpcChannel.setSidebarProject, root),
   setProjectExpanded: (projectId, expanded) =>
     ipcRenderer.send(IpcChannel.setProjectExpanded, projectId, expanded),
   setComputerExpanded: (id, expanded) =>

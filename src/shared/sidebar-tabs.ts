@@ -1,6 +1,6 @@
 /**
- * The tabs of the sidebar, each of which takes its whole height below the
- * rows above them: the projects, the chats and the open issues.
+ * What the sidebar shows beside its column of projects, below the rows above
+ * it: the rows of the project chosen in the column, the chats or the issues.
  */
 export const SIDEBAR_TABS = ['projects', 'chats', 'issues'] as const
 

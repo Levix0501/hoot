@@ -12,6 +12,8 @@ export interface DeletionPlan {
   worktreeName: string
   /** The worktree's root. */
   worktreePath: string
+  /** The issue the worktree is for (see `worktreeIssue`); `null` for none. */
+  issueId: number | null
   /** The project repository first, then the inner repositories the worktree has members of. */
   repositories: DeletionRepository[]
 }

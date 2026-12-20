@@ -1783,8 +1783,8 @@ export function registerIpc(deps: IpcDependencies): void {
       worktreePath: string,
       id: string,
     ): Promise<StartDeletionResult> => {
-      if (!deps.projects.find(root))
-        return { ok: false, message: 'The project is not in the list.' }
+      const project = deps.projects.find(root)
+      if (!project) return { ok: false, message: 'The project is not in the list.' }
       const agent = chatAgentOf(id)
       if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
       // Nothing stops the deletion but a project folder or worktree that is
@@ -1795,8 +1795,8 @@ export function registerIpc(deps: IpcDependencies): void {
       // A session in the project's own folder, which the worktree's deletion
       // leaves, named after the worktree, whose agent is told what to delete as
       // it first starts, and nothing of how. Hoot follows the job up (see
-      // `WorktreeJobs`): the worktree's sessions close, and its row goes once
-      // Git no longer lists it.
+      // `WorktreeJobs`): the worktree's sessions close, its row goes once Git
+      // no longer lists it, and the issue it is of is no longer in progress.
       const session = deps.chats.createSavedSession(root, null, agent, {
         name: `Delete ${plan.worktreeName}`,
         firstMessage: deletionInstruction(plan),
@@ -1806,7 +1806,7 @@ export function registerIpc(deps: IpcDependencies): void {
         savedSessionId: session.id,
         projectRoot: root,
         worktreePath: plan.worktreePath,
-        issueId: null,
+        issueId: projectIssue(deps.issues, project.id, plan.issueId),
         branches: jobBranches(plan.repositories),
       })
       return { ok: true, session }

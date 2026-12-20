@@ -822,6 +822,7 @@ describe('WorktreeService', () => {
       plan: {
         worktreeName: 'feat/n',
         worktreePath: R,
+        issueId: null,
         repositories: [
           { path: project, branch: 'feat/n' },
           { path: inner, branch: 'feat/n' },
@@ -1376,7 +1377,7 @@ describe('WorktreeService', () => {
     })
   })
 
-  it('plans the merge of the worktree of an issue with the issue: the one it was made for, or the one its branch was named after', async () => {
+  it('plans the merge and the deletion of the worktree of an issue with the issue: the one it was made for, or the one its branch was named after', async () => {
     await start()
     const created = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
     if (!created.ok) throw new Error(created.message)
@@ -1384,10 +1385,15 @@ describe('WorktreeService', () => {
       ok: true,
       plan: { worktreeName: 'fix/login-error', issueId: 5 },
     })
+    expect(await service.planDeletion(project, created.path)).toMatchObject({
+      ok: true,
+      plan: { worktreeName: 'fix/login-error', issueId: 5 },
+    })
     // Made by an earlier Hoot, which recorded no issue for it.
     const earlier = path.join(W, 'project', 'issue-7-2')
     git(project, 'worktree', 'add', '-q', '-b', 'issue-7-2', earlier)
     expect(await service.planMerge(project, earlier)).toMatchObject({ plan: { issueId: 7 } })
+    expect(await service.planDeletion(project, earlier)).toMatchObject({ plan: { issueId: 7 } })
   })
 
   it("names the worktree of an issue after the issue's title as it is now, in the plans of its merge and deletion", async () => {
@@ -1432,6 +1438,7 @@ describe('WorktreeService', () => {
       plan: {
         worktreeName: 'Feature X',
         worktreePath: R,
+        issueId: null,
         repositories: [
           { path: project, branch: 'feature-x' },
           { path: inner, branch: 'feature-x' },
@@ -1451,6 +1458,7 @@ describe('WorktreeService', () => {
       plan: {
         worktreeName: 'Feature X',
         worktreePath: R,
+        issueId: null,
         repositories: [
           { path: project, branch: 'feature-x' },
           { path: inner, branch: null },

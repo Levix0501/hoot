@@ -21,7 +21,7 @@ import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT } from '../shared/hoot-cli'
 import { ISSUE_MEDIA_SCHEME } from '../shared/issue-media'
-import { isIssueOpen } from '../shared/issues'
+import { isIssueOpen, statusOnceDiscarded } from '../shared/issues'
 import {
   bareModel,
   catalogModelOf,
@@ -1296,8 +1296,9 @@ function startWithDatabase(database: DatabaseSync): void {
     }
   })
   // The merges and deletions of worktrees whose agents run, followed up: the
-  // worktree's sessions close, its issue is done once it is gone, and the
-  // job's session goes once nothing is left of the worktree.
+  // worktree's sessions close, once it is gone its issue is done after a
+  // merge and back to To Do after a deletion, and the job's session goes once
+  // nothing is left of the worktree.
   const worktreeJobs = new WorktreeJobs({
     closeSessionsIn: (root, worktreePath) => sessions.closeIn(root, worktreePath),
     savedSessionIdOf: (id) => sessions.savedSessionIdOf(id),
@@ -1305,6 +1306,12 @@ function startWithDatabase(database: DatabaseSync): void {
     completeIssue: (issueId) => {
       const issue = issues.get(issueId)
       if (issue !== null && isIssueOpen(issue)) issues.update(issueId, { status: 'done' })
+    },
+    discardIssue: (issueId) => {
+      const issue = issues.get(issueId)
+      if (issue === null) return
+      const status = statusOnceDiscarded(issue.status)
+      if (status !== issue.status) issues.update(issueId, { status })
     },
     nothingLeftOf: (worktreePath, branches) =>
       worktreeService.nothingLeftOf(worktreePath, branches),

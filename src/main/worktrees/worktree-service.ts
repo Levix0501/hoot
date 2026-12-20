@@ -972,6 +972,7 @@ export class WorktreeService extends EventEmitter<{
       plan: {
         worktreeName: this.titleOf(projectRoot, worktree),
         worktreePath: worktree.path,
+        issueId: worktreeIssue(worktree),
         repositories: members.map((member) => ({
           path: member.repository,
           branch: member.branch,

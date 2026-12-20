@@ -1861,6 +1861,32 @@ describe('the messages of worktrees', () => {
     expect(worktreeJobs.start).toHaveBeenCalledTimes(4)
   })
 
+  it("follow up a deletion of an issue's worktree with the issue, when it is the project's", async () => {
+    const at = saved.worktreePath!
+    const startWith = async (issueId: number | null, issue: Issue | null = null) => {
+      if (issueId !== null) issues.get.mockReturnValueOnce(issue)
+      worktrees.planDeletion.mockResolvedValueOnce({
+        ok: true,
+        plan: {
+          worktreeName: 'fix/login-error',
+          worktreePath: at,
+          issueId,
+          repositories: [{ path: project.root, branch: 'fix/login-error' }],
+        },
+      })
+      await invoke(IpcChannel.startDeletion, project.root, at, 'codex')
+      return worktreeJobs.start.mock.calls.at(-1)?.[0]
+    }
+    const ours = { ...created, id: 12, projectId: project.id }
+
+    expect(await startWith(12, ours)).toMatchObject({ kind: 'delete', issueId: 12 })
+    expect(issues.get).toHaveBeenLastCalledWith(12)
+    // An issue that is gone, or of another project, is none.
+    expect((await startWith(12))?.issueId).toBeNull()
+    expect((await startWith(12, { ...ours, projectId: 2 }))?.issueId).toBeNull()
+    expect(worktreeJobs.start).toHaveBeenCalledTimes(3)
+  })
+
   it('start a deletion in the project folder, named after the worktree, unless it or the folder is gone', async () => {
     const at = saved.worktreePath!
     // A worktree that is gone is said, and nothing is made.
@@ -1874,6 +1900,7 @@ describe('the messages of worktrees', () => {
     const plan = {
       worktreeName: 'Fix login bug',
       worktreePath: at,
+      issueId: null,
       repositories: [{ path: project.root, branch: 'fix-login-bug' }],
     }
     worktrees.planDeletion.mockResolvedValueOnce({ ok: true, plan })
@@ -1895,7 +1922,7 @@ describe('the messages of worktrees', () => {
         firstMessage: deletionInstruction(plan),
       },
     )
-    // Followed up from here, with no issue.
+    // Followed up from here, for a worktree of no issue with none.
     expect(worktreeJobs.start).toHaveBeenCalledWith({
       kind: 'delete',
       savedSessionId: local.id,
@@ -2794,6 +2821,7 @@ describe("the worktrees of other computers' projects", () => {
     const plan = {
       worktreeName: 'Fix login bug',
       worktreePath: saved.worktreePath!,
+      issueId: null,
       repositories: [{ path: project.root, branch: 'fix-login-bug' }],
     }
     worktrees.planDeletion.mockResolvedValueOnce({ ok: true, plan })

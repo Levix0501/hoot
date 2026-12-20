@@ -78,6 +78,7 @@ function setUp() {
       },
     ),
     completeIssue: vi.fn<(issueId: number) => void>(),
+    discardIssue: vi.fn<(issueId: number) => void>(),
     nothingLeftOf: vi.fn<
       (worktreePath: string, branches: readonly WorktreeJobBranch[]) => Promise<boolean>
     >(async () => true),
@@ -121,6 +122,7 @@ describe('a worktree job', () => {
 
     jobs.worktreesChanged(ROOT, [worktree(`${WORKTREE}-2`)])
     expect(options.completeIssue).toHaveBeenCalledWith(12)
+    expect(options.discardIssue).not.toHaveBeenCalled()
     expect(options.closeSessionsIn).toHaveBeenCalledWith(ROOT, WORKTREE)
     // Once.
     jobs.worktreesRemoved(ROOT, [WORKTREE])
@@ -140,12 +142,25 @@ describe('a worktree job', () => {
     expect(options.completeIssue).toHaveBeenLastCalledWith(13)
   })
 
-  it('makes no issue done for a deletion, nor for a merge of a worktree of no issue', () => {
+  it('takes the issue of a deleted worktree out of progress once it is gone, without making it done', () => {
+    const { jobs, options } = setUp()
+    jobs.start({ ...merge, kind: 'delete' })
+    expect(options.discardIssue).not.toHaveBeenCalled()
+    jobs.worktreesChanged(ROOT, [])
+    expect(options.discardIssue).toHaveBeenCalledWith(12)
+    // Once.
+    jobs.worktreesRemoved(ROOT, [WORKTREE])
+    expect(options.discardIssue).toHaveBeenCalledTimes(1)
+    expect(options.completeIssue).not.toHaveBeenCalled()
+  })
+
+  it('leaves the issues alone for a worktree of no issue', () => {
     const { jobs, options } = setUp()
     jobs.start({ ...merge, kind: 'delete', issueId: null })
     jobs.start({ ...merge, savedSessionId: 'saved-2', issueId: null })
     jobs.worktreesChanged(ROOT, [])
     expect(options.completeIssue).not.toHaveBeenCalled()
+    expect(options.discardIssue).not.toHaveBeenCalled()
     expect(options.closeSessionsIn).toHaveBeenCalledTimes(4)
   })
 

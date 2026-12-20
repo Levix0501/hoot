@@ -10,6 +10,7 @@ import {
   issueTitle,
   listOrder,
   oneLineTitle,
+  statusOnceDiscarded,
   statusOnceStarted,
   type Issue,
 } from './issues'
@@ -64,6 +65,16 @@ describe('statusOnceStarted', () => {
     expect(statusOnceStarted('in_progress')).toBe('in_progress')
     expect(statusOnceStarted('done')).toBe('done')
     expect(statusOnceStarted('canceled')).toBe('canceled')
+  })
+})
+
+describe('statusOnceDiscarded', () => {
+  it('takes an issue in progress back to to do, and leaves every other status', () => {
+    expect(statusOnceDiscarded('in_progress')).toBe('todo')
+    expect(statusOnceDiscarded('backlog')).toBe('backlog')
+    expect(statusOnceDiscarded('todo')).toBe('todo')
+    expect(statusOnceDiscarded('done')).toBe('done')
+    expect(statusOnceDiscarded('canceled')).toBe('canceled')
   })
 })
 

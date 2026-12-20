@@ -23,10 +23,7 @@ export interface WorktreeJob {
   savedSessionId: string
   projectRoot: string
   worktreePath: string
-  /**
-   * For a merge, the issue the worktree is for (see `worktreeIssue`); `null`
-   * when it is for none, and for a deletion.
-   */
+  /** The issue the worktree is for (see `worktreeIssue`); `null` when it is for none. */
   issueId: number | null
   /** The branches the job deletes with the worktree. */
   branches: WorktreeJobBranch[]
@@ -51,6 +48,8 @@ export interface WorktreeJobsOptions {
   followStatus(changed: (status: ProgramState | null) => void): StatusFollower
   /** Makes an issue done, unless it is done or canceled already, or gone. */
   completeIssue(issueId: number): void
+  /** Takes an issue whose work was thrown away out of progress (see `statusOnceDiscarded`), unless it is gone. */
+  discardIssue(issueId: number): void
   /** Whether nothing is left of a deleted worktree (see `WorktreeService.nothingLeftOf`). */
   nothingLeftOf(worktreePath: string, branches: readonly WorktreeJobBranch[]): Promise<boolean>
   /** Closes the sessions of a saved session and deletes it for good. */
@@ -85,8 +84,9 @@ function atRest(status: ProgramState | null): boolean {
  *   its agent is to delete, which Windows does not let go while a program
  *   works in it, and the worktree leaves the sidebar as soon as it is gone.
  * - Once the worktree is gone, as Git no longer lists it or its folder is
- *   missing, the sessions opened in it meanwhile close too; and for a merge,
- *   the issue the worktree is of is done.
+ *   missing, the sessions opened in it meanwhile close too; and the issue
+ *   the worktree is of is done after a merge, and no longer in progress
+ *   after a deletion.
  * - Once its agent then is at rest, and nothing is left of the worktree,
  *   neither its folder nor the branches the job deletes, the job's session
  *   is deleted. Anything left, such as a branch the agent did not delete,
@@ -190,11 +190,12 @@ export class WorktreeJobs {
     job.gone = true
     // Those opened in it since the job started: it leaves the sidebar once none is open.
     this.closeSessionsIn(job)
-    if (job.kind === 'merge' && job.issueId !== null) {
+    if (job.issueId !== null) {
       try {
-        this.options.completeIssue(job.issueId)
+        if (job.kind === 'merge') this.options.completeIssue(job.issueId)
+        else this.options.discardIssue(job.issueId)
       } catch (error) {
-        console.error('Could not make the issue done', job.issueId, error)
+        console.error('Could not update the issue of the worktree', job.issueId, error)
       }
     }
     this.check(job)

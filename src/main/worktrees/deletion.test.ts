@@ -5,6 +5,7 @@ describe('deletionInstruction', () => {
   const plan: DeletionPlan = {
     worktreeName: 'feature-x',
     worktreePath: '/home/me/.hoot/worktrees/app/feature-x',
+    issueId: null,
     repositories: [{ path: '/work/app', branch: 'feature-x' }],
   }
 

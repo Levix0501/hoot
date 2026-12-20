@@ -117,6 +117,15 @@ export function statusOnceStarted(status: IssueStatus): IssueStatus {
 }
 
 /**
+ * The status of an issue once the work on it was thrown away, as when its
+ * worktree is deleted without being merged: To Do for an issue in progress,
+ * which no one works on any longer, and any other status as it is.
+ */
+export function statusOnceDiscarded(status: IssueStatus): IssueStatus {
+  return status === 'in_progress' ? 'todo' : status
+}
+
+/**
  * The statuses of the issue list, in the order it shows them, as Linear's
  * lists do: the closest to done first, then the done and the canceled issues.
  */

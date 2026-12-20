@@ -9,6 +9,7 @@ import { WindowControls } from './components/window-controls'
 import { WindowControlsPlaceholder } from './components/window-controls-placeholder'
 import { api } from './lib/api'
 import { useAppStore } from './store/app-store'
+import { startAutoStart } from './store/auto-start'
 import { useRemoteStore } from './store/remote-store'
 import { loadTerminalFont } from './terminal/terminal-font'
 
@@ -45,4 +46,5 @@ if (startup.kind === 'database-error') {
     useRemoteStore.getState().initialize(),
   ])
   render(<App />)
+  startAutoStart()
 }

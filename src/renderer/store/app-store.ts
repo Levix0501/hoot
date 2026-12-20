@@ -313,6 +313,8 @@ export interface AppState {
   projects: Project[]
   /** Each project's worktrees as Git lists them, by project root, once they have been read. */
   worktrees: Record<string, WorktreeInfo[]>
+  /** Whether the projects' worktrees have been listed since the window opened. */
+  worktreesListed: boolean
   /** The last known state of every worktree listed since Hoot started, by root. */
   knownWorktrees: Record<string, WorktreeInfo>
   /**
@@ -386,10 +388,14 @@ export interface AppState {
    * which the user views there as on its own page; `null` for none.
    */
   workPanelSessionId: string | null
+  /** The issue whose panel is open on the Tasks page, which the user may be changing; `null` for none. */
+  workPanelIssueId: number | null
   /** The pages shown one after another, for going back and forward. */
   history: PageHistory
   /** The issues without a project, and those of the projects in the list. */
   issues: Issue[]
+  /** Whether the issues have been read since the window opened. */
+  issuesListed: boolean
   /** The session the rename dialog is open for. */
   renamingSessionId: string | null
   /** The chat the rename dialog is open for. */
@@ -634,7 +640,19 @@ export interface AppState {
    * issue to do to In Progress once sent, and takes it out of the Tasks
    * page's queue. Settles with whether the session was made.
    */
-  sendIssueToAgent(issueId: number, agentId: string, options?: { show?: boolean }): Promise<boolean>
+  sendIssueToAgent(
+    issueId: number,
+    agentId: string,
+    options?: {
+      show?: boolean
+      /**
+       * Whether Hoot sends it by itself, as the queue does (see
+       * `startAutoStart`), rather than the user: an agent that cannot be used
+       * then never takes the user to the Agents page.
+       */
+      auto?: boolean
+    },
+  ): Promise<boolean>
   /** Starts a session's process; settles with whether it started, and why not. */
   launchSession(id: string, cols: number, rows: number): Promise<LaunchResult>
   /** Shows a session and puts the keyboard focus in its terminal. */
@@ -694,6 +712,8 @@ export interface AppState {
   setPaneResizing(resizing: boolean): void
   /** Notes the session an issue's panel shows on the Tasks page; `null` once it shows none. */
   setWorkPanelSession(id: string | null): void
+  /** Notes the issue whose panel is open on the Tasks page; `null` once none is. */
+  setWorkPanelIssue(issueId: number | null): void
   runShortcut(shortcut: SessionShortcut): void
   runMenuCommand(command: SessionCommand): void
   /** Shows the page shown before the current one, if any. */
@@ -2144,6 +2164,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           issues: issues
             .filter((issue) => showsIssuesOf(state.projects, issue.projectId))
             .map((issue) => withChanges(issue, unsavedChanges.get(issue.id))),
+          issuesListed: true,
         }))
       },
       (error: unknown) => console.error('Could not list the issues:', error),
@@ -2863,6 +2884,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     initialized: false,
     projects: [],
     worktrees: {},
+    worktreesListed: false,
     knownWorktrees: {},
     projectFolders: {},
     newWorktree: null,
@@ -2883,8 +2905,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     worktreeJobSessions: {},
     currentPage: null,
     workPanelSessionId: null,
+    workPanelIssueId: null,
     history: emptyHistory,
     issues: [],
+    issuesListed: false,
     renamingSessionId: null,
     renamingChatId: null,
     renamingSavedSessionId: null,
@@ -3324,6 +3348,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           for (const [root, list] of Object.entries(worktrees)) {
             if (!changedWorktrees.has(root)) applyWorktrees(root, list)
           }
+          set({ worktreesListed: true })
         },
         (error: unknown) => console.error('Could not list the worktrees:', error),
       )
@@ -3874,7 +3899,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       return openIssueSession(issueId, prompt)
     },
 
-    async sendIssueToAgent(issueId, agentId, { show = true } = {}) {
+    async sendIssueToAgent(issueId, agentId, { show = true, auto = false } = {}) {
       // Clicking again while a worktree is being created for this issue does nothing.
       if (get().sendingIssues.includes(issueId)) return false
       // Another computer's issue goes to an agent there.
@@ -3886,6 +3911,13 @@ export const useAppStore = create<AppState>()((set, get) => {
         const { tools, providers } = get()
         if (agentsChecking(tools, providers)) return false
         if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
+          // Started by itself, it leaves the user where they are.
+          if (auto) {
+            toast.error(`Could not start ${issueIdentifier(issueId)}.`, {
+              description: 'The agent it is queued for cannot be used.',
+            })
+            return false
+          }
           toast.error('Could not start a session.', {
             description: 'Set up an agent in the Agents page first.',
           })
@@ -4174,6 +4206,10 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     setWorkPanelSession(id) {
       set({ workPanelSessionId: id })
+    },
+
+    setWorkPanelIssue(issueId) {
+      set({ workPanelIssueId: issueId })
     },
 
     runShortcut(shortcut) {

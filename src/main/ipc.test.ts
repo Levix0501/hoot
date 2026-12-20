@@ -67,6 +67,8 @@ const windowCalls = {
   maximize: vi.fn<() => void>(),
   unmaximize: vi.fn<() => void>(),
   close: vi.fn<() => void>(),
+  isFullScreen: vi.fn<() => boolean>(() => false),
+  isFocused: vi.fn<() => boolean>(() => true),
 }
 const window = { isDestroyed: () => false, webContents, ...windowCalls } as unknown as BrowserWindow
 const trusted = { sender: webContents }
@@ -538,6 +540,10 @@ const filePanel = {
   setOpen: vi.fn<(open: boolean) => void>(),
   setTreeWidth: vi.fn<(width: number) => void>(),
 }
+const autoStart = {
+  limit: 2,
+  setLimit: vi.fn<(limit: number) => void>(),
+}
 /** The file panel may show the project's own folder only. */
 const folderAccess = {
   folder: vi.fn<(root: string, worktreePath: string | null) => Promise<string | null>>(
@@ -772,6 +778,7 @@ beforeEach(() => {
     sidebar,
     remote,
     filePanel,
+    autoStart,
     folderAccess,
     fileWatcher,
     newFileWatcher,
@@ -926,6 +933,14 @@ describe('the queue', () => {
     })
     await invoke(IpcChannel.dequeueIssue, 3)
     expect(workQueue.dequeue).toHaveBeenCalledWith(3)
+  })
+
+  it('tells the window how many issues it starts by itself, and saves another number', async () => {
+    expect(await invoke(IpcChannel.getWindowState)).toMatchObject({ autoStartLimit: 2 })
+    electron.listeners.get(IpcChannel.setAutoStartLimit)!(trusted, 3)
+    electron.listeners.get(IpcChannel.setAutoStartLimit)!(trusted, 'all')
+    expect(autoStart.setLimit).toHaveBeenCalledTimes(1)
+    expect(autoStart.setLimit).toHaveBeenCalledWith(3)
   })
 
   it('takes in what the window kept, leaving out what it kept wrong', async () => {

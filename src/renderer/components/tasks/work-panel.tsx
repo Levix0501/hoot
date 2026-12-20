@@ -452,6 +452,13 @@ export function WorkPanel({
     }
   }, [close])
 
+  // The user may be changing its issue: the queue does not start it by itself meanwhile.
+  const setWorkPanelIssue = useAppStore((state) => state.setWorkPanelIssue)
+  useEffect(() => {
+    setWorkPanelIssue(issueId)
+    return () => setWorkPanelIssue(null)
+  }, [issueId, setWorkPanelIssue])
+
   // The user views its agent's session here as on the session's page.
   const sessionId = item?.sessionId ?? null
   useEffect(() => {

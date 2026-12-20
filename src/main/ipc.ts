@@ -192,6 +192,7 @@ import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
 import type { SessionStartRequests } from './session/session-starts'
 import type { AppearanceStore } from './settings/appearance-store'
+import type { AutoStartStore } from './settings/auto-start-store'
 import type { FilePanelStore } from './settings/file-panel-store'
 import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
@@ -225,6 +226,8 @@ export interface IpcDependencies {
   remote: RemoteService
   /** Whether the file panel is shown, and how wide its parts are. */
   filePanel: FilePanelStore
+  /** How many issues the Tasks page's queue starts by itself to have under way at once. */
+  autoStart: Pick<AutoStartStore, 'limit' | 'setLimit'>
   /** Which folders the file panel may read and write files in. */
   folderAccess: FolderAccess
   /** The entries the file panel follows: its open files and expanded folders. */
@@ -1028,6 +1031,7 @@ export function registerIpc(deps: IpcDependencies): void {
     collapsedProjects: deps.sidebar.collapsedProjects,
     collapsedComputers: deps.sidebar.collapsedComputers,
     filePanel: deps.filePanel.layout,
+    autoStartLimit: deps.autoStart.limit,
     fullScreen: deps.getWindow()?.isFullScreen() ?? false,
     focused: deps.getWindow()?.isFocused() ?? false,
   }))
@@ -2605,6 +2609,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.tuple([rowId, agentId]).safeParse(args)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
     return queueActions.setAgent(...parsed.data)
+  })
+  on(IpcChannel.setAutoStartLimit, (limit) => {
+    const parsed = z.number().safeParse(limit)
+    if (parsed.success) deps.autoStart.setLimit(parsed.data)
   })
   // Each entry on its own: one the window kept wrong is left out.
   handle(IpcChannel.takeKeptQueue, (_event, value) => {

@@ -40,6 +40,7 @@ import {
 } from '../ui/context-menu'
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { AutoStartMenu } from './auto-start-menu'
 import { queuedAgent } from './chat-parts'
 import { WORK_ROW, WORK_SCROLL } from './fly'
 import { MergeEntries, MergeMenu } from './merge-menu'
@@ -389,8 +390,9 @@ export type ReviewWork = (item: WorkItem) => void
  * The Tasks page's list of the work: this computer's issues once handed
  * to an agent (see `workItems`), by whose move it is. What waits on the
  * user leads, then what agents work on, then the queue, then the latest
- * done; the parts are apart by room alone. `top` is what the page's part
- * of the window's top row over it holds; a click on a row calls `onOpen`,
+ * done; the parts are apart by room alone. The window's top row over it
+ * holds what sets how many issues the queue starts by itself (see
+ * `AutoStartMenu`), and then `top`; a click on a row calls `onOpen`,
  * Review on a card or in a row's menu `onReview`.
  */
 export function WorkList({
@@ -417,7 +419,8 @@ export function WorkList({
       aria-label="Work"
       data-testid="work-list"
     >
-      <header className="flex h-11.5 shrink-0 items-center justify-end pr-[calc(--spacing(2.5)+var(--window-controls-width))] pl-2.5 [app-region:drag]">
+      <header className="flex h-11.5 shrink-0 items-center justify-end gap-1 pr-[calc(--spacing(2.5)+var(--window-controls-width))] pl-2.5 [app-region:drag]">
+        <AutoStartMenu />
         {top}
       </header>
       <div

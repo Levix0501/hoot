@@ -5,9 +5,12 @@ import { remoteId } from '../../shared/remote'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import {
   DONE_SHOWN,
+  nextToStart,
   readyToReview,
   workItems,
   workSections,
+  type AutoStartSource,
+  type FailedStart,
   type WorkSession,
   type WorkSource,
 } from './work-items'
@@ -365,5 +368,91 @@ describe('readyToReview', () => {
   it('tells none without a worktree or a light', () => {
     expect(readyToReview({ state: 'done', worktree: null })).toBe(false)
     expect(readyToReview({ state: null, worktree: worktree(1) })).toBe(false)
+  })
+})
+
+/** Issues 1 and 2 under way, each with a worktree, and 3 to 5 queued, 4 the most urgent. */
+function autoSource(changes: Partial<AutoStartSource> = {}): AutoStartSource {
+  return {
+    ...source({
+      issues: [
+        issue(1, { status: 'in_progress' }),
+        issue(2, { status: 'in_progress' }),
+        issue(3),
+        issue(4, { priority: 1 }),
+        issue(5),
+      ],
+      worktrees: { [ROOT]: [worktree(1), worktree(2)] },
+      queued: [queued(3, 30), queued(4, 40), queued(5, 50)],
+    }),
+    limit: 3,
+    failed: new Map(),
+    held: null,
+    ...changes,
+  }
+}
+
+/** The id of the issue to start by itself next in `autoSource` with `changes`; `null` for none. */
+const next = (changes: Partial<AutoStartSource> = {}) =>
+  nextToStart(autoSource(changes))?.issue.id ?? null
+
+/** Issue 4 failed to start as it was queued then. */
+const failedFour = (start: FailedStart) => new Map([[4, start]])
+
+describe('nextToStart', () => {
+  it("starts the queue's first issue while fewer are under way than the limit", () => {
+    expect(next()).toBe(4)
+    expect(next({ limit: 5 })).toBe(4)
+  })
+
+  it('starts none while off, or once as many are under way as the limit, or more', () => {
+    expect(next({ limit: 0 })).toBeNull()
+    expect(next({ limit: 2 })).toBeNull()
+    expect(next({ limit: 1 })).toBeNull()
+  })
+
+  it('counts an issue with a worktree until the worktree is gone, also once it is back to do', () => {
+    const issues = autoSource().issues.map((entry) =>
+      entry.id === 2 ? issue(2, { status: 'todo' }) : entry,
+    )
+    expect(next({ issues, limit: 2 })).toBeNull()
+    expect(next({ issues, limit: 2, worktrees: { [ROOT]: [worktree(1)] } })).toBe(4)
+  })
+
+  it('counts neither done nor canceled issues, nor issues of another computer', () => {
+    const work = autoSource()
+    const issues = [
+      ...work.issues.filter((entry) => entry.id > 2),
+      issue(1, { status: 'done' }),
+      issue(2, { status: 'canceled' }),
+      issue(remoteId(1, 9), { status: 'in_progress' }),
+    ]
+    expect(next({ issues, limit: 1 })).toBe(4)
+  })
+
+  it('counts an issue being started, and starts the next one', () => {
+    expect(next({ sending: [4] })).toBeNull()
+    expect(next({ sending: [4], limit: 4 })).toBe(3)
+  })
+
+  it('leaves alone the issue whose panel is open', () => {
+    expect(next({ held: 4 })).toBe(3)
+  })
+
+  it('tries no issue again that could not be started, while it stays queued so', () => {
+    const agentId = queued(4, 40).agent.id
+    expect(next({ failed: failedFour({ agentId, queuedAt: 40 }) })).toBe(3)
+    // Added again, or queued for another agent.
+    expect(next({ failed: failedFour({ agentId, queuedAt: 10 }) })).toBe(4)
+    expect(next({ failed: failedFour({ agentId: 'agent-2', queuedAt: 40 }) })).toBe(4)
+  })
+
+  it('starts none when every queued issue is left alone', () => {
+    const agentId = queued(3, 30).agent.id
+    const failed = new Map([
+      [3, { agentId, queuedAt: 30 }],
+      [5, { agentId, queuedAt: 50 }],
+    ])
+    expect(next({ failed, held: 4 })).toBeNull()
   })
 })

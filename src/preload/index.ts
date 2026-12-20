@@ -275,6 +275,7 @@ const api: HootApi = {
   setQueuedAgent: (issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.setQueuedAgent, issueId, agentId),
   takeKeptQueue: (kept) => ipcRenderer.invoke(IpcChannel.takeKeptQueue, kept),
+  setAutoStartLimit: (limit) => ipcRenderer.send(IpcChannel.setAutoStartLimit, limit),
   onQueueChanged: (listener) => subscribe(IpcChannel.queueChanged, listener),
   onSessionStartRequested: (listener) => subscribe(IpcChannel.sessionStartRequested, listener),
   answerSessionStart: (requestId, answer) =>

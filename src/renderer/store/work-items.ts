@@ -1,3 +1,4 @@
+import { AUTO_START_OFF } from '../../shared/auto-start'
 import type { SavedSessionInfo } from '../../shared/chats'
 import type { Project } from '../../shared/ipc'
 import { isCompleted, type Issue, type IssuePriority } from '../../shared/issues'
@@ -249,4 +250,65 @@ export function workSections(items: readonly WorkItem[]): WorkSections {
       .toSorted((a, b) => (b.issue.completedAt ?? 0) - (a.issue.completedAt ?? 0))
       .slice(0, DONE_SHOWN),
   }
+}
+
+/** How an issue that could not be started was in the queue then. */
+export interface FailedStart {
+  agentId: string
+  queuedAt: number
+}
+
+/** What tells which issue to start by itself next, if any. */
+export interface AutoStartSource extends Pick<
+  WorkSource,
+  'issues' | 'projects' | 'worktrees' | 'queued' | 'sending'
+> {
+  /** The most issues under way at once; `AUTO_START_OFF` for none started by itself. */
+  limit: number
+  /**
+   * The issues that could not be started by themselves, by id, as they were
+   * queued then: none is tried again while it stays in the queue so, for
+   * the same agent; one added again or queued for another agent is.
+   */
+  failed: ReadonlyMap<number, FailedStart>
+  /** The issue whose panel is open, which the user may be changing; `null` for none. */
+  held: number | null
+}
+
+/** Whether a queued issue could not be started by itself, as it is queued now. */
+function failedAsQueued(item: WorkItem, failed: ReadonlyMap<number, FailedStart>): boolean {
+  const start = failed.get(item.issue.id)
+  return (
+    start !== undefined &&
+    item.queued !== null &&
+    start.agentId === item.queued.agent.id &&
+    start.queuedAt === item.queued.queuedAt
+  )
+}
+
+/**
+ * The queued issue to start by itself now, in the queue's order (see
+ * `workSections`): its first one that is not being started already, whose
+ * panel is not open, and that did not fail to start as it is queued; while
+ * fewer issues are under way than the limit, counting those being started.
+ * `null` for none.
+ */
+export function nextToStart(source: AutoStartSource): WorkItem | null {
+  if (source.limit <= AUTO_START_OFF) return null
+  // Whether an issue is under way does not depend on its agents: an issue
+  // with a worktree of its own is, whatever their state.
+  const { needsYou, working, queued } = workSections(
+    workItems({ ...source, sessions: [], savedSessions: [], jobSessions: {} }),
+  )
+  const sending = new Set(source.sending)
+  const starting = queued.filter((item) => sending.has(item.issue.id)).length
+  if (needsYou.length + working.length + starting >= source.limit) return null
+  return (
+    queued.find(
+      (item) =>
+        !sending.has(item.issue.id) &&
+        item.issue.id !== source.held &&
+        !failedAsQueued(item, source.failed),
+    ) ?? null
+  )
 }

@@ -266,6 +266,11 @@ export interface WindowState {
   collapsedComputers: string[]
   /** Whether the file panel is shown and how wide its parts are, as they were left. */
   filePanel: FilePanelLayout
+  /**
+   * How many issues the Tasks page's queue starts by itself to have under
+   * way at once, as the user set it; 0 for none (see shared/auto-start.ts).
+   */
+  autoStartLimit: number
   /** Whether the window is in full screen, where macOS hides the traffic lights. */
   fullScreen: boolean
   /** Whether the window is the system's active window. */
@@ -465,6 +470,7 @@ export const IpcChannel = {
   dequeueIssue: 'work-queue:dequeue',
   setQueuedAgent: 'work-queue:set-agent',
   takeKeptQueue: 'work-queue:take-kept',
+  setAutoStartLimit: 'work-queue:set-auto-start-limit',
   queueChanged: 'work-queue:changed',
   sessionStartRequested: 'session:start-requested',
   answerSessionStart: 'session:answer-start',
@@ -1145,6 +1151,11 @@ export interface HootApi {
   setQueuedAgent(issueId: number, agentId: string): Promise<QueueResult>
   /** Takes in what the window kept of the queue before Hoot kept it. */
   takeKeptQueue(kept: QueuedIssue[]): Promise<void>
+  /**
+   * Saves how many issues the queue starts by itself to have under way at
+   * once, 0 for none, so that it stays as the user set it.
+   */
+  setAutoStartLimit(limit: number): void
   /**
    * The queue changed: from the window, from a computer connected to this
    * one, or as an agent was started on an issue in it, or the issue deleted.

@@ -76,24 +76,18 @@ describe('issueListText', () => {
     expect(
       issueListText([
         { ...issue, id: 9, status: 'todo', priority: 0, title: 'Nine' },
-        { ...issue, id: 10, status: 'backlog', priority: 1, title: 'Ten' },
+        { ...issue, id: 10, status: 'in_progress', priority: 1, title: 'Ten' },
       ]),
-    ).toBe('#9   Todo     No priority  Nine\n#10  Backlog  Urgent       Ten\n')
+    ).toBe('#9   Todo         No priority  Nine\n#10  In Progress  Urgent       Ten\n')
     expect(issueListText([])).toBe('')
   })
 })
 
 describe('the names of statuses and priorities', () => {
   it('are lower case, with a hyphen for In Progress, in the order of the interface', () => {
-    expect(STATUS_NAME_LIST).toEqual(['backlog', 'todo', 'in-progress', 'done', 'canceled'])
+    expect(STATUS_NAME_LIST).toEqual(['todo', 'in-progress', 'done', 'canceled'])
     expect(PRIORITY_NAME_LIST).toEqual(['none', 'urgent', 'high', 'medium', 'low'])
-    expect(STATUS_NAME_LIST.map(statusNamed)).toEqual([
-      'backlog',
-      'todo',
-      'in_progress',
-      'done',
-      'canceled',
-    ])
+    expect(STATUS_NAME_LIST.map(statusNamed)).toEqual(['todo', 'in_progress', 'done', 'canceled'])
     expect(PRIORITY_NAME_LIST.map(priorityNamed)).toEqual([0, 1, 2, 3, 4])
     expect(statusNamed('in_progress')).toBeUndefined()
     expect(priorityNamed('p1')).toBeUndefined()

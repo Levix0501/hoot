@@ -323,7 +323,7 @@ export function hootProgram(io: CliIo): Command {
       'read the description from a UTF-8 file, or from standard input with -',
     )
     .addOption(
-      new Option('--status <name>', 'the status').choices(STATUS_NAME_LIST).default('backlog'),
+      new Option('--status <name>', 'the status').choices(STATUS_NAME_LIST).default('todo'),
     )
     .addOption(
       new Option('--priority <name>', 'the priority').choices(PRIORITY_NAME_LIST).default('none'),

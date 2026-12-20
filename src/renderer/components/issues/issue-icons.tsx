@@ -1,6 +1,5 @@
 import {
   CircleCheckIcon,
-  CircleDashedIcon,
   CircleIcon,
   CircleXIcon,
   ContrastIcon,
@@ -15,7 +14,6 @@ import type { IssuePriority, IssueStatus } from '../../../shared/issues'
 import { cn } from '../../lib/utils'
 
 const STATUS_ICONS: Record<IssueStatus, { Icon: LucideIcon; color: string }> = {
-  backlog: { Icon: CircleDashedIcon, color: 'text-muted-foreground' },
   todo: { Icon: CircleIcon, color: 'text-muted-foreground' },
   in_progress: { Icon: ContrastIcon, color: 'text-amber-500' },
   done: { Icon: CircleCheckIcon, color: 'text-indigo-500 dark:text-indigo-400' },

@@ -309,13 +309,13 @@ export interface NewIssueDraft {
 }
 
 /**
- * What the new issue dialog starts with: an issue in the backlog, without a
- * priority or a project.
+ * What the new issue dialog starts with: an issue to do, without a priority
+ * or a project.
  */
 export const emptyNewIssueDraft: NewIssueDraft = {
   title: '',
   description: '',
-  status: 'backlog',
+  status: 'todo',
   priority: 0,
   projectId: null,
 }
@@ -686,8 +686,8 @@ export interface AppState {
    * Creates a new worktree for an issue in its project and opens a new saved
    * session of the chosen agent in it, sent the issue as its first message:
    * shown, or with `show: false` started where it is not seen. Moves an
-   * issue in the backlog or to do to In Progress once sent, and takes it out
-   * of the Tasks page's queue. Settles with whether the session was made.
+   * issue to do to In Progress once sent, and takes it out of the Tasks
+   * page's queue. Settles with whether the session was made.
    */
   sendIssueToAgent(issueId: number, agentId: string, options?: { show?: boolean }): Promise<boolean>
   /** Starts a session's process; settles with whether it started, and why not. */
@@ -4292,7 +4292,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         cols,
         rows,
       })
-      // Work on the issue has started: one in the backlog or to do is in progress now.
+      // Work on the issue has started: one to do is in progress now.
       if (result.ok && session.issueId !== null) {
         const issue = findIssue(session.issueId)
         const status = issue && statusOnceStarted(issue.status)

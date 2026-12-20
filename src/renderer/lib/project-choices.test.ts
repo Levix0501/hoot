@@ -113,21 +113,21 @@ describe('issuePageOrder', () => {
   // As the list orders them in all issues with nothing checked: b, a, e, c.
   const a = issue(1, { projectId: 1, status: 'todo' })
   const b = issue(2, { projectId: 2, status: 'todo' })
-  const c = issue(3, { projectId: null, status: 'backlog' })
-  const e = issue(4, { projectId: 1, status: 'backlog' })
+  const c = issue(3, { projectId: null, status: 'done', completedAt: 100 })
+  const e = issue(4, { projectId: 1, status: 'done', completedAt: 200 })
   const all = [a, b, c, e]
 
   it('steps through the issues of the list, in the order of its view', () => {
     const shown = all.filter((candidate) => isOnList(candidate, [1]))
     expect(ids(issuePageOrder(a.id, shown, all, 'all'))).toEqual([1, 4])
-    expect(ids(issuePageOrder(e.id, shown, all, 'backlog'))).toEqual([4])
+    expect(ids(issuePageOrder(a.id, shown, all, 'active'))).toEqual([1])
   })
 
   it('steps through every issue in the order of all issues when the list does not show the issue', () => {
     const shown = all.filter((candidate) => isOnList(candidate, [1]))
     // b, of hotel, is not on gamma's list.
-    expect(ids(issuePageOrder(b.id, shown, all, 'all'))).toEqual([2, 1, 4, 3])
-    // Nor is a in the backlog view.
-    expect(ids(issuePageOrder(a.id, shown, all, 'backlog'))).toEqual([2, 1, 4, 3])
+    expect(ids(issuePageOrder(b.id, shown, all, 'active'))).toEqual([2, 1, 4, 3])
+    // Nor is e in the active view.
+    expect(ids(issuePageOrder(e.id, shown, all, 'active'))).toEqual([2, 1, 4, 3])
   })
 })

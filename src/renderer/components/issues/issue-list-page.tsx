@@ -25,7 +25,6 @@ import { useIssueShortcuts } from './use-issue-shortcuts'
 const EMPTY_VIEW: Record<IssueView, string> = {
   all: 'No issues yet.',
   active: 'No issues to do or in progress.',
-  backlog: 'No issues in the backlog.',
 }
 
 /** The row of an issue in a list, by the issue's id. */
@@ -41,11 +40,11 @@ function issueIdOf(row: Element): number {
 /**
  * The issue list, as Linear lists issues: the issues of the projects checked
  * in its Project filter (all of them while nothing is checked), in one of its
- * views (all, active or backlog), grouped by status, the closest to done
- * first. J and K (or the arrow keys) move through the issues, Enter shows
- * one, S and P change the status and the priority of the one with the focus
- * or the pointer, and C creates an issue: for the project checked, when that
- * is all that is checked.
+ * views (all or active), grouped by status, the closest to done first. J and
+ * K (or the arrow keys) move through the issues, Enter shows one, S and P
+ * change the status and the priority of the one with the focus or the
+ * pointer, and C creates an issue: for the project checked, when that is all
+ * that is checked.
  */
 export function IssueListPage() {
   const view = useAppStore((state) => state.issueView)

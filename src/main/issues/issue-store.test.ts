@@ -22,13 +22,13 @@ function start(): { projects: ProjectStore; issues: IssueStore } {
   return { projects: new ProjectStore(db), issues: new IssueStore(db, () => clock) }
 }
 
-/** A new issue in the backlog, without a priority. */
+/** A new issue to do, without a priority. */
 function newIssue(
   projectId: number | null,
   title: string,
   changes: Partial<NewIssue> = {},
 ): NewIssue {
-  return { projectId, title, description: '', status: 'backlog', priority: 0, ...changes }
+  return { projectId, title, description: '', status: 'todo', priority: 0, ...changes }
 }
 
 beforeEach(() => {
@@ -71,7 +71,7 @@ describe('IssueStore', () => {
       projectId: null,
       title: 'Second',
       description: '',
-      status: 'backlog',
+      status: 'todo',
       priority: 0,
       createdAt: 1_001_000,
       completedAt: null,
@@ -199,7 +199,7 @@ describe('IssueStore', () => {
       title: 'Beta',
       description: 'New body\n',
       priority: 1,
-      status: 'backlog',
+      status: 'todo',
       projectId: project.id,
     })
     expect(issues.update(issue.id, {})).toEqual(issues.get(issue.id))

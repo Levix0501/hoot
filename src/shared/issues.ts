@@ -1,7 +1,7 @@
 import { parseRemoteId } from './remote'
 
-/** Where an issue is in its life, named after Linear's default workflow. */
-export const ISSUE_STATUSES = ['backlog', 'todo', 'in_progress', 'done', 'canceled'] as const
+/** Where an issue is in its life, in the order of its workflow. */
+export const ISSUE_STATUSES = ['todo', 'in_progress', 'done', 'canceled'] as const
 export type IssueStatus = (typeof ISSUE_STATUSES)[number]
 
 /** How urgent an issue is, numbered as Linear does: 0 for none, then urgent (1) to low (4). */
@@ -10,7 +10,6 @@ export type IssuePriority = (typeof ISSUE_PRIORITIES)[number]
 
 /** How the interface writes each status. */
 export const STATUS_LABELS: Readonly<Record<IssueStatus, string>> = {
-  backlog: 'Backlog',
   todo: 'Todo',
   in_progress: 'In Progress',
   done: 'Done',
@@ -27,10 +26,10 @@ export const PRIORITY_LABELS: Readonly<Record<IssuePriority, string>> = {
 }
 
 /**
- * The issues the list shows: all of them, the active ones (to do or in
- * progress), or those in the backlog.
+ * The issues the list shows: all of them, or the active ones (to do or in
+ * progress).
  */
-export const ISSUE_VIEWS = ['all', 'active', 'backlog'] as const
+export const ISSUE_VIEWS = ['all', 'active'] as const
 export type IssueView = (typeof ISSUE_VIEWS)[number]
 
 /** A note of what to do, or of what went wrong, in a project or in none yet. */
@@ -109,11 +108,11 @@ export function isIssueOpen(issue: Pick<Issue, 'status'>): boolean {
 
 /**
  * The status of an issue once work on it has started, that is once a session
- * started for it runs: In Progress for an issue in the backlog or to do, and
- * any other status as it is.
+ * started for it runs: In Progress for an issue to do, and any other status
+ * as it is.
  */
 export function statusOnceStarted(status: IssueStatus): IssueStatus {
-  return status === 'backlog' || status === 'todo' ? 'in_progress' : status
+  return status === 'todo' ? 'in_progress' : status
 }
 
 /**
@@ -132,7 +131,6 @@ export function statusOnceDiscarded(status: IssueStatus): IssueStatus {
 export const STATUS_GROUP_ORDER: readonly IssueStatus[] = [
   'in_progress',
   'todo',
-  'backlog',
   'done',
   'canceled',
 ]
@@ -140,7 +138,6 @@ export const STATUS_GROUP_ORDER: readonly IssueStatus[] = [
 const VIEW_STATUSES: Record<IssueView, readonly IssueStatus[]> = {
   all: STATUS_GROUP_ORDER,
   active: ['in_progress', 'todo'],
-  backlog: ['backlog'],
 }
 
 /** Whether a list showing a view shows an issue. */

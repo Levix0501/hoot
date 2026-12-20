@@ -1915,7 +1915,7 @@ export function registerIpc(deps: IpcDependencies): void {
   /**
    * What an agent sent an issue makes of it, whoever sent it: out of the
    * queue, once its worktree is read, so that it shows with its worktree as
-   * it leaves the queue; and in progress, from the backlog or Todo.
+   * it leaves the queue; and in progress, from To Do.
    */
   const startedOn = async (root: string, issueId: number): Promise<void> => {
     try {

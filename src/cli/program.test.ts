@@ -43,7 +43,7 @@ async function run(
 /** Creates an issue in gamma as the new issue dialog does, at a time of its own. */
 function addIssue(
   title: string,
-  status: IssueStatus = 'backlog',
+  status: IssueStatus = 'todo',
   priority: IssuePriority = 0,
   description = '',
 ): Issue {
@@ -214,7 +214,7 @@ describe('hoot issue list', () => {
     addIssue('One', 'todo', 2)
     addIssue('Two', 'done')
     addIssue('Three', 'in_progress', 1)
-    addIssue('Four', 'backlog', 0)
+    addIssue('Four', 'todo', 0)
     addIssue('Five', 'canceled')
     addIssue('Six', 'todo', 0)
     hoot.issues.create({
@@ -242,7 +242,7 @@ describe('hoot issue list', () => {
         '#3  In Progress  Urgent       Three',
         '#1  Todo         High         One',
         '#6  Todo         No priority  Six',
-        '#4  Backlog      No priority  Four',
+        '#4  Todo         No priority  Four',
         '',
       ].join('\n'),
     )
@@ -262,7 +262,7 @@ describe('hoot issue list', () => {
       ),
     ).toEqual(['#2', '#5'])
     expect(identifiers((await run(['issue', 'list', '--status', 'todo', '--all'])).stdout)).toEqual(
-      ['#1', '#6'],
+      ['#1', '#6', '#4'],
     )
   })
 
@@ -321,7 +321,7 @@ describe('hoot issue list', () => {
     expect(code).toBe(1)
     expect(stdout).toBe('')
     expect(stderr).toContain("argument 'started' is invalid")
-    expect(stderr).toContain('backlog, todo, in-progress, done, canceled')
+    expect(stderr).toContain('todo, in-progress, done, canceled')
   })
 })
 
@@ -338,7 +338,7 @@ describe('hoot issue create', () => {
       projectId: hoot.gamma.id,
       title: 'Gamma',
       description: '',
-      status: 'backlog',
+      status: 'todo',
       priority: 0,
       createdAt: now,
       completedAt: null,
@@ -375,9 +375,7 @@ describe('hoot issue create', () => {
     expect(saved().map((issue) => issue.title)).toEqual(['Fix the login bug'])
     expect(hoot.created.map((issue) => issue.title)).toEqual(['Fix the login bug'])
     // So that each issue stays on a line of its own.
-    expect((await run(['issue', 'list'])).stdout).toBe(
-      '#1  Backlog  No priority  Fix the login bug\n',
-    )
+    expect((await run(['issue', 'list'])).stdout).toBe('#1  Todo  No priority  Fix the login bug\n')
     expect((await run(['issue', 'view', '1'])).stdout.split('\n')[0]).toBe('#1 Fix the login bug')
     const json = JSON.parse(
       (await run(['issue', 'create', '--title', 'Two\nlines', '--json'])).stdout,
@@ -919,9 +917,9 @@ describe('hoot --help and hoot issue --help', () => {
       '--description-file <file>',
       '--priority <name>',
       '--json',
-      '"backlog", "todo", "in-progress", "done", "canceled"',
+      '"todo", "in-progress", "done", "canceled"',
       '"none", "urgent", "high", "medium", "low"',
-      'default: "backlog"',
+      'default: "todo"',
       'default: "none"',
     ]) {
       expect(help).toContain(text)

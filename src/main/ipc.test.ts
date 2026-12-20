@@ -141,7 +141,7 @@ const created: Issue = {
   projectId: null,
   title: 'Child',
   description: '',
-  status: 'backlog',
+  status: 'todo',
   priority: 2,
   createdAt: 0,
   completedAt: null,
@@ -1448,7 +1448,7 @@ describe('the messages of chats', () => {
         },
         { firstMessage: '# Fix login\n\nBroken on Safari.' },
       )
-      // In progress from the backlog; out of no queue, as it was in none.
+      // In progress from To Do; out of no queue, as it was in none.
       expect(issues.update).toHaveBeenCalledWith(12, { status: 'in_progress' })
       expect(workQueue.dequeue).not.toHaveBeenCalled()
 
@@ -1971,7 +1971,7 @@ const there = (id: number) => remoteId(1, id)
 
 describe('the issues of another computer', () => {
   const theirs: Issue = { ...created, id: there(12), projectId: there(1) }
-  const draft = { title: 'New', description: '', status: 'backlog', priority: 0 }
+  const draft = { title: 'New', description: '', status: 'todo', priority: 0 }
   const added = () =>
     remote.computers.ofId.mockImplementation((id) =>
       id >= there(0) && id < remoteId(2, 0) ? mirror : undefined,
@@ -3223,7 +3223,7 @@ describe('the pictures and videos of issues', () => {
         `![a](hoot-media:${OUR_PICTURE}) ![b](hoot-media:${elsewhere})`,
         `<video src="${dropped}" controls></video>`,
       ].join('\n\n'),
-      status: 'backlog',
+      status: 'todo',
       priority: 0,
       projectId: remoteId(1, 2),
     }

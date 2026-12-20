@@ -7,7 +7,6 @@ import {
 
 /** How hoot names each status, in its arguments and its JSON. */
 export const STATUS_NAMES: Readonly<Record<IssueStatus, string>> = {
-  backlog: 'backlog',
   todo: 'todo',
   in_progress: 'in-progress',
   done: 'done',

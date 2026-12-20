@@ -199,7 +199,7 @@ function insertIssue(
     )
     .run(
       columns.projectId ?? null,
-      columns.status ?? 'backlog',
+      columns.status ?? 'todo',
       columns.priority ?? 0,
       columns.completedAt ?? null,
     )
@@ -676,6 +676,63 @@ describe('the upgrade to the queue', () => {
     ).toThrow('FOREIGN KEY constraint failed')
     db.exec(`DELETE FROM issues WHERE id = 1`)
     expect(db.prepare('SELECT issue_id FROM work_queue').all()).toEqual([{ issue_id: 2 }])
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    db.close()
+  })
+})
+
+describe('the upgrade that takes the backlog out of the statuses', () => {
+  it('makes backlog issues to do, keeps the queue and the numbers issued, and refuses a backlog', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 20))
+    db.exec(`
+      INSERT INTO projects (id, root, list_position) VALUES (1, '/work/india', 1);
+      INSERT INTO issues (project_id, title, description, status, priority, created_at, completed_at, branch)
+        VALUES (1, 'I1', '', 'backlog', 2, 100, NULL, NULL),
+          (1, 'I2', '', 'todo', 0, 200, NULL, 'fix/i2'),
+          (1, 'I3', '', 'done', 0, 300, 400, NULL),
+          (1, 'I4', '', 'backlog', 4, 400, NULL, NULL);
+      DELETE FROM issues WHERE id = 4;
+      INSERT INTO work_queue (issue_id, agent_id, agent_name, harness, provider_id, queued_at)
+        VALUES (1, 'a1', 'Claude Code', 'claude', 'anthropic', 5),
+          (2, 'a1', 'Claude Code', 'claude', 'anthropic', 6);
+    `)
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    expect(
+      db.prepare('SELECT id, status, completed_at, branch FROM issues ORDER BY id').all(),
+    ).toEqual([
+      { id: 1, status: 'todo', completed_at: null, branch: null },
+      { id: 2, status: 'todo', completed_at: null, branch: 'fix/i2' },
+      { id: 3, status: 'done', completed_at: 400, branch: null },
+    ])
+    expect(db.prepare('SELECT issue_id FROM work_queue ORDER BY issue_id').all()).toEqual([
+      { issue_id: 1 },
+      { issue_id: 2 },
+    ])
+    expect(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'issues' AND sql IS NOT NULL ORDER BY name",
+        )
+        .all(),
+    ).toEqual([{ name: 'issues_by_project' }])
+    // A backlog is no longer a status.
+    expect(() =>
+      db.exec(
+        "INSERT INTO issues (title, description, status, priority, created_at) VALUES ('I5', '', 'backlog', 0, 500)",
+      ),
+    ).toThrow(/CHECK constraint/)
+    // The number of the deleted issue is not given again.
+    db.exec(
+      "INSERT INTO issues (title, description, status, priority, created_at) VALUES ('I5', '', 'todo', 0, 500)",
+    )
+    expect(db.prepare("SELECT id FROM issues WHERE title = 'I5'").get()).toEqual({ id: 5 })
+    // Deleting an issue still takes it out of the queue.
+    db.exec('DELETE FROM issues WHERE id = 1')
+    expect(db.prepare('SELECT issue_id FROM work_queue ORDER BY issue_id').all()).toEqual([
+      { issue_id: 2 },
+    ])
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     db.close()
   })

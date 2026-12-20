@@ -49,7 +49,7 @@ function request(
   })
 }
 
-const issue = { title: 'New', description: '', status: 'backlog', priority: 0 } as const
+const issue = { title: 'New', description: '', status: 'todo', priority: 0 } as const
 
 /** The project of a session, as the server answers with it. */
 const gamma = () => ({ id: hoot.gamma.id, name: 'gamma' })

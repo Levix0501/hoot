@@ -580,4 +580,90 @@ export const MIGRATIONS: readonly string[] = [
     queued_at INTEGER NOT NULL
   ) STRICT;
   `,
+  // 21: issues without the backlog status.
+  `
+  -- An issue in the backlog is to do now, which is where new issues start.
+  -- SQLite changes a CHECK only by making the table again: issues is made
+  -- anew with the statuses it has, in their order, and takes the rows of the
+  -- old, with the backlog as To Do.
+  --
+  -- Dropping issues would take the queue's rows with it, as they refer to it
+  -- with ON DELETE CASCADE, so the queue is kept aside first, without that
+  -- reference, and put back once issues is made.
+  CREATE TABLE work_queue_21 (
+    issue_id INTEGER PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    harness TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    queued_at INTEGER NOT NULL
+  ) STRICT;
+
+  INSERT INTO work_queue_21 (issue_id, agent_id, agent_name, harness, provider_id, queued_at)
+  SELECT issue_id, agent_id, agent_name, harness, provider_id, queued_at FROM work_queue;
+
+  DROP TABLE work_queue;
+
+  CREATE TABLE issues_21 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    -- The project it belongs to; NULL for none.
+    project_id INTEGER REFERENCES projects (id),
+    title TEXT NOT NULL CHECK (title <> ''),
+    -- Markdown; may be empty.
+    description TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('todo', 'in_progress', 'done', 'canceled')),
+    -- 0 for none, then 1 (urgent) to 4 (low).
+    priority INTEGER NOT NULL CHECK (priority BETWEEN 0 AND 4),
+    -- Milliseconds since the Unix epoch.
+    created_at INTEGER NOT NULL,
+    -- When the issue last became done or canceled, in milliseconds since the
+    -- Unix epoch; NULL while it is neither.
+    completed_at INTEGER,
+    -- The branch the worktree of an issue is made on (see version 19).
+    branch TEXT CHECK (branch <> ''),
+    CHECK ((completed_at IS NOT NULL) = (status IN ('done', 'canceled')))
+  ) STRICT;
+
+  INSERT INTO issues_21 (id, project_id, title, description, status, priority, created_at,
+      completed_at, branch)
+  SELECT id, project_id, title, description,
+    CASE status WHEN 'backlog' THEN 'todo' ELSE status END,
+    priority, created_at, completed_at, branch
+  FROM issues;
+
+  -- The numbers issued stay issued, even those of deleted issues.
+  INSERT INTO sqlite_sequence (name, seq)
+    SELECT 'issues_21', seq FROM sqlite_sequence
+    WHERE name = 'issues'
+      AND seq > 0
+      AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'issues_21');
+  UPDATE sqlite_sequence
+    SET seq = (SELECT seq FROM sqlite_sequence WHERE name = 'issues')
+    WHERE name = 'issues_21'
+      AND seq < (SELECT seq FROM sqlite_sequence WHERE name = 'issues');
+
+  DROP TABLE issues;
+  ALTER TABLE issues_21 RENAME TO issues;
+  CREATE INDEX issues_by_project ON issues (project_id);
+
+  CREATE TABLE work_queue (
+    -- The issues added to the queue, each waiting for the agent it was added
+    -- for until that agent is started on it. Deleting the issue takes it out.
+    issue_id INTEGER PRIMARY KEY REFERENCES issues (id) ON DELETE CASCADE,
+    -- The agent, as it was when picked, which its row shows also once the
+    -- agent is gone: its id, its name, its harness and its provider.
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    harness TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    -- When it was added, in milliseconds since the Unix epoch, which orders
+    -- the issues of one priority.
+    queued_at INTEGER NOT NULL
+  ) STRICT;
+
+  INSERT INTO work_queue (issue_id, agent_id, agent_name, harness, provider_id, queued_at)
+  SELECT issue_id, agent_id, agent_name, harness, provider_id, queued_at FROM work_queue_21;
+
+  DROP TABLE work_queue_21;
+  `,
 ]

@@ -14,13 +14,12 @@ export interface PropertyOption<T> {
   shortcut?: string
 }
 
-/** The statuses, in the order of their workflow, numbered as Linear numbers them. */
+/** The statuses, in the order of their workflow, each picked by its own number. */
 export const STATUS_OPTIONS: ReadonlyArray<PropertyOption<IssueStatus>> = [
-  { value: 'backlog', label: STATUS_LABELS.backlog, shortcut: '1' },
-  { value: 'todo', label: STATUS_LABELS.todo, shortcut: '2' },
-  { value: 'in_progress', label: STATUS_LABELS.in_progress, shortcut: '3' },
-  { value: 'done', label: STATUS_LABELS.done, shortcut: '4' },
-  { value: 'canceled', label: STATUS_LABELS.canceled, shortcut: '5' },
+  { value: 'todo', label: STATUS_LABELS.todo, shortcut: '1' },
+  { value: 'in_progress', label: STATUS_LABELS.in_progress, shortcut: '2' },
+  { value: 'done', label: STATUS_LABELS.done, shortcut: '3' },
+  { value: 'canceled', label: STATUS_LABELS.canceled, shortcut: '4' },
 ]
 
 /** The priorities, none first, each picked by its own number. */
@@ -52,5 +51,4 @@ export function optionOfDigit<T>(
 export const VIEW_OPTIONS: ReadonlyArray<{ value: IssueView; label: string }> = [
   { value: 'all', label: 'All issues' },
   { value: 'active', label: 'Active' },
-  { value: 'backlog', label: 'Backlog' },
 ]

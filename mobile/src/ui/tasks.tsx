@@ -53,8 +53,6 @@ export function StatusIcon({
   colors: Colors
 }) {
   switch (status) {
-    case 'backlog':
-      return <Icon name="circle-dashed" size={size} color={colors.muted} />
     case 'todo':
       return <Icon name="circle" size={size} color={colors.muted} />
     case 'in_progress':

@@ -21,7 +21,7 @@ function issue(id: number, changes: Partial<Issue>): Issue {
     projectId: 1,
     title: `#${id}`,
     description: '',
-    status: 'backlog',
+    status: 'todo',
     priority: 0,
     createdAt: 0,
     completedAt: null,
@@ -50,7 +50,7 @@ describe('isCompleted and isIssueOpen', () => {
   it('count done and canceled issues as completed, and every other as open', () => {
     expect(isCompleted('done')).toBe(true)
     expect(isCompleted('canceled')).toBe(true)
-    for (const status of ['backlog', 'todo', 'in_progress'] as const) {
+    for (const status of ['todo', 'in_progress'] as const) {
       expect(isCompleted(status)).toBe(false)
       expect(isIssueOpen({ status })).toBe(true)
     }
@@ -59,8 +59,7 @@ describe('isCompleted and isIssueOpen', () => {
 })
 
 describe('statusOnceStarted', () => {
-  it('puts an issue in the backlog or to do in progress, and leaves every other status', () => {
-    expect(statusOnceStarted('backlog')).toBe('in_progress')
+  it('puts an issue to do in progress, and leaves every other status', () => {
     expect(statusOnceStarted('todo')).toBe('in_progress')
     expect(statusOnceStarted('in_progress')).toBe('in_progress')
     expect(statusOnceStarted('done')).toBe('done')
@@ -71,7 +70,6 @@ describe('statusOnceStarted', () => {
 describe('statusOnceDiscarded', () => {
   it('takes an issue in progress back to to do, and leaves every other status', () => {
     expect(statusOnceDiscarded('in_progress')).toBe('todo')
-    expect(statusOnceDiscarded('backlog')).toBe('backlog')
     expect(statusOnceDiscarded('todo')).toBe('todo')
     expect(statusOnceDiscarded('done')).toBe('done')
     expect(statusOnceDiscarded('canceled')).toBe('canceled')
@@ -79,14 +77,11 @@ describe('statusOnceDiscarded', () => {
 })
 
 describe('inView', () => {
-  it('shows every issue in all, those to do or in progress in active, and the backlog in backlog', () => {
+  it('shows every issue in all, and those to do or in progress in active', () => {
     expect(inView({ status: 'canceled' }, 'all')).toBe(true)
     expect(inView({ status: 'todo' }, 'active')).toBe(true)
     expect(inView({ status: 'in_progress' }, 'active')).toBe(true)
-    expect(inView({ status: 'backlog' }, 'active')).toBe(false)
     expect(inView({ status: 'done' }, 'active')).toBe(false)
-    expect(inView({ status: 'backlog' }, 'backlog')).toBe(true)
-    expect(inView({ status: 'todo' }, 'backlog')).toBe(false)
   })
 })
 
@@ -127,7 +122,6 @@ describe('issueGroups', () => {
       'in_progress',
       'todo',
     ])
-    expect(issueGroups(issues, 'backlog')).toEqual([])
   })
 
   it('lists the issues of a view one after another, as the list shows them', () => {

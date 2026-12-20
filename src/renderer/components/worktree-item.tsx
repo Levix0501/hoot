@@ -8,15 +8,23 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 import { useState } from 'react'
+import { chatName } from '../../shared/chats'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
 import { cn } from '../lib/utils'
-import { focusAfterOverlay, useAppStore, worktreeTitleOf } from '../store/app-store'
+import {
+  focusAfterOverlay,
+  shownSessionName,
+  useAppStore,
+  worktreeTitleOf,
+} from '../store/app-store'
 import type { WorktreeRow } from '../store/worktree-rows'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries, ProjectAgentMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { Chevron, INSET, SessionStack, type Place } from './place-sessions'
+import { AgentIcon } from './provider-icon'
+import { LIGHT_UNDER_CLOSE, SessionArchiveButton, SessionCloseButton } from './session-row-actions'
 import {
   BUTTON_TOP,
   ButtonsRoom,
@@ -200,7 +208,7 @@ export function WorktreeMenuEntries({
 
 /**
  * A worktree's row in the sidebar, below its project's sessions: a chevron
- * while it has sessions, open or closed; the name it goes by (see
+ * while it has several sessions, open or closed; the name it goes by (see
  * `worktreeTitle`), which scrolls while the pointer is on the row when it
  * is cut off, and whether it is missing or locked; under them, smaller and
  * lighter, its branch, also where that is its name. A click on it
@@ -214,6 +222,13 @@ export function WorktreeMenuEntries({
  * `+`, whose menu starts a session in the worktree with the agent chosen,
  * or a Terminal session: both left of the light, in the place of the agent
  * icons.
+ *
+ * With one session, open or closed, it is that session's row too, and
+ * nothing expands below it: the session's agent icon stands in the place
+ * of the chevron, faded while the session is closed, and a click shows the
+ * session, or opens it again. An open session's light is at its right end,
+ * where, while the pointer is on the row, the session's close button shows,
+ * as on the session's own row; a closed one's archive button shows there.
  */
 export function WorktreeItem({
   projectRoot,
@@ -224,29 +239,50 @@ export function WorktreeItem({
   projectRoot: string
   worktree: WorktreeRow
   place: Place
-  /** Whether the rows of its sessions show, which they only can while it has some. */
+  /** Whether the rows of its sessions show, which they only can while it has several. */
   expanded: boolean
 }) {
   const [newSessionOpen, setNewSessionOpen] = useState(false)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
+  const selectSession = useAppStore((state) => state.selectSession)
+  const openSavedSession = useAppStore((state) => state.openSavedSession)
   const branch = worktree.displayName === '' ? null : worktree.displayName
   const twoLines = branch !== null
-  const expandable = place.sessions.length + place.closed.length > 0
+  const count = place.sessions.length + place.closed.length
+  // Its one session, whose row it is too.
+  const open = count === 1 ? (place.sessions[0] ?? null) : null
+  const closed = count === 1 ? (place.closed[0] ?? null) : null
+  const openName = useAppStore((state) => (open === null ? null : shownSessionName(state, open)))
+  const expandable = count > 1
   // Expanded, the rows below show the sessions themselves.
   const summary = expanded ? null : place.summary
-  const right = buttonsRight(summary !== null)
+  // A closed session's archive button takes the place of a light.
+  const right = buttonsRight(summary !== null || closed !== null)
   const className = cn(PLACE_ROW, INSET[1], twoLines && TWO_LINES)
 
   const content = (
     <>
       <span
         className={cn(
-          'flex size-4 shrink-0 items-center justify-center text-muted-foreground group-hover/menu-item:text-sidebar-accent-foreground',
+          'flex size-4 shrink-0 items-center justify-center',
           twoLines && 'mt-0.5',
+          expandable &&
+            'text-muted-foreground group-hover/menu-item:text-sidebar-accent-foreground',
         )}
         data-testid="worktree-chevron"
+        data-session-icon={open !== null ? 'open' : closed !== null ? 'closed' : undefined}
       >
         {expandable && <Chevron expanded={expanded} />}
+        {open !== null && (
+          <AgentIcon toolId={open.toolId} providerId={open.providerId} className="size-3.5" />
+        )}
+        {closed !== null && (
+          <AgentIcon
+            toolId={closed.toolId}
+            providerId={closed.providerId}
+            className="size-3.5 opacity-50"
+          />
+        )}
       </span>
       <PlaceTitle
         name={title}
@@ -268,7 +304,7 @@ export function WorktreeItem({
         }
         testId="worktree"
       />
-      {!expanded && (
+      {expandable && !expanded && (
         <SessionStack
           sessions={place.sessions}
           className={cn(twoLines && 'h-5', HIDDEN_UNDER_BUTTONS)}
@@ -279,11 +315,14 @@ export function WorktreeItem({
         <>
           <StateLight
             state={summary.state}
-            className={cn(twoLines && 'mt-1')}
+            className={cn(twoLines && 'mt-1', open !== null && LIGHT_UNDER_CLOSE)}
             testId="worktree-light"
           />
           <span className="sr-only">{summary.description}</span>
         </>
+      )}
+      {closed !== null && (
+        <span className={cn('size-2 shrink-0', twoLines && 'mt-1')} aria-hidden />
       )}
     </>
   )
@@ -299,6 +338,8 @@ export function WorktreeItem({
         data-worktree-path={worktree.path}
         data-missing={worktree.missing}
         data-locked={worktree.locked}
+        data-session-id={open?.id}
+        data-saved-id={closed?.id}
       >
         {expandable ? (
           <CollapsibleTrigger
@@ -315,9 +356,12 @@ export function WorktreeItem({
         ) : (
           <SidebarMenuButton
             render={<button type="button" />}
+            isActive={place.current}
             className={className}
             onClick={() => {
-              if (!worktree.missing) setNewSessionOpen(true)
+              if (open !== null) selectSession(open.id)
+              else if (closed !== null) openSavedSession(closed.id)
+              else if (!worktree.missing) setNewSessionOpen(true)
             }}
             data-testid="worktree-row"
           >
@@ -378,6 +422,25 @@ export function WorktreeItem({
           >
             <PlusIcon />
           </NewWorktreeSessionButton>
+        )}
+
+        {/* Its one session's own button, as small as the session's row has it. */}
+        {open !== null && (
+          <SessionCloseButton
+            session={open}
+            name={openName ?? title}
+            className="[&>svg]:size-3.5"
+            testId="worktree-session-close"
+          />
+        )}
+        {closed !== null && (
+          <SessionArchiveButton
+            id={closed.id}
+            name={chatName(closed)}
+            open={false}
+            className="[&>svg]:size-3.5"
+            testId="worktree-session-archive"
+          />
         )}
       </ContextMenuTrigger>
 

@@ -17,11 +17,12 @@ export type ListedProject = Pick<Project, 'root' | 'name'>
 /**
  * A worktree in the sidebar: its row, with the rows of its sessions below it
  * while it is expanded (see `isWorktreeExpanded`), which slide open and
- * closed as a project's rows do.
+ * closed as a project's rows do. With one session, open or closed, its row
+ * is the session's too, and it does not expand (see `WorktreeItem`).
  */
 function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
   const place = usePlace(projectRoot, worktree.path)
-  const expandable = place.sessions.length + place.closed.length > 0
+  const expandable = place.sessions.length + place.closed.length > 1
   const expanded = useAppStore(
     (state) => expandable && isWorktreeExpanded(state, worktree.path, place.sessions.length),
   )

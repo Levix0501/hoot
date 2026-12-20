@@ -39,7 +39,8 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
  * the project's, or one of its worktrees, with a row of its own below the
  * project's sessions. Below a place's row, each of its open sessions has a
  * row, then a row with the number of its closed ones lists them (see
- * `PlaceSessions`).
+ * `PlaceSessions`); but a worktree with one session, open or closed, has
+ * no rows below its own, which is the session's too (see `WorktreeItem`).
  */
 
 /**

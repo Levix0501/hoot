@@ -8,6 +8,7 @@ import {
   useState,
   type RefObject,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { issueTitle } from '../../../shared/issues'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
@@ -329,10 +330,12 @@ function AgentSide({
  * dimmed, and stays as it was to the pointer: a press anywhere else closes
  * the panel and goes on to what it pressed, but for one on another row,
  * which shows that row's panel instead, and those in menus and pickers,
- * which lie outside the window's root, as the panel's own do. Esc closes it
- * too, but not from its agent's terminal, where Esc is the agent's, nor
- * from a field, which it leaves first, nor while a menu or a picker is
- * open. It closes as its issue leaves the work list, or its row the page.
+ * which lie outside the window's root, as the panel's own do. The window has
+ * no drag area while it is open, so a press on the top row closes it as
+ * well. Esc closes it too, but not from its agent's terminal, where Esc is
+ * the agent's, nor from a field, which it leaves first, nor while a menu or
+ * a picker is open. It closes as its issue leaves the work list, or its row
+ * the page.
  */
 export function WorkPanel({
   issueId,
@@ -473,6 +476,16 @@ export function WorkPanel({
         className="pointer-events-none fixed inset-0 z-40 bg-black/15 dark:bg-black/40"
         data-testid="work-panel-dim"
       />
+      {/*
+        The top row is the window's drag area, where a press goes to the
+        system and never reaches the page. This takes it away while the panel
+        is open. It comes last in the document, after every drag area, since a
+        later one, such as the navigation's, would win over it.
+      */}
+      {createPortal(
+        <div className="pointer-events-none fixed inset-0 [app-region:no-drag]" />,
+        document.body,
+      )}
       <div
         ref={panelRef}
         role="dialog"

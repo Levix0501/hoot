@@ -27,6 +27,10 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
       data-slot="sheet-overlay"
       className={cn(
         'fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs',
+        // Hoot: the window's top row is its drag area, where a press goes to
+        // the system and never reaches the page. The backdrop takes it away,
+        // so a press there closes the sheet, as one anywhere else does.
+        '[app-region:no-drag]',
         className,
       )}
       {...props}

@@ -27,6 +27,10 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
       data-slot="dialog-overlay"
       className={cn(
         'fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        // Hoot: the window's top row is its drag area, where a press goes to
+        // the system and never reaches the page. The backdrop takes it away,
+        // so a press there closes the dialog, as one anywhere else does.
+        '[app-region:no-drag]',
         className,
       )}
       {...props}

@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
 import { cn } from '../lib/utils'
-import { focusAfterOverlay, useAppStore } from '../store/app-store'
+import { focusAfterOverlay, useAppStore, worktreeTitleOf } from '../store/app-store'
 import type { WorktreeRow } from '../store/worktree-rows'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries, ProjectAgentMenuEntries } from './new-session-menu-entries'
@@ -86,13 +86,10 @@ export function WorktreeMenuEntries({
   const into = useAppStore((state) => state.projectFolders[projectRoot]?.branch ?? null)
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   const removeMissingWorktree = useAppStore((state) => state.removeMissingWorktree)
+  const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
   const { Item, Separator, Sub, SubTrigger, SubContent } = components
 
-  const newWorktree = () =>
-    openNewWorktreeDialog(projectRoot, {
-      path: worktree.path,
-      name: worktree.name ?? worktree.displayName,
-    })
+  const newWorktree = () => openNewWorktreeDialog(projectRoot, { path: worktree.path, name: title })
   const merge = (agentId: string) =>
     void mergeAndDeleteWorktree(projectRoot, worktree.path, agentId)
   const reveal = () => api.revealWorktree(projectRoot, worktree.path)
@@ -203,10 +200,10 @@ export function WorktreeMenuEntries({
 
 /**
  * A worktree's row in the sidebar, below its project's sessions: a chevron
- * while it has sessions, open or closed; its name, which is the worktree's
- * when Hoot made it with the New Worktree dialog, otherwise its branch (or
- * abbreviated commit), and whether it is missing or locked; under them,
- * smaller and lighter, its branch, also where that is its name. A click on it
+ * while it has sessions, open or closed; the name it goes by (see
+ * `worktreeTitle`), which scrolls while the pointer is on the row when it
+ * is cut off, and whether it is missing or locked; under them, smaller and
+ * lighter, its branch, also where that is its name. A click on it
  * expands or collapses the rows of its sessions below it (see
  * `PlaceSessions`), or without any, opens the menu of its `+`. While it is
  * collapsed, it stands for them: at its right end, the agent icons of its
@@ -231,7 +228,7 @@ export function WorktreeItem({
   expanded: boolean
 }) {
   const [newSessionOpen, setNewSessionOpen] = useState(false)
-  const title = worktree.name ?? worktree.displayName
+  const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
   const branch = worktree.displayName === '' ? null : worktree.displayName
   const twoLines = branch !== null
   const expandable = place.sessions.length + place.closed.length > 0
@@ -254,6 +251,7 @@ export function WorktreeItem({
       <PlaceTitle
         name={title}
         branch={branch}
+        scrolling
         marks={
           <>
             {worktree.missing && (
@@ -295,6 +293,7 @@ export function WorktreeItem({
       <ContextMenuTrigger
         render={<div />}
         className="group/menu-item relative"
+        data-scroll-scope=""
         data-testid="worktree-item"
         data-project-root={projectRoot}
         data-worktree-path={worktree.path}

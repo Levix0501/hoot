@@ -20,7 +20,8 @@ export interface WorktreeInfo {
   name: string | null
   /**
    * The issue Hoot made the worktree for, to work on it (see
-   * `worktreeIssue`); `null` for a worktree Hoot did not make that way.
+   * `worktreeIssue`), whose title the worktree goes by (see
+   * `worktreeTitle`); `null` for a worktree Hoot did not make that way.
    */
   issueId: number | null
   /**
@@ -371,6 +372,23 @@ export function issueOfBranch(branch: string): number | null {
 export function worktreeIssue(worktree: Pick<WorktreeInfo, 'issueId' | 'branch'>): number | null {
   if (worktree.issueId !== null) return worktree.issueId
   return worktree.branch === null ? null : issueOfBranch(worktree.branch)
+}
+
+/**
+ * The name a worktree goes by wherever Hoot shows it: the name the New
+ * Worktree dialog gave it; for one of an issue (see `worktreeIssue`), the
+ * issue's title as it is now, which `issueTitle` gives while the issue is
+ * one of the worktree's project; otherwise, as while that issue is gone or
+ * has no title, its branch, or on a detached HEAD the abbreviated commit.
+ */
+export function worktreeTitle(
+  worktree: Pick<WorktreeInfo, 'name' | 'displayName' | 'issueId' | 'branch'>,
+  issueTitle: (issueId: number) => string | null,
+): string {
+  if (worktree.name !== null) return worktree.name
+  const issueId = worktreeIssue(worktree)
+  const title = issueId === null ? null : issueTitle(issueId)
+  return title === null || title === '' ? worktree.displayName : title
 }
 
 /**

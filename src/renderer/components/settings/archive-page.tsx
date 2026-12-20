@@ -4,9 +4,10 @@ import { chatName, type ArchivedSessionInfo } from '../../../shared/chats'
 import { folderName } from '../../../shared/paths'
 import { parseRemotePath, type RemoteComputer } from '../../../shared/remote'
 import { projectLabel, type IssueProject } from '../../lib/issue-projects'
-import { projectWorktreeRows, useAppStore } from '../../store/app-store'
+import { projectWorktreeRows, useAppStore, worktreeTitleOf } from '../../store/app-store'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { AgentIcon } from '../provider-icon'
+import { ScrollingText } from '../scrolling-text'
 import { Button } from '../ui/button'
 
 /**
@@ -66,15 +67,18 @@ function useWorktreeName(entry: ArchivedSessionInfo): string | null {
     const worktree = projectWorktreeRows(state, entry.projectRoot).find(
       (row) => row.path === entry.worktreePath,
     )
-    return worktree ? (worktree.name ?? worktree.displayName) : folderName(entry.worktreePath)
+    return worktree
+      ? worktreeTitleOf(state, entry.projectRoot, worktree)
+      : folderName(entry.worktreePath)
   })
 }
 
 /**
  * An archived session's row: the agent's icon, the session's name, after it
- * the worktree it was in, and at its right end a button that deletes it for
- * good, after a confirmation, and Unarchive, which brings it back to the
- * sidebar.
+ * the worktree it was in, both scrolling while the pointer is on the row
+ * when they are cut off (see `ScrollingText`), and at its right end a button
+ * that deletes it for good, after a confirmation, and Unarchive, which
+ * brings it back to the sidebar.
  */
 function ArchivedRow({ entry }: { entry: ArchivedSessionInfo }) {
   const name = chatName(entry)
@@ -84,27 +88,30 @@ function ArchivedRow({ entry }: { entry: ArchivedSessionInfo }) {
   return (
     <li
       className="flex items-center gap-3 px-4 py-3"
+      data-scroll-scope=""
       data-testid="archive-row"
       data-session-id={entry.id}
       data-tool={entry.toolId}
     >
       <AgentIcon toolId={entry.toolId} providerId={entry.providerId} className="size-4 shrink-0" />
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span
-          className="min-w-0 truncate text-sm"
+        <ScrollingText
+          className="text-sm"
+          fade="1.25rem"
           data-session-name=""
           data-testid="archive-row-name"
         >
           {name}
-        </span>
+        </ScrollingText>
         {worktree !== null && (
-          <span
-            className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground"
+          <ScrollingText
+            className="shrink-[2] text-xs text-muted-foreground"
+            fade="1.25rem"
             data-user-text=""
             data-testid="archive-row-worktree"
           >
             {worktree}
-          </span>
+          </ScrollingText>
         )}
       </span>
       <Button

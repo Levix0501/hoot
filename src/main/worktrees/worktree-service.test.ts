@@ -62,12 +62,16 @@ describe('WorktreeService', () => {
   let records: WorktreeStore
   /** What else Hoot keeps of the project's worktrees, as the tests set it. */
   let kept: { saved: string[]; open: string[] }
+  /** The titles of the project's issues, by their ids, as the tests set them. */
+  let titles: Map<number, string>
 
   function makeService(options: { intervalMs?: number } = {}): WorktreeService {
     return new WorktreeService({
       layout: new WorktreeLayout(W, home),
       records,
       gitContext: async () => context,
+      issueTitle: (projectRoot, issueId) =>
+        projectRoot === project ? (titles.get(issueId) ?? null) : null,
       keeping: {
         savedSessionPaths: (projectRoot) => (projectRoot === project ? kept.saved : []),
         hasOpenSessions: (projectRoot, worktreePath) =>
@@ -94,6 +98,7 @@ describe('WorktreeService', () => {
     addBranch(inner, 'develop')
     deep = makeRepository(path.join(inner, 'deep'))
     kept = { saved: [], open: [] }
+    titles = new Map()
     service = makeService()
   })
 
@@ -1383,6 +1388,25 @@ describe('WorktreeService', () => {
     const earlier = path.join(W, 'project', 'issue-7-2')
     git(project, 'worktree', 'add', '-q', '-b', 'issue-7-2', earlier)
     expect(await service.planMerge(project, earlier)).toMatchObject({ plan: { issueId: 7 } })
+  })
+
+  it("names the worktree of an issue after the issue's title as it is now, in the plans of its merge and deletion", async () => {
+    await start()
+    const created = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
+    if (!created.ok) throw new Error(created.message)
+    titles.set(5, 'Fix the login error')
+    expect(await service.planMerge(project, created.path)).toMatchObject({
+      plan: { worktreeName: 'Fix the login error' },
+    })
+    titles.set(5, 'Fix the login error on Safari')
+    expect(await service.planDeletion(project, created.path)).toMatchObject({
+      plan: { worktreeName: 'Fix the login error on Safari' },
+    })
+    // Without the issue, it goes by its branch again.
+    titles.delete(5)
+    expect(await service.planMerge(project, created.path)).toMatchObject({
+      plan: { worktreeName: 'fix/login-error' },
+    })
   })
 
   it('plans no merge when the project folder, the worktree or its folder is gone', async () => {

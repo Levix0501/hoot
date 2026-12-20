@@ -25,6 +25,7 @@ import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-part
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { SessionStack } from './place-sessions'
+import { ScrollingText } from './scrolling-text'
 import { StateLight } from './state-light'
 import { Badge } from './ui/badge'
 import { CollapsibleTrigger } from './ui/collapsible'
@@ -81,27 +82,37 @@ export function buttonsRight(lit: boolean): { last: string; first: string } {
 }
 
 /**
- * A place's name, cut off at the end, and whatever marks it beside it;
- * under them, smaller and lighter, its branch, unless `branch` is `null`.
+ * A place's name, cut off at the end, or with `scrolling`, scrolling while
+ * the pointer is on its row (see `ScrollingText`), and whatever marks it
+ * beside it; under them, smaller and lighter, its branch, unless `branch`
+ * is `null`.
  */
 export function PlaceTitle({
   name,
   branch,
   marks,
+  scrolling = false,
   testId,
 }: {
   name: string
   branch: string | null
   marks?: ReactNode
+  scrolling?: boolean
   /** The prefix of the test ids of its name and branch. */
   testId: string
 }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="flex min-w-0 items-center gap-1.5 leading-5">
-        <span className="min-w-0 truncate" data-user-text="" data-testid={`${testId}-name`}>
-          {name}
-        </span>
+        {scrolling ? (
+          <ScrollingText fade="1.25rem" data-user-text="" data-testid={`${testId}-name`}>
+            {name}
+          </ScrollingText>
+        ) : (
+          <span className="min-w-0 truncate" data-user-text="" data-testid={`${testId}-name`}>
+            {name}
+          </span>
+        )}
         {marks}
       </span>
       {branch !== null && (

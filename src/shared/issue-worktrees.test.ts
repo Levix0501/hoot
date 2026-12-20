@@ -6,7 +6,13 @@ import {
   issueBranchName,
   issueBranchOf,
 } from './issue-worktrees'
-import { issueOfBranch, issueWorktree, worktreeIssue, type WorktreeInfo } from './worktrees'
+import {
+  issueOfBranch,
+  issueWorktree,
+  worktreeIssue,
+  worktreeTitle,
+  type WorktreeInfo,
+} from './worktrees'
 
 /** A worktree of the project gamma on a branch, or detached for `null`. */
 function worktree(branch: string | null, changes: Partial<WorktreeInfo> = {}): WorktreeInfo {
@@ -168,5 +174,41 @@ describe('issueWorktree', () => {
     const one = worktree('issue-1')
     const other = worktree('issue-1', { path: '/home/.hoot/worktrees/gamma/issue-1-2' })
     expect(issueWorktree([other, one], 1)).toBe(one)
+  })
+})
+
+describe('worktreeTitle', () => {
+  /** The titles of the issues of the worktree's project. */
+  const titles = new Map([
+    [4, 'Fix the login error'],
+    [9, 'Keep sessions across restarts'],
+    [5, ''],
+  ])
+  const titleOf = (issueId: number) => titles.get(issueId) ?? null
+
+  it('is the title of the issue Hoot made the worktree for', () => {
+    expect(worktreeTitle(worktree('fix/login', { issueId: 4 }), titleOf)).toBe(
+      'Fix the login error',
+    )
+    expect(worktreeTitle(worktree(null, { issueId: 4 }), titleOf)).toBe('Fix the login error')
+  })
+
+  it("is the title of the issue whose number the branch has, as Hoot named issues' branches before", () => {
+    expect(worktreeTitle(worktree('issue-9-2'), titleOf)).toBe('Keep sessions across restarts')
+  })
+
+  it('is the name the New Worktree dialog gave the worktree, also on the branch of an issue', () => {
+    expect(worktreeTitle(worktree('issue-9', { name: 'Issue 9' }), titleOf)).toBe('Issue 9')
+    expect(worktreeTitle(worktree('feature-x', { name: 'Feature X' }), titleOf)).toBe('Feature X')
+  })
+
+  it('is the branch, or the abbreviated commit, without an issue that has a title', () => {
+    expect(worktreeTitle(worktree('fix/login'), titleOf)).toBe('fix/login')
+    expect(worktreeTitle(worktree(null), titleOf)).toBe('abc1234')
+    // Gone, or of another project.
+    expect(worktreeTitle(worktree('fix/signup', { issueId: 7 }), titleOf)).toBe('fix/signup')
+    expect(worktreeTitle(worktree('issue-12'), titleOf)).toBe('issue-12')
+    // Its title cleared.
+    expect(worktreeTitle(worktree('fix/logout', { issueId: 5 }), titleOf)).toBe('fix/logout')
   })
 })

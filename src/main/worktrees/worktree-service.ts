@@ -12,6 +12,7 @@ import {
   compareWorktrees,
   defaultNestedBase,
   worktreeIssue,
+  worktreeTitle,
   type CreateIssueWorktreeResult,
   type CreateWorktreeMembersResult,
   type CreateWorktreeRequest,
@@ -106,6 +107,13 @@ export interface WorktreeServiceOptions {
   gitContext(): Promise<GitContext>
   /** The time to record, in milliseconds since the Unix epoch. */
   now?: () => number
+  /**
+   * The title of an issue, while it is one of the project's with that root,
+   * which a worktree of the issue goes by (see `worktreeTitle`); `null` for
+   * an issue that is gone or of another project. Without it, such a worktree
+   * goes by its branch.
+   */
+  issueTitle?: (projectRoot: string, issueId: number) => string | null
   /** Without it, nothing but the records is known of the worktrees, and no session is open. */
   keeping?: WorktreeKeeping
   /** How often the registrations of every project's linked worktrees are looked at, in milliseconds. */
@@ -902,6 +910,14 @@ export class WorktreeService extends EventEmitter<{
     }
   }
 
+  /** The name a worktree of a project goes by (see `worktreeTitle`). */
+  private titleOf(projectRoot: string, worktree: WorktreeInfo): string {
+    return worktreeTitle(
+      worktree,
+      (issueId) => this.options.issueTitle?.(projectRoot, issueId) ?? null,
+    )
+  }
+
   /**
    * What a merge session is to merge for a worktree: the branch it has
    * checked out in each of its repositories, into the branch checked out
@@ -927,7 +943,7 @@ export class WorktreeService extends EventEmitter<{
     return {
       ok: true,
       plan: {
-        worktreeName: worktree.name ?? worktree.displayName,
+        worktreeName: this.titleOf(projectRoot, worktree),
         worktreePath: worktree.path,
         issueId: worktreeIssue(worktree),
         repositories,
@@ -952,7 +968,7 @@ export class WorktreeService extends EventEmitter<{
     return {
       ok: true,
       plan: {
-        worktreeName: worktree.name ?? worktree.displayName,
+        worktreeName: this.titleOf(projectRoot, worktree),
         worktreePath: worktree.path,
         repositories: members.map((member) => ({
           path: member.repository,

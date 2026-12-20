@@ -3,9 +3,16 @@ import { useShallow } from 'zustand/react/shallow'
 import { folderName } from '../../shared/paths'
 import { parseRemotePath } from '../../shared/remote'
 import { sessionState, stateDescription, type SessionState } from '../lib/session-state'
-import { currentSessionId, shownSessionName, useAppStore, type UiSession } from '../store/app-store'
+import {
+  currentSessionId,
+  shownSessionName,
+  useAppStore,
+  worktreeTitleOf,
+  type UiSession,
+} from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
 import { AgentIcon } from './provider-icon'
+import { ScrollingText } from './scrolling-text'
 import { ChatMenu, SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
@@ -38,9 +45,13 @@ const NEEDING: Partial<Record<SessionState, number>> = {
 function useWhere(session: UiSession): string {
   const computers = useRemoteStore((state) => state.remote?.computers)
   const projects = useAppStore((state) => state.projects)
-  const worktree = useAppStore((state) =>
-    session.worktreePath === null ? undefined : state.knownWorktrees[session.worktreePath],
-  )
+  const worktree = useAppStore((state) => {
+    if (session.worktreePath === null) return null
+    const known = state.knownWorktrees[session.worktreePath]
+    return known === undefined
+      ? folderName(session.worktreePath)
+      : worktreeTitleOf(state, session.projectRoot, known)
+  })
   if (session.chatId !== null) return 'Chat'
   const remote = parseRemotePath(session.projectRoot)
   const computer =
@@ -51,14 +62,14 @@ function useWhere(session: UiSession): string {
       : computer?.projects.find((entry) => entry.root === remote.path)?.name) ??
     folderName(session.projectRoot)
   const where = computer === undefined ? project : `${computer.name} · ${project}`
-  if (session.worktreePath === null) return where
-  return `${where} › ${worktree?.name ?? worktree?.displayName ?? folderName(session.worktreePath)}`
+  return worktree === null ? where : `${where} › ${worktree}`
 }
 
 /**
  * A session's row in the Needs you group, on two lines: its agent's icon,
- * its name and its light, and under its name where it runs. A click shows
- * the session; its context menu is the one of its tab.
+ * its name and its light, and under its name where it runs; each line, cut
+ * off, scrolls while the pointer is on the row (see `ScrollingText`). A
+ * click shows the session; its context menu is the one of its tab.
  */
 function NeedsYouRow({ session, onOpen }: { session: UiSession; onOpen(): void }) {
   const name = useAppStore((state) => shownSessionName(state, session))
@@ -68,6 +79,7 @@ function NeedsYouRow({ session, onOpen }: { session: UiSession; onOpen(): void }
     <ContextMenu>
       <ContextMenuTrigger
         render={<SidebarMenuItem />}
+        data-scroll-scope=""
         data-testid="needs-you-row"
         data-session-id={session.id}
         data-state={state}
@@ -83,12 +95,17 @@ function NeedsYouRow({ session, onOpen }: { session: UiSession; onOpen(): void }
             className="mt-0.5 size-4"
           />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate leading-5" data-session-name="">
+            <ScrollingText className="leading-5" fade="1.25rem" data-session-name="">
               {name}
-            </span>
-            <span className="truncate text-xs leading-4 text-muted-foreground" data-user-text="">
+            </ScrollingText>
+            <ScrollingText
+              className="text-xs leading-4 text-muted-foreground"
+              fade="1.25rem"
+              data-user-text=""
+              data-testid="needs-you-row-where"
+            >
               {where}
-            </span>
+            </ScrollingText>
           </span>
           <StateLight state={state} className="mt-1" />
           <span className="sr-only">{stateDescription(state, session.exit)}</span>

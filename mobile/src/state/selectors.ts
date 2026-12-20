@@ -1,6 +1,7 @@
 import { sessionState, type SessionState } from '../../../src/renderer/lib/session-state'
 import { sessionName } from '../../../src/shared/session'
 import type { ToolId } from '../../../src/shared/tools'
+import { worktreeTitle } from '../../../src/shared/worktrees'
 import type { Chat, RemoteProject, SavedSession, Worktree } from '../remote/host'
 import type { ComputerView, SessionView } from './store'
 
@@ -80,6 +81,24 @@ function folderName(path: string): string {
 }
 
 /**
+ * The name a worktree of a project goes by (see `worktreeTitle`): for one
+ * of an issue, the issue's title as the computer listed it, while the issue
+ * is the project's.
+ */
+function titleOf(
+  view: ComputerView,
+  project: RemoteProject | undefined,
+  worktree: Worktree,
+): string {
+  return worktreeTitle(worktree, (issueId) => {
+    const issue = view.issues?.find((candidate) => candidate.id === issueId)
+    return issue !== undefined && project !== undefined && issue.projectId === project.id
+      ? issue.title
+      : null
+  })
+}
+
+/**
  * A computer's projects, each with its own folder and then its worktrees,
  * newest first, as Git lists them, and those Git no longer lists that
  * sessions run in.
@@ -101,10 +120,12 @@ export function projectPlaces(view: ComputerView): ProjectPlaces[] {
           )
           .map((session) => session.info.worktreePath!),
       ),
-    ].map((path) => ({
+    ].map((path): Worktree => ({
       path,
-      name: null,
+      branch: null,
       displayName: folderName(path),
+      name: null,
+      issueId: null,
       createdAt: 0,
       missing: true,
     }))
@@ -127,7 +148,7 @@ export function projectPlaces(view: ComputerView): ProjectPlaces[] {
           key: `${project.root}:${worktree.path}`,
           root: project.root,
           path: worktree.path,
-          name: worktree.name ?? worktree.displayName,
+          name: titleOf(view, project, worktree),
           branch: worktree.displayName,
           missing: worktree.missing,
         })),
@@ -221,14 +242,13 @@ export function needingYou(view: ComputerView): SessionView[] {
 export function whereOf(view: ComputerView, session: SessionView): string {
   const { info } = session
   if (info.chatId !== null) return 'Chat'
-  const project =
-    view.projects?.find((candidate) => candidate.root === info.projectRoot)?.name ??
-    folderName(info.projectRoot)
-  if (info.worktreePath === null) return project
+  const project = view.projects?.find((candidate) => candidate.root === info.projectRoot)
+  const projectName = project?.name ?? folderName(info.projectRoot)
+  if (info.worktreePath === null) return projectName
   const worktree = view.worktrees[info.projectRoot]?.find(
     (candidate) => candidate.path === info.worktreePath,
   )
-  return `${project} › ${worktree?.name ?? worktree?.displayName ?? folderName(info.worktreePath)}`
+  return `${projectName} › ${worktree === undefined ? folderName(info.worktreePath) : titleOf(view, project, worktree)}`
 }
 
 /** The session of a saved session or a chat, the one that runs first. */

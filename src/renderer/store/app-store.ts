@@ -85,6 +85,7 @@ import { getTool, normalizeHarnessOrder, type CodingToolId, type ToolId } from '
 import type { UpdateCheck, UpdateState } from '../../shared/updates'
 import {
   issueWorktree,
+  worktreeTitle,
   type CreateIssueWorktreeResult,
   type WorktreeInfo,
 } from '../../shared/worktrees'
@@ -1435,6 +1436,24 @@ function projectRootOf(projects: readonly Project[], projectId: number | null): 
   return computer && project ? remotePath(computer.id, project.root) : null
 }
 
+/**
+ * The name a worktree of a project goes by (see `worktreeTitle`), its root
+ * as the window knows it: for one of an issue, the issue's title as the
+ * window shows it, while the issue is the project's.
+ */
+export function worktreeTitleOf(
+  state: Pick<AppState, 'issues' | 'projects'>,
+  projectRoot: string,
+  worktree: Pick<WorktreeInfo, 'name' | 'displayName' | 'issueId' | 'branch'>,
+): string {
+  return worktreeTitle(worktree, (issueId) => {
+    const issue = state.issues.find((candidate) => candidate.id === issueId)
+    return issue !== undefined && projectRootOf(state.projects, issue.projectId) === projectRoot
+      ? issue.title
+      : null
+  })
+}
+
 /** An issue as it is once changes not saved yet are saved, as far as Hoot can tell now. */
 function withChanges(issue: Issue, changes: IssueChanges | undefined): Issue {
   if (!changes) return issue
@@ -2564,7 +2583,7 @@ export const useAppStore = create<AppState>()((set, get) => {
   const worktreeName = (projectRoot: string, path: string) => {
     const worktree = projectWorktreeRows(get(), projectRoot).find((row) => row.path === path)
     return worktree
-      ? (worktree.name ?? worktree.displayName)
+      ? worktreeTitleOf(get(), projectRoot, worktree)
       : (parseRemotePath(path)?.path ?? path)
   }
 

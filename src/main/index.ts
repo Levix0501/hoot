@@ -1254,11 +1254,22 @@ function startWithDatabase(database: DatabaseSync): void {
   })
   // Worktrees live in the home directory, not in the user data directory, so
   // that an installed Hoot and one run from its repository share them; their
-  // names come from the database.
+  // names come from the database, and those of issues' worktrees from the
+  // issues' titles.
   const worktreeService = new WorktreeService({
     layout: new WorktreeLayout(path.join(os.homedir(), '.hoot', 'worktrees'), os.homedir()),
     records: new WorktreeStore(database),
     gitContext: projectGit,
+    issueTitle: (root, issueId) => {
+      const project = projects.find(root)
+      if (project === undefined) return null
+      try {
+        const issue = issues.get(issueId)
+        return issue?.projectId === project.id ? issue.title : null
+      } catch {
+        return null
+      }
+    },
     keeping: {
       // Those in the project's own folder belong to no worktree.
       savedSessionPaths: (root) =>

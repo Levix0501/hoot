@@ -440,18 +440,16 @@ describe('codexPicture', () => {
 
 describe('codexCommandTarget', () => {
   it('shows a command without the shell that runs it, with what is attached by its name', () => {
+    // Whole paths as the computer writes them: on Windows, with a drive.
+    const designs = path.resolve('/users/me/designs')
+    const spec = path.join(designs, 'spec.md')
     const attachments: ChatTurnAttachment[] = [
-      { name: 'designs', kind: 'folder', path: '/users/me/designs', fresh: true },
-      { name: 'spec.md', kind: 'file', path: '/users/me/designs/spec.md', fresh: true },
+      { name: 'designs', kind: 'folder', path: designs, fresh: true },
+      { name: 'spec.md', kind: 'file', path: spec, fresh: true },
     ]
-    expect(codexCommandTarget("/bin/zsh -c 'cat /users/me/designs/spec.md'", attachments)).toBe(
-      'cat spec.md',
-    )
+    expect(codexCommandTarget(`/bin/zsh -c 'cat ${spec}'`, attachments)).toBe('cat spec.md')
     expect(
-      codexCommandTarget(
-        "/bin/zsh -lc 'rg -n '\\''total'\\'' /users/me/designs\n  | head'",
-        attachments,
-      ),
+      codexCommandTarget(`/bin/zsh -lc 'rg -n '\\''total'\\'' ${designs}\n  | head'`, attachments),
     ).toBe("rg -n 'total' designs | head")
     expect(codexCommandTarget('ls -la', [])).toBe('ls -la')
   })

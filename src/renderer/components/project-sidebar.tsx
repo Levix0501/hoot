@@ -1,14 +1,11 @@
-import { ListTodoIcon, RepeatIcon, SquarePenIcon } from 'lucide-react'
+import { ListTodoIcon, RepeatIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Project } from '../../shared/ipc'
 import type { SidebarProject } from '../lib/sidebar-project'
-import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
 import { isRoutinesPage, isTasksPage } from '../store/page-history'
 import { ChatItem } from './chat-item'
 import { RemoteProjectPanel } from './computer-group'
-import { IssuesPanel } from './issues/issues-panel'
-import { useShownProjectId } from './issues/use-issue-projects'
 import { NeedsYouGroup } from './needs-you-group'
 import { NewChatItem } from './new-chat-item'
 import { ProjectItem } from './project-item'
@@ -90,8 +87,7 @@ function ChatsPanel() {
 
 /**
  * How far each of what the sidebar shows was scrolled when it, or the
- * sidebar, last left the window: each project's, by its root, Chats' and
- * Issues'.
+ * sidebar, last left the window: each project's, by its root, and Chats'.
  */
 const scrollTops = new Map<string, number>()
 
@@ -103,12 +99,10 @@ const scrollTops = new Map<string, number>()
  */
 function PanelList({
   scrollKey,
-  className,
   testId,
   children,
 }: {
   scrollKey: string
-  className?: string
   testId: string
   children: ReactNode
 }) {
@@ -123,7 +117,7 @@ function PanelList({
     }
   }, [scrollKey])
   return (
-    <SidebarContent ref={listRef} className={cn('min-h-0 flex-1', className)} data-testid={testId}>
+    <SidebarContent ref={listRef} className="min-h-0 flex-1" data-testid={testId}>
       {children}
     </SidebarContent>
   )
@@ -131,27 +125,15 @@ function PanelList({
 
 /**
  * What the column of projects chose, beside it, taking the rest of the
- * sidebar's height: a project with its rows, the chats, or the issues.
+ * sidebar's height: a project with its rows, or the chats.
  */
 function SidebarPanel() {
   const tab = useAppStore((state) => state.sidebarTab)
   const shown = useSidebarProject()
   const key = tab === 'projects' ? `project:${shown?.root ?? ''}` : tab
   return (
-    <PanelList
-      key={key}
-      scrollKey={key}
-      // A row the keyboard focus scrolls into view shows below the issues' header over the rows.
-      className={cn(tab === 'issues' && 'scroll-pt-7')}
-      testId={`sidebar-panel-${tab}`}
-    >
-      {tab === 'projects' ? (
-        <ProjectPanel shown={shown} />
-      ) : tab === 'chats' ? (
-        <ChatsPanel />
-      ) : (
-        <IssuesPanel />
-      )}
+    <PanelList key={key} scrollKey={key} testId={`sidebar-panel-${tab}`}>
+      {tab === 'projects' ? <ProjectPanel shown={shown} /> : <ChatsPanel />}
     </PanelList>
   )
 }
@@ -177,29 +159,7 @@ function TasksItem() {
   )
 }
 
-/**
- * The sidebar's New issue row, below New chat: opens the new issue dialog
- * for the project of what the main area shows.
- */
-function NewIssueItem() {
-  const openNewIssue = useAppStore((state) => state.openNewIssue)
-  const projectId = useShownProjectId()
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        // Pressing it leaves the keyboard focus where it is, which the dialog gives back.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => openNewIssue(projectId)}
-        data-testid="sidebar-new-issue"
-      >
-        <SquarePenIcon />
-        <span>New issue</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  )
-}
-
-/** The sidebar's Routines row, below New issue: opens the repeatable routines page. */
+/** The sidebar's Routines row, below New chat: opens the repeatable routines page. */
 function RoutinesItem() {
   const showRoutines = useAppStore((state) => state.showRoutines)
   const selected = useAppStore((state) => isRoutinesPage(state.currentPage))
@@ -236,7 +196,6 @@ export function ProjectSidebar() {
             <SidebarMenu className="gap-px">
               <TasksItem />
               <NewChatItem />
-              <NewIssueItem />
               <RoutinesItem />
             </SidebarMenu>
           </SidebarGroup>

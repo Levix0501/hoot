@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  inView,
   isCompleted,
   isIssueOpen,
   issueFirstMessage,
-  issueGroups,
   issueIdentifier,
-  issuePasteParts,
   issueTitle,
   listOrder,
   oneLineTitle,
@@ -76,16 +73,7 @@ describe('statusOnceDiscarded', () => {
   })
 })
 
-describe('inView', () => {
-  it('shows every issue in all, and those to do or in progress in active', () => {
-    expect(inView({ status: 'canceled' }, 'all')).toBe(true)
-    expect(inView({ status: 'todo' }, 'active')).toBe(true)
-    expect(inView({ status: 'in_progress' }, 'active')).toBe(true)
-    expect(inView({ status: 'done' }, 'active')).toBe(false)
-  })
-})
-
-describe('issueGroups', () => {
+describe('listOrder', () => {
   const issues = [
     issue(1, { status: 'todo', priority: 0, createdAt: 100 }),
     issue(2, { status: 'todo', priority: 3, createdAt: 50 }),
@@ -98,35 +86,18 @@ describe('issueGroups', () => {
     issue(9, { status: 'todo', priority: 0, createdAt: 100 }),
   ]
 
-  it('groups by status, the closest to done first, then done and canceled, without empty groups', () => {
-    expect(issueGroups(issues, 'all').map((group) => group.status)).toEqual([
-      'in_progress',
-      'todo',
-      'done',
-      'canceled',
-    ])
+  it('lists by status, the closest to done first, then done and canceled', () => {
+    expect(listOrder(issues).map(({ id }) => id)).toEqual([7, 3, 4, 2, 9, 1, 6, 5, 8])
   })
 
   it('orders by priority, urgent first and none last, then newest first, then the later created', () => {
-    const todo = issueGroups(issues, 'all').find((group) => group.status === 'todo')
-    expect(todo?.issues.map(({ id }) => id)).toEqual([3, 4, 2, 9, 1])
+    const todo = listOrder(issues).filter((entry) => entry.status === 'todo')
+    expect(todo.map(({ id }) => id)).toEqual([3, 4, 2, 9, 1])
   })
 
   it('orders completed issues by when they were completed, the most recent first', () => {
-    const done = issueGroups(issues, 'all').find((group) => group.status === 'done')
-    expect(done?.issues.map(({ id }) => id)).toEqual([6, 5])
-  })
-
-  it('shows only the groups of the view', () => {
-    expect(issueGroups(issues, 'active').map((group) => group.status)).toEqual([
-      'in_progress',
-      'todo',
-    ])
-  })
-
-  it('lists the issues of a view one after another, as the list shows them', () => {
-    expect(listOrder(issues, 'all').map(({ id }) => id)).toEqual([7, 3, 4, 2, 9, 1, 6, 5, 8])
-    expect(listOrder(issues, 'active').map(({ id }) => id)).toEqual([7, 3, 4, 2, 9, 1])
+    const done = listOrder(issues).filter((entry) => entry.status === 'done')
+    expect(done.map(({ id }) => id)).toEqual([6, 5])
   })
 })
 
@@ -135,35 +106,6 @@ describe('issueIdentifier', () => {
     expect(issueIdentifier(1)).toBe('#1')
     expect(issueIdentifier(12)).toBe('#12')
     expect(issueIdentifier(1_000_000)).toBe('#1000000')
-  })
-})
-
-describe('issuePasteParts', () => {
-  it('pastes the title as a Markdown heading, then the description after a blank line', () => {
-    expect(
-      issuePasteParts({
-        title: 'Fix the login button',
-        description: 'It is cut off.\n\n- On Windows',
-      }),
-    ).toEqual(['# Fix the login button\n\n', 'It is cut off.\n\n- On Windows'])
-  })
-
-  it('pastes only the heading without a description', () => {
-    expect(issuePasteParts({ title: 'Tidy up', description: '' })).toEqual(['# Tidy up'])
-  })
-
-  it('leaves out the whitespace around the description, and a description of only that', () => {
-    expect(issuePasteParts({ title: 'A', description: '\n  Text\n\n' })).toEqual([
-      '# A\n\n',
-      'Text',
-    ])
-    expect(issuePasteParts({ title: 'B', description: ' \n\t' })).toEqual(['# B'])
-  })
-
-  it('starts with # , whatever the title starts with', () => {
-    expect(issuePasteParts({ title: '/compact the logs', description: '' })).toEqual([
-      '# /compact the logs',
-    ])
   })
 })
 

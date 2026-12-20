@@ -278,7 +278,7 @@ export function hootProgram(io: CliIo): Command {
   issueCommand
     .command('list')
     .description(
-      "List the project's issues that are neither done nor canceled, in the order of the Issues page",
+      "List the project's issues that are neither done nor canceled: in progress, then todo, each by priority, urgent first",
     )
     .option('--all', 'list every issue, done and canceled ones too')
     .addOption(
@@ -298,7 +298,7 @@ export function hootProgram(io: CliIo): Command {
     .action(async (options: { all?: boolean; status?: string[]; json?: boolean }) => {
       const { issues } = answered(await connect().listIssues())
       const statuses = options.status?.map((name) => statusNamed(name))
-      const listed = listOrder(issues, 'all').filter((issue) =>
+      const listed = listOrder(issues).filter((issue) =>
         statuses === undefined
           ? options.all === true || isIssueOpen(issue)
           : statuses.includes(issue.status),

@@ -25,13 +25,6 @@ export const PRIORITY_LABELS: Readonly<Record<IssuePriority, string>> = {
   4: 'Low',
 }
 
-/**
- * The issues the list shows: all of them, or the active ones (to do or in
- * progress).
- */
-export const ISSUE_VIEWS = ['all', 'active'] as const
-export type IssueView = (typeof ISSUE_VIEWS)[number]
-
 /** A note of what to do, or of what went wrong, in a project or in none yet. */
 export interface Issue {
   /**
@@ -125,8 +118,8 @@ export function statusOnceDiscarded(status: IssueStatus): IssueStatus {
 }
 
 /**
- * The statuses of the issue list, in the order it shows them, as Linear's
- * lists do: the closest to done first, then the done and the canceled issues.
+ * The statuses in the order a list of issues shows them, as Linear's lists
+ * do: the closest to done first, then the done and the canceled issues.
  */
 export const STATUS_GROUP_ORDER: readonly IssueStatus[] = [
   'in_progress',
@@ -134,16 +127,6 @@ export const STATUS_GROUP_ORDER: readonly IssueStatus[] = [
   'done',
   'canceled',
 ]
-
-const VIEW_STATUSES: Record<IssueView, readonly IssueStatus[]> = {
-  all: STATUS_GROUP_ORDER,
-  active: ['in_progress', 'todo'],
-}
-
-/** Whether a list showing a view shows an issue. */
-export function inView(issue: Pick<Issue, 'status'>, view: IssueView): boolean {
-  return VIEW_STATUSES[view].includes(issue.status)
-}
 
 /** Urgent first and no priority last. */
 function priorityRank(priority: IssuePriority): number {
@@ -164,24 +147,9 @@ export function compareInGroup(a: Issue, b: Issue): number {
   )
 }
 
-export interface IssueGroup {
-  status: IssueStatus
-  issues: Issue[]
-}
-
-/** The issues a list shows for a view, grouped by status in the list's order; no empty groups. */
-export function issueGroups(issues: readonly Issue[], view: IssueView): IssueGroup[] {
-  return VIEW_STATUSES[view]
-    .map((status) => ({
-      status,
-      issues: issues.filter((issue) => issue.status === status).toSorted(compareInGroup),
-    }))
-    .filter((group) => group.issues.length > 0)
-}
-
-/** The issues a list shows for a view, one after another, in the order it shows them. */
-export function listOrder<T extends Issue>(issues: readonly T[], view: IssueView): T[] {
-  return VIEW_STATUSES[view].flatMap((status) =>
+/** The issues one after another, in the order a list of issues shows them. */
+export function listOrder<T extends Issue>(issues: readonly T[]): T[] {
+  return STATUS_GROUP_ORDER.flatMap((status) =>
     issues.filter((issue) => issue.status === status).toSorted(compareInGroup),
   )
 }
@@ -192,21 +160,6 @@ export function listOrder<T extends Issue>(issues: readonly T[], view: IssueView
  */
 export function issueIdentifier(id: number): string {
   return `#${parseRemoteId(id)?.id ?? id}`
-}
-
-/**
- * What an issue dropped on an agent's terminal pastes into the agent's
- * input, as separate pastes: its title as a Markdown heading, then its
- * description, if any, after a blank line. Agents take a short paste as it is
- * and fold a long one into a placeholder, such as Claude Code's `[Pasted text
- * #1 +6 lines]`, so the issue shows by its title above the folded
- * description. Starting with `# `, the text never starts as a command or a
- * mode of the agent's input would, such as `/` or `!`.
- */
-export function issuePasteParts(issue: Pick<Issue, 'title' | 'description'>): string[] {
-  const head = `# ${issue.title}`
-  const description = issue.description.trim()
-  return description === '' ? [head] : [`${head}\n\n`, description]
 }
 
 /**

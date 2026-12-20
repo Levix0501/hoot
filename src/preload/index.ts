@@ -267,8 +267,6 @@ const api: HootApi = {
   addIssueMedia: (placeId, type, bytes, source) =>
     ipcRenderer.invoke(IpcChannel.addIssueMedia, placeId, type, bytes, source),
   tidyIssueMedia: (kept) => ipcRenderer.send(IpcChannel.tidyIssueMedia, kept),
-  givenIssueDescription: (issueId, sessionId) =>
-    ipcRenderer.invoke(IpcChannel.givenIssueDescription, issueId, sessionId),
   onIssuesChanged: (listener) => subscribe(IpcChannel.issuesChanged, listener),
   onIssuesDeleted: (listener) => subscribe(IpcChannel.issuesDeleted, listener),
   listQueue: () => ipcRenderer.invoke(IpcChannel.listQueue),

@@ -15,13 +15,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dr
 import { chatField, focusChat, ProjectChip, queuedAgent, Shot } from './chat-parts'
 import { flyToRow } from './fly'
 
-/** The small round buttons of an issue's properties, as in the New issue dialog. */
+/** The small round buttons of an issue's properties. */
 const CHIP = 'rounded-full px-2.5'
 
 /**
  * An issue the chat's agent wrote, as a card: everything on it is typed or
- * picked where it shows, its description as in the New issue dialog, with
- * block handles in the room on its left. While it is a draft, what is said
+ * picked where it shows, its description with block handles in the room on
+ * its left. While it is a draft, what is said
  * in the chat changes it, and what the agent changed is pointed out;
  * Confirm ends that, and the agents to queue it for show at once. Picking
  * one adds the issue to the queue, where the card glides to (see
@@ -45,7 +45,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
     <article
       ref={article}
       className={cn(
-        // On the left, the room the description's block handles show in, as in the New issue dialog.
+        // On the left, the room the description's block handles show in.
         'group/card relative rounded-2xl border bg-card pt-4 pr-5 pb-3.5 pl-14 text-card-foreground transition-opacity duration-200',
         rewriting && 'opacity-60',
       )}

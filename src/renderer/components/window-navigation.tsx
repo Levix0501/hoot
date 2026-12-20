@@ -31,8 +31,9 @@ function useNavigationStart(): number {
 }
 
 /**
- * How far the main area's part of the top row (a session's header, or an
- * Issues page's title row) keeps its content from the main area's left edge:
+ * How far the main area's part of the top row (a row of tabs, or the Tasks
+ * or the Routines page's title row) keeps its content from the main area's
+ * left edge:
  * while the sidebar is collapsed, the main area starts at the window's left
  * edge, under the navigation. `undefined` leaves the row's own padding.
  */

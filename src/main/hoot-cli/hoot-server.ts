@@ -331,7 +331,7 @@ export class HootServer {
     }
     let issue: Issue | null
     try {
-      // As the new issue dialog creates it, whose title field takes the title on one line.
+      // As the window creates it, whose title fields take the title on one line.
       issue = this.options.issues.create({
         projectId: project.id,
         ...request,

@@ -21,3 +21,22 @@ export function isSubmitKey(
 export function formatModShortcut(parts: { shift?: boolean; alt?: boolean; key: string }): string {
   return formatShortcut(api.primaryModifier, parts)
 }
+
+/** Where keys typed are not shortcuts: fields, editors, terminals, menus and dialogs. */
+const TYPING_OR_OVERLAY = [
+  'input',
+  'textarea',
+  'select',
+  '[contenteditable]:not([contenteditable="false"])',
+  '.xterm',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[role="combobox"]',
+].join(', ')
+
+/** Whether a key pressed with the focus on `target` belongs to what has the focus. */
+export function isTypingOrOverlayTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(TYPING_OR_OVERLAY) !== null
+}

@@ -2,7 +2,7 @@
  * A side panel's own classes: no padding or gap of its own, no ring as the
  * focus comes back to it, and out of the area that drags the window, which
  * the page's top row under it is, so that a click on its title edits it
- * instead of dragging the window (see the issue pages' popups).
+ * instead of dragging the window (see the property pickers' popups).
  */
 export const SIDE_PANEL = 'gap-0 p-0 outline-none [app-region:no-drag]'
 

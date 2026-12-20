@@ -1,11 +1,6 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { issueMediaNames } from '../../shared/issue-media'
-import { issueIdentifier, issuePasteParts, type Issue } from '../../shared/issues'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { isRemotePath, parseRemotePath } from '../../shared/remote'
-import { getTool } from '../../shared/tools'
 import { api } from '../lib/api'
-import { ISSUE_DRAG_TYPE, useIssueDrag } from '../lib/issue-drag'
-import { toast } from '../lib/toast'
 import {
   filePanelSlide,
   filePanelSlideEnded,
@@ -86,35 +81,6 @@ function canDropFiles(sessionId: string, event: React.DragEvent): boolean {
 }
 
 /**
- * Whether what is dragged over a session's terminal is an issue from the
- * sidebar that can be dropped on it: while an agent runs there, on this
- * computer, whose issues it can read, not a Terminal session's shell.
- */
-function canDropIssue(sessionId: string, event: React.DragEvent): boolean {
-  if (!event.dataTransfer.types.includes(ISSUE_DRAG_TYPE)) return false
-  const session = useAppStore.getState().sessions.find((entry) => entry.id === sessionId)
-  return (
-    session?.status === 'running' &&
-    session.toolId !== 'shell' &&
-    !isRemotePath(session.projectRoot)
-  )
-}
-
-/**
- * An issue as the agent of a session is given it: with the paths of the
- * pictures and videos Hoot keeps for it, which the agent can open, in place
- * of what refers to them (see `givenIssueDescription`); or as it is, which a
- * toast says, when they could not be given.
- */
-async function givenIssue(issue: Issue, sessionId: string): Promise<Issue> {
-  if (issueMediaNames(issue.description).length === 0) return issue
-  const description = await api.givenIssueDescription(issue.id, sessionId)
-  if (description !== null) return { ...issue, description }
-  toast.error("Could not give the agent the issue's pictures and videos.")
-  return issue
-}
-
-/**
  * The name of the other computer a session runs on while that computer is
  * offline; `null` otherwise.
  */
@@ -136,13 +102,11 @@ function useOfflineComputer(sessionId: string): string | null {
  * Files and folders dropped on it, as from Finder, reach its program as
  * their paths, pasted as a terminal application pastes them: an agent that
  * reads pastes, as Claude Code, Codex and OpenCode do, takes a dropped
- * picture as an attachment. An issue dragged from the sidebar onto an
- * agent's terminal is pasted into the agent's input, which says so while it
- * is over it; nothing is sent until the user sends it. It takes the
- * keyboard focus as it shows, and as its pane becomes the focused one, while
- * `focused`. While the other computer a session runs on is offline, the
- * terminal is dimmed under that computer's name and sends the session
- * nothing, though its text can still be scrolled and selected.
+ * picture as an attachment. It takes the keyboard focus as it shows, and as
+ * its pane becomes the focused one, while `focused`. While the other
+ * computer a session runs on is offline, the terminal is dimmed under that
+ * computer's name and sends the session nothing, though its text can still
+ * be scrolled and selected.
  */
 export const TerminalView = memo(function TerminalView({
   sessionId,
@@ -157,65 +121,15 @@ export const TerminalView = memo(function TerminalView({
   useLayoutEffect(() => {
     focusedRef.current = focused
   }, [focused])
-  /** Whether an issue that can be dropped is over the terminal, and how many of its parts it is over. */
-  const [issueOver, setIssueOver] = useState(false)
-  const issueDepth = useRef(0)
-  const draggedIssue = useIssueDrag((state) => state.issueId)
-  const agent = useAppStore((state) => {
-    const session = state.sessions.find((entry) => entry.id === sessionId)
-    return session ? getTool(session.toolId).label : ''
-  })
   const offline = useOfflineComputer(sessionId)
-  // A drag that ends anywhere else, or is given up, takes the hint away.
-  useEffect(
-    () =>
-      useIssueDrag.subscribe(({ issueId }) => {
-        if (issueId !== null) return
-        issueDepth.current = 0
-        setIssueOver(false)
-      }),
-    [],
-  )
 
   const allowDrop = (event: React.DragEvent) => {
-    if (!canDropIssue(sessionId, event) && !canDropFiles(sessionId, event)) return
+    if (!canDropFiles(sessionId, event)) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
   }
 
-  const enter = (event: React.DragEvent) => {
-    if (canDropIssue(sessionId, event)) {
-      issueDepth.current += 1
-      setIssueOver(true)
-    }
-    allowDrop(event)
-  }
-
-  const leave = (event: React.DragEvent) => {
-    if (!event.dataTransfer.types.includes(ISSUE_DRAG_TYPE)) return
-    issueDepth.current = Math.max(0, issueDepth.current - 1)
-    if (issueDepth.current === 0) setIssueOver(false)
-  }
-
   const drop = (event: React.DragEvent) => {
-    if (canDropIssue(sessionId, event)) {
-      event.preventDefault()
-      issueDepth.current = 0
-      setIssueOver(false)
-      const id = Number(event.dataTransfer.getData(ISSUE_DRAG_TYPE))
-      const issue = useAppStore.getState().issues.find((entry) => entry.id === id)
-      const terminal = getSessionTerminal(sessionId)?.terminal
-      if (!issue || !terminal) return
-      // The focus first, as a click before a paste gives it. The drag took
-      // it from the terminal, and Claude Code at times loses a paste that
-      // the report of its coming back follows.
-      terminal.focus()
-      void givenIssue(issue, sessionId).then((given) => {
-        // As pastes, which the agent takes as text, not as keys that send it.
-        for (const part of issuePasteParts(given)) terminal.paste(part)
-      })
-      return
-    }
     if (!canDropFiles(sessionId, event)) return
     event.preventDefault()
     const terminal = getSessionTerminal(sessionId)?.terminal
@@ -290,8 +204,7 @@ export const TerminalView = memo(function TerminalView({
     <div
       className="relative min-h-0 flex-1 bg-background pt-3 pr-1.5 pb-3 pl-3.5"
       data-testid="terminal-area"
-      onDragEnter={enter}
-      onDragLeave={leave}
+      onDragEnter={allowDrop}
       onDragOver={allowDrop}
       onDrop={drop}
     >
@@ -303,17 +216,6 @@ export const TerminalView = memo(function TerminalView({
         >
           <span className="text-sm text-muted-foreground">
             <span data-user-text="">{offline}</span> is offline
-          </span>
-        </div>
-      )}
-      {issueOver && (
-        <div
-          className="pointer-events-none absolute inset-1.5 flex items-center justify-center rounded-lg border-2 border-dashed border-primary/40 bg-primary/5"
-          data-testid="terminal-issue-drop"
-        >
-          <span className="rounded-md bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md ring-1 ring-foreground/10">
-            Paste {draggedIssue === null ? 'the issue' : issueIdentifier(draggedIssue)} into {agent}
-            's input · it won't be sent
           </span>
         </div>
       )}

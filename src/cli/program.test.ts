@@ -233,7 +233,7 @@ describe('hoot issue list', () => {
     })
   })
 
-  it('lists the issues neither done nor canceled, in the order of the Issues page, one line each', async () => {
+  it('lists the issues neither done nor canceled, by status and then priority, one line each', async () => {
     const { code, stdout, stderr } = await run(['issue', 'list'])
     expect(code).toBe(0)
     expect(stderr).toBe('')

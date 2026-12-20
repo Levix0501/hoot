@@ -152,7 +152,7 @@ import {
   issueStatus,
   issueTitle,
 } from './issues/issue-schemas'
-import { givenIssueMedia, type IssueMediaSource, type IssueMediaStore } from './issues/issue-media'
+import { givenIssueMedia, type IssueMediaStore } from './issues/issue-media'
 import {
   ISSUE_MEDIA_SCHEME,
   issueMediaNameOf,
@@ -2424,17 +2424,6 @@ export function registerIpc(deps: IpcDependencies): void {
 
   handle(IpcChannel.listIssues, () => [...deps.issues.list(), ...computers.issues()])
 
-  /**
-   * What keeps the pictures and videos of the issues of the computer an
-   * issue's or a project's id is of: this one, or another; `undefined` for
-   * one no longer added.
-   */
-  const issueMediaOf = (id: number): IssueMediaSource | undefined => {
-    const there = computerOfId(id)
-    if (there === undefined) return undefined
-    return there === null ? deps.issueMedia : there.issueMedia
-  }
-
   handle(IpcChannel.addIssueMedia, async (_event, ...args): Promise<AddIssueMediaResult> => {
     const parsed = z
       .tuple([rowId.nullable(), z.string().max(255), addedFile.nullable(), z.string().max(4_096)])
@@ -2472,27 +2461,6 @@ export function registerIpc(deps: IpcDependencies): void {
     void deps.issueMedia
       .removeUnreferenced(referenced, Date.now())
       .catch((error: unknown) => console.error('Could not tidy the pictures of issues:', error))
-  })
-
-  handle(IpcChannel.givenIssueDescription, async (_event, ...args): Promise<string | null> => {
-    const parsed = z.tuple([rowId, sessionId]).safeParse(args)
-    if (!parsed.success) return null
-    const [issueId, id] = parsed.data
-    const folder = deps.sessions.folderOf(id)
-    const there = computerOfId(issueId)
-    const issue =
-      there === null
-        ? deps.issues.get(issueId)
-        : there?.issues.list().find((entry) => entry.id === issueId)
-    const source = issueMediaOf(issueId)
-    if (folder === null || isRemotePath(folder) || issue == null || source === undefined) {
-      return null
-    }
-    try {
-      return await givenIssueMedia(issue.description, folder, source)
-    } catch {
-      return null
-    }
   })
 
   // Wherever the change came from: this window, hoot in a session, or
@@ -2563,7 +2531,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const place = computerOfIds(given(issue.projectId))
     if (!place.ok) return place
     if (place.there === null) return issueActions.createIssue(issue)
-    // The new issue dialog keeps them on this computer, whichever project the issue is for.
+    // The window keeps them on this computer, whichever project the issue is for.
     const sent = await sentIssueMedia(issue.description, place.there)
     if (!sent.ok) return sent
     return place.there.issues.createIssue({ ...issue, description: sent.description })

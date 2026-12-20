@@ -39,9 +39,6 @@ import {
   statusOnceStarted,
   type Issue,
   type IssueChanges,
-  type IssuePriority,
-  type IssueStatus,
-  type IssueView,
   type NewIssue,
 } from '../../shared/issues'
 import {
@@ -92,7 +89,6 @@ import {
 import { afterHookEvent, afterTitle, type Attention, type Failure } from '../lib/session-state'
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
-import { isOnList, type ProjectChoice } from '../lib/project-choices'
 import type { SessionShortcut } from '../lib/session-shortcuts'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
@@ -114,9 +110,6 @@ import {
   emptyHistory,
   filePage,
   forget,
-  issueListPage,
-  issuePage,
-  issueTabPage,
   isSettingsPage,
   routinesPage,
   samePage,
@@ -143,7 +136,6 @@ import {
   fileTab,
   focusedPane,
   focusPane as focusPaneIn,
-  issueTab,
   layoutTabs,
   movedDivider,
   neighborPane,
@@ -288,38 +280,6 @@ export interface UiSession {
 /** Whether a session's process started, or why it did not. */
 export type LaunchResult = { ok: true } | { ok: false; message: string }
 
-/**
- * An issue open in a tab, in the row of tabs of a folder, as an issue opened
- * while that row shows is.
- */
-export interface OpenIssue {
-  issueId: number
-  folder: PanelFolder
-}
-
-/** What is entered in the new issue dialog, before the issue is created. */
-export interface NewIssueDraft {
-  title: string
-  /** Markdown. */
-  description: string
-  status: IssueStatus
-  priority: IssuePriority
-  /** The project the issue is to belong to, or `null` for none. */
-  projectId: ProjectChoice
-}
-
-/**
- * What the new issue dialog starts with: an issue to do, without a priority
- * or a project.
- */
-export const emptyNewIssueDraft: NewIssueDraft = {
-  title: '',
-  description: '',
-  status: 'todo',
-  priority: 0,
-  projectId: null,
-}
-
 /** What the New Worktree dialog was opened for. */
 export interface NewWorktreeRequest {
   projectRoot: string
@@ -376,16 +336,11 @@ export interface AppState {
   /**
    * How each row of tabs, by its key (see `tabStrip`), is split into panes,
    * and which tab each pane shows (see `pane-layout.ts`). A row's tabs are
-   * its sessions' and, for a folder, its open files' and issues'; a tab that
-   * closes leaves it, so that it comes last when it opens again. A row
-   * without tabs has none.
+   * its sessions' and, for a folder, its open files'; a tab that closes
+   * leaves it, so that it comes last when it opens again. A row without tabs
+   * has none.
    */
   layouts: Readonly<Record<string, PaneLayout>>
-  /**
-   * The issues open in tabs, in the order they opened, each in the row of
-   * one folder: an issue is open in one row at most.
-   */
-  openIssues: readonly OpenIssue[]
   /**
    * The pane a split just added, by its row and id, while it waits for a
    * session to start in it from the menu it opens with: it goes once the
@@ -426,25 +381,6 @@ export interface AppState {
   history: PageHistory
   /** The issues without a project, and those of the projects in the list. */
   issues: Issue[]
-  /**
-   * What is checked in the issue list's Project filter: projects of the list,
-   * and `null` for No project. The list shows every issue while nothing is
-   * checked, as when Hoot starts.
-   */
-  checkedProjects: ProjectChoice[]
-  /** The view the issue list shows: all issues when Hoot starts. */
-  issueView: IssueView
-  /** The status groups the issue list has collapsed: none when Hoot starts. */
-  collapsedIssueGroups: IssueStatus[]
-  /** Whether the new issue dialog is open. It closes when the page shown changes. */
-  newIssueDialogOpen: boolean
-  /**
-   * What is entered in the new issue dialog, wherever it is opened, until the
-   * issue is created or Hoot quits.
-   */
-  newIssueDraft: NewIssueDraft
-  /** An issue the user asked to delete, while Hoot asks for confirmation. */
-  issueDeletion: number | null
   /** The session the rename dialog is open for. */
   renamingSessionId: string | null
   /** The chat the rename dialog is open for. */
@@ -483,7 +419,7 @@ export interface AppState {
    * narrow for it to leave the main area its narrowest width shows it narrower.
    */
   sidebarWidth: number
-  /** What the sidebar's column of projects has chosen: a project, Chats or Issues. */
+  /** What the sidebar's column of projects has chosen: a project, or Chats. */
   sidebarTab: SidebarTab
   /**
    * The root of the project the sidebar shows while `sidebarTab` is Projects,
@@ -770,48 +706,10 @@ export interface AppState {
   leaveSettings(): void
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
-  /**
-   * Shows the issue list, with what is checked in its Project filter as it
-   * is. The list is one page in the history, whatever is checked.
-   */
-  showIssueList(): void
   /** Shows the Tasks page. */
   showTasks(): void
   /** Shows the Routines page. */
   showRoutines(): void
-  /** Shows the issue list with only a project checked in its Project filter. */
-  showProjectIssues(projectId: number): void
-  /** Checks these in the issue list's Project filter, and nothing else. */
-  setCheckedProjects(checked: readonly ProjectChoice[]): void
-  /** Shows another view of the issue list; not recorded in the history. */
-  setIssueView(view: IssueView): void
-  /** Expands or collapses a status group of the issue list. */
-  setIssueGroupOpen(status: IssueStatus, open: boolean): void
-  /**
-   * Shows an issue: while the main area shows the row of tabs of a folder,
-   * in a tab there, beside the focused pane (see `placeTabBeside`), leaving
-   * the row it was open in; otherwise its page.
-   */
-  showIssue(issueId: number): void
-  /**
-   * Opens the new issue dialog, with what was entered in it before. While its
-   * title and description are empty, the issue is to belong to `projectId`,
-   * or to no project for `null`; `preset` sets the status or the priority to
-   * start from.
-   */
-  openNewIssue(
-    projectId: ProjectChoice,
-    preset?: Partial<Pick<NewIssueDraft, 'status' | 'priority'>>,
-  ): void
-  /** Closes the new issue dialog, keeping what is entered in it. */
-  closeNewIssue(): void
-  updateNewIssueDraft(changes: Partial<NewIssueDraft>): void
-  /**
-   * Creates an issue from what is entered in the new issue dialog and closes
-   * the dialog; with `open`, it shows the new issue. Settles with the new
-   * issue, or `null` when none was created.
-   */
-  createIssue(options?: { open?: boolean }): Promise<Issue | null>
   /**
    * Creates an issue from what is given, as the Tasks page queues one;
    * settles with it, or with `null` when none was created, which a toast
@@ -825,14 +723,6 @@ export interface AppState {
   updateIssue(issueId: number, changes: IssueChanges): void
   /** Settles once the changes made to an issue so far are saved, or failed to be. */
   whenIssueSaved(issueId: number): Promise<void>
-  /** Asks for confirmation before deleting an issue, which cannot be undone. */
-  requestDeleteIssue(issueId: number): void
-  answerDeleteIssue(confirmed: boolean): void
-  /** Deletes an issue for good; its page, if shown, gives way to the issue list. */
-  deleteIssue(issueId: number): Promise<void>
-  /** Puts an issue's identifier, such as "#12", on the clipboard. */
-  copyIssueIdentifier(issueId: number): void
-  copyIssueTitle(issueId: number): void
   /**
    * Expands or collapses the sidebar, and saves its state; not while the
    * settings are shown in its place.
@@ -843,7 +733,7 @@ export interface AppState {
   setSidebarResizing(resizing: boolean): void
   /** Notes that the sidebar's edge is held from now until it is let go of. */
   setSidebarEdgeDragging(dragging: boolean): void
-  /** Chooses Chats or Issues in the sidebar, or Projects for the project it shows, and saves it. */
+  /** Chooses Chats in the sidebar, or Projects for the project it shows, and saves it. */
   setSidebarTab(tab: SidebarTab): void
   /** Shows a project in the sidebar, by its root, and saves it. */
   showSidebarProject(root: string): void
@@ -1096,28 +986,23 @@ function disposeTerminal(id: string): void {
 }
 
 /**
- * The session the main area shows, or `null` when it shows an Issues page or
- * the empty page, or when the window shows the settings.
+ * The session the main area shows, or `null` when it shows a file, the Tasks
+ * or the Routines page or the empty page, or when the window shows the
+ * settings.
  */
 export function currentSessionId(state: Pick<AppState, 'currentPage'>): string | null {
   return state.currentPage?.kind === 'session' ? state.currentPage.sessionId : null
 }
 
 /**
- * The row of tabs and the tab of a page that shows one: a session's page, an
- * open file's or an open issue's.
+ * The row of tabs and the tab of a page that shows one: a session's page or
+ * an open file's.
  */
 export function pageTab(
-  state: Pick<AppState, 'sessions' | 'openIssues'>,
+  state: Pick<AppState, 'sessions'>,
   page: Page | null,
 ): { strip: string; tab: PaneTab } | null {
   if (page?.kind === 'file') return { strip: page.folder, tab: fileTab(page.path) }
-  if (page?.kind === 'issue-tab') {
-    const open = state.openIssues.find((entry) => entry.issueId === page.issueId)
-    return open === undefined
-      ? null
-      : { strip: folderKey(open.folder), tab: issueTab(page.issueId) }
-  }
   if (page?.kind !== 'session') return null
   const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
   return session === undefined
@@ -1142,19 +1027,17 @@ export function tabPage(
 ): Page | null {
   const target = tabTarget(tab)
   if (target.kind === 'file') return filePage(strip, target.path)
-  if (target.kind === 'issue') return issueTabPage(target.issueId)
   const session = sessionOfTab(state.sessions, strip, target.key)
   return session === undefined ? null : sessionPage(session.id)
 }
 
 /**
  * The tabs open in a row: its sessions', in the order they started, then for
- * a folder its open files' and its open issues', in the order they opened.
+ * a folder its open files', in the order they opened.
  */
 export function openTabsOf(
   sessions: readonly UiSession[],
   files: FolderFiles | undefined,
-  openIssues: readonly OpenIssue[],
   strip: string,
 ): PaneTab[] {
   return [
@@ -1162,15 +1045,12 @@ export function openTabsOf(
       .filter((session) => tabStrip(session) === strip)
       .map((session) => sessionTab(tabKey(session))),
     ...(strip === CHAT_TABS ? [] : (files?.tabs ?? []).map((tab) => fileTab(tab.path))),
-    ...openIssues
-      .filter((open) => folderKey(open.folder) === strip)
-      .map((open) => issueTab(open.issueId)),
   ]
 }
 
 /**
  * Whether a tab of a row was opened beside the folder's own sessions: a
- * file's, an issue's, or a chat's session's.
+ * file's, or a chat's session's.
  */
 function openedBeside(state: Pick<AppState, 'sessions'>, strip: string, tab: PaneTab): boolean {
   const target = tabTarget(tab)
@@ -1179,12 +1059,12 @@ function openedBeside(state: Pick<AppState, 'sessions'>, strip: string, tab: Pan
 }
 
 /**
- * The folder whose row of tabs the main area shows: the one of the session,
- * the file or the issue shown, unless that is the chats' row; `null` when
- * it shows no folder's row. `files` are the open files of each folder.
+ * The folder whose row of tabs the main area shows: the one of the session
+ * or the file shown, unless that is the chats' row; `null` when it shows no
+ * folder's row. `files` are the open files of each folder.
  */
 export function shownFolder(
-  state: Pick<AppState, 'currentPage' | 'sessions' | 'openIssues'>,
+  state: Pick<AppState, 'currentPage' | 'sessions'>,
   files: Readonly<Record<string, FolderFiles>>,
 ): PanelFolder | null {
   const page = state.currentPage
@@ -1197,8 +1077,6 @@ export function shownFolder(
     }
     case 'file':
       return files[page.folder]?.folder ?? null
-    case 'issue-tab':
-      return state.openIssues.find((open) => open.issueId === page.issueId)?.folder ?? null
     default:
       return null
   }
@@ -1253,16 +1131,13 @@ function keptPane(state: Pick<AppState, 'pendingPane'>, strip: string): string |
  * of its own when the row holds no other tab.
  */
 function withTabBeside(
-  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane' | 'openIssues'>,
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
   strip: string,
   tab: PaneTab,
 ): PaneLayout {
-  const others = openTabsOf(
-    state.sessions,
-    useFilesStore.getState().folders[strip],
-    state.openIssues,
-    strip,
-  ).filter((candidate) => candidate !== tab)
+  const others = openTabsOf(state.sessions, useFilesStore.getState().folders[strip], strip).filter(
+    (candidate) => candidate !== tab,
+  )
   const layout = shownLayout(state.layouts[strip], others, keptPane(state, strip))
   if (layout === null) {
     const paneId = newPaneId()
@@ -1272,16 +1147,16 @@ function withTabBeside(
 }
 
 /**
- * A row's layout as it shows (see `shownLayout`), with the sessions and the
- * issues of `state` and the files open.
+ * A row's layout as it shows (see `shownLayout`), with the sessions of
+ * `state` and the files open.
  */
 export function layoutIn(
-  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane' | 'openIssues'>,
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
   strip: string,
 ): PaneLayout | null {
   return shownLayout(
     state.layouts[strip],
-    openTabsOf(state.sessions, useFilesStore.getState().folders[strip], state.openIssues, strip),
+    openTabsOf(state.sessions, useFilesStore.getState().folders[strip], strip),
     keptPane(state, strip),
   )
 }
@@ -1306,7 +1181,7 @@ function withLayout(
  * opens (see `openFile`).
  */
 function withPageShown(
-  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane' | 'openIssues'>,
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
   page: Page | null,
 ): AppState['layouts'] {
   const shown = pageTab(state, page)
@@ -1349,7 +1224,7 @@ function shownTabs(layout: PaneLayout): Array<[string, PaneTab]> {
 export function viewedSessionIds(
   state: Pick<
     AppState,
-    'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'openIssues' | 'workPanelSessionId'
+    'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'workPanelSessionId'
   >,
 ): ReadonlySet<string> {
   const viewed = new Set<string>()
@@ -1371,31 +1246,14 @@ export function viewedSessionIds(
   return viewed
 }
 
-/**
- * Whether a page shows a session among `sessionIds`, or the page of an issue
- * among `issueIds`. The issue list and the settings are never among them.
- */
-function pageIn(
-  page: Page,
-  sessionIds: ReadonlySet<string>,
-  issueIds: ReadonlySet<number>,
-): boolean {
-  if (page.kind === 'session') return sessionIds.has(page.sessionId)
-  return page.kind === 'issue' && issueIds.has(page.issueId)
+/** Whether a page shows a session among `sessionIds`. */
+function pageIn(page: Page, sessionIds: ReadonlySet<string>): boolean {
+  return page.kind === 'session' && sessionIds.has(page.sessionId)
 }
 
 /** Whether a page is the page of one of the files `paths` of the folder `folder`. */
 function filePageIn(page: Page, folder: string, paths: ReadonlySet<string>): boolean {
   return page.kind === 'file' && page.folder === folder && paths.has(page.path)
-}
-
-/** What is checked in the issue list's Project filter, without the projects that left the list. */
-function withoutProjects(
-  checked: ProjectChoice[],
-  projectIds: ReadonlySet<number>,
-): ProjectChoice[] {
-  const kept = checked.filter((choice) => choice === null || !projectIds.has(choice))
-  return kept.length === checked.length ? checked : kept
 }
 
 /**
@@ -1472,17 +1330,6 @@ function withChanges(issue: Issue, changes: IssueChanges | undefined): Issue {
     status,
     completedAt,
   }
-}
-
-/** Text from the user shown in a message; marked so it is not mistaken for interface text. */
-function userText(text: string): ReactNode {
-  return createElement('span', { 'data-user-text': '' }, text)
-}
-
-/** Puts text on the clipboard, and says so. */
-function copyText(text: string): void {
-  api.writeClipboardText(text)
-  toast.success('Copied to the clipboard.', { description: userText(text) })
 }
 
 /**
@@ -1622,17 +1469,6 @@ export function issueWorktreeOf(
 /** A session that could not be started for an issue, and why. */
 function fail(message: string): SessionStartAnswer {
   return { ok: false, message }
-}
-
-/**
- * Whether the issue list shows an issue for what is checked in its Project
- * filter: of a project checked, or any while none is.
- */
-export function isListed(
-  state: Pick<AppState, 'checkedProjects'>,
-  issue: Pick<Issue, 'id' | 'projectId'>,
-): boolean {
-  return isOnList(issue, state.checkedProjects)
 }
 
 /** The agent work on an issue starts with (see `issueAgent`); `null` while there is none. */
@@ -2016,23 +1852,21 @@ export const useAppStore = create<AppState>()((set, get) => {
       currentPage: page,
       history: visit(state.history, page),
       layouts: withPageShown(state, page),
-      newIssueDialogOpen: false,
     }))
     if (focus && page.kind === 'file') focusEditor(page.folder, page.path)
   }
 
   /**
-   * Takes the pages of closed sessions, and of the issues of removed
-   * projects, out of the window, and the closed sessions with their
-   * terminals and tabs; the issue list stays. When the current page is among
-   * them, a closed session gives way to the tab its pane shows next (see
-   * `tabShownAfter`), and once its row has none left, to the next of this
-   * computer's sessions in switch order (or the previous one), which is
-   * recorded in the history (see `currentAfterClosing`): another computer's
-   * is shown only once opened, as showing it fits its terminal there to this
-   * window too. Without another session, and for the page of a removed
-   * project's issue, the page of the history's current entry is shown, or
-   * the empty page without one.
+   * Takes the pages of closed sessions out of the window, and the closed
+   * sessions with their terminals and tabs, and the issues of removed
+   * projects. When the current page is among them, a closed session gives
+   * way to the tab its pane shows next (see `tabShownAfter`), and once its
+   * row has none left, to the next of this computer's sessions in switch
+   * order (or the previous one), which is recorded in the history (see
+   * `currentAfterClosing`): another computer's is shown only once opened, as
+   * showing it fits its terminal there to this window too. Without another
+   * session, the page of the history's current entry is shown, or the empty
+   * page without one.
    */
   const removePages = (
     ids: ReadonlySet<string>,
@@ -2041,13 +1875,13 @@ export const useAppStore = create<AppState>()((set, get) => {
   ) => {
     let sessionShown = false
     const keep = (id: string | null) => (id !== null && ids.has(id) ? null : id)
+    const gone = (page: Page) => pageIn(page, ids)
     set((state) => {
       const goneIssues = new Set(
         state.issues
           .filter((issue) => issue.projectId !== null && projectIds.has(issue.projectId))
           .map((issue) => issue.id),
       )
-      const gone = (page: Page) => pageIn(page, ids, goneIssues)
       // The history forgets the pages before it records the one shown instead.
       let history = forget(state.history, gone)
       const closed = state.sessions.filter((session) => ids.has(session.id))
@@ -2094,7 +1928,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         layouts = withPageShown({ ...state, sessions, layouts }, currentPage)
       }
       for (const id of goneIssues) unsavedChanges.delete(id)
-      const draft = state.newIssueDraft
       return {
         projects: projects ?? state.projects,
         sessions,
@@ -2104,17 +1937,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         renamingSessionId: keep(state.renamingSessionId),
         // What was entered for a removed project's issues goes with them.
         issues: state.issues.filter((issue) => !goneIssues.has(issue.id)),
-        checkedProjects: withoutProjects(state.checkedProjects, projectIds),
-        // A draft for a removed project is for no project, and keeps the rest.
-        newIssueDraft:
-          draft.projectId !== null && projectIds.has(draft.projectId)
-            ? { ...draft, projectId: null }
-            : draft,
-        newIssueDialogOpen: state.newIssueDialogOpen && currentPage === state.currentPage,
-        issueDeletion:
-          state.issueDeletion !== null && goneIssues.has(state.issueDeletion)
-            ? null
-            : state.issueDeletion,
       }
     })
     if (sessionShown) expandParentsOf(get().currentPage)
@@ -2134,21 +1956,9 @@ export const useAppStore = create<AppState>()((set, get) => {
   const removeSessions = (ids: readonly string[]) => removePages(new Set(ids))
 
   /**
-   * Replaces Issues pages that are gone, and the history's entries of them,
-   * with another page, recorded as any page shown is.
-   */
-  const replacePages = (gone: (page: Page) => boolean, page: Page) => {
-    getSessionTerminal(currentSessionId(get()))?.terminal.blur()
-    set((state) => {
-      const history = forget(state.history, gone)
-      return { currentPage: page, history: visit(history, page), newIssueDialogOpen: false }
-    })
-  }
-
-  /**
-   * The folder whose row of tabs a chat or an issue opened now opens in: the
-   * one the main area shows (see `shownFolder`); `null` while it shows the
-   * chats' row or a page of no row.
+   * The folder whose row of tabs a chat opened now opens in: the one the main
+   * area shows (see `shownFolder`); `null` while it shows the chats' row or a
+   * page of no row.
    */
   const besideFolder = (): PanelFolder | null =>
     shownFolder(get(), useFilesStore.getState().folders)
@@ -2175,109 +1985,16 @@ export const useAppStore = create<AppState>()((set, get) => {
         ),
         currentPage: page,
         history: visit(state.history, page),
-        newIssueDialogOpen: false,
       }
     })
     expandParentsOf(page)
   }
 
   /**
-   * Opens an issue in a tab of the row of `folder`, beside its focused pane,
-   * out of the row it was open in, and shows it; open there already, it only
-   * shows.
-   */
-  const openIssueIn = (issueId: number, folder: PanelFolder) => {
-    const strip = folderKey(folder)
-    const page = issueTabPage(issueId)
-    const was = get().openIssues.find((open) => open.issueId === issueId)
-    if (was !== undefined && folderKey(was.folder) === strip) {
-      showPage(page)
-      return
-    }
-    getSessionTerminal(currentSessionId(get()))?.terminal.blur()
-    set((state) => {
-      const openIssues = [
-        ...state.openIssues.filter((open) => open.issueId !== issueId),
-        { issueId, folder },
-      ]
-      const moved = { ...state, openIssues }
-      let { layouts } = state
-      if (was !== undefined) {
-        const from = folderKey(was.folder)
-        layouts = withLayout(layouts, from, layoutIn(moved, from))
-      }
-      return {
-        openIssues,
-        layouts: withLayout(
-          layouts,
-          strip,
-          withTabBeside({ ...moved, layouts }, strip, issueTab(issueId)),
-        ),
-        currentPage: page,
-        history: visit(state.history, page),
-        newIssueDialogOpen: false,
-      }
-    })
-  }
-
-  /**
-   * Closes the tabs of issues, which leave their rows of tabs, and their
-   * pages the window, as closed files' do (see `closeFileTabs`).
-   */
-  const closeIssueTabs = (ids: ReadonlySet<number>) => {
-    let changed = false
-    const gone = (page: Page) => page.kind === 'issue-tab' && ids.has(page.issueId)
-    set((state) => {
-      const closing = state.openIssues.filter((open) => ids.has(open.issueId))
-      if (closing.length === 0) return {}
-      const openIssues = state.openIssues.filter((open) => !ids.has(open.issueId))
-      const after = { ...state, openIssues }
-      let history = forget(state.history, gone)
-      let { layouts } = state
-      for (const strip of new Set(closing.map((open) => folderKey(open.folder)))) {
-        layouts = withLayout(layouts, strip, layoutIn({ ...after, layouts }, strip))
-      }
-      let { currentPage } = state
-      const shown = currentPage !== null && gone(currentPage) ? pageTab(state, currentPage) : null
-      if (shown !== null) {
-        const tab = tabShownAfter(
-          layoutIn(state, shown.strip) ?? undefined,
-          layouts[shown.strip],
-          shown.tab,
-        )
-        const next = tab === null ? null : tabPage(after, shown.strip, tab)
-        if (next !== null) {
-          currentPage = next
-          history = visit(history, next)
-        } else currentPage = currentEntry(history)
-        layouts = withPageShown({ ...after, layouts }, currentPage)
-        changed = true
-      }
-      return { openIssues, layouts, history, currentPage }
-    })
-    if (!changed) return
-    expandParentsOf(get().currentPage)
-    // A newly shown session's terminal takes the focus by itself; otherwise
-    // the page shown takes it if what had it went with the issue.
-    setTimeout(() => {
-      const focused = document.activeElement
-      if (focused === null || focused === document.body) focusCurrentTerminal()
-    }, 0)
-  }
-
-  /**
-   * Takes what was opened in the rows of tabs of folders that went (`gone`)
-   * out of them: their chats go back to the chats' row, and their issues
-   * close.
+   * Takes the chats opened in the rows of tabs of folders that went (`gone`)
+   * out of them, back to the chats' row.
    */
   const leaveFolders = (gone: (folder: PanelFolder) => boolean) => {
-    closeIssueTabs(
-      new Set(
-        get()
-          .openIssues.filter((open) => gone(open.folder))
-          .map((open) => open.issueId),
-      ),
-    )
     const leaving = get().sessions.filter(
       (session) => session.openIn !== null && gone(session.openIn),
     )
@@ -2387,26 +2104,12 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Takes issues that were deleted out of the window, wherever that was:
-   * their tabs close, their pages give way to the issue list, and what was
-   * open for them closes. What was still to be saved of them would only fail
-   * to be.
+   * Takes issues that were deleted out of the window, wherever that was.
+   * What was still to be saved of them would only fail to be.
    */
   const removeIssues = (ids: ReadonlySet<number>) => {
     for (const id of ids) unsavedChanges.delete(id)
-    closeIssueTabs(ids)
-    set((state) => ({
-      issues: state.issues.filter((issue) => !ids.has(issue.id)),
-      issueDeletion:
-        state.issueDeletion !== null && ids.has(state.issueDeletion) ? null : state.issueDeletion,
-    }))
-    const gone = (page: Page) => page.kind === 'issue' && ids.has(page.issueId)
-    const { currentPage } = get()
-    if (currentPage !== null && gone(currentPage)) {
-      replacePages(gone, issueListPage)
-    } else {
-      set((state) => ({ history: forget(state.history, gone) }))
-    }
+    set((state) => ({ issues: state.issues.filter((issue) => !ids.has(issue.id)) }))
   }
 
   /**
@@ -2422,15 +2125,6 @@ export const useAppStore = create<AppState>()((set, get) => {
             .filter((issue) => showsIssuesOf(state.projects, issue.projectId))
             .map((issue) => withChanges(issue, unsavedChanges.get(issue.id))),
         }))
-        // The tabs of issues that are no longer there close.
-        const shown = new Set(get().issues.map((issue) => issue.id))
-        closeIssueTabs(
-          new Set(
-            get()
-              .openIssues.filter((open) => !shown.has(open.issueId))
-              .map((open) => open.issueId),
-          ),
-        )
       },
       (error: unknown) => console.error('Could not list the issues:', error),
     )
@@ -2438,8 +2132,8 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Applies a new project list: the sessions of projects that left it are
-   * closed, and the pages of their issues go; a project that left it is
-   * expanded when it is added again. The issues are read once Hoot knows its
+   * closed, and their issues go; a project that left it is expanded when it
+   * is added again. The issues are read once Hoot knows its
    * projects, and again when a project joins the list, bringing its issues.
    * The other computers' projects are not in it, and stay.
    */
@@ -2456,21 +2150,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       .filter((session) => session.chatId === null && left(session.projectRoot))
       .map((session) => session.id)
     // The files of their folders close first, so that none shows in place of
-    // a closed session; so do the issues open in their folders and those of
-    // the projects, wherever they are open, and the chats open in their
-    // folders go back to the chats' row.
+    // a closed session, and the chats open in their folders go back to the
+    // chats' row.
     const files = useFilesStore.getState()
     for (const [key, open] of Object.entries(files.folders)) {
       if (left(open.folder.projectRoot)) files.closeFolderFiles(key)
     }
     leaveFolders((folder) => left(folder.projectRoot))
-    closeIssueTabs(
-      new Set(
-        state.issues
-          .filter((issue) => issue.projectId !== null && removed.has(issue.projectId))
-          .map((issue) => issue.id),
-      ),
-    )
     // Their processes have all ended: a project cannot be removed while one runs.
     if (orphaned.length > 0 || removed.size > 0) removePages(new Set(orphaned), removed, projects)
     else set({ projects })
@@ -2737,7 +2423,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       history: stepped,
       currentPage: page,
       layouts: withPageShown(state, page),
-      newIssueDialogOpen: false,
     }))
     if (page.kind === 'file') focusEditor(page.folder, page.path)
     expandParentsOf(page)
@@ -2805,12 +2490,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const raw = state.layouts[strip]
       // The tab of the session it continues keeps its place.
       const continues = raw !== undefined && paneOf(raw, tab) !== null
-      const open = openTabsOf(
-        sessions,
-        useFilesStore.getState().folders[strip],
-        state.openIssues,
-        strip,
-      )
+      const open = openTabsOf(sessions, useFilesStore.getState().folders[strip], strip)
       let layout =
         shownLayout(
           raw,
@@ -2839,7 +2519,6 @@ export const useAppStore = create<AppState>()((set, get) => {
           ? {
               currentPage: sessionPage(id),
               history: visit(state.history, sessionPage(id)),
-              newIssueDialogOpen: false,
             }
           : {}),
       }
@@ -2852,7 +2531,7 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Closes what ⌘W closes: the pane a split just added, while it waits for
-   * a session, or else the current page's file, issue tab or session.
+   * a session, or else the current page's file or session.
    */
   const closeCurrent = () => {
     const { quitConfirmation, currentPage, pendingPane } = get()
@@ -2864,10 +2543,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
     if (currentPage?.kind === 'file') {
       void useFilesStore.getState().closeTab(currentPage.folder, currentPage.path)
-      return
-    }
-    if (currentPage?.kind === 'issue-tab') {
-      closeIssueTabs(new Set([currentPage.issueId]))
       return
     }
     // Without a session shown, it closes nothing.
@@ -3016,18 +2691,6 @@ export const useAppStore = create<AppState>()((set, get) => {
           : state.sendingIssues.filter((id) => id !== issueId),
       }
     })
-  }
-
-  /** Changes to issues under way, so that a second click does not repeat one. */
-  const issueRequests = new Set<string>()
-  const once = async (key: string, request: () => Promise<void>) => {
-    if (issueRequests.has(key)) return
-    issueRequests.add(key)
-    try {
-      await request()
-    } finally {
-      issueRequests.delete(key)
-    }
   }
 
   /**
@@ -3186,7 +2849,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     chats: [],
     savedSessions: [],
     layouts: {},
-    openIssues: [],
     pendingPane: null,
     paneResizing: false,
     addProjectConfirmation: null,
@@ -3196,12 +2858,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     workPanelSessionId: null,
     history: emptyHistory,
     issues: [],
-    checkedProjects: [],
-    issueView: 'all',
-    collapsedIssueGroups: [],
-    newIssueDialogOpen: false,
-    newIssueDraft: emptyNewIssueDraft,
-    issueDeletion: null,
     renamingSessionId: null,
     renamingChatId: null,
     renamingSavedSessionId: null,
@@ -3312,16 +2968,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.onIssuesChanged(applyChangedIssues)
       api.onIssuesDeleted((ids) => removeIssues(new Set(ids)))
       void startWorkQueue()
-      // The Project filter forgets the projects another computer no longer
-      // lists, as those of a computer removed.
-      useRemoteStore.subscribe(({ remote }, previous) => {
-        if (remote === previous.remote) return
-        const { checkedProjects, projects } = get()
-        const kept = checkedProjects.filter(
-          (choice) => choice === null || projectRootOf(projects, choice) !== null,
-        )
-        if (kept.length !== checkedProjects.length) set({ checkedProjects: kept })
-      })
       // The sessions of a computer that goes offline go grey and take no
       // input until it is back.
       useRemoteStore.subscribe(({ remote }, previous) => {
@@ -3895,7 +3541,7 @@ export const useAppStore = create<AppState>()((set, get) => {
               from === tabStrip({ ...ended, openIn })
                 ? state.layouts
                 : withLayout(state.layouts, from, layoutIn({ ...state, sessions }, from)),
-            history: forget(state.history, (page) => pageIn(page, endedPages, new Set<number>())),
+            history: forget(state.history, (page) => pageIn(page, endedPages)),
           }
         })
         // Its terminal goes once the new page is in place.
@@ -3962,7 +3608,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         const endedPages = new Set([ended.id])
         set((state) => ({
           sessions: state.sessions.filter((session) => session.id !== ended.id),
-          history: forget(state.history, (page) => pageIn(page, endedPages, new Set<number>())),
+          history: forget(state.history, (page) => pageIn(page, endedPages)),
         }))
         setTimeout(() => disposeTerminal(ended.id), 0)
       }
@@ -4380,10 +4026,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         void useFilesStore.getState().closeTab(strip, target.path)
         return
       }
-      if (target.kind === 'issue') {
-        closeIssueTabs(new Set([target.issueId]))
-        return
-      }
       const page = tabPage(get(), strip, tab)
       if (page?.kind === 'session') get().requestCloseSession(page.sessionId)
     },
@@ -4643,86 +4285,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.setAppearance(appearance)
     },
 
-    showIssueList() {
-      showPage(issueListPage)
-    },
-
     showTasks() {
       showPage(tasksPage)
     },
 
     showRoutines() {
       showPage(routinesPage)
-    },
-
-    showProjectIssues(projectId) {
-      if (projectRootOf(get().projects, projectId) === null) return
-      set({ checkedProjects: [projectId] })
-      showPage(issueListPage)
-    },
-
-    setCheckedProjects(checked) {
-      const { projects } = get()
-      set({
-        checkedProjects: checked.filter(
-          (choice) => choice === null || projectRootOf(projects, choice) !== null,
-        ),
-      })
-    },
-
-    setIssueView(view) {
-      set({ issueView: view })
-    },
-
-    setIssueGroupOpen(status, open) {
-      set((state) => {
-        const collapsed = state.collapsedIssueGroups.filter((entry) => entry !== status)
-        return { collapsedIssueGroups: open ? collapsed : [...collapsed, status] }
-      })
-    },
-
-    showIssue(issueId) {
-      if (!findIssue(issueId)) return
-      const beside = besideFolder()
-      if (beside === null) showPage(issuePage(issueId))
-      else openIssueIn(issueId, beside)
-    },
-
-    openNewIssue(projectId, preset = {}) {
-      set((state) => {
-        const draft = state.newIssueDraft
-        // Once something is entered, the draft keeps the project it has.
-        const started = draft.title !== '' || draft.description !== ''
-        const listed = projectRootOf(state.projects, projectId) !== null
-        return {
-          newIssueDialogOpen: true,
-          newIssueDraft: {
-            ...draft,
-            projectId: started ? draft.projectId : listed ? projectId : null,
-            ...preset,
-          },
-        }
-      })
-    },
-
-    closeNewIssue() {
-      set({ newIssueDialogOpen: false })
-    },
-
-    updateNewIssueDraft(changes) {
-      set((state) => ({ newIssueDraft: { ...state.newIssueDraft, ...changes } }))
-    },
-
-    async createIssue({ open = false } = {}) {
-      let created: Issue | null = null
-      await once('create', async () => {
-        const issue = await saveNewIssue(get().newIssueDraft)
-        if (issue === null) return
-        created = issue
-        set({ newIssueDraft: emptyNewIssueDraft, newIssueDialogOpen: false })
-        if (open) get().showIssue(issue.id)
-      })
-      return created
     },
 
     addIssue(issue) {
@@ -4739,45 +4307,6 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     whenIssueSaved(issueId) {
       return savings.get(issueId) ?? Promise.resolve()
-    },
-
-    requestDeleteIssue(issueId) {
-      if (findIssue(issueId) && get().issueDeletion === null) set({ issueDeletion: issueId })
-    },
-
-    answerDeleteIssue(confirmed) {
-      const issueId = get().issueDeletion
-      if (issueId === null) return
-      set({ issueDeletion: null })
-      if (confirmed) void get().deleteIssue(issueId)
-    },
-
-    async deleteIssue(issueId) {
-      await once(`delete:${issueId}`, async () => {
-        const issue = findIssue(issueId)
-        if (!issue) return
-        // What is still to be saved would only fail to be.
-        unsavedChanges.delete(issueId)
-        await get().whenIssueSaved(issueId)
-        const result = await api
-          .deleteIssue(issueId)
-          .catch((error: unknown) => ({ ok: false, message: errorMessage(error) }))
-        if (!result.ok) {
-          toast.error('Could not delete the issue.', { description: result.message })
-          return
-        }
-        // Unless Hoot said it was deleted already.
-        if (findIssue(issueId)) removeIssues(new Set([issueId]))
-      })
-    },
-
-    copyIssueIdentifier(issueId) {
-      if (findIssue(issueId)) copyText(issueIdentifier(issueId))
-    },
-
-    copyIssueTitle(issueId) {
-      const issue = findIssue(issueId)
-      if (issue) copyText(issue.title)
     },
 
     setSidebarOpen(open) {

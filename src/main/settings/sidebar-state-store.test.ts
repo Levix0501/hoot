@@ -211,21 +211,24 @@ describe('SidebarStateStore: chosen tab', () => {
   it('saves the chosen tab, apart from the projects, across instances', () => {
     const first = new SidebarStateStore(directory)
     first.setProjectCollapsed(2, true)
-    first.setTab('issues')
-    expect(first.tab).toBe('issues')
-    expect(saved()).toEqual({ collapsedProjects: [2], sidebarTab: 'issues' })
-    expect(new SidebarStateStore(directory).tab).toBe('issues')
-
     first.setTab('chats')
+    expect(first.tab).toBe('chats')
+    expect(saved()).toEqual({ collapsedProjects: [2], sidebarTab: 'chats' })
     const reopened = new SidebarStateStore(directory)
     expect(reopened.tab).toBe('chats')
     expect(reopened.collapsedProjects).toEqual([2])
+
+    first.setTab('projects')
+    expect(new SidebarStateStore(directory).tab).toBe('projects')
   })
 
   it('reads a saved value that is not a tab as Projects, and writes nothing needlessly', () => {
     writeSettings({ sidebarTab: 'routines' })
     const store = new SidebarStateStore(directory)
     expect(store.tab).toBe('projects')
+    // The Issues tab of earlier versions is gone.
+    writeSettings({ sidebarTab: 'issues' })
+    expect(new SidebarStateStore(directory).tab).toBe('projects')
     fs.writeFileSync(file, JSON.stringify({ sidebarTab: 'chats', marker: true }))
     const chats = new SidebarStateStore(directory)
     chats.setTab('chats')

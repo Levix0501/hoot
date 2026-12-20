@@ -45,11 +45,11 @@ export function dropOnManualIssue(files: File[], point: { x: number; y: number }
 
 /**
  * The issue written by hand, as a card at the top of the Tasks page: its
- * title, then its description, which is the New issue dialog's, with block
- * handles in the room on its left and pictures and videos pasted, dropped
- * or picked from its `/` menu, and its priority and project beside Add to
- * queue, which fold away with `folded`, leaving the title's line. Pictures
- * and videos pasted into the title go at the description's end. ⌘ Enter
+ * title, then its description, with block handles in the room on its left
+ * and pictures and videos pasted, dropped or picked from its `/` menu, and
+ * its priority and project beside Add to queue, which fold away with
+ * `folded`, leaving the title's line. Pictures and videos pasted into the
+ * title go at the description's end. ⌘ Enter
  * (Ctrl+Enter on Windows and Linux) opens the agents to queue the issue
  * for, as Add to queue does; while no project is picked, both open the
  * projects first, and the agents once one is.
@@ -87,7 +87,7 @@ export function ManualIssue({ folded }: { folded: boolean }) {
   return (
     <article
       className={cn(
-        // On the left, the room the description's block handles show in, as in the New issue dialog.
+        // On the left, the room the description's block handles show in.
         'cursor-text rounded-2xl border bg-card pr-5 pl-14 text-sm text-card-foreground transition-[padding,box-shadow] duration-200',
         folded ? 'py-3' : 'pt-4 pb-3.5',
         lifted && 'shadow-[0_2px_8px_0_#0000000a,0_4px_24px_0_#00000008]',
@@ -141,7 +141,7 @@ export function ManualIssue({ folded }: { folded: boolean }) {
           onChange={(markdown) => useIssueChat.getState().editManual({ body: markdown })}
           placeholder="Press / to insert blocks"
           blockHandle
-          // On this computer, as the New issue dialog's are, whichever project the issue is for.
+          // On this computer, whichever project the issue is for.
           mediaPlaceId={null}
           // Over that room, so that its handles stay as the pointer goes over to them.
           className="mt-2 pl-14 [&_.tiptap]:min-h-12"

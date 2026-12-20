@@ -2,16 +2,14 @@ import { useShallow } from 'zustand/react/shallow'
 import { pageTab, shownFolder, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { CHAT_TABS } from '../store/session-order'
-import { IssueListPage } from './issues/issue-list-page'
-import { IssuePage } from './issues/issue-page'
 import { RoutinesPage } from './routines/routines-page'
 import { NoSession, WorkspacePage } from './session-area'
 import { TasksPage } from './tasks/tasks-page'
 
 /**
- * The row of tabs of the current page, for a session's page, a file's or an
- * open issue's, and the folder it is of: the session's, or for a chat or an
- * issue open in a folder's row, that folder; or the file's.
+ * The row of tabs of the current page, for a session's page or a file's, and
+ * the folder it is of: the session's, or for a chat open in a folder's row,
+ * that folder; or the file's.
  */
 function useShownRow(): {
   strip: string
@@ -50,8 +48,8 @@ function useShownRow(): {
 
 /**
  * What the main area shows: the current page, or the empty page without one.
- * A session's page, a file's and an open issue's show the panes of their row
- * of tabs. The settings are shown in place of the main area, not in it.
+ * A session's page and a file's show the panes of their row of tabs. The
+ * settings are shown in place of the main area, not in it.
  */
 export function MainArea() {
   const page = useAppStore((state) => state.currentPage)
@@ -59,12 +57,7 @@ export function MainArea() {
   switch (page?.kind) {
     case 'session':
     case 'file':
-    case 'issue-tab':
       return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
-    case 'issue-list':
-      return <IssueListPage />
-    case 'issue':
-      return <IssuePage key={`issue-${page.issueId}`} issueId={page.issueId} />
     case 'tasks':
       return <TasksPage />
     case 'routines':

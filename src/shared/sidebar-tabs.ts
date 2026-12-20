@@ -1,8 +1,8 @@
 /**
  * What the sidebar shows beside its column of projects, below the rows above
- * it: the rows of the project chosen in the column, the chats or the issues.
+ * it: the rows of the project chosen in the column, or the chats.
  */
-export const SIDEBAR_TABS = ['projects', 'chats', 'issues'] as const
+export const SIDEBAR_TABS = ['projects', 'chats'] as const
 
 export type SidebarTab = (typeof SIDEBAR_TABS)[number]
 

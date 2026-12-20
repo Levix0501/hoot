@@ -1,12 +1,6 @@
 import type { Project } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
-import {
-  parseRemoteId,
-  parseRemotePath,
-  remoteId,
-  remotePath,
-  type RemoteComputer,
-} from '../../shared/remote'
+import { parseRemoteId, remoteId, remotePath, type RemoteComputer } from '../../shared/remote'
 
 /**
  * A project an issue can belong to, of this computer or of another, as the
@@ -93,9 +87,4 @@ export function issuePlace(
   const project = projects.find(({ id }) => id === issue.projectId)
   if (project !== undefined) return projectLabel(project)
   return computerOfId(computers, issue.id)?.name ?? null
-}
-
-/** A project's folder as its computer knows it, as shown when the pointer rests on its name. */
-export function projectFolder(project: IssueProject): string {
-  return parseRemotePath(project.root)?.path ?? project.root
 }

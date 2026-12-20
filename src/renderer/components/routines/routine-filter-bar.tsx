@@ -2,7 +2,6 @@ import { FolderIcon, GlobeIcon, LayersIcon, SearchIcon, XIcon } from 'lucide-rea
 import { useEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
 import type { Project } from '../../../shared/ipc'
 import type { Routine } from '../../../shared/routines'
-import { isTypingOrOverlayTarget } from '../../lib/issue-shortcuts'
 import {
   buildRoutineScopeOptions,
   routineScopeKey,
@@ -10,6 +9,7 @@ import {
   type RoutineScopeKind,
   type RoutineScopeOption,
 } from '../../lib/routine-scopes'
+import { isTypingOrOverlayTarget } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
 import {

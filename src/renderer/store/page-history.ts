@@ -1,24 +1,15 @@
 /**
- * What the window shows: in its main area a session, an open file or an
- * issue open in a folder's row of tabs (`issue-tab`), in the panes of its
- * row of tabs, an Issues page (the issue list, whatever projects its filter
- * shows, or one issue), the Tasks page or the Routines page, or in place
+ * What the window shows: in its main area a session or an open file, in the
+ * panes of its row of tabs, the Tasks page or the Routines page, or in place
  * of the sidebar and the main area the settings. A file's page names its
- * folder by its key (see `folderKey`); an open issue's row is the one it is
- * open in, as an open session's is.
+ * folder by its key (see `folderKey`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
   | { kind: 'file'; folder: string; path: string }
-  | { kind: 'issue-tab'; issueId: number }
-  | { kind: 'issue-list' }
-  | { kind: 'issue'; issueId: number }
   | { kind: 'tasks' }
   | { kind: 'routines' }
   | { kind: 'settings' }
-
-/** One of the Issues pages: the issue list, or an issue's page. */
-export type IssuesPage = Extract<Page, { kind: 'issue-list' | 'issue' }>
 
 export function sessionPage(sessionId: string): Page {
   return { kind: 'session', sessionId }
@@ -28,27 +19,11 @@ export function filePage(folder: string, path: string): Page {
   return { kind: 'file', folder, path }
 }
 
-/** The page of an issue open in a tab, in the row of tabs it is open in. */
-export function issueTabPage(issueId: number): Page {
-  return { kind: 'issue-tab', issueId }
-}
-
-/** The issue list, one page whichever projects its filter shows. */
-export const issueListPage: Page = { kind: 'issue-list' }
-
-export function issuePage(issueId: number): Page {
-  return { kind: 'issue', issueId }
-}
-
 export const tasksPage: Page = { kind: 'tasks' }
 
 export const routinesPage: Page = { kind: 'routines' }
 
 export const settingsPage: Page = { kind: 'settings' }
-
-export function isIssuesPage(page: Page | null): page is IssuesPage {
-  return page?.kind === 'issue-list' || page?.kind === 'issue'
-}
 
 export function isTasksPage(page: Page | null): boolean {
   return page?.kind === 'tasks'
@@ -70,12 +45,6 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'session' && b.sessionId === a.sessionId
     case 'file':
       return b.kind === 'file' && b.folder === a.folder && b.path === a.path
-    case 'issue-tab':
-      return b.kind === 'issue-tab' && b.issueId === a.issueId
-    case 'issue-list':
-      return b.kind === 'issue-list'
-    case 'issue':
-      return b.kind === 'issue' && b.issueId === a.issueId
     case 'tasks':
       return b.kind === 'tasks'
     case 'routines':

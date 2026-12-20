@@ -3,7 +3,6 @@ import {
   STATUS_LABELS,
   type IssuePriority,
   type IssueStatus,
-  type IssueView,
 } from '../../shared/issues'
 
 /** A value of an issue's property, as pickers and menus offer it. */
@@ -46,9 +45,3 @@ export function optionOfDigit<T>(
 ): PropertyOption<T> | null {
   return options.find((option) => option.shortcut === key) ?? null
 }
-
-/** The views of the issue list, in the order its tabs show them. */
-export const VIEW_OPTIONS: ReadonlyArray<{ value: IssueView; label: string }> = [
-  { value: 'all', label: 'All issues' },
-  { value: 'active', label: 'Active' },
-]

@@ -30,7 +30,7 @@ export interface AppMenuActions {
   closeSession(): void
   selectNextSession(): void
   selectPreviousSession(): void
-  /** Shows the page shown before the current one: a session, an Issues page or the settings. */
+  /** Shows the page shown before the current one: a session, the Tasks page or the settings. */
   goBack(): void
   /** Shows the page shown after the current one, after going back. */
   goForward(): void

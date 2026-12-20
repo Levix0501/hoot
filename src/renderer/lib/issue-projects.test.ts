@@ -5,7 +5,6 @@ import {
   computerOfId,
   issuePlace,
   issueProjects,
-  projectFolder,
   projectsOfIssueComputer,
   sameComputer,
 } from './issue-projects'
@@ -99,13 +98,5 @@ describe('issuePlace', () => {
     expect(issuePlace({ id: remoteId(1, 3), projectId: null }, projects, [mini])).toBe('Mac mini')
     expect(issuePlace({ id: 3, projectId: null }, projects, [mini])).toBeNull()
     expect(issuePlace({ id: remoteId(2, 3), projectId: null }, projects, [mini])).toBeNull()
-  })
-})
-
-describe('projectFolder', () => {
-  it("is a project's folder as its own computer knows it", () => {
-    const [local, remote] = issueProjects([gamma], [mini])
-    expect(projectFolder(local!)).toBe('/work/gamma')
-    expect(projectFolder(remote!)).toBe('/srv/api-server')
   })
 })

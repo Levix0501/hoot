@@ -8,7 +8,6 @@ import {
   fileTab,
   focusedPane,
   focusPane,
-  issueTab,
   layoutTabs,
   movedDivider,
   neighborPane,
@@ -50,61 +49,59 @@ function twoPanes(): PaneLayout {
 }
 
 describe('tabs', () => {
-  it('names sessions, files and issues apart', () => {
+  it('names sessions and files apart', () => {
     expect(tabTarget(sessionTab('s:1'))).toEqual({ kind: 'session', key: 's:1' })
     expect(tabTarget(fileTab('a/session:b'))).toEqual({ kind: 'file', path: 'a/session:b' })
-    expect(tabTarget(fileTab('issue:12'))).toEqual({ kind: 'file', path: 'issue:12' })
-    expect(tabTarget(issueTab(12))).toEqual({ kind: 'issue', issueId: 12 })
   })
 })
 
 describe('placeTabBeside', () => {
-  const i = issueTab(7)
+  const t = fileTab('docs/beside.md')
 
   it('splits a pane off the right of the only pane, and shows the tab there', () => {
-    const layout = placeTabBeside(onePane(a, b), i, 'p2')
+    const layout = placeTabBeside(onePane(a, b), t, 'p2')
     expect(paneOrder(layout)).toEqual(['p1', 'p2'])
     expect(layout.root).toMatchObject({ kind: 'split', axis: 'row', sizes: [0.5, 0.5] })
     expect(layout.panes.p1).toEqual({ tabs: [a, b], active: a })
-    expect(layout.panes.p2).toEqual({ tabs: [i], active: i })
+    expect(layout.panes.p2).toEqual({ tabs: [t], active: t })
     expect(focusedPane(layout)).toBe('p2')
   })
 
   it('puts the tab last in the pane right of the focused one', () => {
-    const layout = placeTabBeside(focusPane(twoPanes(), 'p1'), i, 'p3')
+    const layout = placeTabBeside(focusPane(twoPanes(), 'p1'), t, 'p3')
     expect(paneOrder(layout)).toEqual(['p1', 'p2'])
-    expect(layout.panes.p2).toEqual({ tabs: [b, i], active: i })
+    expect(layout.panes.p2).toEqual({ tabs: [b, t], active: t })
     expect(focusedPane(layout)).toBe('p2')
   })
 
   it('splits a pane off the right of the focused pane when none is right of it', () => {
     // [p1 | p2], p2 focused: a third pane right of it.
-    const layout = placeTabBeside(twoPanes(), i, 'p3')
+    const layout = placeTabBeside(twoPanes(), t, 'p3')
     expect(paneOrder(layout)).toEqual(['p1', 'p2', 'p3'])
-    expect(layout.panes.p3).toEqual({ tabs: [i], active: i })
+    expect(layout.panes.p3).toEqual({ tabs: [t], active: t })
   })
 
   it('takes the neighbor sharing most of the right edge', () => {
     // [p1 | [p2 / p3]], the right column split 0.3 / 0.7: p3 is beside most of p1.
     const column = placeTab(splitPane(focusPane(twoPanes(), 'p2'), 'p2', 'bottom', 'p3'), c, 'p3')
     const sized = resizeSplit(column, [1], [0.3, 0.7])
-    const layout = placeTabBeside(focusPane(sized, 'p1'), i, 'p4')
-    expect(layout.panes.p3).toEqual({ tabs: [c, i], active: i })
+    const layout = placeTabBeside(focusPane(sized, 'p1'), t, 'p4')
+    expect(layout.panes.p3).toEqual({ tabs: [c, t], active: t })
     expect(layout.panes.p4).toBeUndefined()
   })
 
   it('puts the tab in the focused pane while it shows a tab opened beside', () => {
     const opened = placeTabBeside(onePane(a), b, 'p2', () => false)
-    const layout = placeTabBeside(opened, i, 'p3', (tab) => tab === b)
+    const layout = placeTabBeside(opened, t, 'p3', (tab) => tab === b)
     expect(paneOrder(layout)).toEqual(['p1', 'p2'])
-    expect(layout.panes.p2).toEqual({ tabs: [b, i], active: i })
+    expect(layout.panes.p2).toEqual({ tabs: [b, t], active: t })
   })
 
   it('opens beside a zoomed pane, which no longer is', () => {
     const zoomed = toggleZoom(focusPane(twoPanes(), 'p1'))
-    const layout = placeTabBeside(zoomed, i, 'p3')
+    const layout = placeTabBeside(zoomed, t, 'p3')
     expect(layout.zoomed).toBeNull()
-    expect(layout.panes.p2!.active).toBe(i)
+    expect(layout.panes.p2!.active).toBe(t)
   })
 })
 

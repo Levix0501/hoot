@@ -5,31 +5,29 @@ import {
   emptyHistory,
   filePage,
   forget,
-  isIssuesPage,
   isRoutinesPage,
   isSettingsPage,
-  issueListPage,
-  issuePage,
-  issueTabPage,
+  isTasksPage,
   routinesPage,
   samePage,
   sessionPage,
   settingsPage,
   step,
+  tasksPage,
   visit,
   type Page,
   type PageHistory,
 } from './page-history'
 
-/** Session pages by session id, the issue list, issues' pages by issue id, and the settings. */
+/** Session pages by session id, the Tasks page, pages of files by name, and the settings. */
 const page = {
   s1: sessionPage('s1'),
   s2: sessionPage('s2'),
   s3: sessionPage('s3'),
-  list: issueListPage,
-  issue10: issuePage(10),
-  issue11: issuePage(11),
-  issue20: issuePage(20),
+  tasks: tasksPage,
+  a: filePage('/G', 'a.ts'),
+  b: filePage('/G', 'b.ts'),
+  c: filePage('/G', 'c.ts'),
   routines: routinesPage,
   settings: settingsPage,
 } satisfies Record<string, Page>
@@ -46,10 +44,10 @@ const sessions = (...ids: string[]) => {
   return (gone: Page) => gone.kind === 'session' && closed.has(gone.sessionId)
 }
 
-/** The pages of deleted issues, or of the issues of a removed project. */
-const issues = (...ids: number[]) => {
-  const deleted = new Set(ids)
-  return (gone: Page) => gone.kind === 'issue' && deleted.has(gone.issueId)
+/** The pages of files of `/G` that closed. */
+const files = (...paths: string[]) => {
+  const closed = new Set(paths)
+  return (gone: Page) => gone.kind === 'file' && closed.has(gone.path)
 }
 
 /** Steps back or forward, failing when there is no entry that way. */
@@ -63,21 +61,16 @@ describe('samePage', () => {
   it('compares pages by what they show', () => {
     expect(samePage(page.s1, sessionPage('s1'))).toBe(true)
     expect(samePage(page.s1, page.s2)).toBe(false)
-    expect(samePage(page.list, { kind: 'issue-list' })).toBe(true)
-    expect(samePage(page.list, page.issue10)).toBe(false)
-    expect(samePage(page.issue10, { kind: 'issue', issueId: 10 })).toBe(true)
-    expect(samePage(page.issue10, page.issue11)).toBe(false)
+    expect(samePage(page.tasks, { kind: 'tasks' })).toBe(true)
+    expect(samePage(page.tasks, page.a)).toBe(false)
     expect(samePage(null, null)).toBe(true)
     expect(samePage(page.s1, null)).toBe(false)
-    expect([page.s1, page.list, page.issue10].map(isIssuesPage)).toEqual([false, true, true])
-  })
-
-  it("takes an issue open in a tab for another page than the issue's own", () => {
-    expect(samePage(issueTabPage(10), { kind: 'issue-tab', issueId: 10 })).toBe(true)
-    expect(samePage(issueTabPage(10), issueTabPage(11))).toBe(false)
-    expect(samePage(issueTabPage(10), page.issue10)).toBe(false)
-    expect(samePage(page.issue10, issueTabPage(10))).toBe(false)
-    expect(isIssuesPage(issueTabPage(10))).toBe(false)
+    expect([page.s1, page.tasks, page.a, null].map(isTasksPage)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ])
   })
 
   it('takes a file in another folder for another page', () => {
@@ -87,25 +80,26 @@ describe('samePage', () => {
     expect(samePage(filePage('/G', 'a.ts'), filePage('/W/G/x', 'a.ts'))).toBe(false)
     expect(samePage(filePage('/G', 'a.ts'), filePage('/G', 'b.ts'))).toBe(false)
     expect(samePage(filePage('/G', 'a.ts'), page.s1)).toBe(false)
-    expect(isIssuesPage(filePage('/G', 'a.ts'))).toBe(false)
   })
 
-  it('takes the settings for one page, which is neither a session nor an Issues page', () => {
+  it('takes the settings for one page, which is neither a session nor the Tasks page', () => {
     expect(samePage(page.settings, { kind: 'settings' })).toBe(true)
-    expect(
-      [page.s1, page.list, page.issue10].map((other) => samePage(page.settings, other)),
-    ).toEqual([false, false, false])
+    expect([page.s1, page.tasks, page.a].map((other) => samePage(page.settings, other))).toEqual([
+      false,
+      false,
+      false,
+    ])
     expect(samePage(page.s1, page.settings)).toBe(false)
-    expect(isIssuesPage(page.settings)).toBe(false)
-    expect([page.settings, page.s1, page.list, null].map(isSettingsPage)).toEqual([
+    expect(isTasksPage(page.settings)).toBe(false)
+    expect([page.settings, page.s1, page.tasks, null].map(isSettingsPage)).toEqual([
       true,
       false,
       false,
       false,
     ])
     expect(samePage(page.routines, { kind: 'routines' })).toBe(true)
-    expect(samePage(page.routines, page.list)).toBe(false)
-    expect([page.routines, page.list, page.s1, null].map(isRoutinesPage)).toEqual([
+    expect(samePage(page.routines, page.tasks)).toBe(false)
+    expect([page.routines, page.tasks, page.s1, null].map(isRoutinesPage)).toEqual([
       true,
       false,
       false,
@@ -117,44 +111,31 @@ describe('samePage', () => {
 describe('visit', () => {
   it('adds each newly shown page as the current entry', () => {
     let shown = visit(emptyHistory, page.s1)
-    shown = visit(shown, page.list)
-    shown = visit(shown, page.issue10)
-    expect(shown).toEqual(history(['s1', 'list', 'issue10'], 2))
+    shown = visit(shown, page.tasks)
+    shown = visit(shown, page.a)
+    expect(shown).toEqual(history(['s1', 'tasks', 'a'], 2))
   })
 
   it('drops the entries after the current one', () => {
     expect(visit(history(['s1', 's2', 's3'], 1), page.s1)).toEqual(history(['s1', 's2', 's1'], 2))
-    expect(visit(history(['s1', 'list', 'issue10'], 0), page.issue10)).toEqual(
-      history(['s1', 'issue10'], 1),
-    )
+    expect(visit(history(['s1', 'tasks', 'a'], 0), page.a)).toEqual(history(['s1', 'a'], 1))
   })
 
   it('adds nothing when the current entry is the page already', () => {
-    expect(visit(history(['s1', 'list', 's3'], 1), { kind: 'issue-list' })).toEqual(
-      history(['s1', 'list'], 1),
-    )
-  })
-
-  it('takes the issue list for one page, whatever its Project filter shows', () => {
-    // A project's Issues button, then another's, then the sidebar's Issues row.
-    let shown = visit(visit(emptyHistory, page.s1), issueListPage)
-    shown = visit(visit(shown, issueListPage), issueListPage)
-    expect(shown).toEqual(history(['s1', 'list'], 1))
-    // From an issue's page, the list is shown as any other page is.
-    expect(visit(visit(shown, page.issue10), issueListPage)).toEqual(
-      history(['s1', 'list', 'issue10', 'list'], 3),
+    expect(visit(history(['s1', 'tasks', 's3'], 1), { kind: 'tasks' })).toEqual(
+      history(['s1', 'tasks'], 1),
     )
   })
 
   it('starts over when there is no current entry', () => {
-    expect(visit(history(['s2'], -1), page.list)).toEqual(history(['list'], 0))
+    expect(visit(history(['s2'], -1), page.tasks)).toEqual(history(['tasks'], 0))
   })
 })
 
 describe('step', () => {
   it('moves the current entry back and forward without changing the entries', () => {
-    const shown = history(['s1', 'list', 'issue10'], 2)
-    expect(step(shown, -1)).toEqual(history(['s1', 'list', 'issue10'], 1))
+    const shown = history(['s1', 'tasks', 'a'], 2)
+    expect(step(shown, -1)).toEqual(history(['s1', 'tasks', 'a'], 1))
     expect(step(go(shown, -1), 1)).toEqual(shown)
     expect(currentEntry(go(go(shown, -1), -1))).toEqual(page.s1)
   })
@@ -198,16 +179,14 @@ describe('forget', () => {
     )
   })
 
-  it('removes the pages of issues, keeping the list and merging what ends up next to each other', () => {
-    expect(forget(history(['s1', 'list', 'issue20'], 2), issues(20))).toEqual(
-      history(['s1', 'list'], 1),
+  it('removes the pages of files, merging what ends up next to each other', () => {
+    expect(forget(history(['s1', 'tasks', 'c'], 2), files('c.ts'))).toEqual(
+      history(['s1', 'tasks'], 1),
     )
-    expect(forget(history(['list', 'issue20', 'list', 'issue10'], 2), issues(20))).toEqual(
-      history(['list', 'issue10'], 0),
+    expect(forget(history(['tasks', 'c', 'tasks', 'a'], 2), files('c.ts'))).toEqual(
+      history(['tasks', 'a'], 0),
     )
-    expect(forget(history(['issue10', 'issue20', 's1'], 1), issues(10, 20))).toEqual(
-      history(['s1'], -1),
-    )
+    expect(forget(history(['a', 'c', 's1'], 1), files('a.ts', 'c.ts'))).toEqual(history(['s1'], -1))
   })
 })
 
@@ -217,15 +196,15 @@ describe('the settings among the pages', () => {
     expect(shown).toEqual(history(['s1', 'settings'], 1))
     expect(visit(shown, page.settings)).toEqual(shown)
     // Back to s1, then the settings again: the way forward is dropped as for any page.
-    shown = visit(visit(go(shown, -1), page.list), page.settings)
-    expect(shown).toEqual(history(['s1', 'list', 'settings'], 2))
-    expect(currentEntry(go(shown, -1))).toEqual(page.list)
+    shown = visit(visit(go(shown, -1), page.tasks), page.settings)
+    expect(shown).toEqual(history(['s1', 'tasks', 'settings'], 2))
+    expect(currentEntry(go(shown, -1))).toEqual(page.tasks)
     expect(currentEntry(go(go(shown, -1), 1))).toEqual(page.settings)
   })
 
   it('stay when other pages are gone, which leaves nothing before them', () => {
-    const shown = forget(history(['s1', 'issue20', 'settings', 's2'], 2), (gone) =>
-      gone.kind === 'session' ? gone.sessionId === 's1' : issues(20)(gone),
+    const shown = forget(history(['s1', 'c', 'settings', 's2'], 2), (gone) =>
+      gone.kind === 'session' ? gone.sessionId === 's1' : files('c.ts')(gone),
     )
     expect(shown).toEqual(history(['settings', 's2'], 0))
     expect(canStep(shown, -1)).toBe(false)
@@ -273,14 +252,15 @@ describe('going back and forward among pages', () => {
     expect([canStep(shown, -1), canStep(shown, 1)]).toEqual([false, false])
   })
 
-  it('leaves the list once when the issue shown between two visits of it is deleted', () => {
-    let shown = visit(visit(visit(visit(emptyHistory, page.list), page.issue11), page.list), {
-      kind: 'issue',
-      issueId: 11,
+  it('leaves Tasks once when the file shown between two visits of it closes', () => {
+    let shown = visit(visit(visit(visit(emptyHistory, page.tasks), page.b), page.tasks), {
+      kind: 'file',
+      folder: '/G',
+      path: 'b.ts',
     })
-    shown = forget(shown, issues(11))
-    shown = visit(shown, page.list)
-    expect(shown).toEqual(history(['list'], 0))
+    shown = forget(shown, files('b.ts'))
+    shown = visit(shown, page.tasks)
+    expect(shown).toEqual(history(['tasks'], 0))
     expect([canStep(shown, -1), canStep(shown, 1)]).toEqual([false, false])
   })
 })

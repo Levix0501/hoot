@@ -76,9 +76,9 @@ explains how to build it, and Hoot itself, from source.
 3. **Start a session.** Point at the project, click `+` and pick an agent, which starts in the
    project's folder. To give a task a worktree of its own, choose **New Worktree…** from the
    project's `⋯` menu.
-4. **Hand over an issue.** Click **New issue** and write down what to do, then click the paper
-   plane on the issue and pick an agent: it starts in a new worktree with the issue as its first
-   message.
+4. **Hand over a task.** In **Tasks**, say what needs doing or write the issue yourself, click
+   **Add to queue** and pick an agent, then start it from the queue: it begins in a new worktree
+   with the issue as its first message.
 
 For a question that needs no project, **New chat** starts an agent on its own.
 

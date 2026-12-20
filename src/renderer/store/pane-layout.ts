@@ -2,17 +2,17 @@
  * How the tabs of a row (see `tabStrip`) are laid out in panes: a tree whose
  * leaves are panes and whose other nodes, splits, lay their children out side
  * by side (`row`) or one above the other (`column`), each child taking its
- * share of the split's room. A pane holds tabs, sessions', files' and
- * issues' alike, and shows one of them. The functions here return a new
- * layout and leave the one they are given as it is; they return the same
- * layout when nothing changes.
+ * share of the split's room. A pane holds tabs, sessions' and files' alike,
+ * and shows one of them. The functions here return a new layout and leave
+ * the one they are given as it is; they return the same layout when nothing
+ * changes.
  */
 
 /**
- * A tab: a session's, by its tab key (see `tabKey`), a file's, by its path in
- * its folder, or an issue's, by its id.
+ * A tab: a session's, by its tab key (see `tabKey`), or a file's, by its path
+ * in its folder.
  */
-export type PaneTab = `session:${string}` | `file:${string}` | `issue:${number}`
+export type PaneTab = `session:${string}` | `file:${string}`
 
 export function sessionTab(key: string): PaneTab {
   return `session:${key}`
@@ -22,20 +22,11 @@ export function fileTab(path: string): PaneTab {
   return `file:${path}`
 }
 
-export function issueTab(issueId: number): PaneTab {
-  return `issue:${issueId}`
-}
-
 /** What a tab stands for. */
-export type TabTarget =
-  | { kind: 'session'; key: string }
-  | { kind: 'file'; path: string }
-  | { kind: 'issue'; issueId: number }
+export type TabTarget = { kind: 'session'; key: string } | { kind: 'file'; path: string }
 
 export function tabTarget(tab: PaneTab): TabTarget {
   if (tab.startsWith('session:')) return { kind: 'session', key: tab.slice('session:'.length) }
-  if (tab.startsWith('issue:'))
-    return { kind: 'issue', issueId: Number(tab.slice('issue:'.length)) }
   return { kind: 'file', path: tab.slice('file:'.length) }
 }
 

@@ -458,7 +458,6 @@ export const IpcChannel = {
   sendIssueToAgent: 'issues:send-to-agent',
   addIssueMedia: 'issues:add-media',
   tidyIssueMedia: 'issues:tidy-media',
-  givenIssueDescription: 'issues:given-description',
   issuesChanged: 'issues:changed',
   issuesDeleted: 'issues:deleted',
   listQueue: 'work-queue:list',
@@ -486,7 +485,7 @@ export const IpcChannel = {
 
 /**
  * A session command chosen in the application menu. `back` and `forward` show
- * the page shown before or after the current one: a session, an Issues page or
+ * the page shown before or after the current one: a session, the Tasks page or
  * the settings. The `split` commands act on the panes of the row of tabs
  * shown: splitting the focused one, focusing a neighbor, moving a divider,
  * sharing the room evenly, or zooming the focused one.
@@ -1125,14 +1124,6 @@ export interface HootApi {
    * window has read what it keeps; later calls do nothing.
    */
   tidyIssueMedia(kept: string[]): void
-  /**
-   * An issue's description as the agent of a session of this computer's is
-   * given it: with the paths of the pictures and videos kept for it in place
-   * of their references, where this computer keeps them, or of copies in the
-   * session's folder of another computer's (see `givenIssueMedia`); `null`
-   * when the session or the issue is gone.
-   */
-  givenIssueDescription(issueId: number, sessionId: string): Promise<string | null>
   /**
    * Issues were created or changed, from the window, by hoot in a session,
    * or on another computer; these are them as they are now. Told before the

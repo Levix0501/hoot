@@ -2322,13 +2322,13 @@ describe('the messages of the About page', () => {
 })
 
 describe('the messages of the sidebar', () => {
-  it('keep which tab is chosen, Projects, Chats or Issues, and nothing else', () => {
+  it('keep which tab is chosen, Projects or Chats, and nothing else', () => {
     send(IpcChannel.setSidebarTab, 'chats')
     send(IpcChannel.setSidebarTab, 'issues')
     send(IpcChannel.setSidebarTab, 'projects')
     send(IpcChannel.setSidebarTab, 'routines')
     send(IpcChannel.setSidebarTab, 3)
-    expect(sidebar.setTab.mock.calls).toEqual([['chats'], ['issues'], ['projects']])
+    expect(sidebar.setTab.mock.calls).toEqual([['chats'], ['projects']])
   })
 
   it('keep which project is shown, by a root, and nothing else', () => {
@@ -3246,24 +3246,6 @@ describe('the pictures and videos of issues', () => {
       message: 'Files larger than 32 MB cannot be added on another computer.',
     })
     expect(mirror.issues.createIssue).toHaveBeenCalledTimes(1)
-  })
-
-  it("are given to a session's agent where this computer keeps them", async () => {
-    ownSessions.set('own-1', {
-      ...otherSession,
-      id: 'own-1',
-      projectRoot: folder,
-      toolId: 'claude',
-    })
-    issues.get.mockReturnValueOnce({ ...created, description: `![](hoot-media:${OUR_PICTURE})` })
-    issueMedia.size.mockResolvedValueOnce(2)
-    expect(await invoke(IpcChannel.givenIssueDescription, 3, 'own-1')).toBe(
-      `![](/user-data/data/issue-media/${OUR_PICTURE})`,
-    )
-    expect(issueMedia.copy).not.toHaveBeenCalled()
-    expect(fs.existsSync(path.join(folder, '.hoot'))).toBe(false)
-    expect(await invoke(IpcChannel.givenIssueDescription, 3, 'gone')).toBeNull()
-    expect(await invoke(IpcChannel.givenIssueDescription, 99, 'own-1')).toBeNull()
   })
 
   it("are kept and read here for another computer's window", async () => {

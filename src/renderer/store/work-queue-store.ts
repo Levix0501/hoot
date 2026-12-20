@@ -41,7 +41,7 @@ export interface WorkQueueState {
   queued: QueuedIssue[]
   /** Adds an issue to the queue for an agent, or moves it to the queue's end for another. */
   enqueue(issueId: number, agent: QueuedAgent): void
-  /** Takes an issue out of the queue; it stays in the issue list. */
+  /** Takes an issue out of the queue, without deleting it. */
   dequeue(issueId: number): void
   /** Queues an issue for another agent, in the same place. */
   setAgent(issueId: number, agent: QueuedAgent): void

@@ -1,6 +1,5 @@
 import {
   ArrowDownIcon,
-  CircleDotIcon,
   MessageSquareIcon,
   PlusIcon,
   RotateCwIcon,
@@ -8,9 +7,7 @@ import {
 } from 'lucide-react'
 import { useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { isIssueOpen } from '../../shared/issues'
 import { remotePath, type RemoteComputer } from '../../shared/remote'
-import type { SidebarTab } from '../../shared/sidebar-tabs'
 import { PROJECT_RAIL_WIDTH } from '../../shared/sidebar-width'
 import { projectHue, projectInitials } from '../lib/project-badge'
 import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
@@ -412,33 +409,6 @@ function RailFootButton({
   )
 }
 
-/** Chats or Issues at the foot of the column, which shows it beside the column. */
-function RailTab({
-  tab,
-  icon,
-  label,
-  children,
-}: {
-  tab: Exclude<SidebarTab, 'projects'>
-  icon: ReactNode
-  label: string
-  children?: ReactNode
-}) {
-  const chosen = useAppStore((state) => state.sidebarTab === tab)
-  const setSidebarTab = useAppStore((state) => state.setSidebarTab)
-  return (
-    <RailFootButton
-      icon={icon}
-      label={label}
-      chosen={chosen}
-      onClick={() => setSidebarTab(tab)}
-      testId={`sidebar-tab-${tab}`}
-    >
-      {children}
-    </RailFootButton>
-  )
-}
-
 /**
  * While chats run: the light of their most pressing state, at the bottom
  * right of Chats' icon, as a project's is at its badge's.
@@ -463,17 +433,20 @@ function ChatsLight() {
   )
 }
 
-/** While issues are open: how many, at the top right of Issues' icon. */
-function OpenIssuesCount() {
-  const count = useAppStore((state) => state.issues.filter(isIssueOpen).length)
-  if (count === 0) return null
+/** Chats at the foot of the column, which shows the chats beside the column. */
+function ChatsButton() {
+  const chosen = useAppStore((state) => state.sidebarTab === 'chats')
+  const setSidebarTab = useAppStore((state) => state.setSidebarTab)
   return (
-    <span
-      className="absolute -top-[3px] -right-0.5 h-4 min-w-4 rounded-full bg-muted px-1 text-center text-[10px] leading-4 text-sidebar-foreground/70 tabular-nums"
-      data-testid="sidebar-tab-issues-count"
+    <RailFootButton
+      icon={<MessageSquareIcon />}
+      label="Chats"
+      chosen={chosen}
+      onClick={() => setSidebarTab('chats')}
+      testId="sidebar-tab-chats"
     >
-      {count}
-    </span>
+      <ChatsLight />
+    </RailFootButton>
   )
 }
 
@@ -482,9 +455,9 @@ function OpenIssuesCount() {
  * beside it: each of this computer's projects, then under the name of each
  * other computer added, its projects, then the button that adds a project,
  * which scroll together; at its foot, the update button while a newer
- * version of Hoot is out, then Chats, Issues, and Settings, which take the
- * place of the sidebar, the main area and the navigation. Its tooltips wait
- * as the top row's do.
+ * version of Hoot is out, then Chats, and Settings, which takes the place
+ * of the sidebar, the main area and the navigation. Its tooltips wait as the
+ * top row's do.
  */
 export function ProjectRail() {
   const tab = useAppStore((state) => state.sidebarTab)
@@ -519,12 +492,7 @@ export function ProjectRail() {
         </div>
         <div className="flex shrink-0 flex-col items-center gap-2 pt-2 pb-2.5 pl-px">
           <RailUpdate />
-          <RailTab tab="chats" icon={<MessageSquareIcon />} label="Chats">
-            <ChatsLight />
-          </RailTab>
-          <RailTab tab="issues" icon={<CircleDotIcon />} label="Issues">
-            <OpenIssuesCount />
-          </RailTab>
+          <ChatsButton />
           <RailFootButton
             icon={<SettingsIcon />}
             label="Settings"

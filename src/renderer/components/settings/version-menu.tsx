@@ -9,6 +9,7 @@ import {
 import { belowMinimumVersion, type AgentFollow, type AgentState } from '../../../shared/agents'
 import { getCodingTool } from '../../../shared/tools'
 import { useAppStore } from '../../store/app-store'
+import { DESTRUCTIVE_SUB_TRIGGER } from '../menu-parts'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import {
@@ -121,10 +122,6 @@ function ChannelText({ stable, version }: { stable: boolean; version: string | n
   )
 }
 
-/** The destructive look of a submenu trigger, like that of a destructive item. */
-const DESTRUCTIVE_SUB =
-  'text-destructive focus:bg-destructive/10 focus:text-destructive data-open:bg-destructive/10 data-open:text-destructive data-popup-open:bg-destructive/10 data-popup-open:text-destructive dark:focus:bg-destructive/20 dark:data-open:bg-destructive/20 dark:data-popup-open:bg-destructive/20'
-
 /**
  * Uninstall, at the menu's foot: one item for the copy in use, or, where the
  * computer has others, a submenu of every copy, the one in use first.
@@ -176,7 +173,7 @@ function UninstallEntry({
       <DropdownMenuSubTrigger
         data-variant="destructive"
         disabled={pending}
-        className={DESTRUCTIVE_SUB}
+        className={DESTRUCTIVE_SUB_TRIGGER}
         data-testid={`agent-uninstall-${id}`}
       >
         <Trash2Icon />

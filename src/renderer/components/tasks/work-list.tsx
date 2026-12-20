@@ -3,9 +3,11 @@ import {
   CheckIcon,
   ChevronDownIcon,
   FileDiffIcon,
+  GitMergeIcon,
   ListTodoIcon,
   MessageSquareIcon,
   PlayIcon,
+  Trash2Icon,
   XIcon,
 } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -21,7 +23,8 @@ import {
 import { useWorkQueue } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { PriorityIcon } from '../issues/issue-icons'
-import { contextMenuParts } from '../menu-parts'
+import { contextMenuParts, DESTRUCTIVE_SUB_TRIGGER } from '../menu-parts'
+import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { AgentIcon } from '../provider-icon'
 import { StateLight } from '../state-light'
 import { Button } from '../ui/button'
@@ -37,10 +40,9 @@ import {
 } from '../ui/context-menu'
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { WorktreeMenuEntries } from '../worktree-item'
 import { queuedAgent } from './chat-parts'
 import { WORK_ROW, WORK_SCROLL } from './fly'
-import { MergeMenu } from './merge-menu'
+import { MergeEntries, MergeMenu } from './merge-menu'
 
 /** The work the list shows, in its parts (see `workItems`), as the window has it now. */
 export function useWorkSections(): WorkSections {
@@ -151,6 +153,67 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
 }
 
 /**
+ * What the context menu of an issue whose agent started holds: Review, which
+ * opens its changes (`onReview`); Merge, the agents to merge its worktree
+ * with (see `MergeEntries`); and Discard, the agents to delete the worktree
+ * with, and its branches, without merging, after which the issue is no
+ * longer in progress.
+ */
+function StartedMenuEntries({
+  item,
+  worktreePath,
+  onReview,
+}: {
+  item: WorkItem
+  worktreePath: string
+  onReview: ReviewWork
+}) {
+  const deleteWorktree = useAppStore((state) => state.deleteWorktree)
+  return (
+    <>
+      <ContextMenuItem onClick={() => onReview(item)} data-testid="work-menu-review">
+        <FileDiffIcon />
+        Review
+      </ContextMenuItem>
+      <ContextMenuSub>
+        <ContextMenuSubTrigger data-testid="work-menu-merge">
+          <GitMergeIcon />
+          Merge
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent className="w-auto min-w-56">
+          <MergeEntries
+            item={item}
+            worktreePath={worktreePath}
+            components={contextMenuParts}
+            testId="work-menu-merge-agent"
+          />
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+      <ContextMenuSeparator />
+      <ContextMenuSub>
+        <ContextMenuSubTrigger
+          className={DESTRUCTIVE_SUB_TRIGGER}
+          data-variant="destructive"
+          data-testid="work-menu-discard"
+        >
+          <Trash2Icon />
+          Discard
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent className="w-auto min-w-56">
+          <ProjectAgentMenuEntries
+            components={contextMenuParts}
+            projectRoot={item.projectRoot}
+            onSelect={(agentId) => void deleteWorktree(item.projectRoot, worktreePath, agentId)}
+            testId="work-menu-discard-agent"
+            failure="Could not start a session."
+          />
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+    </>
+  )
+}
+
+/**
  * An issue's row: its light, its title, and at its end its project and the
  * agent it is queued for or that works on it, in the queue after how much
  * it matters; a queued issue's has the button that starts it where the
@@ -161,8 +224,8 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
  * on the card but its buttons, opens the issue's panel from the row
  * (`onOpen`, see `WorkPanel`); its context menu has what can be done with
  * it: in the queue, start it, queue it for another agent or take it out;
- * with a worktree, open its changes and what the worktree's own menu has,
- * as Merge & Delete. A done issue's row has no menu.
+ * once started, review, merge or discard its work (see
+ * `StartedMenuEntries`). A done issue's row has no menu.
  */
 function WorkRow({
   item,
@@ -274,19 +337,7 @@ function WorkRow({
         {item.worktree === null ? (
           <QueuedMenuEntries item={item} />
         ) : (
-          <>
-            <ContextMenuItem onClick={() => onReview(item)} data-testid="work-menu-review">
-              <FileDiffIcon />
-              Review
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <WorktreeMenuEntries
-              components={contextMenuParts}
-              projectRoot={item.projectRoot}
-              worktree={item.worktree}
-              testId="work-menu"
-            />
-          </>
+          <StartedMenuEntries item={item} worktreePath={item.worktree.path} onReview={onReview} />
         )}
       </ContextMenuContent>
     </ContextMenu>

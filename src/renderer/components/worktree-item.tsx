@@ -19,7 +19,12 @@ import {
   worktreeTitleOf,
 } from '../store/app-store'
 import type { WorktreeRow } from '../store/worktree-rows'
-import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
+import {
+  contextMenuParts,
+  DESTRUCTIVE_SUB_TRIGGER,
+  dropdownMenuParts,
+  type MenuParts,
+} from './menu-parts'
 import { NewSessionMenuEntries, ProjectAgentMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { Chevron, INSET, SessionStack, type Place } from './place-sessions'
@@ -182,9 +187,7 @@ export function WorktreeMenuEntries({
       <Separator />
       <Sub>
         <SubTrigger
-          // Red like a destructive item, its icons too: marked as one, the
-          // trigger no longer gives them the highlight's color.
-          className="text-destructive focus:bg-destructive/10 focus:text-destructive data-open:bg-destructive/10 data-open:text-destructive data-popup-open:bg-destructive/10 data-popup-open:text-destructive dark:focus:bg-destructive/20 dark:data-open:bg-destructive/20 dark:data-popup-open:bg-destructive/20"
+          className={DESTRUCTIVE_SUB_TRIGGER}
           data-variant="destructive"
           data-testid={`${testId}-delete`}
         >

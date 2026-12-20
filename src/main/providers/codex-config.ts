@@ -29,21 +29,26 @@ export function tomlString(text: string): string {
  * which Codex would send the provider as it is, does not apply: its agent's,
  * else the model's (see `codexSessionEffort`). For Codex's own sign-in,
  * OpenAI's provider, whatever the user's configuration names. Codex's own
- * configuration is neither read nor written.
+ * configuration is neither read nor written. `settings` go into the table
+ * of a provider of the user's, as how often a request is tried again.
  */
 export function codexProviderLaunch(
   provider: Provider,
   model: string | null,
   effort: string | null,
   catalogs: ModelCatalogs,
+  settings: Readonly<Record<string, number>> = {},
 ): { args: string[]; env: Record<string, string>; model: string | null; effort: string | null } {
   if (provider.own !== null) {
     return { args: ['-c', 'model_provider="openai"'], env: {}, model, effort }
   }
+  const more = Object.entries(settings)
+    .map(([name, value]) => `,${name}=${value}`)
+    .join('')
   const table =
     `{name=${tomlString(provider.name)},` +
     `base_url=${tomlString(providerUrl(provider, 'codex'))},` +
-    `env_key=${tomlString(CODEX_KEY_VARIABLE)},wire_api="responses"}`
+    `env_key=${tomlString(CODEX_KEY_VARIABLE)},wire_api="responses"${more}}`
   const picked = model ?? providerFirstModel('codex', provider, catalogs)
   const levels =
     picked === null ? [] : codexEffortsOf(catalogModelOf(catalogs, 'codex', provider, picked))

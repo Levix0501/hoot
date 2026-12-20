@@ -50,6 +50,18 @@ describe('codexProviderLaunch', () => {
     })
   })
 
+  it("puts settings of a provider of the user's into its table", () => {
+    const limits = { request_max_retries: 2, stream_max_retries: 2 }
+    expect(codexProviderLaunch(kimi, null, null, catalogs, limits).args[3]).toBe(
+      `model_providers.hoot={name="Kimi",base_url="https://api.moonshot.cn/v1",env_key="${CODEX_KEY_VARIABLE}",wire_api="responses",request_max_retries=2,stream_max_retries=2}`,
+    )
+    // Codex's own provider cannot be changed.
+    expect(codexProviderLaunch(ownProvider('codex'), null, null, catalogs, limits).args).toEqual([
+      '-c',
+      'model_provider="openai"',
+    ])
+  })
+
   it("always names an effort level: the agent's where the model takes it, else the model's", () => {
     expect(codexProviderLaunch(kimi, 'kimi-k3', 'max', catalogs)).toMatchObject({
       model: 'kimi-k3',

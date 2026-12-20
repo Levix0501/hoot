@@ -9,14 +9,29 @@
 // hoot's launchers run hoot, with the input a Codex hook gives it. It prints
 // nothing, which Pi would show in its own screen, and changes nothing else in
 // Pi: given to a Pi Hoot did not start, it reports nothing.
+//
+// Hoot also gives it to each run of Pi that writes an issue for the Tasks
+// page's chat, whose HOOT_PI_READABLE names the folders the run may read in:
+// there it reports nothing, and keeps Pi's tools to reading, searching and
+// listing files in those folders alone.
 import { spawn } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * The variable that names the file of the provider of the user's a session
  * runs on (see `PiSessionProvider`): `HOOT_PI_PROVIDER` in `HOOT_ENV`.
  */
 export const HOOT_PI_PROVIDER = 'HOOT_PI_PROVIDER'
+
+/**
+ * The variable that names, in a run of Pi that writes an issue, the folders
+ * it may read in, as a JSON array of whole paths: `HOOT_PI_READABLE` in
+ * `HOOT_ENV`.
+ */
+export const HOOT_PI_READABLE = 'HOOT_PI_READABLE'
 
 /** What the extension reads of the context Pi gives its events. */
 export interface PiContext {
@@ -33,10 +48,32 @@ export interface PiModelEvent {
   readonly model?: { readonly provider?: string; readonly id?: string }
 }
 
+/** What the extension reads of a call of a tool the model makes. */
+export interface PiToolCall {
+  readonly toolName: string
+  readonly input: Readonly<Record<string, unknown>>
+}
+
+/** What the extension reads of the context Pi gives a call of a tool. */
+export interface PiToolContext {
+  /** The folder the run works in, which a relative path is in. */
+  readonly cwd: string
+}
+
+/** What keeps a call of a tool from running, and the reason the model is told. */
+export interface ToolBlock {
+  readonly block: true
+  readonly reason: string
+}
+
 /** What the extension uses of what Pi gives it. */
 export interface PiApi {
   on(event: 'agent_start', handler: (event: unknown, context: PiContext) => void): void
   on(event: 'model_select', handler: (event: PiModelEvent, context: PiContext) => void): void
+  on(
+    event: 'tool_call',
+    handler: (event: PiToolCall, context: PiToolContext) => ToolBlock | undefined,
+  ): void
   registerProvider(name: string, config: Record<string, unknown>): void
 }
 
@@ -158,9 +195,124 @@ function registerSessionProvider(pi: PiApi, file: string | undefined): SessionPr
   }
 }
 
+/** The tools of Pi's that look at files, each in the folder its `path` names. */
+const LOOKING_TOOLS = new Set(['read', 'grep', 'find', 'ls'])
+
+/** The spaces Pi's tools read as plain ones in a path. */
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g
+
+/**
+ * A path as Windows names it where it is given as Git Bash, WSL or Cygwin
+ * name it, as Pi's tools take it there: `/c/Users`, `/mnt/c/Users` and
+ * `/cygdrive/c/Users` as `C:\Users`; any other as it is.
+ */
+export function windowsDrivePath(value: string): string {
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return value
+  const match = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i.exec(value)
+  if (match === null) return value
+  return `${match[1]!.toUpperCase()}:\\${match[2]?.replaceAll('/', '\\') ?? ''}`
+}
+
+/**
+ * The file or folder a tool's path names, as Pi's tools find it: without a
+ * leading `@`, with Unicode spaces as plain ones, `~` as the home folder, a
+ * `file://` address as its path, and a relative path in `cwd`.
+ */
+export function toolPath(
+  given: string,
+  cwd: string,
+  home = os.homedir(),
+  platform: NodeJS.Platform = process.platform,
+): string {
+  let value = given.replace(UNICODE_SPACES, ' ')
+  if (value.startsWith('@')) value = value.slice(1)
+  if (platform === 'win32') value = windowsDrivePath(value)
+  if (value === '~') value = home
+  else if (value.startsWith('~/') || (platform === 'win32' && value.startsWith('~\\'))) {
+    value = path.join(home, value.slice(2))
+  }
+  if (value.startsWith('file://')) value = fileURLToPath(value)
+  return path.resolve(cwd, value)
+}
+
+/** A path with its links followed, as far as it is there. */
+function realPath(target: string): string {
+  const rest: string[] = []
+  let current = target
+  for (;;) {
+    try {
+      return path.join(realpathSync.native(current), ...rest.toReversed())
+    } catch {
+      const parent = path.dirname(current)
+      if (parent === current) return target
+      rest.push(path.basename(current))
+      current = parent
+    }
+  }
+}
+
+/** Whether `target` is `folder` or in it. */
+function isIn(target: string, folder: string): boolean {
+  const relative = path.relative(folder, target)
+  return (
+    relative === '' ||
+    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  )
+}
+
+/** The folders a run may read in, with their links followed, as the variable names them; none for any other value. */
+export function readableFolders(value: string | undefined): string[] {
+  try {
+    const given: unknown = JSON.parse(value ?? '[]')
+    return Array.isArray(given)
+      ? given
+          .filter(
+            (folder): folder is string => typeof folder === 'string' && path.isAbsolute(folder),
+          )
+          .map(realPath)
+      : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * What keeps a call of a tool from running in a run that writes an issue:
+ * one of a tool that does not look at files, and one that looks outside
+ * `folders`, with its links followed (see `readableFolders`); `undefined`
+ * for one that may run.
+ */
+export function toolBlock(
+  call: PiToolCall,
+  context: PiToolContext,
+  folders: readonly string[],
+): ToolBlock | undefined {
+  if (!LOOKING_TOOLS.has(call.toolName)) {
+    return { block: true, reason: `${call.toolName} is not available here.` }
+  }
+  const given =
+    typeof call.input.path === 'string' && call.input.path !== '' ? call.input.path : '.'
+  const target = realPath(toolPath(given, context.cwd))
+  if (folders.some((folder) => isIn(target, folder))) return undefined
+  return { block: true, reason: `${given} is outside the folders you may look at.` }
+}
+
 export default function hoot(pi: PiApi): void {
   const env = process.env
   const session = registerSessionProvider(pi, env[HOOT_PI_PROVIDER])
+  // A run that writes an issue, which is no session to report.
+  const readable = env[HOOT_PI_READABLE]
+  if (readable !== undefined) {
+    const folders = readableFolders(readable)
+    pi.on('tool_call', (event, context) => {
+      try {
+        return toolBlock(event, context, folders)
+      } catch {
+        return { block: true, reason: 'This cannot be read here.' }
+      }
+    })
+    return
+  }
   const node = env.HOOT_NODE
   const cli = env.HOOT_CLI
   if (!node || !cli || !env.HOOT_SOCKET || !env.HOOT_SESSION_ID) return

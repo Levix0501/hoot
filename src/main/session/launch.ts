@@ -394,6 +394,16 @@ const NO_SELF_UPDATE_ENV: Partial<Record<CodingToolId, Record<string, string>>> 
   pi: { PI_SKIP_VERSION_CHECK: '1' },
 }
 
+/**
+ * The environment, beside the login shell's, in which an agent that does not
+ * update itself (see `LaunchContext.updatesItself`) leaves its own updater
+ * off, as in its sessions (see `NO_SELF_UPDATE_ENV`): none for Codex, which
+ * takes an argument.
+ */
+export function noSelfUpdateEnv(tool: CodingToolId): Readonly<Record<string, string>> {
+  return NO_SELF_UPDATE_ENV[tool] ?? {}
+}
+
 /** The arguments that keep Codex from offering to update itself when a session starts. */
 const CODEX_NO_UPDATE_CHECK = ['-c', 'check_for_update_on_startup=false']
 

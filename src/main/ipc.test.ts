@@ -28,6 +28,7 @@ import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
 import type { SystemMemory } from '../shared/usage'
 import type { SessionSnapshot } from '../shared/pty-protocol'
+import type { WriterAgent } from './issue-chat/writer-agent'
 import type { HostApi } from './remote/remote-host'
 import { removeTestFolder } from './test-support'
 import { deletionInstruction } from './worktrees/deletion'
@@ -700,26 +701,22 @@ const claudeLaunch = {
   modelMap: {},
   leavesRoles: false,
 }
-/** The Tasks chat's agents, each answering a turn with a reply of its own. */
+/** The Tasks chat's agents, answering a turn with a reply that names the harness of the agent. */
 const issueChat = {
-  writer: {
-    send: vi.fn<(turn: unknown) => Promise<ChatOutcome>>(async () => ({
+  writers: {
+    send: vi.fn<
+      (
+        agent: WriterAgent,
+        turn: unknown,
+        onActivity: (activity: ChatActivity) => void,
+      ) => Promise<ChatOutcome>
+    >(async (agent) => ({
       kind: 'reply',
-      text: 'From OpenCode',
+      text: `From ${agent.harness}`,
     })),
     stop: vi.fn<(conversation: string) => Promise<void>>(async () => {}),
     forget: vi.fn<(conversation: string) => void>(),
     warm: vi.fn<() => Promise<void>>(async () => {}),
-  },
-  claudeWriter: {
-    send: vi.fn<
-      (turn: unknown, onActivity: (activity: ChatActivity) => void) => Promise<ChatOutcome>
-    >(async () => ({
-      kind: 'reply',
-      text: 'From Claude Code',
-    })),
-    stop: vi.fn<(conversation: string) => Promise<void>>(async () => {}),
-    forget: vi.fn<(conversation: string) => void>(),
   },
   media: { owns: vi.fn<(file: string) => boolean>(() => false) },
 }
@@ -811,34 +808,54 @@ describe('the Tasks chat', () => {
     ]
     expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ attachments }))).toEqual({
       ok: true,
-      value: { kind: 'reply', text: 'From Claude Code' },
+      value: { kind: 'reply', text: 'From claude' },
     })
-    expect(issueChat.claudeWriter.send).toHaveBeenCalledWith(
+    expect(issueChat.writers.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        harness: 'claude',
+        agent: expect.objectContaining({ effort: 'high' }),
+      }),
       expect.objectContaining({ conversation: 'c1', attachments, projects: [project] }),
       expect.any(Function),
     )
-    // The conversation starts afresh in OpenCode, should it go on there.
-    expect(issueChat.writer.forget).toHaveBeenCalledWith('c1')
-    expect(issueChat.writer.send).not.toHaveBeenCalled()
+    expect(issueChat.writers.send.mock.calls[0]?.[1]).not.toHaveProperty('agentId')
   })
 
-  it('refuses what is attached by no whole path, and an agent that writes no issues', async () => {
+  it('sends a turn to an agent of any harness, as its sessions start', async () => {
+    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ agentId: 'codex' }))).toEqual({
+      ok: true,
+      value: { kind: 'reply', text: 'From codex' },
+    })
+    expect(issueChat.writers.send).toHaveBeenCalledWith(
+      { harness: 'codex', agent: { provider: ownProvider('codex'), model: null, effort: 'high' } },
+      expect.objectContaining({ conversation: 'c1' }),
+      expect.any(Function),
+    )
+  })
+
+  it('refuses what is attached by no whole path, and an agent that is gone', async () => {
     const loose = { name: 'a.txt', kind: 'file' as const, path: 'a.txt', fresh: true }
     expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ attachments: [loose] }))).toEqual({
       ok: false,
       message: 'Invalid request.',
     })
-    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ agentId: 'codex' }))).toEqual({
+    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ agentId: 'gone' }))).toEqual({
       ok: false,
-      message: 'Only OpenCode and Claude Code agents write issues.',
+      message: 'The agent that writes issues is gone. Pick another.',
     })
-    expect(issueChat.claudeWriter.send).not.toHaveBeenCalled()
-    expect(issueChat.writer.send).not.toHaveBeenCalled()
+    expect(issueChat.writers.send).not.toHaveBeenCalled()
+  })
+
+  it('stops and forgets a conversation in every harness', async () => {
+    electron.listeners.get(IpcChannel.stopIssueChat)?.(trusted, 'c1')
+    electron.listeners.get(IpcChannel.forgetIssueChat)?.(trusted, 'c1')
+    expect(issueChat.writers.stop).toHaveBeenCalledWith('c1')
+    expect(issueChat.writers.forget).toHaveBeenCalledWith('c1')
   })
 
   it("keeps each computer's conversations its own, and tells it alone what the agent does in them", async () => {
     const api = hostApi()
-    issueChat.claudeWriter.send.mockImplementationOnce(async (_turn, onActivity) => {
+    issueChat.writers.send.mockImplementationOnce(async (_agent, _turn, onActivity) => {
       onActivity({ kind: 'thinking' })
       return { kind: 'reply', text: 'From Claude Code' }
     })
@@ -846,7 +863,8 @@ describe('the Tasks chat', () => {
       ok: true,
       value: { kind: 'reply', text: 'From Claude Code' },
     })
-    expect(issueChat.claudeWriter.send).toHaveBeenCalledWith(
+    expect(issueChat.writers.send).toHaveBeenCalledWith(
+      expect.objectContaining({ harness: 'claude' }),
       expect.objectContaining({ conversation: 'phone-1/c1' }),
       expect.any(Function),
     )
@@ -860,8 +878,8 @@ describe('the Tasks chat', () => {
     )
     api.stopIssueChat('phone-1', 'c1')
     api.forgetIssueChat('phone-1', 'c1')
-    expect(issueChat.claudeWriter.stop).toHaveBeenCalledWith('phone-1/c1')
-    expect(issueChat.writer.forget).toHaveBeenCalledWith('phone-1/c1')
+    expect(issueChat.writers.stop).toHaveBeenCalledWith('phone-1/c1')
+    expect(issueChat.writers.forget).toHaveBeenCalledWith('phone-1/c1')
     // Its paths say nothing here.
     const shot = { name: 'shot.png', kind: 'image' as const, path: '/tmp/shot.png', fresh: true }
     expect(await api.sendIssueChat('phone-1', chatTurn({ attachments: [shot] }))).toEqual({

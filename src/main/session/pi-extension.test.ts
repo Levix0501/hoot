@@ -2,14 +2,22 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import hoot, {
   HOOT_PI_PROVIDER,
+  HOOT_PI_READABLE,
   messageReport,
   modelReport,
+  readableFolders,
+  toolBlock,
+  toolPath,
+  windowsDrivePath,
   type PiApi,
   type PiContext,
   type PiModelEvent,
+  type PiToolCall,
+  type ToolBlock,
 } from '../../../resources/pi-extension/hoot'
 import { HOOT_ENV } from '../../shared/hoot-cli'
 import type { CatalogModel, ModelCatalogs, Provider } from '../../shared/providers'
@@ -174,11 +182,11 @@ describe('piSessionProvider', () => {
 
 /** A Pi that records what Hoot's extension gives it, and runs the handlers it registers. */
 function fakePi() {
-  const handlers: Record<string, Array<(event: unknown, context: PiContext) => void>> = {}
+  const handlers: Record<string, Array<(event: unknown, context: PiContext) => unknown>> = {}
   const providers: Array<{ name: string; config: Record<string, unknown> }> = []
   const pi: PiApi = {
-    on(event: string, handler: (event: never, context: PiContext) => void) {
-      ;(handlers[event] ??= []).push(handler as (event: unknown, context: PiContext) => void)
+    on(event: string, handler: (event: never, context: never) => unknown) {
+      ;(handlers[event] ??= []).push(handler as (event: unknown, context: PiContext) => unknown)
     },
     registerProvider(name, config) {
       providers.push({ name, config })
@@ -380,5 +388,130 @@ describe('the extension Hoot gives Pi', () => {
     hoot(fake.pi)
     expect(fake.registered()).toEqual([])
     expect(fake.providers).toEqual([])
+  })
+})
+
+/** A folder of a writer's run, a folder attached in it, and what is around them. */
+function writerFolders() {
+  const base = fs.mkdtempSync(path.join(root, 'writer-'))
+  const work = path.join(base, 'work')
+  const attached = path.join(base, 'attached')
+  const sibling = path.join(base, 'attached sib')
+  const outside = path.join(base, 'outside')
+  for (const folder of [work, attached, sibling, outside]) fs.mkdirSync(folder)
+  fs.writeFileSync(path.join(attached, 'notes.txt'), 'notes')
+  fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret')
+  // A link inside, to a folder outside, as Windows makes one without leave.
+  fs.symlinkSync(outside, path.join(attached, 'link'), 'junction')
+  return { base, work, attached, sibling, outside }
+}
+
+/** A call of a tool that looks at `target`. */
+const lookAt = (target: string, toolName = 'read'): PiToolCall => ({
+  toolName,
+  input: { path: target },
+})
+
+describe('the extension Hoot gives a run of Pi that writes an issue', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('lets the tools that look at files look in the folders given, and nowhere else', () => {
+    const { work, attached, sibling, outside } = writerFolders()
+    const given = readableFolders(JSON.stringify([work, attached]))
+    const context = { cwd: work }
+    const verdict = (call: PiToolCall): ToolBlock | undefined => toolBlock(call, context, given)
+    for (const call of [
+      lookAt(path.join(attached, 'notes.txt')),
+      lookAt(`@${path.join(attached, 'notes.txt')}`),
+      lookAt(path.join('..', 'attached', 'notes.txt')),
+      lookAt(path.join(attached, 'missing.txt')),
+      lookAt(attached, 'ls'),
+      { toolName: 'ls', input: {} },
+      { toolName: 'grep', input: { pattern: 'notes', path: attached } },
+      { toolName: 'find', input: { pattern: '*.txt', path: attached } },
+    ]) {
+      expect({ call, verdict: verdict(call) }).toEqual({ call, verdict: undefined })
+    }
+    for (const call of [
+      lookAt(path.join(outside, 'secret.txt')),
+      lookAt(path.join(attached, '..', 'outside', 'secret.txt')),
+      lookAt(path.join(sibling, 'a.txt')),
+      lookAt(path.join(attached, 'link', 'secret.txt')),
+      lookAt(path.join(attached, 'link'), 'ls'),
+      lookAt(path.parse(root).root, 'ls'),
+      lookAt(pathToFileURL(path.join(outside, 'secret.txt')).href),
+      { toolName: 'grep', input: { pattern: 'secret', path: outside } },
+      { toolName: 'find', input: { pattern: '*', path: outside } },
+    ]) {
+      expect({ call, verdict: verdict(call) }).toMatchObject({
+        call,
+        verdict: {
+          block: true,
+          reason: expect.stringContaining('is outside the folders you may look at.'),
+        },
+      })
+    }
+    expect(verdict({ toolName: 'bash', input: { command: 'cat /etc/hosts' } })).toEqual({
+      block: true,
+      reason: 'bash is not available here.',
+    })
+    // With no folder given, nothing.
+    expect(toolBlock(lookAt(path.join(attached, 'notes.txt')), context, [])).toMatchObject({
+      block: true,
+    })
+  })
+
+  it('reads paths as Pi’s tools do', () => {
+    const home = path.resolve('/home/me')
+    const cwd = path.resolve('/work')
+    expect(toolPath('~', cwd, home)).toBe(home)
+    expect(toolPath('~/notes.txt', cwd, home)).toBe(path.join(home, 'notes.txt'))
+    expect(toolPath('@notes.txt', cwd, home)).toBe(path.join(cwd, 'notes.txt'))
+    expect(toolPath('a\u00a0b.txt', cwd, home)).toBe(path.join(cwd, 'a b.txt'))
+    expect(windowsDrivePath('/c/Users/me')).toBe('C:\\Users\\me')
+    expect(windowsDrivePath('/mnt/d/work')).toBe('D:\\work')
+    expect(windowsDrivePath('/cygdrive/e')).toBe('E:\\')
+    expect(windowsDrivePath('/usr/local')).toBe('/usr/local')
+    expect(windowsDrivePath('//server/share')).toBe('//server/share')
+  })
+
+  it('takes the folders as a JSON array of whole paths, and nothing else', () => {
+    const { attached } = writerFolders()
+    expect(readableFolders(JSON.stringify([attached, 'relative', 7]))).toEqual([
+      fs.realpathSync.native(attached),
+    ])
+    expect(readableFolders('{')).toEqual([])
+    expect(readableFolders('"/a"')).toEqual([])
+    expect(readableFolders(undefined)).toEqual([])
+  })
+
+  it('gives Pi the provider, keeps its tools to the folders, and reports nothing', () => {
+    const { work, attached, outside } = writerFolders()
+    inSession(path.join(root, 'writer-unreported.jsonl'))
+    const file = path.join(root, 'writer.pi-provider.json')
+    const config = { name: 'Kimi', baseUrl: 'https://api.moonshot.cn/anthropic', models: [] }
+    fs.writeFileSync(file, JSON.stringify({ name: 'hoot-kimi', reportedAs: 'hoot-p-kimi', config }))
+    vi.stubEnv(HOOT_ENV.piProvider, file)
+    vi.stubEnv(HOOT_ENV.piReadable, JSON.stringify([work, attached]))
+    const handlers: Array<(event: PiToolCall, context: { cwd: string }) => unknown> = []
+    const providers: string[] = []
+    const pi = {
+      on(event: string, handler: (event: PiToolCall, context: { cwd: string }) => unknown) {
+        expect(event).toBe('tool_call')
+        handlers.push(handler)
+      },
+      registerProvider(name: string) {
+        providers.push(name)
+      },
+    } as unknown as PiApi
+    hoot(pi)
+    expect(providers).toEqual(['hoot-kimi'])
+    expect(handlers).toHaveLength(1)
+    const handle = handlers[0]!
+    expect(handle(lookAt(path.join(attached, 'notes.txt')), { cwd: work })).toBeUndefined()
+    expect(handle(lookAt(path.join(outside, 'secret.txt')), { cwd: work })).toMatchObject({
+      block: true,
+    })
+    expect(HOOT_PI_READABLE).toBe(HOOT_ENV.piReadable)
   })
 })

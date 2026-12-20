@@ -24,6 +24,8 @@ interface CodexConfig {
   model: string | null
   reasoningEffort: string | null
   hasCatalog: boolean
+  /** Where Codex keeps its sign-in (`cli_auth_credentials_store`); `null` for its default. */
+  credentialsStore: string | null
 }
 
 type JsonObject = Record<string, unknown>
@@ -56,9 +58,10 @@ export async function readCodexConfig(env: Env, home: string): Promise<CodexConf
       model: stringOf(parsed?.model),
       reasoningEffort: stringOf(parsed?.model_reasoning_effort),
       hasCatalog: stringOf(parsed?.model_catalog_json) !== null,
+      credentialsStore: stringOf(parsed?.cli_auth_credentials_store),
     }
   } catch {
-    return { model: null, reasoningEffort: null, hasCatalog: false }
+    return { model: null, reasoningEffort: null, hasCatalog: false, credentialsStore: null }
   }
 }
 

@@ -122,6 +122,8 @@ function activityText(activity: ChatActivity): string {
       if (activity.tool === 'read') return `Reading ${activity.target}`
       if (activity.tool === 'grep') return `Searching for ${activity.target}`
       if (activity.tool === 'glob') return `Looking for ${activity.target}`
+      if (activity.tool === 'list') return `Listing ${activity.target || 'files'}`
+      if (activity.tool === 'run') return `Running ${activity.target}`
       return activity.target === '' ? activity.tool : `${activity.tool} ${activity.target}`
   }
 }
@@ -155,9 +157,8 @@ function Working({ work }: { work: { activity: ChatActivity; since: number } }) 
 }
 
 /**
- * The agent that writes the issues, picked among the OpenCode and Claude
- * Code agents set up on the Agents page; without any, the menu opens that
- * page.
+ * The agent that writes the issues, picked among the agents set up on the
+ * Agents page; without any, the menu opens that page.
  */
 function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement | null> }) {
   const picked = useIssueChat((state) => state.writer)
@@ -403,7 +404,7 @@ export function IssueChat({
     return () => observer.disconnect()
   }, [talking])
   // The writer's OpenCode starts as the page shows, so that the first turn
-  // need not wait for it; Claude Code starts with each turn.
+  // need not wait for it; the other agents start with each turn.
   const writerHarness = useAppStore((state) => chatWriter(picked, state)?.harness ?? null)
   useEffect(() => {
     if (writerHarness === 'opencode') api.warmIssueChat()

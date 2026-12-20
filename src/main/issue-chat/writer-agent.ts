@@ -19,13 +19,28 @@ export interface WriterAgents {
 }
 
 /**
+ * An agent of Hoot's that writes issues as its sessions would start: on its
+ * provider, with its model and effort level.
+ */
+export interface SessionWriterAgent {
+  provider: Provider
+  /** The model it starts with; `null` for its provider's first, or its harness's own default. */
+  model: string | null
+  /** The effort level it starts at; `null` for its model's own. */
+  effort: string | null
+}
+
+/**
  * The agent that writes issues, as the chat runs it: an OpenCode one on its
  * model, in the chat's server of OpenCode's (see `IssueWriter`), a Claude
- * Code one as its sessions start (see `ClaudeIssueWriter`).
+ * Code one as its sessions start (see `ClaudeIssueWriter`), and one of
+ * another harness as its sessions start too (see `CodexIssueWriter`,
+ * `PiIssueWriter` and `AntigravityIssueWriter`).
  */
 export type WriterAgent =
   | { harness: 'opencode'; model: WriterModel }
   | { harness: 'claude'; agent: ClaudeWriterAgent }
+  | { harness: 'codex' | 'pi' | 'antigravity'; agent: SessionWriterAgent }
 
 /**
  * The model an OpenCode agent writes issues on, as its sessions of
@@ -56,10 +71,11 @@ function openCodeWriterModel(
 
 /**
  * The agent of `agentId`, as the chat runs it to write issues (see
- * `WriterAgent`): a Claude Code one as a new session of it starts, on its
- * provider, model and effort level, with its model map. Throws, in words the
- * chat shows, for an agent that is gone or of another harness, and for one
- * whose provider is gone, cannot run in its harness or offers no model.
+ * `WriterAgent`): one of a harness other than OpenCode as a new session of
+ * it starts, on its provider, model and effort level, a Claude Code one with
+ * its model map too. Throws, in words the chat shows, for an agent that is
+ * gone, and for one whose provider is gone, cannot run in its harness or
+ * offers no model.
  */
 export function writerAgent(
   agentId: string,
@@ -69,24 +85,27 @@ export function writerAgent(
   const agent = agents.agent(agentId)
   if (agent === undefined) throw new Error('The agent that writes issues is gone. Pick another.')
   const { harness } = agent
-  if (harness !== 'opencode' && harness !== 'claude') {
-    throw new Error('Only OpenCode and Claude Code agents write issues.')
-  }
   const provider = agents.provider(agent.providerId)
   if (provider === undefined || !canRun(provider, harness)) {
     throw new Error("The agent's provider is gone.")
   }
-  if (harness === 'opencode') {
-    return { harness, model: openCodeWriterModel(agent, provider, catalogs) }
-  }
-  return {
-    harness,
-    agent: {
-      provider,
-      model: agent.model,
-      effort: agent.effort,
-      modelMap: agent.modelMap,
-      leavesRoles: leavesRolesToClaude(provider, agent.model, catalogs),
-    },
+  switch (harness) {
+    case 'opencode':
+      return { harness, model: openCodeWriterModel(agent, provider, catalogs) }
+    case 'claude':
+      return {
+        harness,
+        agent: {
+          provider,
+          model: agent.model,
+          effort: agent.effort,
+          modelMap: agent.modelMap,
+          leavesRoles: leavesRolesToClaude(provider, agent.model, catalogs),
+        },
+      }
+    case 'codex':
+    case 'pi':
+    case 'antigravity':
+      return { harness, agent: { provider, model: agent.model, effort: agent.effort } }
   }
 }

@@ -27,6 +27,15 @@ export function setEnvVariable(
   env[name] = value
 }
 
+/** Removes a variable of the environment, in any case on Windows. */
+export function removeEnvVariable(
+  env: Env,
+  name: string,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  for (const key of namesOf(env, name, platform)) delete env[key]
+}
+
 /** Copies a `process.env`-like object, dropping unset values. */
 export function toEnv(source: NodeJS.ProcessEnv): Env {
   const env: Env = {}

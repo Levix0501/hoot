@@ -3,10 +3,10 @@ import type { IssuePriority } from './issues'
 /**
  * The Tasks page's chat, where needs come in: the user says what needs
  * doing in one of their projects, and the agent of Hoot's they picked to
- * write issues, an OpenCode or Claude Code one, answers with an issue about
- * that project, written from what the user says and attaches alone, which
- * what is said next changes until the user confirms it. The agent runs in
- * Hoot's main process; the window keeps the conversation.
+ * write issues, of any harness, answers with an issue about that project,
+ * written from what the user says and attaches alone, which what is said
+ * next changes until the user confirms it. The agent runs in Hoot's main
+ * process; the window keeps the conversation.
  */
 
 /** What the chat's agent is doing right now. */
@@ -73,7 +73,7 @@ export interface ChatTurn {
    * none, and while an issue is being talked about, as it has its own.
    */
   picked: number | null
-  /** The id of the agent of Hoot's that writes the issue, an OpenCode or Claude Code one. */
+  /** The id of the agent of Hoot's that writes the issue. */
   agentId: string
   text: string
   /** The issue being talked about, as the user has it now; `null` for none. */

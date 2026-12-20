@@ -108,13 +108,10 @@ export async function setTaskAgent(
 
 /**
  * The agent that writes a computer's issues, as its Tasks page picks it:
- * its default agent where that is an OpenCode or Claude Code one, else the
- * first that is; `null` without any.
+ * its default agent, else the first; `null` without any.
  */
 export function writerAgentOf(agents: readonly Agent[] | null): Agent | null {
-  const writers = (agents ?? []).filter(
-    (agent) => agent.harness === 'opencode' || agent.harness === 'claude',
-  )
+  const writers = agents ?? []
   return writers.find((agent) => agent.isDefault) ?? writers[0] ?? null
 }
 
@@ -174,7 +171,7 @@ export async function say(computerId: string, text: string): Promise<void> {
   const writer = writerAgentOf(view.agents)
   const answer =
     writer === null
-      ? { ok: false as const, message: `Set up an OpenCode or Claude Code agent on ${view.name}.` }
+      ? { ok: false as const, message: `Set up an agent on ${view.name}.` }
       : await client.sendIssueChat({
           conversation: conversation.id,
           // While an issue is talked about, the project is its own.

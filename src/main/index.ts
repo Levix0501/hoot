@@ -90,13 +90,17 @@ import {
 } from './providers/opencode-config'
 import { OpenCodeServers } from './providers/opencode-server'
 import { ChatMediaStore } from './issue-chat/chat-media'
+import { AntigravityIssueWriter } from './issue-chat/antigravity-writer'
 import { ClaudeIssueWriter } from './issue-chat/claude-writer'
+import { CodexIssueWriter } from './issue-chat/codex-writer'
 import {
   IssueWriter,
   issueWriterConfig,
   issueWriterEnv,
   prepareIssueWriterHome,
 } from './issue-chat/issue-writer'
+import { PiIssueWriter } from './issue-chat/pi-writer'
+import { IssueWriters } from './issue-chat/writers'
 import { ModelsDev } from './providers/models-dev'
 import { ProviderService } from './providers/provider-service'
 import { ProviderStore } from './providers/provider-store'
@@ -110,7 +114,13 @@ import {
 import { PtyHostClient } from './pty/pty-host-client'
 import { QuitGuard } from './quit-guard'
 import { RoutineStore } from './routines/routine-store'
-import { agentCommandOf, resolveLaunch, type AgentLaunch, type ChatLaunch } from './session/launch'
+import {
+  agentCommandOf,
+  noSelfUpdateEnv,
+  resolveLaunch,
+  type AgentLaunch,
+  type ChatLaunch,
+} from './session/launch'
 import { antigravityHooksFolder } from './session/antigravity-hooks'
 import {
   ClaudeCodePlugin,
@@ -373,8 +383,9 @@ const openCodeServers = new OpenCodeServers({
 })
 /**
  * Where the Tasks page's chat keeps what is its own: its server of
- * OpenCode's home, the folder its agent works in, the settings its runs of
- * Claude Code start with, and its copies.
+ * OpenCode's home, the folders its agents work in, the files its runs of
+ * other harnesses start with, Pi's conversations, Codex's on providers of
+ * the user's, and its copies.
  */
 const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
 const issueChatHome = path.join(issueChatFolder, 'home')
@@ -415,31 +426,74 @@ const issueWriter = new IssueWriter({
   folder: path.join(issueChatFolder, 'work'),
 })
 /**
- * The chat's agent where a Claude Code one writes the issues: the Claude
- * Code its sessions run (see `agentCommandOf`), found again for each turn,
- * in the same folder as OpenCode's, with its own updater off where Hoot
- * keeps it up to date, as in its sessions.
+ * How the chat's runs of an agent other than OpenCode's run its harness: the
+ * copy its sessions run (see `agentCommandOf`), found again for each turn,
+ * once no update replaces its files, as the program that runs it (see
+ * `commandProgram`), with the login shell's environment, its own updater
+ * off where Hoot keeps it up to date, as in its sessions (see
+ * `noSelfUpdateEnv`); with the command itself, as Codex's catalog support
+ * is read for it (see `codexCatalogSupport`).
+ */
+async function issueWriterCommand(
+  id: CodingToolId,
+): Promise<{ file: string; args: string[]; env: Env; command: string }> {
+  // Not while its files are being replaced, as an update does.
+  await agents.ready(id)
+  const login = await tools.getLoginEnvironment()
+  const readVersion = launchVersions()
+  const found = await agentCommandOf(getCodingTool(id), login.env, os.homedir(), (command) =>
+    readVersion(id, command, login.env),
+  )
+  const program = await commandProgram(found, login.env)
+  const env = { ...login.env }
+  if (!agents.updatesItself(id)) {
+    for (const [name, value] of Object.entries(noSelfUpdateEnv(id)))
+      setEnvVariable(env, name, value)
+  }
+  return { file: program.file, args: program.args, env, command: found }
+}
+/**
+ * The chat's agents where one of another harness writes the issues, each
+ * run as its sessions run it (see `issueWriterCommand`): Claude Code's,
+ * Codex's and Pi's in the same folder as OpenCode's, Antigravity CLI's in
+ * one of its own, which holds the file of its agent.
  */
 const claudeIssueWriter = new ClaudeIssueWriter({
-  command: async () => {
-    // Not while Claude Code's files are being replaced, as an update does.
-    await agents.ready('claude')
-    const login = await tools.getLoginEnvironment()
-    const readVersion = launchVersions()
-    const found = await agentCommandOf(
-      getCodingTool('claude'),
-      login.env,
-      os.homedir(),
-      (command) => readVersion('claude', command, login.env),
-    )
-    const program = await commandProgram(found, login.env)
-    const env = { ...login.env }
-    if (!agents.updatesItself('claude')) setEnvVariable(env, 'DISABLE_AUTOUPDATER', '1')
-    return { file: program.file, args: program.args, env }
-  },
+  command: () => issueWriterCommand('claude'),
   folder: path.join(issueChatFolder, 'work'),
   settingsFolder: path.join(issueChatFolder, 'claude-settings'),
   catalogs: () => modelsDev.catalogs(),
+})
+const codexIssueWriter = new CodexIssueWriter({
+  command: () => issueWriterCommand('codex'),
+  catalogSupport: codexCatalogSupport,
+  userConfig: (env) => readCodexConfig(env, os.homedir()),
+  folder: path.join(issueChatFolder, 'work'),
+  settingsFolder: path.join(issueChatFolder, 'codex-settings'),
+  homeFolder: path.join(issueChatFolder, 'codex-home'),
+  catalogs: () => modelsDev.catalogs(),
+})
+const piIssueWriter = new PiIssueWriter({
+  command: () => issueWriterCommand('pi'),
+  extension: async () => (await sessionResources()).piExtension,
+  folder: path.join(issueChatFolder, 'work'),
+  settingsFolder: path.join(issueChatFolder, 'pi-settings'),
+  sessionsFolder: path.join(issueChatFolder, 'pi-sessions'),
+  catalogs: () => modelsDev.catalogs(),
+})
+const antigravityIssueWriter = new AntigravityIssueWriter({
+  command: () => issueWriterCommand('antigravity'),
+  folder: path.join(issueChatFolder, 'antigravity'),
+  home: os.homedir(),
+  tempFolder: path.join(issueChatFolder, 'antigravity-temp'),
+})
+/** The chat's agent of each harness, of which the one the user picked writes each turn. */
+const issueWriters = new IssueWriters({
+  opencode: issueWriter,
+  claude: claudeIssueWriter,
+  codex: codexIssueWriter,
+  pi: piIssueWriter,
+  antigravity: antigravityIssueWriter,
 })
 /** A thumbnail of a file as Finder shows one, which Quick Look makes (see `ChatMediaStore.thumbnail`). */
 async function quickLookThumbnail(file: string): Promise<string | null> {
@@ -688,9 +742,10 @@ const agents = new AgentService({
     if (id === 'opencode') {
       await openCodeServers.stopAll()
       await stopIssueChat()
+    } else {
+      // The chat's runs of the other harnesses run their programs too.
+      issueWriters.close(id)
     }
-    // The chat's runs of Claude Code run its program too.
-    if (id === 'claude') claudeIssueWriter.close()
   },
   // Windows keeps a running program's files from being replaced.
   holdUpdates:
@@ -698,7 +753,7 @@ const agents = new AgentService({
       ? (id) =>
           sessions.runningIdsOf(id).length > 0 ||
           (id === 'opencode' && (openCodeServers.runsAny() || issueChatServers.runsAny())) ||
-          (id === 'claude' && claudeIssueWriter.busy())
+          issueWriters.busy(id)
       : undefined,
   launchOptions: async (tool, detection) => {
     const { env } = detection.login
@@ -1101,7 +1156,7 @@ if (!app.requestSingleInstanceLock()) {
       await agents.stopAll()
       // Its conversation is the window's, which goes on with a new server.
       await stopIssueChat()
-      claudeIssueWriter.close()
+      issueWriters.close()
       // hoot then says that Hoot is not running (hook events fall back to the daemon).
       await hootServer?.stop()
       // The other computers then see this one go offline.
@@ -1485,7 +1540,7 @@ function startWithDatabase(database: DatabaseSync): void {
     worktreeJobs,
     projectFolders: folders,
     sessionStarts,
-    issueChat: { writer: issueWriter, claudeWriter: claudeIssueWriter, media: chatMedia },
+    issueChat: { writers: issueWriters, media: chatMedia },
     inspectProjectFolder: async (directory) => {
       try {
         return await inspectAddProject(directory, await projectGit())

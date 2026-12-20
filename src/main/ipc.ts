@@ -142,9 +142,8 @@ import {
   writeTextFile,
 } from './files/folder-files'
 import { attachDialogProperties, type ChatMediaStore } from './issue-chat/chat-media'
-import type { ClaudeIssueWriter } from './issue-chat/claude-writer'
-import type { IssueWriter } from './issue-chat/issue-writer'
 import { writerAgent } from './issue-chat/writer-agent'
+import type { IssueWriters } from './issue-chat/writers'
 import {
   issueBranch,
   issueDescription,
@@ -268,10 +267,8 @@ export interface IpcDependencies {
   sessionStarts: SessionStartRequests
   /** The Tasks page's chat: its agent, and the copies of what is attached in it. */
   issueChat: {
-    /** The chat's agent where an OpenCode one writes the issues. */
-    writer: IssueWriter
-    /** The chat's agent where a Claude Code one writes them. */
-    claudeWriter: ClaudeIssueWriter
+    /** The chat's agents, one for each harness. */
+    writers: IssueWriters
     media: ChatMediaStore
   }
   /** What adding a folder as a project takes: nothing, or a first commit after a confirmation. */
@@ -2822,31 +2819,21 @@ export function registerIpc(deps: IpcDependencies): void {
     onActivity: (activity: ChatActivity) => void,
   ): Promise<ChatResult<ChatOutcome>> => {
     const { agentId: writer, ...rest } = turn
-    const { writer: openCode, claudeWriter: claude } = deps.issueChat
     return chatResult(async () => {
       const agent = writerAgent(writer, deps.providers, deps.models.catalogs())
       const projects = deps.projects.list()
-      // A conversation goes on in the harness of the agent that writes now;
-      // back in the other one, it starts afresh there.
-      if (agent.harness === 'claude') {
-        openCode.forget(turn.conversation)
-        return claude.send({ ...rest, agent: agent.agent, projects }, onActivity)
-      }
-      claude.forget(turn.conversation)
-      return openCode.send({ ...rest, model: agent.model, projects }, onActivity)
+      return deps.issueChat.writers.send(agent, { ...rest, projects }, onActivity)
     })
   }
   const stopIssueChat = (conversation: string) => {
-    void deps.issueChat.writer.stop(conversation)
-    void deps.issueChat.claudeWriter.stop(conversation)
+    void deps.issueChat.writers.stop(conversation)
   }
   const forgetIssueChat = (conversation: string) => {
-    deps.issueChat.writer.forget(conversation)
-    deps.issueChat.claudeWriter.forget(conversation)
+    deps.issueChat.writers.forget(conversation)
   }
 
   on(IpcChannel.warmIssueChat, () => {
-    deps.issueChat.writer
+    deps.issueChat.writers
       .warm()
       .catch((error: unknown) => console.error("Could not start the chat's OpenCode:", error))
   })

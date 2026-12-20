@@ -61,12 +61,26 @@ const agent = (change: Partial<Agent>): Agent => ({
   ...change,
 })
 
+/** A provider of the user's that serves the Responses API, which Codex runs. */
+const gateway: Provider = {
+  ...deepseek,
+  id: 'p4',
+  name: 'Gateway',
+  presetId: null,
+  urls: { responses: 'https://gateway.example/v1' },
+  models: ['gpt-9'],
+}
+
 const agentsOf = (...list: Agent[]): WriterAgents => ({
   agent: (id) => list.find((candidate) => candidate.id === id),
   provider: (id) =>
-    [ownProvider('opencode'), ownProvider('claude'), deepseek, cloud, relay].find(
-      (provider) => provider.id === id,
-    ),
+    [
+      ...(['opencode', 'claude', 'codex', 'pi', 'antigravity'] as const).map(ownProvider),
+      deepseek,
+      cloud,
+      relay,
+      gateway,
+    ].find((provider) => provider.id === id),
 })
 
 /** Finding the agent of `id`, made of `change`, that writes issues, to call. */
@@ -158,10 +172,54 @@ describe('the agent that writes issues', () => {
     ).toMatchObject({ harness: 'claude', agent: { provider: relay, leavesRoles: true } })
   })
 
+  it('runs an agent of another harness as its sessions start, on its provider, model and effort level', () => {
+    expect(
+      writerAgent(
+        'a1',
+        agentsOf(
+          agent({
+            harness: 'codex',
+            providerId: OWN_PROVIDER_IDS.codex,
+            model: 'gpt-6.2-sol',
+            effort: 'high',
+          }),
+        ),
+        catalogs,
+      ),
+    ).toEqual({
+      harness: 'codex',
+      agent: { provider: ownProvider('codex'), model: 'gpt-6.2-sol', effort: 'high' },
+    })
+    expect(
+      writerAgent('a1', agentsOf(agent({ harness: 'codex', providerId: 'p4' })), catalogs),
+    ).toEqual({ harness: 'codex', agent: { provider: gateway, model: null, effort: null } })
+    expect(
+      writerAgent(
+        'a1',
+        agentsOf(agent({ harness: 'pi', providerId: 'p1', model: 'deepseek-pro', effort: 'max' })),
+        catalogs,
+      ),
+    ).toEqual({
+      harness: 'pi',
+      agent: { provider: deepseek, model: 'deepseek-pro', effort: 'max' },
+    })
+    expect(
+      writerAgent(
+        'a1',
+        agentsOf(agent({ harness: 'antigravity', providerId: OWN_PROVIDER_IDS.antigravity })),
+        catalogs,
+      ),
+    ).toEqual({
+      harness: 'antigravity',
+      agent: { provider: ownProvider('antigravity'), model: null, effort: null },
+    })
+  })
+
   it('refuses agents that cannot write issues, in words the chat shows', () => {
     expect(writerOf({}, 'gone')).toThrow('The agent that writes issues is gone. Pick another.')
+    // Codex runs a Responses address alone.
     expect(writerOf({ harness: 'codex', providerId: 'p1' })).toThrow(
-      'Only OpenCode and Claude Code agents write issues.',
+      "The agent's provider is gone.",
     )
     expect(writerOf({ providerId: 'p9' })).toThrow("The agent's provider is gone.")
     // OpenCode cannot reach a cloud, nor Claude Code OpenCode's free models.

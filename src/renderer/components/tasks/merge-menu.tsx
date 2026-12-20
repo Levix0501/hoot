@@ -8,8 +8,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dr
 /**
  * What merges an issue's worktree, at `worktreePath`, into the branch
  * checked out in the project folder and then deletes it, as Merge & Delete
- * in the worktree's own menu does: under a label that says so, the agents
- * to merge it with.
+ * in the worktree's own menu does, without its session's page showing, so
+ * the page stays as it is: under a label that says so, the agents to merge
+ * it with.
  */
 export function MergeEntries({
   item,
@@ -44,7 +45,9 @@ export function MergeEntries({
       <ProjectAgentMenuEntries
         components={components}
         projectRoot={item.projectRoot}
-        onSelect={(agentId) => void mergeAndDeleteWorktree(item.projectRoot, worktreePath, agentId)}
+        onSelect={(agentId) =>
+          void mergeAndDeleteWorktree(item.projectRoot, worktreePath, agentId, { show: false })
+        }
         testId={testId}
         failure="Could not start a session."
       />

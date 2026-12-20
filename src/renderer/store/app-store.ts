@@ -793,13 +793,20 @@ export interface AppState {
    * as it has since it started, that session shows, and nothing else
    * happens. Otherwise it opens a new session of the agent in the project's
    * own folder, named after the worktree, which is told what to merge and
-   * delete and judges the rest itself, with nothing checked first. Only a
-   * project folder or worktree that is gone stops it, which Hoot says. The
-   * worktree's open sessions leave the window at once, as the main process
-   * closes them; its row goes once Git no longer lists it, and its issue is
-   * done then (see `WorktreeJobs`).
+   * delete and judges the rest itself, with nothing checked first. With
+   * `show: false`, the page stays as it is: the session starts without its
+   * page showing, and one already running is left as it is. Only a project
+   * folder or worktree that is gone stops it, which Hoot says. The worktree's
+   * open sessions leave the window at once, as the main process closes them;
+   * its row goes once Git no longer lists it, and its issue is done then (see
+   * `WorktreeJobs`).
    */
-  mergeAndDeleteWorktree(projectRoot: string, worktreePath: string, agentId: string): Promise<void>
+  mergeAndDeleteWorktree(
+    projectRoot: string,
+    worktreePath: string,
+    agentId: string,
+    options?: { show?: boolean },
+  ): Promise<void>
   /**
    * Deletes a worktree and its branch with an agent, as its Delete menu
    * does. While the deletion session it last opened for the worktree has its
@@ -2301,13 +2308,15 @@ export const useAppStore = create<AppState>()((set, get) => {
   /**
    * Has an agent merge and delete, or only delete, a worktree in a new
    * session in the project's own folder, as its Merge & Delete and Delete
-   * menus do (see `mergeAndDeleteWorktree` and `deleteWorktree`).
+   * menus do (see `mergeAndDeleteWorktree` and `deleteWorktree`). Unless
+   * `show` is false, the session's page shows.
    */
   const startWorktreeJob = async (
     job: WorktreeJob,
     projectRoot: string,
     worktreePath: string,
     agentId: string,
+    show = true,
   ) => {
     const key = worktreeJobKey(job, projectRoot, worktreePath)
     const shown = jobSessions.get(key)
@@ -2315,7 +2324,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       (session) => session.id === shown && isSessionRunning(session),
     )
     if (running) {
-      get().selectSession(running.id)
+      if (show) get().selectSession(running.id)
       return
     }
     jobSessions.delete(key)
@@ -2354,13 +2363,17 @@ export const useAppStore = create<AppState>()((set, get) => {
     // them does.
     const open = openSessionsOf(get(), projectRoot, worktreePath)
     if (open.length > 0) removeSessions(open.map((session) => session.id))
-    // The change event may have shown it already.
-    set((state) => ({
-      savedSessions: state.savedSessions.some((saved) => saved.id === result.session.id)
-        ? state.savedSessions
-        : [...state.savedSessions, result.session].toSorted((a, b) => a.createdAt - b.createdAt),
-    }))
-    get().openSavedSession(result.session.id)
+    if (show) {
+      // The change event may have shown it already.
+      set((state) => ({
+        savedSessions: state.savedSessions.some((saved) => saved.id === result.session.id)
+          ? state.savedSessions
+          : [...state.savedSessions, result.session].toSorted((a, b) => a.createdAt - b.createdAt),
+      }))
+      get().openSavedSession(result.session.id)
+    } else {
+      startUnseen(result.session)
+    }
     const opened = get().sessions.find(
       (session) => session.savedSessionId === result.session.id && isSessionRunning(session),
     )
@@ -3683,8 +3696,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       addSession(projectRoot, 'shell', worktreePath)
     },
 
-    mergeAndDeleteWorktree(projectRoot, worktreePath, agentId) {
-      return startWorktreeJob('merge', projectRoot, worktreePath, agentId)
+    mergeAndDeleteWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
+      return startWorktreeJob('merge', projectRoot, worktreePath, agentId, show)
     },
 
     deleteWorktree(projectRoot, worktreePath, agentId) {

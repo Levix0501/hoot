@@ -465,7 +465,10 @@ export interface AppState {
     reason: QuitReason
     agentOperations: AgentOperationSummary[]
   } | null
-  /** Where Hoot is with a newer version of itself, which an Update button beside Settings offers. */
+  /**
+   * Where Hoot is with a newer version of itself, which the update button at
+   * the foot of the column of projects offers.
+   */
   update: UpdateState
   /** How Hoot's latest look for a newer version went; `null` until it has been read. */
   updateCheck: UpdateCheck | null

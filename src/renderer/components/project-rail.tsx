@@ -1,4 +1,11 @@
-import { CircleDotIcon, MessageSquareIcon, PlusIcon, SettingsIcon } from 'lucide-react'
+import {
+  ArrowDownIcon,
+  CircleDotIcon,
+  MessageSquareIcon,
+  PlusIcon,
+  RotateCwIcon,
+  SettingsIcon,
+} from 'lucide-react'
 import { useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { isIssueOpen } from '../../shared/issues'
@@ -13,10 +20,10 @@ import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { ComputerMenuEntries, computerConnectionText } from './computer-group'
 import { contextMenuParts, dropdownMenuParts } from './menu-parts'
 import { StateLight } from './state-light'
-import { UpdateButton } from './update-button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { Kbd } from './ui/kbd'
+import { Spinner } from './ui/spinner'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip'
 import { useComputers, useSidebarProject } from './use-sidebar-project'
 
@@ -241,17 +248,104 @@ function RailComputer({
 }
 
 /**
- * While a newer version of Hoot is out, its button, a circle across the
- * column's middle, which widens to the right over the sidebar beside the
- * column to say Update while the pointer is on it.
+ * The update button's circle: Hoot's blue, faint behind an icon of the same
+ * blue, which is darker on the light sidebar and lighter on the dark one.
+ */
+const UPDATE_CIRCLE =
+  'bg-chart-1/14 text-[oklch(0.56_0.19_259)] dark:bg-chart-1/24 dark:text-[oklch(0.76_0.13_259)]'
+
+/**
+ * The radius of the ring along the update button's circle, which is 28
+ * wide, in a line 2 wide; and the ring's length.
+ */
+const DOWNLOAD_RING_RADIUS = 13
+const DOWNLOAD_RING_LENGTH = 2 * Math.PI * DOWNLOAD_RING_RADIUS
+
+/**
+ * How much of the update has downloaded: an arc along the edge of the
+ * update button's circle, clockwise from the top, which grows smoothly from
+ * one percentage to the next; a dot to begin with, so that the download
+ * shows as started.
+ */
+function DownloadRing({ percent }: { percent: number }) {
+  const share = Math.max(2, Math.min(100, percent)) / 100
+  return (
+    <svg viewBox="0 0 28 28" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+      <circle
+        cx="14"
+        cy="14"
+        r={DOWNLOAD_RING_RADIUS}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeDasharray={DOWNLOAD_RING_LENGTH}
+        strokeDashoffset={DOWNLOAD_RING_LENGTH * (1 - share)}
+        className="transition-[stroke-dashoffset] duration-300 ease-linear motion-reduce:transition-none"
+      />
+    </svg>
+  )
+}
+
+/**
+ * While a newer version of Hoot is out, its button at the top of the
+ * column's foot, as large as Chats below it: an arrow in a blue circle,
+ * which downloads the version and then restarts Hoot into it. While the
+ * version downloads, an arc along the circle's edge shows how much has
+ * arrived; should Hoot not restart once it has (the user kept it running
+ * while agents were being installed or updated), the arrow turns into a
+ * restart one, which restarts it; while Hoot restarts, a spinner. Neither
+ * downloading nor restarting can be clicked. Its tooltip names what a
+ * click does, or how far the download is.
  */
 function RailUpdate() {
-  const shown = useAppStore((state) => state.update.kind !== 'none')
-  if (!shown) return null
+  const update = useAppStore((state) => state.update)
+  const installUpdate = useAppStore((state) => state.installUpdate)
+  if (update.kind === 'none') return null
+  const busy = update.kind === 'downloading' || update.kind === 'restarting'
+  const [label, description] =
+    update.kind === 'available'
+      ? ['Update', `Update to Hoot ${update.version}`]
+      : update.kind === 'downloading'
+        ? [
+            `Downloading ${update.percent}%`,
+            `Downloading Hoot ${update.version}, ${update.percent}%`,
+          ]
+        : update.kind === 'downloaded'
+          ? ['Restart to Update', `Restart into Hoot ${update.version}`]
+          : ['Restarting', `Restarting into Hoot ${update.version}`]
   return (
-    <div className="relative z-10 h-5 w-9 shrink-0">
-      <UpdateButton className="absolute top-0 left-2 w-max" />
-    </div>
+    <RailTooltip label={<span className="tabular-nums">{label}</span>}>
+      <button
+        type="button"
+        className={cn(BUTTON, 'h-9', busy && 'hover:bg-transparent')}
+        onClick={() => {
+          if (!busy) installUpdate()
+        }}
+        aria-disabled={busy || undefined}
+        data-testid="update-button"
+        data-state={update.kind}
+      >
+        <span
+          aria-hidden
+          className={cn('relative grid size-7 place-items-center rounded-full', UPDATE_CIRCLE)}
+        >
+          {update.kind === 'downloading' && <DownloadRing percent={update.percent} />}
+          {update.kind === 'restarting' ? (
+            <Spinner className="size-3.5" />
+          ) : update.kind === 'downloaded' ? (
+            <RotateCwIcon className="size-3.5" strokeWidth={2.25} />
+          ) : (
+            // Smaller inside the ring.
+            <ArrowDownIcon
+              className={update.kind === 'downloading' ? 'size-3' : 'size-3.5'}
+              strokeWidth={2.25}
+            />
+          )}
+        </span>
+        <span className="sr-only">{description}</span>
+      </button>
+    </RailTooltip>
   )
 }
 

@@ -5,6 +5,7 @@ import { remoteId } from '../../shared/remote'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import {
   DONE_SHOWN,
+  readyToReview,
   workItems,
   workSections,
   type WorkSession,
@@ -308,5 +309,32 @@ describe('workSections', () => {
     )
     const { done } = workSections(workItems(source({ issues })))
     expect(done.map((item) => item.issue.id)).toEqual([7, 6, 5, 4, 3])
+  })
+})
+
+describe('readyToReview', () => {
+  it('tells an issue whose agent stopped, seen or not, or ended, with a worktree', () => {
+    const states = [
+      'done',
+      'idle',
+      'ended',
+      'waiting',
+      'error',
+      'ended-unexpectedly',
+      'starting',
+      'working',
+      'running',
+      'offline',
+    ] as const
+    expect(states.filter((state) => readyToReview({ state, worktree: worktree(1) }))).toEqual([
+      'done',
+      'idle',
+      'ended',
+    ])
+  })
+
+  it('tells none without a worktree or a light', () => {
+    expect(readyToReview({ state: 'done', worktree: null })).toBe(false)
+    expect(readyToReview({ state: null, worktree: worktree(1) })).toBe(false)
   })
 })

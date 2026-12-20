@@ -52,7 +52,7 @@ export function boxIn(element: Element, page: Element): Box {
 }
 
 /** The issue of the work list with id `issueId`, as the list has it now; `null` once it left. */
-function useWorkItem(issueId: number): WorkItem | null {
+export function useWorkItem(issueId: number): WorkItem | null {
   const sections = useWorkSections()
   return useMemo(
     () =>
@@ -68,7 +68,7 @@ const hasAgentSide = (item: WorkItem): boolean =>
   item.sessionId !== null || item.stage === 'queued' || item.savedSessionId !== null
 
 /** What leads the issue's title, as on its row: its agent's light, once done a tick, else its status. */
-function Lead({ item }: { item: WorkItem }) {
+export function Lead({ item }: { item: WorkItem }) {
   return (
     <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
       {item.stage === 'done' ? (

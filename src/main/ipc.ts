@@ -118,6 +118,7 @@ import type {
   SendIssueToAgentResult,
   StartDeletionResult,
   StartMergeAndDeletionResult,
+  WorktreeChangesResult,
 } from '../shared/worktrees'
 import type { AgentService } from './agents/agent-service'
 import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-manager'
@@ -1989,6 +1990,18 @@ export function registerIpc(deps: IpcDependencies): void {
       (await remoteOf(root)?.startDeletion(...parsed.data)) ?? { ok: false, message: NOT_ADDED }
     )
   })
+
+  handle(
+    IpcChannel.readWorktreeChanges,
+    async (_event, ...args): Promise<WorktreeChangesResult> => {
+      const parsed = worktreeArguments.safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+      const [root, worktreePath] = parsed.data
+      // The Tasks page reviews this computer's work only.
+      if (isRemotePath(root)) return { ok: false, message: 'Not on this computer.' }
+      return deps.worktrees.changes(root, worktreePath)
+    },
+  )
 
   on(IpcChannel.revealWorktree, (...args) => {
     const parsed = worktreeArguments.safeParse(args)

@@ -69,6 +69,7 @@ import type {
   SendIssueToAgentResult,
   StartDeletionResult,
   StartMergeAndDeletionResult,
+  WorktreeChangesResult,
   WorktreeInfo,
 } from './worktrees'
 
@@ -407,6 +408,7 @@ export const IpcChannel = {
   removeWorktree: 'worktrees:remove',
   startMergeAndDeletion: 'worktrees:start-merge-and-deletion',
   startDeletion: 'worktrees:start-deletion',
+  readWorktreeChanges: 'worktrees:read-changes',
   revealWorktree: 'worktrees:reveal',
   copyWorktreePath: 'worktrees:copy-path',
   listProjectFolders: 'project-folders:list',
@@ -922,6 +924,12 @@ export interface HootApi {
     worktreePath: string,
     agentId: string,
   ): Promise<StartDeletionResult>
+  /**
+   * What a worktree of a project on this computer changed, against what a
+   * merge would take it into (see `WorktreeChange`), or why it cannot be
+   * told, as once the worktree is gone.
+   */
+  readWorktreeChanges(projectRoot: string, worktreePath: string): Promise<WorktreeChangesResult>
   revealWorktree(projectRoot: string, worktreePath: string): void
   copyWorktreePath(projectRoot: string, worktreePath: string): void
   /**

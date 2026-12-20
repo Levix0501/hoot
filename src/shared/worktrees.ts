@@ -353,6 +353,36 @@ export type StartDeletionResult =
   | { ok: false; message: string }
 
 /**
+ * A file a worktree changed, against the branch a merge would take it into:
+ * in one of its repositories, its files now, committed or not, and those Git
+ * does not ignore, against where its branch and that one parted.
+ */
+export interface WorktreeChange {
+  /** Its path from the worktree's root, with `/` between folders, also in an inner repository. */
+  path: string
+  /** Where it was, from the worktree's root, when Git found it renamed; else `null`. */
+  oldPath: string | null
+  status: 'added' | 'deleted' | 'renamed' | 'modified'
+  /** Its text where the branches parted; `null` where it was not there, or when left out. */
+  before: string | null
+  /** Its text now; `null` once it is gone, or when left out. */
+  after: string | null
+  /**
+   * Why its text is left out: a binary file, one too large to show, or a
+   * submodule, whose change is a commit; `null` when it is not.
+   */
+  omitted: 'binary' | 'large' | 'submodule' | null
+}
+
+/**
+ * What a worktree changed (see `WorktreeChange`), or why it cannot be told,
+ * as when the worktree is gone.
+ */
+export type WorktreeChangesResult =
+  | { ok: true; files: WorktreeChange[] }
+  | { ok: false; message: string }
+
+/**
  * The number of the issue a branch is one of, as Hoot named the branches of
  * issues before it recorded which issue a worktree is for: 12 for `issue-12`,
  * `issue-12-2` or `issue-12-login`; `null` for any other name.

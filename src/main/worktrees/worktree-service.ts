@@ -19,6 +19,7 @@ import {
   type NewWorktreeOptionsResult,
   type RemoveWorktreeResult,
   type SourceWorktree,
+  type WorktreeChangesResult,
   type WorktreeInfo,
 } from '../../shared/worktrees'
 import {
@@ -29,6 +30,7 @@ import {
   type GitResult,
   type WorktreeEntry,
 } from '../git/git'
+import { readChanges } from './changes'
 import type { DeletionPlan } from './deletion'
 import type { WorktreeLayout } from './layout'
 import { checkedOutBranch, type MergePlan, type MergeRepository } from './merge'
@@ -976,6 +978,28 @@ export class WorktreeService extends EventEmitter<{
         })),
       },
     }
+  }
+
+  /**
+   * What a worktree changed, against what a merge would take it into (see
+   * `readChanges`), in the project's repository and in each inner repository
+   * the worktree has a member of: those found last, looked for first only
+   * when they never were, since a look reads the whole project folder.
+   * Nothing when the project is not in the list, or the worktree or its
+   * folder is gone.
+   */
+  async changes(projectRoot: string, worktreePath: string): Promise<WorktreeChangesResult> {
+    const state = this.projects.get(projectRoot)
+    if (!state) return { ok: false, message: 'The project is not in the list.' }
+    await state.ready
+    if (state.inner === null) await this.discover(state)
+    const worktree = state.worktrees.find((candidate) => candidate.path === worktreePath)
+    if (!worktree || worktree.missing) {
+      return { ok: false, message: `The worktree no longer exists: ${worktreePath}` }
+    }
+    const context = await this.options.gitContext()
+    const members = await this.memberBranches(context, state, worktree.path, worktree.branch)
+    return { ok: true, files: await readChanges(context, members) }
   }
 
   /**

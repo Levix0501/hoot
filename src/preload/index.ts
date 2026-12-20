@@ -168,6 +168,8 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.startMergeAndDeletion, projectRoot, worktreePath, agentId),
   startDeletion: (projectRoot, worktreePath, agentId) =>
     ipcRenderer.invoke(IpcChannel.startDeletion, projectRoot, worktreePath, agentId),
+  readWorktreeChanges: (projectRoot, worktreePath) =>
+    ipcRenderer.invoke(IpcChannel.readWorktreeChanges, projectRoot, worktreePath),
   revealWorktree: (projectRoot, worktreePath) =>
     ipcRenderer.send(IpcChannel.revealWorktree, projectRoot, worktreePath),
   copyWorktreePath: (projectRoot, worktreePath) =>

@@ -4,6 +4,7 @@ import { cn } from '../../lib/utils'
 import { useIssueChat, type ChatWay } from '../../store/issue-chat-store'
 import type { WorkItem } from '../../store/work-items'
 import { useTopRowInset } from '../window-navigation'
+import { CHANGES_PANEL, ChangesPanel } from './changes-panel'
 import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
 import { dropOnManualIssue } from './manual-issue'
@@ -16,11 +17,15 @@ const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.inc
 
 /**
  * Whether a drag of files is the page's: one over an issue's panel is what
- * it is over, as the agent's terminal or the issue's description.
+ * it is over, as the agent's terminal or the issue's description, and one
+ * over an issue's changes is none.
  */
 const pageDrag = (event: DragEvent): boolean =>
   carriesFiles(event) &&
-  !(event.target instanceof Element && event.target.closest(`[${WORK_PANEL}]`) !== null)
+  !(
+    event.target instanceof Element &&
+    event.target.closest(`[${WORK_PANEL}], [${CHANGES_PANEL}]`) !== null
+  )
 
 /** Where files dragged over `target` would go: into the issue written by hand, else to the agent. */
 const dropWay = (target: EventTarget | null): ChatWay =>
@@ -31,7 +36,9 @@ const dropWay = (target: EventTarget | null): ChatWay =>
  * issues (see `IssueChat`), on its right the work they became (see
  * `WorkList`); where the page has no room for both, one of them, with a
  * button in its top row that shows the other. A click on an issue's row of
- * the work list opens the issue's panel over the page (see `WorkPanel`).
+ * the work list opens the issue's panel over the page (see `WorkPanel`),
+ * Review on its card or in its menu its changes (see `ChangesPanel`); one
+ * shows at a time.
  * Files dropped on the issue written by hand go into its description;
  * anywhere else but the panel, to the message being written, which tints the
  * page under its top row while they are dragged there.
@@ -45,9 +52,18 @@ export function TasksPage() {
   // The issue whose panel is open, and where its row was as it opened.
   const [panel, setPanel] = useState<{ issueId: number; from: Box } | null>(null)
   const closePanel = useCallback(() => setPanel(null), [])
+  // The issue whose changes show over the page.
+  const [review, setReview] = useState<number | null>(null)
+  const closeReview = useCallback(() => setReview(null), [])
   const openPanel = (item: WorkItem, row: HTMLElement) => {
     const page = pageRef.current
-    if (page !== null) setPanel({ issueId: item.issue.id, from: boxIn(row, page) })
+    if (page === null) return
+    setReview(null)
+    setPanel({ issueId: item.issue.id, from: boxIn(row, page) })
+  }
+  const openReview = (item: WorkItem) => {
+    setPanel(null)
+    setReview(item.issue.id)
   }
   // Entering a child counts too, and leaving one; the drag left the page once they even out.
   const depth = useRef(0)
@@ -82,6 +98,7 @@ export function TasksPage() {
         setSide('chat')
         // As a press there would, the drop closes the panel open over the page.
         setPanel(null)
+        setReview(null)
         const files = Array.from(event.dataTransfer.files)
         if (dropWay(event.target) === 'manual') {
           dropOnManualIssue(files, { x: event.clientX, y: event.clientY })
@@ -106,6 +123,7 @@ export function TasksPage() {
         )}
         top={<SideToggle to="chat" onClick={() => setSide('chat')} />}
         onOpen={openPanel}
+        onReview={openReview}
       />
       {panel !== null && (
         <WorkPanel
@@ -115,6 +133,7 @@ export function TasksPage() {
           onClose={closePanel}
         />
       )}
+      {review !== null && <ChangesPanel key={review} issueId={review} onClose={closeReview} />}
       {tinted && (
         <div
           className="pointer-events-none absolute inset-x-0 top-11.5 bottom-0 z-40 bg-ring/12 dark:bg-ring/18"

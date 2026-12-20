@@ -99,6 +99,18 @@ const URGENCY: Readonly<Record<SessionState, number>> = {
 /** The states of the agents of an issue that is being worked on. */
 const AT_WORK = URGENCY.working
 
+/** The lights of an agent that stopped: blue, green, or a hollow ring once it ended. */
+const STOPPED: ReadonlySet<SessionState> = new Set(['done', 'idle', 'ended'])
+
+/**
+ * Whether an issue's agent stopped with work in its worktree for the user to
+ * take over, which the issue's card offers to merge or review: not while the
+ * agent works or waits on the user, nor once it failed.
+ */
+export function readyToReview(item: Pick<WorkItem, 'state' | 'worktree'>): boolean {
+  return item.worktree !== null && item.state !== null && STOPPED.has(item.state)
+}
+
 /** The order of the queue's priorities: urgent first, those without one last. */
 const priorityOrder = (priority: IssuePriority): number => (priority === 0 ? 5 : priority)
 

@@ -1,8 +1,23 @@
-import { BotIcon, CheckIcon, ListTodoIcon, MessageSquareIcon, PlayIcon, XIcon } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import {
+  BotIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  FileDiffIcon,
+  ListTodoIcon,
+  MessageSquareIcon,
+  PlayIcon,
+  XIcon,
+} from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
-import { workItems, workSections, type WorkItem, type WorkSections } from '../../store/work-items'
+import {
+  readyToReview,
+  workItems,
+  workSections,
+  type WorkItem,
+  type WorkSections,
+} from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { PriorityIcon } from '../issues/issue-icons'
@@ -25,6 +40,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { WorktreeMenuEntries } from '../worktree-item'
 import { queuedAgent } from './chat-parts'
 import { WORK_ROW, WORK_SCROLL } from './fly'
+import { MergeMenu } from './merge-menu'
 
 /** The work the list shows, in its parts (see `workItems`), as the window has it now. */
 export function useWorkSections(): WorkSections {
@@ -138,28 +154,50 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
  * An issue's row: its light, its title, and at its end its project and the
  * agent it is queued for or that works on it, in the queue after how much
  * it matters; a queued issue's has the button that starts it where the
- * light will be, beside the row's own button, which it cannot be inside. A
- * click on the row opens the issue's panel from it (`onOpen`, see
- * `WorkPanel`); its context menu has what can be done with it: in the
- * queue, start it, queue it for another agent or take it out; with a
- * worktree, what the worktree's own menu has, as Merge & Delete. A done
- * issue's row has no menu.
+ * light will be, beside the row's own button, which it cannot be inside. An
+ * issue whose agent stopped with work for the user to take over (see
+ * `readyToReview`) is a card: its row, and under its title what merges its
+ * worktree and what opens its changes (`onReview`). A click on the row, or
+ * on the card but its buttons, opens the issue's panel from the row
+ * (`onOpen`, see `WorkPanel`); its context menu has what can be done with
+ * it: in the queue, start it, queue it for another agent or take it out;
+ * with a worktree, open its changes and what the worktree's own menu has,
+ * as Merge & Delete. A done issue's row has no menu.
  */
-function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: OpenWork }) {
+function WorkRow({
+  item,
+  onOpen,
+  onReview,
+}: {
+  item: WorkItem
+  onOpen: OpenWork
+  onReview: ReviewWork
+}) {
   const [menuOpen, setMenuOpen] = useState(false)
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const done = item.stage === 'done'
+  const card = readyToReview(item)
+  const rowButton = useRef<HTMLButtonElement>(null)
   const row = {
-    className: 'group/row relative',
+    className: card
+      ? 'group/row relative -mx-px my-1 rounded-xl border bg-card hover:border-foreground/15 data-popup-open:border-foreground/25'
+      : 'group/row relative',
     [WORK_ROW]: item.issue.id,
+    'data-testid': card ? 'work-card' : undefined,
   }
   const content = (
     <>
       <button
+        ref={rowButton}
         type="button"
-        className="flex h-8 w-full cursor-default items-center gap-3 rounded-lg px-3 text-left outline-none group-hover/row:bg-muted/50 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className={cn(
+          'flex h-8 w-full cursor-default items-center gap-3 px-3 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring/50',
+          card
+            ? 'rounded-t-[11px]'
+            : 'rounded-lg group-hover/row:bg-muted/50 focus-visible:bg-muted data-popup-open:bg-muted',
+        )}
         onClick={(event) => onOpen(item, event.currentTarget)}
-        data-popup-open={menuOpen || undefined}
+        data-popup-open={(menuOpen && !card) || undefined}
         data-testid="work-row"
         data-issue-id={item.issue.id}
         data-stage={item.stage}
@@ -167,7 +205,11 @@ function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: OpenWork }) {
       >
         <Lead item={item} sending={sending} />
         <span
-          className={cn('min-w-0 flex-1 truncate text-sm', done && 'text-muted-foreground')}
+          className={cn(
+            'min-w-0 flex-1 truncate text-sm',
+            done && 'text-muted-foreground',
+            card && 'font-medium',
+          )}
           data-user-text=""
         >
           {item.issue.title}
@@ -189,6 +231,34 @@ function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: OpenWork }) {
         </span>
       </button>
       {item.stage === 'queued' && !sending && <StartButton item={item} />}
+      {card && (
+        // A click between the buttons is the card's, as on its row.
+        <div
+          className="flex items-center gap-2 ps-10 pe-3 pt-0.5 pb-3"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && rowButton.current !== null)
+              onOpen(item, rowButton.current)
+          }}
+        >
+          <MergeMenu
+            item={item}
+            align="start"
+            testId="work-card-merge-agent"
+            trigger={<Button size="sm" data-testid="work-card-merge" />}
+          >
+            Merge
+            <ChevronDownIcon data-icon="inline-end" />
+          </MergeMenu>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onReview(item)}
+            data-testid="work-card-review"
+          >
+            Review
+          </Button>
+        </div>
+      )}
     </>
   )
   if (done) return <div {...row}>{content}</div>
@@ -204,12 +274,19 @@ function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: OpenWork }) {
         {item.worktree === null ? (
           <QueuedMenuEntries item={item} />
         ) : (
-          <WorktreeMenuEntries
-            components={contextMenuParts}
-            projectRoot={item.projectRoot}
-            worktree={item.worktree}
-            testId="work-menu"
-          />
+          <>
+            <ContextMenuItem onClick={() => onReview(item)} data-testid="work-menu-review">
+              <FileDiffIcon />
+              Review
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <WorktreeMenuEntries
+              components={contextMenuParts}
+              projectRoot={item.projectRoot}
+              worktree={item.worktree}
+              testId="work-menu"
+            />
+          </>
         )}
       </ContextMenuContent>
     </ContextMenu>
@@ -254,21 +331,27 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
 /** What a click on an issue's row of the work list calls, with the row's button. */
 export type OpenWork = (item: WorkItem, row: HTMLElement) => void
 
+/** What opens an issue's changes, from its card's Review or its menu's. */
+export type ReviewWork = (item: WorkItem) => void
+
 /**
  * The Tasks page's list of the work: this computer's issues once handed
  * to an agent (see `workItems`), by whose move it is. What waits on the
  * user leads, then what agents work on, then the queue, then the latest
  * done; the parts are apart by room alone. `top` is what the page's part
- * of the window's top row over it holds; a click on a row calls `onOpen`.
+ * of the window's top row over it holds; a click on a row calls `onOpen`,
+ * Review on a card or in a row's menu `onReview`.
  */
 export function WorkList({
   className,
   top,
   onOpen,
+  onReview,
 }: {
   className?: string
   top?: ReactNode
   onOpen: OpenWork
+  onReview: ReviewWork
 }) {
   const sections = useWorkSections()
   const parts = [
@@ -297,7 +380,7 @@ export function WorkList({
               items.length > 0 && (
                 <div key={stage} className="flex flex-col" data-testid={`work-${stage}`}>
                   {items.map((item) => (
-                    <WorkRow key={item.issue.id} item={item} onOpen={onOpen} />
+                    <WorkRow key={item.issue.id} item={item} onOpen={onOpen} onReview={onReview} />
                   ))}
                 </div>
               ),

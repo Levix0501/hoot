@@ -9,7 +9,7 @@ export interface Box {
 /** The edge of an issue's panel around its row's, as a select's list's around its item. */
 export const PANEL_PAD = 6
 /** The room the panel leaves at the page's sides and bottom. */
-const EDGE = 8
+export const EDGE = 8
 /** The least height of a panel with its agent's side; one opened low on the page moves up for it. */
 const AGENT_HEIGHT = 560
 /** The least width of the agent's side; on a narrower page, the issue's side makes room for it. */

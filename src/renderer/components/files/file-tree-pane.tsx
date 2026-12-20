@@ -31,7 +31,7 @@ import {
  * under the pointer, a stronger one on the selected row, and the focus ring
  * at half strength, as elsewhere in Hoot.
  */
-const TREE_STYLE = {
+export const TREE_STYLE = {
   '--trees-bg-override': 'var(--background)',
   '--trees-fg-override': 'var(--foreground)',
   '--trees-fg-muted-override': 'var(--muted-foreground)',

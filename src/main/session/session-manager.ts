@@ -32,6 +32,8 @@ export interface SessionLaunch {
   cleanupPaths?: string[]
   /** See `PtySessionMetadata.resourcesKey`. */
   resourcesKey?: string | null
+  /** Whether the agent is sent a first message that gives it work, which it starts on once ready. */
+  sendsFirstMessage?: boolean
 }
 
 /** The subset of the pty host client the session manager depends on. */
@@ -583,7 +585,11 @@ export class SessionManager extends EventEmitter<{
         )
       }
       record.starting = false
-      const info = { ...record.info }
+      // As it starts, also that its agent was sent a first message, which is not kept.
+      const info: SessionInfo = {
+        ...record.info,
+        ...(launch.sendsFirstMessage === true && { sentFirstMessage: true }),
+      }
       // Not one closed meanwhile, which is about to go.
       if (record.closing === null) this.emit('started', { ...info })
       this.emit('updated', info)

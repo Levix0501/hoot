@@ -86,17 +86,20 @@ import {
   type CreateIssueWorktreeResult,
   type WorktreeInfo,
 } from '../../shared/worktrees'
-import { afterHookEvent, afterTitle, type Attention, type Failure } from '../lib/session-state'
+import {
+  afterHookEvent,
+  afterStarted,
+  afterStatusReport,
+  afterTitle,
+  type Attention,
+  type Failure,
+} from '../lib/session-state'
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
 import type { SessionShortcut } from '../lib/session-shortcuts'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
-import {
-  afterProgramStatus,
-  ProgramStatusRecords,
-  type ProgramState,
-} from '../../shared/program-status'
+import { ProgramStatusRecords, type ProgramState } from '../../shared/program-status'
 import {
   createSessionTerminal,
   setTerminalColorScheme,
@@ -260,6 +263,12 @@ export interface UiSession {
    * viewed, and the session has not been viewed since; see `sessionState`.
    */
   unread: boolean
+  /**
+   * Whether its agent was sent a first message as it started and has not
+   * gone on to it yet, which the window tells from the news of its start;
+   * see `sessionState`.
+   */
+  firstMessagePending: boolean
   /**
    * Whether it runs on another computer that is not connected now: its light
    * is grey and its terminal takes no input until the computer is back.
@@ -1432,8 +1441,13 @@ function fromInfo(
   record?: ChatInfo,
   snapshot?: SessionSnapshot | null,
 ): UiSession {
+  const { sentFirstMessage, ...session } = info
+  // As the background terminal host's terminal kept them, where it does.
+  const programStatus = snapshot?.programStatus
+    ? ProgramStatusRecords.from(snapshot.programStatus.records).status
+    : null
   return {
-    ...info,
+    ...session,
     openIn: null,
     agentId: null,
     title: snapshot?.title || record?.title || '',
@@ -1441,11 +1455,10 @@ function fromInfo(
     attention: null,
     turns: [],
     failure: null,
-    // As the background terminal host's terminal kept them, where it does.
-    programStatus: snapshot?.programStatus
-      ? ProgramStatusRecords.from(snapshot.programStatus.records).status
-      : null,
+    programStatus,
     unread: snapshot?.unread ?? false,
+    firstMessagePending: false,
+    ...afterStarted({ programStatus }, sentFirstMessage),
     offline: isOffline(info.projectRoot),
     customName: record?.customName ?? snapshot?.customName ?? null,
     createdAt: snapshot?.createdAt ?? Date.now(),
@@ -1723,7 +1736,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       (status) => {
         const session = findSession(id)
         if (!session) return
-        const change = afterProgramStatus(session, status, viewedSessionIds(get()).has(id))
+        const change = afterStatusReport(session, status, viewedSessionIds(get()).has(id))
         if (Object.keys(change).length === 0) return
         set((state) => ({ sessions: updateSession(state.sessions, id, change) }))
       },
@@ -2480,6 +2493,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         failure: null,
         programStatus: null,
         unread: false,
+        firstMessagePending: false,
         offline: isOffline(projectRoot),
         customName: saved?.customName ?? chat?.customName ?? null,
         createdAt,
@@ -3027,6 +3041,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             exit: info.exit,
             program: info.program,
             ...(info.providerId === null ? {} : { providerId: info.providerId }),
+            ...afterStarted(session, info.sentFirstMessage),
           }),
         }))
         if (info.status !== 'exited') return
@@ -3959,6 +3974,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             sessions: updateSession(state.sessions, id, {
               status: result.session.status,
               exit: result.session.exit,
+              ...afterStarted(started, result.session.sentFirstMessage),
             }),
           }))
         }

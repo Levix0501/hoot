@@ -552,6 +552,7 @@ export const hostSession = z.object({
   status: z.enum(['running', 'exited']),
   exit: sessionExit.nullable(),
   program: z.string().max(1_000).nullable(),
+  sentFirstMessage: z.boolean().optional(),
 }) satisfies z.ZodType<SessionInfo>
 
 /** A list the host sends, each of whose items the client checks on its own. */

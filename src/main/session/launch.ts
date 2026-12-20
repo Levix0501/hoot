@@ -228,6 +228,11 @@ function withoutNul(text: string): string {
   return text.replaceAll('\0', '')
 }
 
+/** Whether a first message gives an agent work: any text but white space, without its NUL characters. */
+function givesWork(message: string): boolean {
+  return /\S/.test(withoutNul(message))
+}
+
 /**
  * What the settings of a Claude Code session on a provider name besides its
  * environment: the model it starts with, and the effort level it starts at
@@ -696,8 +701,9 @@ export async function agentCommandOf(
  * one, with its password in its environment, unless its extra arguments pick a
  * server of their own; else to its background service. A chat's session also
  * gets the arguments that continue its conversation, and those that send the
- * first message of one it starts with one. Either environment also has what
- * hoot needs to run in the session.
+ * first message of one it starts with one. The launch tells whether the agent
+ * is sent a first message that gives it work, an issue's or a chat's. Either
+ * environment also has what hoot needs to run in the session.
  */
 export async function resolveLaunch(
   context: LaunchContext,
@@ -882,6 +888,8 @@ export async function resolveLaunch(
       ...(settingsPaths.length === 0
         ? {}
         : { cleanup: removeSettings, cleanupPaths: settingsPaths }),
+      ...(chat?.firstMessage !== undefined &&
+        givesWork(chat.firstMessage) && { sendsFirstMessage: true }),
     }
   }
   // Written last, so that a launch that fails leaves no folder of its own behind.
@@ -892,14 +900,17 @@ export async function resolveLaunch(
     removeSettings()
     throw error
   }
+  const sent = sentIssueArgs(issueFolder, issue)
   return {
     file: program.file,
-    args: [...args, ...sentIssueArgs(issueFolder, issue)],
+    args: [...args, ...sent],
     env,
     cleanupPaths: [...settingsPaths, issueFolder],
     cleanup: () => {
       removeSettings()
       rmSync(issueFolder, { recursive: true, force: true })
     },
+    // The first message comes last (see `sentIssueArgs`).
+    ...(givesWork(sent.at(-1) ?? '') && { sendsFirstMessage: true }),
   }
 }

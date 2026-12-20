@@ -1,7 +1,7 @@
 import type { HookEventReport } from '../../shared/hoot-cli'
 import { describeExit, isClaudeCodeWorkingTitle, type SessionExit } from '../../shared/session'
 import type { ToolId } from '../../shared/tools'
-import type { ProgramState } from '../../shared/program-status'
+import { afterProgramStatus, type ProgramState } from '../../shared/program-status'
 
 /**
  * What the hooks of a Claude Code session last said waits for the user, until
@@ -59,13 +59,20 @@ export interface StateSource {
    * which says nothing of it meanwhile; absent for this computer's.
    */
   offline?: boolean
+  /**
+   * Whether its agent was sent a first message as it started, and has not
+   * gone on to it yet (see `afterStatusReport`); absent for a session whose
+   * agent was sent none, or whose start the window did not see.
+   */
+  firstMessagePending?: boolean
 }
 
 /**
  * The state of a session, which its light shows: starting, until its process
- * runs; ended, or ended unexpectedly when the terminal host stopped; offline
- * while it runs on another computer that is not connected; and, while it
- * runs, what its program is doing, or running when it does not tell.
+ * runs, and for an agent sent a first message, until it goes on to it; ended,
+ * or ended unexpectedly when the terminal host stopped; offline while it runs
+ * on another computer that is not connected; and, while it runs, what its
+ * program is doing, or running when it does not tell.
  */
 export type SessionState =
   | 'offline'
@@ -93,6 +100,10 @@ export type SessionState =
  * (while a background agent goes on, its dialogs and its work show first),
  * is done once it stopped working while it was not viewed, until it is
  * viewed, and is idle otherwise. Any other session runs.
+ *
+ * An agent sent a first message that it has not gone on to yet starts where
+ * it would be idle, done or running: it has yet to begin, as when Claude Code
+ * tells that it is idle once ready, just before it takes up the message.
  */
 export function sessionState(session: StateSource): SessionState {
   if (session.status === 'exited') return session.exit?.abnormal ? 'ended-unexpectedly' : 'ended'
@@ -107,29 +118,49 @@ export function sessionState(session: StateSource): SessionState {
       return 'error'
     case 'done':
     case 'idle':
-      return session.unread ? 'done' : 'idle'
+      return atRest(session)
     case null:
       break
   }
-  if (session.toolId !== 'claude') return 'running'
+  if (session.toolId !== 'claude') return session.firstMessagePending ? 'starting' : 'running'
   if (session.attention === 'waiting' || session.attention === 'subagent-waiting') return 'waiting'
   if (isClaudeCodeWorkingTitle(session.title)) return 'working'
   if (session.failure !== null) return 'error'
+  return atRest(session)
+}
+
+/**
+ * The state of a running session whose program is at rest: done until what
+ * it did unseen is viewed, idle otherwise, and starting while its agent has
+ * yet to go on to the first message it was sent.
+ */
+function atRest(session: StateSource): SessionState {
+  if (session.firstMessagePending) return 'starting'
   return session.unread ? 'done' : 'idle'
 }
 
 /** What changes about where a session's state comes from. */
 export type StateChange = Partial<
-  Pick<StateSource, 'workingSince' | 'attention' | 'turns' | 'failure' | 'programStatus' | 'unread'>
+  Pick<
+    StateSource,
+    | 'workingSince'
+    | 'attention'
+    | 'turns'
+    | 'failure'
+    | 'programStatus'
+    | 'unread'
+    | 'firstMessagePending'
+  >
 >
 
 /**
  * What changes about a session's state when its program sets `title`, in
  * output that arrived at `arrivedAt`, given whether the user is viewing the
  * session. Claude Code working again ends the dialog it waited on, which the
- * user answered. When it stops working, it is done unless the user is
- * viewing it; while it reports its status, what it reports tells that
- * instead (see `afterProgramStatus` in shared/program-status.ts).
+ * user answered, and working at all goes on to the first message it was
+ * sent. When it stops working, it is done unless the user is viewing it;
+ * while it reports its status, what it reports tells that instead (see
+ * `afterProgramStatus` in shared/program-status.ts).
  */
 export function afterTitle(
   session: StateSource,
@@ -140,13 +171,46 @@ export function afterTitle(
   if (session.toolId !== 'claude') return {}
   const read = session.programStatus === null ? { unread: false } : {}
   if (isClaudeCodeWorkingTitle(title)) {
-    if (isClaudeCodeWorkingTitle(session.title)) return { attention: null, ...read }
-    return { attention: null, ...read, workingSince: arrivedAt }
+    const begun = session.firstMessagePending ? { firstMessagePending: false } : {}
+    if (isClaudeCodeWorkingTitle(session.title)) return { attention: null, ...read, ...begun }
+    return { attention: null, ...read, ...begun, workingSince: arrivedAt }
   }
   if (isClaudeCodeWorkingTitle(session.title) && session.programStatus === null) {
     return { unread: !viewed }
   }
   return {}
+}
+
+/**
+ * What changes about a session's state as the news of its start tells that
+ * its agent was sent a first message (`sentFirstMessage`, see
+ * `SessionInfo.sentFirstMessage`): it has yet to go on to it, unless it has
+ * reported more than that it is idle, as it does once ready, by the time the
+ * news comes.
+ */
+export function afterStarted(
+  session: Pick<StateSource, 'programStatus'>,
+  sentFirstMessage: boolean | undefined,
+): StateChange {
+  const ready = session.programStatus === null || session.programStatus === 'idle'
+  return sentFirstMessage === true && ready ? { firstMessagePending: true } : {}
+}
+
+/**
+ * What changes about a session's state when what its program reports of its
+ * status changes to `status`, given whether the user is viewing the session:
+ * what the light keeps of the reports (see `afterProgramStatus`), and that an
+ * agent sent a first message has gone on to it once it reports anything but
+ * that it is idle, such as that it works, or asks the user something first.
+ */
+export function afterStatusReport(
+  session: StateSource,
+  status: ProgramState | null,
+  viewed: boolean,
+): StateChange {
+  const change: StateChange = afterProgramStatus(session, status, viewed)
+  if (!session.firstMessagePending || status === null || status === 'idle') return change
+  return { ...change, firstMessagePending: false }
 }
 
 /**

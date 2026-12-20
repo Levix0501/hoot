@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { HookEvent, HookEventReport } from '../../shared/hoot-cli'
 import type { SessionExit } from '../../shared/session'
-import { afterProgramStatus, type ProgramState } from '../../shared/program-status'
+import type { ProgramState } from '../../shared/program-status'
 import {
   afterHookEvent,
+  afterStarted,
+  afterStatusReport,
   afterTitle,
   sessionsSummary,
   sessionState,
@@ -84,7 +86,7 @@ function reported(
 ): StateSource {
   let current = session
   for (const { status, viewed } of statuses) {
-    current = { ...current, ...afterProgramStatus(current, status, viewed ?? false) }
+    current = { ...current, ...afterStatusReport(current, status, viewed ?? false) }
   }
   return current
 }
@@ -585,6 +587,80 @@ describe('what a Claude Code session does', () => {
     expect(
       afterTitle(claude({ title: '◐ Fix', workingSince: 5_000 }), '◑ Fix', true, 6_000),
     ).toEqual({ attention: null, unread: false })
+  })
+})
+
+describe('what an agent sent a first message does', () => {
+  const sent = { firstMessagePending: true }
+
+  it('has yet to go on to it as the news of its start comes, unless it reported more than being ready', () => {
+    for (const programStatus of [null, 'idle'] as const) {
+      expect(afterStarted({ programStatus }, true)).toEqual({ firstMessagePending: true })
+    }
+    for (const programStatus of ['working', 'blocked', 'error', 'done'] as const) {
+      expect(afterStarted({ programStatus }, true)).toEqual({})
+    }
+    expect(afterStarted({ programStatus: null }, false)).toEqual({})
+    expect(afterStarted({ programStatus: null }, undefined)).toEqual({})
+  })
+
+  it('starts until it goes on to the message, then is what it reports', () => {
+    const claudeCode = claude({ title: '', ...sent })
+    expect(sessionState(claudeCode)).toBe('starting')
+    // Claude Code tells that it is idle once ready, just before it takes up the message.
+    const ready = reported(claudeCode, { status: 'idle' })
+    expect(sessionState(ready)).toBe('starting')
+    const working = reported(ready, { status: 'working' })
+    expect(working).toMatchObject({ firstMessagePending: false })
+    expect(sessionState(working)).toBe('working')
+    expect(sessionState(reported(working, { status: 'done' }))).toBe('done')
+    expect(sessionState(reported(working, { status: 'done', viewed: true }))).toBe('idle')
+    // Codex, and any agent but Claude Code, runs without reports, and is idle once ready.
+    const coding = codex(sent)
+    expect(sessionState(coding)).toBe('starting')
+    expect(sessionState(reported(coding, { status: 'idle' }))).toBe('starting')
+    const coded = reported(coding, { status: 'idle' }, { status: 'working' }, { status: 'idle' })
+    expect(sessionState(coded)).toBe('done')
+  })
+
+  it('goes on to the message once it reports anything but that it is idle', () => {
+    for (const status of ['working', 'blocked', 'error', 'done'] as const) {
+      expect(afterStatusReport(codex(sent), status, false)).toMatchObject({
+        firstMessagePending: false,
+      })
+    }
+    for (const status of ['idle', null] as const) {
+      expect(afterStatusReport(codex(sent), status, false)).not.toHaveProperty(
+        'firstMessagePending',
+      )
+    }
+    // Asked something first, it waits for the user, and is at rest once answered.
+    const asked = reported(codex(sent), { status: 'blocked' })
+    expect(sessionState(asked)).toBe('waiting')
+    expect(sessionState(reported(asked, { status: 'idle', viewed: true }))).toBe('idle')
+    const failed = reported(codex(sent), { status: 'error' })
+    expect(sessionState(failed)).toBe('error')
+    expect(sessionState(reported(failed, { status: 'idle', viewed: true }))).toBe('idle')
+  })
+
+  it("goes on to it once Claude Code's title says it works, when it reports nothing", () => {
+    const ready = play(claude({ title: '', ...sent }), { title: '✳ Claude Code' })
+    expect(sessionState(ready)).toBe('starting')
+    const working = play(ready, { title: '◐ Fix' })
+    expect(working).toMatchObject({ firstMessagePending: false })
+    expect(sessionState(play(working, { title: '✳ Fix', viewed: true }))).toBe('idle')
+    // Nor does a working title change anything of one sent none.
+    expect(afterTitle(claude(), '◐ Fix', true, 5_000)).not.toHaveProperty('firstMessagePending')
+  })
+
+  it('waits, works, stops on an error or ends whatever it was sent, as its reports or hooks tell', () => {
+    expect(sessionState(claude({ ...sent, attention: 'waiting' }))).toBe('waiting')
+    expect(sessionState(claude({ ...sent, failure: { turn: 't1' } }))).toBe('error')
+    expect(sessionState(claude({ ...sent, status: 'starting' }))).toBe('starting')
+    expect(sessionState(claude({ ...sent, status: 'exited', exit: exit({ code: 1 }) }))).toBe(
+      'ended',
+    )
+    expect(sessionState(claude({ ...sent, offline: true }))).toBe('offline')
   })
 })
 

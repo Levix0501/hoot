@@ -565,6 +565,34 @@ describe('resolveLaunch', () => {
     expect(plain.args).not.toContain('--')
   })
 
+  it("tells whether the agent is sent a first message that gives it work, a chat's or an issue's", async () => {
+    const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+    const chat = (firstMessage?: string) =>
+      resolveLaunch(context(loginEnv), 'claude', project, null, {
+        conversationId: null,
+        resume: false,
+        ...(firstMessage === undefined ? {} : { firstMessage }),
+      })
+    expect((await chat('Fix the bug.')).sendsFirstMessage).toBe(true)
+    // As a routine without a prompt sends.
+    for (const blank of [undefined, '', ' \n\t', '\0']) {
+      expect((await chat(blank)).sendsFirstMessage).toBeUndefined()
+    }
+    expect((await resolveLaunch(context(loginEnv), 'claude', project)).sendsFirstMessage).toBe(
+      undefined,
+    )
+    const issue = sentIssue('Fix the bug', '', 'iss-1-fix')
+    const sent = await resolveLaunch(context(loginEnv), 'claude', project, issue)
+    expect(sent.sendsFirstMessage).toBe(true)
+    sent.cleanup?.()
+    const blank = await resolveLaunch(context(loginEnv), 'claude', project, {
+      ...issue,
+      firstMessage: () => ' ',
+    })
+    expect(blank.sendsFirstMessage).toBeUndefined()
+    blank.cleanup?.()
+  })
+
   it('gives Antigravity CLI the folder of Hoot’s hooks, and trusts a chat’s own folder for it', async () => {
     const loginEnv = { PATH: onPath(bin, '/usr/bin') }
     await writeNodeCommand(path.join(bin, 'agy'), '')

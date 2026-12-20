@@ -48,6 +48,12 @@ export interface SessionInfo {
    * runs, such as `vim`; `null` until it is known, and for any other session.
    */
   program: string | null
+  /**
+   * Told as the session starts, in what starting it returns and in the news
+   * that it started, and nowhere else: its agent was sent a first message,
+   * which it goes on to work on once it is ready.
+   */
+  sentFirstMessage?: boolean
 }
 
 /**

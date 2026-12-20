@@ -114,15 +114,20 @@ export function readyToReview(item: Pick<WorkItem, 'state' | 'worktree'>): boole
 /** The order of the queue's priorities: urgent first, those without one last. */
 const priorityOrder = (priority: IssuePriority): number => (priority === 0 ? 5 : priority)
 
-/** An issue's item in its worktree: its agents' state, from their sessions there or the one merging it. */
+/**
+ * An issue's item in its worktree: its agents' state, from their sessions
+ * there or the one merging it. Without one, its agents ended, unless one is
+ * being sent the issue (`sending`), which starts.
+ */
 function inWorktree(
   source: WorkSource,
   base: Pick<WorkItem, 'issue' | 'projectRoot' | 'projectName'>,
   worktree: WorktreeInfo,
+  sending: boolean,
 ): WorkItem {
   const job = source.jobSessions[worktree.path]
   let shown: WorkSession | null = null
-  let state: SessionState = 'ended'
+  let state: SessionState = sending ? 'starting' : 'ended'
   for (const session of source.sessions) {
     if (session.chatId !== null || session.toolId === 'shell') continue
     if (session.worktreePath !== worktree.path && session.id !== job) continue
@@ -160,7 +165,8 @@ function inWorktree(
  * that are done, that have a worktree of their own, as one an agent was sent
  * them in, or that are in the queue. A queued issue stays in the queue while
  * its worktree is being created, also once Git lists the worktree, until
- * its agent has it.
+ * Hoot takes it out of the queue as its agent gets it; one being sent whose
+ * worktree shows before its agent's session does is starting.
  */
 export function workItems(source: WorkSource): WorkItem[] {
   const queue = new Map(source.queued.map((entry) => [entry.issueId, entry]))
@@ -187,12 +193,13 @@ export function workItems(source: WorkSource): WorkItem[] {
     }
     if (isCompleted(issue.status)) continue
     const queued = queue.get(issue.id)
+    const sent = sending.has(issue.id)
     const worktree =
-      queued !== undefined && sending.has(issue.id)
+      queued !== undefined && sent
         ? null
         : issueWorktree(source.worktrees[project.root] ?? [], issue.id)
     if (worktree !== null) {
-      items.push(inWorktree(source, base, worktree))
+      items.push(inWorktree(source, base, worktree, sent))
       continue
     }
     if (queued === undefined) continue

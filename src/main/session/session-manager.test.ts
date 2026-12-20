@@ -524,6 +524,30 @@ describe('SessionManager', () => {
     expect(updates.map((update) => update.issueId)).toEqual([7, null])
   })
 
+  it('tells as a session starts, and then no more, that its agent was sent a first message', async () => {
+    const { manager, host, updates } = setup({
+      resolveLaunch: async (toolId, _cwd, _issue, chat) => ({
+        file: toolId,
+        args: [],
+        env: {},
+        ...(chat?.firstMessage !== undefined && { sendsFirstMessage: true }),
+      }),
+    })
+    const started: SessionInfo[] = []
+    manager.on('started', (session) => started.push(session))
+    const chat: ChatLaunch = { conversationId: null, resume: false, firstMessage: 'Fix the bug.' }
+    const sent = await manager.start(request('s1', 'claude'), null, chat)
+    const plain = await manager.start(request('s2', 'claude'))
+    expect(sent.sentFirstMessage).toBe(true)
+    expect(plain).not.toHaveProperty('sentFirstMessage')
+    expect(started.map((session) => session.sentFirstMessage)).toEqual([true, undefined])
+    expect(updates.map((session) => session.sentFirstMessage)).toEqual([true, undefined])
+    host.emit('exit', 's1', 1, 0)
+    expect(updates.at(-1)).toMatchObject({ id: 's1', status: 'exited' })
+    expect(updates.at(-1)).not.toHaveProperty('sentFirstMessage')
+    for (const session of manager.list()) expect(session).not.toHaveProperty('sentFirstMessage')
+  })
+
   it("launches each session with its id, and knows its project's root until it is closed", async () => {
     const launched: string[] = []
     const launch = pendingLaunch()

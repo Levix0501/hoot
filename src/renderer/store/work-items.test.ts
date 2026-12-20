@@ -120,6 +120,16 @@ function source(changes: Partial<WorkSource> = {}): WorkSource {
 const stages = (work: WorkSource) =>
   Object.fromEntries(workItems(work).map((item) => [item.issue.id, item.stage]))
 
+/** The item of issue 1, whose agent was sent it as its first message, in its worktree. */
+const sentItem = (changes: Partial<WorkSession>) =>
+  workItems(
+    source({
+      issues: [issue(1)],
+      worktrees: { [ROOT]: [worktree(1)] },
+      sessions: [session(1, { firstMessagePending: true, ...changes })],
+    }),
+  )[0]!
+
 describe('workItems', () => {
   it('lists a queued issue with the agent it is queued for until it has a worktree', () => {
     const work = source({ issues: [issue(1)], queued: [queued(1, 10)] })
@@ -159,8 +169,12 @@ describe('workItems', () => {
       sending: [1],
     })
     expect(workItems(work)[0]).toMatchObject({ stage: 'queued', worktree: null })
-    // Sent from elsewhere, an issue out of the queue shows its worktree as it is.
-    expect(workItems({ ...work, queued: [] })[0]).toMatchObject({ stage: 'needs-you' })
+    // Out of the queue while it is still being sent, as Hoot takes it out
+    // just before the window has its agent's session, or sent from its page,
+    // its agent starts in its worktree, and is no card yet.
+    const leaving = workItems({ ...work, queued: [] })[0]!
+    expect(leaving).toMatchObject({ stage: 'working', state: 'starting', worktree: worktree(1) })
+    expect(readyToReview(leaving)).toBe(false)
     // Once its agent has it, it is out of the queue and no longer being sent.
     const handed = workItems({
       ...work,
@@ -169,6 +183,21 @@ describe('workItems', () => {
       sessions: [session(1, { status: 'starting' })],
     })
     expect(handed[0]).toMatchObject({ stage: 'working', state: 'starting' })
+  })
+
+  it('shows an agent sent the issue as starting until it goes on to it, and no card till then', () => {
+    for (const programStatus of [null, 'idle'] as const) {
+      const ready = sentItem({ programStatus })
+      expect(ready).toMatchObject({ stage: 'working', state: 'starting' })
+      expect(readyToReview(ready)).toBe(false)
+    }
+    expect(sentItem({ programStatus: 'working', firstMessagePending: false })).toMatchObject({
+      stage: 'working',
+      state: 'working',
+    })
+    const done = sentItem({ programStatus: 'done', unread: true, firstMessagePending: false })
+    expect(done).toMatchObject({ stage: 'needs-you', state: 'done' })
+    expect(readyToReview(done)).toBe(true)
   })
 
   it('leaves out open issues that are neither queued nor have a worktree, and canceled ones', () => {

@@ -200,6 +200,10 @@ const withProject = (project: string) =>
 const withBranch = (branch: string) =>
   parseReply(`<issue><title>A</title><branch>${branch}</branch><description>B</description>`)
 
+/** A reply with an issue whose priority is written as `priority`. */
+const withPriority = (priority: string) =>
+  parseReply(`<issue><title>A</title><priority>${priority}</priority><description>B</description>`)
+
 /** A reply with an issue of `title` and `description`. */
 const described = (title: string, description: string) =>
   parseReply(`<issue><title>${title}</title><description>\n${description}\n</description>`)
@@ -253,6 +257,16 @@ describe('parseReply', () => {
         description: 'Body',
       },
     })
+  })
+
+  it('reads a priority word with the marks or the word "priority" a model may add', () => {
+    expect(withPriority(' `High` ')).toMatchObject({ issue: { priority: 2 } })
+    expect(withPriority('**urgent**')).toMatchObject({ issue: { priority: 1 } })
+    expect(withPriority('Medium priority')).toMatchObject({ issue: { priority: 3 } })
+    expect(withPriority('Priority: low')).toMatchObject({ issue: { priority: 4 } })
+    // Never one of its words for the whole of it.
+    expect(withPriority('not urgent')).toMatchObject({ issue: { priority: 0 } })
+    expect(withPriority('high or medium')).toMatchObject({ issue: { priority: 0 } })
   })
 
   it('takes a description fenced as a whole out of its fence', () => {

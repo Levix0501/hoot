@@ -58,7 +58,12 @@ Reply with the issue in exactly this form, with nothing before or after it:
 
 - title: one line that starts with a verb, at most ${TITLE_LENGTH} characters, no period at the end.
 - project: its name exactly as <projects> lists it.
-- priority: one of none, low, medium, high, urgent. Take it from what the user says about urgency or impact; none when they give no sign.
+- priority: how soon the work should be done: urgent, high, medium or low. When the user says how urgent or important it is, take that. Otherwise judge it yourself from what the issue is:
+  - urgent: the project or one of its main uses stops working, or data is lost, corrupted or exposed, as in "the app crashes when it starts".
+  - high: something people rely on is broken or wrong, as in "the cart adds tax twice".
+  - medium: something smaller is broken, or something is to be added or changed, as in "add a dark mode to the settings page".
+  - low: polish, such as how something looks or reads, tidying up or a small convenience, as in "the toolbar icons are not lined up".
+  It is none only when the user asks for no priority. Say nothing about the priority in the title or the description. A <draft> keeps its priority unless the request changes how urgent the work is.
 - branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name. A <draft> keeps its branch unless the request changes what the work is.
 - description: Markdown: what the user said and attached that the title leaves out, said clearly and in their terms, and no longer than they said it. Between them, the title and the description hold every detail the user gave, each once: the description does not say the title again, in its words or in others, and it stays empty only when the title holds every detail, as it can for a request of one sentence. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
 - Write in the language the user writes in: the title, the description and whatever you say. Keep code names, paths and quoted interface text as they are.
@@ -281,13 +286,17 @@ function between(text: string, tag: string): string | undefined {
   return new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i').exec(text)?.[1]
 }
 
-/** A priority word as Hoot's number; none for anything else. */
-function priorityOf(word: unknown): IssuePriority {
-  const index = (PRIORITY_WORDS as readonly string[]).indexOf(
-    String(word ?? '')
-      .trim()
-      .toLowerCase(),
-  )
+/**
+ * A priority word as Hoot's number, whatever its case, the marks around it
+ * or the word "priority" a model may add; none for anything else.
+ */
+function priorityOf(written: unknown): IssuePriority {
+  const word = String(written ?? '')
+    .toLowerCase()
+    .replace(/\bpriority\b/g, ' ')
+    .replace(/[^a-z]+/g, ' ')
+    .trim()
+  const index = (PRIORITY_WORDS as readonly string[]).indexOf(word)
   return index === -1 ? 0 : (ISSUE_PRIORITIES[index] ?? 0)
 }
 

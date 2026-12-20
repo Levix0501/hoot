@@ -62,9 +62,10 @@ const DEFAULT_OUTPUT = 16_384
 /**
  * A model of a provider of the user's as Pi takes it from Hoot's extension:
  * the tokens of context it takes and of answer it gives, where models.dev
- * tells them, else what Pi takes for a model it is told nothing of, and the
- * thinking levels it takes (see `piEffortsOf`), each sent as it is named,
- * the others not offered; one models.dev lists none for does not think.
+ * tells them, else what Pi takes for a model it is told nothing of, whether
+ * it takes pictures, as models.dev tells, and the thinking levels it takes
+ * (see `piEffortsOf`), each sent as it is named, the others not offered; one
+ * models.dev lists none for does not think.
  */
 export function piModelEntry(id: string, listed: CatalogModel | null): PiModelEntry {
   const efforts = piEffortsOf(listed)
@@ -72,7 +73,7 @@ export function piModelEntry(id: string, listed: CatalogModel | null): PiModelEn
     id,
     name: id,
     reasoning: efforts.length > 0,
-    input: ['text'],
+    input: listed?.input?.includes('image') === true ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: listed?.context ?? DEFAULT_CONTEXT,
     maxTokens: listed?.output ?? DEFAULT_OUTPUT,

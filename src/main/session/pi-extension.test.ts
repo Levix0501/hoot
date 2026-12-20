@@ -78,6 +78,16 @@ describe('piModelEntry', () => {
     })
   })
 
+  it('tells Pi a model takes pictures where models.dev says it does', () => {
+    const listed: CatalogModel = { id: 'kimi-k3', context: null, output: null, efforts: [] }
+    expect(piModelEntry('kimi-k3', { ...listed, input: ['text', 'image'] }).input).toEqual([
+      'text',
+      'image',
+    ])
+    expect(piModelEntry('kimi-k3', { ...listed, input: ['text'] }).input).toEqual(['text'])
+    expect(piModelEntry('kimi-k3', null).input).toEqual(['text'])
+  })
+
   it('takes what Pi takes for a model it is told nothing of, and has one models.dev lists no levels for not think', () => {
     const unlisted = piModelEntry('glm-5', null)
     expect(unlisted).toMatchObject({ reasoning: false, contextWindow: 128_000, maxTokens: 16_384 })

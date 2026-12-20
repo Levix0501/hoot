@@ -1,5 +1,19 @@
 # hoot
 
+## 0.1.0-alpha.67
+
+### Patch Changes
+
+- [`0091c67`](https://github.com/Levix0501/hoot/commit/0091c671fe93f7bb3dde2878dcf72e2ed8583eae) - An issue in progress goes back to To Do once its worktree is deleted without being merged, instead of staying In Progress with no one working on it.
+
+- [`9368da7`](https://github.com/Levix0501/hoot/commit/9368da78f58c2a24c13a0c5f8840b4688be746ee) - Tasks whose agent has stopped show Merge and Review on their card, and Review, also in a task's context menu, shows what merging its worktree would bring in, file by file, beside a tree of the changed files.
+
+- [`0778853`](https://github.com/Levix0501/hoot/commit/077885368eb85f83095edc9ec3c0e775da9610ec) - A started task's context menu on the Tasks page holds what can be done with the task, Review, Merge and Discard, instead of its worktree's menu, which stays in the sidebar.
+
+- [`76d49d3`](https://github.com/Levix0501/hoot/commit/76d49d32a613b32f746ab927d2756cdff9ebd87e) - A press on the window's top row closes an open dialog, side panel or Tasks issue panel, as a press anywhere else around it does, instead of moving the window.
+
+- [`2c20d2d`](https://github.com/Levix0501/hoot/commit/2c20d2de05c7ece50be6d342f44b7b72872cd361) - The update button is one of the buttons at the foot of the column of projects, a blue circle whose edge fills as the update downloads, instead of a pill that widened over the sidebar.
+
 ## 0.1.0-alpha.66
 
 ### Minor Changes

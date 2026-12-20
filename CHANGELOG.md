@@ -1,5 +1,23 @@
 # hoot
 
+## 0.1.0-alpha.66
+
+### Minor Changes
+
+- [`09a72e2`](https://github.com/Levix0501/hoot/commit/09a72e28490bd275370224f57c34d19b23e4225e) - The Tasks page's queue is now kept by Hoot rather than by its window, so a phone paired with the computer shows the same queue, adds issues to it, starts them, and talks to the agent that writes issues.
+
+### Patch Changes
+
+- [`7924140`](https://github.com/Levix0501/hoot/commit/7924140200d69bf80b5d0e6e9ae0f7dec4c827c2) - A worktree made for an issue now goes by the issue's title wherever Hoot names it, following the title as it changes, and a worktree's name too long for its row scrolls while the pointer is on it.
+
+- [`5215ab8`](https://github.com/Levix0501/hoot/commit/5215ab890f081865cb55702fdec457ef3f055b7e) - The agent that writes your issues no longer repeats the title in the description: a request the title says in full becomes an issue with an empty description.
+
+- [`7bd15ae`](https://github.com/Levix0501/hoot/commit/7bd15ae0523c3c8ae8ecbff349918eb736bcefd1) - A Codex, Pi or Antigravity CLI agent can now write your issues in the Tasks chat, on the computer and from the phone, on the provider and model its sessions use.
+
+- [`aa40485`](https://github.com/Levix0501/hoot/commit/aa4048564e1335ab64dbc3950104c2aea29b9695) - Pi sessions on your own providers now send pictures to the models that take them.
+
+- [`36af094`](https://github.com/Levix0501/hoot/commit/36af0941c98e97dc13c75014704c8e8cb5c353c7) - A worktree with a single session no longer expands in the sidebar: its row shows the session's agent and light, and a click opens the session.
+
 ## 0.1.0-alpha.65
 
 ### Minor Changes

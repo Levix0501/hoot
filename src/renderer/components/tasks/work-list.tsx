@@ -3,7 +3,6 @@ import {
   CheckIcon,
   ChevronDownIcon,
   FileDiffIcon,
-  GitMergeIcon,
   ListTodoIcon,
   MessageSquareIcon,
   PlayIcon,
@@ -23,6 +22,7 @@ import {
 import { useWorkQueue } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { PriorityIcon } from '../issues/issue-icons'
+import { MergeSubmenu } from '../merge-menu-entries'
 import { contextMenuParts, DESTRUCTIVE_SUB_TRIGGER } from '../menu-parts'
 import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { AgentIcon } from '../provider-icon'
@@ -43,7 +43,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AutoStartMenu } from './auto-start-menu'
 import { queuedAgent } from './chat-parts'
 import { WORK_ROW, WORK_SCROLL } from './fly'
-import { MergeEntries, MergeMenu } from './merge-menu'
+import { MergeMenu } from './merge-menu'
 
 /** The work the list shows, in its parts (see `workItems`), as the window has it now. */
 export function useWorkSections(): WorkSections {
@@ -156,9 +156,10 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
 /**
  * What the context menu of an issue whose agent started holds: Review, which
  * opens its changes (`onReview`); Merge, the agents to merge its worktree
- * with (see `MergeEntries`); and Discard, the agents to delete the worktree
- * with, and its branches, without merging, after which the issue is no
- * longer in progress.
+ * with, as its Merge in the sidebar has them (see `MergeSubmenu`), though
+ * without the merge's session showing; and Discard, the agents to delete the
+ * worktree with, and its branches, without merging, after which the issue is
+ * no longer in progress.
  */
 function StartedMenuEntries({
   item,
@@ -176,20 +177,14 @@ function StartedMenuEntries({
         <FileDiffIcon />
         Review
       </ContextMenuItem>
-      <ContextMenuSub>
-        <ContextMenuSubTrigger data-testid="work-menu-merge">
-          <GitMergeIcon />
-          Merge
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent className="w-auto min-w-56">
-          <MergeEntries
-            item={item}
-            worktreePath={worktreePath}
-            components={contextMenuParts}
-            testId="work-menu-merge-agent"
-          />
-        </ContextMenuSubContent>
-      </ContextMenuSub>
+      <MergeSubmenu
+        components={contextMenuParts}
+        projectRoot={item.projectRoot}
+        worktreePath={worktreePath}
+        testId="work-menu-merge"
+        agentTestId="work-menu-merge-agent"
+        showSession={false}
+      />
       <ContextMenuSeparator />
       <ContextMenuSub>
         <ContextMenuSubTrigger

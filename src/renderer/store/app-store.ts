@@ -377,7 +377,7 @@ export interface AppState {
    */
   sendingIssues: readonly number[]
   /**
-   * The session each Merge & Delete opened, by the worktree it merges, as
+   * The session each Merge of a worktree opened, by the worktree it merges, as
    * long as Hoot runs; the Tasks page shows its state as the work's.
    */
   worktreeJobSessions: Readonly<Record<string, string>>
@@ -808,7 +808,7 @@ export interface AppState {
   closeNewWorktreeDialog(): void
   /**
    * Merges a worktree into the project's own folder with an agent, then
-   * deletes it and its branch, as its Merge & Delete menu does. While the
+   * deletes it and its branch, as its Merge menu does. While the
    * session it last opened for that with the worktree has its agent running,
    * as it has since it started, that session shows, and nothing else
    * happens. Otherwise it opens a new session of the agent in the project's
@@ -2328,9 +2328,9 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Has an agent merge and delete, or only delete, a worktree in a new
-   * session in the project's own folder, as its Merge & Delete and Delete
-   * menus do (see `mergeAndDeleteWorktree` and `deleteWorktree`). Unless
-   * `show` is false, the session's page shows.
+   * session in the project's own folder, as its Merge and Delete menus do
+   * (see `mergeAndDeleteWorktree` and `deleteWorktree`). Unless `show` is
+   * false, the session's page shows.
    */
   const startWorktreeJob = async (
     job: WorktreeJob,

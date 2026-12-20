@@ -869,7 +869,7 @@ describe('the projects of another computer', () => {
     expect(api.createWorktree).toHaveBeenCalledWith({ ...request, projectRoot: ROOT })
     expect(heard.map(([event]) => event)).toEqual(['worktrees-changed', 'saved-sessions-changed'])
 
-    // Merge & Delete and Delete make a saved session in the project's own folder there.
+    // Merge and Delete make a saved session in the project's own folder there.
     const job: SavedSessionInfo = { ...SAVED, id: 'saved-3', folder: ROOT, worktreePath: null }
     api.startDeletion.mockImplementation(async () => {
       host.broadcast('savedSessionsChanged', [SAVED, session, job])

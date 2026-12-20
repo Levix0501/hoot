@@ -333,7 +333,7 @@ export type SendIssueToAgentResult =
 export type RemoveWorktreeResult = { ok: true } | { ok: false; message: string }
 
 /**
- * What choosing an agent in a worktree's Merge & Delete menu came to: the
+ * What choosing an agent in a worktree's Merge menu came to: the
  * saved session in the project's own folder that merges the worktree, then
  * deletes it and its branch, or why none was made, as when the project
  * folder or the worktree is gone.

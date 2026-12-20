@@ -834,7 +834,7 @@ export class ComputerMirror {
 
   /**
    * Makes the saved session there whose agent merges a worktree, then deletes
-   * it and its branch, as Merge & Delete does there.
+   * it and its branch, as Merge does there.
    */
   startMergeAndDeletion(
     root: string,

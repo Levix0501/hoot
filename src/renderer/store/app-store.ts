@@ -65,6 +65,7 @@ import {
   type SessionExit,
   type SessionInfo,
 } from '../../shared/session'
+import { isLoopbackLink } from '../../shared/browser'
 import { folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import {
@@ -96,7 +97,7 @@ import {
 } from '../lib/session-state'
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
-import type { SessionShortcut } from '../lib/session-shortcuts'
+import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
 import { ProgramStatusRecords, type ProgramState } from '../../shared/program-status'
@@ -108,6 +109,7 @@ import {
   type SessionTerminal,
 } from '../terminal/session-terminal'
 import {
+  browserPage,
   canStep,
   currentEntry,
   emptyHistory,
@@ -132,8 +134,10 @@ import {
   useFilesStore,
   type FolderFiles,
 } from './files-store'
+import { browserTabIds, browserTabOf, useBrowserStore, webviewOf } from './browser-store'
 import {
   activateTab,
+  browserTab,
   dividerToMove,
   equalize,
   fileTab,
@@ -682,7 +686,7 @@ export interface AppState {
   splitWithTab(strip: string, tab: PaneTab, paneId: string, side: Side): void
   /**
    * Closes a tab: its session, as closing the session does, its file once its
-   * edits are saved, or its issue.
+   * edits are saved, its web page, or its issue.
    */
   closeTab(strip: string, tab: PaneTab): void
   /**
@@ -691,6 +695,24 @@ export interface AppState {
    * it is open in; its editor takes the keyboard focus with `focus`.
    */
   openFile(folder: PanelFolder, path: string, options: { focus: boolean }): void
+  /**
+   * Opens a web page in a browser tab of a row of tabs, of the folder
+   * `folder` (`null` for the chats' row), beside the focused pane there (see
+   * `placeTabBeside`), and shows it; the keyboard focus goes into the page
+   * unless `focus` is false. Gives the browser tab's id.
+   */
+  openBrowser(
+    strip: string,
+    folder: PanelFolder | null,
+    url: string,
+    options: { focus: boolean },
+  ): string
+  /**
+   * Shows a web page in a row of tabs, as a link to it clicked in a session
+   * there opens it: the browser tab of the row at that address, when there
+   * is one, or else a new one beside the focused pane (see `openBrowser`).
+   */
+  openPage(strip: string, folder: PanelFolder | null, url: string): void
   /**
    * Gives the tabs of a folder's files that were renamed their new paths,
    * where they are, in the row's layout and in the pages shown and visited:
@@ -1047,6 +1069,7 @@ export function pageTab(
   page: Page | null,
 ): { strip: string; tab: PaneTab } | null {
   if (page?.kind === 'file') return { strip: page.folder, tab: fileTab(page.path) }
+  if (page?.kind === 'browser') return { strip: page.strip, tab: browserTab(page.id) }
   if (page?.kind !== 'session') return null
   const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
   return session === undefined
@@ -1071,30 +1094,34 @@ export function tabPage(
 ): Page | null {
   const target = tabTarget(tab)
   if (target.kind === 'file') return filePage(strip, target.path)
+  if (target.kind === 'browser') return browserPage(strip, target.id)
   const session = sessionOfTab(state.sessions, strip, target.key)
   return session === undefined ? null : sessionPage(session.id)
 }
 
 /**
  * The tabs open in a row: its sessions', in the order they started, then for
- * a folder its open files', in the order they opened.
+ * a folder its open files', in the order they opened, then its web pages'
+ * (`browsers`, the ids of its browser tabs), in the order they opened.
  */
 export function openTabsOf(
   sessions: readonly UiSession[],
   files: FolderFiles | undefined,
   strip: string,
+  browsers: readonly string[] = browserTabIds(useBrowserStore.getState().tabs, strip),
 ): PaneTab[] {
   return [
     ...sessions
       .filter((session) => tabStrip(session) === strip)
       .map((session) => sessionTab(tabKey(session))),
     ...(strip === CHAT_TABS ? [] : (files?.tabs ?? []).map((tab) => fileTab(tab.path))),
+    ...browsers.map(browserTab),
   ]
 }
 
 /**
  * Whether a tab of a row was opened beside the folder's own sessions: a
- * file's, or a chat's session's.
+ * file's, a web page's, or a chat's session's.
  */
 function openedBeside(state: Pick<AppState, 'sessions'>, strip: string, tab: PaneTab): boolean {
   const target = tabTarget(tab)
@@ -1102,10 +1129,16 @@ function openedBeside(state: Pick<AppState, 'sessions'>, strip: string, tab: Pan
   return (sessionOfTab(state.sessions, strip, target.key)?.chatId ?? null) !== null
 }
 
+/** The folder of a session's row of tabs: its own, or for a chat's, the one it is open in, if any. */
+function sessionFolder(session: UiSession): PanelFolder | null {
+  if (session.chatId !== null) return session.openIn
+  return { projectRoot: session.projectRoot, worktreePath: session.worktreePath }
+}
+
 /**
- * The folder whose row of tabs the main area shows: the one of the session
- * or the file shown, unless that is the chats' row; `null` when it shows no
- * folder's row. `files` are the open files of each folder.
+ * The folder whose row of tabs the main area shows: the one of the session,
+ * the file or the web page shown, unless that is the chats' row; `null` when
+ * it shows no folder's row. `files` are the open files of each folder.
  */
 export function shownFolder(
   state: Pick<AppState, 'currentPage' | 'sessions'>,
@@ -1121,6 +1154,8 @@ export function shownFolder(
     }
     case 'file':
       return files[page.folder]?.folder ?? null
+    case 'browser':
+      return browserTabOf(page.id)?.folder ?? null
     default:
       return null
   }
@@ -1707,10 +1742,14 @@ function updateSession(
   return sessions.map((session) => (session.id === id ? { ...session, ...changes } : session))
 }
 
-/** Puts the keyboard focus in what the current page shows: its session's terminal, or its file's editor. */
+/**
+ * Puts the keyboard focus in what the current page shows: its session's
+ * terminal, its file's editor, or its web page.
+ */
 export function focusCurrentTerminal(): void {
   const { currentPage } = useAppStore.getState()
   if (currentPage?.kind === 'file') focusEditor(currentPage.folder, currentPage.path)
+  else if (currentPage?.kind === 'browser') webviewOf(currentPage.id)?.focus()
   else getSessionTerminal(currentSessionId(useAppStore.getState()))?.terminal.focus()
 }
 
@@ -1719,12 +1758,12 @@ const OPEN_OVERLAY = ':is([role="menu"], [role="dialog"], [role="alertdialog"])[
 
 /**
  * Where a menu or dialog moves the keyboard focus when it closes: into the
- * current session's terminal or the current file's editor, or where it would
- * go anyway when the main area shows neither. One closed while another menu
- * or dialog took the focus leaves the focus there: the dialog that one of its
- * items opened, say, or the menu of another row that was right-clicked.
- * (Base UI leaves such focus alone by itself only when it is not told where
- * the focus goes.)
+ * current session's terminal, the current file's editor or the current web
+ * page, or where it would go anyway when the main area shows none of them.
+ * One closed while another menu or dialog took the focus leaves the focus
+ * there: the dialog that one of its items opened, say, or the menu of
+ * another row that was right-clicked. (Base UI leaves such focus alone by
+ * itself only when it is not told where the focus goes.)
  */
 export function focusAfterOverlay(): HTMLElement | boolean {
   // Base UI calls this once the closing one has played its exit animation,
@@ -1733,6 +1772,10 @@ export function focusAfterOverlay(): HTMLElement | boolean {
   const { currentPage } = useAppStore.getState()
   if (currentPage?.kind === 'file') {
     focusEditor(currentPage.folder, currentPage.path)
+    return false
+  }
+  if (currentPage?.kind === 'browser') {
+    webviewOf(currentPage.id)?.focus()
     return false
   }
   const id = currentSessionId(useAppStore.getState())
@@ -1787,6 +1830,13 @@ export const useAppStore = create<AppState>()((set, get) => {
         }),
         // The Markdown files it names, which open in Hoot: those on this computer.
         ...(!remote && { markdownFile: (name: string) => api.findMarkdownFile(id, name) }),
+        // A link to a server the session's programs started opens beside it.
+        openInHoot: (link: string, address: string) => {
+          const session = findSession(id)
+          if (session === undefined || !isLoopbackLink(link)) return false
+          get().openPage(tabStrip(session), sessionFolder(session), address)
+          return true
+        },
         arrivedAt: () => arrivals.get(id)?.[0] ?? Date.now(),
       },
     )
@@ -1880,17 +1930,20 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Shows a page other than by going back or forward, recording it in the
-   * history; a session's or a file's in its pane, which is focused. Showing
-   * the current page again only puts the keyboard focus in it. Unless
-   * `focus` is false, the keyboard focus goes into the page: a session's
-   * terminal takes it once it is shown, a file's editor here.
+   * history; a session's, a file's or a web page's in its pane, which is
+   * focused. Showing the current page again only puts the keyboard focus in
+   * it. Unless `focus` is false, the keyboard focus goes into the page: a
+   * session's terminal takes it once it is shown, a file's editor and a web
+   * page here.
    */
   const showPage = (page: Page, focus = true) => {
     const { currentPage } = get()
     // Also a session shown again becomes current again.
     expandParentsOf(page)
     if (samePage(currentPage, page)) {
-      if (focus && (page.kind === 'session' || page.kind === 'file')) focusCurrentTerminal()
+      if (focus && (page.kind === 'session' || page.kind === 'file' || page.kind === 'browser')) {
+        focusCurrentTerminal()
+      }
       return
     }
     getSessionTerminal(currentSessionId(get()))?.terminal.blur()
@@ -1900,6 +1953,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       layouts: withPageShown(state, page),
     }))
     if (focus && page.kind === 'file') focusEditor(page.folder, page.path)
+    if (focus && page.kind === 'browser') webviewOf(page.id)?.focus()
   }
 
   /**
@@ -2223,6 +2277,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     for (const [key, open] of Object.entries(files.folders)) {
       if (left(open.folder.projectRoot)) files.closeFolderFiles(key)
     }
+    const browsers = useBrowserStore.getState()
+    for (const tab of browsers.tabs) {
+      if (tab.folder !== null && left(tab.folder.projectRoot)) browsers.close(tab.id)
+    }
     leaveFolders((folder) => left(folder.projectRoot))
     // Their processes have all ended: a project cannot be removed while one runs.
     if (orphaned.length > 0 || removed.size > 0) removePages(new Set(orphaned), removed, projects)
@@ -2314,7 +2372,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         .map((worktree) => worktree.path)
         .filter((path) => !listed.has(path)),
     )
-    for (const path of unlisted) useFilesStore.getState().closeFolderFiles(path)
+    for (const path of unlisted) {
+      useFilesStore.getState().closeFolderFiles(path)
+      useBrowserStore.getState().closeStrip(path)
+    }
     if (unlisted.size > 0) {
       leaveFolders((folder) => folder.worktreePath !== null && unlisted.has(folder.worktreePath))
     }
@@ -2515,6 +2576,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       layouts: withPageShown(state, page),
     }))
     if (page.kind === 'file') focusEditor(page.folder, page.path)
+    if (page.kind === 'browser') webviewOf(page.id)?.focus()
     expandParentsOf(page)
   }
 
@@ -2622,7 +2684,7 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Closes what ⌘W closes: the pane a split just added, while it waits for
-   * a session, or else the current page's file or session.
+   * a session, or else the current page's file, web page or session.
    */
   const closeCurrent = () => {
     const { quitConfirmation, currentPage, pendingPane } = get()
@@ -2634,6 +2696,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
     if (currentPage?.kind === 'file') {
       void useFilesStore.getState().closeTab(currentPage.folder, currentPage.path)
+      return
+    }
+    if (currentPage?.kind === 'browser') {
+      useBrowserStore.getState().close(currentPage.id)
       return
     }
     // Without a session shown, it closes nothing.
@@ -2689,6 +2755,53 @@ export const useAppStore = create<AppState>()((set, get) => {
       )
       if (closed.size > 0) closeFileTabs(key, closed)
     }
+  })
+
+  /**
+   * Takes the tabs of web pages that closed out of their row, and their
+   * pages out of the window, as `closeFileTabs` does files'.
+   */
+  const closeBrowserTabs = (strip: string, ids: ReadonlySet<string>) => {
+    let changed = false
+    const gone = (page: Page) => page.kind === 'browser' && ids.has(page.id)
+    set((state) => {
+      const before = state.layouts[strip]
+      const after = layoutIn(state, strip)
+      let history = forget(state.history, gone)
+      let currentPage = state.currentPage
+      let layouts = withLayout(state.layouts, strip, after)
+      if (currentPage?.kind === 'browser' && gone(currentPage)) {
+        const tab = tabShownAfter(before, after, browserTab(currentPage.id))
+        const next = tab === null ? null : tabPage(state, strip, tab)
+        if (next !== null) {
+          currentPage = next
+          history = visit(history, next)
+        } else currentPage = currentEntry(history)
+        layouts = withPageShown({ ...state, layouts }, currentPage)
+        changed = true
+      }
+      return { layouts, history, currentPage }
+    })
+    if (!changed) return
+    expandParentsOf(get().currentPage)
+    setTimeout(() => {
+      const focused = document.activeElement
+      if (focused === null || focused === document.body) focusCurrentTerminal()
+    }, 0)
+  }
+
+  // A web page whose tab closed leaves its row of tabs.
+  useBrowserStore.subscribe((browsers, previous) => {
+    if (browsers.tabs === previous.tabs) return
+    const open = new Set(browsers.tabs.map((tab) => tab.id))
+    const closed = new Map<string, Set<string>>()
+    for (const tab of previous.tabs) {
+      if (open.has(tab.id)) continue
+      const ids = closed.get(tab.strip) ?? new Set<string>()
+      ids.add(tab.id)
+      closed.set(tab.strip, ids)
+    }
+    for (const [strip, ids] of closed) closeBrowserTabs(strip, ids)
   })
 
   /** The row the current page's tab is in, with its layout as it shows. */
@@ -4157,6 +4270,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         void useFilesStore.getState().closeTab(strip, target.path)
         return
       }
+      if (target.kind === 'browser') {
+        useBrowserStore.getState().close(target.id)
+        return
+      }
       const page = tabPage(get(), strip, tab)
       if (page?.kind === 'session') get().requestCloseSession(page.sessionId)
     },
@@ -4203,6 +4320,23 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
       showPage(filePage(strip, path), focus)
       useFilesStore.getState().openFile(folder, path)
+    },
+
+    openPage(strip, folder, url) {
+      const open = useBrowserStore
+        .getState()
+        .tabs.find((tab) => tab.strip === strip && (tab.url === url || tab.src === url))
+      if (open !== undefined) get().selectTab(strip, browserTab(open.id))
+      else get().openBrowser(strip, folder, url, { focus: true })
+    },
+
+    openBrowser(strip, folder, url, { focus }) {
+      const id = useBrowserStore.getState().open(strip, folder, url)
+      set((state) => ({
+        layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, browserTab(id))),
+      }))
+      showPage(browserPage(strip, id), focus)
+      return id
     },
 
     splitFocusedPane(side) {

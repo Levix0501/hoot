@@ -43,6 +43,8 @@ export interface SessionTerminalOptions {
   windowsPty: WindowsPty | null
   /** The address to open for a link clicked in it (see `connectLinks`). */
   linkTarget?: (link: string) => string
+  /** Opens a link clicked in it in Hoot, when it says it did (see `connectLinks`). */
+  openInHoot?: (link: string, address: string) => boolean
   /**
    * The full path of a Markdown file named in it, which opens when clicked
    * (see `connectMarkdownLinks`), or `null`; none is a link without it.
@@ -64,7 +66,7 @@ export interface SessionTerminalOptions {
 export function createSessionTerminal(
   scheme: ColorScheme,
   programStatusChanged: (status: ProgramState | null) => void,
-  { size, windowsPty, linkTarget, markdownFile, arrivedAt }: SessionTerminalOptions,
+  { size, windowsPty, linkTarget, openInHoot, markdownFile, arrivedAt }: SessionTerminalOptions,
 ): SessionTerminal {
   const terminal = new Terminal({
     allowProposedApi: true,
@@ -93,7 +95,7 @@ export function createSessionTerminal(
   const fit = new FitAddon()
   terminal.loadAddon(fit)
   connectClipboard(terminal)
-  connectLinks(terminal, linkTarget)
+  connectLinks(terminal, linkTarget, openInHoot)
   if (markdownFile) connectMarkdownLinks(terminal, markdownFile)
   applyCurrentUnicodeWidths(terminal)
   return {

@@ -7,9 +7,9 @@ import { NoSession, WorkspacePage } from './session-area'
 import { TasksPage } from './tasks/tasks-page'
 
 /**
- * The row of tabs of the current page, for a session's page or a file's, and
- * the folder it is of: the session's, or for a chat open in a folder's row,
- * that folder; or the file's.
+ * The row of tabs of the current page, for a session's page, a file's or a
+ * web page's, and the folder it is of: the session's, or for a chat open in
+ * a folder's row, that folder; the file's; or the web page's row's.
  */
 function useShownRow(): {
   strip: string
@@ -48,8 +48,8 @@ function useShownRow(): {
 
 /**
  * What the main area shows: the current page, or the empty page without one.
- * A session's page and a file's show the panes of their row of tabs. The
- * settings are shown in place of the main area, not in it.
+ * A session's page, a file's and a web page's show the panes of their row
+ * of tabs. The settings are shown in place of the main area, not in it.
  */
 export function MainArea() {
   const page = useAppStore((state) => state.currentPage)
@@ -57,6 +57,7 @@ export function MainArea() {
   switch (page?.kind) {
     case 'session':
     case 'file':
+    case 'browser':
       return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
     case 'tasks':
       return <TasksPage />

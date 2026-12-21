@@ -1,4 +1,5 @@
-import type { Direction } from '../store/pane-layout'
+/** A way from a pane to the one next to it, which the arrow keys name. */
+export type Direction = 'left' | 'right' | 'up' | 'down'
 
 /** A session command, or the settings, bound to a keyboard shortcut. */
 export type SessionShortcut =

@@ -40,8 +40,10 @@ import {
   useAppStore,
   type UiSession,
 } from '../store/app-store'
+import { browserTabIds, useBrowserStore } from '../store/browser-store'
 import { useFilesStore } from '../store/files-store'
 import {
+  browserTab,
   dividers,
   dropSide,
   fileTab,
@@ -58,6 +60,7 @@ import {
   type Side,
 } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
+import { BrowserBody } from './browser/browser-pane'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
 import { SessionEnded } from './session-ended'
@@ -95,9 +98,12 @@ function useShownLayout(strip: string): PaneLayout | null {
       strip === CHAT_TABS ? [] : (state.folders[strip]?.tabs ?? []).map((tab) => fileTab(tab.path)),
     ),
   )
+  const browsers = useBrowserStore(
+    useShallow((state) => browserTabIds(state.tabs, strip).map(browserTab)),
+  )
   return useMemo(
-    () => shownLayout(raw, [...sessions, ...files], keep),
-    [raw, sessions, files, keep],
+    () => shownLayout(raw, [...sessions, ...files, ...browsers], keep),
+    [raw, sessions, files, browsers, keep],
   )
 }
 
@@ -131,8 +137,15 @@ const SessionBody = memo(function SessionBody({
   )
 })
 
-/** What a pane shows of its tab: the tab's session or its file. */
+/** What a pane shows of its tab: the tab's session, its file or its web page. */
 function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focused: boolean }) {
+  const target = tabTarget(tab)
+  if (target.kind === 'browser') return <BrowserBody id={target.id} />
+  return <FolderBody strip={strip} tab={tab} focused={focused} />
+}
+
+/** What a pane shows of a session's tab or a file's. */
+function FolderBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focused: boolean }) {
   const target = tabTarget(tab)
   const key = target.kind === 'session' ? target.key : null
   const path = target.kind === 'file' ? target.path : null

@@ -1,6 +1,7 @@
 import { cn } from 'cn'
 import { useEffect } from 'react'
 import { AddProjectDialog } from './components/add-project-dialog'
+import { BrowserLayer } from './components/browser/browser-layer'
 import { AddComputerDialog, PairingCodeDialog } from './components/computer-dialogs'
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
 import { DeleteWorktreeDialog } from './components/delete-worktree-dialog'
@@ -22,7 +23,7 @@ import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
 import { TooltipProvider } from './components/ui/tooltip'
 import { WindowNavigation } from './components/window-navigation'
 import { useMarkdownDrops } from './lib/markdown-drops'
-import { sessionShortcut } from './lib/session-shortcuts'
+import { sessionShortcut } from '../shared/session-shortcuts'
 import { Toasts } from './lib/toast'
 import { useAppStore } from './store/app-store'
 import { isSettingsPage } from './store/page-history'
@@ -123,6 +124,12 @@ export function App() {
             <WindowNavigation />
           </>
         )}
+        {/*
+          Outside what the settings take the place of, so that the browser
+          tabs' pages last while they show; inside the root's stacking
+          context, so that what is drawn over panes lies over the pages too.
+        */}
+        <BrowserLayer />
       </SidebarProvider>
       <RenameSessionDialog />
       <RenameChatDialog />

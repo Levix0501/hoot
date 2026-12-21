@@ -8,6 +8,7 @@ import {
   dialog,
   ipcMain,
   shell,
+  webContents,
   type BrowserWindow,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -75,6 +76,7 @@ import {
 } from '../shared/issue-chat'
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
+import { isBrowserPageOf, saveBrowserPicture } from './browser/browser-tabs'
 import {
   ROUTINE_NAME_MAX_LENGTH,
   ROUTINE_PROMPT_MAX_LENGTH,
@@ -2417,6 +2419,25 @@ export function registerIpc(deps: IpcDependencies): void {
     if (file === null || !isMarkdownPath(path.basename(file))) return null
     const stats = await fs.promises.stat(file).catch(() => null)
     return stats?.isFile() === true ? file : null
+  })
+  handle(IpcChannel.saveBrowserPicture, async (event, ...args): Promise<string | null> => {
+    const parsed = z
+      .tuple([
+        z.number().int().positive(),
+        z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+        sessionId,
+      ])
+      .safeParse(args)
+    if (!parsed.success) return null
+    const [contentsId, rect, id] = parsed.data
+    const page = webContents.fromId(contentsId)
+    if (page === undefined || !isBrowserPageOf(page, event.sender)) return null
+    const folder = deps.sessions.folderOf(id)
+    if (folder === null || isRemotePath(folder)) return null
+    return saveBrowserPicture(page, rect, folder).catch((error: unknown) => {
+      console.error('Could not save a picture of a page:', error)
+      return null
+    })
   })
   handle(
     IpcChannel.getDocument,

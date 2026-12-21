@@ -1,0 +1,219 @@
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  GlobeIcon,
+  MessageSquarePlusIcon,
+  RotateCwIcon,
+  XIcon,
+} from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { typedAddress } from '../../../shared/browser'
+import { BrowserMessage } from '../../../shared/browser-page'
+import { cn } from '../../lib/utils'
+import { slotSizes, useBrowserStore, webviewOf, type BrowserTab } from '../../store/browser-store'
+import { Button } from '../ui/button'
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EmptyDescription,
+} from '../ui/empty'
+import { SendNotesButton } from './send-notes-button'
+
+/** The name of the anchor a browser tab's page is placed over (see `BrowserLayer`). */
+export function pageAnchor(id: string): string {
+  return `--browser-page-${id}`
+}
+
+/** The address bar of a browser tab, by the tab's id, for ⌘L. */
+export function focusAddressBar(id: string): void {
+  const input = document.querySelector<HTMLInputElement>(`[data-browser-address="${id}"]`)
+  input?.focus()
+  input?.select()
+}
+
+/**
+ * A browser tab's address: what it shows of the page's, which it selects as
+ * it takes the keyboard focus, and goes to what is typed in it on Enter
+ * (see `typedAddress`); Escape gives the page the focus back as it was.
+ */
+function AddressBar({ tab }: { tab: BrowserTab }) {
+  const [typed, setTyped] = useState<string | null>(null)
+  const leave = () => {
+    setTyped(null)
+    webviewOf(tab.id)?.focus()
+  }
+  return (
+    <input
+      value={typed ?? tab.url}
+      spellCheck={false}
+      autoComplete="off"
+      aria-label="Address"
+      className="mx-1.5 h-7 min-w-0 flex-1 rounded-lg bg-muted px-2.5 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      onFocus={(event) => {
+        setTyped(tab.url)
+        event.currentTarget.select()
+      }}
+      onBlur={() => setTyped(null)}
+      onChange={(event) => setTyped(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          leave()
+        } else if (event.key === 'Enter') {
+          event.preventDefault()
+          const url = typedAddress(typed ?? '')
+          if (url === null) return
+          void webviewOf(tab.id)
+            ?.loadURL(url)
+            .catch(() => undefined)
+          leave()
+        }
+      }}
+      data-browser-address={tab.id}
+      data-testid="browser-address"
+    />
+  )
+}
+
+/**
+ * The row above a browser tab's page: back, forward, and reload, which stops
+ * the page while it loads; its address; the button that turns picking
+ * elements to note on and off; and once notes are pinned, Send, with how
+ * many, which sends them to the session picked from its menu.
+ */
+function BrowserToolbar({ tab }: { tab: BrowserTab }) {
+  const update = useBrowserStore((state) => state.update)
+  const webview = () => webviewOf(tab.id)
+  const toggleAnnotating = () => {
+    const on = !tab.annotating
+    update(tab.id, { annotating: on })
+    const page = webview()
+    void page?.send(BrowserMessage.annotate, on).catch(() => undefined)
+    page?.focus()
+  }
+  return (
+    <div
+      className="flex h-10 shrink-0 items-center gap-0.5 border-b px-2"
+      data-testid="browser-toolbar"
+    >
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Back"
+        disabled={!tab.canGoBack}
+        onClick={() => webview()?.goBack()}
+        data-testid="browser-back"
+      >
+        <ArrowLeftIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Forward"
+        disabled={!tab.canGoForward}
+        onClick={() => webview()?.goForward()}
+        data-testid="browser-forward"
+      >
+        <ArrowRightIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={tab.loading ? 'Stop' : 'Reload'}
+        onClick={() => (tab.loading ? webview()?.stop() : webview()?.reload())}
+        data-testid="browser-reload"
+      >
+        {tab.loading ? <XIcon /> : <RotateCwIcon />}
+      </Button>
+      <AddressBar tab={tab} />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Annotate"
+        aria-pressed={tab.annotating}
+        disabled={tab.failure !== null}
+        className={cn(
+          tab.annotating &&
+            'bg-blue-500/12 text-blue-600 hover:bg-blue-500/18 dark:text-blue-400 dark:hover:bg-blue-500/18',
+        )}
+        onClick={toggleAnnotating}
+        data-testid="browser-annotate"
+      >
+        <MessageSquarePlusIcon />
+      </Button>
+      {tab.notes.length > 0 && <SendNotesButton tab={tab} />}
+    </div>
+  )
+}
+
+/**
+ * Where a browser tab's page shows in its pane: the page lies over it (see
+ * `BrowserLayer`), at its place and of its size; and while the page could
+ * not be shown, why, with a button that tries again.
+ */
+function PageSlot({ tab }: { tab: BrowserTab }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const setShown = useBrowserStore((state) => state.setShown)
+  const { id } = tab
+
+  useLayoutEffect(() => {
+    const slot = ref.current
+    if (slot === null) return
+    const keep = () => {
+      const { width, height } = slot.getBoundingClientRect()
+      if (width > 0 && height > 0) slotSizes.set(id, { width, height })
+    }
+    keep()
+    setShown(id, true)
+    const observer = new ResizeObserver(keep)
+    observer.observe(slot)
+    return () => {
+      observer.disconnect()
+      setShown(id, false)
+    }
+  }, [id, setShown])
+
+  return (
+    <div
+      ref={ref}
+      className="relative flex min-h-0 flex-1 flex-col"
+      style={{ anchorName: pageAnchor(id) } as CSSProperties}
+      data-testid="browser-page"
+      data-browser-id={id}
+    >
+      {tab.failure !== null && (
+        <Empty data-testid="browser-failure">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <GlobeIcon />
+            </EmptyMedia>
+            <EmptyTitle>{tab.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</EmptyTitle>
+            <EmptyDescription>{tab.failure}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" size="sm" onClick={() => webviewOf(id)?.reload()}>
+              <RotateCwIcon />
+              Reload
+            </Button>
+          </EmptyContent>
+        </Empty>
+      )}
+    </div>
+  )
+}
+
+/** What a pane shows of a browser tab: its toolbar, and its page under it. */
+export function BrowserBody({ id }: { id: string }) {
+  const tab = useBrowserStore((state) => state.tabs.find((candidate) => candidate.id === id))
+  if (tab === undefined) return null
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="browser" data-browser-id={id}>
+      <BrowserToolbar tab={tab} />
+      <PageSlot tab={tab} />
+    </div>
+  )
+}

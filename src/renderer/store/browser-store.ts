@@ -1,0 +1,176 @@
+import { create } from 'zustand'
+import type { PageNote } from '../../shared/browser-page'
+import type { PanelFolder } from '../../shared/files'
+
+/**
+ * A web page open in a tab of a row of tabs, beside the sessions and files
+ * there. Its page runs in a `<webview>` of its own (see `BrowserLayer`),
+ * which lasts as long as the tab: switching tabs, moving the tab to another
+ * pane or showing another row leaves the page as it is.
+ */
+export interface BrowserTab {
+  /** Its id, which no other browser tab of the window has had. */
+  id: string
+  /** The row of tabs it is in, by its key in the layouts (see `tabStrip`). */
+  strip: string
+  /** The folder of that row; `null` for the chats'. */
+  folder: PanelFolder | null
+  /**
+   * The address the page opened at, which its `<webview>` was made with: it
+   * stays, as setting another would load that.
+   */
+  src: string
+  /** The page's address now. */
+  url: string
+  /** The page's title; empty until it has one. */
+  title: string
+  /** The address of the page's icon; `null` until it names one. */
+  favicon: string | null
+  loading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  /** Why the page could not be shown, while it could not; `null` once it is. */
+  failure: string | null
+  /** Whether a press on the page picks an element to note rather than reaching it. */
+  annotating: boolean
+  /** The notes pinned on the page, in their order. */
+  notes: readonly PageNote[]
+  /** Whether its notes are being sent, which they are only once at a time. */
+  sending: boolean
+}
+
+export interface BrowserState {
+  /** The browser tabs, in the order they opened. */
+  tabs: readonly BrowserTab[]
+  /** The browser tabs a pane shows now, by id: their pages show over their panes (see `BrowserLayer`). */
+  shown: readonly string[]
+  /** A pane shows a browser tab now, or no longer. */
+  setShown(id: string, shown: boolean): void
+  /**
+   * Opens a browser tab at `url` in a row of tabs, of the folder `folder`
+   * (`null` for the chats'), and gives its id; where it goes, the layouts say.
+   */
+  open(strip: string, folder: PanelFolder | null, url: string): string
+  /** Closes a browser tab, and its page with it. */
+  close(id: string): void
+  /** Closes the browser tabs of a row of tabs, as of a folder that left Hoot. */
+  closeStrip(strip: string): void
+  update(id: string, changes: Partial<Omit<BrowserTab, 'id' | 'strip' | 'folder' | 'src'>>): void
+}
+
+let opened = 0
+
+export const useBrowserStore = create<BrowserState>()((set) => ({
+  tabs: [],
+  shown: [],
+  setShown(id, shown) {
+    set((state) =>
+      state.shown.includes(id) === shown
+        ? state
+        : { shown: shown ? [...state.shown, id] : state.shown.filter((other) => other !== id) },
+    )
+  },
+  open(strip, folder, url) {
+    opened += 1
+    const id = String(opened)
+    set((state) => ({
+      tabs: [
+        ...state.tabs,
+        {
+          id,
+          strip,
+          folder,
+          src: url,
+          url,
+          title: '',
+          favicon: null,
+          loading: true,
+          canGoBack: false,
+          canGoForward: false,
+          failure: null,
+          annotating: false,
+          notes: [],
+          sending: false,
+        },
+      ],
+    }))
+    return id
+  },
+  close(id) {
+    set((state) => ({ tabs: state.tabs.filter((tab) => tab.id !== id) }))
+    slotSizes.delete(id)
+  },
+  closeStrip(strip) {
+    set((state) =>
+      state.tabs.some((tab) => tab.strip === strip)
+        ? { tabs: state.tabs.filter((tab) => tab.strip !== strip) }
+        : state,
+    )
+  },
+  update(id, changes) {
+    set((state) => ({
+      tabs: state.tabs.map((tab) => (tab.id === id ? { ...tab, ...changes } : tab)),
+    }))
+  },
+}))
+
+/** A browser tab by its id. */
+export function browserTabOf(id: string): BrowserTab | undefined {
+  return useBrowserStore.getState().tabs.find((tab) => tab.id === id)
+}
+
+/** The ids of the browser tabs of a row, in the order they opened. */
+export function browserTabIds(tabs: readonly BrowserTab[], strip: string): string[] {
+  return tabs.filter((tab) => tab.strip === strip).map((tab) => tab.id)
+}
+
+/** A size in CSS pixels. */
+export interface SlotSize {
+  width: number
+  height: number
+}
+
+/**
+ * The size of the room each browser tab's page had in its pane when a pane
+ * showed it last, by the tab's id: a page no pane shows keeps it, so that it
+ * is not laid out again until it shows.
+ */
+export const slotSizes = new Map<string, SlotSize>()
+
+/** What Hoot uses of Electron's `<webview>` element. */
+export interface WebviewElement extends HTMLElement {
+  getURL(): string
+  getTitle(): string
+  isLoading(): boolean
+  canGoBack(): boolean
+  canGoForward(): boolean
+  goBack(): void
+  goForward(): void
+  reload(): void
+  stop(): void
+  loadURL(url: string): Promise<void>
+  send(channel: string, ...args: unknown[]): Promise<void>
+  getWebContentsId(): number
+}
+
+/** The `<webview>` of each browser tab whose page is ready, by the tab's id. */
+const webviews = new Map<string, WebviewElement>()
+
+/** Notes the `<webview>` of a browser tab, once its page is ready; `null` once it goes. */
+export function setWebview(id: string, webview: WebviewElement | null): void {
+  if (webview === null) webviews.delete(id)
+  else webviews.set(id, webview)
+}
+
+/** The `<webview>` of a browser tab, once its page is ready. */
+export function webviewOf(id: string): WebviewElement | undefined {
+  return webviews.get(id)
+}
+
+/** The browser tab whose page runs in the web contents `webContentsId`. */
+export function browserTabOfContents(webContentsId: number): string | null {
+  for (const [id, webview] of webviews) {
+    if (webview.getWebContentsId() === webContentsId) return id
+  }
+  return null
+}

@@ -1,0 +1,183 @@
+import { memo, useEffect, useRef, type CSSProperties } from 'react'
+import { BROWSER_PARTITION } from '../../../shared/browser'
+import { BrowserMessage, type PageNote } from '../../../shared/browser-page'
+import { api } from '../../lib/api'
+import { pageReplied } from '../../lib/send-notes'
+import { useAppStore } from '../../store/app-store'
+import {
+  browserTabOf,
+  browserTabOfContents,
+  setWebview,
+  slotSizes,
+  useBrowserStore,
+  webviewOf,
+  type BrowserTab,
+  type WebviewElement,
+} from '../../store/browser-store'
+import { isSettingsPage } from '../../store/page-history'
+import { browserTab } from '../../store/pane-layout'
+import { focusAddressBar, pageAnchor } from './browser-pane'
+
+/** The size a page takes before a pane has shown it. */
+const FIRST_SIZE = { width: 800, height: 600 }
+
+/** What Electron's `<webview>` events carry, of what Hoot reads. */
+interface WebviewEvent extends Event {
+  url?: string
+  isMainFrame?: boolean
+  title?: string
+  favicons?: string[]
+  errorCode?: number
+  errorDescription?: string
+  channel?: string
+  args?: unknown[]
+  reason?: string
+}
+
+/** Chromium's error for a load that was stopped or replaced by another, which is no failure. */
+const ABORTED = -3
+
+/**
+ * A browser tab's page: a `<webview>` that lasts as long as the tab, over
+ * the tab's place in its pane while a pane shows it (see `PageSlot`), and
+ * otherwise hidden, at the size it had there.
+ */
+const PageView = memo(function PageView({ tab, shown }: { tab: BrowserTab; shown: boolean }) {
+  const ref = useRef<WebviewElement | null>(null)
+  const { id, strip } = tab
+
+  useEffect(() => {
+    const webview = ref.current
+    if (webview === null) return
+    const update = (
+      changes: Parameters<ReturnType<typeof useBrowserStore.getState>['update']>[1],
+    ) => useBrowserStore.getState().update(id, changes)
+    const history = () => ({
+      url: webview.getURL(),
+      canGoBack: webview.canGoBack(),
+      canGoForward: webview.canGoForward(),
+    })
+    const listeners: Record<string, (event: WebviewEvent) => void> = {
+      'dom-ready': () => {
+        setWebview(id, webview)
+        update(history())
+      },
+      'did-start-loading': () => update({ loading: true }),
+      'did-stop-loading': () => update({ loading: false, ...history() }),
+      'did-finish-load': () => update({ failure: null }),
+      'did-navigate': () => update({ ...history(), favicon: null, notes: [], annotating: false }),
+      'did-navigate-in-page': (event) => {
+        if (event.isMainFrame === true) update(history())
+      },
+      'page-title-updated': (event) => update({ title: event.title ?? '' }),
+      'page-favicon-updated': (event) => update({ favicon: event.favicons?.[0] ?? null }),
+      'did-fail-load': (event) => {
+        if (event.isMainFrame !== true || event.errorCode === ABORTED) return
+        update({
+          failure: event.errorDescription || 'The page could not be opened.',
+          loading: false,
+        })
+      },
+      'render-process-gone': () => update({ failure: 'The page stopped.', loading: false }),
+      'ipc-message': (event) => {
+        const args = event.args ?? []
+        switch (event.channel) {
+          case BrowserMessage.notes:
+            if (Array.isArray(args[0])) update({ notes: args[0] as PageNote[] })
+            break
+          case BrowserMessage.annotating:
+            update({ annotating: args[0] === true })
+            break
+          case BrowserMessage.reply:
+            pageReplied(args[0], args[1])
+            break
+        }
+      },
+      // Pressing in the page makes its tab the current one, in its pane, focused.
+      focus: () => {
+        const app = useAppStore.getState()
+        if (browserTabOf(id) !== undefined) app.selectTab(strip, browserTab(id), false)
+      },
+    }
+    for (const [type, listener] of Object.entries(listeners)) {
+      webview.addEventListener(type, listener as EventListener)
+    }
+    return () => {
+      for (const [type, listener] of Object.entries(listeners)) {
+        webview.removeEventListener(type, listener as EventListener)
+      }
+      setWebview(id, null)
+    }
+  }, [id, strip])
+
+  const size = slotSizes.get(id) ?? FIRST_SIZE
+  const visible = shown && tab.failure === null
+  const style: CSSProperties = visible
+    ? ({
+        positionAnchor: pageAnchor(id),
+        left: 'anchor(left)',
+        top: 'anchor(top)',
+        width: 'anchor-size(width)',
+        height: 'anchor-size(height)',
+      } as CSSProperties)
+    : { left: 0, top: 0, width: size.width, height: size.height, visibility: 'hidden' }
+  return (
+    <webview
+      ref={(node) => {
+        ref.current = node as WebviewElement | null
+      }}
+      src={tab.src}
+      partition={BROWSER_PARTITION}
+      // Present, so that what the page opens reaches Hoot, which opens it in a tab.
+      {...({ allowpopups: '' } as unknown as { allowpopups?: boolean })}
+      className={visible ? 'pointer-events-auto fixed' : 'pointer-events-none fixed'}
+      style={style}
+      data-testid="browser-webview"
+      data-browser-id={id}
+      data-shown={visible}
+    />
+  )
+})
+
+/**
+ * The pages of the window's browser tabs, which lie over the panes showing
+ * them, each at its tab's place (see `PageSlot`), and above everything else
+ * of the main area but what is drawn over panes, such as the box that shows
+ * where a dragged tab goes. They stay where they are in the page while their
+ * tabs move, as moving a `<webview>` in the page would load it again: so
+ * they last while their tabs switch, move between panes, and while other
+ * rows of tabs, other pages or the settings show. Hoot's keys pressed in a
+ * page, and the pages a page opens, come here too.
+ */
+export function BrowserLayer() {
+  const tabs = useBrowserStore((state) => state.tabs)
+  const shown = useBrowserStore((state) => state.shown)
+  const settings = useAppStore((state) => isSettingsPage(state.currentPage))
+
+  useEffect(() => {
+    const stopOpening = api.onBrowserOpenRequested((contentsId, url, background) => {
+      const id = browserTabOfContents(contentsId)
+      const tab = id === null ? undefined : browserTabOf(id)
+      if (tab === undefined) return
+      useAppStore.getState().openBrowser(tab.strip, tab.folder, url, { focus: !background })
+    })
+    const stopKeys = api.onBrowserKey((contentsId, key) => {
+      const id = browserTabOfContents(contentsId)
+      if (key.kind === 'shortcut') useAppStore.getState().runShortcut(key.shortcut)
+      else if (id !== null && key.kind === 'reload') webviewOf(id)?.reload()
+      else if (id !== null) focusAddressBar(id)
+    })
+    return () => {
+      stopOpening()
+      stopKeys()
+    }
+  }, [])
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[5]" data-testid="browser-layer">
+      {tabs.map((tab) => (
+        <PageView key={tab.id} tab={tab} shown={!settings && shown.includes(tab.id)} />
+      ))}
+    </div>
+  )
+}

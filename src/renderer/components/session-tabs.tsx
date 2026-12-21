@@ -1,7 +1,7 @@
 import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { PlusIcon, XIcon } from 'lucide-react'
+import { GlobeIcon, PlusIcon, XIcon } from 'lucide-react'
 import {
   useEffect,
   useLayoutEffect,
@@ -22,6 +22,7 @@ import {
   useAppStore,
   type UiSession,
 } from '../store/app-store'
+import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/browser-store'
 import { isUnsaved, useFilesStore } from '../store/files-store'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
@@ -403,7 +404,127 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
   )
 }
 
-/** A pane's tab: its session's or its file's. */
+/** What a web page's tab is called: the page's title, or else its address without the scheme. */
+export function browserTabName(tab: Pick<BrowserTabState, 'title' | 'url'>): string {
+  return tab.title.trim() || tab.url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+}
+
+/** A web page's icon: the one it names, or a globe while it names none or it does not load. */
+export function PageIcon({ favicon }: { favicon: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  if (favicon === null || failed === favicon) {
+    return <GlobeIcon className="size-4 shrink-0 opacity-70" strokeWidth={1.5} />
+  }
+  return (
+    <img
+      src={favicon}
+      alt=""
+      referrerPolicy="no-referrer"
+      draggable={false}
+      className="size-4 shrink-0 rounded-[3px] object-contain"
+      onError={() => setFailed(favicon)}
+    />
+  )
+}
+
+/**
+ * A pane's tab of a web page: its icon and its title, where its close button
+ * shows on the current tab and on another under the pointer. Pressing it
+ * shows its page, which takes the keyboard focus, and moving the pointer 6px
+ * while pressing drags it; a middle click closes it.
+ */
+function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & { id: string }) {
+  const page = useBrowserStore((state) => state.tabs.find((candidate) => candidate.id === id))
+  const selectTab = useAppStore((state) => state.selectTab)
+  const closeTab = useAppStore((state) => state.closeTab)
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: tab,
+    data: { kind: 'tab', paneId },
+  })
+  const nodeRef = useRef<HTMLDivElement | null>(null)
+
+  // When the tabs do not fit, the current one scrolls into view.
+  useEffect(() => {
+    if (current) nodeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [current])
+
+  if (page === undefined) return null
+  const name = browserTabName(page)
+  return (
+    <div
+      ref={(node) => {
+        setNodeRef(node)
+        nodeRef.current = node
+      }}
+      className={cn(
+        'relative flex w-40 min-w-[90px] items-center pe-1 [app-region:no-drag]',
+        isDragging && 'opacity-0',
+      )}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      data-testid="browser-tab"
+      data-browser-id={id}
+      data-current={current}
+      data-pane-tab=""
+    >
+      <div
+        className={TAB}
+        title={page.url}
+        {...listeners}
+        data-scroll-scope=""
+        onMouseDown={(event) => {
+          if (event.button !== 0 && event.button !== 1) return
+          event.preventDefault()
+          if (event.button === 0) selectTab(strip, tab)
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return
+          event.preventDefault()
+          closeTab(strip, tab)
+        }}
+      >
+        <TabShade shaded={current} />
+        <div
+          role="tab"
+          aria-selected={current}
+          className={cn(
+            LABEL,
+            current ? 'pe-5 text-foreground' : 'text-foreground/70 group-hover/tab:pe-5',
+          )}
+        >
+          <PageIcon favicon={page.favicon} />
+          <span className="flex min-w-0 flex-1">
+            <ScrollingText data-testid="browser-tab-name">{name}</ScrollingText>
+          </span>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={cn(
+            `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
+            !current &&
+              'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+          )}
+          // Pressing it neither shows nor drags the tab, and leaves the
+          // keyboard focus where it is.
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onClick={() => closeTab(strip, tab)}
+          aria-label="Close Page"
+          data-testid="browser-tab-close"
+        >
+          <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+        </Button>
+      </div>
+      <TabSeparator shown={separated} />
+    </div>
+  )
+}
+
+/** A pane's tab: its session's, its file's or its web page's. */
 function PaneTabView(props: TabProps) {
   const target = tabTarget(props.tab)
   switch (target.kind) {
@@ -411,6 +532,8 @@ function PaneTabView(props: TabProps) {
       return <SessionTab {...props} sessionKey={target.key} />
     case 'file':
       return <FileTab {...props} path={target.path} />
+    case 'browser':
+      return <BrowserTab {...props} id={target.id} />
   }
 }
 
@@ -419,6 +542,11 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
   const target = tabTarget(tab)
   const key = target.kind === 'session' ? target.key : ''
   const { session, name } = useTabSession(strip, key)
+  const page = useBrowserStore((state) =>
+    target.kind === 'browser'
+      ? state.tabs.find((candidate) => candidate.id === target.id)
+      : undefined,
+  )
   if (target.kind === 'session' && session === undefined) return null
   return (
     <div
@@ -435,6 +563,11 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
               name={name}
               state={sessionState(session)}
             />
+          ) : page !== undefined ? (
+            <>
+              <PageIcon favicon={page.favicon} />
+              <span className="min-w-0 truncate">{browserTabName(page)}</span>
+            </>
           ) : (
             <span className="min-w-0 truncate">
               {target.kind === 'file' ? entryName(target.path) : ''}

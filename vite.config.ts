@@ -74,6 +74,22 @@ export default defineConfig({
         },
       },
       {
+        // The preload script of the browser tabs' pages, sandboxed too.
+        onstart({ reload }) {
+          reload()
+        },
+        vite: {
+          build: {
+            outDir: 'dist-electron/browser-preload',
+            minify: false,
+            rolldownOptions: {
+              input: 'src/browser-preload/index.ts',
+              output: { format: 'cjs', entryFileNames: 'index.cjs', codeSplitting: false },
+            },
+          },
+        },
+      },
+      {
         entry: 'src/pty-host/index.ts',
         vite: {
           build: {

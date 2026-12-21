@@ -9,10 +9,11 @@
  */
 
 /**
- * A tab: a session's, by its tab key (see `tabKey`), or a file's, by its path
- * in its folder.
+ * A tab: a session's, by its tab key (see `tabKey`), a file's, by its path
+ * in its folder, or a web page's, by its browser tab's id (see
+ * `browser-store.ts`).
  */
-export type PaneTab = `session:${string}` | `file:${string}`
+export type PaneTab = `session:${string}` | `file:${string}` | `browser:${string}`
 
 export function sessionTab(key: string): PaneTab {
   return `session:${key}`
@@ -22,11 +23,19 @@ export function fileTab(path: string): PaneTab {
   return `file:${path}`
 }
 
+export function browserTab(id: string): PaneTab {
+  return `browser:${id}`
+}
+
 /** What a tab stands for. */
-export type TabTarget = { kind: 'session'; key: string } | { kind: 'file'; path: string }
+export type TabTarget =
+  | { kind: 'session'; key: string }
+  | { kind: 'file'; path: string }
+  | { kind: 'browser'; id: string }
 
 export function tabTarget(tab: PaneTab): TabTarget {
   if (tab.startsWith('session:')) return { kind: 'session', key: tab.slice('session:'.length) }
+  if (tab.startsWith('browser:')) return { kind: 'browser', id: tab.slice('browser:'.length) }
   return { kind: 'file', path: tab.slice('file:'.length) }
 }
 

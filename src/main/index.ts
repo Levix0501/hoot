@@ -50,6 +50,7 @@ import { fetchReleases } from './agents/releases'
 import { readAgentVersion } from './agents/version'
 import { readAppInfo } from './app-info'
 import { buildAppMenu, buildDatabaseErrorMenu } from './app-menu'
+import { setUpBrowserTabs } from './browser/browser-tabs'
 import { ChatManager } from './chats/chat-manager'
 import { localChatConversations } from './chats/conversations'
 import { DocumentWindows } from './files/document-windows'
@@ -977,12 +978,15 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false,
+      // The browser tabs' pages (see `setUpBrowserTabs`).
+      webviewTag: true,
       additionalArguments: [
         ...(testHooks ? ['--hoot-test-hooks'] : []),
         windowControlsArgument(windowControls),
       ],
     },
   })
+  setUpBrowserTabs(window, path.join(import.meta.dirname, '../browser-preload/index.cjs'))
   // A window that is never shown still renders, so unattended runs can use it.
   if (options.reveal) window.once('ready-to-show', () => window.show())
   window.on('close', (event) => {

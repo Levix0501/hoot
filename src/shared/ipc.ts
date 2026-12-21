@@ -1,5 +1,7 @@
 import type { AgentFollow, AgentOperationSummary, AgentsState, InstallRoute } from './agents'
 import type { AppInfo } from './app-info'
+import type { BrowserKey } from './browser'
+import type { ViewRect } from './browser-page'
 import type { Appearance } from './appearance'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from './chats'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
@@ -479,6 +481,9 @@ export const IpcChannel = {
   answerSessionStart: 'session:answer-start',
   writeClipboardText: 'clipboard:write-text',
   openExternalLink: 'links:open-external',
+  saveBrowserPicture: 'browser:save-picture',
+  browserOpenRequested: 'browser:open-requested',
+  browserKey: 'browser:key',
   getRemoteState: 'remote:get-state',
   remoteStateChanged: 'remote:changed',
   setRemoteSharing: 'remote:set-sharing',
@@ -1184,6 +1189,28 @@ export interface HootApi {
   writeClipboardText(text: string): void
   /** Opens an http or https address in the default browser; other addresses are ignored. */
   openExternalLink(url: string): void
+  /**
+   * Takes a picture of the part `rect` of the page of a browser tab, whose
+   * web contents are `webContentsId`, and saves it in `.hoot/tmp/media` of
+   * the working folder of the session `sessionId`, which runs on this
+   * computer. Gives the picture's path; `null` when there was nothing to
+   * take a picture of, or the session is not this computer's.
+   */
+  saveBrowserPicture(
+    webContentsId: number,
+    rect: ViewRect,
+    sessionId: string,
+  ): Promise<string | null>
+  /**
+   * The page of a browser tab, whose web contents are `webContentsId`, opens
+   * `url`, as a link with a target or with ⌘ held does: in a tab of its own,
+   * shown unless `background`.
+   */
+  onBrowserOpenRequested(
+    listener: (webContentsId: number, url: string, background: boolean) => void,
+  ): () => void
+  /** A key Hoot takes was pressed in the page of a browser tab (see `BrowserKey`). */
+  onBrowserKey(listener: (webContentsId: number, key: BrowserKey) => void): () => void
   /** What the settings call this computer: This Mac, This PC on Windows. */
   thisComputer: string
   /** This computer's sharing, the computers that paired with it, and the ones it connects to. */

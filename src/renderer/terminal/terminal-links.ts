@@ -10,16 +10,20 @@ import { markdownPathsIn } from './markdown-paths'
  * terminal: those a program marks as links with OSC 8, as Claude Code does,
  * and web addresses in plain text. A plain click on a link selects text or
  * reaches the program, as anywhere else. `target` gives the address to open
- * for a link (see `remoteLinkTarget`). xterm.js's own handler for OSC 8 links
- * would ask in a dialog and then call `window.open`, which the main process
- * refuses.
+ * for a link (see `remoteLinkTarget`), and `openInHoot`, given the link as
+ * the terminal shows it and that address, opens it in Hoot instead when it
+ * says it did. xterm.js's own handler for OSC 8 links would ask in a dialog
+ * and then call `window.open`, which the main process refuses.
  */
 export function connectLinks(
   terminal: Terminal,
   target: (link: string) => string = (link) => link,
+  openInHoot: (link: string, address: string) => boolean = () => false,
 ): void {
   const open = (event: MouseEvent, link: string) => {
-    if (hasPrimaryModifier(event, api.primaryModifier)) api.openExternalLink(target(link))
+    if (!hasPrimaryModifier(event, api.primaryModifier)) return
+    const address = target(link)
+    if (!openInHoot(link, address)) api.openExternalLink(address)
   }
   terminal.options.linkHandler = { activate: open }
   terminal.loadAddon(new WebLinksAddon(open))

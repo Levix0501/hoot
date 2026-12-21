@@ -26,6 +26,7 @@ import { removeTestFolder } from '../test-support'
 import type { RemoteComputersEvents } from './remote-computers'
 import { listenOnFirstFree, listingParts, type HostApi } from './remote-host'
 import {
+  hostAgent,
   MAX_REMOTE_ADDED_FILE_BYTES,
   type ClientFunctions,
   type HostFunctions,
@@ -121,8 +122,24 @@ const WORKTREE_INFO: WorktreeInfo = {
 const FOLDER: ProjectFolderInfo = { missing: false, branch: 'main', displayName: 'main' }
 
 const AGENTS: RemoteAgent[] = [
-  { id: 'claude', harness: 'claude', name: 'Claude Code', mark: null, isDefault: true },
-  { id: 'agent-2', harness: 'codex', name: 'DeepSeek', mark: 'deepseek', isDefault: false },
+  {
+    id: 'claude',
+    harness: 'claude',
+    name: 'Claude Code',
+    model: 'claude-opus-5-5',
+    effort: 'max',
+    mark: null,
+    isDefault: true,
+  },
+  {
+    id: 'agent-2',
+    harness: 'codex',
+    name: 'DeepSeek',
+    model: 'deepseek-v4.1-flash',
+    effort: null,
+    mark: 'deepseek',
+    isDefault: false,
+  },
 ]
 
 const SNAPSHOT: SessionSnapshot = {
@@ -1548,5 +1565,27 @@ describe('listenOnFirstFree', () => {
     await expect(
       listenOnFirstFree(server({ 4668: 'EADDRNOTAVAIL' }), [4668, 4669]),
     ).rejects.toThrow('listen EADDRNOTAVAIL')
+  })
+})
+
+describe('an agent of a host that does not title it with its model yet', () => {
+  it('reads with no model or effort level', () => {
+    expect(
+      hostAgent.parse({
+        id: 'claude',
+        harness: 'claude',
+        name: 'Claude Code',
+        mark: null,
+        isDefault: true,
+      }),
+    ).toEqual({
+      id: 'claude',
+      harness: 'claude',
+      name: 'Claude Code',
+      model: null,
+      effort: null,
+      mark: null,
+      isDefault: true,
+    })
   })
 })

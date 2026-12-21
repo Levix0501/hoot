@@ -664,6 +664,9 @@ export const hostAgent = z.object({
   id,
   harness: z.enum(CODING_TOOL_IDS),
   name: z.string().max(1_000),
+  // Absent from a host that does not title its agents with their model yet.
+  model: z.string().max(1_000).nullable().default(null),
+  effort: z.string().max(200).nullable().default(null),
   mark: z.enum(PROVIDER_MARKS).nullable(),
   isDefault: z.boolean(),
 }) satisfies z.ZodType<RemoteAgent>

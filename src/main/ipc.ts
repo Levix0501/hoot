@@ -59,6 +59,7 @@ import {
   type TrashEntriesResult,
   type WriteFileResult,
 } from '../shared/files'
+import { agentTitleParts } from '../shared/agent-models'
 import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
 import {
   MAX_CHAT_MEDIA_BYTES,
@@ -2952,12 +2953,17 @@ export function registerIpc(deps: IpcDependencies): void {
     if (agentsChecking(tools, providers)) return null
     const launchSettings = deps.launchSettings.all()
     const marked = chatAgent(tools, providers, launchSettings)
+    const catalogs = deps.models.catalogs()
+    const states = new Map(deps.agents.getState().agents.map((state) => [state.id, state]))
     return usableChatAgents(tools, providers, launchSettings).map((agent) => {
       const provider = findProvider(providers.providers, agent.providerId)
+      const title = agentTitleParts(agent, provider, states.get(agent.harness), catalogs)
       return {
         id: agent.id,
         harness: agent.harness,
         name: agentName(agent, providers),
+        model: title.model,
+        effort: title.effort,
         // As the menus badge the harness's icon.
         mark: provider === undefined || provider.own !== null ? null : providerMark(provider),
         isDefault: marked?.id === agent.id,
@@ -3336,4 +3342,7 @@ export function registerIpc(deps: IpcDependencies): void {
   deps.tools.on('changed', agentsChanged)
   deps.providers.on('changed', agentsChanged)
   deps.launchSettings.on('changed', agentsChanged)
+  // An agent's own models and the model its configuration starts with are
+  // read as it is detected, which its title shows.
+  deps.agents.on('changed', agentsChanged)
 }

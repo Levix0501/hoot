@@ -9,11 +9,13 @@ import {
   PlayIcon,
   SparklesIcon,
 } from 'lucide-react'
-import { Fragment, useMemo, type ComponentProps } from 'react'
+import { useMemo, type ComponentProps } from 'react'
+import { agentTitleText } from '../../../shared/agent-models'
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
-import { agentName } from '../../../shared/providers'
+import { agentName, type Agent } from '../../../shared/providers'
 import type { RemoteComputer } from '../../../shared/remote'
 import type { Routine, RoutineTarget } from '../../../shared/routines'
+import { useAgentTitle } from '../../lib/agent-title'
 import { computerOfId, projectLabel, type IssueProject } from '../../lib/issue-projects'
 import type { ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
@@ -25,13 +27,13 @@ import {
 } from '../../store/routines-store'
 import { ProjectPicker } from '../issues/property-picker'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
+import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
 import { AgentIcon, MarkedAgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Spinner } from '../ui/spinner'
@@ -108,7 +110,17 @@ function RemoteRoutineAgentTag({
       ) : (
         <BotIcon className="size-3.5 shrink-0" />
       )}
-      <span className="truncate">{resolved.isDefault ? 'Default' : resolved.label}</span>
+      {resolved.isDefault ? (
+        <span className="truncate">Default</span>
+      ) : resolved.agent ? (
+        <AgentTitleInline
+          model={resolved.agent.model}
+          effort={resolved.agent.effort}
+          fallback={resolved.label}
+        />
+      ) : (
+        <span className="truncate">{resolved.label}</span>
+      )}
     </span>
   )
 }
@@ -121,6 +133,7 @@ function LocalRoutineAgentTag({
   className?: string
 }) {
   const { providers, usable, defaultAgent } = useUsableAgents()
+  const titleOf = useAgentTitle()
   const resolved = resolveRoutineAgent(agentId, providers, usable, defaultAgent)
   return (
     <span
@@ -139,7 +152,13 @@ function LocalRoutineAgentTag({
       ) : (
         <BotIcon className="size-3.5 shrink-0" />
       )}
-      <span className="truncate">{resolved.isDefault ? 'Default' : resolved.label}</span>
+      {resolved.isDefault ? (
+        <span className="truncate">Default</span>
+      ) : resolved.agent ? (
+        <AgentTitleInline {...titleOf(resolved.agent)} fallback={resolved.label} />
+      ) : (
+        <span className="truncate">{resolved.label}</span>
+      )}
     </span>
   )
 }
@@ -251,9 +270,10 @@ export function RoutineProjectPicker({
 }
 
 /**
- * Agent picker listing the default agent plus every usable agent grouped by
- * harness: this computer's, matching Hoot's `ChatAgentMenuEntries`, or for
- * `computer`, that computer's, as its menus list them.
+ * Agent picker listing the default agent plus every usable agent, each
+ * titled with the model it runs and its effort level: this computer's,
+ * matching Hoot's `ChatAgentMenuEntries`, or for `computer`, that computer's,
+ * as its menus list them.
  */
 export function RoutineAgentPicker({
   computer,
@@ -289,7 +309,8 @@ function RemoteRoutineAgentPicker({
   const agents = computer.agents ?? []
   const resolved = resolveRemoteRoutineAgent(value, computer.agents)
   const defaultAgent = resolveRemoteRoutineAgent(null, computer.agents).agent
-
+  const selectedTitle =
+    resolved.agent === null ? null : { model: resolved.agent.model, effort: resolved.agent.effort }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -297,8 +318,12 @@ function RemoteRoutineAgentPicker({
           <Button
             variant="outline"
             size="xs"
-            className={cn('h-7 max-w-52 gap-1.5 rounded-full px-2.5 font-normal', className)}
-            aria-label={`Agent: ${resolved.isDefault ? 'Default' : resolved.label}`}
+            className={cn('h-7 max-w-72 gap-1.5 rounded-full px-2.5 font-normal', className)}
+            aria-label={`Agent: ${
+              resolved.isDefault
+                ? 'Default'
+                : agentTitleText(selectedTitle ?? { model: null, effort: null }, resolved.label)
+            }`}
             data-testid="routine-agent-picker"
           />
         }
@@ -312,9 +337,13 @@ function RemoteRoutineAgentPicker({
         ) : (
           <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
-        <span className={cn('min-w-0 truncate', resolved.isDefault && 'text-muted-foreground')}>
-          {resolved.isDefault ? 'Default agent' : resolved.label}
-        </span>
+        {resolved.isDefault ? (
+          <span className="min-w-0 truncate text-muted-foreground">Default agent</span>
+        ) : selectedTitle !== null ? (
+          <AgentTitleInline {...selectedTitle} fallback={resolved.label} />
+        ) : (
+          <span className="min-w-0 truncate">{resolved.label}</span>
+        )}
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -334,34 +363,31 @@ function RemoteRoutineAgentPicker({
           )}
           <span className="truncate">Default</span>
           {defaultAgent && (
-            <span className="ml-1 truncate text-xs text-muted-foreground">{defaultAgent.name}</span>
+            <span className="ml-1 min-w-0 truncate text-xs text-muted-foreground">
+              <AgentTitleInline
+                model={defaultAgent.model}
+                effort={defaultAgent.effort}
+                fallback={defaultAgent.name}
+              />
+            </span>
           )}
           {value === null && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
         </DropdownMenuItem>
-        {agents.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            {agents.map((agent, index) => (
-              <Fragment key={agent.id}>
-                {index > 0 && agents[index - 1]?.harness !== agent.harness && (
-                  <DropdownMenuSeparator />
-                )}
-                <DropdownMenuItem
-                  onClick={() => onChange(agent.id)}
-                  data-testid={`routine-agent-option-${agent.id}`}
-                >
-                  <MarkedAgentIcon
-                    harness={agent.harness}
-                    mark={agent.mark}
-                    className="size-4 shrink-0"
-                  />
-                  <span className="truncate">{agent.name}</span>
-                  {value === agent.id && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
-                </DropdownMenuItem>
-              </Fragment>
-            ))}
-          </>
-        )}
+        {agents.map((agent) => (
+          <DropdownMenuItem
+            key={agent.id}
+            onClick={() => onChange(agent.id)}
+            data-testid={`routine-agent-option-${agent.id}`}
+          >
+            <MarkedAgentIcon
+              harness={agent.harness}
+              mark={agent.mark}
+              className="size-4 shrink-0"
+            />
+            <AgentTitleColumns model={agent.model} effort={agent.effort} fallback={agent.name} />
+            {value === agent.id && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -380,7 +406,11 @@ function LocalRoutineAgentPicker({
 }) {
   const { providers, usable, defaultAgent } = useUsableAgents()
   const showSettings = useAppStore((state) => state.showSettings)
+  const titleOf = useAgentTitle()
   const resolved = resolveRoutineAgent(value, providers, usable, defaultAgent)
+  const selectedTitle = resolved.agent === null ? null : titleOf(resolved.agent)
+  const defaultTitle = defaultAgent === null ? null : titleOf(defaultAgent)
+  const nameOf = (agent: Agent) => (providers === null ? '' : agentName(agent, providers))
 
   return (
     <DropdownMenu>
@@ -389,8 +419,12 @@ function LocalRoutineAgentPicker({
           <Button
             variant="outline"
             size="xs"
-            className={cn('h-7 max-w-52 gap-1.5 rounded-full px-2.5 font-normal', className)}
-            aria-label={`Agent: ${resolved.isDefault ? 'Default' : resolved.label}`}
+            className={cn('h-7 max-w-72 gap-1.5 rounded-full px-2.5 font-normal', className)}
+            aria-label={`Agent: ${
+              resolved.isDefault
+                ? 'Default'
+                : agentTitleText(selectedTitle ?? { model: null, effort: null }, resolved.label)
+            }`}
             data-testid="routine-agent-picker"
           />
         }
@@ -404,9 +438,13 @@ function LocalRoutineAgentPicker({
         ) : (
           <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
-        <span className={cn('min-w-0 truncate', resolved.isDefault && 'text-muted-foreground')}>
-          {resolved.isDefault ? 'Default agent' : resolved.label}
-        </span>
+        {resolved.isDefault ? (
+          <span className="min-w-0 truncate text-muted-foreground">Default agent</span>
+        ) : selectedTitle !== null ? (
+          <AgentTitleInline {...selectedTitle} fallback={resolved.label} />
+        ) : (
+          <span className="min-w-0 truncate">{resolved.label}</span>
+        )}
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -425,43 +463,33 @@ function LocalRoutineAgentPicker({
             <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
           <span className="truncate">Default</span>
-          {defaultAgent && providers && (
-            <span className="ml-1 truncate text-xs text-muted-foreground">
-              {agentName(defaultAgent, providers)}
+          {defaultAgent && defaultTitle && (
+            <span className="ml-1 min-w-0 truncate text-xs text-muted-foreground">
+              <AgentTitleInline {...defaultTitle} fallback={nameOf(defaultAgent)} />
             </span>
           )}
           {value === null && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
         </DropdownMenuItem>
         {usable.length > 0 ? (
-          <>
-            <DropdownMenuSeparator />
-            {usable.map((agent, index) => (
-              <Fragment key={agent.id}>
-                {index > 0 && usable[index - 1]?.harness !== agent.harness && (
-                  <DropdownMenuSeparator />
-                )}
-                <DropdownMenuItem
-                  onClick={() => onChange(agent.id)}
-                  data-testid={`routine-agent-option-${agent.id}`}
-                >
-                  <AgentIcon
-                    toolId={agent.harness}
-                    providerId={agent.providerId}
-                    className="size-4 shrink-0"
-                  />
-                  <span className="truncate">{providers ? agentName(agent, providers) : ''}</span>
-                  {value === agent.id && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
-                </DropdownMenuItem>
-              </Fragment>
-            ))}
-          </>
-        ) : (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => showSettings('agents')}>
-              Set up an Agent…
+          usable.map((agent) => (
+            <DropdownMenuItem
+              key={agent.id}
+              onClick={() => onChange(agent.id)}
+              data-testid={`routine-agent-option-${agent.id}`}
+            >
+              <AgentIcon
+                toolId={agent.harness}
+                providerId={agent.providerId}
+                className="size-4 shrink-0"
+              />
+              <AgentTitleColumns {...titleOf(agent)} fallback={nameOf(agent)} />
+              {value === agent.id && <CheckIcon className="ml-auto size-3.5 text-foreground" />}
             </DropdownMenuItem>
-          </>
+          ))
+        ) : (
+          <DropdownMenuItem onClick={() => showSettings('agents')}>
+            Set up an Agent…
+          </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -562,18 +590,12 @@ export function RoutineAgentFilter({
   testId?: string
 }) {
   const { providers, usable } = useUsableAgents()
+  const titleOf = useAgentTitle()
   const activeAgent =
     value !== null && value !== 'default'
       ? usable.find((candidate) => candidate.id === value)
       : undefined
-  const label =
-    value === null
-      ? 'All agents'
-      : value === 'default'
-        ? 'Default agent'
-        : activeAgent && providers
-          ? agentName(activeAgent, providers)
-          : 'All agents'
+  const label = value === 'default' ? 'Default agent' : 'All agents'
 
   return (
     <DropdownMenu>
@@ -591,18 +613,29 @@ export function RoutineAgentFilter({
           />
         }
       >
-        {activeAgent ? (
-          <AgentIcon
-            toolId={activeAgent.harness}
-            providerId={activeAgent.providerId}
-            className="size-3.5 shrink-0"
-          />
-        ) : value === 'default' ? (
-          <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : showLeadingIcon ? (
-          <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : null}
-        <span className="max-w-36 truncate">{label}</span>
+        {activeAgent && providers ? (
+          <>
+            <AgentIcon
+              toolId={activeAgent.harness}
+              providerId={activeAgent.providerId}
+              className="size-3.5 shrink-0"
+            />
+            <AgentTitleInline
+              {...titleOf(activeAgent)}
+              fallback={agentName(activeAgent, providers)}
+              className="max-w-72"
+            />
+          </>
+        ) : (
+          <>
+            {value === 'default' ? (
+              <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : showLeadingIcon ? (
+              <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            ) : null}
+            <span className="max-w-36 truncate">{label}</span>
+          </>
+        )}
         <ChevronDownIcon className="size-3.5 shrink-0 opacity-60" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-auto min-w-48 [app-region:no-drag]">
@@ -615,27 +648,20 @@ export function RoutineAgentFilter({
           <span>Default agent</span>
           {value === 'default' && <CheckIcon className="ml-auto size-3.5" />}
         </DropdownMenuItem>
-        {usable.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            {usable.map((agent, index) => (
-              <Fragment key={agent.id}>
-                {index > 0 && usable[index - 1]?.harness !== agent.harness && (
-                  <DropdownMenuSeparator />
-                )}
-                <DropdownMenuItem onClick={() => onChange(agent.id)}>
-                  <AgentIcon
-                    toolId={agent.harness}
-                    providerId={agent.providerId}
-                    className="size-4 shrink-0"
-                  />
-                  <span className="truncate">{providers ? agentName(agent, providers) : ''}</span>
-                  {value === agent.id && <CheckIcon className="ml-auto size-3.5" />}
-                </DropdownMenuItem>
-              </Fragment>
-            ))}
-          </>
-        )}
+        {usable.map((agent) => (
+          <DropdownMenuItem key={agent.id} onClick={() => onChange(agent.id)}>
+            <AgentIcon
+              toolId={agent.harness}
+              providerId={agent.providerId}
+              className="size-4 shrink-0"
+            />
+            <AgentTitleColumns
+              {...titleOf(agent)}
+              fallback={providers ? agentName(agent, providers) : ''}
+            />
+            {value === agent.id && <CheckIcon className="ml-auto size-3.5" />}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )

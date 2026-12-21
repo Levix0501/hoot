@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { WorkItem, WorkSections } from '../../../src/renderer/store/work-items'
 import { PRIORITY_LABELS, type IssuePriority, type IssueStatus } from '../../../src/shared/issues'
-import type { Agent, RemoteProject } from '../remote/host'
+import { agentTitle, type Agent, type RemoteProject } from '../remote/host'
 import { openTask, startTask } from '../state/task-actions'
 import { AgentIcon } from './agent-icon'
 import { chooseAgent, chooseProject, choosePriority } from './choose'
@@ -261,13 +261,14 @@ export function AgentChip({
   onChange,
 }: {
   agents: readonly Agent[]
-  agent: { name: string; harness: Agent['harness'] }
+  agent: { id: string; name: string; harness: Agent['harness'] }
   onChange(agent: Agent): void
 }) {
+  const listed = agents.find((candidate) => candidate.id === agent.id)
   return (
     <Chip
       icon={<AgentIcon toolId={agent.harness} size={13} />}
-      label={agent.name}
+      label={listed === undefined ? agent.name : agentTitle(listed)}
       onPress={() => chooseAgent(agents, onChange)}
     />
   )

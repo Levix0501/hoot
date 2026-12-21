@@ -1,10 +1,11 @@
-import { Fragment, type ComponentType, type ReactNode } from 'react'
+import { type ComponentType, type ReactNode } from 'react'
 import { toast } from '../lib/toast'
-import { agentsChecking, chatAgent, usableChatAgents } from '../../shared/chats'
+import { agentsChecking, usableChatAgents } from '../../shared/chats'
 import { agentName } from '../../shared/providers'
+import { useAgentTitle } from '../lib/agent-title'
 import { useAppStore } from '../store/app-store'
+import { AgentTitleColumns } from './agent-title'
 import { AgentIcon } from './provider-icon'
-import { Badge } from './ui/badge'
 
 interface ItemProps {
   children?: ReactNode
@@ -16,16 +17,14 @@ interface ItemProps {
 
 export interface ChatMenuComponents {
   Item: ComponentType<ItemProps>
-  Separator: ComponentType
 }
 
 /**
  * The agent choices of the New chat menu: the agents that can start a chat,
- * grouped by harness, each group apart from the next by a line, with the
- * agent a new chat starts with marked Default. Without one, the menu's only
- * item opens the Agents page, where an agent can be set up. Until the first
- * detection has finished, the menu only says that the agents are being
- * checked for.
+ * each titled with the model it runs and its effort level. Without any, the
+ * menu's only item opens the Agents page, where an agent can be set up. Until
+ * the first detection has finished, the menu only says that the agents are
+ * being checked for.
  */
 export function ChatAgentMenuEntries({
   components,
@@ -45,7 +44,8 @@ export function ChatAgentMenuEntries({
   const providers = useAppStore((state) => state.providers)
   const launchSettings = useAppStore((state) => state.launchSettings)
   const showSettings = useAppStore((state) => state.showSettings)
-  const { Item, Separator } = components
+  const titleOf = useAgentTitle()
+  const { Item } = components
 
   if (agentsChecking(tools, providers) || providers === null) {
     return (
@@ -70,26 +70,17 @@ export function ChatAgentMenuEntries({
     )
   }
 
-  const marked = chatAgent(tools, providers, launchSettings)
   return (
     <>
-      {usable.map((agent, index) => (
-        <Fragment key={agent.id}>
-          {index > 0 && usable[index - 1]?.harness !== agent.harness && <Separator />}
-          <Item onClick={() => onSelect(agent.id)} data-testid={`${testId}-${agent.id}`}>
-            <AgentIcon toolId={agent.harness} providerId={agent.providerId} className="size-4" />
-            <span className="truncate">{agentName(agent, providers)}</span>
-            {marked?.id === agent.id && (
-              <Badge
-                variant="secondary"
-                className="ml-auto"
-                data-testid={`${testId}-default-${agent.id}`}
-              >
-                Default
-              </Badge>
-            )}
-          </Item>
-        </Fragment>
+      {usable.map((agent) => (
+        <Item
+          key={agent.id}
+          onClick={() => onSelect(agent.id)}
+          data-testid={`${testId}-${agent.id}`}
+        >
+          <AgentIcon toolId={agent.harness} providerId={agent.providerId} className="size-4" />
+          <AgentTitleColumns {...titleOf(agent)} fallback={agentName(agent, providers)} />
+        </Item>
       ))}
     </>
   )

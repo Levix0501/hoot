@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PRIORITY_LABELS, STATUS_LABELS } from '../../../../../src/shared/issues'
 import { getTool } from '../../../../../src/shared/tools'
+import { agentTitle } from '../../../remote/host'
 import { useHoot } from '../../../state/store'
 import { resumeTask, setTaskAgent, startTask } from '../../../state/task-actions'
 import { useTask } from '../../../state/tasks'
@@ -50,7 +51,10 @@ export default function IssuePage() {
       ? undefined
       : view.savedSessions.find((candidate) => candidate.id === task.savedSessionId)
   const agentName = (() => {
-    if (queued !== null) return queued.agent.name
+    if (queued !== null) {
+      const listed = view.agents?.find((agent) => agent.id === queued.agent.id)
+      return listed === undefined ? queued.agent.name : agentTitle(listed)
+    }
     if (task?.agent == null) return null
     // The agent of the latest session kept in its worktree, open or not.
     const worktree = task.worktree?.path
@@ -58,7 +62,7 @@ export default function IssuePage() {
       .filter((session) => worktree !== undefined && session.worktreePath === worktree)
       .toSorted((a, b) => b.createdAt - a.createdAt)[0]
     const named = view.agents?.find((agent) => agent.id === latest?.agentId)
-    return named?.name ?? getTool(task.agent.toolId).label
+    return named === undefined ? getTool(task.agent.toolId).label : agentTitle(named)
   })()
   const sending = view.sending.includes(issueId)
   const agents = view.agents ?? []

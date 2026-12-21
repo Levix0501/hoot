@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { issueTitle } from '../../../shared/issues'
+import { useAgentTitle } from '../../lib/agent-title'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import type { WorkItem } from '../../store/work-items'
@@ -20,6 +21,7 @@ import { StatusIcon } from '../issues/issue-icons'
 import { IssueProperties } from '../issues/issue-properties'
 import { TitleField } from '../issues/title-field'
 import { dropdownMenuParts } from '../menu-parts'
+import { AgentTitleInline } from '../agent-title'
 import { AgentIcon } from '../provider-icon'
 import { SessionEnded } from '../session-ended'
 import { StateLight } from '../state-light'
@@ -179,8 +181,15 @@ function IssueSide({
 /** What starts the agent of an issue in the queue, there, after the agent it is queued for, which can change. */
 function QueuedStart({ item }: { item: WorkItem }) {
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
+  const listed = useAppStore((state) =>
+    item.queued === null
+      ? undefined
+      : state.providers?.agents.find((candidate) => candidate.id === item.queued?.agent.id),
+  )
+  const titleOf = useAgentTitle()
   const { queued } = item
   if (queued === null) return null
+  const title = listed === undefined ? null : titleOf(listed)
   return (
     <div className="flex flex-1 items-center justify-center gap-2" data-testid="work-panel-queued">
       <DropdownMenu>
@@ -199,7 +208,11 @@ function QueuedStart({ item }: { item: WorkItem }) {
             providerId={queued.agent.providerId}
             className="size-3.5"
           />
-          <span data-user-text="">{queued.agent.name}</span>
+          {title === null ? (
+            <span data-user-text="">{queued.agent.name}</span>
+          ) : (
+            <AgentTitleInline {...title} fallback={queued.agent.name} />
+          )}
           <ChevronDownIcon data-icon="inline-end" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-52">

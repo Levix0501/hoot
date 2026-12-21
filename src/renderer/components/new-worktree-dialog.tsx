@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { chatAgent, usableChatAgents, type SavedSessionInfo } from '../../shared/chats'
+import { agentTitleText } from '../../shared/agent-models'
 import type { Project } from '../../shared/ipc'
 import { agentName } from '../../shared/providers'
 import { parseRemotePath, remotePath } from '../../shared/remote'
@@ -23,6 +24,7 @@ import {
   type NewWorktreeOptionsResult,
 } from '../../shared/worktrees'
 import { hasUntransliterableText, worktreeBranchName } from '../../shared/worktree-names'
+import { useAgentTitle } from '../lib/agent-title'
 import { api } from '../lib/api'
 import { cn } from '../lib/utils'
 import {
@@ -34,8 +36,8 @@ import {
 } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
 import { Spinner } from './ui/spinner'
+import { AgentTitleColumns, AgentTitleInline } from './agent-title'
 import { AgentIcon, MarkedAgentIcon } from './provider-icon'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 import {
@@ -160,6 +162,9 @@ type DialogProject = Pick<Project, 'root' | 'name'>
 interface AgentChoice {
   id: string
   name: string
+  /** The model and effort level its title shows; `null` where not known. */
+  model: string | null
+  effort: string | null
   harness: CodingToolId
   /** Whether a new session starts with it when none is picked. */
   isDefault: boolean
@@ -168,15 +173,16 @@ interface AgentChoice {
 
 /**
  * The agents a new worktree of a project can open its session with, in the
- * menus' order: this computer's usable agents, with the one a new chat
- * starts with marked Default, or for another computer's project, that
- * computer's, as its menus list them.
+ * menus' order: this computer's usable agents, or for another computer's
+ * project, that computer's, as its menus list them. Each is titled with the
+ * model it runs and its effort level.
  */
 function useAgentChoices(projectRoot: string): AgentChoice[] {
   const computerId = parseRemotePath(projectRoot)?.computerId ?? null
   const tools = useAppStore((state) => state.tools)
   const providers = useAppStore((state) => state.providers)
   const launchSettings = useAppStore((state) => state.launchSettings)
+  const titleOf = useAgentTitle()
   const remoteAgents = useRemoteStore((state) =>
     computerId === null
       ? undefined
@@ -187,6 +193,8 @@ function useAgentChoices(projectRoot: string): AgentChoice[] {
       return (remoteAgents ?? []).map((agent) => ({
         id: agent.id,
         name: agent.name,
+        model: agent.model,
+        effort: agent.effort,
         harness: agent.harness,
         isDefault: agent.isDefault,
         icon: (className: string) => (
@@ -196,16 +204,21 @@ function useAgentChoices(projectRoot: string): AgentChoice[] {
     }
     if (providers === null) return []
     const marked = chatAgent(tools, providers, launchSettings)
-    return usableChatAgents(tools, providers, launchSettings).map((agent) => ({
-      id: agent.id,
-      name: agentName(agent, providers),
-      harness: agent.harness,
-      isDefault: marked?.id === agent.id,
-      icon: (className: string) => (
-        <AgentIcon toolId={agent.harness} providerId={agent.providerId} className={className} />
-      ),
-    }))
-  }, [computerId, remoteAgents, tools, providers, launchSettings])
+    return usableChatAgents(tools, providers, launchSettings).map((agent) => {
+      const title = titleOf(agent)
+      return {
+        id: agent.id,
+        name: agentName(agent, providers),
+        model: title.model,
+        effort: title.effort,
+        harness: agent.harness,
+        isDefault: marked?.id === agent.id,
+        icon: (className: string) => (
+          <AgentIcon toolId={agent.harness} providerId={agent.providerId} className={className} />
+        ),
+      }
+    })
+  }, [computerId, remoteAgents, tools, providers, launchSettings, titleOf])
 }
 
 /** The agent the dialog picks at first: the Default one, else the first. */
@@ -213,7 +226,7 @@ function defaultChoice(choices: readonly AgentChoice[]): AgentChoice | undefined
   return choices.find((choice) => choice.isDefault) ?? choices[0]
 }
 
-/** The agent choices of the dialog, by their ids, with the Default one marked. */
+/** The agent choices of the dialog, by their ids, each titled with its model and effort level. */
 function AgentPicker({
   choices,
   value,
@@ -233,7 +246,9 @@ function AgentPicker({
       onValueChange={(agent: AgentChoice | null) => {
         if (agent !== null) onChange(agent.id)
       }}
-      itemToStringLabel={(agent: AgentChoice) => agent.name}
+      itemToStringLabel={(agent: AgentChoice) =>
+        agentTitleText({ model: agent.model, effort: agent.effort }, agent.name)
+      }
       isItemEqualToValue={(item: AgentChoice, current: AgentChoice) => item.id === current.id}
       autoHighlight
     >
@@ -243,7 +258,7 @@ function AgentPicker({
             variant="outline"
             size="xs"
             className={CHIP}
-            aria-label={`Agent: ${selected.name}`}
+            aria-label={`Agent: ${agentTitleText({ model: selected.model, effort: selected.effort }, selected.name)}`}
             data-testid="worktree-agent-button"
             data-tool={selected.harness}
             data-agent={selected.id}
@@ -251,9 +266,13 @@ function AgentPicker({
         }
       >
         {selected.icon('size-3.5')}
-        <span>{selected.name}</span>
+        <AgentTitleInline
+          model={selected.model}
+          effort={selected.effort}
+          fallback={selected.name}
+        />
       </ComboboxTrigger>
-      <ComboboxContent className="w-56">
+      <ComboboxContent className="w-80">
         <ComboboxInput
           showTrigger={false}
           placeholder="Choose an agent…"
@@ -269,16 +288,7 @@ function AgentPicker({
               data-testid={`worktree-dialog-agent-${agent.id}`}
             >
               {agent.icon('size-4')}
-              <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-              {agent.isDefault && (
-                <Badge
-                  variant="secondary"
-                  className="ml-auto"
-                  data-testid={`worktree-dialog-agent-default-${agent.id}`}
-                >
-                  Default
-                </Badge>
-              )}
+              <AgentTitleColumns model={agent.model} effort={agent.effort} fallback={agent.name} />
             </ComboboxItem>
           )}
         </ComboboxList>

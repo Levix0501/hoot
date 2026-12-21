@@ -1,6 +1,6 @@
 import { ActionSheetIOS, Alert, Platform } from 'react-native'
 import { ISSUE_PRIORITIES, PRIORITY_LABELS, type IssuePriority } from '../../../src/shared/issues'
-import type { Agent, RemoteProject } from '../remote/host'
+import { agentTitle, type Agent, type RemoteProject } from '../remote/host'
 
 /**
  * Menus that pick one of a few choices, as iOS shows them from the bottom
@@ -38,7 +38,7 @@ export function choose(
 /** Picks one of a computer's agents. */
 export function chooseAgent(agents: readonly Agent[], pick: (agent: Agent) => void): void {
   choose(
-    agents.map((agent) => agent.name),
+    agents.map((agent) => agentTitle(agent)),
     (index) => pick(agents[index]!),
   )
 }

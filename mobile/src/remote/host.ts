@@ -162,10 +162,19 @@ export const hostAgent = z.object({
   id,
   harness: z.enum(CODING_TOOL_IDS),
   name: z.string().max(1_000),
+  // Absent from a computer that does not title its agents with their model yet.
+  model: z.string().max(1_000).nullable().default(null),
+  effort: z.string().max(200).nullable().default(null),
   isDefault: z.boolean(),
 })
 
 export type Agent = z.infer<typeof hostAgent>
+
+/** An agent's title, as the desktop writes it: the model it runs and its effort level, else its name. */
+export function agentTitle(agent: Pick<Agent, 'name' | 'model' | 'effort'>): string {
+  if (agent.model === null) return agent.name
+  return agent.effort === null ? agent.model : `${agent.model} · ${agent.effort}`
+}
 
 /** A list the computer sends, each of whose items is checked on its own. */
 export const hostList = z.array(z.unknown()).max(MAX_LISTED)

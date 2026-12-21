@@ -1,20 +1,9 @@
-import type { AgentModelOption, AgentState } from '../../shared/agents'
+import type { AgentState } from '../../shared/agents'
+import { effortsOf, impliedModel, modelChoices, type AgentDraft } from '../../shared/agent-models'
 import {
-  addedModels,
-  catalogModelOf,
   CLAUDE_ROLES,
-  claudeDefaultEffort,
-  claudeEffortsOf,
-  codexDefaultEffort,
-  codexEffortsOf,
   leavesRolesToClaude,
   modelMapOn,
-  namesClaudeModel,
-  openCodeDefaultEffort,
-  openCodeEffortsOf,
-  piEffortsOf,
-  providerFirstModel,
-  providerFormat,
   type Agent,
   type AgentChange,
   type ClaudeRole,
@@ -24,11 +13,16 @@ import {
 } from '../../shared/providers'
 import type { CodingToolId } from '../../shared/tools'
 
-/** An agent as the agent panel holds it: one saved, or one being made. */
-export type AgentDraft = Pick<
-  Agent,
-  'harness' | 'providerId' | 'name' | 'enabled' | 'model' | 'effort' | 'extraArgs' | 'modelMap'
->
+export {
+  defaultEffortOf,
+  effortsOf,
+  impliedModel,
+  modelChoices,
+  modelGroups,
+  shownDraft,
+} from '../../shared/agent-models'
+export type { AgentDraft, AgentTitleParts } from '../../shared/agent-models'
+export { agentTitleParts } from '../../shared/agent-models'
 
 export function draftOf(agent: Agent): AgentDraft {
   return {
@@ -41,160 +35,6 @@ export function draftOf(agent: Agent): AgentDraft {
     extraArgs: agent.extraArgs,
     modelMap: agent.modelMap,
   }
-}
-
-/**
- * The models an agent on a provider can pick, in groups: on its harness's own
- * models, those its configuration offers, as the harness's detection read
- * them; on a provider of the user's, that provider's, and on a Custom one,
- * then those of the maker of the format the agent runs it in, Claude's at an
- * Anthropic-compatible address and OpenAI's at a Responses one (see
- * `addedModels`).
- */
-export function modelGroups(
-  harness: CodingToolId,
-  provider: Provider | undefined,
-  state: AgentState | undefined,
-  catalogs: ModelCatalogs,
-): AgentModelOption[][] {
-  if (provider === undefined) return []
-  const groups: AgentModelOption[][] =
-    provider.own !== null
-      ? [state?.launchOptions?.models ?? []]
-      : [provider.models, addedModels(harness, provider, catalogs)].map((models) =>
-          models.map((model) => ({
-            value: model,
-            label: model,
-            efforts: effortsOf(harness, model, provider, state, catalogs),
-          })),
-        )
-  return groups.filter((group) => group.length > 0)
-}
-
-/** The models an agent on a provider can pick (see `modelGroups`). */
-export function modelChoices(
-  harness: CodingToolId,
-  provider: Provider | undefined,
-  state: AgentState | undefined,
-  catalogs: ModelCatalogs,
-): AgentModelOption[] {
-  return modelGroups(harness, provider, state, catalogs).flat()
-}
-
-/**
- * The effort levels of a model, or of the one an agent made without a model
- * runs, on a provider: on a provider of the user's, those models.dev lists
- * for the model, as each harness takes them (see `claudeEffortsOf`,
- * `codexEffortsOf`, `openCodeEffortsOf` and `piEffortsOf`); on the harness's
- * own models, those its configuration gives the model.
- */
-export function effortsOf(
-  harness: CodingToolId,
-  model: string | null,
-  provider: Provider | undefined,
-  state: AgentState | undefined,
-  catalogs: ModelCatalogs,
-): string[] {
-  if (provider?.own === null) {
-    const runs = model ?? providerFirstModel(harness, provider, catalogs)
-    if (runs === null) return []
-    const listed = catalogModelOf(catalogs, harness, provider, runs)
-    switch (harness) {
-      case 'claude':
-        return claudeEffortsOf(listed)
-      case 'codex':
-        return codexEffortsOf(listed)
-      case 'opencode':
-        return openCodeEffortsOf(listed, providerFormat(provider, harness) ?? 'anthropic')
-      case 'antigravity':
-        // It runs no provider of the user's.
-        return []
-      case 'pi':
-        return piEffortsOf(listed)
-    }
-  }
-  const options = state?.launchOptions
-  if (model === null) return options?.defaultEfforts ?? []
-  return options?.models.find((option) => option.value === model)?.efforts ?? []
-}
-
-/**
- * The effort level an agent's sessions start at while it picks none, where
- * Hoot knows it: on a provider of the user's, the one Hoot starts them at,
- * for Claude Code (see `claudeDefaultEffort`), unless the model is one of
- * Claude's, which Claude Code knows itself, then the one its configuration
- * names where the model takes it, for Codex (see `codexDefaultEffort`) and
- * for OpenCode (see `openCodeDefaultEffort`); on the harness's own models,
- * the one its configuration names where the model takes it. `null` where
- * the harness picks one Hoot does not know, as Pi does.
- */
-export function defaultEffortOf(
-  harness: CodingToolId,
-  model: string | null,
-  provider: Provider | undefined,
-  state: AgentState | undefined,
-  catalogs: ModelCatalogs,
-): string | null {
-  if (provider === undefined) return null
-  const efforts = effortsOf(harness, model, provider, state, catalogs)
-  const configured = state?.launchOptions?.defaultEffort?.value ?? null
-  const configuredTaken = configured !== null && efforts.includes(configured) ? configured : null
-  if (provider.own !== null) return configuredTaken
-  switch (harness) {
-    case 'claude': {
-      const runs = model ?? providerFirstModel(harness, provider, catalogs)
-      if (runs === null) return null
-      return namesClaudeModel(runs) ? configuredTaken : claudeDefaultEffort(efforts)
-    }
-    case 'codex':
-      return codexDefaultEffort(efforts)
-    case 'opencode': {
-      const runs = model ?? providerFirstModel(harness, provider, catalogs)
-      return runs === null
-        ? null
-        : openCodeDefaultEffort(catalogModelOf(catalogs, harness, provider, runs))
-    }
-    case 'antigravity':
-    case 'pi':
-      return null
-  }
-}
-
-/**
- * The model an agent runs on a provider while it names none: on a provider
- * of the user's, its first (see `providerFirstModel`); on the harness's own
- * models, the one the harness's configuration names where it is offered,
- * else for Claude Code Opus, which it starts with, else the first offered.
- * `null` where nothing is offered.
- */
-export function impliedModel(
-  harness: CodingToolId,
-  provider: Provider | undefined,
-  state: AgentState | undefined,
-  catalogs: ModelCatalogs,
-): string | null {
-  if (provider === undefined) return null
-  if (provider.own === null) return providerFirstModel(harness, provider, catalogs)
-  const options = state?.launchOptions
-  if (!options) return null
-  const offered = (value: string | undefined) =>
-    value !== undefined && options.models.some((model) => model.value === value)
-  const configured = options.defaultModel?.value
-  if (offered(configured)) return configured!
-  if (provider.own === 'claude' && offered('opus')) return 'opus'
-  return options.models[0]?.value ?? null
-}
-
-/** An agent as the panel shows it: naming the model it runs, even one made without a model. */
-export function shownDraft(
-  draft: AgentDraft,
-  provider: Provider | undefined,
-  state: AgentState | undefined,
-  catalogs: ModelCatalogs,
-): AgentDraft {
-  return draft.model !== null
-    ? draft
-    : { ...draft, model: impliedModel(draft.harness, provider, state, catalogs) }
 }
 
 /** Whether an agent maps Claude Code's roles to models: Claude Code on a provider of the user's. */

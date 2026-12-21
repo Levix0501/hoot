@@ -92,6 +92,10 @@ export interface RemoteAgent {
   harness: CodingToolId
   /** Its name there. */
   name: string
+  /** The model it runs, as its title there shows it; `null` where it is not known. */
+  model: string | null
+  /** The effort level it starts at, as its title there shows it; `null` where it takes none or is not known. */
+  effort: string | null
   /** The mark of its provider, which badges the harness's icon; `null` for none. */
   mark: ProviderMark | null
   /** Whether a session there starts with it when none is picked. */

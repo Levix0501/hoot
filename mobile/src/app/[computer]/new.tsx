@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, StyleSheet, View } from 'react-native'
 import type { ToolId } from '../../../../src/shared/tools'
+import { agentTitle } from '../../remote/host'
 import { afterStart, startingSize, useNextTab } from '../../state/actions'
 import type { ActionResult } from '../../state/computer-client'
 import { clientOf } from '../../state/hoot'
@@ -38,7 +39,7 @@ export default function NewSession() {
       .toSorted((a, b) => Number(b.isDefault) - Number(a.isDefault))
       .map((agent) => ({
         key: agent.id,
-        name: agent.name,
+        name: agentTitle(agent),
         agentId: agent.id,
         toolId: agent.harness,
       })),

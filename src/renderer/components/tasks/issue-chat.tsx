@@ -9,9 +9,11 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { agentTitleText } from '../../../shared/agent-models'
 import { agentsChecking } from '../../../shared/chats'
 import type { ChatActivity } from '../../../shared/issue-chat'
 import { agentName } from '../../../shared/providers'
+import { useAgentTitle } from '../../lib/agent-title'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
@@ -22,6 +24,7 @@ import {
   type ChatCard,
   type ChatEntry,
 } from '../../store/issue-chat-store'
+import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
 import { AgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import {
@@ -166,9 +169,12 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
   const providers = useAppStore((state) => state.providers)
   const launchSettings = useAppStore((state) => state.launchSettings)
   const showSettings = useAppStore((state) => state.showSettings)
+  const titleOf = useAgentTitle()
   const app = { tools, providers, launchSettings }
   const agents = writerAgents(app)
   const writer = chatWriter(picked, app)
+  const writerName = writer === null || providers === null ? '' : agentName(writer, providers)
+  const writerTitle = writer === null ? null : titleOf(writer)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -178,16 +184,14 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
             size="sm"
             className="min-w-0 shrink rounded-full font-normal text-muted-foreground"
             aria-label={
-              writer === null || providers === null
-                ? 'Agent'
-                : `Agent: ${agentName(writer, providers)}`
+              writerTitle === null ? 'Agent' : `Agent: ${agentTitleText(writerTitle, writerName)}`
             }
             data-testid="chat-writer"
             data-agent={writer?.id ?? ''}
           />
         }
       >
-        {writer === null || providers === null ? (
+        {writer === null || providers === null || writerTitle === null ? (
           <>
             <BotIcon className="shrink-0" />
             <span className="truncate">Agent</span>
@@ -199,7 +203,7 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
               providerId={writer.providerId}
               className="size-3.5 shrink-0"
             />
-            <span className="truncate">{agentName(writer, providers)}</span>
+            <AgentTitleInline {...writerTitle} fallback={writerName} />
           </>
         )}
         <ChevronDownIcon className="shrink-0 opacity-60" />
@@ -231,7 +235,7 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
                   providerId={agent.providerId}
                   className="size-4"
                 />
-                <span className="truncate">{agentName(agent, providers)}</span>
+                <AgentTitleColumns {...titleOf(agent)} fallback={agentName(agent, providers)} />
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

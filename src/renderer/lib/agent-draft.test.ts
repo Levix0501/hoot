@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentLaunchOptions, AgentState } from '../../shared/agents'
+import { agentTitleText } from '../../shared/agent-models'
 import { ownProvider, presetById, type ModelCatalogs, type Provider } from '../../shared/providers'
 import {
+  agentTitleParts,
   defaultEffortOf,
   draftChange,
   draftOnProvider,
@@ -490,5 +492,52 @@ describe('Claude Code on a Custom provider', () => {
     expect(draftOnProvider(moved, relay, undefined, withClaude, anthropic).modelMap).toEqual({
       haiku: 'claude-haiku-4-5',
     })
+  })
+})
+
+describe('the title of an agent', () => {
+  const agent = { ...draft(), id: 'a', name: null, createdAt: 0 }
+
+  it('shows the model it runs and the effort level it starts at', () => {
+    expect(agentTitleParts({ ...agent, effort: 'max' }, bailian, undefined, catalogs)).toEqual({
+      model: 'deepseek-v4.1-flash-1017',
+      effort: 'max',
+    })
+    // The model and the level both follow from what it was made with.
+    expect(
+      agentTitleParts({ ...agent, model: null, effort: null }, bailian, undefined, catalogs),
+    ).toEqual({
+      model: 'deepseek-v4.1-flash-1017',
+      effort: 'high',
+    })
+    // On its own models, the model its configuration starts with and the level it names.
+    const state = stateWith({ defaultEffort: { value: 'xhigh', source: 'settings.json' } })
+    expect(
+      agentTitleParts(
+        { ...agent, providerId: subscription.id, model: null, effort: null },
+        subscription,
+        state,
+        catalogs,
+      ),
+    ).toEqual({ model: 'opus', effort: 'xhigh' })
+    // Where nothing is known of the model or the level, neither shows.
+    expect(agentTitleParts({ ...agent, model: null }, undefined, state, catalogs)).toEqual({
+      model: null,
+      effort: null,
+    })
+    expect(
+      agentTitleParts({ ...agent, model: null }, { ...bailian, urls: {} }, state, catalogs),
+    ).toEqual({
+      model: null,
+      effort: null,
+    })
+  })
+
+  it('is text with a quiet dot between the two, else the fallback', () => {
+    expect(agentTitleText({ model: 'qwen3.8-max', effort: 'medium' }, 'Agent')).toBe(
+      'qwen3.8-max · medium',
+    )
+    expect(agentTitleText({ model: 'qwen3.8-max', effort: null }, 'Agent')).toBe('qwen3.8-max')
+    expect(agentTitleText({ model: null, effort: null }, 'Agent')).toBe('Agent')
   })
 })

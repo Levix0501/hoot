@@ -17,6 +17,7 @@ import {
   UNTIMED_HOST_CALLS as DESKTOP_UNTIMED_HOST_CALLS,
 } from '../../src/main/remote/remote-protocol'
 import { REMOTE_PROTOCOL_VERSION } from '../../src/shared/remote'
+import { agentTitle, hostAgent } from '../src/remote/host'
 import { fromBase64, toBase64 } from '../src/remote/bytes'
 import { fingerprintOf, publicKeyInfo } from '../src/remote/certificate'
 import { cpaceKey, cpaceStart } from '../src/remote/cpace'
@@ -158,5 +159,27 @@ describe('CPace', () => {
     const phone = cpaceStart(Buffer.from('482913'), Buffer.alloc(32), random)
     expect(() => phone.secretWith(Buffer.alloc(32, 0xff))).toThrow('The share is not an element.')
     expect(() => phone.secretWith(Buffer.alloc(32))).toThrow('The share is the identity.')
+  })
+})
+
+describe('an agent a computer lists', () => {
+  it('reads without a model from a computer that does not send one, and is titled by its name', () => {
+    const agent = hostAgent.parse({
+      id: 'claude',
+      harness: 'claude',
+      name: 'Claude Code',
+      isDefault: true,
+    })
+    expect(agent).toMatchObject({ model: null, effort: null })
+    expect(agentTitle(agent)).toBe('Claude Code')
+  })
+
+  it('is titled with its model and effort level, else its model alone', () => {
+    expect(agentTitle({ name: 'Assistant', model: 'claude-opus-5-5', effort: 'max' })).toBe(
+      'claude-opus-5-5 · max',
+    )
+    expect(agentTitle({ name: 'Assistant', model: 'claude-opus-5-5', effort: null })).toBe(
+      'claude-opus-5-5',
+    )
   })
 })

@@ -25,6 +25,7 @@ import {
 } from '../../../shared/providers'
 import { getCodingTool, type CodingToolId } from '../../../shared/tools'
 import {
+  agentTitleParts,
   defaultEffortOf,
   draftChange,
   draftOf,
@@ -127,12 +128,10 @@ function useDraftName(draft: AgentDraft, id: string | null): { name: string; own
 export function useAgentSummary(agent: Agent, state: AgentState | undefined, name: string): string {
   const catalogs = useAppStore((app) => app.modelCatalogs)
   const provider = useAgentProvider(agent)
-  const shown = shownDraft(draftOf(agent), provider, state, catalogs)
-  const level =
-    shown.effort ?? defaultEffortOf(shown.harness, shown.model, provider, state, catalogs)
+  const title = agentTitleParts(agent, provider, state, catalogs)
   const parts: string[] = []
-  if (shown.model !== null && !name.endsWith(shown.model)) parts.push(shown.model)
-  if (level !== null) parts.push(level)
+  if (title.model !== null && !name.endsWith(title.model)) parts.push(title.model)
+  if (title.effort !== null) parts.push(title.effort)
   return parts.join(' · ')
 }
 

@@ -5,7 +5,9 @@ import type { AgentState } from '../../../shared/agents'
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
 import { agentName, canDeleteAgent, FORMATS_OF, type Agent } from '../../../shared/providers'
 import type { CodingToolId } from '../../../shared/tools'
+import { useAgentTitle } from '../../lib/agent-title'
 import { useAppStore } from '../../store/app-store'
+import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
 import { AgentIcon } from '../provider-icon'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -326,14 +328,20 @@ export function DefaultAgentPicker() {
   const providers = useAppStore((state) => state.providers)
   const launchSettings = useAppStore((state) => state.launchSettings)
   const setDefaultAgent = useAppStore((state) => state.setDefaultAgent)
+  const titleOf = useAgentTitle()
   const usable = usableChatAgents(tools, providers, launchSettings)
   const current = chatAgent(tools, providers, launchSettings)
-  const choices = usable.map((agent) => ({
+  const options = usable.map((agent) => ({
+    agent,
+    title: titleOf(agent),
+    name: providers === null ? '' : agentName(agent, providers),
+  }))
+  const choices = options.map(({ agent, title, name }) => ({
     value: agent.id,
     label: (
       <span className="flex items-center gap-2">
         <AgentIcon toolId={agent.harness} providerId={agent.providerId} className="size-4" />
-        {providers === null ? '' : agentName(agent, providers)}
+        <AgentTitleInline {...title} fallback={name} />
       </span>
     ),
   }))
@@ -353,14 +361,15 @@ export function DefaultAgentPicker() {
       >
         <SelectValue placeholder="None" />
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} align="end">
-        {choices.map((choice) => (
+      <SelectContent alignItemWithTrigger={false} align="end" className="w-80">
+        {options.map(({ agent, title, name }) => (
           <SelectItem
-            key={choice.value}
-            value={choice.value}
-            data-testid={`default-agent-option-${choice.value}`}
+            key={agent.id}
+            value={agent.id}
+            data-testid={`default-agent-option-${agent.id}`}
           >
-            {choice.label}
+            <AgentIcon toolId={agent.harness} providerId={agent.providerId} className="size-4" />
+            <AgentTitleColumns {...title} fallback={name} />
           </SelectItem>
         ))}
       </SelectContent>

@@ -1,21 +1,19 @@
 import { MonitorIcon } from 'lucide-react'
-import { Fragment } from 'react'
 import { parseRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { useAppStore } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
+import { AgentTitleColumns } from './agent-title'
 import { ChatAgentMenuEntries } from './chat-agent-menu'
 import { useComputers } from './issues/use-issue-projects'
 import type { MenuParts } from './menu-parts'
 import { MarkedAgentIcon } from './provider-icon'
 import { ToolIcon } from './tool-icon'
-import { Badge } from './ui/badge'
 
 /**
  * The agents of another computer, which start sessions of its projects there,
- * as its own menus list them: grouped by harness, each group apart from the
- * next by a line, with the one a session starts with when none is picked
- * marked Default. Until that computer said which it has, the menu says it is
+ * as its own menus list them: each titled with the model it runs and its
+ * effort level. Until that computer said which it has, the menu says it is
  * checking for them.
  */
 export function RemoteAgentMenuEntries({
@@ -33,7 +31,7 @@ export function RemoteAgentMenuEntries({
   const agents = useRemoteStore(
     (state) => state.remote?.computers.find((computer) => computer.id === computerId)?.agents,
   )
-  const { Item, Separator } = components
+  const { Item } = components
   if (agents === undefined || agents === null) {
     return (
       <Item disabled data-testid={`${testId}s-checking`}>
@@ -48,23 +46,11 @@ export function RemoteAgentMenuEntries({
       </Item>
     )
   }
-  return agents.map((agent, index) => (
-    <Fragment key={agent.id}>
-      {index > 0 && agents[index - 1]?.harness !== agent.harness && <Separator />}
-      <Item onClick={() => onSelect(agent.id)} data-testid={`${testId}-${agent.id}`}>
-        <MarkedAgentIcon harness={agent.harness} mark={agent.mark} className="size-4" />
-        <span className="truncate">{agent.name}</span>
-        {agent.isDefault && (
-          <Badge
-            variant="secondary"
-            className="ml-auto"
-            data-testid={`${testId}-default-${agent.id}`}
-          >
-            Default
-          </Badge>
-        )}
-      </Item>
-    </Fragment>
+  return agents.map((agent) => (
+    <Item key={agent.id} onClick={() => onSelect(agent.id)} data-testid={`${testId}-${agent.id}`}>
+      <MarkedAgentIcon harness={agent.harness} mark={agent.mark} className="size-4" />
+      <AgentTitleColumns model={agent.model} effort={agent.effort} fallback={agent.name} />
+    </Item>
   ))
 }
 
@@ -157,12 +143,12 @@ export function NewChatMenuEntries({
  * What a menu that starts a session in a worktree, or for a `worktreePath`
  * of `null`, in the project's own folder, holds: the agents, as the New chat
  * menu lists them, or for another computer's project, as that computer's
- * menus do, choosing one of which starts a session of it there; and
- * below them, set apart by a line, Terminal, which starts a Terminal session
- * there instead, the user's default shell. Terminal can be chosen whatever
- * the agents are, also while they are being checked for. `testId` is the
- * prefix of the items' test ids. `run` runs what an item starts, as a pane's
- * `+` has it start the session in the pane.
+ * menus do, choosing one of which starts a session of it there; and after
+ * them Terminal, which starts a Terminal session there instead, the user's
+ * default shell. Terminal can be chosen whatever the agents are, also while
+ * they are being checked for. `testId` is the prefix of the items' test ids.
+ * `run` runs what an item starts, as a pane's `+` has it start the session
+ * in the pane.
  */
 export function NewSessionMenuEntries({
   components,
@@ -179,7 +165,7 @@ export function NewSessionMenuEntries({
 }) {
   const newWorktreeSession = useAppStore((state) => state.newWorktreeSession)
   const newTerminalSession = useAppStore((state) => state.newTerminalSession)
-  const { Item, Separator } = components
+  const { Item } = components
 
   const start = (agentId: string) =>
     run(() => newWorktreeSession(projectRoot, worktreePath, agentId))
@@ -193,7 +179,6 @@ export function NewSessionMenuEntries({
         testId={testId}
         failure="Could not start a session."
       />
-      <Separator />
       <Item
         onClick={() => run(() => newTerminalSession(projectRoot, worktreePath))}
         data-testid={`${testId}-terminal`}

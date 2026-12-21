@@ -1,5 +1,23 @@
 # hoot
 
+## 0.1.0-alpha.69
+
+### Minor Changes
+
+- [`790b7a1`](https://github.com/Levix0501/hoot/commit/790b7a1fba0624d7e96c77f459d8826eac0c86cb) - Agent pickers now title each agent with the model it runs and its effort level: menus show a monospace model column with the effort level after it, buttons and chips show `model · effort` (falling back to the agent's name where the model is not known), and agent menus no longer draw separator lines or mark the default agent.
+
+- [`581956a`](https://github.com/Levix0501/hoot/commit/581956a0c2be4b4bfb95a331dc213958397c2845) - Delete in the sidebar and Discard on the Tasks page now delete the worktree and its branches at once instead of starting an agent, asking first only when changes not merged into the project folder's branch would be lost.
+
+- [`b472ede`](https://github.com/Levix0501/hoot/commit/b472ede8bba3bbc7f0f1804922b9e08d25229636) - Merge now asks the agent that worked in the worktree to merge it, in its own session, and Hoot deletes the worktree and its branches once everything in it is merged, or at once when nothing is left to merge.
+
+### Patch Changes
+
+- [`e44e0e2`](https://github.com/Levix0501/hoot/commit/e44e0e2d287dcc6dd70d38d73d0163ed0ac8fcc3) - The agent that writes your issues now writes the description first, with all you asked for, and then a title that sums it up.
+
+- [`9e7283d`](https://github.com/Levix0501/hoot/commit/9e7283d017f4dbccd6310e2a422ec6b4b138c0a0) - Choosing a project in the column of projects now also brings up the tab you last looked at in it, such as its session, while any are open there.
+
+- [`fa440f8`](https://github.com/Levix0501/hoot/commit/fa440f86a39a5961f8d8f3a37ba78079eff33f45) - A Claude Code session whose turn ends while commands it started run on in the background shows as done instead of spinning.
+
 ## 0.1.0-alpha.68
 
 ### Minor Changes

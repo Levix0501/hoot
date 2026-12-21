@@ -1,5 +1,25 @@
 # hoot
 
+## 0.1.0-alpha.68
+
+### Minor Changes
+
+- [`0f1da48`](https://github.com/Levix0501/hoot/commit/0f1da487cbfd713373f2045b23482ef9f9f83121) - The sidebar no longer has New issue, an Issues button or a list of issues: issues are written and seen on the Tasks page, and the issue pages, the New issue dialog, issue tabs in panes and dropping an issue on a session are gone.
+
+- [`955d42b`](https://github.com/Levix0501/hoot/commit/955d42b1d3232dede4871a0b688ad77e76b2313c) - The Tasks page can start queued tasks by itself, from the button at the top of its task list: it keeps up to the number you pick, 1 to 5, under way, counting every task started until it is merged or discarded, and starts the queue's first task whenever there are fewer.
+
+### Patch Changes
+
+- [`f678859`](https://github.com/Levix0501/hoot/commit/f678859f485a5218922dca360f9730850e8cec0b) - Issues no longer have a Backlog status: issues in it become To Do, new issues start as To Do, and the Backlog view, icon and CLI name are gone.
+
+- [`86c31e6`](https://github.com/Levix0501/hoot/commit/86c31e66e2dd67a367307ebc83fc110bba21c0d5) - The agent that writes your issues sets each one's priority, from how urgent you say it is or, when you don't say, from what the issue is, instead of leaving it at no priority.
+
+- [`bf8ed11`](https://github.com/Levix0501/hoot/commit/bf8ed11e7e1a09ba18436150f3535d0b10dd9e9a) - `Merge into <branch> & Delete ▸` in a worktree's menus becomes `Merge ▸`, as on the Tasks page, with `Merge into <branch> & Delete` above its agents.
+
+- [`8293781`](https://github.com/Levix0501/hoot/commit/829378162a65a9e76db1fc3f47e987b58d1d0796) - Merging a task from the Tasks page keeps the page as it is while the merge agent runs, instead of showing its session.
+
+- [`5e3627c`](https://github.com/Levix0501/hoot/commit/5e3627cf1a3e2c7a241d014e1827b4b183753c29) - An agent started on a task, a merge or a routine shows a spinner until it begins working, instead of flashing a green light, and Merge and Review on the Tasks page, while it starts.
+
 ## 0.1.0-alpha.67
 
 ### Patch Changes

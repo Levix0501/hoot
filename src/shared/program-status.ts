@@ -273,6 +273,23 @@ export interface KeptProgramStatus {
   records: ProgramStatusRecord[]
   /** The program that had the terminal's foreground first, its shell; `null` before one had it. */
   shell: string | null
+  /**
+   * When what the records show last changed what it says of the program's
+   * work (see `sameWork`), in milliseconds since the Unix epoch; `null`
+   * before it did. Absent from what a terminal of a Hoot before such times
+   * kept.
+   */
+  since?: number | null
+}
+
+/**
+ * Whether two states a terminal's light shows of its programs say the same
+ * of their work: done and idle are both at rest, whether or not the program
+ * says it finished something.
+ */
+export function sameWork(a: ProgramState | null, b: ProgramState | null): boolean {
+  const work = (state: ProgramState | null) => (state === 'idle' ? 'done' : state)
+  return work(a) === work(b)
 }
 
 /** Follows what the programs in a terminal report of their status; see `watchProgramStatus`. */
@@ -286,7 +303,7 @@ export interface ProgramStatusWatch {
    * or idle at is over.
    */
   foregroundChanged(program: string): void
-  /** What it keeps of the reports so far. */
+  /** What it keeps of the reports so far, and since when they show what they do. */
   kept(): KeptProgramStatus
   /**
    * Goes on from what another terminal kept of the session's reports (see
@@ -328,8 +345,9 @@ export interface ProgramStatusTerminal {
  * program asking whether the terminal takes its reports, as the terminal
  * answers its other questions, before the device attributes it asks for
  * next; keeps the records of the reports, which a full reset of the terminal
- * (RIS) removes; and calls `changed` with what the light shows of them
- * whenever that changes.
+ * (RIS) removes, and since when what the light shows of them says what it
+ * does of their work (see `sameWork`); and calls `changed` with what the
+ * light shows of them whenever that changes.
  */
 export function watchProgramStatus(
   terminal: ProgramStatusTerminal,
@@ -338,10 +356,13 @@ export function watchProgramStatus(
 ): ProgramStatusWatch {
   const records = new ProgramStatusRecords()
   let status: ProgramState | null = null
+  let since: number | null = null
   let shell: string | null = null
-  const update = () => {
+  /** Takes in what the records show now, which they came to at `at`. */
+  const update = (at: number) => {
     const next = records.status
     if (next === status) return
+    if (!sameWork(next, status)) since = at
     status = next
     changed(next)
   }
@@ -352,15 +373,16 @@ export function watchProgramStatus(
     }
     const report = parseProgramStatusReport(body)
     if (report !== null) {
-      records.apply(report, arrivedAt())
-      update()
+      const at = arrivedAt()
+      records.apply(report, at)
+      update(at)
     }
     return true
   })
   // Left to the terminal's own handler too, which resets everything else.
   terminal.parser.registerEscHandler({ final: 'c' }, () => {
     records.clear()
-    update()
+    update(arrivedAt())
     return false
   })
   return {
@@ -368,17 +390,18 @@ export function watchProgramStatus(
       if (shell === null) shell = program
       else if (program === shell) {
         records.dropUnfinished()
-        update()
+        update(Date.now())
       }
     },
-    kept: () => ({ records: records.list(), shell }),
+    kept: () => ({ records: records.list(), shell, since }),
     takeOver(kept) {
       records.replace(kept.records)
       shell = kept.shell
       status = records.status
+      since = kept.since ?? null
     },
     agentRested(stoppedAt) {
-      if (records.rest(stoppedAt)) update()
+      if (records.rest(stoppedAt)) update(stoppedAt)
     },
   }
 }

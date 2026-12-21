@@ -100,11 +100,11 @@ export function useItemChanges(item: WorkItem | null): ItemChanges {
 }
 
 /** The colors of lines added and removed, as Git's. */
-const COUNT_COLORS =
+export const COUNT_COLORS =
   '[--changes-added:#00a240] [--changes-removed:#ba2623] dark:[--changes-added:#40c977] dark:[--changes-removed:#fa423e]'
 
 /** The lines added and removed: +n green, -n red, either left out at none. */
-function LineCounts({
+export function LineCounts({
   added,
   removed,
   className,
@@ -122,6 +122,21 @@ function LineCounts({
       {removed > 0 && <span className="text-(--changes-removed)">-{removed}</span>}
     </span>
   )
+}
+
+/**
+ * The lines an issue's worktree adds and removes in all (see
+ * `useItemChanges`), as its Review says them after the word (see
+ * `LineCounts`), in `COUNT_COLORS` that it sets; nothing until they are
+ * read, nor without any.
+ */
+export function ReviewCounts({ item }: { item: WorkItem }) {
+  const { files } = useItemChanges(item)
+  if (files === null) return null
+  const added = files.reduce((sum, file) => sum + file.added, 0)
+  const removed = files.reduce((sum, file) => sum + file.removed, 0)
+  if (added === 0 && removed === 0) return null
+  return <LineCounts added={added} removed={removed} />
 }
 
 /** Why a file's lines are left out, said where its counts would be. */

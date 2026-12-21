@@ -9,7 +9,9 @@ import {
   afterTitle,
   sessionsSummary,
   sessionState,
+  stampStateSince,
   stateDescription,
+  type StampedSession,
   type StateSource,
 } from './session-state'
 
@@ -760,5 +762,44 @@ describe('sessionsSummary', () => {
       state: 'starting',
       description: '1 session starting, 1 session offline',
     })
+  })
+})
+
+/** A Claude Code session whose program reports `programStatus`, its light so since 10. */
+const stamped = (
+  programStatus: ProgramState | null,
+  changes: Partial<StampedSession> = {},
+): StampedSession => ({ ...claude({ programStatus }), id: 'one', stateSince: 10, ...changes })
+
+describe('stampStateSince', () => {
+  it('stamps a session whose light changed where its agent is', () => {
+    const before = [stamped('working'), stamped('working', { id: 'two' })]
+    const after = [stamped('done'), before[1]!]
+    expect(stampStateSince(before, after, 50)?.map((each) => each.stateSince)).toEqual([50, 10])
+  })
+
+  it('leaves the time of an agent that went on as it was, and of one at rest whether seen or not', () => {
+    // Another report of the same work.
+    expect(stampStateSince([stamped('working')], [stamped('working')], 50)).toBeNull()
+    // Done until viewed, idle after.
+    expect(
+      stampStateSince(
+        [stamped('done', { unread: true })],
+        [stamped('done', { unread: false })],
+        50,
+      ),
+    ).toBeNull()
+    expect(stampStateSince([stamped('done')], [stamped('idle')], 50)).toBeNull()
+  })
+
+  it('leaves the time as it was while the computer is offline, and as it comes back', () => {
+    const working = stamped('working')
+    const offline = stamped('working', { offline: true })
+    expect(stampStateSince([working], [offline], 50)).toBeNull()
+    expect(stampStateSince([offline], [stamped('done')], 60)).toBeNull()
+  })
+
+  it('leaves a new session with the time it came with', () => {
+    expect(stampStateSince([], [stamped('working', { stateSince: null })], 50)).toBeNull()
   })
 })

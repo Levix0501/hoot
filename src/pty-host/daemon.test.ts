@@ -332,7 +332,11 @@ describe('TerminalScreen', () => {
       screen.foregroundChanged('codex')
       screen.write('\x1b]7501;state=working:app=codex\x1b\\')
       screen.foregroundChanged('zsh')
-      expect((await screen.snapshot()).programStatus).toEqual({ records: [], shell: 'zsh' })
+      expect((await screen.snapshot()).programStatus).toEqual({
+        records: [],
+        shell: 'zsh',
+        since: expect.any(Number),
+      })
     } finally {
       screen.dispose()
     }
@@ -494,7 +498,11 @@ describe('PtyHostDaemon & PtyHostClient', () => {
       pty.emitData('\x1b]7501;state=working:app=codex\x1b\\')
       pty.process = 'zsh'
       await expect.poll(() => programs).toHaveLength(4)
-      expect((await client.snapshot('shell'))!.programStatus).toEqual({ records: [], shell: 'zsh' })
+      expect((await client.snapshot('shell'))!.programStatus).toEqual({
+        records: [],
+        shell: 'zsh',
+        since: expect.any(Number),
+      })
     },
   )
 

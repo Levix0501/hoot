@@ -593,6 +593,7 @@ const keptProgramStatus = z.object({
     )
     .max(1_000),
   shell: z.string().max(1_000).nullable(),
+  since: time.nullable().optional(),
 }) satisfies z.ZodType<KeptProgramStatus>
 
 export const terminalDimension = z.number().int().positive().max(9_999)

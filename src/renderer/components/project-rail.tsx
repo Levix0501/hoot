@@ -5,17 +5,18 @@ import {
   RotateCwIcon,
   SettingsIcon,
 } from 'lucide-react'
-import { useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { remotePath, type RemoteComputer } from '../../shared/remote'
 import { PROJECT_RAIL_WIDTH } from '../../shared/sidebar-width'
-import { projectHue, projectInitials } from '../lib/project-badge'
+import { projectHue } from '../lib/project-badge'
 import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
 import { formatModShortcut } from '../lib/shortcuts'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { ComputerMenuEntries, computerConnectionText } from './computer-group'
 import { contextMenuParts, dropdownMenuParts } from './menu-parts'
+import { ProjectBadge } from './project-badge'
 import { StateLight } from './state-light'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -139,20 +140,16 @@ function RailProject({
         data-project-root={root}
         data-chosen={chosen}
       >
-        <span
-          aria-hidden
+        <ProjectBadge
+          name={name}
+          hue={hue}
           className={cn(
-            'grid size-8 place-items-center rounded-[10px] text-xs leading-none font-semibold tracking-[0.01em]',
-            'bg-[oklch(0.93_0.045_var(--hue))] text-[oklch(0.42_0.11_var(--hue))] dark:bg-[oklch(0.36_0.06_var(--hue))] dark:text-[oklch(0.9_0.07_var(--hue))]',
             chosen &&
               'shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.6_0.1_var(--hue))] dark:shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.75_0.09_var(--hue))]',
             faded && 'opacity-50',
           )}
-          style={{ '--hue': hue } as CSSProperties}
-          data-testid="rail-project-badge"
-        >
-          {projectInitials(name)}
-        </span>
+          testId="rail-project-badge"
+        />
         <span className="sr-only">{name}</span>
         {summary && (
           <CornerLight

@@ -92,6 +92,7 @@ import {
   afterStarted,
   afterStatusReport,
   afterTitle,
+  stampStateSince,
   type Attention,
   type Failure,
 } from '../lib/session-state'
@@ -269,6 +270,14 @@ export interface UiSession {
    * viewed, and the session has not been viewed since; see `sessionState`.
    */
   unread: boolean
+  /**
+   * Milliseconds since the Unix epoch, since when its light shows where its
+   * agent is (see `statePhase`): since it last started or stopped working,
+   * waiting for the user or failing, or ended; `null` where the window
+   * cannot tell, as for one it took over from a background terminal host
+   * that kept no such time, until its light changes.
+   */
+  stateSince: number | null
   /**
    * Whether its agent was sent a first message as it started and has not
    * gone on to it yet, which the window tells from the news of its start;
@@ -1515,6 +1524,23 @@ function isOffline(projectRoot: string): boolean {
   )
 }
 
+/**
+ * Since when the light of a session that the background terminal host has
+ * shows where its agent is (see `UiSession.stateSince`), as far as the
+ * host's terminal kept it: since what its program reports last changed what
+ * it says of its work, unless the session ended; since the session was made
+ * while it runs and its program reports nothing, as before its first report.
+ */
+function keptStateSince(
+  info: SessionInfo,
+  programStatus: ProgramState | null,
+  snapshot: SessionSnapshot | null | undefined,
+): number | null {
+  if (info.status === 'exited') return null
+  if (programStatus === null) return snapshot?.createdAt ?? Date.now()
+  return snapshot?.programStatus?.since ?? null
+}
+
 function fromInfo(
   info: SessionInfo,
   record?: ChatInfo,
@@ -1536,6 +1562,7 @@ function fromInfo(
     failure: null,
     programStatus,
     unread: snapshot?.unread ?? false,
+    stateSince: keptStateSince(info, programStatus, snapshot),
     firstMessagePending: false,
     ...afterStarted({ programStatus }, sentFirstMessage),
     offline: isOffline(info.projectRoot),
@@ -2635,6 +2662,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         failure: null,
         programStatus: null,
         unread: false,
+        stateSince: Date.now(),
         firstMessagePending: false,
         offline: isOffline(projectRoot),
         customName: saved?.customName ?? chat?.customName ?? null,
@@ -4834,6 +4862,14 @@ useAppStore.subscribe((state) => {
       state.sessions,
     ),
   })
+})
+
+// A session's light shows where its agent is since the light last changed
+// that (see `stampStateSince`).
+useAppStore.subscribe((state, previous) => {
+  if (state.sessions === previous.sessions) return
+  const sessions = stampStateSince(previous.sessions, state.sessions, Date.now())
+  if (sessions !== null) useAppStore.setState({ sessions })
 })
 
 // Whichever way a page of a folder's row of tabs comes to be shown, the row

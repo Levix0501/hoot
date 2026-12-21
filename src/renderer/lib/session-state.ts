@@ -281,6 +281,48 @@ function afterTurnFailed(session: StateSource, turn: string | null): StateChange
   return { failure: { turn } }
 }
 
+/**
+ * What a session's state says of where its agent is, which how long it has
+ * been there goes by (see `UiSession.stateSince`): done and idle are where
+ * it stopped, whether the user has viewed what it did since or not.
+ */
+export function statePhase(state: SessionState): SessionState {
+  return state === 'idle' ? 'done' : state
+}
+
+/** A session as `stampStateSince` takes it. */
+export interface StampedSession extends StateSource {
+  id: string
+  /** Since when its light shows where its agent is (see `statePhase`); `null` where that is not known. */
+  stateSince: number | null
+}
+
+/**
+ * Sessions as they are now (`sessions`), with `now` as the time since when
+ * the light of each one that was among `previous` shows where its agent is,
+ * where the light changed that (see `statePhase`); `null` where none did. A
+ * computer going offline changes nothing of it, nor its coming back, which
+ * says nothing of when the agent got where it is.
+ */
+export function stampStateSince<Session extends StampedSession>(
+  previous: readonly Session[],
+  sessions: readonly Session[],
+  now: number,
+): Session[] | null {
+  const before = new Map(previous.map((session) => [session.id, session]))
+  let stamped = false
+  const after = sessions.map((session) => {
+    const was = before.get(session.id)
+    if (was === undefined || was === session) return session
+    const phase = statePhase(sessionState(session))
+    const old = statePhase(sessionState(was))
+    if (phase === old || phase === 'offline' || old === 'offline') return session
+    stamped = true
+    return { ...session, stateSince: now }
+  })
+  return stamped ? after : null
+}
+
 /** The names of the states of running sessions. */
 const STATE_NAMES: Record<Exclude<SessionState, 'ended' | 'ended-unexpectedly'>, string> = {
   offline: 'Offline',

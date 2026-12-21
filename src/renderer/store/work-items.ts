@@ -29,6 +29,8 @@ export interface WorkSession extends StateSource {
   chatId: string | null
   providerId: string | null
   createdAt: number
+  /** Since when its light shows where its agent is; see `UiSession.stateSince`. */
+  stateSince: number | null
 }
 
 /** The agent of an issue of the list, as its icon shows it. */
@@ -58,6 +60,14 @@ export interface WorkItem {
   agent: WorkAgent | null
   /** Its place in the queue; `null` out of it. */
   queued: QueuedIssue | null
+  /**
+   * Milliseconds since the Unix epoch, since when it is where it is: in the
+   * queue since it was added, done since it was done, and otherwise since
+   * the light of the session it shows last changed where its agent is (see
+   * `UiSession.stateSince`), or without an open session, since the latest
+   * saved one was last opened; `null` where that is not known.
+   */
+  since: number | null
 }
 
 /** What the list is made from: the window's issues, projects, worktrees and sessions, and the queue. */
@@ -155,6 +165,7 @@ function inWorktree(
     worktree,
     agent: agent === null ? null : { toolId: agent.toolId, providerId: agent.providerId },
     queued: null,
+    since: shown !== null ? shown.stateSince : (saved?.lastOpenedAt ?? worktree.createdAt),
   }
 }
 
@@ -186,6 +197,7 @@ export function workItems(source: WorkSource): WorkItem[] {
         worktree: null,
         agent: null,
         queued: null,
+        since: issue.completedAt,
       })
       continue
     }
@@ -210,6 +222,7 @@ export function workItems(source: WorkSource): WorkItem[] {
       worktree: null,
       agent: { toolId: queued.agent.harness, providerId: queued.agent.providerId },
       queued,
+      since: queued.queuedAt,
     })
   }
   return items

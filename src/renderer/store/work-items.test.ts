@@ -72,6 +72,7 @@ function session(issueId: number | null, changes: Partial<WorkSession> = {}): Wo
     failure: null,
     programStatus: 'idle',
     unread: false,
+    stateSince: null,
     ...changes,
   }
 }
@@ -145,6 +146,26 @@ describe('workItems', () => {
     })
     const started = workItems({ ...work, worktrees: { [ROOT]: [worktree(1)] } })
     expect(started[0]).toMatchObject({ stage: 'needs-you', state: 'ended', queued: null })
+  })
+
+  it('dates each issue from when it got where it is', () => {
+    const work = source({
+      issues: [
+        issue(1),
+        issue(2),
+        issue(3),
+        issue(4),
+        issue(5, { status: 'done', completedAt: 50 }),
+      ],
+      queued: [queued(1, 10)],
+      worktrees: { [ROOT]: [worktree(2), worktree(3), worktree(4)] },
+      sessions: [session(2, { stateSince: 20 })],
+      savedSessions: [{ ...saved(3, 'saved-3', 25), lastOpenedAt: 30 }],
+    })
+    const since = Object.fromEntries(workItems(work).map((item) => [item.issue.id, item.since]))
+    // Queued since it was added; at its session's light; its saved session
+    // last opened; its worktree made, without a session; done since done.
+    expect(since).toEqual({ 1: 10, 2: 20, 3: 30, 4: 4000, 5: 50 })
   })
 
   it("finds an issue's worktree by the issue Hoot made it for, not by another issue's branch it shares", () => {

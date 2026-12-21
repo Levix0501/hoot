@@ -315,7 +315,7 @@ describe('watchProgramStatus', () => {
   })
 
   it('goes on from what another terminal kept of the reports, without telling of it', async () => {
-    const before = watched()
+    const before = watched({ arrivedAt: () => 5_000 })
     before.watch.foregroundChanged('zsh')
     before.watch.foregroundChanged('codex')
     await before.write('\x1b]7501;state=working:id=one\x1b\\\x1b]7501;state=done:id=two\x1b\\')
@@ -326,11 +326,13 @@ describe('watchProgramStatus', () => {
         { id: 'two', state: 'done' },
       ],
       shell: 'zsh',
+      since: 5_000,
     })
 
     const after = watched()
     after.watch.takeOver(kept)
     expect(after.changes).toEqual([])
+    expect(after.watch.kept().since).toBe(5_000)
     // A report after them changes what the light shows of them all.
     await after.write('\x1b]7501;state=clear:id=one\x1b\\')
     expect(after.changes).toEqual(['done'])
@@ -362,6 +364,33 @@ describe('watchProgramStatus', () => {
     // News of a stop from before then that arrives late changes nothing.
     watch.agentRested(10_020)
     expect(changes).toEqual(['working', 'done', 'working'])
+  })
+
+  it('keeps since when what the light shows last changed what it says of the work', async () => {
+    let now = 1_000
+    const { watch, write } = watched({ arrivedAt: () => now })
+    expect(watch.kept().since).toBeNull()
+    await write('\x1b]7501;state=working\x1b\\')
+    expect(watch.kept().since).toBe(1_000)
+    // Another report of the same work.
+    now = 2_000
+    await write(`\x1b]7501;state=working:msg=${base64('Reading a file')}\x1b\\`)
+    expect(watch.kept().since).toBe(1_000)
+    now = 3_000
+    await write('\x1b]7501;state=done\x1b\\')
+    expect(watch.kept().since).toBe(3_000)
+    // Idle after done is the same rest.
+    now = 4_000
+    await write('\x1b]7501;state=idle\x1b\\')
+    expect(watch.kept().since).toBe(3_000)
+    // An agent at rest while its program still says it works stopped when it did.
+    now = 5_000
+    await write('\x1b]7501;state=working\x1b\\')
+    watch.agentRested(5_500)
+    expect(watch.kept().since).toBe(5_500)
+    // What another terminal kept without a time has none.
+    watch.takeOver({ records: [{ id: null, state: 'done' }], shell: null })
+    expect(watch.kept().since).toBeNull()
   })
 
   it('counts the reports it went on from as reported when it took them over', () => {

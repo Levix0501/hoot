@@ -1,10 +1,11 @@
 import './tasks.css'
-import { useCallback, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { cn } from '../../lib/utils'
 import { useIssueChat, type ChatWay } from '../../store/issue-chat-store'
+import { showChanges, useReview } from '../../store/review-store'
 import type { WorkItem } from '../../store/work-items'
 import { useTopRowInset } from '../window-navigation'
-import { CHANGES_PANEL, ChangesPanel } from './changes-panel'
+import { CHANGES_PANEL } from './changes-panel'
 import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
 import { dropOnManualIssue } from './manual-issue'
@@ -31,14 +32,17 @@ const pageDrag = (event: DragEvent): boolean =>
 const dropWay = (target: EventTarget | null): ChatWay =>
   target instanceof Element && target.closest('[data-way=manual]') !== null ? 'manual' : 'agent'
 
+/** Shows an issue's changes over the page, from its row's Review or its menu's. */
+const openReview = (item: WorkItem) => showChanges(item.issue.id)
+
 /**
  * The Tasks page: on its left the chat where needs are said and become
  * issues (see `IssueChat`), on its right the work they became (see
  * `WorkList`); where the page has no room for both, one of them, with a
  * button in its top row that shows the other. A click on an issue's row of
  * the work list opens the issue's panel over the page (see `WorkPanel`),
- * Review on its card or in its menu its changes (see `ChangesPanel`); one
- * shows at a time.
+ * Review on its row or in its menu its changes over the main area (see
+ * `ChangesPanel`), as the sidebar's Review does; one shows at a time.
  * Files dropped on the issue written by hand go into its description;
  * anywhere else but the panel, to the message being written, which tints the
  * page under its top row while they are dragged there.
@@ -52,18 +56,19 @@ export function TasksPage() {
   // The issue whose panel is open, and where its row was as it opened.
   const [panel, setPanel] = useState<{ issueId: number; from: Box } | null>(null)
   const closePanel = useCallback(() => setPanel(null), [])
-  // The issue whose changes show over the page.
-  const [review, setReview] = useState<number | null>(null)
-  const closeReview = useCallback(() => setReview(null), [])
+  // Changes shown over the page, from anywhere, close the panel.
+  useEffect(
+    () =>
+      useReview.subscribe((state) => {
+        if (state.issueId !== null) setPanel(null)
+      }),
+    [],
+  )
   const openPanel = (item: WorkItem, row: HTMLElement) => {
     const page = pageRef.current
     if (page === null) return
-    setReview(null)
+    showChanges(null)
     setPanel({ issueId: item.issue.id, from: boxIn(row, page) })
-  }
-  const openReview = (item: WorkItem) => {
-    setPanel(null)
-    setReview(item.issue.id)
   }
   // Entering a child counts too, and leaving one; the drag left the page once they even out.
   const depth = useRef(0)
@@ -98,7 +103,7 @@ export function TasksPage() {
         setSide('chat')
         // As a press there would, the drop closes the panel open over the page.
         setPanel(null)
-        setReview(null)
+        showChanges(null)
         const files = Array.from(event.dataTransfer.files)
         if (dropWay(event.target) === 'manual') {
           dropOnManualIssue(files, { x: event.clientX, y: event.clientY })
@@ -133,7 +138,6 @@ export function TasksPage() {
           onClose={closePanel}
         />
       )}
-      {review !== null && <ChangesPanel key={review} issueId={review} onClose={closeReview} />}
       {tinted && (
         <div
           className="pointer-events-none absolute inset-x-0 top-11.5 bottom-0 z-40 bg-ring/12 dark:bg-ring/18"

@@ -6,7 +6,6 @@ import { useAppStore } from '../store/app-store'
 import { isRoutinesPage, isTasksPage } from '../store/page-history'
 import { ChatItem } from './chat-item'
 import { RemoteProjectPanel } from './computer-group'
-import { NeedsYouGroup } from './needs-you-group'
 import { NewChatItem } from './new-chat-item'
 import { ProjectItem } from './project-item'
 import { ProjectRail } from './project-rail'
@@ -199,14 +198,9 @@ export function ProjectSidebar() {
               <RoutinesItem />
             </SidebarMenu>
           </SidebarGroup>
-          {/*
-            Between the rows of every project and what the column chose, from
-            edge to edge, as above Needs you.
-          */}
+          {/* Between the rows of every project and what the column chose, from edge to edge. */}
           <SidebarSeparator className="mx-0 shrink-0" />
           <SidebarPanel />
-          {/* Below, so that the rows above stay where they are as it comes and goes. */}
-          <NeedsYouGroup />
         </div>
       </div>
       <SidebarResizeHandle />

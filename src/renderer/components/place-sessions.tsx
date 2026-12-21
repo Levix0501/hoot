@@ -6,6 +6,7 @@ import {
   sessionState,
   stateDescription,
   type SessionsSummary,
+  type SessionState,
 } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
@@ -30,6 +31,7 @@ import {
   SessionCloseButton,
 } from './session-row-actions'
 import { StateLight } from './state-light'
+import { TimeAgo } from './time-ago'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
@@ -138,54 +140,35 @@ export function usePlace(projectRoot: string, path: string | null): Place {
   }
 }
 
-/** How many agent icons a collapsed row shows before the number of the other sessions. */
-const STACKED = 3
-
 /**
- * What a collapsed row shows of the sessions open below it, before its
- * light: the agent icons of the first few, then how many more there are.
- * Nothing without them.
+ * Where the light of a row goes: left of the box of the icon it is put in,
+ * 3px from it, centered on it, as a mail's unread dot, a little smaller than
+ * a light elsewhere; so that the mark of the provider an agent runs on keeps
+ * the icon's bottom right corner.
  */
-export function SessionStack({
-  sessions,
-  className,
-}: {
-  sessions: readonly UiSession[]
-  className?: string
-}) {
-  if (sessions.length === 0) return null
+export const LIGHT_LEFT =
+  'absolute top-1/2 right-[calc(100%+3px)] grid -translate-y-1/2 place-items-center'
+
+/** A light left of an icon's box (see `LIGHT_LEFT`), which `relative` places. */
+export function LeftLight({ state, testId }: { state: SessionState; testId: string }) {
   return (
-    <span
-      className={cn('flex shrink-0 items-center gap-[3px]', className)}
-      aria-hidden
-      data-testid="session-stack"
-    >
-      {sessions.slice(0, STACKED).map((session) => (
-        <AgentIcon
-          key={session.id}
-          toolId={session.toolId}
-          providerId={session.providerId}
-          className="size-3.5"
-        />
-      ))}
-      {sessions.length > STACKED && (
-        <span className="text-[11px] text-muted-foreground tabular-nums">
-          +{sessions.length - STACKED}
-        </span>
-      )}
+    <span className={LIGHT_LEFT}>
+      <StateLight state={state} className="scale-[0.8]" testId={testId} />
     </span>
   )
 }
 
 /**
- * An open session's row below its place's: the agent's icon, the session's
- * name, both a little smaller than a place's, and as its tab shows it, at
- * the row's right end, the light of its state. While the pointer is on the
- * row, the light gives way to its close button, which closes the session as
- * its tab's does, and for a saved session, the archive button shows left of
- * it. Cut off, the name scrolls while the pointer is on the row (see
- * `ScrollingText`). A click shows the session, and a double click renames
- * it; its context menu is the one of its tab.
+ * An open session's row below its place's: the light of its state, as its
+ * tab shows it, then the agent's icon (see `LIGHT_LEFT`) and the session's
+ * name, both a little smaller than a place's; at the row's right end, how
+ * long its agent has been where it is (see `UiSession.stateSince`), which a
+ * Terminal session, whose light changes with every command, does not show.
+ * While the pointer is on the row, that gives way to its close button,
+ * which closes the session as its tab's does, and for a saved session, the
+ * archive button shows left of it. Cut off, the name scrolls while the
+ * pointer is on the row (see `ScrollingText`). A click shows the session,
+ * and a double click renames it; its context menu is the one of its tab.
  */
 function SessionItem({ session, depth }: { session: UiSession; depth: Depth }) {
   const current = useAppStore((state) => currentSessionId(state) === session.id)
@@ -218,7 +201,14 @@ function SessionItem({ session, depth }: { session: UiSession; depth: Depth }) {
           }
           data-testid="session-item-button"
         >
-          <AgentIcon toolId={session.toolId} providerId={session.providerId} className="size-3.5" />
+          <span className="relative flex size-4 shrink-0 items-center justify-center">
+            <AgentIcon
+              toolId={session.toolId}
+              providerId={session.providerId}
+              className="size-3.5"
+            />
+            <LeftLight state={state} testId="session-light" />
+          </span>
           <ScrollingText
             className="flex-auto"
             fade="1.25rem"
@@ -228,7 +218,16 @@ function SessionItem({ session, depth }: { session: UiSession; depth: Depth }) {
             {name}
           </ScrollingText>
           {savedId !== null && <ArchiveButtonRoom open />}
-          <StateLight state={state} className={LIGHT_UNDER_CLOSE} testId="session-light" />
+          {session.toolId !== 'shell' && session.stateSince !== null ? (
+            <TimeAgo
+              at={session.stateSince}
+              className={cn('leading-5', LIGHT_UNDER_CLOSE)}
+              testId="session-time"
+            />
+          ) : (
+            // The close button's room.
+            <span className="size-3 shrink-0" aria-hidden />
+          )}
           <span className="sr-only">{stateDescription(state, session.exit)}</span>
         </SidebarMenuButton>
         {/* Their icons as small as the row's. */}

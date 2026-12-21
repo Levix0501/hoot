@@ -1,6 +1,7 @@
 import { XIcon } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { focusCurrentTerminal } from '../../store/app-store'
 import { Button } from '../ui/button'
 import { WORK_SCROLL } from './fly'
 import { EDGE, PANEL_PAD } from './panel-place'
@@ -10,35 +11,48 @@ import { boxIn, useWorkItem } from './work-panel'
 /** The attribute the changes' panel has, which what happens on the page around it goes by. */
 export const CHANGES_PANEL = 'data-changes-panel'
 
+/** The height of the window's top row, `h-11.5`. */
+const TOP_ROW = 46
+
 /**
- * Where the panel's top goes on `page`: where the issue's panel stops going
- * up, the work list's top less the panel's padding; `null` while the list
- * does not show, as on a page too narrow for it beside the chat.
+ * Where the panel's top goes on a page but the Tasks page: the bottom of
+ * the window's top row, less the panel's padding.
+ */
+const UNDER_TOP_ROW = TOP_ROW - PANEL_PAD
+
+/**
+ * Where the panel's top goes on `page`: on the Tasks page, where the issue's
+ * panel stops going up, the work list's top less the panel's padding, and on
+ * any other page `UNDER_TOP_ROW`; `null` while the Tasks page does not show
+ * the list, as one too narrow for it beside the chat.
  */
 function ceilingIn(page: Element): number | null {
   const scroll = page.querySelector(`[${WORK_SCROLL}]`)
-  if (scroll === null || scroll.getClientRects().length === 0) return null
+  if (scroll === null) return UNDER_TOP_ROW
+  if (scroll.getClientRects().length === 0) return null
   return boxIn(scroll, page).top - PANEL_PAD
 }
 
 /**
- * An issue's changes (see `ChangesView`) over the Tasks page, the window
- * dimmed around them: as wide as the page, from the work list's top to the
- * page's bottom. A press anywhere else closes it and goes on to what it
- * pressed, but for those in menus, which lie outside the window's root, as
- * its own do; the window has no drag area while it is open, so a press on
- * the top row closes it as well. Esc closes it too, but not while a menu is
- * open. It closes once its issue is done, as once merged, or its worktree
- * goes.
+ * An issue's changes (see `ChangesView`) over the main area, the window
+ * dimmed around them: as wide as the area, from under its top row, or on
+ * the Tasks page the work list's top, to its bottom. A press anywhere else
+ * closes it and goes on to what it pressed, but for those in menus, which
+ * lie outside the window's root, as its own do; the window has no drag area
+ * while it is open, so a press on the top row closes it as well. Esc closes
+ * it too, but not while a menu is open, and the keyboard goes back to the
+ * issue's row on the Tasks page, or to what any other page shows. It closes
+ * once its issue is done, as once merged, or its worktree goes.
  */
 export function ChangesPanel({ issueId, onClose }: { issueId: number; onClose(): void }) {
   const item = useWorkItem(issueId)
   const changes = useItemChanges(item)
   const panelRef = useRef<HTMLDivElement>(null)
-  const [top, setTop] = useState(EDGE)
+  const [top, setTop] = useState(UNDER_TOP_ROW)
 
   // Under the page's top, before the window paints, and again as the page
-  // changes size; where it was while the list does not show.
+  // changes size; where it was while the list does not show, which at first
+  // is under the top row.
   useLayoutEffect(() => {
     const page = panelRef.current?.offsetParent
     if (page === null || page === undefined) return
@@ -52,13 +66,14 @@ export function ChangesPanel({ issueId, onClose }: { issueId: number; onClose():
     return () => observer.disconnect()
   }, [])
 
-  /** Closes it, the keyboard going back to its issue's row. */
+  /** Closes it, the keyboard going back to its issue's row, or to what the page shows. */
   const close = useCallback(() => {
     const row = panelRef.current?.offsetParent?.querySelector<HTMLElement>(
       `[data-testid=work-row][data-issue-id="${issueId}"]`,
     )
     onClose()
-    row?.focus({ preventScroll: true })
+    if (row === null || row === undefined) focusCurrentTerminal()
+    else row.focus({ preventScroll: true })
   }, [issueId, onClose])
 
   useEffect(() => {

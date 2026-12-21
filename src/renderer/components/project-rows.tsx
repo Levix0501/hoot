@@ -17,8 +17,10 @@ export type ListedProject = Pick<Project, 'root' | 'name'>
 /**
  * A worktree in the sidebar: its row, with the rows of its sessions below it
  * while it is expanded (see `isWorktreeExpanded`), which slide open and
- * closed as a project's rows do. With one session, open or closed, its row
- * is the session's too, and it does not expand (see `WorktreeItem`).
+ * closed as a project's rows do; with 8px more room above it than rows have
+ * between them, but at the top of its project's. With one session, open or
+ * closed, its row is the session's too, and it does not expand (see
+ * `WorktreeItem`).
  */
 function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
   const place = usePlace(projectRoot, worktree.path)
@@ -32,6 +34,7 @@ function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktre
       render={<li />}
       open={expanded}
       onOpenChange={(open) => setWorktreeExpanded(worktree.path, open)}
+      className="not-first:mt-2"
       data-testid="worktree"
     >
       <WorktreeItem

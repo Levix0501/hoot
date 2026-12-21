@@ -12,7 +12,6 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
-import { sessionsSummary, sessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
   currentSessionId,
@@ -24,9 +23,7 @@ import {
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
-import { SessionStack } from './place-sessions'
 import { ScrollingText } from './scrolling-text'
-import { StateLight } from './state-light'
 import { Badge } from './ui/badge'
 import { CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
@@ -35,10 +32,6 @@ import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
 
 /** Where a place's buttons stand in its row: centered on its first line, where its name is. */
 export const BUTTON_TOP = 'top-[5px] peer-data-[size=default]/menu-button:top-[5px]'
-
-/** Hidden while a row's buttons show in its place. */
-export const HIDDEN_UNDER_BUTTONS =
-  'group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:hidden'
 
 /**
  * The class of a place's row, a project's or a worktree's: highlighted also
@@ -85,18 +78,20 @@ export function buttonsRight(lit: boolean): { last: string; first: string } {
  * A place's name, cut off at the end, or with `scrolling`, scrolling while
  * the pointer is on its row (see `ScrollingText`), and whatever marks it
  * beside it; under them, smaller and lighter, its branch, unless `branch`
- * is `null`.
+ * is `null`; and under that, what `below` holds.
  */
 export function PlaceTitle({
   name,
   branch,
   marks,
+  below,
   scrolling = false,
   testId,
 }: {
   name: string
   branch: string | null
   marks?: ReactNode
+  below?: ReactNode
   scrolling?: boolean
   /** The prefix of the test ids of its name and branch. */
   testId: string
@@ -124,6 +119,7 @@ export function PlaceTitle({
           {branch}
         </span>
       )}
+      {below}
     </span>
   )
 }
@@ -223,14 +219,13 @@ function ProjectMenuEntries({
  * lighter, the branch checked out in the folder, or the abbreviated commit
  * while HEAD is on no branch. A click on it expands or collapses the rows
  * below it, of the sessions in the folder and of its worktrees (see
- * `ProjectRows`). While it is collapsed, it stands for them: at its right
- * end, the agent icons of the sessions open in the project and the light
- * of their most pressing state, and while one of them is shown, it is
- * highlighted. Pointing at it, or moving the keyboard focus into it, shows
- * its `⋯` button, which opens the same menu as a right click, and right of
- * it, unless the folder is missing, its `+`, which starts a session in the
- * folder as a worktree's `+` does in the worktree: both left of the light,
- * in the place of the agent icons.
+ * `ProjectRows`). While it is collapsed and one of them is shown, it is
+ * highlighted; the light of their most pressing state is at the corner of
+ * the project's badge in the column of projects. Pointing at it, or moving
+ * the keyboard focus into it, shows its `⋯` button, which opens the same
+ * menu as a right click, and right of it, unless the folder is missing, its
+ * `+`, which starts a session in the folder as a worktree's `+` does in the
+ * worktree.
  */
 export function ProjectItem({
   project,
@@ -250,14 +245,10 @@ export function ProjectItem({
     ),
   )
   const shown = useAppStore(currentSessionId)
-  // Expanded, the rows below show the sessions themselves.
-  const summary = expanded
-    ? null
-    : sessionsSummary(sessions.map((session) => sessionState(session)))
   const current = !expanded && sessions.some((session) => session.id === shown)
   const branch = folder === undefined || folder.displayName === '' ? null : folder.displayName
   const twoLines = branch !== null
-  const right = buttonsRight(summary !== null)
+  const right = buttonsRight(false)
   const Folder = expanded ? FolderOpenIcon : FolderClosedIcon
 
   return (
@@ -291,23 +282,7 @@ export function ProjectItem({
             }
             testId="project"
           />
-          {!expanded && (
-            <SessionStack
-              sessions={sessions}
-              className={cn(twoLines && 'h-5', HIDDEN_UNDER_BUTTONS)}
-            />
-          )}
           <ButtonsRoom one={missing} />
-          {summary && (
-            <>
-              <StateLight
-                state={summary.state}
-                className={cn(twoLines && 'mt-1')}
-                testId="project-light"
-              />
-              <span className="sr-only">{summary.description}</span>
-            </>
-          )}
         </CollapsibleTrigger>
 
         <DropdownMenu>

@@ -1,9 +1,11 @@
 import { useShallow } from 'zustand/react/shallow'
 import { pageTab, shownFolder, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
+import { showChanges, useReview } from '../store/review-store'
 import { CHAT_TABS } from '../store/session-order'
 import { RoutinesPage } from './routines/routines-page'
 import { NoSession, WorkspacePage } from './session-area'
+import { ChangesPanel } from './tasks/changes-panel'
 import { TasksPage } from './tasks/tasks-page'
 
 /**
@@ -46,12 +48,8 @@ function useShownRow(): {
   return { strip: shown.strip, projectRoot: shown.projectRoot, worktreePath: shown.worktreePath }
 }
 
-/**
- * What the main area shows: the current page, or the empty page without one.
- * A session's page, a file's and a web page's show the panes of their row
- * of tabs. The settings are shown in place of the main area, not in it.
- */
-export function MainArea() {
+/** The current page (see `MainArea`). */
+function ShownPage() {
   const page = useAppStore((state) => state.currentPage)
   const row = useShownRow()
   switch (page?.kind) {
@@ -68,4 +66,23 @@ export function MainArea() {
     case undefined:
       return <NoSession />
   }
+}
+
+const closeChanges = () => showChanges(null)
+
+/**
+ * What the main area shows: the current page, or the empty page without one.
+ * A session's page, a file's and a web page's show the panes of their row
+ * of tabs. Over the page, the changes of an issue its Review opened, on the
+ * Tasks page or in the sidebar (see `ChangesPanel`). The settings are shown
+ * in place of the main area, not in it.
+ */
+export function MainArea() {
+  const review = useReview((state) => state.issueId)
+  return (
+    <>
+      <ShownPage />
+      {review !== null && <ChangesPanel key={review} issueId={review} onClose={closeChanges} />}
+    </>
+  )
 }

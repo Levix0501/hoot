@@ -1,5 +1,6 @@
 import {
   CopyIcon,
+  FileDiffIcon,
   FolderOpenIcon,
   GitBranchPlusIcon,
   MoreHorizontalIcon,
@@ -17,29 +18,30 @@ import {
   useAppStore,
   worktreeTitleOf,
 } from '../store/app-store'
+import { showChanges } from '../store/review-store'
 import type { WorktreeRow } from '../store/worktree-rows'
 import { MergeSubmenu } from './merge-menu-entries'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
-import { Chevron, INSET, SessionStack, type Place } from './place-sessions'
+import { Chevron, INSET, LeftLight, type Place } from './place-sessions'
 import { AgentIcon } from './provider-icon'
 import { LIGHT_UNDER_CLOSE, SessionArchiveButton, SessionCloseButton } from './session-row-actions'
 import {
   BUTTON_TOP,
   ButtonsRoom,
   buttonsRight,
-  HIDDEN_UNDER_BUTTONS,
   PLACE_ROW,
   PlaceTitle,
   TWO_LINES,
 } from './project-item'
-import { StateLight } from './state-light'
+import { TimeAgo } from './time-ago'
 import { Badge } from './ui/badge'
 import { CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
+import { useReadyItem, WorktreeActions, WorktreeActionsRoom } from './worktree-actions'
 
 /**
  * What the menus say about a locked worktree, below Delete or Remove, which
@@ -64,7 +66,9 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
 }
 
 /**
- * What a worktree's `⋯` menu and its context menu hold, the same in both: the
+ * What a worktree's `⋯` menu and its context menu hold, the same in both:
+ * while its issue's agent stopped with work for the user to take over (see
+ * `useReadyItem`), first Review, which opens its changes over the page; the
  * agents to start a session with in the worktree, and Terminal, which starts
  * a Terminal session in it; New Worktree…, which opens the New Worktree
  * dialog for a worktree made from this one; Merge, which has the agent that
@@ -94,6 +98,7 @@ export function WorktreeMenuEntries({
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   const removeMissingWorktree = useAppStore((state) => state.removeMissingWorktree)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
+  const ready = useReadyItem(worktree)
   const { Item, Separator, Sub, SubTrigger, SubContent } = components
 
   const newWorktree = () => openNewWorktreeDialog(projectRoot, { path: worktree.path, name: title })
@@ -135,6 +140,15 @@ export function WorktreeMenuEntries({
 
   return (
     <>
+      {ready !== null && (
+        <>
+          <Item onClick={() => showChanges(ready.issue.id)} data-testid={`${testId}-review`}>
+            <FileDiffIcon />
+            Review
+          </Item>
+          <Separator />
+        </>
+      )}
       {newSession}
       <Item onClick={newWorktree} data-testid={`${testId}-new-worktree`}>
         <GitBranchPlusIcon />
@@ -175,21 +189,26 @@ export function WorktreeMenuEntries({
  * lighter, its branch, also where that is its name. A click on it
  * expands or collapses the rows of its sessions below it (see
  * `PlaceSessions`), or without any, opens the menu of its `+`. While it is
- * collapsed, it stands for them: at its right end, the agent icons of its
- * open sessions and the light of their most pressing state, and while one
- * of them is shown, it is highlighted. Pointing at it, or moving the
- * keyboard focus into it, shows its `⋯` button, which opens the same menu
- * as a right click, and right of it, unless the worktree is missing, its
- * `+`, whose menu starts a session in the worktree with the agent chosen,
- * or a Terminal session: both left of the light, in the place of the agent
- * icons.
+ * collapsed, it stands for them: left of its chevron, the light of their
+ * most pressing state (see `LIGHT_LEFT`), and while one of them is shown,
+ * it is highlighted. Pointing at it, or moving the keyboard focus into it,
+ * shows its `⋯` button, which opens the same menu as a right click, and
+ * right of it, unless the worktree is missing, its `+`, whose menu starts a
+ * session in the worktree with the agent chosen, or a Terminal session.
  *
  * With one session, open or closed, it is that session's row too, and
  * nothing expands below it: the session's agent icon stands in the place
- * of the chevron, faded while the session is closed, and a click shows the
- * session, or opens it again. An open session's light is at its right end,
- * where, while the pointer is on the row, the session's close button shows,
- * as on the session's own row; a closed one's archive button shows there.
+ * of the chevron, faded while the session is closed, an open one's light
+ * left of it, and a click shows the session, or opens it again. At its
+ * right end, how long an open session's agent has been where it is (see
+ * `UiSession.stateSince`), but a Terminal's, or how long ago a closed one
+ * was last opened; there, while the pointer is on the row, the open
+ * session's close button shows, as on the session's own row, or the closed
+ * one's archive button.
+ *
+ * Once the agent of the worktree's issue stopped with work for the user to
+ * take over, Merge and Review are on a line of their own under its branch
+ * (see `WorktreeActions`).
  */
 export function WorktreeItem({
   projectRoot,
@@ -217,16 +236,25 @@ export function WorktreeItem({
   const expandable = count > 1
   // Expanded, the rows below show the sessions themselves.
   const summary = expanded ? null : place.summary
-  // A closed session's archive button takes the place of a light.
-  const right = buttonsRight(summary !== null || closed !== null)
-  const className = cn(PLACE_ROW, INSET[1], twoLines && TWO_LINES)
+  const since =
+    open !== null
+      ? open.toolId === 'shell'
+        ? null
+        : open.stateSince
+      : (closed?.lastOpenedAt ?? null)
+  const ready = useReadyItem(worktree)
+  // Its branch or its line of buttons, or both, under its name.
+  const stacked = twoLines || ready !== null
+  // Its one session's button is at its end.
+  const right = buttonsRight(open !== null || closed !== null)
+  const className = cn(PLACE_ROW, INSET[1], stacked && TWO_LINES)
 
   const content = (
     <>
       <span
         className={cn(
-          'flex size-4 shrink-0 items-center justify-center',
-          twoLines && 'mt-0.5',
+          'relative flex size-4 shrink-0 items-center justify-center',
+          stacked && 'mt-0.5',
           expandable &&
             'text-muted-foreground group-hover/menu-item:text-sidebar-accent-foreground',
         )}
@@ -244,11 +272,13 @@ export function WorktreeItem({
             className="size-3.5 opacity-50"
           />
         )}
+        {summary && <LeftLight state={summary.state} testId="worktree-light" />}
       </span>
       <PlaceTitle
         name={title}
         branch={branch}
         scrolling
+        below={ready !== null && <WorktreeActionsRoom />}
         marks={
           <>
             {worktree.missing && (
@@ -265,26 +295,14 @@ export function WorktreeItem({
         }
         testId="worktree"
       />
-      {expandable && !expanded && (
-        <SessionStack
-          sessions={place.sessions}
-          className={cn(twoLines && 'h-5', HIDDEN_UNDER_BUTTONS)}
-        />
-      )}
       <ButtonsRoom one={worktree.missing} />
-      {summary && (
-        <>
-          <StateLight
-            state={summary.state}
-            className={cn(twoLines && 'mt-1', open !== null && LIGHT_UNDER_CLOSE)}
-            testId="worktree-light"
-          />
-          <span className="sr-only">{summary.description}</span>
-        </>
+      {since !== null ? (
+        <TimeAgo at={since} className={cn('leading-5', LIGHT_UNDER_CLOSE)} testId="worktree-time" />
+      ) : (
+        // Its one session's button's room.
+        (open !== null || closed !== null) && <span className="size-3 shrink-0" aria-hidden />
       )}
-      {closed !== null && (
-        <span className={cn('size-2 shrink-0', twoLines && 'mt-1')} aria-hidden />
-      )}
+      {summary && <span className="sr-only">{summary.description}</span>}
     </>
   )
 
@@ -403,6 +421,7 @@ export function WorktreeItem({
             testId="worktree-session-archive"
           />
         )}
+        {ready !== null && <WorktreeActions item={ready} />}
       </ContextMenuTrigger>
 
       <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>

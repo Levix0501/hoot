@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { AddProjectDialog } from './components/add-project-dialog'
 import { AddComputerDialog, PairingCodeDialog } from './components/computer-dialogs'
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
+import { DeleteWorktreeDialog } from './components/delete-worktree-dialog'
 import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
 import { DeleteEntriesDialog } from './components/files/file-panel'
 import { MainArea } from './components/main-area'
@@ -129,6 +130,7 @@ export function App() {
       <DeleteArchivedSessionDialog />
       <NewWorktreeDialog />
       <RemoveWorktreeDialog />
+      <DeleteWorktreeDialog />
       <AddProjectDialog />
       <AddComputerDialog />
       <PairingCodeDialog />

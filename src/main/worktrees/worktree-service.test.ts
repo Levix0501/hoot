@@ -4,7 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import { removeTestFolder } from '../test-support'
-import { WorktreeLayout } from './layout'
+import { DELETING_PREFIX, deleteFolder } from './delete-folder'
+import { PROJECT_MARKER, WorktreeLayout } from './layout'
 import type { GitContext } from './repositories'
 import {
   addBranch,
@@ -46,6 +47,11 @@ function contents(folder: string): Record<string, string> {
   return files
 }
 
+/** What a project's folder of worktrees holds, but its marker. */
+function inFolder(folder: string): string[] {
+  return fs.readdirSync(folder).filter((name) => name !== PROJECT_MARKER)
+}
+
 /** An issue with that number, with its own branch or none. */
 const forIssue = (id: number, branch: string | null = null) => ({ id, branch })
 
@@ -64,6 +70,8 @@ describe('WorktreeService', () => {
   let kept: { saved: string[]; open: string[] }
   /** The titles of the project's issues, by their ids, as the tests set them. */
   let titles: Map<number, string>
+  /** The deletions of folders moved aside that the service started, in the order it started them. */
+  let deletions: Array<Promise<string | null>>
 
   function makeService(options: { intervalMs?: number } = {}): WorktreeService {
     return new WorktreeService({
@@ -78,6 +86,11 @@ describe('WorktreeService', () => {
           projectRoot === project && kept.open.includes(worktreePath),
       },
       intervalMs: options.intervalMs,
+      deleteFolder: (folder) => {
+        const deletion = deleteFolder(folder)
+        deletions.push(deletion)
+        return deletion
+      },
     })
   }
 
@@ -99,6 +112,7 @@ describe('WorktreeService', () => {
     deep = makeRepository(path.join(inner, 'deep'))
     kept = { saved: [], open: [] }
     titles = new Map()
+    deletions = []
     service = makeService()
   })
 
@@ -116,6 +130,23 @@ describe('WorktreeService', () => {
 
   async function listed(): Promise<WorktreeInfo[]> {
     return (await service.listAll())[project] ?? []
+  }
+
+  /**
+   * Deletes a worktree of the project as Delete does, discarding work that
+   * would be lost when asked to; `closeSessions` stands in for closing its
+   * sessions.
+   */
+  function deleteWorktree(
+    worktreePath: string,
+    { discard = false, closeSessions = async () => {} } = {},
+  ) {
+    return service.delete(project, worktreePath, { discard, closeSessions })
+  }
+
+  /** Waits until the folders moved aside are deleted, with why any could not be. */
+  async function deletedAside(): Promise<Array<string | null>> {
+    return Promise.all(deletions)
   }
 
   /** Each worktree as the service last read it, without reading them again: its root, lock and inner members. */
@@ -302,7 +333,7 @@ describe('WorktreeService', () => {
     expect(linkedWorktrees(project).map((entry) => entry.path)).toContain(back)
   })
 
-  it('neither removes nor plans anything for the other linked worktrees of the project repository', async () => {
+  it('neither deletes, removes nor plans anything for the other linked worktrees of the project repository', async () => {
     const ext = path.join(root, 'ext')
     git(project, 'worktree', 'add', '-q', '-b', 'ext', ext)
     const gone = path.join(root, 'gone')
@@ -311,7 +342,11 @@ describe('WorktreeService', () => {
     await start()
     expect(await listed()).toEqual([])
 
-    expect(await service.planDeletion(project, ext)).toMatchObject({ ok: false })
+    expect(await service.losses(project, ext)).toMatchObject({ ok: false })
+    expect(await deleteWorktree(ext, { discard: true })).toMatchObject({
+      ok: false,
+      reason: 'failed',
+    })
     expect(await service.planMerge(project, ext)).toMatchObject({ ok: false })
     expect(await service.removeMissing(project, gone)).toMatchObject({ ok: false })
     expect(await service.currentWorktree(project, ext)).toBeNull()
@@ -801,7 +836,7 @@ describe('WorktreeService', () => {
     expect(branches(inner)).toContain('beta')
   })
 
-  it('plans a deletion with the inner repositories there are, also right after it starts', async () => {
+  it('deletes a worktree with the inner repositories there are, also right after it starts', async () => {
     await start()
     const created = await service.create({
       projectRoot: project,
@@ -817,28 +852,17 @@ describe('WorktreeService', () => {
     service = makeService()
     service.addProject(project)
     expect((await listed()).map((worktree) => worktree.path)).toEqual([R])
-    expect(await service.planDeletion(project, R)).toEqual({
-      ok: true,
-      plan: {
-        worktreeName: 'feat/n',
-        worktreePath: R,
-        issueId: null,
-        repositories: [
-          { path: project, branch: 'feat/n' },
-          { path: inner, branch: 'feat/n' },
-        ],
-      },
-    })
 
     // A repository made in the project since then, with a worktree in the root, is one too.
     const later = makeRepository(path.join(project, 'later'))
     git(later, 'worktree', 'add', '-q', '-b', 'feat/n', path.join(R, 'later'))
-    const planned = await service.planDeletion(project, R)
-    expect(planned.ok && planned.plan.repositories).toEqual([
-      { path: project, branch: 'feat/n' },
-      { path: inner, branch: 'feat/n' },
-      { path: later, branch: 'feat/n' },
-    ])
+    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null })
+    for (const repository of [project, inner, later]) {
+      expect(linkedWorktrees(repository)).toEqual([])
+      expect(branches(repository)).not.toContain('feat/n')
+    }
+    expect(await deletedAside()).toEqual([null])
+    expect(inFolder(path.join(W, 'project'))).toEqual([])
   })
 
   it('creates worktrees at their real path when the worktree directory is reached through a link', async () => {
@@ -864,7 +888,7 @@ describe('WorktreeService', () => {
     ])
   })
 
-  it('lists the worktrees made before the worktree directory moved behind a link, and plans their deletion', async () => {
+  it('lists the worktrees made before the worktree directory moved behind a link, and deletes them', async () => {
     await start()
     const before = await service.create({
       projectRoot: project,
@@ -901,16 +925,13 @@ describe('WorktreeService', () => {
     expect(await service.currentWorktree(project, R)).toMatchObject({ path: R, missing: false })
 
     // By the paths Git lists its members with, through the link.
-    expect(await service.planDeletion(project, R)).toMatchObject({
-      ok: true,
-      plan: {
-        worktreePath: R,
-        repositories: [
-          { path: project, branch: 'feat/b' },
-          { path: inner, branch: 'feat/b' },
-        ],
-      },
-    })
+    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null })
+    expect(linkedWorktrees(project)).toEqual([{ path: after.path, prunable: false }])
+    expect(linkedWorktrees(inner)).toEqual([])
+    expect(branches(project)).not.toContain('feat/b')
+    expect(branches(inner)).not.toContain('feat/b')
+    expect(await deletedAside()).toEqual([null])
+    expect(inFolder(folder)).toEqual(['feat-a'])
   })
 
   it('keeps using a project folder moved behind a link', async () => {
@@ -954,16 +975,11 @@ describe('WorktreeService', () => {
     expect(after.path).toBe(path.join(moved, 'feat-a'))
     expect(fs.readdirSync(W)).toEqual(['project'])
     expect((await listed()).map((worktree) => worktree.path)).toEqual([after.path, R])
-    expect(await service.planDeletion(project, R)).toMatchObject({
-      ok: true,
-      plan: {
-        worktreePath: R,
-        repositories: [
-          { path: project, branch: 'feat/b' },
-          { path: inner, branch: 'feat/b' },
-        ],
-      },
-    })
+    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null })
+    expect(linkedWorktrees(project)).toEqual([{ path: after.path, prunable: false }])
+    expect(linkedWorktrees(inner)).toEqual([])
+    expect(await deletedAside()).toEqual([null])
+    expect(inFolder(moved)).toEqual(['feat-a'])
   })
 
   it('leaves the registration of a missing worktree alone when creating at its path fails', async () => {
@@ -1325,10 +1341,10 @@ describe('WorktreeService', () => {
     return planned.ok ? null : planned.message
   }
 
-  /** Why no deletion session can start for the worktree now; `null` when one can. */
+  /** Why the worktree cannot be deleted now, even discarding its work; `null` when it was deleted. */
   async function deletionRefused(worktreePath: string): Promise<string | null> {
-    const planned = await service.planDeletion(project, worktreePath)
-    return planned.ok ? null : planned.message
+    const deleted = await deleteWorktree(worktreePath, { discard: true })
+    return deleted.ok ? null : deleted.reason === 'failed' ? deleted.message : deleted.reason
   }
 
   it('plans a merge: the branch of each repository of the worktree, into the one checked out in the project folder', async () => {
@@ -1377,7 +1393,7 @@ describe('WorktreeService', () => {
     })
   })
 
-  it('plans the merge and the deletion of the worktree of an issue with the issue: the one it was made for, or the one its branch was named after', async () => {
+  it('plans the merge of the worktree of an issue, and deletes it, with the issue: the one it was made for, or the one its branch was named after', async () => {
     await start()
     const created = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
     if (!created.ok) throw new Error(created.message)
@@ -1385,18 +1401,15 @@ describe('WorktreeService', () => {
       ok: true,
       plan: { worktreeName: 'fix/login-error', issueId: 5 },
     })
-    expect(await service.planDeletion(project, created.path)).toMatchObject({
-      ok: true,
-      plan: { worktreeName: 'fix/login-error', issueId: 5 },
-    })
+    expect(await deleteWorktree(created.path)).toEqual({ ok: true, issueId: 5 })
     // Made by an earlier Hoot, which recorded no issue for it.
     const earlier = path.join(W, 'project', 'issue-7-2')
     git(project, 'worktree', 'add', '-q', '-b', 'issue-7-2', earlier)
     expect(await service.planMerge(project, earlier)).toMatchObject({ plan: { issueId: 7 } })
-    expect(await service.planDeletion(project, earlier)).toMatchObject({ plan: { issueId: 7 } })
+    expect(await deleteWorktree(earlier)).toEqual({ ok: true, issueId: 7 })
   })
 
-  it("names the worktree of an issue after the issue's title as it is now, in the plans of its merge and deletion", async () => {
+  it("names the worktree of an issue after the issue's title as it is now, in the plan of its merge", async () => {
     await start()
     const created = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
     if (!created.ok) throw new Error(created.message)
@@ -1405,7 +1418,7 @@ describe('WorktreeService', () => {
       plan: { worktreeName: 'Fix the login error' },
     })
     titles.set(5, 'Fix the login error on Safari')
-    expect(await service.planDeletion(project, created.path)).toMatchObject({
+    expect(await service.planMerge(project, created.path)).toMatchObject({
       plan: { worktreeName: 'Fix the login error on Safari' },
     })
     // Without the issue, it goes by its branch again.
@@ -1431,53 +1444,219 @@ describe('WorktreeService', () => {
     expect(await mergeRefused(R)).toBe(`The worktree no longer exists: ${R}`)
   })
 
-  it('plans a deletion: the worktree, and the branch of each of its repositories', async () => {
+  /** Merges what the worktree's members committed into what the project folder has checked out. */
+  function mergeWorktree(): void {
+    git(project, 'merge', '-q', '--no-edit', 'feature-x')
+    git(inner, 'merge', '-q', '--no-edit', 'feature-x')
+  }
+
+  /** Whether deleting the worktree now would lose work, as the service tells it. */
+  async function losesWork(worktreePath: string): Promise<boolean> {
+    const losses = await service.losses(project, worktreePath)
+    if (!losses.ok) throw new Error(losses.message)
+    return losses.losesWork
+  }
+
+  it('tells what deleting a worktree would lose: changes not committed, and commits not in what the project folder has checked out', async () => {
     const R = await worktreeToMerge()
-    expect(await service.planDeletion(project, R)).toEqual({
-      ok: true,
-      plan: {
-        worktreeName: 'Feature X',
-        worktreePath: R,
-        issueId: null,
-        repositories: [
-          { path: project, branch: 'feature-x' },
-          { path: inner, branch: 'feature-x' },
-        ],
-      },
-    })
+    expect(await losesWork(R)).toBe(true)
+    mergeWorktree()
+    expect(await losesWork(R)).toBe(false)
+
+    // A file Git ignores is not work, nor is a lock.
+    fs.mkdirSync(path.join(R, 'inner', 'deep'))
+    fs.writeFileSync(path.join(R, 'inner', 'deep', 'built.txt'), 'x\n')
+    git(project, 'worktree', 'lock', '--reason', 'kept', R)
+    expect(await losesWork(R)).toBe(false)
+    // Changes not committed in any member are, untracked, modified or staged.
+    fs.writeFileSync(path.join(R, 'inner', 'new.txt'), 'x\n')
+    expect(await losesWork(R)).toBe(true)
+    fs.rmSync(path.join(R, 'inner', 'new.txt'))
+    fs.appendFileSync(path.join(R, 'README.md'), 'more\n')
+    expect(await losesWork(R)).toBe(true)
+    git(R, 'add', 'README.md')
+    expect(await losesWork(R)).toBe(true)
+    git(R, 'commit', '-q', '-m', 'more')
+    // Committed but not merged.
+    expect(await losesWork(R)).toBe(true)
+
+    // Merged as a squash, what it changed is in the project folder all the same.
+    git(project, 'merge', '-q', '--squash', 'feature-x')
+    git(project, 'commit', '-q', '-m', 'squashed')
+    expect(await losesWork(R)).toBe(false)
+
+    // A member on no branch, by what it has checked out.
+    git(path.join(R, 'inner'), 'checkout', '-q', '--detach')
+    expect(await losesWork(R)).toBe(false)
+    fs.writeFileSync(path.join(R, 'inner', 'detached.txt'), 'x\n')
+    git(path.join(R, 'inner'), 'add', '.')
+    git(path.join(R, 'inner'), 'commit', '-q', '-m', 'detached')
+    expect(await losesWork(R)).toBe(true)
+    git(inner, 'merge', '-q', '--no-edit', git(path.join(R, 'inner'), 'rev-parse', 'HEAD'))
+    expect(await losesWork(R)).toBe(false)
+
+    // Against what the project folder has checked out now.
+    git(project, 'checkout', '-q', 'develop')
+    expect(await losesWork(R)).toBe(true)
   })
 
-  it('plans a deletion whatever stands in its way, which the agent looks at, naming no branch for a HEAD on none', async () => {
+  it('deletes a worktree that would lose no work, with the branch of each of its repositories', async () => {
     const R = await worktreeToMerge()
-    // Uncommitted changes, a lock, and a HEAD on no branch.
+    mergeWorktree()
+    const events = reports()
+    let closed = 0
+    expect(await deleteWorktree(R, { closeSessions: async () => void closed++ })).toEqual({
+      ok: true,
+      issueId: null,
+    })
+    expect(closed).toBe(1)
+    expect(linkedWorktrees(project)).toEqual([])
+    expect(linkedWorktrees(inner)).toEqual([])
+    expect(branches(project)).not.toContain('feature-x')
+    expect(branches(inner)).not.toContain('feature-x')
+    expect([...records.forProject(project).keys()]).toEqual([])
+    // It leaves the lists at once, and what else Hoot keeps of it goes too.
+    expect(events).toEqual([
+      ['changed', []],
+      ['removed', [R]],
+    ])
+    expect(await listed()).toEqual([])
+    // Its folder, moved aside, goes in the background.
+    expect(fs.existsSync(R)).toBe(false)
+    expect(await deletedAside()).toEqual([null])
+    expect(inFolder(path.join(W, 'project'))).toEqual([])
+  })
+
+  it('deletes no worktree that would lose work, unless its work is to be discarded, also a locked one', async () => {
+    const R = await worktreeToMerge()
     fs.writeFileSync(path.join(R, 'inner', 'new.txt'), 'x\n')
     git(project, 'worktree', 'lock', '--reason', 'kept', R)
-    git(path.join(R, 'inner'), 'checkout', '-q', '--detach')
-    expect(await service.planDeletion(project, R)).toEqual({
-      ok: true,
-      plan: {
-        worktreeName: 'Feature X',
-        worktreePath: R,
-        issueId: null,
-        repositories: [
-          { path: project, branch: 'feature-x' },
-          { path: inner, branch: null },
-        ],
-      },
-    })
-    // Hoot itself deletes nothing.
+    await service.read(project)
+    const events = reports()
+    let closed = 0
+    const closeSessions = async () => void closed++
+    expect(await deleteWorktree(R, { closeSessions })).toEqual({ ok: false, reason: 'loses-work' })
+    // Nothing changed, and its sessions stay.
+    expect(closed).toBe(0)
+    expect(events).toEqual([])
+    expect((await listed()).map((worktree) => worktree.path)).toEqual([R])
     expect(fs.existsSync(path.join(R, 'inner', 'new.txt'))).toBe(true)
-    expect(linkedWorktrees(project)).toEqual([{ path: R, prunable: false }])
     expect(branches(project)).toContain('feature-x')
+
+    expect(await deleteWorktree(R, { discard: true, closeSessions })).toEqual({
+      ok: true,
+      issueId: null,
+    })
+    expect(closed).toBe(1)
+    expect(linkedWorktrees(project)).toEqual([])
+    expect(linkedWorktrees(inner)).toEqual([])
+    expect(branches(project)).not.toContain('feature-x')
+    expect(branches(inner)).not.toContain('feature-x')
+    expect(await deletedAside()).toEqual([null])
+    expect(fs.existsSync(R)).toBe(false)
   })
 
-  it('plans no deletion when the project folder, the worktree or its folder is gone', async () => {
+  it('leaves a worktree out of the lists while its sessions close, before anything of it goes, and deletes it once', async () => {
     const R = await worktreeToMerge()
-    expect(await service.planDeletion('/elsewhere', R)).toEqual({
+    const events = reports()
+    const closed = Promise.withResolvers<void>()
+    const deleting = deleteWorktree(R, { discard: true, closeSessions: () => closed.promise })
+    await expect.poll(() => events).toEqual([['changed', []]])
+    // Gone from the lists, also when they are read again meanwhile, and whole still.
+    expect(fs.existsSync(path.join(R, 'inner', 'work.txt'))).toBe(true)
+    expect(await service.read(project)).toEqual([])
+    // Deleted once at a time.
+    expect(await deleteWorktree(R, { discard: true })).toEqual({
+      ok: false,
+      reason: 'failed',
+      message: 'The worktree is being deleted.',
+    })
+    closed.resolve()
+    expect(await deleting).toEqual({ ok: true, issueId: null })
+    expect(fs.existsSync(R)).toBe(false)
+    expect(linkedWorktrees(project)).toEqual([])
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'leaves a worktree as it was when its folder cannot be moved aside',
+    async () => {
+      const R = await worktreeToMerge()
+      const events = reports()
+      // As a program that works in it on Windows keeps it from being moved.
+      fs.chmodSync(path.dirname(R), 0o555)
+      try {
+        const deleted = await deleteWorktree(R, { discard: true })
+        expect(deleted).toMatchObject({ ok: false, reason: 'failed' })
+        expect(deleted.ok === false && deleted.reason === 'failed' && deleted.message).toContain(
+          `Could not delete ${R}: `,
+        )
+      } finally {
+        fs.chmodSync(path.dirname(R), 0o755)
+      }
+      // It shows again, whole, with its branches.
+      expect(events).toEqual([
+        ['changed', []],
+        ['changed', [R]],
+      ])
+      expect(linkedWorktrees(project)).toEqual([{ path: R, prunable: false }])
+      expect(linkedWorktrees(inner)).toEqual([{ path: path.join(R, 'inner'), prunable: false }])
+      expect(fs.existsSync(path.join(R, 'inner', 'work.txt'))).toBe(true)
+      expect(branches(project)).toContain('feature-x')
+      expect(deletions).toEqual([])
+    },
+    20_000,
+  )
+
+  it('deletes a worktree whose branch it cannot delete, and warns of the branch', async () => {
+    const R = await worktreeToMerge()
+    mergeWorktree()
+    // Git cannot change a branch another program is changing.
+    const lock = path.join(project, '.git', 'refs', 'heads', 'feature-x.lock')
+    fs.writeFileSync(lock, '')
+    const deleted = await deleteWorktree(R)
+    fs.rmSync(lock)
+    expect(deleted).toMatchObject({ ok: true, issueId: null })
+    expect(deleted.ok && deleted.warning).toContain(
+      'Could not delete the branch feature-x in project: ',
+    )
+    expect(linkedWorktrees(project)).toEqual([])
+    expect(branches(project)).toContain('feature-x')
+    expect(branches(inner)).not.toContain('feature-x')
+  })
+
+  it("deletes the folders of a project's deleted worktrees that were left aside, as it starts on the project", async () => {
+    await start()
+    const R = await named('Kept', [])
+    service.dispose()
+    // As a Hoot that quit while it deleted a worktree leaves it.
+    const aside = path.join(path.dirname(R), `${DELETING_PREFIX}0123456789ab`)
+    fs.mkdirSync(path.join(aside, 'node_modules', 'x'), { recursive: true })
+    fs.writeFileSync(path.join(aside, 'node_modules', 'x', 'index.js'), '\n')
+    service = makeService()
+    service.addProject(project)
+    await expect.poll(() => deletions.length).toBe(1)
+    expect(await deletedAside()).toEqual([null])
+    expect(inFolder(path.dirname(R))).toEqual(['kept'])
+  })
+
+  it('tells nothing and deletes nothing when the project folder, the worktree or its folder is gone', async () => {
+    const R = await worktreeToMerge()
+    expect(await service.losses('/elsewhere', R)).toEqual({
       ok: false,
       message: 'The project is not in the list.',
     })
+    expect(
+      await service.delete('/elsewhere', R, { discard: true, closeSessions: async () => {} }),
+    ).toEqual({
+      ok: false,
+      reason: 'failed',
+      message: 'The project is not in the list.',
+    })
     fs.renameSync(project, `${project}-moved`)
+    expect(await service.losses(project, R)).toEqual({
+      ok: false,
+      message: `The project folder is missing: ${project}`,
+    })
     expect(await deletionRefused(R)).toBe(`The project folder is missing: ${project}`)
     fs.renameSync(`${project}-moved`, project)
     // Gone, the worktree is cleaned up as it is read, and its folder is missing still.
@@ -1485,6 +1664,8 @@ describe('WorktreeService', () => {
     expect(await deletionRefused(R)).toBe(`The folder of the worktree is missing: ${R}`)
     fs.renameSync(`${R}-moved`, R)
     expect(await deletionRefused(R)).toBe(`The worktree no longer exists: ${R}`)
+    expect(fs.existsSync(path.join(R, 'inner', 'work.txt'))).toBe(true)
+    expect(deletions).toEqual([])
   })
 
   it('tells that nothing is left of a deleted worktree only once its folder and its branches are gone', async () => {

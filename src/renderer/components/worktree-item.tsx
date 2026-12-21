@@ -19,13 +19,8 @@ import {
 } from '../store/app-store'
 import type { WorktreeRow } from '../store/worktree-rows'
 import { MergeSubmenu } from './merge-menu-entries'
-import {
-  contextMenuParts,
-  DESTRUCTIVE_SUB_TRIGGER,
-  dropdownMenuParts,
-  type MenuParts,
-} from './menu-parts'
-import { NewSessionMenuEntries, ProjectAgentMenuEntries } from './new-session-menu-entries'
+import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
+import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { Chevron, INSET, SessionStack, type Place } from './place-sessions'
 import { AgentIcon } from './provider-icon'
@@ -48,7 +43,7 @@ import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
 
 /**
  * What the menus say about a locked worktree, below Delete or Remove, which
- * the lock does not stop: the agent chosen to delete it judges what to do.
+ * the lock does not stop: it is there to be read first.
  */
 function LockNote({ worktree }: { worktree: WorktreeRow }) {
   return (
@@ -75,12 +70,13 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
  * dialog for a worktree made from this one; Merge, the agents to merge it with
  * into the branch checked out in the project folder and then delete it with
  * its branch, as a task's Merge on the Tasks page has them (see
- * `MergeSubmenu`); Reveal in Finder (File Explorer on Windows) and Copy Path;
- * and the agents to delete it with, together with its branch, without
- * merging. Merge and Delete are always available, as the agent chosen judges
- * what to do about anything in the way. A missing worktree's menus hold only
- * Remove. Those of a worktree on another computer offer that computer's
- * agents, which merge and delete it there, and have no Reveal.
+ * `MergeSubmenu`), which is always available, as the agent chosen judges
+ * what to do about anything in the way; Reveal in Finder (File Explorer on
+ * Windows) and Copy Path; and Delete, which deletes it together with its
+ * branches, asking first when that would lose work (see `deleteWorktree`).
+ * A missing worktree's menus hold only Remove. Those of a worktree on
+ * another computer offer that computer's agents, which merge it there, and
+ * have no Reveal.
  */
 export function WorktreeMenuEntries({
   components,
@@ -104,7 +100,7 @@ export function WorktreeMenuEntries({
   const reveal = () => api.revealWorktree(projectRoot, worktree.path)
   const copyPath = () => api.copyWorktreePath(projectRoot, worktree.path)
   const remove = () => void removeMissingWorktree(projectRoot, worktree.path)
-  const deleteWith = (agentId: string) => void deleteWorktree(projectRoot, worktree.path, agentId)
+  const deleteIt = () => void deleteWorktree(projectRoot, worktree.path)
 
   const newSession = (
     <Sub>
@@ -162,25 +158,10 @@ export function WorktreeMenuEntries({
         Copy Path
       </Item>
       <Separator />
-      <Sub>
-        <SubTrigger
-          className={DESTRUCTIVE_SUB_TRIGGER}
-          data-variant="destructive"
-          data-testid={`${testId}-delete`}
-        >
-          <Trash2Icon />
-          Delete
-        </SubTrigger>
-        <SubContent className="w-auto min-w-56">
-          <ProjectAgentMenuEntries
-            components={components}
-            projectRoot={projectRoot}
-            onSelect={deleteWith}
-            testId="worktree-delete-agent"
-            failure="Could not start a session."
-          />
-        </SubContent>
-      </Sub>
+      <Item variant="destructive" onClick={deleteIt} data-testid={`${testId}-delete`}>
+        <Trash2Icon />
+        Delete
+      </Item>
       {worktree.locked && <LockNote worktree={worktree} />}
     </>
   )

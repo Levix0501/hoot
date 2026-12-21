@@ -23,8 +23,7 @@ import { useWorkQueue } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { PriorityIcon } from '../issues/issue-icons'
 import { MergeSubmenu } from '../merge-menu-entries'
-import { contextMenuParts, DESTRUCTIVE_SUB_TRIGGER } from '../menu-parts'
-import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
+import { contextMenuParts } from '../menu-parts'
 import { AgentIcon } from '../provider-icon'
 import { StateLight } from '../state-light'
 import { Button } from '../ui/button'
@@ -157,9 +156,10 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
  * What the context menu of an issue whose agent started holds: Review, which
  * opens its changes (`onReview`); Merge, the agents to merge its worktree
  * with, as its Merge in the sidebar has them (see `MergeSubmenu`), though
- * without the merge's session showing; and Discard, the agents to delete the
- * worktree with, and its branches, without merging, after which the issue is
- * no longer in progress.
+ * without the merge's session showing; and Discard, which deletes the
+ * worktree and its branches without merging, asking first when that would
+ * lose work (see `deleteWorktree`), after which the issue is no longer in
+ * progress.
  */
 function StartedMenuEntries({
   item,
@@ -186,25 +186,14 @@ function StartedMenuEntries({
         showSession={false}
       />
       <ContextMenuSeparator />
-      <ContextMenuSub>
-        <ContextMenuSubTrigger
-          className={DESTRUCTIVE_SUB_TRIGGER}
-          data-variant="destructive"
-          data-testid="work-menu-discard"
-        >
-          <Trash2Icon />
-          Discard
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent className="w-auto min-w-56">
-          <ProjectAgentMenuEntries
-            components={contextMenuParts}
-            projectRoot={item.projectRoot}
-            onSelect={(agentId) => void deleteWorktree(item.projectRoot, worktreePath, agentId)}
-            testId="work-menu-discard-agent"
-            failure="Could not start a session."
-          />
-        </ContextMenuSubContent>
-      </ContextMenuSub>
+      <ContextMenuItem
+        variant="destructive"
+        onClick={() => void deleteWorktree(item.projectRoot, worktreePath, 'discard')}
+        data-testid="work-menu-discard"
+      >
+        <Trash2Icon />
+        Discard
+      </ContextMenuItem>
     </>
   )
 }

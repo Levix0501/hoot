@@ -64,13 +64,14 @@ import type {
   CreateIssueWorktreeResult,
   CreateWorktreeRequest,
   CreateWorktreeResult,
+  DeleteWorktreeResult,
   NewWorktreeOptionsResult,
   RemoveWorktreeResult,
   SendIssueToAgentResult,
-  StartDeletionResult,
   StartMergeAndDeletionResult,
   WorktreeChangesResult,
   WorktreeInfo,
+  WorktreeLossesResult,
 } from './worktrees'
 
 export interface Project {
@@ -412,7 +413,8 @@ export const IpcChannel = {
   readWorktrees: 'worktrees:read',
   removeWorktree: 'worktrees:remove',
   startMergeAndDeletion: 'worktrees:start-merge-and-deletion',
-  startDeletion: 'worktrees:start-deletion',
+  worktreeLosses: 'worktrees:losses',
+  deleteWorktree: 'worktrees:delete',
   readWorktreeChanges: 'worktrees:read-changes',
   revealWorktree: 'worktrees:reveal',
   copyWorktreePath: 'worktrees:copy-path',
@@ -916,19 +918,22 @@ export interface HootApi {
     agentId: string,
   ): Promise<StartMergeAndDeletionResult>
   /**
-   * Makes the saved session in the project's own folder that has an agent
-   * delete a worktree and its branch, named after the worktree, which is
-   * sent what to delete when it first starts and judges the rest itself.
-   * Nothing is checked first; only a project folder or worktree that is
-   * gone stops it. The worktree's open sessions close, and once nothing is
-   * left of it and the agent is at rest, the session is deleted (see
-   * `WorktreeJobs`).
+   * Whether deleting a worktree, and the branches its members have checked
+   * out, would lose work: changes not committed, or commits not merged into
+   * what the project folder has checked out.
    */
-  startDeletion(
+  worktreeLosses(projectRoot: string, worktreePath: string): Promise<WorktreeLossesResult>
+  /**
+   * Deletes a worktree and the branches its members have checked out, unless
+   * that would lose work and `discard` is not set. Its sessions close, its
+   * folder goes at once, and its files are deleted in the background; once
+   * it is gone, the issue it is of is no longer in progress.
+   */
+  deleteWorktree(
     projectRoot: string,
     worktreePath: string,
-    agentId: string,
-  ): Promise<StartDeletionResult>
+    discard: boolean,
+  ): Promise<DeleteWorktreeResult>
   /**
    * What a worktree of a project on this computer changed, against what a
    * merge would take it into (see `WorktreeChange`), or why it cannot be

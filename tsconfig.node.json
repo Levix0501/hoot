@@ -20,6 +20,7 @@
     "resources/opencode-plugin",
     "resources/pi-extension",
     "src/cli",
+    "src/deleter",
     "src/main",
     "src/preload",
     "src/pty-host",

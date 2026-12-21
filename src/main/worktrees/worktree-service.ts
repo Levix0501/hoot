@@ -16,11 +16,13 @@ import {
   type CreateIssueWorktreeResult,
   type CreateWorktreeMembersResult,
   type CreateWorktreeRequest,
+  type DeleteWorktreeResult,
   type NewWorktreeOptionsResult,
   type RemoveWorktreeResult,
   type SourceWorktree,
   type WorktreeChangesResult,
   type WorktreeInfo,
+  type WorktreeLossesResult,
 } from '../../shared/worktrees'
 import {
   gitErrorMessage,
@@ -31,8 +33,9 @@ import {
   type WorktreeEntry,
 } from '../git/git'
 import { readChanges } from './changes'
-import type { DeletionPlan } from './deletion'
+import { deleteFolder, foldersMovedAside, moveAside, moveBack } from './delete-folder'
 import type { WorktreeLayout } from './layout'
+import { losesWork } from './losses'
 import { checkedOutBranch, type MergePlan, type MergeRepository } from './merge'
 import {
   branchClash,
@@ -120,6 +123,12 @@ export interface WorktreeServiceOptions {
   keeping?: WorktreeKeeping
   /** How often the registrations of every project's linked worktrees are looked at, in milliseconds. */
   intervalMs?: number
+  /**
+   * Deletes a folder, as `deleteFolder` does, and says why it could not
+   * delete everything, or `null`: a deleted worktree's, moved aside, in the
+   * background. In the process by default.
+   */
+  deleteFolder?: (folder: string) => Promise<string | null>
 }
 
 interface ProjectState {
@@ -142,8 +151,13 @@ interface ProjectState {
    * stay until their open sessions close.
    */
   held: Set<string>
-  /** The roots of the worktrees Hoot is removing, which are not cleaned up meanwhile. */
+  /** The roots of the worktrees Hoot is removing or deleting, which are not cleaned up meanwhile. */
   busy: Set<string>
+  /**
+   * The roots of the worktrees Hoot is deleting, once nothing stops it,
+   * which the lists leave out from then on: they are as good as gone.
+   */
+  leaving: Set<string>
   /**
    * How many worktrees Hoot is creating in the project now. Their
    * registrations change as Git adds their members, each locked until it is
@@ -203,10 +217,16 @@ interface MemberBranch extends Member {
 export type MergePlanResult = { ok: true; plan: MergePlan } | { ok: false; message: string }
 
 /**
- * What a deletion session is to delete for a worktree, or why no deletion
- * session can start, which the message says.
+ * What came of deleting a worktree (see `WorktreeService.delete`), and once
+ * it is deleted, the issue it was for (see `worktreeIssue`).
  */
-export type DeletionPlanResult = { ok: true; plan: DeletionPlan } | { ok: false; message: string }
+export type WorktreeDeletion =
+  | { ok: true; issueId: number | null; warning?: string }
+  | Exclude<DeleteWorktreeResult, { ok: true }>
+
+function deletionFailed(message: string): WorktreeDeletion {
+  return { ok: false, reason: 'failed', message }
+}
 
 /**
  * The worktree at a root as Git lists it now, with the branch each of its
@@ -344,6 +364,8 @@ export class WorktreeService extends EventEmitter<{
   removed: [projectRoot: string, worktreePaths: string[]]
 }> {
   private readonly projects = new Map<string, ProjectState>()
+  /** The folders of deleted worktrees, moved aside, being deleted in the background. */
+  private readonly deletingAside = new Set<string>()
   private readonly timer: ReturnType<typeof setInterval>
 
   constructor(private readonly options: WorktreeServiceOptions) {
@@ -377,12 +399,14 @@ export class WorktreeService extends EventEmitter<{
       removed: false,
       held: new Set(),
       busy: new Set(),
+      leaving: new Set(),
       creating: 0,
       registrations: undefined,
     }
     this.projects.set(root, state)
     state.ready = this.refresh(state)
     void state.ready.then(() => this.discover(state))
+    void this.deleteFoldersLeftAside(state)
   }
 
   removeProject(root: string): void {
@@ -954,34 +978,6 @@ export class WorktreeService extends EventEmitter<{
   }
 
   /**
-   * What a deletion session is to delete for a worktree: the worktree, and
-   * the branch it has checked out in each of its repositories, as Git lists
-   * them now, `null` while that HEAD is on no branch. Nothing about them is
-   * checked, such as uncommitted changes, running sessions, a lock or
-   * whether a branch is merged: what to do about them is the deletion
-   * session's agent's to judge. There is no plan only when no session can
-   * start or Hoot cannot tell what to delete: when the project folder is
-   * gone, Git no longer lists the worktree, or its folder is gone.
-   */
-  async planDeletion(projectRoot: string, worktreePath: string): Promise<DeletionPlanResult> {
-    const listed = await this.listedWorktree(projectRoot, worktreePath)
-    if (!listed.ok) return listed
-    const { worktree, members } = listed
-    return {
-      ok: true,
-      plan: {
-        worktreeName: this.titleOf(projectRoot, worktree),
-        worktreePath: worktree.path,
-        issueId: worktreeIssue(worktree),
-        repositories: members.map((member) => ({
-          path: member.repository,
-          branch: member.branch,
-        })),
-      },
-    }
-  }
-
-  /**
    * What a worktree changed, against what a merge would take it into (see
    * `readChanges`), in the project's repository and in each inner repository
    * the worktree has a member of: those found last, looked for first only
@@ -1001,6 +997,82 @@ export class WorktreeService extends EventEmitter<{
     const context = await this.options.gitContext()
     const members = await this.memberBranches(context, state, worktree.path, worktree.branch)
     return { ok: true, files: await readChanges(context, members) }
+  }
+
+  /**
+   * Whether deleting a worktree, and the branches its members have checked
+   * out, would lose work (see `losesWork`); not told for a worktree that Git
+   * no longer lists, or whose folder or project folder is gone.
+   */
+  async losses(projectRoot: string, worktreePath: string): Promise<WorktreeLossesResult> {
+    const listed = await this.listedWorktree(projectRoot, worktreePath)
+    if (!listed.ok) return listed
+    return { ok: true, losesWork: await losesWork(listed.context, listed.members) }
+  }
+
+  /**
+   * Deletes a worktree and the branches its members have checked out, unless
+   * that would lose work (see `losesWork`) and `discard` is not set. Once
+   * nothing stops it, the worktree leaves the lists at once, and
+   * `closeSessions` closes its sessions, settling once their processes have
+   * ended. Its folder is moved aside then, whole (see `moveAside`), its
+   * registrations in the project repository and the inner repositories go,
+   * as does what Hoot keeps of it, and its branches; the folder moved aside
+   * is deleted in the background (see `deleteAside`). Moving the folder is
+   * what fails, as on Windows while a program still works in it: the
+   * worktree is then as it was, and shows again.
+   */
+  async delete(
+    projectRoot: string,
+    worktreePath: string,
+    { discard, closeSessions }: { discard: boolean; closeSessions: () => Promise<void> },
+  ): Promise<WorktreeDeletion> {
+    const state = this.projects.get(projectRoot)
+    if (!state) return deletionFailed('The project is not in the list.')
+    if (state.busy.has(worktreePath)) return deletionFailed('The worktree is being deleted.')
+    // Not cleaned up meanwhile, as once its folder is moved aside before its
+    // registrations go.
+    state.busy.add(worktreePath)
+    try {
+      const listed = await this.listedWorktree(projectRoot, worktreePath)
+      if (!listed.ok) return deletionFailed(listed.message)
+      const { worktree, context, members } = listed
+      if (!discard && (await losesWork(context, members))) {
+        return { ok: false, reason: 'loses-work' }
+      }
+      state.leaving.add(worktreePath)
+      this.reportWorktrees(state)
+      try {
+        // Also those that started while it was checked: nothing runs in it then.
+        await closeSessions()
+        const moved = await moveAside(worktree.path)
+        if (!moved.ok) return deletionFailed(`Could not delete ${worktree.path}: ${moved.message}`)
+        const problem = await this.unregister(context, state, worktree.path)
+        if (problem !== null) {
+          // Whole again where it was; or, when it cannot be moved back, deleted
+          // as asked, its registrations left to be removed with Remove.
+          if ((await moveBack(moved.folder, worktree.path)) !== null) {
+            this.deleteAside(moved.folder)
+          }
+          return deletionFailed(problem)
+        }
+        this.options.records.remove(worktree.path)
+        // What else Hoot keeps of it goes before the worktrees show without it.
+        this.emit('removed', state.root, [worktree.path])
+        this.deleteAside(moved.folder)
+        const problems = await deleteBranches(context, members)
+        return {
+          ok: true,
+          issueId: worktreeIssue(worktree),
+          ...(problems.length > 0 && { warning: problems.join('\n\n') }),
+        }
+      } finally {
+        state.leaving.delete(worktreePath)
+      }
+    } finally {
+      state.busy.delete(worktreePath)
+      await this.refresh(state)
+    }
   }
 
   /**
@@ -1028,6 +1100,43 @@ export class WorktreeService extends EventEmitter<{
       if (result.code !== 1) return false
     }
     return true
+  }
+
+  /** Reports the project's worktrees as they were last read, without those being deleted. */
+  private reportWorktrees(state: ProjectState): void {
+    const worktrees = state.worktrees.filter((worktree) => !state.leaving.has(worktree.path))
+    if (worktrees.length === state.worktrees.length) return
+    state.worktrees = worktrees
+    this.emit('changed', state.root, worktrees)
+  }
+
+  /**
+   * Deletes the folder of a deleted worktree, moved aside, in the background,
+   * unless that is under way already.
+   */
+  private deleteAside(folder: string): void {
+    if (this.deletingAside.has(folder)) return
+    this.deletingAside.add(folder)
+    void (this.options.deleteFolder ?? deleteFolder)(folder)
+      .then((problem) => {
+        if (problem !== null) console.error('Could not delete', folder, problem)
+      })
+      .catch((error: unknown) => console.error('Could not delete', folder, error))
+      .finally(() => this.deletingAside.delete(folder))
+  }
+
+  /**
+   * Deletes the folders of the project's deleted worktrees that were moved
+   * aside and are still there, as when Hoot quit while it deleted them.
+   */
+  private async deleteFoldersLeftAside(state: ProjectState): Promise<void> {
+    try {
+      for (const folder of await this.options.layout.projectFolders(state.root)) {
+        for (const aside of await foldersMovedAside(folder)) this.deleteAside(aside)
+      }
+    } catch (error) {
+      console.error('Could not look for the deleted worktrees of', state.root, error)
+    }
   }
 
   /**
@@ -1428,7 +1537,9 @@ export class WorktreeService extends EventEmitter<{
         // What else Hoot keeps of them goes before the worktrees show without them.
         if (removed.length > 0) this.emit('removed', state.root, removed)
         if (state.removed) return
-        const worktrees = read.worktrees.filter((worktree) => !removed.includes(worktree.path))
+        const worktrees = read.worktrees.filter(
+          (worktree) => !removed.includes(worktree.path) && !state.leaving.has(worktree.path),
+        )
         if (!state.reported || !sameWorktrees(worktrees, state.worktrees)) {
           state.worktrees = worktrees
           state.reported = true
@@ -1520,6 +1631,28 @@ export class WorktreeService extends EventEmitter<{
 /** The branch a worktree entry has checked out, without `refs/heads/`; `null` when detached. */
 function branchOf(entry: WorktreeEntry): string | null {
   return entry.branch ? shortBranchName(entry.branch) : null
+}
+
+/**
+ * Deletes the branches the members of a deleted worktree had checked out,
+ * forced: they are merged, or the user chose to discard them. Returns why
+ * any could not be deleted.
+ */
+async function deleteBranches(
+  context: GitContext,
+  members: readonly MemberBranch[],
+): Promise<string[]> {
+  const problems: string[] = []
+  for (const member of members) {
+    if (member.branch === null) continue
+    const result = await git(context, ['-C', member.repository, 'branch', '-D', member.branch])
+    if (result.code !== 0) {
+      problems.push(
+        `Could not delete the branch ${member.branch} in ${member.label}: ${gitErrorMessage(result)}`,
+      )
+    }
+  }
+  return problems
 }
 
 /** Git's output for a member, introduced by its name. */

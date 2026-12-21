@@ -46,12 +46,13 @@ import { CODING_TOOL_IDS, TOOL_IDS } from '../../shared/tools'
 import type {
   CreateWorktreeRequest,
   CreateWorktreeResult,
+  DeleteWorktreeResult,
   NewWorktreeOptionsResult,
   RemoveWorktreeResult,
   SendIssueToAgentResult,
-  StartDeletionResult,
   StartMergeAndDeletionResult,
   WorktreeInfo,
+  WorktreeLossesResult,
 } from '../../shared/worktrees'
 import type { QueuedIssue, QueueResult } from '../../shared/work-queue'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from '../issues/issue-schemas'
@@ -219,9 +220,9 @@ export interface HostFunctions {
   /*
    * What the host's own window does with its projects' worktrees, by the
    * host's paths: the New Worktree dialog's options and its Create, Remove
-   * for a missing worktree, and the saved sessions whose agents merge or
-   * delete one. A new worktree, and each saved session, is listed before
-   * the answer comes.
+   * for a missing worktree, the saved session whose agent merges one, and
+   * Delete. A new worktree, and each saved session, is listed before the
+   * answer comes.
    */
   /** For a new worktree made from the worktree at `from`, or from none for `null`. */
   newWorktreeOptions(root: string, from: string | null): Promise<NewWorktreeOptionsResult>
@@ -236,7 +237,12 @@ export interface HostFunctions {
     worktreePath: string,
     agentId: string,
   ): Promise<StartMergeAndDeletionResult>
-  startDeletion(root: string, worktreePath: string, agentId: string): Promise<StartDeletionResult>
+  worktreeLosses(root: string, worktreePath: string): Promise<WorktreeLossesResult>
+  deleteWorktree(
+    root: string,
+    worktreePath: string,
+    discard: boolean,
+  ): Promise<DeleteWorktreeResult>
   /**
    * The client's window got the focus: the host reads its projects'
    * worktrees and folders again, as when its own window gets it, so that
@@ -341,7 +347,8 @@ export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'createWorktree',
   'removeWorktree',
   'startMergeAndDeletion',
-  'startDeletion',
+  'worktreeLosses',
+  'deleteWorktree',
   'sendIssueToAgent',
   'runRoutine',
   'addIssueMedia',
@@ -847,6 +854,19 @@ export const hostCreateSavedResult = z.union([
 ])
 
 export const hostDeleteResult = z.union([z.object({ ok: z.literal(true) }), failure])
+
+/** Whether deleting a worktree there would lose work, or why that cannot be told. */
+export const hostWorktreeLossesResult = z.union([
+  z.object({ ok: z.literal(true), losesWork: z.boolean() }),
+  failure,
+]) satisfies z.ZodType<WorktreeLossesResult>
+
+/** What came of deleting a worktree there. */
+export const hostDeleteWorktreeResult = z.union([
+  z.object({ ok: z.literal(true), warning: text.optional() }),
+  z.object({ ok: z.literal(false), reason: z.literal('loses-work') }),
+  z.object({ ok: z.literal(false), reason: z.literal('failed'), message: text }),
+]) satisfies z.ZodType<DeleteWorktreeResult>
 
 export const hostCreateChatResult = z.union([
   z.object({ ok: z.literal(true), chat: hostChat }),

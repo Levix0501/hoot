@@ -308,6 +308,16 @@ export interface WorktreeRemoval {
   path: string
 }
 
+/** How the user asked for a worktree to be deleted: with Delete, or with Discard on the Tasks page. */
+export type DeletionVerb = 'delete' | 'discard'
+
+/** A worktree whose deletion would lose work, which the user is asked about. */
+export interface WorktreeDeletion {
+  projectRoot: string
+  path: string
+  verb: DeletionVerb
+}
+
 export interface AppState {
   initialized: boolean
   projects: Project[]
@@ -326,6 +336,7 @@ export interface AppState {
   /** What the open New Worktree dialog was opened for. */
   newWorktree: NewWorktreeRequest | null
   worktreeRemoval: WorktreeRemoval | null
+  worktreeDeletion: WorktreeDeletion | null
   tools: ToolsState
   /** The agents of the Agents page and their operations; `null` until they are known. */
   agents: AgentsState | null
@@ -828,17 +839,14 @@ export interface AppState {
     options?: { show?: boolean },
   ): Promise<void>
   /**
-   * Deletes a worktree and its branch with an agent, as its Delete menu
-   * does. While the deletion session it last opened for the worktree has its
-   * agent running, as it has since it started, that session shows, and
-   * nothing else happens. Otherwise it opens a new session of the agent in
-   * the project's own folder, named after the worktree, which is told what to
-   * delete and judges the rest itself, with nothing checked first. Only a
-   * project folder or worktree that is gone stops it, which Hoot says. The
-   * worktree's open sessions leave the window at once, as the main process
-   * closes them; its row goes once Git no longer lists it.
+   * Deletes a worktree and the branches it has checked out, as Delete does,
+   * or Discard on the Tasks page (`verb`). When that would lose work, changes
+   * not committed or not merged into what the project folder has checked
+   * out, it asks first (see `worktreeDeletion`). The worktree leaves the
+   * window at once, and so do its sessions as they close; when it cannot be
+   * deleted, Hoot says why, and it shows again.
    */
-  deleteWorktree(projectRoot: string, worktreePath: string, agentId: string): Promise<void>
+  deleteWorktree(projectRoot: string, worktreePath: string, verb?: DeletionVerb): Promise<void>
   /**
    * Removes a worktree whose folder is missing, or that Git no longer lists:
    * its registrations and what Hoot keeps of it, such as its saved
@@ -853,6 +861,8 @@ export interface AppState {
    * their processes have ended. Says why when it cannot be removed.
    */
   answerRemoveWorktree(confirmed: boolean): Promise<void>
+  /** Deletes the worktree asked about (see `worktreeDeletion`), and its work with it, once confirmed. */
+  answerDeleteWorktree(confirmed: boolean): Promise<void>
 }
 
 declare global {
@@ -1390,15 +1400,9 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/**
- * What an agent is asked to do with a worktree in a session of the project's
- * own folder: merge it, then delete it and its branch; or delete them only.
- */
-type WorktreeJob = 'merge' | 'delete'
-
-/** What Hoot keeps the merge or the deletion of a worktree of a project by. */
-function worktreeJobKey(job: WorktreeJob, projectRoot: string, worktreePath: string): string {
-  return JSON.stringify([job, projectRoot, worktreePath])
+/** What Hoot keeps the merge of a worktree of a project by. */
+function worktreeJobKey(projectRoot: string, worktreePath: string): string {
+  return JSON.stringify([projectRoot, worktreePath])
 }
 
 /** True while a session is starting or running. */
@@ -2318,29 +2322,28 @@ export const useAppStore = create<AppState>()((set, get) => {
       : (parseRemotePath(path)?.path ?? path)
   }
 
-  /** The worktrees whose merge or deletion session is being made, by `worktreeJobKey`. */
+  /** The worktrees whose merge session is being made, by `worktreeJobKey`. */
   const jobsStarting = new Set<string>()
   /**
-   * The session of the merge or deletion session Hoot last opened for each
-   * worktree, by `worktreeJobKey`, which shows again while its agent runs, as
-   * it has since it started.
+   * The session of the merge session Hoot last opened for each worktree, by
+   * `worktreeJobKey`, which shows again while its agent runs, as it has
+   * since it started.
    */
   const jobSessions = new Map<string, string>()
 
   /**
-   * Has an agent merge and delete, or only delete, a worktree in a new
-   * session in the project's own folder, as its Merge and Delete menus do
-   * (see `mergeAndDeleteWorktree` and `deleteWorktree`). Unless `show` is
-   * false, the session's page shows.
+   * Has an agent merge and delete a worktree in a new session in the
+   * project's own folder, as its Merge menus do (see
+   * `mergeAndDeleteWorktree`). Unless `show` is false, the session's page
+   * shows.
    */
   const startWorktreeJob = async (
-    job: WorktreeJob,
     projectRoot: string,
     worktreePath: string,
     agentId: string,
     show = true,
   ) => {
-    const key = worktreeJobKey(job, projectRoot, worktreePath)
+    const key = worktreeJobKey(projectRoot, worktreePath)
     const shown = jobSessions.get(key)
     const running = get().sessions.find(
       (session) => session.id === shown && isSessionRunning(session),
@@ -2366,16 +2369,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     // Chosen again while the first choice is being made.
     if (jobsStarting.has(key)) return
     jobsStarting.add(key)
-    const result = await (
-      job === 'merge'
-        ? api.startMergeAndDeletion(projectRoot, worktreePath, agentId)
-        : api.startDeletion(projectRoot, worktreePath, agentId)
-    )
+    const result = await api
+      .startMergeAndDeletion(projectRoot, worktreePath, agentId)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       .finally(() => jobsStarting.delete(key))
     if (!result.ok) {
-      const what = job === 'merge' ? 'merge and delete' : 'delete'
-      toast.error(`Could not ${what} ${worktreeName(projectRoot, worktreePath)}.`, {
+      toast.error(`Could not merge and delete ${worktreeName(projectRoot, worktreePath)}.`, {
         description: result.message,
       })
       return
@@ -2413,6 +2412,34 @@ export const useAppStore = create<AppState>()((set, get) => {
       .sessions.filter((session) => session.worktreePath === path && !isSessionRunning(session))
       .map((session) => session.id)
     if (ended.length > 0) removeSessions(ended)
+  }
+
+  /** The worktrees being deleted, by root, from the check of what it would lose until it is done. */
+  const deletingWorktrees = new Set<string>()
+
+  /**
+   * Deletes a worktree, and with it work that would be lost if `discard`;
+   * says why when it cannot, and asks when it would lose work after all, as
+   * when an agent wrote in it since it was checked.
+   */
+  const deleteNow = async (deletion: WorktreeDeletion, discard: boolean) => {
+    const { projectRoot, path, verb } = deletion
+    // Gone from the window as it is deleted.
+    const name = worktreeName(projectRoot, path)
+    const result = await api.deleteWorktree(projectRoot, path, discard).catch((error: unknown) => ({
+      ok: false as const,
+      reason: 'failed' as const,
+      message: errorMessage(error),
+    }))
+    if (!result.ok) {
+      if (result.reason === 'loses-work') set({ worktreeDeletion: deletion })
+      else toast.error(`Could not ${verb} ${name}.`, { description: result.message })
+      return
+    }
+    if (result.warning !== undefined) {
+      toast.warning('Some branches were not deleted.', { description: result.warning })
+    }
+    closeEndedSessionsIn(path)
   }
 
   /**
@@ -2890,6 +2917,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     projectFolders: {},
     newWorktree: null,
     worktreeRemoval: null,
+    worktreeDeletion: null,
     tools: { detecting: true, tools: [], error: null },
     agents: null,
     launchSettings: null,
@@ -3725,11 +3753,28 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     mergeAndDeleteWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
-      return startWorktreeJob('merge', projectRoot, worktreePath, agentId, show)
+      return startWorktreeJob(projectRoot, worktreePath, agentId, show)
     },
 
-    deleteWorktree(projectRoot, worktreePath, agentId) {
-      return startWorktreeJob('delete', projectRoot, worktreePath, agentId)
+    async deleteWorktree(projectRoot, worktreePath, verb = 'delete') {
+      if (get().worktreeDeletion !== null || deletingWorktrees.has(worktreePath)) return
+      deletingWorktrees.add(worktreePath)
+      try {
+        const losses = await api
+          .worktreeLosses(projectRoot, worktreePath)
+          .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
+        if (!losses.ok) {
+          toast.error(`Could not ${verb} ${worktreeName(projectRoot, worktreePath)}.`, {
+            description: losses.message,
+          })
+          return
+        }
+        const deletion = { projectRoot, path: worktreePath, verb }
+        if (losses.losesWork) set({ worktreeDeletion: deletion })
+        else await deleteNow(deletion, false)
+      } finally {
+        deletingWorktrees.delete(worktreePath)
+      }
     },
 
     openCreatedChat(chat) {
@@ -4564,6 +4609,19 @@ export const useAppStore = create<AppState>()((set, get) => {
       const open = openSessionsOf(get(), removal.projectRoot, removal.path)
       if (open.length > 0) removeSessions(open.map((session) => session.id))
       await removeWorktree(removal.projectRoot, removal.path)
+    },
+
+    async answerDeleteWorktree(confirmed) {
+      const deletion = get().worktreeDeletion
+      if (deletion === null) return
+      set({ worktreeDeletion: null })
+      if (!confirmed || deletingWorktrees.has(deletion.path)) return
+      deletingWorktrees.add(deletion.path)
+      try {
+        await deleteNow(deletion, true)
+      } finally {
+        deletingWorktrees.delete(deletion.path)
+      }
     },
   }
 })

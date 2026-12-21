@@ -30,12 +30,13 @@ import type { SessionInfo } from '../../shared/session'
 import type {
   CreateWorktreeRequest,
   CreateWorktreeResult,
+  DeleteWorktreeResult,
   NewWorktreeOptionsResult,
   RemoveWorktreeResult,
   SendIssueToAgentResult,
-  StartDeletionResult,
   StartMergeAndDeletionResult,
   WorktreeInfo,
+  WorktreeLossesResult,
 } from '../../shared/worktrees'
 import type { IssueMediaSource } from '../issues/issue-media'
 import { IssueMirror, type IssueMirrorEvents } from './issue-mirror'
@@ -51,6 +52,7 @@ import {
   hostCreateSavedResult,
   hostCreateWorktreeResult,
   hostDeleteResult,
+  hostDeleteWorktreeResult,
   hostEntryPath,
   hostFolderEntry,
   hostHookEvent,
@@ -71,6 +73,7 @@ import {
   hostSubmodules,
   hostTrashEntriesResult,
   hostWorktree,
+  hostWorktreeLossesResult,
   hostWriteFileResult,
   hostAddIssueMediaResult,
   hostReadIssueMediaResult,
@@ -115,6 +118,10 @@ function byRoot(value: Record<string, unknown>): [root: string, value: unknown][
 }
 
 /** A call's failure, saying why. */
+function deletionFailedWith(message: string): { ok: false; reason: 'failed'; message: string } {
+  return { ok: false, reason: 'failed', message }
+}
+
 function failedWith(message: string): { ok: false; message: string } {
   return { ok: false, message }
 }
@@ -846,10 +853,31 @@ export class ComputerMirror {
     )
   }
 
-  /** Makes the saved session there whose agent deletes a worktree, as Delete does there. */
-  startDeletion(root: string, worktreePath: string, agentId: string): Promise<StartDeletionResult> {
-    return this.startWorktreeJob(root, worktreePath, (rpc, ...args) =>
-      rpc.startDeletion(...args, agentId),
+  /** Whether deleting a worktree there would lose work, as Delete asks there. */
+  async worktreeLosses(root: string, worktreePath: string): Promise<WorktreeLossesResult> {
+    const projectRoot = this.ownPath(root)
+    const worktree = this.ownPath(worktreePath)
+    if (projectRoot === null || worktree === null) return { ok: false, message: 'Invalid request.' }
+    return this.ask(
+      hostWorktreeLossesResult,
+      (rpc) => rpc.worktreeLosses(projectRoot, worktree),
+      failedWith,
+    )
+  }
+
+  /** Deletes a worktree there, as Delete does there. */
+  async deleteWorktree(
+    root: string,
+    worktreePath: string,
+    discard: boolean,
+  ): Promise<DeleteWorktreeResult> {
+    const projectRoot = this.ownPath(root)
+    const worktree = this.ownPath(worktreePath)
+    if (projectRoot === null || worktree === null) return deletionFailedWith('Invalid request.')
+    return this.ask(
+      hostDeleteWorktreeResult,
+      (rpc) => rpc.deleteWorktree(projectRoot, worktree, discard),
+      deletionFailedWith,
     )
   }
 

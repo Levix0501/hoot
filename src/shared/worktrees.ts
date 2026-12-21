@@ -343,14 +343,24 @@ export type StartMergeAndDeletionResult =
   | { ok: false; message: string }
 
 /**
- * What choosing an agent in a worktree's Delete menu came to: the saved
- * session in the project's own folder that deletes the worktree and its
- * branch, or why none was made, as when the project folder or the worktree
- * is gone.
+ * Whether deleting a worktree, and the branches its members have checked
+ * out, would lose work: changes that are not committed, or commits that are
+ * not merged into what the project folder has checked out; or why that
+ * cannot be told, as when the worktree is gone.
  */
-export type StartDeletionResult =
-  | { ok: true; session: SavedSessionInfo }
-  | { ok: false; message: string }
+export type WorktreeLossesResult = { ok: true; losesWork: boolean } | { ok: false; message: string }
+
+/**
+ * What came of deleting a worktree and the branches its members have checked
+ * out: deleted, with what could not be deleted along with it, such as a
+ * branch, if anything; not deleted, as it would lose work (see
+ * `WorktreeLossesResult`) and that was not to be discarded; or not deleted,
+ * as the message says.
+ */
+export type DeleteWorktreeResult =
+  | { ok: true; warning?: string }
+  | { ok: false; reason: 'loses-work' }
+  | { ok: false; reason: 'failed'; message: string }
 
 /**
  * A file a worktree changed, against the branch a merge would take it into:

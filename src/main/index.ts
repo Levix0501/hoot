@@ -21,7 +21,6 @@ import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT } from '../shared/hoot-cli'
 import { ISSUE_MEDIA_SCHEME } from '../shared/issue-media'
-import { isIssueOpen, statusOnceDiscarded } from '../shared/issues'
 import {
   bareModel,
   catalogModelOf,
@@ -74,6 +73,7 @@ import {
 import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media-protocol'
 import { IssueStore } from './issues/issue-store'
 import { WorkQueue } from './issues/work-queue'
+import { completeIssue, discardIssue } from './issues/worktree-outcomes'
 import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
@@ -148,6 +148,7 @@ import { ToolService } from './tools/tool-service'
 import { UpdateService } from './updates/update-service'
 import { systemMemory } from './usage/system-memory'
 import { windowBackground } from './window-colors'
+import { deleteFolderApart } from './worktrees/deleter-process'
 import { WorktreeLayout } from './worktrees/layout'
 import { followProgramStatus, WorktreeJobs } from './worktrees/worktree-jobs'
 import { WorktreeService } from './worktrees/worktree-service'
@@ -1282,6 +1283,8 @@ function startWithDatabase(database: DatabaseSync): void {
           ),
       hasOpenSessions: (root, worktreePath) => sessions.hasOpenIn(root, worktreePath),
     },
+    deleteFolder: (folder) =>
+      deleteFolderApart(path.join(import.meta.dirname, '../deleter/index.js'), folder),
   })
   worktrees = worktreeService
   const folders = new ProjectFolders({ gitContext: projectGit })
@@ -1305,16 +1308,8 @@ function startWithDatabase(database: DatabaseSync): void {
     closeSessionsIn: (root, worktreePath) => sessions.closeIn(root, worktreePath),
     savedSessionIdOf: (id) => sessions.savedSessionIdOf(id),
     followStatus: followProgramStatus,
-    completeIssue: (issueId) => {
-      const issue = issues.get(issueId)
-      if (issue !== null && isIssueOpen(issue)) issues.update(issueId, { status: 'done' })
-    },
-    discardIssue: (issueId) => {
-      const issue = issues.get(issueId)
-      if (issue === null) return
-      const status = statusOnceDiscarded(issue.status)
-      if (status !== issue.status) issues.update(issueId, { status })
-    },
+    completeIssue: (issueId) => completeIssue(issues, issueId),
+    discardIssue: (issueId) => discardIssue(issues, issueId),
     nothingLeftOf: (worktreePath, branches) =>
       worktreeService.nothingLeftOf(worktreePath, branches),
     deleteSession: async (id) => {

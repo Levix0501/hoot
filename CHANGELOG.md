@@ -1,5 +1,11 @@
 # hoot
 
+## 0.1.0-alpha.70
+
+### Minor Changes
+
+- [`37085b5`](https://github.com/Levix0501/hoot/commit/37085b5d41302299a20f7838a19426e66516bab4) - Localhost links ⌘-clicked in a terminal (Ctrl-clicked on Windows) open in a browser tab beside their session, and notes written on the page's elements can be sent to an agent working in the same folder, with a picture of each element.
+
 ## 0.1.0-alpha.69
 
 ### Minor Changes

@@ -100,6 +100,39 @@ export function tabStrip(session: {
 }
 
 /**
+ * The row of tabs of a project's folder that the main area shows once the
+ * project is chosen in the column of projects, by its key: of the rows that
+ * have tabs open in the project's own folder and in its worktrees — those
+ * of its sessions and of the chats open beside them, in the order of
+ * `sessions`, then those where only files are open, as `files` gives the
+ * open files of each folder by key — the one the main area showed last, as
+ * `shown` lists the rows it showed, the one shown last first; else the
+ * first of them. `null` while none has tabs open.
+ */
+export function projectRow(
+  projectRoot: string,
+  sessions: readonly {
+    projectRoot: string
+    worktreePath: string | null
+    chatId: string | null
+    openIn: PanelFolder | null
+  }[],
+  files: Readonly<Record<string, { folder: PanelFolder; tabs: readonly unknown[] }>>,
+  shown: readonly string[],
+): string | null {
+  const rows = [
+    ...sessions.flatMap((session) => {
+      const folder = session.chatId === null ? session : session.openIn
+      return folder?.projectRoot === projectRoot ? [tabStrip(session)] : []
+    }),
+    ...Object.entries(files).flatMap(([key, open]) =>
+      open.folder.projectRoot === projectRoot && open.tabs.length > 0 ? [key] : [],
+    ),
+  ]
+  return shown.find((row) => rows.includes(row)) ?? rows[0] ?? null
+}
+
+/**
  * The key of a session's tab: the id of its saved session or chat, which
  * the session that continues it after an unexpected end keeps, or else its
  * own id.

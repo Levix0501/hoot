@@ -642,6 +642,19 @@ export function withOpenTabs(
 }
 
 /**
+ * The tab shown in the focused pane, or while that pane has none, as one a
+ * split just added, in the pane focused last before it that shows one;
+ * `null` when no pane shows a tab.
+ */
+export function shownTab(layout: PaneLayout): PaneTab | null {
+  for (const id of layout.recent) {
+    const shown = layout.panes[id]?.active ?? null
+    if (shown !== null) return shown
+  }
+  return null
+}
+
+/**
  * The tab to show once `tab`, shown before, has gone with the layout going
  * from `before` to `after`: the one its pane shows now, or, once its pane
  * has gone too, the one the pane focused last shows. `null` when no pane
@@ -655,12 +668,7 @@ export function tabShownAfter(
   if (after === null || after === undefined) return null
   const paneId = before === undefined ? null : paneOf(before, tab)
   const active = paneId === null ? null : (after.panes[paneId]?.active ?? null)
-  if (active !== null) return active
-  for (const id of after.recent) {
-    const shown = after.panes[id]?.active ?? null
-    if (shown !== null) return shown
-  }
-  return null
+  return active ?? shownTab(after)
 }
 
 /**

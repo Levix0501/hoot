@@ -3,6 +3,7 @@ import {
   CHAT_TABS,
   currentAfterClosing,
   inTabOrder,
+  projectRow,
   relativeSession,
   sidebarOrder,
   tabKey,
@@ -149,6 +150,56 @@ describe('tabStrip', () => {
       '/W/G/a-tree',
     )
     expect(tabStrip({ ...chat, openIn: { projectRoot: '/G', worktreePath: null } })).toBe('/G')
+  })
+})
+
+/** A session in a project's own folder, or in one of its worktrees. */
+function own(projectRoot: string, worktreePath: string | null = null) {
+  return { projectRoot, worktreePath, chatId: null, openIn: null }
+}
+
+/** A chat's session, open in a folder's row of tabs, or with `null` in the chats'. */
+function chatSession(openIn: { projectRoot: string; worktreePath: string | null } | null) {
+  return { projectRoot: '/C/c1', worktreePath: null, chatId: 'c1', openIn }
+}
+
+describe('projectRow', () => {
+  // Sessions in G's own folder, in two of its worktrees and in H.
+  const sessions = [own('/G'), own('/G', '/W/G/a-tree'), own('/H'), own('/G', '/W/G/b-tree')]
+
+  it("is the project's row the main area showed last", () => {
+    expect(projectRow('/G', sessions, {}, ['/H', '/W/G/b-tree', '/G'])).toBe('/W/G/b-tree')
+    expect(projectRow('/G', sessions, {}, ['/G', '/W/G/b-tree'])).toBe('/G')
+    expect(projectRow('/H', sessions, {}, ['/W/G/a-tree', '/H'])).toBe('/H')
+  })
+
+  it("is the project's first row with tabs open when the main area showed none of them", () => {
+    expect(projectRow('/G', sessions, {}, [])).toBe('/G')
+    expect(projectRow('/G', sessions.slice(1), {}, ['/H'])).toBe('/W/G/a-tree')
+  })
+
+  it('passes over the rows shown before that no longer have tabs open', () => {
+    expect(projectRow('/G', sessions, {}, ['/W/G/gone', '/W/G/a-tree'])).toBe('/W/G/a-tree')
+  })
+
+  it('counts the chats open in the rows of the project, and the files open there', () => {
+    const files = {
+      '/W/G/d-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/d-tree' }, tabs: ['f'] },
+      '/W/G/e-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/e-tree' }, tabs: [] },
+      '/H': { folder: { projectRoot: '/H', worktreePath: null }, tabs: ['f'] },
+    }
+    const withChats = [
+      chatSession(null),
+      chatSession({ projectRoot: '/G', worktreePath: '/W/G/c-tree' }),
+    ]
+    expect(projectRow('/G', withChats, files, [])).toBe('/W/G/c-tree')
+    expect(projectRow('/G', withChats, files, ['/W/G/d-tree'])).toBe('/W/G/d-tree')
+    expect(projectRow('/G', [], files, ['/W/G/e-tree', '/H'])).toBe('/W/G/d-tree')
+  })
+
+  it('is none while no tab is open in the project', () => {
+    expect(projectRow('/O', sessions, {}, ['/O'])).toBeNull()
+    expect(projectRow('/C/c1', [chatSession(null)], {}, [CHAT_TABS])).toBeNull()
   })
 })
 

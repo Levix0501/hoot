@@ -152,6 +152,7 @@ import {
   renameTabs,
   resizeSplit,
   sessionTab,
+  shownTab,
   splitPane,
   tabShownAfter,
   tabTarget,
@@ -168,6 +169,7 @@ import {
   CHAT_TABS,
   currentAfterClosing,
   inTabOrder,
+  projectRow,
   relativeSession,
   sidebarOrder,
   tabKey,
@@ -770,7 +772,12 @@ export interface AppState {
   setSidebarEdgeDragging(dragging: boolean): void
   /** Chooses Chats in the sidebar, or Projects for the project it shows, and saves it. */
   setSidebarTab(tab: SidebarTab): void
-  /** Shows a project in the sidebar, by its root, and saves it. */
+  /**
+   * Shows a project in the sidebar, by its root, and saves it; while tabs
+   * are open in the project, the main area shows one of them, the one it
+   * showed last where it can (see `projectPage`), which takes the keyboard
+   * focus.
+   */
   showSidebarProject(root: string): void
   /** Expands or collapses a project in the sidebar, and saves its state. */
   setProjectExpanded(projectId: number, expanded: boolean): void
@@ -1234,6 +1241,14 @@ function withPageShown(
     layout === null ? null : activateTab(layout, shown.tab),
   )
 }
+
+/**
+ * The rows of tabs of folders the main area showed since Hoot started, by
+ * their keys, the one shown last first: of a project's, the one it shows
+ * again once the project is chosen in the column of projects (see
+ * `projectRow`).
+ */
+let shownRows: readonly string[] = []
 
 /**
  * A file's tab that moved to another pane: the editor its file shows in
@@ -1885,6 +1900,26 @@ export const useAppStore = create<AppState>()((set, get) => {
       layouts: withPageShown(state, page),
     }))
     if (focus && page.kind === 'file') focusEditor(page.folder, page.path)
+  }
+
+  /**
+   * The page the main area shows once a project is chosen in the column of
+   * projects, by its root: the tab shown in the focused pane of the project's
+   * row of tabs that the main area showed last, or else of its first with
+   * tabs open (see `projectRow`); `null` while no tab is open in the project.
+   */
+  const projectPage = (root: string): Page | null => {
+    const state = get()
+    const strip = projectRow(
+      root,
+      orderedSessions(state),
+      useFilesStore.getState().folders,
+      shownRows,
+    )
+    if (strip === null) return null
+    const layout = layoutIn(state, strip)
+    const tab = layout === null ? null : shownTab(layout)
+    return tab === null ? null : tabPage(state, strip, tab)
   }
 
   /**
@@ -4440,6 +4475,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     showSidebarProject(root) {
       noteSidebarProject(root)
       get().setSidebarTab('projects')
+      const page = projectPage(root)
+      if (page !== null) showPage(page)
     },
 
     setProjectExpanded(projectId, expanded) {
@@ -4625,6 +4662,15 @@ useAppStore.subscribe((state) => {
       state.sessions,
     ),
   })
+})
+
+// Whichever way a page of a folder's row of tabs comes to be shown, the row
+// becomes the one shown last (see `shownRows`).
+useAppStore.subscribe((state, previous) => {
+  if (state.currentPage === previous.currentPage) return
+  const strip = pageTab(state, state.currentPage)?.strip
+  if (strip === undefined || strip === CHAT_TABS || shownRows[0] === strip) return
+  shownRows = [strip, ...shownRows.filter((row) => row !== strip)]
 })
 
 // The background terminal host keeps whether each session's program finished

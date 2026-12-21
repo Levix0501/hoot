@@ -22,6 +22,7 @@ import {
   renameTabs,
   resizeSplit,
   sessionTab,
+  shownTab,
   splitPane,
   tabShownAfter,
   tabTarget,
@@ -370,6 +371,22 @@ describe('withOpenTabs', () => {
     expect(paneOrder(withOpenTabs(pending, [a])!)).toEqual(['p1'])
     expect(withOpenTabs(onePane(a), [])).toBeNull()
     expect(layoutTabs(withOpenTabs(newLayout('p1'), [b, c])!)).toEqual([b, c])
+  })
+})
+
+describe('shownTab', () => {
+  it('is the tab the focused pane shows', () => {
+    expect(shownTab(twoPanes())).toBe(b)
+    expect(shownTab(focusPane(twoPanes(), 'p1'))).toBe(a)
+    expect(shownTab(activateTab(onePane(a, b, c), c))).toBe(c)
+  })
+
+  it('is the tab of the pane focused before a pane a split just added', () => {
+    expect(shownTab(splitPane(focusPane(twoPanes(), 'p1'), 'p2', 'bottom', 'p3'))).toBe(a)
+  })
+
+  it('is none without a tab', () => {
+    expect(shownTab(newLayout('p1'))).toBeNull()
   })
 })
 

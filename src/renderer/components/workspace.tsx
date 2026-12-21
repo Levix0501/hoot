@@ -243,7 +243,11 @@ function PaneView({
         filesShown={filesShown}
         pending={pending}
       />
-      <div ref={setNodeRef} className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={setNodeRef}
+        className="relative flex min-h-0 flex-1 flex-col"
+        data-testid="pane-body"
+      >
         {active !== null && <PaneBody strip={strip} tab={active} focused={focused} />}
         {drop !== null && (
           <div

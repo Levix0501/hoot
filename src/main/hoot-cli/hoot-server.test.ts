@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SESSION_HEADER } from '../../shared/hoot-cli'
 import type { Issue } from '../../shared/issues'
 import { HootServer } from './hoot-server'
-import { leaveSocket, socketIn, startTestHoot, type TestHoot } from './test-support'
+import { leaveSocket, socketIn, startTestHoot, TEST_PAGE, type TestHoot } from './test-support'
 
 let hoot: TestHoot
 
@@ -362,5 +362,93 @@ describe('HootServer', () => {
     await started
     await stopped
     expect(fs.existsSync(socket)).toBe(false)
+  })
+})
+
+describe('HootServer, for the page beside a session', () => {
+  it("asks for the session's page, and passes on its answer", async () => {
+    expect(await request('GET', '/browser')).toEqual({
+      status: 200,
+      answer: { ok: true, page: TEST_PAGE },
+    })
+    expect(await request('POST', '/browser/reload')).toEqual({
+      status: 200,
+      answer: { ok: true, page: TEST_PAGE },
+    })
+    expect(await request('POST', '/browser/screenshot', { session: 'hotel-session' })).toEqual({
+      status: 200,
+      answer: { ok: true, path: '/work/hotel-session/.hoot/tmp/media/browser-1.png' },
+    })
+    expect(await request('GET', '/browser/console?all=true')).toEqual({
+      status: 200,
+      answer: { ok: true, messages: [], earlier: 0 },
+    })
+    await request('GET', '/browser/console')
+    expect(hoot.browserCalls).toEqual([
+      { call: 'page', sessionId: 'gamma-session', args: [] },
+      { call: 'reload', sessionId: 'gamma-session', args: [] },
+      { call: 'screenshot', sessionId: 'hotel-session', args: [] },
+      { call: 'console', sessionId: 'gamma-session', args: [true] },
+      { call: 'console', sessionId: 'gamma-session', args: [false] },
+    ])
+  })
+
+  it('opens a page only at an http or https address of this computer, as a URL gives it', async () => {
+    expect(
+      await request('POST', '/browser/open', {
+        body: JSON.stringify({ url: 'http://LOCALHOST:5173' }),
+      }),
+    ).toEqual({
+      status: 200,
+      answer: { ok: true, page: { ...TEST_PAGE, url: 'http://localhost:5173/' } },
+    })
+    for (const body of [
+      '',
+      '{"url":"file:///etc/hosts"}',
+      '{"url":"https://example.com/"}',
+      '{"url":"http://192.168.1.20:5173/"}',
+      '{"url":"javascript:alert(1)"}',
+      '{"url":"localhost:5173"}',
+      '{"url":"http://localhost:5173/","extra":true}',
+      `{"url":"http://localhost/${'a'.repeat(100_000)}"}`,
+    ]) {
+      expect((await request('POST', '/browser/open', { body })).status).toBe(400)
+    }
+    expect(hoot.browserCalls).toEqual([
+      { call: 'open', sessionId: 'gamma-session', args: ['http://localhost:5173/'] },
+    ])
+  })
+
+  it('answers that what cannot be done now cannot', async () => {
+    hoot.setBrowser({ page: async () => ({ ok: false, message: 'No page.' }) })
+    expect(await request('GET', '/browser')).toEqual({
+      status: 409,
+      answer: { ok: false, message: 'No page.' },
+    })
+  })
+
+  it('answers only for a session it knows, and only what it knows', async () => {
+    expect(await request('GET', '/browser', { session: 'closed-session' })).toEqual({
+      status: 404,
+      answer: {
+        ok: false,
+        message:
+          'This session is not open in Hoot: it has been closed, or Hoot has started again since.',
+      },
+    })
+    expect((await request('GET', '/browser', { session: null })).status).toBe(400)
+    for (const [method, url] of [
+      ['POST', '/browser'],
+      ['GET', '/browser/open'],
+      ['GET', '/browser/screenshot'],
+      ['GET', '/browser/tabs'],
+      ['DELETE', '/browser/reload'],
+    ] as const) {
+      expect(await request(method, url)).toEqual({
+        status: 404,
+        answer: { ok: false, message: 'Hoot does not know this request.' },
+      })
+    }
+    expect(hoot.browserCalls).toEqual([])
   })
 })

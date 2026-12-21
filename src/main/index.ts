@@ -122,7 +122,7 @@ import {
   type AgentLaunch,
   type ChatLaunch,
 } from './session/launch'
-import { antigravityHooksFolder } from './session/antigravity-hooks'
+import { agentSkillsFolder, antigravityHooksFolder } from './session/antigravity-hooks'
 import {
   ClaudeCodePlugin,
   claudeCodePluginCopyPath,
@@ -135,6 +135,7 @@ import { openCodePluginFolder } from './session/opencode-plugin'
 import { piExtensionFile } from './session/pi-extension'
 import { SessionError, SessionManager } from './session/session-manager'
 import { SessionStartRequests } from './session/session-starts'
+import { BrowserPages } from './browser/browser-pages'
 import { AgentFollowStore } from './settings/agent-follow-store'
 import { AppearanceStore } from './settings/appearance-store'
 import { BackgroundNoticeStore } from './settings/background-notice-store'
@@ -353,6 +354,7 @@ const claudeCodePlugin = new ClaudeCodePlugin({
     resourcesPath: process.resourcesPath,
     appPath: app.getAppPath(),
   }),
+  skills: agentSkillsFolder(baseAntigravityHooks),
   folder: sessionSettingsFolder,
   managedSettings: (env) => ({
     platform: process.platform,
@@ -375,12 +377,18 @@ const modelsDev = new ModelsDev({
 /**
  * The servers of OpenCode's Hoot runs for its OpenCode sessions on providers,
  * which take the user's providers from Hoot's file, beside the user's own
- * configuration, which Hoot leaves alone.
+ * configuration, which Hoot leaves alone, and the skills Hoot gives agents,
+ * beside the user's own (see `agentSkillsFolder`). Those are the copies the
+ * sessions run (see `sessionResources`): a server watches their folder for
+ * as long as it runs, after Hoot quits too, which on Windows would keep an
+ * update from replacing that folder in the install folder.
  */
 const openCodeServers = new OpenCodeServers({
   configFile: path.join(app.getPath('userData'), 'opencode', 'opencode.json'),
-  config: () =>
-    hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
+  config: async () => ({
+    ...hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
+    skills: [agentSkillsFolder((await sessionResources()).antigravityHooks)],
+  }),
   stateFile: path.join(app.getPath('userData'), 'opencode-servers.json'),
   cwd: os.homedir(),
   launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
@@ -1339,6 +1347,16 @@ function startWithDatabase(database: DatabaseSync): void {
     window.webContents.send(IpcChannel.sessionStartRequested, request)
     return true
   })
+  // The pages beside the sessions, which hoot's browser commands work with.
+  const browserPages = new BrowserPages({
+    send: (request) => {
+      const window = getWindow()
+      if (!window) return false
+      window.webContents.send(IpcChannel.browserTabRequested, request)
+      return true
+    },
+    folderOf: (sessionId) => sessions.folderOf(sessionId),
+  })
 
   // The chats follow the events of their agents' sessions: the conversation
   // Claude Code, Codex, OpenCode or Pi sends a message in, and what an ended
@@ -1567,6 +1585,7 @@ function startWithDatabase(database: DatabaseSync): void {
     worktreeMerges,
     projectFolders: folders,
     sessionStarts,
+    browserPages,
     issueChat: { writers: issueWriters, media: chatMedia },
     inspectProjectFolder: async (directory) => {
       try {
@@ -1628,6 +1647,7 @@ function startWithDatabase(database: DatabaseSync): void {
       ),
     startSession: (issueId, prompt) => sessionStarts.request(issueId, prompt),
     hookEvent: (sessionId, report) => sessions.reportHookEvent(sessionId, report),
+    browser: browserPages,
   })
   hootServer.start().catch((error: unknown) => {
     console.error(`Could not listen for hoot on ${baseHootCli.socket}:`, error)

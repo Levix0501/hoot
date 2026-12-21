@@ -1,3 +1,5 @@
+import { pasteSafe } from '../shared/browser'
+import type { HootBrowserPage, HootConsoleMessage } from '../shared/hoot-cli'
 import { issueIdentifier, PRIORITY_LABELS, STATUS_LABELS, type Issue } from '../shared/issues'
 import { PRIORITY_NAMES, STATUS_NAMES } from './names'
 
@@ -97,4 +99,54 @@ export function issueListText(issues: readonly Issue[]): string {
         `${row.priority.padEnd(priorityWidth)}  ${row.title}\n`,
     )
     .join('')
+}
+
+/** Text of a page's on one line, safe for a terminal (see `pasteSafe`). */
+function safeLine(text: string): string {
+  return pasteSafe(text).replaceAll('\n', ' ')
+}
+
+/**
+ * A page beside the session as hoot's browser commands print it: its
+ * address; its title, when it has one; and, on lines of their own, why it
+ * could not be opened, or the error status the server answered it with, and
+ * whether it still loads. What the page gives is printed safe for a
+ * terminal (see `pasteSafe`), as is all it logs.
+ */
+export function browserPageText(page: HootBrowserPage): string {
+  const lines = [safeLine(page.url)]
+  if (page.title !== '') lines.push(safeLine(page.title))
+  if (page.failure !== null) lines.push(safeLine(`It could not be opened: ${page.failure}`))
+  else if (page.status !== null) lines.push(safeLine(`The server answered ${page.status}.`))
+  if (page.loading) lines.push('It is still loading.')
+  return `${lines.join('\n')}\n`
+}
+
+/**
+ * What a page logged, as `hoot browser console` prints it, oldest first:
+ * each message's level, how many times in a row it was logged when more
+ * than once, and where; then the message, indented. First how many earlier
+ * ones are left out, if any; without messages, that there are none, of
+ * errors and warnings or with `all` of any level.
+ */
+export function consoleText(
+  messages: readonly HootConsoleMessage[],
+  earlier: number,
+  all: boolean,
+): string {
+  if (messages.length === 0 && earlier === 0) {
+    return all
+      ? 'The page logged nothing since it loaded.\n'
+      : 'The page logged no errors or warnings since it loaded.\n'
+  }
+  const lines: string[] = []
+  if (earlier > 0) {
+    lines.push(`${earlier} earlier ${earlier === 1 ? 'message is' : 'messages are'} left out.`)
+  }
+  for (const { level, text, source, count } of messages) {
+    const times = count > 1 ? ` (${count} times)` : ''
+    lines.push(`${level}${times}${source === null ? '' : `  ${safeLine(source)}`}`)
+    for (const line of pasteSafe(text).split('\n')) lines.push(line === '' ? '' : `  ${line}`)
+  }
+  return `${lines.join('\n')}\n`
 }

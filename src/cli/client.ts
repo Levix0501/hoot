@@ -2,6 +2,9 @@ import http from 'node:http'
 import net from 'node:net'
 import {
   SESSION_HEADER,
+  type BrowserConsoleAnswer,
+  type BrowserPageAnswer,
+  type BrowserScreenshotAnswer,
   type CreatedIssueAnswer,
   type HookEventAnswer,
   type HookEventReport,
@@ -24,6 +27,12 @@ const ANSWER_TIMEOUT_MS = 30_000
  * created first: a little longer than Hoot waits for its window.
  */
 const SESSION_TIMEOUT_MS = 6 * 60_000
+
+/**
+ * How long hoot waits for a page beside the session to load, or for a
+ * picture of it: a little longer than Hoot waits for them.
+ */
+const BROWSER_TIMEOUT_MS = 90_000
 
 /**
  * How long hoot waits for Hoot to take an event of a hook. Claude Code runs
@@ -96,6 +105,31 @@ export class HootClient {
       { issue: digits, ...(prompt === null ? {} : { prompt }) },
       SESSION_TIMEOUT_MS,
     )
+  }
+
+  /** The page beside the session. */
+  browserPage(): Promise<BrowserPageAnswer> {
+    return this.ask('GET', '/browser')
+  }
+
+  /** Opens a page beside the session, at an http or https address, once it has loaded. */
+  openBrowserPage(url: string): Promise<BrowserPageAnswer> {
+    return this.ask('POST', '/browser/open', { url }, BROWSER_TIMEOUT_MS)
+  }
+
+  /** Reloads the page beside the session; answers once it has loaded. */
+  reloadBrowserPage(): Promise<BrowserPageAnswer> {
+    return this.ask('POST', '/browser/reload', undefined, BROWSER_TIMEOUT_MS)
+  }
+
+  /** Saves a picture of the page beside the session. */
+  browserScreenshot(): Promise<BrowserScreenshotAnswer> {
+    return this.ask('POST', '/browser/screenshot', undefined, BROWSER_TIMEOUT_MS)
+  }
+
+  /** What the page beside the session logged since it loaded: its errors and warnings, or with `all` every message. */
+  browserConsole(all: boolean): Promise<BrowserConsoleAnswer> {
+    return this.ask('GET', all ? '/browser/console?all=true' : '/browser/console')
   }
 
   /**

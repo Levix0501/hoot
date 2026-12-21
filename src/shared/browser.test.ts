@@ -4,6 +4,7 @@ import {
   isBrowserAddress,
   isLoopbackLink,
   notesParts,
+  BROWSER_COMMANDS_HINT,
   pasteSafe,
   typedAddress,
 } from './browser'
@@ -112,6 +113,17 @@ describe('notesParts', () => {
       { kind: 'text', text: '\nhttp://localhost/' },
       { kind: 'text', text: '\n\n1. svg\n   header > svg · 24×24' },
     ])
+  })
+
+  it('ends with how to look at the page for an agent not told of it', () => {
+    expect(notesParts('http://localhost/', [logo], [], true)).toEqual([
+      { kind: 'text', text: '\nhttp://localhost/' },
+      { kind: 'text', text: `\n\n1. svg\n   header > svg · 24×24${BROWSER_COMMANDS_HINT}` },
+    ])
+    expect(notesParts('http://localhost/', [logo], ['/m/1.png'], true).at(-1)).toEqual({
+      kind: 'text',
+      text: `\n   header > svg · 24×24${BROWSER_COMMANDS_HINT}`,
+    })
   })
 
   it('makes what the page gave safe to paste', () => {

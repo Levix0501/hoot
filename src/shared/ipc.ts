@@ -230,6 +230,33 @@ export interface SessionStartRequest {
 export type SessionStartAnswer = { ok: true; worktreePath: string } | { ok: false; message: string }
 
 /**
+ * What hoot's browser commands ask of the window, which answers with
+ * `answerBrowserTab` under the request's id, but for `release`:
+ *
+ * - `find`: the page beside the session, of the browser tabs of its row of
+ *   tabs the one shown or opened last.
+ * - `open`: opens `url` beside the session, in a tab of the pane right of its
+ *   own, else left of it, else in its own, without showing it; the tab of the
+ *   row at that address, when there is one, instead.
+ * - `capture`: the page draws while no pane shows it, though no one sees it,
+ *   so that a picture can be taken of it, until `release`.
+ */
+export type BrowserTabRequest =
+  | { requestId: string; kind: 'find'; sessionId: string }
+  | { requestId: string; kind: 'open'; sessionId: string; url: string }
+  | { requestId: string; kind: 'capture'; contentsId: number }
+  | { requestId: string; kind: 'release'; contentsId: number }
+
+/**
+ * The page a `BrowserTabRequest` asked for: its web contents, and its size
+ * in CSS pixels; whether `open` opened its tab, rather than finding it open.
+ * Or why there is none.
+ */
+export type BrowserTabAnswer =
+  | { ok: true; contentsId: number; width: number; height: number; opened: boolean }
+  | { ok: false; message: string }
+
+/**
  * A file Hoot was asked to open, as from Finder, which is in a project's own
  * folder or in one of its worktrees: the window opens it in a tab among that
  * folder's sessions, as a click in the folder's tree does.
@@ -484,6 +511,8 @@ export const IpcChannel = {
   saveBrowserPicture: 'browser:save-picture',
   browserOpenRequested: 'browser:open-requested',
   browserKey: 'browser:key',
+  browserTabRequested: 'browser:tab-requested',
+  answerBrowserTab: 'browser:answer-tab',
   getRemoteState: 'remote:get-state',
   remoteStateChanged: 'remote:changed',
   setRemoteSharing: 'remote:set-sharing',
@@ -1211,6 +1240,10 @@ export interface HootApi {
   ): () => void
   /** A key Hoot takes was pressed in the page of a browser tab (see `BrowserKey`). */
   onBrowserKey(listener: (webContentsId: number, key: BrowserKey) => void): () => void
+  /** hoot's browser commands ask about the page beside a session (see `BrowserTabRequest`). */
+  onBrowserTabRequested(listener: (request: BrowserTabRequest) => void): () => void
+  /** Answers a `BrowserTabRequest`. */
+  answerBrowserTab(requestId: string, answer: BrowserTabAnswer): void
   /** What the settings call this computer: This Mac, This PC on Windows. */
   thisComputer: string
   /** This computer's sharing, the computers that paired with it, and the ones it connects to. */

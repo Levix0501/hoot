@@ -165,6 +165,23 @@ function source(): string {
 }
 
 describe('ClaudeCodePlugin', () => {
+  it("gives the copy the skills Hoot gives agents, in the plugin's skills folder", async () => {
+    const skills = folder()
+    write(path.join(skills, 'hoot-browser', 'SKILL.md'), '---\nname: hoot-browser\n---\n')
+    const sessions = path.join(folder(), 'session-settings')
+    const plugin = new ClaudeCodePlugin({
+      source: source(),
+      skills,
+      folder: sessions,
+      managedSettings: () => sources(),
+    })
+    const copy = await plugin.folderFor({})
+    expect(fs.readFileSync(path.join(copy!, 'skills', 'hoot-browser', 'SKILL.md'), 'utf8')).toBe(
+      '---\nname: hoot-browser\n---\n',
+    )
+    expect(fs.existsSync(path.join(copy!, '.claude-plugin', 'plugin.json'))).toBe(true)
+  })
+
   it('copies the plugin once for the sessions, and again where the copy is gone', async () => {
     const sessions = path.join(folder(), 'session-settings')
     const plugin = new ClaudeCodePlugin({

@@ -46,6 +46,7 @@ import {
 import { codexProviderLaunch, tomlString } from '../providers/codex-config'
 import type { LoginEnvironment } from '../tools/tool-service'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
+import { agentSkillsFolder, BROWSER_SKILL } from './antigravity-hooks'
 import { infoBarFilePath } from './claude-code-plugin'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig } from './opencode-plugin'
 import { piProviderFilePath, piSessionProvider, type PiSessionProvider } from './pi-extension'
@@ -845,8 +846,14 @@ export async function resolveLaunch(
   } else if (tool.id === 'pi') {
     // Pi runs a provider of the user's by Hoot's extension, which registers
     // it from a file the session's environment names, under the name the
-    // session's model is picked by; on its own providers, with no file.
-    hookArguments = ['-e', context.piExtension]
+    // session's model is picked by; on its own providers, with no file. It
+    // is given the skill Hoot gives agents, beside the user's own.
+    hookArguments = [
+      '-e',
+      context.piExtension,
+      '--skill',
+      path.join(agentSkillsFolder(context.antigravityHooks), BROWSER_SKILL),
+    ]
     delete env[HOOT_ENV.piProvider]
     const provider = context.provider
     if (provider !== null && provider.own === null) {

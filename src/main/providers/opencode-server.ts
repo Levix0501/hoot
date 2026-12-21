@@ -69,7 +69,7 @@ export interface OpenCodeServersOptions {
    * besides the user's own (see `hootOpenCodeConfig`).
    */
   configFile: string
-  /** Hoot's configuration of OpenCode as it is now. */
+  /** Hoot's configuration of OpenCode as it is now, or a promise of it. */
   config(): unknown
   /**
    * Where Hoot notes the servers that run, so that those a Hoot that did not
@@ -389,7 +389,7 @@ export class OpenCodeServers {
 
   /** Writes Hoot's configuration of OpenCode, when it changed since it was last written. */
   private async writeConfig(): Promise<void> {
-    const config = this.options.config()
+    const config: unknown = await this.options.config()
     const text = JSON.stringify(config)
     if (text === this.written) return
     await writeHootOpenCodeConfig(this.options.configFile, config)

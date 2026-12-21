@@ -100,11 +100,15 @@ export type NotesPart = { kind: 'text'; text: string } | { kind: 'picture'; path
  *        main.settings > div.actions > button.save · 123×36
  *        color #ffffff · background #1447e6 · 14px/20px Inter 500
  *        Make it a secondary button
+ *
+ * With `hint`, for an agent that Hoot could not tell of hoot's browser
+ * commands as its session started, they end with `BROWSER_COMMANDS_HINT`.
  */
 export function notesParts(
   url: string,
   notes: readonly PageNote[],
   pictures: readonly (string | null)[] = [],
+  hint = false,
 ): NotesPart[] {
   const parts: NotesPart[] = [{ kind: 'text', text: `\n${pasteSafe(url)}` }]
   let text = ''
@@ -127,9 +131,19 @@ export function notesParts(
     ]
     text += pasteSafe(lines.map((line) => `\n   ${line}`).join(''))
   })
+  if (hint) text += BROWSER_COMMANDS_HINT
   if (text !== '') parts.push({ kind: 'text', text })
   return parts
 }
+
+/**
+ * What notes sent to an agent end with when Hoot could not tell it of
+ * hoot's browser commands as its session started, as it tells the others,
+ * with a skill: Codex's, which takes skills only from the user's own folders.
+ */
+export const BROWSER_COMMANDS_HINT =
+  '\n\nTo look at this page yourself, run `hoot browser screenshot` or `hoot browser console` ' +
+  'in your shell; `hoot browser --help` tells more.'
 
 /**
  * A key press in a browser tab's page that Hoot takes rather than the page:

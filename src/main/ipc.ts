@@ -33,6 +33,7 @@ import {
   type DeleteChatResult,
   type DocumentFile,
   type SessionStartAnswer,
+  type BrowserTabAnswer,
   type StartSessionRequest,
   type StartSessionResult,
   type StartupState,
@@ -197,6 +198,7 @@ import {
 import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
 import type { SessionStartRequests } from './session/session-starts'
+import type { BrowserPages } from './browser/browser-pages'
 import type { AppearanceStore } from './settings/appearance-store'
 import type { AutoStartStore } from './settings/auto-start-store'
 import type { FilePanelStore } from './settings/file-panel-store'
@@ -274,6 +276,8 @@ export interface IpcDependencies {
   projectFolders: ProjectFolders
   /** The sessions hoot asked for, which the window answers. */
   sessionStarts: SessionStartRequests
+  /** The pages beside the sessions, whose requests to the window the window answers. */
+  browserPages: Pick<BrowserPages, 'answer'>
   /** The Tasks page's chat: its agent, and the copies of what is attached in it. */
   issueChat: {
     /** The chat's agents, one for each harness. */
@@ -438,6 +442,17 @@ const sessionStartAnswer = z.union([
   z.strictObject({ ok: z.literal(true), worktreePath: z.string() }),
   z.strictObject({ ok: z.literal(false), message: z.string().max(100_000) }),
 ]) satisfies z.ZodType<SessionStartAnswer>
+/** How the window answers a request of hoot's browser commands (see `BrowserTabAnswer`). */
+const browserTabAnswer = z.union([
+  z.strictObject({
+    ok: z.literal(true),
+    contentsId: z.number().int().positive(),
+    width: z.number().finite().min(0).max(100_000),
+    height: z.number().finite().min(0).max(100_000),
+    opened: z.boolean(),
+  }),
+  z.strictObject({ ok: z.literal(false), message: z.string().max(10_000) }),
+]) satisfies z.ZodType<BrowserTabAnswer>
 /** A coding tool, whose program the Agents page installs and updates. */
 const toolId = z.enum(CODING_TOOL_IDS)
 const installRoute = z.enum(['official', 'npm'])
@@ -1612,6 +1627,11 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.answerSessionStart, (...args) => {
     const parsed = z.tuple([z.string().min(1).max(100), sessionStartAnswer]).safeParse(args)
     if (parsed.success) deps.sessionStarts.answer(...parsed.data)
+  })
+
+  on(IpcChannel.answerBrowserTab, (...args) => {
+    const parsed = z.tuple([z.string().min(1).max(100), browserTabAnswer]).safeParse(args)
+    if (parsed.success) deps.browserPages.answer(...parsed.data)
   })
 
   handle(IpcChannel.closeSession, async (_event, value) => {

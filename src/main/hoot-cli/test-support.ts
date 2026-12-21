@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import type { HookEventReport } from '../../shared/hoot-cli'
+import type { HookEventReport, HootBrowserPage } from '../../shared/hoot-cli'
 import type { ToolsState } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
 import { startBlockers } from '../../shared/start-blockers'
@@ -13,7 +13,12 @@ import { openTestDatabase } from '../database/test-support'
 import { IssueStore } from '../issues/issue-store'
 import { ProjectStore } from '../projects/project-store'
 import { removeTestFolder } from '../test-support'
-import { HootServer, type HootIssueMedia, type StartedSession } from './hoot-server'
+import {
+  HootServer,
+  type HootBrowser,
+  type HootIssueMedia,
+  type StartedSession,
+} from './hoot-server'
 
 /** The tools state once a detection has found Claude Code. */
 export const CLAUDE_FOUND: ToolsState = {
@@ -25,6 +30,33 @@ export const CLAUDE_FOUND: ToolsState = {
   error: null,
 }
 
+/** The page the test Hoot's sessions have beside them, unless `setBrowser` says otherwise. */
+export const TEST_PAGE: HootBrowserPage = {
+  url: 'http://localhost:5173/',
+  title: 'Gamma',
+  loading: false,
+  failure: null,
+  status: null,
+}
+
+/**
+ * The pages beside the test Hoot's sessions, by default each `TEST_PAGE`,
+ * which a page opened replaces; a picture of one is a file of the
+ * session's that is never written, and none logged anything.
+ */
+function testBrowser(): HootBrowser {
+  return {
+    page: async () => ({ ok: true, page: TEST_PAGE }),
+    open: async (_sessionId, url) => ({ ok: true, page: { ...TEST_PAGE, url } }),
+    reload: async () => ({ ok: true, page: TEST_PAGE }),
+    screenshot: async (sessionId) => ({
+      ok: true,
+      path: `/work/${sessionId}/.hoot/tmp/media/browser-1.png`,
+    }),
+    console: async () => ({ ok: true, messages: [], earlier: 0 }),
+  }
+}
+
 /**
  * A Hoot for hoot to talk to in tests: its database in a temporary folder,
  * with the projects `gamma` and `hotel`, a session in each, and the server
@@ -32,7 +64,8 @@ export const CLAUDE_FOUND: ToolsState = {
  * `socketIn`). Sessions it is asked for are started as `setStartSession`
  * says, by default in the worktree `/worktrees/<project>/iss-<n>`.
  * Descriptions are read and written as they are, unless `setMedia` says
- * otherwise.
+ * otherwise, and the pages beside the sessions are those of `testBrowser`,
+ * unless `setBrowser` says otherwise.
  */
 export async function startTestHoot() {
   const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-cli-')))
@@ -63,6 +96,11 @@ export async function startTestHoot() {
   issues.on('issues-changed', ({ changed }) => created.push(...changed))
   /** The events of hooks reported, in order, with the session each came from. */
   const hookEvents: Array<{ sessionId: string } & HookEventReport> = []
+  let browser = testBrowser()
+  /** What was asked of the pages beside the sessions, in order, with the session each came from. */
+  const browserCalls: Array<{ call: keyof HootBrowser; sessionId: string; args: unknown[] }> = []
+  const call = (name: keyof HootBrowser, sessionId: string, ...args: unknown[]) =>
+    browserCalls.push({ call: name, sessionId, args })
   const socket = socketIn(directory, 'hoot.sock')
   const server = new HootServer({
     address: socket,
@@ -83,6 +121,28 @@ export async function startTestHoot() {
       return startSession(issueId)
     },
     hookEvent: (sessionId, report) => hookEvents.push({ sessionId, ...report }),
+    browser: {
+      page: (sessionId) => {
+        call('page', sessionId)
+        return browser.page(sessionId)
+      },
+      open: (sessionId, url) => {
+        call('open', sessionId, url)
+        return browser.open(sessionId, url)
+      },
+      reload: (sessionId) => {
+        call('reload', sessionId)
+        return browser.reload(sessionId)
+      },
+      screenshot: (sessionId) => {
+        call('screenshot', sessionId)
+        return browser.screenshot(sessionId)
+      },
+      console: (sessionId, all) => {
+        call('console', sessionId, all)
+        return browser.console(sessionId, all)
+      },
+    },
   })
   await server.start()
   return {
@@ -112,6 +172,12 @@ export async function startTestHoot() {
     created,
     /** The events of hooks the server was told of, in order. */
     hookEvents,
+    /** What was asked of the pages beside the sessions, in order. */
+    browserCalls,
+    /** Sets what the pages beside the sessions answer from now on, in place of the defaults. */
+    setBrowser(next: Partial<HootBrowser>) {
+      browser = { ...testBrowser(), ...next }
+    },
     /** Sets the time the issues record from now on, in milliseconds since the Unix epoch. */
     setClock(time: number) {
       clock = time

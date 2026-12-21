@@ -714,6 +714,18 @@ export interface AppState {
    */
   openPage(strip: string, folder: PanelFolder | null, url: string): void
   /**
+   * Opens a web page beside a session for hoot, without showing it: in a tab
+   * of the pane right of the session's, else left of it, else in its own; or
+   * finds the browser tab of the session's row at that address. Either is
+   * the page hoot's browser commands work with then (see `lastUsedBrowserTab`).
+   * Gives the tab's id, whether it opened it, and the pane it went in;
+   * `null` when the window has no such session.
+   */
+  openBesideSession(
+    sessionId: string,
+    url: string,
+  ): { id: string; opened: boolean; paneId: string | null } | null
+  /**
    * Gives the tabs of a folder's files that were renamed their new paths,
    * where they are, in the row's layout and in the pages shown and visited:
    * `renames` maps the old paths to the new.
@@ -4328,6 +4340,45 @@ export const useAppStore = create<AppState>()((set, get) => {
         .tabs.find((tab) => tab.strip === strip && (tab.url === url || tab.src === url))
       if (open !== undefined) get().selectTab(strip, browserTab(open.id))
       else get().openBrowser(strip, folder, url, { focus: true })
+    },
+
+    openBesideSession(sessionId, url) {
+      const session = findSession(sessionId)
+      if (session === undefined) return null
+      const strip = tabStrip(session)
+      const browser = useBrowserStore.getState()
+      const open = browser.tabs.find(
+        (tab) => tab.strip === strip && (tab.url === url || tab.src === url),
+      )
+      if (open !== undefined) {
+        browser.use(open.id)
+        return { id: open.id, opened: false, paneId: null }
+      }
+      const id = browser.open(strip, sessionFolder(session), url)
+      const tab = browserTab(id)
+      let paneId: string | null = null
+      set((state) => {
+        const layout = layoutIn(state, strip)
+        if (layout === null) {
+          paneId = newPaneId()
+          return {
+            layouts: withLayout(state.layouts, strip, placeTab(newLayout(paneId), tab, paneId)),
+          }
+        }
+        const own = paneOf(layout, sessionTab(tabKey(session)))
+        paneId =
+          own === null
+            ? focusedPane(layout)
+            : (neighborPane(layout, own, 'right') ?? neighborPane(layout, own, 'left') ?? own)
+        return {
+          layouts: withLayout(
+            state.layouts,
+            strip,
+            placeTab(layout, tab, paneId, undefined, false),
+          ),
+        }
+      })
+      return { id, opened: true, paneId }
     },
 
     openBrowser(strip, folder, url, { focus }) {

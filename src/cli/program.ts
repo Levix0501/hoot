@@ -1,12 +1,14 @@
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
+import { isLoopbackLink, pasteSafe, typedAddress } from '../shared/browser'
 import {
   MODEL_EVENT,
   MODEL_SWITCH_EVENT,
   REPORTED_EVENTS,
   HOOT_ENV,
   MAX_PROMPT_LENGTH,
+  pageFailureText,
   type HookEventReport,
-  type HootAnswer,
+  type HootBrowserPage,
 } from '../shared/hoot-cli'
 import {
   ISSUE_DESCRIPTION_MAX_LENGTH,
@@ -17,7 +19,14 @@ import {
   listOrder,
 } from '../shared/issues'
 import { CliError, HootClient } from './client'
-import { issueJson, issueListText, issueText, jsonText } from './format'
+import {
+  browserPageText,
+  consoleText,
+  issueJson,
+  issueListText,
+  issueText,
+  jsonText,
+} from './format'
 import { PRIORITY_NAME_LIST, STATUS_NAME_LIST, priorityNamed, statusNamed } from './names'
 
 /** What hoot works with: its environment, its output, and the files it reads. */
@@ -78,9 +87,17 @@ function descriptionProblem(description: string, what: string): string | null {
 }
 
 /** What Hoot answered, or a `CliError` with why it could not do what was asked. */
-function answered<T extends HootAnswer<object>>(answer: T): Extract<T, { ok: true }> {
+function answered<T extends { ok: true } | { ok: false; message: string }>(
+  answer: T,
+): Extract<T, { ok: true }> {
   if (!answer.ok) throw new CliError(answer.message)
   return answer as Extract<T, { ok: true }>
+}
+
+/** A page beside the session that opened, or a `CliError` with why it could not be opened. */
+function openedPage<T extends { page: HootBrowserPage }>(answer: T): T['page'] {
+  if (answer.page.failure !== null) throw new CliError(pasteSafe(pageFailureText(answer.page)))
+  return answer.page
 }
 
 /** Text decoded as UTF-8, kept exactly as it is, byte order mark included. */
@@ -230,8 +247,10 @@ export function hookEventOf(input: Uint8Array): Omit<HookEventReport, 'startedAt
 /**
  * Builds hoot's commands: `hoot issue view`, `list` and `create`, modeled on
  * `gh issue`, which read or create the issues of the project of the Hoot
- * session hoot runs in; and `hoot session start`, which starts a session for
- * an issue. Each works through the Hoot that started the session.
+ * session hoot runs in; `hoot session start`, which starts a session for an
+ * issue; and `hoot browser open`, `url`, `reload`, `screenshot` and
+ * `console`, which work with the web page beside the session. Each works
+ * through the Hoot that started the session.
  */
 export function hootProgram(io: CliIo): Command {
   /** The Hoot and the session that the session's environment names. */
@@ -264,8 +283,8 @@ export function hootProgram(io: CliIo): Command {
 
   const program = new Command('hoot')
     .description(
-      'Read and create the issues of the project of the Hoot session that hoot runs in, and ' +
-        'start sessions for the issues.',
+      'Read and create the issues of the project of the Hoot session that hoot runs in, ' +
+        'start sessions for the issues, and work with the web page beside the session.',
     )
     .configureOutput({
       writeOut: (text) => io.write(text),
@@ -275,7 +294,8 @@ export function hootProgram(io: CliIo): Command {
     .addHelpText(
       'after',
       '\nRun "hoot issue --help" for the issue commands, their options, and the names of the statuses and priorities.' +
-        '\nRun "hoot session --help" for starting a session for an issue.',
+        '\nRun "hoot session --help" for starting a session for an issue.' +
+        '\nRun "hoot browser --help" for the commands of the web page beside the session.',
     )
 
   const issueCommand: Command = program
@@ -432,6 +452,81 @@ export function hootProgram(io: CliIo): Command {
       }
       const { worktreePath } = answered(await connect().startSession(digits, prompt))
       io.write(`${worktreePath}\n`)
+    })
+
+  const browserCommand: Command = program
+    .command('browser')
+    .description(
+      "Work with the web page beside this session: of the browser tabs in the session's row of " +
+        "tabs in Hoot's window, the one shown or opened last",
+    )
+    .addHelpText('after', () =>
+      browserCommand.commands.map((command) => `\n${command.helpInformation()}`).join(''),
+    )
+
+  browserCommand
+    .command('open')
+    .description(
+      'Open a page served on this computer, as by a dev server, in a browser tab beside this ' +
+        'session, without showing it, and print its address and title once it has loaded. A ' +
+        "tab of the session's row at that address is used instead, and loaded again if it " +
+        'could not be opened. Either is the page the other commands work with then',
+    )
+    .argument(
+      '<url>',
+      'an http or https address of this computer, such as http://localhost:5173 or localhost:5173',
+    )
+    .action(async (text: string) => {
+      const url = typedAddress(text)
+      if (url === null) {
+        throw new CliError(`"${text}" is not a web address, such as http://localhost:5173.`)
+      }
+      if (!isLoopbackLink(url)) {
+        throw new CliError(
+          `${pasteSafe(url)} is not on this computer: hoot opens only pages served on it, such ` +
+            'as http://localhost:5173.',
+        )
+      }
+      io.write(browserPageText(openedPage(answered(await connect().openBrowserPage(url)))))
+    })
+
+  browserCommand
+    .command('url')
+    .description(
+      "Print the page's address and title, and why it could not be opened, if it could not",
+    )
+    .action(async () => {
+      io.write(browserPageText(answered(await connect().browserPage()).page))
+    })
+
+  browserCommand
+    .command('reload')
+    .description('Reload the page, and print its address and title once it has loaded')
+    .action(async () => {
+      io.write(browserPageText(openedPage(answered(await connect().reloadBrowserPage()))))
+    })
+
+  browserCommand
+    .command('screenshot')
+    .description(
+      'Take a picture of the page as it shows, once it has loaded, at its size in CSS pixels, ' +
+        "and print the path of the PNG file, which is in the session's .hoot/tmp/media",
+    )
+    .action(async () => {
+      io.write(`${answered(await connect().browserScreenshot()).path}\n`)
+    })
+
+  browserCommand
+    .command('console')
+    .description(
+      'Print what the page logged since it loaded, the last 100 messages, oldest first: its ' +
+        'console errors and warnings, uncaught errors, and the resources it could not load',
+    )
+    .option('--all', 'print the messages of every level, console.log and console.debug too')
+    .action(async (options: { all?: boolean }) => {
+      const all = options.all === true
+      const { messages, earlier } = answered(await connect().browserConsole(all))
+      io.write(consoleText(messages, earlier, all))
     })
 
   // Not for people: the command of the hooks Hoot adds to its Claude Code,

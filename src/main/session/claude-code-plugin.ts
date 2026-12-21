@@ -205,8 +205,9 @@ export function runForOutput(file: string, args: string[]): Promise<string | nul
 /**
  * The plugin Hoot gives Claude Code, for its sessions: they load a copy of it
  * (see `claudeCodePluginCopyPath`), made in `folder` as the first of them
- * needs it, and again where it is gone; none loads it where the
- * organization's managed settings forbid it (see `forbidsPluginFolders`).
+ * needs it, and again where it is gone, with the skills Hoot gives agents,
+ * which Claude Code loads only from inside the plugin; none loads it where
+ * the organization's managed settings forbid it (see `forbidsPluginFolders`).
  */
 export class ClaudeCodePlugin {
   /** The copy being made, or made: its folder, or `null` where it could not be made. */
@@ -216,6 +217,11 @@ export class ClaudeCodePlugin {
     private readonly options: {
       /** The plugin's folder (see `claudeCodePluginFolder`). */
       source: string
+      /**
+       * The skills the copy is given, in their folders, as the plugin's
+       * `skills` folder has them (see `agentSkillsFolder`).
+       */
+      skills?: string
       /** The folder of the sessions' files, which the copy goes in. */
       folder: string
       /** Where to look for managed settings, for a session with the environment `env`. */
@@ -248,6 +254,10 @@ export class ClaudeCodePlugin {
       await fs.mkdir(this.options.folder, { recursive: true, mode: 0o700 })
       await fs.rm(target, { recursive: true, force: true })
       await fs.cp(this.options.source, target, { recursive: true })
+      const { skills } = this.options
+      if (skills !== undefined) {
+        await fs.cp(skills, path.join(target, 'skills'), { recursive: true })
+      }
       return target
     } catch (error) {
       console.error("Could not copy Hoot's plugin for Claude Code:", error)

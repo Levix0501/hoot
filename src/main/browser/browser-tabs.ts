@@ -1,13 +1,20 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { session, type BrowserWindow, type Rectangle, type WebContents } from 'electron'
+import {
+  session,
+  type BrowserWindow,
+  type NativeImage,
+  type Rectangle,
+  type WebContents,
+} from 'electron'
 import { BROWSER_PARTITION, browserKeyOf, isBrowserAddress } from '../../shared/browser'
 import type { ViewRect } from '../../shared/browser-page'
 import { IpcChannel } from '../../shared/ipc'
 import { primaryModifierFor } from '../../shared/shortcuts'
 import { GIVEN_MEDIA_FOLDER } from '../issues/issue-media'
 import { temporaryFolderOf } from '../session/temporary-folder'
+import { watchBrowserPage, watchBrowserRequests } from './page-watches'
 
 /** The permissions a browser tab's page is given: writing text a page's copy button copies. */
 const GRANTED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-write'])
@@ -18,12 +25,14 @@ let sessionSetUp = false
  * Sets up the session the browser tabs' pages run in, once: it gives a page
  * no permission it asks for, such as the camera's or notifications', but
  * the one above, and tells sites it is the Chrome it is built on rather than
- * Electron and Hoot, which some sites would take for another browser.
+ * Electron and Hoot, which some sites would take for another browser. The
+ * resources each page could not load go in its log (see `watchBrowserRequests`).
  */
 function setUpBrowserSession(): void {
   if (sessionSetUp) return
   sessionSetUp = true
   const browserSession = session.fromPartition(BROWSER_PARTITION)
+  watchBrowserRequests(browserSession)
   browserSession.setPermissionRequestHandler((_contents, permission, callback) =>
     callback(GRANTED_PERMISSIONS.has(permission)),
   )
@@ -43,7 +52,8 @@ function setUpBrowserSession(): void {
  * http and https addresses, and a page it opens, as a link with a target or
  * with ⌘ held does, opens in a browser tab of its own. Hoot's session
  * shortcuts, ⌘R and ⌘L pressed while a page has the keyboard focus go to the
- * window instead (see `browserKeyOf`).
+ * window instead (see `browserKeyOf`). What hoot's browser commands tell of
+ * each page is kept from when it attaches (see `watchBrowserPage`).
  */
 export function setUpBrowserTabs(window: BrowserWindow, preload: string): void {
   setUpBrowserSession()
@@ -71,6 +81,7 @@ export function setUpBrowserTabs(window: BrowserWindow, preload: string): void {
   })
   const modifier = primaryModifierFor(process.platform)
   host.on('did-attach-webview', (_event, guest) => {
+    watchBrowserPage(guest)
     guest.setWindowOpenHandler(({ url, disposition }) => {
       if (isBrowserAddress(url) && !host.isDestroyed()) {
         host.send(IpcChannel.browserOpenRequested, guest.id, url, disposition === 'background-tab')
@@ -123,7 +134,15 @@ export async function saveBrowserPicture(
   const area = pictureRect(rect)
   if (area === null) return null
   const image = await page.capturePage(area)
-  if (image.isEmpty()) return null
+  return image.isEmpty() ? null : savePagePicture(image, folder)
+}
+
+/**
+ * Saves a picture of a browser tab's page as a PNG file in `.hoot/tmp/media`
+ * of `folder`, a session's working folder, where its agent is given it, and
+ * gives the file's path.
+ */
+export async function savePagePicture(image: NativeImage, folder: string): Promise<string> {
   const media = path.join(await temporaryFolderOf(folder), GIVEN_MEDIA_FOLDER)
   await fs.mkdir(media, { recursive: true })
   const file = path.join(media, `browser-${Date.now()}-${randomBytes(3).toString('hex')}.png`)

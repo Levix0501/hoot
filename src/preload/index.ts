@@ -289,6 +289,9 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.saveBrowserPicture, webContentsId, rect, sessionId),
   onBrowserOpenRequested: (listener) => subscribe(IpcChannel.browserOpenRequested, listener),
   onBrowserKey: (listener) => subscribe(IpcChannel.browserKey, listener),
+  onBrowserTabRequested: (listener) => subscribe(IpcChannel.browserTabRequested, listener),
+  answerBrowserTab: (requestId, answer) =>
+    ipcRenderer.send(IpcChannel.answerBrowserTab, requestId, answer),
   thisComputer: thisComputerName(process.platform),
   getRemoteState: () => ipcRenderer.invoke(IpcChannel.getRemoteState),
   onRemoteStateChanged: (listener) => subscribe(IpcChannel.remoteStateChanged, listener),

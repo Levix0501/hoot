@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Issue, IssuePriority, IssueStatus } from '../shared/issues'
-import { leaveSocket, startTestHoot, type TestHoot } from '../main/hoot-cli/test-support'
+import { leaveSocket, startTestHoot, TEST_PAGE, type TestHoot } from '../main/hoot-cli/test-support'
 import { hookEventOf, runHoot } from './program'
 
 let hoot: TestHoot
@@ -1003,6 +1003,236 @@ describe('hoot --help and hoot issue --help', () => {
       expect(help).toContain(text)
     }
     expect(all).not.toMatch(/label|step|workflow/i)
+  })
+})
+
+describe('hoot browser', () => {
+  it("prints the page's address and title, asking for the session's page", async () => {
+    expect(await run(['browser', 'url'])).toEqual({
+      code: 0,
+      stdout: 'http://localhost:5173/\nGamma\n',
+      stderr: '',
+    })
+    await run(['browser', 'url'], { session: 'hotel-session' })
+    expect(hoot.browserCalls).toEqual([
+      { call: 'page', sessionId: 'gamma-session', args: [] },
+      { call: 'page', sessionId: 'hotel-session', args: [] },
+    ])
+  })
+
+  it('says why a page could not be opened, which error status it has, and that it loads', async () => {
+    const answers: Array<[Partial<typeof TEST_PAGE>, string]> = [
+      [{ title: '' }, 'http://localhost:5173/\n'],
+      [
+        { failure: 'ERR_CONNECTION_REFUSED', title: '' },
+        'http://localhost:5173/\nIt could not be opened: ERR_CONNECTION_REFUSED\n',
+      ],
+      [
+        { status: '404 Not Found' },
+        'http://localhost:5173/\nGamma\nThe server answered 404 Not Found.\n',
+      ],
+      [{ loading: true }, 'http://localhost:5173/\nGamma\nIt is still loading.\n'],
+    ]
+    for (const [changes, printed] of answers) {
+      hoot.setBrowser({ page: async () => ({ ok: true, page: { ...TEST_PAGE, ...changes } }) })
+      expect(await run(['browser', 'url'])).toEqual({ code: 0, stdout: printed, stderr: '' })
+    }
+  })
+
+  it('opens a page at the address given, as the address bar takes it', async () => {
+    for (const [given, url] of [
+      ['http://localhost:5173/settings', 'http://localhost:5173/settings'],
+      ['localhost:3000', 'http://localhost:3000/'],
+      ['127.0.0.1:8080/admin', 'http://127.0.0.1:8080/admin'],
+      ['https://app.localhost:8443', 'https://app.localhost:8443/'],
+    ]) {
+      expect(await run(['browser', 'open', given!])).toEqual({
+        code: 0,
+        stdout: `${url}\nGamma\n`,
+        stderr: '',
+      })
+    }
+    expect(hoot.browserCalls.map(({ call, args }) => [call, ...args])).toEqual([
+      ['open', 'http://localhost:5173/settings'],
+      ['open', 'http://localhost:3000/'],
+      ['open', 'http://127.0.0.1:8080/admin'],
+      ['open', 'https://app.localhost:8443/'],
+    ])
+  })
+
+  it('opens nothing at what is no web address', async () => {
+    for (const given of ['ftp://example.com', 'two words', 'file:///etc/hosts', '']) {
+      const { code, stderr } = await run(['browser', 'open', given])
+      expect(code).toBe(1)
+      expect(stderr).toBe(
+        `error: "${given}" is not a web address, such as http://localhost:5173.\n`,
+      )
+    }
+    expect(hoot.browserCalls).toEqual([])
+  })
+
+  it('opens no page of another computer', async () => {
+    for (const [given, url] of [
+      ['https://example.com', 'https://example.com/'],
+      ['192.168.1.20:5173', 'http://192.168.1.20:5173/'],
+    ]) {
+      const { code, stderr } = await run(['browser', 'open', given!])
+      expect(code).toBe(1)
+      expect(stderr).toBe(
+        `error: ${url} is not on this computer: hoot opens only pages served on it, such as ` +
+          'http://localhost:5173.\n',
+      )
+    }
+    expect(hoot.browserCalls).toEqual([])
+  })
+
+  it('fails when the page it opens or reloads could not be opened', async () => {
+    const failed = { ...TEST_PAGE, title: '', failure: 'ERR_CONNECTION_REFUSED' }
+    hoot.setBrowser({
+      open: async () => ({ ok: true, page: failed }),
+      reload: async () => ({ ok: true, page: failed }),
+    })
+    for (const args of [['open', 'localhost:5173'], ['reload']]) {
+      expect(await run(['browser', ...args])).toEqual({
+        code: 1,
+        stdout: '',
+        stderr: 'error: http://localhost:5173/ could not be opened: ERR_CONNECTION_REFUSED\n',
+      })
+    }
+  })
+
+  it('reloads the page, and prints it once it has loaded', async () => {
+    expect(await run(['browser', 'reload'])).toEqual({
+      code: 0,
+      stdout: 'http://localhost:5173/\nGamma\n',
+      stderr: '',
+    })
+    expect(hoot.browserCalls).toEqual([{ call: 'reload', sessionId: 'gamma-session', args: [] }])
+  })
+
+  it("prints the path of the page's picture", async () => {
+    expect(await run(['browser', 'screenshot'])).toEqual({
+      code: 0,
+      stdout: '/work/gamma-session/.hoot/tmp/media/browser-1.png\n',
+      stderr: '',
+    })
+  })
+
+  it('prints what the page logged: level, times, where, then the message, indented', async () => {
+    hoot.setBrowser({
+      console: async () => ({
+        ok: true,
+        earlier: 3,
+        messages: [
+          {
+            level: 'error',
+            text: "Uncaught TypeError: Cannot read properties of undefined (reading 'map')",
+            source: 'http://localhost:5173/src/App.tsx:12',
+            count: 1,
+          },
+          {
+            level: 'warning',
+            text: 'Each child in a list should have a unique "key" prop.\n\nCheck `List`.',
+            source: 'http://localhost:5173/node_modules/.vite/deps/react-dom.js:2112',
+            count: 4,
+          },
+          {
+            level: 'error',
+            text: 'Failed to load resource: the server responded with a status of 404 (Not Found)',
+            source: 'http://localhost:5173/logo.svg',
+            count: 1,
+          },
+          { level: 'info', text: 'ready', source: null, count: 1 },
+        ],
+      }),
+    })
+    expect(await run(['browser', 'console'])).toEqual({
+      code: 0,
+      stdout: [
+        '3 earlier messages are left out.',
+        'error  http://localhost:5173/src/App.tsx:12',
+        "  Uncaught TypeError: Cannot read properties of undefined (reading 'map')",
+        'warning (4 times)  http://localhost:5173/node_modules/.vite/deps/react-dom.js:2112',
+        '  Each child in a list should have a unique "key" prop.',
+        '',
+        '  Check `List`.',
+        'error  http://localhost:5173/logo.svg',
+        '  Failed to load resource: the server responded with a status of 404 (Not Found)',
+        'info',
+        '  ready',
+        '',
+      ].join('\n'),
+      stderr: '',
+    })
+  })
+
+  it('says when the page logged nothing, and asks for every level with --all', async () => {
+    expect((await run(['browser', 'console'])).stdout).toBe(
+      'The page logged no errors or warnings since it loaded.\n',
+    )
+    expect((await run(['browser', 'console', '--all'])).stdout).toBe(
+      'The page logged nothing since it loaded.\n',
+    )
+    expect(hoot.browserCalls.map(({ call, args }) => [call, ...args])).toEqual([
+      ['console', false],
+      ['console', true],
+    ])
+  })
+
+  it("prints the page's text safe for a terminal", async () => {
+    hoot.setBrowser({
+      page: async () => ({
+        ok: true,
+        page: { ...TEST_PAGE, title: 'Evil\u001b]0;owned\u0007\r\nTitle' },
+      }),
+      console: async () => ({
+        ok: true,
+        earlier: 0,
+        messages: [{ level: 'error', text: 'a\u001b[2Jb\r\nc\u0000', source: 'x\ny', count: 1 }],
+      }),
+    })
+    expect((await run(['browser', 'url'])).stdout).toBe(
+      'http://localhost:5173/\nEvil\u241b]0;owned Title\n',
+    )
+    expect((await run(['browser', 'console'])).stdout).toBe('error  x y\n  a\u241b[2Jb\n  c\n')
+  })
+
+  it("passes on why Hoot could not find the session's page", async () => {
+    hoot.setBrowser({
+      screenshot: async () => ({ ok: false, message: 'No page is open beside this session.' }),
+    })
+    expect(await run(['browser', 'screenshot'])).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: 'error: No page is open beside this session.\n',
+    })
+  })
+
+  it('works only for a session Hoot runs', async () => {
+    const { code, stderr } = await run(['browser', 'url'], { session: 'closed-session' })
+    expect(code).toBe(1)
+    expect(stderr).toBe(
+      'error: This session is not open in Hoot: it has been closed, or Hoot has started again since.\n',
+    )
+    expect(hoot.browserCalls).toEqual([])
+  })
+
+  it('names its commands in its help, and in hoot --help', async () => {
+    const top = await run(['--help'])
+    const browser = await run(['browser', '--help'])
+    expect(browser.code).toBe(0)
+    const help = `${top.stdout}${browser.stdout}`.replace(/\s+/g, ' ')
+    for (const text of [
+      'hoot browser --help',
+      'Usage: hoot browser open [options] <url>',
+      'Usage: hoot browser url [options]',
+      'Usage: hoot browser reload [options]',
+      'Usage: hoot browser screenshot [options]',
+      'Usage: hoot browser console [options]',
+      '--all',
+    ]) {
+      expect(help).toContain(text)
+    }
   })
 })
 

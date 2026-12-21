@@ -195,7 +195,8 @@ export async function sendNotes(tabId: string, sessionId: string): Promise<void>
     const pictures = takesPictures(useAppStore.getState(), session)
       ? await takePictures(webview, notes, sessionId)
       : []
-    for (const part of notesParts(tab.url, notes, pictures)) {
+    // Codex is not given the skill that tells the other agents of hoot's browser commands.
+    for (const part of notesParts(tab.url, notes, pictures, session.toolId === 'codex')) {
       if (part.kind === 'text') paste(sessionId, part.text)
       else {
         paste(sessionId, part.path)

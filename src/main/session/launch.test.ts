@@ -111,6 +111,9 @@ const antigravityHooks = path.join(
   'antigravity-hooks',
 )
 
+/** The skill that tells agents of hoot's browser commands, in that folder. */
+const browserSkill = path.join(antigravityHooks, '.agents', 'skills', 'hoot-browser')
+
 /** The extension Hoot gives Pi, as a packaged Hoot has it. */
 const piExtension = path.join(
   path.sep,
@@ -668,7 +671,7 @@ describe('resolveLaunch', () => {
     }
     await writeNodeCommand(path.join(bin, 'pi'), '')
     const pi = program(bin, 'pi')
-    const extension = ['-e', piExtension]
+    const extension = ['-e', piExtension, '--skill', browserSkill]
     // YOLO mode adds nothing: Pi asks about nothing it runs.
     const plain = await resolveLaunch(
       {
@@ -960,6 +963,8 @@ describe('resolveLaunch', () => {
       'high',
       '-e',
       piExtension,
+      '--skill',
+      browserSkill,
     ])
     expect(launch.env.HOOT_PI_PROVIDER).toBe(file)
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({

@@ -13,9 +13,19 @@
  *   session's Claude Code, Codex or Antigravity CLI, or a message the plugin
  *   Hoot gives the session's OpenCode, or the extension it gives its Pi,
  *   tells of, from a `HookEventReport`.
+ * - `GET /browser`: the page beside the session (see `HootBrowserPage`).
+ * - `POST /browser/open`: opens a page beside the session, from a
+ *   `BrowserOpenRequest`, without showing it, and answers once it has loaded.
+ * - `POST /browser/reload`: reloads the page beside the session, and answers
+ *   once it has loaded.
+ * - `POST /browser/screenshot`: saves a picture of the page beside the
+ *   session in the session's folder.
+ * - `GET /browser/console`: what the page beside the session logged since it
+ *   loaded; its errors and warnings, or with `?all=true` every message.
  *
  * Each request names its session in the `SESSION_HEADER` header, and each
- * answer is a JSON `HootAnswer`.
+ * answer is a JSON `HootAnswer`, or for the page beside the session a
+ * `BrowserAnswer`.
  */
 import type { Issue, IssuePriority, IssueStatus } from './issues'
 
@@ -249,3 +259,62 @@ export type CreatedIssueAnswer = HootAnswer<{ issue: Issue }>
 export type SessionAnswer = HootAnswer<{ worktreePath: string }>
 /** Hoot took the event; it needs no project, as a chat has none. */
 export type HookEventAnswer = { ok: true } | { ok: false; message: string }
+
+/**
+ * The page beside a session, which hoot's browser commands work with: of the
+ * browser tabs in the session's row of tabs, the one shown or opened last.
+ */
+export interface HootBrowserPage {
+  url: string
+  /** Its title; empty while it has none. */
+  title: string
+  loading: boolean
+  /** Why it could not be opened, as Chromium says, such as `ERR_CONNECTION_REFUSED`; `null` once it opened. */
+  failure: string | null
+  /** The HTTP status the server answered it with, such as `404 Not Found`, when that is an error; `null` otherwise. */
+  status: string | null
+}
+
+/** What hoot says of a page that could not be opened. */
+export function pageFailureText(page: Pick<HootBrowserPage, 'url' | 'failure'>): string {
+  return `${page.url} could not be opened: ${page.failure}`
+}
+
+/**
+ * A page to open beside the session: an http or https address of this
+ * computer (see `isLoopbackLink`), as a link ⌘-clicked in a session opens in
+ * Hoot; an agent opens no other site, which it could send what it read to.
+ */
+export interface BrowserOpenRequest {
+  url: string
+}
+
+/** The levels of what a page logs, as Electron names them: `console.log` logs at `info`. */
+export const CONSOLE_LEVELS = ['error', 'warning', 'info', 'debug'] as const
+
+export type ConsoleLevel = (typeof CONSOLE_LEVELS)[number]
+
+/**
+ * What a page logged, or a resource it could not load, as Chrome's console
+ * shows them: a run of the same message, from the same place, counts as one.
+ */
+export interface HootConsoleMessage {
+  level: ConsoleLevel
+  text: string
+  /** Where: a script's address and line, or the address of a resource that did not load; `null` when unknown. */
+  source: string | null
+  /** How many times in a row it was logged. */
+  count: number
+}
+
+/** What Hoot answers about the page beside the session: what was asked for, or why it could not be done. */
+export type BrowserAnswer<T> = ({ ok: true } & T) | { ok: false; message: string }
+
+export type BrowserPageAnswer = BrowserAnswer<{ page: HootBrowserPage }>
+/** The picture's file, a PNG in the session's `.hoot/tmp/media`. */
+export type BrowserScreenshotAnswer = BrowserAnswer<{ path: string }>
+/** The last messages, oldest first, and how many earlier ones are left out. */
+export type BrowserConsoleAnswer = BrowserAnswer<{
+  messages: HootConsoleMessage[]
+  earlier: number
+}>

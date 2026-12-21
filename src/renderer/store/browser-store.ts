@@ -37,6 +37,14 @@ export interface BrowserTab {
   notes: readonly PageNote[]
   /** Whether its notes are being sent, which they are only once at a time. */
   sending: boolean
+  /**
+   * When it was opened or shown last, or hoot opened it again, by a count of
+   * those: of the tabs of a row, the one used last is the page hoot's browser
+   * commands work with.
+   */
+  usedAt: number
+  /** Whether its page draws while no pane shows it, though no one sees it, for a picture of it. */
+  capturing: boolean
 }
 
 export interface BrowserState {
@@ -51,14 +59,26 @@ export interface BrowserState {
    * (`null` for the chats'), and gives its id; where it goes, the layouts say.
    */
   open(strip: string, folder: PanelFolder | null, url: string): string
+  /** Counts a browser tab as used now (see `usedAt`). */
+  use(id: string): void
   /** Closes a browser tab, and its page with it. */
   close(id: string): void
   /** Closes the browser tabs of a row of tabs, as of a folder that left Hoot. */
   closeStrip(strip: string): void
-  update(id: string, changes: Partial<Omit<BrowserTab, 'id' | 'strip' | 'folder' | 'src'>>): void
+  update(
+    id: string,
+    changes: Partial<Omit<BrowserTab, 'id' | 'strip' | 'folder' | 'src' | 'usedAt'>>,
+  ): void
 }
 
 let opened = 0
+let uses = 0
+
+/** The tabs with `id`'s counted as used now. */
+function usedNow(tabs: readonly BrowserTab[], id: string): readonly BrowserTab[] {
+  uses += 1
+  return tabs.map((tab) => (tab.id === id ? { ...tab, usedAt: uses } : tab))
+}
 
 export const useBrowserStore = create<BrowserState>()((set) => ({
   tabs: [],
@@ -67,11 +87,17 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
     set((state) =>
       state.shown.includes(id) === shown
         ? state
-        : { shown: shown ? [...state.shown, id] : state.shown.filter((other) => other !== id) },
+        : shown
+          ? { shown: [...state.shown, id], tabs: usedNow(state.tabs, id) }
+          : { shown: state.shown.filter((other) => other !== id) },
     )
+  },
+  use(id) {
+    set((state) => ({ tabs: usedNow(state.tabs, id) }))
   },
   open(strip, folder, url) {
     opened += 1
+    uses += 1
     const id = String(opened)
     set((state) => ({
       tabs: [
@@ -91,6 +117,8 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
           annotating: false,
           notes: [],
           sending: false,
+          usedAt: uses,
+          capturing: false,
         },
       ],
     }))
@@ -117,6 +145,18 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
 /** A browser tab by its id. */
 export function browserTabOf(id: string): BrowserTab | undefined {
   return useBrowserStore.getState().tabs.find((tab) => tab.id === id)
+}
+
+/** The browser tab of a row used last (see `usedAt`), which hoot's browser commands work with. */
+export function lastUsedBrowserTab(
+  tabs: readonly BrowserTab[],
+  strip: string,
+): BrowserTab | undefined {
+  let last: BrowserTab | undefined
+  for (const tab of tabs) {
+    if (tab.strip === strip && (last === undefined || tab.usedAt > last.usedAt)) last = tab
+  }
+  return last
 }
 
 /** The ids of the browser tabs of a row, in the order they opened. */

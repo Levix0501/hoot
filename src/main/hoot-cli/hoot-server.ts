@@ -1,9 +1,15 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import { z } from 'zod'
+import { isLoopbackLink } from '../../shared/browser'
 import {
   REPORTED_EVENTS,
   SESSION_HEADER,
+  type BrowserAnswer,
+  type BrowserConsoleAnswer,
+  type BrowserOpenRequest,
+  type BrowserPageAnswer,
+  type BrowserScreenshotAnswer,
   type CreatedIssueAnswer,
   type HookEventAnswer,
   type HookEventReport,
@@ -59,11 +65,41 @@ const hookEventReport = z.strictObject({
   backgroundTasks: z.array(z.string().min(1).max(100)).max(100).nullable().optional(),
 }) satisfies z.ZodType<HookEventReport>
 
+/** The longest address of a page to open that is taken, in UTF-16 code units. */
+const MAX_ADDRESS_LENGTH = 100_000
+
+const browserOpenRequest = z.strictObject({
+  url: z.string().max(MAX_ADDRESS_LENGTH).refine(isLoopbackLink),
+}) satisfies z.ZodType<BrowserOpenRequest>
+
+/** What hoot says to a session Hoot does not run. */
+const NOT_OPEN =
+  'This session is not open in Hoot: it has been closed, or Hoot has started again since.'
+
 /** The project a session runs for, or why there is none. */
 export type SessionProject = { ok: true; project: Project } | { ok: false; message: string }
 
 /** A session started for an issue: the root of the worktree it runs in; or why it did not start. */
 export type StartedSession = { ok: true; worktreePath: string } | { ok: false; message: string }
+
+/**
+ * The page beside a session, which hoot's browser commands work with (see
+ * `HootBrowserPage`), by the session's id.
+ */
+export interface HootBrowser {
+  page(sessionId: string): Promise<BrowserPageAnswer>
+  /**
+   * Opens `url`, an http or https address of this computer, beside the
+   * session without showing it, and settles once it has loaded, or could not.
+   */
+  open(sessionId: string, url: string): Promise<BrowserPageAnswer>
+  /** Reloads the page, and settles once it has loaded, or could not. */
+  reload(sessionId: string): Promise<BrowserPageAnswer>
+  /** Saves a picture of the page in the session's `.hoot/tmp/media`, once it has loaded. */
+  screenshot(sessionId: string): Promise<BrowserScreenshotAnswer>
+  /** What the page logged since it loaded: its errors and warnings, or with `all` every message. */
+  console(sessionId: string, all: boolean): Promise<BrowserConsoleAnswer>
+}
 
 /** What becomes of the pictures and videos of the descriptions hoot reads and writes. */
 export interface HootIssueMedia {
@@ -111,9 +147,14 @@ export interface HootServerOptions {
    * of the plugin Hoot gives its OpenCode, that hoot reports.
    */
   hookEvent(sessionId: string, report: HookEventReport): void
+  /** The pages beside the sessions; without it, hoot's browser commands are not known. */
+  browser?: HootBrowser
 }
 
-type Reply = { status: number; answer: HootAnswer<object> | HookEventAnswer }
+type Reply = {
+  status: number
+  answer: HootAnswer<object> | HookEventAnswer | BrowserAnswer<object>
+}
 
 class RequestError extends Error {
   constructor(
@@ -130,6 +171,11 @@ function failure(status: number, message: string): Reply {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** What Hoot answers about the page beside a session: what was asked for, or why it could not be done now. */
+function browserReply(answer: BrowserAnswer<object>): Reply {
+  return { status: answer.ok ? 200 : 409, answer }
 }
 
 /** Reads a request's body as JSON. */
@@ -257,7 +303,7 @@ export class HootServer {
     if (typeof sessionId !== 'string' || sessionId === '') {
       return failure(400, 'The request does not say which session it comes from.')
     }
-    const { pathname } = new URL(request.url ?? '/', 'http://hoot')
+    const { pathname, searchParams } = new URL(request.url ?? '/', 'http://hoot')
     // A chat's session has no project, but its agent's hooks still tell Hoot
     // which conversation it is in.
     if (pathname === '/hook-events' && request.method === 'POST') {
@@ -267,6 +313,11 @@ export class HootServer {
       this.options.hookEvent(sessionId, parsed.data)
       const answer: HookEventAnswer = { ok: true }
       return { status: 200, answer }
+    }
+    // A chat's session has pages beside it too.
+    if (pathname === '/browser' || pathname.startsWith('/browser/')) {
+      if (!this.options.hasSession(sessionId)) return failure(404, NOT_OPEN)
+      return this.browserRequest(sessionId, request, pathname, searchParams)
     }
     const found = this.options.sessionProject(sessionId)
     if (!found.ok) return failure(404, found.message)
@@ -315,6 +366,36 @@ export class HootServer {
     }
 
     return failure(404, 'Hoot does not know this request.')
+  }
+
+  /** Does what hoot's browser commands ask of the page beside a session. */
+  private async browserRequest(
+    sessionId: string,
+    request: http.IncomingMessage,
+    pathname: string,
+    searchParams: URLSearchParams,
+  ): Promise<Reply> {
+    const { browser } = this.options
+    if (browser === undefined) return failure(404, 'Hoot does not know this request.')
+    switch (`${request.method} ${pathname}`) {
+      case 'GET /browser':
+        return browserReply(await browser.page(sessionId))
+      case 'POST /browser/open': {
+        const parsed = browserOpenRequest.safeParse(await readJson(request))
+        if (!parsed.success) {
+          return failure(400, 'Invalid address: give an http or https one of this computer.')
+        }
+        return browserReply(await browser.open(sessionId, new URL(parsed.data.url).href))
+      }
+      case 'POST /browser/reload':
+        return browserReply(await browser.reload(sessionId))
+      case 'POST /browser/screenshot':
+        return browserReply(await browser.screenshot(sessionId))
+      case 'GET /browser/console':
+        return browserReply(await browser.console(sessionId, searchParams.get('all') === 'true'))
+      default:
+        return failure(404, 'Hoot does not know this request.')
+    }
   }
 
   /** Creates an issue in the project. */

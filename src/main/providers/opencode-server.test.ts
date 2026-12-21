@@ -147,6 +147,13 @@ describe('OpenCodeServers', () => {
     expect(JSON.parse(fs.readFileSync(configFile, 'utf8'))).toEqual(config)
   })
 
+  it('takes a configuration given as a promise', async () => {
+    const config = { providers: {}, skills: [path.join(root, 'skills')] }
+    const opencode = make(() => Promise.resolve(config))
+    await opencode.ensure(command, env())
+    expect(JSON.parse(fs.readFileSync(configFile, 'utf8'))).toEqual(config)
+  })
+
   it('starts a server again for the next session after it ended', async () => {
     const opencode = make()
     const first = await opencode.ensure(command, env())

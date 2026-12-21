@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { BROWSER_PARTITION } from '../../../shared/browser'
 import { BrowserMessage, type PageNote } from '../../../shared/browser-page'
 import { api } from '../../lib/api'
+import { answerBrowserTabRequest } from '../../lib/browser-requests'
 import { pageReplied } from '../../lib/send-notes'
 import { useAppStore } from '../../store/app-store'
 import {
@@ -40,7 +41,9 @@ const ABORTED = -3
 /**
  * A browser tab's page: a `<webview>` that lasts as long as the tab, over
  * the tab's place in its pane while a pane shows it (see `PageSlot`), and
- * otherwise hidden, at the size it had there.
+ * otherwise hidden, at the size it had there. Hidden, it draws nothing, so
+ * no picture of it can be taken: while one is (`capturing`), it draws
+ * without being seen instead.
  */
 const PageView = memo(function PageView({ tab, shown }: { tab: BrowserTab; shown: boolean }) {
   const ref = useRef<WebviewElement | null>(null)
@@ -120,7 +123,13 @@ const PageView = memo(function PageView({ tab, shown }: { tab: BrowserTab; shown
         width: 'anchor-size(width)',
         height: 'anchor-size(height)',
       } as CSSProperties)
-    : { left: 0, top: 0, width: size.width, height: size.height, visibility: 'hidden' }
+    : {
+        left: 0,
+        top: 0,
+        width: size.width,
+        height: size.height,
+        ...(tab.capturing ? { opacity: 0 } : { visibility: 'hidden' }),
+      }
   return (
     <webview
       ref={(node) => {
@@ -147,7 +156,8 @@ const PageView = memo(function PageView({ tab, shown }: { tab: BrowserTab; shown
  * tabs move, as moving a `<webview>` in the page would load it again: so
  * they last while their tabs switch, move between panes, and while other
  * rows of tabs, other pages or the settings show. Hoot's keys pressed in a
- * page, and the pages a page opens, come here too.
+ * page, the pages a page opens, and what hoot's browser commands ask of the
+ * pages beside sessions come here too.
  */
 export function BrowserLayer() {
   const tabs = useBrowserStore((state) => state.tabs)
@@ -167,9 +177,22 @@ export function BrowserLayer() {
       else if (id !== null && key.kind === 'reload') webviewOf(id)?.reload()
       else if (id !== null) focusAddressBar(id)
     })
+    const stopRequests = api.onBrowserTabRequested((request) => {
+      void answerBrowserTabRequest(request).then(
+        (answer) => {
+          if (answer !== null) api.answerBrowserTab(request.requestId, answer)
+        },
+        (error: unknown) =>
+          api.answerBrowserTab(request.requestId, {
+            ok: false,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+      )
+    })
     return () => {
       stopOpening()
       stopKeys()
+      stopRequests()
     }
   }, [])
 

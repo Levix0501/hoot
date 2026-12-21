@@ -695,7 +695,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         worktreeSubmodules: (...args) => api().worktreeSubmodules(...args),
         createWorktree: (request) => api().createWorktree(request),
         removeWorktree: (...args) => api().removeWorktree(...args),
-        startMergeAndDeletion: (...args) => api().startMergeAndDeletion(...args),
+        mergeWorktree: (...args) => api().mergeWorktree(...args),
         worktreeLosses: (...args) => api().worktreeLosses(...args),
         deleteWorktree: (...args) => api().deleteWorktree(...args),
         windowFocused: () => api().windowFocused(),

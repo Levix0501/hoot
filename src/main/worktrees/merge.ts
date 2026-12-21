@@ -1,7 +1,7 @@
 import { shortBranchName } from '../git/git'
 import { git, type GitContext } from './repositories'
 
-/** A repository of a worktree whose branch a merge session merges in the project folder. */
+/** A repository of a worktree whose branch a merge merges in the project folder. */
 export interface MergeRepository {
   /** Its working directory in the project folder. */
   path: string
@@ -14,7 +14,7 @@ export interface MergeRepository {
   into: string | null
 }
 
-/** What a merge session is asked to merge. */
+/** What a worktree's agent is asked to merge. */
 export interface MergePlan {
   /** The name the worktree's row shows. */
   worktreeName: string
@@ -48,23 +48,24 @@ function repositoryMerge(repository: MergeRepository): string {
 }
 
 /**
- * The first message of a merge session, which its agent is sent when it first
- * starts: one sentence that says what to merge, the worktree's branch into
- * the branch checked out in the project folder, in each of its repositories,
- * with their paths there, and then what to delete: the worktree, and the
- * branches it merged. How to merge and delete, and what to do about anything
- * in the way, is the agent's to judge: Hoot neither says nor checks.
+ * What the agent of a worktree is asked, in a session in the worktree, to
+ * merge it: what to merge, the worktree's branch into the branch checked out
+ * in the project folder, in each of its repositories, with their paths there;
+ * and that Hoot deletes the worktree and the branches it merged once
+ * everything in it is committed and merged. How to merge, and what to do
+ * about anything in the way, is the agent's to judge: Hoot neither says nor
+ * checks.
  */
-export function mergeInstruction(plan: MergePlan): string {
+export function mergeRequest(plan: MergePlan): string {
   const merges = new Intl.ListFormat('en', { type: 'conjunction' }).format(
     plan.repositories.map(repositoryMerge),
   )
   const branches = plan.repositories.filter((repository) => repository.branch !== null).length
-  const deletion =
+  const deleted =
     branches === 0
       ? 'the worktree'
       : branches === 1
         ? 'the worktree and its branch'
         : 'the worktree and its branches'
-  return `Merge the worktree ${plan.worktreeName}, at ${plan.worktreePath}, into the project folder: ${merges}; then delete ${deletion}.`
+  return `Merge this worktree into the project folder: ${merges}. Once everything in it is committed and merged, Hoot deletes ${deleted}.`
 }

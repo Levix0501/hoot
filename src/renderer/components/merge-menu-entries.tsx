@@ -4,13 +4,27 @@ import type { MenuParts } from './menu-parts'
 import { ProjectAgentMenuEntries } from './new-session-menu-entries'
 
 /**
- * What merges a worktree, at `worktreePath`, into the branch checked out in
- * its project's own folder and then deletes it and its branches (see
- * `mergeAndDeleteWorktree`): under a label that says so, naming that branch
- * (only "Merge & Delete" while the folder is on no branch), the agents to do
- * it with. Every Merge of a worktree lists them, in the sidebar's menus as on
- * the Tasks page. With `showSession` false, as on the Tasks page, the merge's
- * session starts without its page showing, so the page stays as it is.
+ * Whether an agent has worked in a worktree, in a saved session there: Merge
+ * asks that agent to merge it, with no agent to choose (see `mergeWorktree`).
+ */
+export function useWorktreeHasAgent(projectRoot: string, worktreePath: string | null): boolean {
+  return useAppStore(
+    (state) =>
+      worktreePath !== null &&
+      state.savedSessions.some(
+        (saved) => saved.projectRoot === projectRoot && saved.worktreePath === worktreePath,
+      ),
+  )
+}
+
+/**
+ * What merges a worktree, at `worktreePath`, in which no agent has worked,
+ * into the branch checked out in its project's own folder and then deletes it
+ * and its branches (see `mergeWorktree`): under a label that says so, naming
+ * that branch (only "Merge & Delete" while the folder is on no branch), the
+ * agents to do it with, in a new session in the worktree. With `showSession`
+ * false, as on the Tasks page, the agent's session starts without its page
+ * showing, so the page stays as it is.
  */
 export function MergeEntries({
   components,
@@ -24,11 +38,11 @@ export function MergeEntries({
   worktreePath: string
   /** The prefix of the agents' test ids. */
   testId: string
-  /** Whether the merge's session shows once it starts; it does unless false. */
+  /** Whether the agent's session shows; it does unless false. */
   showSession?: boolean
 }) {
   const into = useAppStore((state) => state.projectFolders[projectRoot]?.branch ?? null)
-  const mergeAndDeleteWorktree = useAppStore((state) => state.mergeAndDeleteWorktree)
+  const mergeWorktree = useAppStore((state) => state.mergeWorktree)
   const { Group, Label } = components
   return (
     <Group>
@@ -50,7 +64,7 @@ export function MergeEntries({
         components={components}
         projectRoot={projectRoot}
         onSelect={(agentId) =>
-          void mergeAndDeleteWorktree(projectRoot, worktreePath, agentId, { show: showSession })
+          void mergeWorktree(projectRoot, worktreePath, agentId, { show: showSession })
         }
         testId={testId}
         failure="Could not start a session."
@@ -61,7 +75,9 @@ export function MergeEntries({
 
 /**
  * Merge in a menu of a worktree, the sidebar's or a task's on the Tasks page:
- * a submenu of what merges it (see `MergeEntries`).
+ * an item that asks the agent that worked in it to merge it, or, in a
+ * worktree no agent worked in, a submenu of the agents to merge it with (see
+ * `MergeEntries`).
  */
 export function MergeSubmenu({
   components,
@@ -74,14 +90,27 @@ export function MergeSubmenu({
   components: MenuParts
   projectRoot: string
   worktreePath: string
-  /** The test id of the item that opens it. */
+  /** The test id of the item, or of the item that opens the submenu. */
   testId: string
   /** The prefix of the agents' test ids. */
   agentTestId: string
-  /** Whether the merge's session shows once it starts (see `MergeEntries`). */
+  /** Whether the agent's session shows (see `MergeEntries`). */
   showSession?: boolean
 }) {
-  const { Sub, SubTrigger, SubContent } = components
+  const hasAgent = useWorktreeHasAgent(projectRoot, worktreePath)
+  const mergeWorktree = useAppStore((state) => state.mergeWorktree)
+  const { Item, Sub, SubTrigger, SubContent } = components
+  if (hasAgent) {
+    return (
+      <Item
+        onClick={() => void mergeWorktree(projectRoot, worktreePath, null, { show: showSession })}
+        data-testid={testId}
+      >
+        <GitMergeIcon />
+        Merge
+      </Item>
+    )
+  }
   return (
     <Sub>
       <SubTrigger data-testid={testId}>

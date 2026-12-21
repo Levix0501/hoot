@@ -1566,11 +1566,7 @@ describe('WorktreeService', () => {
     expect(fs.existsSync(path.join(R, 'inner', 'work.txt'))).toBe(true)
     expect(await service.read(project)).toEqual([])
     // Deleted once at a time.
-    expect(await deleteWorktree(R, { discard: true })).toEqual({
-      ok: false,
-      reason: 'failed',
-      message: 'The worktree is being deleted.',
-    })
+    expect(await deleteWorktree(R, { discard: true })).toEqual({ ok: false, reason: 'busy' })
     closed.resolve()
     expect(await deleting).toEqual({ ok: true, issueId: null })
     expect(fs.existsSync(R)).toBe(false)
@@ -1666,33 +1662,6 @@ describe('WorktreeService', () => {
     expect(await deletionRefused(R)).toBe(`The worktree no longer exists: ${R}`)
     expect(fs.existsSync(path.join(R, 'inner', 'work.txt'))).toBe(true)
     expect(deletions).toEqual([])
-  })
-
-  it('tells that nothing is left of a deleted worktree only once its folder and its branches are gone', async () => {
-    const R = await worktreeToMerge()
-    const deleted = [
-      { repository: project, branch: 'feature-x' },
-      { repository: inner, branch: 'feature-x' },
-    ]
-    expect(await service.nothingLeftOf(R, deleted)).toBe(false)
-    // As an agent deletes it: the inner member first, and then the branches.
-    git(inner, 'worktree', 'remove', path.join(R, 'inner'))
-    git(project, 'worktree', 'remove', R)
-    expect(fs.existsSync(R)).toBe(false)
-    expect(await service.nothingLeftOf(R, deleted)).toBe(false)
-    git(project, 'branch', '-q', '-D', 'feature-x')
-    expect(await service.nothingLeftOf(R, deleted)).toBe(false)
-    git(inner, 'branch', '-q', '-D', 'feature-x')
-    expect(await service.nothingLeftOf(R, deleted)).toBe(true)
-    expect(await service.nothingLeftOf(R, [])).toBe(true)
-
-    // Not of a branch in a repository that is gone, which Git cannot tell of;
-    // nor while anything is at the worktree's root.
-    expect(
-      await service.nothingLeftOf(R, [{ repository: path.join(root, 'gone'), branch: 'x' }]),
-    ).toBe(false)
-    fs.mkdirSync(R)
-    expect(await service.nothingLeftOf(R, [])).toBe(false)
   })
 
   it('creates a named worktree for a routine from the current main branch and inner repositories', async () => {

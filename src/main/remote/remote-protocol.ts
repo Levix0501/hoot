@@ -47,10 +47,10 @@ import type {
   CreateWorktreeRequest,
   CreateWorktreeResult,
   DeleteWorktreeResult,
+  MergeWorktreeResult,
   NewWorktreeOptionsResult,
   RemoveWorktreeResult,
   SendIssueToAgentResult,
-  StartMergeAndDeletionResult,
   WorktreeInfo,
   WorktreeLossesResult,
 } from '../../shared/worktrees'
@@ -220,9 +220,8 @@ export interface HostFunctions {
   /*
    * What the host's own window does with its projects' worktrees, by the
    * host's paths: the New Worktree dialog's options and its Create, Remove
-   * for a missing worktree, the saved session whose agent merges one, and
-   * Delete. A new worktree, and each saved session, is listed before the
-   * answer comes.
+   * for a missing worktree, Merge, and Delete. A new worktree, and each saved
+   * session, is listed before the answer comes.
    */
   /** For a new worktree made from the worktree at `from`, or from none for `null`. */
   newWorktreeOptions(root: string, from: string | null): Promise<NewWorktreeOptionsResult>
@@ -232,11 +231,11 @@ export interface HostFunctions {
   ): Promise<string[]>
   createWorktree(request: CreateWorktreeRequest): Promise<CreateWorktreeResult>
   removeWorktree(root: string, worktreePath: string): Promise<RemoveWorktreeResult>
-  startMergeAndDeletion(
+  mergeWorktree(
     root: string,
     worktreePath: string,
-    agentId: string,
-  ): Promise<StartMergeAndDeletionResult>
+    agentId: string | null,
+  ): Promise<MergeWorktreeResult>
   worktreeLosses(root: string, worktreePath: string): Promise<WorktreeLossesResult>
   deleteWorktree(
     root: string,
@@ -346,7 +345,7 @@ export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'worktreeSubmodules',
   'createWorktree',
   'removeWorktree',
-  'startMergeAndDeletion',
+  'mergeWorktree',
   'worktreeLosses',
   'deleteWorktree',
   'sendIssueToAgent',
@@ -860,6 +859,14 @@ export const hostWorktreeLossesResult = z.union([
   z.object({ ok: z.literal(true), losesWork: z.boolean() }),
   failure,
 ]) satisfies z.ZodType<WorktreeLossesResult>
+
+/** What came of merging a worktree there. */
+export const hostMergeWorktreeResult = z.union([
+  z.object({ ok: z.literal(true), merge: z.literal('deleted'), warning: text.optional() }),
+  z.object({ ok: z.literal(true), merge: z.literal('sent'), sessionId: id }),
+  z.object({ ok: z.literal(true), merge: z.literal('start'), session: hostSavedSession }),
+  failure,
+]) satisfies z.ZodType<MergeWorktreeResult>
 
 /** What came of deleting a worktree there. */
 export const hostDeleteWorktreeResult = z.union([

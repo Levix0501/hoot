@@ -154,6 +154,7 @@ const api: HootApi = {
   listWorktrees: () => ipcRenderer.invoke(IpcChannel.listWorktrees),
   onWorktreesChanged: (listener) => subscribe(IpcChannel.worktreesChanged, listener),
   onWorktreesRemoved: (listener) => subscribe(IpcChannel.worktreesRemoved, listener),
+  onWorktreeDeletionFailed: (listener) => subscribe(IpcChannel.worktreeDeletionFailed, listener),
   getNewWorktreeOptions: (projectRoot, from) =>
     ipcRenderer.invoke(IpcChannel.newWorktreeOptions, projectRoot, from),
   getWorktreeSubmodules: (projectRoot, participants) =>
@@ -164,8 +165,8 @@ const api: HootApi = {
   readWorktrees: (projectRoot) => ipcRenderer.invoke(IpcChannel.readWorktrees, projectRoot),
   removeWorktree: (projectRoot, worktreePath) =>
     ipcRenderer.invoke(IpcChannel.removeWorktree, projectRoot, worktreePath),
-  startMergeAndDeletion: (projectRoot, worktreePath, agentId) =>
-    ipcRenderer.invoke(IpcChannel.startMergeAndDeletion, projectRoot, worktreePath, agentId),
+  mergeWorktree: (projectRoot, worktreePath, agentId) =>
+    ipcRenderer.invoke(IpcChannel.mergeWorktree, projectRoot, worktreePath, agentId),
   worktreeLosses: (projectRoot, worktreePath) =>
     ipcRenderer.invoke(IpcChannel.worktreeLosses, projectRoot, worktreePath),
   deleteWorktree: (projectRoot, worktreePath, discard) =>

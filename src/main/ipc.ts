@@ -94,6 +94,7 @@ import {
   type AddComputerResult,
   type RemoteAgent,
 } from '../shared/remote'
+import type { SessionInfo } from '../shared/session'
 import { SIDEBAR_TABS } from '../shared/sidebar-tabs'
 import {
   agentName,
@@ -115,15 +116,15 @@ import type {
   CreateWorktreeRequest,
   CreateWorktreeResult,
   DeleteWorktreeResult,
+  MergeWorktreeResult,
   NewWorktreeOptionsResult,
   RemoveWorktreeResult,
   SendIssueToAgentResult,
-  StartMergeAndDeletionResult,
   WorktreeChangesResult,
   WorktreeLossesResult,
 } from '../shared/worktrees'
 import type { AgentService } from './agents/agent-service'
-import { discardIssue } from './issues/worktree-outcomes'
+import { completeIssue, discardIssue } from './issues/worktree-outcomes'
 import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-manager'
 import {
   documentReads,
@@ -201,8 +202,8 @@ import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
 import type { ToolService } from './tools/tool-service'
 import type { UpdateService } from './updates/update-service'
-import { mergeInstruction } from './worktrees/merge'
-import type { WorktreeJobBranch, WorktreeJobs } from './worktrees/worktree-jobs'
+import { mergeRequest } from './worktrees/merge'
+import type { WorktreeMerges } from './worktrees/worktree-merges'
 import type { WorktreeService } from './worktrees/worktree-service'
 
 export interface IpcDependencies {
@@ -265,8 +266,8 @@ export interface IpcDependencies {
    */
   readInfoBar(sessionId: string): Promise<InfoBarReport | null>
   worktrees: WorktreeService
-  /** The merges and deletions of worktrees whose agents run, which Hoot follows up. */
-  worktreeJobs: WorktreeJobs
+  /** The merges of worktrees by their own agents, which Hoot follows up. */
+  worktreeMerges: WorktreeMerges
   /** The projects' own folders: whether each is there, and what is checked out in it. */
   projectFolders: ProjectFolders
   /** The sessions hoot asked for, which the window answers. */
@@ -326,8 +327,11 @@ const addProjectConfirmation = z.object({
 /** An agent, by its id. */
 const agentId = z.string().min(1).max(100)
 const savedSessionArguments = z.tuple([projectRoot, z.string().min(1).nullable(), agentId])
-/** A project, the root of one of its worktrees, and the agent of a session that works on it. */
-const worktreeAgentArguments = z.tuple([projectRoot, z.string().min(1), agentId])
+/**
+ * A project, the root of one of its worktrees, and the agent to merge it
+ * with when none works in it, if any.
+ */
+const mergeWorktreeArguments = z.tuple([projectRoot, z.string().min(1), agentId.nullable()])
 /** A project, the root of one of its worktrees, and whether deleting it may lose work. */
 const deleteWorktreeArguments = z.tuple([projectRoot, z.string().min(1), z.boolean()])
 const submoduleArguments = z.tuple([
@@ -580,13 +584,24 @@ function projectIssue(
   return issueOfProject(issues, projectId, issueId).ok ? issueId : null
 }
 
-/** The branches a worktree's job deletes with it: those its repositories have checked out. */
-function jobBranches(
-  repositories: ReadonlyArray<{ path: string; branch: string | null }>,
-): WorktreeJobBranch[] {
-  return repositories.flatMap((repository) =>
-    repository.branch === null ? [] : [{ repository: repository.path, branch: repository.branch }],
-  )
+/**
+ * The saved session whose agent merges a worktree, of those in it (see
+ * `mergeWorktree`): of those whose session runs, the one opened last, with
+ * that session; else the one opened last, which is to start; `null` for none.
+ */
+function mergingSession(
+  saved: readonly SavedSessionInfo[],
+  sessions: readonly SessionInfo[],
+): { saved: SavedSessionInfo; running: SessionInfo | null } | null {
+  const lastOpenedFirst = saved.toSorted((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+  for (const candidate of lastOpenedFirst) {
+    const running = sessions.find(
+      (session) => session.savedSessionId === candidate.id && session.status === 'running',
+    )
+    if (running !== undefined) return { saved: candidate, running }
+  }
+  const last = lastOpenedFirst[0]
+  return last === undefined ? null : { saved: last, running: null }
 }
 
 /**
@@ -1753,38 +1768,89 @@ export function registerIpc(deps: IpcDependencies): void {
       }
       return result
     },
-    startMergeAndDeletion: async (
+    mergeWorktree: async (
       root: string,
       worktreePath: string,
-      id: string,
-    ): Promise<StartMergeAndDeletionResult> => {
+      id: string | null,
+    ): Promise<MergeWorktreeResult> => {
       const project = deps.projects.find(root)
       if (!project) return { ok: false, message: 'The project is not in the list.' }
-      const agent = chatAgentOf(id)
-      if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
-      // Nothing stops the merge but a project folder or worktree that is gone:
-      // what to do about anything else in the way is the agent's to judge.
+      const savedIn = deps.chats
+        .listSavedSessions()
+        .filter((saved) => saved.projectRoot === root && saved.worktreePath === worktreePath)
+      // A merge under way shows its session again, and asks nothing more.
+      const underWay = deps.worktreeMerges.underWay(root, worktreePath)
+      if (underWay !== null) {
+        if (underWay.sessionId !== null) {
+          return { ok: true, merge: 'sent', sessionId: underWay.sessionId }
+        }
+        const saved = savedIn.find((candidate) => candidate.id === underWay.savedSessionId)
+        if (saved !== undefined) return { ok: true, merge: 'start', session: saved }
+      }
+      // A worktree that holds nothing that is not merged needs no agent.
+      const losses = await deps.worktrees.losses(root, worktreePath)
+      if (!losses.ok) return losses
+      if (!losses.losesWork) {
+        const deleted = await deps.worktrees.delete(root, worktreePath, {
+          discard: false,
+          closeSessions: () => deps.sessions.closeIn(root, worktreePath),
+        })
+        if (deleted.ok) {
+          const issueId = projectIssue(deps.issues, project.id, deleted.issueId)
+          try {
+            if (issueId !== null) completeIssue(deps.issues, issueId)
+          } catch (error) {
+            console.error('Could not update the issue of the worktree', issueId, error)
+          }
+          return deleted.warning === undefined
+            ? { ok: true, merge: 'deleted' }
+            : { ok: true, merge: 'deleted', warning: deleted.warning }
+        }
+        if (deleted.reason === 'busy')
+          return { ok: false, message: 'The worktree is being deleted.' }
+        if (deleted.reason === 'failed') return { ok: false, message: deleted.message }
+        // Work came in meanwhile, which its agent merges.
+      }
+      // Nothing else stops the merge but a project folder or worktree that is
+      // gone: what to do about anything in the way is the agent's to judge.
       const planned = await deps.worktrees.planMerge(root, worktreePath)
       if (!planned.ok) return planned
       const { plan } = planned
-      // A session in the project's own folder, which the worktree's deletion
-      // leaves, named after the worktree, whose agent is told what to merge
-      // and then delete as it first starts, and nothing of how. Hoot follows
-      // the job up (see `WorktreeJobs`): the worktree's sessions close, and
-      // once it is gone, the issue it is of is done.
-      const session = deps.chats.createSavedSession(root, null, agent, {
-        name: `Merge & Delete ${plan.worktreeName}`,
-        firstMessage: mergeInstruction(plan),
-      })
-      deps.worktreeJobs.start({
-        kind: 'merge',
-        savedSessionId: session.id,
+      const issueId = projectIssue(deps.issues, project.id, plan.issueId)
+      // Its own agent, in the session the user worked with last, is told what
+      // to merge, and nothing of how. Hoot follows the merge up (see
+      // `WorktreeMerges`): once it is merged, the worktree goes, and the
+      // issue it was for is done.
+      const target = mergingSession(savedIn, deps.sessions.list())
+      if (target === null) {
+        // One of the agent chosen, made in the worktree, has it as its first message.
+        if (id === null) return { ok: false, message: 'No agent has worked in the worktree.' }
+        const agent = chatAgentOf(id)
+        if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+        const session = deps.chats.createSavedSession(root, worktreePath, agent, {
+          firstMessage: mergeRequest(plan),
+        })
+        deps.worktreeMerges.start({
+          projectRoot: root,
+          worktreePath,
+          issueId,
+          savedSessionId: session.id,
+          runningSessionId: null,
+          request: null,
+        })
+        return { ok: true, merge: 'start', session }
+      }
+      deps.worktreeMerges.start({
         projectRoot: root,
-        worktreePath: plan.worktreePath,
-        issueId: projectIssue(deps.issues, project.id, plan.issueId),
-        branches: jobBranches(plan.repositories),
+        worktreePath,
+        issueId,
+        savedSessionId: target.saved.id,
+        runningSessionId: target.running?.id ?? null,
+        request: mergeRequest(plan),
       })
-      return { ok: true, session }
+      return target.running === null
+        ? { ok: true, merge: 'start', session: target.saved }
+        : { ok: true, merge: 'sent', sessionId: target.running.id }
     },
     worktreeLosses: async (root: string, worktreePath: string): Promise<WorktreeLossesResult> => {
       if (!deps.projects.find(root))
@@ -1806,7 +1872,11 @@ export function registerIpc(deps: IpcDependencies): void {
         discard,
         closeSessions: () => deps.sessions.closeIn(root, worktreePath),
       })
-      if (!deleted.ok) return deleted
+      if (!deleted.ok) {
+        return deleted.reason === 'busy'
+          ? { ok: false, reason: 'failed', message: 'The worktree is being deleted.' }
+          : deleted
+      }
       // Its work thrown away, the issue it was for is no longer in progress.
       const issueId = projectIssue(deps.issues, project.id, deleted.issueId)
       try {
@@ -1970,21 +2040,15 @@ export function registerIpc(deps: IpcDependencies): void {
     )
   })
 
-  handle(
-    IpcChannel.startMergeAndDeletion,
-    async (_event, ...args): Promise<StartMergeAndDeletionResult> => {
-      const parsed = worktreeAgentArguments.safeParse(args)
-      if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-      const [root] = parsed.data
-      if (!isRemotePath(root)) return worktreeActions.startMergeAndDeletion(...parsed.data)
-      return (
-        (await remoteOf(root)?.startMergeAndDeletion(...parsed.data)) ?? {
-          ok: false,
-          message: NOT_ADDED,
-        }
-      )
-    },
-  )
+  handle(IpcChannel.mergeWorktree, async (_event, ...args): Promise<MergeWorktreeResult> => {
+    const parsed = mergeWorktreeArguments.safeParse(args)
+    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
+    const [root] = parsed.data
+    if (!isRemotePath(root)) return worktreeActions.mergeWorktree(...parsed.data)
+    return (
+      (await remoteOf(root)?.mergeWorktree(...parsed.data)) ?? { ok: false, message: NOT_ADDED }
+    )
+  })
 
   handle(IpcChannel.worktreeLosses, async (_event, ...args): Promise<WorktreeLossesResult> => {
     const parsed = worktreeArguments.safeParse(args)
@@ -3203,10 +3267,10 @@ export function registerIpc(deps: IpcDependencies): void {
       }
       return worktreeActions.removeWorktree(...parsed.data)
     },
-    startMergeAndDeletion: async (...args) => {
-      const parsed = worktreeAgentArguments.safeParse(args)
+    mergeWorktree: async (...args) => {
+      const parsed = mergeWorktreeArguments.safeParse(args)
       if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-      return worktreeActions.startMergeAndDeletion(...parsed.data)
+      return worktreeActions.mergeWorktree(...parsed.data)
     },
     worktreeLosses: async (...args) => {
       const parsed = worktreeArguments.safeParse(args)

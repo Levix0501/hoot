@@ -193,7 +193,11 @@ function IconControl({
   )
 }
 
-/** Merge over the changes: round, in the primary color, opening the agents to merge with. */
+/**
+ * Merge over the changes: round, in the primary color, merging with the agent
+ * that worked in the worktree, or opening the agents to merge with (see
+ * `MergeMenu`).
+ */
 function MergeButton({ item }: { item: WorkItem }) {
   return (
     <MergeMenu
@@ -203,14 +207,12 @@ function MergeButton({ item }: { item: WorkItem }) {
       trigger={
         <button
           type="button"
-          className="flex h-8 shrink-0 cursor-default items-center gap-1 rounded-full bg-primary ps-3 pe-2 text-[13px]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-primary/90"
+          className="flex h-8 shrink-0 cursor-default items-center gap-1 rounded-full bg-primary px-3 text-[13px]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 has-[svg]:pe-2 data-popup-open:bg-primary/90"
           data-testid="changes-merge"
         />
       }
-    >
-      Merge
-      <ChevronDownIcon className="size-4" />
-    </MergeMenu>
+      chevron={<ChevronDownIcon className="size-4" />}
+    />
   )
 }
 

@@ -68,8 +68,6 @@ export interface WorkSource {
   worktrees: Readonly<Record<string, readonly WorktreeInfo[] | undefined>>
   sessions: readonly WorkSession[]
   savedSessions: readonly SavedSessionInfo[]
-  /** The sessions that merge worktrees, by the worktree each merges. */
-  jobSessions: Readonly<Record<string, string>>
   queued: readonly QueuedIssue[]
   /** The issues whose worktree is being created for their agent. */
   sending: readonly number[]
@@ -117,8 +115,8 @@ const priorityOrder = (priority: IssuePriority): number => (priority === 0 ? 5 :
 
 /**
  * An issue's item in its worktree: its agents' state, from their sessions
- * there or the one merging it. Without one, its agents ended, unless one is
- * being sent the issue (`sending`), which starts.
+ * there. Without one, its agents ended, unless one is being sent the issue
+ * (`sending`), which starts.
  */
 function inWorktree(
   source: WorkSource,
@@ -126,12 +124,11 @@ function inWorktree(
   worktree: WorktreeInfo,
   sending: boolean,
 ): WorkItem {
-  const job = source.jobSessions[worktree.path]
   let shown: WorkSession | null = null
   let state: SessionState = sending ? 'starting' : 'ended'
   for (const session of source.sessions) {
     if (session.chatId !== null || session.toolId === 'shell') continue
-    if (session.worktreePath !== worktree.path && session.id !== job) continue
+    if (session.worktreePath !== worktree.path) continue
     const candidate = sessionState(session)
     const sooner =
       shown === null ||
@@ -298,7 +295,7 @@ export function nextToStart(source: AutoStartSource): WorkItem | null {
   // Whether an issue is under way does not depend on its agents: an issue
   // with a worktree of its own is, whatever their state.
   const { needsYou, working, queued } = workSections(
-    workItems({ ...source, sessions: [], savedSessions: [], jobSessions: {} }),
+    workItems({ ...source, sessions: [], savedSessions: [] }),
   )
   const sending = new Set(source.sending)
   const starting = queued.filter((item) => sending.has(item.issue.id)).length

@@ -218,10 +218,12 @@ export type MergePlanResult = { ok: true; plan: MergePlan } | { ok: false; messa
 
 /**
  * What came of deleting a worktree (see `WorktreeService.delete`), and once
- * it is deleted, the issue it was for (see `worktreeIssue`).
+ * it is deleted, the issue it was for (see `worktreeIssue`); `busy` while it
+ * is being deleted already.
  */
 export type WorktreeDeletion =
   | { ok: true; issueId: number | null; warning?: string }
+  | { ok: false; reason: 'busy' }
   | Exclude<DeleteWorktreeResult, { ok: true }>
 
 function deletionFailed(message: string): WorktreeDeletion {
@@ -1029,7 +1031,7 @@ export class WorktreeService extends EventEmitter<{
   ): Promise<WorktreeDeletion> {
     const state = this.projects.get(projectRoot)
     if (!state) return deletionFailed('The project is not in the list.')
-    if (state.busy.has(worktreePath)) return deletionFailed('The worktree is being deleted.')
+    if (state.busy.has(worktreePath)) return { ok: false, reason: 'busy' }
     // Not cleaned up meanwhile, as once its folder is moved aside before its
     // registrations go.
     state.busy.add(worktreePath)
@@ -1073,33 +1075,6 @@ export class WorktreeService extends EventEmitter<{
       state.busy.delete(worktreePath)
       await this.refresh(state)
     }
-  }
-
-  /**
-   * Whether nothing is left of a worktree that was deleted: nothing at its
-   * root, and none of the branches it had checked out, as Git says. Not when
-   * that cannot be told, as of a branch in a repository that is gone.
-   */
-  async nothingLeftOf(
-    worktreePath: string,
-    branches: ReadonlyArray<{ repository: string; branch: string }>,
-  ): Promise<boolean> {
-    if (!(await absent(worktreePath))) return false
-    const context = await this.options.gitContext()
-    for (const { repository, branch } of branches) {
-      const result = await git(context, [
-        '-C',
-        repository,
-        'show-ref',
-        '--verify',
-        '--quiet',
-        `refs/heads/${branch}`,
-      ])
-      // 1 is Git's answer for a branch it does not have; any other, that it has
-      // the branch, or that it cannot tell.
-      if (result.code !== 1) return false
-    }
-    return true
   }
 
   /** Reports the project's worktrees as they were last read, without those being deleted. */

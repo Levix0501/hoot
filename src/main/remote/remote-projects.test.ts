@@ -220,7 +220,7 @@ function fakeApi(
       message: 'Not now.',
     })),
     removeWorktree: vi.fn<HostApi['removeWorktree']>(async () => ({ ok: true })),
-    startMergeAndDeletion: vi.fn<HostApi['startMergeAndDeletion']>(async () => ({
+    mergeWorktree: vi.fn<HostApi['mergeWorktree']>(async () => ({
       ok: false,
       message: 'Not now.',
     })),
@@ -895,18 +895,47 @@ describe('the projects of another computer', () => {
     expect(api.worktreeLosses).toHaveBeenCalledWith(ROOT, created.path)
     expect(await computer.deleteWorktree(at(ROOT), at(created.path), true)).toEqual({ ok: true })
     expect(api.deleteWorktree).toHaveBeenCalledWith(ROOT, created.path, true)
-    expect(await computer.startMergeAndDeletion(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+    // Merge is asked there, and what came of it shows by this computer's ids and paths.
+    expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), 'claude')).toEqual({
       ok: false,
       message: 'Not now.',
     })
-    expect(api.startMergeAndDeletion).toHaveBeenCalledWith(ROOT, WORKTREE, 'claude')
+    expect(api.mergeWorktree).toHaveBeenCalledWith(ROOT, WORKTREE, 'claude')
+    api.mergeWorktree.mockResolvedValueOnce({
+      ok: true,
+      merge: 'deleted',
+      warning: 'A branch stayed.',
+    })
+    expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), null)).toEqual({
+      ok: true,
+      merge: 'deleted',
+      warning: 'A branch stayed.',
+    })
+    expect(api.mergeWorktree).toHaveBeenLastCalledWith(ROOT, WORKTREE, null)
+    api.mergeWorktree.mockResolvedValueOnce({ ok: true, merge: 'sent', sessionId: SESSION.id })
+    expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), null)).toEqual({
+      ok: true,
+      merge: 'sent',
+      sessionId: SESSION.id,
+    })
+    api.mergeWorktree.mockResolvedValueOnce({ ok: true, merge: 'start', session: SAVED })
+    expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), null)).toEqual({
+      ok: true,
+      merge: 'start',
+      session: {
+        ...SAVED,
+        folder: at(WORKTREE),
+        projectRoot: at(ROOT),
+        worktreePath: at(WORKTREE),
+      },
+    })
     expect(await computer.removeWorktree(at(ROOT), at(WORKTREE))).toEqual({ ok: true })
     expect(api.removeWorktree).toHaveBeenCalledWith(ROOT, WORKTREE)
 
     // Not by this computer's paths, nor another computer's.
     const refused = { ok: false, message: 'Invalid request.' }
     expect(await computer.removeWorktree(ROOT, at(WORKTREE))).toEqual(refused)
-    expect(await computer.startMergeAndDeletion(at(ROOT), WORKTREE, 'claude')).toEqual(refused)
+    expect(await computer.mergeWorktree(at(ROOT), WORKTREE, 'claude')).toEqual(refused)
     expect(await computer.worktreeLosses(at(ROOT), remotePath('cd'.repeat(32), WORKTREE))).toEqual(
       refused,
     )
@@ -924,13 +953,18 @@ describe('the projects of another computer', () => {
       message: 'Invalid project.',
     })
     expect(await computer.worktreeSubmodules(ROOT, participants)).toEqual([])
-    expect(api.startMergeAndDeletion).toHaveBeenCalledTimes(1)
+    expect(api.mergeWorktree).toHaveBeenCalledTimes(4)
     expect(api.createWorktree).toHaveBeenCalledTimes(1)
     // Nor a session the host did not list, or options it gave in a way this Hoot cannot read.
-    const job: SavedSessionInfo = { ...SAVED, id: 'saved-9', folder: ROOT, worktreePath: null }
-    api.startMergeAndDeletion.mockResolvedValueOnce({ ok: true, session: job })
+    const unlisted: SavedSessionInfo = { ...SAVED, id: 'saved-9' }
+    api.mergeWorktree.mockResolvedValueOnce({ ok: true, merge: 'start', session: unlisted })
     const unreadable = 'Mac mini answered in a way this Hoot cannot read.'
-    expect(await computer.startMergeAndDeletion(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+    expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), 'claude')).toEqual({
+      ok: false,
+      message: unreadable,
+    })
+    api.mergeWorktree.mockResolvedValueOnce({ ok: true, merge: 'sent', sessionId: 'session-9' })
+    expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), null)).toEqual({
       ok: false,
       message: unreadable,
     })

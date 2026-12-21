@@ -46,8 +46,6 @@ function workSource(view: ComputerView): WorkSource {
       offline,
     })),
     savedSessions: view.savedSessions,
-    // The phone is not told which sessions merge worktrees.
-    jobSessions: {},
     queued: view.queued ?? [],
     sending: view.sending,
   }

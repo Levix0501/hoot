@@ -19,7 +19,7 @@ import { autoUpdater } from 'electron-updater'
 import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
-import { MODEL_EVENT, MODEL_SWITCH_EVENT } from '../shared/hoot-cli'
+import { MODEL_EVENT, MODEL_SWITCH_EVENT, stopsAtRest } from '../shared/hoot-cli'
 import { ISSUE_MEDIA_SCHEME } from '../shared/issue-media'
 import {
   bareModel,
@@ -73,7 +73,7 @@ import {
 import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media-protocol'
 import { IssueStore } from './issues/issue-store'
 import { WorkQueue } from './issues/work-queue'
-import { completeIssue, discardIssue } from './issues/worktree-outcomes'
+import { completeIssue } from './issues/worktree-outcomes'
 import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
@@ -150,7 +150,7 @@ import { systemMemory } from './usage/system-memory'
 import { windowBackground } from './window-colors'
 import { deleteFolderApart } from './worktrees/deleter-process'
 import { WorktreeLayout } from './worktrees/layout'
-import { followProgramStatus, WorktreeJobs } from './worktrees/worktree-jobs'
+import { followProgramStatus, WorktreeMerges } from './worktrees/worktree-merges'
 import { WorktreeService } from './worktrees/worktree-service'
 import { WorktreeStore } from './worktrees/worktree-store'
 
@@ -1300,27 +1300,34 @@ function startWithDatabase(database: DatabaseSync): void {
       })
     }
   })
-  // The merges and deletions of worktrees whose agents run, followed up: the
-  // worktree's sessions close, once it is gone its issue is done after a
-  // merge and back to To Do after a deletion, and the job's session goes once
-  // nothing is left of the worktree.
-  const worktreeJobs = new WorktreeJobs({
-    closeSessionsIn: (root, worktreePath) => sessions.closeIn(root, worktreePath),
+  // The merges of worktrees by their own agents, followed up: the agent is
+  // sent the request once it is at rest, and each time it comes to rest
+  // after that, the worktree goes once nothing of it would be lost, its
+  // sessions closing, and the issue it was for is done.
+  const worktreeMerges = new WorktreeMerges({
     savedSessionIdOf: (id) => sessions.savedSessionIdOf(id),
+    snapshot: (id) => sessions.getSnapshot(id, true),
+    write: (id, data) => sessions.write(id, data, false),
     followStatus: followProgramStatus,
+    deleteWorktree: (root, worktreePath) =>
+      worktreeService.delete(root, worktreePath, {
+        discard: false,
+        closeSessions: () => sessions.closeIn(root, worktreePath),
+      }),
     completeIssue: (issueId) => completeIssue(issues, issueId),
-    discardIssue: (issueId) => discardIssue(issues, issueId),
-    nothingLeftOf: (worktreePath, branches) =>
-      worktreeService.nothingLeftOf(worktreePath, branches),
-    deleteSession: async (id) => {
-      await sessions.closeOf(id)
-      await chats.delete(id)
-    },
+    deletionFailed: (root, worktreePath, message) =>
+      getWindow()?.webContents.send(IpcChannel.worktreeDeletionFailed, root, worktreePath, message),
   })
-  worktreeService.on('changed', (root, list) => worktreeJobs.worktreesChanged(root, list))
-  worktreeService.on('removed', (root, paths) => worktreeJobs.worktreesRemoved(root, paths))
-  sessions.on('data', (id, data) => worktreeJobs.sessionData(id, data))
-  sessions.on('closed', (session) => worktreeJobs.sessionClosed(session.savedSessionId))
+  worktreeService.on('changed', (root, list) => worktreeMerges.worktreesChanged(root, list))
+  worktreeService.on('removed', (root, paths) => worktreeMerges.worktreesRemoved(root, paths))
+  sessions.on('data', (id, data, seq) => worktreeMerges.sessionData(id, data, seq))
+  sessions.on('updated', (session) => {
+    if (session.status === 'exited') worktreeMerges.sessionGone(session.id)
+  })
+  sessions.on('closed', (session) => worktreeMerges.sessionGone(session.id))
+  sessions.on('hook-event', (id, report) => {
+    if (stopsAtRest(report)) worktreeMerges.agentRested(id, report.startedAt)
+  })
   // The sessions hoot asks for, which the window starts in their issues' worktrees.
   const sessionStarts = new SessionStartRequests((request) => {
     const window = getWindow()
@@ -1553,7 +1560,7 @@ function startWithDatabase(database: DatabaseSync): void {
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
     worktrees: worktreeService,
-    worktreeJobs,
+    worktreeMerges,
     projectFolders: folders,
     sessionStarts,
     issueChat: { writers: issueWriters, media: chatMedia },

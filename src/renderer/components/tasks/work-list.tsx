@@ -51,7 +51,6 @@ export function useWorkSections(): WorkSections {
   const worktrees = useAppStore((state) => state.worktrees)
   const sessions = useAppStore((state) => state.sessions)
   const savedSessions = useAppStore((state) => state.savedSessions)
-  const jobSessions = useAppStore((state) => state.worktreeJobSessions)
   const sending = useAppStore((state) => state.sendingIssues)
   const queued = useWorkQueue((state) => state.queued)
   return useMemo(
@@ -63,12 +62,11 @@ export function useWorkSections(): WorkSections {
           worktrees,
           sessions,
           savedSessions,
-          jobSessions,
           queued,
           sending,
         }),
       ),
-    [issues, projects, worktrees, sessions, savedSessions, jobSessions, queued, sending],
+    [issues, projects, worktrees, sessions, savedSessions, queued, sending],
   )
 }
 
@@ -154,9 +152,9 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
 
 /**
  * What the context menu of an issue whose agent started holds: Review, which
- * opens its changes (`onReview`); Merge, the agents to merge its worktree
- * with, as its Merge in the sidebar has them (see `MergeSubmenu`), though
- * without the merge's session showing; and Discard, which deletes the
+ * opens its changes (`onReview`); Merge, as its worktree's Merge in the
+ * sidebar (see `MergeSubmenu`), though without the agent's session showing;
+ * and Discard, which deletes the
  * worktree and its branches without merging, asking first when that would
  * lose work (see `deleteWorktree`), after which the issue is no longer in
  * progress.
@@ -293,10 +291,8 @@ function WorkRow({
             align="start"
             testId="work-card-merge-agent"
             trigger={<Button size="sm" data-testid="work-card-merge" />}
-          >
-            Merge
-            <ChevronDownIcon data-icon="inline-end" />
-          </MergeMenu>
+            chevron={<ChevronDownIcon data-icon="inline-end" />}
+          />
           <Button
             variant="outline"
             size="sm"

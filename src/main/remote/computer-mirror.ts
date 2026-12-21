@@ -31,10 +31,10 @@ import type {
   CreateWorktreeRequest,
   CreateWorktreeResult,
   DeleteWorktreeResult,
+  MergeWorktreeResult,
   NewWorktreeOptionsResult,
   RemoveWorktreeResult,
   SendIssueToAgentResult,
-  StartMergeAndDeletionResult,
   WorktreeInfo,
   WorktreeLossesResult,
 } from '../../shared/worktrees'
@@ -58,6 +58,7 @@ import {
   hostHookEvent,
   hostList,
   hostListFolderResult,
+  hostMergeWorktreeResult,
   hostNewWorktreeOptionsResult,
   hostPath,
   hostProjectFolder,
@@ -840,17 +841,30 @@ export class ComputerMirror {
   }
 
   /**
-   * Makes the saved session there whose agent merges a worktree, then deletes
-   * it and its branch, as Merge does there.
+   * Merges a worktree there, as Merge does there: it is deleted at once, its
+   * agent's session there that runs is sent the request, or this window is
+   * to start the saved session there whose agent merges it.
    */
-  startMergeAndDeletion(
+  async mergeWorktree(
     root: string,
     worktreePath: string,
-    agentId: string,
-  ): Promise<StartMergeAndDeletionResult> {
-    return this.startWorktreeJob(root, worktreePath, (rpc, ...args) =>
-      rpc.startMergeAndDeletion(...args, agentId),
+    agentId: string | null,
+  ): Promise<MergeWorktreeResult> {
+    const projectRoot = this.ownPath(root)
+    const worktree = this.ownPath(worktreePath)
+    if (projectRoot === null || worktree === null) return { ok: false, message: 'Invalid request.' }
+    const answer = await this.ask(
+      hostMergeWorktreeResult,
+      (rpc) => rpc.mergeWorktree(projectRoot, worktree, agentId),
+      failedWith,
     )
+    if (!answer.ok || answer.merge === 'deleted') return answer
+    // The computer listed the session before it answered, unless it was taken for another's.
+    if (answer.merge === 'sent') {
+      return this.sessions.has(answer.sessionId) ? answer : failedWith(this.unreadable())
+    }
+    const session = this.savedSessions.find((known) => known.id === answer.session.id)
+    return session ? { ok: true, merge: 'start', session } : failedWith(this.unreadable())
   }
 
   /** Whether deleting a worktree there would lose work, as Delete asks there. */
@@ -905,25 +919,6 @@ export class ComputerMirror {
     const session = this.savedSessions.find((known) => known.id === answer.session.id)
     if (!session) return creationFailedWith(this.unreadable())
     return { ...answer, path: this.windowPath(answer.path), session }
-  }
-
-  private async startWorktreeJob(
-    root: string,
-    worktreePath: string,
-    call: (rpc: HostRpc, root: string, worktreePath: string) => Promise<unknown>,
-  ): Promise<{ ok: true; session: SavedSessionInfo } | { ok: false; message: string }> {
-    const projectRoot = this.ownPath(root)
-    const worktree = this.ownPath(worktreePath)
-    if (projectRoot === null || worktree === null) return { ok: false, message: 'Invalid request.' }
-    const answer = await this.ask(
-      hostCreateSavedResult,
-      (rpc) => call(rpc, projectRoot, worktree),
-      failedWith,
-    )
-    if (!answer.ok) return answer
-    // The computer listed it before it answered, unless it was taken for another's.
-    const session = this.savedSessions.find((known) => known.id === answer.session.id)
-    return session ? { ok: true, session } : failedWith(this.unreadable())
   }
 
   private notConnected(): string {

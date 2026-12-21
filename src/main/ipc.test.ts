@@ -31,8 +31,8 @@ import type { SessionSnapshot } from '../shared/pty-protocol'
 import type { WriterAgent } from './issue-chat/writer-agent'
 import type { HostApi } from './remote/remote-host'
 import { removeTestFolder } from './test-support'
-import { mergeInstruction } from './worktrees/merge'
-import type { WorktreeJob } from './worktrees/worktree-jobs'
+import { mergeRequest } from './worktrees/merge'
+import type { WorktreeMerge } from './worktrees/worktree-merges'
 
 type Listener = (event: { sender: unknown }, ...args: unknown[]) => unknown
 
@@ -311,7 +311,15 @@ const worktreeAt = {
   lockReason: null,
   innerMembers: [],
 }
-const worktreeJobs = { start: vi.fn<(job: WorktreeJob) => void>() }
+const worktreeMerges = {
+  start: vi.fn<(merge: WorktreeMerge) => void>(),
+  underWay: vi.fn<
+    (
+      root: string,
+      worktreePath: string,
+    ) => { savedSessionId: string; sessionId: string | null } | null
+  >(() => null),
+}
 const worktrees = Object.assign(emitter(), {
   known: vi.fn<() => Record<string, unknown[]>>(() => ({ [project.root]: [worktreeAt] })),
   currentWorktree: vi.fn<() => Promise<typeof worktreeAt | null>>(async () => worktreeAt),
@@ -480,7 +488,7 @@ const mirror = {
     message: 'Not now.',
   })),
   removeWorktree: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
-  startMergeAndDeletion: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+  mergeWorktree: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
     ok: false,
     message: 'Not now.',
   })),
@@ -782,7 +790,7 @@ beforeEach(() => {
     chats,
     updates,
     worktrees,
-    worktreeJobs,
+    worktreeMerges,
     projectFolders,
     sessionStarts,
     sidebar,
@@ -1788,17 +1796,66 @@ describe('the messages of worktrees', () => {
     expect(worktrees.newWorktreeOptions).toHaveBeenCalledTimes(2)
   })
 
-  it('start a merge and deletion in the project folder, named after the worktree, unless it or the folder is gone', async () => {
+  it('merge a worktree that holds nothing unmerged by deleting it at once, and make the issue it was for done', async () => {
     const at = saved.worktreePath!
-    // A worktree that is gone is said, and nothing is made.
-    expect(await invoke(IpcChannel.startMergeAndDeletion, project.root, at, 'codex')).toEqual({
+    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+      ok: true,
+      merge: 'deleted',
+    })
+    expect(worktrees.losses).toHaveBeenCalledWith(project.root, at)
+    expect(worktrees.delete).toHaveBeenCalledWith(project.root, at, {
+      discard: false,
+      closeSessions: expect.any(Function),
+    })
+    await worktrees.delete.mock.calls[0][2].closeSessions()
+    expect(sessionManager.closeIn).toHaveBeenCalledWith(project.root, at)
+    // No agent is asked, and for no issue, none changes.
+    expect(worktrees.planMerge).not.toHaveBeenCalled()
+    expect(worktreeMerges.start).not.toHaveBeenCalled()
+    expect(chats.createSavedSession).not.toHaveBeenCalled()
+    expect(issues.update).not.toHaveBeenCalled()
+
+    // The issue it was for, while it is the project's, is done.
+    const ours = { ...created, id: 12, projectId: project.id, status: 'in_progress' as const }
+    issues.get.mockReturnValueOnce(ours).mockReturnValueOnce(ours)
+    worktrees.delete.mockResolvedValueOnce({ ok: true, issueId: 12, warning: 'A branch stayed.' })
+    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+      ok: true,
+      merge: 'deleted',
+      warning: 'A branch stayed.',
+    })
+    expect(issues.update).toHaveBeenCalledWith(12, { status: 'done' })
+    issues.update.mockClear()
+    issues.get.mockReturnValueOnce({ ...ours, projectId: 2 })
+    worktrees.delete.mockResolvedValueOnce({ ok: true, issueId: 12 })
+    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+      ok: true,
+      merge: 'deleted',
+    })
+    expect(issues.update).not.toHaveBeenCalled()
+
+    // What stopped it is said.
+    worktrees.delete.mockResolvedValueOnce({ ok: false, reason: 'busy' })
+    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+      ok: false,
+      message: 'The worktree is being deleted.',
+    })
+    worktrees.delete.mockResolvedValueOnce({ ok: false, reason: 'failed', message: 'No.' })
+    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+      ok: false,
+      message: 'No.',
+    })
+    worktrees.losses.mockResolvedValueOnce({ ok: false, message: 'The worktree no longer exists.' })
+    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
       ok: false,
       message: 'The worktree no longer exists.',
     })
-    expect(worktrees.planMerge).toHaveBeenCalledWith(project.root, at)
-    expect(chats.createSavedSession).not.toHaveBeenCalled()
-    expect(worktreeJobs.start).not.toHaveBeenCalled()
+    expect(worktrees.planMerge).not.toHaveBeenCalled()
+    expect(issues.update).not.toHaveBeenCalled()
+  })
 
+  describe('ask an agent to merge a worktree that holds work not merged', () => {
+    const at = saved.worktreePath!
     const plan = {
       worktreeName: 'Fix login bug',
       worktreePath: at,
@@ -1808,82 +1865,205 @@ describe('the messages of worktrees', () => {
         { path: `${project.root}/inner`, branch: null, into: 'main' },
       ],
     }
-    worktrees.planMerge.mockResolvedValueOnce({ ok: true, plan })
-    expect(await invoke(IpcChannel.startMergeAndDeletion, project.root, at, 'codex')).toEqual({
-      ok: true,
-      session: local,
-    })
-    expect(chats.createSavedSession).toHaveBeenCalledWith(
-      project.root,
-      null,
-      {
-        toolId: 'codex',
-        providerId: OWN_PROVIDER_IDS.codex,
-        model: null,
-        agentId: 'codex',
-      },
-      {
-        name: 'Merge & Delete Fix login bug',
-        firstMessage: mergeInstruction(plan),
-      },
-    )
-    // Followed up from here: for no issue, with none.
-    expect(worktreeJobs.start).toHaveBeenCalledWith({
-      kind: 'merge',
-      savedSessionId: local.id,
-      projectRoot: project.root,
-      worktreePath: at,
-      issueId: null,
-      branches: [{ repository: project.root, branch: 'fix-login-bug' }],
-    })
-    // Hoot deletes nothing itself.
-    expect(sessionManager.closeIn).not.toHaveBeenCalled()
-    expect(chats.removeForWorktree).not.toHaveBeenCalled()
-
-    vi.clearAllMocks()
-    expect(
-      await invoke(IpcChannel.startMergeAndDeletion, '/work/other', at, 'codex'),
-    ).toMatchObject({
-      ok: false,
-      message: 'The project is not in the list.',
-    })
-    expect(await invoke(IpcChannel.startMergeAndDeletion, project.root, at, 'shell')).toMatchObject(
-      {
-        ok: false,
-      },
-    )
-    expect(worktrees.planMerge).not.toHaveBeenCalled()
-    expect(worktreeJobs.start).not.toHaveBeenCalled()
-  })
-
-  it("follow up a merge and deletion of an issue's worktree with the issue, when it is the project's", async () => {
-    const at = saved.worktreePath!
-    const startWith = async (issueId: number | null, issue: Issue | null = null) => {
-      if (issueId !== null) issues.get.mockReturnValueOnce(issue)
-      worktrees.planMerge.mockResolvedValueOnce({
-        ok: true,
-        plan: {
-          worktreeName: 'fix/login-error',
-          worktreePath: at,
-          issueId,
-          repositories: [{ path: project.root, branch: 'fix/login-error', into: 'main' }],
-        },
-      })
-      await invoke(IpcChannel.startMergeAndDeletion, project.root, at, 'codex')
-      return worktreeJobs.start.mock.calls.at(-1)?.[0].issueId
+    /** Another saved session in the worktree, opened after `saved`. */
+    const later: SavedSessionInfo = { ...saved, id: 'saved-2', lastOpenedAt: 5_000 }
+    /** A session of a saved session. */
+    const sessionOf = (savedSessionId: string, id: string, status: SessionInfo['status']) => {
+      const session: SessionInfo = {
+        id,
+        projectRoot: project.root,
+        worktreePath: at,
+        chatId: null,
+        savedSessionId,
+        toolId: 'claude',
+        providerId: null,
+        issueId: null,
+        status,
+        exit: null,
+        program: null,
+      }
+      ownSessions.set(id, session)
     }
-    const ours = { ...created, id: 12, projectId: project.id }
 
-    expect(await startWith(12, ours)).toBe(12)
-    expect(issues.get).toHaveBeenLastCalledWith(12)
-    // An issue that is gone, or of another project, is none.
-    expect(await startWith(12)).toBeNull()
-    expect(await startWith(12, { ...ours, projectId: 2 })).toBeNull()
-    // So is that of a worktree for none.
-    issues.get.mockClear()
-    expect(await startWith(null)).toBeNull()
-    expect(issues.get).not.toHaveBeenCalled()
-    expect(worktreeJobs.start).toHaveBeenCalledTimes(4)
+    beforeEach(() => {
+      worktrees.losses.mockResolvedValue({ ok: true, losesWork: true })
+      worktrees.planMerge.mockResolvedValue({ ok: true, plan })
+      chats.listSavedSessions.mockReturnValue([saved, later, local])
+    })
+
+    afterEach(() => {
+      worktrees.losses.mockReset()
+      worktrees.losses.mockResolvedValue({ ok: true, losesWork: false })
+      worktrees.planMerge.mockReset()
+      worktrees.planMerge.mockResolvedValue({
+        ok: false,
+        message: 'The worktree no longer exists.',
+      })
+      chats.listSavedSessions.mockReset()
+      chats.listSavedSessions.mockReturnValue([saved, local])
+      worktreeMerges.underWay.mockReset()
+      worktreeMerges.underWay.mockReturnValue(null)
+    })
+
+    it("the agent of the worktree's session that runs, opened last, sent the request at once", async () => {
+      sessionOf(saved.id, 'session-1', 'running')
+      sessionOf(later.id, 'session-2', 'exited')
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+        ok: true,
+        merge: 'sent',
+        sessionId: 'session-1',
+      })
+      expect(worktrees.planMerge).toHaveBeenCalledWith(project.root, at)
+      expect(worktreeMerges.start).toHaveBeenCalledWith({
+        projectRoot: project.root,
+        worktreePath: at,
+        issueId: null,
+        savedSessionId: saved.id,
+        runningSessionId: 'session-1',
+        request: mergeRequest(plan),
+      })
+      // Hoot deletes nothing itself, until the agent has merged it.
+      expect(worktrees.delete).not.toHaveBeenCalled()
+      expect(sessionManager.closeIn).not.toHaveBeenCalled()
+      expect(chats.createSavedSession).not.toHaveBeenCalled()
+
+      // Of two that run, the one opened last.
+      sessionOf(later.id, 'session-2', 'running')
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, 'codex')).toEqual({
+        ok: true,
+        merge: 'sent',
+        sessionId: 'session-2',
+      })
+      expect(worktreeMerges.start).toHaveBeenLastCalledWith(
+        expect.objectContaining({ savedSessionId: later.id, runningSessionId: 'session-2' }),
+      )
+    })
+
+    it('else that of the one opened last, which is to start, sent the request once it is ready', async () => {
+      sessionOf(saved.id, 'session-1', 'exited')
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+        ok: true,
+        merge: 'start',
+        session: later,
+      })
+      expect(worktreeMerges.start).toHaveBeenCalledWith({
+        projectRoot: project.root,
+        worktreePath: at,
+        issueId: null,
+        savedSessionId: later.id,
+        runningSessionId: null,
+        request: mergeRequest(plan),
+      })
+      expect(chats.createSavedSession).not.toHaveBeenCalled()
+    })
+
+    it('else one of the agent chosen, made in the worktree, which has it as its first message', async () => {
+      chats.listSavedSessions.mockReturnValue([local])
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, 'codex')).toEqual({
+        ok: true,
+        merge: 'start',
+        session: saved,
+      })
+      expect(chats.createSavedSession).toHaveBeenCalledWith(
+        project.root,
+        at,
+        {
+          toolId: 'codex',
+          providerId: OWN_PROVIDER_IDS.codex,
+          model: null,
+          agentId: 'codex',
+        },
+        { firstMessage: mergeRequest(plan) },
+      )
+      expect(worktreeMerges.start).toHaveBeenCalledWith({
+        projectRoot: project.root,
+        worktreePath: at,
+        issueId: null,
+        savedSessionId: saved.id,
+        runningSessionId: null,
+        request: null,
+      })
+
+      // None chosen, or one that is gone.
+      vi.clearAllMocks()
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+        ok: false,
+        message: 'No agent has worked in the worktree.',
+      })
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, 'shell')).toEqual({
+        ok: false,
+        message: 'The agent no longer exists.',
+      })
+      expect(chats.createSavedSession).not.toHaveBeenCalled()
+      expect(worktreeMerges.start).not.toHaveBeenCalled()
+    })
+
+    it("with the issue the worktree is for, when it is the project's", async () => {
+      const startWith = async (issueId: number | null, issue: Issue | null = null) => {
+        if (issueId !== null) issues.get.mockReturnValueOnce(issue)
+        worktrees.planMerge.mockResolvedValueOnce({ ok: true, plan: { ...plan, issueId } })
+        await invoke(IpcChannel.mergeWorktree, project.root, at, null)
+        return worktreeMerges.start.mock.calls.at(-1)?.[0].issueId
+      }
+      const ours = { ...created, id: 12, projectId: project.id }
+
+      expect(await startWith(12, ours)).toBe(12)
+      expect(issues.get).toHaveBeenLastCalledWith(12)
+      // An issue that is gone, or of another project, is none.
+      expect(await startWith(12)).toBeNull()
+      expect(await startWith(12, { ...ours, projectId: 2 })).toBeNull()
+      // So is that of a worktree for none.
+      issues.get.mockClear()
+      expect(await startWith(null)).toBeNull()
+      expect(issues.get).not.toHaveBeenCalled()
+      expect(worktreeMerges.start).toHaveBeenCalledTimes(4)
+    })
+
+    it('showing the session of a merge under way instead of asking again', async () => {
+      worktreeMerges.underWay.mockReturnValueOnce({
+        savedSessionId: saved.id,
+        sessionId: 'session-1',
+      })
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+        ok: true,
+        merge: 'sent',
+        sessionId: 'session-1',
+      })
+      worktreeMerges.underWay.mockReturnValueOnce({ savedSessionId: saved.id, sessionId: null })
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+        ok: true,
+        merge: 'start',
+        session: saved,
+      })
+      expect(worktreeMerges.underWay).toHaveBeenCalledWith(project.root, at)
+      expect(worktrees.losses).not.toHaveBeenCalled()
+      expect(worktreeMerges.start).not.toHaveBeenCalled()
+    })
+
+    it('unless the worktree is gone, or the project is not in the list', async () => {
+      worktrees.planMerge.mockResolvedValueOnce({
+        ok: false,
+        message: 'The worktree no longer exists.',
+      })
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
+        ok: false,
+        message: 'The worktree no longer exists.',
+      })
+      expect(worktreeMerges.start).not.toHaveBeenCalled()
+
+      vi.clearAllMocks()
+      expect(await invoke(IpcChannel.mergeWorktree, '/work/other', at, 'codex')).toEqual({
+        ok: false,
+        message: 'The project is not in the list.',
+      })
+      expect(await invoke(IpcChannel.mergeWorktree, project.root, at, '')).toEqual({
+        ok: false,
+        message: 'Invalid request.',
+      })
+      expect(worktrees.losses).not.toHaveBeenCalled()
+      expect(worktrees.planMerge).not.toHaveBeenCalled()
+      expect(worktreeMerges.start).not.toHaveBeenCalled()
+    })
   })
 
   it('tell whether deleting a worktree loses work, for a project in the list', async () => {
@@ -2750,10 +2930,10 @@ describe("the worktrees of other computers' projects", () => {
     expect(mirror.createWorktree).toHaveBeenCalledWith(request)
     expect(await invoke(IpcChannel.removeWorktree, root, worktreePath)).toEqual({ ok: true })
     expect(mirror.removeWorktree).toHaveBeenCalledWith(root, worktreePath)
-    await invoke(IpcChannel.startMergeAndDeletion, root, worktreePath, 'agent-2')
+    await invoke(IpcChannel.mergeWorktree, root, worktreePath, 'agent-2')
     // By that computer's agents, which this one does not know, and followed up there.
-    expect(mirror.startMergeAndDeletion).toHaveBeenCalledWith(root, worktreePath, 'agent-2')
-    expect(worktreeJobs.start).not.toHaveBeenCalled()
+    expect(mirror.mergeWorktree).toHaveBeenCalledWith(root, worktreePath, 'agent-2')
+    expect(worktreeMerges.start).not.toHaveBeenCalled()
     expect(await invoke(IpcChannel.worktreeLosses, root, worktreePath)).toEqual({
       ok: true,
       losesWork: true,
@@ -2785,9 +2965,7 @@ describe("the worktrees of other computers' projects", () => {
     })
     const refused = { ok: false, message: notAdded }
     expect(await invoke(IpcChannel.removeWorktree, gone, worktreePath)).toEqual(refused)
-    expect(await invoke(IpcChannel.startMergeAndDeletion, gone, worktreePath, 'agent-2')).toEqual(
-      refused,
-    )
+    expect(await invoke(IpcChannel.mergeWorktree, gone, worktreePath, 'agent-2')).toEqual(refused)
     expect(await invoke(IpcChannel.worktreeLosses, gone, worktreePath)).toEqual(refused)
     expect(await invoke(IpcChannel.deleteWorktree, gone, worktreePath, true)).toEqual({
       ...refused,
@@ -2864,9 +3042,13 @@ describe("the worktrees of other computers' projects", () => {
       discard: true,
       closeSessions: expect.any(Function),
     })
-    expect(await api.startMergeAndDeletion(project.root, saved.worktreePath, 'codex')).toEqual({
-      ok: false,
-      message: 'The worktree no longer exists.',
+    expect(await api.mergeWorktree(project.root, saved.worktreePath, 'codex')).toEqual({
+      ok: true,
+      merge: 'deleted',
+    })
+    expect(worktrees.delete).toHaveBeenLastCalledWith(project.root, saved.worktreePath, {
+      discard: false,
+      closeSessions: expect.any(Function),
     })
     expect(await api.removeWorktree(project.root, saved.worktreePath)).toEqual({ ok: true })
     expect(worktrees.removeMissing).toHaveBeenCalledWith(
@@ -2889,7 +3071,7 @@ describe("the worktrees of other computers' projects", () => {
       ok: false,
       message: 'Invalid request.',
     })
-    expect(await api.startMergeAndDeletion('/etc', saved.worktreePath, 'codex')).toMatchObject({
+    expect(await api.mergeWorktree('/etc', saved.worktreePath, null)).toMatchObject({
       ok: false,
       message: 'The project is not in the list.',
     })

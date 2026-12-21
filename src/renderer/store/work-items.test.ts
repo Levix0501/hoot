@@ -113,7 +113,6 @@ function source(changes: Partial<WorkSource> = {}): WorkSource {
     worktrees: {},
     sessions: [],
     savedSessions: [],
-    jobSessions: {},
     queued: [],
     sending: [],
     ...changes,
@@ -256,17 +255,6 @@ describe('workItems', () => {
       state: 'ended',
       sessionId: null,
     })
-  })
-
-  it('counts the session merging a worktree as one of its agents', () => {
-    const merging = session(null, { programStatus: 'working' })
-    const work = source({
-      issues: [issue(1)],
-      worktrees: { [ROOT]: [worktree(1)] },
-      sessions: [merging],
-      jobSessions: { [worktree(1).path]: merging.id },
-    })
-    expect(workItems(work)[0]).toMatchObject({ stage: 'working', sessionId: merging.id })
   })
 
   it("opens the worktree's latest saved session again while none of its agents' is open", () => {

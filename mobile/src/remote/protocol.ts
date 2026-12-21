@@ -74,7 +74,7 @@ export const UNTIMED_HOST_CALLS = [
   'worktreeSubmodules',
   'createWorktree',
   'removeWorktree',
-  'startMergeAndDeletion',
+  'mergeWorktree',
   'worktreeLosses',
   'deleteWorktree',
   'sendIssueToAgent',

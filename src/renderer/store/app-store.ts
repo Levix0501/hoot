@@ -387,11 +387,6 @@ export interface AppState {
    * their session opens or creating it fails.
    */
   sendingIssues: readonly number[]
-  /**
-   * The session each Merge of a worktree opened, by the worktree it merges, as
-   * long as Hoot runs; the Tasks page shows its state as the work's.
-   */
-  worktreeJobSessions: Readonly<Record<string, string>>
   /** What the window shows; `null` for the empty page. */
   currentPage: Page | null
   /**
@@ -818,24 +813,20 @@ export interface AppState {
   openNewWorktreeDialog(projectRoot: string, from?: NewWorktreeRequest['from']): void
   closeNewWorktreeDialog(): void
   /**
-   * Merges a worktree into the project's own folder with an agent, then
-   * deletes it and its branch, as its Merge menu does. While the
-   * session it last opened for that with the worktree has its agent running,
-   * as it has since it started, that session shows, and nothing else
-   * happens. Otherwise it opens a new session of the agent in the project's
-   * own folder, named after the worktree, which is told what to merge and
-   * delete and judges the rest itself, with nothing checked first. With
-   * `show: false`, the page stays as it is: the session starts without its
-   * page showing, and one already running is left as it is. Only a project
-   * folder or worktree that is gone stops it, which Hoot says. The worktree's
-   * open sessions leave the window at once, as the main process closes them;
-   * its row goes once Git no longer lists it, and its issue is done then (see
-   * `WorktreeJobs`).
+   * Merges a worktree into what the project's own folder has checked out, as
+   * its Merge does: a worktree that holds nothing not merged is deleted at
+   * once, with its branches; otherwise its own agent is asked to merge it,
+   * that of the session in it the user opened last, or with none, the agent
+   * `agentId`, in a new session in it. Once the agent has merged it, Hoot
+   * deletes the worktree and its branches, and the issue it was for is done
+   * (see `WorktreeMerges`). The agent's session shows, started when it does
+   * not run, unless `show` is false: the page stays as it is then. Only a
+   * project folder or worktree that is gone stops it, which Hoot says.
    */
-  mergeAndDeleteWorktree(
+  mergeWorktree(
     projectRoot: string,
     worktreePath: string,
-    agentId: string,
+    agentId: string | null,
     options?: { show?: boolean },
   ): Promise<void>
   /**
@@ -1398,11 +1389,6 @@ function pathText(path: string): ReactNode {
 /** The message of something thrown, such as a failed call to the main process. */
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-/** What Hoot keeps the merge of a worktree of a project by. */
-function worktreeJobKey(projectRoot: string, worktreePath: string): string {
-  return JSON.stringify([projectRoot, worktreePath])
 }
 
 /** True while a session is starting or running. */
@@ -2322,42 +2308,25 @@ export const useAppStore = create<AppState>()((set, get) => {
       : (parseRemotePath(path)?.path ?? path)
   }
 
-  /** The worktrees whose merge session is being made, by `worktreeJobKey`. */
-  const jobsStarting = new Set<string>()
-  /**
-   * The session of the merge session Hoot last opened for each worktree, by
-   * `worktreeJobKey`, which shows again while its agent runs, as it has
-   * since it started.
-   */
-  const jobSessions = new Map<string, string>()
+  /** The worktrees whose merge is being asked for, by root, until the main process answers. */
+  const mergesAsked = new Set<string>()
 
   /**
-   * Has an agent merge and delete a worktree in a new session in the
-   * project's own folder, as its Merge menus do (see
-   * `mergeAndDeleteWorktree`). Unless `show` is false, the session's page
-   * shows.
+   * Has a worktree merged, as its Merge menus do (see `mergeWorktree`).
+   * Unless `show` is false, the page of the session of the agent that
+   * merges it shows.
    */
-  const startWorktreeJob = async (
+  const mergeNow = async (
     projectRoot: string,
     worktreePath: string,
-    agentId: string,
-    show = true,
+    agentId: string | null,
+    show: boolean,
   ) => {
-    const key = worktreeJobKey(projectRoot, worktreePath)
-    const shown = jobSessions.get(key)
-    const running = get().sessions.find(
-      (session) => session.id === shown && isSessionRunning(session),
-    )
-    if (running) {
-      if (show) get().selectSession(running.id)
-      return
-    }
-    jobSessions.delete(key)
     // As for a new session: an agent turned off since the menu showed starts
     // nothing. Another computer's agents are that computer's to check.
-    const { tools, providers } = get()
-    if (!isRemotePath(projectRoot)) {
-      if (agentsChecking(tools, get().providers)) return
+    if (agentId !== null && !isRemotePath(projectRoot)) {
+      const { tools, providers } = get()
+      if (agentsChecking(tools, providers)) return
       if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
         toast.error('Could not start a session.', {
           description: 'Install an agent or turn one on in the Agents page first.',
@@ -2367,43 +2336,54 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     }
     // Chosen again while the first choice is being made.
-    if (jobsStarting.has(key)) return
-    jobsStarting.add(key)
+    if (mergesAsked.has(worktreePath)) return
+    mergesAsked.add(worktreePath)
+    // Gone from the window once it is deleted.
+    const name = worktreeName(projectRoot, worktreePath)
     const result = await api
-      .startMergeAndDeletion(projectRoot, worktreePath, agentId)
+      .mergeWorktree(projectRoot, worktreePath, agentId)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      .finally(() => jobsStarting.delete(key))
+      .finally(() => mergesAsked.delete(worktreePath))
     if (!result.ok) {
-      toast.error(`Could not merge and delete ${worktreeName(projectRoot, worktreePath)}.`, {
-        description: result.message,
-      })
+      toast.error(`Could not merge ${name}.`, { description: result.message })
       return
     }
-    // The main process closes the worktree's open sessions, for none to run in
-    // the folder the agent deletes: they leave the window at once, as closing
-    // them does.
-    const open = openSessionsOf(get(), projectRoot, worktreePath)
-    if (open.length > 0) removeSessions(open.map((session) => session.id))
-    if (show) {
-      // The change event may have shown it already.
-      set((state) => ({
-        savedSessions: state.savedSessions.some((saved) => saved.id === result.session.id)
-          ? state.savedSessions
-          : [...state.savedSessions, result.session].toSorted((a, b) => a.createdAt - b.createdAt),
-      }))
-      get().openSavedSession(result.session.id)
-    } else {
-      startUnseen(result.session)
+    switch (result.merge) {
+      case 'deleted':
+        if (result.warning !== undefined) {
+          toast.warning('Some branches were not deleted.', { description: result.warning })
+        }
+        closeEndedSessionsIn(worktreePath)
+        return
+      case 'sent':
+        if (show) get().selectSession(result.sessionId)
+        return
+      case 'start':
+        startMerging(result.session, show)
     }
+  }
+
+  /**
+   * Starts the agent of a saved session that is to merge its worktree, a new
+   * one or one whose agent does not run, as opening it does (see
+   * `openSavedSession`); unless `show`, without its page showing.
+   */
+  const startMerging = (saved: SavedSessionInfo, show: boolean) => {
+    // The change event may have shown it already.
+    set((state) => ({
+      savedSessions: state.savedSessions.some((entry) => entry.id === saved.id)
+        ? state.savedSessions
+        : [...state.savedSessions, saved].toSorted((a, b) => a.createdAt - b.createdAt),
+    }))
+    get().openSavedSession(saved.id, { show })
+    if (show) return
+    // Not shown, its terminal view does not start it: it starts with the terminal's size.
     const opened = get().sessions.find(
-      (session) => session.savedSessionId === result.session.id && isSessionRunning(session),
+      (session) => session.savedSessionId === saved.id && session.status === 'starting',
     )
-    if (opened) {
-      jobSessions.set(key, opened.id)
-      set((state) => ({
-        worktreeJobSessions: { ...state.worktreeJobSessions, [worktreePath]: opened.id },
-      }))
-    }
+    if (opened === undefined) return
+    const terminal = terminals.get(opened.id)?.terminal
+    void get().launchSession(opened.id, terminal?.cols ?? 80, terminal?.rows ?? 24)
   }
 
   /** Closes the ended sessions of a worktree that is gone, as its deletion does. */
@@ -2931,7 +2911,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     paneResizing: false,
     addProjectConfirmation: null,
     sendingIssues: [],
-    worktreeJobSessions: {},
     currentPage: null,
     workPanelSessionId: null,
     workPanelIssueId: null,
@@ -3358,7 +3337,15 @@ export const useAppStore = create<AppState>()((set, get) => {
         applyWorktrees(root, worktrees)
       })
       // Before the worktrees show without them.
-      api.onWorktreesRemoved((_root, paths) => forgetWorktrees(paths))
+      api.onWorktreesRemoved((_root, paths) => {
+        forgetWorktrees(paths)
+        // As a merged worktree its agent's merge went with (see `WorktreeMerges`).
+        for (const path of paths) closeEndedSessionsIn(path)
+      })
+      // A worktree its agent merged that Hoot could not delete then.
+      api.onWorktreeDeletionFailed((root, path, message) => {
+        toast.error(`Could not delete ${worktreeName(root, path)}.`, { description: message })
+      })
       // Changes reported while the list is read are newer than the list.
       const changedFolders = new Set<string>()
       api.onProjectFolderChanged((root, folder) => {
@@ -3752,8 +3739,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       addSession(projectRoot, 'shell', worktreePath)
     },
 
-    mergeAndDeleteWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
-      return startWorktreeJob(projectRoot, worktreePath, agentId, show)
+    mergeWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
+      return mergeNow(projectRoot, worktreePath, agentId, show)
     },
 
     async deleteWorktree(projectRoot, worktreePath, verb = 'delete') {

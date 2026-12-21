@@ -260,7 +260,7 @@ describe('IssueWriter', () => {
       '/api/session/ses_1/prompt',
     ])
     expect(promptTexts()[1]).toContain(
-      '<draft>\n<title>Fix it</title>\n<project>docs</project>\n<priority>none</priority>\n<branch>fix/vat</branch>',
+      '<draft>\n<project>docs</project>\n<description>\nEdited\n</description>\n<title>Fix it</title>\n<priority>none</priority>\n<branch>fix/vat</branch>\n</draft>',
     )
   })
 

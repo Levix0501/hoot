@@ -76,13 +76,13 @@ describe('composeTurn', () => {
     expect(text).toBe(
       [
         '<draft>',
-        '<title>Fix the total</title>',
         '<project>earn-haitu</project>',
-        '<priority>medium</priority>',
-        '<branch>fix/cart-total</branch>',
         '<description>',
         'The cart adds tax twice.',
         '</description>',
+        '<title>Fix the total</title>',
+        '<priority>medium</priority>',
+        '<branch>fix/cart-total</branch>',
         '</draft>',
         '',
         '<attachments>',
@@ -108,7 +108,7 @@ describe('composeTurn', () => {
         attachments: [],
       }),
     ).toContain(
-      '<title>Fix it</title>\n<project></project>\n<priority>none</priority>\n<branch></branch>',
+      '<project></project>\n<description>\nWhy\n</description>\n<title>Fix it</title>\n<priority>none</priority>\n<branch></branch>',
     )
   })
 })
@@ -194,34 +194,99 @@ describe('withShown', () => {
 
 /** A reply with an issue whose project is written as `project`. */
 const withProject = (project: string) =>
-  parseReply(`<issue><title>A</title><project>${project}</project><description>B</description>`)
+  parseReply(`<issue><description>B</description><title>A</title><project>${project}</project>`)
 
 /** A reply with an issue whose branch is written as `branch`. */
 const withBranch = (branch: string) =>
-  parseReply(`<issue><title>A</title><branch>${branch}</branch><description>B</description>`)
+  parseReply(`<issue><description>B</description><title>A</title><branch>${branch}</branch>`)
 
 /** A reply with an issue whose priority is written as `priority`. */
 const withPriority = (priority: string) =>
-  parseReply(`<issue><title>A</title><priority>${priority}</priority><description>B</description>`)
+  parseReply(`<issue><description>B</description><title>A</title><priority>${priority}</priority>`)
 
-/** A reply with an issue of `title` and `description`. */
+/** A reply with an issue of `description` and `title`. */
 const described = (title: string, description: string) =>
-  parseReply(`<issue><title>${title}</title><description>\n${description}\n</description>`)
+  parseReply(`<issue><description>\n${description}\n</description><title>${title}</title>`)
 
 describe('parseReply', () => {
-  it('reads an issue', () => {
+  const cartTotal = {
+    kind: 'issue',
+    issue: {
+      title: 'Fix the cart total',
+      project: 'storefront',
+      priority: 2,
+      branch: 'fix/cart-total',
+      description: 'Tax is added twice in `cart.js`.\n\n- [ ] Totals match',
+    },
+  }
+
+  it('reads an issue, its description first as the agent is asked to write it', () => {
+    expect(
+      parseReply(
+        '<issue>\n<project>storefront</project>\n<description>\nTax is added twice in `cart.js`.\n\n- [ ] Totals match\n</description>\n<title>Fix the cart total</title>\n<priority>High</priority>\n<branch>fix/cart-total</branch>\n</issue>',
+      ),
+    ).toEqual(cartTotal)
+  })
+
+  it('reads an issue whose title comes first, as replies written before did', () => {
     expect(
       parseReply(
         '<issue>\n<title>Fix the cart total</title>\n<project>storefront</project>\n<priority>High</priority>\n<branch>fix/cart-total</branch>\n<description>\nTax is added twice in `cart.js`.\n\n- [ ] Totals match\n</description>\n</issue>',
       ),
+    ).toEqual(cartTotal)
+  })
+
+  it('never takes a tag the description quotes for one of the issue', () => {
+    expect(
+      parseReply(
+        '<issue>\n<description>\nThe tab shows `<title>Vite App</title>`, and `<branch>` is empty.\n</description>\n<title>Fix the page title</title>\n<priority>low</priority>\n</issue>',
+      ),
+    ).toMatchObject({
+      issue: {
+        title: 'Fix the page title',
+        priority: 4,
+        branch: null,
+        description: 'The tab shows `<title>Vite App</title>`, and `<branch>` is empty.',
+      },
+    })
+    // Nor ends the description where it quotes its own closing tag.
+    expect(
+      parseReply(
+        '<issue><description>Write `<description>…</description>` first.</description><title>Reorder the reply</title></issue>',
+      ),
+    ).toMatchObject({
+      issue: {
+        title: 'Reorder the reply',
+        description: 'Write `<description>…</description>` first.',
+      },
+    })
+  })
+
+  it('reads a description whose opening tag the agent left out', () => {
+    // As a model wrote it when the description came first.
+    expect(
+      parseReply(
+        '<issue>\n订单多了以后打开要等好几秒。\n改成分页。\n</description>\n<title>为订单列表添加分页</title>\n<priority>medium</priority>\n</issue>',
+      ),
     ).toEqual({
       kind: 'issue',
       issue: {
+        title: '为订单列表添加分页',
+        project: null,
+        priority: 3,
+        branch: null,
+        description: '订单多了以后打开要等好几秒。\n改成分页。',
+      },
+    })
+    expect(
+      parseReply(
+        '<issue>\n<project>storefront</project>\nTax is added twice.\n</description>\n<title>Fix the cart total</title>\n</issue>',
+      ),
+    ).toMatchObject({
+      issue: {
         title: 'Fix the cart total',
         project: 'storefront',
-        priority: 2,
-        branch: 'fix/cart-total',
-        description: 'Tax is added twice in `cart.js`.\n\n- [ ] Totals match',
+        description: 'Tax is added twice.',
       },
     })
   })
@@ -286,6 +351,17 @@ describe('parseReply', () => {
     ).toEqual({
       kind: 'issue',
       issue: { title: 'Fix it', project: null, priority: 1, branch: null, description: 'Half of' },
+    })
+    // Cut off before the title it was to sum up.
+    expect(parseReply('<issue>\n<description>\nTotals are off.\nTax is')).toEqual({
+      kind: 'issue',
+      issue: {
+        title: 'Totals are off',
+        project: null,
+        priority: 0,
+        branch: null,
+        description: 'Totals are off.\nTax is',
+      },
     })
   })
 

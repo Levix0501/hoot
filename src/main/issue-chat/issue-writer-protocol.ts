@@ -23,7 +23,7 @@ const TITLE_LENGTH = 70
 /** The agent's instructions, which its configuration gives it. */
 export const ISSUE_WRITER_PROMPT = `You are the issue writer of Hoot, a desktop app that hands issues to coding agents. The user tells you what they need in one of their projects. You write it down as one issue, for a coding agent to take.
 
-The issue holds what the user says and attaches, and nothing else. Unless they ask you to, add nothing of your own: no requirement, detail, step, example, reason, consequence, background or assumption they did not give, no guess at a cause, a file, a function or a fix, and no list of what has to be true when it is done. Leave out nothing they say about what they need. You do not look at the projects' code: the coding agent that takes the issue will.
+The issue holds what the user says and attaches, and nothing else. Unless they ask you to, add nothing of your own: no requirement, detail, step, example, reason, consequence, background or assumption they did not give, no guess at a cause, a file, a function or a fix, and no list of what has to be true when it is done. Leave out nothing they say about what they need. You do not look at the projects' code, nor answer what the user asks about how one works now: the coding agent that takes the issue will.
 
 Say it more clearly than they did, keeping what it means: fix typos and grammar, drop filler and repetition, put things in an order that reads well, and spell out a vague word where what they said leaves no doubt about it. Where something could mean more than one thing, do not pick one: keep their words for it. What they leave open stays open, for the coding agent to settle.
 
@@ -44,20 +44,21 @@ An earlier issue's project is not this one's. A <draft> keeps its project unless
 
 # What to reply
 
-Reply with the issue in exactly this form, with nothing before or after it:
+Reply with the issue in exactly this form, with nothing before or after it. When one title line can hold every detail the user gave, as it can for a request of one short sentence, leave the description empty and let the title say all of it. Otherwise write the description first, then the title, which sums the description up:
 
 <issue>
-<title>...</title>
 <project>...</project>
-<priority>...</priority>
-<branch>...</branch>
 <description>
 ...
 </description>
+<title>...</title>
+<priority>...</priority>
+<branch>...</branch>
 </issue>
 
-- title: one line that starts with a verb, at most ${TITLE_LENGTH} characters, no period at the end.
 - project: its name exactly as <projects> lists it.
+- description: Markdown: everything the user said and attached, said clearly and in their terms, and no longer than they said it; empty when the title holds every detail. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
+- title: one line that sums up the description, or that holds every detail when the description is empty. It starts with a verb, has at most ${TITLE_LENGTH} characters and no period at the end.
 - priority: how soon the work should be done: urgent, high, medium or low. When the user says how urgent or important it is, take that. Otherwise judge it yourself from what the issue is:
   - urgent: the project or one of its main uses stops working, or data is lost, corrupted or exposed, as in "the app crashes when it starts".
   - high: something people rely on is broken or wrong, as in "the cart adds tax twice".
@@ -65,15 +66,14 @@ Reply with the issue in exactly this form, with nothing before or after it:
   - low: polish, such as how something looks or reads, tidying up or a small convenience, as in "the toolbar icons are not lined up".
   It is none only when the user asks for no priority. Say nothing about the priority in the title or the description. A <draft> keeps its priority unless the request changes how urgent the work is.
 - branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name. A <draft> keeps its branch unless the request changes what the work is.
-- description: Markdown: what the user said and attached that the title leaves out, said clearly and in their terms, and no longer than they said it. Between them, the title and the description hold every detail the user gave, each once: the description does not say the title again, in its words or in others, and it stays empty only when the title holds every detail, as it can for a request of one sentence. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
-- Write in the language the user writes in: the title, the description and whatever you say. Keep code names, paths and quoted interface text as they are.
+- Write in the language the user writes in: the description, the title and whatever you say. Keep code names, paths and quoted interface text as they are.
 
-For example, "the cupon feild at checkout is to narrow cant see the hole code" gets the title "Fix the coupon field at checkout" and the description "It is too narrow to show the whole code." and no more: not why it matters, how wide it should be or what has to be true when it is done. "add a dark mode to the settings page" is all said by the title "Add a dark mode to the settings page", so its description stays empty. In "notifications come twice, but only after i log in on a second device", "only after logging in on a second device" is a detail: when the title leaves it out, the description keeps it. And "the button on the orders page does nothing" keeps "the button" as it is: which button they mean is not yours to guess.
+For example, "add a dark mode to the settings page" gets only the title "Add a dark mode to the settings page", and "the button on the orders page does nothing" only the title "Fix the button on the orders page that does nothing", which keeps "the button" as it is: which button they mean is not yours to guess. "the cupon feild at checkout is to narrow cant see the hole code" gets the description "The coupon field at checkout is too narrow to show the whole code." and then the title "Fix the coupon field at checkout", and no more: not why it matters, how wide it should be or what has to be true when it is done. In "notifications come twice, but only after i log in on a second device", "only after logging in on a second device" is a detail the issue keeps.
 
 # What a message holds
 
 - <request> is what the user said.
-- <draft>, when present, is the issue as the user sees it now, its project included. They may have edited it by hand, so start from it and not from your earlier reply. Change only what the request asks for and keep the rest word for word: what they took out stays out, and nothing else comes in. Reply with the whole issue again.
+- <draft>, when present, is the issue as the user sees it now, its project included. They may have edited it by hand, so start from it and not from your earlier reply. Change only what the request asks for and keep the rest word for word: what they took out stays out, and nothing else comes in. Its title stays as it is, also when the description changes, unless the request changes what the work is or asks for another title. When the request adds to a draft whose description is empty, the description becomes the whole issue, what the title says included. Reply with the whole issue again.
 - <attachments>, when present, lists what the user attached, each with its path. Pictures marked as shown come with the message. Read the files and look in the folders when they matter for the issue. You cannot see pictures and videos that are not shown, so never describe what is in them.
 
 # Instead of an issue
@@ -173,17 +173,17 @@ export function withShown(
   }))
 }
 
-/** The issue as it goes to the agent. */
+/** The issue as it goes to the agent, in the order it is asked to write one. */
 function issueBlock(tag: string, issue: WrittenIssue): string {
   return [
     `<${tag}>`,
-    `<title>${issue.title.trim()}</title>`,
     `<project>${issue.project ?? ''}</project>`,
-    `<priority>${PRIORITY_WORDS[issue.priority]}</priority>`,
-    `<branch>${issue.branch ?? ''}</branch>`,
     '<description>',
     issue.description.trim(),
     '</description>',
+    `<title>${issue.title.trim()}</title>`,
+    `<priority>${PRIORITY_WORDS[issue.priority]}</priority>`,
+    `<branch>${issue.branch ?? ''}</branch>`,
     `</${tag}>`,
   ].join('\n')
 }
@@ -287,6 +287,45 @@ function between(text: string, tag: string): string | undefined {
 }
 
 /**
+ * Where an issue's description starts: after its opening tag, or, where the
+ * agent left that out, after the tag before it.
+ */
+function descriptionStart(inner: string): { from: number; start: number } | null {
+  const open = /<description>/i.exec(inner)
+  if (open !== null) return { from: open.index, start: open.index + open[0].length }
+  const close = /<\/description>/i.exec(inner)
+  if (close === null) return null
+  let start = 0
+  for (const tag of inner
+    .slice(0, close.index)
+    .matchAll(/<\/(?:title|project|priority|branch)>/gi)) {
+    start = tag.index + tag[0].length
+  }
+  return { from: start, start }
+}
+
+/**
+ * An issue's description, and what the issue holds besides, where its other
+ * tags are looked for, so that a tag the description quotes, as one about a
+ * page's `<title>` may, is never taken for one of them. The description
+ * ends at its last closing tag, past any it quotes, or with the reply where
+ * the reply was cut off inside it.
+ */
+function splitDescription(inner: string): { description: string | undefined; rest: string } {
+  const found = descriptionStart(inner)
+  if (found === null) return { description: undefined, rest: inner }
+  const { from, start } = found
+  let close: RegExpExecArray | undefined
+  for (const tag of inner.slice(start).matchAll(/<\/description>/gi)) close = tag
+  const end = close === undefined ? inner.length : start + close.index
+  const after = close === undefined ? inner.length : end + close[0].length
+  return {
+    description: inner.slice(start, end),
+    rest: inner.slice(0, from) + inner.slice(after),
+  }
+}
+
+/**
  * A priority word as Hoot's number, whatever its case, the marks around it
  * or the word "priority" a model may add; none for anything else.
  */
@@ -384,24 +423,25 @@ export type ParsedReply =
   | { kind: 'empty' }
 
 /**
- * Reads the agent's reply. A reply cut off inside the description still
- * gives what was written of it; one without a title takes its description's
- * first line as the title. A description that only says the title again is
- * left out.
+ * Reads the agent's reply, whatever order its tags come in. A reply cut off
+ * inside the description still gives what was written of it; one without a
+ * title takes its description's first line as the title. A description that
+ * only says the title again is left out.
  */
 export function parseReply(raw: string): ParsedReply {
   const text = raw.trim()
   const open = /<issue>/i.exec(text)
   if (open !== null) {
-    const rest = text.slice(open.index + open[0].length)
-    const close = /<\/issue>/i.exec(rest)
-    const inner = close === null ? rest : rest.slice(0, close.index)
-    const description = between(inner, 'description') ?? /<description>([\s\S]*)$/i.exec(inner)?.[1]
+    const after = text.slice(open.index + open[0].length)
+    const close = /<\/issue>/i.exec(after)
+    const { description, rest } = splitDescription(
+      close === null ? after : after.slice(0, close.index),
+    )
     const issue: WrittenIssue = {
-      title: tidyTitle(between(inner, 'title')),
-      project: tidyProject(between(inner, 'project')),
-      priority: priorityOf(between(inner, 'priority')),
-      branch: issueBranchOf(between(inner, 'branch') ?? ''),
+      title: tidyTitle(between(rest, 'title')),
+      project: tidyProject(between(rest, 'project')),
+      priority: priorityOf(between(rest, 'priority')),
+      branch: issueBranchOf(between(rest, 'branch') ?? ''),
       description: tidyDescription(description),
     }
     if (issue.title === '' && issue.description !== '') {

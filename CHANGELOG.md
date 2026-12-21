@@ -1,5 +1,17 @@
 # hoot
 
+## 0.1.0-alpha.71
+
+### Minor Changes
+
+- [`60f5f30`](https://github.com/Levix0501/hoot/commit/60f5f3009252d4ea34d7b5c5ada09eafb65005a6) - Agents can open a localhost page in a browser tab beside their session without switching to it, take screenshots of it, read its console errors and reload it, with `hoot browser` commands that Hoot tells them of.
+
+- [`bcc3e70`](https://github.com/Levix0501/hoot/commit/bcc3e709ac0db0355d2eb10b897b7a3857c4989e) - Merge no longer deletes the worktree: once its agent has merged it, its issue is done, and the worktree stays, with its branches and sessions, until you delete it.
+
+- [`9e1dd69`](https://github.com/Levix0501/hoot/commit/9e1dd69b40006c765ac86dfef0449bfbe60e230b) - The sidebar shows each light left of its agent's icon and how long ago at the row's end, sets worktrees apart, no longer has Needs you, and puts Merge and Review under the branch of a worktree whose agent stopped, Review opening its changes over any page.
+
+- [`28cbcb2`](https://github.com/Levix0501/hoot/commit/28cbcb24e495dc6c733368ece595e614f2a0c08a) - The Tasks page lists each task on one line that says how long it has been where it is, with Start, or Merge and a Review that counts the lines added and removed, under its title.
+
 ## 0.1.0-alpha.70
 
 ### Minor Changes

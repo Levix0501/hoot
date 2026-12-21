@@ -201,6 +201,40 @@ export interface HookEventReport {
    * `/model` may have switched to.
    */
   model?: string | null
+  /**
+   * For a `Stop` of Claude Code's, the kinds of the background tasks it still
+   * runs as the turn ends, each once, as the hook's `background_tasks` names
+   * them, such as `shell`, `monitor` or `subagent`; absent while it runs none,
+   * and where the input does not tell (see `stopsAtRest`).
+   */
+  backgroundTasks?: string[] | null
+}
+
+/**
+ * The kinds of background tasks that leave Claude Code at rest while they
+ * run, as its own account of what it is doing counts them: commands and
+ * monitors. An agent's work, such as a subagent's or a workflow's, keeps it
+ * busy, as does a kind Hoot does not know.
+ */
+const RESTING_BACKGROUND_TASKS: readonly string[] = ['shell', 'monitor']
+
+/**
+ * Whether a hook event tells that Claude Code's own agent ended its turn and
+ * is at rest while it still runs background tasks that leave it so: the Stop
+ * of a turn after which commands or monitors run on in the background, and
+ * nothing else. Claude Code reports to its terminal that it works until those
+ * that the turn started end, which may be never, as for a dev server.
+ */
+export function stopsAtRest(report: HookEventReport): boolean {
+  const tasks = report.backgroundTasks
+  return (
+    report.event === 'Stop' &&
+    !report.subagent &&
+    tasks !== null &&
+    tasks !== undefined &&
+    tasks.length > 0 &&
+    tasks.every((kind) => RESTING_BACKGROUND_TASKS.includes(kind))
+  )
 }
 
 /** What Hoot answers: what was asked for, with the session's project, or why it could not be done. */

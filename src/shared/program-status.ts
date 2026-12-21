@@ -128,6 +128,16 @@ export interface ProgramStatusRecord {
 }
 
 /**
+ * How long after the hook that tells a program's agent is at rest ran (see
+ * `ProgramStatusRecords.rest`) a report about the root record may have
+ * arrived and still be one from before, in milliseconds: the program's last
+ * report before the hook ran can arrive after the hook started, the more so
+ * from another computer, while one from well after it tells of what the
+ * program did since, such as working on its next turn.
+ */
+const REST_LEEWAY_MS = 1_000
+
+/**
  * What the programs in a terminal report of their status: a record for each
  * id, with the state of the last report about it, until a report clears it
  * or the terminal drops it.
@@ -135,6 +145,12 @@ export interface ProgramStatusRecord {
 export class ProgramStatusRecords {
   /** In the order they were last reported, the oldest first. */
   private readonly states = new Map<string, ProgramState>()
+  /**
+   * When a report about the root record last arrived, in milliseconds since
+   * the Unix epoch; for records taken from another terminal, when they were
+   * taken.
+   */
+  private rootReportedAt = Number.NEGATIVE_INFINITY
 
   /** Records that hold `records`, as `list` gives them (see `replace`). */
   static from(records: readonly ProgramStatusRecord[]): ProgramStatusRecords {
@@ -151,9 +167,12 @@ export class ProgramStatusRecords {
   /**
    * Takes `records`, as `list` gives them, in place of its own: those of a
    * known state, about the root record or an id that is one, up to the limit.
+   * They count as reported at `at`, in milliseconds since the Unix epoch: by
+   * then, at the latest.
    */
-  replace(records: readonly ProgramStatusRecord[]): void {
+  replace(records: readonly ProgramStatusRecord[], at = Date.now()): void {
     this.states.clear()
+    this.rootReportedAt = at
     for (const { id, state } of records) {
       if (!PROGRAM_STATES.includes(state) || (id !== null && !ID.test(id))) continue
       const key = id ?? ROOT
@@ -164,11 +183,13 @@ export class ProgramStatusRecords {
   }
 
   /**
-   * Takes a report: it replaces its record, which past the limit takes the
-   * place of the one reported longest ago, or clears it and the records
-   * below it; one that clears the root record clears every record.
+   * Takes a report, which arrived at `at`, in milliseconds since the Unix
+   * epoch: it replaces its record, which past the limit takes the place of
+   * the one reported longest ago, or clears it and the records below it; one
+   * that clears the root record clears every record.
    */
-  apply(report: ProgramStatusReport): void {
+  apply(report: ProgramStatusReport, at = Date.now()): void {
+    if (report.id === null) this.rootReportedAt = at
     if (report.state === 'clear') {
       const cleared = report.id
       if (cleared === null) this.states.clear()
@@ -201,6 +222,23 @@ export class ProgramStatusRecords {
   /** Drops every record, as a full reset of the terminal does. */
   clear(): void {
     this.states.clear()
+  }
+
+  /**
+   * Takes in that the program's own agent ended its turn at `stoppedAt`, in
+   * milliseconds since the Unix epoch, and is at rest while work it left
+   * running in the background goes on, as Claude Code's Stop hook tells (see
+   * `stopsAtRest`): a root record that still says the program works, as
+   * Claude Code reports until such work ends, is done, as it reports at the
+   * end of any other turn. A report about the root record from well after
+   * `stoppedAt` tells of what the program did since, and stays. Says whether
+   * the root record changed.
+   */
+  rest(stoppedAt: number): boolean {
+    if (this.states.get(ROOT) !== 'working') return false
+    if (this.rootReportedAt > stoppedAt + REST_LEEWAY_MS) return false
+    this.states.set(ROOT, 'done')
+    return true
   }
 
   /**
@@ -257,6 +295,23 @@ export interface ProgramStatusWatch {
    * called: the light shows what the records do (see `ProgramStatusRecords.from`).
    */
   takeOver(kept: KeptProgramStatus): void
+  /**
+   * Takes in that the program's own agent ended its turn at `stoppedAt` and
+   * is at rest, while it still reports that it works (see
+   * `ProgramStatusRecords.rest`); for the terminal to call once it has read
+   * what arrived before the news.
+   */
+  agentRested(stoppedAt: number): void
+}
+
+/** How `watchProgramStatus` follows a terminal, besides what it calls when the light changes. */
+export interface ProgramStatusWatchOptions {
+  /**
+   * When the output the terminal reads now arrived, in milliseconds since the
+   * Unix epoch, which a report in it counts from however long the terminal
+   * takes to read it; the time it reads it, without.
+   */
+  arrivedAt?: () => number
 }
 
 /** What a terminal needs for its programs' reports to be followed: xterm.js's, or its headless one's. */
@@ -279,6 +334,7 @@ export interface ProgramStatusTerminal {
 export function watchProgramStatus(
   terminal: ProgramStatusTerminal,
   changed: (status: ProgramState | null) => void,
+  { arrivedAt = Date.now }: ProgramStatusWatchOptions = {},
 ): ProgramStatusWatch {
   const records = new ProgramStatusRecords()
   let status: ProgramState | null = null
@@ -296,7 +352,7 @@ export function watchProgramStatus(
     }
     const report = parseProgramStatusReport(body)
     if (report !== null) {
-      records.apply(report)
+      records.apply(report, arrivedAt())
       update()
     }
     return true
@@ -320,6 +376,9 @@ export function watchProgramStatus(
       records.replace(kept.records)
       shell = kept.shell
       status = records.status
+    },
+    agentRested(stoppedAt) {
+      if (records.rest(stoppedAt)) update()
     },
   }
 }

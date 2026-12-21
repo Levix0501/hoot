@@ -8,7 +8,7 @@ import {
   type InstallRoute,
 } from '../../shared/agents'
 import type { AppInfo } from '../../shared/app-info'
-import type { HookEventReport } from '../../shared/hoot-cli'
+import { stopsAtRest, type HookEventReport } from '../../shared/hoot-cli'
 import type { SessionHostStatus, SessionSnapshot } from '../../shared/pty-protocol'
 import { DEFAULT_APPEARANCE, type Appearance } from '../../shared/appearance'
 import {
@@ -1782,6 +1782,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         }),
         // The Markdown files it names, which open in Hoot: those on this computer.
         ...(!remote && { markdownFile: (name: string) => api.findMarkdownFile(id, name) }),
+        arrivedAt: () => arrivals.get(id)?.[0] ?? Date.now(),
       },
     )
     const { terminal } = sessionTerminal
@@ -2999,9 +3000,11 @@ export const useAppStore = create<AppState>()((set, get) => {
         else writeArrived(id, data)
       })
       // Taken once the terminal has read what the session wrote before it,
-      // such as the title Claude Code sets when a dialog opens.
+      // such as the title Claude Code sets when a dialog opens, or what it
+      // reports of its status as a turn ends.
       const takeHookEvent = (id: string, report: HookEventReport) =>
         writeArrived(id, '', () => {
+          if (stopsAtRest(report)) terminals.get(id)?.programStatus.agentRested(report.startedAt)
           const session = findSession(id)
           if (!session) return
           const change = afterHookEvent(session, report)

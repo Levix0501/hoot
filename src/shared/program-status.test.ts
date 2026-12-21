@@ -6,6 +6,7 @@ import {
   ProgramStatusRecords,
   watchProgramStatus,
   type ProgramState,
+  type ProgramStatusWatchOptions,
 } from './program-status'
 
 const base64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)))
@@ -29,12 +30,12 @@ function fill(records: ProgramStatusRecords): void {
 }
 
 /** A terminal, what it answers, and what its light changes to. */
-function watched() {
+function watched(options?: ProgramStatusWatchOptions) {
   const terminal = new Terminal({ allowProposedApi: true })
   const answers: string[] = []
   terminal.onData((data) => answers.push(data))
   const changes: Array<ProgramState | null> = []
-  const watch = watchProgramStatus(terminal, (status) => changes.push(status))
+  const watch = watchProgramStatus(terminal, (status) => changes.push(status), options)
   const write = (data: string) => new Promise<void>((resolve) => terminal.write(data, resolve))
   return { answers, changes, watch, write }
 }
@@ -203,6 +204,58 @@ describe('ProgramStatusRecords', () => {
   })
 })
 
+describe('ProgramStatusRecords.rest', () => {
+  it('has a root record that still says the program works say it is done, once', () => {
+    // As Claude Code ends a turn after which a command runs on in the background.
+    const records = new ProgramStatusRecords()
+    records.apply({ id: null, state: 'working' }, 1_000)
+    records.apply({ id: 'bybgoe2wu', state: 'working' }, 1_000)
+    records.apply({ id: null, state: 'working' }, 2_000)
+    expect(records.rest(2_020)).toBe(true)
+    expect(records.status).toBe('done')
+    expect(records.list()).toEqual([
+      { id: 'bybgoe2wu', state: 'working' },
+      { id: null, state: 'done' },
+    ])
+    expect(records.rest(2_020)).toBe(false)
+  })
+
+  it('leaves a root record of any other state, and records without one', () => {
+    for (const state of ['idle', 'blocked', 'done', 'error'] as const) {
+      const records = new ProgramStatusRecords()
+      records.apply({ id: null, state }, 1_000)
+      expect(records.rest(1_020)).toBe(false)
+      expect(records.status).toBe(state)
+    }
+    const below = new ProgramStatusRecords()
+    below.apply({ id: 'bybgoe2wu', state: 'working' }, 1_000)
+    expect(below.rest(1_020)).toBe(false)
+    expect(below.status).toBe('working')
+  })
+
+  it('keeps a report about the root record that arrived over a second after the agent stopped', () => {
+    const late = new ProgramStatusRecords()
+    late.apply({ id: null, state: 'working' }, 3_000)
+    expect(late.rest(2_000)).toBe(true)
+    const later = new ProgramStatusRecords()
+    later.apply({ id: null, state: 'working' }, 3_001)
+    expect(later.rest(2_000)).toBe(false)
+    expect(later.status).toBe('working')
+    // One about a record below it tells nothing of the root record.
+    const below = new ProgramStatusRecords()
+    below.apply({ id: null, state: 'working' }, 1_000)
+    below.apply({ id: 'bybgoe2wu', state: 'clear' }, 9_000)
+    expect(below.rest(1_020)).toBe(true)
+  })
+
+  it('counts records taken in place of its own as reported when they were taken', () => {
+    const records = new ProgramStatusRecords()
+    records.replace([{ id: null, state: 'working' }], 5_000)
+    expect(records.rest(3_000)).toBe(false)
+    expect(records.rest(4_000)).toBe(true)
+  })
+})
+
 describe('ProgramStatusRecords.list and from', () => {
   it('gives the records the one reported longest ago first, which records made from them take', () => {
     const records = recordsOf('state=working:id=build', 'state=idle', 'state=blocked:id=build/test')
@@ -285,6 +338,39 @@ describe('watchProgramStatus', () => {
     await after.write('\x1b]7501;state=working:id=three\x1b\\')
     after.watch.foregroundChanged('zsh')
     expect(after.changes).toEqual(['done', 'working', 'done'])
+  })
+
+  it('has the light show the program done once its agent ends a turn at rest, until it reports again', async () => {
+    let now = 10_000
+    const { changes, watch, write } = watched({ arrivedAt: () => now })
+    await write('\x1b]7501;state=working:app=claude-code\x1b\\')
+    await write('\x1b]7501;state=working:app=claude-code:id=bybgoe2wu\x1b\\')
+    await write(
+      `\x1b]7501;state=working:app=claude-code:msg=${base64('1 shell still running')}\x1b\\`,
+    )
+    watch.agentRested(10_020)
+    expect(changes).toEqual(['working', 'done'])
+    expect(watch.kept().records).toEqual([
+      { id: 'bybgoe2wu', state: 'working' },
+      { id: null, state: 'done' },
+    ])
+    // As the command ends, the agent works on the news of it.
+    now = 60_000
+    await write(
+      '\x1b]7501;state=working:app=claude-code\x1b\\\x1b]7501;state=clear:id=bybgoe2wu\x1b\\',
+    )
+    // News of a stop from before then that arrives late changes nothing.
+    watch.agentRested(10_020)
+    expect(changes).toEqual(['working', 'done', 'working'])
+  })
+
+  it('counts the reports it went on from as reported when it took them over', () => {
+    const { changes, watch } = watched()
+    watch.takeOver({ records: [{ id: null, state: 'working' }], shell: null })
+    watch.agentRested(Date.now() - 60_000)
+    expect(changes).toEqual([])
+    watch.agentRested(Date.now())
+    expect(changes).toEqual(['done'])
   })
 
   it('drops what the program was doing, waiting for or idle at, once its shell has the foreground back', async () => {

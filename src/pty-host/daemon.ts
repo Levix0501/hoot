@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createBirpc, type BirpcReturn } from 'birpc'
 import type { IPty } from 'node-pty'
 import { z } from 'zod'
-import { REPORTED_EVENTS, type HookEventReport } from '../shared/hoot-cli'
+import { REPORTED_EVENTS, stopsAtRest, type HookEventReport } from '../shared/hoot-cli'
 import { readNdjson, writeNdjson } from './ndjson-stream'
 import { deserializeRpcMessage, serializeRpcMessage } from './rpc-errors'
 import {
@@ -54,6 +54,7 @@ const hookEventSchema = z.strictObject({
   folder: z.string().min(1).nullable().optional(),
   provider: z.string().min(1).max(1_000).nullable().optional(),
   model: z.string().min(1).max(1_000).nullable().optional(),
+  backgroundTasks: z.array(z.string().min(1).max(100)).max(100).nullable().optional(),
 }) satisfies z.ZodType<HookEventReport>
 
 const daemonHookMessageSchema = z.strictObject({
@@ -450,6 +451,8 @@ export class PtyHostDaemon {
         session.bufferedHookEvents.length - MAX_BUFFERED_HOOK_EVENTS,
       )
     }
+    // As a window would take it, for the one that takes the session over.
+    if (stopsAtRest(report)) session.screen.agentRested(report.startedAt)
     return { ok: true }
   }
 
@@ -600,6 +603,10 @@ export class PtyHostDaemon {
 
       noteUnread: (id: string, unread: boolean): void => {
         this.sessions.get(id)?.screen.noteUnread(unread)
+      },
+
+      agentRested: (id: string, stoppedAt: number): void => {
+        this.sessions.get(id)?.screen.agentRested(stoppedAt)
       },
 
       updateMeta: (id, patch): void => {

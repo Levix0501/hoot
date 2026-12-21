@@ -226,6 +226,14 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
     if (this.supports('noteUnread')) void this.connection?.rpc.noteUnread(id, unread)
   }
 
+  /**
+   * Tells the daemon that the session's agent is at rest, where the daemon
+   * takes that (see `PtyHostFunctions.agentRested`).
+   */
+  agentRested(id: string, stoppedAt: number): void {
+    if (this.supports('agentRested')) void this.connection?.rpc.agentRested(id, stoppedAt)
+  }
+
   async snapshot(id: string): Promise<PtySessionSnapshot | null> {
     const connection = this.connection
     if (!connection) return null

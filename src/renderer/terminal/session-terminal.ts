@@ -48,6 +48,11 @@ export interface SessionTerminalOptions {
    * (see `connectMarkdownLinks`), or `null`; none is a link without it.
    */
   markdownFile?: (name: string) => Promise<string | null>
+  /**
+   * When the output it parses now arrived, in milliseconds since the Unix
+   * epoch (see `ProgramStatusWatchOptions.arrivedAt`).
+   */
+  arrivedAt?: () => number
 }
 
 /**
@@ -59,7 +64,7 @@ export interface SessionTerminalOptions {
 export function createSessionTerminal(
   scheme: ColorScheme,
   programStatusChanged: (status: ProgramState | null) => void,
-  { size, windowsPty, linkTarget, markdownFile }: SessionTerminalOptions,
+  { size, windowsPty, linkTarget, markdownFile, arrivedAt }: SessionTerminalOptions,
 ): SessionTerminal {
   const terminal = new Terminal({
     allowProposedApi: true,
@@ -94,7 +99,7 @@ export function createSessionTerminal(
   return {
     terminal,
     fit,
-    programStatus: watchProgramStatus(terminal, programStatusChanged),
+    programStatus: watchProgramStatus(terminal, programStatusChanged, { arrivedAt }),
     parsingOutput: watchOutputParsing(terminal),
   }
 }

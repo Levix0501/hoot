@@ -42,6 +42,7 @@ class FakeHost extends EventEmitter implements PtyHost {
   remove?: (id: string) => void
   updateMeta?: PtyHost['updateMeta']
   noteUnread?: PtyHost['noteUnread']
+  agentRested?: PtyHost['agentRested']
   snapshot?: PtyHost['snapshot']
 }
 
@@ -417,6 +418,24 @@ describe('SessionManager', () => {
     ])
     release()
     await starting
+  })
+
+  it("tells the host that a running session's agent ended a turn at rest, as it passes the event on", async () => {
+    const { manager, host } = setup()
+    const rested: Array<[string, number]> = []
+    host.agentRested = (id, stoppedAt) => rested.push([id, stoppedAt])
+    const passed: string[] = []
+    manager.on('hook-event', (id) => passed.push(id))
+    await manager.start(request('c1', 'claude'))
+    await manager.start(request('s1'))
+    const atRest = { ...report('Stop'), backgroundTasks: ['shell'] }
+    manager.reportHookEvent('c1', atRest)
+    manager.reportHookEvent('c1', report('Stop'))
+    manager.reportHookEvent('c1', { ...report('Stop'), backgroundTasks: ['subagent'] })
+    manager.reportHookEvent('s1', atRest)
+    manager.reportHookEvent('unknown', atRest)
+    expect(rested).toEqual([['c1', 1_000]])
+    expect(passed).toEqual(['c1', 'c1', 'c1'])
   })
 
   it('closes a running session by ending its process, then forgets it', async () => {

@@ -47,10 +47,17 @@ export class TerminalScreen {
   private title = ''
   /** The sequence number of the last chunk written. */
   private seq = 0
-  /** The chunks written that the terminal has not parsed yet, oldest first. */
-  private readonly unparsed: Array<{ seq: number; data: string }> = []
-  /** How many foreground changes wait for the terminal to parse what was written before them. */
-  private foregroundChanges = 0
+  /**
+   * The chunks written that the terminal has not parsed yet, oldest first,
+   * with when each was written, in milliseconds since the Unix epoch: the
+   * first is the one it parses.
+   */
+  private readonly unparsed: Array<{ seq: number; data: string; writtenAt: number }> = []
+  /**
+   * How many changes wait for the terminal to parse what was written before
+   * them: foreground changes, and news that the program's agent is at rest.
+   */
+  private waitingChanges = 0
   private flushWaiters: Array<() => void> = []
   private disposed = false
 
@@ -73,11 +80,15 @@ export class TerminalScreen {
       const reply = options.onQueryReply
       this.terminal.onData((data) => reply(data))
     }
-    this.programStatus = watchProgramStatus(this.terminal, (status) => {
-      this.light = options.windowHasIt?.()
-        ? { ...this.light, programStatus: status }
-        : { ...this.light, ...afterProgramStatus(this.light, status, false) }
-    })
+    this.programStatus = watchProgramStatus(
+      this.terminal,
+      (status) => {
+        this.light = options.windowHasIt?.()
+          ? { ...this.light, programStatus: status }
+          : { ...this.light, ...afterProgramStatus(this.light, status, false) }
+      },
+      { arrivedAt: () => this.unparsed[0]?.writtenAt ?? Date.now() },
+    )
   }
 
   get currentTitle(): string {
@@ -103,7 +114,7 @@ export class TerminalScreen {
   write(data: string): number {
     this.seq += 1
     if (this.disposed) return this.seq
-    const chunk = { seq: this.seq, data }
+    const chunk = { seq: this.seq, data, writtenAt: Date.now() }
     this.unparsed.push(chunk)
     // xterm.js parses chunks in order, each whole, and calls back after each.
     this.terminal.write(data, () => {
@@ -115,7 +126,7 @@ export class TerminalScreen {
 
   /** Lets the snapshots that wait go on once nothing written waits to be parsed. */
   private settle(): void {
-    if (this.unparsed.length > 0 || this.foregroundChanges > 0) return
+    if (this.unparsed.length > 0 || this.waitingChanges > 0) return
     for (const resolve of this.flushWaiters.splice(0)) resolve()
   }
 
@@ -126,11 +137,26 @@ export class TerminalScreen {
    * finished last.
    */
   foregroundChanged(program: string): void {
+    this.afterParsed(() => this.programStatus.foregroundChanged(program))
+  }
+
+  /**
+   * Takes in that the program's own agent ended its turn at `stoppedAt` and
+   * is at rest, while it still reports that it works (see
+   * `ProgramStatusWatch.agentRested`), once the terminal has read what was
+   * written before.
+   */
+  agentRested(stoppedAt: number): void {
+    this.afterParsed(() => this.programStatus.agentRested(stoppedAt))
+  }
+
+  /** Does `change` once the terminal has parsed what was written before, which snapshots wait for. */
+  private afterParsed(change: () => void): void {
     if (this.disposed) return
-    this.foregroundChanges += 1
+    this.waitingChanges += 1
     this.terminal.write('', () => {
-      this.foregroundChanges -= 1
-      if (!this.disposed) this.programStatus.foregroundChanged(program)
+      this.waitingChanges -= 1
+      if (!this.disposed) change()
       this.settle()
     })
   }
@@ -159,7 +185,7 @@ export class TerminalScreen {
       // Capped, so that the call settles promptly while output streams on;
       // what is still unparsed then goes in the tail.
       const deadline = Date.now() + waitMs
-      while ((this.unparsed.length > 0 || this.foregroundChanges > 0) && Date.now() < deadline) {
+      while ((this.unparsed.length > 0 || this.waitingChanges > 0) && Date.now() < deadline) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, Math.max(1, deadline - Date.now()))
           this.flushWaiters.push(() => {

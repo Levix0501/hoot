@@ -56,6 +56,7 @@ const hookEventReport = z.strictObject({
   folder: z.string().min(1).nullable().optional(),
   provider: z.string().min(1).max(1_000).nullable().optional(),
   model: z.string().min(1).max(1_000).nullable().optional(),
+  backgroundTasks: z.array(z.string().min(1).max(100)).max(100).nullable().optional(),
 }) satisfies z.ZodType<HookEventReport>
 
 /** The project a session runs for, or why there is none. */

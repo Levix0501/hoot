@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { programName } from '../../pty-host/program-name'
-import type { HookEventReport } from '../../shared/hoot-cli'
+import { stopsAtRest, type HookEventReport } from '../../shared/hoot-cli'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type {
   PtySessionMetadata,
@@ -47,6 +47,7 @@ export interface PtyHost {
     patch: Partial<Pick<PtySessionMetadata, 'providerId' | 'customName'>>,
   ): void
   noteUnread?(id: string, unread: boolean): void
+  agentRested?(id: string, stoppedAt: number): void
   snapshot?(id: string): Promise<PtySessionSnapshot | null>
   remove?(id: string): void
   on(event: 'data', listener: (id: string, data: string, seq?: number) => void): unknown
@@ -608,7 +609,8 @@ export class SessionManager extends EventEmitter<{
    * or of the plugin Hoot gives a running OpenCode session, in order with its
    * output: from what the session wrote before the event was reported, and
    * before what it writes after. A Terminal session's are none: an OpenCode
-   * started there is not Hoot's.
+   * started there is not Hoot's. The end of a turn at rest (see
+   * `stopsAtRest`) goes to the daemon too, for the screen it keeps.
    */
   reportHookEvent(id: string, report: HookEventReport): void {
     const record = this.records.get(id)
@@ -618,6 +620,7 @@ export class SessionManager extends EventEmitter<{
       record.info.status === 'running' &&
       record.info.toolId !== 'shell'
     ) {
+      if (stopsAtRest(report)) this.options.host.agentRested?.(id, report.startedAt)
       if (record.awaitingInitialSnapshot) record.pendingUiHookEvents.push(report)
       this.emit('hook-event', id, report)
     }

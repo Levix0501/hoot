@@ -641,6 +641,20 @@ const antigravityInput = (event: string, conversationId: string, lastUserInput: 
     ...(event === 'Stop' ? { fullyIdle: true, terminationReason: 'NO_TOOL_CALL' } : {}),
   })
 
+/** The input Claude Code gives its Stop hook as a turn ends with `tasks` running. */
+const stopInput = (tasks: unknown[]) =>
+  JSON.stringify({
+    ...(JSON.parse(hookInput('Stop')) as object),
+    stop_hook_active: false,
+    last_assistant_message: 'Started it in the background.',
+    background_tasks: tasks,
+    session_crons: [],
+  })
+
+/** The event of the input a hook gives for `name`, with `tasks` as its background tasks. */
+const withTasks = (name: string, tasks: unknown) =>
+  hookEventOf(Buffer.from(JSON.stringify({ hook_event_name: name, background_tasks: tasks })))
+
 describe('hoot hook', () => {
   it("reports to Hoot each event Hoot takes, from the hook's input, with when hoot started, and prints nothing", async () => {
     for (const event of [
@@ -845,6 +859,48 @@ describe('hoot hook', () => {
       provider: 'hoot-p1',
       model: 'kimi-k3.1-pro',
     })
+  })
+
+  it('reports the kinds of the background tasks Claude Code still runs as a turn ends', async () => {
+    const shell = {
+      id: 'bybgoe2wu',
+      type: 'shell',
+      status: 'running',
+      description: 'Sleep in the background',
+      command: 'sleep 600',
+    }
+    const monitor = { id: 'b1qsa7m6r', type: 'monitor', status: 'running', description: 'Logs' }
+    for (const stdin of [stopInput([shell, monitor, { ...shell, id: 'b2' }]), stopInput([])]) {
+      expect(await run(['hook'], { stdin })).toEqual({ code: 0, stdout: '', stderr: '' })
+    }
+    expect(hoot.hookEvents).toEqual([
+      { ...reported('gamma-session', 'Stop'), backgroundTasks: ['shell', 'monitor'] },
+      reported('gamma-session', 'Stop'),
+    ])
+  })
+
+  it('names background tasks only for a Stop whose input lists tasks that each name their kind', () => {
+    expect(
+      withTasks('Stop', [{ id: 'a1', type: 'subagent', agent_type: 'Explore' }]),
+    ).toMatchObject({
+      backgroundTasks: ['subagent'],
+    })
+    for (const tasks of [
+      undefined,
+      null,
+      'shell',
+      {},
+      [{ id: 'b1' }],
+      [{ type: '' }],
+      [{ type: 7 }],
+      [null],
+      [{ type: 'shell' }, 'shell'],
+      [{ type: 'x'.repeat(101) }],
+      Array.from({ length: 101 }, (_, n) => ({ type: `kind-${n}` })),
+    ]) {
+      expect(withTasks('Stop', tasks)).not.toHaveProperty('backgroundTasks')
+    }
+    expect(withTasks('UserPromptSubmit', [{ type: 'shell' }])).not.toHaveProperty('backgroundTasks')
   })
 
   it('reads the model each message of Codex goes to, which Claude Code does not tell', () => {

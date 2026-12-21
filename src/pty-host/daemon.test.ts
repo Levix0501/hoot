@@ -213,6 +213,15 @@ const spawnRequest = (id: string, meta: PtySessionMetadata = sampleMeta()) => ({
   meta,
 })
 
+/** The Stop of a turn after which a command runs on in the background, as hoot reports it. */
+const atRest = (startedAt: number): HookEventReport => ({
+  event: 'Stop',
+  startedAt,
+  subagent: false,
+  turn: 'turn-1',
+  backgroundTasks: ['shell'],
+})
+
 describe('TerminalScreen', () => {
   it('serializes styled output, scrollback, title, and monotonic sequence numbers', async () => {
     const screen = new TerminalScreen({ cols: 80, rows: 24 })
@@ -280,6 +289,36 @@ describe('TerminalScreen', () => {
       expect(await screen.snapshot()).toMatchObject({
         programStatus: { records: [{ id: null, state: 'done' }] },
         unread: true,
+      })
+    } finally {
+      screen.dispose()
+    }
+  })
+
+  it("takes in that the program's agent is at rest after what it wrote before, which a snapshot waits for", async () => {
+    const screen = new TerminalScreen({ cols: 80, rows: 24, windowHasIt: () => false })
+    try {
+      const stoppedAt = Date.now()
+      // As Claude Code ends a turn after which a command runs on in the background.
+      screen.write('\x1b]7501;state=working:app=claude-code\x1b\\')
+      screen.write('\x1b]7501;state=working:app=claude-code:id=bybgoe2wu\x1b\\')
+      screen.write('\x1b]7501;state=working:app=claude-code\x1b\\')
+      screen.agentRested(stoppedAt)
+      expect(await screen.snapshot()).toMatchObject({
+        programStatus: {
+          records: [
+            { id: 'bybgoe2wu', state: 'working' },
+            { id: null, state: 'done' },
+          ],
+        },
+        unread: true,
+      })
+      // Once it works again, news of a stop from long before changes nothing.
+      screen.write('\x1b]7501;state=working:app=claude-code\x1b\\')
+      screen.agentRested(stoppedAt - 60_000)
+      expect((await screen.snapshot()).programStatus?.records).toContainEqual({
+        id: null,
+        state: 'working',
       })
     } finally {
       screen.dispose()
@@ -540,6 +579,39 @@ describe('PtyHostDaemon & PtyHostClient', () => {
     const third = makeClient('1.0.0')
     const again = await attach(third)
     expect(again?.[0]?.bufferedHookEvents).toEqual([])
+  })
+
+  it("keeps that a session's agent is at rest, as its hook tells while Hoot is closed or Hoot passes on", async () => {
+    const { factory, spawned } = makeFakePtyFactory()
+    await makeDaemon({ pty: factory }).start()
+    const first = makeClient('1.0.0')
+    await first.spawn(spawnRequest('closed'))
+    await first.spawn(spawnRequest('open'))
+    const working = '\x1b]7501;state=working:app=claude-code\x1b\\'
+
+    // While Hoot is open, Hoot passes it on.
+    spawned[1]!.pty.emitData(working)
+    await delay(30)
+    expect(first.supports('agentRested')).toBe(true)
+    first.agentRested('open', Date.now())
+    expect((await first.snapshot('open'))!.programStatus?.records).toEqual([
+      { id: null, state: 'done' },
+    ])
+
+    // While it is closed, the daemon takes it from the hook itself.
+    await first.detach()
+    spawned[0]!.pty.emitData(working)
+    await delay(30)
+    const deadMainSocket = ptyHostSocketPath(path.join(tempDir, 'dead-main'))
+    const cli = new HootClient(deadMainSocket, 'closed', socketPath)
+    expect(await cli.reportHookEvent(atRest(Date.now()))).toEqual({ ok: true })
+
+    const second = makeClient('1.0.0')
+    expect(await attach(second)).toHaveLength(2)
+    expect(await second.snapshot('closed')).toMatchObject({
+      programStatus: { records: [{ id: null, state: 'done' }] },
+      unread: true,
+    })
   })
 
   it('cleans up session temporary files on exit even while no Hoot window is attached', async () => {

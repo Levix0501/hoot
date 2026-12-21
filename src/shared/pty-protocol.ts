@@ -175,6 +175,13 @@ export interface PtyHostFunctions {
    * something the user has not viewed since (see `PtySessionSnapshot.unread`).
    */
   noteUnread(id: string, unread: boolean): void
+  /**
+   * Takes in that the session's agent ended its turn at `stoppedAt`, in
+   * milliseconds since the Unix epoch, and is at rest while commands it
+   * started run on in the background, as one of its hooks told Hoot (see
+   * `stopsAtRest`): what its screen keeps of its status says so too.
+   */
+  agentRested(id: string, stoppedAt: number): void
   /** Updates mutable session metadata stored in the daemon. */
   updateMeta(
     id: string,

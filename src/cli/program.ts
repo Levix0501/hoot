@@ -97,6 +97,29 @@ function inputText(field: unknown): string | null {
   return typeof field === 'string' && field !== '' ? field : null
 }
 
+/** The most kinds of background tasks a report names, and the longest name of one. */
+const BACKGROUND_TASK_KINDS = { count: 100, length: 100 } as const
+
+/**
+ * The kinds of the background tasks that Claude Code's Stop hook gives in
+ * `background_tasks`, each once (see `HookEventReport.backgroundTasks`);
+ * `null` where the field is not a list of tasks that each name their kind,
+ * within limits.
+ */
+function backgroundTaskKinds(field: unknown): string[] | null {
+  if (!Array.isArray(field)) return null
+  const kinds = new Set<string>()
+  for (const task of field as unknown[]) {
+    const kind =
+      typeof task === 'object' && task !== null ? (task as { type?: unknown }).type : null
+    if (typeof kind !== 'string' || kind === '' || kind.length > BACKGROUND_TASK_KINDS.length) {
+      return null
+    }
+    kinds.add(kind)
+  }
+  return kinds.size > BACKGROUND_TASK_KINDS.count ? null : [...kinds]
+}
+
 /**
  * The event of a hook of Antigravity CLI whose input, which names its
  * fields in camel case, is `value`, when it tells of the conversation the
@@ -134,8 +157,9 @@ function antigravityHookEvent(value: object): Omit<HookEventReport, 'startedAt'>
  * when it is one Hoot takes, whether a subagent met it (the input names the
  * agent), the turn it belongs to, and the conversation it belongs to, with
  * the folder the agent works in for it and why a session started or ended;
- * for a message Codex tells of, the model it goes to; `null` for any other
- * input. Antigravity CLI's tell of the conversation alone (see
+ * for a message Codex tells of, the model it goes to; for a turn of Claude
+ * Code's that ends, the kinds of background tasks it still runs; `null` for
+ * any other input. Antigravity CLI's tell of the conversation alone (see
  * `antigravityHookEvent`).
  */
 export function hookEventOf(input: Uint8Array): Omit<HookEventReport, 'startedAt'> | null {
@@ -160,6 +184,7 @@ export function hookEventOf(input: Uint8Array): Omit<HookEventReport, 'startedAt
     requested_model: requested,
     to_model: switched,
     model: prompted,
+    background_tasks: background,
   } = value as {
     hook_event_name?: unknown
     agent_id?: unknown
@@ -173,6 +198,7 @@ export function hookEventOf(input: Uint8Array): Omit<HookEventReport, 'startedAt
     requested_model?: unknown
     to_model?: unknown
     model?: unknown
+    background_tasks?: unknown
   }
   const event = REPORTED_EVENTS.find((candidate) => candidate === name)
   if (event === undefined) return null
@@ -184,8 +210,13 @@ export function hookEventOf(input: Uint8Array): Omit<HookEventReport, 'startedAt
         : event === 'UserPromptSubmit' && inputText(prompted) !== null
           ? { model: inputText(prompted) }
           : {}
+  // Named only while some run: the background terminal host of an earlier
+  // Hoot, which an updated one keeps while it has sessions, takes no report
+  // with a field it does not know.
+  const tasks = event === 'Stop' ? backgroundTaskKinds(background) : null
   return {
     ...picked,
+    ...(tasks !== null && tasks.length > 0 && { backgroundTasks: tasks }),
     event,
     subagent: typeof agent === 'string' && agent !== '',
     turn: typeof turn === 'string' && turn !== '' ? turn : null,

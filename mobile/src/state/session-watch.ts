@@ -1,4 +1,4 @@
-import type { HookEventReport } from '../../../src/shared/hoot-cli'
+import { stopsAtRest, type HookEventReport } from '../../../src/shared/hoot-cli'
 import {
   afterProgramStatus,
   parseProgramStatusReport,
@@ -99,6 +99,7 @@ export class SessionWatch {
   }
 
   hookEvent(report: HookEventReport): void {
+    if (stopsAtRest(report) && this.records.rest(report.startedAt)) this.statusChanged()
     this.update(afterHookEvent(this.source(), report))
   }
 
@@ -126,7 +127,7 @@ export class SessionWatch {
     if (text.startsWith('?')) return
     const report = parseProgramStatusReport(text)
     if (report === null) return
-    this.records.apply(report)
+    this.records.apply(report, this.arrivedAt)
     this.statusChanged()
   }
 

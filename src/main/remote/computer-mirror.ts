@@ -841,9 +841,9 @@ export class ComputerMirror {
   }
 
   /**
-   * Merges a worktree there, as Merge does there: it is deleted at once, its
-   * agent's session there that runs is sent the request, or this window is
-   * to start the saved session there whose agent merges it.
+   * Merges a worktree there, as Merge does there: its agent's session there
+   * that runs is sent the request, or this window is to start the saved
+   * session there whose agent merges it.
    */
   async mergeWorktree(
     root: string,
@@ -858,7 +858,7 @@ export class ComputerMirror {
       (rpc) => rpc.mergeWorktree(projectRoot, worktree, agentId),
       failedWith,
     )
-    if (!answer.ok || answer.merge === 'deleted') return answer
+    if (!answer.ok) return answer
     // The computer listed the session before it answered, unless it was taken for another's.
     if (answer.merge === 'sent') {
       return this.sessions.has(answer.sessionId) ? answer : failedWith(this.unreadable())

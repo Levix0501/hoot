@@ -154,7 +154,6 @@ const api: HootApi = {
   listWorktrees: () => ipcRenderer.invoke(IpcChannel.listWorktrees),
   onWorktreesChanged: (listener) => subscribe(IpcChannel.worktreesChanged, listener),
   onWorktreesRemoved: (listener) => subscribe(IpcChannel.worktreesRemoved, listener),
-  onWorktreeDeletionFailed: (listener) => subscribe(IpcChannel.worktreeDeletionFailed, listener),
   getNewWorktreeOptions: (projectRoot, from) =>
     ipcRenderer.invoke(IpcChannel.newWorktreeOptions, projectRoot, from),
   getWorktreeSubmodules: (projectRoot, participants) =>

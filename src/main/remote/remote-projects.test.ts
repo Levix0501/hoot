@@ -901,23 +901,13 @@ describe('the projects of another computer', () => {
       message: 'Not now.',
     })
     expect(api.mergeWorktree).toHaveBeenCalledWith(ROOT, WORKTREE, 'claude')
-    api.mergeWorktree.mockResolvedValueOnce({
-      ok: true,
-      merge: 'deleted',
-      warning: 'A branch stayed.',
-    })
-    expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), null)).toEqual({
-      ok: true,
-      merge: 'deleted',
-      warning: 'A branch stayed.',
-    })
-    expect(api.mergeWorktree).toHaveBeenLastCalledWith(ROOT, WORKTREE, null)
     api.mergeWorktree.mockResolvedValueOnce({ ok: true, merge: 'sent', sessionId: SESSION.id })
     expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), null)).toEqual({
       ok: true,
       merge: 'sent',
       sessionId: SESSION.id,
     })
+    expect(api.mergeWorktree).toHaveBeenLastCalledWith(ROOT, WORKTREE, null)
     api.mergeWorktree.mockResolvedValueOnce({ ok: true, merge: 'start', session: SAVED })
     expect(await computer.mergeWorktree(at(ROOT), at(WORKTREE), null)).toEqual({
       ok: true,
@@ -953,7 +943,7 @@ describe('the projects of another computer', () => {
       message: 'Invalid project.',
     })
     expect(await computer.worktreeSubmodules(ROOT, participants)).toEqual([])
-    expect(api.mergeWorktree).toHaveBeenCalledTimes(4)
+    expect(api.mergeWorktree).toHaveBeenCalledTimes(3)
     expect(api.createWorktree).toHaveBeenCalledTimes(1)
     // Nor a session the host did not list, or options it gave in a way this Hoot cannot read.
     const unlisted: SavedSessionInfo = { ...SAVED, id: 'saved-9' }

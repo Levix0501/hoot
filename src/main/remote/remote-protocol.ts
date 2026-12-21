@@ -862,7 +862,6 @@ export const hostWorktreeLossesResult = z.union([
 
 /** What came of merging a worktree there. */
 export const hostMergeWorktreeResult = z.union([
-  z.object({ ok: z.literal(true), merge: z.literal('deleted'), warning: text.optional() }),
   z.object({ ok: z.literal(true), merge: z.literal('sent'), sessionId: id }),
   z.object({ ok: z.literal(true), merge: z.literal('start'), session: hostSavedSession }),
   failure,

@@ -9,7 +9,6 @@ import {
   type TerminalSnapshot,
   type WorktreeMerge,
 } from './worktree-merges'
-import type { WorktreeDeletion } from './worktree-service'
 
 const ROOT = '/work/app'
 const WORKTREE = '/home/me/.hoot/worktrees/app/issue-12'
@@ -98,11 +97,8 @@ function setUp(snapshot: TerminalSnapshot | null = snapshotAt('idle')) {
         },
       }
     }),
-    deleteWorktree: vi.fn<(root: string, worktreePath: string) => Promise<WorktreeDeletion>>(
-      async () => ({ ok: true, issueId: 12 }),
-    ),
+    merged: vi.fn<(root: string, worktreePath: string) => Promise<boolean>>(async () => true),
     completeIssue: vi.fn<(issueId: number) => void>(),
-    deletionFailed: vi.fn<(root: string, worktreePath: string, message: string) => void>(),
     startTimeoutMs: 1_000,
     enterDelayMs: 0,
   }
@@ -122,7 +118,7 @@ afterEach(() => {
 })
 
 describe('a merge by the agent of a session that runs', () => {
-  it('sends the request to its agent at rest, pasted, then Enter, and deletes the worktree once the agent stops after it', async () => {
+  it('sends the request to its agent at rest, pasted, then Enter, and makes the issue done once the agent stops after it with the worktree merged', async () => {
     const { merges, options, followers, report } = setUp()
     merges.start(merge)
     await settled()
@@ -134,16 +130,18 @@ describe('a merge by the agent of a session that runs', () => {
       ['session-1', `\x1b[200~${REQUEST}\x1b[201~`],
       ['session-1', '\r'],
     ])
-    expect(options.deleteWorktree).not.toHaveBeenCalled()
+    expect(options.merged).not.toHaveBeenCalled()
 
     report('working')
-    expect(options.deleteWorktree).not.toHaveBeenCalled()
+    expect(options.merged).not.toHaveBeenCalled()
     report('done')
     await settled()
-    expect(options.deleteWorktree).toHaveBeenCalledWith(ROOT, WORKTREE)
+    expect(options.merged).toHaveBeenCalledWith(ROOT, WORKTREE)
     expect(options.completeIssue).toHaveBeenCalledWith(12)
     expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
     expect(followers[0]?.disposed).toBe(true)
+    // Nothing more is sent to its agent.
+    expect(options.write).toHaveBeenCalledTimes(2)
   })
 
   it('sends it once its agent stops working or waiting for the user, and not while it does', async () => {
@@ -189,46 +187,68 @@ describe('a merge by the agent of a session that runs', () => {
     expect(options.write.mock.calls[0]).toEqual(['session-1', REQUEST])
   })
 
-  it('keeps the worktree while it would lose work, and deletes it after a later stop of its agent', async () => {
+  it('leaves the issue as it is while the worktree is not merged, and makes it done after a later stop of its agent once it is', async () => {
     const { merges, options, report } = setUp()
-    options.deleteWorktree.mockResolvedValueOnce({ ok: false, reason: 'loses-work' })
+    options.merged.mockResolvedValueOnce(false)
     merges.start(merge)
     await settled()
     report('working')
     report('done')
     await settled()
-    expect(options.deleteWorktree).toHaveBeenCalledTimes(1)
+    expect(options.merged).toHaveBeenCalledTimes(1)
     expect(options.completeIssue).not.toHaveBeenCalled()
     expect(merges.underWay(ROOT, WORKTREE)).toEqual({
       savedSessionId: 'saved-1',
       sessionId: 'session-1',
     })
-
+    // Not while its agent works or waits on the user.
     report('working')
+    report('blocked')
+    await settled()
+    expect(options.merged).toHaveBeenCalledTimes(1)
+
     report('idle')
     await settled()
-    expect(options.deleteWorktree).toHaveBeenCalledTimes(2)
+    expect(options.merged).toHaveBeenCalledTimes(2)
     expect(options.completeIssue).toHaveBeenCalledWith(12)
     expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
   })
 
-  it('says why a merged worktree could not be deleted, and ends; and leaves one the user deletes alone', async () => {
+  it('checks again at the next rest when the check fails, and ends for a worktree for no issue once it is merged', async () => {
     const { merges, options, report } = setUp()
-    options.deleteWorktree.mockResolvedValueOnce({ ok: false, reason: 'busy' })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    options.merged.mockRejectedValueOnce(new Error('No.'))
+    merges.start({ ...merge, issueId: null })
+    await settled()
+    report('working')
+    report('done')
+    await settled()
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(merges.underWay(ROOT, WORKTREE)).not.toBeNull()
+    report('working')
+    report('done')
+    await settled()
+    expect(options.merged).toHaveBeenCalledTimes(2)
+    expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
+    expect(options.completeIssue).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
+  it('checks once more when its agent comes to rest again while the worktree is checked', async () => {
+    const { merges, options, report } = setUp()
+    const first = Promise.withResolvers<boolean>()
+    options.merged.mockImplementationOnce(() => first.promise)
     merges.start(merge)
     await settled()
     report('working')
     report('done')
-    await settled()
-    expect(options.deletionFailed).not.toHaveBeenCalled()
-
-    options.deleteWorktree.mockResolvedValueOnce({ ok: false, reason: 'failed', message: 'No.' })
     report('working')
-    report('done')
+    report('idle')
+    expect(options.merged).toHaveBeenCalledTimes(1)
+    first.resolve(false)
     await settled()
-    expect(options.deletionFailed).toHaveBeenCalledWith(ROOT, WORKTREE, 'No.')
-    expect(options.completeIssue).not.toHaveBeenCalled()
-    expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
+    expect(options.merged).toHaveBeenCalledTimes(2)
+    expect(options.completeIssue).toHaveBeenCalledWith(12)
   })
 
   it('reads the output that came while the snapshot was read after it, without what it holds', async () => {
@@ -300,7 +320,7 @@ describe('a merge by the agent of a session that runs', () => {
       report('idle')
       await settled()
       expect(options.write).not.toHaveBeenCalled()
-      expect(options.deleteWorktree).not.toHaveBeenCalled()
+      expect(options.merged).not.toHaveBeenCalled()
       expect(options.completeIssue).not.toHaveBeenCalled()
     }
   })
@@ -393,9 +413,9 @@ describe('a merge by the agent of a saved session that is to start', () => {
     expect(options.followStatus).not.toHaveBeenCalled()
   })
 
-  it('only deletes the worktree for a new session, which had the request as its first message', async () => {
+  it('only checks the worktree for a new session, which had the request as its first message', async () => {
     const { merges, options, report } = setUp()
-    options.deleteWorktree.mockResolvedValueOnce({ ok: false, reason: 'loses-work' })
+    options.merged.mockResolvedValueOnce(false)
     merges.start({ ...resumed, request: null })
     merges.sessionData('session-1', 'a')
     // Ready, before it takes up its first message.
@@ -406,7 +426,7 @@ describe('a merge by the agent of a saved session that is to start', () => {
     report('working')
     report('done')
     await settled()
-    expect(options.deleteWorktree).toHaveBeenCalledTimes(2)
+    expect(options.merged).toHaveBeenCalledTimes(2)
     expect(options.completeIssue).toHaveBeenCalledWith(12)
   })
 })

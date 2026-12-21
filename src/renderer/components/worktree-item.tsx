@@ -69,10 +69,10 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
  * a Terminal session in it; New Worktree…, which opens the New Worktree
  * dialog for a worktree made from this one; Merge, which has the agent that
  * worked in it, or in one no agent worked in, the agent chosen, merge it into
- * the branch checked out in the project folder, after which Hoot deletes it
- * with its branches, as a task's Merge on the Tasks page does (see
- * `MergeSubmenu`), which is always available, as the agent judges what to do
- * about anything in the way; Reveal in Finder (File Explorer on Windows) and
+ * the branch checked out in the project folder, leaving it as it is, as a
+ * task's Merge on the Tasks page does (see `MergeSubmenu`), which is always
+ * available, as the agent judges what to do about anything in the way;
+ * Reveal in Finder (File Explorer on Windows) and
  * Copy Path; and Delete, which deletes it together with its branches, asking
  * first when that would lose work (see `deleteWorktree`). A missing
  * worktree's menus hold only Remove. Those of a worktree on another computer

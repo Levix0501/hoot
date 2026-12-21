@@ -333,17 +333,15 @@ export type SendIssueToAgentResult =
 export type RemoveWorktreeResult = { ok: true } | { ok: false; message: string }
 
 /**
- * What came of Merge for a worktree: `deleted` at once, as it held no work
- * that was not merged, with what could not be deleted of it, if anything;
- * the request to merge it `sent`, or to be sent once its agent is at rest,
- * to the session of its own agent that runs; or the saved session whose
- * agent merges it, which the window is to `start`: one of its own, which
- * Hoot sends the request once it is ready, or one of the agent chosen made
- * for it, with the request as its first message. Or why it cannot be
- * merged, as when the project folder or the worktree is gone.
+ * What came of Merge for a worktree: the request to merge it `sent`, or to
+ * be sent once its agent is at rest, to the session of its own agent that
+ * runs; or the saved session whose agent merges it, which the window is to
+ * `start`: one of its own, which Hoot sends the request once it is ready, or
+ * one of the agent chosen made for it, with the request as its first
+ * message. Or why it cannot be merged, as when the project folder or the
+ * worktree is gone.
  */
 export type MergeWorktreeResult =
-  | { ok: true; merge: 'deleted'; warning?: string }
   | { ok: true; merge: 'sent'; sessionId: string }
   | { ok: true; merge: 'start'; session: SavedSessionInfo }
   | { ok: false; message: string }

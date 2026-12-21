@@ -16,12 +16,12 @@ describe('mergeRequest', () => {
     ],
   }
 
-  it('says what to merge, the branch of each repository into the one checked out there, and that Hoot deletes the worktree and its branches then', () => {
+  it('says what to merge, the branch of each repository into the one checked out there', () => {
     expect(mergeRequest(plan)).toBe(
-      'Merge this worktree into the project folder: `feature-x` into `main` in /work/app and `feature-x` into `develop` in /work/app/inner1. Once everything in it is committed and merged, Hoot deletes the worktree and its branches.',
+      'Merge this worktree into the project folder: `feature-x` into `main` in /work/app and `feature-x` into `develop` in /work/app/inner1.',
     )
     expect(mergeRequest({ ...plan, repositories: plan.repositories.slice(0, 1) })).toBe(
-      'Merge this worktree into the project folder: `feature-x` into `main` in /work/app. Once everything in it is committed and merged, Hoot deletes the worktree and its branch.',
+      'Merge this worktree into the project folder: `feature-x` into `main` in /work/app.',
     )
   })
 
@@ -36,22 +36,13 @@ describe('mergeRequest', () => {
         ],
       }),
     ).toBe(
-      "Merge this worktree into the project folder: the worktree's detached HEAD into `main` in /work/app, `feature-x` into the detached HEAD in /work/app/inner1, and `feature-x` into `main` in /work/app/inner2. Once everything in it is committed and merged, Hoot deletes the worktree and its branches.",
-    )
-    // Without a branch to delete, the worktree alone.
-    expect(
-      mergeRequest({
-        ...plan,
-        repositories: [{ path: '/work/app', branch: null, into: 'main' }],
-      }),
-    ).toBe(
-      "Merge this worktree into the project folder: the worktree's detached HEAD into `main` in /work/app. Once everything in it is committed and merged, Hoot deletes the worktree.",
+      "Merge this worktree into the project folder: the worktree's detached HEAD into `main` in /work/app, `feature-x` into the detached HEAD in /work/app/inner1, and `feature-x` into `main` in /work/app/inner2.",
     )
   })
 
-  it('says nothing of how to merge, which the agent judges itself', () => {
+  it('says nothing of how to merge, which the agent judges itself, nor of deleting anything', () => {
     expect(mergeRequest(plan)).not.toMatch(
-      /git merge|git worktree|git branch|rebase|squash|conflict|push|force|-D\b|ask me|\btest|\bcheck/i,
+      /git merge|git worktree|git branch|rebase|squash|conflict|push|force|-D\b|ask me|\btest|\bcheck|delet|remov/i,
     )
   })
 })

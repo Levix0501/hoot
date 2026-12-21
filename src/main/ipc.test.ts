@@ -1796,65 +1796,7 @@ describe('the messages of worktrees', () => {
     expect(worktrees.newWorktreeOptions).toHaveBeenCalledTimes(2)
   })
 
-  it('merge a worktree that holds nothing unmerged by deleting it at once, and make the issue it was for done', async () => {
-    const at = saved.worktreePath!
-    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
-      ok: true,
-      merge: 'deleted',
-    })
-    expect(worktrees.losses).toHaveBeenCalledWith(project.root, at)
-    expect(worktrees.delete).toHaveBeenCalledWith(project.root, at, {
-      discard: false,
-      closeSessions: expect.any(Function),
-    })
-    await worktrees.delete.mock.calls[0][2].closeSessions()
-    expect(sessionManager.closeIn).toHaveBeenCalledWith(project.root, at)
-    // No agent is asked, and for no issue, none changes.
-    expect(worktrees.planMerge).not.toHaveBeenCalled()
-    expect(worktreeMerges.start).not.toHaveBeenCalled()
-    expect(chats.createSavedSession).not.toHaveBeenCalled()
-    expect(issues.update).not.toHaveBeenCalled()
-
-    // The issue it was for, while it is the project's, is done.
-    const ours = { ...created, id: 12, projectId: project.id, status: 'in_progress' as const }
-    issues.get.mockReturnValueOnce(ours).mockReturnValueOnce(ours)
-    worktrees.delete.mockResolvedValueOnce({ ok: true, issueId: 12, warning: 'A branch stayed.' })
-    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
-      ok: true,
-      merge: 'deleted',
-      warning: 'A branch stayed.',
-    })
-    expect(issues.update).toHaveBeenCalledWith(12, { status: 'done' })
-    issues.update.mockClear()
-    issues.get.mockReturnValueOnce({ ...ours, projectId: 2 })
-    worktrees.delete.mockResolvedValueOnce({ ok: true, issueId: 12 })
-    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
-      ok: true,
-      merge: 'deleted',
-    })
-    expect(issues.update).not.toHaveBeenCalled()
-
-    // What stopped it is said.
-    worktrees.delete.mockResolvedValueOnce({ ok: false, reason: 'busy' })
-    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
-      ok: false,
-      message: 'The worktree is being deleted.',
-    })
-    worktrees.delete.mockResolvedValueOnce({ ok: false, reason: 'failed', message: 'No.' })
-    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
-      ok: false,
-      message: 'No.',
-    })
-    worktrees.losses.mockResolvedValueOnce({ ok: false, message: 'The worktree no longer exists.' })
-    expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
-      ok: false,
-      message: 'The worktree no longer exists.',
-    })
-    expect(worktrees.planMerge).not.toHaveBeenCalled()
-    expect(issues.update).not.toHaveBeenCalled()
-  })
-
-  describe('ask an agent to merge a worktree that holds work not merged', () => {
+  describe('ask the agent of a worktree to merge it', () => {
     const at = saved.worktreePath!
     const plan = {
       worktreeName: 'Fix login bug',
@@ -1886,14 +1828,11 @@ describe('the messages of worktrees', () => {
     }
 
     beforeEach(() => {
-      worktrees.losses.mockResolvedValue({ ok: true, losesWork: true })
       worktrees.planMerge.mockResolvedValue({ ok: true, plan })
       chats.listSavedSessions.mockReturnValue([saved, later, local])
     })
 
     afterEach(() => {
-      worktrees.losses.mockReset()
-      worktrees.losses.mockResolvedValue({ ok: true, losesWork: false })
       worktrees.planMerge.mockReset()
       worktrees.planMerge.mockResolvedValue({
         ok: false,
@@ -1922,9 +1861,12 @@ describe('the messages of worktrees', () => {
         runningSessionId: 'session-1',
         request: mergeRequest(plan),
       })
-      // Hoot deletes nothing itself, until the agent has merged it.
+      // Also with nothing left to merge, as here: Hoot checks nothing
+      // first, and deletes or closes nothing.
+      expect(worktrees.losses).not.toHaveBeenCalled()
       expect(worktrees.delete).not.toHaveBeenCalled()
       expect(sessionManager.closeIn).not.toHaveBeenCalled()
+      expect(issues.update).not.toHaveBeenCalled()
       expect(chats.createSavedSession).not.toHaveBeenCalled()
 
       // Of two that run, the one opened last.
@@ -2036,7 +1978,7 @@ describe('the messages of worktrees', () => {
         session: saved,
       })
       expect(worktreeMerges.underWay).toHaveBeenCalledWith(project.root, at)
-      expect(worktrees.losses).not.toHaveBeenCalled()
+      expect(worktrees.planMerge).not.toHaveBeenCalled()
       expect(worktreeMerges.start).not.toHaveBeenCalled()
     })
 
@@ -2060,7 +2002,6 @@ describe('the messages of worktrees', () => {
         ok: false,
         message: 'Invalid request.',
       })
-      expect(worktrees.losses).not.toHaveBeenCalled()
       expect(worktrees.planMerge).not.toHaveBeenCalled()
       expect(worktreeMerges.start).not.toHaveBeenCalled()
     })
@@ -3042,14 +2983,23 @@ describe("the worktrees of other computers' projects", () => {
       discard: true,
       closeSessions: expect.any(Function),
     })
+    // Merge asks the agent of its saved session there, which that window starts.
+    const plan = {
+      worktreeName: 'Fix login bug',
+      worktreePath: saved.worktreePath!,
+      issueId: null,
+      repositories: [{ path: project.root, branch: 'fix-login-bug', into: 'main' }],
+    }
+    worktrees.planMerge.mockResolvedValueOnce({ ok: true, plan })
     expect(await api.mergeWorktree(project.root, saved.worktreePath, 'codex')).toEqual({
       ok: true,
-      merge: 'deleted',
+      merge: 'start',
+      session: saved,
     })
-    expect(worktrees.delete).toHaveBeenLastCalledWith(project.root, saved.worktreePath, {
-      discard: false,
-      closeSessions: expect.any(Function),
-    })
+    expect(worktreeMerges.start).toHaveBeenCalledWith(
+      expect.objectContaining({ savedSessionId: saved.id, request: mergeRequest(plan) }),
+    )
+    expect(worktrees.delete).toHaveBeenCalledTimes(1)
     expect(await api.removeWorktree(project.root, saved.worktreePath)).toEqual({ ok: true })
     expect(worktrees.removeMissing).toHaveBeenCalledWith(
       project.root,

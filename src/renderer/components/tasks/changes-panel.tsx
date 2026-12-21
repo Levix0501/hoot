@@ -28,7 +28,8 @@ function ceilingIn(page: Element): number | null {
  * pressed, but for those in menus, which lie outside the window's root, as
  * its own do; the window has no drag area while it is open, so a press on
  * the top row closes it as well. Esc closes it too, but not while a menu is
- * open. It closes as its issue's worktree goes, as once merged.
+ * open. It closes once its issue is done, as once merged, or its worktree
+ * goes.
  */
 export function ChangesPanel({ issueId, onClose }: { issueId: number; onClose(): void }) {
   const item = useWorkItem(issueId)

@@ -127,7 +127,7 @@ import type {
   WorktreeLossesResult,
 } from '../shared/worktrees'
 import type { AgentService } from './agents/agent-service'
-import { completeIssue, discardIssue } from './issues/worktree-outcomes'
+import { discardIssue } from './issues/worktree-outcomes'
 import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-manager'
 import {
   documentReads,
@@ -1809,40 +1809,17 @@ export function registerIpc(deps: IpcDependencies): void {
         const saved = savedIn.find((candidate) => candidate.id === underWay.savedSessionId)
         if (saved !== undefined) return { ok: true, merge: 'start', session: saved }
       }
-      // A worktree that holds nothing that is not merged needs no agent.
-      const losses = await deps.worktrees.losses(root, worktreePath)
-      if (!losses.ok) return losses
-      if (!losses.losesWork) {
-        const deleted = await deps.worktrees.delete(root, worktreePath, {
-          discard: false,
-          closeSessions: () => deps.sessions.closeIn(root, worktreePath),
-        })
-        if (deleted.ok) {
-          const issueId = projectIssue(deps.issues, project.id, deleted.issueId)
-          try {
-            if (issueId !== null) completeIssue(deps.issues, issueId)
-          } catch (error) {
-            console.error('Could not update the issue of the worktree', issueId, error)
-          }
-          return deleted.warning === undefined
-            ? { ok: true, merge: 'deleted' }
-            : { ok: true, merge: 'deleted', warning: deleted.warning }
-        }
-        if (deleted.reason === 'busy')
-          return { ok: false, message: 'The worktree is being deleted.' }
-        if (deleted.reason === 'failed') return { ok: false, message: deleted.message }
-        // Work came in meanwhile, which its agent merges.
-      }
-      // Nothing else stops the merge but a project folder or worktree that is
-      // gone: what to do about anything in the way is the agent's to judge.
+      // Nothing stops the merge but a project folder or worktree that is
+      // gone: what to do about anything in the way, or about nothing being
+      // left to merge, is the agent's to judge.
       const planned = await deps.worktrees.planMerge(root, worktreePath)
       if (!planned.ok) return planned
       const { plan } = planned
       const issueId = projectIssue(deps.issues, project.id, plan.issueId)
       // Its own agent, in the session the user worked with last, is told what
       // to merge, and nothing of how. Hoot follows the merge up (see
-      // `WorktreeMerges`): once it is merged, the worktree goes, and the
-      // issue it was for is done.
+      // `WorktreeMerges`): once it is merged, the issue it was for is done,
+      // and the worktree stays until the user deletes it.
       const target = mergingSession(savedIn, deps.sessions.list())
       if (target === null) {
         // One of the agent chosen, made in the worktree, has it as its first message.

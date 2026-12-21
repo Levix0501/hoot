@@ -1314,21 +1314,18 @@ function startWithDatabase(database: DatabaseSync): void {
   })
   // The merges of worktrees by their own agents, followed up: the agent is
   // sent the request once it is at rest, and each time it comes to rest
-  // after that, the worktree goes once nothing of it would be lost, its
-  // sessions closing, and the issue it was for is done.
+  // after that, the worktree is checked, and once nothing of it is left
+  // unmerged, the issue it was for is done. The worktree stays.
   const worktreeMerges = new WorktreeMerges({
     savedSessionIdOf: (id) => sessions.savedSessionIdOf(id),
     snapshot: (id) => sessions.getSnapshot(id, true),
     write: (id, data) => sessions.write(id, data, false),
     followStatus: followProgramStatus,
-    deleteWorktree: (root, worktreePath) =>
-      worktreeService.delete(root, worktreePath, {
-        discard: false,
-        closeSessions: () => sessions.closeIn(root, worktreePath),
-      }),
+    merged: async (root, worktreePath) => {
+      const losses = await worktreeService.losses(root, worktreePath)
+      return losses.ok && !losses.losesWork
+    },
     completeIssue: (issueId) => completeIssue(issues, issueId),
-    deletionFailed: (root, worktreePath, message) =>
-      getWindow()?.webContents.send(IpcChannel.worktreeDeletionFailed, root, worktreePath, message),
   })
   worktreeService.on('changed', (root, list) => worktreeMerges.worktreesChanged(root, list))
   worktreeService.on('removed', (root, paths) => worktreeMerges.worktreesRemoved(root, paths))

@@ -50,22 +50,13 @@ function repositoryMerge(repository: MergeRepository): string {
 /**
  * What the agent of a worktree is asked, in a session in the worktree, to
  * merge it: what to merge, the worktree's branch into the branch checked out
- * in the project folder, in each of its repositories, with their paths there;
- * and that Hoot deletes the worktree and the branches it merged once
- * everything in it is committed and merged. How to merge, and what to do
- * about anything in the way, is the agent's to judge: Hoot neither says nor
- * checks.
+ * in the project folder, in each of its repositories, with their paths
+ * there. How to merge, and what to do about anything in the way, is the
+ * agent's to judge: Hoot neither says nor checks.
  */
 export function mergeRequest(plan: MergePlan): string {
   const merges = new Intl.ListFormat('en', { type: 'conjunction' }).format(
     plan.repositories.map(repositoryMerge),
   )
-  const branches = plan.repositories.filter((repository) => repository.branch !== null).length
-  const deleted =
-    branches === 0
-      ? 'the worktree'
-      : branches === 1
-        ? 'the worktree and its branch'
-        : 'the worktree and its branches'
-  return `Merge this worktree into the project folder: ${merges}. Once everything in it is committed and merged, Hoot deletes ${deleted}.`
+  return `Merge this worktree into the project folder: ${merges}.`
 }

@@ -855,14 +855,14 @@ export interface AppState {
   closeNewWorktreeDialog(): void
   /**
    * Merges a worktree into what the project's own folder has checked out, as
-   * its Merge does: a worktree that holds nothing not merged is deleted at
-   * once, with its branches; otherwise its own agent is asked to merge it,
-   * that of the session in it the user opened last, or with none, the agent
-   * `agentId`, in a new session in it. Once the agent has merged it, Hoot
-   * deletes the worktree and its branches, and the issue it was for is done
-   * (see `WorktreeMerges`). The agent's session shows, started when it does
-   * not run, unless `show` is false: the page stays as it is then. Only a
-   * project folder or worktree that is gone stops it, which Hoot says.
+   * its Merge does: its own agent is asked to merge it, that of the session
+   * in it the user opened last, or with none, the agent `agentId`, in a new
+   * session in it. Once the agent has merged it, the issue it was for is
+   * done (see `WorktreeMerges`); the worktree stays, with its branches and
+   * its sessions, until the user deletes it. The agent's session shows,
+   * started when it does not run, unless `show` is false: the page stays as
+   * it is then. Only a project folder or worktree that is gone stops it,
+   * which Hoot says.
    */
   mergeWorktree(
     projectRoot: string,
@@ -2446,29 +2446,20 @@ export const useAppStore = create<AppState>()((set, get) => {
     // Chosen again while the first choice is being made.
     if (mergesAsked.has(worktreePath)) return
     mergesAsked.add(worktreePath)
-    // Gone from the window once it is deleted.
-    const name = worktreeName(projectRoot, worktreePath)
     const result = await api
       .mergeWorktree(projectRoot, worktreePath, agentId)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       .finally(() => mergesAsked.delete(worktreePath))
     if (!result.ok) {
+      const name = worktreeName(projectRoot, worktreePath)
       toast.error(`Could not merge ${name}.`, { description: result.message })
       return
     }
-    switch (result.merge) {
-      case 'deleted':
-        if (result.warning !== undefined) {
-          toast.warning('Some branches were not deleted.', { description: result.warning })
-        }
-        closeEndedSessionsIn(worktreePath)
-        return
-      case 'sent':
-        if (show) get().selectSession(result.sessionId)
-        return
-      case 'start':
-        startMerging(result.session, show)
+    if (result.merge === 'sent') {
+      if (show) get().selectSession(result.sessionId)
+      return
     }
+    startMerging(result.session, show)
   }
 
   /**
@@ -3499,12 +3490,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       // Before the worktrees show without them.
       api.onWorktreesRemoved((_root, paths) => {
         forgetWorktrees(paths)
-        // As a merged worktree its agent's merge went with (see `WorktreeMerges`).
+        // The sessions in them that ended go with them.
         for (const path of paths) closeEndedSessionsIn(path)
-      })
-      // A worktree its agent merged that Hoot could not delete then.
-      api.onWorktreeDeletionFailed((root, path, message) => {
-        toast.error(`Could not delete ${worktreeName(root, path)}.`, { description: message })
       })
       // Changes reported while the list is read are newer than the list.
       const changedFolders = new Set<string>()

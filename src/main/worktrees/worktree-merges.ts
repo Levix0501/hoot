@@ -7,7 +7,6 @@ import {
 } from '../../shared/program-status'
 import type { PtySessionSnapshot } from '../../shared/pty-protocol'
 import type { WorktreeInfo } from '../../shared/worktrees'
-import type { WorktreeDeletion } from './worktree-service'
 
 /** A merge of a worktree by the agent of a saved session in it, as it starts. */
 export interface WorktreeMerge {
@@ -77,14 +76,13 @@ export interface WorktreeMergesOptions {
     from?: TerminalSnapshot,
   ): StatusFollower
   /**
-   * Deletes a worktree once that would lose no work (see
-   * `WorktreeService.delete`), closing its sessions first.
+   * Whether everything in a worktree is merged: deleting it would lose no
+   * work (see `WorktreeService.losses`); `false` also when that cannot be
+   * told.
    */
-  deleteWorktree(projectRoot: string, worktreePath: string): Promise<WorktreeDeletion>
+  merged(projectRoot: string, worktreePath: string): Promise<boolean>
   /** Makes an issue done, unless it is done or canceled already, or gone. */
   completeIssue(issueId: number): void
-  /** Tells the user why a worktree that was merged could not be deleted. */
-  deletionFailed(projectRoot: string, worktreePath: string, message: string): void
   /** How long a saved session that is to start may take to start, in milliseconds. */
   startTimeoutMs?: number
   /** How long after pasting the request Enter is pressed, in milliseconds. */
@@ -110,9 +108,9 @@ interface RunningMerge extends WorktreeMerge {
   /** Whether the request was pasted, with Enter still to be pressed. */
   pasted: boolean
   sending: boolean
-  /** Whether the worktree is being deleted, and whether to try again then. */
-  deleting: boolean
-  deleteAgain: boolean
+  /** Whether the worktree is being checked, and whether to check again then. */
+  checking: boolean
+  checkAgain: boolean
   /** Ends the merge if no session of its saved session starts in time. */
   timer: ReturnType<typeof setTimeout> | null
 }
@@ -155,16 +153,16 @@ function mergeKey(projectRoot: string, worktreePath: string): string {
  *   still reports that it works (see `agentRested`). The request is pasted, then
  *   Enter is pressed, unless the agent asks the user something meanwhile,
  *   which Enter would answer: then once it is at rest again.
- * - Each time its agent comes to rest after that, the worktree is deleted,
- *   unless that would lose work, as before the agent merged it (see
- *   `WorktreeService.delete`): its sessions close then, its own too, and the
- *   issue it was for is done. Anything left, such as a branch not merged,
- *   keeps the worktree, and its agent's session with what it said of it.
+ * - Each time its agent comes to rest after that, the worktree is checked:
+ *   once everything in it is merged, the merge ends, and the issue it was
+ *   for is done. Until then, as while a branch is not merged, it is checked
+ *   again at the agent's next rest.
  *
- * A merge ends there, or as soon as its session closes or ends otherwise,
- * as when the user closes it, or the worktree is gone: what becomes of the
- * worktree after that is none of its business. Merges are kept in memory
- * only: those of a Hoot that restarts while their agents run end with it.
+ * Nothing of the worktree is deleted: it stays, with its branches and its
+ * sessions, until the user deletes it. A merge also ends as soon as its
+ * session closes or ends otherwise, as when the user closes it, or the
+ * worktree is gone. Merges are kept in memory only: those of a Hoot that
+ * restarts while their agents run end with it.
  */
 export class WorktreeMerges {
   /** By `mergeKey`. */
@@ -182,8 +180,8 @@ export class WorktreeMerges {
       status: null,
       pasted: false,
       sending: false,
-      deleting: false,
-      deleteAgain: false,
+      checking: false,
+      checkAgain: false,
       timer: null,
     }
     this.merges.set(key, running)
@@ -358,12 +356,12 @@ export class WorktreeMerges {
 
   /**
    * Once the merge's agent is at rest: sends it the request, unless it has it
-   * already; then tries to delete the worktree.
+   * already; then checks whether the worktree is merged.
    */
   private act(merge: RunningMerge): void {
     if (!atRest(merge.status) || merge.followed?.follower == null) return
     if (merge.request !== null) void this.send(merge)
-    else void this.tryDeletion(merge)
+    else void this.check(merge)
   }
 
   /** Sends the request to the followed session, one sending at a time. */
@@ -407,36 +405,31 @@ export class WorktreeMerges {
   }
 
   /**
-   * Deletes the worktree unless that would lose work; tried again when asked
-   * again meanwhile, while its agent is at rest.
+   * Makes the issue the worktree is for done once everything in the worktree
+   * is merged, which ends the merge; checked again when asked again
+   * meanwhile, while its agent is at rest.
    */
-  private async tryDeletion(merge: RunningMerge): Promise<void> {
-    if (merge.deleting) {
-      merge.deleteAgain = true
+  private async check(merge: RunningMerge): Promise<void> {
+    if (merge.checking) {
+      merge.checkAgain = true
       return
     }
-    merge.deleting = true
+    merge.checking = true
     try {
       do {
-        merge.deleteAgain = false
-        const deleted = await this.options.deleteWorktree(merge.projectRoot, merge.worktreePath)
-        if (deleted.ok) {
+        merge.checkAgain = false
+        if (await this.options.merged(merge.projectRoot, merge.worktreePath)) {
+          if (!this.runs(merge)) return
           this.end(merge)
           if (merge.issueId !== null) this.options.completeIssue(merge.issueId)
           return
         }
-        // Not merged yet, or not all committed: tried again after the agent's next stop.
-        if (deleted.reason === 'loses-work') continue
-        // The user deletes it.
-        if (deleted.reason === 'busy') return
-        this.end(merge)
-        this.options.deletionFailed(merge.projectRoot, merge.worktreePath, deleted.message)
-        return
-      } while (merge.deleteAgain && this.runs(merge) && atRest(merge.status))
+        // Not merged yet, or not all committed: checked again after the agent's next stop.
+      } while (merge.checkAgain && this.runs(merge) && atRest(merge.status))
     } catch (error) {
-      console.error('Could not delete the merged worktree', merge.worktreePath, error)
+      console.error('Could not tell whether the worktree is merged', merge.worktreePath, error)
     } finally {
-      merge.deleting = false
+      merge.checking = false
     }
   }
 }

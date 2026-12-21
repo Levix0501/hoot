@@ -19,12 +19,12 @@ export function useWorktreeHasAgent(projectRoot: string, worktreePath: string | 
 
 /**
  * What merges a worktree, at `worktreePath`, in which no agent has worked,
- * into the branch checked out in its project's own folder and then deletes it
- * and its branches (see `mergeWorktree`): under a label that says so, naming
- * that branch (only "Merge & Delete" while the folder is on no branch), the
- * agents to do it with, in a new session in the worktree. With `showSession`
- * false, as on the Tasks page, the agent's session starts without its page
- * showing, so the page stays as it is.
+ * into the branch checked out in its project's own folder, leaving the
+ * worktree as it is (see `mergeWorktree`): the agents to do it with, in a
+ * new session in the worktree, under a label that names that branch, but
+ * for a folder on no branch. With `showSession` false, as on the Tasks page,
+ * the agent's session starts without its page showing, so the page stays as
+ * it is.
  */
 export function MergeEntries({
   components,
@@ -46,20 +46,14 @@ export function MergeEntries({
   const { Group, Label } = components
   return (
     <Group>
-      <Label>
-        {into === null ? (
-          'Merge & Delete'
-        ) : (
-          // A long branch name widens the menu only so far, and is cut
-          // short before what follows it.
-          <span className="flex max-w-80 min-w-0">
-            <span className="truncate">
-              Merge into <span data-user-text="">{into}</span>
-            </span>
-            <span className="shrink-0 whitespace-pre"> & Delete</span>
+      {into !== null && (
+        <Label>
+          {/* A long branch name widens the menu only so far. */}
+          <span className="block max-w-80 min-w-0 truncate">
+            Merge into <span data-user-text="">{into}</span>
           </span>
-        )}
-      </Label>
+        </Label>
+      )}
       <ProjectAgentMenuEntries
         components={components}
         projectRoot={projectRoot}

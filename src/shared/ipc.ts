@@ -435,7 +435,6 @@ export const IpcChannel = {
   listWorktrees: 'worktrees:list',
   worktreesChanged: 'worktrees:changed',
   worktreesRemoved: 'worktrees:removed',
-  worktreeDeletionFailed: 'worktrees:deletion-failed',
   newWorktreeOptions: 'worktrees:new-options',
   worktreeSubmodules: 'worktrees:submodules',
   createWorktree: 'worktrees:create',
@@ -908,13 +907,6 @@ export interface HootApi {
    */
   onWorktreesRemoved(listener: (projectRoot: string, worktreePaths: string[]) => void): () => void
   /**
-   * A worktree that its agent merged could not be deleted (see
-   * `WorktreeMerges`), saying why: it shows again.
-   */
-  onWorktreeDeletionFailed(
-    listener: (projectRoot: string, worktreePath: string, message: string) => void,
-  ): () => void
-  /**
    * What the new worktree dialog offers, or why it offers nothing: the project
    * is not in the list, or not a Git repository. For a new worktree made
    * `from` one of the project's worktrees, by its root, also the branch each
@@ -946,12 +938,11 @@ export interface HootApi {
   removeWorktree(projectRoot: string, worktreePath: string): Promise<RemoveWorktreeResult>
   /**
    * Merges a worktree into the project folder (see `MergeWorktreeResult`):
-   * one that holds no work that is not merged is deleted at once; otherwise
    * its own agent is asked to merge it, in the session of it that ran last,
-   * or one of `agentId` made in the worktree when it has none. Each time the
-   * agent comes to rest then, Hoot deletes the worktree and its branches,
-   * unless that would lose work, and the issue it was for is done (see
-   * `WorktreeMerges`). A merge under way shows its session.
+   * or one of `agentId` made in the worktree when it has none. Once the
+   * agent comes to rest with everything in the worktree merged, the issue it
+   * was for is done (see `WorktreeMerges`); the worktree stays, with its
+   * branches and its sessions. A merge under way shows its session.
    */
   mergeWorktree(
     projectRoot: string,

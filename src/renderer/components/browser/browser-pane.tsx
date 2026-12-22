@@ -2,8 +2,8 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   GlobeIcon,
-  MessageSquarePlusIcon,
   RotateCwIcon,
+  SquareMousePointerIcon,
   XIcon,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
@@ -156,7 +156,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         onClick={toggleAnnotating}
         data-testid="browser-annotate"
       >
-        <MessageSquarePlusIcon />
+        <SquareMousePointerIcon />
       </Button>
       {tab.notes.length > 0 && <SendNotesButton tab={tab} />}
     </div>

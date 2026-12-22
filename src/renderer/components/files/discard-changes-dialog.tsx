@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { entryName } from '../../../shared/files'
 import { useFilesStore } from '../../store/files-store'
 import {
@@ -16,7 +16,14 @@ import {
  * Asks before a file is closed whose changes could not be saved, which
  * closing it discards: its tab, or the window of a document (`closing`).
  */
-export function DiscardChangesDialog({ closing = 'tab' }: { closing?: 'tab' | 'window' }) {
+export function DiscardChangesDialog({
+  closing = 'tab',
+  finalFocus,
+}: {
+  closing?: 'tab' | 'window'
+  /** Where the keyboard focus goes as it closes, instead of back to what had it. */
+  finalFocus?: ComponentProps<typeof AlertDialogContent>['finalFocus']
+}) {
   const discarding = useFilesStore((state) => state.discarding)
   const confirmDiscard = useFilesStore((state) => state.confirmDiscard)
   const cancelDiscard = useFilesStore((state) => state.cancelDiscard)
@@ -32,7 +39,7 @@ export function DiscardChangesDialog({ closing = 'tab' }: { closing?: 'tab' | 'w
         if (!open) cancelDiscard()
       }}
     >
-      <AlertDialogContent data-testid="discard-file-dialog">
+      <AlertDialogContent finalFocus={finalFocus} data-testid="discard-file-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
           <AlertDialogDescription>

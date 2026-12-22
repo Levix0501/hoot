@@ -25,7 +25,7 @@ import { WindowNavigation } from './components/window-navigation'
 import { useMarkdownDrops } from './lib/markdown-drops'
 import { sessionShortcut } from '../shared/session-shortcuts'
 import { Toasts } from './lib/toast'
-import { useAppStore } from './store/app-store'
+import { focusAfterOverlay, useAppStore } from './store/app-store'
 import { isSettingsPage } from './store/page-history'
 
 /**
@@ -141,7 +141,7 @@ export function App() {
       <AddProjectDialog />
       <AddComputerDialog />
       <PairingCodeDialog />
-      <DiscardChangesDialog />
+      <DiscardChangesDialog finalFocus={focusAfterOverlay} />
       <DeleteEntriesDialog />
       <QuitDialog />
       <Toasts />

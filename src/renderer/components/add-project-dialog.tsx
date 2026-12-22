@@ -1,4 +1,4 @@
-import { useAppStore } from '../store/app-store'
+import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +32,11 @@ export function AddProjectDialog() {
         if (!open) void answer(false)
       }}
     >
-      <AlertDialogContent data-testid="add-project-dialog" data-folder={confirmation?.folder}>
+      <AlertDialogContent
+        finalFocus={focusAfterOverlay}
+        data-testid="add-project-dialog"
+        data-folder={confirmation?.folder}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             {confirmation?.mode === 'init'

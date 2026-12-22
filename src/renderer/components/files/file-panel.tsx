@@ -11,6 +11,7 @@ import { PanelRightIcon } from 'lucide-react'
 import { FILE_TREE_WIDTH, draggedPanelEdge } from '../../../shared/file-panel'
 import { entryName, isFolderPath, type PanelFolder } from '../../../shared/files'
 import { api } from '../../lib/api'
+import { focusBeforeOverlays } from '../../lib/overlay-focus'
 import { filePanelSlideEnded } from '../../lib/sidebar-slide'
 import { trashNameOf, useFilesStore, type Deletion } from '../../store/files-store'
 import {
@@ -327,7 +328,7 @@ export function DeleteEntriesDialog() {
         if (!open) answerDelete(false)
       }}
     >
-      <AlertDialogContent data-testid="delete-entries-dialog">
+      <AlertDialogContent finalFocus={focusBeforeOverlays} data-testid="delete-entries-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>{question?.title}</AlertDialogTitle>
           <AlertDialogDescription>

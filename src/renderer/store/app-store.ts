@@ -98,6 +98,7 @@ import {
 } from '../lib/session-state'
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
+import { focusBeforeOverlays } from '../lib/overlay-focus'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
@@ -1860,16 +1861,19 @@ const OPEN_OVERLAY = ':is([role="menu"], [role="dialog"], [role="alertdialog"])[
 /**
  * Where a menu or dialog moves the keyboard focus when it closes: into the
  * current session's terminal, the current file's editor or the current web
- * page, or where it would go anyway when the main area shows none of them.
+ * page, or when the main area shows none of them, back to what had it before.
  * One closed while another menu or dialog took the focus leaves the focus
  * there: the dialog that one of its items opened, say, or the menu of
  * another row that was right-clicked. (Base UI leaves such focus alone by
- * itself only when it is not told where the focus goes.)
+ * itself only when it is not told where the focus goes.) One that was over a
+ * dialog still open, as a menu in it is, moves it back into that dialog.
  */
 export function focusAfterOverlay(): HTMLElement | boolean {
   // Base UI calls this once the closing one has played its exit animation,
   // by when the other one has taken the focus.
   if (document.activeElement?.closest(OPEN_OVERLAY)) return false
+  // By itself, Base UI gives it back to what had it as the closing one opened.
+  if (document.querySelector(OPEN_OVERLAY) !== null) return true
   const { currentPage } = useAppStore.getState()
   if (currentPage?.kind === 'file') {
     focusEditor(currentPage.folder, currentPage.path)
@@ -1880,7 +1884,7 @@ export function focusAfterOverlay(): HTMLElement | boolean {
     return false
   }
   const id = currentSessionId(useAppStore.getState())
-  if (id === null) return true
+  if (id === null) return focusBeforeOverlays()
   // A terminal that is not on screen yet takes the focus once it is.
   return getSessionTerminal(id)?.terminal.textarea ?? false
 }

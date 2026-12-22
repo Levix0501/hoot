@@ -10,6 +10,7 @@ import {
 } from '../../../shared/routines'
 import { computerOfId, projectsOfIssueComputer, sameComputer } from '../../lib/issue-projects'
 import { MODIFIER_KEYS } from '../../lib/shortcuts'
+import { focusAfterOverlay } from '../../store/app-store'
 import { useRoutinesStore } from '../../store/routines-store'
 import { ComposerDialog, type ComposerDialogHandle } from '../composer-dialog'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
@@ -66,7 +67,7 @@ export function DeleteRoutineDialog({
         if (!open && !deleting) onClose()
       }}
     >
-      <AlertDialogContent data-testid="routine-delete-dialog">
+      <AlertDialogContent finalFocus={focusAfterOverlay} data-testid="routine-delete-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this routine?</AlertDialogTitle>
           <AlertDialogDescription>

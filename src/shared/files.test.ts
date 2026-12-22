@@ -135,6 +135,17 @@ describe('referencedEntry', () => {
     expect(referencedEntry('/tmp/notes/a.md', '../x.png')).toBeNull()
     expect(referencedEntry('/tmp/notes/a.md', 'https://example.com/x.png')).toBeNull()
   })
+
+  it('reads those of a document outside the folder from the project it is in', () => {
+    for (const top of ['/work/app/', 'C:/work/app/', '//server/app/', '/']) {
+      const document = `${top}docs/a.md`
+      expect(referencedEntry(document, 'x.png', top)).toBe(`${top}docs/x.png`)
+      expect(referencedEntry(document, '../images/x.png', top)).toBe(`${top}images/x.png`)
+      expect(referencedEntry(document, '/images/x.png', top)).toBe(`${top}images/x.png`)
+      expect(referencedEntry(document, '../../x.png', top)).toBeNull()
+      expect(referencedEntry(document, '#usage', top)).toBeNull()
+    }
+  })
 })
 
 describe('entryReference', () => {

@@ -295,14 +295,14 @@ const builtins = new BuiltinsStore(app.getPath('userData'), {
   prompts: { 'issue-writer': ISSUE_WRITER_PROMPT, merge: MERGE_PROMPT },
   skills: builtInSkills(agentSkillsFolder(baseAntigravityHooks)),
 })
-/** The files outside the projects' folders that the user opened by their paths. */
+/** The files the user opened among the tabs of a folder they are not in, by their paths. */
 const outsideFiles = new OutsideFiles()
 /** The open files and expanded folders of the file panel, which it follows. */
 const fileWatcher = new FileWatcher({
   locate: (folder, entry) => outsideFiles.locate(folder, entry),
 })
 
-/** The windows of Markdown files outside the projects' folders, once the database is open. */
+/** The document windows, each of a Markdown file, once the database is open. */
 let documentWindows: DocumentWindows | null = null
 /** The files the window is to open in tabs of their folders, once the database is open. */
 let fileOpenRequests: FileOpenRequests | null = null
@@ -1090,13 +1090,12 @@ nativeTheme.on('updated', () => {
 const DOCUMENT_WINDOW_CASCADE = 22
 
 /**
- * Opens the window of a Markdown file outside the projects' folders and
- * worktrees, `file` being its full path; it shows once its first paint is
- * ready, cascading from `near`, the document window opened before it. Like
- * the main window, it has no title bar: its page shows the file's name and
- * the button that shows the file's source or its preview in its top row,
- * where the traffic lights sit (on Windows, the page draws the window's
- * buttons at the row's right end).
+ * Opens the document window of a Markdown file, `file` being its full path;
+ * it shows once its first paint is ready, cascading from `near`, the
+ * document window opened before it. Like the main window, it has no title
+ * bar: its page shows the file's name and the button that shows the file's
+ * source or its preview in its top row, where the traffic lights sit (on
+ * Windows, the page draws the window's buttons at the row's right end).
  */
 function createDocumentWindow(file: string, near: BrowserWindow | null): BrowserWindow {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
@@ -1565,7 +1564,7 @@ function startWithDatabase(database: DatabaseSync): void {
       requests.request(request)
       showMainWindow()
     },
-    openDocument: (file) => documents.show(file),
+    openDocument: (file, folder) => documents.show(file, folder),
     reveal: (file) => desktop.showItemInFolder(file),
   })
   registerIpc({

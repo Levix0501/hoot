@@ -75,12 +75,14 @@ const SHOWN_PICTURE_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', '
 /**
  * The address a picture of the document `document` shows from: a picture on
  * the web as it is, and a file of the folder, which `src` refers to as
- * GitHub reads it, from its bytes. Each file is read once for the preview.
+ * GitHub reads it (see `referencedEntry`, also for `top`), from its bytes.
+ * Each file is read once for the preview.
  */
 function pictureUrl(
   pictures: Map<string, Promise<string>>,
   folder: PanelFolder,
   document: string,
+  top: string | undefined,
   src: string,
 ): string | Promise<string> {
   const scheme = /^[A-Za-z][A-Za-z\d+.-]*:/.exec(src)?.[0].toLowerCase()
@@ -89,7 +91,7 @@ function pictureUrl(
     throw new Error(`Pictures at ${scheme} addresses are not shown.`)
   }
   if (src.startsWith('//')) return `https:${src}`
-  const file = referencedEntry(document, src)
+  const file = referencedEntry(document, src, top)
   if (file === null || isFolderPath(file)) throw new Error(`"${src}" is not a file of the folder.`)
   let url = pictures.get(file)
   if (url === undefined) {
@@ -123,21 +125,28 @@ async function addPicture(folder: PanelFolder, document: string, file: File): Pr
 
 /**
  * Opens a link of the document `document`: a web address in the default
- * browser, a file of the folder in a tab of its own. Nothing else opens
- * one, the window not leaving Hoot's page.
+ * browser, a file of the folder (see `referencedEntry`, also for `top`) in a
+ * tab of its own. Nothing else opens one, the window not leaving Hoot's
+ * page.
  */
-function openLink(folder: PanelFolder, document: string, href: string): boolean {
+function openLink(
+  folder: PanelFolder,
+  document: string,
+  top: string | undefined,
+  href: string,
+): boolean {
   const url = browserLink(href)
   if (url !== null) {
     api.openExternalLink(url)
     return true
   }
-  const file = referencedEntry(document, href)
+  const file = referencedEntry(document, href, top)
   if (file === null || isFolderPath(file)) return true
-  const open = () => requestOpenFile(folder, file, { focus: true })
-  // One outside the folder, as the document is, the window can open once it was found there.
-  if (isOutsidePath(file)) void api.findFile(folder, file).then((found) => found && open())
-  else open()
+  const open = (path: string) => requestOpenFile(folder, path, { focus: true })
+  // One that a document outside the folder leads to, the window can open once
+  // it was found, by its path from the folder when it is in there.
+  if (!isOutsidePath(file)) open(file)
+  else void api.findFile(folder, file).then((found) => found && open(found.path))
   return true
 }
 
@@ -154,11 +163,18 @@ function setMismatched(preview: Preview, mismatched: boolean): void {
 
 /**
  * The preview kept under `stateKey`, or a new one of the Markdown file
- * `path`, which holds `text`. Its editor writes the Markdown of what is not
- * edited as the file has it, and reports each change to the panel. It is
- * let go of once its tab no longer needs it (see `keepEditState`).
+ * `path`, which holds `text` and refers to files of `top` when it is outside
+ * the folder (see `ReadFileResult`). Its editor writes the Markdown of what
+ * is not edited as the file has it, and reports each change to the panel. It
+ * is let go of once its tab no longer needs it (see `keepEditState`).
  */
-function openPreview(stateKey: string, folder: PanelFolder, path: string, text: string): Preview {
+function openPreview(
+  stateKey: string,
+  folder: PanelFolder,
+  path: string,
+  top: string | undefined,
+  text: string,
+): Preview {
   const kept = previews.get(stateKey)
   if (kept !== undefined) return kept
   const folderId = folderKey(folder)
@@ -179,9 +195,9 @@ function openPreview(stateKey: string, folder: PanelFolder, path: string, text: 
             else setMismatched(preview, true)
           },
         },
-        resolveImageUrl: (src) => pictureUrl(pictures, folder, path, src),
+        resolveImageUrl: (src) => pictureUrl(pictures, folder, path, top, src),
         uploadImage: (file) => addPicture(folder, path, file),
-        onLinkClick: (href) => openLink(folder, path, href),
+        onLinkClick: (href) => openLink(folder, path, top, href),
       }),
       NoUnderline,
     ],
@@ -226,11 +242,13 @@ function takeText(preview: Preview, text: string): void {
 function MarkdownEditor({
   folder,
   path,
+  top,
   generation,
   initialText,
 }: {
   folder: PanelFolder
   path: string
+  top: string | undefined
   generation: number
   initialText: string
 }) {
@@ -239,7 +257,7 @@ function MarkdownEditor({
   const setTabView = useFilesStore((state) => state.setTabView)
   // The preview takes its file and text once: they stay as they were.
   const [preview] = useState(() =>
-    openPreview(editStateKey(folderId, path, generation), folder, path, initialText),
+    openPreview(editStateKey(folderId, path, generation), folder, path, top, initialText),
   )
   const subscribe = useCallback(
     (listener: () => void) => {

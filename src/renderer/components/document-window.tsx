@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { folderKey, type PanelFolder } from '../../shared/files'
+import { entryName, folderKey, type PanelFolder } from '../../shared/files'
 import { api } from '../lib/api'
 import { useMarkdownDrops } from '../lib/markdown-drops'
 import { cn } from '../lib/utils'
@@ -8,13 +8,12 @@ import { DiscardChangesDialog } from './files/discard-changes-dialog'
 import { FileBody, FileEditProvider, FileViewToggle, viewToggle } from './files/file-views'
 
 /**
- * The page of a document window, which shows one Markdown file outside the
- * projects' folders as a tab of the main window shows a file: the file's
- * name in the top row, which drags the window, with a dot while it has
- * unsaved changes and the button that shows its source or its preview at
- * the row's right end. Asked to close, the window saves the file's edits
- * first, or asks whether to discard those that could not be saved; it closes
- * once the file is closed.
+ * The page of a document window, which shows one Markdown file as a tab of
+ * the main window shows a file: the file's name in the top row, which drags
+ * the window, with a dot while it has unsaved changes and the button that
+ * shows its source or its preview at the row's right end. Asked to close,
+ * the window saves the file's edits first, or asks whether to discard those
+ * that could not be saved; it closes once the file is closed.
  */
 export function DocumentWindow({ folder, entry }: { folder: PanelFolder; entry: string }) {
   const key = folderKey(folder)
@@ -57,7 +56,7 @@ export function DocumentWindow({ folder, entry }: { folder: PanelFolder; entry: 
         {/* In the middle of the window, clear of the traffic lights and the buttons. */}
         <div className="pointer-events-none absolute inset-y-0 inset-x-[max(84px,calc(var(--window-controls-width)+48px))] flex items-center justify-center gap-2 text-[13px] text-foreground/70 select-none">
           <span className="truncate" data-testid="document-name">
-            {entry}
+            {entryName(entry)}
           </span>
           {unsaved && (
             <span

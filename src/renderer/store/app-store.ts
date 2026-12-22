@@ -1880,6 +1880,29 @@ export const useAppStore = create<AppState>()((set, get) => {
   const findSession = (id: string) => get().sessions.find((session) => session.id === id)
   const findIssue = (id: number) => get().issues.find((issue) => issue.id === id)
 
+  /**
+   * Makes a session the one that the focused pane of its row of tabs shows,
+   * so that what a link clicked in it leads to opens beside it (see
+   * `withTabBeside`): on the Tasks page, its row may show another meanwhile.
+   */
+  const focusInRow = (id: string) =>
+    set((state) => ({ layouts: withPageShown(state, sessionPage(id)) }))
+
+  /**
+   * Opens a Markdown file that a session's terminal names, by its full path,
+   * beside the session, or in a window of its own (see
+   * `HootApi.openNamedFile`).
+   */
+  const openNamedFile = async (id: string, file: string) => {
+    const session = findSession(id)
+    if (session === undefined) return
+    const folder = sessionFolder(session)
+    const path = await api.openNamedFile(folder, file)
+    if (folder === null || path === null) return
+    focusInRow(id)
+    get().openFile(folder, path, { focus: true })
+  }
+
   /** Creates a session's terminal, wired to the session's process. */
   const openTerminal = (
     id: string,
@@ -1912,11 +1935,17 @@ export const useAppStore = create<AppState>()((set, get) => {
           },
         }),
         // The Markdown files it names, which open in Hoot: those on this computer.
-        ...(!remote && { markdownFile: (name: string) => api.findMarkdownFile(id, name) }),
+        ...(!remote && {
+          markdownFiles: {
+            find: (name: string) => api.findMarkdownFile(id, name),
+            open: (file: string) => void openNamedFile(id, file),
+          },
+        }),
         // A link to a server the session's programs started opens beside it.
         openInHoot: (link: string, address: string) => {
           const session = findSession(id)
           if (session === undefined || !isLoopbackLink(link)) return false
+          focusInRow(id)
           get().openPage(tabStrip(session), sessionFolder(session), address)
           return true
         },

@@ -50,6 +50,8 @@ export interface OpenText {
   version: FileVersion
   /** Whether the file starts with a byte order mark, which saving keeps. */
   bom: boolean
+  /** The folder a file outside the folder refers to others from (see `ReadFileResult`). */
+  top?: string
   /**
    * How many times the editor started over with `local`, as when it takes
    * text it could not take as an edit: it is part of the editor's key.
@@ -227,6 +229,7 @@ function contentOf(result: ReadFileResult): TabContent {
           local: result.content,
           version: result.version,
           bom: result.bom,
+          top: result.top,
           generation: 0,
           saving: false,
           saveError: null,

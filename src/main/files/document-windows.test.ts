@@ -69,6 +69,16 @@ describe('DocumentWindows', () => {
     })
   })
 
+  it('shows a file from the folder it is given with it', () => {
+    open()
+    documents.show('/work/app/docs/plan.md', '/work/app')
+    const contents = created[0]!.webContents as unknown as Electron.WebContents
+    expect(documents.of(contents)).toMatchObject({
+      folder: { projectRoot: '/work/app', worktreePath: null },
+      entry: 'docs/plan.md',
+    })
+  })
+
   it('asks the page to save before the window closes, and closes once it is told to', () => {
     open()
     documents.show('/notes/todo.md')

@@ -5,6 +5,7 @@ import './index.css'
 import { ThemeProvider } from 'next-themes'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { entryName } from '../shared/files'
 import { DocumentWindow } from './components/document-window'
 import { WindowControls } from './components/window-controls'
 import { WindowControlsPlaceholder } from './components/window-controls-placeholder'
@@ -18,12 +19,13 @@ import { setFileOpener } from './store/files-store'
 document.documentElement.dataset.windowControls = api.windowControls
 
 // The files the document's links lead to open where Hoot opens a file it is
-// asked to: in a tab of the main window, in a window of their own, or in Finder.
+// asked to: in a tab of the main window, in a window of their own, or in
+// Finder (see `HootApi.openLinkedFile`).
 setFileOpener((folder, path) => api.openLinkedFile(folder, path))
 
 const file = await api.getDocument()
 if (file !== null) {
-  document.title = file.entry
+  document.title = entryName(file.entry)
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       {/* The appearance in effect, as in the main window (see main.tsx). */}

@@ -168,6 +168,7 @@ function TextTab({
             key={editStateKey(folderId, path, text.generation)}
             folder={folder}
             path={path}
+            top={text.top}
             generation={text.generation}
             initialText={text.local}
           />

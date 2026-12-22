@@ -6,16 +6,17 @@ import { entryExtension, type PanelFolder } from '../../shared/files'
 import { IpcChannel } from '../../shared/ipc'
 
 /**
- * A window that shows one Markdown file outside every project's folder and
- * worktree, a document: the file, and the folder it is in, of which the
- * window reads only the file and the pictures it shows, and writes only the
- * file and the pictures pasted or dropped into it, next to it.
+ * A window that shows one Markdown file, a document: one outside every
+ * project's folder and worktree, or one that a chat named (see
+ * `FileOpener.openNamed`). The window reads only the file and the pictures
+ * it shows of a folder the file is in, and writes only the file and the
+ * pictures pasted or dropped into it, next to it.
  */
 export interface DocumentWindow {
   window: BrowserWindow
-  /** The folder the file is in, as the window's file panel names it. */
+  /** The folder the file is in (see `DocumentWindows.show`), as the window's file panel names it. */
   folder: PanelFolder
-  /** The file's name, its path from the folder. */
+  /** The file's path from the folder. */
   entry: string
   /** Follows the file, whose changes the window takes in. */
   watcher: FileWatcher
@@ -59,8 +60,13 @@ export class DocumentWindows {
     this.path = options.path ?? nodePath
   }
 
-  /** Shows the window of the document at `file`, a full path: the one open for it, or a new one. */
-  show(file: string): void {
+  /**
+   * Shows the window of the document at `file`, a full path: the one open
+   * for it, or a new one, which shows pictures of `folder`, the project's
+   * folder or the worktree the file is in, or of the folder right around the
+   * file (`null`).
+   */
+  show(file: string, folder: string | null = null): void {
     const key = this.options.fileKey(file)
     for (const document of this.open.values()) {
       if (document.key !== key || document.window.isDestroyed()) continue
@@ -70,17 +76,18 @@ export class DocumentWindows {
     const near = [...this.open.values()].at(-1)?.window ?? null
     const window = this.options.createWindow(file, near?.isDestroyed() === false ? near : null)
     const id = window.webContents.id
+    const root = folder ?? this.path.dirname(file)
     const document: Open = {
       window,
-      folder: { projectRoot: this.path.dirname(file), worktreePath: null },
-      entry: this.path.basename(file),
+      folder: { projectRoot: root, worktreePath: null },
+      entry: this.path.relative(root, file).split(this.path.sep).join('/'),
       watcher: new FileWatcher(),
       key,
       closing: false,
     }
     this.open.set(id, document)
-    document.watcher.on('changed', (folder, entry) => {
-      if (!window.isDestroyed()) window.webContents.send(IpcChannel.filesChanged, folder, entry)
+    document.watcher.on('changed', (watched, entry) => {
+      if (!window.isDestroyed()) window.webContents.send(IpcChannel.filesChanged, watched, entry)
     })
     window.on('close', (event) => {
       // A page that is gone, or not there yet, has nothing to save.

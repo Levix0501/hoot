@@ -272,12 +272,14 @@ export interface FileOpenRequest {
 
 /**
  * The Markdown file a document window shows: one outside every project's
- * folder and worktree. Its folder is the one the file is in, of which the
- * window reads only the file and the pictures it shows.
+ * folder and worktree, or one a chat named (see `HootApi.openNamedFile`).
+ * Its folder is the one right around it, or the project's folder or the
+ * worktree it is in; the window reads only the file and the pictures it
+ * shows of it.
  */
 export interface DocumentFile {
   folder: PanelFolder
-  /** The file's name, its path from the folder. */
+  /** The file's path from the folder. */
   entry: string
 }
 
@@ -472,6 +474,7 @@ export const IpcChannel = {
   renameEntry: 'files:rename',
   trashEntries: 'files:trash',
   openFiles: 'files:open',
+  openNamedFile: 'files:open-named',
   openLinkedFile: 'files:open-linked',
   fileOpenRequested: 'files:open-requested',
   takeFileOpenRequests: 'files:take-open-requests',
@@ -1071,17 +1074,30 @@ export interface HootApi {
   trashEntries(folder: PanelFolder, entries: string[]): Promise<TrashEntriesResult>
   /**
    * Opens Markdown files by their full paths, as dropping them on the window
-   * or ⌘-clicking them in a terminal does: one in a project's own folder or
-   * in one of its worktrees in a tab among that folder's sessions, any other
-   * in a document window of its own. Paths of anything else are ignored.
+   * does: one in a project's own folder or in one of its worktrees in a tab
+   * among that folder's sessions, any other in a document window of its own.
+   * Paths of anything else are ignored.
    */
   openFiles(paths: string[]): void
+  /**
+   * Opens a Markdown file that a session's terminal names, by its full path
+   * (see `findMarkdownFile`), as ⌘-clicking its name does. Resolves with the
+   * path the window opens it by in a tab beside the session, whose tab is
+   * among those of `folder`: its path from the folder, or its full path when
+   * it is in another project's folder or worktree, which the window can open
+   * from then on (see `isOutsidePath`). Resolves with `null` when the window
+   * has nothing to open: a file in no project opens in a document window of
+   * its own, and so does any that a chat in the chats' row names, which is
+   * the row of no folder (`null`).
+   */
+  openNamedFile(folder: PanelFolder | null, file: string): Promise<string | null>
   /**
    * Opens a file a link of a document window's file leads to, by its path
    * from the document's folder: one in a project's own folder or in one of
    * its worktrees in a tab among that folder's sessions, a Markdown file
    * elsewhere in a document window of its own, and any other file in Finder
-   * (File Explorer on Windows).
+   * (File Explorer on Windows). From a document that is itself in a project,
+   * every Markdown file opens in a document window.
    */
   openLinkedFile(folder: PanelFolder, entry: string): void
   /** Hoot was asked to open a file of a project's folder or worktree, which the window opens. */

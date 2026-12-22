@@ -30,15 +30,22 @@ interface Place {
  * The files outside a folder that the user opened in tabs among the folder's
  * sessions, by their full paths (see `isOutsidePath`): the window reads and
  * writes no other file outside the folders it shows, but the pictures of a
- * Markdown file among them, which it reads from that file's folder and puts
- * next to it, as a document window does.
+ * Markdown file among them, which it reads from a folder that file is in
+ * (see `open`) and puts next to it.
  */
 export class OutsideFiles {
-  private readonly opened = new Set<string>()
+  /** Each file, with the folder it refers to others from (see `ReadFileResult`). */
+  private readonly opened = new Map<string, string>()
 
-  /** Lets the window open a file the user named by its path. */
-  open(file: string): void {
-    this.opened.add(file)
+  /**
+   * Lets the window open a file the user named by its path. A Markdown file
+   * refers to files of `folder`, the project's folder or the worktree it is
+   * in, as in a tab of that folder, or of the folder right around it
+   * (`null`).
+   */
+  open(file: string, folder: string | null = null): void {
+    const entry = folder === null ? null : entryIn(folder, nodePath.normalize(file))
+    this.opened.set(file, entry === null ? parentPath(file) : file.slice(0, -entry.length))
   }
 
   /** Where a file the user opened is on disk; `null` for any other. */
@@ -57,13 +64,13 @@ export class OutsideFiles {
     return { folder: nodePath.dirname(location), entry: nodePath.basename(location) }
   }
 
-  /** Where a picture is that a Markdown file the user opened may show: in that file's folder. */
+  /** Where a picture is that a Markdown file the user opened may show (see `open`). */
   private pictureOf(file: string): Place | null {
     const extension = entryExtension(file)
     if (extension === null || (extension !== 'svg' && !IMAGE_EXTENSIONS.has(extension))) return null
-    for (const document of this.opened) {
+    for (const [document, top] of this.opened) {
       if (!isMarkdownPath(document)) continue
-      const folder = nodePath.dirname(nodePath.normalize(document))
+      const folder = nodePath.normalize(top)
       const entry = entryIn(folder, nodePath.normalize(file))
       if (entry !== null) return { folder, entry }
     }
@@ -72,7 +79,10 @@ export class OutsideFiles {
 
   async readFile(file: string): Promise<ReadFileResult> {
     const place = this.placeOf(file) ?? this.pictureOf(file)
-    return place === null ? NOT_OPEN : readFile(place.folder, place.entry)
+    if (place === null) return NOT_OPEN
+    const result = await readFile(place.folder, place.entry)
+    const top = this.opened.get(file)
+    return result.kind === 'text' && top !== undefined ? { ...result, top } : result
   }
 
   async writeFile(

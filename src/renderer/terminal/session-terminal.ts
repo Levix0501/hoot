@@ -10,7 +10,7 @@ import { watchOutputParsing } from './output-parsing'
 import { watchShownAddresses } from './shown-addresses'
 import { connectClipboard } from './terminal-clipboard'
 import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
-import { connectLinks, connectMarkdownLinks } from './terminal-links'
+import { connectLinks, connectMarkdownLinks, type NamedMarkdownFiles } from './terminal-links'
 import { terminalTheme, type ColorScheme } from './themes'
 import { applyCurrentUnicodeWidths } from './unicode-widths'
 
@@ -49,10 +49,10 @@ export interface SessionTerminalOptions {
   /** Opens a link clicked in it in Hoot, when it says it did (see `connectLinks`). */
   openInHoot?: (link: string, address: string) => boolean
   /**
-   * The full path of a Markdown file named in it, which opens when clicked
-   * (see `connectMarkdownLinks`), or `null`; none is a link without it.
+   * The Markdown files named in it, which open when clicked (see
+   * `connectMarkdownLinks`); none is a link without it.
    */
-  markdownFile?: (name: string) => Promise<string | null>
+  markdownFiles?: NamedMarkdownFiles
   /**
    * When the output it parses now arrived, in milliseconds since the Unix
    * epoch (see `ProgramStatusWatchOptions.arrivedAt`).
@@ -69,7 +69,7 @@ export interface SessionTerminalOptions {
 export function createSessionTerminal(
   scheme: ColorScheme,
   programStatusChanged: (status: ProgramState | null) => void,
-  { size, windowsPty, linkTarget, openInHoot, markdownFile, arrivedAt }: SessionTerminalOptions,
+  { size, windowsPty, linkTarget, openInHoot, markdownFiles, arrivedAt }: SessionTerminalOptions,
 ): SessionTerminal {
   const terminal = new Terminal({
     allowProposedApi: true,
@@ -99,7 +99,7 @@ export function createSessionTerminal(
   terminal.loadAddon(fit)
   connectClipboard(terminal)
   connectLinks(terminal, linkTarget, openInHoot)
-  if (markdownFile) connectMarkdownLinks(terminal, markdownFile)
+  if (markdownFiles) connectMarkdownLinks(terminal, markdownFiles)
   applyCurrentUnicodeWidths(terminal)
   return {
     terminal,

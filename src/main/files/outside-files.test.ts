@@ -63,6 +63,21 @@ describe('OutsideFiles', () => {
     expect(await files.writeFile(picture, 'x', { mtimeMs: 1, size: 3 }, false)).toEqual(refused)
   })
 
+  it('reads the pictures of a file it opened with its project from all of that folder', async () => {
+    const document = write('![](../images/a.png)', 'project', 'docs', 'plan.md')
+    const picture = write(Buffer.from([1, 2, 3]), 'project', 'images', 'a.png')
+    const text = write('secret', 'project', 'other.txt')
+    const above = write(Buffer.from([1]), 'above.png')
+    const project = document.replace('docs/plan.md', '')
+    files.open(document)
+    expect(await files.readFile(document)).toMatchObject({ kind: 'text', top: `${project}docs/` })
+    expect(await files.readFile(picture)).toEqual(refused)
+    files.open(document, path.join(root, 'project'))
+    expect(await files.readFile(document)).toMatchObject({ kind: 'text', top: project })
+    expect(await files.readFile(picture)).toMatchObject({ kind: 'image' })
+    for (const other of [text, above]) expect(await files.readFile(other)).toEqual(refused)
+  })
+
   it('puts a picture next to a document it opened', async () => {
     const document = write('', 'notes', 'plan.md')
     const bytes = new Uint8Array([1, 2, 3])

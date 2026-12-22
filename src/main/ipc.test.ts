@@ -102,6 +102,11 @@ const documents = {
 const fromDocument = { sender: documentContents }
 const fileOpener = {
   open: vi.fn<(file: string, scope: string) => Promise<void>>(async () => {}),
+  openNamed: vi.fn<(file: string, folder: PanelFolder | null) => Promise<string | null>>(
+    async () => null,
+  ),
+  openLinked: vi.fn<(file: string, document: string) => Promise<void>>(async () => {}),
+  folderOf: vi.fn<(file: string) => Promise<string | null>>(async () => null),
   placeOf: vi.fn<(file: string) => Promise<{ folder: PanelFolder; entry: string } | null>>(
     async () => null,
   ),
@@ -3956,6 +3961,9 @@ describe('document windows', () => {
     expect(() => invokeFrom(fromDocument, IpcChannel.takeFileOpenRequests)).toThrow(
       'Untrusted sender.',
     )
+    expect(() =>
+      invokeFrom(fromDocument, IpcChannel.openNamedFile, null, null, path.join(folder, 'other.md')),
+    ).toThrow('Untrusted sender.')
     shownDocument = null
     expect(() => invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'notes.md')).toThrow(
       'Untrusted sender.',
@@ -3983,13 +3991,16 @@ describe('document windows', () => {
 
   it('open the files their links lead to, from their own folder', () => {
     sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, 'other.md')
-    expect(fileOpener.open).toHaveBeenCalledWith(path.join(folder, 'other.md'), 'any')
-    fileOpener.open.mockClear()
+    expect(fileOpener.openLinked).toHaveBeenCalledWith(
+      path.join(folder, 'other.md'),
+      path.join(folder, 'notes.md'),
+    )
+    fileOpener.openLinked.mockClear()
     sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, '../elsewhere.md')
     sendFrom(fromDocument, IpcChannel.openLinkedFile, project.root, null, 'README.md')
     sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, 'docs/')
     sendFrom(trusted, IpcChannel.openLinkedFile, folder, null, 'other.md')
-    expect(fileOpener.open).not.toHaveBeenCalled()
+    expect(fileOpener.openLinked).not.toHaveBeenCalled()
   })
 })
 
@@ -4011,6 +4022,50 @@ describe('opening files by their paths', () => {
     const requests = [{ folder: { projectRoot: project.root, worktreePath: null }, entry: 'a.md' }]
     fileOpenRequests.take.mockReturnValueOnce(requests)
     expect(await invoke(IpcChannel.takeFileOpenRequests)).toEqual(requests)
+  })
+
+  it('opens a file a session named beside it, and lets the window read it elsewhere', async () => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-named-')))
+    try {
+      for (const folder of ['docs', 'images']) fs.mkdirSync(path.join(root, folder))
+      fs.writeFileSync(path.join(root, 'docs', 'plan.md'), '![](../images/a.png)\n')
+      fs.writeFileSync(path.join(root, 'images', 'a.png'), 'png')
+      fs.writeFileSync(path.join(root, 'notes.txt'), 'secret')
+      const plan = path.join(root, 'docs', 'plan.md')
+      // As the window names files outside the folder it shows.
+      const outside = root.split(path.sep).join('/')
+      const read = (file: string) =>
+        invoke(IpcChannel.readFile, project.root, null, `${outside}/${file}`)
+      const open = (...args: unknown[]) => invoke(IpcChannel.openNamedFile, ...args)
+      const refused = { kind: 'error', message: 'This file was not opened in Hoot.' }
+
+      const folder = { projectRoot: project.root, worktreePath: null }
+      fileOpener.openNamed.mockResolvedValueOnce('docs/plan.md')
+      expect(await open(project.root, null, plan)).toBe('docs/plan.md')
+      expect(fileOpener.openNamed).toHaveBeenLastCalledWith(plan, folder)
+      expect(await read('docs/plan.md')).toEqual(refused)
+
+      // One of another project's folder, with the pictures of that folder.
+      fileOpener.openNamed.mockResolvedValueOnce(`${outside}/docs/plan.md`)
+      fileOpener.folderOf.mockResolvedValueOnce(root)
+      expect(await open(project.root, null, plan)).toBe(`${outside}/docs/plan.md`)
+      expect(fileOpener.folderOf).toHaveBeenLastCalledWith(plan)
+      expect(await read('docs/plan.md')).toMatchObject({ kind: 'text' })
+      expect(await read('images/a.png')).toMatchObject({ kind: 'image' })
+      expect(await read('notes.txt')).toEqual(refused)
+
+      // Without a folder the window may show, as for a chat's of the chats' row.
+      for (const shown of [null, '/elsewhere']) {
+        expect(await open(shown, null, plan)).toBeNull()
+        expect(fileOpener.openNamed).toHaveBeenLastCalledWith(plan, null)
+      }
+      fileOpener.openNamed.mockClear()
+      expect(await open(project.root, null, 7)).toBeNull()
+      expect(await open(project.root, 7, plan)).toBeNull()
+      expect(fileOpener.openNamed).not.toHaveBeenCalled()
+    } finally {
+      await removeTestFolder(root)
+    }
   })
 
   it("finds the Markdown files a session's terminal names", async () => {

@@ -234,6 +234,13 @@ const api: HootApi = {
   trashEntries: (folder, entries) =>
     ipcRenderer.invoke(IpcChannel.trashEntries, folder.projectRoot, folder.worktreePath, entries),
   openFiles: (paths) => ipcRenderer.send(IpcChannel.openFiles, paths),
+  openNamedFile: (folder, file) =>
+    ipcRenderer.invoke(
+      IpcChannel.openNamedFile,
+      folder?.projectRoot ?? null,
+      folder?.worktreePath ?? null,
+      file,
+    ),
   openLinkedFile: (folder, entry) =>
     ipcRenderer.send(IpcChannel.openLinkedFile, folder.projectRoot, folder.worktreePath, entry),
   onFileOpenRequested: (listener) => subscribe(IpcChannel.fileOpenRequested, listener),

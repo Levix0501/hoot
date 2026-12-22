@@ -62,6 +62,13 @@ export type ReadFileResult =
       version: FileVersion
       /** Whether the file starts with a UTF-8 byte order mark, which saving keeps. */
       bom: boolean
+      /**
+       * The folder that stands for the panel's in what a file outside it
+       * refers to (see `referencedEntry`), in full and with `/` at its end:
+       * the project's folder or the worktree the file is in, or the folder
+       * right around it.
+       */
+      top?: string
     }
   /** A picture, which the panel shows rather than edits. */
   | { kind: 'image'; bytes: Uint8Array<ArrayBuffer>; version: FileVersion }
@@ -231,12 +238,17 @@ function decodePart(part: string): string {
  * are left out and its `%20`s and the like decoded. A reference ending with
  * `/` names a folder. `null` for one with a scheme or a host, one to a place
  * in the document itself (`#usage`), and one that leads out of the folder.
- * For a document outside the folder, the folder it is in stands for it.
+ * For a document outside the folder, `top` stands for it: the folder right
+ * around the document, unless another is given (see `ReadFileResult`).
  */
-export function referencedEntry(document: string, reference: string): string | null {
-  if (isOutsidePath(document)) {
-    const entry = referencedEntry(entryName(document), reference)
-    return entry === null ? null : `${parentPath(document)}${entry}`
+export function referencedEntry(
+  document: string,
+  reference: string,
+  top = isOutsidePath(document) ? parentPath(document) : '',
+): string | null {
+  if (top !== '') {
+    const entry = referencedEntry(document.slice(top.length), reference)
+    return entry === null ? null : `${top}${entry}`
   }
   if (ABSOLUTE_REFERENCE.test(reference)) return null
   const target = reference.replace(/[?#].*$/s, '')

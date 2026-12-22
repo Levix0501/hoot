@@ -75,19 +75,22 @@ function rangeOf(read: BufferText, start: number, end: number): IBufferRange | n
   }
 }
 
+/** The Markdown files a session's terminal names. */
+export interface NamedMarkdownFiles {
+  /** The full path of the file `name` names, or `null` when it names none. */
+  find(name: string): Promise<string | null>
+  /** Opens one for the session, by its full path. */
+  open(file: string): void
+}
+
 /**
  * Makes the Markdown files a session's terminal names links, which open in
  * Hoot when clicked with ⌘ held (Ctrl on Windows), as a web address opens in
- * the browser: each where Hoot opens a file it is asked to (see
- * `HootApi.openFiles`). `find` gives the full path of a file named, or `null`
- * when it names none: only names of files on disk are links. Where names
- * overlap, as a quoted path with spaces and its last part, the longest that
- * names a file is the link.
+ * the browser. Only names of files on disk are links. Where names overlap,
+ * as a quoted path with spaces and its last part, the longest that names a
+ * file is the link.
  */
-export function connectMarkdownLinks(
-  terminal: Terminal,
-  find: (name: string) => Promise<string | null>,
-): void {
+export function connectMarkdownLinks(terminal: Terminal, files: NamedMarkdownFiles): void {
   terminal.registerLinkProvider({
     provideLinks(row, callback) {
       const read = lineAround(terminal, row - 1)
@@ -96,9 +99,10 @@ export function connectMarkdownLinks(
         callback(undefined)
         return
       }
-      void Promise.all(matches.map((match) => find(match.path).catch(() => null))).then((files) => {
+      const finds = matches.map((match) => files.find(match.path).catch(() => null))
+      void Promise.all(finds).then((found) => {
         const named = matches
-          .map((match, index) => ({ ...match, file: files[index] ?? null }))
+          .map((match, index) => ({ ...match, file: found[index] ?? null }))
           .filter((match) => match.file !== null)
           .toSorted((a, b) => b.end - b.start - (a.end - a.start))
         const links: ILink[] = []
@@ -113,7 +117,7 @@ export function connectMarkdownLinks(
             range,
             text: read.text.slice(match.start, match.end),
             activate: (event) => {
-              if (hasPrimaryModifier(event, api.primaryModifier)) api.openFiles([file])
+              if (hasPrimaryModifier(event, api.primaryModifier)) files.open(file)
             },
           })
         }

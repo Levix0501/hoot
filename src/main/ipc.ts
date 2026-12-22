@@ -255,13 +255,13 @@ export interface IpcDependencies {
   builtins: BuiltinsStore
   /** Which folders the file panel may read and write files in. */
   folderAccess: FolderAccess
-  /** The files outside them that the user opened by their paths. */
+  /** The files the user opened among the tabs of a folder they are not in, by their paths. */
   outsideFiles: OutsideFiles
   /** The entries the file panel follows: its open files and expanded folders. */
   fileWatcher: FileWatcher
   /** One more, for the file panel of a computer connected to this one. */
   newFileWatcher(): FileWatcher
-  /** The windows of Markdown files outside the projects' folders and worktrees. */
+  /** The document windows, each of a Markdown file. */
   documents: DocumentWindows
   /** Opens files by their full paths, in the window or in document windows. */
   fileOpener: FileOpener
@@ -2300,6 +2300,10 @@ export function registerIpc(deps: IpcDependencies): void {
     return (await filesOf(root)?.entryLocation(root, worktreePath, entry)) ?? null
   }
 
+  /** Lets the window open a file among the tabs of a folder it is not in, by its full path. */
+  const openOutside = async (file: string): Promise<void> =>
+    deps.outsideFiles.open(file, await deps.fileOpener.folderOf(path.normalize(file)))
+
   const folderArguments = z.tuple([...panelFolder])
   const findFileArguments = z.tuple([...panelFolder, z.string().min(1).max(4_096)])
   const folderEntryArguments = z.tuple([...panelFolder, entryPath])
@@ -2338,7 +2342,7 @@ export function registerIpc(deps: IpcDependencies): void {
       return (await computers.ofPath(root)?.findFile(...parsed.data)) ?? null
     }
     const found = await files.findFile(...parsed.data)
-    if (found !== null && isOutsidePath(found.path)) deps.outsideFiles.open(found.path)
+    if (found !== null && isOutsidePath(found.path)) await openOutside(found.path)
     return found
   })
   // A document window reads only its file and the pictures it shows, and
@@ -2477,14 +2481,32 @@ export function registerIpc(deps: IpcDependencies): void {
       if (location !== null) shell.showItemInFolder(location)
     },
   )
-  // Files Hoot is asked to open by their full paths, from the window or a
-  // document window: dropped on it, or ⌘-clicked in a terminal.
+  // Files dropped on the window or a document window, by their full paths.
   const openFiles = (value: unknown) => {
     const parsed = z.array(z.string().min(1).max(4_096)).max(1_000).safeParse(value)
     if (!parsed.success) return
     for (const file of parsed.data) void deps.fileOpener.open(file, 'markdown')
   }
   on(IpcChannel.openFiles, openFiles, (_document, value) => openFiles(value))
+  // One ⌘-clicked in a session's terminal, which opens beside that session.
+  handle(IpcChannel.openNamedFile, async (_event, ...args): Promise<string | null> => {
+    const parsed = z
+      .tuple([
+        z.string().min(1).nullable(),
+        z.string().min(1).nullable(),
+        z.string().min(1).max(4_096),
+      ])
+      .safeParse(args)
+    if (!parsed.success) return null
+    const [root, worktreePath, file] = parsed.data
+    const folder =
+      root !== null && (await deps.folderAccess.folder(root, worktreePath)) !== null
+        ? { projectRoot: root, worktreePath }
+        : null
+    const opened = await deps.fileOpener.openNamed(file, folder)
+    if (opened !== null && isOutsidePath(opened)) await openOutside(opened)
+    return opened
+  })
   // The window opens the files its documents' links lead to in tabs of their own.
   on(
     IpcChannel.openLinkedFile,
@@ -2497,7 +2519,8 @@ export function registerIpc(deps: IpcDependencies): void {
         return
       }
       const location = entryLocation(root, entry)
-      if (location !== null) void deps.fileOpener.open(location, 'any')
+      if (location === null) return
+      void deps.fileOpener.openLinked(location, path.join(root, document.entry))
     },
   )
   handle(IpcChannel.takeFileOpenRequests, () => deps.fileOpenRequests.take())

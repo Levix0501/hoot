@@ -31,9 +31,6 @@ export function antigravityHooksFolder(options: AntigravityHooksFolderOptions): 
     : paths.join(options.appPath, 'resources', 'antigravity-hooks')
 }
 
-/** The name of the skill that tells agents of hoot's browser commands, which is its folder's too. */
-export const BROWSER_SKILL = 'hoot-browser'
-
 /**
  * The folder of the skills Hoot gives the agents of its sessions, in that
  * of the hooks it gives Antigravity CLI (`hooksFolder`), which finds them
@@ -42,7 +39,9 @@ export const BROWSER_SKILL = 'hoot-browser'
  * them in its copy of Hoot's plugin (see `ClaudeCodePlugin`), OpenCode in
  * the configuration of Hoot's servers for its sessions, and Pi on its
  * command line; Codex, which takes skills only from the user's own folders,
- * is told of them otherwise (see `BROWSER_COMMANDS_HINT`).
+ * is told of them otherwise (see `BROWSER_COMMANDS_HINT`). The sessions get
+ * those the user has installed, with the user's own text where they wrote
+ * one (see `SessionSkills`).
  */
 export function agentSkillsFolder(
   hooksFolder: string,

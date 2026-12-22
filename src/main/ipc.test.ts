@@ -7,6 +7,7 @@ import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
+import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
 import type { FolderListing, PanelFolder } from '../shared/files'
 import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
@@ -34,7 +35,7 @@ import { OutsideFiles } from './files/outside-files'
 import type { WriterAgent } from './issue-chat/writer-agent'
 import type { HostApi } from './remote/remote-host'
 import { removeTestFolder } from './test-support'
-import { mergeRequest } from './worktrees/merge'
+import { MERGE_PROMPT, mergeRequest } from './worktrees/merge'
 import type { WorktreeMerge } from './worktrees/worktree-merges'
 
 type Listener = (event: { sender: unknown }, ...args: unknown[]) => unknown
@@ -581,6 +582,13 @@ const autoStart = {
   limit: 2,
   setLimit: vi.fn<(limit: number) => void>(),
 }
+const builtins = {
+  all: () => ({ prompts: [], skills: [] }),
+  prompt: vi.fn<(id: string) => string>(() => MERGE_PROMPT),
+  setPrompt: vi.fn<(id: string, text: string) => void>(),
+  setSkill: vi.fn<(name: string, text: unknown) => void>(),
+  setSkillInstalled: vi.fn<(name: string, installed: boolean) => void>(),
+}
 /** The file panel may show the project's own folder only. */
 const folderAccess = {
   folder: vi.fn<(root: string, worktreePath: string | null) => Promise<string | null>>(
@@ -816,6 +824,7 @@ beforeEach(() => {
     remote,
     filePanel,
     autoStart,
+    builtins,
     folderAccess,
     outsideFiles: new OutsideFiles(),
     fileWatcher,
@@ -833,6 +842,10 @@ beforeEach(() => {
 const invoke = (channel: string, ...args: unknown[]) =>
   electron.handlers.get(channel)?.(trusted, ...args)
 
+/** Sends the main process a message, which it does not answer. */
+const say = (channel: string, ...args: unknown[]) =>
+  electron.listeners.get(channel)!(trusted, ...args)
+
 /** A turn of the Tasks chat's, with Claude Code's own agent unless changed. */
 const chatTurn = (changes: Partial<ChatTurn> = {}): ChatTurn => ({
   conversation: 'c1',
@@ -842,6 +855,34 @@ const chatTurn = (changes: Partial<ChatTurn> = {}): ChatTurn => ({
   draft: null,
   attachments: [],
   ...changes,
+})
+
+describe('the prompts and skills Hoot comes with', () => {
+  it('gives the window those the user has', async () => {
+    expect(await invoke(IpcChannel.getBuiltins)).toEqual({ prompts: [], skills: [] })
+  })
+
+  it('takes a change of the user’s, and none that is not one', () => {
+    const text = { description: 'Mine', instructions: 'Do it my way.' }
+    say(IpcChannel.setPrompt, 'merge', 'Merge it.')
+    say(IpcChannel.setPrompt, 'unknown', 'Merge it.')
+    say(IpcChannel.setPrompt, 'merge', 'x'.repeat(MAX_PROMPT_TEXT_LENGTH + 1))
+    say(IpcChannel.setPrompt, 'merge')
+    expect(builtins.setPrompt.mock.calls).toEqual([['merge', 'Merge it.']])
+
+    say(IpcChannel.setSkill, 'hoot-browser', text)
+    say(IpcChannel.setSkill, 'hoot-browser', { ...text, name: 'other' })
+    say(IpcChannel.setSkill, 'hoot-browser', { description: 'Mine' })
+    say(IpcChannel.setSkill, 'hoot-browser', {
+      ...text,
+      description: 'x'.repeat(MAX_SKILL_DESCRIPTION_LENGTH + 1),
+    })
+    expect(builtins.setSkill.mock.calls).toEqual([['hoot-browser', text]])
+
+    say(IpcChannel.setSkillInstalled, 'hoot-browser', false)
+    say(IpcChannel.setSkillInstalled, 'hoot-browser', 'no')
+    expect(builtins.setSkillInstalled.mock.calls).toEqual([['hoot-browser', false]])
+  })
 })
 
 describe('the Tasks chat', () => {
@@ -1998,7 +2039,7 @@ describe('the messages of worktrees', () => {
         issueId: null,
         savedSessionId: saved.id,
         runningSessionId: 'session-1',
-        request: mergeRequest(plan),
+        request: mergeRequest(MERGE_PROMPT, plan),
       })
       // Also with nothing left to merge, as here: Hoot checks nothing
       // first, and deletes or closes nothing.
@@ -2020,6 +2061,18 @@ describe('the messages of worktrees', () => {
       )
     })
 
+    it("in the words of the user's own merge prompt", async () => {
+      builtins.prompt.mockReturnValueOnce('Rebase, then merge {{branches}}.')
+      sessionOf(saved.id, 'session-1', 'running')
+      await invoke(IpcChannel.mergeWorktree, project.root, at, null)
+      expect(builtins.prompt).toHaveBeenCalledWith('merge')
+      expect(worktreeMerges.start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          request: mergeRequest('Rebase, then merge {{branches}}.', plan),
+        }),
+      )
+    })
+
     it('else that of the one opened last, which is to start, sent the request once it is ready', async () => {
       sessionOf(saved.id, 'session-1', 'exited')
       expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
@@ -2033,7 +2086,7 @@ describe('the messages of worktrees', () => {
         issueId: null,
         savedSessionId: later.id,
         runningSessionId: null,
-        request: mergeRequest(plan),
+        request: mergeRequest(MERGE_PROMPT, plan),
       })
       expect(chats.createSavedSession).not.toHaveBeenCalled()
     })
@@ -2054,7 +2107,7 @@ describe('the messages of worktrees', () => {
           model: null,
           agentId: 'codex',
         },
-        { firstMessage: mergeRequest(plan) },
+        { firstMessage: mergeRequest(MERGE_PROMPT, plan) },
       )
       expect(worktreeMerges.start).toHaveBeenCalledWith({
         projectRoot: project.root,
@@ -3136,7 +3189,10 @@ describe("the worktrees of other computers' projects", () => {
       session: saved,
     })
     expect(worktreeMerges.start).toHaveBeenCalledWith(
-      expect.objectContaining({ savedSessionId: saved.id, request: mergeRequest(plan) }),
+      expect.objectContaining({
+        savedSessionId: saved.id,
+        request: mergeRequest(MERGE_PROMPT, plan),
+      }),
     )
     expect(worktrees.delete).toHaveBeenCalledTimes(1)
     expect(await api.removeWorktree(project.root, saved.worktreePath)).toEqual({ ok: true })

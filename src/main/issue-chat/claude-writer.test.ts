@@ -197,6 +197,8 @@ let folder: string
 let work: string
 let settingsFolder: string
 let writer: ClaudeIssueWriter
+/** What the writer is told now, as the user has its prompt. */
+let instructions: string
 
 const plan = (...steps: Step[]) =>
   fs.writeFileSync(path.join(folder, 'plan.json'), JSON.stringify(steps))
@@ -231,6 +233,7 @@ const newWriter = (changes: { silenceMs?: number; file?: string } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
+    instructions: () => instructions,
     folder: work,
     settingsFolder,
     catalogs: () => catalogs,
@@ -255,6 +258,7 @@ beforeEach(() => {
   settingsFolder = path.join(folder, 'settings')
   fs.writeFileSync(path.join(folder, 'fake-claude.cjs'), FAKE_CLAUDE)
   plan({ kind: 'answer', reply: ISSUE })
+  instructions = ISSUE_WRITER_PROMPT
   writer = newWriter()
 })
 
@@ -333,6 +337,16 @@ describe('ClaudeIssueWriter', () => {
     ])
     expect(sessions[1]?.id).toBe(sessions[0]?.id)
     expect(new Set(sessions.map((session) => session.id)).size).toBe(3)
+  })
+
+  it('tells the agent what the user has it told now, turn by turn', async () => {
+    await writer.send(turn())
+    instructions = 'Write it my way.'
+    await writer.send(turn({ text: 'And the tax' }))
+    expect(runs().map((run) => run.args[run.args.indexOf('--system-prompt') + 1])).toEqual([
+      ISSUE_WRITER_PROMPT,
+      'Write it my way.',
+    ])
   })
 
   it('starts the conversation afresh where Claude Code no longer has it', async () => {
@@ -481,6 +495,7 @@ describe('claudeWriterArguments', () => {
   it('runs Claude Code restricted, with the tools that look at files, its own instructions and settings, and the model and effort level', () => {
     expect(
       claudeWriterArguments({
+        instructions: ISSUE_WRITER_PROMPT,
         agent: { model: 'deepseek-pro', effort: 'max' },
         settingsFile: '/settings.json',
         readable: ['/a', '/b'],
@@ -519,6 +534,7 @@ describe('claudeWriterArguments', () => {
     ])
     expect(
       claudeWriterArguments({
+        instructions: ISSUE_WRITER_PROMPT,
         agent: { model: null, effort: null },
         settingsFile: '/settings.json',
         readable: [],

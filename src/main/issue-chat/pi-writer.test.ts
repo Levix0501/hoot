@@ -213,6 +213,8 @@ let work: string
 let settingsFolder: string
 let sessionsFolder: string
 let writer: PiIssueWriter
+/** What the writer is told now, as the user has its prompt. */
+let instructions: string
 
 const plan = (...steps: Step[]) =>
   fs.writeFileSync(path.join(folder, 'plan.json'), JSON.stringify(steps))
@@ -249,6 +251,7 @@ const newWriter = (changes: { silenceMs?: number } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
+    instructions: () => instructions,
     extension: async () => '/hoot/resources/pi-extension/hoot.ts',
     folder: work,
     settingsFolder,
@@ -302,6 +305,7 @@ beforeEach(() => {
   sessionsFolder = path.join(folder, 'sessions')
   fs.writeFileSync(path.join(folder, 'fake-pi.cjs'), FAKE_PI)
   plan({ kind: 'answer', reply: ISSUE })
+  instructions = ISSUE_WRITER_PROMPT
   writer = newWriter()
 })
 
@@ -355,6 +359,7 @@ describe('piWriterModel', () => {
 describe('piWriterArguments', () => {
   it('runs Pi restricted, with the writer’s instructions alone, in the conversation it starts or goes on with', () => {
     const base = {
+      instructions: ISSUE_WRITER_PROMPT,
       extension: '/hoot/hoot.ts',
       model: 'hoot-deepseek/deepseek-pro',
       effort: 'high',
@@ -522,6 +527,16 @@ describe('PiIssueWriter', () => {
     ])
     expect(sessions[1]?.id).toBe(sessions[0]?.id)
     expect(new Set(sessions.map((session) => session.id)).size).toBe(3)
+  })
+
+  it('tells the agent what the user has it told now, turn by turn', async () => {
+    await writer.send(turn())
+    instructions = 'Write it my way.'
+    await writer.send(turn({ text: 'And the tax' }))
+    expect(runs().map((run) => argument(run, '--system-prompt'))).toEqual([
+      ISSUE_WRITER_PROMPT,
+      'Write it my way.',
+    ])
   })
 
   it('starts the conversation afresh where Pi no longer has it', async () => {

@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentSkillsFolder, antigravityHooksFolder, BROWSER_SKILL } from './antigravity-hooks'
+import { BROWSER_SKILL } from '../../shared/browser'
+import { agentSkillsFolder, antigravityHooksFolder } from './antigravity-hooks'
 
 /** The folder of the hooks and skills as the repository has it. */
 const repositoryFolder = antigravityHooksFolder({

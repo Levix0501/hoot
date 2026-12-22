@@ -155,10 +155,14 @@ export function notesParts(
   return parts
 }
 
+/** The skill of Hoot's that tells agents of hoot's browser commands (see `agentSkillsFolder`). */
+export const BROWSER_SKILL = 'hoot-browser'
+
 /**
  * What notes sent to an agent end with when Hoot could not tell it of
  * hoot's browser commands as its session started, as it tells the others,
- * with a skill: Codex's, which takes skills only from the user's own folders.
+ * with a skill (`BROWSER_SKILL`): Codex's, which takes skills only from the
+ * user's own folders.
  */
 export const BROWSER_COMMANDS_HINT =
   '\n\nTo look at this page yourself, run `hoot browser screenshot` or `hoot browser console` ' +

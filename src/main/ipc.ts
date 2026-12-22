@@ -24,6 +24,13 @@ import {
 } from '../shared/chats'
 import { APPEARANCES } from '../shared/appearance'
 import {
+  MAX_PROMPT_TEXT_LENGTH,
+  MAX_SKILL_DESCRIPTION_LENGTH,
+  MAX_SKILL_INSTRUCTIONS_LENGTH,
+  PROMPT_IDS,
+  type SkillText,
+} from '../shared/builtins'
+import {
   IpcChannel,
   type AddProjectConfirmation,
   type AddProjectResult,
@@ -209,6 +216,7 @@ import type { SessionStartRequests } from './session/session-starts'
 import type { BrowserPages } from './browser/browser-pages'
 import type { AppearanceStore } from './settings/appearance-store'
 import type { AutoStartStore } from './settings/auto-start-store'
+import type { BuiltinsStore } from './settings/builtins-store'
 import type { FilePanelStore } from './settings/file-panel-store'
 import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
@@ -243,6 +251,8 @@ export interface IpcDependencies {
   filePanel: FilePanelStore
   /** How many issues the Tasks page's queue starts by itself to have under way at once. */
   autoStart: Pick<AutoStartStore, 'limit' | 'setLimit'>
+  /** The prompts and skills Hoot comes with, as the user has them. */
+  builtins: BuiltinsStore
   /** Which folders the file panel may read and write files in. */
   folderAccess: FolderAccess
   /** The files outside them that the user opened by their paths. */
@@ -471,6 +481,13 @@ const agentFollow = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stable') }),
   z.object({ kind: z.literal('stay'), version: z.string().min(1) }),
 ])
+const promptId = z.enum(PROMPT_IDS)
+const promptText = z.string().max(MAX_PROMPT_TEXT_LENGTH)
+const skillName = z.string().min(1).max(100)
+const skillText = z.strictObject({
+  description: z.string().max(MAX_SKILL_DESCRIPTION_LENGTH),
+  instructions: z.string().max(MAX_SKILL_INSTRUCTIONS_LENGTH),
+}) satisfies z.ZodType<SkillText>
 const providerText = z.string().max(10_000)
 const providerUrls = z.strictObject({
   anthropic: providerText.optional(),
@@ -1147,6 +1164,20 @@ export function registerIpc(deps: IpcDependencies): void {
     if (parsed.success) deps.appearance.select(parsed.data)
   })
   deps.appearance.on('changed', (appearance) => send(IpcChannel.appearanceChanged, appearance))
+
+  handle(IpcChannel.getBuiltins, () => deps.builtins.all())
+  on(IpcChannel.setPrompt, (...args) => {
+    const parsed = z.tuple([promptId, promptText]).safeParse(args)
+    if (parsed.success) deps.builtins.setPrompt(...parsed.data)
+  })
+  on(IpcChannel.setSkill, (...args) => {
+    const parsed = z.tuple([skillName, skillText]).safeParse(args)
+    if (parsed.success) deps.builtins.setSkill(...parsed.data)
+  })
+  on(IpcChannel.setSkillInstalled, (...args) => {
+    const parsed = z.tuple([skillName, z.boolean()]).safeParse(args)
+    if (parsed.success) deps.builtins.setSkillInstalled(...parsed.data)
+  })
 
   /** The other computers this one connects to, and what the window shows of their projects. */
   const { computers } = deps.remote
@@ -1827,9 +1858,10 @@ export function registerIpc(deps: IpcDependencies): void {
       const { plan } = planned
       const issueId = projectIssue(deps.issues, project.id, plan.issueId)
       // Its own agent, in the session the user worked with last, is told what
-      // to merge, and nothing of how. Hoot follows the merge up (see
-      // `WorktreeMerges`): once it is merged, the issue it was for is done,
-      // and the worktree stays until the user deletes it.
+      // to merge, as the user's merge prompt has it. Hoot follows the merge up
+      // (see `WorktreeMerges`): once it is merged, the issue it was for is
+      // done, and the worktree stays until the user deletes it.
+      const request = mergeRequest(deps.builtins.prompt('merge'), plan)
       const target = mergingSession(savedIn, deps.sessions.list())
       if (target === null) {
         // One of the agent chosen, made in the worktree, has it as its first message.
@@ -1837,7 +1869,7 @@ export function registerIpc(deps: IpcDependencies): void {
         const agent = chatAgentOf(id)
         if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
         const session = deps.chats.createSavedSession(root, worktreePath, agent, {
-          firstMessage: mergeRequest(plan),
+          firstMessage: request,
         })
         deps.worktreeMerges.start({
           projectRoot: root,
@@ -1855,7 +1887,7 @@ export function registerIpc(deps: IpcDependencies): void {
         issueId,
         savedSessionId: target.saved.id,
         runningSessionId: target.running?.id ?? null,
-        request: mergeRequest(plan),
+        request,
       })
       return target.running === null
         ? { ok: true, merge: 'start', session: target.saved }

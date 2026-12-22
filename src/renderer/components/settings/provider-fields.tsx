@@ -22,14 +22,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 export function Field({
   label,
   htmlFor,
+  className,
   children,
 }: {
   label: string
   htmlFor?: string
+  className?: string
   children: ReactNode
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       <label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground">
         {label}
       </label>

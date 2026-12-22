@@ -46,7 +46,6 @@ import {
 import { codexProviderLaunch, tomlString } from '../providers/codex-config'
 import type { LoginEnvironment } from '../tools/tool-service'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
-import { agentSkillsFolder, BROWSER_SKILL } from './antigravity-hooks'
 import { infoBarFilePath } from './claude-code-plugin'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig } from './opencode-plugin'
 import { piProviderFilePath, piSessionProvider, type PiSessionProvider } from './pi-extension'
@@ -121,7 +120,7 @@ export interface LaunchContext {
   hoot: HootCliEnvOptions
   /**
    * The folder a Claude Code session with the environment `env` loads the
-   * plugin Hoot gives Claude Code from (see `claudeCodePluginCopyPath`);
+   * plugin Hoot gives Claude Code from (see `claudeCodePluginCopies`);
    * `null` for one that starts without it, as where the organization's
    * managed settings forbid it (see `forbidsPluginFolders`).
    */
@@ -135,6 +134,8 @@ export interface LaunchContext {
    * take as a folder of their workspace (see `antigravityHooksFolder`).
    */
   antigravityHooks: string
+  /** The folder of each skill Hoot gives the session (see `SessionSkills`), for Pi, which takes each by it. */
+  skills: readonly string[]
   /**
    * The server of Hoot's an OpenCode session connects to (see
    * `OpenCodeServers`), which has the user's providers; `null` for the
@@ -847,12 +848,11 @@ export async function resolveLaunch(
     // Pi runs a provider of the user's by Hoot's extension, which registers
     // it from a file the session's environment names, under the name the
     // session's model is picked by; on its own providers, with no file. It
-    // is given the skill Hoot gives agents, beside the user's own.
+    // is given the skills Hoot gives agents, beside the user's own.
     hookArguments = [
       '-e',
       context.piExtension,
-      '--skill',
-      path.join(agentSkillsFolder(context.antigravityHooks), BROWSER_SKILL),
+      ...context.skills.flatMap((skill) => ['--skill', skill]),
     ]
     delete env[HOOT_ENV.piProvider]
     const provider = context.provider

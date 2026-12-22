@@ -10,6 +10,7 @@ import { WindowControlsPlaceholder } from './components/window-controls-placehol
 import { api } from './lib/api'
 import { useAppStore } from './store/app-store'
 import { startAutoStart } from './store/auto-start'
+import { useBuiltins } from './store/builtins-store'
 import { useRemoteStore } from './store/remote-store'
 import { loadTerminalFont } from './terminal/terminal-font'
 
@@ -47,4 +48,8 @@ if (startup.kind === 'database-error') {
   ])
   render(<App />)
   startAutoStart()
+  useBuiltins
+    .getState()
+    .initialize()
+    .catch((error: unknown) => console.error('Could not read the prompts and skills:', error))
 }

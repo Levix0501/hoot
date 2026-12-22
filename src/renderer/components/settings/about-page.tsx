@@ -1,5 +1,5 @@
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { environmentEntries, environmentText, type AppInfo } from '../../../shared/app-info'
 import { HOOT_NEW_ISSUE_URL, HOOT_REPOSITORY_URL, releaseNotesUrl } from '../../../shared/links'
 import type { SessionHostStatus } from '../../../shared/pty-protocol'
@@ -21,6 +21,7 @@ import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Progress } from '../ui/progress'
 import { Spinner } from '../ui/spinner'
+import { Group } from './group'
 
 /** Opens the link in the default browser: the window itself never leaves its page. */
 function openInBrowser(event: MouseEvent<HTMLAnchorElement>): void {
@@ -106,32 +107,6 @@ function HootGroup({ info }: { info: AppInfo }) {
       <LinkRow href={HOOT_REPOSITORY_URL} label="GitHub" testId="about-github" />
       <LinkRow href={HOOT_NEW_ISSUE_URL} label="Report an issue" testId="about-report-issue" />
     </div>
-  )
-}
-
-/** A named group, whose name stands above it, with something to do with the group at the name's right. */
-function Group({
-  title,
-  action,
-  testId,
-  children,
-}: {
-  title: string
-  action?: ReactNode
-  testId: string
-  children: ReactNode
-}) {
-  const heading = useId()
-  return (
-    <section className="flex flex-col gap-2" aria-labelledby={heading} data-testid={testId}>
-      <div className="flex min-h-7 items-center justify-between gap-3">
-        <h2 id={heading} className="text-sm font-medium">
-          {title}
-        </h2>
-        {action}
-      </div>
-      <div className="flex flex-col divide-y overflow-hidden rounded-xl border">{children}</div>
-    </section>
   )
 }
 

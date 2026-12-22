@@ -1,4 +1,4 @@
-import { notesParts, pasteSafe } from '../../shared/browser'
+import { BROWSER_SKILL, notesParts, pasteSafe } from '../../shared/browser'
 import { BrowserMessage, type PageNote, type ViewRect } from '../../shared/browser-page'
 import { catalogModelOf, findProvider } from '../../shared/providers'
 import { isRemotePath } from '../../shared/remote'
@@ -17,6 +17,7 @@ import {
   webviewOf,
   type WebviewElement,
 } from '../store/browser-store'
+import { useBuiltins } from '../store/builtins-store'
 import { browserTab, neighborPane, paneOf, sessionTab } from '../store/pane-layout'
 import { tabKey, tabStrip } from '../store/session-order'
 import { api } from './api'
@@ -161,6 +162,12 @@ function paste(sessionId: string, text: string): void {
   api.writeSession(sessionId, `\u001b[200~${pasteSafe(text).replace(/\n/g, '\r')}\u001b[201~`)
 }
 
+/** Whether the user has the skill of hoot's browser commands installed. */
+function browserSkillInstalled(): boolean {
+  const skills = useBuiltins.getState().builtins?.skills ?? []
+  return skills.some((skill) => skill.name === BROWSER_SKILL && skill.installed)
+}
+
 /**
  * Sends the notes of a browser tab's page to the agent of a session, as
  * though the user typed them into its terminal and pressed Enter: the
@@ -195,8 +202,10 @@ export async function sendNotes(tabId: string, sessionId: string): Promise<void>
     const pictures = takesPictures(useAppStore.getState(), session)
       ? await takePictures(webview, notes, sessionId)
       : []
-    // Codex is not given the skill that tells the other agents of hoot's browser commands.
-    for (const part of notesParts(tab.url, notes, pictures, session.toolId === 'codex')) {
+    // Codex cannot be given the skill that tells the other agents of hoot's
+    // browser commands, so the notes do, unless the user uninstalled it.
+    const hint = session.toolId === 'codex' && browserSkillInstalled()
+    for (const part of notesParts(tab.url, notes, pictures, hint)) {
       if (part.kind === 'text') paste(sessionId, part.text)
       else {
         paste(sessionId, part.path)

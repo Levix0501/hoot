@@ -142,6 +142,11 @@ const api: HootApi = {
   getAppearance: () => ipcRenderer.invoke(IpcChannel.getAppearance),
   setAppearance: (appearance) => ipcRenderer.send(IpcChannel.setAppearance, appearance),
   onAppearanceChanged: (listener) => subscribe(IpcChannel.appearanceChanged, listener),
+  getBuiltins: () => ipcRenderer.invoke(IpcChannel.getBuiltins),
+  setPrompt: (id, text) => ipcRenderer.send(IpcChannel.setPrompt, id, text),
+  setSkill: (name, text) => ipcRenderer.send(IpcChannel.setSkill, name, text),
+  setSkillInstalled: (name, installed) =>
+    ipcRenderer.send(IpcChannel.setSkillInstalled, name, installed),
   onConfirmQuit: (listener) => subscribe(IpcChannel.confirmQuit, listener),
   respondToQuit: (confirmed) => ipcRenderer.send(IpcChannel.quitResponse, confirmed),
   getUpdateStatus: () => ipcRenderer.invoke(IpcChannel.getUpdateStatus),

@@ -113,6 +113,8 @@ export interface WriterCli<A> {
 export interface CliWriterOptions {
   /** The agent's own folder, which holds nothing, where it works; made when missing. */
   folder: string
+  /** What the agent is told, in place of its harness's own instructions, as each run starts (see `issueWriterInstructions`). */
+  instructions(): string
   log?(message: string): void
   /** How long a run may stay silent before it is given up on. */
   silenceMs?: number

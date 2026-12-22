@@ -192,6 +192,8 @@ let work: string
 let tempFolder: string
 let home: string
 let writer: AntigravityIssueWriter
+/** What the writer is told now, as the user has its prompt. */
+let instructions: string
 
 const plan = (...steps: Step[]) =>
   fs.writeFileSync(path.join(folder, 'plan.json'), JSON.stringify(steps))
@@ -218,6 +220,7 @@ const newWriter = (changes: { silenceMs?: number } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
+    instructions: () => instructions,
     folder: work,
     home,
     tempFolder,
@@ -248,6 +251,7 @@ beforeEach(() => {
   home = path.join(folder, 'home')
   fs.writeFileSync(path.join(folder, 'fake-agy.cjs'), FAKE_AGY)
   plan({ kind: 'answer', reply: ISSUE })
+  instructions = ISSUE_WRITER_PROMPT
   writer = newWriter()
 })
 
@@ -258,7 +262,7 @@ afterEach(async () => {
 
 describe('antigravityAgentFile', () => {
   it('defines an agent with the writer’s instructions alone, under one heading, and the tool that reads a file', () => {
-    const file = antigravityAgentFile()
+    const file = antigravityAgentFile(ISSUE_WRITER_PROMPT)
     expect(file.startsWith('---\nname: hoot-issue-writer\n')).toBe(true)
     const [, front, body] = file.split('---\n')
     expect(front).toContain('tools:\n  - read_file\n')
@@ -383,7 +387,7 @@ describe('AntigravityIssueWriter', () => {
     await writer.send(turn({ attachments }))
     const [run] = runs()
     expect(fs.realpathSync.native(run?.cwd ?? '')).toBe(work)
-    expect(run?.agentFile).toBe(antigravityAgentFile())
+    expect(run?.agentFile).toBe(antigravityAgentFile(ISSUE_WRITER_PROMPT))
     expect(fs.readdirSync(work)).toEqual(['.agents'])
     expect(fs.existsSync(antigravityAgentFilePath(work))).toBe(true)
     expect(run?.settings.permissions).toEqual({
@@ -406,6 +410,16 @@ describe('AntigravityIssueWriter', () => {
     await writer.send(turn({ agent: { ...ON_ACCOUNT, effort: 'low' } }))
     await writer.send(turn({ conversation: 'c2' }))
     expect(runs().map(resumedIn)).toEqual([null, 'conv-1', null, null])
+  })
+
+  it('tells the agent what the user has it told now, turn by turn', async () => {
+    await writer.send(turn())
+    instructions = 'Write it my way.'
+    await writer.send(turn({ text: 'And the tax' }))
+    expect(runs().map((run) => run.agentFile)).toEqual([
+      antigravityAgentFile(ISSUE_WRITER_PROMPT),
+      antigravityAgentFile('Write it my way.'),
+    ])
   })
 
   it('starts the conversation afresh where Antigravity CLI no longer has it', async () => {

@@ -1,6 +1,6 @@
 import { CheckIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { cn } from 'cn'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import type { AgentState } from '../../../shared/agents'
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
 import { agentName, canDeleteAgent, FORMATS_OF, type Agent } from '../../../shared/providers'
@@ -27,6 +27,7 @@ import {
   useIsDefault,
   type PanelTarget,
 } from './agent-panel'
+import { RowControl } from './group'
 
 /** The name an agent shows (see `agentName`). */
 function useAgentName(agent: Agent): string {
@@ -83,19 +84,6 @@ function AgentMenu({ agent, dormant = false }: { agent: Agent; dormant?: boolean
         )}
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-/** Keeps a click or a key on a control of a row from opening the row. */
-function RowControl({ children }: { children: ReactNode }) {
-  return (
-    <span
-      className="inline-flex"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      {children}
-    </span>
   )
 }
 

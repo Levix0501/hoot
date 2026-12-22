@@ -6,7 +6,7 @@ import type { Env } from '../env/env'
 import { removeTestFolder } from '../test-support'
 import {
   ClaudeCodePlugin,
-  claudeCodePluginCopyPath,
+  claudeCodePluginCopies,
   claudeCodePluginFolder,
   forbidsPluginFolders,
   infoBarFilePath,
@@ -164,22 +164,45 @@ function source(): string {
   return made
 }
 
+/** The file of the skill in a copy of the plugin. */
+const skillIn = (copy: string | null) =>
+  fs.readFileSync(path.join(copy!, 'skills', 'hoot-browser', 'SKILL.md'), 'utf8')
+
 describe('ClaudeCodePlugin', () => {
   it("gives the copy the skills Hoot gives agents, in the plugin's skills folder", async () => {
     const skills = folder()
     write(path.join(skills, 'hoot-browser', 'SKILL.md'), '---\nname: hoot-browser\n---\n')
-    const sessions = path.join(folder(), 'session-settings')
+    write(path.join(skills, 'uninstalled', 'SKILL.md'), '---\nname: uninstalled\n---\n')
     const plugin = new ClaudeCodePlugin({
       source: source(),
-      skills,
-      folder: sessions,
+      folder: path.join(folder(), 'session-settings'),
       managedSettings: () => sources(),
     })
-    const copy = await plugin.folderFor({})
-    expect(fs.readFileSync(path.join(copy!, 'skills', 'hoot-browser', 'SKILL.md'), 'utf8')).toBe(
-      '---\nname: hoot-browser\n---\n',
-    )
+    const copy = await plugin.folderFor({}, [path.join(skills, 'hoot-browser')])
+    expect(skillIn(copy)).toBe('---\nname: hoot-browser\n---\n')
+    expect(fs.readdirSync(path.join(copy!, 'skills'))).toEqual(['hoot-browser'])
     expect(fs.existsSync(path.join(copy!, '.claude-plugin', 'plugin.json'))).toBe(true)
+  })
+
+  it('makes a copy for each set of skills, so that the sessions that run keep theirs', async () => {
+    const skill = (text: string) => {
+      const made = path.join(folder(), 'hoot-browser')
+      write(path.join(made, 'SKILL.md'), text)
+      return made
+    }
+    const plugin = new ClaudeCodePlugin({
+      source: source(),
+      folder: path.join(folder(), 'session-settings'),
+      managedSettings: () => sources(),
+    })
+    const [builtIn, edited] = [skill('Built in'), skill('Edited')]
+    const first = await plugin.folderFor({}, [builtIn])
+    const second = await plugin.folderFor({}, [edited])
+    const none = await plugin.folderFor({}, [])
+    expect(new Set([first, second, none]).size).toBe(3)
+    expect([skillIn(first), skillIn(second)]).toEqual(['Built in', 'Edited'])
+    expect(fs.existsSync(path.join(none!, 'skills'))).toBe(false)
+    expect(await plugin.folderFor({}, [builtIn])).toBe(first)
   })
 
   it('copies the plugin once for the sessions, and again where the copy is gone', async () => {
@@ -189,17 +212,17 @@ describe('ClaudeCodePlugin', () => {
       folder: sessions,
       managedSettings: () => sources(),
     })
-    const copy = claudeCodePluginCopyPath(sessions)
-    const [first, second] = await Promise.all([plugin.folderFor({}), plugin.folderFor({})])
-    expect(first).toBe(copy)
+    const [made, second] = await Promise.all([plugin.folderFor({}, []), plugin.folderFor({}, [])])
+    const copy = made!
+    expect(path.dirname(copy)).toBe(claudeCodePluginCopies(sessions))
     expect(second).toBe(copy)
     expect(fs.readFileSync(path.join(copy, 'hooks', 'info-bar.ts'), 'utf8')).toContain('register')
     // Claude Code's own files in it stay while it is there.
     write(path.join(copy, 'tsconfig.json'), '{}')
-    expect(await plugin.folderFor({})).toBe(copy)
+    expect(await plugin.folderFor({}, [])).toBe(copy)
     expect(fs.existsSync(path.join(copy, 'tsconfig.json'))).toBe(true)
     fs.rmSync(sessions, { recursive: true, force: true })
-    expect(await plugin.folderFor({})).toBe(copy)
+    expect(await plugin.folderFor({}, [])).toBe(copy)
     expect(fs.existsSync(path.join(copy, '.claude-plugin', 'plugin.json'))).toBe(true)
   })
 
@@ -212,7 +235,7 @@ describe('ClaudeCodePlugin', () => {
       folder: sessions,
       managedSettings: () => forbidden,
     })
-    expect(await plugin.folderFor({})).toBeNull()
+    expect(await plugin.folderFor({}, [])).toBeNull()
     expect(fs.existsSync(sessions)).toBe(false)
 
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -222,18 +245,18 @@ describe('ClaudeCodePlugin', () => {
       folder: path.join(folder(), 'session-settings'),
       managedSettings: () => sources(),
     })
-    expect(await broken.folderFor({})).toBeNull()
+    expect(await broken.folderFor({}, [])).toBeNull()
     expect(errors).toHaveBeenCalled()
     errors.mockRestore()
     // Tried again by the next session.
     fs.cpSync(source(), missing, { recursive: true })
-    expect(await broken.folderFor({})).not.toBeNull()
+    expect(await broken.folderFor({}, [])).not.toBeNull()
   })
 
   it('passes the session’s environment on, for where Claude Code keeps its settings', async () => {
     const managedSettings = vi.fn<(env: Env) => ManagedSettingsSources>(() => sources())
     const plugin = new ClaudeCodePlugin({ source: source(), folder: folder(), managedSettings })
-    await plugin.folderFor({ CLAUDE_CONFIG_DIR: '/elsewhere' })
+    await plugin.folderFor({ CLAUDE_CONFIG_DIR: '/elsewhere' }, [])
     expect(managedSettings).toHaveBeenCalledWith({ CLAUDE_CONFIG_DIR: '/elsewhere' })
   })
 })

@@ -22,7 +22,7 @@ import {
   type WriterCli,
 } from './cli-writer'
 import { attachedFolders } from './issue-writer'
-import { ISSUE_WRITER_PROMPT, turnText } from './issue-writer-protocol'
+import { turnText } from './issue-writer-protocol'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -428,7 +428,7 @@ function codexCli(options: CodexWriterOptions, files: RunFiles): WriterCli<Sessi
       for (const [name, value] of Object.entries(launch.env)) setEnvVariable(env, name, value)
       return {
         async prepare(conversation) {
-          const instructions = await files.write('.md', ISSUE_WRITER_PROMPT)
+          const instructions = await files.write('.md', options.instructions())
           const written = [instructions]
           let catalogFile: string | null = null
           try {

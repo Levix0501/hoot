@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parseInfoBarReport, type InfoBarReport } from '../../shared/info-bar'
@@ -18,7 +19,7 @@ export interface ClaudeCodePluginFolderOptions {
  * The folder of the plugin Hoot gives Claude Code, which reports what the
  * info bar under a session shows (see `InfoBarReport`): in the packaged
  * app's resources, out of its archive, or in the repository, for a Hoot run
- * from it. Sessions load a copy of it (see `claudeCodePluginCopyPath`).
+ * from it. Sessions load a copy of it (see `claudeCodePluginCopies`).
  */
 export function claudeCodePluginFolder(options: ClaudeCodePluginFolderOptions): string {
   const paths = (options.platform ?? process.platform) === 'win32' ? path.win32 : path.posix
@@ -28,12 +29,12 @@ export function claudeCodePluginFolder(options: ClaudeCodePluginFolderOptions): 
 }
 
 /**
- * Where Claude Code sessions load the plugin from: a copy in `folder`, the
- * folder of the sessions' files. Claude Code writes files of its own into
- * the folder of a plugin it loads, which inside the signed app must not
- * change.
+ * The folder of the copies of the plugin Claude Code sessions load it from,
+ * in `folder`, the folder of the sessions' files. Claude Code writes files of
+ * its own into the folder of a plugin it loads, which inside the signed app
+ * must not change.
  */
-export function claudeCodePluginCopyPath(folder: string): string {
+export function claudeCodePluginCopies(folder: string): string {
   return path.join(folder, 'claude-code-plugin')
 }
 
@@ -204,59 +205,60 @@ export function runForOutput(file: string, args: string[]): Promise<string | nul
 
 /**
  * The plugin Hoot gives Claude Code, for its sessions: they load a copy of it
- * (see `claudeCodePluginCopyPath`), made in `folder` as the first of them
- * needs it, and again where it is gone, with the skills Hoot gives agents,
- * which Claude Code loads only from inside the plugin; none loads it where
- * the organization's managed settings forbid it (see `forbidsPluginFolders`).
+ * (see `claudeCodePluginCopies`), with the skills Hoot gives agents, which
+ * Claude Code loads only from inside the plugin: a copy for each set of
+ * skills, made as the first session needs it, and again where it is gone, so
+ * that sessions that run keep theirs as the user changes the skills. None
+ * loads it where the organization's managed settings forbid it (see
+ * `forbidsPluginFolders`).
  */
 export class ClaudeCodePlugin {
-  /** The copy being made, or made: its folder, or `null` where it could not be made. */
-  private copy: Promise<string | null> | null = null
+  /** The copies being made, or made, by their folders; `null` for one that could not be made. */
+  private readonly copies = new Map<string, Promise<string | null>>()
 
   constructor(
     private readonly options: {
       /** The plugin's folder (see `claudeCodePluginFolder`). */
       source: string
-      /**
-       * The skills the copy is given, in their folders, as the plugin's
-       * `skills` folder has them (see `agentSkillsFolder`).
-       */
-      skills?: string
-      /** The folder of the sessions' files, which the copy goes in. */
+      /** The folder of the sessions' files, which the copies go in. */
       folder: string
       /** Where to look for managed settings, for a session with the environment `env`. */
       managedSettings(env: Env): ManagedSettingsSources
     },
   ) {}
 
-  /** The folder a session with the environment `env` loads the plugin from; `null` for one that starts without it. */
-  async folderFor(env: Env): Promise<string | null> {
+  /**
+   * The folder a session with the environment `env` loads the plugin from,
+   * which has the skills whose folders are `skills` (see `SessionSkills`);
+   * `null` for one that starts without it.
+   */
+  async folderFor(env: Env, skills: readonly string[]): Promise<string | null> {
     if (await forbidsPluginFolders(this.options.managedSettings(env))) return null
-    return this.copied()
+    const key = createHash('sha256').update(skills.join('\0')).digest('hex').slice(0, 16)
+    return this.copied(path.join(claudeCodePluginCopies(this.options.folder), key), skills)
   }
 
-  private async copied(): Promise<string | null> {
-    const target = claudeCodePluginCopyPath(this.options.folder)
-    const pending = this.copy
-    if (pending !== null) {
+  private async copied(target: string, skills: readonly string[]): Promise<string | null> {
+    const pending = this.copies.get(target)
+    if (pending !== undefined) {
       const made = await pending
       if (made !== null && (await isFile(path.join(made, '.claude-plugin', 'plugin.json')))) {
         return made
       }
-      if (this.copy === pending) this.copy = null
+      if (this.copies.get(target) === pending) this.copies.delete(target)
     }
-    this.copy ??= this.make(target)
-    return this.copy
+    const making = this.copies.get(target) ?? this.make(target, skills)
+    this.copies.set(target, making)
+    return making
   }
 
-  private async make(target: string): Promise<string | null> {
+  private async make(target: string, skills: readonly string[]): Promise<string | null> {
     try {
       await fs.mkdir(this.options.folder, { recursive: true, mode: 0o700 })
       await fs.rm(target, { recursive: true, force: true })
       await fs.cp(this.options.source, target, { recursive: true })
-      const { skills } = this.options
-      if (skills !== undefined) {
-        await fs.cp(skills, path.join(target, 'skills'), { recursive: true })
+      for (const skill of skills) {
+        await fs.cp(skill, path.join(target, 'skills', path.basename(skill)), { recursive: true })
       }
       return target
     } catch (error) {

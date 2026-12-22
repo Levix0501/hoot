@@ -161,6 +161,7 @@ function context(
     openCodePlugin,
     piExtension,
     antigravityHooks,
+    skills: [browserSkill],
     openCodeServer: null,
   }
 }
@@ -693,6 +694,14 @@ describe('resolveLaunch', () => {
     expect(plain.cleanup).toBeUndefined()
     // It says when a newer version is out, as where Hoot does not keep it up to date.
     expect(plain.env).not.toHaveProperty('PI_SKIP_VERSION_CHECK')
+
+    // Without a skill of Hoot's once the user uninstalled them all.
+    const uninstalled = await resolveLaunch(
+      { ...context(loginEnv), provider: ownProvider('pi'), skills: [] },
+      'pi',
+      project,
+    )
+    expect(uninstalled.args).toEqual([...pi.args, '-e', piExtension])
 
     const resumed = await resolveLaunch(context(loginEnv, {}, false), 'pi', project, null, {
       conversationId: '019b0f6e-3c1a-7d2e-9f4b-5a6c7d8e9f01',

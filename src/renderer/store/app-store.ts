@@ -187,6 +187,7 @@ import { worktreeRows, type WorktreeRow } from './worktree-rows'
 export type SettingsSection =
   | 'agents'
   | 'providers'
+  | 'builtins'
   | 'computers'
   | 'appearance'
   | 'archive'

@@ -27,7 +27,7 @@ import {
   type WriterCli,
 } from './cli-writer'
 import { attachedFolders, toolTarget } from './issue-writer'
-import { ISSUE_WRITER_PROMPT, turnText } from './issue-writer-protocol'
+import { turnText } from './issue-writer-protocol'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -153,6 +153,7 @@ export function piWriterModel(
  * shown with the message, each attached with `@`.
  */
 export function piWriterArguments(run: {
+  instructions: string
   extension: string
   model: string | null
   effort: string | null
@@ -175,7 +176,7 @@ export function piWriterArguments(run: {
     '--tools',
     LOOKING_TOOLS,
     '--system-prompt',
-    ISSUE_WRITER_PROMPT,
+    run.instructions,
     // Without the user's own addition to Pi's instructions.
     '--append-system-prompt',
     '',
@@ -347,6 +348,7 @@ function piCli(options: PiWriterOptions, files: RunFiles): WriterCli<SessionWrit
           const args = [
             ...command.args,
             ...piWriterArguments({
+              instructions: options.instructions(),
               extension,
               model,
               effort: turn.agent.effort,

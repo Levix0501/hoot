@@ -20,7 +20,7 @@ const PRIORITY_WORDS = ['none', 'urgent', 'high', 'medium', 'low'] as const
 /** The longest title the agent is asked for. */
 const TITLE_LENGTH = 70
 
-/** The agent's instructions, which its configuration gives it. */
+/** The agent's instructions, unless the user wrote their own (see `issueWriterInstructions`). */
 export const ISSUE_WRITER_PROMPT = `You are the issue writer of Hoot, a desktop app that hands issues to coding agents. The user tells you what they need in one of their projects. You write it down as one issue, for a coding agent to take.
 
 The issue holds what the user says and attaches, and nothing else. Unless they ask you to, add nothing of your own: no requirement, detail, step, example, reason, consequence, background or assumption they did not give, no guess at a cause, a file, a function or a fix, and no list of what has to be true when it is done. Leave out nothing they say about what they need. You do not look at the projects' code, nor answer what the user asks about how one works now: the coding agent that takes the issue will.
@@ -80,6 +80,36 @@ For example, "add a dark mode to the settings page" gets only the title "Add a d
 
 - When you cannot write the issue without something only the user knows, such as its project, ask one short question in plain text, without tags.
 - When the user asks for no change, answer briefly in plain text, without tags.`
+
+/** The form of a reply Hoot reads an issue from (see `parseReply`), without a word on how to write one. */
+const REPLY_FORM = `# The form of your reply
+
+Reply with the issue in exactly this form, with nothing before or after it:
+
+<issue>
+<project>...</project>
+<description>
+...
+</description>
+<title>...</title>
+<priority>...</priority>
+<branch>...</branch>
+</issue>
+
+- project: its name exactly as <projects> lists it. When you cannot tell which one the issue is for, ask instead, in plain text, without tags.
+- description: Markdown.
+- title: one line.
+- priority: urgent, high, medium, low or none.
+- branch: the Git branch the work goes on, in English, as \`fix/coupon-field-width\`.`
+
+/**
+ * What the agent is told, given the issue writer's prompt as the user has it:
+ * the prompt, with the form of a reply where it names none, as one the user
+ * wrote from scratch may, since Hoot could read no issue without it.
+ */
+export function issueWriterInstructions(prompt: string): string {
+  return /<issue>/i.test(prompt) ? prompt : `${prompt}\n\n${REPLY_FORM}`
+}
 
 /**
  * An issue as the agent writes it, and as it is shown to the agent again:

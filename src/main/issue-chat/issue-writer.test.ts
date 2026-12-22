@@ -9,6 +9,7 @@ import type { ChatActivity } from '../../shared/issue-chat'
 import { removeTestFolder } from '../test-support'
 import {
   IssueWriter,
+  issueWriterConfig,
   issueWriterEnv,
   parseEventBlock,
   prepareIssueWriterHome,
@@ -422,6 +423,15 @@ describe('IssueWriter', () => {
     fake.script = answers(ISSUE)
     expect((await writer.send(turn())).kind).toBe('issue')
     expect(starts).toBe(2)
+  })
+})
+
+describe('issueWriterConfig', () => {
+  it('tells its one agent what it is given', () => {
+    const { default_agent: agent, agents } = issueWriterConfig('Write it my way.')
+    expect(agents).toEqual({
+      [agent as string]: expect.objectContaining({ system: 'Write it my way.' }) as unknown,
+    })
   })
 })
 

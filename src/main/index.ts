@@ -101,6 +101,7 @@ import {
   issueWriterEnv,
   prepareIssueWriterHome,
 } from './issue-chat/issue-writer'
+import { ISSUE_WRITER_PROMPT, issueWriterInstructions } from './issue-chat/issue-writer-protocol'
 import { PiIssueWriter } from './issue-chat/pi-writer'
 import { IssueWriters } from './issue-chat/writers'
 import { ModelsDev } from './providers/models-dev'
@@ -126,7 +127,7 @@ import {
 import { agentSkillsFolder, antigravityHooksFolder } from './session/antigravity-hooks'
 import {
   ClaudeCodePlugin,
-  claudeCodePluginCopyPath,
+  claudeCodePluginCopies,
   claudeCodePluginFolder,
   infoBarFilePath,
   readInfoBarReport,
@@ -135,12 +136,14 @@ import {
 import { openCodePluginFolder } from './session/opencode-plugin'
 import { piExtensionFile } from './session/pi-extension'
 import { SessionError, SessionManager } from './session/session-manager'
+import { builtInSkills, SessionSkills } from './session/session-skills'
 import { SessionStartRequests } from './session/session-starts'
 import { BrowserPages } from './browser/browser-pages'
 import { AgentFollowStore } from './settings/agent-follow-store'
 import { AppearanceStore } from './settings/appearance-store'
 import { BackgroundNoticeStore } from './settings/background-notice-store'
 import { AutoStartStore } from './settings/auto-start-store'
+import { BuiltinsStore } from './settings/builtins-store'
 import { FilePanelStore } from './settings/file-panel-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
@@ -153,6 +156,7 @@ import { systemMemory } from './usage/system-memory'
 import { windowBackground } from './window-colors'
 import { deleteFolderApart } from './worktrees/deleter-process'
 import { WorktreeLayout } from './worktrees/layout'
+import { MERGE_PROMPT } from './worktrees/merge'
 import { followProgramStatus, WorktreeMerges } from './worktrees/worktree-merges'
 import { WorktreeService } from './worktrees/worktree-service'
 import { WorktreeStore } from './worktrees/worktree-store'
@@ -228,23 +232,30 @@ interface SessionResources {
   openCodePlugin: string
   piExtension: string
   antigravityHooks: string
+  /** The folder of each skill the session gets (see `SessionSkills`). */
+  skills: string[]
 }
 
 /**
  * What of Hoot's the next session runs: the staged copies where there are
  * (see `daemonRuntime`), which an update leaves in place while the session
- * runs on; else those in the install folder or the repository.
+ * runs on; else those in the install folder or the repository. The skills
+ * are as the user has them now, in the folder of Antigravity CLI's hooks.
  */
 async function sessionResources(): Promise<SessionResources> {
   const runtime = await daemonRuntime()
   const staged = runtime.stagedResources
+  const { hooksFolder, skills } = await sessionSkills.given(
+    staged?.antigravityHooks ?? baseAntigravityHooks,
+  )
   if (!staged) {
     return {
       key: null,
       hootCli: baseHootCli,
       openCodePlugin: baseOpenCodePlugin,
       piExtension: basePiExtension,
-      antigravityHooks: baseAntigravityHooks,
+      antigravityHooks: hooksFolder,
+      skills,
     }
   }
   return {
@@ -257,7 +268,8 @@ async function sessionResources(): Promise<SessionResources> {
     },
     openCodePlugin: staged.openCodePlugin,
     piExtension: staged.piExtension,
-    antigravityHooks: staged.antigravityHooks,
+    antigravityHooks: hooksFolder,
+    skills,
   }
 }
 const testHooks = app.commandLine.hasSwitch('test-hooks')
@@ -278,6 +290,11 @@ const agentFollows = new AgentFollowStore(app.getPath('userData'))
 const sidebar = new SidebarStateStore(app.getPath('userData'))
 const filePanel = new FilePanelStore(app.getPath('userData'))
 const autoStart = new AutoStartStore(app.getPath('userData'))
+/** The prompts and skills Hoot comes with, as the user has them. */
+const builtins = new BuiltinsStore(app.getPath('userData'), {
+  prompts: { 'issue-writer': ISSUE_WRITER_PROMPT, merge: MERGE_PROMPT },
+  skills: builtInSkills(agentSkillsFolder(baseAntigravityHooks)),
+})
 /** The files outside the projects' folders that the user opened by their paths. */
 const outsideFiles = new OutsideFiles()
 /** The open files and expanded folders of the file panel, which it follows. */
@@ -340,6 +357,12 @@ let terminalOptions: TerminalEnvOptions | null = null
  * that did not quit left behind go as Hoot starts.
  */
 const sessionSettingsFolder = path.join(app.getPath('userData'), 'session-settings')
+/** The copies of Hoot's skills, once the user changed them, are there too. */
+const sessionSkillsFolder = path.join(sessionSettingsFolder, 'skills')
+const sessionSkills = new SessionSkills({
+  folder: sessionSkillsFolder,
+  skills: () => builtins.all().skills,
+})
 /** The user's name, as macOS names the folder of their own managed preferences. */
 function username(): string {
   try {
@@ -359,7 +382,6 @@ const claudeCodePlugin = new ClaudeCodePlugin({
     resourcesPath: process.resourcesPath,
     appPath: app.getAppPath(),
   }),
-  skills: agentSkillsFolder(baseAntigravityHooks),
   folder: sessionSettingsFolder,
   managedSettings: (env) => ({
     platform: process.platform,
@@ -386,14 +408,19 @@ const modelsDev = new ModelsDev({
  * beside the user's own (see `agentSkillsFolder`). Those are the copies the
  * sessions run (see `sessionResources`): a server watches their folder for
  * as long as it runs, after Hoot quits too, which on Windows would keep an
- * update from replacing that folder in the install folder.
+ * update from replacing that folder in the install folder. All sessions of a
+ * server share them, so that a change the user makes reaches those that run.
  */
 const openCodeServers = new OpenCodeServers({
   configFile: path.join(app.getPath('userData'), 'opencode', 'opencode.json'),
-  config: async () => ({
-    ...hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
-    skills: [agentSkillsFolder((await sessionResources()).antigravityHooks)],
-  }),
+  config: async () => {
+    const { antigravityHooks, skills } = await sessionResources()
+    return {
+      ...hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
+      // The folder that holds them all, which is not there without any.
+      skills: skills.length === 0 ? [] : [agentSkillsFolder(antigravityHooks)],
+    }
+  },
   stateFile: path.join(app.getPath('userData'), 'opencode-servers.json'),
   cwd: os.homedir(),
   launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
@@ -406,6 +433,8 @@ const openCodeServers = new OpenCodeServers({
  */
 const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
 const issueChatHome = path.join(issueChatFolder, 'home')
+/** What the chat's agent is told, whichever harness runs it, as the user has it now. */
+const writerInstructions = () => issueWriterInstructions(builtins.prompt('issue-writer'))
 /**
  * The server of OpenCode's the Tasks page's chat runs its agent on, with
  * a home of its own (see `issueWriterEnv`), the agent's configuration and
@@ -414,7 +443,7 @@ const issueChatHome = path.join(issueChatFolder, 'home')
 const issueChatServers = new OpenCodeServers({
   configFile: path.join(issueChatFolder, 'opencode.json'),
   config: () => ({
-    ...issueWriterConfig(),
+    ...issueWriterConfig(writerInstructions()),
     ...hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
   }),
   stateFile: path.join(issueChatFolder, 'servers.json'),
@@ -477,12 +506,14 @@ async function issueWriterCommand(
  */
 const claudeIssueWriter = new ClaudeIssueWriter({
   command: () => issueWriterCommand('claude'),
+  instructions: writerInstructions,
   folder: path.join(issueChatFolder, 'work'),
   settingsFolder: path.join(issueChatFolder, 'claude-settings'),
   catalogs: () => modelsDev.catalogs(),
 })
 const codexIssueWriter = new CodexIssueWriter({
   command: () => issueWriterCommand('codex'),
+  instructions: writerInstructions,
   catalogSupport: codexCatalogSupport,
   userConfig: (env) => readCodexConfig(env, os.homedir()),
   folder: path.join(issueChatFolder, 'work'),
@@ -492,6 +523,7 @@ const codexIssueWriter = new CodexIssueWriter({
 })
 const piIssueWriter = new PiIssueWriter({
   command: () => issueWriterCommand('pi'),
+  instructions: writerInstructions,
   extension: async () => (await sessionResources()).piExtension,
   folder: path.join(issueChatFolder, 'work'),
   settingsFolder: path.join(issueChatFolder, 'pi-settings'),
@@ -500,6 +532,7 @@ const piIssueWriter = new PiIssueWriter({
 })
 const antigravityIssueWriter = new AntigravityIssueWriter({
   command: () => issueWriterCommand('antigravity'),
+  instructions: writerInstructions,
   folder: path.join(issueChatFolder, 'antigravity'),
   home: os.homedir(),
   tempFolder: path.join(issueChatFolder, 'antigravity-temp'),
@@ -577,10 +610,11 @@ const sessions: SessionManager = new SessionManager({
         codexNamesCatalog: async (env) => (await readCodexConfig(env, os.homedir())).hasCatalog,
         settingsFolder: sessionSettingsFolder,
         hoot: { ...resources.hootCli, sessionId },
-        claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env),
+        claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env, resources.skills),
         openCodePlugin: resources.openCodePlugin,
         piExtension: resources.piExtension,
         antigravityHooks: resources.antigravityHooks,
+        skills: resources.skills,
         openCodeServer: server,
       },
       toolId,
@@ -1268,6 +1302,8 @@ function startWithDatabase(database: DatabaseSync): void {
   // their models.
   providers.on('changed', writeOpenCodeConfig)
   modelsDev.on('changed', writeOpenCodeConfig)
+  // So do they take the user's skills, and the chat's server its agent's prompt.
+  builtins.on('changed', writeOpenCodeConfig)
   // A deleted default agent leaves none: the first usable agent stands in.
   providers.on('removed', (id) => {
     if (launchSettings.all().defaultAgent === id) launchSettings.setDefaultAgent(null)
@@ -1456,8 +1492,11 @@ function startWithDatabase(database: DatabaseSync): void {
       console.error('Could not reconnect to the background terminal host:', error)
     }
     const keptSettings = new Set(sessions.activeCleanupPaths())
-    // The copy of Claude Code's plugin, which the sessions taken in may have loaded.
-    if (sessions.totalCount() > 0) keptSettings.add(claudeCodePluginCopyPath(sessionSettingsFolder))
+    // The copies of Claude Code's plugin and of the skills, which the sessions taken in may use.
+    if (sessions.totalCount() > 0) {
+      keptSettings.add(claudeCodePluginCopies(sessionSettingsFolder))
+      keptSettings.add(sessionSkillsFolder)
+    }
     cleanStaleSessionSettings(sessionSettingsFolder, keptSettings)
     if (sessions.runningIdsOf('opencode').length > 0) {
       void openCodeServers.adoptLeftOver()
@@ -1555,6 +1594,7 @@ function startWithDatabase(database: DatabaseSync): void {
     remote,
     filePanel,
     autoStart,
+    builtins,
     folderAccess: new FolderAccess({
       isProject: (root) => projects.find(root) !== undefined,
       isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),

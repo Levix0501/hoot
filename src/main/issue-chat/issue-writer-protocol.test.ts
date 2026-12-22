@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Project } from '../../shared/ipc'
 import {
   composeTurn,
+  ISSUE_WRITER_PROMPT,
   issueProject,
+  issueWriterInstructions,
   parseReply,
   projectNamed,
   projectNames,
@@ -13,6 +15,22 @@ const HOOT: Project = { id: 1, root: '/work/hoot', name: 'hoot' }
 const HAITU: Project = { id: 2, root: '/work/earn-haitu', name: 'earn-haitu' }
 const APP_A: Project = { id: 3, root: '/a/app', name: 'app' }
 const APP_B: Project = { id: 4, root: '/b/App', name: 'App' }
+
+describe('issueWriterInstructions', () => {
+  const FORM = /<issue>\n[\s\S]*?\n<\/issue>/
+
+  it('are the prompt as it is, where it names the form Hoot reads an issue from', () => {
+    expect(issueWriterInstructions(ISSUE_WRITER_PROMPT)).toBe(ISSUE_WRITER_PROMPT)
+    const own = 'Write long issues.\n\n<issue>\n<title>...</title>\n</issue>'
+    expect(issueWriterInstructions(own)).toBe(own)
+  })
+
+  it('name the same form after a prompt of the user’s that names none', () => {
+    const instructions = issueWriterInstructions('Write long issues.')
+    expect(instructions.startsWith('Write long issues.\n\n')).toBe(true)
+    expect(FORM.exec(instructions)?.[0]).toBe(FORM.exec(ISSUE_WRITER_PROMPT)?.[0])
+  })
+})
 
 describe('composeTurn', () => {
   it('puts the request alone when nothing else goes with it', () => {

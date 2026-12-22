@@ -17,7 +17,7 @@ import {
   type WriterCli,
 } from './cli-writer'
 import { toolTarget } from './issue-writer'
-import { ISSUE_WRITER_PROMPT, turnText, withShown } from './issue-writer-protocol'
+import { turnText, withShown } from './issue-writer-protocol'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -55,7 +55,7 @@ const MAX_FAILED_TRIES = 20
  * down, as Antigravity CLI tags each top heading's section, and the tool that
  * reads a file alone. A conversation keeps the instructions it started with.
  */
-export function antigravityAgentFile(): string {
+export function antigravityAgentFile(instructions: string): string {
   return [
     '---',
     `name: ${ANTIGRAVITY_WRITER_AGENT}`,
@@ -69,7 +69,7 @@ export function antigravityAgentFile(): string {
     '---',
     '# Instructions',
     '',
-    ISSUE_WRITER_PROMPT.replace(/^# /gm, '## '),
+    instructions.replace(/^# /gm, '## '),
     '',
   ].join('\n')
 }
@@ -266,12 +266,12 @@ export type AntigravityWriterTurn = CliWriterTurn<SessionWriterAgent>
  * Writes the file that defines the agent (see `antigravityAgentFile`) whole,
  * in place of the one there, which a run that starts meanwhile reads.
  */
-async function writeAgentFile(folder: string): Promise<void> {
+async function writeAgentFile(folder: string, instructions: string): Promise<void> {
   const file = antigravityAgentFilePath(folder)
   await fs.mkdir(path.dirname(file), { recursive: true })
   const written = `${file}.${randomUUID()}.tmp`
   try {
-    await fs.writeFile(written, antigravityAgentFile())
+    await fs.writeFile(written, antigravityAgentFile(instructions))
     await fs.rename(written, file)
   } catch (error) {
     await fs.rm(written, { force: true }).catch(() => {})
@@ -293,7 +293,7 @@ function antigravityCli(options: AntigravityWriterOptions): WriterCli<SessionWri
     newConversation: () => null,
     async plan(turn) {
       const command = await options.command()
-      await writeAgentFile(options.folder)
+      await writeAgentFile(options.folder, options.instructions())
       const temp = await tempFolder.ready()
       const input = `${JSON.stringify({
         event: 'user',

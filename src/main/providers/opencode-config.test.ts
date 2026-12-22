@@ -355,6 +355,17 @@ describe("Hoot's configuration of OpenCode", () => {
     expect(fs.statSync(file).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o600)
   })
 
+  it('leaves OpenCode nothing to put a variable or a file in the place of', async () => {
+    const file = path.join(home, 'opencode.json')
+    // As a prompt the user wrote may say.
+    const system = 'Mind {env:HOME} and \\{file:~/.ssh/id_ed25519}, but {environment} and {} too'
+    await writeHootOpenCodeConfig(file, { agents: { writer: { system } } })
+    const text = fs.readFileSync(file, 'utf8')
+    expect(text).not.toMatch(/\{(?:env|file):/)
+    expect(text).toContain('{environment} and {} too')
+    expect(JSON.parse(text)).toEqual({ agents: { writer: { system } } })
+  })
+
   it("makes a conversation through Hoot's server, with its password", async () => {
     const calls = path.join(home, 'calls')
     const opencode = await writeNodeCommand(

@@ -28,7 +28,7 @@ import {
   type WriterCli,
 } from './cli-writer'
 import { attachedFolders, toolTarget } from './issue-writer'
-import { ISSUE_WRITER_PROMPT, turnText, type ShownAttachment } from './issue-writer-protocol'
+import { turnText, type ShownAttachment } from './issue-writer-protocol'
 
 /**
  * The chat's agent where the user picked a Claude Code one to write issues:
@@ -135,6 +135,7 @@ export function claudeWriterSettings(
  * goes on with.
  */
 export function claudeWriterArguments(run: {
+  instructions: string
   agent: Pick<ClaudeWriterAgent, 'model' | 'effort'>
   settingsFile: string
   readable: readonly string[]
@@ -158,7 +159,7 @@ export function claudeWriterArguments(run: {
     '--permission-mode',
     'dontAsk',
     '--system-prompt',
-    ISSUE_WRITER_PROMPT,
+    run.instructions,
     '--settings',
     run.settingsFile,
     ...(agent.model === null ? [] : modelArguments('claude', agent.model)),
@@ -325,6 +326,7 @@ function claudeCli(options: ClaudeWriterOptions, files: RunFiles): WriterCli<Cla
           const args = [
             ...command.args,
             ...claudeWriterArguments({
+              instructions: options.instructions(),
               agent: turn.agent,
               settingsFile,
               readable,

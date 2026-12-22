@@ -10,7 +10,7 @@ import type {
 } from '../../shared/issue-chat'
 import { setEnvVariable, type Env } from '../env/env'
 import type { OpenCodeServer } from '../providers/opencode-config'
-import { ISSUE_WRITER_PROMPT, turnOutcome, turnText, withShown } from './issue-writer-protocol'
+import { turnOutcome, turnText, withShown } from './issue-writer-protocol'
 
 /**
  * The chat's agent where the user picked an OpenCode one to write issues:
@@ -96,8 +96,11 @@ const readingIn = (folders: readonly string[]) =>
     effect: 'allow',
   }))
 
-/** The configuration of the chat's server of OpenCode, with its one agent. */
-export function issueWriterConfig(): Record<string, unknown> {
+/**
+ * The configuration of the chat's server of OpenCode, with its one agent,
+ * which is told `instructions` (see `issueWriterInstructions`).
+ */
+export function issueWriterConfig(instructions: string): Record<string, unknown> {
   return {
     $schema: 'https://opencode.ai/config.json',
     share: 'disabled',
@@ -111,7 +114,7 @@ export function issueWriterConfig(): Record<string, unknown> {
       [AGENT]: {
         description: 'Turns what the user says into an issue',
         mode: 'primary',
-        system: ISSUE_WRITER_PROMPT,
+        system: instructions,
         permissions: PERMISSIONS,
       },
     },

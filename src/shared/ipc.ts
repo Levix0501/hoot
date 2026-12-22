@@ -3,6 +3,7 @@ import type { AppInfo } from './app-info'
 import type { BrowserKey, RunningPage } from './browser'
 import type { ViewRect } from './browser-page'
 import type { Appearance } from './appearance'
+import type { Builtins, PromptId, SkillText } from './builtins'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from './chats'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
 import type { PrimaryModifier } from './shortcuts'
@@ -425,6 +426,10 @@ export const IpcChannel = {
   getAppearance: 'appearance:get',
   setAppearance: 'appearance:set',
   appearanceChanged: 'appearance:changed',
+  getBuiltins: 'builtins:get',
+  setPrompt: 'builtins:set-prompt',
+  setSkill: 'builtins:set-skill',
+  setSkillInstalled: 'builtins:set-skill-installed',
   confirmQuit: 'app:confirm-quit',
   quitResponse: 'app:quit-response',
   getUpdateStatus: 'updates:get-status',
@@ -868,6 +873,14 @@ export interface HootApi {
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
   onAppearanceChanged(listener: (appearance: Appearance) => void): () => void
+  /** The prompts and skills Hoot comes with, as the user has them. */
+  getBuiltins(): Promise<Builtins>
+  /** Puts a text in a prompt's place, from its next use on (see `withPrompt`). */
+  setPrompt(id: PromptId, text: string): void
+  /** Puts a text in a skill's place, for the sessions that start from now on (see `withSkill`). */
+  setSkill(name: string, text: SkillText): void
+  /** Installs a skill in the sessions that start from now on, or uninstalls it from them. */
+  setSkillInstalled(name: string, installed: boolean): void
   /**
    * Quitting, or restarting into an update, needs confirmation because
    * `runningSessions` sessions are running, or agents are being installed or

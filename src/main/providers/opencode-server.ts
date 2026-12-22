@@ -183,9 +183,9 @@ export class OpenCodeServers {
 
   /**
    * Writes Hoot's configuration of OpenCode again while a server runs, which
-   * reads it again: as the user's providers, or what models.dev tells of
-   * their models, change. The same is written again a little later (see
-   * `WRITE_AGAIN_MS`).
+   * reads it again: as the user's providers, what models.dev tells of their
+   * models, or the user's prompts and skills, change. The same is written
+   * again a little later (see `WRITE_AGAIN_MS`).
    */
   async configChanged(): Promise<void> {
     if (!this.runsAny() || !(await this.writeConfig())) return

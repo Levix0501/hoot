@@ -215,6 +215,8 @@ let catalogSupport: ReturnType<
   typeof vi.fn<(command: string, env: Env) => Promise<CodexCatalogSupport | null>>
 >
 let writer: CodexIssueWriter
+/** What the writer is told now, as the user has its prompt. */
+let instructions: string
 
 const plan = (...steps: Step[]) =>
   fs.writeFileSync(path.join(folder, 'plan.json'), JSON.stringify(steps))
@@ -245,6 +247,7 @@ const newWriter = (changes: { silenceMs?: number; platform?: NodeJS.Platform } =
       },
       command: '/usr/local/bin/codex',
     }),
+    instructions: () => instructions,
     catalogSupport,
     userConfig: async () => ({
       model: 'gpt-6.2-sol',
@@ -280,6 +283,7 @@ beforeEach(() => {
   catalogSupport = vi.fn<(command: string, env: Env) => Promise<CodexCatalogSupport | null>>(
     async () => SUPPORT,
   )
+  instructions = ISSUE_WRITER_PROMPT
   writer = newWriter()
 })
 
@@ -616,6 +620,16 @@ describe('CodexIssueWriter', () => {
     await writer.send(turn({ agent: OWN }))
     await writer.send(turn({ conversation: 'c2' }))
     expect(runs().map((run) => run.resumed)).toEqual([null, 'thread-1', null, null])
+  })
+
+  it('tells the agent what the user has it told now, turn by turn', async () => {
+    await writer.send(turn())
+    instructions = 'Write it my way.'
+    await writer.send(turn({ text: 'And the tax' }))
+    expect(runs().map((run) => run.instructions?.content)).toEqual([
+      ISSUE_WRITER_PROMPT,
+      'Write it my way.',
+    ])
   })
 
   it('starts afresh where Codex no longer has the conversation', async () => {

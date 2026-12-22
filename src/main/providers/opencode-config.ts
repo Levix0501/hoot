@@ -215,12 +215,22 @@ async function replaceFile(file: string, text: string, mode?: number): Promise<v
 }
 
 /**
+ * What OpenCode puts something else in the place of wherever it is in the
+ * text of a configuration: `{env:NAME}`, a variable of its environment, and
+ * `{file:path}`, what a file holds.
+ */
+const OPENCODE_REFERENCE = /\{(?=(?:env|file):)/g
+
+/**
  * Writes Hoot's configuration of OpenCode (see `hootOpenCodeConfig`) into
  * its file, readable by its owner alone, as it holds keys: replaced at once,
- * as OpenCode reads it again as it changes.
+ * as OpenCode reads it again as it changes. OpenCode takes all of it as it
+ * is: Hoot refers to nothing in it, and a prompt the user wrote may say
+ * `{env:…}` and mean just that, so the brace of one is written as its escape.
  */
 export async function writeHootOpenCodeConfig(file: string, config: unknown): Promise<void> {
-  await replaceFile(file, `${JSON.stringify(config, null, 2)}\n`, 0o600)
+  const text = JSON.stringify(config, null, 2).replace(OPENCODE_REFERENCE, '\\u007b')
+  await replaceFile(file, `${text}\n`, 0o600)
 }
 
 /**

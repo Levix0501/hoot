@@ -1,3 +1,4 @@
+import { BRANCHES_VARIABLE } from '../../shared/builtins'
 import { shortBranchName } from '../git/git'
 import { git, type GitContext } from './repositories'
 
@@ -49,14 +50,26 @@ function repositoryMerge(repository: MergeRepository): string {
 
 /**
  * What the agent of a worktree is asked, in a session in the worktree, to
- * merge it: what to merge, the worktree's branch into the branch checked out
- * in the project folder, in each of its repositories, with their paths
- * there. How to merge, and what to do about anything in the way, is the
- * agent's to judge: Hoot neither says nor checks.
+ * merge it, unless the user wrote their own prompt for it: what to merge, in
+ * place of its variable (see `mergeRequest`). How to merge, and what to do
+ * about anything in the way, is the agent's to judge: Hoot neither says nor
+ * checks.
  */
-export function mergeRequest(plan: MergePlan): string {
+export const MERGE_PROMPT = `Merge this worktree into the project folder: ${BRANCHES_VARIABLE}.`
+
+/** `BRANCHES_VARIABLE`, also as the user may type it, with spaces inside. */
+const BRANCHES = /\{\{\s*branches\s*\}\}/g
+
+/**
+ * The merge prompt, as the user has it, for a worktree: with what to merge
+ * wherever it has the variable for it, the worktree's branch into the branch
+ * checked out in the project folder, in each of its repositories, with their
+ * paths there.
+ */
+export function mergeRequest(prompt: string, plan: MergePlan): string {
   const merges = new Intl.ListFormat('en', { type: 'conjunction' }).format(
     plan.repositories.map(repositoryMerge),
   )
-  return `Merge this worktree into the project folder: ${merges}.`
+  // By a function, as a branch's name may hold what `replace` reads as a pattern, such as `$&`.
+  return prompt.replace(BRANCHES, () => merges)
 }

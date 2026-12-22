@@ -114,6 +114,7 @@ const WORKTREE_INFO: WorktreeInfo = {
   issueId: null,
   createdAt: 3,
   missing: false,
+  deleting: false,
   locked: false,
   lockReason: null,
   innerMembers: ['packages/ui'],
@@ -443,6 +444,20 @@ describe('the projects of another computer', () => {
     expect(client.computers.worktrees()[at(ROOT)]).toEqual([
       { ...ofIssue, path: at(ofIssue.path), issueId: there(12) },
       { ...earlier, path: at(earlier.path), issueId: null },
+    ])
+  })
+
+  it('show which worktrees are being deleted there, and none as told by a computer of an earlier version', async () => {
+    const deleting = { ...WORKTREE_INFO, deleting: true }
+    // A worktree as a Hoot that did not list those it deletes tells of it.
+    const { deleting: _, ...earlier } = { ...WORKTREE_INFO, path: `${WORKTREE}-2` }
+    const { client, at } = await connect(() => ({
+      ...STATE,
+      worktrees: { [ROOT]: [deleting, earlier as WorktreeInfo] },
+    }))
+    expect(client.computers.worktrees()[at(ROOT)]).toEqual([
+      { ...deleting, path: at(WORKTREE) },
+      { ...earlier, path: at(earlier.path), deleting: false },
     ])
   })
 

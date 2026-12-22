@@ -19,6 +19,11 @@ import { openDatabase } from '../database/database'
 import { WorktreeService, deepestFirst } from './worktree-service'
 import { WorktreeStore } from './worktree-store'
 
+/** How the tests have a worktree listed as being deleted. */
+function beingDeleted(worktreePath: string): string {
+  return `${worktreePath} (being deleted)`
+}
+
 describe('deepestFirst', () => {
   it('orders members by depth, deepest first', () => {
     const members = ['inner', 'loose', 'inner/deep', 'a/b/c'].map((relativePath) => ({
@@ -196,6 +201,7 @@ describe('WorktreeService', () => {
       displayName: 'alpha',
       name: null,
       missing: false,
+      deleting: false,
       locked: true,
       lockReason: 'on usb',
       innerMembers: [],
@@ -1008,12 +1014,17 @@ describe('WorktreeService', () => {
     expect(branches(project)).not.toContain('a-x')
   })
 
-  /** The events the service reports, in the order it reports them. */
+  /** The events the service reports, in the order it reports them (see `beingDeleted`). */
   function reports(): Array<['removed', string[]] | ['changed', string[]]> {
     const events: Array<['removed', string[]] | ['changed', string[]]> = []
     service.on('removed', (_root, paths) => events.push(['removed', paths]))
     service.on('changed', (_root, worktrees) =>
-      events.push(['changed', worktrees.map((worktree) => worktree.path)]),
+      events.push([
+        'changed',
+        worktrees.map((worktree) =>
+          worktree.deleting ? beingDeleted(worktree.path) : worktree.path,
+        ),
+      ]),
     )
     return events
   }
@@ -1545,10 +1556,12 @@ describe('WorktreeService', () => {
     expect(branches(project)).not.toContain('feature-x')
     expect(branches(inner)).not.toContain('feature-x')
     expect([...records.forProject(project).keys()]).toEqual([])
-    // It leaves the lists at once, and what else Hoot keeps of it goes too.
+    // Listed as being deleted until it is gone, before which what else Hoot
+    // keeps of it goes.
     expect(events).toEqual([
-      ['changed', []],
+      ['changed', [beingDeleted(R)]],
       ['removed', [R]],
+      ['changed', []],
     ])
     expect(await listed()).toEqual([])
     // Its folder, moved aside, goes in the background.
@@ -1586,21 +1599,39 @@ describe('WorktreeService', () => {
     expect(fs.existsSync(R)).toBe(false)
   })
 
-  it('leaves a worktree out of the lists while its sessions close, before anything of it goes, and deletes it once', async () => {
+  it('lists a worktree as being deleted, as it was, while its sessions close, and does nothing else with it', async () => {
     const R = await worktreeToMerge()
+    const [before] = await listed()
     const events = reports()
     const closed = Promise.withResolvers<void>()
     const deleting = deleteWorktree(R, { discard: true, closeSessions: () => closed.promise })
-    await expect.poll(() => events).toEqual([['changed', []]])
-    // Gone from the lists, also when they are read again meanwhile, and whole still.
+    await expect.poll(() => events).toEqual([['changed', [beingDeleted(R)]]])
+    // Whole still, and listed so also when they are read again meanwhile, even
+    // with its folder gone, which is Hoot's doing.
     expect(fs.existsSync(path.join(R, 'inner', 'work.txt'))).toBe(true)
-    expect(await service.read(project)).toEqual([])
-    // Deleted once at a time.
+    expect(await service.read(project)).toEqual([{ ...before, deleting: true }])
+    fs.renameSync(R, `${R}-aside`)
+    expect(await service.read(project)).toEqual([{ ...before, deleting: true }])
+    fs.renameSync(`${R}-aside`, R)
+    // No session starts in it, and it is not merged, read, removed or deleted
+    // once more meanwhile.
+    expect(await service.currentWorktree(project, R)).toBeNull()
+    expect(await mergeRefused(R)).toBe(`The worktree no longer exists: ${R}`)
+    expect(await service.changes(project, R)).toEqual({
+      ok: false,
+      message: `The worktree no longer exists: ${R}`,
+    })
+    expect(await service.listing(project, R)).toEqual({ files: [], changed: [] })
+    expect(await service.removeMissing(project, R)).toEqual({
+      ok: false,
+      message: 'The worktree is being deleted.',
+    })
     expect(await deleteWorktree(R, { discard: true })).toEqual({ ok: false, reason: 'busy' })
     closed.resolve()
     expect(await deleting).toEqual({ ok: true, issueId: null })
     expect(fs.existsSync(R)).toBe(false)
     expect(linkedWorktrees(project)).toEqual([])
+    expect(await listed()).toEqual([])
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -1619,9 +1650,9 @@ describe('WorktreeService', () => {
       } finally {
         fs.chmodSync(path.dirname(R), 0o755)
       }
-      // It shows again, whole, with its branches.
+      // It is not being deleted any more, and whole, with its branches.
       expect(events).toEqual([
-        ['changed', []],
+        ['changed', [beingDeleted(R)]],
         ['changed', [R]],
       ])
       expect(linkedWorktrees(project)).toEqual([{ path: R, prunable: false }])

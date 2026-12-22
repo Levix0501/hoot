@@ -156,10 +156,11 @@ interface ProjectState {
   /** The roots of the worktrees Hoot is removing or deleting, which are not cleaned up meanwhile. */
   busy: Set<string>
   /**
-   * The roots of the worktrees Hoot is deleting, once nothing stops it,
-   * which the lists leave out from then on: they are as good as gone.
+   * The worktrees Hoot is deleting, by root, once nothing stops it, as the
+   * lists show them until they are gone: as they were then, since what goes
+   * missing of them meanwhile is Hoot's doing.
    */
-  leaving: Set<string>
+  deleting: Map<string, WorktreeInfo>
   /**
    * How many worktrees Hoot is creating in the project now. Their
    * registrations change as Git adds their members, each locked until it is
@@ -403,7 +404,7 @@ export class WorktreeService extends EventEmitter<{
       removed: false,
       held: new Set(),
       busy: new Set(),
-      leaving: new Set(),
+      deleting: new Map(),
       creating: 0,
       registrations: undefined,
     }
@@ -464,14 +465,15 @@ export class WorktreeService extends EventEmitter<{
   /**
    * Reads the project's worktrees again, which `changed` then reports, and
    * returns the worktree at a root as it is now, or `null` when there is no
-   * such worktree: before a session starts in it, or works on it, or before
-   * it is removed, which may no longer be possible.
+   * such worktree, or Hoot is deleting it: before a session starts in it, or
+   * works on it, or before it is removed, which may no longer be possible.
    */
   async currentWorktree(projectRoot: string, worktreePath: string): Promise<WorktreeInfo | null> {
     const state = this.projects.get(projectRoot)
     if (!state) return null
     await this.refresh(state)
-    return state.worktrees.find((worktree) => worktree.path === worktreePath) ?? null
+    const worktree = state.worktrees.find((candidate) => candidate.path === worktreePath)
+    return worktree === undefined || worktree.deleting ? null : worktree
   }
 
   /**
@@ -986,16 +988,16 @@ export class WorktreeService extends EventEmitter<{
    * `readChanges`), in the project's repository and in each inner repository
    * the worktree has a member of: those found last, looked for first only
    * when they never were, since a look reads the whole project folder.
-   * Nothing when the project is not in the list, or the worktree or its
-   * folder is gone.
+   * Nothing when the project is not in the list, the worktree or its folder
+   * is gone, or Hoot is deleting it.
    */
   async changes(projectRoot: string, worktreePath: string): Promise<WorktreeChangesResult> {
     const state = this.projects.get(projectRoot)
     if (!state) return { ok: false, message: 'The project is not in the list.' }
     await state.ready
     if (state.inner === null) await this.discover(state)
-    const worktree = state.worktrees.find((candidate) => candidate.path === worktreePath)
-    if (!worktree || worktree.missing) {
+    const worktree = readable(state, worktreePath)
+    if (worktree === null) {
       return { ok: false, message: `The worktree no longer exists: ${worktreePath}` }
     }
     const context = await this.options.gitContext()
@@ -1007,8 +1009,8 @@ export class WorktreeService extends EventEmitter<{
    * The files of a project's own folder, for a `worktreePath` of `null`, or
    * of one of its worktrees, and those of them changed last (see
    * `readListing`), in the project's repository and its inner repositories
-   * that are there. None when the project is not in the list, or the
-   * worktree or its folder is gone.
+   * that are there. None when the project is not in the list, the worktree
+   * or its folder is gone, or Hoot is deleting it.
    */
   async listing(projectRoot: string, worktreePath: string | null): Promise<FolderListing> {
     const state = this.projects.get(projectRoot)
@@ -1028,8 +1030,8 @@ export class WorktreeService extends EventEmitter<{
         })),
       )
     }
-    const worktree = state.worktrees.find((candidate) => candidate.path === worktreePath)
-    if (!worktree || worktree.missing) return { files: [], changed: [] }
+    const worktree = readable(state, worktreePath)
+    if (worktree === null) return { files: [], changed: [] }
     return readListing(
       context,
       worktree.path,
@@ -1051,14 +1053,15 @@ export class WorktreeService extends EventEmitter<{
   /**
    * Deletes a worktree and the branches its members have checked out, unless
    * that would lose work (see `losesWork`) and `discard` is not set. Once
-   * nothing stops it, the worktree leaves the lists at once, and
-   * `closeSessions` closes its sessions, settling once their processes have
-   * ended. Its folder is moved aside then, whole (see `moveAside`), its
-   * registrations in the project repository and the inner repositories go,
-   * as does what Hoot keeps of it, and its branches; the folder moved aside
-   * is deleted in the background (see `deleteAside`). Moving the folder is
-   * what fails, as on Windows while a program still works in it: the
-   * worktree is then as it was, and shows again.
+   * nothing stops it, the lists show the worktree as being deleted (see
+   * `WorktreeInfo.deleting`), and `closeSessions` closes its sessions,
+   * settling once their processes have ended. Its folder is moved aside
+   * then, whole (see `moveAside`), its registrations in the project
+   * repository and the inner repositories go, as does what Hoot keeps of it,
+   * and its branches: it is gone then, and the folder moved aside is deleted
+   * in the background (see `deleteAside`). Moving the folder is what fails,
+   * as on Windows while a program still works in it: the worktree is then as
+   * it was.
    */
   async delete(
     projectRoot: string,
@@ -1078,8 +1081,9 @@ export class WorktreeService extends EventEmitter<{
       if (!discard && (await losesWork(context, members))) {
         return { ok: false, reason: 'loses-work' }
       }
-      state.leaving.add(worktreePath)
-      this.reportWorktrees(state)
+      state.deleting.set(worktreePath, { ...worktree, deleting: true })
+      state.worktrees = listedAs(state, state.worktrees)
+      this.emit('changed', state.root, state.worktrees)
       try {
         // Also those that started while it was checked: nothing runs in it then.
         await closeSessions()
@@ -1105,20 +1109,12 @@ export class WorktreeService extends EventEmitter<{
           ...(problems.length > 0 && { warning: problems.join('\n\n') }),
         }
       } finally {
-        state.leaving.delete(worktreePath)
+        state.deleting.delete(worktreePath)
       }
     } finally {
       state.busy.delete(worktreePath)
       await this.refresh(state)
     }
-  }
-
-  /** Reports the project's worktrees as they were last read, without those being deleted. */
-  private reportWorktrees(state: ProjectState): void {
-    const worktrees = state.worktrees.filter((worktree) => !state.leaving.has(worktree.path))
-    if (worktrees.length === state.worktrees.length) return
-    state.worktrees = worktrees
-    this.emit('changed', state.root, worktrees)
   }
 
   /**
@@ -1203,6 +1199,9 @@ export class WorktreeService extends EventEmitter<{
   ): Promise<RemoveWorktreeResult> {
     const state = this.projects.get(projectRoot)
     if (!state) return { ok: false, message: 'The project is not in the list.' }
+    if (state.deleting.has(worktreePath)) {
+      return { ok: false, message: 'The worktree is being deleted.' }
+    }
     // Not cleaned up meanwhile, by a read of the worktrees.
     state.busy.add(worktreePath)
     try {
@@ -1548,8 +1547,9 @@ export class WorktreeService extends EventEmitter<{
         // What else Hoot keeps of them goes before the worktrees show without them.
         if (removed.length > 0) this.emit('removed', state.root, removed)
         if (state.removed) return
-        const worktrees = read.worktrees.filter(
-          (worktree) => !removed.includes(worktree.path) && !state.leaving.has(worktree.path),
+        const worktrees = listedAs(
+          state,
+          read.worktrees.filter((worktree) => !removed.includes(worktree.path)),
         )
         if (!state.reported || !sameWorktrees(worktrees, state.worktrees)) {
           state.worktrees = worktrees
@@ -1592,6 +1592,7 @@ export class WorktreeService extends EventEmitter<{
           issueId: recorded?.issueId ?? null,
           createdAt: recorded?.createdAt ?? (missing ? 0 : await folderCreatedAt(entry.path)),
           missing,
+          deleting: false,
           locked: entry.locked,
           lockReason: entry.lockReason,
           innerMembers: inner
@@ -1637,6 +1638,19 @@ export class WorktreeService extends EventEmitter<{
       })
     return state.discovering
   }
+}
+
+/** Worktrees of a project just read, in order, those Hoot is deleting as they were when that began. */
+function listedAs(state: ProjectState, worktrees: readonly WorktreeInfo[]): WorktreeInfo[] {
+  return worktrees
+    .map((worktree) => state.deleting.get(worktree.path) ?? worktree)
+    .toSorted(compareWorktrees)
+}
+
+/** A worktree as it was read last, by its root, while its files are there to read; `null` otherwise. */
+function readable(state: ProjectState, worktreePath: string): WorktreeInfo | null {
+  const worktree = state.worktrees.find((candidate) => candidate.path === worktreePath)
+  return worktree === undefined || worktree.missing || worktree.deleting ? null : worktree
 }
 
 /** The branch a worktree entry has checked out, without `refs/heads/`; `null` when detached. */

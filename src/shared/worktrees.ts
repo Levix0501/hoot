@@ -32,6 +32,12 @@ export interface WorktreeInfo {
   createdAt: number
   /** The root directory no longer exists. */
   missing: boolean
+  /**
+   * Hoot is deleting the worktree, which it lists as it was when that began,
+   * until it is gone or could not be deleted; nothing else is done with it
+   * meanwhile.
+   */
+  deleting: boolean
   /** The outer member is locked with `git worktree lock`. */
   locked: boolean
   /** The reason Git recorded for the lock, if any. */

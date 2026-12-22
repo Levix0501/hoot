@@ -24,7 +24,7 @@ import { MergeSubmenu } from './merge-menu-entries'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
-import { Chevron, INSET, LeftLight, type Place } from './place-sessions'
+import { Chevron, GREY, INSET, LeftLight, LIGHT_LEFT, type Place } from './place-sessions'
 import { AgentIcon } from './provider-icon'
 import { LIGHT_UNDER_CLOSE, SessionArchiveButton, SessionCloseButton } from './session-row-actions'
 import {
@@ -41,6 +41,7 @@ import { CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
+import { Spinner } from './ui/spinner'
 import { useReadyItem, WorktreeActions, WorktreeActionsRoom } from './worktree-actions'
 
 /**
@@ -209,18 +210,23 @@ export function WorktreeMenuEntries({
  * Once the agent of the worktree's issue stopped with work for the user to
  * take over, Merge and Review are on a line of their own under its branch
  * (see `WorktreeActions`).
+ *
+ * While the worktree is being deleted, its row stays as it was, grey, but
+ * for a spinner in the place of the light and Deleting… at its right end.
  */
 export function WorktreeItem({
   projectRoot,
   worktree,
   place,
   expanded,
+  deleting,
 }: {
   projectRoot: string
   worktree: WorktreeRow
   place: Place
   /** Whether the rows of its sessions show, which they only can while it has several. */
   expanded: boolean
+  deleting: boolean
 }) {
   const [newSessionOpen, setNewSessionOpen] = useState(false)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
@@ -247,7 +253,7 @@ export function WorktreeItem({
   const stacked = twoLines || ready !== null
   // Its one session's button is at its end.
   const right = buttonsRight(open !== null || closed !== null)
-  const className = cn(PLACE_ROW, INSET[1], stacked && TWO_LINES)
+  const className = cn(PLACE_ROW, INSET[1], stacked && TWO_LINES, deleting && GREY)
 
   const content = (
     <>
@@ -263,7 +269,11 @@ export function WorktreeItem({
       >
         {expandable && <Chevron expanded={expanded} />}
         {open !== null && (
-          <AgentIcon toolId={open.toolId} providerId={open.providerId} className="size-3.5" />
+          <AgentIcon
+            toolId={open.toolId}
+            providerId={open.providerId}
+            className={cn('size-3.5', deleting && 'opacity-50')}
+          />
         )}
         {closed !== null && (
           <AgentIcon
@@ -272,7 +282,13 @@ export function WorktreeItem({
             className="size-3.5 opacity-50"
           />
         )}
-        {summary && <LeftLight state={summary.state} testId="worktree-light" />}
+        {deleting ? (
+          <span className={LIGHT_LEFT} aria-hidden>
+            <Spinner className="size-3 scale-[0.8] text-muted-foreground" />
+          </span>
+        ) : (
+          summary && <LeftLight state={summary.state} testId="worktree-light" />
+        )}
       </span>
       <PlaceTitle
         name={title}
@@ -281,7 +297,7 @@ export function WorktreeItem({
         below={ready !== null && <WorktreeActionsRoom />}
         marks={
           <>
-            {worktree.missing && (
+            {worktree.missing && !deleting && (
               <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
                 Missing
               </Badge>
@@ -296,13 +312,17 @@ export function WorktreeItem({
         testId="worktree"
       />
       <ButtonsRoom one={worktree.missing} />
-      {since !== null ? (
+      {deleting ? (
+        <span className="shrink-0 text-xs leading-5" data-testid="worktree-deleting">
+          Deleting…
+        </span>
+      ) : since !== null ? (
         <TimeAgo at={since} className={cn('leading-5', LIGHT_UNDER_CLOSE)} testId="worktree-time" />
       ) : (
         // Its one session's button's room.
         (open !== null || closed !== null) && <span className="size-3 shrink-0" aria-hidden />
       )}
-      {summary && <span className="sr-only">{summary.description}</span>}
+      {summary && !deleting && <span className="sr-only">{summary.description}</span>}
     </>
   )
 
@@ -317,6 +337,7 @@ export function WorktreeItem({
         data-worktree-path={worktree.path}
         data-missing={worktree.missing}
         data-locked={worktree.locked}
+        data-deleting={deleting}
         data-session-id={open?.id}
         data-saved-id={closed?.id}
       >
@@ -421,7 +442,9 @@ export function WorktreeItem({
             testId="worktree-session-archive"
           />
         )}
-        {ready !== null && <WorktreeActions item={ready} />}
+        {ready !== null && (
+          <WorktreeActions item={ready} className={cn(deleting && 'opacity-50')} />
+        )}
       </ContextMenuTrigger>
 
       <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>

@@ -18,7 +18,7 @@ import { useHoot, type ComputerView } from './store'
 
 /** A worktree as the desktop's lists take it, with what the phone is not told of it. */
 function worktreeInfo(worktree: Worktree): WorktreeInfo {
-  return { ...worktree, locked: false, lockReason: null, innerMembers: [] }
+  return { ...worktree, deleting: false, locked: false, lockReason: null, innerMembers: [] }
 }
 
 function workSource(view: ComputerView): WorkSource {

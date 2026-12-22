@@ -10,9 +10,10 @@ import {
   XIcon,
 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { projectHue } from '../../lib/project-badge'
 import { cn } from '../../lib/utils'
-import { focusAfterOverlay, useAppStore } from '../../store/app-store'
+import { focusAfterOverlay, isBeingDeleted, useAppStore } from '../../store/app-store'
 import {
   readyToReview,
   workItems,
@@ -21,6 +22,7 @@ import {
   type WorkSections,
 } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
+import { listedSessions } from '../../store/worktree-rows'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { MergeSubmenu } from '../merge-menu-entries'
 import { contextMenuParts } from '../menu-parts'
@@ -52,8 +54,8 @@ export function useWorkSections(): WorkSections {
   const issues = useAppStore((state) => state.issues)
   const projects = useAppStore((state) => state.projects)
   const worktrees = useAppStore((state) => state.worktrees)
-  const sessions = useAppStore((state) => state.sessions)
-  const savedSessions = useAppStore((state) => state.savedSessions)
+  const sessions = useAppStore(useShallow((state) => listedSessions(state).sessions))
+  const savedSessions = useAppStore(useShallow((state) => listedSessions(state).savedSessions))
   const sending = useAppStore((state) => state.sendingIssues)
   const queued = useWorkQueue((state) => state.queued)
   return useMemo(
@@ -241,7 +243,9 @@ function StartedMenuEntries({
  * its context menu has what can be done with it: in the queue, start it,
  * queue it for another agent or take it out; once started, review, merge or
  * discard its work (see `StartedMenuEntries`). A done issue's row has no
- * menu.
+ * menu. While its worktree is being deleted, the row stays as it was, grey,
+ * but for a spinner in the place of the light and Deleting… at its end, and
+ * takes nothing from the pointer or the keyboard.
  */
 function WorkRow({
   item,
@@ -254,20 +258,22 @@ function WorkRow({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
+  const deleting = useAppStore((state) => isBeingDeleted(state, item.worktree?.path ?? null))
   const done = item.stage === 'done'
   const buttons = readyToReview(item)
     ? 'merge'
     : item.stage === 'queued' && !sending
       ? 'start'
       : null
-  const corner = sending ? (
-    <Spinner className="size-3 text-muted-foreground" />
-  ) : item.state !== null ? (
-    <StateLight state={item.state} />
-  ) : done ? (
-    <CheckIcon className="size-3 text-muted-foreground" />
-  ) : null
-  const row = { className: 'group/row relative', [WORK_ROW]: item.issue.id }
+  const corner =
+    sending || deleting ? (
+      <Spinner className="size-3 text-muted-foreground" />
+    ) : item.state !== null ? (
+      <StateLight state={item.state} />
+    ) : done ? (
+      <CheckIcon className="size-3 text-muted-foreground" />
+    ) : null
+  const row = { className: 'group/row relative', inert: deleting, [WORK_ROW]: item.issue.id }
   const content = (
     <>
       <button
@@ -284,7 +290,7 @@ function WorkRow({
           <ProjectBadge
             name={item.projectName}
             hue={projectHue(item.issue.projectId ?? item.projectRoot)}
-            className={cn(done && 'opacity-50')}
+            className={cn((done || deleting) && 'opacity-50')}
           />
           {corner !== null && (
             <span
@@ -303,7 +309,7 @@ function WorkRow({
               className={cn(
                 'min-w-0 flex-1 truncate text-sm',
                 item.stage === 'needs-you' && 'font-medium',
-                done && 'text-muted-foreground',
+                (done || deleting) && 'text-muted-foreground',
               )}
               data-user-text=""
             >
@@ -317,10 +323,16 @@ function WorkRow({
                 <AgentIcon
                   toolId={item.agent.toolId}
                   providerId={item.agent.providerId}
-                  className="size-3.5"
+                  className={cn('size-3.5', deleting && 'opacity-50')}
                 />
               )}
-              {item.since !== null && <TimeAgo at={item.since} testId="work-row-time" />}
+              {deleting ? (
+                <span className="text-xs text-muted-foreground" data-testid="work-row-deleting">
+                  Deleting…
+                </span>
+              ) : (
+                item.since !== null && <TimeAgo at={item.since} testId="work-row-time" />
+              )}
             </span>
           </span>
           {/* Room for the buttons over it. */}
@@ -334,7 +346,7 @@ function WorkRow({
         <MergeReview
           item={item}
           onReview={onReview}
-          className={cn('absolute bottom-2', UNDER_TITLE)}
+          className={cn('absolute bottom-2', UNDER_TITLE, deleting && 'opacity-50')}
         />
       )}
     </>

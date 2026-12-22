@@ -1,7 +1,13 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
-import { isWorktreeExpanded, sessionWorktrees, useAppStore } from '../store/app-store'
+import {
+  isBeingDeleted,
+  isWorktreeExpanded,
+  sessionWorktrees,
+  useAppStore,
+} from '../store/app-store'
+import { cn } from '../lib/utils'
 import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
 import { PlaceSessions, SLIDING_ROWS, usePlace } from './place-sessions'
 import { Collapsible, CollapsibleContent } from './ui/collapsible'
@@ -20,7 +26,8 @@ export type ListedProject = Pick<Project, 'root' | 'name'>
  * closed as a project's rows do; with 8px more room above it than rows have
  * between them, but at the top of its project's. With one session, open or
  * closed, its row is the session's too, and it does not expand (see
- * `WorktreeItem`).
+ * `WorktreeItem`). While it is being deleted, its rows stay as they were,
+ * grey, and take nothing from the pointer or the keyboard.
  */
 function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
   const place = usePlace(projectRoot, worktree.path)
@@ -29,9 +36,10 @@ function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktre
     (state) => expandable && isWorktreeExpanded(state, worktree.path, place.sessions.length),
   )
   const setWorktreeExpanded = useAppStore((state) => state.setWorktreeExpanded)
+  const deleting = useAppStore((state) => isBeingDeleted(state, worktree.path))
   return (
     <Collapsible
-      render={<li />}
+      render={<li inert={deleting} />}
       open={expanded}
       onOpenChange={(open) => setWorktreeExpanded(worktree.path, open)}
       className="not-first:mt-2"
@@ -42,8 +50,13 @@ function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktre
         worktree={worktree}
         place={place}
         expanded={expanded}
+        deleting={deleting}
       />
-      <CollapsibleContent render={<ul />} className={SLIDING_ROWS} data-testid="worktree-rows">
+      <CollapsibleContent
+        render={<ul />}
+        className={cn(SLIDING_ROWS, deleting && 'opacity-50')}
+        data-testid="worktree-rows"
+      >
         <PlaceSessions place={place} id={worktree.path} depth={2} />
       </CollapsibleContent>
     </Collapsible>

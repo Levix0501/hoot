@@ -15,6 +15,7 @@ import {
   type WorkSource,
 } from './work-items'
 import type { QueuedIssue } from './work-queue-store'
+import { listedSessions } from './worktree-rows'
 
 const ROOT = '/projects/shop'
 const OTHER_ROOT = '/projects/blog'
@@ -44,6 +45,7 @@ function worktree(issueId: number, changes: Partial<WorktreeInfo> = {}): Worktre
     issueId: null,
     createdAt: issueId * 1000,
     missing: false,
+    deleting: false,
     locked: false,
     lockReason: null,
     innerMembers: [],
@@ -290,6 +292,30 @@ describe('workItems', () => {
       savedSessionId: 'newer',
       agent: { toolId: 'codex', providerId: 'openai' },
     })
+  })
+
+  it('keeps an issue where it was while its worktree is being deleted, though its sessions closed', () => {
+    const sessions = [session(1, { programStatus: 'working' })]
+    const savedSessions = [saved(1, 'saved-1', 5)]
+    const [before] = workItems(
+      source({
+        issues: [issue(1)],
+        worktrees: { [ROOT]: [worktree(1)] },
+        sessions,
+        savedSessions,
+      }),
+    )
+    expect(before).toMatchObject({ stage: 'working', state: 'working' })
+    const deleting = source({
+      issues: [issue(1)],
+      worktrees: { [ROOT]: [worktree(1, { deleting: true })] },
+      ...listedSessions<WorkSession, SavedSessionInfo>({
+        sessions: [],
+        savedSessions: [],
+        deletingWorktrees: { [worktree(1).path]: { sessions, savedSessions } },
+      }),
+    })
+    expect(workItems(deleting)).toEqual([{ ...before, worktree: worktree(1, { deleting: true }) }])
   })
 
   it('lists done issues, also those without a worktree', () => {

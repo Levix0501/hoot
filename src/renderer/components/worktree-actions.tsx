@@ -1,12 +1,13 @@
 import { ChevronDownIcon } from 'lucide-react'
 import { useMemo } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { worktreeIssue } from '../../shared/worktrees'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
 import { showChanges } from '../store/review-store'
 import { readyToReview, workItems, type WorkItem } from '../store/work-items'
 import { useWorkQueue } from '../store/work-queue-store'
-import type { WorktreeRow } from '../store/worktree-rows'
+import { listedSessions, type WorktreeRow } from '../store/worktree-rows'
 import { MergeMenu } from './tasks/merge-menu'
 import { COUNT_COLORS, ReviewCounts } from './tasks/work-changes'
 import { Button } from './ui/button'
@@ -24,8 +25,8 @@ export function useReadyItem(worktree: WorktreeRow): WorkItem | null {
   )
   const projects = useAppStore((state) => state.projects)
   const worktrees = useAppStore((state) => state.worktrees)
-  const sessions = useAppStore((state) => state.sessions)
-  const savedSessions = useAppStore((state) => state.savedSessions)
+  const sessions = useAppStore(useShallow((state) => listedSessions(state).sessions))
+  const savedSessions = useAppStore(useShallow((state) => listedSessions(state).savedSessions))
   const sending = useAppStore((state) => state.sendingIssues)
   const queued = useWorkQueue((state) => state.queued)
   return useMemo(() => {
@@ -62,10 +63,10 @@ export function WorktreeActionsRoom() {
  * over the page (see `ChangesPanel`), saying how many lines it adds and
  * removes.
  */
-export function WorktreeActions({ item }: { item: WorkItem }) {
+export function WorktreeActions({ item, className }: { item: WorkItem; className?: string }) {
   return (
     <span
-      className="absolute bottom-[5px] left-[44px] flex items-center gap-1.5"
+      className={cn('absolute bottom-[5px] left-[44px] flex items-center gap-1.5', className)}
       data-testid="worktree-actions"
     >
       <MergeMenu

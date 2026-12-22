@@ -161,8 +161,8 @@ function mergeKey(projectRoot: string, worktreePath: string): string {
  * Nothing of the worktree is deleted: it stays, with its branches and its
  * sessions, until the user deletes it. A merge also ends as soon as its
  * session closes or ends otherwise, as when the user closes it, or the
- * worktree is gone. Merges are kept in memory only: those of a Hoot that
- * restarts while their agents run end with it.
+ * worktree is gone or being deleted. Merges are kept in memory only: those
+ * of a Hoot that restarts while their agents run end with it.
  */
 export class WorktreeMerges {
   /** By `mergeKey`. */
@@ -202,12 +202,15 @@ export class WorktreeMerges {
     return { savedSessionId: merge.savedSessionId, sessionId: merge.followed?.sessionId ?? null }
   }
 
-  /** Takes in a project's worktrees as Git lists them now: the merges of those gone end. */
+  /**
+   * Takes in a project's worktrees as Git lists them now: the merges of those
+   * gone, or being deleted, end.
+   */
   worktreesChanged(projectRoot: string, worktrees: readonly WorktreeInfo[]): void {
     for (const merge of this.merges.values()) {
       if (merge.projectRoot !== projectRoot) continue
       const listed = worktrees.find((worktree) => worktree.path === merge.worktreePath)
-      if (listed === undefined || listed.missing) this.end(merge)
+      if (listed === undefined || listed.missing || listed.deleting) this.end(merge)
     }
   }
 

@@ -28,7 +28,8 @@ interface Shown {
 /**
  * Asks before a worktree is deleted with work that would be lost: changes
  * not committed, or not merged into what the project folder has checked
- * out. Once the worktree is gone without it, it stops asking.
+ * out. Once the worktree is gone without it, or being deleted, as from
+ * another computer, it stops asking.
  */
 export function DeleteWorktreeDialog() {
   const deletion = useAppStore((state) => state.worktreeDeletion)
@@ -38,7 +39,9 @@ export function DeleteWorktreeDialog() {
     const row = projectWorktreeRows(state, deletion.projectRoot).find(
       (worktree) => worktree.path === deletion.path,
     )
-    return row === undefined ? null : worktreeTitleOf(state, deletion.projectRoot, row)
+    return row === undefined || row.deleting
+      ? null
+      : worktreeTitleOf(state, deletion.projectRoot, row)
   })
   const branch = useAppStore((state) =>
     deletion === null ? null : (state.projectFolders[deletion.projectRoot]?.branch ?? null),

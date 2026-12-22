@@ -321,6 +321,7 @@ const worktreeAt = {
   name: 'Fix login bug',
   createdAt: 2_000,
   missing: false,
+  deleting: false,
   locked: false,
   lockReason: null,
   innerMembers: [],

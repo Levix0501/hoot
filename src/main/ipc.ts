@@ -1908,7 +1908,8 @@ export function registerIpc(deps: IpcDependencies): void {
         return { ok: false, reason: 'failed', message: 'The project is not in the list.' }
       }
       // Its open sessions close first: Windows does not let go of a folder a
-      // program works in. The window took them out as it was asked.
+      // program works in. The window takes them out as the worktree shows as
+      // being deleted.
       const deleted = await deps.worktrees.delete(root, worktreePath, {
         discard,
         closeSessions: () => deps.sessions.closeIn(root, worktreePath),

@@ -16,6 +16,7 @@ function fallbackInfo(path: string): WorktreeInfo {
     issueId: null,
     createdAt: 0,
     missing: true,
+    deleting: false,
     locked: false,
     lockReason: null,
     innerMembers: [],
@@ -40,9 +41,44 @@ export function worktreeRows(
     rows.push({
       ...(known[path] ?? fallbackInfo(path)),
       missing: true,
+      deleting: false,
       locked: false,
       lockReason: null,
     })
   }
   return rows.toSorted(compareWorktrees)
+}
+
+/** Something in a worktree, or with `null`, in none. */
+interface InWorktree {
+  worktreePath: string | null
+}
+
+/** Sessions of the window: the open ones, and the saved ones, open or not. */
+interface Sessions<S, R> {
+  sessions: S[]
+  savedSessions: R[]
+}
+
+/**
+ * The sessions as the window lists them with what they work on: those of a
+ * worktree being deleted as they were when that began (`deletingWorktrees`,
+ * by worktree), whatever is left of them, so that what lists them stays
+ * where and as it was until the worktree is gone.
+ */
+export function listedSessions<S extends InWorktree, R extends InWorktree>(
+  now: Sessions<S, R> & { deletingWorktrees: Readonly<Record<string, Sessions<S, R>>> },
+): Sessions<S, R> {
+  const { deletingWorktrees } = now
+  const before = Object.values(deletingWorktrees)
+  if (before.length === 0) return now
+  const stays = ({ worktreePath }: InWorktree) =>
+    worktreePath === null || deletingWorktrees[worktreePath] === undefined
+  return {
+    sessions: [...now.sessions.filter(stays), ...before.flatMap(({ sessions }) => sessions)],
+    savedSessions: [
+      ...now.savedSessions.filter(stays),
+      ...before.flatMap(({ savedSessions }) => savedSessions),
+    ],
+  }
 }

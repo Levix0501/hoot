@@ -24,6 +24,7 @@ function worktree(path: string, changes: Partial<WorktreeInfo> = {}): WorktreeIn
     issueId: null,
     createdAt: 0,
     missing: false,
+    deleting: false,
     locked: false,
     lockReason: null,
     innerMembers: [],
@@ -297,12 +298,14 @@ describe('a merge by the agent of a session that runs', () => {
     expect(options.write).toHaveBeenCalledTimes(2)
   })
 
-  it('ends when its session closes or ends, or the worktree is gone, leaving the issue as it is', async () => {
+  it('ends when its session closes or ends, or the worktree is gone or being deleted, leaving the issue as it is', async () => {
     for (const end of [
       (merges: WorktreeMerges) => merges.sessionGone('session-1'),
       (merges: WorktreeMerges) => merges.worktreesChanged(ROOT, []),
       (merges: WorktreeMerges) =>
         merges.worktreesChanged(ROOT, [worktree(WORKTREE, { missing: true })]),
+      (merges: WorktreeMerges) =>
+        merges.worktreesChanged(ROOT, [worktree(WORKTREE, { deleting: true })]),
       (merges: WorktreeMerges) => merges.worktreesRemoved(ROOT, [WORKTREE]),
     ]) {
       const { merges, options, report } = setUp(snapshotAt('working'))

@@ -664,6 +664,8 @@ export const hostWorktree = z.object({
   issueId: z.number().int().positive().lt(REMOTE_ID_SCALE).nullable().default(null),
   createdAt: time,
   missing: z.boolean(),
+  // Not told by a host of a version before Hoot listed the worktrees it deletes.
+  deleting: z.boolean().default(false),
   locked: z.boolean(),
   lockReason: text.nullable(),
   // Relative to the worktree's root.

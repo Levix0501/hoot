@@ -1555,7 +1555,7 @@ function startWithDatabase(database: DatabaseSync): void {
         ...projects.list().map((project) => ({ projectRoot: project.root, worktreePath: null })),
         ...Object.entries(listed).flatMap(([projectRoot, list]) =>
           list
-            .filter((worktree) => !worktree.missing)
+            .filter((worktree) => !worktree.missing && !worktree.deleting)
             .map((worktree) => ({ projectRoot, worktreePath: worktree.path })),
         ),
       ]

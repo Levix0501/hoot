@@ -25,6 +25,7 @@ function worktree(branch: string | null, changes: Partial<WorktreeInfo> = {}): W
     issueId: null,
     createdAt: 0,
     missing: false,
+    deleting: false,
     locked: false,
     lockReason: null,
     innerMembers: [],

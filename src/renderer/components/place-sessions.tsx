@@ -20,6 +20,7 @@ import {
 } from '../store/app-store'
 import { layoutTabs, tabTarget } from '../store/pane-layout'
 import { inTabOrder, tabKey } from '../store/session-order'
+import { listedSessions } from '../store/worktree-rows'
 import { AgentIcon } from './provider-icon'
 import { ScrollingText } from './scrolling-text'
 import { SavedSessionMenu, SessionMenu } from './session-menus'
@@ -94,17 +95,18 @@ export function Chevron({ expanded, className }: { expanded: boolean; className?
 
 /** The open sessions of a place, but chats opened beside them, in the order of their tabs. */
 function openSessionsOf(
-  state: Pick<AppState, 'sessions' | 'layouts'>,
+  sessions: readonly UiSession[],
+  layouts: AppState['layouts'],
   projectRoot: string,
   path: string | null,
 ): UiSession[] {
-  const here = state.sessions.filter(
+  const here = sessions.filter(
     (session) =>
       session.chatId === null &&
       session.projectRoot === projectRoot &&
       session.worktreePath === path,
   )
-  const layout = state.layouts[path ?? projectRoot]
+  const layout = layouts[path ?? projectRoot]
   const keys =
     layout === undefined
       ? []
@@ -127,10 +129,16 @@ export interface Place {
   current: boolean
 }
 
-/** A place's sessions (see `Place`). */
+/** A place's sessions (see `Place`), those of a worktree being deleted as they were (see `listedSessions`). */
 export function usePlace(projectRoot: string, path: string | null): Place {
-  const sessions = useAppStore(useShallow((state) => openSessionsOf(state, projectRoot, path)))
-  const closed = useAppStore(useShallow((state) => closedSessionsOf(state, projectRoot, path)))
+  const sessions = useAppStore(
+    useShallow((state) =>
+      openSessionsOf(listedSessions(state).sessions, state.layouts, projectRoot, path),
+    ),
+  )
+  const closed = useAppStore(
+    useShallow((state) => closedSessionsOf(listedSessions(state), projectRoot, path)),
+  )
   const shown = useAppStore(currentSessionId)
   return {
     sessions,
@@ -257,10 +265,11 @@ function SessionItem({ session, depth }: { session: UiSession; depth: Depth }) {
 }
 
 /**
- * The class of what stays grey on a closed session's row, and on the row
- * that lists them, also while the pointer is on it.
+ * The class of what stays grey on a closed session's row, on the row that
+ * lists them, and on that of a worktree being deleted, also while the
+ * pointer is on it.
  */
-const GREY =
+export const GREY =
   'text-muted-foreground hover:text-muted-foreground active:text-muted-foreground data-active:text-muted-foreground'
 
 /**

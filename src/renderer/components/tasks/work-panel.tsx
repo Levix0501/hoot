@@ -347,8 +347,8 @@ function AgentSide({
  * no drag area while it is open, so a press on the top row closes it as
  * well. Esc closes it too, but not from its agent's terminal, where Esc is
  * the agent's, nor from a field, which it leaves first, nor while a menu or
- * a picker is open. It closes as its issue leaves the work list, or its row
- * the page.
+ * a picker is open. It closes as its issue leaves the work list, as its
+ * worktree is deleted, or as its row leaves the page.
  */
 export function WorkPanel({
   issueId,
@@ -485,7 +485,7 @@ export function WorkPanel({
     if (!terminal) panelRef.current?.focus({ preventScroll: true })
   }, [terminal])
 
-  const gone = item === null
+  const gone = item === null || item.worktree?.deleting === true
   useEffect(() => {
     if (gone) onClose()
   }, [gone, onClose])

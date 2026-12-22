@@ -353,6 +353,14 @@ export interface AppState {
   newWorktree: NewWorktreeRequest | null
   worktreeRemoval: WorktreeRemoval | null
   worktreeDeletion: WorktreeDeletion | null
+  /**
+   * The worktrees being deleted, by root, from when the user asks for it, or
+   * Hoot tells of it, as when it was asked for on another computer, until
+   * they are gone, or stay after all; each with its sessions as they were
+   * when that began (see `listedSessions`). They show as being deleted, and
+   * nothing else is done with them meanwhile.
+   */
+  deletingWorktrees: Readonly<Record<string, Pick<AppState, 'sessions' | 'savedSessions'>>>
   tools: ToolsState
   /** The agents of the Agents page and their operations; `null` until they are known. */
   agents: AgentsState | null
@@ -888,9 +896,10 @@ export interface AppState {
    * Deletes a worktree and the branches it has checked out, as Delete does,
    * or Discard on the Tasks page (`verb`). When that would lose work, changes
    * not committed or not merged into what the project folder has checked
-   * out, it asks first (see `worktreeDeletion`). The worktree leaves the
-   * window at once, and so do its sessions as they close; when it cannot be
-   * deleted, Hoot says why, and it shows again.
+   * out, it asks first (see `worktreeDeletion`). Until the worktree is gone,
+   * it shows as being deleted (see `deletingWorktrees`), and once nothing
+   * stops that, what is open in it leaves the window at once; when it cannot
+   * be deleted, Hoot says why.
    */
   deleteWorktree(projectRoot: string, worktreePath: string, verb?: DeletionVerb): Promise<void>
   /**
@@ -904,7 +913,8 @@ export interface AppState {
   /**
    * Removes the worktree asked about, once confirmed: its open sessions
    * close, leaving the window at once as closing them does, and it goes once
-   * their processes have ended. Says why when it cannot be removed.
+   * their processes have ended, showing as being deleted until then. Says
+   * why when it cannot be removed.
    */
   answerRemoveWorktree(confirmed: boolean): Promise<void>
   /** Deletes the worktree asked about (see `worktreeDeletion`), and its work with it, once confirmed. */
@@ -1526,6 +1536,14 @@ export function openSessionsOf(
       session.projectRoot === projectRoot &&
       session.worktreePath === worktreePath,
   )
+}
+
+/** Whether a worktree is being deleted (see `AppState.deletingWorktrees`). */
+export function isBeingDeleted(
+  state: Pick<AppState, 'deletingWorktrees'>,
+  path: string | null,
+): boolean {
+  return path !== null && state.deletingWorktrees[path] !== undefined
 }
 
 /**
@@ -2394,6 +2412,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (tab.folder !== null && left(tab.folder.projectRoot)) browsers.close(tab.id)
     }
     leaveFolders((folder) => left(folder.projectRoot))
+    // No list tells that those of their worktrees being deleted are gone.
+    for (const [root, worktrees] of Object.entries(state.worktrees)) {
+      if (left(root)) for (const { path } of worktrees) endDeleting(path)
+    }
     // Their processes have all ended: a project cannot be removed while one runs.
     if (orphaned.length > 0 || removed.size > 0) removePages(new Set(orphaned), removed, projects)
     else set({ projects })
@@ -2473,24 +2495,82 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
   }
 
+  /** Shows a worktree as being deleted from now on (see `AppState.deletingWorktrees`). */
+  const showDeleting = (path: string) => {
+    if (isBeingDeleted(get(), path)) return
+    set((state) => {
+      const before = {
+        // In the order of their tabs, which go with them.
+        sessions: orderedSessions(state).filter((session) => session.worktreePath === path),
+        savedSessions: state.savedSessions.filter((saved) => saved.worktreePath === path),
+      }
+      return { deletingWorktrees: { ...state.deletingWorktrees, [path]: before } }
+    })
+  }
+
+  /** Shows a worktree that is not being deleted any more as it is. */
+  const endDeleting = (path: string) => {
+    if (!isBeingDeleted(get(), path)) return
+    set((state) => {
+      const { [path]: _, ...deletingWorktrees } = state.deletingWorktrees
+      return { deletingWorktrees }
+    })
+  }
+
+  /** Runs what deletes a worktree, or asks whether to, the worktree showing as being deleted meanwhile. */
+  const whileDeleting = async <T>(
+    projectRoot: string,
+    path: string,
+    run: () => Promise<T>,
+  ): Promise<T> => {
+    showDeleting(path)
+    try {
+      return await run()
+    } finally {
+      // Listed as being deleted still, it is until the list says otherwise,
+      // which is on its way (see `applyWorktrees`).
+      const listed = get().worktrees[projectRoot]?.find((worktree) => worktree.path === path)
+      if (listed?.deleting !== true) endDeleting(path)
+    }
+  }
+
+  /**
+   * Says that what was asked for in a worktree cannot be done, when the
+   * worktree is being deleted; returns whether it is.
+   */
+  const refusedWhileDeleting = (path: string | null, failure: string): boolean => {
+    if (!isBeingDeleted(get(), path)) return false
+    toast.error(failure, { description: 'The worktree is being deleted.' })
+    return true
+  }
+
   /** Applies a project's worktrees as Git lists them now. */
   const applyWorktrees = (projectRoot: string, worktrees: WorktreeInfo[]) => {
+    const before = get().worktrees[projectRoot] ?? []
+    const wereDeleting = new Set(before.filter((entry) => entry.deleting).map(({ path }) => path))
+    const areDeleting = new Set(worktrees.filter((entry) => entry.deleting).map(({ path }) => path))
+    const listed = new Set(worktrees.map((worktree) => worktree.path))
+    const began = [...areDeleting].filter((path) => !wereDeleting.has(path))
+    for (const path of began) showDeleting(path)
     // The files and issues open in the worktrees Git no longer lists close,
     // leaving their rows of tabs and the history, and the chats open there go
-    // back to the chats' row; a missing one's stay while it is listed.
-    const listed = new Set(worktrees.map((worktree) => worktree.path))
-    const unlisted = new Set(
-      (get().worktrees[projectRoot] ?? [])
-        .map((worktree) => worktree.path)
-        .filter((path) => !listed.has(path)),
-    )
-    for (const path of unlisted) {
+    // back to the chats' row; a missing one's stay while it is listed. Those
+    // of one that is being deleted from now on do too, and its sessions with
+    // them, whose processes the main process ends before it goes.
+    const left = new Set([
+      ...began,
+      ...before.map(({ path }) => path).filter((path) => !listed.has(path)),
+    ])
+    for (const path of left) {
       useFilesStore.getState().closeFolderFiles(path)
       useBrowserStore.getState().closeStrip(path)
     }
-    if (unlisted.size > 0) {
-      leaveFolders((folder) => folder.worktreePath !== null && unlisted.has(folder.worktreePath))
+    if (left.size > 0) {
+      leaveFolders((folder) => folder.worktreePath !== null && left.has(folder.worktreePath))
     }
+    const closing = began.flatMap((path) => openSessionsOf(get(), projectRoot, path))
+    if (closing.length > 0) removeSessions(closing.map((session) => session.id))
+    for (const path of wereDeleting) if (!areDeleting.has(path)) endDeleting(path)
     set((state) => ({
       worktrees: { ...state.worktrees, [projectRoot]: worktrees },
       knownWorktrees: {
@@ -2593,9 +2673,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (ended.length > 0) removeSessions(ended)
   }
 
-  /** The worktrees being deleted, by root, from the check of what it would lose until it is done. */
-  const deletingWorktrees = new Set<string>()
-
   /**
    * Deletes a worktree, and with it work that would be lost if `discard`;
    * says why when it cannot, and asks when it would lose work after all, as
@@ -2635,17 +2712,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     }))
   }
 
-  /** The missing worktrees being removed, by root, until the main process answers. */
-  const removingWorktrees = new Set<string>()
-
   /** Removes a worktree whose folder is missing, saying why when it cannot. */
   const removeWorktree = async (projectRoot: string, path: string) => {
-    if (removingWorktrees.has(path)) return
-    removingWorktrees.add(path)
-    const result = await api
-      .removeWorktree(projectRoot, path)
-      .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      .finally(() => removingWorktrees.delete(path))
+    const result = await whileDeleting(projectRoot, path, () =>
+      api
+        .removeWorktree(projectRoot, path)
+        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) })),
+    )
     if (!result.ok) {
       toast.error('Could not remove the worktree.', { description: result.message })
       return
@@ -3104,7 +3177,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         return fail(errorMessage(error))
       }
       if (worktrees === null) return fail(`${project.name} is no longer in Hoot's list.`)
-      let worktreePath = issueWorktree(worktrees, issueId)?.path ?? null
+      // One being deleted is as good as gone.
+      const usable = worktrees.filter((worktree) => !worktree.deleting)
+      let worktreePath = issueWorktree(usable, issueId)?.path ?? null
       if (worktreePath === null) {
         const result = await api
           .createIssueWorktree(project.root, issueId)
@@ -3150,6 +3225,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     newWorktree: null,
     worktreeRemoval: null,
     worktreeDeletion: null,
+    deletingWorktrees: {},
     tools: { detecting: true, tools: [], error: null },
     agents: null,
     launchSettings: null,
@@ -3896,6 +3972,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (show) showPage(sessionPage(running.id))
         return
       }
+      if (refusedWhileDeleting(saved.worktreePath, 'Could not open the session.')) return
       // Hoot starts nothing in a worktree or project folder that is gone, and
       // says why; the session stays below its row. One that went since Hoot
       // last looked does not start either: the main process says why then.
@@ -3949,6 +4026,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     async newWorktreeSession(projectRoot, worktreePath, agentId) {
+      if (refusedWhileDeleting(worktreePath, 'Could not start a session.')) return
       let id: string
       if (isRemotePath(projectRoot)) {
         // One of the agents of the other computer, as its menus list them.
@@ -3984,17 +4062,19 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     newTerminalSession(projectRoot, worktreePath) {
+      if (refusedWhileDeleting(worktreePath, 'Could not start a session.')) return
       addSession(projectRoot, 'shell', worktreePath)
     },
 
-    mergeWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
-      return mergeNow(projectRoot, worktreePath, agentId, show)
+    async mergeWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
+      const name = worktreeName(projectRoot, worktreePath)
+      if (refusedWhileDeleting(worktreePath, `Could not merge ${name}.`)) return
+      await mergeNow(projectRoot, worktreePath, agentId, show)
     },
 
     async deleteWorktree(projectRoot, worktreePath, verb = 'delete') {
-      if (get().worktreeDeletion !== null || deletingWorktrees.has(worktreePath)) return
-      deletingWorktrees.add(worktreePath)
-      try {
+      if (get().worktreeDeletion !== null || isBeingDeleted(get(), worktreePath)) return
+      await whileDeleting(projectRoot, worktreePath, async () => {
         const losses = await api
           .worktreeLosses(projectRoot, worktreePath)
           .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
@@ -4007,9 +4087,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         const deletion = { projectRoot, path: worktreePath, verb }
         if (losses.losesWork) set({ worktreeDeletion: deletion })
         else await deleteNow(deletion, false)
-      } finally {
-        deletingWorktrees.delete(worktreePath)
-      }
+      })
     },
 
     openCreatedChat(chat) {
@@ -4865,6 +4943,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     openNewWorktreeDialog(projectRoot, from = null) {
+      if (refusedWhileDeleting(from?.path ?? null, 'Could not create a worktree.')) return
       const remote = parseRemotePath(projectRoot)
       if (remote !== null) {
         const computer = useRemoteStore
@@ -4900,7 +4979,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ newWorktree: null })
     },
     async removeMissingWorktree(projectRoot, path) {
-      if (get().worktreeRemoval !== null || removingWorktrees.has(path)) return
+      if (get().worktreeRemoval !== null || isBeingDeleted(get(), path)) return
       // Its open sessions close first, once the user agrees.
       if (openSessionsOf(get(), projectRoot, path).length > 0) {
         set({ worktreeRemoval: { projectRoot, path } })
@@ -4913,7 +4992,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       const removal = get().worktreeRemoval
       if (removal === null) return
       set({ worktreeRemoval: null })
-      if (!confirmed) return
+      if (!confirmed || isBeingDeleted(get(), removal.path)) return
+      showDeleting(removal.path)
       // Its open sessions leave the window at once, as closing them does: the
       // main process ends their processes before it removes the worktree.
       const open = openSessionsOf(get(), removal.projectRoot, removal.path)
@@ -4925,13 +5005,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       const deletion = get().worktreeDeletion
       if (deletion === null) return
       set({ worktreeDeletion: null })
-      if (!confirmed || deletingWorktrees.has(deletion.path)) return
-      deletingWorktrees.add(deletion.path)
-      try {
-        await deleteNow(deletion, true)
-      } finally {
-        deletingWorktrees.delete(deletion.path)
-      }
+      if (!confirmed || isBeingDeleted(get(), deletion.path)) return
+      await whileDeleting(deletion.projectRoot, deletion.path, () => deleteNow(deletion, true))
     },
   }
 })

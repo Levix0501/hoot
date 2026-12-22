@@ -102,7 +102,7 @@ export function ChangesPanel({ issueId, onClose }: { issueId: number; onClose():
     panelRef.current?.focus({ preventScroll: true })
   }, [])
 
-  const gone = item === null || item.worktree === null
+  const gone = item === null || item.worktree === null || item.worktree.deleting
   useEffect(() => {
     if (gone) onClose()
   }, [gone, onClose])

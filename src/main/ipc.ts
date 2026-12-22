@@ -699,6 +699,23 @@ function toggleMaximized(window: BrowserWindow | null): void {
 }
 
 /**
+ * Shows a file or folder in Finder (File Explorer on Windows), or the nearest
+ * of its folders that can be seen, as once it is gone or when the one it is
+ * in cannot be read: the system shows nothing at all for what it cannot find.
+ */
+async function showInFileManager(location: string): Promise<void> {
+  let target = location
+  // A symbolic link is there even when it leads nowhere.
+  while (
+    (await fs.promises.lstat(target).catch(() => null)) === null &&
+    path.dirname(target) !== target
+  ) {
+    target = path.dirname(target)
+  }
+  shell.showItemInFolder(target)
+}
+
+/**
  * The messages the window can send while the database cannot be opened: it
  * learns why, and can show the file in Finder (File Explorer on Windows) or
  * quit.
@@ -714,15 +731,7 @@ export function registerDatabaseErrorIpc(options: {
     message: options.message,
     path: options.databasePath,
   }))
-  on(IpcChannel.revealDatabase, () => {
-    // The file, or the nearest of its folders that can be seen, such as the
-    // one it is in when that cannot be read.
-    let target = options.databasePath
-    while (!fs.existsSync(target) && path.dirname(target) !== target) {
-      target = path.dirname(target)
-    }
-    shell.showItemInFolder(target)
-  })
+  on(IpcChannel.revealDatabase, () => void showInFileManager(options.databasePath))
   on(IpcChannel.quit, () => app.quit())
   // The window's own buttons, which the page draws on Windows.
   on(IpcChannel.minimizeWindow, () => options.getWindow()?.minimize())
@@ -2470,7 +2479,7 @@ export function registerIpc(deps: IpcDependencies): void {
       // On another computer, there is nothing to show here.
       if (!parsed.success || isRemotePath(parsed.data[0])) return
       void locationOf(...parsed.data).then((location) => {
-        if (location !== null) shell.showItemInFolder(location)
+        if (location !== null) void showInFileManager(location)
       })
     },
     (document, ...args) => {
@@ -2479,7 +2488,7 @@ export function registerIpc(deps: IpcDependencies): void {
       const [root, worktreePath, entry] = parsed.data
       if (!isDocumentFolder(document, root, worktreePath) || entry !== document.entry) return
       const location = entryLocation(root, entry)
-      if (location !== null) shell.showItemInFolder(location)
+      if (location !== null) void showInFileManager(location)
     },
   )
   // Files dropped on the window or a document window, by their full paths.

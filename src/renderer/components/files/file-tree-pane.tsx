@@ -1,10 +1,8 @@
 import { FileTree } from '@pierre/trees/react'
 import {
-  CopyIcon,
   CornerDownLeftIcon,
   DeleteIcon,
   FilePlusIcon,
-  FolderOpenIcon,
   FolderPlusIcon,
   PencilIcon,
   Trash2Icon,
@@ -12,7 +10,6 @@ import {
 import { useRef, useState, type CSSProperties } from 'react'
 import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/files'
 import { folderName } from '../../../shared/paths'
-import { isRemotePath } from '../../../shared/remote'
 import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
@@ -24,6 +21,7 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from '../ui/context-menu'
+import { EntryLocationItems } from './file-menus'
 
 /**
  * The tree's colors and type, through the variables it offers for them: the
@@ -243,22 +241,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             New Folder…
           </ContextMenuItem>
           <ContextMenuSeparator />
-          {!isRemotePath(folder.projectRoot) && (
-            <ContextMenuItem
-              onClick={() => api.revealFile(folder, menu.entry)}
-              data-testid="file-tree-reveal"
-            >
-              <FolderOpenIcon />
-              Reveal in {api.fileManager}
-            </ContextMenuItem>
-          )}
-          <ContextMenuItem
-            onClick={() => api.copyFilePath(folder, menu.entry)}
-            data-testid="file-tree-copy-path"
-          >
-            <CopyIcon />
-            Copy Path
-          </ContextMenuItem>
+          <EntryLocationItems folder={folder} entry={menu.entry} testId="file-tree" />
           {menu.entry !== '' && (
             <>
               <ContextMenuSeparator />

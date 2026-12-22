@@ -1186,6 +1186,32 @@ describe("the file panel's messages", () => {
     }
   })
 
+  it('show an entry in the file manager, or the nearest folder left once it is gone', async () => {
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-')))
+    const docs = path.join(folder, 'docs')
+    const shown = async (entry: string) => {
+      const { showItemInFolder } = electron.shell
+      showItemInFolder.mockClear()
+      folderAccess.folder.mockResolvedValueOnce(folder)
+      electron.listeners.get(IpcChannel.revealFile)!(trusted, project.root, null, entry)
+      await vi.waitFor(() => expect(showItemInFolder).toHaveBeenCalledOnce())
+      return showItemInFolder.mock.calls[0]![0]
+    }
+    try {
+      fs.mkdirSync(docs)
+      fs.writeFileSync(path.join(docs, 'plan.md'), '')
+      fs.symlinkSync(path.join(folder, 'nowhere'), path.join(docs, 'link'))
+      expect(await shown('docs/plan.md')).toBe(path.join(docs, 'plan.md'))
+      expect(await shown('docs/link')).toBe(path.join(docs, 'link'))
+      fs.rmSync(path.join(docs, 'plan.md'))
+      expect(await shown('docs/plan.md')).toBe(docs)
+      fs.rmSync(docs, { recursive: true })
+      expect(await shown('docs/plan.md')).toBe(folder)
+    } finally {
+      await removeTestFolder(folder)
+    }
+  })
+
   it('follow the entries asked for, and pass on their changes to the window', async () => {
     electron.listeners.get(IpcChannel.watchFiles)!(trusted, project.root, null, ['src/', 'a.ts'])
     await vi.waitFor(() =>
@@ -3988,6 +4014,16 @@ describe('document windows', () => {
     expect(documentWatcher.watch).toHaveBeenLastCalledWith(folder, ['notes.md'])
     sendFrom(fromDocument, IpcChannel.watchFiles, project.root, null, ['README.md'])
     expect(documentWatcher.watch).toHaveBeenLastCalledWith(null, [])
+  })
+
+  it('show only their own file in the file manager', async () => {
+    sendFrom(fromDocument, IpcChannel.revealFile, folder, null, 'other.md')
+    sendFrom(fromDocument, IpcChannel.revealFile, folder, null, 'notes.md')
+    await vi.waitFor(() =>
+      expect(electron.shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith(
+        path.join(folder, 'notes.md'),
+      ),
+    )
   })
 
   it('open the files their links lead to, from their own folder', () => {

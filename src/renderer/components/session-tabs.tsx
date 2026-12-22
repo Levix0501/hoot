@@ -27,6 +27,7 @@ import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/br
 import { isUnsaved, useFilesStore } from '../store/files-store'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
+import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { dropdownMenuParts } from './menu-parts'
 import { NewChatMenuEntries } from './new-session-menu-entries'
@@ -57,14 +58,19 @@ export const TAB = `group/tab relative flex h-7 w-full min-w-0 items-center bg-b
 export const LABEL =
   'relative flex min-w-0 flex-1 items-center gap-2 text-[13px]/[calc(1.25/0.875)]'
 
-/** The shade of the current tab and of the tab being dragged, and of another under the pointer. */
+/**
+ * The shade of the current tab and of the tab being dragged, and of another
+ * under the pointer or while its context menu is open.
+ */
 export function TabShade({ shaded }: { shaded: boolean }) {
   return (
     <div
       className={cn(
         'pointer-events-none absolute inset-0',
         CORNERS,
-        shaded ? 'bg-secondary' : 'group-hover/tab:bg-secondary',
+        shaded
+          ? 'bg-secondary'
+          : 'group-hover/tab:bg-secondary group-data-popup-open/tab:bg-secondary',
       )}
     />
   )
@@ -299,9 +305,11 @@ function SessionTab({
  * unsaved changes (red while they cannot be saved), where its close button
  * shows on the current tab and on another under the pointer. Pressing it
  * shows its file, whose editor takes the keyboard focus, and moving the
- * pointer 6px while pressing drags it; a middle click closes it.
+ * pointer 6px while pressing drags it; a middle click closes it. Its context
+ * menu leads to where the file is, and closes it too (see `FileTabMenu`).
  */
 function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { path: string }) {
+  const folder = useFilesStore((state) => state.folders[strip]?.folder)
   const file = useFilesStore((state) =>
     state.folders[strip]?.tabs.find((candidate) => candidate.path === path),
   )
@@ -318,7 +326,7 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
     if (current) nodeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [current])
 
-  if (file === undefined) return null
+  if (folder === undefined || file === undefined) return null
   const text = file.content.kind === 'text' ? file.content.text : null
   const unsaved = text !== null && isUnsaved(text)
   const stuck = text !== null && (text.saveError !== null || text.conflict !== null || text.deleted)
@@ -339,67 +347,70 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
       data-unsaved={unsaved}
       data-pane-tab=""
     >
-      <div
-        className={TAB}
-        title={path}
-        {...listeners}
-        data-scroll-scope=""
-        onMouseDown={(event) => {
-          if (event.button !== 0 && event.button !== 1) return
-          event.preventDefault()
-          if (event.button === 0) selectTab(strip, tab)
-        }}
-        onAuxClick={(event) => {
-          if (event.button !== 1) return
-          event.preventDefault()
-          closeTab(strip, tab)
-        }}
-      >
-        <TabShade shaded={current} />
-        <div
-          role="tab"
-          aria-selected={current}
-          className={cn(
-            LABEL,
-            current || unsaved ? 'pe-5' : 'group-hover/tab:pe-5',
-            current ? 'text-foreground' : 'text-foreground/70',
-          )}
-        >
-          <ScrollingText data-testid="file-tab-name">{entryName(path)}</ScrollingText>
-        </div>
-        {unsaved && (
-          <span
-            aria-label="Unsaved changes"
-            className={cn(
-              'pointer-events-none absolute inset-y-0 end-2.5 my-auto size-2 rounded-full group-hover/tab:opacity-0',
-              stuck ? 'bg-destructive' : 'bg-foreground/45',
-            )}
-            data-testid="file-tab-unsaved"
-          />
-        )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={cn(
-            `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
-            (!current || unsaved) &&
-              'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
-          )}
-          // Pressing it neither shows nor drags the tab, and leaves the
-          // keyboard focus where it is.
-          onPointerDown={(event) => event.stopPropagation()}
+      <ContextMenu>
+        <ContextMenuTrigger
+          className={TAB}
+          title={path}
+          {...listeners}
+          data-scroll-scope=""
           onMouseDown={(event) => {
+            if (event.button !== 0 && event.button !== 1) return
             event.preventDefault()
-            event.stopPropagation()
+            if (event.button === 0) selectTab(strip, tab)
           }}
-          onDoubleClick={(event) => event.stopPropagation()}
-          onClick={() => closeTab(strip, tab)}
-          aria-label="Close File"
-          data-testid="file-tab-close"
+          onAuxClick={(event) => {
+            if (event.button !== 1) return
+            event.preventDefault()
+            closeTab(strip, tab)
+          }}
         >
-          <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
-        </Button>
-      </div>
+          <TabShade shaded={current} />
+          <div
+            role="tab"
+            aria-selected={current}
+            className={cn(
+              LABEL,
+              current || unsaved ? 'pe-5' : 'group-hover/tab:pe-5',
+              current ? 'text-foreground' : 'text-foreground/70',
+            )}
+          >
+            <ScrollingText data-testid="file-tab-name">{entryName(path)}</ScrollingText>
+          </div>
+          {unsaved && (
+            <span
+              aria-label="Unsaved changes"
+              className={cn(
+                'pointer-events-none absolute inset-y-0 end-2.5 my-auto size-2 rounded-full group-hover/tab:opacity-0',
+                stuck ? 'bg-destructive' : 'bg-foreground/45',
+              )}
+              data-testid="file-tab-unsaved"
+            />
+          )}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
+              (!current || unsaved) &&
+                'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+            )}
+            // Pressing it neither shows nor drags the tab, and leaves the
+            // keyboard focus where it is.
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={() => closeTab(strip, tab)}
+            aria-label="Close File"
+            data-testid="file-tab-close"
+          >
+            <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+          </Button>
+        </ContextMenuTrigger>
+        <FileTabMenu folder={folder} path={path} onClose={() => closeTab(strip, tab)} />
+      </ContextMenu>
       <TabSeparator shown={separated} />
     </div>
   )

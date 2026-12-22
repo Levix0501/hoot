@@ -1,5 +1,27 @@
 # hoot
 
+## 0.1.0-alpha.72
+
+### Minor Changes
+
+- [`ddad3c9`](https://github.com/Levix0501/hoot/commit/ddad3c943c8f86a1e6566850c02b4b69cf414c6b) - Right-clicking a file's tab opens a menu that reveals the file in Finder, or File Explorer on Windows, copies its path or closes it.
+
+- [`1e7723e`](https://github.com/Levix0501/hoot/commit/1e7723ee6709caf7938f1a3fb6cea5dacdd27762) - The settings have a Prompts & Skills page to edit what Hoot tells agents to write issues and merge worktrees, to edit or uninstall the skill it gives them, and to go back to Hoot's own with Restore default.
+
+- [`634032d`](https://github.com/Levix0501/hoot/commit/634032dfdf7ca0fce38c0fcb3a16d2950fcd9cfa) - The + after a folder's tabs opens a panel with a field that takes a web address, a file's path or a few letters of a file's name, over the agents, Terminal, the browser, the localhost pages its sessions run and the files changed last.
+
+- [`9725187`](https://github.com/Levix0501/hoot/commit/97251872f1f87ded45162edb21d6a9981a2b13ba) - A worktree being deleted says so in the sidebar and on the Tasks page until it is gone, and nothing else can be done with it meanwhile.
+
+### Patch Changes
+
+- [`8d141cf`](https://github.com/Levix0501/hoot/commit/8d141cf7345904f73bd177226e6b21de3df3fc20) - The button for writing notes on a page in a browser tab has a mouse pointer in a square for its icon, instead of the speech bubble that New chat has.
+
+- [`6b88aa8`](https://github.com/Levix0501/hoot/commit/6b88aa8b800a967337b0baf89608394ffc749aa7) - After a menu or a dialog took away what it was opened on, such as the last session's tab or a routine, the keyboard focus no longer lands on an unrelated button, often an invisible one, which Space would then press.
+
+- [`62480f6`](https://github.com/Levix0501/hoot/commit/62480f662bd412d31d434cb6b21ec9c73571ae8e) - Markdown files and localhost links ⌘-clicked in a session (Ctrl-clicked on Windows) no longer switch to another session: they open beside the one you clicked in, also from another project or worktree, and a chat's files open in a window of their own.
+
+- [`9781c72`](https://github.com/Levix0501/hoot/commit/9781c7234e07ca5a44db14beda5313bf6c90989c) - On macOS, open OpenCode sessions no longer miss a change to your providers made just as another OpenCode session starts.
+
 ## 0.1.0-alpha.71
 
 ### Minor Changes

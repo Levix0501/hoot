@@ -1,4 +1,4 @@
-import { CheckIcon, ChevronDownIcon, Maximize2Icon, PlayIcon, XIcon } from 'lucide-react'
+import { ChevronDownIcon, Maximize2Icon, PlayIcon, XIcon } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -17,14 +17,12 @@ import type { WorkItem } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { DescriptionEditor, type DescriptionEditorHandle } from '../issues/description-editor'
-import { StatusIcon } from '../issues/issue-icons'
 import { IssueProperties } from '../issues/issue-properties'
 import { TitleField } from '../issues/title-field'
 import { dropdownMenuParts } from '../menu-parts'
 import { AgentTitleInline } from '../agent-title'
 import { AgentIcon } from '../provider-icon'
 import { SessionEnded } from '../session-ended'
-import { StateLight } from '../state-light'
 import { TerminalView } from '../terminal-view'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
@@ -33,13 +31,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { queuedAgent } from './chat-parts'
 import { WORK_SCROLL, zoomIntoSession } from './fly'
 import { PANEL_PAD, panelPlace, type Box } from './panel-place'
-import { useWorkSections } from './work-list'
+import { ROW_LAYOUT, RowBadge, TITLE_INDENT, titleWeight, useWorkSections } from './work-list'
 
 /** The attribute an issue's panel has, which what happens on the page around it goes by. */
 export const WORK_PANEL = 'data-work-panel'
-
-/** From a row's start to its title's: its padding, its light and the gap after it. */
-const TITLE_INDENT = 40
 
 /** Where `element` is on `page`. */
 export function boxIn(element: Element, page: Element): Box {
@@ -69,35 +64,18 @@ export function useWorkItem(issueId: number): WorkItem | null {
 const hasAgentSide = (item: WorkItem): boolean =>
   item.sessionId !== null || item.stage === 'queued' || item.savedSessionId !== null
 
-/** What leads the issue's title, as on its row: its agent's light, once done a tick, else its status. */
-export function Lead({ item }: { item: WorkItem }) {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-      {item.stage === 'done' ? (
-        <CheckIcon className="size-3.5 text-muted-foreground/70" />
-      ) : item.state !== null ? (
-        <StateLight state={item.state} />
-      ) : (
-        <StatusIcon status={item.issue.status} className="size-3.5" />
-      )}
-    </span>
-  )
-}
-
 /**
- * The issue, edited as on its page: its title where its row's was, with
- * what closes the panel at its end, and under it its properties and its
- * description. Enter in the title goes on to the description.
+ * The issue, edited as on its page: its badge and its title, laid out as its
+ * row does so that they are where the row's were, with what closes the panel
+ * at their end, and under the title its properties and its description.
+ * Enter in the title goes on to the description.
  */
 function IssueSide({
   item,
-  bordered,
   contentsRef,
   onClose,
 }: {
   item: WorkItem
-  /** Whether the agent's side is beside it, apart by a line. */
-  bordered: boolean
   /** What its properties and description are in, as high as they are. */
   contentsRef: RefObject<HTMLDivElement | null>
   onClose(): void
@@ -109,20 +87,16 @@ function IssueSide({
   // What is typed while the title has the focus; `null` shows the saved title.
   const [typed, setTyped] = useState<string | null>(null)
   const description = useRef<DescriptionEditorHandle>(null)
-  // The line between the sides takes a pixel of the issue's.
-  const inset = bordered ? PANEL_PAD - 1 : PANEL_PAD
+  // As on its row when the panel opened, and kept, so that the title's
+  // letters do not move as the issue's agent starts or stops.
+  const [weight] = useState(() => titleWeight(item))
   return (
-    <div
-      className={cn('flex min-h-0 min-w-0 flex-1 flex-col', bordered && 'border-l')}
-      data-testid="work-panel-issue"
-    >
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="work-panel-issue">
       <div
-        className="flex shrink-0 items-start gap-3 pl-3"
-        style={{ marginTop: PANEL_PAD, marginLeft: inset, marginRight: PANEL_PAD }}
+        className={cn(ROW_LAYOUT, 'shrink-0 pb-0')}
+        style={{ marginTop: PANEL_PAD, marginInline: PANEL_PAD }}
       >
-        <span className="flex h-8 shrink-0 items-center">
-          <Lead item={item} />
-        </span>
+        <RowBadge item={item} />
         <TitleField
           value={typed ?? issue.title}
           onFocus={() => setTyped(issue.title)}
@@ -134,7 +108,7 @@ function IssueSide({
           onEnter={() => description.current?.focus()}
           onEscape={(field) => field.blur()}
           aria-label="Title"
-          className="min-w-0 flex-1 py-1.5 text-sm/5 md:text-sm/5"
+          className={cn('min-w-0 flex-1 py-1.5 text-sm/5 md:text-sm/5', weight)}
           data-user-text=""
           data-testid="work-panel-title"
         />
@@ -151,8 +125,8 @@ function IssueSide({
         </span>
       </div>
       <div
-        className="min-h-0 flex-1 overflow-y-auto"
-        style={{ paddingLeft: inset + TITLE_INDENT, paddingRight: PANEL_PAD + 12 }}
+        className="min-h-0 flex-1 overflow-y-auto pr-4"
+        style={{ paddingLeft: PANEL_PAD + TITLE_INDENT }}
       >
         <div ref={contentsRef} className="pb-6">
           <IssueProperties
@@ -271,10 +245,12 @@ function Resume({ item }: { item: WorkItem }) {
 
 /**
  * The issue's agent: its session's terminal, which takes the keyboard, once
- * its agent ended with why under it (see `SessionEnded`), and over it the
- * button that grows it into its session's page; in the queue, what starts
- * it; with its session closed, what resumes it. Its width is the panel's to
- * set (see `WorkPanel`).
+ * its agent ended with why under it (see `SessionEnded`), and over it, level
+ * with the issue's title, the button that grows it into its session's page;
+ * in the queue, what starts it; with its session closed, what resumes it.
+ * Its width is the panel's to set (see `WorkPanel`), and includes the line
+ * between the sides: on the issue's, the line would move the title by its
+ * own width, which differs between screens.
  */
 function AgentSide({
   item,
@@ -289,35 +265,42 @@ function AgentSide({
       : state.sessions.find((entry) => entry.id === item.sessionId),
   )
   return (
-    <div ref={sideRef} className="flex min-h-0 shrink-0 flex-col" data-testid="work-panel-agent">
+    <div
+      ref={sideRef}
+      className="flex min-h-0 shrink-0 flex-col border-r"
+      data-testid="work-panel-agent"
+    >
       <div
-        className="flex shrink-0 items-center justify-end"
-        style={{ height: PANEL_PAD + 32, paddingTop: PANEL_PAD, paddingRight: PANEL_PAD + 2 }}
+        className={cn(ROW_LAYOUT, 'shrink-0 justify-end pb-0')}
+        style={{ marginTop: PANEL_PAD, marginRight: PANEL_PAD }}
       >
-        {session !== undefined && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() =>
-                    zoomIntoSession(
-                      session.id,
-                      sideRef.current?.querySelector<HTMLElement>('[data-testid=terminal-area]') ??
-                        null,
-                    )
-                  }
-                  aria-label="Expand"
-                  data-testid="work-panel-expand"
-                />
-              }
-            >
-              <Maximize2Icon />
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Expand</TooltipContent>
-          </Tooltip>
-        )}
+        <span className="flex h-8 items-center">
+          {session !== undefined && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() =>
+                      zoomIntoSession(
+                        session.id,
+                        sideRef.current?.querySelector<HTMLElement>(
+                          '[data-testid=terminal-area]',
+                        ) ?? null,
+                      )
+                    }
+                    aria-label="Expand"
+                    data-testid="work-panel-expand"
+                  />
+                }
+              >
+                <Maximize2Icon />
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Expand</TooltipContent>
+            </Tooltip>
+          )}
+        </span>
       </div>
       {session !== undefined ? (
         <>
@@ -336,8 +319,8 @@ function AgentSide({
 /**
  * An issue's panel, opened at once from its row of the work list (`from`,
  * on the Tasks page it is put in), as a select's list opens over its
- * button: the issue's title where the row's is, unless the page has no room
- * for the panel there (see `panelPlace`). The issue shows on its right,
+ * button: the issue's badge and title where the row's are, unless the page has
+ * no room for the panel there (see `panelPlace`). The issue shows on its right,
  * edited as on its page; on its left, its agent (see `AgentSide`), whose
  * session the user views there as on its page. The window around it is
  * dimmed, and stays as it was to the pointer: a press anywhere else closes
@@ -517,9 +500,7 @@ export function WorkPanel({
         data-issue-id={issueId}
       >
         {item !== null && agent && <AgentSide item={item} sideRef={sideRef} />}
-        {item !== null && (
-          <IssueSide item={item} bordered={agent} contentsRef={contentsRef} onClose={close} />
-        )}
+        {item !== null && <IssueSide item={item} contentsRef={contentsRef} onClose={close} />}
       </div>
     </>
   )

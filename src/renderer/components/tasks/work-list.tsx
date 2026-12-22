@@ -82,12 +82,12 @@ function start(item: WorkItem): void {
 }
 
 /** What starts a queued issue's agent. */
-function StartButton({ item, className }: { item: WorkItem; className?: string }) {
+function StartButton({ item }: { item: WorkItem }) {
   return (
     <Button
       variant="outline"
       size="xs"
-      className={cn('px-2.5', className)}
+      className="px-2.5"
       onClick={() => start(item)}
       data-testid="work-start"
     >
@@ -101,17 +101,9 @@ function StartButton({ item, className }: { item: WorkItem; className?: string }
  * What merges an issue's worktree, and what opens its changes (`onReview`),
  * saying how many lines its worktree adds and removes (see `ReviewCounts`).
  */
-function MergeReview({
-  item,
-  onReview,
-  className,
-}: {
-  item: WorkItem
-  onReview: ReviewWork
-  className?: string
-}) {
+function MergeReview({ item, onReview }: { item: WorkItem; onReview: ReviewWork }) {
   return (
-    <span className={cn('flex items-center gap-1.5', className)}>
+    <>
       <MergeMenu
         item={item}
         align="start"
@@ -129,7 +121,7 @@ function MergeReview({
         Review
         <ReviewCounts item={item} />
       </Button>
-    </span>
+    </>
   )
 }
 
@@ -142,10 +134,60 @@ const CORNER_RING =
   'bg-background group-hover/row:shadow-[inset_0_0_0_8px_color-mix(in_oklab,var(--muted)_50%,transparent)] in-focus-visible:bg-muted in-data-popup-open:bg-muted'
 
 /**
- * Where the buttons under a row's title start: where the title does, after
- * the row's padding, its badge and the gap after it.
+ * How a row lays out what it starts with: its badge, and after it its title,
+ * on a first line as high as the badge. The issue's panel, which opens over
+ * the row, starts the same way (see `WorkPanel`), so that neither moves.
  */
-const UNDER_TITLE = 'left-[54px]'
+export const ROW_LAYOUT = 'flex items-start gap-3 px-2.5 py-2'
+
+/**
+ * From a row's start to its title's, where what is under the title starts
+ * too: the row's padding, its badge and the gap after it.
+ */
+export const TITLE_INDENT = 54
+
+/** The weight of an issue's title on its row: heavier while the issue waits on the user. */
+export const titleWeight = (item: WorkItem): string =>
+  item.stage === 'needs-you' ? 'font-medium' : 'font-normal'
+
+/**
+ * What an issue's row starts with: its project's badge, and at the badge's
+ * corner its agent's light, a spinner while its worktree is being created or
+ * deleted, or once done a tick. `ring` is the corner's ring, of the color
+ * behind the badge, which is the page's unless given.
+ */
+export function RowBadge({ item, ring = 'bg-background' }: { item: WorkItem; ring?: string }) {
+  const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
+  const deleting = useAppStore((state) => isBeingDeleted(state, item.worktree?.path ?? null))
+  const done = item.stage === 'done'
+  const corner =
+    sending || deleting ? (
+      <Spinner className="size-3 text-muted-foreground" />
+    ) : item.state !== null ? (
+      <StateLight state={item.state} />
+    ) : done ? (
+      <CheckIcon className="size-3 text-muted-foreground" />
+    ) : null
+  return (
+    <span className="relative shrink-0">
+      <ProjectBadge
+        name={item.projectName}
+        hue={projectHue(item.issue.projectId ?? item.projectRoot)}
+        className={cn((done || deleting) && 'opacity-50')}
+      />
+      {corner !== null && (
+        <span
+          className={cn(
+            'absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full',
+            ring,
+          )}
+        >
+          {corner}
+        </span>
+      )}
+    </span>
+  )
+}
 
 /** What a queued issue's context menu holds: Start, the agents to queue it for instead, and taking it out. */
 function QueuedMenuEntries({ item }: { item: WorkItem }) {
@@ -265,20 +307,15 @@ function WorkRow({
     : item.stage === 'queued' && !sending
       ? 'start'
       : null
-  const corner =
-    sending || deleting ? (
-      <Spinner className="size-3 text-muted-foreground" />
-    ) : item.state !== null ? (
-      <StateLight state={item.state} />
-    ) : done ? (
-      <CheckIcon className="size-3 text-muted-foreground" />
-    ) : null
   const row = { className: 'group/row relative', inert: deleting, [WORK_ROW]: item.issue.id }
   const content = (
     <>
       <button
         type="button"
-        className="flex w-full cursor-default items-start gap-3 rounded-xl px-2.5 py-2 text-left outline-none group-hover/row:bg-muted/50 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+        className={cn(
+          ROW_LAYOUT,
+          'w-full cursor-default rounded-xl text-left outline-none group-hover/row:bg-muted/50 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-muted',
+        )}
         onClick={(event) => onOpen(item, event.currentTarget)}
         data-popup-open={menuOpen || undefined}
         data-testid="work-row"
@@ -286,29 +323,13 @@ function WorkRow({
         data-stage={item.stage}
         data-state={item.state ?? undefined}
       >
-        <span className="relative shrink-0">
-          <ProjectBadge
-            name={item.projectName}
-            hue={projectHue(item.issue.projectId ?? item.projectRoot)}
-            className={cn((done || deleting) && 'opacity-50')}
-          />
-          {corner !== null && (
-            <span
-              className={cn(
-                'absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full',
-                CORNER_RING,
-              )}
-            >
-              {corner}
-            </span>
-          )}
-        </span>
+        <RowBadge item={item} ring={CORNER_RING} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex h-8 items-center gap-3">
             <span
               className={cn(
                 'min-w-0 flex-1 truncate text-sm',
-                item.stage === 'needs-you' && 'font-medium',
+                titleWeight(item),
                 (done || deleting) && 'text-muted-foreground',
               )}
               data-user-text=""
@@ -339,15 +360,17 @@ function WorkRow({
           {buttons !== null && <span aria-hidden className="mt-0.5 h-6" />}
         </span>
       </button>
-      {buttons === 'start' && (
-        <StartButton item={item} className={cn('absolute bottom-2', UNDER_TITLE)} />
-      )}
-      {buttons === 'merge' && (
-        <MergeReview
-          item={item}
-          onReview={onReview}
-          className={cn('absolute bottom-2', UNDER_TITLE, deleting && 'opacity-50')}
-        />
+      {buttons !== null && (
+        <span
+          className={cn('absolute bottom-2 flex items-center gap-1.5', deleting && 'opacity-50')}
+          style={{ left: TITLE_INDENT }}
+        >
+          {buttons === 'start' ? (
+            <StartButton item={item} />
+          ) : (
+            <MergeReview item={item} onReview={onReview} />
+          )}
+        </span>
       )}
     </>
   )

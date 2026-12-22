@@ -3,6 +3,7 @@ import { CodeView, type CodeViewHandle, type CodeViewItem } from '@pierre/diffs/
 import type { GitStatus } from '@pierre/trees'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import {
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   Columns2Icon,
@@ -34,6 +35,8 @@ import { useAppStore } from '../../store/app-store'
 import type { WorkItem } from '../../store/work-items'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { TREE_STYLE } from '../files/file-tree-pane'
+import { StatusIcon } from '../issues/issue-icons'
+import { StateLight } from '../state-light'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,7 +45,6 @@ import {
 } from '../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { MergeMenu } from './merge-menu'
-import { Lead } from './work-panel'
 
 /** What an issue's worktree changed, as read last, or why that could not be told. */
 export interface ItemChanges {
@@ -293,7 +295,22 @@ const TREE_CLOSE = 100
 /** No files, while there are none to show. */
 const NO_FILES: readonly ChangedFile[] = []
 
-/** The title of the issue whose changes show, after its agent's light, as in its panel. */
+/** What leads the title of the issue whose changes show: its agent's light, once done a tick, else its status. */
+function Lead({ item }: { item: WorkItem }) {
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
+      {item.stage === 'done' ? (
+        <CheckIcon className="size-3.5 text-muted-foreground/70" />
+      ) : item.state !== null ? (
+        <StateLight state={item.state} />
+      ) : (
+        <StatusIcon status={item.issue.status} className="size-3.5" />
+      )}
+    </span>
+  )
+}
+
+/** The title of the issue whose changes show, after its agent's light. */
 export function ChangesTitle({ item }: { item: WorkItem }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5 ps-1.5" data-testid="changes-title">

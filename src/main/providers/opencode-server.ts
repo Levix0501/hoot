@@ -15,6 +15,14 @@ const STOP_TIMEOUT_MS = 2_000
 /** How long Hoot waits for a server a Hoot that did not quit left running to answer. */
 const LEFT_OVER_TIMEOUT_MS = 2_000
 
+/**
+ * How long after a change of its configuration Hoot writes the same again. On
+ * macOS, a server that starts to watch another folder, as it does for each
+ * session in a folder new to it, loses the changes on their way to it. One
+ * that took the change finds nothing new and does nothing.
+ */
+const WRITE_AGAIN_MS = [1_000, 5_000]
+
 /** The user name a server of OpenCode's takes its password with. */
 const SERVER_USER = 'opencode'
 
@@ -121,6 +129,10 @@ export class OpenCodeServers {
   private readonly platform: NodeJS.Platform
   /** The configuration's text as it was last written; `null` before the first write. */
   private written: string | null = null
+  /** Settles once the configuration is written as often as asked so far (see `writeConfig`). */
+  private writing: Promise<unknown> = Promise.resolve()
+  /** Write the last change again (see `WRITE_AGAIN_MS`). */
+  private writeAgain: NodeJS.Timeout[] = []
   /** The servers a Hoot that did not quit left running being stopped (see `stopLeftOver`). */
   private leftOver: Promise<void> = Promise.resolve()
 
@@ -172,11 +184,17 @@ export class OpenCodeServers {
   /**
    * Writes Hoot's configuration of OpenCode again while a server runs, which
    * reads it again: as the user's providers, or what models.dev tells of
-   * their models, change.
+   * their models, change. The same is written again a little later (see
+   * `WRITE_AGAIN_MS`).
    */
   async configChanged(): Promise<void> {
-    if (this.running.size === 0 && this.adopted.size === 0) return
-    await this.writeConfig()
+    if (!this.runsAny() || !(await this.writeConfig())) return
+    this.writeAgain.forEach(clearTimeout)
+    this.writeAgain = WRITE_AGAIN_MS.map((ms) =>
+      setTimeout(() => {
+        if (this.runsAny()) this.writeConfig(true).catch(() => {})
+      }, ms).unref(),
+    )
   }
 
   /**
@@ -194,6 +212,7 @@ export class OpenCodeServers {
    * keys.
    */
   async stopAll(): Promise<void> {
+    this.writeAgain.forEach(clearTimeout)
     const running = await Promise.all(
       [...this.running.values()].map((started) => started.catch(() => null)),
     )
@@ -387,13 +406,23 @@ export class OpenCodeServers {
     return running
   }
 
-  /** Writes Hoot's configuration of OpenCode, when it changed since it was last written. */
-  private async writeConfig(): Promise<void> {
-    const config: unknown = await this.options.config()
-    const text = JSON.stringify(config)
-    if (text === this.written) return
-    await writeHootOpenCodeConfig(this.options.configFile, config)
-    this.written = text
+  /**
+   * Writes Hoot's configuration of OpenCode, when it changed since it was
+   * last written, or either way with `unchanged`: one write after another, so
+   * that of two changes in a row the first, which may take longer, is not
+   * written over the second. Returns whether it wrote it.
+   */
+  private writeConfig(unchanged = false): Promise<boolean> {
+    const write = this.writing.then(async () => {
+      const config: unknown = await this.options.config()
+      const text = JSON.stringify(config)
+      if (text === this.written && !unchanged) return false
+      await writeHootOpenCodeConfig(this.options.configFile, config)
+      this.written = text
+      return true
+    })
+    this.writing = write.catch(() => {})
+    return write
   }
 
   /** Notes the servers that run for the next Hoot (see `OpenCodeServersOptions.stateFile`). */

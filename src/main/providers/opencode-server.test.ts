@@ -147,6 +147,33 @@ describe('OpenCodeServers', () => {
     expect(JSON.parse(fs.readFileSync(configFile, 'utf8'))).toEqual(config)
   })
 
+  it('writes the configuration as it is last, however long a change before takes', async () => {
+    const slow = Promise.withResolvers<unknown>()
+    const configs: unknown[] = [{ now: 0 }, slow.promise, { now: 2 }]
+    const opencode = make(() => configs.shift())
+    await opencode.ensure(command, env())
+    const written = Promise.all([opencode.configChanged(), opencode.configChanged()])
+    slow.resolve({ now: 1 })
+    await written
+    expect(JSON.parse(fs.readFileSync(configFile, 'utf8'))).toEqual({ now: 2 })
+  })
+
+  it('writes a change again a moment later, for a server that missed it, unless its servers stopped', async () => {
+    let config = { now: 1 }
+    const opencode = make(() => config)
+    await opencode.ensure(command, env())
+    config = { now: 2 }
+    await opencode.configChanged()
+    fs.rmSync(configFile)
+    await until(() => fs.existsSync(configFile))
+    expect(JSON.parse(fs.readFileSync(configFile, 'utf8'))).toEqual(config)
+    config = { now: 3 }
+    await opencode.configChanged()
+    await opencode.stopAll()
+    await new Promise((resolve) => setTimeout(resolve, 1_200))
+    expect(fs.existsSync(configFile)).toBe(false)
+  })
+
   it('takes a configuration given as a promise', async () => {
     const config = { providers: {}, skills: [path.join(root, 'skills')] }
     const opencode = make(() => Promise.resolve(config))

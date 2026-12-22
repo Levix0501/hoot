@@ -6,6 +6,8 @@ import type {
   AddFileResult,
   CreateEntryResult,
   FileVersion,
+  FolderListing,
+  FoundFile,
   ListFolderResult,
   ReadFileResult,
   RenameEntryResult,
@@ -55,8 +57,11 @@ import {
   hostDeleteWorktreeResult,
   hostEntryPath,
   hostFolderEntry,
+  hostFolderListing,
+  hostFoundFile,
   hostHookEvent,
   hostList,
+  hostListedFile,
   hostListFolderResult,
   hostMergeWorktreeResult,
   hostNewWorktreeOptionsResult,
@@ -617,6 +622,38 @@ export class ComputerMirror {
     return result.kind === 'listed'
       ? { kind: 'listed', entries: readable(hostFolderEntry, result.entries) }
       : result
+  }
+
+  /** The files of a folder there; none when it could not say, as a Hoot from before it could. */
+  async listFiles(root: string, worktreePath: string | null): Promise<FolderListing> {
+    const folder = this.ownFolder(root, worktreePath)
+    const listing =
+      folder === null
+        ? null
+        : await this.ask(
+            hostFolderListing,
+            (rpc) => rpc.listFiles(folder.root, folder.worktreePath),
+            () => null,
+          )
+    return {
+      files: readable(hostListedFile, listing?.files ?? []),
+      changed: readable(hostListedFile, listing?.changed ?? []),
+    }
+  }
+
+  /** The file of a folder there that a path typed or pasted leads to. */
+  async findFile(
+    root: string,
+    worktreePath: string | null,
+    text: string,
+  ): Promise<FoundFile | null> {
+    const folder = this.ownFolder(root, worktreePath)
+    if (folder === null) return null
+    return this.ask(
+      hostFoundFile,
+      (rpc) => rpc.findFile(folder.root, folder.worktreePath, text),
+      () => null,
+    )
   }
 
   async readFile(root: string, worktreePath: string | null, file: string): Promise<ReadFileResult> {

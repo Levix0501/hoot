@@ -6,11 +6,18 @@ import {
   RotateCwIcon,
   XIcon,
 } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { typedAddress } from '../../../shared/browser'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { shownAddress, typedAddress } from '../../../shared/browser'
 import { BrowserMessage } from '../../../shared/browser-page'
 import { cn } from '../../lib/utils'
-import { slotSizes, useBrowserStore, webviewOf, type BrowserTab } from '../../store/browser-store'
+import { useAppStore } from '../../store/app-store'
+import {
+  focusBrowserTab,
+  slotSizes,
+  useBrowserStore,
+  webviewOf,
+  type BrowserTab,
+} from '../../store/browser-store'
 import { Button } from '../ui/button'
 import {
   Empty,
@@ -27,26 +34,33 @@ export function pageAnchor(id: string): string {
   return `--browser-page-${id}`
 }
 
-/** The address bar of a browser tab, by the tab's id, for ⌘L. */
-export function focusAddressBar(id: string): void {
-  const input = document.querySelector<HTMLInputElement>(`[data-browser-address="${id}"]`)
-  input?.focus()
-  input?.select()
-}
-
 /**
  * A browser tab's address: what it shows of the page's, which it selects as
  * it takes the keyboard focus, and goes to what is typed in it on Enter
- * (see `typedAddress`); Escape gives the page the focus back as it was.
+ * (see `typedAddress`); Escape gives the page the focus back as it was. That
+ * of a blank tab takes the focus as the tab shows, and keeps it on Escape.
  */
 function AddressBar({ tab }: { tab: BrowserTab }) {
+  const ref = useRef<HTMLInputElement>(null)
   const [typed, setTyped] = useState<string | null>(null)
+  const navigate = useBrowserStore((state) => state.navigate)
+  const { id } = tab
+  const blank = tab.src === null
+
+  useEffect(() => {
+    const { currentPage } = useAppStore.getState()
+    if (blank && currentPage?.kind === 'browser' && currentPage.id === id) {
+      ref.current?.focus({ preventScroll: true })
+    }
+  }, [blank, id])
+
   const leave = () => {
     setTyped(null)
-    webviewOf(tab.id)?.focus()
+    focusBrowserTab(id)
   }
   return (
     <input
+      ref={ref}
       value={typed ?? tab.url}
       spellCheck={false}
       autoComplete="off"
@@ -67,13 +81,11 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
           event.preventDefault()
           const url = typedAddress(typed ?? '')
           if (url === null) return
-          void webviewOf(tab.id)
-            ?.loadURL(url)
-            .catch(() => undefined)
+          navigate(id, url)
           leave()
         }
       }}
-      data-browser-address={tab.id}
+      data-browser-address={id}
       data-testid="browser-address"
     />
   )
@@ -124,6 +136,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         variant="ghost"
         size="icon-sm"
         aria-label={tab.loading ? 'Stop' : 'Reload'}
+        disabled={tab.src === null}
         onClick={() => (tab.loading ? webview()?.stop() : webview()?.reload())}
         data-testid="browser-reload"
       >
@@ -135,7 +148,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         size="icon-sm"
         aria-label="Annotate"
         aria-pressed={tab.annotating}
-        disabled={tab.failure !== null}
+        disabled={tab.src === null || tab.failure !== null}
         className={cn(
           tab.annotating &&
             'bg-blue-500/12 text-blue-600 hover:bg-blue-500/18 dark:text-blue-400 dark:hover:bg-blue-500/18',
@@ -191,7 +204,7 @@ function PageSlot({ tab }: { tab: BrowserTab }) {
             <EmptyMedia variant="icon">
               <GlobeIcon />
             </EmptyMedia>
-            <EmptyTitle>{tab.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</EmptyTitle>
+            <EmptyTitle>{shownAddress(tab.url)}</EmptyTitle>
             <EmptyDescription>{tab.failure}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

@@ -50,11 +50,15 @@ import {
 import {
   MAX_ADDED_FILE_BYTES,
   MAX_OPENED_FILE_BYTES,
+  folderKey,
   isFolderPath,
   isMarkdownPath,
+  isOutsidePath,
   type AddFileResult,
   type CreateEntryResult,
   type FileVersion,
+  type FolderListing,
+  type FoundFile,
   type ListFolderResult,
   type ReadFileResult,
   type RenameEntryResult,
@@ -77,7 +81,9 @@ import {
 } from '../shared/issue-chat'
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
+import { isBrowserAddress, isLoopbackLink, type RunningPage } from '../shared/browser'
 import { isBrowserPageOf, saveBrowserPicture } from './browser/browser-tabs'
+import { runningPages } from './browser/running-pages'
 import {
   ROUTINE_NAME_MAX_LENGTH,
   ROUTINE_PROMPT_MAX_LENGTH,
@@ -138,6 +144,7 @@ import {
 import type { FileOpener, FileOpenRequests } from './files/file-opener'
 import { namedFilePath } from './files/file-places'
 import type { FileWatcher } from './files/file-watcher'
+import { findFile } from './files/find-file'
 import type { FolderAccess } from './files/folder-access'
 import {
   addFileNextTo,
@@ -149,6 +156,7 @@ import {
   trashEntries,
   writeTextFile,
 } from './files/folder-files'
+import type { OutsideFiles } from './files/outside-files'
 import { attachDialogProperties, type ChatMediaStore } from './issue-chat/chat-media'
 import { writerAgent } from './issue-chat/writer-agent'
 import type { IssueWriters } from './issue-chat/writers'
@@ -237,6 +245,8 @@ export interface IpcDependencies {
   autoStart: Pick<AutoStartStore, 'limit' | 'setLimit'>
   /** Which folders the file panel may read and write files in. */
   folderAccess: FolderAccess
+  /** The files outside them that the user opened by their paths. */
+  outsideFiles: OutsideFiles
   /** The entries the file panel follows: its open files and expanded folders. */
   fileWatcher: FileWatcher
   /** One more, for the file panel of a computer connected to this one. */
@@ -2161,6 +2171,19 @@ export function registerIpc(deps: IpcDependencies): void {
       const folder = await deps.folderAccess.folder(root, worktreePath)
       return folder === null ? notShown : listFolder(folder, directory)
     },
+    listFiles: (root: string, worktreePath: string | null): Promise<FolderListing> =>
+      deps.worktrees.listing(root, worktreePath).catch((error: unknown) => {
+        console.error('Could not list the files of a folder:', error)
+        return { files: [], changed: [] }
+      }),
+    findFile: async (
+      root: string,
+      worktreePath: string | null,
+      text: string,
+    ): Promise<FoundFile | null> => {
+      const folder = await deps.folderAccess.folder(root, worktreePath)
+      return folder === null ? null : findFile(folder, text, os.homedir())
+    },
     readFile: async (
       root: string,
       worktreePath: string | null,
@@ -2231,7 +2254,22 @@ export function registerIpc(deps: IpcDependencies): void {
    * other computer it is of; `null` for one of a computer no longer added.
    */
   const filesOf = (root: string) => (isRemotePath(root) ? (computers.ofPath(root) ?? null) : files)
+  /**
+   * Where what the window names in a folder is, on this computer or the
+   * other one: an entry of the folder, or a file outside the folders that
+   * the user opened by its path, which only this window can name.
+   */
+  const locationOf = async (
+    root: string,
+    worktreePath: string | null,
+    entry: string,
+  ): Promise<string | null> => {
+    if (isOutsidePath(entry)) return deps.outsideFiles.location(entry)
+    return (await filesOf(root)?.entryLocation(root, worktreePath, entry)) ?? null
+  }
 
+  const folderArguments = z.tuple([...panelFolder])
+  const findFileArguments = z.tuple([...panelFolder, z.string().min(1).max(4_096)])
   const folderEntryArguments = z.tuple([...panelFolder, entryPath])
   const writeFileArguments = z.tuple([
     ...panelFolder,
@@ -2253,6 +2291,24 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { kind: 'error', message: 'Not a folder of the panel.' }
     return (await filesOf(parsed.data[0])?.listFolder(...parsed.data)) ?? notShown
   })
+  handle(IpcChannel.listFiles, async (_event, ...args): Promise<FolderListing> => {
+    const parsed = folderArguments.safeParse(args)
+    const listed = parsed.success
+      ? await filesOf(parsed.data[0])?.listFiles(...parsed.data)
+      : undefined
+    return listed ?? { files: [], changed: [] }
+  })
+  handle(IpcChannel.findFile, async (_event, ...args): Promise<FoundFile | null> => {
+    const parsed = findFileArguments.safeParse(args)
+    if (!parsed.success) return null
+    const [root] = parsed.data
+    if (isRemotePath(root)) {
+      return (await computers.ofPath(root)?.findFile(...parsed.data)) ?? null
+    }
+    const found = await files.findFile(...parsed.data)
+    if (found !== null && isOutsidePath(found.path)) deps.outsideFiles.open(found.path)
+    return found
+  })
   // A document window reads only its file and the pictures it shows, and
   // writes only its file and the pictures pasted or dropped into it.
   const notDocument = { kind: 'error', message: 'Not a file of the document.' } as const
@@ -2261,7 +2317,9 @@ export function registerIpc(deps: IpcDependencies): void {
     async (_event, ...args): Promise<ReadFileResult> => {
       const parsed = folderEntryArguments.safeParse(args)
       if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
-      return (await filesOf(parsed.data[0])?.readFile(...parsed.data)) ?? notShown
+      const [root, , file] = parsed.data
+      if (isOutsidePath(file)) return deps.outsideFiles.readFile(file)
+      return (await filesOf(root)?.readFile(...parsed.data)) ?? notShown
     },
     (document, ...args): Promise<ReadFileResult> | ReadFileResult => {
       const parsed = folderEntryArguments.safeParse(args)
@@ -2278,7 +2336,9 @@ export function registerIpc(deps: IpcDependencies): void {
     async (_event, ...args): Promise<WriteFileResult> => {
       const parsed = writeFileArguments.safeParse(args)
       if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
-      return (await filesOf(parsed.data[0])?.writeFile(...parsed.data)) ?? notShown
+      const [root, , file, ...written] = parsed.data
+      if (isOutsidePath(file)) return deps.outsideFiles.writeFile(file, ...written)
+      return (await filesOf(root)?.writeFile(...parsed.data)) ?? notShown
     },
     (document, ...args): Promise<WriteFileResult> | WriteFileResult => {
       const parsed = writeFileArguments.safeParse(args)
@@ -2303,6 +2363,9 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = addFileArguments.safeParse(args)
       if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
       const [root, worktreePath, document, name, bytes, source] = parsed.data
+      if (isOutsidePath(document)) {
+        return deps.outsideFiles.addFile(document, name, bytes, source)
+      }
       if (!isRemotePath(root)) {
         return files.addFile(root, worktreePath, document, name, bytes, source)
       }
@@ -2369,7 +2432,7 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = folderEntryArguments.safeParse(args)
       // On another computer, there is nothing to show here.
       if (!parsed.success || isRemotePath(parsed.data[0])) return
-      void files.entryLocation(...parsed.data).then((location) => {
+      void locationOf(...parsed.data).then((location) => {
         if (location !== null) shell.showItemInFolder(location)
       })
     },
@@ -2417,6 +2480,24 @@ export function registerIpc(deps: IpcDependencies): void {
     const stats = await fs.promises.stat(file).catch(() => null)
     return stats?.isFile() === true ? file : null
   })
+  handle(IpcChannel.runningPages, async (_event, ...args): Promise<RunningPage[]> => {
+    const parsed = z
+      .tuple([...panelFolder, z.array(z.string().max(10_000)).max(50)])
+      .safeParse(args)
+    if (!parsed.success) return []
+    const [root, worktreePath, urls] = parsed.data
+    // Another computer's are at its address, this one's at its own.
+    if (isRemotePath(root)) {
+      const there = urls.filter((url) => isBrowserAddress(url) && !isLoopbackLink(url))
+      return runningPages(there, null)
+    }
+    if ((await deps.folderAccess.folder(root, worktreePath)) === null) return []
+    return runningPages(urls.filter(isLoopbackLink), async (directory) => {
+      // The folder that a file of the server's working directory would be in.
+      const place = await deps.fileOpener.placeOf(path.join(directory, 'server'))
+      return place !== null && folderKey(place.folder) !== (worktreePath ?? root)
+    })
+  })
   handle(IpcChannel.saveBrowserPicture, async (event, ...args): Promise<string | null> => {
     const parsed = z
       .tuple([
@@ -2452,11 +2533,9 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = folderEntryArguments.safeParse(args)
     if (!parsed.success) return
     // On another computer, where it is there.
-    void filesOf(parsed.data[0])
-      ?.entryLocation(...parsed.data)
-      .then((location) => {
-        if (location !== null) clipboard.writeText(location)
-      })
+    void locationOf(...parsed.data).then((location) => {
+      if (location !== null) clipboard.writeText(location)
+    })
   })
   handle(IpcChannel.createEntry, async (_event, ...args): Promise<CreateEntryResult> => {
     const parsed = folderEntryArguments.safeParse(args)
@@ -3194,6 +3273,16 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = folderEntryArguments.safeParse(args)
       if (!parsed.success) return { kind: 'error', message: 'Not a folder of the panel.' }
       return files.listFolder(...parsed.data)
+    },
+    listFiles: async (...args) => {
+      const parsed = folderArguments.safeParse(args)
+      return parsed.success ? files.listFiles(...parsed.data) : { files: [], changed: [] }
+    },
+    findFile: async (...args) => {
+      const parsed = findFileArguments.safeParse(args)
+      const found = parsed.success ? await files.findFile(...parsed.data) : null
+      // The other computer's window opens only what is in the folders it shows.
+      return found === null || isOutsidePath(found.path) ? null : found
     },
     readFile: async (...args) => {
       const parsed = folderEntryArguments.safeParse(args)

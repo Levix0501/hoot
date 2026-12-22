@@ -22,6 +22,7 @@ import {
   entryReference,
   folderKey,
   isFolderPath,
+  isOutsidePath,
   referencedEntry,
   type PanelFolder,
 } from '../../../shared/files'
@@ -132,9 +133,11 @@ function openLink(folder: PanelFolder, document: string, href: string): boolean 
     return true
   }
   const file = referencedEntry(document, href)
-  if (file !== null && !isFolderPath(file)) {
-    requestOpenFile(folder, file, { focus: true })
-  }
+  if (file === null || isFolderPath(file)) return true
+  const open = () => requestOpenFile(folder, file, { focus: true })
+  // One outside the folder, as the document is, the window can open once it was found there.
+  if (isOutsidePath(file)) void api.findFile(folder, file).then((found) => found && open())
+  else open()
   return true
 }
 

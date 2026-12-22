@@ -6,6 +6,7 @@ import {
   notesParts,
   BROWSER_COMMANDS_HINT,
   pasteSafe,
+  shownAddress,
   typedAddress,
 } from './browser'
 import type { PageNote } from './browser-page'
@@ -17,6 +18,15 @@ describe('isBrowserAddress', () => {
     for (const other of ['file:///etc/hosts', 'javascript:alert(1)', 'about:blank', 'x', '']) {
       expect(isBrowserAddress(other)).toBe(false)
     }
+  })
+})
+
+describe('shownAddress', () => {
+  it('leaves out the scheme, and the slash at the end', () => {
+    expect(shownAddress('http://localhost:5173/')).toBe('localhost:5173')
+    expect(shownAddress('https://example.com/docs/')).toBe('example.com/docs')
+    expect(shownAddress('https://example.com/a?b=/c')).toBe('example.com/a?b=/c')
+    expect(shownAddress('')).toBe('')
   })
 })
 
@@ -52,11 +62,15 @@ describe('typedAddress', () => {
     expect(typedAddress('192.168.1.20:3000')).toBe('http://192.168.1.20:3000/')
     expect(typedAddress('example.com')).toBe('https://example.com/')
     expect(typedAddress('docs.example.com/guide#top')).toBe('https://docs.example.com/guide#top')
+    expect(typedAddress('bücher.example')).toBe('https://xn--bcher-kva.example/')
   })
 
   it('takes nothing else', () => {
     for (const other of ['', '   ', 'two words', 'readme', 'file:///etc/hosts', 'javascript:x']) {
       expect(typedAddress(other)).toBeNull()
+    }
+    for (const file of ['.env', './index.html', '../docs/a.md', '"a.ts"', '*.ts', '1.2.3']) {
+      expect(typedAddress(file)).toBeNull()
     }
   })
 })

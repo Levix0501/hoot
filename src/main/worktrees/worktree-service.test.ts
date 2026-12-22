@@ -1347,6 +1347,36 @@ describe('WorktreeService', () => {
     return deleted.ok ? null : deleted.reason === 'failed' ? deleted.message : deleted.reason
   }
 
+  it('lists the files of the project folder and of a worktree, in their inner repositories too', async () => {
+    const R = await worktreeToMerge()
+    fs.writeFileSync(path.join(inner, 'new.txt'), 'x\n')
+    const own = await service.listing(project, null)
+    expect(own.files.toSorted()).toEqual([
+      '.gitignore',
+      'README.md',
+      'inner/.gitignore',
+      'inner/README.md',
+      'inner/deep/README.md',
+      'inner/new.txt',
+    ])
+    // Not committed yet, there; in a worktree, what a merge would bring in.
+    expect(own.changed).toEqual(['inner/new.txt'])
+    const listing = await service.listing(project, R)
+    expect(listing.files.toSorted()).toEqual([
+      '.gitignore',
+      'README.md',
+      'inner/.gitignore',
+      'inner/README.md',
+      'inner/work.txt',
+      'work.txt',
+    ])
+    expect(listing.changed.toSorted()).toEqual(['inner/work.txt', 'work.txt'])
+
+    const none = { files: [], changed: [] }
+    expect(await service.listing('/elsewhere', null)).toEqual(none)
+    expect(await service.listing(project, path.join(root, 'elsewhere'))).toEqual(none)
+  })
+
   it('plans a merge: the branch of each repository of the worktree, into the one checked out in the project folder', async () => {
     const R = await worktreeToMerge()
     const plan = {

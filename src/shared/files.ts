@@ -4,6 +4,9 @@
  * An entry of the folder is named by its path from the folder, its parts
  * joined with `/` whatever the system: `src/index.ts`. A folder's path ends
  * with `/` (`src/`), as the panel's tree takes it; the folder itself is `''`.
+ * A file outside the folder, open in a tab among the folder's sessions, is
+ * named by its full path, its parts joined the same way (see
+ * {@link isOutsidePath}).
  */
 
 /** Files larger than this many bytes are not opened: too large to edit or show here. */
@@ -115,9 +118,33 @@ export function folderKey(folder: PanelFolder): string {
   return folder.worktreePath ?? folder.projectRoot
 }
 
+/** The files of a folder, as what opens one by its name lists them. */
+export interface FolderListing {
+  /** The files Git does not ignore, by their paths from the folder. */
+  files: string[]
+  /** Those of them changed and not merged yet, the one changed last first (see `readListing`). */
+  changed: string[]
+}
+
+/** A file that a path typed or pasted leads to. */
+export interface FoundFile {
+  /** Its path from the folder it was looked for in, or its full path when it is outside. */
+  path: string
+  /** The folder it is in, as it is shown: from that folder, or in full, `~` being the home folder. */
+  folder: string
+}
+
 /** Whether a path names a folder: it ends with `/`. */
 export function isFolderPath(entry: string): boolean {
   return entry.endsWith('/')
+}
+
+/**
+ * Whether a path is that of a file outside the folder: a full one, such as
+ * `/Users/me/notes.md`, or `C:/Users/me/notes.md` on Windows.
+ */
+export function isOutsidePath(path: string): boolean {
+  return /^(?:\/|[A-Za-z]:\/)/.test(path)
 }
 
 /** The last part of a path: `index.ts` of `src/index.ts`, `src` of `src/`. */
@@ -204,8 +231,13 @@ function decodePart(part: string): string {
  * are left out and its `%20`s and the like decoded. A reference ending with
  * `/` names a folder. `null` for one with a scheme or a host, one to a place
  * in the document itself (`#usage`), and one that leads out of the folder.
+ * For a document outside the folder, the folder it is in stands for it.
  */
 export function referencedEntry(document: string, reference: string): string | null {
+  if (isOutsidePath(document)) {
+    const entry = referencedEntry(entryName(document), reference)
+    return entry === null ? null : `${parentPath(document)}${entry}`
+  }
   if (ABSOLUTE_REFERENCE.test(reference)) return null
   const target = reference.replace(/[?#].*$/s, '')
   if (target === '') return null
@@ -230,10 +262,11 @@ export function referencedEntry(document: string, reference: string): string | n
  * The reference from the file `document` to `entry`, another entry of the
  * folder, which {@link referencedEntry} reads back as `entry`: `a.png` for
  * `docs/a.png` from `docs/a.md`, `../images/a.png` for `images/a.png` there.
+ * Both are full paths for a document outside the folder.
  */
 export function entryReference(document: string, entry: string): string {
   const from = parentPath(document).split('/').filter(Boolean)
-  const to = entry.split('/')
+  const to = entry.replace(/^\/+/, '').split('/')
   let shared = 0
   while (shared < from.length && shared < to.length - 1 && from[shared] === to[shared]) shared++
   return [...from.slice(shared).map(() => '..'), ...to.slice(shared)].join('/')

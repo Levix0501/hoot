@@ -15,6 +15,29 @@ export interface FilePlace {
 }
 
 /**
+ * The path of `file` (a full path) from the folder at `root`, as the file
+ * panel names an entry of it; `null` when it is not in the folder, and for
+ * the folder itself.
+ */
+export function entryIn(
+  root: string,
+  file: string,
+  path: typeof nodePath = nodePath,
+): string | null {
+  const relative = path.relative(root, file)
+  if (
+    relative === '' ||
+    relative === '..' ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return null
+  }
+  const entry = relative.split(path.sep).join('/')
+  return isEntryPath(entry) ? entry : null
+}
+
+/**
  * The folder `file` (a full path) is in among `folders`, the projects' own
  * folders and their worktrees, and its path from there: the innermost
  * folder, when one holds another, as a worktree made inside its project's
@@ -27,17 +50,8 @@ export function placeOfFile(
 ): FilePlace | null {
   let found: (FilePlace & { depth: number }) | null = null
   for (const { folder, root } of folders) {
-    const relative = path.relative(root, file)
-    if (
-      relative === '' ||
-      relative === '..' ||
-      relative.startsWith(`..${path.sep}`) ||
-      path.isAbsolute(relative)
-    ) {
-      continue
-    }
-    const entry = relative.split(path.sep).join('/')
-    if (!isEntryPath(entry)) continue
+    const entry = entryIn(root, file, path)
+    if (entry === null) continue
     const depth = path.resolve(root).length
     if (found === null || depth > found.depth) found = { folder, entry, depth }
   }

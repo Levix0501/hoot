@@ -17,10 +17,11 @@ export interface BrowserTab {
   folder: PanelFolder | null
   /**
    * The address the page opened at, which its `<webview>` was made with: it
-   * stays, as setting another would load that.
+   * stays, as setting another would load that. `null` for a tab opened blank,
+   * which has no page until an address is typed in it.
    */
-  src: string
-  /** The page's address now. */
+  src: string | null
+  /** The page's address now; empty while it has none. */
   url: string
   /** The page's title; empty until it has one. */
   title: string
@@ -55,10 +56,13 @@ export interface BrowserState {
   /** A pane shows a browser tab now, or no longer. */
   setShown(id: string, shown: boolean): void
   /**
-   * Opens a browser tab at `url` in a row of tabs, of the folder `folder`
-   * (`null` for the chats'), and gives its id; where it goes, the layouts say.
+   * Opens a browser tab at `url`, or a blank one for `null`, in a row of
+   * tabs, of the folder `folder` (`null` for the chats'), and gives its id;
+   * where it goes, the layouts say.
    */
-  open(strip: string, folder: PanelFolder | null, url: string): string
+  open(strip: string, folder: PanelFolder | null, url: string | null): string
+  /** Goes to `url` in a browser tab: a blank one's page opens there. */
+  navigate(id: string, url: string): void
   /** Counts a browser tab as used now (see `usedAt`). */
   use(id: string): void
   /** Closes a browser tab, and its page with it. */
@@ -107,10 +111,10 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
           strip,
           folder,
           src: url,
-          url,
+          url: url ?? '',
           title: '',
           favicon: null,
-          loading: true,
+          loading: url !== null,
           canGoBack: false,
           canGoForward: false,
           failure: null,
@@ -123,6 +127,19 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
       ],
     }))
     return id
+  },
+  navigate(id, url) {
+    if (browserTabOf(id)?.src !== null) {
+      void webviewOf(id)
+        ?.loadURL(url)
+        .catch(() => undefined)
+      return
+    }
+    set((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === id ? { ...tab, src: url, url, loading: true } : tab,
+      ),
+    }))
   },
   close(id) {
     set((state) => ({ tabs: state.tabs.filter((tab) => tab.id !== id) }))
@@ -147,14 +164,18 @@ export function browserTabOf(id: string): BrowserTab | undefined {
   return useBrowserStore.getState().tabs.find((tab) => tab.id === id)
 }
 
-/** The browser tab of a row used last (see `usedAt`), which hoot's browser commands work with. */
+/**
+ * The browser tab of a row used last (see `usedAt`), which hoot's browser
+ * commands work with: none that is blank, which has no page to work with.
+ */
 export function lastUsedBrowserTab(
   tabs: readonly BrowserTab[],
   strip: string,
 ): BrowserTab | undefined {
   let last: BrowserTab | undefined
   for (const tab of tabs) {
-    if (tab.strip === strip && (last === undefined || tab.usedAt > last.usedAt)) last = tab
+    if (tab.strip !== strip || tab.src === null) continue
+    if (last === undefined || tab.usedAt > last.usedAt) last = tab
   }
   return last
 }
@@ -196,15 +217,57 @@ export interface WebviewElement extends HTMLElement {
 /** The `<webview>` of each browser tab whose page is ready, by the tab's id. */
 const webviews = new Map<string, WebviewElement>()
 
+/** The browser tab whose page takes the keyboard focus once it is ready (see `focusBrowserTab`). */
+let focusPending: string | null = null
+
 /** Notes the `<webview>` of a browser tab, once its page is ready; `null` once it goes. */
 export function setWebview(id: string, webview: WebviewElement | null): void {
-  if (webview === null) webviews.delete(id)
-  else webviews.set(id, webview)
+  if (webview === null) {
+    webviews.delete(id)
+    return
+  }
+  webviews.set(id, webview)
+  if (focusPending !== id) return
+  focusPending = null
+  // Unless something else took the focus meanwhile, as a terminal clicked in.
+  if (document.activeElement === document.body) webview.focus()
 }
 
 /** The `<webview>` of a browser tab, once its page is ready. */
 export function webviewOf(id: string): WebviewElement | undefined {
   return webviews.get(id)
+}
+
+/** The address bar of a browser tab, while a pane shows the tab. */
+function addressBarOf(id: string): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>(`[data-browser-address="${id}"]`)
+}
+
+/** Puts the keyboard focus in a browser tab's address bar, with the address selected, as ⌘L does. */
+export function focusAddressBar(id: string): void {
+  const input = addressBarOf(id)
+  input?.focus()
+  input?.select()
+}
+
+/**
+ * Puts the keyboard focus in a browser tab: in its page, now or once it is
+ * ready, or while the tab is blank in its address bar, which keeps what is
+ * typed in it already.
+ */
+export function focusBrowserTab(id: string): void {
+  focusPending = null
+  if (browserTabOf(id)?.src === null) {
+    if (document.activeElement !== addressBarOf(id)) focusAddressBar(id)
+    return
+  }
+  const webview = webviews.get(id)
+  if (webview !== undefined) {
+    webview.focus()
+    return
+  }
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  focusPending = id
 }
 
 /** The browser tab whose page runs in the web contents `webContentsId`. */

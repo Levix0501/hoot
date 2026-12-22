@@ -184,6 +184,10 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.copyProjectFolderPath, projectRoot),
   listFolder: (folder, directory) =>
     ipcRenderer.invoke(IpcChannel.listFolder, folder.projectRoot, folder.worktreePath, directory),
+  listFiles: (folder) =>
+    ipcRenderer.invoke(IpcChannel.listFiles, folder.projectRoot, folder.worktreePath),
+  findFile: (folder, text) =>
+    ipcRenderer.invoke(IpcChannel.findFile, folder.projectRoot, folder.worktreePath, text),
   readFile: (folder, file) =>
     ipcRenderer.invoke(IpcChannel.readFile, folder.projectRoot, folder.worktreePath, file),
   writeFile: (folder, file, content, expected, bom) =>
@@ -284,6 +288,8 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.answerSessionStart, requestId, answer),
   writeClipboardText: (text) => ipcRenderer.send(IpcChannel.writeClipboardText, text),
   openExternalLink: (url) => ipcRenderer.send(IpcChannel.openExternalLink, url),
+  runningPages: (folder, urls) =>
+    ipcRenderer.invoke(IpcChannel.runningPages, folder.projectRoot, folder.worktreePath, urls),
   saveBrowserPicture: (webContentsId, rect, sessionId) =>
     ipcRenderer.invoke(IpcChannel.saveBrowserPicture, webContentsId, rect, sessionId),
   onBrowserOpenRequested: (listener) => subscribe(IpcChannel.browserOpenRequested, listener),

@@ -201,6 +201,8 @@ function fakeApi(
     archiveSession: vi.fn<HostApi['archiveSession']>(async () => ({ ok: true, archived: true })),
     unarchiveSession: vi.fn<HostApi['unarchiveSession']>(async () => ({ ok: true })),
     listFolder: vi.fn<HostApi['listFolder']>(async () => ({ kind: 'missing' })),
+    listFiles: vi.fn<HostApi['listFiles']>(async () => ({ files: [], changed: [] })),
+    findFile: vi.fn<HostApi['findFile']>(async () => null),
     readFile: vi.fn<HostApi['readFile']>(async () => ({ kind: 'missing' })),
     writeFile: vi.fn<HostApi['writeFile']>(async () => ({ kind: 'missing' })),
     addFile: vi.fn<HostApi['addFile']>(async () => ({ kind: 'error', message: 'Not now.' })),
@@ -786,6 +788,37 @@ describe('the projects of another computer', () => {
       kind: 'error',
     })
     expect(api.addFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('list the files of its folders and find one by its path, none of them outside the folder', async () => {
+    const { client, api, at } = await connect()
+    const computer = client.computers.ofPath(at(ROOT))!
+    api.listFiles.mockResolvedValueOnce({
+      files: ['src/a.ts', '/etc/passwd', '../b.ts', 'docs/', '', 'README.md'],
+      changed: ['README.md', '/etc/hosts'],
+    })
+    expect(await computer.listFiles(at(ROOT), at(WORKTREE))).toEqual({
+      files: ['src/a.ts', 'README.md'],
+      changed: ['README.md'],
+    })
+    expect(api.listFiles).toHaveBeenCalledWith(ROOT, WORKTREE)
+    const found = { path: 'src/a.ts', folder: 'src' }
+    api.findFile.mockResolvedValueOnce(found)
+    expect(await computer.findFile(at(ROOT), null, 'src/a.ts:3')).toEqual(found)
+    expect(api.findFile).toHaveBeenCalledWith(ROOT, null, 'src/a.ts:3')
+    expect(await computer.findFile(at(ROOT), null, 'gone.ts')).toBeNull()
+    api.findFile.mockResolvedValueOnce({ path: '/etc/passwd', folder: '/etc' })
+    expect(await computer.findFile(at(ROOT), null, '/etc/passwd')).toBeNull()
+
+    // A Hoot from before it could, and a folder that is not its own.
+    api.listFiles.mockRejectedValueOnce(new Error('No such function.'))
+    api.findFile.mockRejectedValueOnce(new Error('No such function.'))
+    const none = { files: [], changed: [] }
+    expect(await computer.listFiles(at(ROOT), null)).toEqual(none)
+    expect(await computer.findFile(at(ROOT), null, 'a.ts')).toBeNull()
+    expect(await computer.listFiles(ROOT, null)).toEqual(none)
+    expect(await computer.findFile(ROOT, null, 'a.ts')).toBeNull()
+    expect(api.listFiles).toHaveBeenCalledTimes(2)
   })
 
   it('follow the files the window shows there, also after the connection was down', async () => {

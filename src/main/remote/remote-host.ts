@@ -683,6 +683,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         archiveSession: (id) => api().archiveSession(id),
         unarchiveSession: (id) => api().unarchiveSession(id),
         listFolder: (...args) => api().listFolder(...args),
+        listFiles: (...args) => api().listFiles(...args),
+        findFile: (...args) => api().findFile(...args),
         readFile: (...args) => api().readFile(...args),
         writeFile: (...args) => api().writeFile(...args),
         addFile: (...args) => api().addFile(...args),

@@ -1,6 +1,6 @@
 import type { AgentFollow, AgentOperationSummary, AgentsState, InstallRoute } from './agents'
 import type { AppInfo } from './app-info'
-import type { BrowserKey } from './browser'
+import type { BrowserKey, RunningPage } from './browser'
 import type { ViewRect } from './browser-page'
 import type { Appearance } from './appearance'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from './chats'
@@ -11,6 +11,8 @@ import type {
   AddFileResult,
   CreateEntryResult,
   FileVersion,
+  FolderListing,
+  FoundFile,
   ListFolderResult,
   PanelFolder,
   ReadFileResult,
@@ -452,6 +454,8 @@ export const IpcChannel = {
   revealProjectFolder: 'project-folders:reveal',
   copyProjectFolderPath: 'project-folders:copy-path',
   listFolder: 'files:list-folder',
+  listFiles: 'files:list',
+  findFile: 'files:find',
   readFile: 'files:read',
   writeFile: 'files:write',
   addFile: 'files:add',
@@ -507,6 +511,7 @@ export const IpcChannel = {
   answerSessionStart: 'session:answer-start',
   writeClipboardText: 'clipboard:write-text',
   openExternalLink: 'links:open-external',
+  runningPages: 'browser:running-pages',
   saveBrowserPicture: 'browser:save-picture',
   browserOpenRequested: 'browser:open-requested',
   browserKey: 'browser:key',
@@ -996,6 +1001,15 @@ export interface HootApi {
    * `src/shared/files.ts`.
    */
   listFolder(folder: PanelFolder, directory: string): Promise<ListFolderResult>
+  /** The files of a file panel's folder that Git does not ignore, and those changed last. */
+  listFiles(folder: PanelFolder): Promise<FolderListing>
+  /**
+   * The file that a path typed or pasted leads to from a file panel's folder,
+   * as it was copied (see `findFile` in the main process): one in the folder,
+   * or any other on this computer, which the window can open from then on
+   * (see `isOutsidePath`); `null` when there is no such file.
+   */
+  findFile(folder: PanelFolder, text: string): Promise<FoundFile | null>
   /** Reads a file of a file panel's folder as text. */
   readFile(folder: PanelFolder, file: string): Promise<ReadFileResult>
   /**
@@ -1209,6 +1223,13 @@ export interface HootApi {
   writeClipboardText(text: string): void
   /** Opens an http or https address in the default browser; other addresses are ignored. */
   openExternalLink(url: string): void
+  /**
+   * Of the pages at `urls`, which the sessions of a file panel's folder
+   * named, those served now, in the same order: by a server of the folder's,
+   * where the system tells, and not of another folder's (see `runningPages`
+   * in the main process).
+   */
+  runningPages(folder: PanelFolder, urls: string[]): Promise<RunningPage[]>
   /**
    * Takes a picture of the part `rect` of the page of a browser tab, whose
    * web contents are `webContentsId`, and saves it in `.hoot/tmp/media` of

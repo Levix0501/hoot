@@ -11,6 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
+import { shownAddress } from '../../shared/browser'
 import { entryName, type PanelFolder } from '../../shared/files'
 import type { ToolId } from '../../shared/tools'
 import { sessionState, type SessionState } from '../lib/session-state'
@@ -29,7 +30,7 @@ import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { dropdownMenuParts } from './menu-parts'
 import { NewChatMenuEntries } from './new-session-menu-entries'
-import { NewWorktreeSessionButton } from './new-worktree-session-button'
+import { NewTabPicker } from './new-tab-panel'
 import { ScrollingText } from './scrolling-text'
 import { ChatMenu, SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
@@ -404,9 +405,9 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
   )
 }
 
-/** What a web page's tab is called: the page's title, or else its address without the scheme. */
+/** What a web page's tab is called: the page's title, or else its address; New Page while it is blank. */
 export function browserTabName(tab: Pick<BrowserTabState, 'title' | 'url'>): string {
-  return tab.title.trim() || tab.url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  return tab.title.trim() || shownAddress(tab.url) || 'New Page'
 }
 
 /** A web page's icon: the one it names, or a globe while it names none or it does not load. */
@@ -468,7 +469,7 @@ function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & {
     >
       <div
         className={TAB}
-        title={page.url}
+        title={page.url || undefined}
         {...listeners}
         data-scroll-scope=""
         onMouseDown={(event) => {
@@ -580,8 +581,8 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
 }
 
 /**
- * The `+` after the tabs, which opens its menu; a menu's trigger renders it,
- * with its props merged in.
+ * The `+` after the tabs, which opens its menu or its panel, whose trigger
+ * renders it, with its props merged in.
  */
 function NewTabButton({
   label,
@@ -668,12 +669,12 @@ export interface PaneEdges {
  * hidden (the panel's own part of the row has them while it shows). The tab
  * the pane shows is the current one. A thin line sets off two tabs next to
  * each other when neither is the current one. Right after the last tab
- * comes a `+`, unless the folder is missing: for a folder, one that starts
- * another session there in this pane, of an agent or a Terminal session, as
- * the `+` on its row in the sidebar does; for chats, one that starts a new
+ * comes a `+`, unless the folder is missing: for a folder, one that opens in
+ * this pane what is picked or typed in its panel, another session there, a
+ * web page or a file (see `NewTabPanel`); for chats, one that starts a new
  * chat with the agent picked from its menu. In a pane a split just added
- * (`pending`), its menu is open from the start, and the pane goes once it
- * closes with nothing picked. While the tabs do not fit, they scroll, and
+ * (`pending`), it is open from the start, and the pane goes once it closes
+ * with nothing picked. While the tabs do not fit, they scroll, and
  * the `+` stays at the end of the row; they fade out toward an end of the
  * row while more of them lie beyond it. An SVG or Markdown file's tab, when
  * the pane shows it, has a button at the row's right end that switches it
@@ -830,17 +831,15 @@ export function PaneTabs({
                 <NewTabIcon />
               </NewChatButton>
             ) : (
-              <NewWorktreeSessionButton
-                projectRoot={folder.projectRoot}
-                worktreePath={folder.worktreePath}
-                testId="session-tabs-agent"
-                render={<NewTabButton label="New Session" testId="session-tabs-new-session" />}
-                run={run}
+              <NewTabPicker
+                folder={folder}
+                paneId={paneId}
+                render={<NewTabButton label="New Tab" testId="session-tabs-new-session" />}
                 open={menuOpen}
                 onOpenChange={onOpenChange}
               >
                 <NewTabIcon />
-              </NewWorktreeSessionButton>
+              </NewTabPicker>
             )}
           </div>
         )}

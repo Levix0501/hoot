@@ -1,11 +1,7 @@
 import { type ComponentType, type ReactNode } from 'react'
-import { toast } from '../lib/toast'
-import { agentsChecking, usableChatAgents } from '../../shared/chats'
-import { agentName } from '../../shared/providers'
-import { useAgentTitle } from '../lib/agent-title'
-import { useAppStore } from '../store/app-store'
+import { setUpAgent, useAgentChoices, type AgentChoice } from '../lib/agent-choices'
 import { AgentTitleColumns } from './agent-title'
-import { AgentIcon } from './provider-icon'
+import { MarkedAgentIcon } from './provider-icon'
 
 interface ItemProps {
   children?: ReactNode
@@ -17,6 +13,16 @@ interface ItemProps {
 
 export interface ChatMenuComponents {
   Item: ComponentType<ItemProps>
+}
+
+/** An agent's icon and its title, as the menus list it. */
+export function AgentChoiceLabel({ agent }: { agent: AgentChoice }) {
+  return (
+    <>
+      <MarkedAgentIcon harness={agent.harness} mark={agent.mark} className="size-4" />
+      <AgentTitleColumns model={agent.model} effort={agent.effort} fallback={agent.name} />
+    </>
+  )
 }
 
 /**
@@ -40,48 +46,26 @@ export function ChatAgentMenuEntries({
   testId?: string
   failure?: string
 }) {
-  const tools = useAppStore((state) => state.tools)
-  const providers = useAppStore((state) => state.providers)
-  const launchSettings = useAppStore((state) => state.launchSettings)
-  const showSettings = useAppStore((state) => state.showSettings)
-  const titleOf = useAgentTitle()
+  const agents = useAgentChoices()
   const { Item } = components
 
-  if (agentsChecking(tools, providers) || providers === null) {
+  if (agents === null) {
     return (
       <Item disabled data-testid={`${testId}s-checking`}>
         Checking…
       </Item>
     )
   }
-
-  const usable = usableChatAgents(tools, providers, launchSettings)
-  if (usable.length === 0) {
+  if (agents.length === 0) {
     return (
-      <Item
-        onClick={() => {
-          toast.error(failure, { description: 'Set up an agent in the Agents page first.' })
-          showSettings('agents')
-        }}
-        data-testid={`${testId}s-setup`}
-      >
+      <Item onClick={() => setUpAgent(failure)} data-testid={`${testId}s-setup`}>
         Set up an Agent…
       </Item>
     )
   }
-
-  return (
-    <>
-      {usable.map((agent) => (
-        <Item
-          key={agent.id}
-          onClick={() => onSelect(agent.id)}
-          data-testid={`${testId}-${agent.id}`}
-        >
-          <AgentIcon toolId={agent.harness} providerId={agent.providerId} className="size-4" />
-          <AgentTitleColumns {...titleOf(agent)} fallback={agentName(agent, providers)} />
-        </Item>
-      ))}
-    </>
-  )
+  return agents.map((agent) => (
+    <Item key={agent.id} onClick={() => onSelect(agent.id)} data-testid={`${testId}-${agent.id}`}>
+      <AgentChoiceLabel agent={agent} />
+    </Item>
+  ))
 }

@@ -4,6 +4,7 @@ import {
   entryReference,
   isInEntry,
   isMarkdownPath,
+  isOutsidePath,
   outermostEntries,
   parentPath,
   referencedEntry,
@@ -17,6 +18,17 @@ describe('isMarkdownPath', () => {
     }
     for (const entry of ['index.mdx', 'md', 'docs.md/', 'README', 'a.txt']) {
       expect(isMarkdownPath(entry)).toBe(false)
+    }
+  })
+})
+
+describe('isOutsidePath', () => {
+  it('tells full paths, as macOS and Windows have them, from those of entries', () => {
+    for (const path of ['/Users/me/notes.md', 'C:/Users/me/notes.md', '//server/share/a.md']) {
+      expect(isOutsidePath(path)).toBe(true)
+    }
+    for (const path of ['notes.md', 'docs/notes.md', 'docs/', '~/notes.md', 'C:notes.md', '']) {
+      expect(isOutsidePath(path)).toBe(false)
     }
   })
 })
@@ -115,6 +127,14 @@ describe('referencedEntry', () => {
       expect(referencedEntry('docs/a.md', reference)).toBeNull()
     }
   })
+
+  it('reads those of a document outside the folder from the folder that document is in', () => {
+    expect(referencedEntry('/tmp/notes/a.md', 'images/x%20y.png')).toBe('/tmp/notes/images/x y.png')
+    expect(referencedEntry('/tmp/notes/a.md', '/x.png')).toBe('/tmp/notes/x.png')
+    expect(referencedEntry('C:/notes/a.md', './x.png')).toBe('C:/notes/x.png')
+    expect(referencedEntry('/tmp/notes/a.md', '../x.png')).toBeNull()
+    expect(referencedEntry('/tmp/notes/a.md', 'https://example.com/x.png')).toBeNull()
+  })
 })
 
 describe('entryReference', () => {
@@ -131,6 +151,8 @@ describe('entryReference', () => {
       ['docs/api/a.md', 'assets/x.png'],
       ['a.md', 'docs/b.md'],
       ['docs/a.md', 'docs/a.md'],
+      ['/tmp/notes/a.md', '/tmp/notes/images/x.png'],
+      ['C:/notes/a.md', 'C:/notes/x.png'],
     ] as const) {
       expect(referencedEntry(document, entryReference(document, entry))).toBe(entry)
     }

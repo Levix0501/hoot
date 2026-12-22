@@ -2,10 +2,14 @@ import path from 'node:path'
 import { z } from 'zod'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
 import {
+  isEntryPath,
+  isFolderPath,
   MAX_OPENED_FILE_BYTES,
   type AddFileResult,
   type CreateEntryResult,
   type FileVersion,
+  type FolderListing,
+  type FoundFile,
   type ListFolderResult,
   type ReadFileResult,
   type RenameEntryResult,
@@ -180,6 +184,10 @@ export interface HostFunctions {
     worktreePath: string | null,
     directory: string,
   ): Promise<ListFolderResult>
+  /** The files of the folder that Git does not ignore, and those changed last. */
+  listFiles(root: string, worktreePath: string | null): Promise<FolderListing>
+  /** The file of the folder that a path typed or pasted leads to. */
+  findFile(root: string, worktreePath: string | null, text: string): Promise<FoundFile | null>
   readFile(root: string, worktreePath: string | null, file: string): Promise<HostReadFileResult>
   writeFile(
     root: string,
@@ -732,6 +740,21 @@ export const hostListFolderResult = z.union([
   z.object({ kind: z.literal('missing') }),
   filesFailure,
 ])
+
+/** The path of a file of a folder the host lists: one in the folder. */
+export const hostListedFile = hostEntryPath.refine(
+  (entry) => entry !== '' && !isFolderPath(entry) && isEntryPath(entry),
+)
+
+/** A folder's files, each of which the client checks on its own (see `hostListedFile`). */
+export const hostFolderListing = z.object({
+  files: z.array(z.unknown()).max(100_000),
+  changed: z.array(z.unknown()).max(1_000),
+})
+
+export const hostFoundFile = z
+  .object({ path: hostListedFile, folder: hostEntryPath })
+  .nullable() satisfies z.ZodType<FoundFile | null>
 
 export const hostReadFileResult = z.union([
   z.object({

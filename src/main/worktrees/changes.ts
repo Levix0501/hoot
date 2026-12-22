@@ -219,7 +219,10 @@ async function findWorktreeFile(file: string): Promise<Found> {
 const CONCURRENCY = 16
 
 /** `work` on each item, `CONCURRENCY` at a time, the results in the items' order. */
-async function eachLimited<T, R>(items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+export async function eachLimited<T, R>(
+  items: readonly T[],
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
   const results: R[] = Array.from({ length: items.length })
   let next = 0
   const worker = async () => {
@@ -293,6 +296,22 @@ async function listChanges(
     listed.push({ path: file, oldPath: null, status: 'added', before: null, submodule: false })
   }
   return listed.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+/**
+ * The files a repository of a worktree changed, by their paths in it: what
+ * `readChanges` tells of, without what was deleted and without submodules.
+ * None when Git cannot read it.
+ */
+export async function changedFiles(
+  context: GitContext,
+  member: ChangedRepository,
+): Promise<string[]> {
+  const base = await baseOf(context, member)
+  const listed = base === null ? null : await listChanges(context, member, base)
+  return (listed ?? []).flatMap((file) =>
+    file.status === 'deleted' || file.submodule ? [] : [file.path],
+  )
 }
 
 /**

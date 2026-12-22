@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
+import net, { type AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
+import type { FolderListing, PanelFolder } from '../shared/files'
 import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
@@ -28,6 +30,7 @@ import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
 import type { SystemMemory } from '../shared/usage'
 import type { SessionSnapshot } from '../shared/pty-protocol'
+import { OutsideFiles } from './files/outside-files'
 import type { WriterAgent } from './issue-chat/writer-agent'
 import type { HostApi } from './remote/remote-host'
 import { removeTestFolder } from './test-support'
@@ -96,7 +99,12 @@ const documents = {
   close: vi.fn<(contents: unknown) => void>(),
 }
 const fromDocument = { sender: documentContents }
-const fileOpener = { open: vi.fn<(file: string, scope: string) => Promise<void>>(async () => {}) }
+const fileOpener = {
+  open: vi.fn<(file: string, scope: string) => Promise<void>>(async () => {}),
+  placeOf: vi.fn<(file: string) => Promise<{ folder: PanelFolder; entry: string } | null>>(
+    async () => null,
+  ),
+}
 const fileOpenRequests = { take: vi.fn<() => unknown[]>(() => []) }
 
 const emitter = () => new EventEmitter()
@@ -352,6 +360,9 @@ const worktrees = Object.assign(emitter(), {
   isWorktreeOf: vi.fn<(root: string, worktreePath: string) => Promise<boolean>>(async () => true),
   refreshAll: vi.fn<() => void>(),
   read: vi.fn<(root: string) => Promise<unknown[] | null>>(async () => [worktreeAt]),
+  listing: vi.fn<(root: string, worktreePath: string | null) => Promise<FolderListing>>(
+    async () => ({ files: ['src/a.ts', 'README.md'], changed: ['README.md'] }),
+  ),
 })
 const sidebar = {
   setTab: vi.fn<(tab: string) => void>(),
@@ -459,6 +470,14 @@ const mirror = {
   listFolder: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
     kind: 'listed',
     entries: [],
+  })),
+  listFiles: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    files: ['b.ts'],
+    changed: [],
+  })),
+  findFile: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    path: 'b.ts',
+    folder: '',
   })),
   readFile: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'missing' })),
   writeFile: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'missing' })),
@@ -798,6 +817,7 @@ beforeEach(() => {
     filePanel,
     autoStart,
     folderAccess,
+    outsideFiles: new OutsideFiles(),
     fileWatcher,
     newFileWatcher,
     readInfoBar,
@@ -1037,6 +1057,25 @@ describe("the window's own buttons", () => {
   })
 })
 
+/** Starts a server on this computer, and gives the address of its page and what stops it. */
+async function serve(): Promise<{ url: string; stop: () => Promise<void> }> {
+  const server = net.createServer((socket) => socket.destroy())
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+    stop: () => new Promise((resolve) => server.close(() => resolve())),
+  }
+}
+
+/** Which of the pages at `urls` are served now, as a project's folder asks. */
+const servedNow = (root: string, urls: unknown) => invoke(IpcChannel.runningPages, root, null, urls)
+
+/** Where a file would be that is in the project's own folder, or in a worktree of it. */
+const placeIn = (worktreePath: string | null) => ({
+  folder: { projectRoot: project.root, worktreePath },
+  entry: 'server',
+})
+
 describe("the file panel's messages", () => {
   it('read and write only in a folder the panel may show', async () => {
     const refused = { kind: 'error', message: 'This folder is no longer in Hoot.' }
@@ -1112,6 +1151,106 @@ describe("the file panel's messages", () => {
     fileWatcher.emit('changed', project.root, 'a.ts')
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.filesChanged, project.root, 'a.ts')
   })
+
+  it("list a folder's files, and none when they cannot be read", async () => {
+    const listing = { files: ['src/a.ts', 'README.md'], changed: ['README.md'] }
+    expect(await invoke(IpcChannel.listFiles, project.root, saved.worktreePath)).toEqual(listing)
+    expect(worktrees.listing).toHaveBeenCalledExactlyOnceWith(project.root, saved.worktreePath)
+    const none = { files: [], changed: [] }
+    expect(await invoke(IpcChannel.listFiles, project.root, 7)).toEqual(none)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    worktrees.listing.mockRejectedValueOnce(new Error('Git is gone.'))
+    expect(await invoke(IpcChannel.listFiles, project.root, null)).toEqual(none)
+    expect(logged).toHaveBeenCalledOnce()
+    logged.mockRestore()
+  })
+
+  it('open a file elsewhere once its path was typed, and no other', async () => {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-')))
+    try {
+      const folder = path.join(root, 'project')
+      fs.mkdirSync(folder)
+      fs.writeFileSync(path.join(folder, 'a.ts'), 'here')
+      fs.writeFileSync(path.join(root, 'notes.txt'), 'one')
+      fs.writeFileSync(path.join(root, 'other.txt'), 'secret')
+      folderAccess.folder.mockImplementation(async (asked) =>
+        asked === project.root ? folder : null,
+      )
+      const find = (text: string) => invoke(IpcChannel.findFile, project.root, null, text)
+      expect(await find('a.ts:3')).toEqual({ path: 'a.ts', folder: '' })
+      expect(await find('gone.ts')).toBeNull()
+      expect(await invoke(IpcChannel.findFile, '/elsewhere', null, 'a.ts')).toBeNull()
+
+      const notes = path.join(root, 'notes.txt').split(path.sep).join('/')
+      const other = notes.replace('notes.txt', 'other.txt')
+      const refused = { kind: 'error', message: 'This file was not opened in Hoot.' }
+      const read = (file: string) => invoke(IpcChannel.readFile, project.root, null, file)
+      expect(await read(notes)).toEqual(refused)
+      // Another computer's window opens none, nor does it let this one's.
+      const api = hostApi()
+      expect(await api.findFile(project.root, null, notes)).toBeNull()
+      expect(await api.findFile(project.root, null, 'a.ts')).toEqual({ path: 'a.ts', folder: '' })
+      expect(await read(notes)).toEqual(refused)
+      expect(await find(notes)).toEqual({ path: notes, folder: expect.any(String) })
+      const opened = (await read(notes)) as { kind: string; version: unknown }
+      expect(opened).toMatchObject({ kind: 'text', content: 'one' })
+      expect(await read(other)).toEqual(refused)
+      expect(await api.readFile(project.root, null, notes)).toMatchObject({ kind: 'error' })
+
+      const written = [project.root, null, notes, 'two', opened.version, false]
+      expect(await api.writeFile(...(written as Parameters<HostApi['writeFile']>))).toMatchObject({
+        kind: 'error',
+      })
+      expect(await invoke(IpcChannel.writeFile, ...written)).toMatchObject({ kind: 'saved' })
+      expect(fs.readFileSync(path.join(root, 'notes.txt'), 'utf8')).toBe('two')
+
+      electron.listeners.get(IpcChannel.revealFile)!(trusted, project.root, null, other)
+      electron.listeners.get(IpcChannel.revealFile)!(trusted, project.root, null, notes)
+      await vi.waitFor(() =>
+        expect(electron.shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith(
+          path.join(root, 'notes.txt'),
+        ),
+      )
+      // It stays as it is where only a folder's entries change.
+      expect(
+        await invoke(IpcChannel.renameEntry, project.root, null, notes, 'b.txt'),
+      ).toMatchObject({ kind: 'error' })
+      await invoke(IpcChannel.trashEntries, project.root, null, [notes])
+      expect(electron.shell.trashItem).not.toHaveBeenCalled()
+    } finally {
+      folderAccess.folder.mockReset()
+      await removeTestFolder(root)
+    }
+  })
+
+  it("tell which pages a folder's sessions named are served now, on this computer", async () => {
+    const { url, stop } = await serve()
+    try {
+      expect(await servedNow(project.root, ['https://example.com/', url])).toMatchObject([{ url }])
+      expect(await servedNow('/elsewhere', [url])).toEqual([])
+      expect(await servedNow(project.root, [7])).toEqual([])
+      // Of another computer's, an address of its own leads to this one.
+      expect(await servedNow(otherSession.projectRoot, [url, 'file:///etc/hosts'])).toEqual([])
+    } finally {
+      await stop()
+    }
+  })
+
+  it.runIf(process.platform === 'darwin')(
+    'leave out on macOS a page whose server runs in another worktree',
+    async () => {
+      const { url, stop } = await serve()
+      try {
+        fileOpener.placeOf.mockResolvedValueOnce(placeIn(null))
+        expect(await servedNow(project.root, [url])).toMatchObject([{ url }])
+        expect(fileOpener.placeOf).toHaveBeenLastCalledWith(path.join(process.cwd(), 'server'))
+        fileOpener.placeOf.mockResolvedValueOnce(placeIn(saved.worktreePath))
+        expect(await servedNow(project.root, [url])).toEqual([])
+      } finally {
+        await stop()
+      }
+    },
+  )
 
   it('save whether the panel shows and how wide its tree is', () => {
     electron.listeners.get(IpcChannel.setFilePanelOpen)!(trusted, true)
@@ -3078,6 +3217,11 @@ describe("the files of the folders of other computers' projects", () => {
     expect(mirror.createEntry).toHaveBeenCalledWith(root, null, 'b.ts')
     expect(mirror.renameEntry).toHaveBeenCalledWith(root, null, 'b.ts', 'c.ts')
     expect(mirror.trashEntries).toHaveBeenCalledWith(root, null, ['c.ts'])
+    expect(await invoke(IpcChannel.listFiles, root, null)).toEqual({ files: ['b.ts'], changed: [] })
+    const found = { path: 'b.ts', folder: '' }
+    expect(await invoke(IpcChannel.findFile, root, null, 'b.ts:3')).toEqual(found)
+    expect(mirror.listFiles).toHaveBeenCalledWith(root, null)
+    expect(mirror.findFile).toHaveBeenCalledWith(root, null, 'b.ts:3')
     // Where the picture is here says nothing there.
     expect(mirror.addFile).toHaveBeenCalledWith(root, null, 'a.md', 'a.png', picture)
     expect(folderAccess.folder).not.toHaveBeenCalled()

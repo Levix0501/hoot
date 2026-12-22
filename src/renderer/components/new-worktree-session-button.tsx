@@ -9,8 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dro
  * folder, drawn as `render` with `children` in it. Pressing it opens the menu
  * New Session ▸ also shows (see `NewSessionMenuEntries`): the agents, one of
  * which starts a session there, and Terminal, which starts a Terminal session
- * there. `run` runs what is picked, and `open` with `onOpenChange` open and
- * close the menu as a pane's `+` does.
+ * there. `open` with `onOpenChange` open and close the menu.
  */
 export function NewWorktreeSessionButton({
   projectRoot,
@@ -18,7 +17,6 @@ export function NewWorktreeSessionButton({
   render,
   children,
   testId,
-  run,
   open,
   onOpenChange,
 }: {
@@ -28,7 +26,6 @@ export function NewWorktreeSessionButton({
   children: ReactNode
   /** The prefix of its menu items' test ids. */
   testId: string
-  run?: (start: () => unknown) => void
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -41,7 +38,6 @@ export function NewWorktreeSessionButton({
           projectRoot={projectRoot}
           worktreePath={worktreePath}
           testId={testId}
-          run={run}
         />
       </DropdownMenuContent>
     </DropdownMenu>

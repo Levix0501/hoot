@@ -58,6 +58,7 @@ import { FileOpener, FileOpenRequests } from './files/file-opener'
 import { markdownArguments } from './files/file-places'
 import { FileWatcher } from './files/file-watcher'
 import { FolderAccess } from './files/folder-access'
+import { OutsideFiles } from './files/outside-files'
 import { databaseFile, openDatabase } from './database/database'
 import { captureBaseEnv, setEnvVariable, type Env } from './env/env'
 import { fallbackUtf8Locale, type TerminalEnvOptions } from './env/session-env'
@@ -277,8 +278,12 @@ const agentFollows = new AgentFollowStore(app.getPath('userData'))
 const sidebar = new SidebarStateStore(app.getPath('userData'))
 const filePanel = new FilePanelStore(app.getPath('userData'))
 const autoStart = new AutoStartStore(app.getPath('userData'))
+/** The files outside the projects' folders that the user opened by their paths. */
+const outsideFiles = new OutsideFiles()
 /** The open files and expanded folders of the file panel, which it follows. */
-const fileWatcher = new FileWatcher()
+const fileWatcher = new FileWatcher({
+  locate: (folder, entry) => outsideFiles.locate(folder, entry),
+})
 
 /** The windows of Markdown files outside the projects' folders, once the database is open. */
 let documentWindows: DocumentWindows | null = null
@@ -1554,6 +1559,7 @@ function startWithDatabase(database: DatabaseSync): void {
       isProject: (root) => projects.find(root) !== undefined,
       isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),
     }),
+    outsideFiles,
     fileWatcher,
     newFileWatcher: () => new FileWatcher(),
     appearance,

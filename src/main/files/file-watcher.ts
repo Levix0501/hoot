@@ -5,6 +5,12 @@ import { entryLocation } from './folder-files'
 /** How often a watched entry is looked at, in milliseconds. */
 const LOOK_INTERVAL_MS = 1_000
 
+export interface FileWatcherOptions {
+  intervalMs?: number
+  /** Where an entry of a folder is on disk, `null` for one not to follow: `entryLocation` unless given. */
+  locate?(folder: string, entry: string): string | null
+}
+
 interface Watch {
   location: string
   listener: (current: Stats, previous: Stats) => void
@@ -25,7 +31,7 @@ export class FileWatcher extends EventEmitter<{ changed: [folder: string, entry:
   private folder: string | null = null
   private readonly watches = new Map<string, Watch>()
 
-  constructor(private readonly intervalMs = LOOK_INTERVAL_MS) {
+  constructor(private readonly options: FileWatcherOptions = {}) {
     super()
   }
 
@@ -47,7 +53,7 @@ export class FileWatcher extends EventEmitter<{ changed: [folder: string, entry:
     }
     for (const entry of wanted) {
       if (this.watches.has(entry)) continue
-      const location = entryLocation(folder, entry)
+      const location = (this.options.locate ?? entryLocation)(folder, entry)
       if (location === null) continue
       const listener = (current: Stats, previous: Stats) => {
         // Also called when the entry was only read.
@@ -61,7 +67,8 @@ export class FileWatcher extends EventEmitter<{ changed: [folder: string, entry:
         this.emit('changed', folder, entry)
       }
       // It never keeps Hoot running by itself.
-      watchFile(location, { interval: this.intervalMs, persistent: false }, listener)
+      const interval = this.options.intervalMs ?? LOOK_INTERVAL_MS
+      watchFile(location, { interval, persistent: false }, listener)
       this.watches.set(entry, { location, listener })
     }
   }

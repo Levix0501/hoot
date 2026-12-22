@@ -8,6 +8,7 @@ import { useAppStore } from '../../store/app-store'
 import {
   browserTabOf,
   browserTabOfContents,
+  focusAddressBar,
   setWebview,
   slotSizes,
   useBrowserStore,
@@ -17,7 +18,7 @@ import {
 } from '../../store/browser-store'
 import { isSettingsPage } from '../../store/page-history'
 import { browserTab } from '../../store/pane-layout'
-import { focusAddressBar, pageAnchor } from './browser-pane'
+import { pageAnchor } from './browser-pane'
 
 /** The size a page takes before a pane has shown it. */
 const FIRST_SIZE = { width: 800, height: 600 }
@@ -39,13 +40,21 @@ interface WebviewEvent extends Event {
 const ABORTED = -3
 
 /**
- * A browser tab's page: a `<webview>` that lasts as long as the tab, over
- * the tab's place in its pane while a pane shows it (see `PageSlot`), and
- * otherwise hidden, at the size it had there. Hidden, it draws nothing, so
- * no picture of it can be taken: while one is (`capturing`), it draws
- * without being seen instead.
+ * A browser tab's page: a `<webview>` that lasts as long as the tab, from
+ * when the tab has an address (`src`), over the tab's place in its pane
+ * while a pane shows it (see `PageSlot`), and otherwise hidden, at the size
+ * it had there. Hidden, it draws nothing, so no picture of it can be taken:
+ * while one is (`capturing`), it draws without being seen instead.
  */
-const PageView = memo(function PageView({ tab, shown }: { tab: BrowserTab; shown: boolean }) {
+const PageView = memo(function PageView({
+  tab,
+  src,
+  shown,
+}: {
+  tab: BrowserTab
+  src: string
+  shown: boolean
+}) {
   const ref = useRef<WebviewElement | null>(null)
   const { id, strip } = tab
 
@@ -135,7 +144,7 @@ const PageView = memo(function PageView({ tab, shown }: { tab: BrowserTab; shown
       ref={(node) => {
         ref.current = node as WebviewElement | null
       }}
-      src={tab.src}
+      src={src}
       partition={BROWSER_PARTITION}
       // Present, so that what the page opens reaches Hoot, which opens it in a tab.
       {...({ allowpopups: '' } as unknown as { allowpopups?: boolean })}
@@ -198,9 +207,17 @@ export function BrowserLayer() {
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[5]" data-testid="browser-layer">
-      {tabs.map((tab) => (
-        <PageView key={tab.id} tab={tab} shown={!settings && shown.includes(tab.id)} />
-      ))}
+      {tabs.map(
+        (tab) =>
+          tab.src !== null && (
+            <PageView
+              key={tab.id}
+              tab={tab}
+              src={tab.src}
+              shown={!settings && shown.includes(tab.id)}
+            />
+          ),
+      )}
     </div>
   )
 }

@@ -135,7 +135,7 @@ import {
   useFilesStore,
   type FolderFiles,
 } from './files-store'
-import { browserTabIds, browserTabOf, useBrowserStore, webviewOf } from './browser-store'
+import { browserTabIds, browserTabOf, focusBrowserTab, useBrowserStore } from './browser-store'
 import {
   activateTab,
   browserTab,
@@ -701,20 +701,24 @@ export interface AppState {
   /**
    * Opens a file of a folder in a tab of its own, beside the focused pane of
    * the folder's row of tabs (see `placeTabBeside`), or shows it in the pane
-   * it is open in; its editor takes the keyboard focus with `focus`.
+   * it is open in; its editor takes the keyboard focus with `focus`. With
+   * `paneId`, as from that pane's `+`, its tab goes last there instead, from
+   * another pane too.
    */
-  openFile(folder: PanelFolder, path: string, options: { focus: boolean }): void
+  openFile(folder: PanelFolder, path: string, options: { focus: boolean; paneId?: string }): void
   /**
    * Opens a web page in a browser tab of a row of tabs, of the folder
    * `folder` (`null` for the chats' row), beside the focused pane there (see
-   * `placeTabBeside`), and shows it; the keyboard focus goes into the page
-   * unless `focus` is false. Gives the browser tab's id.
+   * `placeTabBeside`), or last in pane `paneId`, as from that pane's `+`,
+   * and shows it; the keyboard focus goes into the page unless `focus` is
+   * false. For a `url` of `null` the tab is blank, and its address bar takes
+   * the focus. Gives the browser tab's id.
    */
   openBrowser(
     strip: string,
     folder: PanelFolder | null,
-    url: string,
-    options: { focus: boolean },
+    url: string | null,
+    options: { focus: boolean; paneId?: string },
   ): string
   /**
    * Shows a web page in a row of tabs, as a link to it clicked in a session
@@ -1063,6 +1067,25 @@ export function leaveShownTerminal(id: string): void {
   api.leaveSessionView(id)
 }
 
+/**
+ * The addresses of servers on their computer that the sessions of a row of
+ * tabs showed, as a page opens there (see `remoteLinkTarget`), each with the
+ * name of the session that showed it.
+ */
+export function sessionAddresses(strip: string): { url: string; session: string }[] {
+  const state = useAppStore.getState()
+  const shown = new Map<string, string>()
+  for (const session of state.sessions) {
+    if (tabStrip(session) !== strip) continue
+    const computer = computerOfFolder(session.projectRoot)
+    for (const address of terminals.get(session.id)?.shownAddresses() ?? []) {
+      const url = computer === undefined ? address : remoteLinkTarget(address, computer.address)
+      if (!shown.has(url)) shown.set(url, shownSessionName(state, session))
+    }
+  }
+  return [...shown].map(([url, session]) => ({ url, session }))
+}
+
 /** Disposes of a session's terminal, once the window no longer shows the session. */
 function disposeTerminal(id: string): void {
   terminals.get(id)?.terminal.dispose()
@@ -1272,6 +1295,26 @@ function withLayout(
   if (layout === null) delete changed[strip]
   else changed[strip] = layout
   return changed
+}
+
+/**
+ * What changes as `tab`, whether or not the row holds it already, goes last
+ * in pane `paneId` of its row, which shows it: the row's layout, and the
+ * pane a split just added, when it is that one, waits for a tab no longer.
+ * `null` without such a pane.
+ */
+function withTabInPane(
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
+  strip: string,
+  tab: PaneTab,
+  paneId: string | undefined,
+): Pick<AppState, 'layouts' | 'pendingPane'> | null {
+  const layout = layoutIn(state, strip)
+  if (paneId === undefined || layout?.panes[paneId] === undefined) return null
+  return {
+    layouts: withLayout(state.layouts, strip, placeTab(layout, tab, paneId)),
+    pendingPane: keptPane(state, strip) === paneId ? null : state.pendingPane,
+  }
 }
 
 /**
@@ -1788,7 +1831,7 @@ function updateSession(
 export function focusCurrentTerminal(): void {
   const { currentPage } = useAppStore.getState()
   if (currentPage?.kind === 'file') focusEditor(currentPage.folder, currentPage.path)
-  else if (currentPage?.kind === 'browser') webviewOf(currentPage.id)?.focus()
+  else if (currentPage?.kind === 'browser') focusBrowserTab(currentPage.id)
   else getSessionTerminal(currentSessionId(useAppStore.getState()))?.terminal.focus()
 }
 
@@ -1814,7 +1857,7 @@ export function focusAfterOverlay(): HTMLElement | boolean {
     return false
   }
   if (currentPage?.kind === 'browser') {
-    webviewOf(currentPage.id)?.focus()
+    focusBrowserTab(currentPage.id)
     return false
   }
   const id = currentSessionId(useAppStore.getState())
@@ -1992,7 +2035,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       layouts: withPageShown(state, page),
     }))
     if (focus && page.kind === 'file') focusEditor(page.folder, page.path)
-    if (focus && page.kind === 'browser') webviewOf(page.id)?.focus()
+    if (focus && page.kind === 'browser') focusBrowserTab(page.id)
   }
 
   /**
@@ -2606,7 +2649,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       layouts: withPageShown(state, page),
     }))
     if (page.kind === 'file') focusEditor(page.folder, page.path)
-    if (page.kind === 'browser') webviewOf(page.id)?.focus()
+    if (page.kind === 'browser') focusBrowserTab(page.id)
     expandParentsOf(page)
   }
 
@@ -4331,22 +4374,31 @@ export const useAppStore = create<AppState>()((set, get) => {
       useFilesStore.getState().renameTabs(strip, renames)
     },
 
-    openFile(folder, path, { focus }) {
+    openFile(folder, path, { focus, paneId }) {
       if (path === '' || isFolderPath(path)) return
       const strip = folderKey(folder)
       const tab = fileTab(path)
       const files = useFilesStore.getState().folders[strip]
       const isOpen = files?.tabs.some((candidate) => candidate.path === path) === true
+      const before = layoutIn(get(), strip)
+      const from = isOpen && before !== null ? paneOf(before, tab) : null
       set((state) => {
         const layout = layoutIn(state, strip)
-        if (isOpen && layout !== null && paneOf(layout, tab) !== null) {
+        if (from !== null && layout !== null && (paneId === undefined || paneId === from)) {
           // A file open in a pane shows there.
           return { layouts: withLayout(state.layouts, strip, activateTab(layout, tab)) }
         }
-        return { layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, tab)) }
+        return (
+          withTabInPane(state, strip, tab, paneId) ?? {
+            layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, tab)),
+          }
+        )
       })
       showPage(filePage(strip, path), focus)
       useFilesStore.getState().openFile(folder, path)
+      const layout = layoutIn(get(), strip)
+      const moved = from !== null && layout !== null && paneOf(layout, tab) !== from
+      if (focus && moved) focusMovedEditor(strip, tab)
     },
 
     openPage(strip, folder, url) {
@@ -4396,11 +4448,15 @@ export const useAppStore = create<AppState>()((set, get) => {
       return { id, opened: true, paneId }
     },
 
-    openBrowser(strip, folder, url, { focus }) {
+    openBrowser(strip, folder, url, { focus, paneId }) {
       const id = useBrowserStore.getState().open(strip, folder, url)
-      set((state) => ({
-        layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, browserTab(id))),
-      }))
+      const tab = browserTab(id)
+      set(
+        (state) =>
+          withTabInPane(state, strip, tab, paneId) ?? {
+            layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, tab)),
+          },
+      )
       showPage(browserPage(strip, id), focus)
       return id
     },

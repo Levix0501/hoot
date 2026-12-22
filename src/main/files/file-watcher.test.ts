@@ -17,7 +17,7 @@ describe('FileWatcher', () => {
     fs.mkdirSync(path.join(root, 'src'))
     fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'one')
     reported = []
-    watcher = new FileWatcher(20)
+    watcher = new FileWatcher({ intervalMs: 20 })
     watcher.on('changed', (folder, entry) => reported.push([folder, entry]))
   })
 
@@ -52,6 +52,24 @@ describe('FileWatcher', () => {
     fs.writeFileSync(path.join(root, 'src', 'b.ts'), '')
     await reportedEntry('src/')
     expect(reported).toContainEqual([root, 'src/'])
+  })
+
+  it('follows an entry where it is told that it is, and none it is told of nowhere', async () => {
+    watcher.dispose()
+    const elsewhere = path.join(root, 'elsewhere.md')
+    fs.writeFileSync(elsewhere, 'one')
+    watcher = new FileWatcher({
+      intervalMs: 20,
+      locate: (_folder, entry) => (entry === '/elsewhere.md' ? elsewhere : null),
+    })
+    watcher.on('changed', (folder, entry) => reported.push([folder, entry]))
+    watcher.watch(path.join(root, 'src'), ['/elsewhere.md', 'a.ts'])
+    await delay(60)
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'two, longer')
+    fs.writeFileSync(elsewhere, 'two, longer')
+    await reportedEntry('/elsewhere.md')
+    await delay(60)
+    expect(reported).toEqual([[path.join(root, 'src'), '/elsewhere.md']])
   })
 
   it('stops reporting what it no longer watches', async () => {

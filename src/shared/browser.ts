@@ -20,6 +20,11 @@ export function isBrowserAddress(url: string): boolean {
   }
 }
 
+/** An address as Hoot shows it: without its scheme and the slash it ends with. */
+export function shownAddress(url: string): string {
+  return url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+}
+
 /**
  * Whether a link leads to this computer, as one a program prints for a
  * server it started does: an http or https address of a loopback host (see
@@ -29,8 +34,22 @@ export function isLoopbackLink(link: string): boolean {
   return isBrowserAddress(link) && isLoopbackHost(new URL(link).hostname)
 }
 
+/** A page a server serves now, and the command that started the server, where it is known. */
+export interface RunningPage {
+  url: string
+  /** `pnpm dev`; `null` where the system does not tell. */
+  command: string | null
+}
+
 /** A host as it is typed: a name or an IPv4 address, with or without a port. */
 const TYPED_HOST = /^(\[[0-9a-f:.]+\]|[^\s/:?#[\]@]+)(:\d{1,5})?$/i
+
+/**
+ * The name of a site as it is typed: words of letters, digits, `-` and `_`
+ * with a dot between each and the next, the last no number, unlike `.env`,
+ * `"a.ts"` or `1.2.3`.
+ */
+const SITE_NAME = /^(?:[\p{L}\p{M}\p{N}_-]+\.)+(?!\d+\.?$)[\p{L}\p{M}\p{N}_-]+\.?$/u
 
 /**
  * The address a browser tab goes to for what was typed in its address bar:
@@ -50,7 +69,7 @@ export function typedAddress(typed: string): string | null {
   const scheme =
     isLoopbackHost(name) || /^\d{1,3}(\.\d{1,3}){3}$/.test(name)
       ? 'http'
-      : name.includes('.')
+      : SITE_NAME.test(name)
         ? 'https'
         : null
   if (scheme === null) return null

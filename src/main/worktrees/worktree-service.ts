@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
+import type { FolderListing } from '../../shared/files'
 import { issueBranchAttempt, issueBranchName } from '../../shared/issue-worktrees'
 import type { Issue } from '../../shared/issues'
 import {
@@ -35,6 +36,7 @@ import {
 import { readChanges } from './changes'
 import { deleteFolder, foldersMovedAside, moveAside, moveBack } from './delete-folder'
 import type { WorktreeLayout } from './layout'
+import { readListing } from './listing'
 import { losesWork } from './losses'
 import { checkedOutBranch, type MergePlan, type MergeRepository } from './merge'
 import {
@@ -999,6 +1001,40 @@ export class WorktreeService extends EventEmitter<{
     const context = await this.options.gitContext()
     const members = await this.memberBranches(context, state, worktree.path, worktree.branch)
     return { ok: true, files: await readChanges(context, members) }
+  }
+
+  /**
+   * The files of a project's own folder, for a `worktreePath` of `null`, or
+   * of one of its worktrees, and those of them changed last (see
+   * `readListing`), in the project's repository and its inner repositories
+   * that are there. None when the project is not in the list, or the
+   * worktree or its folder is gone.
+   */
+  async listing(projectRoot: string, worktreePath: string | null): Promise<FolderListing> {
+    const state = this.projects.get(projectRoot)
+    if (!state) return { files: [], changed: [] }
+    await state.ready
+    if (state.inner === null) await this.discover(state)
+    const context = await this.options.gitContext()
+    if (worktreePath === null) {
+      const members = [{ path: state.root, relativePath: '' }, ...(state.inner ?? [])]
+      return readListing(
+        context,
+        state.root,
+        members.map(({ path: directory, relativePath }) => ({
+          repository: directory,
+          path: directory,
+          relativePath,
+        })),
+      )
+    }
+    const worktree = state.worktrees.find((candidate) => candidate.path === worktreePath)
+    if (!worktree || worktree.missing) return { files: [], changed: [] }
+    return readListing(
+      context,
+      worktree.path,
+      await this.memberBranches(context, state, worktree.path, worktree.branch),
+    )
   }
 
   /**

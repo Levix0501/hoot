@@ -5,8 +5,6 @@ import {
   ContrastIcon,
   EllipsisIcon,
   SignalHighIcon,
-  SignalLowIcon,
-  SignalMediumIcon,
   SquareExclamationPointIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -20,12 +18,19 @@ const STATUS_ICONS: Record<IssueStatus, { Icon: LucideIcon; color: string }> = {
   canceled: { Icon: CircleXIcon, color: 'text-muted-foreground' },
 }
 
-const PRIORITY_ICONS: Record<IssuePriority, { Icon: LucideIcon; color: string }> = {
-  0: { Icon: EllipsisIcon, color: 'text-muted-foreground' },
-  1: { Icon: SquareExclamationPointIcon, color: 'text-orange-500' },
-  2: { Icon: SignalHighIcon, color: 'text-foreground/80' },
-  3: { Icon: SignalMediumIcon, color: 'text-foreground/80' },
-  4: { Icon: SignalLowIcon, color: 'text-foreground/80' },
+/** The bars of low to high, thick enough to count at the size of a row's icons. */
+const BARS = 'stroke-3 text-foreground/80'
+
+/**
+ * The icon of each priority. Low and medium also show the bars they lack,
+ * faint, so that a level reads without its label, as on a task's row.
+ */
+const PRIORITY_ICONS: Record<IssuePriority, { Icon: LucideIcon; look: string }> = {
+  0: { Icon: EllipsisIcon, look: 'text-muted-foreground' },
+  1: { Icon: SquareExclamationPointIcon, look: 'text-orange-500' },
+  2: { Icon: SignalHighIcon, look: BARS },
+  3: { Icon: SignalHighIcon, look: `${BARS} [&>:nth-child(n+4)]:opacity-30` },
+  4: { Icon: SignalHighIcon, look: `${BARS} [&>:nth-child(n+3)]:opacity-30` },
 }
 
 /** The icon of a status, in its color, as Linear draws them. */
@@ -49,11 +54,11 @@ export function PriorityIcon({
   priority: IssuePriority
   className?: string
 }) {
-  const { Icon, color } = PRIORITY_ICONS[priority]
+  const { Icon, look } = PRIORITY_ICONS[priority]
   return (
     <Icon
       aria-hidden
-      className={cn('size-4 shrink-0', color, className)}
+      className={cn('size-4 shrink-0', look, className)}
       data-slot="priority-icon"
       data-priority={priority}
     />

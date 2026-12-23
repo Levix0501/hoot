@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { priorityLabel } from '../../lib/issue-properties'
 import { projectHue } from '../../lib/project-badge'
 import { cn } from '../../lib/utils'
 import type { ChangedFile } from '../../lib/worktree-changes'
@@ -19,6 +20,7 @@ import { workItems, workSections, type WorkItem, type WorkSections } from '../..
 import { useWorkQueue } from '../../store/work-queue-store'
 import { listedSessions } from '../../store/worktree-rows'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
+import { PriorityIcon } from '../issues/issue-icons'
 import { MergeSubmenu } from '../merge-menu-entries'
 import { contextMenuParts } from '../menu-parts'
 import { ProjectBadge } from '../project-badge'
@@ -279,19 +281,20 @@ function StartedMenuEntries({
 /**
  * An issue's row: its project's badge, with at its corner its agent's light,
  * a spinner while its worktree is being created, or once done a tick; its
- * title; and at its end the agent it is queued for or that works on it, and
- * how long it has been where it is (see `WorkItem.since`). Under its title, a
- * queued issue's row has what starts it, and that of an issue whose agent
- * stopped with changes to take over (see `useFilesToReview`) what
- * merges its worktree and what opens its changes (`onReview`), beside the
- * row's own button, which they cannot be inside. A click on the row but its
- * buttons opens the issue's panel from the row (`onOpen`, see `WorkPanel`);
- * its context menu has what can be done with it: in the queue, start it,
- * queue it for another agent or take it out; once started, review, merge or
- * discard its work (see `StartedMenuEntries`). A done issue's row has no
- * menu. While its worktree is being deleted, the row stays as it was, grey,
- * but for a spinner in the place of the light and Deleting… at its end, and
- * takes nothing from the pointer or the keyboard.
+ * title; and at its end its priority, unless it has none or is done, the
+ * agent it is queued for or that works on it, and how long it has been where
+ * it is (see `WorkItem.since`). Under its title, a queued issue's row has
+ * what starts it, and that of an issue whose agent stopped with changes to
+ * take over (see `useFilesToReview`) what merges its worktree and what opens
+ * its changes (`onReview`), beside the row's own button, which they cannot
+ * be inside. A click on the row but its buttons opens the issue's panel from
+ * the row (`onOpen`, see `WorkPanel`); its context menu has what can be done
+ * with it: in the queue, start it, queue it for another agent or take it
+ * out; once started, review, merge or discard its work (see
+ * `StartedMenuEntries`). A done issue's row has no menu. While its worktree
+ * is being deleted, the row stays as it was, grey, but for a spinner in the
+ * place of the light and Deleting… at its end, and takes nothing from the
+ * pointer or the keyboard.
  */
 function WorkRow({
   item,
@@ -346,6 +349,15 @@ function WorkRow({
               {item.projectName}
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
+              {!done && item.issue.priority !== 0 && (
+                <>
+                  <PriorityIcon
+                    priority={item.issue.priority}
+                    className={cn('size-3.5', deleting && 'opacity-50')}
+                  />
+                  <span className="sr-only">Priority: {priorityLabel(item.issue.priority)}</span>
+                </>
+              )}
               {item.agent !== null && (
                 <AgentIcon
                   toolId={item.agent.toolId}

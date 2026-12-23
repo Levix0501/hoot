@@ -1,5 +1,17 @@
 # hoot
 
+## 0.1.0
+
+### Minor Changes
+
+- [`7c66c19`](https://github.com/Levix0501/hoot/commit/7c66c19653749dcb32f70879c3517d66d8af19dc) - The first stable version of Hoot, the all-in-one AI workbench: plan the work, run coding agents, see what they build and merge it, all in one window.
+
+### Patch Changes
+
+- [`c9d2b57`](https://github.com/Levix0501/hoot/commit/c9d2b57c035d1d93519c1dd504af6ab5bba3d6e0) - A failed update, install, version switch or uninstall no longer stays on the Agents page once Hoot finds it done outside Hoot, such as in a terminal, or once you pick another version.
+
+- [`3bb3d2f`](https://github.com/Levix0501/hoot/commit/3bb3d2fa7e73ff94db6f1e55ecdf9d226acfd28f) - Opening a task on the Tasks page no longer moves its title: the title and the project's badge before it stay where the list has them.
+
 ## 0.1.0-alpha.72
 
 ### Minor Changes

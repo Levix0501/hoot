@@ -1,7 +1,7 @@
 <div align="center">
   <img src=".github/assets/icon.png" width="128" height="128" alt="Hoot">
   <h1>Hoot</h1>
-  <p><strong>Write it down. It gets done.</strong></p>
+  <p><strong>The all-in-one AI workbench</strong></p>
   <p>
     <a href="https://github.com/Levix0501/hoot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Levix0501/hoot?include_prereleases&amp;sort=semver&amp;label=release"></a>
     <a href="https://github.com/Levix0501/hoot/actions/workflows/release.yml"><img alt="Checks" src="https://img.shields.io/github/actions/workflow/status/Levix0501/hoot/release.yml?branch=main&amp;label=checks"></a>
@@ -17,34 +17,34 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshot-dark.png">
-  <img alt="Hoot's Tasks page. On the left, a problem described in plain words has become an issue, ready for the queue. On the right, the tasks in order of whose move it is: one waits for an answer, two are finished, with buttons to merge and review them, two are being worked on, two are queued and three are done." src=".github/assets/screenshot-light.png">
+  <img alt="Hoot's window. On the left, the tasks of a project, each with a light that shows how far its agent is, and with buttons to merge and review those that are done. In the middle, Claude Code has changed the product page of a shop. On the right, that page is open in a browser tab, with a note for the agent on one of its elements." src=".github/assets/screenshot-light.png">
 </picture>
 
-Hoot is a to-do list that coding agents work through. You write down what needs doing, an agent does
-it on a branch of its own, and you decide what gets merged.
+Hoot puts everything you do with coding agents in one window: say what you want, let agents build
+it, look at the result and merge it. One step leads to the next, and you never leave the bench.
 
 > [!NOTE]
-> Hoot is in early alpha: expect rough edges and changes between versions. Windows support is a
-> preview.
+> Hoot is young and changes quickly. On Windows it is a preview.
 
-## Look after the list, not the agents
+## One bench, not ten windows
 
-One agent is easy to keep up with. Five are not: each has to be started, watched and remembered, and
-by the afternoon you no longer know which terminal was waiting for what. Hoot takes that over and
-leaves you with the list.
+Working with coding agents today is mostly carrying things around. The plan is in an issue tracker,
+the agents are in terminals, the code is in an editor and the result is in a browser, and you spend
+the day copying from one to the next.
 
-A sentence in your own words becomes an issue, and the issue becomes a branch ready to merge. Every
-task gets an agent and a Git worktree of its own, so several move at once without getting in each
-other's way, or in yours.
+In Hoot they share one bench and work together. A sentence in your own words becomes an issue, and
+the issue puts an agent to work on a branch of its own. The page it builds opens beside it: point at
+what looks wrong, say so, and the agent gets your note with a picture of the spot. When it looks
+right, read the diff and click **Merge**.
 
-None of them needs watching. The list is sorted by whose move it is, so what waits for you is always
-at the top: a question, which you answer in the agent's own terminal, or a finished change. Read the
-diff, click **Merge**, and leave the rest, conflicts and all, to the agent that made the change.
+The agents on the bench are your own: the ones you already use, as many at a time as you like,
+without getting in each other's way. They keep working when you close Hoot, and you can look in on
+them from another computer or your phone.
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/Levix0501/hoot/releases). From then on
-Hoot tells you when a new one is out, and updates itself when you say so.
+Get the latest version from [Releases](https://github.com/Levix0501/hoot/releases/latest). From
+then on Hoot tells you when a new one is out, and updates itself when you say so.
 
 | Platform                   | File                       |
 | -------------------------- | -------------------------- |
@@ -56,7 +56,7 @@ On Windows, Hoot needs [Git for Windows](https://git-scm.com/downloads/win). Hoo
 signed yet, so SmartScreen may warn you: click **More info**, then **Run anyway**. With Smart App
 Control on, Windows blocks it.
 
-Hoot for iOS and Android shows the same list, so you can add to it and answer agents away from your
+With Hoot for iOS and Android you look in on your agents, answer them and add tasks away from your
 desk. It is not in the app stores yet; for now you [build it yourself](CONTRIBUTING.md#phone-app).
 
 ## Getting started
@@ -65,13 +65,9 @@ desk. It is not in the app stores yet; for now you [build it yourself](CONTRIBUT
 2. In **Settings › Agents**, turn on the agent you use, or install one there: Claude Code, Codex,
    OpenCode, Antigravity CLI or Pi. They run on the subscription you already have, and most of them
    also on an API key you add in **Settings › Providers**.
-3. In **Tasks**, say what needs doing. Once the issue reads right, click **Confirm** and pick an
-   agent, which adds it to the queue.
-4. Click **Start**. When the task is back at the top of the list, **Review** what changed and
-   **Merge** it.
-
-When you trust it with more, turn on **Auto-start** above the list, and Hoot starts what is queued
-by itself, up to five tasks at a time.
+3. Click **+** beside the project to work with the agent yourself. Or say in **Tasks** what needs
+   doing, confirm the issue, pick an agent and click **Start**: it works on a branch of its own.
+4. When a task is done, **Review** what changed and **Merge** it.
 
 > [!WARNING]
 > YOLO mode is on by default: agents edit files and run commands without asking you first, as Claude

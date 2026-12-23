@@ -2,7 +2,7 @@
   "name": "hoot",
   "version": "0.1.0-alpha.72",
   "private": true,
-  "description": "A desktop app that runs coding agent CLIs in an embedded terminal.",
+  "description": "The all-in-one AI workbench",
   "license": "MIT",
   "type": "module",
   "main": "dist-electron/main/index.js",

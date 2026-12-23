@@ -1603,6 +1603,157 @@ describe('AgentService copies and uninstalling', () => {
   })
 })
 
+/** Has the stand-in npm fail at whatever it is asked to do, as one that cannot reach its registry. */
+function failNpm(): void {
+  npmScript(`
+    npm.complain('npm error code ECONNRESET')
+    return 1
+  `)
+}
+
+/** Removes an agent's command from a global folder, as uninstalling it outside Hoot does. */
+function removeFrom(folder: string, id: NpmAgent): void {
+  fs.rmSync(commandIn(npmCommandsFolder(folder), id))
+}
+
+describe('AgentService operations with nothing left to do', () => {
+  it.each(['2.2.0', '2.3.0'])(
+    'shows a failed update until the agent is updated outside Hoot, as to %s',
+    async (version) => {
+      await installInto(prefix, 'opencode', '2.1.0')
+      failNpm()
+      const { service, agent, ended } = setup({ latest: { opencode: '2.2.0' } })
+      await service.detect()
+      service.update('opencode')
+      await ended('opencode')
+      // Read again, the agent still needs it.
+      await service.detect()
+      expect(agent('opencode').operation).toMatchObject({ ...updateTo('2.2.0'), status: 'failed' })
+      await installInto(prefix, 'opencode', version)
+      await service.detect()
+      expect(agent('opencode')).toMatchObject({ installation: { version }, operation: null })
+    },
+  )
+
+  it('shows a failed update or switch no longer once the agent is uninstalled outside Hoot', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    await installInto(prefix, 'codex', '2.0.0')
+    failNpm()
+    const { service, agent, ended } = setup({ latest: { opencode: '2.2.0' } })
+    await service.detect()
+    service.update('opencode')
+    service.setFollow('codex', { kind: 'stay', version: '1.9.0' })
+    await ended('opencode')
+    await ended('codex')
+    expect(agent('opencode').operation).toMatchObject({ kind: 'update', status: 'failed' })
+    expect(agent('codex').operation).toMatchObject({ kind: 'switch', status: 'failed' })
+    removeFrom(prefix, 'opencode')
+    removeFrom(prefix, 'codex')
+    await service.detect()
+    // Their rows offer Install again.
+    expect(agent('opencode')).toMatchObject({ installation: null, operation: null })
+    expect(agent('codex')).toMatchObject({ installation: null, operation: null })
+  })
+
+  it('shows a failed install until the agent is installed outside Hoot', async () => {
+    failNpm()
+    const { service, agent, ended } = setup()
+    await service.detect()
+    service.install('codex', 'npm')
+    await ended('codex')
+    await service.detect()
+    expect(agent('codex').operation).toMatchObject({ ...NPM_INSTALL, status: 'failed' })
+    await installInto(prefix, 'codex', '2.0.0')
+    await service.detect()
+    expect(agent('codex')).toMatchObject({ installation: { version: '2.0.0' }, operation: null })
+  })
+
+  it('shows a failed switch until the agent has its version', async () => {
+    await installInto(prefix, 'codex', '2.0.0')
+    failNpm()
+    const { service, agent, ended } = setup()
+    await service.detect()
+    service.setFollow('codex', { kind: 'stay', version: '1.9.0' })
+    await ended('codex')
+    // Another version than the one asked for leaves it to do.
+    await installInto(prefix, 'codex', '1.8.0')
+    await service.detect()
+    expect(agent('codex').operation).toMatchObject({
+      kind: 'switch',
+      version: '1.9.0',
+      status: 'failed',
+    })
+    await installInto(prefix, 'codex', '1.9.0')
+    await service.detect()
+    expect(agent('codex')).toMatchObject({ installation: { version: '1.9.0' }, operation: null })
+  })
+
+  it('shows a failed uninstall until the copy is gone', async () => {
+    const other = path.join(root, 'other-global')
+    await writeNodeCommand(path.join(npmCommandsFolder(other), 'npm'), fakeNpm())
+    await installInto(prefix, 'claude', '2.0.0')
+    await installInto(other, 'claude', '1.0.0')
+    failNpm()
+    const { service, agent, ended } = setup({ morePath: [npmCommandsFolder(other)] })
+    await service.detect()
+    service.uninstall('claude', commandIn(npmCommandsFolder(other), 'claude'))
+    await ended('claude')
+    await service.detect()
+    expect(agent('claude').operation).toMatchObject({ kind: 'uninstall', status: 'failed' })
+    removeFrom(other, 'claude')
+    await service.detect()
+    expect(agent('claude')).toMatchObject({
+      installation: { version: '2.0.0' },
+      copies: [],
+      operation: null,
+    })
+  })
+
+  it('shows a failure no longer once the user picks another version that needs nothing installed', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    await installInto(prefix, 'codex', '2.0.0')
+    failNpm()
+    const { service, agent, ended } = setup({ latest: { opencode: '2.2.0', codex: '2.0.0' } })
+    await service.detect()
+    service.update('opencode')
+    service.setFollow('codex', { kind: 'stay', version: '1.9.0' })
+    await ended('opencode')
+    await ended('codex')
+    service.setFollow('opencode', { kind: 'stay', version: '2.1.0' })
+    expect(agent('opencode').operation).toBeNull()
+    service.setFollow('codex', { kind: 'latest' })
+    expect(agent('codex').operation).toBeNull()
+  })
+
+  it('never runs a waiting update whose version is installed outside Hoot meanwhile', async () => {
+    await installInto(prefix, 'claude', '1.0.0')
+    await installInto(prefix, 'codex', '1.0.0')
+    npmScript(SLOW_NPM)
+    const { service, agent, ended } = setup()
+    await service.detect()
+    service.updateAll()
+    await vi.waitFor(() => expect(started()).toHaveLength(1), { timeout: 10_000 })
+    expect(agent('codex').operation).toEqual({ ...updateTo('2.0.0'), status: 'waiting' })
+    const ready = service.ready('codex')
+    await installInto(prefix, 'codex', '2.0.0')
+    await service.detect()
+    expect(agent('codex')).toMatchObject({ installation: { version: '2.0.0' }, operation: null })
+    expect(service.pendingOperations()).toEqual([
+      { label: 'Claude Code', kind: 'update', waiting: false },
+    ])
+    // Its sessions no longer wait for it to start.
+    await ready
+    fs.writeFileSync(path.join(root, 'go'), '')
+    await ended('claude')
+    expect(agent('claude').operation).toMatchObject({ status: 'succeeded' })
+    expect(started()).toEqual(['started @anthropic-ai/claude-code'])
+    // The queue goes on with what is asked for next.
+    service.install('opencode', 'npm')
+    await ended('opencode')
+    expect(agent('opencode').operation).toMatchObject({ kind: 'install', status: 'succeeded' })
+  })
+})
+
 describe('AgentService keeping agents up to date', () => {
   it('looks for newer versions 30 seconds after it starts keeping them up to date, then every hour', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
@@ -1764,6 +1915,23 @@ describe('AgentService keeping agents up to date', () => {
     expect(agent('opencode').operation?.status).not.toBe('failed')
     await ended('opencode')
     expect(agent('opencode').operation).toMatchObject({ ...updateTo('2.2.0'), status: 'succeeded' })
+  })
+
+  it('shows a failed update no longer once a look finds it done outside Hoot, and runs nothing', async () => {
+    await installInto(prefix, 'opencode', '2.1.0')
+    failNpm()
+    const { service, agent, ended } = setup({ latest: { opencode: '2.2.0' } })
+    service.startUpdateChecks()
+    await service.checkForUpdates()
+    await ended('opencode')
+    expect(agent('opencode').operation).toMatchObject({ ...updateTo('2.2.0'), status: 'failed' })
+    await installInto(prefix, 'opencode', '2.2.0')
+    await service.checkForUpdates()
+    expect(agent('opencode')).toMatchObject({
+      installation: { version: '2.2.0' },
+      operation: null,
+    })
+    expect(npmRuns().filter((run) => run.includes(' install '))).toHaveLength(1)
   })
 
   it('lets a session start once an update has ended, without waiting for an uninstall', async () => {

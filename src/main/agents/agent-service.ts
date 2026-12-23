@@ -639,7 +639,8 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
    * newer than the one installed and Hoot can update it. Stable never
    * installs an older version: the installation waits for Stable to catch up.
    * An agent Hoot can install no other version of follows its latest alone,
-   * and none stays on a version older than the oldest Hoot works with.
+   * and none stays on a version older than the oldest Hoot works with. The
+   * failure of an operation before the pick is no longer shown.
    */
   setFollow(id: CodingToolId, follow: AgentFollow): void {
     const record = this.record(id)
@@ -648,6 +649,7 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
     if (follow.kind !== 'latest' && !record.tool.versions) return
     if (follow.kind === 'stay' && belowMinimumVersion(id, follow.version)) return
     this.follows.set(id, follow)
+    record.operation = null
     const installed = record.installation?.version ?? null
     if (installed !== null) {
       if (follow.kind === 'stay') {
@@ -914,7 +916,8 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
    * Reads the login shell environment again, then looks for these agents'
    * installations and their other copies and reads their versions; also
    * where Install puts an agent with npm, and the version of the node that
-   * sessions run agents with. Returns what it found for each, also when a
+   * sessions run agents with. An operation it finds with nothing left to do
+   * is dropped (see `dropDone`). Returns what it found for each, also when a
    * later reading has started since, whose result then stands instead.
    */
   private async readInstallations(
@@ -963,6 +966,7 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
               record.installation = installation
               record.copies = installation === null ? [] : copies
               record.detected = true
+              this.dropDone(record)
             }
             return installation
           } finally {
@@ -1131,6 +1135,46 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
       }),
     )
     return copies.filter((copy): copy is Copy => copy !== null)
+  }
+
+  /**
+   * Drops an agent's operation that waits, or that failed, once it has
+   * nothing left to do (see `isDone`): the agent's row then shows what there
+   * is to do now, rather than a failure that no longer matters.
+   */
+  private dropDone(record: AgentRecord): void {
+    const operation = record.operation
+    if (operation?.state.status !== 'waiting' && operation?.state.status !== 'failed') return
+    if (!this.isDone(record, operation.target)) return
+    this.queue = this.queue.filter((queued) => queued !== record)
+    operation.ended.resolve()
+    record.operation = null
+  }
+
+  /**
+   * Whether an operation has nothing left to do, by what was read of its
+   * agent last, as when the agent's own updater, or the user in a terminal,
+   * has done it since: an install, once the agent is installed and runs; an
+   * update, once it has the version or a newer one; a switch, once it has the
+   * version; either of these also once the agent is no longer installed; and
+   * an uninstall, once the copy is gone.
+   */
+  private isDone(record: AgentRecord, target: AgentOperationTarget): boolean {
+    const installation = record.installation
+    const version = installation?.version ?? null
+    switch (target.kind) {
+      case 'install':
+        return version !== null
+      case 'update':
+        if (installation === null) return true
+        return (
+          version !== null && target.version !== null && !isNewerVersion(target.version, version)
+        )
+      case 'switch':
+        return installation === null || version === target.version
+      case 'uninstall':
+        return this.copyAt(record, target.path) === null
+    }
   }
 
   private enqueue(id: CodingToolId, target: AgentOperationTarget): void {

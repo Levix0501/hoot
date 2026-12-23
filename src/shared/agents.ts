@@ -201,7 +201,11 @@ export interface AgentState {
    * installed some other way, as by Homebrew, npm's package does not apply.
    */
   nodeRequirement: UnmetNodeRequirement | null
-  /** Its operation that waits, runs, or ended last since Hoot started. */
+  /**
+   * Its operation that waits, runs, or ended last since Hoot started; `null`
+   * also once one that waited or failed has nothing left to do, or the user
+   * has picked what the agent follows again.
+   */
   operation: AgentOperation | null
   /**
    * The models, and Default's effort levels, that the last detection read

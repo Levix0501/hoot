@@ -30,9 +30,17 @@ import {
 } from 'react'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/utils'
-import { changedFiles, hasLines, type ChangedFile } from '../../lib/worktree-changes'
+import { hasLines, type ChangedFile } from '../../lib/worktree-changes'
 import { useAppStore } from '../../store/app-store'
-import type { WorkItem } from '../../store/work-items'
+import {
+  filesToReview,
+  noteAgentAtWork,
+  takeChanges,
+  UNREAD,
+  useChanges,
+  type ReadChanges,
+} from '../../store/changes-store'
+import { readyToReview, type WorkItem } from '../../store/work-items'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { TREE_STYLE } from '../files/file-tree-pane'
 import { StatusIcon } from '../issues/issue-icons'
@@ -46,59 +54,56 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { MergeMenu } from './merge-menu'
 
-/** What an issue's worktree changed, as read last, or why that could not be told. */
-export interface ItemChanges {
-  /** The changed files, in a file tree's order; `null` until first read. */
-  files: readonly ChangedFile[] | null
-  /** Why they could not be read, the last time they could not. */
-  failure: string | null
-}
-
-/** What each worktree changed as read last, by its path, which shows at once as its changes open again. */
-const lastRead = new Map<string, readonly ChangedFile[]>()
-
 /**
  * What an issue's worktree changed (see `WorktreeChange`), read as this
  * starts, and again as the issue's light changes, as when its agent stops,
- * and as the window comes to the front, as after a file changed elsewhere.
+ * also while the window is in the background, and as the window comes to the
+ * front, as after a file changed elsewhere. Nothing is read without an issue.
  */
-export function useItemChanges(item: WorkItem | null): ItemChanges {
+export function useItemChanges(item: WorkItem | null): ReadChanges {
   const projectRoot = item?.projectRoot ?? null
   const worktreePath = item?.worktree?.path ?? null
   const light = item?.state ?? null
-  const focused = useAppStore((state) => state.windowFocused)
-  const [changes, setChanges] = useState<ItemChanges>(() => ({
-    files: worktreePath === null ? null : (lastRead.get(worktreePath) ?? null),
-    failure: null,
-  }))
-  const shown = useRef(changes.files)
+  const atRest = item !== null && readyToReview(item)
 
   useEffect(() => {
-    if (projectRoot === null || worktreePath === null || !focused) return
-    let live = true
-    void api.readWorktreeChanges(projectRoot, worktreePath).then((result) => {
-      if (!live) return
-      if (!result.ok) {
-        setChanges((current) => ({ ...current, failure: result.message }))
-        return
-      }
-      const files = changedFiles(shown.current, result.files)
-      lastRead.set(worktreePath, files)
-      if (files === shown.current) {
-        setChanges((current) => (current.failure === null ? current : { files, failure: null }))
-        return
-      }
-      shown.current = files
-      setChanges({ files, failure: null })
+    if (projectRoot === null || worktreePath === null) return
+    // The read begun last, whose result alone counts.
+    let last = 0
+    const read = async () => {
+      const turn = ++last
+      const result = await api.readWorktreeChanges(projectRoot, worktreePath)
+      if (turn === last) takeChanges(worktreePath, result, atRest)
+    }
+    void read()
+    const unsubscribe = useAppStore.subscribe((state, previous) => {
+      if (state.windowFocused && !previous.windowFocused) void read()
     })
     return () => {
-      live = false
+      last = -1
+      unsubscribe()
     }
     // The light is not read, but a new one, as when the agent stops, reads the files again.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [projectRoot, worktreePath, light, focused])
+  }, [projectRoot, worktreePath, light, atRest])
 
-  return changes
+  return useChanges(
+    (state) => (worktreePath === null ? undefined : state.byWorktree[worktreePath]) ?? UNREAD,
+  )
+}
+
+/**
+ * The files an issue's row offers to merge and review once its agent stopped
+ * (see `readyToReview`), as soon as they are read then; `null` otherwise, as
+ * when its worktree changed nothing (see `filesToReview`).
+ */
+export function useFilesToReview(item: WorkItem | null): readonly ChangedFile[] | null {
+  const worktreePath = item?.worktree?.path ?? null
+  const ready = item !== null && readyToReview(item)
+  useEffect(() => {
+    if (worktreePath !== null && !ready) noteAgentAtWork(worktreePath)
+  }, [worktreePath, ready])
+  return filesToReview(useItemChanges(ready ? item : null))
 }
 
 /** The colors of lines added and removed, as Git's. */
@@ -127,14 +132,11 @@ export function LineCounts({
 }
 
 /**
- * The lines an issue's worktree adds and removes in all (see
- * `useItemChanges`), as its Review says them after the word (see
- * `LineCounts`), in `COUNT_COLORS` that it sets; nothing until they are
- * read, nor without any.
+ * The lines the files an issue's worktree changed add and remove in all, as
+ * its Review says them after the word (see `LineCounts`), in `COUNT_COLORS`
+ * that it sets; nothing without any, as for binary files.
  */
-export function ReviewCounts({ item }: { item: WorkItem }) {
-  const { files } = useItemChanges(item)
-  if (files === null) return null
+export function ReviewCounts({ files }: { files: readonly ChangedFile[] }) {
   const added = files.reduce((sum, file) => sum + file.added, 0)
   const removed = files.reduce((sum, file) => sum + file.removed, 0)
   if (added === 0 && removed === 0) return null
@@ -337,7 +339,7 @@ export function ChangesView({
   end,
 }: {
   item: WorkItem
-  changes: ItemChanges
+  changes: ReadChanges
   lead?: ReactNode
   end?: ReactNode
 }) {

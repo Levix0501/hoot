@@ -42,7 +42,12 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/contex
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
 import { Spinner } from './ui/spinner'
-import { useReadyItem, WorktreeActions, WorktreeActionsRoom } from './worktree-actions'
+import {
+  useReadyWork,
+  WorktreeActions,
+  WorktreeActionsRoom,
+  type ReadyWork,
+} from './worktree-actions'
 
 /**
  * What the menus say about a locked worktree, below Delete or Remove, which
@@ -68,8 +73,8 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
 
 /**
  * What a worktree's `⋯` menu and its context menu hold, the same in both:
- * while its issue's agent stopped with work for the user to take over (see
- * `useReadyItem`), first Review, which opens its changes over the page; the
+ * while its issue's agent stopped with changes to take over (see
+ * `useReadyWork`), first Review, which opens its changes over the page; the
  * agents to start a session with in the worktree, and Terminal, which starts
  * a Terminal session in it; New Worktree…, which opens the New Worktree
  * dialog for a worktree made from this one; Merge, which has the agent that
@@ -87,11 +92,14 @@ export function WorktreeMenuEntries({
   components,
   projectRoot,
   worktree,
+  ready,
   testId,
 }: {
   components: MenuParts
   projectRoot: string
   worktree: WorktreeRow
+  /** What it has for the user to take over (see `useReadyWork`). */
+  ready: ReadyWork | null
   /** The prefix of the items' test ids, which tells the `⋯` menu from the context menu. */
   testId: string
 }) {
@@ -99,7 +107,6 @@ export function WorktreeMenuEntries({
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   const removeMissingWorktree = useAppStore((state) => state.removeMissingWorktree)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
-  const ready = useReadyItem(worktree)
   const { Item, Separator, Sub, SubTrigger, SubContent } = components
 
   const newWorktree = () => openNewWorktreeDialog(projectRoot, { path: worktree.path, name: title })
@@ -143,7 +150,7 @@ export function WorktreeMenuEntries({
     <>
       {ready !== null && (
         <>
-          <Item onClick={() => showChanges(ready.issue.id)} data-testid={`${testId}-review`}>
+          <Item onClick={() => showChanges(ready.item.issue.id)} data-testid={`${testId}-review`}>
             <FileDiffIcon />
             Review
           </Item>
@@ -207,8 +214,8 @@ export function WorktreeMenuEntries({
  * session's close button shows, as on the session's own row, or the closed
  * one's archive button.
  *
- * Once the agent of the worktree's issue stopped with work for the user to
- * take over, Merge and Review are on a line of their own under its branch
+ * Once the agent of the worktree's issue stopped with changes for the user
+ * to take over, Merge and Review are on a line of their own under its branch
  * (see `WorktreeActions`).
  *
  * While the worktree is being deleted, its row stays as it was, grey, but
@@ -248,7 +255,7 @@ export function WorktreeItem({
         ? null
         : open.stateSince
       : (closed?.lastOpenedAt ?? null)
-  const ready = useReadyItem(worktree)
+  const ready = useReadyWork(worktree)
   // Its branch or its line of buttons, or both, under its name.
   const stacked = twoLines || ready !== null
   // Its one session's button is at its end.
@@ -398,6 +405,7 @@ export function WorktreeItem({
               components={dropdownMenuParts}
               projectRoot={projectRoot}
               worktree={worktree}
+              ready={ready}
               testId="worktree"
             />
           </DropdownMenuContent>
@@ -443,7 +451,7 @@ export function WorktreeItem({
           />
         )}
         {ready !== null && (
-          <WorktreeActions item={ready} className={cn(deleting && 'opacity-50')} />
+          <WorktreeActions work={ready} className={cn(deleting && 'opacity-50')} />
         )}
       </ContextMenuTrigger>
 
@@ -452,6 +460,7 @@ export function WorktreeItem({
           components={contextMenuParts}
           projectRoot={projectRoot}
           worktree={worktree}
+          ready={ready}
           testId="worktree-context"
         />
       </ContextMenuContent>

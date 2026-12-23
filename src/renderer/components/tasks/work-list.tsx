@@ -13,14 +13,9 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { projectHue } from '../../lib/project-badge'
 import { cn } from '../../lib/utils'
+import type { ChangedFile } from '../../lib/worktree-changes'
 import { focusAfterOverlay, isBeingDeleted, useAppStore } from '../../store/app-store'
-import {
-  readyToReview,
-  workItems,
-  workSections,
-  type WorkItem,
-  type WorkSections,
-} from '../../store/work-items'
+import { workItems, workSections, type WorkItem, type WorkSections } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
 import { listedSessions } from '../../store/worktree-rows'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
@@ -47,7 +42,7 @@ import { AutoStartMenu } from './auto-start-menu'
 import { queuedAgent } from './chat-parts'
 import { WORK_ROW, WORK_SCROLL } from './fly'
 import { MergeMenu } from './merge-menu'
-import { COUNT_COLORS, ReviewCounts } from './work-changes'
+import { COUNT_COLORS, ReviewCounts, useFilesToReview } from './work-changes'
 
 /** The work the list shows, in its parts (see `workItems`), as the window has it now. */
 export function useWorkSections(): WorkSections {
@@ -99,9 +94,18 @@ function StartButton({ item }: { item: WorkItem }) {
 
 /**
  * What merges an issue's worktree, and what opens its changes (`onReview`),
- * saying how many lines its worktree adds and removes (see `ReviewCounts`).
+ * saying how many lines the `files` it changed add and remove (see
+ * `ReviewCounts`).
  */
-function MergeReview({ item, onReview }: { item: WorkItem; onReview: ReviewWork }) {
+function MergeReview({
+  item,
+  files,
+  onReview,
+}: {
+  item: WorkItem
+  files: readonly ChangedFile[]
+  onReview: ReviewWork
+}) {
   return (
     <>
       <MergeMenu
@@ -119,7 +123,7 @@ function MergeReview({ item, onReview }: { item: WorkItem; onReview: ReviewWork 
         data-testid="work-review"
       >
         Review
-        <ReviewCounts item={item} />
+        <ReviewCounts files={files} />
       </Button>
     </>
   )
@@ -278,7 +282,7 @@ function StartedMenuEntries({
  * title; and at its end the agent it is queued for or that works on it, and
  * how long it has been where it is (see `WorkItem.since`). Under its title, a
  * queued issue's row has what starts it, and that of an issue whose agent
- * stopped with work for the user to take over (see `readyToReview`) what
+ * stopped with changes to take over (see `useFilesToReview`) what
  * merges its worktree and what opens its changes (`onReview`), beside the
  * row's own button, which they cannot be inside. A click on the row but its
  * buttons opens the issue's panel from the row (`onOpen`, see `WorkPanel`);
@@ -302,11 +306,13 @@ function WorkRow({
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const deleting = useAppStore((state) => isBeingDeleted(state, item.worktree?.path ?? null))
   const done = item.stage === 'done'
-  const buttons = readyToReview(item)
-    ? 'merge'
-    : item.stage === 'queued' && !sending
-      ? 'start'
-      : null
+  const files = useFilesToReview(item)
+  const buttons =
+    files !== null ? (
+      <MergeReview item={item} files={files} onReview={onReview} />
+    ) : item.stage === 'queued' && !sending ? (
+      <StartButton item={item} />
+    ) : null
   const row = { className: 'group/row relative', inert: deleting, [WORK_ROW]: item.issue.id }
   const content = (
     <>
@@ -365,11 +371,7 @@ function WorkRow({
           className={cn('absolute bottom-2 flex items-center gap-1.5', deleting && 'opacity-50')}
           style={{ left: TITLE_INDENT }}
         >
-          {buttons === 'start' ? (
-            <StartButton item={item} />
-          ) : (
-            <MergeReview item={item} onReview={onReview} />
-          )}
+          {buttons}
         </span>
       )}
     </>

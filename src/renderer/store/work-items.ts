@@ -112,9 +112,10 @@ const AT_WORK = URGENCY.working
 const STOPPED: ReadonlySet<SessionState> = new Set(['done', 'idle', 'ended'])
 
 /**
- * Whether an issue's agent stopped with work in its worktree for the user to
- * take over, which the issue's card offers to merge or review: not while the
- * agent works or waits on the user, nor once it failed.
+ * Whether an issue's agent stopped in its worktree, for the user to take
+ * over what it changed there, if anything, which the issue's row then offers
+ * to merge and review (see `filesToReview`): not while the agent works or
+ * waits on the user, nor once it failed.
  */
 export function readyToReview(item: Pick<WorkItem, 'state' | 'worktree'>): boolean {
   return item.worktree !== null && item.state !== null && STOPPED.has(item.state)

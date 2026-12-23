@@ -3,22 +3,31 @@ import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { worktreeIssue } from '../../shared/worktrees'
 import { cn } from '../lib/utils'
+import type { ChangedFile } from '../lib/worktree-changes'
 import { useAppStore } from '../store/app-store'
 import { showChanges } from '../store/review-store'
-import { readyToReview, workItems, type WorkItem } from '../store/work-items'
+import { workItems, type WorkItem } from '../store/work-items'
 import { useWorkQueue } from '../store/work-queue-store'
 import { listedSessions, type WorktreeRow } from '../store/worktree-rows'
 import { MergeMenu } from './tasks/merge-menu'
-import { COUNT_COLORS, ReviewCounts } from './tasks/work-changes'
+import { COUNT_COLORS, ReviewCounts, useFilesToReview } from './tasks/work-changes'
 import { Button } from './ui/button'
 
+/** What a worktree has for the user to take over (see `useReadyWork`). */
+export interface ReadyWork {
+  /** The issue the worktree was made for, as the Tasks page lists it. */
+  item: WorkItem
+  /** The files it changed, one at least. */
+  files: readonly ChangedFile[]
+}
+
 /**
- * The issue a worktree was made for (see `worktreeIssue`), as the Tasks page
- * lists it, while its agent stopped with work there for the user to take
- * over (see `readyToReview`); `null` otherwise, as for a worktree of no
- * issue.
+ * The issue a worktree was made for (see `worktreeIssue`), once its agent
+ * stopped with changes there for the user to take over (see
+ * `useFilesToReview`); `null` otherwise, as when it changed nothing, or for a
+ * worktree of no issue.
  */
-export function useReadyItem(worktree: WorktreeRow): WorkItem | null {
+export function useReadyWork(worktree: WorktreeRow): ReadyWork | null {
   const issueId = worktreeIssue(worktree)
   const issue = useAppStore((state) =>
     issueId === null ? undefined : state.issues.find((candidate) => candidate.id === issueId),
@@ -29,9 +38,9 @@ export function useReadyItem(worktree: WorktreeRow): WorkItem | null {
   const savedSessions = useAppStore(useShallow((state) => listedSessions(state).savedSessions))
   const sending = useAppStore((state) => state.sendingIssues)
   const queued = useWorkQueue((state) => state.queued)
-  return useMemo(() => {
+  const item = useMemo(() => {
     if (issue === undefined) return null
-    const [item] = workItems({
+    const [listed] = workItems({
       issues: [issue],
       projects,
       worktrees,
@@ -40,10 +49,10 @@ export function useReadyItem(worktree: WorktreeRow): WorkItem | null {
       queued,
       sending,
     })
-    return item !== undefined && item.worktree?.path === worktree.path && readyToReview(item)
-      ? item
-      : null
+    return listed !== undefined && listed.worktree?.path === worktree.path ? listed : null
   }, [issue, projects, worktrees, sessions, savedSessions, queued, sending, worktree.path])
+  const files = useFilesToReview(item)
+  return item === null || files === null ? null : { item, files }
 }
 
 /** The class of a button in a row of the sidebar: 20px high, a size under the Tasks page's. */
@@ -55,15 +64,21 @@ export function WorktreeActionsRoom() {
 }
 
 /**
- * What a worktree's row offers once its issue's agent stopped with work for
- * the user to take over (see `useReadyItem`), on a line of their own under
+ * What a worktree's row offers once its issue's agent stopped with changes
+ * to take over (see `useReadyWork`), on a line of their own under
  * its branch, where its text starts, over the room the row leaves for them
  * (see `WorktreeActionsRoom`), away from its own buttons: Merge, as the Tasks
  * page's (see `MergeMenu`), and Review, which opens the worktree's changes
  * over the page (see `ChangesPanel`), saying how many lines it adds and
  * removes.
  */
-export function WorktreeActions({ item, className }: { item: WorkItem; className?: string }) {
+export function WorktreeActions({
+  work: { item, files },
+  className,
+}: {
+  work: ReadyWork
+  className?: string
+}) {
   return (
     <span
       className={cn('absolute bottom-[5px] left-[44px] flex items-center gap-1.5', className)}
@@ -83,7 +98,7 @@ export function WorktreeActions({ item, className }: { item: WorkItem; className
         data-testid="worktree-row-review"
       >
         Review
-        <ReviewCounts item={item} />
+        <ReviewCounts files={files} />
       </Button>
     </span>
   )

@@ -38,7 +38,7 @@ body:
       description: In Hoot, open **Settings › About**, click **Copy** next to **Environment** and paste it here. If Hoot does not start, give your Hoot version and system instead.
       render: text
       placeholder: |
-        Hoot 0.1.0-alpha.11
+        Hoot 0.1.0
         macOS 26.3.1 (arm64)
         Electron 44.7.0
     validations:

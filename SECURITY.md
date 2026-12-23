@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Hoot is in alpha, so only the latest release gets security fixes. Please check that a problem still
-happens in it before you report it.
+Only the latest release gets security fixes. Please check that a problem still happens in it before
+you report it.
 
 ## Reporting a vulnerability
 

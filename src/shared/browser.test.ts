@@ -101,50 +101,34 @@ describe('notesParts', () => {
     element: { label: 'svg', text: '', selector: 'header > svg', size: '24×24', styles: '' },
   }
 
-  it('pastes the address on a line of its own, then the notes, each picture on its own', () => {
-    expect(notesParts('http://localhost:5173/settings', [save, logo], ['/m/1.png', null])).toEqual([
-      { kind: 'text', text: '\nhttp://localhost:5173/settings' },
-      { kind: 'text', text: '\n\n1. button.save “Save changes” ' },
-      { kind: 'picture', path: '/m/1.png' },
-      {
-        kind: 'text',
-        text: [
-          '',
-          '   main.settings > div.actions > button.save · 123×36',
-          '   color #ffffff · background #1447e6',
-          '   Make it a secondary button',
-          '   and smaller',
-          '',
-          '2. svg',
-          '   header > svg · 24×24',
-        ].join('\n'),
-      },
-    ])
-  })
-
-  it('pastes the notes as one piece without pictures', () => {
-    expect(notesParts('http://localhost/', [logo])).toEqual([
-      { kind: 'text', text: '\nhttp://localhost/' },
-      { kind: 'text', text: '\n\n1. svg\n   header > svg · 24×24' },
+  it('pastes the address on a line of its own, then the notes', () => {
+    expect(notesParts('http://localhost:5173/settings', [save, logo])).toEqual([
+      '\nhttp://localhost:5173/settings',
+      [
+        '',
+        '',
+        '1. button.save “Save changes”',
+        '   main.settings > div.actions > button.save · 123×36',
+        '   color #ffffff · background #1447e6',
+        '   Make it a secondary button',
+        '   and smaller',
+        '',
+        '2. svg',
+        '   header > svg · 24×24',
+      ].join('\n'),
     ])
   })
 
   it('ends with how to look at the page for an agent not told of it', () => {
-    expect(notesParts('http://localhost/', [logo], [], true)).toEqual([
-      { kind: 'text', text: '\nhttp://localhost/' },
-      { kind: 'text', text: `\n\n1. svg\n   header > svg · 24×24${BROWSER_COMMANDS_HINT}` },
+    expect(notesParts('http://localhost/', [logo], true)).toEqual([
+      '\nhttp://localhost/',
+      `\n\n1. svg\n   header > svg · 24×24${BROWSER_COMMANDS_HINT}`,
     ])
-    expect(notesParts('http://localhost/', [logo], ['/m/1.png'], true).at(-1)).toEqual({
-      kind: 'text',
-      text: `\n   header > svg · 24×24${BROWSER_COMMANDS_HINT}`,
-    })
   })
 
   it('makes what the page gave safe to paste', () => {
     const note = { ...save, text: 'a\u001b[201~b', element: { ...save.element, text: 'x\u0003' } }
-    const pasted = notesParts('http://localhost/', [note], ['/m/\u001b.png'])
-      .map((part) => (part.kind === 'text' ? part.text : part.path))
-      .join('')
+    const pasted = notesParts('http://localhost/', [note]).join('')
     // oxlint-disable-next-line no-control-regex
     expect(pasted).not.toMatch(/[\u0000-\u0008\u001b]/)
   })

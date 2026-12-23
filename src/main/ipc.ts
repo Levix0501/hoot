@@ -8,7 +8,6 @@ import {
   dialog,
   ipcMain,
   shell,
-  webContents,
   type BrowserWindow,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -89,7 +88,6 @@ import {
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
 import { isBrowserAddress, isLoopbackLink, type RunningPage } from '../shared/browser'
-import { isBrowserPageOf, saveBrowserPicture } from './browser/browser-tabs'
 import { runningPages } from './browser/running-pages'
 import {
   ROUTINE_NAME_MAX_LENGTH,
@@ -2569,25 +2567,6 @@ export function registerIpc(deps: IpcDependencies): void {
       // The folder that a file of the server's working directory would be in.
       const place = await deps.fileOpener.placeOf(path.join(directory, 'server'))
       return place !== null && folderKey(place.folder) !== (worktreePath ?? root)
-    })
-  })
-  handle(IpcChannel.saveBrowserPicture, async (event, ...args): Promise<string | null> => {
-    const parsed = z
-      .tuple([
-        z.number().int().positive(),
-        z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
-        sessionId,
-      ])
-      .safeParse(args)
-    if (!parsed.success) return null
-    const [contentsId, rect, id] = parsed.data
-    const page = webContents.fromId(contentsId)
-    if (page === undefined || !isBrowserPageOf(page, event.sender)) return null
-    const folder = deps.sessions.folderOf(id)
-    if (folder === null || isRemotePath(folder)) return null
-    return saveBrowserPicture(page, rect, folder).catch((error: unknown) => {
-      console.error('Could not save a picture of a page:', error)
-      return null
     })
   })
   handle(

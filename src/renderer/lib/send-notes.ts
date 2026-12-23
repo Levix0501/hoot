@@ -1,22 +1,13 @@
 import { BROWSER_SKILL, notesParts, pasteSafe } from '../../shared/browser'
-import { BrowserMessage, type PageNote, type ViewRect } from '../../shared/browser-page'
-import { catalogModelOf, findProvider } from '../../shared/providers'
-import { isRemotePath } from '../../shared/remote'
-import { CODING_TOOL_IDS, type CodingToolId } from '../../shared/tools'
+import { BrowserMessage } from '../../shared/browser-page'
 import {
   getSessionTerminal,
   layoutIn,
   shownSessionName,
   useAppStore,
-  type AppState,
   type UiSession,
 } from '../store/app-store'
-import {
-  browserTabOf,
-  useBrowserStore,
-  webviewOf,
-  type WebviewElement,
-} from '../store/browser-store'
+import { browserTabOf, useBrowserStore, webviewOf } from '../store/browser-store'
 import { useBuiltins } from '../store/builtins-store'
 import { browserTab, neighborPane, paneOf, sessionTab } from '../store/pane-layout'
 import { tabKey, tabStrip } from '../store/session-order'
@@ -27,113 +18,8 @@ import { toast } from './toast'
 /** How long the Enter that sends what was pasted waits after the paste, as a person's would. */
 const ENTER_DELAY_MS = 50
 
-/**
- * How long the paste after a picture's path waits: Claude Code reads the
- * picture first, and puts it where it was pasted only when nothing else was
- * pasted meanwhile.
- */
-const PICTURE_DELAY_MS = 100
-
 /** How long a new session's agent is waited for to be ready for the notes. */
 const READY_TIMEOUT_MS = 120_000
-
-let lastRequest = 0
-
-/** Answers of browser tabs' pages to the window's requests, by request. */
-const pending = new Map<number, (value: unknown) => void>()
-
-/** A page answered a request of the window's (see `BrowserMessage.reply`). */
-export function pageReplied(request: unknown, value: unknown): void {
-  if (typeof request !== 'number') return
-  pending.get(request)?.(value)
-  pending.delete(request)
-}
-
-/** Asks a browser tab's page something, and waits for its answer: `null` if none comes in time. */
-function ask(webview: WebviewElement, channel: string, ...args: unknown[]): Promise<unknown> {
-  lastRequest += 1
-  const request = lastRequest
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      pending.delete(request)
-      resolve(null)
-    }, 5_000)
-    pending.set(request, (value) => {
-      clearTimeout(timer)
-      resolve(value)
-    })
-    void webview.send(channel, request, ...args).catch(() => {
-      pending.delete(request)
-      clearTimeout(timer)
-      resolve(null)
-    })
-  })
-}
-
-function isViewRect(value: unknown): value is ViewRect {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    ['x', 'y', 'width', 'height'].every(
-      (key) => typeof (value as Record<string, unknown>)[key] === 'number',
-    )
-  )
-}
-
-/**
- * Whether a session's agent is given pictures: an agent on this computer
- * whose model takes images, as models.dev tells, or whose model it does not
- * tell of, as of an agent on its own configuration, whose models do.
- */
-export function takesPictures(
-  state: Pick<AppState, 'chats' | 'savedSessions' | 'providers' | 'modelCatalogs'>,
-  session: UiSession,
-): boolean {
-  if (isRemotePath(session.projectRoot)) return false
-  if (!(CODING_TOOL_IDS as readonly string[]).includes(session.toolId)) return false
-  const conversation =
-    session.chatId !== null
-      ? state.chats.find((chat) => chat.id === session.chatId)
-      : session.savedSessionId !== null
-        ? state.savedSessions.find((saved) => saved.id === session.savedSessionId)
-        : undefined
-  const agentId = conversation?.agentId ?? session.agentId
-  const agent = state.providers?.agents.find((candidate) => candidate.id === agentId)
-  const model = conversation?.model ?? agent?.model ?? null
-  const providerId = conversation?.providerId ?? session.providerId ?? agent?.providerId ?? null
-  if (model === null || providerId === null) return true
-  const provider = findProvider(state.providers?.providers ?? [], providerId)
-  if (provider === undefined) return true
-  const info = catalogModelOf(state.modelCatalogs, session.toolId as CodingToolId, provider, model)
-  return info?.input === undefined || info.input.includes('image')
-}
-
-/**
- * Takes a picture of each note's element as the page shows it, saved where
- * the session's agent is given it, and gives their paths by note (`null`
- * for a note whose element is no longer in the page). The page is put back
- * as it was afterwards.
- */
-async function takePictures(
-  webview: WebviewElement,
-  notes: readonly PageNote[],
-  sessionId: string,
-): Promise<(string | null)[]> {
-  const pictures: (string | null)[] = []
-  try {
-    for (const note of notes) {
-      const rect = await ask(webview, BrowserMessage.frameNote, note.id)
-      pictures.push(
-        isViewRect(rect)
-          ? await api.saveBrowserPicture(webview.getWebContentsId(), rect, sessionId)
-          : null,
-      )
-    }
-  } finally {
-    await ask(webview, BrowserMessage.frameNote, null)
-  }
-  return pictures
-}
 
 function sessionOf(id: string): UiSession | undefined {
   return useAppStore.getState().sessions.find((session) => session.id === id)
@@ -171,13 +57,13 @@ function browserSkillInstalled(): boolean {
 /**
  * Sends the notes of a browser tab's page to the agent of a session, as
  * though the user typed them into its terminal and pressed Enter: the
- * address, and for each note its element, with a picture of it for an agent
- * whose model takes pictures (see `notesParts`), and what the note says,
- * each piece pasted after the other before the Enter. An agent that works
- * takes them up as it does a message typed then (Claude Code adds them to
- * its turn). Nothing is sent to a session waiting for the user's answer,
- * which Enter would give, and the notes stay. Once sent, they leave the
- * page, and the session shows beside the page when it is in another pane.
+ * address, and for each note its element and what the note says (see
+ * `notesParts`), each piece pasted after the other before the Enter. An
+ * agent that works takes them up as it does a message typed then (Claude
+ * Code adds them to its turn). Nothing is sent to a session waiting for the
+ * user's answer, which Enter would give, and the notes stay. Once sent,
+ * they leave the page, and the session shows beside the page when it is in
+ * another pane.
  */
 export async function sendNotes(tabId: string, sessionId: string): Promise<void> {
   const tab = browserTabOf(tabId)
@@ -198,20 +84,10 @@ export async function sendNotes(tabId: string, sessionId: string): Promise<void>
   const { update } = useBrowserStore.getState()
   update(tabId, { sending: true })
   try {
-    const notes = tab.notes
-    const pictures = takesPictures(useAppStore.getState(), session)
-      ? await takePictures(webview, notes, sessionId)
-      : []
     // Codex cannot be given the skill that tells the other agents of hoot's
     // browser commands, so the notes do, unless the user uninstalled it.
     const hint = session.toolId === 'codex' && browserSkillInstalled()
-    for (const part of notesParts(tab.url, notes, pictures, hint)) {
-      if (part.kind === 'text') paste(sessionId, part.text)
-      else {
-        paste(sessionId, part.path)
-        await wait(PICTURE_DELAY_MS)
-      }
-    }
+    for (const part of notesParts(tab.url, tab.notes, hint)) paste(sessionId, part)
     await wait(ENTER_DELAY_MS)
     const now = sessionOf(sessionId)
     if (now === undefined || now.status === 'exited') return

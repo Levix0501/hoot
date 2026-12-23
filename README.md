@@ -34,7 +34,7 @@ the day copying from one to the next.
 
 In Hoot they share one bench and work together. A sentence in your own words becomes an issue, and
 the issue puts an agent to work on a branch of its own. The page it builds opens beside it: point at
-what looks wrong, say so, and the agent gets your note with a picture of the spot. When it looks
+what looks wrong, say so, and the agent gets your note and the exact spot it is about. When it looks
 right, read the diff and click **Merge**.
 
 The agents on the bench are your own: the ones you already use, as many at a time as you like,

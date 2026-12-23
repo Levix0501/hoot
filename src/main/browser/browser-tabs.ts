@@ -1,15 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import {
-  session,
-  type BrowserWindow,
-  type NativeImage,
-  type Rectangle,
-  type WebContents,
-} from 'electron'
+import { session, type BrowserWindow, type NativeImage } from 'electron'
 import { BROWSER_PARTITION, browserKeyOf, isBrowserAddress } from '../../shared/browser'
-import type { ViewRect } from '../../shared/browser-page'
 import { IpcChannel } from '../../shared/ipc'
 import { primaryModifierFor } from '../../shared/shortcuts'
 import { GIVEN_MEDIA_FOLDER } from '../issues/issue-media'
@@ -99,42 +92,6 @@ export function setUpBrowserTabs(window: BrowserWindow, preload: string): void {
       host.send(IpcChannel.browserKey, guest.id, key)
     })
   })
-}
-
-/**
- * Whether `contents` are a browser tab's page in the window `host` shows:
- * those of a `<webview>` of its, which the window may take pictures of.
- */
-export function isBrowserPageOf(contents: WebContents | undefined, host: WebContents): boolean {
-  return (
-    contents !== undefined && contents.getType() === 'webview' && contents.hostWebContents === host
-  )
-}
-
-/** The part of a page's view a picture is taken of: `rect`, in whole pixels, inside the view. */
-function pictureRect(rect: ViewRect): Rectangle | null {
-  const x = Math.max(0, Math.floor(rect.x))
-  const y = Math.max(0, Math.floor(rect.y))
-  const width = Math.ceil(rect.x + rect.width) - x
-  const height = Math.ceil(rect.y + rect.height) - y
-  return width > 0 && height > 0 ? { x, y, width, height } : null
-}
-
-/**
- * Takes a picture of the part `rect` of a browser tab's page as it shows now,
- * and saves it as a PNG file in `.hoot/tmp/media` of `folder`, a session's
- * working folder, where its agent is given it. Gives the file's path, or
- * `null` when there is nothing to take a picture of.
- */
-export async function saveBrowserPicture(
-  page: WebContents,
-  rect: ViewRect,
-  folder: string,
-): Promise<string | null> {
-  const area = pictureRect(rect)
-  if (area === null) return null
-  const image = await page.capturePage(area)
-  return image.isEmpty() ? null : savePagePicture(image, folder)
 }
 
 /**

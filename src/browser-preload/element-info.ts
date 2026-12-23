@@ -3,8 +3,11 @@ import type { NotedElement } from '../shared/browser-page'
 /** How much of an element's text a note quotes. */
 const MAX_TEXT = 48
 
-/** How many elements, the one noted included, its place in the page names at most. */
-const MAX_DEPTH = 4
+/** How many elements, the one noted included, its place in the page names, unless it takes more to tell it apart. */
+const USUAL_DEPTH = 4
+
+/** A class or an id that a selector can name as it is. */
+const PLAIN_NAME = /^-?[A-Za-z_][\w-]*$/
 
 let canvas: CanvasRenderingContext2D | null | undefined
 
@@ -36,45 +39,62 @@ function hex(color: string): string | null {
 /** An element's first class, unless it is one a selector could not name as it is, as Tailwind's `hover:bg-x`. */
 function firstClass(element: Element): string | null {
   const name = element.classList[0]
-  return name === undefined || !/^[A-Za-z_-][\w-]*$/.test(name) ? null : name
+  return name === undefined || !PLAIN_NAME.test(name) ? null : name
 }
 
-/** An element's id, when a selector can name it as it is and no other element has it. */
+/** What a selector looks for an element in: its page, or the shadow root it is in. */
+function rootOf(element: Element): Document | ShadowRoot {
+  return element.getRootNode() as Document | ShadowRoot
+}
+
+/** An element's id, when a selector can name it as it is and no other element there has it. */
 function uniqueId(element: Element): string | null {
   const { id } = element
-  if (id === '' || !/^[A-Za-z_-][\w-]*$/.test(id)) return null
-  return element.ownerDocument.querySelectorAll(`#${id}`).length === 1 ? id : null
+  if (!PLAIN_NAME.test(id)) return null
+  return rootOf(element).querySelectorAll(`#${id}`).length === 1 ? id : null
 }
 
 /** An element as one step of a selector: its tag, with its id or its first class. */
 function step(element: Element): string {
-  const tag = element.tagName.toLowerCase()
+  const tag = CSS.escape(element.localName)
   const id = uniqueId(element)
   if (id !== null) return `${tag}#${id}`
   const name = firstClass(element)
   return name === null ? tag : `${tag}.${name}`
 }
 
+/** An element's step, with which of its kind it is among its siblings where the step matches another of them too. */
+function stepAmongSiblings(element: Element): string {
+  const part = step(element)
+  const siblings = [...(element.parentNode?.children ?? [])]
+  if (siblings.filter((sibling) => sibling.matches(part)).length < 2) return part
+  const kind = siblings.filter((sibling) => sibling.tagName === element.tagName)
+  return `${part}:nth-of-type(${kind.indexOf(element) + 1})`
+}
+
 /**
- * Where an element is in its page: its step and those of the elements it is
- * in, up to one with an id, the body, or four steps in all; a step without
- * an id or a class says which of its kind it is among its siblings.
+ * Where an element is in its page, as a selector that matches it alone: its
+ * step and those of the elements it is in, up to one with an id, the body, or
+ * four steps in all, and further up while the selector matches others too.
+ * For one in a shadow root, where the root's host is comes first, then `>>>`
+ * and where it is in the root.
  */
 function selectorOf(element: Element): string {
+  const root = rootOf(element)
   const parts: string[] = []
+  const alone = () => root.querySelectorAll(parts.join(' > ')).length === 1
   let node: Element | null = element
-  while (node !== null && node !== document.body && node !== document.documentElement) {
-    let part = step(node)
-    const parent: Element | null = node.parentElement
-    if (part === node.tagName.toLowerCase() && parent !== null) {
-      const same = [...parent.children].filter((child) => child.tagName === node!.tagName)
-      if (same.length > 1) part += `:nth-of-type(${same.indexOf(node) + 1})`
-    }
+  while (node !== null && node !== document.documentElement) {
+    const enough = node === document.body || parts.length >= USUAL_DEPTH
+    if (enough && parts.length > 0 && alone()) break
+    const part = stepAmongSiblings(node)
     parts.unshift(part)
-    if (part.includes('#') || parts.length === MAX_DEPTH) break
-    node = parent
+    if (part.includes('#')) break
+    node = node.parentElement
   }
-  return parts.join(' > ')
+  if (!(root instanceof ShadowRoot)) return parts.join(' > ')
+  if (!alone()) parts.unshift(':host')
+  return `${selectorOf(root.host)} >>> ${parts.join(' > ')}`
 }
 
 /** An element's text as a note quotes it: on one line, shortened; a field's value or placeholder. */

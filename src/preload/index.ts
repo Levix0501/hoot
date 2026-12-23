@@ -303,8 +303,6 @@ const api: HootApi = {
   openExternalLink: (url) => ipcRenderer.send(IpcChannel.openExternalLink, url),
   runningPages: (folder, urls) =>
     ipcRenderer.invoke(IpcChannel.runningPages, folder.projectRoot, folder.worktreePath, urls),
-  saveBrowserPicture: (webContentsId, rect, sessionId) =>
-    ipcRenderer.invoke(IpcChannel.saveBrowserPicture, webContentsId, rect, sessionId),
   onBrowserOpenRequested: (listener) => subscribe(IpcChannel.browserOpenRequested, listener),
   onBrowserKey: (listener) => subscribe(IpcChannel.browserKey, listener),
   onBrowserTabRequested: (listener) => subscribe(IpcChannel.browserTabRequested, listener),

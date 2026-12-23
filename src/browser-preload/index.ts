@@ -11,12 +11,7 @@
  * window the notes as they change (see `BrowserMessage`).
  */
 import { ipcRenderer } from 'electron'
-import {
-  BrowserMessage,
-  type NotedElement,
-  type PageNote,
-  type ViewRect,
-} from '../shared/browser-page'
+import { BrowserMessage, type NotedElement, type PageNote } from '../shared/browser-page'
 import { describeElement } from './element-info'
 
 /** A note pinned on the page: on an element, which may leave the page. */
@@ -40,11 +35,6 @@ let notes: Note[] = []
 let draft: Draft | null = null
 let hovered: Element | null = null
 let lastId = 0
-/**
- * While pictures of the notes' elements are taken, when nothing is drawn:
- * where the boxes of the page that showing them scrolled were scrolled to.
- */
-let framing: Map<Element, { left: number; top: number }> | null = null
 
 const BUBBLE_WIDTH = 288
 const MARGIN = 8
@@ -233,7 +223,6 @@ function inView(rect: DOMRect): boolean {
 
 /** Draws what notes need over the page as it lies now: run each frame while anything is drawn. */
 function draw(): void {
-  if (framing !== null) return
   const seen = new Set<number>()
   notes.forEach((note, index) => {
     seen.add(note.id)
@@ -433,88 +422,6 @@ deleteButton.addEventListener('click', (event) => {
   closeBubble()
 })
 
-/** Waits until what changed on the page has been drawn on screen. */
-function painted(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 30)))
-  })
-}
-
-/** Whether an element lies wholly in the view with the margin a picture of it takes around it. */
-function framed(rect: DOMRect): boolean {
-  return (
-    rect.left - MARGIN >= 0 &&
-    rect.top - MARGIN >= 0 &&
-    rect.right + MARGIN <= innerWidth &&
-    rect.bottom + MARGIN <= innerHeight
-  )
-}
-
-/** Where an element lies in the view, with a margin around it, within the view. */
-function frameOf(element: Element): ViewRect | null {
-  const rect = element.getBoundingClientRect()
-  if (!inView(rect)) return null
-  const left = Math.max(0, rect.left - MARGIN)
-  const top = Math.max(0, rect.top - MARGIN)
-  const right = Math.min(innerWidth, rect.right + MARGIN)
-  const bottom = Math.min(innerHeight, rect.bottom + MARGIN)
-  return right > left && bottom > top
-    ? { x: left, y: top, width: right - left, height: bottom - top }
-    : null
-}
-
-/** The boxes around an element, which scrolling it into view may scroll: its ancestors, across shadow roots. */
-function boxesAround(element: Element): Element[] {
-  const boxes: Element[] = []
-  let box = element.parentElement ?? ownerOf(element)
-  while (box !== null) {
-    boxes.push(box)
-    box = box.parentElement ?? ownerOf(box)
-  }
-  return boxes
-}
-
-/** The element whose shadow root an element is at the top of, if any. */
-function ownerOf(element: Element): Element | null {
-  const root = element.getRootNode()
-  return root instanceof ShadowRoot ? root.host : null
-}
-
-/**
- * Shows a note's element for its picture, scrolled to the middle of the view
- * unless it lies wholly in it already, or, with `null`, puts the page back:
- * the page and every box in it scrolled to where they were.
- */
-async function frameNote(id: number | null): Promise<ViewRect | null> {
-  if (id === null) {
-    if (framing !== null) {
-      for (const [box, { left, top }] of [...framing].toReversed()) {
-        box.scrollTo({ left, top, behavior: 'instant' })
-      }
-      framing = null
-      host.style.setProperty('display', 'block', 'important')
-      update()
-    }
-    return null
-  }
-  const element = [...notes, ...(draft === null ? [] : [draft])].find(
-    (note) => note.id === id,
-  )?.element
-  if (element === undefined || !element.isConnected) return null
-  if (framing === null) {
-    framing = new Map()
-    host.style.setProperty('display', 'none', 'important')
-  }
-  if (!framed(element.getBoundingClientRect())) {
-    for (const box of boxesAround(element)) {
-      if (!framing.has(box)) framing.set(box, { left: box.scrollLeft, top: box.scrollTop })
-    }
-    element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
-  }
-  await painted()
-  return frameOf(element)
-}
-
 ipcRenderer.on(BrowserMessage.annotate, (_event, on: unknown) => setAnnotating(on === true, false))
 ipcRenderer.on(BrowserMessage.clearNotes, () => {
   notes = []
@@ -525,12 +432,6 @@ ipcRenderer.on(BrowserMessage.clearNotes, () => {
   setAnnotating(false, false)
   tell()
   update()
-})
-ipcRenderer.on(BrowserMessage.frameNote, (_event, request: unknown, id: unknown) => {
-  void frameNote(typeof id === 'number' ? id : null).then(
-    (rect) => ipcRenderer.sendToHost(BrowserMessage.reply, request, rect),
-    () => ipcRenderer.sendToHost(BrowserMessage.reply, request, null),
-  )
 })
 
 // A page starts with no notes, also one the window had notes on before it loaded again.

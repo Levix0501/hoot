@@ -3,7 +3,6 @@ import { BROWSER_PARTITION } from '../../../shared/browser'
 import { BrowserMessage, type PageNote } from '../../../shared/browser-page'
 import { api } from '../../lib/api'
 import { answerBrowserTabRequest } from '../../lib/browser-requests'
-import { pageReplied } from '../../lib/send-notes'
 import { useAppStore } from '../../store/app-store'
 import {
   browserTabOf,
@@ -99,9 +98,6 @@ const PageView = memo(function PageView({
             break
           case BrowserMessage.annotating:
             update({ annotating: args[0] === true })
-            break
-          case BrowserMessage.reply:
-            pageReplied(args[0], args[1])
             break
         }
       },

@@ -935,6 +935,14 @@ export function registerIpc(deps: IpcDependencies): void {
     return { ok: true }
   })
 
+  on(IpcChannel.reorderProjects, (ids) => {
+    const parsed = z.array(rowId).safeParse(ids)
+    if (!parsed.success) return
+    deps.projects.reorder(parsed.data)
+    send(IpcChannel.projectsChanged, deps.projects.list())
+    deps.remote.projectsChanged()
+  })
+
   handle(IpcChannel.getTools, () => deps.tools.settledState())
   deps.tools.on('changed', (state) => send(IpcChannel.toolsChanged, state))
 

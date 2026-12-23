@@ -313,6 +313,7 @@ const projects = {
   find: vi.fn<(root: string) => typeof project | undefined>((root) =>
     root === project.root ? project : undefined,
   ),
+  reorder: vi.fn<(ids: number[]) => void>(),
 }
 const worktreeAt = {
   path: saved.worktreePath,
@@ -2705,6 +2706,21 @@ describe('the messages of the sidebar', () => {
     send(IpcChannel.setSidebarProject, 3)
     send(IpcChannel.setSidebarProject, null)
     expect(sidebar.setProject.mock.calls).toEqual([['/Users/dev/storefront']])
+  })
+
+  it('put the projects in another order, by their ids, and tell everyone who shows them', () => {
+    const reordered = [{ id: 2, root: '/work/other', name: 'other' }, project]
+    projects.list.mockReturnValueOnce(reordered)
+    send(IpcChannel.reorderProjects, [2, 1])
+    expect(projects.reorder.mock.calls).toEqual([[[2, 1]]])
+    expect(webContents.send.mock.calls).toEqual([[IpcChannel.projectsChanged, reordered]])
+    expect(remote.projectsChanged).toHaveBeenCalledOnce()
+
+    for (const ids of [undefined, 1, [0], [1.5], ['1'], [1, null]]) {
+      send(IpcChannel.reorderProjects, ids)
+    }
+    expect(projects.reorder).toHaveBeenCalledOnce()
+    expect(remote.projectsChanged).toHaveBeenCalledOnce()
   })
 
   it('keep whether the group of a computer that was added is collapsed', () => {

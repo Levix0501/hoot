@@ -64,6 +64,21 @@ export class ProjectStore {
     })
   }
 
+  /**
+   * Puts the projects in the list in the order of `ids`. Those it leaves out
+   * follow in the order they had, and an id of none in the list is passed over.
+   */
+  reorder(ids: readonly number[]): void {
+    transaction(this.db, () => {
+      const listed = this.list().map((project) => project.id)
+      const order = new Set([...ids.filter((id) => listed.includes(id)), ...listed])
+      // After every position taken so far: no two projects can share one, not
+      // even while they change places.
+      let { position } = this.statements.nextPosition.get() as { position: number }
+      for (const id of order) this.statements.setPosition.run(position++, id)
+    })
+  }
+
   /** Takes a project out of the list; its row and issues stay. */
   remove(root: string): boolean {
     return transaction(this.db, () => this.statements.unlist.run(root).changes > 0)

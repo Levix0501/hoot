@@ -1,14 +1,29 @@
 import {
+  AutoScrollActivator,
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type Modifier,
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
   ArrowDownIcon,
   MessageSquareIcon,
   PlusIcon,
   RotateCwIcon,
   SettingsIcon,
 } from 'lucide-react'
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
+import type { Project } from '../../shared/ipc'
 import { remotePath, type RemoteComputer } from '../../shared/remote'
 import { PROJECT_RAIL_WIDTH } from '../../shared/sidebar-width'
+import { DragSensor } from '../lib/drag-sensor'
 import { projectHue } from '../lib/project-badge'
 import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
 import { formatModShortcut } from '../lib/shortcuts'
@@ -100,27 +115,22 @@ function CornerLight({
   )
 }
 
-/**
- * A project's button in the column, which shows it beside the column: its
- * badge, the first characters of its name on a color of its own, ringed
- * while it is shown and faded while its computer is not connected; at the
- * badge's corner, while sessions are open in it, the light of their most
- * pressing state; its name in its tooltip.
- */
-function RailProject({
-  root,
-  name,
-  hue,
-  chosen,
-  faded = false,
-}: {
+/** A project, as its button in the column shows it. */
+interface RailProjectProps {
   root: string
   name: string
   hue: number
   chosen: boolean
   faded?: boolean
-}) {
-  const showSidebarProject = useAppStore((state) => state.showSidebarProject)
+}
+
+/**
+ * What a project's button in the column shows: its badge, the first
+ * characters of its name on a color of its own, ringed while it is shown and
+ * faded while its computer is not connected; at the badge's corner, while
+ * sessions are open in it, the light of their most pressing state.
+ */
+function RailProjectFace({ root, name, hue, chosen, faded = false }: RailProjectProps) {
   const states = useAppStore(
     useShallow((state) =>
       state.sessions
@@ -130,36 +140,172 @@ function RailProject({
   )
   const summary = sessionsSummary(states)
   return (
+    <>
+      <ProjectBadge
+        name={name}
+        hue={hue}
+        className={cn(
+          chosen &&
+            'shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.6_0.1_var(--hue))] dark:shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.75_0.09_var(--hue))]',
+          faded && 'opacity-50',
+        )}
+        testId="rail-project-badge"
+      />
+      <span className="sr-only">{name}</span>
+      {summary && (
+        <CornerLight summary={summary} className="-right-1 -bottom-1" testId="rail-project-light" />
+      )}
+    </>
+  )
+}
+
+/**
+ * A project's button in the column, which shows it beside the column; its
+ * name in its tooltip.
+ */
+function RailProject({
+  root,
+  name,
+  hue,
+  chosen,
+  faded,
+  className,
+  ...props
+}: RailProjectProps & ComponentProps<'button'>) {
+  const showSidebarProject = useAppStore((state) => state.showSidebarProject)
+  return (
     <RailTooltip label={name}>
       <button
+        {...props}
         type="button"
-        className={cn(BUTTON, 'h-9', chosen && CHOSEN)}
+        className={cn(BUTTON, 'h-9', chosen && CHOSEN, className)}
+        // Pressing it leaves the keyboard focus where it is, as in a terminal.
+        onMouseDown={(event) => event.preventDefault()}
         onClick={() => showSidebarProject(root)}
         aria-current={chosen || undefined}
         data-testid="rail-project"
         data-project-root={root}
         data-chosen={chosen}
       >
-        <ProjectBadge
-          name={name}
-          hue={hue}
-          className={cn(
-            chosen &&
-              'shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.6_0.1_var(--hue))] dark:shadow-[0_0_0_2px_var(--sidebar),0_0_0_3.5px_oklch(0.75_0.09_var(--hue))]',
-            faded && 'opacity-50',
-          )}
-          testId="rail-project-badge"
-        />
-        <span className="sr-only">{name}</span>
-        {summary && (
-          <CornerLight
-            summary={summary}
-            className="-right-1 -bottom-1"
-            testId="rail-project-light"
-          />
-        )}
+        <RailProjectFace root={root} name={name} hue={hue} chosen={chosen} faded={faded} />
       </button>
     </RailTooltip>
+  )
+}
+
+/**
+ * The button of a project of this computer's, which drags to another place
+ * (see `RailProjects`). While it is dragged, the one following the pointer
+ * stands for it.
+ */
+function SortableRailProject(props: RailProjectProps) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: props.root,
+  })
+  return (
+    <RailProject
+      {...props}
+      {...listeners}
+      ref={setNodeRef}
+      className={cn(isDragging && 'opacity-0')}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    />
+  )
+}
+
+/**
+ * The copy of a project's button that follows the pointer while the project
+ * is dragged: shaded as the button is under the pointer, and on the
+ * sidebar's color, so that it hides what it passes over.
+ */
+function DraggedRailProject(props: RailProjectProps) {
+  return (
+    <div className="rounded-[11px] bg-sidebar" data-testid="rail-project-dragged">
+      <div className={cn(BUTTON, 'h-9 cursor-grabbing bg-sidebar-accent', props.chosen && CHOSEN)}>
+        <RailProjectFace {...props} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * This computer's projects in the column, each of which drags to another
+ * place among them, the others making room. The dragged project follows the
+ * pointer along the column, no further than they reach, and scrolls the
+ * column near its ends; while it is dragged, the pointer shows a grab
+ * wherever it is, and no part of the window drags the window.
+ */
+function RailProjects({ chosenRoot }: { chosenRoot: string | null }) {
+  const projects = useAppStore((state) => state.projects)
+  const moveProject = useAppStore((state) => state.moveProject)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [draggedRoot, setDraggedRoot] = useState<string | null>(null)
+  // A press that moves the pointer less than 6px is a click.
+  const sensors = useSensors(useSensor(DragSensor, { activationConstraint: { distance: 6 } }))
+
+  if (projects.length === 0) return null
+  const dragged = projects.find((project) => project.root === draggedRoot)
+  const propsOf = (project: Project): RailProjectProps => ({
+    root: project.root,
+    name: project.name,
+    hue: projectHue(project.id),
+    chosen: project.root === chosenRoot,
+  })
+
+  // Up and down only, among these projects and in sight.
+  const keepAmongProjects: Modifier = ({
+    transform,
+    draggingNodeRect,
+    scrollableAncestorRects: [column],
+  }) => {
+    const list = listRef.current?.getBoundingClientRect()
+    if (draggingNodeRect === null || column === undefined || list === undefined) {
+      return { ...transform, x: 0 }
+    }
+    const highest = Math.max(list.top, column.top) - draggingNodeRect.top
+    const lowest = Math.min(list.bottom, column.bottom) - draggingNodeRect.bottom
+    return { ...transform, x: 0, y: Math.max(highest, Math.min(lowest, transform.y)) }
+  }
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDraggedRoot(null)
+    if (over !== null) moveProject(String(active.id), String(over.id))
+  }
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={[keepAmongProjects]}
+      // By where the dragged project is, as the pointer can be far from it, and
+      // slowly enough to stop at a place among many.
+      autoScroll={{ activator: AutoScrollActivator.DraggableRect, acceleration: 3 }}
+      onDragStart={({ active }) => setDraggedRoot(String(active.id))}
+      onDragEnd={onDragEnd}
+      onDragCancel={() => setDraggedRoot(null)}
+    >
+      <SortableContext
+        items={projects.map((project) => project.root)}
+        strategy={verticalListSortingStrategy}
+      >
+        <div ref={listRef} className="flex shrink-0 flex-col items-center gap-2">
+          {projects.map((project) => (
+            <SortableRailProject key={project.root} {...propsOf(project)} />
+          ))}
+        </div>
+      </SortableContext>
+      {createPortal(
+        <>
+          {draggedRoot !== null && (
+            <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
+          )}
+          <DragOverlay zIndex={999}>
+            {dragged && <DraggedRailProject {...propsOf(dragged)} />}
+          </DragOverlay>
+        </>,
+        document.body,
+      )}
+    </DndContext>
   )
 }
 
@@ -449,16 +595,16 @@ function ChatsButton() {
 
 /**
  * The column at the sidebar's left, which chooses what the sidebar shows
- * beside it: each of this computer's projects, then under the name of each
- * other computer added, its projects, then the button that adds a project,
- * which scroll together; at its foot, the update button while a newer
- * version of Hoot is out, then Chats, and Settings, which takes the place
- * of the sidebar, the main area and the navigation. Its tooltips wait as the
- * top row's do.
+ * beside it: each of this computer's projects, which drag into another
+ * order, then under the name of each other computer added, its projects, in
+ * the order they have there, then the button that adds a project, which
+ * scroll together; at its foot, the update button while a newer version of
+ * Hoot is out, then Chats, and Settings, which takes the place of the
+ * sidebar, the main area and the navigation. Its tooltips wait as the top
+ * row's do.
  */
 export function ProjectRail() {
   const tab = useAppStore((state) => state.sidebarTab)
-  const projects = useAppStore((state) => state.projects)
   const computers = useComputers()
   const shown = useSidebarProject()
   const showSettings = useAppStore((state) => state.showSettings)
@@ -473,15 +619,7 @@ export function ProjectRail() {
       <TooltipProvider delay={700} timeout={300}>
         {/* The chosen button's bar stands in its padding, at the column's left edge. */}
         <div className="no-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto pt-1 pb-2 pl-px">
-          {projects.map((project) => (
-            <RailProject
-              key={project.root}
-              root={project.root}
-              name={project.name}
-              hue={projectHue(project.id)}
-              chosen={project.root === chosenRoot}
-            />
-          ))}
+          <RailProjects chosenRoot={chosenRoot} />
           {computers.map((computer) => (
             <RailComputer key={computer.id} computer={computer} chosenRoot={chosenRoot} />
           ))}

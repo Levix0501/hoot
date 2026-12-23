@@ -99,6 +99,7 @@ import {
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
 import { focusBeforeOverlays } from '../lib/overlay-focus'
+import { sidebarProjectOf } from '../lib/sidebar-project'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
@@ -522,6 +523,11 @@ export interface AppState {
   initialize(): Promise<void>
   addProject(): Promise<void>
   removeProject(root: string): Promise<void>
+  /**
+   * Moves a project of this computer's to the place in the list of another,
+   * by their roots, those between making room, and saves the order.
+   */
+  moveProject(root: string, place: string): void
   /**
    * Tells Hoot that the Agents page opened: it detects the first time since
    * Hoot started, and once the last detection started 20 hours ago or more.
@@ -3754,6 +3760,21 @@ export const useAppStore = create<AppState>()((set, get) => {
         return
       }
       applyProjects(get().projects.filter((project) => project.root !== root))
+    },
+
+    moveProject(root, place) {
+      const { projects, sidebarProject } = get()
+      const from = projects.findIndex((project) => project.root === root)
+      const to = projects.findIndex((project) => project.root === place)
+      const moved = projects[from]
+      if (moved === undefined || to === -1 || from === to) return
+      // The project shown stays shown, also one that is only for being the first.
+      const computers = useRemoteStore.getState().remote?.computers ?? []
+      const shown = sidebarProjectOf(projects, computers, sidebarProject)
+      if (shown !== null) noteSidebarProject(shown.root)
+      const reordered = projects.toSpliced(from, 1).toSpliced(to, 0, moved)
+      set({ projects: reordered })
+      api.reorderProjects(reordered.map((project) => project.id))
     },
 
     enterAgentsPage() {

@@ -77,4 +77,29 @@ describe('ProjectStore', () => {
     expect(store.add('/work/alpha')).toEqual({ added: true, project: alpha })
     expect(start().list()).toEqual([expect.objectContaining({ root: '/work/beta' }), alpha])
   })
+
+  it('puts the projects in another order, and keeps it across starts', () => {
+    const store = start()
+    const [a, b, c] = ['/work/a', '/work/b', '/work/c'].map((root) => store.add(root).project)
+    store.reorder([c!.id, a!.id, b!.id])
+    expect(store.list()).toEqual([c, a, b])
+    store.reorder([c!.id, b!.id, a!.id])
+    expect(start().list()).toEqual([c, b, a])
+
+    // One added afterwards goes to the end.
+    const d = store.add('/work/d').project
+    expect(store.list()).toEqual([c, b, a, d])
+  })
+
+  it('reorders only the projects in the list, and leaves none of them out', () => {
+    const store = start()
+    const [a, b, c, removed] = ['/work/a', '/work/b', '/work/c', '/work/removed'].map(
+      (root) => store.add(root).project,
+    )
+    store.remove('/work/removed')
+    store.reorder([removed!.id, c!.id, 999, c!.id])
+    expect(store.list()).toEqual([c, a, b])
+    store.reorder([])
+    expect(store.list()).toEqual([c, a, b])
+  })
 })

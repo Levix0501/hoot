@@ -335,6 +335,7 @@ export const IpcChannel = {
   addProject: 'projects:add',
   addProjectConfirmed: 'projects:add-confirmed',
   removeProject: 'projects:remove',
+  reorderProjects: 'projects:reorder',
   projectsChanged: 'projects:changed',
   addProjectRequested: 'projects:add-requested',
   getTools: 'tools:get',
@@ -626,6 +627,8 @@ export interface HootApi {
   /** Adds a folder the user confirmed Hoot may initialize, or make its first commit in. */
   addProjectConfirmed(confirmation: AddProjectConfirmation): Promise<AddProjectResult>
   removeProject(root: string): Promise<{ ok: boolean; message?: string }>
+  /** Puts the projects in the list in this order, by their ids. */
+  reorderProjects(ids: number[]): void
   onProjectsChanged(listener: (projects: Project[]) => void): () => void
   /** The application menu asked to add a project. */
   onAddProjectRequested(listener: () => void): () => void

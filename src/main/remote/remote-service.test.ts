@@ -218,7 +218,14 @@ describe('RemoteService', () => {
       expect.objectContaining({ name: 'client', connected: true }),
     ])
 
-    // The host lists its projects again when they change.
+    // The host lists its projects again when they change, also in their order alone.
+    projects = PROJECTS.toReversed()
+    host.projectsChanged()
+    const reordered = await until(
+      client,
+      ({ computers }) => computers[0]?.projects[0]?.id === projects[0]!.id,
+    )
+    expect(reordered.computers[0]!.projects).toEqual(projects)
     projects = PROJECTS.slice(1)
     host.projectsChanged()
     await until(client, ({ computers }) => computers[0]?.projects.length === 1)

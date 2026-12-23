@@ -5,7 +5,6 @@ import {
   DragOverlay,
   MeasuringStrategy,
   pointerWithin,
-  PointerSensor,
   useDroppable,
   useSensor,
   useSensors,
@@ -16,7 +15,6 @@ import {
   type DragOverEvent,
   type DragStartEvent,
   type DroppableContainer,
-  type PointerSensorProps,
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import {
@@ -32,6 +30,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import type { PanelFolder } from '../../shared/files'
+import { DragSensor } from '../lib/drag-sensor'
 import { cn } from '../lib/utils'
 import {
   PANE_MIN_SIZE,
@@ -430,44 +429,6 @@ interface Drag {
   items: Readonly<Record<string, readonly PaneTab[]>>
 }
 
-/**
- * dnd-kit's pointer sensor, with Escape cancelling a drag wherever the
- * keyboard focus is. dnd-kit's own listens for Escape on the document, which
- * the key does not reach from a focused terminal: the terminal takes it, and
- * sends it to its program, which an agent takes for an interrupt. Once a drag
- * is cancelled, the sensor goes on following the pointer until it is let go
- * of, telling nothing more.
- */
-class TabPointerSensor extends PointerSensor {
-  constructor(props: PointerSensorProps) {
-    let ended = false
-    const end = (tell: () => void) => {
-      window.removeEventListener('keydown', onKeyDown, true)
-      if (ended) return
-      ended = true
-      tell()
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      end(props.onCancel)
-    }
-    super({
-      ...props,
-      onStart: (coordinates) => {
-        window.addEventListener('keydown', onKeyDown, true)
-        props.onStart(coordinates)
-      },
-      onMove: (coordinates) => {
-        if (!ended) props.onMove(coordinates)
-      },
-      onEnd: () => end(props.onEnd),
-      onCancel: () => end(props.onCancel),
-    })
-  }
-}
-
 /** Where the pointer was when a drag started. */
 function startPoint(event: Event): { x: number; y: number } | null {
   return 'clientX' in event && 'clientY' in event
@@ -509,7 +470,7 @@ export function Workspace({
   // Whether the tab dropped last went into a row of tabs, where it slides into place.
   const [dropInRow, setDropInRow] = useState(true)
   // A press that moves the pointer less than 6px is a click.
-  const sensors = useSensors(useSensor(TabPointerSensor, { activationConstraint: { distance: 6 } }))
+  const sensors = useSensors(useSensor(DragSensor, { activationConstraint: { distance: 6 } }))
 
   // The room's size, which moving a divider with the keyboard needs.
   useLayoutEffect(() => {

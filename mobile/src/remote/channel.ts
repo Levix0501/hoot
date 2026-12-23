@@ -1,3 +1,5 @@
+import { messages } from '../../../src/shared/i18n/messages'
+
 /**
  * A TLS connection to a computer as the protocol takes it: lines of JSON both
  * ways. The phone's TLS runs in a native module (see `modules/hoot-tls`),
@@ -131,16 +133,16 @@ export function messageQueue(channel: Channel) {
     if (waiting === null) return
     const { reject } = waiting
     waiting = null
-    reject(new Error('The connection closed.'))
+    reject(new Error(messages().computers.connectionClosed))
   })
   return {
     next(timeoutMs: number): Promise<unknown> {
       if (queued.length > 0) return Promise.resolve(queued.shift())
-      if (channel.closed) return Promise.reject(new Error('The connection closed.'))
+      if (channel.closed) return Promise.reject(new Error(messages().computers.connectionClosed))
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting = null
-          reject(new Error('The computer did not answer in time.'))
+          reject(new Error(messages().phone.noAnswerInTime))
         }, timeoutMs)
         waiting = {
           resolve: (message) => {

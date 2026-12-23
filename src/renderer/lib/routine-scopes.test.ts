@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { en } from '../../shared/i18n/en'
 import { buildRoutineScopeOptions, resolveRoutineScope, routineScopeKey } from './routine-scopes'
 
 describe('routine scope helpers', () => {
@@ -10,8 +11,8 @@ describe('routine scope helpers', () => {
   const routines = [{ projectId: 1 }, { projectId: 1 }, { projectId: null }]
 
   it('builds ordered options with accurate counts', () => {
-    expect(buildRoutineScopeOptions(projects, routines)).toEqual([
-      { value: 'all', label: 'All', kind: 'all', count: 3 },
+    expect(buildRoutineScopeOptions(projects, routines, en)).toEqual([
+      { value: 'all', label: 'All scopes', kind: 'all', count: 3 },
       { value: 1, label: 'hoot', kind: 'project', count: 2 },
       { value: 2, label: 'web', kind: 'project', count: 0 },
       { value: 'global', label: 'Global', kind: 'global', count: 1 },

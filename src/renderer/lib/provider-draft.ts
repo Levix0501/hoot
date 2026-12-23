@@ -1,3 +1,4 @@
+import { messages } from '../../shared/i18n/messages'
 import {
   AZURE_PATH,
   catalogModelIds,
@@ -20,6 +21,7 @@ import {
   type ProviderPreset,
   type WireFormat,
 } from '../../shared/providers'
+import { searchable } from '../../shared/search'
 
 /** A provider as its panel keeps it until it is added or saved. */
 export interface FormDraft {
@@ -243,7 +245,7 @@ export function newProviderName(
 ): string {
   const address = [draft.urls.anthropic, draft.urls.responses].find((url) => !blank(url))
   const host = address === undefined ? null : hostOf(address)
-  return freeProviderName(providers, preset?.name ?? host ?? 'Custom')
+  return freeProviderName(providers, preset?.name ?? host ?? messages().settings.providers.custom)
 }
 
 /** The provider a draft adds, named as typed, else as `newProviderName` names it. */
@@ -287,15 +289,17 @@ export function addressesOf(
 
 /** Whether a preset is what a search asks for: by its name, its id or another name of it. */
 export function presetMatches(preset: ProviderPreset, query: string): boolean {
-  const wanted = query.trim().toLowerCase()
+  const wanted = searchable(query.trim())
   if (wanted === '') return true
   return [preset.name, preset.id, ...(preset.aliases ?? [])].some((name) =>
-    name.toLowerCase().includes(wanted),
+    searchable(name).includes(wanted),
   )
 }
 
-/** Whether a provider of the user's own is what a search asks for. */
+/** Whether a provider of the user's own is what a search asks for, in the interface's language too. */
 export function customMatches(query: string): boolean {
-  const wanted = query.trim().toLowerCase()
-  return wanted === '' || 'custom'.includes(wanted) || '自定义'.includes(wanted)
+  const wanted = searchable(query.trim())
+  return ['custom', '自定义', messages().settings.providers.custom].some((name) =>
+    searchable(name).includes(wanted),
+  )
 }

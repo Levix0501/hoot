@@ -1,7 +1,7 @@
 import { FolderIcon } from 'lucide-react'
 import { createRef, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { priorityLabel } from '../../lib/issue-properties'
-import { isSubmitKey, MODIFIER_KEYS } from '../../lib/shortcuts'
+import { useMessages } from '../../lib/messages'
+import { isSubmitKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { pickedProject, useIssueChat } from '../../store/issue-chat-store'
@@ -11,9 +11,9 @@ import { PriorityIcon } from '../issues/issue-icons'
 import { PriorityPicker } from '../issues/property-picker'
 import { TitleField } from '../issues/title-field'
 import { dropdownMenuParts } from '../menu-parts'
+import { SubmitHint } from '../submit-hint'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
-import { Kbd, KbdGroup } from '../ui/kbd'
 import { Fold, ProjectPicker, queuedAgent } from './chat-parts'
 import { flyToRow } from './fly'
 
@@ -55,6 +55,7 @@ export function dropOnManualIssue(files: File[], point: { x: number; y: number }
  * projects first, and the agents once one is.
  */
 export function ManualIssue({ folded }: { folded: boolean }) {
+  const t = useMessages()
   const manual = useIssueChat((state) => state.manual)
   const rev = useIssueChat((state) => state.manualRev)
   const dropping = useIssueChat((state) => state.dragging === 'manual')
@@ -114,7 +115,7 @@ export function ManualIssue({ folded }: { folded: boolean }) {
         if (inDescription(event.target)) return
         if (addToManualIssue(Array.from(event.clipboardData.files))) event.preventDefault()
       }}
-      aria-label="Issue"
+      aria-label={t.issues.issue}
       data-way="manual"
       data-dragging={dropping || undefined}
       data-testid="manual-issue"
@@ -125,8 +126,8 @@ export function ManualIssue({ folded }: { folded: boolean }) {
         onChange={(value) => useIssueChat.getState().editManual({ title: value })}
         onEnter={() => description.current?.focus()}
         onEscape={(field) => field.blur()}
-        placeholder="Issue title"
-        aria-label="Title"
+        placeholder={t.issues.titlePlaceholder}
+        aria-label={t.common.title}
         className="text-[17px]/6 font-semibold md:text-[17px]/6"
         data-user-text=""
         data-testid="manual-title"
@@ -139,7 +140,7 @@ export function ManualIssue({ folded }: { folded: boolean }) {
           ref={description}
           markdown={manual.body}
           onChange={(markdown) => useIssueChat.getState().editManual({ body: markdown })}
-          placeholder="Press / to insert blocks"
+          placeholder={t.common.insertBlocks}
           blockHandle
           // On this computer, whichever project the issue is for.
           mediaPlaceId={null}
@@ -158,7 +159,7 @@ export function ManualIssue({ folded }: { folded: boolean }) {
                   variant="outline"
                   size="xs"
                   className="rounded-full px-2.5"
-                  aria-label={`Priority: ${priorityLabel(manual.priority)}`}
+                  aria-label={t.issues.priorityIs(t.issues.priorities[manual.priority])}
                   data-testid="manual-priority"
                   data-priority={manual.priority}
                 />
@@ -166,7 +167,7 @@ export function ManualIssue({ folded }: { folded: boolean }) {
             }}
           >
             <PriorityIcon priority={manual.priority} className="size-3.5" />
-            {manual.priority === 0 ? 'Priority' : priorityLabel(manual.priority)}
+            {manual.priority === 0 ? t.issues.priority : t.issues.priorities[manual.priority]}
           </PriorityPicker>
           <ManualProject
             open={choosing}
@@ -180,12 +181,7 @@ export function ManualIssue({ folded }: { folded: boolean }) {
             // Back to where the keyboard was as the issue was to be queued, else to the chip.
             finalFocus={() => (thenQueue.current ? (queueFrom.current ?? true) : true)}
           />
-          <div className="flex-1" />
-          {/* Where the card is narrow, it leaves Add to queue the room. */}
-          <KbdGroup aria-hidden className="mr-1.5 @max-[32rem]/chat:hidden">
-            <Kbd>{MODIFIER_KEYS.mod}</Kbd>
-            <Kbd>↵</Kbd>
-          </KbdGroup>
+          <SubmitHint />
           <QueueButton
             open={queueing}
             onOpenChange={(shown) => {
@@ -221,6 +217,7 @@ function ManualProject({
   onOpenChangeComplete(open: boolean): void
   finalFocus(): boolean | HTMLElement
 }) {
+  const t = useMessages()
   const chosen = useIssueChat((state) => state.projectId)
   const projects = useAppStore((state) => state.projects)
   const projectId = pickedProject(chosen, projects)
@@ -239,7 +236,7 @@ function ManualProject({
           variant="outline"
           size="xs"
           className="min-w-0 shrink rounded-full px-2.5"
-          aria-label={project === null ? 'Project' : `Project: ${project.name}`}
+          aria-label={project === null ? t.common.project : t.common.projectIs(project.name)}
           data-testid="manual-project"
           data-project={project?.id ?? ''}
         />
@@ -250,7 +247,7 @@ function ManualProject({
         className={cn('truncate', project === null && 'text-muted-foreground')}
         data-user-text=""
       >
-        {project === null ? 'Choose project' : project.name}
+        {project === null ? t.tasks.chooseProject : project.name}
       </span>
     </ProjectPicker>
   )
@@ -275,6 +272,7 @@ function QueueButton({
   returnTo: RefObject<HTMLElement | null>
   title: RefObject<HTMLTextAreaElement | null>
 }) {
+  const t = useMessages()
   const titled = useIssueChat((state) => state.manual.title.trim() !== '')
   const picked = useRef(false)
   // Each time the agents show, none is picked yet.
@@ -286,7 +284,7 @@ function QueueButton({
       <DropdownMenuTrigger
         render={<Button size="sm" disabled={!titled} data-testid="manual-queue" />}
       >
-        Add to queue
+        {t.tasks.addToQueue}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
@@ -297,7 +295,7 @@ function QueueButton({
         <ChatAgentMenuEntries
           components={dropdownMenuParts}
           testId="manual-queue-agent"
-          failure="Could not queue the issue."
+          failure={t.tasks.couldNotQueue}
           onSelect={(agentId) => {
             const agent = queuedAgent(agentId)
             if (agent === null) return

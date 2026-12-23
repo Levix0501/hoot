@@ -1,5 +1,6 @@
 import { app, dialog, type BrowserWindow } from 'electron'
 import type { AgentOperationSummary } from '../shared/agents'
+import { messages } from '../shared/i18n/messages'
 import { IpcChannel } from '../shared/ipc'
 import {
   describeQuit,
@@ -203,7 +204,7 @@ export class QuitGuard {
           type: reason === 'background' ? 'info' : 'warning',
           message: quitQuestion(reason),
           detail: describeQuit(running, reason, operations),
-          buttons: [quitConfirmationLabel(running, reason), 'Cancel'],
+          buttons: [quitConfirmationLabel(running, reason), messages().common.cancel],
           defaultId: 0,
           cancelId: 1,
         })

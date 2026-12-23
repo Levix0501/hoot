@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { AUTO_START_OFF, autoStartLimitOf } from '../../shared/auto-start'
+import { messages } from '../../shared/i18n/messages'
 import type { QueuedAgent, QueuedIssue } from '../../shared/work-queue'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
@@ -59,7 +60,7 @@ export interface WorkQueueState {
 
 /** Shows the queue as Hoot has it, after a change it refused. */
 function reload(message: string): void {
-  toast.error('Could not change the queue.', { description: message })
+  toast.error(messages().tasks.couldNotChangeQueue, { description: message })
   void api.listQueue().then(
     (queued) => useWorkQueue.setState({ queued }),
     (error: unknown) => console.error('Could not list the queue:', error),

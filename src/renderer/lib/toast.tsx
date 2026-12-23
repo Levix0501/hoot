@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { toast as sonner } from 'sonner'
 import { Button } from '../components/ui/button'
 import { Toaster } from '../components/ui/sonner'
+import { useMessages } from './messages'
 import { cn } from './utils'
 
 /** How a toast reads: neutral, or tinted for something that went well, a warning or a failure. */
@@ -62,6 +63,7 @@ function Toast({
   action,
   icon,
 }: { id: string | number; level: ToastLevel; title: ReactNode } & Omit<ToastOptions, 'duration'>) {
+  const t = useMessages()
   const inline = description === undefined
   const button = action && (
     <Button
@@ -114,7 +116,7 @@ function Toast({
         </div>
         <button
           type="button"
-          aria-label="Close"
+          aria-label={t.common.close}
           className={cn(
             ICON,
             'rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
@@ -138,8 +140,10 @@ function Toast({
  * them.
  */
 export function Toasts() {
+  const t = useMessages()
   return (
     <Toaster
+      containerAriaLabel={t.common.notifications}
       position="top-center"
       offset={{ top: 48 }}
       gap={8}

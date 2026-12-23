@@ -2,7 +2,6 @@ import { Stack, useLocalSearchParams } from 'expo-router'
 import type { ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { PRIORITY_LABELS, STATUS_LABELS } from '../../../../../src/shared/issues'
 import { getTool } from '../../../../../src/shared/tools'
 import { agentTitle } from '../../../remote/host'
 import { useHoot } from '../../../state/store'
@@ -10,6 +9,7 @@ import { resumeTask, setTaskAgent, startTask } from '../../../state/task-actions
 import { useTask } from '../../../state/tasks'
 import { AgentIcon } from '../../../ui/agent-icon'
 import { Icon } from '../../../ui/icon'
+import { useMessages } from '../../../ui/messages'
 import { Spinner } from '../../../ui/spinner'
 import { AgentChip, PrimaryButton, PriorityIcon, StatusIcon } from '../../../ui/tasks'
 import { useColors } from '../../../ui/theme'
@@ -32,6 +32,7 @@ function Property({ icon, label }: { icon: ReactNode; label: string }) {
  * whose session was closed.
  */
 export default function IssuePage() {
+  const t = useMessages()
   const { computer: computerId, issue: param } = useLocalSearchParams<{
     computer: string
     issue: string
@@ -78,12 +79,12 @@ export default function IssuePage() {
           <View style={styles.properties}>
             <Property
               icon={<StatusIcon status={issue.status} colors={colors} />}
-              label={STATUS_LABELS[issue.status]}
+              label={t.issues.statuses[issue.status]}
             />
             {issue.priority !== 0 && (
               <Property
                 icon={<PriorityIcon priority={issue.priority} colors={colors} />}
-                label={PRIORITY_LABELS[issue.priority]}
+                label={t.issues.priorities[issue.priority]}
               />
             )}
             {project !== undefined && (
@@ -126,7 +127,7 @@ export default function IssuePage() {
             <View style={styles.fill}>
               <PrimaryButton
                 wide
-                label="Start"
+                label={t.tasks.start}
                 disabled={sending}
                 onPress={() => void startTask(computerId, issueId, { show: true })}
                 icon={
@@ -155,7 +156,7 @@ export default function IssuePage() {
             <View style={styles.fill}>
               <PrimaryButton
                 wide
-                label="Resume"
+                label={t.sessions.resume}
                 onPress={() => void resumeTask(computerId, saved.id)}
               />
             </View>

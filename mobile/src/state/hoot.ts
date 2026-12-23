@@ -1,6 +1,7 @@
 import * as Device from 'expo-device'
 import { File, Paths } from 'expo-file-system'
 import { AppState } from 'react-native'
+import { messages } from '../../../src/shared/i18n/messages'
 import { nativeTransport, phoneFingerprint, randomBytes } from '../native/tls'
 import type { OpenError } from '../remote/channel'
 import { pairAt, type PairingFailure, type PairingPlace } from '../remote/pairing'
@@ -19,7 +20,7 @@ const clients = new Map<string, ComputerClient>()
 
 /** The name the phone gives itself, as computers list it. */
 function phoneName(): string {
-  return Device.deviceName ?? Device.modelName ?? 'Phone'
+  return Device.deviceName ?? Device.modelName ?? messages().phone.name
 }
 
 function save(computers: PairedComputer[]): void {

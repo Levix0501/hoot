@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { messages } from '../../shared/i18n/messages'
 import {
   parseRemotePath,
   type AddComputerResult,
@@ -62,7 +63,7 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
     // The code was used: the dialog showing it has done its work.
     api.onComputerPaired((name) => {
       set({ pairingOpen: false })
-      toast.success(`${name} paired`)
+      toast.success(messages().computers.paired(name))
     })
     const [remote, { collapsedComputers }] = await Promise.all([
       // Hoot opens all the same, without the other computers' groups.

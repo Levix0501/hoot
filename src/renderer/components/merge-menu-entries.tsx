@@ -1,4 +1,5 @@
 import { GitMergeIcon } from 'lucide-react'
+import { rich, useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import type { MenuParts } from './menu-parts'
 import { ProjectAgentMenuEntries } from './new-session-menu-entries'
@@ -41,6 +42,7 @@ export function MergeEntries({
   /** Whether the agent's session shows; it does unless false. */
   showSession?: boolean
 }) {
+  const t = useMessages()
   const into = useAppStore((state) => state.projectFolders[projectRoot]?.branch ?? null)
   const mergeWorktree = useAppStore((state) => state.mergeWorktree)
   const { Group, Label } = components
@@ -50,7 +52,7 @@ export function MergeEntries({
         <Label>
           {/* A long branch name widens the menu only so far. */}
           <span className="block max-w-80 min-w-0 truncate">
-            Merge into <span data-user-text="">{into}</span>
+            {rich(t.worktrees.mergeInto(<span data-user-text="">{into}</span>))}
           </span>
         </Label>
       )}
@@ -61,7 +63,7 @@ export function MergeEntries({
           void mergeWorktree(projectRoot, worktreePath, agentId, { show: showSession })
         }
         testId={testId}
-        failure="Could not start a session."
+        failure={t.common.couldNotStartSession}
       />
     </Group>
   )
@@ -91,6 +93,7 @@ export function MergeSubmenu({
   /** Whether the agent's session shows (see `MergeEntries`). */
   showSession?: boolean
 }) {
+  const t = useMessages()
   const hasAgent = useWorktreeHasAgent(projectRoot, worktreePath)
   const mergeWorktree = useAppStore((state) => state.mergeWorktree)
   const { Item, Sub, SubTrigger, SubContent } = components
@@ -101,7 +104,7 @@ export function MergeSubmenu({
         data-testid={testId}
       >
         <GitMergeIcon />
-        Merge
+        {t.worktrees.merge}
       </Item>
     )
   }
@@ -109,7 +112,7 @@ export function MergeSubmenu({
     <Sub>
       <SubTrigger data-testid={testId}>
         <GitMergeIcon />
-        Merge
+        {t.worktrees.merge}
       </SubTrigger>
       <SubContent className="w-auto min-w-56">
         <MergeEntries

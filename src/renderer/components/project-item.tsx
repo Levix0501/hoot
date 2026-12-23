@@ -9,9 +9,11 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { fileManagerName } from '../../shared/file-manager'
 import type { Project } from '../../shared/ipc'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
+import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import {
   currentSessionId,
@@ -144,6 +146,7 @@ function ProjectMenuEntries({
   /** The prefix of the items' test ids, which tells the `⋯` menu from the context menu. */
   testId: string
 }) {
+  const t = useMessages()
   const removeProject = useAppStore((state) => state.removeProject)
   const openNewWorktreeDialog = useAppStore((state) => state.openNewWorktreeDialog)
   const missing = useAppStore((state) => state.projectFolders[project.root]?.missing === true)
@@ -160,7 +163,7 @@ function ProjectMenuEntries({
       <Sub>
         <SubTrigger data-testid={`${testId}-new-session`}>
           <PlusIcon />
-          New Session
+          {t.common.newSession}
         </SubTrigger>
         <SubContent className="w-auto min-w-56">
           <NewSessionMenuEntries
@@ -176,7 +179,7 @@ function ProjectMenuEntries({
         data-testid={`${testId}-new-worktree`}
       >
         <GitBranchPlusIcon />
-        New Worktree…
+        {t.common.newWorktree}
       </Item>
       {!remote && (
         <Item
@@ -185,7 +188,7 @@ function ProjectMenuEntries({
           data-testid={`${testId}-reveal`}
         >
           <FolderOpenIcon />
-          Reveal in {api.fileManager}
+          {t.common.revealIn(fileManagerName(api.platform))}
         </Item>
       )}
       <Item
@@ -193,7 +196,7 @@ function ProjectMenuEntries({
         data-testid={`${testId}-copy-path`}
       >
         <CopyIcon />
-        Copy Path
+        {t.common.copyPath}
       </Item>
       {!remote && (
         <>
@@ -205,7 +208,7 @@ function ProjectMenuEntries({
             data-testid={`${testId}-remove-project`}
           >
             <Trash2Icon />
-            Remove from list
+            {t.projects.removeFromList}
           </Item>
         </>
       )}
@@ -234,6 +237,7 @@ export function ProjectItem({
   project: Pick<Project, 'root' | 'name'>
   expanded: boolean
 }) {
+  const t = useMessages()
   const folder = useAppStore((state) => state.projectFolders[project.root])
   const missing = folder?.missing === true
   // Its open sessions, in its own folder and its worktrees, in the order of the tabs.
@@ -276,7 +280,7 @@ export function ProjectItem({
             marks={
               missing && (
                 <Badge variant="outline" className="shrink-0" data-testid="project-missing">
-                  Missing
+                  {t.projects.missing}
                 </Badge>
               )
             }
@@ -296,7 +300,7 @@ export function ProjectItem({
                   BUTTON_TOP,
                   missing ? right.last : right.first,
                 )}
-                aria-label={`More actions for ${project.name}`}
+                aria-label={t.common.moreActions(project.name)}
                 data-testid="project-actions-button"
               />
             }
@@ -325,7 +329,7 @@ export function ProjectItem({
               <SidebarMenuAction
                 showOnHover
                 className={cn('hover:bg-sidebar-foreground/10', BUTTON_TOP, right.last)}
-                aria-label={`New session in ${project.name}`}
+                aria-label={t.common.newSessionIn(project.name)}
                 data-testid="project-new-session-button"
               />
             }

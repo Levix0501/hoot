@@ -11,6 +11,7 @@ import {
   type PromptId,
   type Skill,
 } from '../../../shared/builtins'
+import { useMessages } from '../../lib/messages'
 import { toast } from '../../lib/toast'
 import { useBuiltins } from '../../store/builtins-store'
 import { Button } from '../ui/button'
@@ -18,12 +19,6 @@ import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
 import { Textarea } from '../ui/textarea'
 import { Field } from './provider-fields'
 import { SIDE_PANEL } from './side-panel'
-
-/** What Hoot does with each prompt, by which the settings call it. */
-export const PROMPT_NAMES: Record<PromptId, string> = {
-  'issue-writer': 'Write issues',
-  merge: 'Merge',
-}
 
 /** A field that takes the panel's height, and scrolls. */
 const TALL_FIELD = 'field-sizing-fixed min-h-0 flex-1 resize-none font-mono text-xs/5 md:text-xs/5'
@@ -66,6 +61,7 @@ function Editor({
   children: ReactNode
   testId: string
 }) {
+  const t = useMessages()
   return (
     <div className="flex h-full flex-col" data-testid={testId}>
       <div className="border-b px-5 pt-5 pb-4">
@@ -79,11 +75,13 @@ function Editor({
           disabled={!edited}
           onClick={() => {
             onRestore()
-            toast.info('Default restored', { action: { label: 'Undo', onClick: onUndo } })
+            toast.info(t.settings.builtins.restored, {
+              action: { label: t.common.undo, onClick: onUndo },
+            })
           }}
           data-testid="builtin-restore"
         >
-          Restore default
+          {t.settings.builtins.restore}
         </Button>
       </div>
     </div>
@@ -91,9 +89,10 @@ function Editor({
 }
 
 function PromptEditor({ prompt }: { prompt: Prompt }) {
+  const t = useMessages()
   const setPrompt = useBuiltins((state) => state.setPrompt)
   const { text, setDraft, commit } = useDraft(prompt.text, (typed) => setPrompt(prompt.id, typed))
-  const name = PROMPT_NAMES[prompt.id]
+  const name = t.settings.builtins.names[prompt.id]
   return (
     <Editor
       name={name}
@@ -117,6 +116,7 @@ function PromptEditor({ prompt }: { prompt: Prompt }) {
 }
 
 function SkillEditor({ skill }: { skill: Skill }) {
+  const t = useMessages()
   const setSkill = useBuiltins((state) => state.setSkill)
   const { text, setDraft, commit } = useDraft(skill.text, (typed) => setSkill(skill.name, typed))
   const description = useId()
@@ -129,7 +129,7 @@ function SkillEditor({ skill }: { skill: Skill }) {
       onUndo={() => setSkill(skill.name, text)}
       testId={`skill-panel-${skill.name}`}
     >
-      <Field label="Description" htmlFor={description}>
+      <Field label={t.settings.builtins.description} htmlFor={description}>
         <Textarea
           id={description}
           value={text.description}
@@ -141,7 +141,11 @@ function SkillEditor({ skill }: { skill: Skill }) {
           data-testid="skill-description"
         />
       </Field>
-      <Field label="Instructions" htmlFor={instructions} className="min-h-0 flex-1">
+      <Field
+        label={t.settings.builtins.instructions}
+        htmlFor={instructions}
+        className="min-h-0 flex-1"
+      >
         <Textarea
           id={instructions}
           value={text.instructions}

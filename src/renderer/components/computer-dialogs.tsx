@@ -1,12 +1,14 @@
 import { XIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react'
+import { messages } from '../../shared/i18n/messages'
 import {
   PAIRING_CODE_LENGTH,
   type AddComputerError,
   type AddComputerResult,
 } from '../../shared/remote'
 import { api } from '../lib/api'
+import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
@@ -40,11 +42,12 @@ function useSecondsUntil(at: number): number {
 }
 
 function DialogHeader({ title }: { title: string }) {
+  const t = useMessages()
   return (
     <div className="flex items-center gap-1.5 px-4 pt-3">
       <DialogTitle className="text-sm font-normal">{title}</DialogTitle>
       <div className="flex-1" />
-      <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
+      <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label={t.common.close} />}>
         <XIcon />
       </DialogClose>
     </div>
@@ -80,15 +83,18 @@ function PairingQr({ link }: { link: string }) {
  * asked for. Above them, the QR code a phone scans instead.
  */
 function PairingCode() {
+  const t = useMessages()
   const sharing = useRemoteStore((state) => state.remote?.sharing)
   const openPairing = useRemoteStore((state) => state.openPairing)
   const pairing = sharing?.pairing ?? null
   if (pairing === 'locked') {
     return (
       <div className="flex flex-col items-center gap-3 px-4 pt-6 pb-6" role="alert">
-        <span className="text-sm text-muted-foreground">Too many wrong codes</span>
+        <span className="text-sm text-muted-foreground">
+          {t.computers.pairing.tooManyWrongCodes}
+        </span>
         <Button size="sm" onClick={openPairing} data-testid="pairing-new-code">
-          New Code
+          {t.computers.pairing.newCode}
         </Button>
       </div>
     )
@@ -132,6 +138,7 @@ function Countdown({ expiresAt }: { expiresAt: number }) {
 
 /** The dialog showing the code that pairs a computer with this one, while it is open. */
 export function PairingCodeDialog() {
+  const t = useMessages()
   const open = useRemoteStore((state) => state.pairingOpen)
   const listening = useRemoteStore((state) => state.remote?.sharing.status === 'listening')
   const closePairing = useRemoteStore((state) => state.closePairing)
@@ -146,7 +153,7 @@ export function PairingCodeDialog() {
         className={cn(DIALOG, 'sm:max-w-sm')}
         data-testid="pairing-dialog"
       >
-        <DialogHeader title="Pair a computer" />
+        <DialogHeader title={t.computers.pairing.title} />
         {open && <PairingCode />}
       </DialogContent>
     </Dialog>
@@ -241,27 +248,28 @@ interface Problem {
 }
 
 function problemText({ error, address, localNetwork }: Problem): string {
+  const t = messages().computers.problems
   switch (error) {
     case 'invalid-address':
-      return 'Not an address.'
+      return t.invalidAddress
     case 'unreachable':
-      return localNetwork ? 'Hoot needs Local Network access.' : `Couldn’t reach ${address}.`
+      return localNetwork ? t.needsLocalNetwork : t.unreachable(address)
     case 'not-sharing':
-      return `Hoot isn’t sharing at ${address}.`
+      return t.notSharing(address)
     case 'not-hoot':
-      return `Something other than Hoot answered at ${address}.`
+      return t.notHoot(address)
     case 'self':
-      return 'That’s this computer.'
+      return t.self
     case 'update-here':
-      return 'The other computer runs a newer Hoot. Update this one first.'
+      return t.updateHere
     case 'update-there':
-      return 'The other computer runs an older Hoot. Update it first.'
+      return t.updateThere
     case 'wrong-code':
-      return 'Wrong code.'
+      return t.wrongCode
     case 'expired':
-      return 'This code has expired.'
+      return t.expired
     case 'locked':
-      return 'Too many wrong codes.'
+      return t.locked
   }
 }
 
@@ -270,6 +278,7 @@ const isCodeError = (error: AddComputerError | undefined) =>
   error === 'wrong-code' || error === 'expired' || error === 'locked'
 
 function ProblemNote({ problem }: { problem: Problem }) {
+  const t = useMessages()
   return (
     <div
       role="alert"
@@ -285,7 +294,7 @@ function ProblemNote({ problem }: { problem: Problem }) {
           size="xs"
           onClick={() => api.openLocalNetworkSettings()}
         >
-          Open System Settings
+          {t.computers.openSystemSettings}
         </Button>
       )}
     </div>
@@ -294,6 +303,7 @@ function ProblemNote({ problem }: { problem: Problem }) {
 
 /** The Add Computer dialog's form: the address and the code, and Connect. */
 function AddComputerForm({ initialAddress }: { initialAddress: string }) {
+  const t = useMessages()
   const addComputer = useRemoteStore((state) => state.addComputer)
   const [address, setAddress] = useState(initialAddress)
   const [code, setCode] = useState('')
@@ -340,7 +350,7 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
     >
       <div className="grid gap-4 px-4 pt-4 pb-4">
         <div className="grid gap-2">
-          <Label htmlFor={addressId}>Address</Label>
+          <Label htmlFor={addressId}>{t.computers.address}</Label>
           <Input
             id={addressId}
             value={address}
@@ -358,7 +368,7 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
           />
         </div>
         <div className="grid gap-2">
-          <Label htmlFor={codeId}>Pairing code</Label>
+          <Label htmlFor={codeId}>{t.computers.pairingCode}</Label>
           <CodeBoxes
             id={codeId}
             inputRef={codeRef}
@@ -384,7 +394,7 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
           data-testid="add-computer-connect"
         >
           {busy && <Spinner />}
-          {busy ? 'Connecting…' : 'Connect'}
+          {busy ? t.computers.connecting : t.computers.connect}
         </Button>
       </DialogFooter>
     </form>
@@ -397,6 +407,7 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
  * knows this one, it pairs that one again, at the address it had.
  */
 export function AddComputerDialog() {
+  const t = useMessages()
   const adding = useRemoteStore((state) => state.adding)
   const closeAddComputer = useRemoteStore((state) => state.closeAddComputer)
   // What it was opened for, kept while it closes, and how many times it opened.
@@ -416,7 +427,9 @@ export function AddComputerDialog() {
         data-testid="add-computer-dialog"
       >
         <DialogHeader
-          title={replacing === null ? 'Add computer' : `Pair ${replacing.name} again`}
+          title={
+            replacing === null ? t.computers.addComputer : t.computers.pairAgain(replacing.name)
+          }
         />
         {shown !== null && (
           <AddComputerForm

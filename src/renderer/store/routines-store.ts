@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { agentsChecking, chatAgent } from '../../shared/chats'
+import { messages } from '../../shared/i18n/messages'
 import { agentName, type Agent, type ProvidersState } from '../../shared/providers'
 import { isRemotePath, type RemoteAgent } from '../../shared/remote'
 import type { Routine, RoutineChanges, RoutineDraft } from '../../shared/routines'
@@ -46,12 +47,17 @@ export function resolveRemoteRoutineAgent(
 } {
   if (agentId === null) {
     const agent = agents?.find((candidate) => candidate.isDefault) ?? agents?.[0] ?? null
-    return { agent, label: agent?.name ?? 'Default', isDefault: true, unavailable: false }
+    return {
+      agent,
+      label: agent?.name ?? messages().routines.default,
+      isDefault: true,
+      unavailable: false,
+    }
   }
   const agent = agents?.find((candidate) => candidate.id === agentId) ?? null
   return {
     agent,
-    label: agent?.name ?? 'Unavailable agent',
+    label: agent?.name ?? messages().routines.unavailableAgent,
     isDefault: false,
     unavailable: agent === null,
   }
@@ -72,7 +78,10 @@ export function resolveRoutineAgent(
   if (agentId === null) {
     return {
       agent: defaultAgent ?? null,
-      label: defaultAgent && providers ? agentName(defaultAgent, providers) : 'Default',
+      label:
+        defaultAgent && providers
+          ? agentName(defaultAgent, providers)
+          : messages().routines.default,
       isDefault: true,
       unavailable: false,
     }
@@ -89,7 +98,10 @@ export function resolveRoutineAgent(
   const configured = providers?.agents.find((candidate) => candidate.id === agentId)
   return {
     agent: configured ?? null,
-    label: configured && providers ? agentName(configured, providers) : 'Unavailable agent',
+    label:
+      configured && providers
+        ? agentName(configured, providers)
+        : messages().routines.unavailableAgent,
     isDefault: false,
     unavailable: true,
   }
@@ -120,7 +132,7 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
       .createRoutine(draft)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
     if (!result.ok) {
-      toast.error('Could not create the routine.', { description: result.message })
+      toast.error(messages().routines.couldNotCreate, { description: result.message })
       return null
     }
     set((state) => ({
@@ -135,7 +147,7 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
       .updateRoutine(id, changes)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
     if (!result.ok) {
-      toast.error('Could not save the routine.', { description: result.message })
+      toast.error(messages().routines.couldNotSave, { description: result.message })
       return null
     }
     set((state) => ({
@@ -151,7 +163,7 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
       .duplicateRoutine(id)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
     if (!result.ok) {
-      toast.error('Could not duplicate the routine.', { description: result.message })
+      toast.error(messages().routines.couldNotDuplicate, { description: result.message })
       return null
     }
     set((state) => ({
@@ -165,7 +177,7 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
       .deleteRoutine(id)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
     if (!result.ok) {
-      toast.error('Could not delete the routine.', { description: result.message })
+      toast.error(messages().routines.couldNotDelete, { description: result.message })
       return false
     }
     set((state) => ({
@@ -193,11 +205,11 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
     if (computer !== null) {
       const { agent } = resolveRemoteRoutineAgent(requestedAgentId, computer.agents)
       if (agent === null) {
-        toast.error(`Could not run "${routine.name}".`, {
+        toast.error(messages().routines.couldNotRun(routine.name), {
           description:
             requestedAgentId === null
-              ? `No agent is set up on ${computer.name}.`
-              : 'The selected agent is unavailable. Choose another agent or edit the routine.',
+              ? messages().routines.noAgentOn(computer.name)
+              : messages().routines.agentUnavailable,
         })
         return false
       }
@@ -207,16 +219,15 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
       const agent = chatAgent(app.tools, app.providers, app.launchSettings, requestedAgentId)
 
       if (requestedAgentId !== null && agent?.id !== requestedAgentId) {
-        toast.error(`Could not run "${routine.name}".`, {
-          description:
-            'The selected agent is unavailable. Choose another agent or edit the routine.',
+        toast.error(messages().routines.couldNotRun(routine.name), {
+          description: messages().routines.agentUnavailable,
         })
         return false
       }
 
       if (agent === null) {
-        toast.error(`Could not run "${routine.name}".`, {
-          description: 'Set up an agent in the Agents page first.',
+        toast.error(messages().routines.couldNotRun(routine.name), {
+          description: messages().common.setUpAgentFirst,
         })
         app.showSettings('agents')
         return false
@@ -230,7 +241,7 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
         .runRoutine({ routineId: id, agentId })
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
-        toast.error(`Could not run "${routine.name}".`, { description: result.message })
+        toast.error(messages().routines.couldNotRun(routine.name), { description: result.message })
         return false
       }
 

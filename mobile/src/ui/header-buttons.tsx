@@ -1,5 +1,6 @@
 import { router } from 'expo-router'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
+import { messages } from '../../../src/shared/i18n/messages'
 import { chooseComputer, clientOf, removeComputer } from '../state/hoot'
 import { nameOf } from '../state/selectors'
 import { useHoot, type PairedComputer } from '../state/store'
@@ -7,6 +8,7 @@ import { showIssue, startOver } from '../state/task-actions'
 import { issueOfWorktree } from '../state/tasks'
 import { choose } from './choose'
 import { Icon, type IconName } from './icon'
+import { useMessages } from './messages'
 import { useColors } from './theme'
 
 export function HeaderButton({
@@ -36,9 +38,10 @@ export function addComputer(): void {
 }
 
 function confirmRemove(computer: PairedComputer, name: string) {
-  Alert.alert(`Remove ${name}?`, undefined, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Remove', style: 'destructive', onPress: () => removeComputer(computer.id) },
+  const t = messages()
+  Alert.alert(t.phone.removeTitle(name), undefined, [
+    { text: t.common.cancel, style: 'cancel' },
+    { text: t.common.remove, style: 'destructive', onPress: () => removeComputer(computer.id) },
   ])
 }
 
@@ -48,6 +51,7 @@ function confirmRemove(computer: PairedComputer, name: string) {
  * to add one, or to remove the one shown.
  */
 export function HomeTitle() {
+  const t = useMessages()
   const colors = useColors()
   const computers = useHoot((state) => state.computers)
   const views = useHoot((state) => state.views)
@@ -61,8 +65,8 @@ export function HomeTitle() {
         ...computers.map((paired) =>
           paired === computer ? `${computerName(paired)} ✓` : computerName(paired),
         ),
-        'Add Computer',
-        `Remove ${name}…`,
+        t.computers.addComputerButton,
+        t.phone.removeMenu(name),
       ],
       (index) => {
         const chosen = computers[index]
@@ -116,14 +120,15 @@ export function StartOverButton({ computer }: { computer: string }) {
  * user confirmed it, one that ended at once.
  */
 export function CloseSessionButton({ computer, session }: { computer: string; session: string }) {
+  const t = useMessages()
   const view = useHoot((state) => state.views[computer])
   const shown = view?.sessions[session]
   if (view === undefined || shown === undefined) return null
   const close = () => void clientOf(computer)?.closeSession(session)
   const confirm = () =>
     Alert.alert(nameOf(view, shown), undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Close', style: 'destructive', onPress: close },
+      { text: t.common.cancel, style: 'cancel' },
+      { text: t.common.close, style: 'destructive', onPress: close },
     ])
   return (
     <HeaderButton

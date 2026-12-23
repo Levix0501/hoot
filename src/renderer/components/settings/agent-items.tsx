@@ -6,6 +6,7 @@ import { chatAgent, usableChatAgents } from '../../../shared/chats'
 import { agentName, canDeleteAgent, FORMATS_OF, type Agent } from '../../../shared/providers'
 import type { CodingToolId } from '../../../shared/tools'
 import { useAgentTitle } from '../../lib/agent-title'
+import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
 import { AgentIcon } from '../provider-icon'
@@ -41,6 +42,7 @@ function useAgentName(agent: Agent): string {
  * installed, which leaves it nothing to do.
  */
 function AgentMenu({ agent, dormant = false }: { agent: Agent; dormant?: boolean }) {
+  const t = useMessages()
   const isDefault = useIsDefault(agent.id)
   const setDefaultAgent = useAppStore((state) => state.setDefaultAgent)
   const deleteAgent = useAppStore((state) => state.deleteAgent)
@@ -54,7 +56,7 @@ function AgentMenu({ agent, dormant = false }: { agent: Agent; dormant?: boolean
             variant="ghost"
             size="icon-xs"
             className="text-muted-foreground"
-            aria-label="More"
+            aria-label={t.settings.agents.more}
             data-testid={`agent-menu-${agent.id}`}
           />
         }
@@ -67,7 +69,7 @@ function AgentMenu({ agent, dormant = false }: { agent: Agent; dormant?: boolean
           onClick={() => setDefaultAgent(agent.id)}
         >
           <CheckIcon />
-          Make default
+          {t.settings.agents.makeDefault}
         </DropdownMenuItem>
         {deletable && (
           <>
@@ -78,7 +80,7 @@ function AgentMenu({ agent, dormant = false }: { agent: Agent; dormant?: boolean
               data-testid={`agent-delete-${agent.id}`}
             >
               <Trash2Icon />
-              Delete
+              {t.common.delete}
             </DropdownMenuItem>
           </>
         )}
@@ -108,6 +110,7 @@ export function AgentItem({
   indented?: boolean
   onOpen: () => void
 }) {
+  const t = useMessages()
   const isDefault = useIsDefault(agent.id)
   const name = useAgentName(agent)
   const summary = useAgentSummary(agent, state, name)
@@ -145,7 +148,7 @@ export function AgentItem({
         </span>
         {isDefault && (
           <Badge variant="secondary" data-testid={`agent-default-${agent.id}`}>
-            Default
+            {t.settings.agents.default}
           </Badge>
         )}
       </span>
@@ -207,6 +210,7 @@ export function HarnessAgents({
   /** Whether the harness row above it shows a drag handle, shifting the label's left edge. */
   indented?: boolean
 }) {
+  const t = useMessages()
   const all = useAppStore((app) => app.providers?.agents)
   const agents = (all ?? []).filter((agent) => agent.harness === harness)
   const [target, setTarget] = useState<PanelTarget>(null)
@@ -237,7 +241,7 @@ export function HarnessAgents({
           data-testid={`new-agent-${harness}`}
         >
           <PlusIcon className="size-4" />
-          New agent
+          {t.settings.agents.new}
         </button>
       )}
       <AgentPanel harness={harness} state={state} target={target} onTargetChange={setTarget} />
@@ -247,6 +251,7 @@ export function HarnessAgents({
 
 /** A read-only agent row shown inside the floating drag overlay while its harness is dragged. */
 function DraggedAgentItem({ agent, state }: { agent: Agent; state: AgentState | undefined }) {
+  const t = useMessages()
   const isDefault = useIsDefault(agent.id)
   const name = useAgentName(agent)
   const summary = useAgentSummary(agent, state, name)
@@ -263,7 +268,7 @@ function DraggedAgentItem({ agent, state }: { agent: Agent; state: AgentState | 
         >
           {name}
         </span>
-        {isDefault && <Badge variant="secondary">Default</Badge>}
+        {isDefault && <Badge variant="secondary">{t.settings.agents.default}</Badge>}
       </span>
       {summary !== '' && (
         <span
@@ -291,6 +296,7 @@ export function DraggedHarnessAgents({
   harness: CodingToolId
   state: AgentState | undefined
 }) {
+  const t = useMessages()
   const all = useAppStore((app) => app.providers?.agents)
   const agents = (all ?? []).filter((agent) => agent.harness === harness)
   const offersNew = FORMATS_OF[harness].length > 0
@@ -303,7 +309,7 @@ export function DraggedHarnessAgents({
       {offersNew && (
         <div className="flex h-10 items-center gap-3 pr-4 pl-4 text-sm text-muted-foreground sm:pl-16">
           <PlusIcon className="size-4" />
-          New agent
+          {t.settings.agents.new}
         </div>
       )}
     </div>
@@ -312,6 +318,7 @@ export function DraggedHarnessAgents({
 
 /** The picker of the default agent: the usable agents, the one new chats start with picked. */
 export function DefaultAgentPicker() {
+  const t = useMessages()
   const tools = useAppStore((state) => state.tools)
   const providers = useAppStore((state) => state.providers)
   const launchSettings = useAppStore((state) => state.launchSettings)
@@ -347,7 +354,7 @@ export function DefaultAgentPicker() {
         aria-labelledby="default-agent-label"
         data-testid="default-agent"
       >
-        <SelectValue placeholder="None" />
+        <SelectValue placeholder={t.settings.agents.none} />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="end" className="w-80">
         {options.map(({ agent, title, name }) => (

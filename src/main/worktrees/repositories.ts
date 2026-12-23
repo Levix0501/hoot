@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { Env } from '../env/env'
 import { runGit, shortBranchName, type GitResult } from '../git/git'
 
@@ -135,7 +136,7 @@ export async function forgetLinkedWorktree(
   worktreePath: string,
 ): Promise<string | null> {
   const location = await locateRepository(context, repository)
-  if (!location) return `${repository} is not a Git repository.`
+  if (!location) return messages().git.notRepository(repository)
   const registrations = path.join(location.commonDir, 'worktrees')
   const names = await fs.readdir(registrations).catch(() => [] as string[])
   for (const name of names) {
@@ -149,7 +150,7 @@ export async function forgetLinkedWorktree(
     try {
       await fs.rm(registration, { recursive: true, force: true })
     } catch (error) {
-      return `Could not remove the registration of ${worktreePath}: ${(error as Error).message}`
+      return messages().worktrees.couldNotUnregister(worktreePath, (error as Error).message)
     }
   }
   return null

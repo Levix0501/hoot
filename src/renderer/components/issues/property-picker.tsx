@@ -3,11 +3,12 @@ import { useMemo, useState, type ComponentProps, type ComponentType, type ReactN
 import type { IssuePriority, IssueStatus } from '../../../shared/issues'
 import {
   optionOfDigit,
-  PRIORITY_OPTIONS,
-  STATUS_OPTIONS,
+  priorityOptions,
+  statusOptions,
   type PropertyOption,
 } from '../../lib/issue-properties'
 import type { IssueProject } from '../../lib/issue-projects'
+import { useMessages } from '../../lib/messages'
 import { projectOptions, type ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
 import {
@@ -64,6 +65,7 @@ function PropertyPicker<T>({
   /** What the picker is called, for assistive technologies. */
   label: string
 }) {
+  const t = useMessages()
   const [ownOpen, setOwnOpen] = useState(false)
   const isOpen = open ?? ownOpen
   const setOpen = (next: boolean) => (onOpenChange ?? setOwnOpen)(next)
@@ -100,7 +102,7 @@ function PropertyPicker<T>({
             setOpen(false)
           }}
         />
-        <ComboboxEmpty>No matches.</ComboboxEmpty>
+        <ComboboxEmpty>{t.common.noMatches}</ComboboxEmpty>
         <ComboboxList>
           {(option: PropertyOption<T>) => (
             <ComboboxItem key={String(option.value)} value={option} data-value={option.value}>
@@ -124,24 +126,28 @@ export function PriorityOptionIcon({ value }: { value: IssuePriority }) {
 }
 
 export function StatusPicker(props: PickerProps<IssueStatus>) {
+  const t = useMessages()
+  const options = useMemo(() => statusOptions(t), [t])
   return (
     <PropertyPicker
       {...props}
-      options={STATUS_OPTIONS}
-      placeholder="Change status…"
-      label="Status"
+      options={options}
+      placeholder={t.issues.changeStatus}
+      label={t.issues.status}
       Icon={StatusOptionIcon}
     />
   )
 }
 
 export function PriorityPicker(props: PickerProps<IssuePriority>) {
+  const t = useMessages()
+  const options = useMemo(() => priorityOptions(t), [t])
   return (
     <PropertyPicker
       {...props}
-      options={PRIORITY_OPTIONS}
-      placeholder="Set priority…"
-      label="Priority"
+      options={options}
+      placeholder={t.issues.setPriorityMenu}
+      label={t.issues.priority}
       Icon={PriorityOptionIcon}
     />
   )
@@ -169,16 +175,17 @@ export function ProjectPicker({
   withComputers = true,
   ...props
 }: PickerProps<ProjectChoice> & { projects: readonly IssueProject[]; withComputers?: boolean }) {
+  const t = useMessages()
   const options = useMemo(
-    () => projectOptions(projects, { withComputers }),
-    [projects, withComputers],
+    () => projectOptions(projects, t, { withComputers }),
+    [projects, t, withComputers],
   )
   return (
     <PropertyPicker
       {...props}
       options={options}
-      placeholder="Set project…"
-      label="Project"
+      placeholder={t.issues.setProject}
+      label={t.common.project}
       Icon={ProjectOptionIcon}
     />
   )

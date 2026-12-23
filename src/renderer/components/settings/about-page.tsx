@@ -6,6 +6,7 @@ import type { SessionHostStatus } from '../../../shared/pty-protocol'
 import { firstLine, type UpdateCheck, type UpdateState } from '../../../shared/updates'
 import hootOwl from '../../assets/hoot-owl.png'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
 import {
   AlertDialog,
@@ -82,6 +83,7 @@ function HootIcon() {
 
 /** Hoot's name and version, and where to read what changed, to see its code and to report an issue. */
 function HootGroup({ info }: { info: AppInfo }) {
+  const t = useMessages()
   return (
     <div
       className="flex flex-col divide-y overflow-hidden rounded-xl border"
@@ -93,19 +95,22 @@ function HootGroup({ info }: { info: AppInfo }) {
           <span className="text-base leading-6 font-semibold" data-testid="about-name">
             Hoot
           </span>
-          <span
-            className="text-sm break-words text-muted-foreground"
-            data-testid="about-version"
-          >{`Version ${info.version}`}</span>
+          <span className="text-sm break-words text-muted-foreground" data-testid="about-version">
+            {t.settings.about.version(info.version)}
+          </span>
         </div>
       </div>
       <LinkRow
         href={releaseNotesUrl(info.version)}
-        label="Release notes"
+        label={t.settings.about.releaseNotes}
         testId="about-release-notes"
       />
       <LinkRow href={HOOT_REPOSITORY_URL} label="GitHub" testId="about-github" />
-      <LinkRow href={HOOT_NEW_ISSUE_URL} label="Report an issue" testId="about-report-issue" />
+      <LinkRow
+        href={HOOT_NEW_ISSUE_URL}
+        label={t.settings.about.reportIssue}
+        testId="about-report-issue"
+      />
     </div>
   )
 }
@@ -131,6 +136,7 @@ function UpdateRow({
 }
 
 function CheckForUpdatesButton({ disabled = false }: { disabled?: boolean }) {
+  const t = useMessages()
   const checkForUpdates = useAppStore((state) => state.checkForUpdates)
   return (
     <Button
@@ -140,20 +146,21 @@ function CheckForUpdatesButton({ disabled = false }: { disabled?: boolean }) {
       disabled={disabled}
       data-testid="about-check-for-updates"
     >
-      Check for Updates
+      {t.settings.about.checkForUpdates}
     </Button>
   )
 }
 
 /** Why a look for a newer version failed: the first line of the reason, and all of it on request. */
 function FailedRow({ message }: { message: string }) {
+  const t = useMessages()
   const [open, setOpen] = useState(false)
   const reason = firstLine(message)
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid="about-update-failed">
       <div className="flex items-start gap-3 px-4 py-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
-          <span>Couldn&apos;t check for updates.</span>
+          <span>{t.settings.about.couldNotCheck}</span>
           <span
             className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]"
             data-testid="about-update-reason"
@@ -170,7 +177,7 @@ function FailedRow({ message }: { message: string }) {
                 />
               }
             >
-              {open ? 'Hide details' : 'Show details'}
+              {open ? t.settings.about.hideDetails : t.settings.about.showDetails}
             </CollapsibleTrigger>
           </span>
         </div>
@@ -192,15 +199,12 @@ function FailedRow({ message }: { message: string }) {
 
 /** The Updates group's one row, by what comes first of what Hoot knows. */
 function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck | null }) {
+  const t = useMessages()
   const installUpdate = useAppStore((state) => state.installUpdate)
   // Not read yet: the row stays empty, which is as high as the rows are.
   if (check === null) return <UpdateRow testId="about-update-unknown">{null}</UpdateRow>
   if (check.kind === 'unsupported') {
-    return (
-      <UpdateRow testId="about-update-source">
-        This Hoot was built from source, so it doesn&apos;t update itself.
-      </UpdateRow>
-    )
+    return <UpdateRow testId="about-update-source">{t.settings.about.builtFromSource}</UpdateRow>
   }
 
   switch (update.kind) {
@@ -210,10 +214,12 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
           className="flex min-h-14 flex-col justify-center gap-2 px-4 py-3"
           data-testid="about-update-downloading"
         >
-          <span className="text-sm tabular-nums">{`Downloading ${update.version}… ${update.percent}%`}</span>
+          <span className="text-sm tabular-nums">
+            {t.settings.about.downloading(update.version, update.percent)}
+          </span>
           <Progress
             value={update.percent}
-            aria-label={`Downloading ${update.version}`}
+            aria-label={t.settings.about.downloadingLabel(update.version)}
             data-testid="about-update-progress"
           />
         </div>
@@ -224,18 +230,18 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
           testId="about-update-downloaded"
           action={
             <Button size="sm" onClick={installUpdate} data-testid="about-restart-to-update">
-              Restart to Update
+              {t.updates.restartToUpdate}
             </Button>
           }
         >
-          {`Hoot ${update.version} is downloaded.`}
+          {t.settings.about.downloaded(update.version)}
         </UpdateRow>
       )
     case 'restarting':
       return (
         <UpdateRow testId="about-update-restarting">
           <Spinner className="size-4 text-muted-foreground" aria-hidden />
-          Restarting…
+          {t.settings.about.restarting}
         </UpdateRow>
       )
     case 'none':
@@ -248,7 +254,7 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
     return (
       <UpdateRow testId="about-update-checking" action={<CheckForUpdatesButton disabled />}>
         <Spinner className="size-4 text-muted-foreground" aria-hidden />
-        Checking for updates…
+        {t.settings.about.checking}
       </UpdateRow>
     )
   }
@@ -258,13 +264,13 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
         testId="about-update-available"
         action={
           <Button size="sm" onClick={installUpdate} data-testid="about-update">
-            {`Update to ${update.version}`}
+            {t.settings.about.updateTo(update.version)}
           </Button>
         }
       >
-        {`Hoot ${update.version} is available.`}
+        {t.settings.about.available(update.version)}
         <TextLink href={releaseNotesUrl(update.version)} testId="about-update-release-notes">
-          Release notes
+          {t.settings.about.releaseNotes}
         </TextLink>
       </UpdateRow>
     )
@@ -272,13 +278,14 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
   if (check.kind === 'failed') return <FailedRow message={check.message} />
   return (
     <UpdateRow testId="about-update-up-to-date" action={<CheckForUpdatesButton />}>
-      Hoot is up to date.
+      {t.settings.about.upToDate}
     </UpdateRow>
   )
 }
 
 /** Puts the environment, for a bug report, on the clipboard; the button shows it has. */
 function CopyEnvironmentButton({ info }: { info: AppInfo }) {
+  const t = useMessages()
   const [copied, setCopied] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -295,7 +302,7 @@ function CopyEnvironmentButton({ info }: { info: AppInfo }) {
       data-testid="about-copy"
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
-      Copy
+      {t.settings.about.copy}
     </Button>
   )
 }
@@ -312,26 +319,20 @@ function EnvironmentRows({ info }: { info: AppInfo }) {
 
 /** Background session host status and manual stop/restart control. */
 function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
+  const t = useMessages()
   const stopAllSessions = useAppStore((state) => state.stopAllSessions)
   const restartSessionHost = useAppStore((state) => state.restartSessionHost)
   const [confirmOpen, setConfirmOpen] = useState(false)
   /** What the button is doing, until it is done. */
-  const [busy, setBusy] = useState<'Stopping…' | 'Restarting…' | null>(null)
+  const [busy, setBusy] = useState<'stopping' | 'restarting' | null>(null)
 
   if (host === null) return <UpdateRow testId="about-session-host-unknown">{null}</UpdateRow>
-
-  const sessionCountLabel =
-    host.runningSessions === 0
-      ? 'No active sessions'
-      : host.runningSessions === 1
-        ? '1 active session'
-        : `${host.runningSessions} active sessions`
 
   // With sessions running, it stops them and the host; without, it starts
   // the host again, of this Hoot's version.
   const performReset = async () => {
     const stopping = host.runningSessions > 0
-    setBusy(stopping ? 'Stopping…' : 'Restarting…')
+    setBusy(stopping ? 'stopping' : 'restarting')
     try {
       if (stopping) await stopAllSessions()
       else await restartSessionHost()
@@ -348,7 +349,8 @@ function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
     void performReset()
   }
 
-  const buttonLabel = host.runningSessions > 0 ? 'Stop All Sessions' : 'Restart Host'
+  const buttonLabel =
+    host.runningSessions > 0 ? t.settings.about.stopAll : t.settings.about.restartHost
 
   return (
     <>
@@ -363,7 +365,7 @@ function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
               onClick={handleAction}
               data-testid="about-session-host-action"
             >
-              {busy ?? buttonLabel}
+              {busy === null ? buttonLabel : t.settings.about[busy]}
             </Button>
           ) : undefined
         }
@@ -371,15 +373,17 @@ function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
         <div className="flex min-w-0 flex-col gap-0.5">
           <span>
             {host.running
-              ? `Running in background · ${sessionCountLabel}`
-              : 'Not running · Starts automatically with your next session.'}
+              ? t.settings.about.runningInBackground(
+                  t.settings.about.activeSessions(host.runningSessions),
+                )
+              : t.settings.about.notRunning}
           </span>
           <span className="text-xs text-muted-foreground">
             {host.running
               ? host.outdated && host.appVersion !== null
-                ? `PID ${host.pid} · Started by Hoot ${host.appVersion}; upgrades automatically once sessions finish.`
-                : `PID ${host.pid} · Sessions stay alive when you close or update Hoot.`
-              : 'Sessions stay alive in the background when you close or update Hoot.'}
+                ? t.settings.about.startedBy(String(host.pid), host.appVersion)
+                : t.settings.about.stayAlive(String(host.pid))
+              : t.settings.about.stayAliveInBackground}
           </span>
         </div>
       </UpdateRow>
@@ -389,15 +393,13 @@ function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
           finalFocus={focusAfterOverlay}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>Stop All Sessions?</AlertDialogTitle>
+            <AlertDialogTitle>{t.settings.about.stopAllTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {host.runningSessions === 1
-                ? '1 session is still running. Stopping it will end its process and shut down the background host.'
-                : `${host.runningSessions} sessions are still running. Stopping them will end their processes and shut down the background host.`}
+              {t.settings.about.stopAllNote(host.runningSessions)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
@@ -406,7 +408,7 @@ function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
               }}
               data-testid="session-host-confirm"
             >
-              {host.runningSessions === 1 ? 'Stop Session' : 'Stop All Sessions'}
+              {host.runningSessions === 1 ? t.settings.about.stopOne : t.settings.about.stopAll}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -422,6 +424,7 @@ function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
  * what Hoot runs on, which Copy puts on the clipboard.
  */
 export function AboutPage() {
+  const t = useMessages()
   const info = useAppStore((state) => state.appInfo)
   const update = useAppStore((state) => state.update)
   const check = useAppStore((state) => state.updateCheck)
@@ -437,18 +440,18 @@ export function AboutPage() {
       <div className="h-11.5 shrink-0 [app-region:drag]" />
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">About</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.about}</h1>
           {info && (
             <>
               <HootGroup info={info} />
-              <Group title="Updates" testId="about-updates">
+              <Group title={t.settings.about.updates} testId="about-updates">
                 <UpdatesRow update={update} check={check} />
               </Group>
-              <Group title="Background sessions" testId="about-session-host">
+              <Group title={t.settings.about.sessions} testId="about-session-host">
                 <SessionHostRow host={sessionHost} />
               </Group>
               <Group
-                title="Environment"
+                title={t.settings.about.environment}
                 action={<CopyEnvironmentButton info={info} />}
                 testId="about-environment"
               >

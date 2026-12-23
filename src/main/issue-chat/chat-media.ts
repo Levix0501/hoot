@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { messages } from '../../shared/i18n/messages'
 import {
   chatMediaKind,
   type ChatMedia,
@@ -80,7 +81,7 @@ export class ChatMediaStore {
         ? await fs.stat(source.path).catch(() => null)
         : null
       if (found === null || (!found.isFile() && !found.isDirectory())) {
-        throw new Error('Only files and folders can be attached.')
+        throw new Error(messages().tasks.writer.onlyFilesAndFolders)
       }
       const attached = path.resolve(source.path)
       if (found.isDirectory()) {
@@ -89,7 +90,7 @@ export class ChatMediaStore {
       const name = source.name === '' ? path.basename(attached) : source.name
       return { id, path: attached, name, kind: chatMediaKind(source.type, name) }
     }
-    if (source.bytes === null) throw new Error('There is nothing to attach.')
+    if (source.bytes === null) throw new Error(messages().tasks.writer.nothingToAttach)
     await fs.mkdir(this.folder, { recursive: true })
     const extension = path.extname(source.name).toLowerCase()
     const name = /^\.[a-z0-9]{1,10}$/.test(extension) ? `${id}${extension}` : id

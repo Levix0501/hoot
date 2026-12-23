@@ -1,39 +1,42 @@
+import type { Messages } from '../../../src/shared/i18n/messages'
 import type { LinkState } from '../remote/computer-link'
 import type { PairError } from '../state/hoot'
 
 /** Why pairing failed, as the desktop's Add Computer dialog says it. */
-export function pairErrorText(error: PairError, address: string): string {
+export function pairErrorText(
+  error: PairError,
+  address: string,
+  { computers: { problems }, phone }: Messages,
+): string {
   switch (error) {
     case 'invalid-address':
-      return 'Not an address.'
+      return problems.invalidAddress
     case 'unreachable':
-      return `Couldn’t reach ${address}.`
+      return problems.unreachable(address)
     case 'local-network':
-      return 'Hoot needs Local Network access.'
+      return problems.needsLocalNetwork
     case 'not-sharing':
-      return `Hoot isn’t sharing at ${address}.`
+      return problems.notSharing(address)
     case 'not-hoot':
     case 'wrong-computer':
-      return `Something other than Hoot answered at ${address}.`
+      return problems.notHoot(address)
     case 'update-here':
-      return 'The computer runs a newer Hoot. Update this app first.'
+      return phone.updateHere
     case 'update-there':
-      return 'The computer runs an older Hoot. Update it first.'
+      return phone.updateThere
     case 'wrong-code':
-      return 'Wrong code.'
+      return problems.wrongCode
     case 'expired':
-      return 'This code has expired.'
+      return problems.expired
     case 'locked':
-      return 'Too many wrong codes.'
+      return problems.locked
   }
 }
 
 /** How a computer's connection is going, unless it is connected, as the desktop's sidebar says it. */
-export const LINK_TEXT: Record<Exclude<LinkState, 'connected'>, string> = {
-  connecting: 'Connecting',
-  offline: 'Offline',
-  unpaired: 'Unpaired',
-  'local-network': 'Needs Local Network access',
-  'update-here': 'Update Hoot here',
-  'update-there': 'Update Hoot there',
+export function linkText(
+  link: Exclude<LinkState, 'connected'>,
+  { computers, phone }: Messages,
+): string {
+  return link === 'local-network' ? phone.needsLocalNetwork : computers.states[link]
 }

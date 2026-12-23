@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import {
   givenMediaNames,
   ISSUE_MEDIA_NAME_BYTES,
@@ -90,10 +91,7 @@ export async function givenIssueMedia(
       paths.set(name, copy)
     }
   } catch (error) {
-    throw new Error(
-      `Could not give the agent the issue's pictures and videos: ${errorMessage(error)}`,
-      { cause: error },
-    )
+    throw new Error(messages().issues.couldNotGiveMedia(errorMessage(error)), { cause: error })
   }
   return withMediaPaths(markdown, (name) => paths.get(name) ?? null)
 }
@@ -130,7 +128,7 @@ export class IssueMediaStore implements IssueMediaSource {
   async add(type: string, bytes: Uint8Array): Promise<AddIssueMediaResult> {
     const extension = issueMediaExtension(type)
     if (extension === null) {
-      return { kind: 'error', message: `Files of the type "${type}" cannot be added to an issue.` }
+      return { kind: 'error', message: messages().issues.unsupportedType(type) }
     }
     try {
       await fs.mkdir(this.folder, { recursive: true })
@@ -157,11 +155,11 @@ export class IssueMediaStore implements IssueMediaSource {
    */
   async inPlace(file: string): Promise<AddIssueMediaResult> {
     if (issueMediaPathType(file) === null) {
-      return { kind: 'error', message: `"${path.basename(file)}" cannot be shown in an issue.` }
+      return { kind: 'error', message: messages().issues.cannotShow(path.basename(file)) }
     }
     const stats = await fs.stat(file).catch(() => null)
     if (stats === null || !stats.isFile()) {
-      return { kind: 'error', message: `"${file}" is not a file.` }
+      return { kind: 'error', message: messages().files.notFile(file) }
     }
     return { kind: 'added', reference: file }
   }
@@ -180,7 +178,7 @@ export class IssueMediaStore implements IssueMediaSource {
 
   async copy(name: string, destination: string): Promise<void> {
     const location = this.location(name)
-    if (location === null) throw new Error(`"${name}" is not a file of an issue.`)
+    if (location === null) throw new Error(messages().issues.notIssueFile(name))
     await fs.copyFile(location, destination)
   }
 

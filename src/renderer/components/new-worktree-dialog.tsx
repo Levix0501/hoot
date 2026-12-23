@@ -26,6 +26,7 @@ import {
 import { hasUntransliterableText, worktreeBranchName } from '../../shared/worktree-names'
 import { useAgentTitle } from '../lib/agent-title'
 import { api } from '../lib/api'
+import { rich, useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import {
   errorMessage,
@@ -76,6 +77,7 @@ function randomBranchReason(name: string): 'non-ascii' | 'no-letters' | null {
 
 /** The branch the name gives, or why the branch will be named at random. */
 function BranchHint({ name }: { name: string }) {
+  const t = useMessages()
   const branch = worktreeBranchName(name)
   const reason = randomBranchReason(name)
   return (
@@ -95,10 +97,10 @@ function BranchHint({ name }: { name: string }) {
           <ShuffleIcon className="size-3.5 shrink-0" />
           <span className="truncate">
             {reason === 'non-ascii'
-              ? 'The branch gets a random name: this one cannot be spelled in ASCII.'
+              ? t.worktrees.new.cannotSpell
               : reason === 'no-letters'
-                ? 'The branch gets a random name: this one has no letters or digits.'
-                : 'A random name is picked when you create it.'}
+                ? t.worktrees.new.noLetters
+                : t.worktrees.new.randomName}
           </span>
         </>
       )}
@@ -132,6 +134,7 @@ function BranchSelect({
   /** No branch is chosen yet, which Hoot marks. */
   missing?: boolean
 }) {
+  const t = useMessages()
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
       <SelectTrigger
@@ -140,7 +143,7 @@ function BranchSelect({
         aria-invalid={missing}
         data-testid={testId}
       >
-        <SelectValue placeholder="Choose a branch" data-user-text="" />
+        <SelectValue placeholder={t.worktrees.new.chooseBranch} data-user-text="" />
       </SelectTrigger>
       <SelectContent data-testid={`${testId}-options`}>
         <SelectGroup>
@@ -236,6 +239,7 @@ function AgentPicker({
   value: string
   onChange: (agentId: string) => void
 }) {
+  const t = useMessages()
   const selected = choices.find((agent) => agent.id === value) ?? choices[0]
   if (selected === undefined) return null
 
@@ -258,7 +262,9 @@ function AgentPicker({
             variant="outline"
             size="xs"
             className={CHIP}
-            aria-label={`Agent: ${agentTitleText({ model: selected.model, effort: selected.effort }, selected.name)}`}
+            aria-label={t.common.agentIs(
+              agentTitleText({ model: selected.model, effort: selected.effort }, selected.name),
+            )}
             data-testid="worktree-agent-button"
             data-tool={selected.harness}
             data-agent={selected.id}
@@ -275,11 +281,11 @@ function AgentPicker({
       <ComboboxContent className="w-80">
         <ComboboxInput
           showTrigger={false}
-          placeholder="Choose an agent…"
-          aria-label="Agent"
+          placeholder={t.worktrees.new.chooseAgent}
+          aria-label={t.common.agent}
           data-testid="worktree-agent-search"
         />
-        <ComboboxEmpty>No matches.</ComboboxEmpty>
+        <ComboboxEmpty>{t.common.noMatches}</ComboboxEmpty>
         <ComboboxList>
           {(agent: AgentChoice) => (
             <ComboboxItem
@@ -334,6 +340,7 @@ function ProjectPicker({
   onChange: (project: DialogProject) => void
   disabled: boolean
 }) {
+  const t = useMessages()
   return (
     <Combobox
       items={projects}
@@ -353,7 +360,7 @@ function ProjectPicker({
             variant="outline"
             size="xs"
             className={CHIP}
-            aria-label={`Project: ${value.name}`}
+            aria-label={t.common.projectIs(value.name)}
             disabled={disabled}
             data-testid="worktree-project-button"
           />
@@ -365,11 +372,11 @@ function ProjectPicker({
       <ComboboxContent className="w-64">
         <ComboboxInput
           showTrigger={false}
-          placeholder="Set project…"
-          aria-label="Project"
+          placeholder={t.worktrees.new.setProject}
+          aria-label={t.common.project}
           data-testid="worktree-project-search"
         />
-        <ComboboxEmpty>No matches.</ComboboxEmpty>
+        <ComboboxEmpty>{t.common.noMatches}</ComboboxEmpty>
         <ComboboxList>
           {(project: DialogProject) => (
             <ComboboxItem
@@ -455,6 +462,7 @@ function NestedRepositoryRow({
   onInclude: (repositories: readonly NestedRepositoryOption[], included: boolean) => void
   onBaseChange: (repository: NestedRepositoryOption, base: string | null) => void
 }) {
+  const t = useMessages()
   const { repository } = node
   const id = `nested-${node.relativePath}`
   const { includable, checked, indeterminate } = inclusionOf(repositoriesIn(node), nested)
@@ -493,13 +501,13 @@ function NestedRepositoryRow({
           value={choice.base}
           onChange={(base) => onBaseChange(repository, base)}
           disabled={disabled || !choice.included}
-          label={`Base branch of ${repository.relativePath}`}
+          label={t.worktrees.new.baseBranchOf(repository.relativePath)}
           testId="worktree-nested-base-select"
           missing={choice.included && choice.base === null}
         />
       ) : (
         <span className="text-xs text-muted-foreground" data-testid="worktree-nested-reason">
-          No commits yet, so it cannot be included.
+          {t.worktrees.new.noCommits}
         </span>
       )}
     </li>
@@ -524,6 +532,7 @@ function NestedRepositoryList({
   onInclude: (repositories: readonly NestedRepositoryOption[], included: boolean) => void
   onBaseChange: (repository: NestedRepositoryOption, base: string | null) => void
 }) {
+  const t = useMessages()
   const rows = useMemo(() => treeRows(nestedRepositoryTree(repositories), 0), [repositories])
   const all = repositories.length > 1
   const { includable, checked, indeterminate } = inclusionOf(repositories, nested)
@@ -542,13 +551,13 @@ function NestedRepositoryList({
             className={TREE_CHECKBOX}
             data-testid="worktree-nested-all-checkbox"
           />
-          Nested repositories
+          {t.worktrees.new.nested}
         </Label>
       ) : (
-        <Label>Nested repositories</Label>
+        <Label>{t.worktrees.new.nested}</Label>
       )}
       <p className="text-xs text-muted-foreground" style={indent}>
-        Each one gets the same branch, at the same path inside the new worktree.
+        {t.worktrees.new.nestedNote}
       </p>
       <ul className="grid gap-2" data-testid="worktree-nested-list">
         {rows.map(({ node, depth }) => (
@@ -599,6 +608,7 @@ function NewWorktreeForm({
   onCreatingChange: (creating: boolean) => void
   onDone: () => void
 }) {
+  const t = useMessages()
   // The choices to make, from the project's own branches, or those of the
   // worktree the new one is made from, once Git has given them: kept with
   // the options they were made from, so that the first options to arrive
@@ -674,9 +684,13 @@ function NewWorktreeForm({
     options === null
       ? null
       : [
-          base === null ? 'Choose a base branch' : `From ${base}`,
+          base === null ? t.worktrees.new.chooseBase : t.worktrees.new.from(base),
           ...(included.length > 0
-            ? [`with ${included.map((repository) => repository.relativePath).join(', ')}`]
+            ? [
+                t.worktrees.new.with(
+                  included.map((repository) => repository.relativePath).join(t.common.listComma),
+                ),
+              ]
             : []),
         ].join(' · ')
 
@@ -745,8 +759,8 @@ function NewWorktreeForm({
           autoFocus
           spellCheck={false}
           autoComplete="off"
-          placeholder="Worktree name, or leave empty"
-          aria-label="Name"
+          placeholder={t.worktrees.new.namePlaceholder}
+          aria-label={t.common.name}
           data-testid="worktree-name-input"
           className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-muted-foreground/60"
         />
@@ -766,7 +780,7 @@ function NewWorktreeForm({
         >
           <SlidersHorizontalIcon className="size-3.5" />
           <span className="min-w-0 truncate">
-            {advancedOpen || summary === null ? 'Advanced' : summary}
+            {advancedOpen || summary === null ? t.worktrees.new.advanced : summary}
           </span>
         </Button>
       </div>
@@ -793,29 +807,32 @@ function NewWorktreeForm({
               data-testid="new-worktree-loading"
             >
               <Spinner />
-              Looking for branches and inner repositories…
+              {t.worktrees.new.looking}
             </p>
           ) : (
             <div className="grid gap-4">
               <div className="grid gap-2">
-                <Label>Base branch</Label>
+                <Label>{t.worktrees.new.base}</Label>
                 <BranchSelect
                   branches={options.branches}
                   value={base}
                   onChange={changeBase}
                   disabled={creating}
-                  label="Base branch"
+                  label={t.worktrees.new.base}
                   testId="worktree-base-select"
                   missing={base === null}
                 />
                 {base === null && (
                   <p className="text-xs text-destructive" data-testid="worktree-base-missing">
-                    {sourceName === null ? (
-                      'The main worktree'
-                    ) : (
-                      <span data-user-text="">{sourceName}</span>
-                    )}{' '}
-                    has no branch checked out: pick the branch to start from.
+                    {rich(
+                      t.worktrees.new.noBranch(
+                        sourceName === null ? (
+                          t.worktrees.new.mainWorktree
+                        ) : (
+                          <span data-user-text="">{sourceName}</span>
+                        ),
+                      ),
+                    )}
                   </p>
                 )}
               </div>
@@ -860,7 +877,7 @@ function NewWorktreeForm({
                   className="grid gap-1 text-xs text-muted-foreground"
                   data-testid="worktree-submodules"
                 >
-                  <span>These submodules will not be populated; their folders stay empty:</span>
+                  <span>{t.worktrees.new.submodules}</span>
                   <ul className="grid gap-0.5">
                     {submodules.map((submodule) => (
                       <li
@@ -882,11 +899,11 @@ function NewWorktreeForm({
 
       <DialogFooter className="m-0 flex-row items-center justify-end gap-3 px-4 py-3 sm:flex-row">
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Kbd>Enter</Kbd> to create
+          {rich(t.worktrees.new.toCreate(<Kbd>Enter</Kbd>))}
         </span>
         <Button type="submit" size="sm" disabled={!canCreate} data-testid="worktree-create">
           {creating && <Spinner />}
-          {creating ? 'Creating…' : 'Create worktree'}
+          {creating ? t.worktrees.new.creating : t.worktrees.new.create}
         </Button>
       </DialogFooter>
     </form>
@@ -911,6 +928,7 @@ function NewWorktreeContent({
   onCreatingChange: (creating: boolean) => void
   onDone: () => void
 }) {
+  const t = useMessages()
   const projects = useProjectsBeside(initialProject.root)
   // The agents are those of the computer the projects are of.
   const agents = useAgentChoices(initialProject.root)
@@ -962,7 +980,7 @@ function NewWorktreeContent({
         <ProjectPicker projects={projects} value={project} onChange={setChosen} disabled={busy} />
         <ChevronRightIcon className="size-3.5 text-muted-foreground" />
         <DialogTitle className="text-sm font-normal" data-testid="new-worktree-title">
-          New worktree
+          {t.worktrees.new.title}
         </DialogTitle>
         <div className="flex-1" />
         <DialogClose
@@ -970,7 +988,7 @@ function NewWorktreeContent({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Close"
+              aria-label={t.common.close}
               disabled={busy}
               data-testid="worktree-close"
             />

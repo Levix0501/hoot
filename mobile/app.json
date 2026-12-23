@@ -7,6 +7,19 @@
     "icon": "./assets/icon.png",
     "scheme": "hoot",
     "userInterfaceStyle": "automatic",
+    "locales": {
+      "de": "./locales/de.json",
+      "es": "./locales/es.json",
+      "fr": "./locales/fr.json",
+      "it": "./locales/it.json",
+      "pt-BR": "./locales/pt-BR.json",
+      "ru": "./locales/ru.json",
+      "tr": "./locales/tr.json",
+      "zh-Hans": "./locales/zh-Hans.json",
+      "zh-Hant": "./locales/zh-Hant.json",
+      "ja": "./locales/ja.json",
+      "ko": "./locales/ko.json"
+    },
     "ios": {
       "bundleIdentifier": "dev.hootcode.mobile",
       "icon": "./assets/hoot.icon",
@@ -27,6 +40,25 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "en",
+            "de",
+            "es",
+            "fr",
+            "it",
+            "pt-BR",
+            "ru",
+            "tr",
+            "zh-Hans",
+            "zh-Hant",
+            "ja",
+            "ko"
+          ]
+        }
+      ],
       [
         "expo-camera",
         {

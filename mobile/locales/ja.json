@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "コンピュータに表示された QR コードを読み取り、ペアリングするために使用します。",
+    "NSLocalNetworkUsageDescription": "このネットワーク上のコンピュータの Hoot に接続するために使用します。"
+  }
+}

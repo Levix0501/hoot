@@ -72,6 +72,7 @@ import {
 } from '../shared/files'
 import { agentTitleParts } from '../shared/agent-models'
 import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
+import { LANGUAGE_CHOICES } from '../shared/i18n/languages'
 import {
   MAX_CHAT_MEDIA_BYTES,
   MAX_CHAT_TEXT_LENGTH,
@@ -87,6 +88,7 @@ import {
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
 import { isBrowserAddress, isLoopbackLink, type RunningPage } from '../shared/browser'
+import { messages } from '../shared/i18n/messages'
 import { runningPages } from './browser/running-pages'
 import {
   ROUTINE_NAME_MAX_LENGTH,
@@ -209,6 +211,7 @@ import type { AppearanceStore } from './settings/appearance-store'
 import type { AutoStartStore } from './settings/auto-start-store'
 import type { BuiltinsStore } from './settings/builtins-store'
 import type { FilePanelStore } from './settings/file-panel-store'
+import type { LanguageStore } from './settings/language-store'
 import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
 import type { ToolService } from './tools/tool-service'
@@ -257,6 +260,7 @@ export interface IpcDependencies {
   /** The files the window is to open in tabs. */
   fileOpenRequests: FileOpenRequests
   appearance: AppearanceStore
+  language: LanguageStore
   sessions: SessionManager
   /** Controls for the detached background terminal host. */
   sessionHost?: {
@@ -597,9 +601,9 @@ function issueOfProject(
   } catch (error) {
     return { ok: false, message: errorMessage(error) }
   }
-  if (issue === null) return { ok: false, message: 'The issue no longer exists.' }
+  if (issue === null) return { ok: false, message: messages().issues.gone }
   if (issue.projectId !== projectId) {
-    return { ok: false, message: 'The issue is no longer in this project.' }
+    return { ok: false, message: messages().issues.notInProject }
   }
   return { ok: true, issue }
 }
@@ -690,13 +694,14 @@ async function showInFileManager(location: string): Promise<void> {
 
 /**
  * The messages the window can send while the database cannot be opened: it
- * learns why, and can show the file in Finder (File Explorer on Windows) or
- * quit.
+ * learns why, in the language picked in the settings, and can show the file
+ * in Finder (File Explorer on Windows) or quit.
  */
 export function registerDatabaseErrorIpc(options: {
   getWindow(): BrowserWindow | null
   databasePath: string
   message: string
+  language: LanguageStore
 }): void {
   const { handle, on } = trustedIpc(options.getWindow)
   handle(IpcChannel.getStartupState, (): StartupState => ({
@@ -704,6 +709,7 @@ export function registerDatabaseErrorIpc(options: {
     message: options.message,
     path: options.databasePath,
   }))
+  handle(IpcChannel.getLanguage, () => options.language.state)
   on(IpcChannel.revealDatabase, () => void showInFileManager(options.databasePath))
   on(IpcChannel.quit, () => app.quit())
   // The window's own buttons, which the page draws on Windows.
@@ -740,6 +746,14 @@ async function chatResult<T>(call: () => Promise<T>): Promise<ChatResult<T>> {
     return { ok: false, message: errorMessage(error) }
   }
 }
+
+// Why a request failed whose computer, folder or the like has gone since.
+const notAdded = () => messages().computers.gone
+const noAgent = () => messages().agents.gone
+const notListed = () => messages().projects.notListed
+const notShown = () => ({ kind: 'error', message: messages().files.folderNotInHoot }) as const
+const noIssue = () => messages().issues.gone
+const noRoutine = () => messages().routines.gone
 
 export function registerIpc(deps: IpcDependencies): void {
   const { handle, on, send } = trustedIpc(deps.getWindow)
@@ -841,8 +855,8 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.addProject, async (): Promise<AddProjectResult> => {
     const window = deps.getWindow()
     const options: Electron.OpenDialogOptions = {
-      title: 'Add Project',
-      buttonLabel: 'Add Project',
+      title: messages().projects.add,
+      buttonLabel: messages().projects.add,
       properties: ['openDirectory', 'createDirectory'],
     }
     const selection = window
@@ -864,9 +878,7 @@ export function registerIpc(deps: IpcDependencies): void {
       return {
         kind: 'error',
         message:
-          inspection.kind === 'error'
-            ? inspection.message
-            : 'The folder changed since Hoot asked; add it again.',
+          inspection.kind === 'error' ? inspection.message : messages().projects.changedSinceAsked,
       }
     }
     const result = await deps.initializeProject(folder, mode)
@@ -882,7 +894,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (deps.sessions.isRunningIn(root)) {
       return {
         ok: false,
-        message: 'Close the running sessions of this project before removing it.',
+        message: messages().projects.closeSessionsFirst,
       }
     }
     deps.projects.remove(root)
@@ -1133,6 +1145,13 @@ export function registerIpc(deps: IpcDependencies): void {
   })
   deps.appearance.on('changed', (appearance) => send(IpcChannel.appearanceChanged, appearance))
 
+  handle(IpcChannel.getLanguage, () => deps.language.state)
+  on(IpcChannel.setLanguage, (choice) => {
+    const parsed = z.enum(LANGUAGE_CHOICES).safeParse(choice)
+    if (parsed.success) deps.language.select(parsed.data)
+  })
+  deps.language.on('changed', (state) => send(IpcChannel.languageChanged, state))
+
   handle(IpcChannel.getBuiltins, () => deps.builtins.all())
   on(IpcChannel.setPrompt, (...args) => {
     const parsed = z.tuple([promptId, promptText]).safeParse(args)
@@ -1160,9 +1179,6 @@ export function registerIpc(deps: IpcDependencies): void {
   /** The other computer whose saved session the window means, unless it is one of this one's. */
   const remoteSavedSession = (id: string) =>
     deps.chats.get(id) === undefined ? computers.ofSavedSession(id) : undefined
-
-  /** Why a request about another computer's project failed: the computer was removed. */
-  const NOT_ADDED = 'The computer is no longer added.'
 
   handle(IpcChannel.listSessions, async () => {
     await deps.sessionHost?.ready
@@ -1238,11 +1254,11 @@ export function registerIpc(deps: IpcDependencies): void {
   /** Makes a chat of an agent, by its id, as the window or another computer asks. */
   const createChat = async (id: string): Promise<CreateChatResult> => {
     const agent = chatAgentOf(id)
-    if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+    if (agent === null) return { ok: false, message: messages().agents.gone }
     try {
       return { ok: true, chat: await deps.chats.create(agent) }
     } catch (error) {
-      return { ok: false, message: `Could not make the chat's folder: ${errorMessage(error)}` }
+      return { ok: false, message: messages().sessions.couldNotMakeFolder(errorMessage(error)) }
     }
   }
 
@@ -1255,7 +1271,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (computer === undefined) return createChat(id)
     // One of the agents of the other computer, where the chat is made.
     const there = computers.byId(computer)
-    return there ? there.createChat(id) : { ok: false, message: NOT_ADDED }
+    return there ? there.createChat(id) : { ok: false, message: notAdded() }
   })
 
   on(IpcChannel.renameChat, (...args) => {
@@ -1283,8 +1299,8 @@ export function registerIpc(deps: IpcDependencies): void {
    */
   const projectFolderProblem = async (root: string): Promise<string | null> => {
     const folder = await deps.projectFolders.current(root)
-    if (folder === null) return 'The project is not in the list.'
-    return folder.missing ? `The project folder is missing: ${root}` : null
+    if (folder === null) return messages().projects.notListed
+    return folder.missing ? messages().projects.folderMissing(root) : null
   }
 
   /**
@@ -1329,9 +1345,9 @@ export function registerIpc(deps: IpcDependencies): void {
     worktreePath: string | null,
     id: string,
   ): Promise<CreateSavedSessionResult> => {
-    if (!deps.projects.find(root)) return { ok: false, message: 'The project is not in the list.' }
+    if (!deps.projects.find(root)) return { ok: false, message: messages().projects.notListed }
     const agent = chatAgentOf(id)
-    if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+    if (agent === null) return { ok: false, message: messages().agents.gone }
     if (worktreePath === null) {
       // As it is now: a project folder gone since its menu showed cannot start a session.
       const problem = await projectFolderProblem(root)
@@ -1341,10 +1357,10 @@ export function registerIpc(deps: IpcDependencies): void {
     // As it is now: a worktree deleted or missing since its row showed cannot start a session.
     const worktree = await deps.worktrees.currentWorktree(root, worktreePath)
     if (!worktree) {
-      return { ok: false, message: `The worktree no longer exists: ${worktreePath}` }
+      return { ok: false, message: messages().worktrees.goneAt(worktreePath) }
     }
     if (worktree.missing) {
-      return { ok: false, message: `The folder of the worktree is missing: ${worktreePath}` }
+      return { ok: false, message: messages().worktrees.folderMissingAt(worktreePath) }
     }
     return { ok: true, session: deps.chats.createSavedSession(root, worktreePath, agent) }
   }
@@ -1359,7 +1375,7 @@ export function registerIpc(deps: IpcDependencies): void {
         const computer = computers.ofPath(root)
         return computer
           ? computer.createSavedSession(...parsed.data)
-          : { ok: false, message: NOT_ADDED }
+          : { ok: false, message: notAdded() }
       }
       return createSavedSession(...parsed.data)
     },
@@ -1467,9 +1483,9 @@ export function registerIpc(deps: IpcDependencies): void {
       try {
         prepared = await deps.chats.prepareSession(chat.id)
       } catch (error) {
-        return { ok: false, message: `Could not make the chat's folder: ${errorMessage(error)}` }
+        return { ok: false, message: messages().sessions.couldNotMakeFolder(errorMessage(error)) }
       }
-      if (!prepared) return { ok: false, message: 'The chat no longer exists.' }
+      if (!prepared) return { ok: false, message: messages().sessions.chatGone }
       try {
         const session = await deps.sessions.start(
           { ...request, projectRoot: prepared.folder },
@@ -1499,7 +1515,7 @@ export function registerIpc(deps: IpcDependencies): void {
         return { ok: false, message: 'Invalid session request.' }
       }
       if (!deps.projects.find(request.projectRoot)) {
-        return { ok: false, message: 'The project is not in the list.' }
+        return { ok: false, message: messages().projects.notListed }
       }
       if (saved.worktreePath === null) {
         // One whose project folder is gone, as when it was renamed, stays but
@@ -1511,12 +1527,12 @@ export function registerIpc(deps: IpcDependencies): void {
         // but does not start; Hoot says why.
         const worktree = await deps.worktrees.currentWorktree(saved.projectRoot, saved.worktreePath)
         if (!worktree) {
-          return { ok: false, message: `The worktree no longer exists: ${saved.worktreePath}` }
+          return { ok: false, message: messages().worktrees.goneAt(saved.worktreePath) }
         }
         if (worktree.missing) {
           return {
             ok: false,
-            message: `The folder of the worktree is missing: ${saved.worktreePath}`,
+            message: messages().worktrees.folderMissingAt(saved.worktreePath),
           }
         }
       }
@@ -1526,9 +1542,9 @@ export function registerIpc(deps: IpcDependencies): void {
       try {
         prepared = await deps.chats.prepareSession(saved.id)
       } catch (error) {
-        return { ok: false, message: `Could not open the worktree: ${errorMessage(error)}` }
+        return { ok: false, message: messages().worktrees.couldNotOpen(errorMessage(error)) }
       }
-      if (!prepared) return { ok: false, message: 'The saved session no longer exists.' }
+      if (!prepared) return { ok: false, message: messages().sessions.savedSessionGone }
       try {
         const session = await deps.sessions.start(
           request,
@@ -1547,10 +1563,10 @@ export function registerIpc(deps: IpcDependencies): void {
     }
     const project = deps.projects.find(request.projectRoot)
     if (!project) {
-      return { ok: false, message: 'The project is not in the list.' }
+      return { ok: false, message: messages().projects.notListed }
     }
     const agent = requestedAgent(request.toolId, request.agentId)
-    if (agent === 'invalid') return { ok: false, message: 'The agent no longer exists.' }
+    if (agent === 'invalid') return { ok: false, message: messages().agents.gone }
     let saved: Issue | null = null
     if (request.issueId !== null) {
       // Only Claude Code is sent issues, in one of the project's worktrees.
@@ -1569,12 +1585,12 @@ export function registerIpc(deps: IpcDependencies): void {
         request.worktreePath,
       )
       if (!worktree) {
-        return { ok: false, message: `The worktree no longer exists: ${request.worktreePath}` }
+        return { ok: false, message: messages().worktrees.goneAt(request.worktreePath) }
       }
       if (worktree.missing) {
         return {
           ok: false,
-          message: `The folder of the worktree is missing: ${request.worktreePath}`,
+          message: messages().worktrees.folderMissingAt(request.worktreePath),
         }
       }
       if (saved !== null) {
@@ -1582,7 +1598,7 @@ export function registerIpc(deps: IpcDependencies): void {
         if (worktree.branch === null) {
           return {
             ok: false,
-            message: `The worktree has no branch checked out: ${request.worktreePath}`,
+            message: messages().worktrees.noBranchAt(request.worktreePath),
           }
         }
         const { prompt } = request
@@ -1621,10 +1637,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const { id, projectRoot: root } = parsed.data
     if (isRemotePath(root)) {
       const computer = computers.ofPath(root)
-      return computer ? computer.startSession(parsed.data) : { ok: false, message: NOT_ADDED }
+      return computer ? computer.startSession(parsed.data) : { ok: false, message: notAdded() }
     }
     // Not of another start of it, which the session manager refuses.
-    if (startedByWindow.has(id)) return { ok: false, message: 'The session is starting.' }
+    if (startedByWindow.has(id)) return { ok: false, message: messages().sessions.isStarting }
     startedByWindow.add(id)
     try {
       return await startSession(parsed.data)
@@ -1764,11 +1780,11 @@ export function registerIpc(deps: IpcDependencies): void {
   const worktreeActions = {
     createWorktree: async (request: CreateWorktreeRequest): Promise<CreateWorktreeResult> => {
       if (!deps.projects.find(request.projectRoot)) {
-        return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+        return { ok: false, reason: 'invalid', message: messages().projects.notListed }
       }
       const agent = chatAgentOf(request.agentId)
       if (agent === null) {
-        return { ok: false, reason: 'invalid', message: 'The agent no longer exists.' }
+        return { ok: false, reason: 'invalid', message: messages().agents.gone }
       }
       const created = await deps.worktrees.createNamed(request)
       if (!created.ok) return { ok: false, reason: created.reason, message: created.message }
@@ -1805,7 +1821,7 @@ export function registerIpc(deps: IpcDependencies): void {
       id: string | null,
     ): Promise<MergeWorktreeResult> => {
       const project = deps.projects.find(root)
-      if (!project) return { ok: false, message: 'The project is not in the list.' }
+      if (!project) return { ok: false, message: messages().projects.notListed }
       const savedIn = deps.chats
         .listSavedSessions()
         .filter((saved) => saved.projectRoot === root && saved.worktreePath === worktreePath)
@@ -1833,9 +1849,9 @@ export function registerIpc(deps: IpcDependencies): void {
       const target = mergingSession(savedIn, deps.sessions.list())
       if (target === null) {
         // One of the agent chosen, made in the worktree, has it as its first message.
-        if (id === null) return { ok: false, message: 'No agent has worked in the worktree.' }
+        if (id === null) return { ok: false, message: messages().worktrees.noAgentWorked }
         const agent = chatAgentOf(id)
-        if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+        if (agent === null) return { ok: false, message: messages().agents.gone }
         const session = deps.chats.createSavedSession(root, worktreePath, agent, {
           firstMessage: request,
         })
@@ -1862,8 +1878,7 @@ export function registerIpc(deps: IpcDependencies): void {
         : { ok: true, merge: 'sent', sessionId: target.running.id }
     },
     worktreeLosses: async (root: string, worktreePath: string): Promise<WorktreeLossesResult> => {
-      if (!deps.projects.find(root))
-        return { ok: false, message: 'The project is not in the list.' }
+      if (!deps.projects.find(root)) return { ok: false, message: messages().projects.notListed }
       return deps.worktrees.losses(root, worktreePath)
     },
     deleteWorktree: async (
@@ -1873,7 +1888,7 @@ export function registerIpc(deps: IpcDependencies): void {
     ): Promise<DeleteWorktreeResult> => {
       const project = deps.projects.find(root)
       if (!project) {
-        return { ok: false, reason: 'failed', message: 'The project is not in the list.' }
+        return { ok: false, reason: 'failed', message: messages().projects.notListed }
       }
       // Its open sessions close first: Windows does not let go of a folder a
       // program works in. The window takes them out as the worktree shows as
@@ -1884,7 +1899,7 @@ export function registerIpc(deps: IpcDependencies): void {
       })
       if (!deleted.ok) {
         return deleted.reason === 'busy'
-          ? { ok: false, reason: 'failed', message: 'The worktree is being deleted.' }
+          ? { ok: false, reason: 'failed', message: messages().worktrees.beingDeleted }
           : deleted
       }
       // Its work thrown away, the issue it was for is no longer in progress.
@@ -1907,7 +1922,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!isRemotePath(root)) return deps.worktrees.newWorktreeOptions(root, from)
     return (
       remoteOf(root)?.newWorktreeOptions(root, from) ??
-      Promise.resolve({ ok: false, message: NOT_ADDED })
+      Promise.resolve({ ok: false, message: notAdded() })
     )
   })
 
@@ -1928,7 +1943,7 @@ export function registerIpc(deps: IpcDependencies): void {
       (await remoteOf(request.projectRoot)?.createWorktree(request)) ?? {
         ok: false,
         reason: 'invalid',
-        message: NOT_ADDED,
+        message: notAdded(),
       }
     )
   })
@@ -1941,7 +1956,7 @@ export function registerIpc(deps: IpcDependencies): void {
       const [root, issueId] = parsed.data
       const project = deps.projects.find(root)
       if (!project) {
-        return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+        return { ok: false, reason: 'invalid', message: messages().projects.notListed }
       }
       const found = issueOfProject(deps.issues, project.id, issueId)
       if (!found.ok) return { ok: false, reason: 'invalid', message: found.message }
@@ -1960,18 +1975,18 @@ export function registerIpc(deps: IpcDependencies): void {
   ): Promise<SendIssueToAgentResult> => {
     const project = deps.projects.find(root)
     if (!project) {
-      return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+      return { ok: false, reason: 'invalid', message: messages().projects.notListed }
     }
     const agent = chatAgentOf(id)
     if (agent === null) {
-      return { ok: false, reason: 'invalid', message: 'The agent no longer exists.' }
+      return { ok: false, reason: 'invalid', message: messages().agents.gone }
     }
     const found = issueOfProject(deps.issues, project.id, issueId)
     if (!found.ok) return { ok: false, reason: 'invalid', message: found.message }
     const created = await deps.worktrees.createForIssue(root, found.issue)
     if (!created.ok) return created
     if (!deps.projects.find(root)) {
-      return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+      return { ok: false, reason: 'invalid', message: messages().projects.notListed }
     }
     try {
       const description = await givenIssueMedia(
@@ -2027,7 +2042,7 @@ export function registerIpc(deps: IpcDependencies): void {
       (await remoteOf(root)?.sendIssueToAgent(...parsed.data)) ?? {
         ok: false,
         reason: 'invalid',
-        message: NOT_ADDED,
+        message: notAdded(),
       }
     )
   })
@@ -2045,7 +2060,7 @@ export function registerIpc(deps: IpcDependencies): void {
     return (
       (await remoteOf(root)?.removeWorktree(root, worktreePath)) ?? {
         ok: false,
-        message: NOT_ADDED,
+        message: notAdded(),
       }
     )
   })
@@ -2056,7 +2071,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const [root] = parsed.data
     if (!isRemotePath(root)) return worktreeActions.mergeWorktree(...parsed.data)
     return (
-      (await remoteOf(root)?.mergeWorktree(...parsed.data)) ?? { ok: false, message: NOT_ADDED }
+      (await remoteOf(root)?.mergeWorktree(...parsed.data)) ?? { ok: false, message: notAdded() }
     )
   })
 
@@ -2066,7 +2081,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const [root] = parsed.data
     if (!isRemotePath(root)) return worktreeActions.worktreeLosses(...parsed.data)
     return (
-      (await remoteOf(root)?.worktreeLosses(...parsed.data)) ?? { ok: false, message: NOT_ADDED }
+      (await remoteOf(root)?.worktreeLosses(...parsed.data)) ?? { ok: false, message: notAdded() }
     )
   })
 
@@ -2079,7 +2094,7 @@ export function registerIpc(deps: IpcDependencies): void {
       (await remoteOf(root)?.deleteWorktree(...parsed.data)) ?? {
         ok: false,
         reason: 'failed',
-        message: NOT_ADDED,
+        message: notAdded(),
       }
     )
   })
@@ -2091,7 +2106,7 @@ export function registerIpc(deps: IpcDependencies): void {
       if (!parsed.success) return { ok: false, message: 'Invalid request.' }
       const [root, worktreePath] = parsed.data
       // The Tasks page reviews this computer's work only.
-      if (isRemotePath(root)) return { ok: false, message: 'Not on this computer.' }
+      if (isRemotePath(root)) return { ok: false, message: messages().tasks.notOnThisComputer }
       return deps.worktrees.changes(root, worktreePath)
     },
   )
@@ -2158,7 +2173,6 @@ export function registerIpc(deps: IpcDependencies): void {
   // The file panel reads and writes only in the folder it shows: a project's
   // own folder, or one of the project's worktrees; on another computer, one
   // of that computer's, which checks it as this one does.
-  const notShown = { kind: 'error', message: 'This folder is no longer in Hoot.' } as const
   /**
    * What the file panel does in a folder of this computer's, for its window
    * and for those of the computers connected to it.
@@ -2170,7 +2184,7 @@ export function registerIpc(deps: IpcDependencies): void {
       directory: string,
     ): Promise<ListFolderResult> => {
       const folder = await deps.folderAccess.folder(root, worktreePath)
-      return folder === null ? notShown : listFolder(folder, directory)
+      return folder === null ? notShown() : listFolder(folder, directory)
     },
     listFiles: (root: string, worktreePath: string | null): Promise<FolderListing> =>
       deps.worktrees.listing(root, worktreePath).catch((error: unknown) => {
@@ -2191,7 +2205,7 @@ export function registerIpc(deps: IpcDependencies): void {
       file: string,
     ): Promise<ReadFileResult> => {
       const folder = await deps.folderAccess.folder(root, worktreePath)
-      return folder === null ? notShown : readFile(folder, file)
+      return folder === null ? notShown() : readFile(folder, file)
     },
     writeFile: async (
       root: string,
@@ -2202,7 +2216,7 @@ export function registerIpc(deps: IpcDependencies): void {
       bom: boolean,
     ): Promise<WriteFileResult> => {
       const folder = await deps.folderAccess.folder(root, worktreePath)
-      return folder === null ? notShown : writeTextFile(folder, file, content, expected, bom)
+      return folder === null ? notShown() : writeTextFile(folder, file, content, expected, bom)
     },
     addFile: async (
       root: string,
@@ -2213,7 +2227,7 @@ export function registerIpc(deps: IpcDependencies): void {
       source: string,
     ): Promise<AddFileResult> => {
       const folder = await deps.folderAccess.folder(root, worktreePath)
-      return folder === null ? notShown : addFileNextTo(folder, document, name, bytes, source)
+      return folder === null ? notShown() : addFileNextTo(folder, document, name, bytes, source)
     },
     entryLocation: async (
       root: string,
@@ -2229,7 +2243,7 @@ export function registerIpc(deps: IpcDependencies): void {
       entry: string,
     ): Promise<CreateEntryResult> => {
       const folder = await deps.folderAccess.folder(root, worktreePath)
-      return folder === null ? notShown : createEntry(folder, entry)
+      return folder === null ? notShown() : createEntry(folder, entry)
     },
     renameEntry: async (
       root: string,
@@ -2238,7 +2252,7 @@ export function registerIpc(deps: IpcDependencies): void {
       to: string,
     ): Promise<RenameEntryResult> => {
       const folder = await deps.folderAccess.folder(root, worktreePath)
-      return folder === null ? notShown : renameEntry(folder, from, to)
+      return folder === null ? notShown() : renameEntry(folder, from, to)
     },
     trashEntries: async (
       root: string,
@@ -2246,7 +2260,7 @@ export function registerIpc(deps: IpcDependencies): void {
       entries: string[],
     ): Promise<TrashEntriesResult> => {
       const folder = await deps.folderAccess.folder(root, worktreePath)
-      if (folder === null) return notShown
+      if (folder === null) return notShown()
       return trashEntries(folder, entries, (location) => shell.trashItem(location))
     },
   }
@@ -2294,7 +2308,7 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.listFolder, async (_event, ...args): Promise<ListFolderResult> => {
     const parsed = folderEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not a folder of the panel.' }
-    return (await filesOf(parsed.data[0])?.listFolder(...parsed.data)) ?? notShown
+    return (await filesOf(parsed.data[0])?.listFolder(...parsed.data)) ?? notShown()
   })
   handle(IpcChannel.listFiles, async (_event, ...args): Promise<FolderListing> => {
     const parsed = folderArguments.safeParse(args)
@@ -2322,14 +2336,14 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
     const [root, , file] = parsed.data
     if (isOutsidePath(file)) return deps.outsideFiles.readFile(file)
-    return (await filesOf(root)?.readFile(...parsed.data)) ?? notShown
+    return (await filesOf(root)?.readFile(...parsed.data)) ?? notShown()
   })
   handle(IpcChannel.writeFile, async (_event, ...args): Promise<WriteFileResult> => {
     const parsed = writeFileArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
     const [root, , file, ...written] = parsed.data
     if (isOutsidePath(file)) return deps.outsideFiles.writeFile(file, ...written)
-    return (await filesOf(root)?.writeFile(...parsed.data)) ?? notShown
+    return (await filesOf(root)?.writeFile(...parsed.data)) ?? notShown()
   })
   handle(IpcChannel.addFile, async (_event, ...args): Promise<AddFileResult> => {
     const parsed = z
@@ -2341,7 +2355,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!isRemotePath(root)) return files.addFile(root, worktreePath, document, name, bytes, source)
     // Where the picture is on this computer says nothing on another.
     const remote = computers.ofPath(root)
-    return (await remote?.addFile(root, worktreePath, document, name, bytes)) ?? notShown
+    return (await remote?.addFile(root, worktreePath, document, name, bytes)) ?? notShown()
   })
   // Only the last request counts, also when the folder of an earlier one is
   // found out about after it.
@@ -2445,20 +2459,18 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.createEntry, async (_event, ...args): Promise<CreateEntryResult> => {
     const parsed = folderEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
-    return (await filesOf(parsed.data[0])?.createEntry(...parsed.data)) ?? notShown
+    return (await filesOf(parsed.data[0])?.createEntry(...parsed.data)) ?? notShown()
   })
   handle(IpcChannel.renameEntry, async (_event, ...args): Promise<RenameEntryResult> => {
     const parsed = renameEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
-    return (await filesOf(parsed.data[0])?.renameEntry(...parsed.data)) ?? notShown
+    return (await filesOf(parsed.data[0])?.renameEntry(...parsed.data)) ?? notShown()
   })
   handle(IpcChannel.trashEntries, async (_event, ...args): Promise<TrashEntriesResult> => {
     const parsed = trashEntriesArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not entries of the panel.' }
-    return (await filesOf(parsed.data[0])?.trashEntries(...parsed.data)) ?? notShown
+    return (await filesOf(parsed.data[0])?.trashEntries(...parsed.data)) ?? notShown()
   })
-
-  const noIssue = 'The issue no longer exists.'
 
   /**
    * What the window does with this computer's issues, for its own window and
@@ -2467,12 +2479,12 @@ export function registerIpc(deps: IpcDependencies): void {
    */
   const issueActions = {
     createIssue: (issue: NewIssue): IssueResult =>
-      changeIssue(() => deps.issues.create(issue), 'The project is not in the list.'),
+      changeIssue(() => deps.issues.create(issue), messages().projects.notListed),
     updateIssue: (id: number, changes: IssueChanges): IssueResult =>
-      changeIssue(() => deps.issues.update(id, changes), noIssue),
+      changeIssue(() => deps.issues.update(id, changes), noIssue()),
     deleteIssue: (id: number): DeleteIssueResult => {
       try {
-        return deps.issues.delete(id) ? { ok: true } : { ok: false, message: noIssue }
+        return deps.issues.delete(id) ? { ok: true } : { ok: false, message: noIssue() }
       } catch (error) {
         return { ok: false, message: errorMessage(error) }
       }
@@ -2496,12 +2508,12 @@ export function registerIpc(deps: IpcDependencies): void {
     ids: readonly number[],
   ): { ok: true; there: ComputerMirror | null } | { ok: false; message: string } => {
     const places = ids.map(computerOfId)
-    if (places.includes(undefined)) return { ok: false, message: NOT_ADDED }
+    if (places.includes(undefined)) return { ok: false, message: notAdded() }
     const there = places[0] ?? null
     if (places.some((place) => place !== there)) {
       return {
         ok: false,
-        message: "An issue goes only with its own computer's projects.",
+        message: messages().issues.otherComputersProject,
       }
     }
     return { ok: true, there }
@@ -2516,7 +2528,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { kind: 'error', message: 'Invalid file.' }
     const [placeId, type, bytes, source] = parsed.data
     const there = placeId === null ? null : computerOfId(placeId)
-    if (there === undefined) return { kind: 'error', message: NOT_ADDED }
+    if (there === undefined) return { kind: 'error', message: notAdded() }
     if (there === null) {
       // A file here is shown where it is; only what is in no file is kept.
       if (source !== '') return deps.issueMedia.inPlace(source)
@@ -2655,8 +2667,6 @@ export function registerIpc(deps: IpcDependencies): void {
     }
   }
 
-  const noAgent = 'The agent no longer exists.'
-
   /**
    * What the window does with the Tasks page's queue, for its own window and
    * for those of the computers connected to it: by this computer's ids.
@@ -2664,15 +2674,17 @@ export function registerIpc(deps: IpcDependencies): void {
   const queueActions = {
     enqueue: (issueId: number, id: string): QueueResult => {
       const agent = queuedAgentOf(id)
-      if (agent === null) return { ok: false, message: noAgent }
-      return deps.workQueue.enqueue(issueId, agent) ? { ok: true } : { ok: false, message: noIssue }
+      if (agent === null) return { ok: false, message: noAgent() }
+      return deps.workQueue.enqueue(issueId, agent)
+        ? { ok: true }
+        : { ok: false, message: noIssue() }
     },
     setAgent: (issueId: number, id: string): QueueResult => {
       const agent = queuedAgentOf(id)
-      if (agent === null) return { ok: false, message: noAgent }
+      if (agent === null) return { ok: false, message: noAgent() }
       return deps.workQueue.setAgent(issueId, agent)
         ? { ok: true }
-        : { ok: false, message: 'The issue is no longer in the queue.' }
+        : { ok: false, message: messages().tasks.notInQueue }
     },
   }
 
@@ -2713,9 +2725,6 @@ export function registerIpc(deps: IpcDependencies): void {
     deps.remote.broadcast('queueChanged', queued)
   })
 
-  const noRoutine = 'The routine no longer exists.'
-  const notListed = 'The project is not in the list.'
-
   /** This computer's routines and the other computers', as the Routines page shows them. */
   const allRoutines = (): Routine[] => [...deps.routines.list(), ...computers.routines()]
 
@@ -2735,19 +2744,19 @@ export function registerIpc(deps: IpcDependencies): void {
   /** What the window or another computer does with this computer's routines, once checked. */
   const routineActions = {
     create: (draft: RoutineDraft): RoutineResult =>
-      told(changeRoutine(() => deps.routines.create(draft), notListed)),
+      told(changeRoutine(() => deps.routines.create(draft), notListed())),
 
     update: (id: number, changes: RoutineChanges): RoutineResult => {
-      if (deps.routines.get(id) === null) return { ok: false, message: noRoutine }
-      return told(changeRoutine(() => deps.routines.update(id, changes), notListed))
+      if (deps.routines.get(id) === null) return { ok: false, message: noRoutine() }
+      return told(changeRoutine(() => deps.routines.update(id, changes), notListed()))
     },
 
     duplicate: (id: number): RoutineResult =>
-      told(changeRoutine(() => deps.routines.duplicate(id), noRoutine)),
+      told(changeRoutine(() => deps.routines.duplicate(id), noRoutine())),
 
     delete: (id: number): DeleteRoutineResult => {
       try {
-        return deps.routines.delete(id) ? told({ ok: true }) : { ok: false, message: noRoutine }
+        return deps.routines.delete(id) ? told({ ok: true }) : { ok: false, message: noRoutine() }
       } catch (error) {
         return { ok: false, message: errorMessage(error) }
       }
@@ -2759,9 +2768,9 @@ export function registerIpc(deps: IpcDependencies): void {
 
   const runRoutine = async (request: RunRoutineRequest): Promise<RunRoutineResult> => {
     const routine = deps.routines.get(request.routineId)
-    if (!routine) return { ok: false, message: noRoutine }
+    if (!routine) return { ok: false, message: noRoutine() }
     const agent = chatAgentOf(request.agentId)
-    if (agent === null) return { ok: false, message: 'The agent no longer exists.' }
+    if (agent === null) return { ok: false, message: messages().agents.gone }
 
     if (routine.projectId === null) {
       try {
@@ -2777,7 +2786,7 @@ export function registerIpc(deps: IpcDependencies): void {
     }
 
     const project = deps.projects.list().find((candidate) => candidate.id === routine.projectId)
-    if (!project) return { ok: false, message: notListed }
+    if (!project) return { ok: false, message: notListed() }
 
     if (routine.target === 'local') {
       const problem = await projectFolderProblem(project.root)
@@ -2804,7 +2813,7 @@ export function registerIpc(deps: IpcDependencies): void {
 
     const created = await deps.worktrees.createForRoutine(project.root, routine.name)
     if (!created.ok) return { ok: false, message: created.message }
-    if (!deps.projects.find(project.root)) return { ok: false, message: notListed }
+    if (!deps.projects.find(project.root)) return { ok: false, message: notListed() }
     try {
       const session = deps.chats.createSavedSession(project.root, created.path, agent, {
         name: routine.name,
@@ -2833,7 +2842,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
     const { projectId } = parsed.data
     const there = projectId === null ? null : computerOfId(projectId)
-    if (there === undefined) return { ok: false, message: NOT_ADDED }
+    if (there === undefined) return { ok: false, message: notAdded() }
     return there === null
       ? routineActions.create(parsed.data)
       : there.routines.createRoutine(parsed.data)
@@ -2844,7 +2853,7 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
     const [id, changes] = parsed.data
     const there = computerOfId(id)
-    if (there === undefined) return { ok: false, message: NOT_ADDED }
+    if (there === undefined) return { ok: false, message: notAdded() }
     return there === null
       ? routineActions.update(id, changes)
       : there.routines.updateRoutine(id, changes)
@@ -2854,7 +2863,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = rowId.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
     const there = computerOfId(parsed.data)
-    if (there === undefined) return { ok: false, message: NOT_ADDED }
+    if (there === undefined) return { ok: false, message: notAdded() }
     return there === null
       ? routineActions.duplicate(parsed.data)
       : there.routines.duplicateRoutine(parsed.data)
@@ -2864,7 +2873,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = rowId.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
     const there = computerOfId(parsed.data)
-    if (there === undefined) return { ok: false, message: NOT_ADDED }
+    if (there === undefined) return { ok: false, message: notAdded() }
     return there === null
       ? routineActions.delete(parsed.data)
       : there.routines.deleteRoutine(parsed.data)
@@ -2875,7 +2884,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = runRoutineRequest.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
     const there = computerOfId(parsed.data.routineId)
-    if (there === undefined) return { ok: false, message: NOT_ADDED }
+    if (there === undefined) return { ok: false, message: notAdded() }
     return there === null ? routineActions.run(parsed.data) : there.routines.runRoutine(parsed.data)
   })
 
@@ -2933,7 +2942,7 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = chatMediaSource.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
     if ((parsed.data.bytes?.byteLength ?? 0) > MAX_CHAT_MEDIA_BYTES) {
-      return { ok: false, message: 'The file is too large.' }
+      return { ok: false, message: messages().files.fileTooLarge }
     }
     return chatResult(() => deps.issueChat.media.save(parsed.data))
   })
@@ -2942,8 +2951,8 @@ export function registerIpc(deps: IpcDependencies): void {
     if (!parsed.success) return { attached: [], failed: [] }
     const window = deps.getWindow()
     const options: Electron.OpenDialogOptions = {
-      title: 'Attach',
-      buttonLabel: 'Attach',
+      title: messages().tasks.attach,
+      buttonLabel: messages().tasks.attach,
       properties: attachDialogProperties(parsed.data, process.platform),
     }
     const picked = window
@@ -3110,7 +3119,7 @@ export function registerIpc(deps: IpcDependencies): void {
       // Starting it again would end the one that runs, which its window here may show.
       const record = parsed.data.savedSessionId ?? parsed.data.chatId ?? null
       if (record !== null && deps.sessions.runsOf(record)) {
-        return { ok: false, message: 'The session is already open.' }
+        return { ok: false, message: messages().sessions.alreadyOpen }
       }
       return startSession(parsed.data)
     },

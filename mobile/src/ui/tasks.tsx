@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { WorkItem, WorkSections } from '../../../src/renderer/store/work-items'
-import { PRIORITY_LABELS, type IssuePriority, type IssueStatus } from '../../../src/shared/issues'
+import type { IssuePriority, IssueStatus } from '../../../src/shared/issues'
 import { agentTitle, type Agent, type RemoteProject } from '../remote/host'
 import { openTask, startTask } from '../state/task-actions'
 import { AgentIcon } from './agent-icon'
 import { chooseAgent, chooseProject, choosePriority } from './choose'
 import { Icon, type IconName } from './icon'
+import { useMessages } from './messages'
 import { Spinner } from './spinner'
 import { StateLight } from './state-light'
 import { useColors, type Colors } from './theme'
@@ -225,11 +226,12 @@ export function PriorityChip({
   priority: IssuePriority
   onChange(priority: IssuePriority): void
 }) {
+  const t = useMessages()
   const colors = useColors()
   return (
     <Chip
       icon={<PriorityIcon priority={priority} size={13} colors={colors} />}
-      label={priority === 0 ? 'Priority' : PRIORITY_LABELS[priority]}
+      label={priority === 0 ? t.issues.priority : t.issues.priorities[priority]}
       onPress={() => choosePriority(onChange)}
     />
   )
@@ -244,12 +246,13 @@ export function ProjectChip({
   projectId: number | null
   onChange(project: RemoteProject): void
 }) {
+  const t = useMessages()
   const colors = useColors()
   const project = projects.find((candidate) => candidate.id === projectId)
   return (
     <Chip
       icon={<Icon name="folder" size={13} color={colors.muted} />}
-      label={project?.name ?? 'Project'}
+      label={project?.name ?? t.common.project}
       onPress={() => chooseProject(projects, onChange)}
     />
   )
@@ -319,6 +322,7 @@ export function Composer({
   onStop(): void
   autoFocus?: boolean
 }) {
+  const t = useMessages()
   const colors = useColors()
   const [text, setText] = useState('')
   const empty = text.trim() === ''
@@ -334,7 +338,7 @@ export function Composer({
       <TextInput
         value={text}
         onChangeText={setText}
-        placeholder="What needs doing?"
+        placeholder={t.tasks.whatNeedsDoing}
         placeholderTextColor={colors.faint}
         multiline
         autoFocus={autoFocus}
@@ -364,6 +368,7 @@ export function Composer({
 
 /** A box like the composer, which opens the page of the agent that writes issues. */
 export function ComposerLauncher({ onPress }: { onPress(): void }) {
+  const t = useMessages()
   const colors = useColors()
   return (
     <Pressable
@@ -376,7 +381,7 @@ export function ComposerLauncher({ onPress }: { onPress(): void }) {
         },
       ]}
     >
-      <Text style={[styles.launcherText, { color: colors.faint }]}>What needs doing?</Text>
+      <Text style={[styles.launcherText, { color: colors.faint }]}>{t.tasks.whatNeedsDoing}</Text>
       <View style={[styles.send, { backgroundColor: colors.foreground, opacity: 0.25 }]}>
         <Icon name="arrow-up" size={16} color={colors.background} strokeWidth={2.6} />
       </View>

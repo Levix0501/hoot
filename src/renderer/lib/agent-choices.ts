@@ -1,4 +1,5 @@
 import { agentsChecking, usableChatAgents } from '../../shared/chats'
+import { messages } from '../../shared/i18n/messages'
 import { agentName, findProvider, providerMark } from '../../shared/providers'
 import { parseRemotePath, type RemoteAgent } from '../../shared/remote'
 import { useAppStore } from '../store/app-store'
@@ -54,6 +55,6 @@ export function useProjectAgentChoices(projectRoot: string): AgentChoices {
 
 /** Shows the Agents page, where an agent can be set up, as none can do what `failure` says failed. */
 export function setUpAgent(failure: string): void {
-  toast.error(failure, { description: 'Set up an agent in the Agents page first.' })
+  toast.error(failure, { description: messages().common.setUpAgentFirst })
   useAppStore.getState().showSettings('agents')
 }

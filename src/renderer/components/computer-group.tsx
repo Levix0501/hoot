@@ -1,6 +1,8 @@
 import { MoreHorizontalIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import { useMemo } from 'react'
+import { messages } from '../../shared/i18n/messages'
 import { remotePath, type RemoteComputer, type RemoteProject } from '../../shared/remote'
+import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
@@ -31,30 +33,25 @@ const GROUP_ACTION =
 const HIDDEN_UNDER_ACTION =
   'group-hover/title:hidden group-has-focus-visible/title:hidden group-has-[[data-popup-open]]/title:hidden'
 
-const NOT_CONNECTED: Record<Exclude<RemoteComputer['connection'], 'connected'>, string> = {
-  connecting: 'Connecting',
-  offline: 'Offline',
-  unpaired: 'Unpaired',
-  'update-here': 'Update Hoot here',
-  'update-there': 'Update Hoot there',
-}
-
 /**
  * How a computer's connection is going, in words, unless it is connected;
  * `null` while it is.
  */
 export function computerConnectionText(computer: RemoteComputer): string | null {
-  return computer.connection === 'connected' ? null : NOT_CONNECTED[computer.connection]
+  return computer.connection === 'connected'
+    ? null
+    : messages().computers.states[computer.connection]
 }
 
 /** The end of a computer's title: how its connection is going, unless it is connected. */
 function ComputerEnd({ computer }: { computer: RemoteComputer }) {
+  const t = useMessages()
   if (computer.connection === 'connected') return null
   if (computer.connection === 'connecting') {
     return (
       <span className={cn('ml-auto flex size-3 shrink-0 items-center', HIDDEN_UNDER_ACTION)}>
         <Spinner className="size-3 text-muted-foreground" />
-        <span className="sr-only">{NOT_CONNECTED.connecting}</span>
+        <span className="sr-only">{t.computers.states.connecting}</span>
       </span>
     )
   }
@@ -63,7 +60,7 @@ function ComputerEnd({ computer }: { computer: RemoteComputer }) {
       className={cn('ml-auto shrink-0 font-normal text-muted-foreground', HIDDEN_UNDER_ACTION)}
       data-testid="computer-connection"
     >
-      {NOT_CONNECTED[computer.connection]}
+      {t.computers.states[computer.connection]}
     </span>
   )
 }
@@ -80,6 +77,7 @@ export function ComputerMenuEntries({
   components: MenuParts
   computer: RemoteComputer
 }) {
+  const t = useMessages()
   const reconnectComputer = useRemoteStore((state) => state.reconnectComputer)
   const openAddComputer = useRemoteStore((state) => state.openAddComputer)
   const removeComputer = useRemoteStore((state) => state.removeComputer)
@@ -89,7 +87,7 @@ export function ComputerMenuEntries({
       {computer.connection === 'unpaired' ? (
         <Item onClick={() => openAddComputer(computer)} data-testid="computer-pair-again">
           <RefreshCwIcon />
-          Pair Again…
+          {t.computers.pairAgainMenu}
         </Item>
       ) : (
         <Item
@@ -103,7 +101,7 @@ export function ComputerMenuEntries({
           data-testid="computer-reconnect"
         >
           <RefreshCwIcon />
-          Reconnect
+          {t.computers.reconnect}
         </Item>
       )}
       <Separator />
@@ -113,7 +111,7 @@ export function ComputerMenuEntries({
         data-testid="computer-remove"
       >
         <Trash2Icon />
-        Remove Computer
+        {t.computers.removeComputer}
       </Item>
     </>
   )
@@ -163,6 +161,7 @@ export function RemoteProjectPanel({
   computer: RemoteComputer
   project: RemoteProject
 }) {
+  const t = useMessages()
   return (
     <SidebarGroup data-testid="computer-group">
       <div className="group/title relative">
@@ -182,7 +181,7 @@ export function RemoteProjectPanel({
             render={
               <SidebarGroupAction
                 className={cn(GROUP_ACTION, 'data-popup-open:opacity-100')}
-                aria-label={`More actions for ${computer.name}`}
+                aria-label={t.common.moreActions(computer.name)}
                 data-testid="computer-actions-button"
               />
             }

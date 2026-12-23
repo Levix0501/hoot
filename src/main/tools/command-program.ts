@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import readCmdShim from 'read-cmd-shim'
 import which from 'which'
+import { messages } from '../../shared/i18n/messages'
 import type { Env } from '../env/env'
 import { findCommand } from './find-command'
 
@@ -80,12 +81,12 @@ export async function commandProgram(
   if (platform !== 'win32' || PROGRAM_FILE.test(command)) return { file: command, args: [] }
   const target = await commandTarget(command, platform)
   if (target === command) {
-    throw new Error(`${command} is neither a program nor a command that npm or pnpm installed.`)
+    throw new Error(messages().agents.programs.unknown(command))
   }
   if (PROGRAM_FILE.test(target)) return { file: target, args: [] }
   const node =
     (await which(path.join(path.dirname(command), 'node.exe'), { nothrow: true })) ??
     (await findCommand('node.exe', env))
-  if (node === null) throw new Error(`Node.js, which runs ${target}, is not on PATH.`)
+  if (node === null) throw new Error(messages().agents.programs.nodeNotOnPath(target))
   return { file: node, args: [target] }
 }

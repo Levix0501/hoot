@@ -52,8 +52,10 @@ mac:
   # What macOS says when it asks whether Hoot may use the local network, which it does to
   # reach Hoot on the user's other computers. And Markdown files, which Hoot edits: it is
   # among the apps Finder's Open With offers for them, without becoming the one they open
-  # with unless the user makes it so.
+  # with unless the user makes it so. The region is the language of the text here, which
+  # macOS falls back to for the languages Hoot does not come in.
   extendInfo:
+    CFBundleDevelopmentRegion: en
     NSLocalNetworkUsageDescription: Hoot connects to Hoot on your other computers to work on their projects.
     CFBundleDocumentTypes:
       - CFBundleTypeName: Markdown
@@ -61,6 +63,10 @@ mac:
         LSHandlerRank: Alternate
         LSItemContentTypes:
           - net.daringfireball.markdown
+  # The same in the other languages Hoot comes in: macOS reads an InfoPlist.strings from
+  # the folder of the user's language, which are next to each other in Hoot's resources.
+  extraResources:
+    - from: build/lproj
   # The app is signed with a "Developer ID Application" certificate: the one CSC_LINK
   # gives, or the keychain's. `pnpm app:release` also notarizes it, with the
   # credentials named in package.json; `pnpm app:package` does not.

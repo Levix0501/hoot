@@ -2,6 +2,7 @@ import { ChevronDownIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { worktreeIssue } from '../../shared/worktrees'
+import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import type { ChangedFile } from '../lib/worktree-changes'
 import { useAppStore } from '../store/app-store'
@@ -79,6 +80,7 @@ export function WorktreeActions({
   work: ReadyWork
   className?: string
 }) {
+  const t = useMessages()
   return (
     <span
       className={cn('absolute bottom-[5px] left-[44px] flex items-center gap-1.5', className)}
@@ -97,7 +99,7 @@ export function WorktreeActions({
         onClick={() => showChanges(item.issue.id)}
         data-testid="worktree-row-review"
       >
-        Review
+        {t.worktrees.review}
         <ReviewCounts files={files} />
       </Button>
     </span>

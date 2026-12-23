@@ -4,6 +4,7 @@ import { createBirpc } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
 import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
+import { messages } from '../../shared/i18n/messages'
 import type { Issue } from '../../shared/issues'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import type { Routine } from '../../shared/routines'
@@ -89,10 +90,7 @@ async function awaitAnswer(name: string, answer: Promise<unknown>, timeoutMs: nu
   }
   let timer: NodeJS.Timeout | undefined
   const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new Error('The other computer did not answer in time.')),
-      timeoutMs,
-    )
+    timer = setTimeout(() => reject(new Error(messages().computers.noAnswerInTime)), timeoutMs)
     // It never keeps Hoot running by itself.
     timer.unref()
   })
@@ -317,7 +315,7 @@ class ComputerLink {
         resolver: (name, resolved) => (Object.hasOwn(functions, name) ? resolved : undefined),
       })
       close = () => {
-        if (!rpc.$closed) rpc.$close(new Error('The connection closed.'))
+        if (!rpc.$closed) rpc.$close(new Error(messages().computers.connectionClosed))
         mirror.disconnected(rpc)
       }
       onMessage = (next) => {

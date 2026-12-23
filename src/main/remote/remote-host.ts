@@ -5,6 +5,7 @@ import os from 'node:os'
 import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc, type BirpcReturn } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
+import { messages } from '../../shared/i18n/messages'
 import type { Issue } from '../../shared/issues'
 import type { Routine } from '../../shared/routines'
 import type { QueuedIssue } from '../../shared/work-queue'
@@ -154,9 +155,6 @@ interface Session {
   rpc: BirpcReturn<ClientFunctions, HostFunctions>
 }
 
-/** Why a paired computer's call failed while the host could not take it yet. */
-const NOT_READY = 'Hoot on this computer is not ready yet.'
-
 /** The code shown while pairing, and how many times it was tried. */
 interface Pairing {
   code: string
@@ -208,7 +206,7 @@ export async function listenOnFirstFree(server: Listening, ports: number[]): Pro
       if (code !== 'EADDRINUSE' && code !== 'EACCES') break
     }
   }
-  throw lastError instanceof Error ? lastError : new Error('No port was free.')
+  throw lastError instanceof Error ? lastError : new Error(messages().computers.noFreePort)
 }
 
 /**
@@ -659,7 +657,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       let rpcHandler: ((message: unknown) => unknown) | null = null
       const viewer = `${fingerprint}:${++this.served}`
       const api = (): HostApi => {
-        if (this.api === null) throw new Error(NOT_READY)
+        if (this.api === null) throw new Error(messages().computers.notReady)
         return this.api
       }
       const functions: HostFunctions = {
@@ -745,7 +743,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       socket.once('close', () => {
         this.sessions.delete(socket)
         this.viewers.delete(viewer)
-        if (!rpc.$closed) rpc.$close(new Error('The connection closed.'))
+        if (!rpc.$closed) rpc.$close(new Error(messages().computers.connectionClosed))
         this.api?.viewerLeft(viewer)
         this.emit('changed')
       })

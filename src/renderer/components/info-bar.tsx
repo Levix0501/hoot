@@ -12,7 +12,8 @@ import {
   type MeterLevel,
   type MeterLevels,
 } from '../lib/info-bar'
-import { formatGigabytes } from '../lib/usage'
+import { useMessages } from '../lib/messages'
+import { formatGigabytes, formatPercent } from '../lib/usage'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 /** How often the bar reads its session's report again. */
@@ -142,7 +143,7 @@ function Meter({
       <TooltipTrigger render={<span className="flex shrink-0 items-center gap-1.5" {...props} />}>
         <Ring percent={percent} levels={levels} />
         <span className="tabular-nums">
-          <span className="text-foreground/75">{Math.round(percent)}%</span> ({amount})
+          <span className="text-foreground/75">{formatPercent(percent)}</span> ({amount})
         </span>
       </TooltipTrigger>
       <TooltipContent>{name}</TooltipContent>
@@ -152,6 +153,7 @@ function Meter({
 
 /** What the bar shows: the model and effort level, how full the context window is, and the memory in use. */
 function Contents({ contents }: { contents: InfoBarContents }) {
+  const t = useMessages()
   const { model, effort, context, memory } = contents
   return (
     <>
@@ -165,14 +167,14 @@ function Contents({ contents }: { contents: InfoBarContents }) {
         )}
       </span>
       <Meter
-        name="Context"
+        name={t.sessions.context}
         percent={context.percent}
         amount={formatTokens(context.tokens)}
         levels={CONTEXT_LEVELS}
         data-testid="info-bar-context"
       />
       <Meter
-        name="Memory"
+        name={t.sessions.memory}
         percent={memory.percent}
         amount={formatGigabytes(memory.used)}
         levels={MEMORY_LEVELS}

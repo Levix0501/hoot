@@ -17,8 +17,9 @@ import { useHoot, type ComputerView } from '../../state/store'
 import { KeyRow, useKeyboardInset } from '../../terminal/controls'
 import { TerminalView, type TerminalControls } from '../../terminal/terminal-view'
 import { Icon } from '../../ui/icon'
+import { useMessages } from '../../ui/messages'
 import { SessionTab } from '../../ui/tabs'
-import { LINK_TEXT } from '../../ui/texts'
+import { linkText } from '../../ui/texts'
 import { useColors } from '../../ui/theme'
 
 interface Span {
@@ -58,6 +59,7 @@ function SessionTabs({
   current: string
   show(sessionId: string): void
 }) {
+  const t = useMessages()
   const colors = useColors()
   const open = openSessionsIn(view, place)
   const closed = closedSessionsIn(view, place)
@@ -79,7 +81,7 @@ function SessionTabs({
     if (client === undefined || !connected) return
     const result = await client.openSaved(savedId, startingSize())
     if (result.ok) show(result.sessionId)
-    else Alert.alert('Could not open the session.', result.message)
+    else Alert.alert(t.sessions.couldNotOpen, result.message)
   }
 
   return (
@@ -146,6 +148,7 @@ function SessionTabs({
  * tabs of the folder's sessions, whose name and branch the header shows.
  */
 export default function Session() {
+  const t = useMessages()
   const { computer: computerId, session: sessionId } = useLocalSearchParams<{
     computer: string
     session: string
@@ -229,7 +232,7 @@ export default function Session() {
       show(result.sessionId)
       return
     }
-    Alert.alert('Could not open the session.', result.message)
+    Alert.alert(t.sessions.couldNotOpen, result.message)
     // It was closed to start the one that continues it.
     if (useHoot.getState().views[computerId]?.sessions[info.id] === undefined) navigation.goBack()
   }
@@ -263,7 +266,9 @@ export default function Session() {
             <View
               style={[styles.pill, { backgroundColor: colors.field, borderColor: colors.border }]}
             >
-              <Text style={[styles.pillText, { color: colors.muted }]}>{LINK_TEXT[view.link]}</Text>
+              <Text style={[styles.pillText, { color: colors.muted }]}>
+                {linkText(view.link, t)}
+              </Text>
             </View>
           </View>
         )}
@@ -290,7 +295,7 @@ export default function Session() {
               ]}
             >
               <Text style={[styles.endedButtonText, { color: colors.foreground }]}>
-                {resumable ? 'Resume' : 'Close'}
+                {resumable ? t.sessions.resume : t.common.close}
               </Text>
             </Pressable>
           )}

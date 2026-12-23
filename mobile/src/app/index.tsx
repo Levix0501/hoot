@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { WorkItem } from '../../../src/renderer/store/work-items'
+import { messages } from '../../../src/shared/i18n/messages'
 import { formatAddress } from '../../../src/shared/remote'
 import { clientOf, reconnect } from '../state/hoot'
 import { useHoot, type PairedComputer } from '../state/store'
@@ -10,12 +11,14 @@ import { removeFromQueue } from '../state/task-actions'
 import { useTaskSections } from '../state/tasks'
 import { choose } from '../ui/choose'
 import { addComputer, HomeTitle, NewIssueButton, ProjectsButton } from '../ui/header-buttons'
+import { useMessages } from '../ui/messages'
 import { ComposerLauncher, TaskList } from '../ui/tasks'
-import { LINK_TEXT } from '../ui/texts'
+import { linkText } from '../ui/texts'
 import { useColors } from '../ui/theme'
 
 /** Over the tasks while the computer is not connected: why, and for one that forgot the phone, Pair. */
 function LinkBanner({ computer }: { computer: PairedComputer }) {
+  const t = useMessages()
   const colors = useColors()
   const link = useHoot((state) => state.views[computer.id]?.link ?? 'connecting')
   if (link === 'connected') return null
@@ -27,10 +30,12 @@ function LinkBanner({ computer }: { computer: PairedComputer }) {
     })
   return (
     <View style={[styles.banner, { backgroundColor: colors.accent }]}>
-      <Text style={[styles.bannerText, { color: colors.muted }]}>{LINK_TEXT[link]}</Text>
+      <Text style={[styles.bannerText, { color: colors.muted }]}>{linkText(link, t)}</Text>
       {link === 'unpaired' && (
         <Pressable hitSlop={8} onPress={repair}>
-          <Text style={[styles.bannerAction, { color: colors.foreground }]}>Pair</Text>
+          <Text style={[styles.bannerAction, { color: colors.foreground }]}>
+            {t.computers.pair}
+          </Text>
         </Pressable>
       )}
     </View>
@@ -57,10 +62,11 @@ const emptyHeader = {
 
 /** A long press on a queued task offers to take it out of the queue. */
 function queuedMenu(computerId: string, item: WorkItem): void {
-  choose(['Remove from queue'], () => void removeFromQueue(computerId, item.issue.id), {
-    title: item.issue.title,
-    destructive: 0,
-  })
+  choose(
+    [messages().tasks.removeFromQueue],
+    () => void removeFromQueue(computerId, item.issue.id),
+    { title: item.issue.title, destructive: 0 },
+  )
 }
 
 /**
@@ -111,6 +117,7 @@ function Tasks({ computer }: { computer: PairedComputer }) {
 
 /** The phone's home: the tasks of the computer chosen last, or, before it paired with any, Add Computer. */
 export default function Home() {
+  const t = useMessages()
   const colors = useColors()
   const loaded = useHoot((state) => state.loaded)
   const computer = useHoot((state) => state.computers[0])
@@ -126,7 +133,9 @@ export default function Home() {
           { backgroundColor: colors.foreground, opacity: pressed ? 0.8 : 1 },
         ]}
       >
-        <Text style={[styles.primaryText, { color: colors.background }]}>Add Computer</Text>
+        <Text style={[styles.primaryText, { color: colors.background }]}>
+          {t.computers.addComputerButton}
+        </Text>
       </Pressable>
     </View>
   )

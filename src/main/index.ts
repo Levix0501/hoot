@@ -19,6 +19,9 @@ import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT, stopsAtRest } from '../shared/hoot-cli'
+import { ALL_MESSAGES } from '../shared/i18n/all-messages'
+import type { LanguageState } from '../shared/i18n/languages'
+import { messages, onLanguageChanged, showMessages } from '../shared/i18n/messages'
 import { ISSUE_MEDIA_SCHEME } from '../shared/issue-media'
 import {
   bareModel,
@@ -143,6 +146,7 @@ import { BackgroundNoticeStore } from './settings/background-notice-store'
 import { AutoStartStore } from './settings/auto-start-store'
 import { BuiltinsStore } from './settings/builtins-store'
 import { FilePanelStore } from './settings/file-panel-store'
+import { LanguageStore } from './settings/language-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
 import { commandProgram } from './tools/command-program'
@@ -331,6 +335,12 @@ nativeTheme.themeSource = appearance.appearance
 appearance.on('changed', (picked) => {
   nativeTheme.themeSource = picked
 })
+const language = new LanguageStore(app.getPath('userData'), () => app.getPreferredSystemLanguages())
+// What this process says, such as the menus and what went wrong, is in the
+// language picked from here on.
+const speak = (state: LanguageState) => showMessages(state.language, ALL_MESSAGES[state.language])
+speak(language.state)
+language.on('changed', speak)
 const tools = new ToolService({
   shell: shell.file,
   baseEnv,
@@ -740,7 +750,10 @@ async function openCodeLaunch(
       return { chat, server: null }
     }
     throw new SessionError(
-      `Could not start OpenCode: ${error instanceof Error ? error.message : String(error)}`,
+      messages().sessions.couldNotStartBecause(
+        'OpenCode',
+        error instanceof Error ? error.message : String(error),
+      ),
     )
   }
   if (chat?.resume === true) return { chat, server }
@@ -764,7 +777,9 @@ async function openCodeLaunch(
       return { chat, server }
     }
     throw new SessionError(
-      `Could not start OpenCode's conversation: ${error instanceof Error ? error.message : String(error)}`,
+      messages().sessions.couldNotStartOpenCodeChat(
+        error instanceof Error ? error.message : String(error),
+      ),
     )
   }
   const chatId = sessions.chatIdOf(sessionId) ?? sessions.savedSessionIdOf(sessionId)
@@ -968,9 +983,6 @@ updates.on('failed', () => quitGuard.updateFailed())
 // Only said on Windows, where PATH is what it was when Hoot started: there is
 // no login shell to read it from again, so a git installed since is found
 // once Hoot starts again.
-const GIT_NOT_FOUND =
-  'Git was not found on PATH. Install it from https://git-scm.com, then restart Hoot.'
-
 /**
  * Where git is: on PATH, as the login shell or Hoot itself has it, or else
  * /usr/bin/git, which macOS always has. Windows has no such place: `null`
@@ -994,7 +1006,7 @@ let projectFolders: ProjectFolders | null = null
 /** How to run git for the projects: where it is, and the login shell environment it gets. */
 async function projectGit(): Promise<{ git: string; env: ReturnType<typeof gitEnvironment> }> {
   const git = await gitExecutable()
-  if (git === null) throw new Error(GIT_NOT_FOUND)
+  if (git === null) throw new Error(messages().git.notFound)
   return { git, env: gitEnvironment((await tools.getLoginEnvironment()).env) }
 }
 
@@ -1503,6 +1515,7 @@ function startWithDatabase(database: DatabaseSync): void {
     fileWatcher,
     newFileWatcher: () => new FileWatcher(),
     appearance,
+    language,
     sessions,
     sessionHost: {
       ready: sessionsReady,
@@ -1637,6 +1650,7 @@ function startWithDatabase(database: DatabaseSync): void {
     updateApplicationMenu()
     sidebar.on('changed', updateApplicationMenu)
     filePanel.on('changed', updateApplicationMenu)
+    onLanguageChanged(updateApplicationMenu)
     mainWindow = createMainWindow({ reveal: !openInBackground })
     // Clicking the Dock icon shows the window, also after a background start.
     app.on('activate', showMainWindow)
@@ -1662,12 +1676,12 @@ function startWithDatabase(database: DatabaseSync): void {
  * Starts Hoot without its database, which could not be opened: the window
  * only says why and where the file is, and offers to show it in Finder (File
  * Explorer on Windows) or to quit. Nothing else starts, and the file is left as it is. It shows in the
- * appearance picked in the settings, which cannot be changed until Hoot
- * starts with its database.
+ * appearance and the language picked in the settings, which cannot be
+ * changed until Hoot starts with its database.
  */
 function startWithoutDatabase(databasePath: string, error: string): void {
   console.error(`Could not open the database ${databasePath}: ${error}`)
-  registerDatabaseErrorIpc({ getWindow, databasePath, message: error })
+  registerDatabaseErrorIpc({ getWindow, databasePath, message: error, language })
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(buildDatabaseErrorMenu())
     mainWindow = createMainWindow({ reveal: !openInBackground })

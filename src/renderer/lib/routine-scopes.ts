@@ -1,3 +1,4 @@
+import type { Messages } from '../../shared/i18n/messages'
 import type { Project } from '../../shared/ipc'
 import type { Routine } from '../../shared/routines'
 
@@ -24,10 +25,11 @@ export function resolveRoutineScope(
   return scope
 }
 
-/** Builds ordered scope options (`All`, projects in sidebar order, `Global`) with routine counts. */
+/** Builds ordered scope options (all scopes, projects in sidebar order, `Global`) with routine counts. */
 export function buildRoutineScopeOptions(
   projects: readonly Pick<Project, 'id' | 'name'>[],
   routines: readonly Pick<Routine, 'projectId'>[],
+  { routines: labels }: Messages,
 ): RoutineScopeOption[] {
   const counts = new Map<number | null, number>()
   for (const routine of routines) {
@@ -35,14 +37,14 @@ export function buildRoutineScopeOptions(
   }
 
   return [
-    { value: 'all', label: 'All', kind: 'all', count: routines.length },
+    { value: 'all', label: labels.allScopes, kind: 'all', count: routines.length },
     ...projects.map((project) => ({
       value: project.id,
       label: project.name,
       kind: 'project' as const,
       count: counts.get(project.id) ?? 0,
     })),
-    { value: 'global', label: 'Global', kind: 'global', count: counts.get(null) ?? 0 },
+    { value: 'global', label: labels.global, kind: 'global', count: counts.get(null) ?? 0 },
   ]
 }
 

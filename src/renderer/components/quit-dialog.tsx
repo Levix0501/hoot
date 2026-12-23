@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { describeQuit, quitConfirmationLabel, quitQuestion } from '../../shared/session'
+import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore, type AppState } from '../store/app-store'
 import {
   AlertDialog,
@@ -13,6 +14,7 @@ import {
 } from './ui/alert-dialog'
 
 export function QuitDialog() {
+  const t = useMessages()
   const confirmation = useAppStore((state) => state.quitConfirmation)
   const answerQuit = useAppStore((state) => state.answerQuit)
   const open = confirmation !== null
@@ -49,7 +51,7 @@ export function QuitDialog() {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel data-testid="quit-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogCancel data-testid="quit-cancel">{t.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
             // Quitting ends nothing when the sessions keep running.
             variant={shown.reason === 'background' ? 'default' : 'destructive'}

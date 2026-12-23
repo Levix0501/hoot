@@ -1,3 +1,4 @@
+import { messages } from '../../shared/i18n/messages'
 import type { Project } from '../../shared/ipc'
 import type {
   ChatIssueText,
@@ -305,7 +306,7 @@ export function turnText(turn: TurnContext, attachments: readonly ShownAttachmen
  */
 export function turnOutcome(said: string, turn: TurnContext): ChatOutcome {
   const reply = parseReply(said)
-  if (reply.kind === 'empty') throw new Error('The model answered with nothing.')
+  if (reply.kind === 'empty') throw new Error(messages().tasks.writer.answeredNothing)
   if (reply.kind === 'reply') return { kind: 'reply', text: reply.text }
   const { project, ...issue } = reply.issue
   return { kind: 'issue', issue: { ...issue, projectId: issueProject(project, turn) } }

@@ -17,6 +17,7 @@ import type { RemoteComputer } from '../../../shared/remote'
 import type { Routine, RoutineTarget } from '../../../shared/routines'
 import { useAgentTitle } from '../../lib/agent-title'
 import { computerOfId, projectLabel, type IssueProject } from '../../lib/issue-projects'
+import { useMessages } from '../../lib/messages'
 import type { ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
@@ -92,6 +93,7 @@ function RemoteRoutineAgentTag({
   computer: RemoteComputer
   className?: string
 }) {
+  const t = useMessages()
   const resolved = resolveRemoteRoutineAgent(agentId, computer.agents)
   return (
     <span
@@ -111,7 +113,7 @@ function RemoteRoutineAgentTag({
         <BotIcon className="size-3.5 shrink-0" />
       )}
       {resolved.isDefault ? (
-        <span className="truncate">Default</span>
+        <span className="truncate">{t.routines.default}</span>
       ) : resolved.agent ? (
         <AgentTitleInline
           model={resolved.agent.model}
@@ -132,6 +134,7 @@ function LocalRoutineAgentTag({
   agentId: string | null
   className?: string
 }) {
+  const t = useMessages()
   const { providers, usable, defaultAgent } = useUsableAgents()
   const titleOf = useAgentTitle()
   const resolved = resolveRoutineAgent(agentId, providers, usable, defaultAgent)
@@ -153,7 +156,7 @@ function LocalRoutineAgentTag({
         <BotIcon className="size-3.5 shrink-0" />
       )}
       {resolved.isDefault ? (
-        <span className="truncate">Default</span>
+        <span className="truncate">{t.routines.default}</span>
       ) : resolved.agent ? (
         <AgentTitleInline {...titleOf(resolved.agent)} fallback={resolved.label} />
       ) : (
@@ -178,6 +181,7 @@ export function RoutineProjectTag({
   target: RoutineTarget
   className?: string
 }) {
+  const t = useMessages()
   const projects = useIssueProjects()
   const computer = useRoutineComputer(routineId)
   const project =
@@ -197,14 +201,14 @@ export function RoutineProjectTag({
           </span>
           <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground/75">
             <span>·</span>
-            {target === 'worktree' ? 'Worktree' : 'Local'}
+            {target === 'worktree' ? t.routines.worktree : t.routines.local}
           </span>
         </>
       ) : (
         <>
           <GlobeIcon className="size-3.5 shrink-0" />
           <span className="truncate" data-user-text={computer === null ? undefined : ''}>
-            {computer === null ? 'Global' : `${computer.name} · Global`}
+            {computer === null ? t.routines.global : t.routines.globalOn(computer.name)}
           </span>
         </>
       )}
@@ -230,12 +234,13 @@ export function RoutineProjectPicker({
   computer: RemoteComputer | null
   className?: string
 }) {
+  const t = useMessages()
   const project = value === null ? undefined : projects.find(({ id }) => id === value)
   const label = project
     ? projectLabel(project)
     : computer === null
-      ? 'No project'
-      : `${computer.name} · No project`
+      ? t.common.noProject
+      : t.routines.noProjectOn(computer.name)
 
   return (
     <ProjectPicker
@@ -248,7 +253,7 @@ export function RoutineProjectPicker({
             variant="secondary"
             size="xs"
             className={cn('max-w-56 gap-1.5 rounded-md px-2 font-normal', className)}
-            aria-label={`Project: ${label}`}
+            aria-label={t.common.projectIs(label)}
             data-testid="routine-project-picker"
           />
         ),
@@ -306,6 +311,7 @@ function RemoteRoutineAgentPicker({
   align?: 'start' | 'end'
   className?: string
 }) {
+  const t = useMessages()
   const agents = computer.agents ?? []
   const resolved = resolveRemoteRoutineAgent(value, computer.agents)
   const defaultAgent = resolveRemoteRoutineAgent(null, computer.agents).agent
@@ -318,12 +324,15 @@ function RemoteRoutineAgentPicker({
           <Button
             variant="outline"
             size="xs"
-            className={cn('h-7 max-w-72 gap-1.5 rounded-full px-2.5 font-normal', className)}
-            aria-label={`Agent: ${
+            className={cn(
+              'h-7 max-w-72 min-w-0 shrink gap-1.5 rounded-full px-2.5 font-normal',
+              className,
+            )}
+            aria-label={t.common.agentIs(
               resolved.isDefault
-                ? 'Default'
-                : agentTitleText(selectedTitle ?? { model: null, effort: null }, resolved.label)
-            }`}
+                ? t.routines.default
+                : agentTitleText(selectedTitle ?? { model: null, effort: null }, resolved.label),
+            )}
             data-testid="routine-agent-picker"
           />
         }
@@ -338,7 +347,7 @@ function RemoteRoutineAgentPicker({
           <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
         {resolved.isDefault ? (
-          <span className="min-w-0 truncate text-muted-foreground">Default agent</span>
+          <span className="min-w-0 truncate text-muted-foreground">{t.routines.defaultAgent}</span>
         ) : selectedTitle !== null ? (
           <AgentTitleInline {...selectedTitle} fallback={resolved.label} />
         ) : (
@@ -361,7 +370,7 @@ function RemoteRoutineAgentPicker({
           ) : (
             <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate">Default</span>
+          <span className="truncate">{t.routines.default}</span>
           {defaultAgent && (
             <span className="ml-1 min-w-0 truncate text-xs text-muted-foreground">
               <AgentTitleInline
@@ -404,6 +413,7 @@ function LocalRoutineAgentPicker({
   align?: 'start' | 'end'
   className?: string
 }) {
+  const t = useMessages()
   const { providers, usable, defaultAgent } = useUsableAgents()
   const showSettings = useAppStore((state) => state.showSettings)
   const titleOf = useAgentTitle()
@@ -419,12 +429,15 @@ function LocalRoutineAgentPicker({
           <Button
             variant="outline"
             size="xs"
-            className={cn('h-7 max-w-72 gap-1.5 rounded-full px-2.5 font-normal', className)}
-            aria-label={`Agent: ${
+            className={cn(
+              'h-7 max-w-72 min-w-0 shrink gap-1.5 rounded-full px-2.5 font-normal',
+              className,
+            )}
+            aria-label={t.common.agentIs(
               resolved.isDefault
-                ? 'Default'
-                : agentTitleText(selectedTitle ?? { model: null, effort: null }, resolved.label)
-            }`}
+                ? t.routines.default
+                : agentTitleText(selectedTitle ?? { model: null, effort: null }, resolved.label),
+            )}
             data-testid="routine-agent-picker"
           />
         }
@@ -439,7 +452,7 @@ function LocalRoutineAgentPicker({
           <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
         )}
         {resolved.isDefault ? (
-          <span className="min-w-0 truncate text-muted-foreground">Default agent</span>
+          <span className="min-w-0 truncate text-muted-foreground">{t.routines.defaultAgent}</span>
         ) : selectedTitle !== null ? (
           <AgentTitleInline {...selectedTitle} fallback={resolved.label} />
         ) : (
@@ -462,7 +475,7 @@ function LocalRoutineAgentPicker({
           ) : (
             <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate">Default</span>
+          <span className="truncate">{t.routines.default}</span>
           {defaultAgent && defaultTitle && (
             <span className="ml-1 min-w-0 truncate text-xs text-muted-foreground">
               <AgentTitleInline {...defaultTitle} fallback={nameOf(defaultAgent)} />
@@ -488,7 +501,7 @@ function LocalRoutineAgentPicker({
           ))
         ) : (
           <DropdownMenuItem onClick={() => showSettings('agents')}>
-            Set up an Agent…
+            {t.common.setUpAgent}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
@@ -515,11 +528,12 @@ export function RoutineTargetToggle({
   onChange(target: RoutineTarget): void
   className?: string
 }) {
+  const t = useMessages()
   return (
     <div
       role="radiogroup"
-      aria-label="Session folder"
-      className={cn('inline-flex h-7 items-center rounded-lg bg-muted p-0.5', className)}
+      aria-label={t.routines.folder}
+      className={cn('inline-flex h-7 shrink-0 items-center rounded-lg bg-muted p-0.5', className)}
       data-testid="routine-target-toggle"
     >
       <button
@@ -530,7 +544,7 @@ export function RoutineTargetToggle({
         className={targetItemClass(value === 'local')}
       >
         <FolderOpenIcon className="size-3.5" />
-        Local
+        {t.routines.local}
       </button>
       <button
         type="button"
@@ -540,7 +554,7 @@ export function RoutineTargetToggle({
         className={targetItemClass(value === 'worktree')}
       >
         <GitBranchIcon className="size-3.5" />
-        Worktree
+        {t.routines.worktree}
       </button>
     </div>
   )
@@ -548,6 +562,7 @@ export function RoutineTargetToggle({
 
 /** Primary one-click run trigger on a routine card. */
 export function RoutineRunButton({ routine, className }: { routine: Routine; className?: string }) {
+  const t = useMessages()
   const running = useRoutinesStore((state) => state.runningIds.includes(routine.id))
   const runRoutine = useRoutinesStore((state) => state.runRoutine)
 
@@ -564,7 +579,7 @@ export function RoutineRunButton({ routine, className }: { routine: Routine; cla
       data-testid={`routine-run-${routine.id}`}
     >
       {running ? <Spinner /> : <PlayIcon className="fill-current" />}
-      Run
+      {t.routines.run}
     </Button>
   )
 }
@@ -589,13 +604,14 @@ export function RoutineAgentFilter({
   className?: string
   testId?: string
 }) {
+  const t = useMessages()
   const { providers, usable } = useUsableAgents()
   const titleOf = useAgentTitle()
   const activeAgent =
     value !== null && value !== 'default'
       ? usable.find((candidate) => candidate.id === value)
       : undefined
-  const label = value === 'default' ? 'Default agent' : 'All agents'
+  const label = value === 'default' ? t.routines.defaultAgent : t.routines.allAgents
 
   return (
     <DropdownMenu>
@@ -640,12 +656,12 @@ export function RoutineAgentFilter({
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-auto min-w-48 [app-region:no-drag]">
         <DropdownMenuItem onClick={() => onChange(null)}>
-          <span>All agents</span>
+          <span>{t.routines.allAgents}</span>
           {value === null && <CheckIcon className="ml-auto size-3.5" />}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onChange('default')}>
           <SparklesIcon className="size-4 text-muted-foreground" />
-          <span>Default agent</span>
+          <span>{t.routines.defaultAgent}</span>
           {value === 'default' && <CheckIcon className="ml-auto size-3.5" />}
         </DropdownMenuItem>
         {usable.map((agent) => (

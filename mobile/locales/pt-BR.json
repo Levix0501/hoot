@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "O Hoot usa a câmera para escanear o QR Code mostrado no seu computador e se parear com ele.",
+    "NSLocalNetworkUsageDescription": "O Hoot se conecta ao Hoot dos seus computadores nesta rede."
+  }
+}

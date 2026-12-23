@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Hoot, bilgisayarınızla eşleşmek için ekranındaki QR kodunu tarar.",
+    "NSLocalNetworkUsageDescription": "Hoot, bu ağdaki bilgisayarlarınızda bulunan Hoot’a bağlanır."
+  }
+}

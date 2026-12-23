@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { Env } from '../env/env'
 import { gitErrorMessage, runGit } from '../git/git'
 import { resolveProjectRoot } from './project-root'
@@ -113,7 +114,7 @@ export async function inspectAddProject(
     }
     const fileCount = await countOutsideRepository(root, options)
     if (fileCount === null) {
-      return { kind: 'error', message: `Could not read the files of ${root}.` }
+      return { kind: 'error', message: messages().projects.couldNotReadFiles(root) }
     }
     return {
       kind: 'needs-init',
@@ -130,7 +131,7 @@ export async function inspectAddProject(
   if (head.code === 0) return { kind: 'ready', root }
   const fileCount = await countInRepository(root, options)
   if (fileCount === null) {
-    return { kind: 'error', message: `Could not read the files of ${root}.` }
+    return { kind: 'error', message: messages().projects.couldNotReadFiles(root) }
   }
   return {
     kind: 'needs-first-commit',
@@ -190,16 +191,15 @@ export async function addProjectWithFirstCommit(
 ): Promise<{ ok: true; root: string } | { ok: false; message: string }> {
   const inspection = await inspectAddProject(folder, options)
   if (mode === 'init' && inspection.kind !== 'needs-init') {
-    return { ok: false, message: 'The folder is now in a Git repository with a commit.' }
+    return { ok: false, message: messages().projects.nowRepository }
   }
   if (mode === 'first-commit' && inspection.kind !== 'needs-first-commit') {
-    return { ok: false, message: 'The repository now has a commit.' }
+    return { ok: false, message: messages().projects.nowCommitted }
   }
   if (inspection.kind !== 'needs-init' && inspection.kind !== 'needs-first-commit') {
     return {
       ok: false,
-      message:
-        inspection.kind === 'error' ? inspection.message : 'The folder cannot be added as it is.',
+      message: inspection.kind === 'error' ? inspection.message : messages().projects.cannotAddAsIs,
     }
   }
   const root = inspection.folder

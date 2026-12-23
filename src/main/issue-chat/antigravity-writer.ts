@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { ChatActivity, ChatTurnAttachment } from '../../shared/issue-chat'
 import { effortArguments, modelArguments } from '../../shared/launch-command'
 import { setEnvVariable, type Env } from '../env/env'
@@ -141,9 +142,7 @@ function stderrFailure(stderr: string, code: number | null): Error {
     .map((line) => line.trim())
     .find((line) => /^error: /i.test(line))
   if (said !== undefined) return new Error(said.replace(/^error: /i, ''))
-  return new Error(
-    code === null ? 'Antigravity CLI ended.' : `Antigravity CLI ended without an answer (${code}).`,
-  )
+  return new Error(messages().tasks.writer.endedWithoutAnswer('Antigravity CLI', code))
 }
 
 /**
@@ -207,7 +206,7 @@ export function antigravityEvents(attachments: readonly ChatTurnAttachment[]): C
           writing = false
           failedTries += 1
           if (failedTries > MAX_FAILED_TRIES) {
-            throw new Error('The model keeps answering with nothing.')
+            throw new Error(messages().tasks.writer.answersNothing)
           }
           return [{ kind: 'retrying', message: '' }]
         case 'user_input':
@@ -228,8 +227,8 @@ export function antigravityEvents(attachments: readonly ChatTurnAttachment[]): C
           return failed(
             new Error(
               denied === ''
-                ? 'The agent was not allowed to do what it tried.'
-                : `The agent was not allowed to read ${denied}.`,
+                ? messages().tasks.writer.notAllowed
+                : messages().tasks.writer.notAllowedToRead(denied),
             ),
           )
         }
@@ -276,7 +275,9 @@ async function writeAgentFile(folder: string, instructions: string): Promise<voi
   } catch (error) {
     await fs.rm(written, { force: true }).catch(() => {})
     throw new Error(
-      `Could not write the agent's file: ${error instanceof Error ? error.message : String(error)}`,
+      messages().tasks.writer.couldNotWriteFile(
+        error instanceof Error ? error.message : String(error),
+      ),
       { cause: error },
     )
   }

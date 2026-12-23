@@ -1,5 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
+import { messages } from '../../shared/i18n/messages'
 import {
   watchProgramStatus,
   type ProgramState,
@@ -71,6 +72,8 @@ export function createSessionTerminal(
   programStatusChanged: (status: ProgramState | null) => void,
   { size, windowsPty, linkTarget, openInHoot, markdownFiles, arrivedAt }: SessionTerminalOptions,
 ): SessionTerminal {
+  // What screen readers call the field its input goes to.
+  Terminal.strings.promptLabel = messages().sessions.terminalInput
   const terminal = new Terminal({
     allowProposedApi: true,
     ...(size ? { cols: size.cols, rows: size.rows } : {}),

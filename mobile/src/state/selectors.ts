@@ -1,4 +1,5 @@
 import { sessionState, type SessionState } from '../../../src/renderer/lib/session-state'
+import { messages, type Messages } from '../../../src/shared/i18n/messages'
 import { sessionName } from '../../../src/shared/session'
 import type { ToolId } from '../../../src/shared/tools'
 import { worktreeTitle } from '../../../src/shared/worktrees'
@@ -239,9 +240,13 @@ export function needingYou(view: ComputerView): SessionView[] {
 }
 
 /** Where a session runs, as Needs you says it: its project, and after it its worktree; or Chat. */
-export function whereOf(view: ComputerView, session: SessionView): string {
+export function whereOf(
+  view: ComputerView,
+  session: SessionView,
+  { phone }: Messages = messages(),
+): string {
   const { info } = session
-  if (info.chatId !== null) return 'Chat'
+  if (info.chatId !== null) return phone.chat
   const project = view.projects?.find((candidate) => candidate.root === info.projectRoot)
   const projectName = project?.name ?? folderName(info.projectRoot)
   if (info.worktreePath === null) return projectName

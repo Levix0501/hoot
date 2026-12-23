@@ -8,6 +8,7 @@ import type { ActionResult } from '../../state/computer-client'
 import { clientOf } from '../../state/hoot'
 import { useHoot } from '../../state/store'
 import { AgentIcon } from '../../ui/agent-icon'
+import { useMessages } from '../../ui/messages'
 import { Row } from '../../ui/rows'
 import { Spinner } from '../../ui/spinner'
 import { useColors } from '../../ui/theme'
@@ -22,6 +23,7 @@ type Choice = { key: string; name: string; agentId: string | null; toolId: ToolI
  * it hands them the session it started; otherwise it shows the session.
  */
 export default function NewSession() {
+  const t = useMessages()
   const params = useLocalSearchParams<{
     computer: string
     root?: string
@@ -45,7 +47,7 @@ export default function NewSession() {
       })),
     ...(root === null
       ? []
-      : [{ key: 'terminal', name: 'Terminal', agentId: null, toolId: 'shell' as const }]),
+      : [{ key: 'terminal', name: t.sessions.terminal, agentId: null, toolId: 'shell' as const }]),
   ]
 
   const start = async (choice: Choice) => {
@@ -59,7 +61,7 @@ export default function NewSession() {
     else result = await client.newSession(root, worktree, choice.agentId, size)
     setStarting(null)
     if (!result.ok) {
-      afterStart(params.computer, result, 'Could not start a session.')
+      afterStart(params.computer, result, t.common.couldNotStartSession)
       return
     }
     if (params.tabs !== undefined) {
@@ -73,7 +75,7 @@ export default function NewSession() {
 
   return (
     <>
-      <Stack.Screen options={{ title: root === null ? 'New Chat' : 'New Session' }} />
+      <Stack.Screen options={{ title: root === null ? t.phone.newChat : t.common.newSession }} />
       {agents === null ? (
         <View style={styles.center}>
           <Spinner size={16} color={colors.muted} />

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { messages } from '../../shared/i18n/messages'
 import { MIGRATIONS } from './migrations'
 
 /**
@@ -50,10 +51,7 @@ export function userVersion(db: DatabaseSync): number {
 export function migrate(db: DatabaseSync, migrations: readonly string[]): void {
   const version = userVersion(db)
   if (version > migrations.length) {
-    throw new Error(
-      `The database is at version ${version}, and this version of Hoot knows versions up to ` +
-        `${migrations.length}. A newer version of Hoot may have written it.`,
-    )
+    throw new Error(messages().databaseError.newer(version, migrations.length))
   }
   if (version === migrations.length) return
   transaction(db, () => {

@@ -15,6 +15,7 @@ import type {
   WriteFileResult,
 } from '../../shared/files'
 import type { HookEventReport } from '../../shared/hoot-cli'
+import { messages } from '../../shared/i18n/messages'
 import type {
   ArchiveChatResult,
   CreateChatResult,
@@ -103,7 +104,7 @@ type HostWorktree = z.infer<typeof hostWorktree>
 /** Why a file of `size` bytes cannot be added to another computer: it is too large; `null` when it can. */
 export function remoteAddRefusal(size: number): string | null {
   return size > MAX_REMOTE_ADDED_FILE_BYTES
-    ? `Files larger than ${MAX_REMOTE_ADDED_FILE_BYTES / 1024 / 1024} MB cannot be added on another computer.`
+    ? messages().computers.fileTooLargeToAdd(MAX_REMOTE_ADDED_FILE_BYTES / 1024 / 1024)
     : null
 }
 
@@ -675,7 +676,7 @@ export class ComputerMirror {
   ): Promise<WriteFileResult> {
     // Longer than a line once escaped, it would end the connection.
     if (JSON.stringify(content).length > MAX_SESSION_LINE / 2) {
-      return { kind: 'error', message: 'The file is too large to save on another computer.' }
+      return { kind: 'error', message: messages().computers.fileTooLargeToSave }
     }
     return this.askFiles(root, worktreePath, hostWriteFileResult, (rpc, ...folder) =>
       rpc.writeFile(...folder, file, content, expected, bom),
@@ -739,7 +740,9 @@ export class ComputerMirror {
       try {
         for (let start = 0; ;) {
           const part = await this.readIssueMedia(name, start, MAX_ISSUE_MEDIA_PART_BYTES)
-          if (part === null) throw new Error(`Could not read "${name}" on ${this.options.name()}.`)
+          if (part === null) {
+            throw new Error(messages().computers.couldNotRead(name, this.options.name()))
+          }
           await file.write(part.bytes)
           start += part.bytes.byteLength
           if (start >= part.size || part.bytes.byteLength === 0) break
@@ -959,16 +962,16 @@ export class ComputerMirror {
   }
 
   private notConnected(): string {
-    return `${this.options.name()} is not connected.`
+    return messages().computers.notConnected(this.options.name())
   }
 
   private unreadable(): string {
-    return `${this.options.name()} answered in a way this Hoot cannot read.`
+    return messages().computers.unreadableAnswer(this.options.name())
   }
 
   /** What a call that failed says: the connection closed, or the call took too long. */
   private failed(error: unknown): string {
-    if (this.rpc === null) return `The connection to ${this.options.name()} closed.`
+    if (this.rpc === null) return messages().computers.connectionToClosed(this.options.name())
     return error instanceof Error ? error.message : String(error)
   }
 

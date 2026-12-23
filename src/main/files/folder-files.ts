@@ -18,6 +18,7 @@ import {
   type TrashEntriesResult,
   type WriteFileResult,
 } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
 
 /**
  * How much of a file's start is looked at for a NUL byte, which makes it
@@ -115,7 +116,7 @@ async function linkEntry(
 export async function listFolder(folder: string, directory: string): Promise<ListFolderResult> {
   const location =
     directory === '' || isFolderPath(directory) ? entryLocation(folder, directory) : null
-  if (location === null) return { kind: 'error', message: `"${directory}" is not a folder.` }
+  if (location === null) return { kind: 'error', message: messages().files.notFolder(directory) }
   let dirents
   try {
     dirents = await fs.readdir(location, { withFileTypes: true })
@@ -147,7 +148,7 @@ export async function listFolder(folder: string, directory: string): Promise<Lis
  */
 export async function readFile(folder: string, file: string): Promise<ReadFileResult> {
   const location = file === '' || isFolderPath(file) ? null : entryLocation(folder, file)
-  if (location === null) return { kind: 'error', message: `"${file}" is not a file.` }
+  if (location === null) return { kind: 'error', message: messages().files.notFile(file) }
   let handle
   try {
     handle = await fs.open(location, 'r')
@@ -199,7 +200,7 @@ export async function writeTextFile(
   bom: boolean,
 ): Promise<WriteFileResult> {
   const location = file === '' || isFolderPath(file) ? null : entryLocation(folder, file)
-  if (location === null) return { kind: 'error', message: `"${file}" is not a file.` }
+  if (location === null) return { kind: 'error', message: messages().files.notFile(file) }
   try {
     const before = await fs.stat(location)
     if (!before.isFile()) return { kind: 'missing' }
@@ -266,7 +267,7 @@ export async function addFileNextTo(
   source: string,
 ): Promise<AddFileResult> {
   if (document === '' || isFolderPath(document) || entryLocation(folder, document) === null) {
-    return { kind: 'error', message: `"${document}" is not a file.` }
+    return { kind: 'error', message: messages().files.notFile(document) }
   }
   if (source !== '') {
     const realFolder = await fs.realpath(folder).catch(() => folder)
@@ -281,7 +282,9 @@ export async function addFileNextTo(
   for (const candidate of fileNames(fileNameOf(name))) {
     const file = `${directory}${candidate}`
     const location = entryLocation(folder, file)
-    if (location === null) return { kind: 'error', message: `"${candidate}" is not a file name.` }
+    if (location === null) {
+      return { kind: 'error', message: messages().files.notFileName(candidate) }
+    }
     try {
       await fs.writeFile(location, bytes, { flag: 'wx' })
       return { kind: 'added', file }
@@ -289,7 +292,7 @@ export async function addFileNextTo(
       if (errorCode(error) !== 'EEXIST') return { kind: 'error', message: errorMessage(error) }
     }
   }
-  return { kind: 'error', message: `The folder already has files named like "${name}".` }
+  return { kind: 'error', message: messages().files.tooManyNamed(name) }
 }
 
 /** Where an entry of the folder is on disk, for a change to it: never the folder itself. */
@@ -305,7 +308,7 @@ function changedEntryLocation(folder: string, entry: string): string | null {
  */
 export async function createEntry(folder: string, entry: string): Promise<CreateEntryResult> {
   const location = changedEntryLocation(folder, entry)
-  if (location === null) return { kind: 'error', message: `"${entry}" is not a name it can have.` }
+  if (location === null) return { kind: 'error', message: messages().files.invalidName(entry) }
   try {
     if (isFolderPath(entry)) await fs.mkdir(location)
     else await fs.writeFile(location, '', { flag: 'wx' })
@@ -356,12 +359,12 @@ export async function renameEntry(
   const source = changedEntryLocation(folder, from)
   const target = changedEntryLocation(folder, to)
   if (source === null || target === null || isFolderPath(from) !== isFolderPath(to)) {
-    return { kind: 'error', message: `"${from}" cannot be named "${to}".` }
+    return { kind: 'error', message: messages().files.cannotRename(from, to) }
   }
   if (target === source) return { kind: 'renamed' }
   // By its spelling: a folder named again in another case is not in itself.
   if (target.startsWith(`${source}${path.sep}`)) {
-    return { kind: 'error', message: `"${from}" cannot go into itself.` }
+    return { kind: 'error', message: messages().files.intoItself(from) }
   }
   try {
     const before = await fs.lstat(source, { bigint: true })
@@ -395,7 +398,7 @@ export async function trashEntries(
   for (const entry of entries) {
     const location = changedEntryLocation(folder, entry)
     if (location === null) {
-      failed.push({ entry, message: `"${entry}" is not in the folder.` })
+      failed.push({ entry, message: messages().files.notInFolder(entry) })
       continue
     }
     try {

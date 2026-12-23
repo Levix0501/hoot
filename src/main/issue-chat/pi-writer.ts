@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { HOOT_ENV } from '../../shared/hoot-cli'
+import { messages } from '../../shared/i18n/messages'
 import type { ChatActivity, ChatTurnAttachment } from '../../shared/issue-chat'
 import { effortArguments, modelArguments } from '../../shared/launch-command'
 import {
@@ -133,7 +134,9 @@ export function piWriterModel(
   if (provider.own !== null) return { model: agent.model, provider: null, pictures: true }
   const model = agent.model ?? providerFirstModel('pi', provider, catalogs)
   const given = model === null ? null : piSessionProvider(provider, catalogs, model)
-  if (model === null || given === null) throw new Error(`Pi cannot run ${provider.name}.`)
+  if (model === null || given === null) {
+    throw new Error(messages().agents.cannotRunProvider('Pi', provider.name))
+  }
   const listed = catalogModelOf(catalogs, 'pi', provider, bareModel(model))
   return {
     model: `${given.name}/${bareModel(model)}`,
@@ -230,7 +233,7 @@ function piFailure(stderr: string, code: number | null): Error {
     .filter((line) => line !== '' && !/^warning:/i.test(line))
   const said = lines.find((line) => /^\w*Error: /.test(line)) ?? lines[0]
   if (said !== undefined) return new Error(said.replace(/^Error: /, ''))
-  return new Error(code === null ? 'Pi ended.' : `Pi ended without an answer (${code}).`)
+  return new Error(messages().tasks.writer.endedWithoutAnswer('Pi', code))
 }
 
 /**
@@ -267,7 +270,7 @@ function piEvents(attachments: readonly ChatTurnAttachment[]): CliEvents {
           .join('\n')
         return { kind: 'answered', text }
       }
-      if (last.stopReason === 'length') return failed(new Error("The model's answer was cut off."))
+      if (last.stopReason === 'length') return failed(new Error(messages().tasks.writer.cutOff))
       const said = textOf(last.errorMessage).trim()
       return failed(said === '' ? piFailure(stderr, code) : new Error(said))
     },

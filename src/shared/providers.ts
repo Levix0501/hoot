@@ -1,3 +1,4 @@
+import { messages, type Messages } from './i18n/messages'
 import { CODING_TOOL_IDS, getCodingTool, normalizeHarnessOrder, type CodingToolId } from './tools'
 
 /**
@@ -73,16 +74,25 @@ export type ProviderCloud =
   | { kind: 'bedrock'; region: string }
   | { kind: 'vertex'; region: string; project: string }
 
+/** The words that name plans and regions, which their providers have no names of their own for. */
+type PlanWords = Messages['settings']['providers']['plans']
+
 /** A plan or a region of a preset: the addresses it serves at, its models and its keys. */
 export interface PresetPlan {
   id: string
-  name: string
+  /** See `planName`: its provider's own name for it, or one in the interface's language. */
+  name: string | ((words: PlanWords) => string)
   /** Its address for each format it serves. */
   urls: Partial<Record<WireFormat, string>>
   /** The models.dev provider whose models it serves, when not the preset's. */
   catalog?: string
   /** Where it gives out keys, when not where the preset does. */
   keyUrl?: string
+}
+
+/** The name a plan or a region shows. */
+export function planName({ name }: PresetPlan): string {
+  return typeof name === 'string' ? name : name(messages().settings.providers.plans)
 }
 
 /** A provider Hoot knows, which a provider of the user's can be made from with a key. */
@@ -97,7 +107,7 @@ export interface ProviderPreset {
   /** Its plans or regions, each at addresses of its own, the first the one picked at first. */
   plans?: readonly PresetPlan[]
   /** What its plans are: plans, or regions. */
-  planLabel?: 'Plan' | 'Region'
+  planLabel?: 'plan' | 'region'
   /** The models.dev provider whose models it serves (see `ModelCatalogs`). */
   catalog: string
   keyHeader: KeyHeader
@@ -174,7 +184,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     group: 'vendor',
     cloud: 'bedrock',
     aliases: ['aws', 'amazon'],
-    planLabel: 'Region',
+    planLabel: 'region',
     plans: regions(BEDROCK_REGIONS, (region) => ({
       anthropic: `https://bedrock-runtime.${region}.amazonaws.com/anthropic`,
       responses: `https://bedrock-runtime.${region}.amazonaws.com/openai/v1`,
@@ -275,7 +285,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'huaweicloud',
     group: 'vendor',
     aliases: ['华为', 'huawei', 'maas'],
-    planLabel: 'Plan',
+    planLabel: 'plan',
     plans: [
       {
         id: 'plan',
@@ -284,7 +294,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'api',
-        name: 'Pay as you go',
+        name: (t) => t.payAsYouGo,
         urls: { anthropic: 'https://api.modelarts-maas.com/anthropic' },
       },
     ],
@@ -298,11 +308,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'kimi',
     group: 'vendor',
     aliases: ['moonshot', '月之暗面'],
-    planLabel: 'Region',
+    planLabel: 'region',
     plans: [
       {
         id: 'cn',
-        name: 'China',
+        name: (t) => t.china,
         urls: {
           anthropic: 'https://api.moonshot.cn/anthropic',
           responses: 'https://api.moonshot.cn/v1',
@@ -311,7 +321,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'global',
-        name: 'Global',
+        name: (t) => t.global,
         urls: {
           anthropic: 'https://api.moonshot.ai/anthropic',
           responses: 'https://api.moonshot.ai/v1',
@@ -330,11 +340,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'kimi',
     group: 'vendor',
     aliases: ['kimi for coding', 'moonshot', '月之暗面'],
-    planLabel: 'Region',
+    planLabel: 'region',
     plans: [
       {
         id: 'cn',
-        name: 'China',
+        name: (t) => t.china,
         urls: {
           anthropic: 'https://api.kimi.com/coding/',
           responses: 'https://api.kimi.com/coding/v1',
@@ -343,7 +353,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'global',
-        name: 'Global',
+        name: (t) => t.global,
         urls: {
           anthropic: 'https://api.kimi.ai/coding/',
           responses: 'https://api.kimi.ai/coding/v1',
@@ -361,11 +371,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'minimax',
     group: 'vendor',
     aliases: ['海螺', 'hailuo'],
-    planLabel: 'Region',
+    planLabel: 'region',
     plans: [
       {
         id: 'cn',
-        name: 'China',
+        name: (t) => t.china,
         urls: {
           anthropic: 'https://api.minimax.cn/anthropic',
           responses: 'https://api.minimax.cn/v1',
@@ -374,7 +384,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'global',
-        name: 'Global',
+        name: (t) => t.global,
         urls: {
           anthropic: 'https://api.minimax.io/anthropic',
           responses: 'https://api.minimax.io/v1',
@@ -466,11 +476,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'qwen',
     group: 'vendor',
     aliases: ['通义', '千问', 'dashscope', 'alibaba', '阿里'],
-    planLabel: 'Region',
+    planLabel: 'region',
     plans: [
       {
         id: 'cn',
-        name: 'China',
+        name: (t) => t.china,
         urls: {
           anthropic: 'https://dashscope.aliyuncs.com/apps/anthropic',
           responses: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
@@ -479,7 +489,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'intl',
-        name: 'Global',
+        name: (t) => t.global,
         urls: {
           anthropic: 'https://dashscope-intl.aliyuncs.com/apps/anthropic',
           responses: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
@@ -512,17 +522,17 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'siliconcloud',
     group: 'gateway',
     aliases: ['硅基流动', 'siliconcloud'],
-    planLabel: 'Region',
+    planLabel: 'region',
     plans: [
       {
         id: 'cn',
-        name: 'China',
+        name: (t) => t.china,
         urls: { anthropic: 'https://api.siliconflow.cn' },
         catalog: 'siliconflow-cn',
       },
       {
         id: 'intl',
-        name: 'Global',
+        name: (t) => t.global,
         urls: { anthropic: 'https://api.siliconflow.com' },
         catalog: 'siliconflow',
         keyUrl: 'https://cloud.siliconflow.com/account/ak',
@@ -538,11 +548,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'stepfun',
     group: 'vendor',
     aliases: ['阶跃星辰'],
-    planLabel: 'Plan',
+    planLabel: 'plan',
     plans: [
       {
         id: 'plan-cn',
-        name: 'Step Plan · China',
+        name: (t) => `Step Plan · ${t.china}`,
         urls: {
           anthropic: 'https://api.stepfun.com/step_plan',
           responses: 'https://api.stepfun.com/step_plan/v1',
@@ -551,7 +561,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'plan-global',
-        name: 'Step Plan · Global',
+        name: (t) => `Step Plan · ${t.global}`,
         urls: {
           anthropic: 'https://api.stepfun.ai/step_plan',
           responses: 'https://api.stepfun.ai/step_plan/v1',
@@ -561,13 +571,13 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'api-cn',
-        name: 'Pay as you go · China',
+        name: (t) => `${t.payAsYouGo} · ${t.china}`,
         urls: { anthropic: 'https://api.stepfun.com', responses: 'https://api.stepfun.com/v1' },
         catalog: 'stepfun',
       },
       {
         id: 'api-global',
-        name: 'Pay as you go · Global',
+        name: (t) => `${t.payAsYouGo} · ${t.global}`,
         urls: { anthropic: 'https://api.stepfun.ai', responses: 'https://api.stepfun.ai/v1' },
         catalog: 'stepfun-ai',
         keyUrl: 'https://platform.stepfun.ai/interface-key',
@@ -583,11 +593,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'tencentcloud',
     group: 'vendor',
     aliases: ['腾讯', '混元', 'hunyuan', 'tokenhub'],
-    planLabel: 'Plan',
+    planLabel: 'plan',
     plans: [
       {
         id: 'plan',
-        name: 'Token Plan · China',
+        name: (t) => `Token Plan · ${t.china}`,
         urls: {
           anthropic: 'https://tokenhub.tencentmaas.com/plan/anthropic',
           responses: 'https://tokenhub.tencentmaas.com/plan/v3',
@@ -596,7 +606,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'cn',
-        name: 'Pay as you go · China',
+        name: (t) => `${t.payAsYouGo} · ${t.china}`,
         urls: {
           anthropic: 'https://tokenhub.tencentmaas.com',
           responses: 'https://tokenhub.tencentmaas.com/v1',
@@ -606,7 +616,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'intl',
-        name: 'Pay as you go · Global',
+        name: (t) => `${t.payAsYouGo} · ${t.global}`,
         urls: {
           anthropic: 'https://tokenhub-intl.tencentcloudmaas.com',
           responses: 'https://tokenhub-intl.tencentcloudmaas.com/v1',
@@ -616,7 +626,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'enterprise-intl',
-        name: 'Enterprise plan · Global',
+        name: (t) => `${t.enterprise} · ${t.global}`,
         urls: {
           anthropic: 'https://tokenhub-intl.tencentmaas.com/plan/anthropic',
           responses: 'https://tokenhub-intl.tencentmaas.com/plan/v3',
@@ -636,7 +646,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     group: 'vendor',
     cloud: 'vertex',
     aliases: ['google', 'gcp', 'google cloud'],
-    planLabel: 'Region',
+    planLabel: 'region',
     plans: regions(VERTEX_REGIONS, () => ({})),
     catalog: 'google-vertex-anthropic',
     keyHeader: 'bearer',
@@ -648,7 +658,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'volcengine',
     group: 'vendor',
     aliases: ['火山', '方舟', 'doubao', '豆包', 'bytedance', '字节'],
-    planLabel: 'Plan',
+    planLabel: 'plan',
     plans: [
       {
         id: 'coding',
@@ -669,7 +679,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'api',
-        name: 'Pay as you go',
+        name: (t) => t.payAsYouGo,
         urls: {
           anthropic: 'https://ark.cn-beijing.volces.com/api/compatible',
           responses: 'https://ark.cn-beijing.volces.com/api/v3',
@@ -698,11 +708,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'xiaomimimo',
     group: 'vendor',
     aliases: ['小米', 'mimo'],
-    planLabel: 'Plan',
+    planLabel: 'plan',
     plans: [
       {
         id: 'api',
-        name: 'Pay as you go',
+        name: (t) => t.payAsYouGo,
         urls: {
           anthropic: 'https://api.xiaomimimo.com/anthropic',
           responses: 'https://api.xiaomimimo.com/v1',
@@ -710,7 +720,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'plan-cn',
-        name: 'Token Plan · China',
+        name: (t) => `Token Plan · ${t.china}`,
         urls: {
           anthropic: 'https://token-plan-cn.xiaomimimo.com/anthropic',
           responses: 'https://token-plan-cn.xiaomimimo.com/v1',
@@ -720,7 +730,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'plan-sgp',
-        name: 'Token Plan · Singapore',
+        name: (t) => `Token Plan · ${t.singapore}`,
         urls: {
           anthropic: 'https://token-plan-sgp.xiaomimimo.com/anthropic',
           responses: 'https://token-plan-sgp.xiaomimimo.com/v1',
@@ -730,7 +740,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'plan-ams',
-        name: 'Token Plan · Europe',
+        name: (t) => `Token Plan · ${t.europe}`,
         urls: {
           anthropic: 'https://token-plan-ams.xiaomimimo.com/anthropic',
           responses: 'https://token-plan-ams.xiaomimimo.com/v1',
@@ -749,7 +759,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'zai',
     group: 'vendor',
     aliases: ['glm', 'zhipu'],
-    planLabel: 'Plan',
+    planLabel: 'plan',
     plans: [
       {
         id: 'coding',
@@ -758,7 +768,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'api',
-        name: 'Pay as you go',
+        name: (t) => t.payAsYouGo,
         urls: { anthropic: 'https://api.z.ai/api/anthropic', responses: 'https://api.z.ai/api/v1' },
         catalog: 'zai',
       },
@@ -773,7 +783,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     mark: 'zhipu',
     group: 'vendor',
     aliases: ['智谱', 'bigmodel', 'glm'],
-    planLabel: 'Plan',
+    planLabel: 'plan',
     plans: [
       {
         id: 'coding',
@@ -786,7 +796,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       },
       {
         id: 'api',
-        name: 'Pay as you go',
+        name: (t) => t.payAsYouGo,
         urls: {
           anthropic: 'https://open.bigmodel.cn/api/anthropic',
           responses: 'https://open.bigmodel.cn/api/v1',
@@ -1249,28 +1259,17 @@ export const OWN_PROVIDER_IDS: Readonly<Record<CodingToolId, string>> = {
   pi: 'pi-providers',
 }
 
-const OWN_PROVIDER_NAMES: Readonly<Record<CodingToolId, string>> = {
-  claude: 'Claude subscription',
-  codex: 'ChatGPT subscription',
-  opencode: 'OpenCode free models',
-  // After Google's AI plans, such as Google AI Pro, which the account it is
-  // signed in with may be on, or on none.
-  antigravity: 'Google AI',
-  // As Pi calls what it reaches models through: the accounts it is signed
-  // in to and the keys it is given.
-  pi: 'Pi providers',
-}
-
 /**
  * An agent's own models: its subscription, for OpenCode the free models it
  * comes with, for Antigravity CLI those of the Google account it is signed
  * in with, and for Pi those of the providers it is signed in to or has keys
- * for.
+ * for. Antigravity CLI's are named after Google's AI plans, such as Google AI
+ * Pro, which that account may be on, or on none.
  */
 export function ownProvider(harness: CodingToolId): Provider {
   return {
     id: OWN_PROVIDER_IDS[harness],
-    name: OWN_PROVIDER_NAMES[harness],
+    name: messages().settings.providers.own[harness],
     presetId: null,
     planId: null,
     apiKey: '',
@@ -1538,13 +1537,11 @@ export const CLAUDE_ROLES = ['opus', 'sonnet', 'haiku', 'fable', 'subagent'] as 
 
 export type ClaudeRole = (typeof CLAUDE_ROLES)[number]
 
-/** How the Agents page names each of Claude Code's roles. */
-export const CLAUDE_ROLE_NAMES: Readonly<Record<ClaudeRole, string>> = {
-  opus: 'Opus',
-  sonnet: 'Sonnet',
-  haiku: 'Haiku',
-  fable: 'Fable',
-  subagent: 'Subagent',
+/** How the Agents page names each of Claude Code's roles: a tier by its name, the same in every language. */
+export function claudeRoleName(role: ClaudeRole): string {
+  return role === 'subagent'
+    ? messages().settings.agent.subagent
+    : role.charAt(0).toUpperCase() + role.slice(1)
 }
 
 /**

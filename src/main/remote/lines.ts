@@ -1,5 +1,6 @@
 import type { Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
+import { messages } from '../../shared/i18n/messages'
 
 /**
  * Newline-delimited JSON over a connection to another computer, which may
@@ -82,17 +83,17 @@ export function messageQueue(socket: Socket, maxLength: number) {
     if (waiting) {
       const { reject } = waiting
       waiting = null
-      reject(new Error('The connection closed.'))
+      reject(new Error(messages().computers.connectionClosed))
     }
   })
   return {
     next(timeoutMs: number): Promise<unknown> {
       if (queued.length > 0) return Promise.resolve(queued.shift())
-      if (closed) return Promise.reject(new Error('The connection closed.'))
+      if (closed) return Promise.reject(new Error(messages().computers.connectionClosed))
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           waiting = null
-          reject(new Error('The other computer did not answer in time.'))
+          reject(new Error(messages().computers.noAnswerInTime))
         }, timeoutMs)
         waiting = {
           resolve: (message) => {

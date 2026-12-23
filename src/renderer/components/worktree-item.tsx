@@ -9,8 +9,10 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { chatName } from '../../shared/chats'
+import { fileManagerName } from '../../shared/file-manager'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
+import { rich, useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import {
   focusAfterOverlay,
@@ -54,19 +56,15 @@ import {
  * the lock does not stop: it is there to be read first.
  */
 function LockNote({ worktree }: { worktree: WorktreeRow }) {
+  const t = useMessages()
   return (
     <p
       className="max-w-64 px-1.5 pt-0.5 pb-1 text-xs text-muted-foreground"
       data-testid="worktree-lock-note"
     >
-      This worktree is locked
-      {worktree.lockReason ? (
-        <>
-          : <span data-user-text="">{worktree.lockReason}</span>
-        </>
-      ) : (
-        '.'
-      )}
+      {worktree.lockReason
+        ? rich(t.worktrees.locked(<span data-user-text="">{worktree.lockReason}</span>))
+        : t.worktrees.lockedWithoutReason}
     </p>
   )
 }
@@ -103,6 +101,7 @@ export function WorktreeMenuEntries({
   /** The prefix of the items' test ids, which tells the `⋯` menu from the context menu. */
   testId: string
 }) {
+  const t = useMessages()
   const openNewWorktreeDialog = useAppStore((state) => state.openNewWorktreeDialog)
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   const removeMissingWorktree = useAppStore((state) => state.removeMissingWorktree)
@@ -119,7 +118,7 @@ export function WorktreeMenuEntries({
     <Sub>
       <SubTrigger data-testid={`${testId}-new-session`}>
         <PlusIcon />
-        New Session
+        {t.common.newSession}
       </SubTrigger>
       <SubContent className="w-auto min-w-56">
         <NewSessionMenuEntries
@@ -139,7 +138,7 @@ export function WorktreeMenuEntries({
       <>
         <Item variant="destructive" onClick={remove} data-testid={`${testId}-remove`}>
           <Trash2Icon />
-          Remove
+          {t.common.remove}
         </Item>
         {worktree.locked && <LockNote worktree={worktree} />}
       </>
@@ -152,7 +151,7 @@ export function WorktreeMenuEntries({
         <>
           <Item onClick={() => showChanges(ready.item.issue.id)} data-testid={`${testId}-review`}>
             <FileDiffIcon />
-            Review
+            {t.worktrees.review}
           </Item>
           <Separator />
         </>
@@ -160,7 +159,7 @@ export function WorktreeMenuEntries({
       {newSession}
       <Item onClick={newWorktree} data-testid={`${testId}-new-worktree`}>
         <GitBranchPlusIcon />
-        New Worktree…
+        {t.common.newWorktree}
       </Item>
       <MergeSubmenu
         components={components}
@@ -172,17 +171,17 @@ export function WorktreeMenuEntries({
       {!isRemotePath(projectRoot) && (
         <Item onClick={reveal} data-testid={`${testId}-reveal`}>
           <FolderOpenIcon />
-          Reveal in {api.fileManager}
+          {t.common.revealIn(fileManagerName(api.platform))}
         </Item>
       )}
       <Item onClick={copyPath} data-testid={`${testId}-copy-path`}>
         <CopyIcon />
-        Copy Path
+        {t.common.copyPath}
       </Item>
       <Separator />
       <Item variant="destructive" onClick={deleteIt} data-testid={`${testId}-delete`}>
         <Trash2Icon />
-        Delete
+        {t.common.delete}
       </Item>
       {worktree.locked && <LockNote worktree={worktree} />}
     </>
@@ -235,6 +234,7 @@ export function WorktreeItem({
   expanded: boolean
   deleting: boolean
 }) {
+  const t = useMessages()
   const [newSessionOpen, setNewSessionOpen] = useState(false)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
   const selectSession = useAppStore((state) => state.selectSession)
@@ -306,12 +306,12 @@ export function WorktreeItem({
           <>
             {worktree.missing && !deleting && (
               <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
-                Missing
+                {t.worktrees.missing}
               </Badge>
             )}
             {worktree.locked && (
               <Badge variant="secondary" className="shrink-0" data-testid="worktree-locked">
-                Locked
+                {t.worktrees.lockedBadge}
               </Badge>
             )}
           </>
@@ -321,7 +321,7 @@ export function WorktreeItem({
       <ButtonsRoom one={worktree.missing} />
       {deleting ? (
         <span className="shrink-0 text-xs leading-5" data-testid="worktree-deleting">
-          Deleting…
+          {t.worktrees.deleting}
         </span>
       ) : since !== null ? (
         <TimeAgo at={since} className={cn('leading-5', LIGHT_UNDER_CLOSE)} testId="worktree-time" />
@@ -387,7 +387,7 @@ export function WorktreeItem({
                   BUTTON_TOP,
                   worktree.missing ? right.last : right.first,
                 )}
-                aria-label={`More actions for ${title}`}
+                aria-label={t.common.moreActions(title)}
                 // Its label names the worktree.
                 data-user-text=""
                 data-testid="worktree-actions-button"
@@ -422,7 +422,7 @@ export function WorktreeItem({
               <SidebarMenuAction
                 showOnHover
                 className={cn('hover:bg-sidebar-foreground/10', BUTTON_TOP, right.last)}
-                aria-label={`New session in ${title}`}
+                aria-label={t.common.newSessionIn(title)}
                 data-user-text=""
                 data-testid="worktree-new-session-button"
               />

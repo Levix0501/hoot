@@ -1,0 +1,2 @@
+/* What macOS says in Spanish, in place of the text in electron-builder.yml. */
+"NSLocalNetworkUsageDescription" = "Hoot se conecta con Hoot en tus otros equipos para trabajar en sus proyectos.";

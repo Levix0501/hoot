@@ -1,3 +1,4 @@
+import { rich, useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import {
   AlertDialog,
@@ -10,9 +11,9 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog'
 
-/** "1 file", "2 files". */
-function files(count: number): string {
-  return count === 1 ? '1 file' : `${count} files`
+/** The name of a file or a command, in a sentence. */
+function Code({ children }: { children: string }) {
+  return <code className="font-mono text-foreground">{children}</code>
 }
 
 /**
@@ -22,8 +23,14 @@ function files(count: number): string {
  * `node_modules` would be committed too.
  */
 export function AddProjectDialog() {
+  const t = useMessages()
   const confirmation = useAppStore((state) => state.addProjectConfirmation)
   const answer = useAppStore((state) => state.answerAddProject)
+  const folder = (
+    <span className="font-mono text-foreground [overflow-wrap:anywhere]" data-path="">
+      {confirmation?.folder}
+    </span>
+  )
 
   return (
     <AlertDialog
@@ -39,48 +46,34 @@ export function AddProjectDialog() {
       >
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {confirmation?.mode === 'init'
-              ? 'Initialize this folder as a Git repository?'
-              : 'Commit this repository’s files?'}
+            {confirmation?.mode === 'init' ? t.projects.initTitle : t.projects.commitTitle}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {confirmation?.mode === 'init' ? (
-              <>
-                Hoot will run <code className="font-mono text-foreground">git init</code> in{' '}
-                <span className="font-mono text-foreground [overflow-wrap:anywhere]" data-path="">
-                  {confirmation.folder}
-                </span>{' '}
-                and commit its {files(confirmation.fileCount)} as the first commit.
-              </>
-            ) : (
-              <>
-                The Git repository of{' '}
-                <span className="font-mono text-foreground [overflow-wrap:anywhere]" data-path="">
-                  {confirmation?.folder}
-                </span>{' '}
-                has no commits yet. Hoot will commit its {files(confirmation?.fileCount ?? 0)} as
-                the first commit.
-              </>
+            {rich(
+              confirmation?.mode === 'init'
+                ? t.projects.initBody(folder, confirmation.fileCount, <Code>git init</Code>)
+                : t.projects.commitBody(folder, confirmation?.fileCount ?? 0),
             )}
             {confirmation !== null && !confirmation.hasGitignore && (
               <>
-                {' '}
-                There is no <code className="font-mono text-foreground">.gitignore</code> here, so
-                files such as <code className="font-mono text-foreground">.env</code> and{' '}
-                <code className="font-mono text-foreground">node_modules</code> will be committed
-                too.
+                {t.common.sentenceGap}
+                {rich(
+                  t.projects.noGitignore(
+                    <Code>.gitignore</Code>,
+                    <Code>.env</Code>,
+                    <Code>node_modules</Code>,
+                  ),
+                )}
               </>
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => void answer(false)} data-testid="add-project-cancel">
-            Cancel
+            {t.common.cancel}
           </AlertDialogCancel>
           <AlertDialogAction onClick={() => void answer(true)} data-testid="add-project-confirm">
-            {confirmation?.mode === 'init'
-              ? 'Initialize and Add Project'
-              : 'Commit and Add Project'}
+            {confirmation?.mode === 'init' ? t.projects.initAndAdd : t.projects.commitAndAdd}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

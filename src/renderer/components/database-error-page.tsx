@@ -1,5 +1,7 @@
 import { DatabaseIcon, FolderSearchIcon } from 'lucide-react'
+import { fileManagerName } from '../../shared/file-manager'
 import { api } from '../lib/api'
+import { useMessages } from '../lib/messages'
 import { Button } from './ui/button'
 import {
   Empty,
@@ -16,6 +18,7 @@ import {
  * Explorer on Windows) or to quit. Hoot leaves the file as it is.
  */
 export function DatabaseErrorPage({ message, path }: { message: string; path: string }) {
+  const t = useMessages()
   return (
     <div className="flex h-svh flex-col bg-background text-foreground" data-testid="database-error">
       {/* The window's top row, which drags the window. */}
@@ -25,11 +28,8 @@ export function DatabaseErrorPage({ message, path }: { message: string; path: st
           <EmptyMedia variant="icon">
             <DatabaseIcon />
           </EmptyMedia>
-          <EmptyTitle>Hoot cannot open its database</EmptyTitle>
-          <EmptyDescription>
-            Your projects and their issues are kept in it. Hoot has left the file as it is: fix what
-            went wrong, then open Hoot again.
-          </EmptyDescription>
+          <EmptyTitle>{t.databaseError.title}</EmptyTitle>
+          <EmptyDescription>{t.databaseError.description}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="max-w-lg gap-3">
           <p
@@ -54,10 +54,10 @@ export function DatabaseErrorPage({ message, path }: { message: string; path: st
               data-testid="database-error-reveal"
             >
               <FolderSearchIcon />
-              Show in {api.fileManager}
+              {t.databaseError.showIn(fileManagerName(api.platform))}
             </Button>
             <Button onClick={() => api.quit()} data-testid="database-error-quit">
-              Quit
+              {t.databaseError.quit}
             </Button>
           </div>
         </EmptyContent>

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { priorityLabel } from '../../lib/issue-properties'
+import { useMessages } from '../../lib/messages'
 import { projectHue } from '../../lib/project-badge'
 import { cn } from '../../lib/utils'
 import type { ChangedFile } from '../../lib/worktree-changes'
@@ -80,6 +80,7 @@ function start(item: WorkItem): void {
 
 /** What starts a queued issue's agent. */
 function StartButton({ item }: { item: WorkItem }) {
+  const t = useMessages()
   return (
     <Button
       variant="outline"
@@ -89,7 +90,7 @@ function StartButton({ item }: { item: WorkItem }) {
       data-testid="work-start"
     >
       <PlayIcon data-icon="inline-start" className="size-2.5 fill-current" />
-      Start
+      {t.tasks.start}
     </Button>
   )
 }
@@ -108,6 +109,7 @@ function MergeReview({
   files: readonly ChangedFile[]
   onReview: ReviewWork
 }) {
+  const t = useMessages()
   return (
     <>
       <MergeMenu
@@ -124,7 +126,7 @@ function MergeReview({
         onClick={() => onReview(item)}
         data-testid="work-review"
       >
-        Review
+        {t.worktrees.review}
         <ReviewCounts files={files} />
       </Button>
     </>
@@ -197,22 +199,23 @@ export function RowBadge({ item, ring = 'bg-background' }: { item: WorkItem; rin
 
 /** What a queued issue's context menu holds: Start, the agents to queue it for instead, and taking it out. */
 function QueuedMenuEntries({ item }: { item: WorkItem }) {
+  const t = useMessages()
   return (
     <>
       <ContextMenuItem onClick={() => start(item)} data-testid="work-menu-start">
         <PlayIcon />
-        Start
+        {t.tasks.start}
       </ContextMenuItem>
       <ContextMenuSub>
         <ContextMenuSubTrigger data-testid="work-menu-agent">
           <BotIcon />
-          Agent
+          {t.common.agent}
         </ContextMenuSubTrigger>
         <ContextMenuSubContent className="w-auto min-w-56">
           <ChatAgentMenuEntries
             components={contextMenuParts}
             testId="work-menu-agent"
-            failure="Could not queue the issue."
+            failure={t.tasks.couldNotQueue}
             onSelect={(agentId) => {
               const agent = queuedAgent(agentId)
               if (agent !== null) useWorkQueue.getState().setAgent(item.issue.id, agent)
@@ -226,7 +229,7 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
         data-testid="work-menu-dequeue"
       >
         <XIcon />
-        Remove from queue
+        {t.tasks.removeFromQueue}
       </ContextMenuItem>
     </>
   )
@@ -250,12 +253,13 @@ function StartedMenuEntries({
   worktreePath: string
   onReview: ReviewWork
 }) {
+  const t = useMessages()
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   return (
     <>
       <ContextMenuItem onClick={() => onReview(item)} data-testid="work-menu-review">
         <FileDiffIcon />
-        Review
+        {t.worktrees.review}
       </ContextMenuItem>
       <MergeSubmenu
         components={contextMenuParts}
@@ -272,7 +276,7 @@ function StartedMenuEntries({
         data-testid="work-menu-discard"
       >
         <Trash2Icon />
-        Discard
+        {t.worktrees.discard}
       </ContextMenuItem>
     </>
   )
@@ -305,6 +309,7 @@ function WorkRow({
   onOpen: OpenWork
   onReview: ReviewWork
 }) {
+  const t = useMessages()
   const [menuOpen, setMenuOpen] = useState(false)
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const deleting = useAppStore((state) => isBeingDeleted(state, item.worktree?.path ?? null))
@@ -355,7 +360,9 @@ function WorkRow({
                     priority={item.issue.priority}
                     className={cn('size-3.5', deleting && 'opacity-50')}
                   />
-                  <span className="sr-only">Priority: {priorityLabel(item.issue.priority)}</span>
+                  <span className="sr-only">
+                    {t.issues.priorityIs(t.issues.priorities[item.issue.priority])}
+                  </span>
                 </>
               )}
               {item.agent !== null && (
@@ -367,7 +374,7 @@ function WorkRow({
               )}
               {deleting ? (
                 <span className="text-xs text-muted-foreground" data-testid="work-row-deleting">
-                  Deleting…
+                  {t.worktrees.deleting}
                 </span>
               ) : (
                 item.since !== null && <TimeAgo at={item.since} testId="work-row-time" />
@@ -414,8 +421,9 @@ function WorkRow({
  * the chat. Gone where both show.
  */
 export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): void }) {
+  const t = useMessages()
   const waiting = useWorkSections().needsYou.length
-  const label = to === 'work' ? 'Work' : 'Chat'
+  const label = to === 'work' ? t.tasks.work : t.tasks.chat
   const counted = to === 'work' && waiting > 0
   return (
     <Tooltip>
@@ -469,6 +477,7 @@ export function WorkList({
   onOpen: OpenWork
   onReview: ReviewWork
 }) {
+  const t = useMessages()
   const sections = useWorkSections()
   const parts = [
     ['needs-you', sections.needsYou],
@@ -479,7 +488,7 @@ export function WorkList({
   return (
     <section
       className={cn('flex min-h-0 min-w-0 flex-col', className)}
-      aria-label="Work"
+      aria-label={t.tasks.work}
       data-testid="work-list"
     >
       <header className="flex h-11.5 shrink-0 items-center justify-end gap-1 pr-[calc(--spacing(2.5)+var(--window-controls-width))] pl-2.5 [app-region:drag]">

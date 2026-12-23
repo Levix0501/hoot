@@ -1,7 +1,9 @@
 import { CopyIcon, FolderOpenIcon, XIcon } from 'lucide-react'
+import { fileManagerName } from '../../../shared/file-manager'
 import type { PanelFolder } from '../../../shared/files'
 import { isRemotePath } from '../../../shared/remote'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { focusAfterOverlay } from '../../store/app-store'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from '../ui/context-menu'
 
@@ -21,6 +23,7 @@ export function EntryLocationItems({
   entry: string
   testId: string
 }) {
+  const t = useMessages()
   return (
     <>
       {!isRemotePath(folder.projectRoot) && (
@@ -29,7 +32,7 @@ export function EntryLocationItems({
           data-testid={`${testId}-reveal`}
         >
           <FolderOpenIcon />
-          Reveal in {api.fileManager}
+          {t.common.revealIn(fileManagerName(api.platform))}
         </ContextMenuItem>
       )}
       <ContextMenuItem
@@ -37,7 +40,7 @@ export function EntryLocationItems({
         data-testid={`${testId}-copy-path`}
       >
         <CopyIcon />
-        Copy Path
+        {t.common.copyPath}
       </ContextMenuItem>
     </>
   )
@@ -57,6 +60,7 @@ export function FileTabMenu({
   path: string
   onClose: () => void
 }) {
+  const t = useMessages()
   return (
     <ContextMenuContent
       // It lies partly over the window's top row, which drags the window, and
@@ -68,7 +72,7 @@ export function FileTabMenu({
       <ContextMenuSeparator />
       <ContextMenuItem onClick={onClose} data-testid="file-tab-context-close">
         <XIcon />
-        Close
+        {t.common.close}
       </ContextMenuItem>
     </ContextMenuContent>
   )

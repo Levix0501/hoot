@@ -1,8 +1,10 @@
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { BROWSER_PARTITION } from '../../../shared/browser'
-import { BrowserMessage, type PageNote } from '../../../shared/browser-page'
+import { BrowserMessage, type PageNote, type PageWords } from '../../../shared/browser-page'
+import { messages, type Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { answerBrowserTabRequest } from '../../lib/browser-requests'
+import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import {
   browserTabOf,
@@ -38,6 +40,11 @@ interface WebviewEvent extends Event {
 /** Chromium's error for a load that was stopped or replaced by another, which is no failure. */
 const ABORTED = -3
 
+/** What a page is to say in what it draws for notes. */
+function pageWords({ browser: { page } }: Messages): PageWords {
+  return { addNote: page.addNote, deleteNote: page.deleteNote, note: page.note('{number}') }
+}
+
 /**
  * A browser tab's page: a `<webview>` that lasts as long as the tab, from
  * when the tab has an address (`src`), over the tab's place in its pane
@@ -54,8 +61,16 @@ const PageView = memo(function PageView({
   src: string
   shown: boolean
 }) {
+  const t = useMessages()
   const ref = useRef<WebviewElement | null>(null)
   const { id, strip } = tab
+
+  // A page that is ready says it in the language picked meanwhile.
+  useEffect(() => {
+    void webviewOf(id)
+      ?.send(BrowserMessage.words, pageWords(t))
+      .catch(() => undefined)
+  }, [id, t])
 
   useEffect(() => {
     const webview = ref.current
@@ -72,6 +87,7 @@ const PageView = memo(function PageView({
       'dom-ready': () => {
         setWebview(id, webview)
         update(history())
+        void webview.send(BrowserMessage.words, pageWords(messages())).catch(() => undefined)
       },
       'did-start-loading': () => update({ loading: true }),
       'did-stop-loading': () => update({ loading: false, ...history() }),
@@ -85,11 +101,11 @@ const PageView = memo(function PageView({
       'did-fail-load': (event) => {
         if (event.isMainFrame !== true || event.errorCode === ABORTED) return
         update({
-          failure: event.errorDescription || 'The page could not be opened.',
+          failure: event.errorDescription || messages().browser.couldNotOpen,
           loading: false,
         })
       },
-      'render-process-gone': () => update({ failure: 'The page stopped.', loading: false }),
+      'render-process-gone': () => update({ failure: messages().browser.stopped, loading: false }),
       'ipc-message': (event) => {
         const args = event.args ?? []
         switch (event.channel) {

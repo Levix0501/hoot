@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { rich, useMessages } from '../lib/messages'
 import {
   focusAfterOverlay,
   projectWorktreeRows,
@@ -32,6 +33,7 @@ interface Shown {
  * another computer, it stops asking.
  */
 export function DeleteWorktreeDialog() {
+  const t = useMessages()
   const deletion = useAppStore((state) => state.worktreeDeletion)
   const answer = useAppStore((state) => state.answerDeleteWorktree)
   const name = useAppStore((state) => {
@@ -70,27 +72,32 @@ export function DeleteWorktreeDialog() {
       <AlertDialogContent finalFocus={focusAfterOverlay} data-testid="delete-worktree-dialog">
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {discard ? 'Discard these changes?' : 'Delete this worktree?'}
+            {discard ? t.worktrees.discardTitle : t.worktrees.deleteTitle}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Changes in{' '}
-            <span
-              className="font-medium text-foreground [overflow-wrap:anywhere]"
-              data-testid="worktree-delete-name"
-            >
-              {shown?.name}
-            </span>{' '}
-            {shown?.branch ? `not merged into ${shown.branch}` : 'not merged'} will be lost.
+            {rich(
+              t.worktrees.lostChanges(
+                <span
+                  className="font-medium text-foreground [overflow-wrap:anywhere]"
+                  data-testid="worktree-delete-name"
+                >
+                  {shown?.name}
+                </span>,
+                shown?.branch,
+              ),
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel data-testid="worktree-delete-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogCancel data-testid="worktree-delete-cancel">
+            {t.common.cancel}
+          </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() => void answer(true)}
             data-testid="worktree-delete-confirm"
           >
-            {discard ? 'Discard' : 'Delete Worktree'}
+            {discard ? t.worktrees.discard : t.worktrees.delete}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

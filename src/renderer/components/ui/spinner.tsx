@@ -1,6 +1,7 @@
 import { cn } from 'cn'
 import { Loader2Icon } from 'lucide-react'
 import { useState } from 'react'
+import { useMessages } from '../../lib/messages'
 
 /** How long a spinner takes to turn once, in milliseconds. */
 const TURN_MS = 1_000
@@ -16,11 +17,12 @@ const TURN_MS = 1_000
 function Spinner({ className, style, ...props }: React.ComponentProps<'span'>) {
   // As far into its turn as every spinner is, whenever it starts.
   const [delay] = useState(() => -(performance.now() % TURN_MS))
+  const t = useMessages()
   return (
     <span
       data-slot="spinner"
       role="status"
-      aria-label="Loading"
+      aria-label={t.common.loading}
       className={cn(
         'inline-flex size-4 shrink-0 animate-spin motion-reduce:animate-none',
         className,

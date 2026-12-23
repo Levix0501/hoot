@@ -12,6 +12,7 @@ import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/file
 import { folderName } from '../../../shared/paths'
 import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
+import { useMessages } from '../../lib/messages'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
 import {
   ContextMenu,
@@ -110,6 +111,7 @@ export const SETTLING_WIDTH_CLASS =
  * page says (`--file-tree-width`).
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
+  const t = useMessages()
   const tree = folderTree(folder)
   const requestDelete = useFilesStore((state) => state.requestDelete)
   const [menu, setMenu] = useState<{ entry: string; selected: readonly string[] }>({
@@ -229,7 +231,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             data-testid="file-tree-new-file"
           >
             <FilePlusIcon />
-            New File…
+            {t.files.newFile}
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() =>
@@ -238,7 +240,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             data-testid="file-tree-new-folder"
           >
             <FolderPlusIcon />
-            New Folder…
+            {t.files.newFolder}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <EntryLocationItems folder={folder} entry={menu.entry} testId="file-tree" />
@@ -253,7 +255,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
                 data-testid="file-tree-rename"
               >
                 <PencilIcon />
-                Rename…
+                {t.files.rename}
                 <ContextMenuShortcut className="flex items-center">
                   {api.primaryModifier === 'meta' ? (
                     <CornerDownLeftIcon className="size-3.5" />
@@ -271,7 +273,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
                 data-testid="file-tree-delete"
               >
                 <Trash2Icon />
-                Delete…
+                {t.files.delete}
                 <ContextMenuShortcut className="flex items-center">
                   {api.primaryModifier === 'meta' ? (
                     <>

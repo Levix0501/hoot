@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { ChatActivity } from '../../shared/issue-chat'
 import { effortArguments, modelArguments } from '../../shared/launch-command'
 import {
@@ -248,9 +249,7 @@ function failure(result: CliEvent | null, stderr: string, code: number | null): 
   if (errors.length > 0) return new Error(errors.join('\n'))
   const last = lastLine(stderr)
   if (last !== '') return new Error(last)
-  return new Error(
-    code === null ? 'Claude Code ended.' : `Claude Code ended without an answer (${code}).`,
-  )
+  return new Error(messages().tasks.writer.endedWithoutAnswer('Claude Code', code))
 }
 
 /** What the events of a run of Claude Code's tell (see `CliEvents`): its `result` tells how it ended. */

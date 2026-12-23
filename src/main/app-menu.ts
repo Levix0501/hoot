@@ -1,4 +1,5 @@
 import { Menu, type MenuItemConstructorOptions } from 'electron'
+import { messages } from '../shared/i18n/messages'
 import type { SessionCommand } from '../shared/ipc'
 
 /** A command on the panes of the row of tabs shown. */
@@ -48,19 +49,84 @@ export interface AppMenuActions {
 }
 
 /**
- * The menu bar. Its session, sidebar, file panel and settings commands are
- * also handled in the window, which receives their key presses first (see
- * the renderer's session shortcuts and the sidebar's ⌘B); ⌘1–⌘9 have no menu
- * items and work only there. The split commands are named, and have the
- * keys, as Ghostty's: with ⌘ only, as on Windows Ctrl and D ends a shell's
- * input.
+ * The macOS items the app menu has beside Hoot's own. Like every item that
+ * macOS or Electron carries out, they have labels of Hoot's: Electron's are
+ * in English only.
+ */
+function macAppItems(): MenuItemConstructorOptions[] {
+  const { menu } = messages()
+  return [
+    { role: 'services', label: menu.services },
+    { type: 'separator' },
+    { role: 'hide', label: menu.hide },
+    { role: 'hideOthers', label: menu.hideOthers },
+    { role: 'unhide', label: menu.showAll },
+    { type: 'separator' },
+    { role: 'quit', label: menu.quit },
+  ]
+}
+
+/**
+ * The Edit menu, with the items of Electron's. Only macOS shows the menu bar:
+ * elsewhere Electron's own menu does, for its keys.
+ */
+function editMenu(platform: NodeJS.Platform): MenuItemConstructorOptions {
+  if (platform !== 'darwin') return { role: 'editMenu' }
+  const { menu } = messages()
+  return {
+    role: 'editMenu',
+    label: menu.edit,
+    submenu: [
+      { role: 'undo', label: menu.undo },
+      { role: 'redo', label: menu.redo },
+      { type: 'separator' },
+      { role: 'cut', label: menu.cut },
+      { role: 'copy', label: menu.copy },
+      { role: 'paste', label: menu.paste },
+      { role: 'pasteAndMatchStyle', label: menu.pasteAndMatchStyle },
+      { role: 'delete', label: menu.delete },
+      { role: 'selectAll', label: menu.selectAll },
+      { type: 'separator' },
+      {
+        label: menu.substitutions,
+        submenu: [
+          { role: 'showSubstitutions', label: menu.showSubstitutions },
+          { type: 'separator' },
+          { role: 'toggleSmartQuotes', label: menu.smartQuotes },
+          { role: 'toggleSmartDashes', label: menu.smartDashes },
+          { role: 'toggleTextReplacement', label: menu.textReplacement },
+        ],
+      },
+      {
+        label: menu.speech,
+        submenu: [
+          { role: 'startSpeaking', label: menu.startSpeaking },
+          { role: 'stopSpeaking', label: menu.stopSpeaking },
+        ],
+      },
+    ],
+  }
+}
+
+/**
+ * The menu bar, in the interface's language as it is now. Its session,
+ * sidebar, file panel and settings commands are also handled in the window,
+ * which receives their key presses first (see the renderer's session
+ * shortcuts and the sidebar's ⌘B); ⌘1–⌘9 have no menu items and work only
+ * there. The split commands are named, and have the keys, as Ghostty's: with
+ * ⌘ only, as on Windows Ctrl and D ends a shell's input.
  */
 export function appMenuTemplate(
   actions: AppMenuActions,
   platform: NodeJS.Platform = process.platform,
 ): MenuItemConstructorOptions[] {
+  const { menu } = messages()
   const viewItems: MenuItemConstructorOptions[] = actions.includeDeveloperItems
-    ? [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }]
+    ? [
+        { role: 'reload', label: menu.reload },
+        { role: 'toggleDevTools', label: menu.toggleDevTools },
+        { type: 'separator' },
+      ]
     : []
   const split = (label: string, accelerator: string, command: SplitCommand) => ({
     label,
@@ -73,21 +139,15 @@ export function appMenuTemplate(
       // the settings' About page, not macOS's About panel.
       role: 'appMenu',
       submenu: [
-        { label: 'About Hoot', click: () => actions.showAbout() },
+        { label: menu.about, click: () => actions.showAbout() },
         { type: 'separator' },
-        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => actions.showSettings() },
+        { label: menu.settings, accelerator: 'CmdOrCtrl+,', click: () => actions.showSettings() },
         { type: 'separator' },
-        { role: 'services' },
-        { type: 'separator' },
-        { role: 'hide' },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
-        { type: 'separator' },
-        { role: 'quit' },
+        ...macAppItems(),
         ...(actions.quitAndEndSessions
           ? [
               {
-                label: 'End All Sessions and Quit',
+                label: menu.endSessionsAndQuit,
                 // Only ⌥⌘Q on macOS: elsewhere Ctrl+Alt is AltGr, and AltGr+Q
                 // types @ on many keyboards, as in a terminal.
                 ...(platform === 'darwin' ? { accelerator: 'Cmd+Alt+Q' } : {}),
@@ -98,81 +158,82 @@ export function appMenuTemplate(
       ],
     },
     {
-      label: 'File',
+      label: menu.file,
       submenu: [
-        { label: 'Add Project…', accelerator: 'CmdOrCtrl+O', click: () => actions.addProject() },
+        { label: menu.addProject, accelerator: 'CmdOrCtrl+O', click: () => actions.addProject() },
         { type: 'separator' },
-        { label: 'New Chat', accelerator: 'CmdOrCtrl+N', click: () => actions.newChat() },
+        { label: menu.newChat, accelerator: 'CmdOrCtrl+N', click: () => actions.newChat() },
         { type: 'separator' },
-        split('Split Right', 'Cmd+D', 'split-right'),
-        split('Split Down', 'Cmd+Shift+D', 'split-down'),
+        split(menu.splitRight, 'Cmd+D', 'split-right'),
+        split(menu.splitDown, 'Cmd+Shift+D', 'split-down'),
         { type: 'separator' },
         // Replaces Close Window: the window's close button and Quit still quit Hoot.
-        { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => actions.closeSession() },
+        { label: menu.closeTab, accelerator: 'CmdOrCtrl+W', click: () => actions.closeSession() },
       ],
     },
-    { role: 'editMenu' },
+    editMenu(platform),
     {
-      label: 'View',
+      label: menu.view,
       submenu: [
         ...viewItems,
         {
-          label: actions.sidebarOpen ? 'Hide Sidebar' : 'Show Sidebar',
+          label: actions.sidebarOpen ? menu.hideSidebar : menu.showSidebar,
           accelerator: 'CmdOrCtrl+B',
           click: () => actions.toggleSidebar(),
         },
         {
-          label: actions.filePanelOpen ? 'Hide Files' : 'Show Files',
+          label: actions.filePanelOpen ? menu.hideFiles : menu.showFiles,
           accelerator: 'CmdOrCtrl+Shift+E',
           click: () => actions.toggleFilePanel(),
         },
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        { role: 'togglefullscreen', label: menu.toggleFullScreen },
       ],
     },
     {
       role: 'windowMenu',
+      label: menu.window,
       submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
+        { role: 'minimize', label: menu.minimize },
+        { role: 'zoom', label: menu.zoom },
         { type: 'separator' },
-        { label: 'Back', accelerator: 'CmdOrCtrl+[', click: () => actions.goBack() },
-        { label: 'Forward', accelerator: 'CmdOrCtrl+]', click: () => actions.goForward() },
+        { label: menu.back, accelerator: 'CmdOrCtrl+[', click: () => actions.goBack() },
+        { label: menu.forward, accelerator: 'CmdOrCtrl+]', click: () => actions.goForward() },
         { type: 'separator' },
         {
-          label: 'Select Next Session',
+          label: menu.nextSession,
           accelerator: 'CmdOrCtrl+Shift+]',
           click: () => actions.selectNextSession(),
         },
         {
-          label: 'Select Previous Session',
+          label: menu.previousSession,
           accelerator: 'CmdOrCtrl+Shift+[',
           click: () => actions.selectPreviousSession(),
         },
         { type: 'separator' },
-        split('Toggle Split Zoom', 'Cmd+Shift+Enter', 'toggle-split-zoom'),
+        split(menu.toggleSplitZoom, 'Cmd+Shift+Enter', 'toggle-split-zoom'),
         {
-          label: 'Select Split',
+          label: menu.selectSplit,
           submenu: [
-            split('Select Split Above', 'Cmd+Alt+Up', 'select-split-up'),
-            split('Select Split Below', 'Cmd+Alt+Down', 'select-split-down'),
-            split('Select Split Left', 'Cmd+Alt+Left', 'select-split-left'),
-            split('Select Split Right', 'Cmd+Alt+Right', 'select-split-right'),
+            split(menu.selectSplitAbove, 'Cmd+Alt+Up', 'select-split-up'),
+            split(menu.selectSplitBelow, 'Cmd+Alt+Down', 'select-split-down'),
+            split(menu.selectSplitLeft, 'Cmd+Alt+Left', 'select-split-left'),
+            split(menu.selectSplitRight, 'Cmd+Alt+Right', 'select-split-right'),
           ],
         },
         {
-          label: 'Resize Split',
+          label: menu.resizeSplit,
           submenu: [
-            split('Equalize Splits', 'Cmd+Ctrl+=', 'equalize-splits'),
+            split(menu.equalizeSplits, 'Cmd+Ctrl+=', 'equalize-splits'),
             { type: 'separator' },
-            split('Move Divider Up', 'Cmd+Ctrl+Up', 'move-divider-up'),
-            split('Move Divider Down', 'Cmd+Ctrl+Down', 'move-divider-down'),
-            split('Move Divider Left', 'Cmd+Ctrl+Left', 'move-divider-left'),
-            split('Move Divider Right', 'Cmd+Ctrl+Right', 'move-divider-right'),
+            split(menu.moveDividerUp, 'Cmd+Ctrl+Up', 'move-divider-up'),
+            split(menu.moveDividerDown, 'Cmd+Ctrl+Down', 'move-divider-down'),
+            split(menu.moveDividerLeft, 'Cmd+Ctrl+Left', 'move-divider-left'),
+            split(menu.moveDividerRight, 'Cmd+Ctrl+Right', 'move-divider-right'),
           ],
         },
         { type: 'separator' },
-        { role: 'front' },
+        { role: 'front', label: menu.bringAllToFront },
       ],
     },
   ]
@@ -187,8 +248,30 @@ export function buildAppMenu(actions: AppMenuActions): Menu {
  * says why: no projects, sessions, sidebar or settings to act on, so only the
  * app's own items, editing (for copying the error) and the window's items.
  */
-export function databaseErrorMenuTemplate(): MenuItemConstructorOptions[] {
-  return [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]
+export function databaseErrorMenuTemplate(
+  platform: NodeJS.Platform = process.platform,
+): MenuItemConstructorOptions[] {
+  if (platform !== 'darwin') {
+    return [{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]
+  }
+  const { menu } = messages()
+  return [
+    {
+      role: 'appMenu',
+      submenu: [{ role: 'about', label: menu.about }, { type: 'separator' }, ...macAppItems()],
+    },
+    editMenu(platform),
+    {
+      role: 'windowMenu',
+      label: menu.window,
+      submenu: [
+        { role: 'minimize', label: menu.minimize },
+        { role: 'zoom', label: menu.zoom },
+        { type: 'separator' },
+        { role: 'front', label: menu.bringAllToFront },
+      ],
+    },
+  ]
 }
 
 export function buildDatabaseErrorMenu(): Menu {

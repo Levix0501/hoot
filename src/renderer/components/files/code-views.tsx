@@ -9,6 +9,7 @@ import {
 } from '@pierre/diffs/react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { entryName } from '../../../shared/files'
+import { translateDiff, translateFindBar } from '../../lib/code-words'
 import { editorFocusOptions } from '../../lib/editor-focus'
 import { textReplacement } from '../../lib/file-sync'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
@@ -49,13 +50,17 @@ const CODE_OPTIONS = {
   unsafeCSS: CODE_CSS,
 } as const
 
-const FILE_OPTIONS: FileOptions<undefined, undefined> = CODE_OPTIONS
+const FILE_OPTIONS: FileOptions<undefined, undefined> = {
+  ...CODE_OPTIONS,
+  onPostRender: translateFindBar,
+}
 
 /** How the difference shows when a file changed on disk under unsaved edits: one column, with `-` and `+`. */
 const DIFF_OPTIONS: FileDiffOptions<undefined, undefined> = {
   ...CODE_OPTIONS,
   diffStyle: 'unified',
   diffIndicators: 'classic',
+  onPostRender: translateDiff,
 }
 
 const FILE_STYLE = { flex: '1 1 auto', minWidth: '100%' } as const

@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { issueTitle } from '../../../shared/issues'
 import { useAgentTitle } from '../../lib/agent-title'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import type { WorkItem } from '../../store/work-items'
@@ -80,6 +81,7 @@ function IssueSide({
   contentsRef: RefObject<HTMLDivElement | null>
   onClose(): void
 }) {
+  const t = useMessages()
   const { issue } = item
   const updateIssue = useAppStore((state) => state.updateIssue)
   const [statusOpen, setStatusOpen] = useState(false)
@@ -107,7 +109,7 @@ function IssueSide({
           }}
           onEnter={() => description.current?.focus()}
           onEscape={(field) => field.blur()}
-          aria-label="Title"
+          aria-label={t.common.title}
           className={cn('min-w-0 flex-1 py-1.5 text-sm/5 md:text-sm/5', weight)}
           data-user-text=""
           data-testid="work-panel-title"
@@ -117,7 +119,7 @@ function IssueSide({
             variant="ghost"
             size="icon-sm"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t.common.close}
             data-testid="work-panel-close"
           >
             <XIcon />
@@ -154,6 +156,7 @@ function IssueSide({
 
 /** What starts the agent of an issue in the queue, there, after the agent it is queued for, which can change. */
 function QueuedStart({ item }: { item: WorkItem }) {
+  const t = useMessages()
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const listed = useAppStore((state) =>
     item.queued === null
@@ -193,7 +196,7 @@ function QueuedStart({ item }: { item: WorkItem }) {
           <ChatAgentMenuEntries
             components={dropdownMenuParts}
             testId="work-panel-queued-agent"
-            failure="Could not queue the issue."
+            failure={t.tasks.couldNotQueue}
             onSelect={(agentId) => {
               const agent = queuedAgent(agentId)
               if (agent !== null) useWorkQueue.getState().setAgent(item.issue.id, agent)
@@ -212,7 +215,7 @@ function QueuedStart({ item }: { item: WorkItem }) {
         data-testid="work-panel-start"
       >
         {sending ? <Spinner className="size-3.5" /> : <PlayIcon className="fill-current" />}
-        Start
+        {t.tasks.start}
       </Button>
     </div>
   )
@@ -220,6 +223,7 @@ function QueuedStart({ item }: { item: WorkItem }) {
 
 /** What resumes the issue's closed session, there, with the agent it had. */
 function Resume({ item }: { item: WorkItem }) {
+  const t = useMessages()
   const saved = item.savedSessionId
   if (saved === null) return null
   return (
@@ -237,7 +241,7 @@ function Resume({ item }: { item: WorkItem }) {
             className="size-3.5"
           />
         )}
-        Resume
+        {t.sessions.resume}
       </Button>
     </div>
   )
@@ -259,6 +263,7 @@ function AgentSide({
   item: WorkItem
   sideRef: RefObject<HTMLDivElement | null>
 }) {
+  const t = useMessages()
   const session = useAppStore((state) =>
     item.sessionId === null
       ? undefined
@@ -290,14 +295,14 @@ function AgentSide({
                         ) ?? null,
                       )
                     }
-                    aria-label="Expand"
+                    aria-label={t.tasks.expand}
                     data-testid="work-panel-expand"
                   />
                 }
               >
                 <Maximize2Icon />
               </TooltipTrigger>
-              <TooltipContent side="bottom">Expand</TooltipContent>
+              <TooltipContent side="bottom">{t.tasks.expand}</TooltipContent>
             </Tooltip>
           )}
         </span>

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { agentsChecking, chatAgent, usableChatAgents } from '../../shared/chats'
+import { messages } from '../../shared/i18n/messages'
 import type {
   ChatActivity,
   ChatIssueText,
@@ -228,8 +229,8 @@ export function chatWriter(
 
 /** Says that no agent can write issues, and opens the Agents page, where one is set up. */
 function noWriter(): void {
-  toast.error('Could not write the issue.', {
-    description: 'Set up an agent in the Agents page first.',
+  toast.error(messages().tasks.couldNotWrite, {
+    description: messages().common.setUpAgentFirst,
   })
   useAppStore.getState().showSettings('agents')
 }
@@ -345,11 +346,11 @@ function sayNotAttached(failed: ChatMediaAttached['failed']): void {
   const [first] = failed
   if (first === undefined) return
   if (failed.length === 1) {
-    toast.error(`Could not attach ${first.name}.`, { description: first.message })
+    toast.error(messages().tasks.couldNotAttach(first.name), { description: first.message })
     return
   }
-  toast.error(`Could not attach ${failed.length} items.`, {
-    description: [...new Set(failed.map((one) => one.message))].join(' '),
+  toast.error(messages().tasks.couldNotAttachItems(failed.length), {
+    description: [...new Set(failed.map((one) => one.message))].join(messages().common.sentenceGap),
   })
 }
 
@@ -616,7 +617,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       set({
         entries: [
           ...state.entries,
-          { key: nextKey++, kind: 'error', text: 'No agent can write issues.' },
+          { key: nextKey++, kind: 'error', text: messages().tasks.noWriter },
         ],
       })
       return
@@ -809,7 +810,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       for (const file of files) {
         const saved = await api
           .saveChatMedia(file)
-          .catch(() => ({ ok: false as const, message: 'It could not be read.' }))
+          .catch(() => ({ ok: false as const, message: messages().tasks.couldNotRead }))
         if (!saved.ok) {
           failed.push({ name: file.name, message: saved.message })
           continue

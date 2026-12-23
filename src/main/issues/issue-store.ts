@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { DatabaseSync } from 'node:sqlite'
+import { messages } from '../../shared/i18n/messages'
 import {
   isCompleted,
   issueTitle,
@@ -48,7 +49,7 @@ const SHOWN = `(project_id IS NULL OR project_id IN (${LISTED_PROJECTS}))`
 /** The title to save, or an error when nothing but whitespace was entered. */
 function savedTitle(entered: string): string {
   const title = issueTitle(entered)
-  if (title === '') throw new Error('An issue needs a title.')
+  if (title === '') throw new Error(messages().issues.needsTitle)
   return title
 }
 
@@ -205,7 +206,7 @@ export class IssueStore extends EventEmitter<{
       if (!issue) return null
       const projectId = changes.projectId === undefined ? issue.projectId : changes.projectId
       if (projectId !== null && !this.isListed(projectId)) {
-        throw new Error('The project is not in the list.')
+        throw new Error(messages().projects.notListed)
       }
       const status = changes.status ?? issue.status
       let completedAt = issue.completedAt

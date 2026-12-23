@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { droppedPathQuotingFor } from '../shared/dropped-path-quoting'
-import { fileManagerName, thisComputerName, trashName } from '../shared/file-manager'
 import { IpcChannel, type HootApi } from '../shared/ipc'
 import { managesAgents } from '../shared/managed-agents'
 import { primaryModifierFor } from '../shared/shortcuts'
@@ -20,11 +19,10 @@ function subscribe<Args extends unknown[]>(
 
 const api: HootApi = {
   testHooks: process.argv.includes('--hoot-test-hooks'),
+  platform: process.platform,
   windowControls: windowControlsFromArguments(process.argv),
   windowsClipboardKeys: process.platform === 'win32',
   primaryModifier: primaryModifierFor(process.platform),
-  fileManager: fileManagerName(process.platform),
-  trashName: trashName(process.platform),
   manageAgents: managesAgents(process.platform),
   windowsPty: windowsPtyFor(process.platform, process.getSystemVersion()),
   droppedPathQuoting: droppedPathQuotingFor(process.platform),
@@ -143,6 +141,9 @@ const api: HootApi = {
   getAppearance: () => ipcRenderer.invoke(IpcChannel.getAppearance),
   setAppearance: (appearance) => ipcRenderer.send(IpcChannel.setAppearance, appearance),
   onAppearanceChanged: (listener) => subscribe(IpcChannel.appearanceChanged, listener),
+  getLanguage: () => ipcRenderer.invoke(IpcChannel.getLanguage),
+  setLanguage: (choice) => ipcRenderer.send(IpcChannel.setLanguage, choice),
+  onLanguageChanged: (listener) => subscribe(IpcChannel.languageChanged, listener),
   getBuiltins: () => ipcRenderer.invoke(IpcChannel.getBuiltins),
   setPrompt: (id, text) => ipcRenderer.send(IpcChannel.setPrompt, id, text),
   setSkill: (name, text) => ipcRenderer.send(IpcChannel.setSkill, name, text),
@@ -303,7 +304,6 @@ const api: HootApi = {
   onBrowserTabRequested: (listener) => subscribe(IpcChannel.browserTabRequested, listener),
   answerBrowserTab: (requestId, answer) =>
     ipcRenderer.send(IpcChannel.answerBrowserTab, requestId, answer),
-  thisComputer: thisComputerName(process.platform),
   getRemoteState: () => ipcRenderer.invoke(IpcChannel.getRemoteState),
   onRemoteStateChanged: (listener) => subscribe(IpcChannel.remoteStateChanged, listener),
   setRemoteSharing: (on) => ipcRenderer.invoke(IpcChannel.setRemoteSharing, on),

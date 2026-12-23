@@ -1,6 +1,7 @@
 import { ChevronLeftIcon, Trash2Icon } from 'lucide-react'
 import { cn } from 'cn'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { messages } from '../../../shared/i18n/messages'
 import { toast } from '../../lib/toast'
 import {
   agentName,
@@ -11,6 +12,7 @@ import {
   type ProviderPreset,
 } from '../../../shared/providers'
 import type { CodingToolId } from '../../../shared/tools'
+import { useMessages } from '../../lib/messages'
 import {
   canAdd,
   canSave,
@@ -36,12 +38,13 @@ const PROVIDER_PANEL = cn(SIDE_PANEL, 'data-[side=right]:sm:max-w-[30rem]')
 
 /** The agents that run on a provider, each of which opens the Agents page. */
 function UsedBy({ provider }: { provider: Provider }) {
+  const t = useMessages()
   const providers = useAppStore((state) => state.providers)
   const selectSection = useAppStore((state) => state.selectSettingsSection)
   const agents = (providers?.agents ?? []).filter((agent) => agent.providerId === provider.id)
   if (providers === null || agents.length === 0) return null
   return (
-    <Field label="Agents">
+    <Field label={t.settings.nav.agents}>
       <div className="flex flex-wrap items-center gap-1">
         {agents.map((agent) => (
           <button
@@ -67,14 +70,12 @@ function DeleteProviderButton({
   provider: Provider
   onDeleted: () => void
 }) {
+  const t = useMessages()
   const used = useAppStore(
     (state) => (state.providers?.agents ?? []).filter((a) => a.providerId === provider.id).length,
   )
   const removeProvider = useAppStore((state) => state.removeProvider)
-  const blocked =
-    used > 0
-      ? `${used === 1 ? 'An agent runs' : `${used} agents run`} on it: delete them first`
-      : null
+  const blocked = used > 0 ? t.settings.providers.inUse(used) : null
   const button = (
     <Button
       variant="ghost"
@@ -84,13 +85,17 @@ function DeleteProviderButton({
       onClick={() =>
         void removeProvider(provider.id).then((result) => {
           if (result.ok) onDeleted()
-          else toast.error('Could not delete the provider.', { description: result.message })
+          else {
+            toast.error(messages().settings.providers.couldNotDelete, {
+              description: result.message,
+            })
+          }
         })
       }
       data-testid="provider-delete"
     >
       <Trash2Icon />
-      Delete
+      {t.common.delete}
     </Button>
   )
   if (blocked === null) return button
@@ -115,6 +120,7 @@ function Header({
   onBack?: () => void
   children: ReactNode
 }) {
+  const t = useMessages()
   return (
     <div className="flex items-center gap-3 border-b px-5 pt-5 pb-4">
       {onBack !== undefined && (
@@ -122,7 +128,7 @@ function Header({
           variant="ghost"
           size="icon-sm"
           className="-mr-1 -ml-2"
-          aria-label="Back"
+          aria-label={t.settings.back}
           onClick={onBack}
           data-testid="add-provider-back"
         >
@@ -154,7 +160,9 @@ function EditProvider({ provider, onClose }: { provider: Provider; onClose: () =
     const change = providerChange(provider, next, preset)
     if (Object.keys(change).length === 0 || !canSave(next, preset)) return
     void updateProvider(provider.id, change).then((result) => {
-      if (!result.ok) toast.error('Could not save the provider.', { description: result.message })
+      if (!result.ok) {
+        toast.error(messages().settings.providers.couldNotSave, { description: result.message })
+      }
     })
   }
   const latest = useRef<() => void>(() => {})
@@ -223,6 +231,7 @@ function NewProvider({
   onAdded: (provider: Provider) => void
   onCancel: () => void
 }) {
+  const t = useMessages()
   const catalogs = useAppStore((state) => state.modelCatalogs)
   const providers = useAppStore((state) => state.providers?.providers)
   const addProvider = useAppStore((state) => state.addProvider)
@@ -235,7 +244,7 @@ function NewProvider({
     const result = await addProvider(newProviderOf(draft, preset, providers ?? []))
     setSaving(false)
     if (result.ok) onAdded(result.provider)
-    else toast.error('Could not add the provider.', { description: result.message })
+    else toast.error(t.settings.providers.couldNotAdd, { description: result.message })
   }
   return (
     <div
@@ -263,10 +272,10 @@ function NewProvider({
       </div>
       <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
         <Button variant="outline" onClick={onCancel}>
-          Cancel
+          {t.common.cancel}
         </Button>
         <Button disabled={!ready} onClick={() => void add()} data-testid="add-provider-save">
-          Add provider
+          {t.settings.providers.addProvider}
         </Button>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { isRemotePath, parseRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
+import { rich, useMessages } from '../lib/messages'
 import {
   filePanelSlide,
   filePanelSlideEnded,
@@ -115,6 +116,7 @@ export const TerminalView = memo(function TerminalView({
   sessionId: string
   focused: boolean
 }) {
+  const t = useMessages()
   const hostRef = useRef<HTMLDivElement>(null)
   // Whether it takes the focus as it shows, read by the layout effect below.
   const focusedRef = useRef(focused)
@@ -215,7 +217,7 @@ export const TerminalView = memo(function TerminalView({
           data-testid="terminal-offline"
         >
           <span className="text-sm text-muted-foreground">
-            <span data-user-text="">{offline}</span> is offline
+            {rich(t.sessions.offline(<span data-user-text="">{offline}</span>))}
           </span>
         </div>
       )}

@@ -9,6 +9,7 @@ import {
   type DraggableAttributes,
   type DragEndEvent,
   type Modifier,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
 import {
   arrayMove,
@@ -34,16 +35,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   belowMinimumVersion,
-  FOLDER_NOT_WRITABLE_MESSAGE,
-  INSTALL_NEEDS_NODE_MESSAGE,
-  INSTALL_NEEDS_WRITE_ACCESS_MESSAGE,
   installNeedsNodeVersionMessage,
   nodeRequirementMessage,
-  operationName,
   type AgentOperationKind,
   type AgentState,
   type InstallTarget,
 } from '../../../shared/agents'
+import { currentLanguage, messages } from '../../../shared/i18n/messages'
 import { isRemotePath } from '../../../shared/remote'
 import {
   CODING_TOOLS,
@@ -56,6 +54,8 @@ import {
 } from '../../../shared/tools'
 import { api } from '../../lib/api'
 import { agentRowStatus, updateAllIncludes, type AgentRowStatus } from '../../lib/agent-status'
+import { dragAccessibility } from '../../lib/drag-accessibility'
+import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import { ToolIcon } from '../tool-icon'
 import {
@@ -142,10 +142,17 @@ type AgentFailure =
   | { kind: 'operation'; agent: AgentState }
   | { kind: 'version'; agent: AgentState }
 
-/** A reason as a sentence of its own: npm keeps its lowercase name. */
+/** A reason that starts with a command, such as npm or an agent's own: its name is always in lowercase. */
+const STARTS_WITH_COMMAND = new RegExp(
+  `^(?:${['npm', 'brew', ...CODING_TOOLS.map((tool) => tool.command)].join('|')})(?![A-Za-z0-9])`,
+)
+
+/** A reason as a sentence of its own. */
 function asSentence(reason: string): string {
-  const text = reason.startsWith('npm') ? reason : reason.charAt(0).toUpperCase() + reason.slice(1)
-  return /[.!?]$/.test(text) ? text : `${text}.`
+  const text = STARTS_WITH_COMMAND.test(reason)
+    ? reason
+    : reason.charAt(0).toLocaleUpperCase(currentLanguage()) + reason.slice(1)
+  return /[.!?。！？]$/.test(text) ? text : `${text}${messages().common.fullStop}`
 }
 
 /** What a failed operation's title says it could not do: install Claude Code, or install 2.1.330 of it… */
@@ -155,17 +162,17 @@ function failureTitle(
   version: string | null,
   other: boolean,
 ): string {
+  const t = messages()
+  const withVersion = version === null ? label : `${label} ${version}`
   switch (kind) {
     case 'install':
-      return `Couldn't install ${label}`
+      return t.settings.agents.couldNotInstall(label)
     case 'update':
-      return `Couldn't update ${label}`
+      return t.settings.agents.couldNotUpdate(label)
     case 'switch':
-      return version === null ? `Couldn't install ${label}` : `Couldn't install ${label} ${version}`
+      return t.settings.agents.couldNotInstall(withVersion)
     case 'uninstall':
-      return other && version !== null
-        ? `Couldn't uninstall ${label} ${version}`
-        : `Couldn't uninstall ${label}`
+      return t.settings.agents.couldNotUninstall(other ? withVersion : label)
   }
 }
 
@@ -184,6 +191,7 @@ function FailureDialog({
   npmUsable: boolean
   onClose: () => void
 }) {
+  const t = useMessages()
   const installAgent = useAppStore((state) => state.installAgent)
   const retry = useAppStore((state) => state.retryAgentOperation)
   const [copied, markCopied] = useCopied()
@@ -193,7 +201,8 @@ function FailureDialog({
   const operation = agent.operation
   const failed = failure.kind === 'operation' && operation?.status === 'failed' ? operation : null
   const installation = agent.installation
-  const lookUp = 'Copy the details to look it up, or to ask an agent about it.'
+  /** What failed, then what to do about it. */
+  const withLookUp = (text: string) => [text, t.settings.agents.lookUp].join(t.common.sentenceGap)
 
   let title: string
   let description: string
@@ -201,8 +210,8 @@ function FailureDialog({
   let output: string
   let details: string[]
   if (failed === null) {
-    title = `${label} doesn't run`
-    description = `Its version command printed no version. ${lookUp}`
+    title = t.settings.agents.agentDoesNotRun(label)
+    description = withLookUp(t.settings.agents.noVersion)
     command = installation?.versionCommand ?? null
     output = installation?.versionOutput ?? ''
     details = []
@@ -213,21 +222,16 @@ function FailureDialog({
       failed.version,
       failed.path !== null && failed.path !== installation?.path,
     )
-    const exited = failed.exitCode !== null && failed.exitCode !== 0
-    description = exited
-      ? `The command exited with code ${failed.exitCode}${
-          failed.seconds === null ? '' : ` after ${failed.seconds} seconds`
-        }. ${lookUp}`
-      : `${asSentence(failed.reason)} ${lookUp}`
+    const { exitCode, seconds } = failed
+    const exited = exitCode !== null && exitCode !== 0
+    description = withLookUp(
+      exited ? t.settings.agents.exited(exitCode, seconds) : asSentence(failed.reason),
+    )
     command = failed.command
     output = failed.output
-    details = exited
-      ? [
-          `Exited with code ${failed.exitCode}${
-            failed.seconds === null ? '' : ` after ${failed.seconds} s`
-          }`,
-        ]
-      : [asSentence(failed.reason)]
+    details = [
+      exited ? t.settings.agents.exitedShort(exitCode, seconds) : asSentence(failed.reason),
+    ]
   }
   const copyText = [
     ...(command === null ? [] : [`$ ${command}`]),
@@ -270,7 +274,7 @@ function FailureDialog({
             data-testid="agent-failure-copy"
           >
             {copied ? <CheckIcon /> : <CopyIcon />}
-            {copied ? 'Copied' : 'Copy details'}
+            {copied ? t.settings.agents.copied : t.settings.agents.copyDetails}
           </Button>
           {failed?.kind === 'install' &&
             failed.route === 'official' &&
@@ -285,7 +289,7 @@ function FailureDialog({
                 }}
                 data-testid="agent-failure-npm"
               >
-                Install with npm
+                {t.settings.agents.installWithNpm}
               </Button>
             )}
           {failed !== null && (
@@ -297,7 +301,7 @@ function FailureDialog({
               data-testid="agent-failure-retry"
             >
               <RefreshCwIcon />
-              Try again
+              {t.settings.agents.tryAgain}
             </Button>
           )}
         </DialogFooter>
@@ -333,17 +337,22 @@ function FailureButton({
 
 /** What a row says while its operation runs: Installing…, Switching to 2.1.330… */
 function runningText(status: Extract<AgentRowStatus, { kind: 'running' }>): string {
+  const t = messages()
   switch (status.operation) {
     case 'install':
-      return 'Installing…'
+      return t.settings.agents.installing
     case 'update':
-      return status.version === null ? 'Updating…' : `Updating to ${status.version}…`
+      return status.version === null
+        ? t.settings.agents.updating
+        : t.settings.agents.updatingTo(status.version)
     case 'switch':
-      return status.version === null ? 'Switching…' : `Switching to ${status.version}…`
+      return status.version === null
+        ? t.settings.agents.switching
+        : t.settings.agents.switchingTo(status.version)
     case 'uninstall':
       return status.other && status.version !== null
-        ? `Uninstalling ${status.version}…`
-        : 'Uninstalling…'
+        ? t.settings.agents.uninstallingVersion(status.version)
+        : t.settings.agents.uninstalling
   }
 }
 
@@ -363,6 +372,7 @@ function AgentActions({
   status: AgentRowStatus
   onFailure: (failure: AgentFailure) => void
 }) {
+  const t = useMessages()
   const installAgent = useAppStore((state) => state.installAgent)
   const updateAgent = useAppStore((state) => state.updateAgent)
   const restoreAgent = useAppStore((state) => state.restoreAgent)
@@ -375,7 +385,7 @@ function AgentActions({
         onClick={() => onFailure({ kind: 'operation', agent })}
         testId={`agent-failure-${id}`}
       >
-        {operationName(failed.kind)} failed
+        {t.settings.agents.failed[failed.kind]}
       </FailureButton>
     )
   }
@@ -387,7 +397,7 @@ function AgentActions({
             className="text-xs whitespace-nowrap text-muted-foreground"
             data-testid={`agent-status-${id}`}
           >
-            Waiting…
+            {t.settings.agents.waiting}
           </span>
           <Button
             variant="ghost"
@@ -395,7 +405,7 @@ function AgentActions({
             onClick={() => cancel(id)}
             data-testid={`agent-cancel-${id}`}
           >
-            Cancel
+            {t.common.cancel}
           </Button>
         </span>
       )
@@ -412,14 +422,14 @@ function AgentActions({
         </span>
       )
     case 'checking':
-      return <StatusText testId={`agent-status-${id}`}>Checking…</StatusText>
+      return <StatusText testId={`agent-status-${id}`}>{t.common.checking}</StatusText>
     case 'does-not-run':
       return (
         <FailureButton
           onClick={() => onFailure({ kind: 'version', agent })}
           testId={`agent-does-not-run-${id}`}
         >
-          Doesn't run
+          {t.settings.agents.doesNotRun}
         </FailureButton>
       )
     case 'install':
@@ -430,15 +440,13 @@ function AgentActions({
           onClick={() => installAgent(id)}
           data-testid={`agent-install-${id}`}
         >
-          Install
+          {t.settings.agents.install}
         </Button>
       )
     case 'needs-node':
-      return <StatusText testId={`agent-status-${id}`}>{INSTALL_NEEDS_NODE_MESSAGE}</StatusText>
+      return <StatusText testId={`agent-status-${id}`}>{t.agents.needsNode}</StatusText>
     case 'needs-write-access':
-      return (
-        <StatusText testId={`agent-status-${id}`}>{INSTALL_NEEDS_WRITE_ACCESS_MESSAGE}</StatusText>
-      )
+      return <StatusText testId={`agent-status-${id}`}>{t.agents.needsNpmAccess}</StatusText>
     case 'needs-newer-node':
       return (
         <StatusText testId={`agent-status-${id}`}>
@@ -453,17 +461,19 @@ function AgentActions({
           onClick={() => restoreAgent(id)}
           data-testid={`agent-restore-${id}`}
         >
-          Back to {status.version}
+          {t.settings.agents.backTo(status.version)}
         </Button>
       )
     case 'cannot-check':
-      return <StatusText testId={`agent-status-${id}`}>Couldn't check for updates</StatusText>
+      return (
+        <StatusText testId={`agent-status-${id}`}>{t.settings.agents.couldNotCheck}</StatusText>
+      )
     case 'staying':
     case 'up-to-date':
       return null
     case 'update-elsewhere':
       return (
-        <StatusText testId={`agent-status-${id}`}>Update it the way you installed it</StatusText>
+        <StatusText testId={`agent-status-${id}`}>{t.settings.agents.updateElsewhere}</StatusText>
       )
     case 'update':
       return (
@@ -473,13 +483,20 @@ function AgentActions({
           onClick={() => updateAgent(id)}
           data-testid={`agent-update-${id}`}
         >
-          Update to {status.version}
+          {t.settings.agents.updateTo(status.version)}
         </Button>
       )
     case 'update-blocked':
-      return <StatusText testId={`agent-status-${id}`}>{status.version} is out</StatusText>
+      return (
+        <StatusText testId={`agent-status-${id}`}>
+          {t.settings.agents.isOut(status.version)}
+        </StatusText>
+      )
   }
 }
+
+/** The name of a harness dragged, or dragged over. */
+const harnessName = ({ id }: { id: UniqueIdentifier }) => getCodingTool(id as CodingToolId).label
 
 /** Keeps a dragged harness moving vertically along the list. */
 const restrictToVerticalAxis: Modifier = ({ transform }) => ({ ...transform, x: 0 })
@@ -502,12 +519,12 @@ function harnessNotes(
   const version = agent.installation?.version ?? null
   return [
     ...(version !== null && belowMinimumVersion(tool.id, version)
-      ? [`Hoot needs ${tool.minimumVersion} or later`]
+      ? [messages().settings.agents.needsVersion(tool.minimumVersion)]
       : []),
     ...(status.kind === 'update-blocked'
       ? [
           ...(status.node ? [nodeRequirementMessage(status.version, status.node)] : []),
-          ...(status.writable ? [] : [FOLDER_NOT_WRITABLE_MESSAGE]),
+          ...(status.writable ? [] : [messages().agents.folderNotWritable]),
         ]
       : []),
   ]
@@ -537,6 +554,7 @@ function AgentRow({
   onFailure: (failure: AgentFailure) => void
   onUninstall: (ask: UninstallAsk) => void
 }) {
+  const t = useMessages()
   const status = agentRowStatus(agent, target)
   const id = tool.id
   const notes = harnessNotes(tool, agent, status)
@@ -553,7 +571,7 @@ function AgentRow({
           ref={draggable ? drag?.ref : undefined}
           {...(draggable ? drag?.attributes : undefined)}
           {...(draggable ? drag?.listeners : undefined)}
-          aria-label={draggable ? `Reorder ${tool.label}` : undefined}
+          aria-label={draggable ? t.settings.agents.reorder(tool.label) : undefined}
           className={cn(
             'group/drag -my-3 flex min-h-7 min-w-0 flex-1 items-center py-3 outline-none focus-visible:rounded-md focus-visible:ring-3 focus-visible:ring-ring/50',
             draggable && 'cursor-grab touch-none select-none',
@@ -615,6 +633,7 @@ function SortableHarnessGroup({
   onFailure: (failure: AgentFailure) => void
   onUninstall: (ask: UninstallAsk) => void
 }) {
+  const t = useMessages()
   const {
     attributes,
     listeners,
@@ -623,7 +642,11 @@ function SortableHarnessGroup({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: tool.id, disabled: !draggable })
+  } = useSortable({
+    id: tool.id,
+    disabled: !draggable,
+    attributes: { roleDescription: t.common.dragging.role },
+  })
 
   return (
     <div
@@ -646,7 +669,7 @@ function SortableHarnessGroup({
           )}
           <ToolIcon toolId={tool.id} className="mr-3 size-5 shrink-0" />
           <span className="min-w-0 flex-1 text-sm font-medium">{tool.label}</span>
-          <StatusText testId={`agent-status-${tool.id}`}>Checking…</StatusText>
+          <StatusText testId={`agent-status-${tool.id}`}>{t.common.checking}</StatusText>
         </div>
       ) : (
         <AgentRow
@@ -716,26 +739,26 @@ function uninstallText(
   ask: UninstallAsk,
   openSessions: number,
 ): { title: string; text: string } {
+  const t = messages()
   const label = CODING_TOOLS.find((tool) => tool.id === agent.id)?.label ?? agent.id
   const several = agent.copies.length > 0
-  const title =
-    several && ask.version !== null ? `Uninstall ${label} ${ask.version}?` : `Uninstall ${label}?`
+  const title = t.settings.agents.uninstallTitle(
+    several && ask.version !== null ? `${label} ${ask.version}` : label,
+  )
   const parts: string[] = []
   if (ask.inUse) {
-    if (openSessions === 1) parts.push('Its open session will close.')
-    if (openSessions > 1) parts.push(`Its ${openSessions} open sessions will close.`)
+    if (openSessions > 0) parts.push(t.settings.agents.sessionsWillClose(openSessions))
     const next = agent.copies[0]
     if (next !== undefined) {
-      const version = next.version ?? 'Another copy'
       parts.push(
         next.runs
-          ? `${version} will be used instead.`
-          : `${version} will be used instead, but it doesn't run.`,
+          ? t.settings.agents.usedInstead(next.version)
+          : t.settings.agents.usedInsteadButDoesNotRun(next.version),
       )
     }
   }
-  parts.push('Its settings and history stay.')
-  return { title, text: parts.join(' ') }
+  parts.push(t.settings.agents.settingsStay)
+  return { title, text: parts.join(t.common.sentenceGap) }
 }
 
 /** Asks before a copy of an agent is uninstalled, saying what follows from it. */
@@ -746,6 +769,7 @@ function UninstallDialog({
   ask: { id: CodingToolId; copy: UninstallAsk } | null
   onClose: () => void
 }) {
+  const t = useMessages()
   const agents = useAppStore((state) => state.agents)
   const sessions = useAppStore((state) => state.sessions)
   const uninstall = useAppStore((state) => state.uninstallAgent)
@@ -782,7 +806,9 @@ function UninstallDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel data-testid="agent-uninstall-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogCancel data-testid="agent-uninstall-cancel">
+            {t.common.cancel}
+          </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() => {
@@ -791,7 +817,7 @@ function UninstallDialog({
             }}
             data-testid="agent-uninstall-confirm"
           >
-            Uninstall
+            {t.settings.agents.uninstall}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -814,6 +840,7 @@ function NotInstalledGroup({
   target: InstallTarget | null
   onFailure: (failure: AgentFailure) => void
 }) {
+  const t = useMessages()
   const [open, setOpen] = useState(false)
   const agents = useAppStore((state) => state.providers?.agents)
   if (tools.length === 0) return null
@@ -824,7 +851,7 @@ function NotInstalledGroup({
         data-testid="not-installed-group"
       >
         <Chevron open={open} />
-        Not installed · {tools.length}
+        {t.settings.agents.notInstalled(tools.length)}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="flex flex-col divide-y border-t" data-testid="not-installed-list">
@@ -875,6 +902,7 @@ function NotInstalledGroup({
  * that are not installed.
  */
 export function AgentsPage() {
+  const t = useMessages()
   const agents = useAppStore((state) => state.agents)
   const launchSettings = useAppStore((state) => state.launchSettings)
   const enterAgentsPage = useAppStore((state) => state.enterAgentsPage)
@@ -953,7 +981,7 @@ export function AgentsPage() {
       data-testid="agents-update-all"
     >
       {updating ? <Spinner /> : <ArrowDownToLineIcon />}
-      {updating ? 'Updating all…' : 'Update all'}
+      {updating ? t.settings.agents.updatingAll : t.settings.agents.updateAll}
     </Button>
   )
 
@@ -964,13 +992,13 @@ export function AgentsPage() {
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
           <div className="flex items-center justify-between gap-4">
-            <h1 className="text-2xl font-semibold tracking-tight">Agents</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.agents}</h1>
             <div className="flex items-center gap-2">
               {showUpdateAll && updateAllButton}
               <Button
                 variant="outline"
                 size="icon-sm"
-                aria-label="Re-detect"
+                aria-label={t.settings.agents.redetect}
                 onClick={detectAgents}
                 data-testid="agents-redetect"
               >
@@ -983,20 +1011,20 @@ export function AgentsPage() {
             <div className="flex items-center gap-4 px-4 py-3">
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-sm font-medium" id="default-agent-label">
-                  Default agent
+                  {t.settings.agents.defaultAgent}
                 </span>
-                <span className="text-xs text-muted-foreground">New chats use it.</span>
+                <span className="text-xs text-muted-foreground">
+                  {t.settings.agents.defaultNote}
+                </span>
               </span>
               <DefaultAgentPicker />
             </div>
             <label className="flex items-center gap-4 px-4 py-3">
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-sm font-medium" id="yolo-mode-label">
-                  YOLO mode
+                  {t.settings.agents.yolo}
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  Agents act without asking for your approval.
-                </span>
+                <span className="text-xs text-muted-foreground">{t.settings.agents.yoloNote}</span>
               </span>
               <Switch
                 checked={yoloMode}
@@ -1020,6 +1048,7 @@ export function AgentsPage() {
                 onDragStart={({ active }) => setDragged(active.id as CodingToolId)}
                 onDragEnd={onDragEnd}
                 onDragCancel={() => setDragged(null)}
+                accessibility={dragAccessibility(t, harnessName)}
               >
                 <SortableContext items={installedIds} strategy={verticalListSortingStrategy}>
                   <div className="flex flex-col divide-y">

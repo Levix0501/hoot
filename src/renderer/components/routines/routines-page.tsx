@@ -17,6 +17,7 @@ import {
   type Routine,
 } from '../../../shared/routines'
 import { projectLabel } from '../../lib/issue-projects'
+import { useMessages } from '../../lib/messages'
 import { resolveRoutineScope, type RoutineScope } from '../../lib/routine-scopes'
 import { useRoutinesStore } from '../../store/routines-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
@@ -59,6 +60,7 @@ function RoutineCard({
   onEdit(): void
   onDelete(): void
 }) {
+  const t = useMessages()
   const duplicateRoutine = useRoutinesStore((state) => state.duplicateRoutine)
   const togglePin = useRoutinesStore((state) => state.togglePin)
   const runRoutine = useRoutinesStore((state) => state.runRoutine)
@@ -93,22 +95,22 @@ function RoutineCard({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={`Actions for ${routine.name}`}
+                  aria-label={t.routines.actions(routine.name)}
                   className="text-muted-foreground opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100"
                 />
               }
             >
               <EllipsisIcon />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-44 [app-region:no-drag]">
+            <DropdownMenuContent align="end" className="w-auto min-w-44 [app-region:no-drag]">
               <DropdownMenuItem onClick={onEdit}>
                 <PencilIcon />
-                Edit
+                {t.routines.editMenu}
               </DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <PlayIcon />
-                  Run with
+                  {t.routines.runWith}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="w-auto min-w-48 [app-region:no-drag]">
                   {computer === null ? (
@@ -130,16 +132,16 @@ function RoutineCard({
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => void togglePin(routine.id)}>
                 {routine.pinned ? <PinOffIcon /> : <PinIcon />}
-                {routine.pinned ? 'Unpin' : 'Pin'}
+                {routine.pinned ? t.routines.unpin : t.routines.pin}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => void duplicateRoutine(routine.id)}>
                 <CopyIcon />
-                Duplicate
+                {t.routines.duplicate}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={onDelete}>
                 <Trash2Icon />
-                Delete…
+                {t.routines.deleteMenu}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -173,6 +175,7 @@ function RoutineCard({
  * routines across projects or globally, of this computer and the others.
  */
 export function RoutinesPage() {
+  const t = useMessages()
   const inset = useTopRowInset()
   const allProjects = useIssueProjects()
   // Another computer's are named with the computer's name before them.
@@ -227,7 +230,7 @@ export function RoutinesPage() {
         style={{ paddingLeft: inset }}
         data-testid="routines-top-row"
       >
-        <span className="font-medium">Routines</span>
+        <span className="font-medium">{t.sidebar.routines}</span>
         <div className="min-w-2 flex-1" />
 
         <Tooltip>
@@ -237,7 +240,7 @@ export function RoutinesPage() {
                 variant="ghost"
                 size="icon-sm"
                 className="shrink-0 [app-region:no-drag]"
-                aria-label="New routine"
+                aria-label={t.routines.new}
                 onClick={() => setEditor({ kind: 'new', projectId: defaultProjectForNew })}
                 data-testid="new-routine-button"
               />
@@ -245,7 +248,7 @@ export function RoutinesPage() {
           >
             <SquarePenIcon />
           </TooltipTrigger>
-          <TooltipContent side="left">New routine</TooltipContent>
+          <TooltipContent side="left">{t.routines.new}</TooltipContent>
         </Tooltip>
       </header>
 
@@ -270,12 +273,12 @@ export function RoutinesPage() {
           {!loaded ? null : filtered.length === 0 ? (
             <Empty className="py-20">
               <EmptyHeader>
-                <EmptyTitle>{hasActiveFilters ? 'No matching routines' : 'No routines'}</EmptyTitle>
+                <EmptyTitle>{hasActiveFilters ? t.routines.noMatches : t.routines.none}</EmptyTitle>
               </EmptyHeader>
               <EmptyContent className="flex-row justify-center gap-2">
                 {hasActiveFilters && (
                   <Button variant="ghost" size="sm" onClick={clearFilters}>
-                    Clear filters
+                    {t.routines.clearFilters}
                   </Button>
                 )}
                 <Button
@@ -284,7 +287,7 @@ export function RoutinesPage() {
                   onClick={() => setEditor({ kind: 'new', projectId: defaultProjectForNew })}
                 >
                   <PlusIcon />
-                  New routine
+                  {t.routines.new}
                 </Button>
               </EmptyContent>
             </Empty>
@@ -305,7 +308,7 @@ export function RoutinesPage() {
                 data-testid="routine-deck-add"
               >
                 <PlusIcon className="size-4" />
-                New routine
+                {t.routines.new}
               </button>
             </div>
           )}

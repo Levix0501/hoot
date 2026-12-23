@@ -5,10 +5,7 @@ import { valid } from 'semver'
 import {
   belowMinimumVersion,
   failedMessage,
-  FOLDER_NOT_WRITABLE_MESSAGE,
   installedMessage,
-  INSTALL_NEEDS_NODE_MESSAGE,
-  INSTALL_NEEDS_WRITE_ACCESS_MESSAGE,
   isNewerVersion,
   nodeRequirementMessage,
   shownCommand,
@@ -29,6 +26,7 @@ import {
   type InstallTarget,
   type UnmetNodeRequirement,
 } from '../../shared/agents'
+import { messages } from '../../shared/i18n/messages'
 import {
   CODING_TOOLS,
   getCodingTool,
@@ -280,7 +278,7 @@ function planName(
 ): string {
   if (method.kind === 'npm') return 'npm'
   if (method.kind === 'homebrew') return 'brew'
-  if (command.shown !== undefined) return 'the installer'
+  if (command.shown !== undefined) return messages().agents.failures.installer
   return `${tool.command} ${command.args[0] ?? ''}`.trim()
 }
 
@@ -1260,7 +1258,7 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
       failure =
         error instanceof OperationFailure
           ? error.message
-          : `Hoot could not run it: ${errorMessage(error)}`
+          : messages().agents.failures.couldNotRun(errorMessage(error))
     } finally {
       operation.commandDone = true
     }
@@ -1274,11 +1272,16 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
       const { installations } = await this.readInstallations([record])
       const after = installations[0] ?? null
       if (failure !== null || plan === null || end === null) {
-        operation.state = this.failed(target, failure ?? 'it did not run', output, {
-          command,
-          exitCode: end?.code ?? null,
-          seconds,
-        })
+        operation.state = this.failed(
+          target,
+          failure ?? messages().agents.failures.didNotRun,
+          output,
+          {
+            command,
+            exitCode: end?.code ?? null,
+            seconds,
+          },
+        )
       } else {
         const remains = target.path === null ? false : await exists(target.path)
         operation.state = this.outcome(record.tool, target, plan, end, before, after, {
@@ -1346,25 +1349,27 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
             ? this.options.officialInstaller(tool.id, env)
             : officialInstallCommand(tool.id, env, this.platform)
           if (command === null) {
-            throw new OperationFailure(`${tool.label} has no official installer for this computer`)
+            throw new OperationFailure(messages().agents.failures.noOfficialInstaller(tool.label))
           }
-          return this.commandPlan('the installer', command, env)
+          return this.commandPlan(messages().agents.failures.installer, command, env)
         }
         if (tool.npmPackage === null) {
-          throw new OperationFailure(`${tool.label} cannot be installed with npm`)
+          throw new OperationFailure(messages().agents.failures.notWithNpm(tool.label))
         }
         const npm = await findComputerNpm(env, this.options.home, this.platform)
-        if (npm === null) throw new OperationFailure(INSTALL_NEEDS_NODE_MESSAGE)
-        if (!npm.usable) throw new OperationFailure(INSTALL_NEEDS_WRITE_ACCESS_MESSAGE)
+        if (npm === null) throw new OperationFailure(messages().agents.needsNode)
+        if (!npm.usable) throw new OperationFailure(messages().agents.needsNpmAccess)
         await this.checkNode(record, env, null)
         return this.npmPlan(npm.path, npmInstallArgs(tool.npmPackage, 'latest'), env)
       }
       case 'uninstall': {
         const copy = this.copyAt(record, target.path)
-        if (copy === null) throw new OperationFailure(`${tool.label} is no longer there`)
+        if (copy === null) {
+          throw new OperationFailure(messages().agents.failures.noLongerThere(tool.label))
+        }
         const plan = copy.uninstall
         if (plan === null) {
-          throw new OperationFailure(`Hoot cannot tell how to uninstall ${tool.label} there`)
+          throw new OperationFailure(messages().agents.failures.cannotUninstall(tool.label))
         }
         if (plan.kind === 'remove') {
           const shown = await Promise.all(plan.paths.map((file) => this.displayPath(file)))
@@ -1376,8 +1381,12 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
       case 'switch':
         break
     }
-    if (before === null) throw new OperationFailure(`${tool.label} is not installed`)
-    if (before.version === null) throw new OperationFailure(`${tool.label} doesn't run`)
+    if (before === null) {
+      throw new OperationFailure(messages().agents.failures.notInstalled(tool.label))
+    }
+    if (before.version === null) {
+      throw new OperationFailure(messages().settings.agents.agentDoesNotRun(tool.label))
+    }
     const version = target.version ?? record.latest ?? ''
     const method = before.detectedMethod
     const command =
@@ -1393,13 +1402,13 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
     if (command === null) {
       throw new OperationFailure(
         target.kind === 'switch'
-          ? `Hoot cannot install another version of ${tool.label} where it is`
-          : `Hoot cannot tell how ${tool.label} was installed; update it the way you installed it`,
+          ? messages().agents.failures.cannotSwitch(tool.label)
+          : messages().agents.failures.cannotUpdate(tool.label),
       )
     }
     if (method.kind === 'npm') {
       if (!(await canInstallInto(method.prefix, this.platform))) {
-        throw new OperationFailure(FOLDER_NOT_WRITABLE_MESSAGE)
+        throw new OperationFailure(messages().agents.folderNotWritable)
       }
       await this.checkNode(record, env, target.kind === 'switch' ? version : null)
     }
@@ -1498,6 +1507,7 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
       remains: boolean
     },
   ): AgentOperation {
+    const t = messages()
     const { name } = plan
     const { kind } = target
     const label = tool.label
@@ -1507,32 +1517,35 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
     if (end.error) {
       reason =
         'remove' in plan
-          ? `could not remove it: ${end.error.message}`
-          : `could not run ${name}: ${end.error.message}`
-    } else if (end.signal) reason = `${name} was ended by ${end.signal}`
-    else if (end.code !== 0) reason = `${name} exited with code ${end.code}`
+          ? t.agents.failures.notRemoved(end.error.message)
+          : t.agents.failures.programDidNotRun(name, end.error.message)
+    } else if (end.signal) reason = t.agents.failures.endedBy(name, end.signal)
+    else if (end.code !== 0) reason = t.agents.failures.exited(name, end.code)
     else if (kind === 'uninstall') {
       if (!context.remains) return { ...target, status: 'succeeded', message: UNINSTALLED_MESSAGE }
-      reason = `${name} finished, but ${label} is still there`
+      reason = t.agents.failures.stillThere(name, label)
     } else if (after === null) {
-      reason = `${name} finished, but ${label} is ${kind === 'install' ? 'not' : 'no longer'} found`
+      reason =
+        kind === 'install'
+          ? t.agents.failures.notFound(name, label)
+          : t.agents.failures.noLongerFound(name, label)
     } else if (kind !== 'install' && before !== null && after.path !== before.path) {
-      reason = `${name} finished, but ${label} is now found at ${after.displayPath}`
+      reason = t.agents.failures.movedTo(name, label, after.displayPath)
     } else if (after.version === null) {
-      reason = `${name} finished, but ${label} doesn't run`
+      reason = t.agents.failures.doesNotRun(name, label)
     } else if (kind === 'install') {
       return { ...target, status: 'succeeded', message: installedMessage(after.version) }
     } else if (before?.version == null) {
-      reason = `${name} finished, but ${label} did not run before it`
+      reason = t.agents.failures.didNotRunBefore(name, label)
     } else if (kind === 'switch') {
       if (after.version === target.version) {
         return { ...target, status: 'succeeded', message: switchedMessage(after.version) }
       }
-      reason = `${name} finished, but the version is ${after.version}, not ${target.version ?? ''}`
+      reason = t.agents.failures.otherVersion(name, after.version, target.version ?? '')
     } else if (after.version === before.version) {
-      reason = `${name} finished, but the version is still ${before.version}`
+      reason = t.agents.failures.sameVersion(name, before.version)
     } else if (!isNewerVersion(after.version, before.version)) {
-      reason = `${name} finished, but the version is ${after.version}, not newer than ${before.version}`
+      reason = t.agents.failures.notNewer(name, after.version, before.version)
     } else {
       const running = new Set(this.options.runningSessions(tool.id))
       const stillRunning = context.sessionsBefore.filter((id) => running.has(id)).length

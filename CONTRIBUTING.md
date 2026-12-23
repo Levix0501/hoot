@@ -89,6 +89,24 @@ the only runtime dependency.
   [LobeHub's icons](https://github.com/lobehub/lobe-icons), under the license beside them. They
   are their owners' trademarks.
 
+## Languages
+
+Hoot comes in English, German, Spanish, French, Italian, Brazilian Portuguese, Russian, Turkish,
+Simplified and Traditional Chinese, Japanese and Korean. It follows the system's language until
+another is picked in **Settings › Appearance**, and the phone app follows the phone's. What the
+interface says is in `src/shared/i18n`, in a file for each language.
+
+- **Texts**: add or change one in `en.ts`, then in every other language: `pnpm typecheck` points to
+  those that lack it. A text that names or counts something is a function, so that each language can
+  put it in its own order. Components read the texts with `useMessages()` and other code with
+  `messages()`, when they are shown: one read while a module loads stays in English.
+- **Another language**: name it in `languages.ts`, translate `en.ts` into a file of its own, and
+  add that to `set-language.ts` and `all-messages.ts`. What the system says when it asks for a
+  permission is in `build/lproj` for macOS, and in `mobile/locales` for the phone, which
+  `mobile/app.json` lists.
+- **What stays in English**: the `hoot` command, what Hoot writes for agents, such as its prompts
+  and skills, and logs.
+
 ## Phone app
 
 `mobile/` holds Hoot for iOS and Android, an Expo app that shows and runs the sessions of Hoot on a

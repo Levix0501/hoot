@@ -14,6 +14,7 @@ import {
 import type { ComputerView, SessionView } from '../state/store'
 import { AgentIcon } from './agent-icon'
 import { Icon, type IconName } from './icon'
+import { useMessages } from './messages'
 import { StateLight } from './state-light'
 import { useColors } from './theme'
 
@@ -108,15 +109,17 @@ export function Branch({ branch }: { branch: string }) {
 }
 
 function MissingBadge() {
+  const t = useMessages()
   const colors = useColors()
   return (
     <View style={[styles.badge, { borderColor: colors.border }]}>
-      <Text style={[styles.badgeText, { color: colors.muted }]}>Missing</Text>
+      <Text style={[styles.badgeText, { color: colors.muted }]}>{t.projects.missing}</Text>
     </View>
   )
 }
 
 export function NewChatRow({ onPress }: { onPress(): void }) {
+  const t = useMessages()
   const colors = useColors()
   const style = usePressedStyle(false)
   return (
@@ -124,7 +127,7 @@ export function NewChatRow({ onPress }: { onPress(): void }) {
       <IconRoom>
         <Icon name="pencil-sparkles" size={ICON} color={colors.foreground} />
       </IconRoom>
-      <Text style={[styles.listName, { color: colors.foreground }]}>New chat</Text>
+      <Text style={[styles.listName, { color: colors.foreground }]}>{t.sidebar.newChat}</Text>
     </Pressable>
   )
 }
@@ -144,6 +147,7 @@ export function NeedsYouRow({
   session: SessionView
   onPress(): void
 }) {
+  const t = useMessages()
   const colors = useColors()
   const style = usePressedStyle(true)
   return (
@@ -156,7 +160,7 @@ export function NeedsYouRow({
           {nameOf(view, session)}
         </Text>
         <Text numberOfLines={1} style={[styles.sub, styles.where, { color: colors.muted }]}>
-          {whereOf(view, session)}
+          {whereOf(view, session, t)}
         </Text>
       </View>
       <View style={styles.lightRoom}>

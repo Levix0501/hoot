@@ -1,6 +1,7 @@
 import { XIcon } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useMessages } from '../../lib/messages'
 import { focusCurrentTerminal } from '../../store/app-store'
 import { Button } from '../ui/button'
 import { WORK_SCROLL } from './fly'
@@ -45,6 +46,7 @@ function ceilingIn(page: Element): number | null {
  * once its issue is done, as once merged, or its worktree goes.
  */
 export function ChangesPanel({ issueId, onClose }: { issueId: number; onClose(): void }) {
+  const t = useMessages()
   const item = useWorkItem(issueId)
   const changes = useItemChanges(item)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -144,7 +146,7 @@ export function ChangesPanel({ issueId, onClose }: { issueId: number; onClose():
                 variant="ghost"
                 size="icon-sm"
                 onClick={close}
-                aria-label="Close"
+                aria-label={t.common.close}
                 className="ms-0.5"
                 data-testid="changes-panel-close"
               >

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { en } from '../../shared/i18n/en'
 import { remoteId, type RemoteComputer } from '../../shared/remote'
 import type { IssueProject } from './issue-projects'
 import { projectOptions } from './project-choices'
@@ -26,21 +27,21 @@ const apiServer: IssueProject = {
 
 describe('projectOptions', () => {
   it('offers no project first, then the projects in the order of the list', () => {
-    expect(projectOptions([gamma, hotel])).toEqual([
+    expect(projectOptions([gamma, hotel], en)).toEqual([
       { value: null, label: 'No project' },
       { value: 1, label: 'gamma' },
       { value: 2, label: 'hotel' },
     ])
-    expect(projectOptions([])).toEqual([{ value: null, label: 'No project' }])
+    expect(projectOptions([], en)).toEqual([{ value: null, label: 'No project' }])
   })
 
   it("names another computer's projects with the computer's name, unless told not to", () => {
-    expect(projectOptions([gamma, apiServer])).toEqual([
+    expect(projectOptions([gamma, apiServer], en)).toEqual([
       { value: null, label: 'No project' },
       { value: 1, label: 'gamma' },
       { value: remoteId(1, 1), label: 'Mac mini · api-server' },
     ])
-    expect(projectOptions([apiServer], { withComputers: false })).toEqual([
+    expect(projectOptions([apiServer], en, { withComputers: false })).toEqual([
       { value: null, label: 'No project' },
       { value: remoteId(1, 1), label: 'api-server' },
     ])

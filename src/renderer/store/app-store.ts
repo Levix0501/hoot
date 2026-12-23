@@ -68,6 +68,7 @@ import {
 } from '../../shared/session'
 import { isLoopbackLink } from '../../shared/browser'
 import { CHATS_FOLDER, folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import {
   isRemotePath,
@@ -1676,7 +1677,7 @@ function failToCreateIssueWorktree(
   issueId: number,
   { reason, message }: Extract<CreateIssueWorktreeResult, { ok: false }>,
 ): void {
-  toast.error(`Could not create a worktree for ${issueIdentifier(issueId)}.`, {
+  toast.error(messages().worktrees.couldNotCreateFor(issueIdentifier(issueId)), {
     description:
       reason === 'failed'
         ? createElement(
@@ -1695,7 +1696,7 @@ function failToCreateIssueWorktree(
 
 /** Says that Git created a worktree but reported a problem, with what Git said. */
 export function warnAboutWorktree(warning: string): void {
-  toast.warning('The worktree was created, but Git reported a problem.', {
+  toast.warning(messages().worktrees.createdWithProblem, {
     description: createElement(
       'pre',
       {
@@ -2310,10 +2311,18 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /** Says that a chat or saved session was archived, with a button that brings it back. */
   const toastArchived = (record: ChatInfo) =>
-    toast.info(record.projectRoot === null ? 'Archived chat' : 'Archived session', {
-      icon: createElement(ArchiveIcon),
-      action: { label: 'Undo', onClick: () => void get().unarchiveSession(record.id) },
-    })
+    toast.info(
+      record.projectRoot === null
+        ? messages().archive.archivedChat
+        : messages().archive.archivedSession,
+      {
+        icon: createElement(ArchiveIcon),
+        action: {
+          label: messages().common.undo,
+          onClick: () => void get().unarchiveSession(record.id),
+        },
+      },
+    )
 
   /**
    * The archived chats and saved sessions being deleted for good, by id: they
@@ -2483,27 +2492,24 @@ export const useAppStore = create<AppState>()((set, get) => {
         }
         // It shows, also while Chats or Issues was chosen.
         showSidebarProject(result.project.root)
-        toast.success('Project added.', { description: pathText(result.project.root) })
+        toast.success(messages().projects.added, { description: pathText(result.project.root) })
         break
       }
       case 'duplicate':
-        toast.info('This project is already in the list.', {
+        toast.info(messages().projects.duplicate, {
           description: pathText(result.project.root),
         })
         break
       case 'bare':
-        toast.error('Bare repositories are not supported yet.', {
+        toast.error(messages().projects.bare, {
           description: pathText(result.path),
         })
         break
       case 'unknown-main-worktree':
-        toast.error(
-          'The main worktree of this repository cannot be determined, so it is not supported yet.',
-          { description: pathText(result.path) },
-        )
+        toast.error(messages().projects.unknownMainWorktree, { description: pathText(result.path) })
         break
       case 'error':
-        toast.error('Could not add the project.', { description: result.message })
+        toast.error(messages().projects.couldNotAdd, { description: result.message })
         break
       case 'cancelled':
         break
@@ -2575,7 +2581,7 @@ export const useAppStore = create<AppState>()((set, get) => {
    */
   const refusedWhileDeleting = (path: string | null, failure: string): boolean => {
     if (!isBeingDeleted(get(), path)) return false
-    toast.error(failure, { description: 'The worktree is being deleted.' })
+    toast.error(failure, { description: messages().worktrees.beingDeleted })
     return true
   }
 
@@ -2651,8 +2657,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       const { tools, providers } = get()
       if (agentsChecking(tools, providers)) return
       if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
-        toast.error('Could not start a session.', {
-          description: 'Install an agent or turn one on in the Agents page first.',
+        toast.error(messages().common.couldNotStartSession, {
+          description: messages().sessions.noAgentToStart,
         })
         get().showSettings('agents')
         return
@@ -2667,7 +2673,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       .finally(() => mergesAsked.delete(worktreePath))
     if (!result.ok) {
       const name = worktreeName(projectRoot, worktreePath)
-      toast.error(`Could not merge ${name}.`, { description: result.message })
+      toast.error(messages().worktrees.couldNotMerge(name), { description: result.message })
       return
     }
     if (result.merge === 'sent') {
@@ -2724,11 +2730,11 @@ export const useAppStore = create<AppState>()((set, get) => {
     }))
     if (!result.ok) {
       if (result.reason === 'loses-work') set({ worktreeDeletion: deletion })
-      else toast.error(`Could not ${verb} ${name}.`, { description: result.message })
+      else toast.error(messages().worktrees.couldNot[verb](name), { description: result.message })
       return
     }
     if (result.warning !== undefined) {
-      toast.warning('Some branches were not deleted.', { description: result.warning })
+      toast.warning(messages().worktrees.branchesKept, { description: result.warning })
     }
     closeEndedSessionsIn(path)
   }
@@ -2755,7 +2761,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) })),
     )
     if (!result.ok) {
-      toast.error('Could not remove the worktree.', { description: result.message })
+      toast.error(messages().worktrees.couldNotRemove, { description: result.message })
       return
     }
     closeEndedSessionsIn(path)
@@ -3088,7 +3094,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           set((state) => ({ issues: withIssue(state.issues, saved) }))
           continue
         }
-        toast.error('Could not save the issue.', { description: result.message })
+        toast.error(messages().issues.couldNotSave, { description: result.message })
         // Show the issue as it is saved.
         loadIssues()
       }
@@ -3119,7 +3125,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       .createIssue(newIssue)
       .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
     if (!result.ok) {
-      toast.error('Could not create the issue.', { description: result.message })
+      toast.error(messages().issues.couldNotCreate, { description: result.message })
       return null
     }
     const { issue } = result
@@ -3680,7 +3686,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       )
       api.onUpdateStatusChanged(({ state, check }) => set({ update: state, updateCheck: check }))
       api.onUpdateFailed((message) => {
-        toast.error('Could not update Hoot.', { description: message })
+        toast.error(messages().updates.couldNotUpdate, { description: message })
       })
       // Set as soon as it arrives, not with the reads below: a change
       // reported after it is newer, and must not be overwritten by it.
@@ -3781,7 +3787,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     async removeProject(root) {
       const result = await api.removeProject(root)
       if (!result.ok) {
-        toast.error('Could not remove the project.', { description: result.message })
+        toast.error(messages().projects.couldNotRemove, { description: result.message })
         return
       }
       applyProjects(get().projects.filter((project) => project.root !== root))
@@ -3930,8 +3936,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (agentsChecking(tools, get().providers)) return
         const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
         if (agent === null) {
-          toast.error('Could not start a chat.', {
-            description: 'Set up an agent in the Agents page first.',
+          toast.error(messages().common.couldNotStartChat, {
+            description: messages().common.setUpAgentFirst,
           })
           get().showSettings('agents')
           return
@@ -3942,7 +3948,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         .createChat(id, computerId)
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
-        toast.error('Could not start a chat.', { description: result.message })
+        toast.error(messages().common.couldNotStartChat, { description: result.message })
         return
       }
       set((state) => ({
@@ -4022,14 +4028,14 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (show) showPage(sessionPage(running.id))
         return
       }
-      if (refusedWhileDeleting(saved.worktreePath, 'Could not open the session.')) return
+      if (refusedWhileDeleting(saved.worktreePath, messages().sessions.couldNotOpen)) return
       // Hoot starts nothing in a worktree or project folder that is gone, and
       // says why; the session stays below its row. One that went since Hoot
       // last looked does not start either: the main process says why then.
       if (saved.worktreePath === null) {
         if (get().projectFolders[saved.projectRoot]?.missing === true) {
-          toast.error('Could not open the session.', {
-            description: `The project folder is missing: ${saved.projectRoot}`,
+          toast.error(messages().sessions.couldNotOpen, {
+            description: messages().projects.folderMissing(saved.projectRoot),
           })
           return
         }
@@ -4038,8 +4044,8 @@ export const useAppStore = create<AppState>()((set, get) => {
           (row) => row.path === saved.worktreePath,
         )
         if (worktree?.missing === true) {
-          toast.error('Could not open the session.', {
-            description: `The folder of the worktree is missing: ${saved.worktreePath}`,
+          toast.error(messages().sessions.couldNotOpen, {
+            description: messages().worktrees.folderMissingAt(saved.worktreePath),
           })
           return
         }
@@ -4076,7 +4082,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     async newWorktreeSession(projectRoot, worktreePath, agentId) {
-      if (refusedWhileDeleting(worktreePath, 'Could not start a session.')) return
+      if (refusedWhileDeleting(worktreePath, messages().common.couldNotStartSession)) return
       let id: string
       if (isRemotePath(projectRoot)) {
         // One of the agents of the other computer, as its menus list them.
@@ -4087,8 +4093,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (agentsChecking(tools, get().providers)) return
         const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
         if (agent === null || (agentId !== undefined && agent.id !== agentId)) {
-          toast.error('Could not start a session.', {
-            description: 'Set up an agent in the Agents page first.',
+          toast.error(messages().common.couldNotStartSession, {
+            description: messages().common.setUpAgentFirst,
           })
           get().showSettings('agents')
           return
@@ -4099,7 +4105,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         .createSavedSession(projectRoot, worktreePath, id)
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
-        toast.error('Could not start a session.', { description: result.message })
+        toast.error(messages().common.couldNotStartSession, { description: result.message })
         return
       }
       // The change event may have shown it already.
@@ -4112,13 +4118,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     newTerminalSession(projectRoot, worktreePath) {
-      if (refusedWhileDeleting(worktreePath, 'Could not start a session.')) return
+      if (refusedWhileDeleting(worktreePath, messages().common.couldNotStartSession)) return
       addSession(projectRoot, 'shell', worktreePath)
     },
 
     async mergeWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
       const name = worktreeName(projectRoot, worktreePath)
-      if (refusedWhileDeleting(worktreePath, `Could not merge ${name}.`)) return
+      if (refusedWhileDeleting(worktreePath, messages().worktrees.couldNotMerge(name))) return
       await mergeNow(projectRoot, worktreePath, agentId, show)
     },
 
@@ -4129,9 +4135,10 @@ export const useAppStore = create<AppState>()((set, get) => {
           .worktreeLosses(projectRoot, worktreePath)
           .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
         if (!losses.ok) {
-          toast.error(`Could not ${verb} ${worktreeName(projectRoot, worktreePath)}.`, {
-            description: losses.message,
-          })
+          toast.error(
+            messages().worktrees.couldNot[verb](worktreeName(projectRoot, worktreePath)),
+            { description: losses.message },
+          )
           return
         }
         const deletion = { projectRoot, path: worktreePath, verb }
@@ -4226,7 +4233,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       if (shown !== null) toast.dismiss(shown)
       if (result.ok) return
-      toast.error('Could not archive the session.', { description: result.message })
+      toast.error(messages().archive.couldNotArchive, { description: result.message })
       // It stays as the main process has it.
       void Promise.all([api.listChats(), api.listSavedSessions(), api.listArchivedSessions()]).then(
         ([chats, savedSessions, archivedSessions]) => {
@@ -4245,7 +4252,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         .unarchiveSession(id)
         .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       if (!result.ok) {
-        toast.error('Could not unarchive the session.', { description: result.message })
+        toast.error(messages().archive.couldNotUnarchive, { description: result.message })
       }
     },
 
@@ -4272,7 +4279,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       ).catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       deletingArchived.delete(id)
       if (result.ok) return
-      toast.error('Could not delete the session.', { description: result.message })
+      toast.error(messages().archive.couldNotDelete, { description: result.message })
       // It stays as the main process has it.
       void api
         .listArchivedSessions()
@@ -4324,13 +4331,13 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
           // Started by itself, it leaves the user where they are.
           if (auto) {
-            toast.error(`Could not start ${issueIdentifier(issueId)}.`, {
-              description: 'The agent it is queued for cannot be used.',
+            toast.error(messages().issues.couldNotStart(issueIdentifier(issueId)), {
+              description: messages().issues.queuedAgentUnusable,
             })
             return false
           }
-          toast.error('Could not start a session.', {
-            description: 'Set up an agent in the Agents page first.',
+          toast.error(messages().common.couldNotStartSession, {
+            description: messages().common.setUpAgentFirst,
           })
           get().showSettings('agents')
           return false
@@ -4345,9 +4352,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (!issue) return false
         const root = projectRootOf(get().projects, issue.projectId)
         if (root === null) {
-          toast.error(`Could not send ${issueIdentifier(issueId)}.`, {
-            description:
-              "Set a Project for this issue first: its worktree is created in the issue's project.",
+          toast.error(messages().issues.couldNotSend(issueIdentifier(issueId)), {
+            description: messages().issues.setProjectFirst,
           })
           return false
         }
@@ -4441,9 +4447,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       // hoot, which asked for it, says why.
       if (!forHoot) {
-        toast.error(`Could not start ${getTool(session.toolId).label}.`, {
-          description: result.message,
-        })
+        const { couldNotStart, couldNotStartTerminal } = messages().sessions
+        toast.error(
+          session.toolId === 'shell'
+            ? couldNotStartTerminal
+            : couldNotStart(getTool(session.toolId).label),
+          { description: result.message },
+        )
       }
       removeSessions([id])
       return { ok: false, message: result.message }
@@ -4993,7 +5003,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     openNewWorktreeDialog(projectRoot, from = null) {
-      if (refusedWhileDeleting(from?.path ?? null, 'Could not create a worktree.')) return
+      if (refusedWhileDeleting(from?.path ?? null, messages().worktrees.couldNotCreate)) return
       const remote = parseRemotePath(projectRoot)
       if (remote !== null) {
         const computer = useRemoteStore
@@ -5003,8 +5013,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         // Until that computer has said which agents it has, nothing happens.
         if (computer.agents === null) return
         if (computer.agents.length === 0) {
-          toast.error('Could not create a worktree.', {
-            description: `Set up an agent on ${computer.name} first.`,
+          toast.error(messages().worktrees.couldNotCreate, {
+            description: messages().sessions.setUpAgentOn(computer.name),
           })
           return
         }
@@ -5016,8 +5026,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       // Until the first detection has finished, nothing happens.
       if (agentsChecking(tools, get().providers)) return
       if (usableChatAgents(tools, providers).length === 0) {
-        toast.error('Could not create a worktree.', {
-          description: 'Set up an agent in the Agents page first.',
+        toast.error(messages().worktrees.couldNotCreate, {
+          description: messages().common.setUpAgentFirst,
         })
         get().showSettings('agents')
         return

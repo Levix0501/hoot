@@ -1,4 +1,5 @@
 import { ArchiveIcon, XIcon } from 'lucide-react'
+import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { useAppStore, type UiSession } from '../store/app-store'
 import { SidebarMenuAction } from './ui/sidebar'
@@ -57,6 +58,7 @@ export function SessionCloseButton({
   className?: string
   testId: string
 }) {
+  const t = useMessages()
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
   return (
     <SidebarMenuAction
@@ -71,7 +73,7 @@ export function SessionCloseButton({
       // Pressing it leaves the keyboard focus where it is, as in a terminal.
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => requestCloseSession(session.id)}
-      aria-label={`Close ${name}`}
+      aria-label={t.sessions.closeNamed(name)}
       // Its label names the session.
       data-user-text=""
       data-testid={testId}
@@ -100,6 +102,7 @@ export function SessionArchiveButton({
   className?: string
   testId: string
 }) {
+  const t = useMessages()
   const archiveSession = useAppStore((state) => state.archiveSession)
   return (
     <SidebarMenuAction
@@ -112,7 +115,7 @@ export function SessionArchiveButton({
       // Pressing it leaves the keyboard focus where it is, as in a terminal.
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => void archiveSession(id)}
-      aria-label={`Archive ${name}`}
+      aria-label={t.sessions.archiveNamed(name)}
       // Its label names the session.
       data-user-text=""
       data-testid={testId}

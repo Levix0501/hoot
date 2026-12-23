@@ -7,9 +7,10 @@ import { newSessionSheet, openPlace, openRow, showSession } from '../../state/ac
 import { clientOf, reconnect } from '../../state/hoot'
 import { chatRows, needingYou, projectPlaces, stateOf } from '../../state/selectors'
 import { useHoot } from '../../state/store'
+import { useMessages } from '../../ui/messages'
 import { ChatRow, GroupLabel, NeedsYouRow, NewChatRow, PlaceRow } from '../../ui/rows'
 import { ListTabs, type ListTab } from '../../ui/tabs'
-import { LINK_TEXT } from '../../ui/texts'
+import { linkText } from '../../ui/texts'
 import { useColors } from '../../ui/theme'
 
 /**
@@ -19,6 +20,7 @@ import { useColors } from '../../ui/theme'
  * chat.
  */
 export default function Computer() {
+  const t = useMessages()
   const { computer: id } = useLocalSearchParams<{ computer: string }>()
   const colors = useColors()
   const view = useHoot((state) => state.views[id])
@@ -70,17 +72,19 @@ export default function Computer() {
           {view.link !== 'connected' && (
             <View style={[styles.banner, { backgroundColor: colors.accent }]}>
               <Text style={[styles.bannerText, { color: colors.muted }]}>
-                {LINK_TEXT[view.link]}
+                {linkText(view.link, t)}
               </Text>
               {view.link === 'unpaired' && (
                 <Pressable hitSlop={8} onPress={repair}>
-                  <Text style={[styles.bannerAction, { color: colors.foreground }]}>Pair</Text>
+                  <Text style={[styles.bannerAction, { color: colors.foreground }]}>
+                    {t.computers.pair}
+                  </Text>
                 </Pressable>
               )}
             </View>
           )}
           {connected && hasAgents && <NewChatRow onPress={() => newSessionSheet(id, null, null)} />}
-          {needing.length > 0 && <GroupLabel>Needs you</GroupLabel>}
+          {needing.length > 0 && <GroupLabel>{t.phone.needsYou}</GroupLabel>}
           {needing.map((session) => (
             <NeedsYouRow
               key={session.info.id}

@@ -11,10 +11,12 @@ import {
 } from 'react'
 import { agentTitleText } from '../../../shared/agent-models'
 import { agentsChecking } from '../../../shared/chats'
+import { messages } from '../../../shared/i18n/messages'
 import type { ChatActivity } from '../../../shared/issue-chat'
 import { agentName } from '../../../shared/providers'
 import { useAgentTitle } from '../../lib/agent-title'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
@@ -91,6 +93,7 @@ function Said({ entry }: { entry: Extract<ChatEntry, { kind: 'you' }> }) {
 
 /** Why the agent could not answer, with a way to say the same again. */
 function Failed({ text, last }: { text: string; last: boolean }) {
+  const t = useMessages()
   return (
     <div className="flex items-start gap-3 text-sm/[1.5]" data-testid="chat-error">
       <p className="min-w-0 flex-1 [overflow-wrap:anywhere] text-destructive">{text}</p>
@@ -105,7 +108,7 @@ function Failed({ text, last }: { text: string; last: boolean }) {
           }}
           data-testid="chat-retry"
         >
-          Retry
+          {t.tasks.retry}
         </Button>
       )}
     </div>
@@ -114,28 +117,36 @@ function Failed({ text, last }: { text: string; last: boolean }) {
 
 /** What the agent is doing, in a few words. */
 function activityText(activity: ChatActivity): string {
+  const t = messages()
   switch (activity.kind) {
     case 'thinking':
-      return 'Thinking'
+      return t.tasks.thinking
     case 'writing':
-      return 'Writing'
+      return t.tasks.writing
     case 'retrying':
-      return activity.message === '' ? 'Trying again' : `Trying again: ${activity.message}`
+      return activity.message === ''
+        ? t.tasks.tryingAgain
+        : t.tasks.tryingAgainAfter(activity.message)
     case 'tool':
-      if (activity.tool === 'read') return `Reading ${activity.target}`
-      if (activity.tool === 'grep') return `Searching for ${activity.target}`
-      if (activity.tool === 'glob') return `Looking for ${activity.target}`
-      if (activity.tool === 'list') return `Listing ${activity.target || 'files'}`
-      if (activity.tool === 'run') return `Running ${activity.target}`
+      if (activity.tool === 'read') return t.tasks.reading(activity.target)
+      if (activity.tool === 'grep') return t.tasks.searchingFor(activity.target)
+      if (activity.tool === 'glob') return t.tasks.lookingFor(activity.target)
+      if (activity.tool === 'list') {
+        return activity.target === '' ? t.tasks.listingFiles : t.tasks.listing(activity.target)
+      }
+      if (activity.tool === 'run') return t.tasks.running(activity.target)
       return activity.target === '' ? activity.tool : `${activity.tool} ${activity.target}`
   }
 }
 
-const elapsed = (secs: number): string =>
-  secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`
+const elapsed = (secs: number): string => {
+  const { minutes, seconds } = messages().tasks
+  return secs < 60 ? seconds(secs) : minutes(Math.floor(secs / 60), secs % 60)
+}
 
 /** What the agent is doing right now, and for how long it has been at it. */
 function Working({ work }: { work: { activity: ChatActivity; since: number } }) {
+  const t = useMessages()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -150,7 +161,7 @@ function Working({ work }: { work: { activity: ChatActivity; since: number } }) 
     >
       <Spinner className="size-3.5" />
       <span key={say} className="min-w-0 animate-in truncate duration-300 fade-in-0">
-        {say}…
+        {t.tasks.ongoing(say)}
       </span>
       {secs >= 5 && (
         <span className="shrink-0 text-muted-foreground/60 tabular-nums">{elapsed(secs)}</span>
@@ -164,6 +175,7 @@ function Working({ work }: { work: { activity: ChatActivity; since: number } }) 
  * Agents page; without any, the menu opens that page.
  */
 function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement | null> }) {
+  const t = useMessages()
   const picked = useIssueChat((state) => state.writer)
   const tools = useAppStore((state) => state.tools)
   const providers = useAppStore((state) => state.providers)
@@ -184,7 +196,9 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
             size="sm"
             className="min-w-0 shrink rounded-full font-normal text-muted-foreground"
             aria-label={
-              writerTitle === null ? 'Agent' : `Agent: ${agentTitleText(writerTitle, writerName)}`
+              writerTitle === null
+                ? t.common.agent
+                : t.common.agentIs(agentTitleText(writerTitle, writerName))
             }
             data-testid="chat-writer"
             data-agent={writer?.id ?? ''}
@@ -194,7 +208,7 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
         {writer === null || providers === null || writerTitle === null ? (
           <>
             <BotIcon className="shrink-0" />
-            <span className="truncate">Agent</span>
+            <span className="truncate">{t.common.agent}</span>
           </>
         ) : (
           <>
@@ -211,11 +225,11 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
       <DropdownMenuContent align="start" className="w-auto min-w-56" finalFocus={finalFocus}>
         {agentsChecking(tools, providers) || providers === null ? (
           <DropdownMenuItem disabled data-testid="chat-writers-checking">
-            Checking…
+            {t.common.checking}
           </DropdownMenuItem>
         ) : agents.length === 0 ? (
           <DropdownMenuItem onClick={() => showSettings('agents')} data-testid="chat-writers-setup">
-            Set up an Agent…
+            {t.common.setUpAgent}
           </DropdownMenuItem>
         ) : (
           <DropdownMenuRadioGroup
@@ -254,6 +268,7 @@ function WriterChip({ finalFocus }: { finalFocus: RefObject<HTMLTextAreaElement 
  * as the page shows during a conversation.
  */
 function ChatBox({ folded }: { folded: boolean }) {
+  const t = useMessages()
   const text = useIssueChat((state) => state.text)
   const field = useRef<HTMLTextAreaElement>(null)
   const busy = useIssueChat((state) => state.work !== null)
@@ -286,8 +301,8 @@ function ChatBox({ folded }: { folded: boolean }) {
           event.preventDefault()
           void useIssueChat.getState().attach(files)
         }}
-        placeholder={draft ? 'What should change?' : 'What needs doing?'}
-        aria-label={draft ? 'What should change?' : 'What needs doing?'}
+        placeholder={draft ? t.tasks.whatShouldChange : t.tasks.whatNeedsDoing}
+        aria-label={draft ? t.tasks.whatShouldChange : t.tasks.whatNeedsDoing}
         autoFocus={talking}
         spellCheck={false}
         className={cn(
@@ -309,7 +324,7 @@ function ChatBox({ folded }: { folded: boolean }) {
               // The field keeps the keyboard.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => useIssueChat.getState().stop()}
-              aria-label="Stop"
+              aria-label={t.tasks.stop}
               data-testid="chat-stop"
             >
               <SquareIcon className="size-3 fill-current" />
@@ -322,7 +337,7 @@ function ChatBox({ folded }: { folded: boolean }) {
               // The field keeps the keyboard.
               onMouseDown={(event) => event.preventDefault()}
               onClick={say}
-              aria-label="Send"
+              aria-label={t.tasks.send}
               data-testid="chat-send"
             >
               <ArrowUpIcon />
@@ -369,6 +384,7 @@ export function IssueChat({
   top?: ReactNode
   className?: string
 }) {
+  const t = useMessages()
   const entries = useIssueChat((state) => state.entries)
   const cards = useIssueChat((state) => state.cards)
   const work = useIssueChat((state) => state.work)
@@ -416,7 +432,7 @@ export function IssueChat({
   return (
     <section
       className={cn('@container/chat flex min-h-0 min-w-0 flex-1 flex-col', className)}
-      aria-label="Chat"
+      aria-label={t.tasks.chat}
       data-testid="issue-chat"
     >
       <header
@@ -435,14 +451,14 @@ export function IssueChat({
                   className="shrink-0 [app-region:no-drag]"
                   // Both ways show in full again, the issue written by hand back at the top.
                   onClick={() => useIssueChat.getState().newConversation()}
-                  aria-label="New conversation"
+                  aria-label={t.tasks.newConversation}
                   data-testid="chat-new"
                 />
               }
             >
               <SquarePenIcon />
             </TooltipTrigger>
-            <TooltipContent side="left">New conversation</TooltipContent>
+            <TooltipContent side="left">{t.tasks.newConversation}</TooltipContent>
           </Tooltip>
         )}
         {top}

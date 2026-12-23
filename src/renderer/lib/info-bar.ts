@@ -1,3 +1,4 @@
+import { currentLanguage } from '../../shared/i18n/messages'
 import type { ContextFill, InfoBarReport } from '../../shared/info-bar'
 import type { SystemMemory } from '../../shared/usage'
 
@@ -53,7 +54,13 @@ export function infoBarContents(
 /** A count of tokens, in thousands, or in millions from a million: `0k`, `136k`, `1.2M`. */
 export function formatTokens(tokens: number): string {
   // From what would round to 1000k.
-  if (tokens >= 999_500) return `${(tokens / 1_000_000).toFixed(1)}M`
+  if (tokens >= 999_500) {
+    const millions = new Intl.NumberFormat(currentLanguage(), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    })
+    return `${millions.format(tokens / 1_000_000)}M`
+  }
   return `${Math.round(tokens / 1_000)}k`
 }
 

@@ -1,7 +1,11 @@
 import { pasteSafe } from '../shared/browser'
 import type { HootBrowserPage, HootConsoleMessage } from '../shared/hoot-cli'
-import { issueIdentifier, PRIORITY_LABELS, STATUS_LABELS, type Issue } from '../shared/issues'
+import { en } from '../shared/i18n/en'
+import { issueIdentifier, type Issue } from '../shared/issues'
 import { PRIORITY_NAMES, STATUS_NAMES } from './names'
+
+// hoot speaks English whatever Hoot shows in: agents read what it prints.
+const { priorities, statuses } = en.issues
 
 /** An issue as hoot prints it with `--json`. */
 export interface IssueJson {
@@ -63,8 +67,8 @@ export function issueText(issue: Issue): string {
   const lines = [
     `${issueIdentifier(issue.id)} ${issue.title}`,
     [
-      STATUS_LABELS[issue.status],
-      PRIORITY_LABELS[issue.priority],
+      statuses[issue.status],
+      priorities[issue.priority],
       `Created ${localMinute(issue.createdAt)}`,
     ].join(' · '),
   ]
@@ -83,8 +87,8 @@ export function issueText(issue: Issue): string {
 export function issueListText(issues: readonly Issue[]): string {
   const rows = issues.map((issue) => ({
     identifier: issueIdentifier(issue.id),
-    status: STATUS_LABELS[issue.status],
-    priority: PRIORITY_LABELS[issue.priority],
+    status: statuses[issue.status],
+    priority: priorities[issue.priority],
     title: issue.title,
   }))
   const width = (column: 'identifier' | 'status' | 'priority') =>

@@ -1,4 +1,5 @@
 import { minimumVersionText } from './agents'
+import { en } from './i18n/en'
 import type { ToolsState } from './ipc'
 import type { Issue } from './issues'
 import { toolStatus } from './tool-status'
@@ -34,7 +35,7 @@ export function startBlockers(
   return blockers
 }
 
-/** A reason work on an issue cannot be started, as a sentence. */
+/** A reason work on an issue cannot be started, as a sentence of `hoot`'s, which speaks English. */
 export function startBlockerText(blocker: StartBlocker): string {
   switch (blocker.kind) {
     case 'checking':
@@ -42,7 +43,7 @@ export function startBlockerText(blocker: StartBlocker): string {
     case 'not-installed':
       return 'Claude Code is not installed: install it in the Agents page.'
     case 'outdated':
-      return `${minimumVersionText('claude')}: update it in the Agents page.`
+      return `${minimumVersionText('claude', en)}: update it in the Agents page.`
     case 'no-agent':
       return 'Claude Code has no agent turned on: set one up in the Agents page.'
     case 'no-project':

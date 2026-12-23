@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { defaultSessionName, sessionName } from '../../shared/session'
 import { chatName, type ChatInfo, type SavedSessionInfo } from '../../shared/chats'
+import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { Button } from './ui/button'
 import {
@@ -29,6 +30,7 @@ function RenameForm({
   testId: string
   onRename: (name: string) => void
 }) {
+  const t = useMessages()
   const [name, setName] = useState(initialName)
 
   return (
@@ -57,10 +59,10 @@ function RenameForm({
       />
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />} data-testid={`${testId}-cancel`}>
-          Cancel
+          {t.common.cancel}
         </DialogClose>
         <Button type="submit" data-testid={`${testId}-confirm`}>
-          Rename
+          {t.sessions.rename}
         </Button>
       </DialogFooter>
     </form>
@@ -72,6 +74,7 @@ function RenameForm({
  * name again when that is empty; Cancel or Esc keeps its name.
  */
 export function RenameSessionDialog() {
+  const t = useMessages()
   const session = useAppStore((state) =>
     state.sessions.find((candidate) => candidate.id === state.renamingSessionId),
   )
@@ -95,10 +98,10 @@ export function RenameSessionDialog() {
         {shown && (
           <RenameForm
             key={shown.id}
-            title="Rename Session"
+            title={t.sessions.renameSession}
             name={sessionName(shown)}
             placeholder={defaultSessionName(shown.toolId, shown.title, shown.program)}
-            ariaLabel="Session name"
+            ariaLabel={t.sessions.sessionName}
             testId="session-rename-input"
             onRename={(name) => finishRenaming(shown.id, name)}
           />
@@ -110,6 +113,7 @@ export function RenameSessionDialog() {
 
 /** Renames a saved session, as a chat's rename dialog renames a chat. */
 export function RenameSavedSessionDialog() {
+  const t = useMessages()
   const saved = useAppStore((state) =>
     state.savedSessions.find((candidate) => candidate.id === state.renamingSavedSessionId),
   )
@@ -132,10 +136,10 @@ export function RenameSavedSessionDialog() {
         {shown && (
           <RenameForm
             key={shown.id}
-            title="Rename Session"
+            title={t.sessions.renameSession}
             name={chatName(shown)}
             placeholder={defaultSessionName(shown.toolId, shown.title)}
-            ariaLabel="Session name"
+            ariaLabel={t.sessions.sessionName}
             testId="saved-session-rename-input"
             onRename={(name) => finishRenaming(shown.id, name)}
           />
@@ -147,6 +151,7 @@ export function RenameSavedSessionDialog() {
 
 /** Renames a chat, as a session's rename dialog renames a session. */
 export function RenameChatDialog() {
+  const t = useMessages()
   const chat = useAppStore((state) =>
     state.chats.find((candidate) => candidate.id === state.renamingChatId),
   )
@@ -169,10 +174,10 @@ export function RenameChatDialog() {
         {shown && (
           <RenameForm
             key={shown.id}
-            title="Rename Chat"
+            title={t.sessions.renameChat}
             name={chatName(shown)}
             placeholder={defaultSessionName(shown.toolId, shown.title)}
-            ariaLabel="Chat name"
+            ariaLabel={t.sessions.chatName}
             testId="chat-rename-input"
             onRename={(name) => finishRenamingChat(shown.id, name)}
           />

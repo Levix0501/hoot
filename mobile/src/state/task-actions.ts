@@ -1,6 +1,7 @@
 import { router } from 'expo-router'
 import { Alert } from 'react-native'
 import type { WorkItem } from '../../../src/renderer/store/work-items'
+import { messages } from '../../../src/shared/i18n/messages'
 import type { ChatIssueText, ChatOutcome } from '../../../src/shared/issue-chat'
 import type { IssuePriority } from '../../../src/shared/issues'
 import type { Agent } from '../remote/host'
@@ -44,8 +45,8 @@ export async function startTask(
   const client = clientOf(computerId)
   if (client === undefined) return
   const result = await client.startIssue(issueId, startingSize(), agentId)
-  if (show) afterStart(computerId, result, 'Could not start the agent.')
-  else if (!result.ok) Alert.alert('Could not start the agent.', result.message)
+  if (show) afterStart(computerId, result, messages().phone.couldNotStartAgent)
+  else if (!result.ok) Alert.alert(messages().phone.couldNotStartAgent, result.message)
 }
 
 /** Opens a task's saved session again, continuing its agent's conversation. */
@@ -79,12 +80,12 @@ export async function addToQueue(
     ...(fields.branch === null ? {} : { branch: fields.branch }),
   })
   if (!created.ok) {
-    Alert.alert('Could not add the issue.', created.message)
+    Alert.alert(messages().phone.couldNotAddIssue, created.message)
     return null
   }
   const queued = await client.enqueue(created.issue.id, agentId)
   if (!queued.ok) {
-    Alert.alert('Could not add the issue to the queue.', queued.message)
+    Alert.alert(messages().phone.couldNotQueue, queued.message)
     return null
   }
   return created.issue.id
@@ -93,7 +94,9 @@ export async function addToQueue(
 /** Takes an issue out of the queue; it stays an issue. */
 export async function removeFromQueue(computerId: string, issueId: number): Promise<void> {
   const result = await clientOf(computerId)?.dequeue(issueId)
-  if (result !== undefined && !result.ok) Alert.alert('Could not change the queue.', result.message)
+  if (result !== undefined && !result.ok) {
+    Alert.alert(messages().tasks.couldNotChangeQueue, result.message)
+  }
 }
 
 /** Queues an issue for another agent. */
@@ -103,7 +106,9 @@ export async function setTaskAgent(
   agentId: string,
 ): Promise<void> {
   const result = await clientOf(computerId)?.setQueuedAgent(issueId, agentId)
-  if (result !== undefined && !result.ok) Alert.alert('Could not change the queue.', result.message)
+  if (result !== undefined && !result.ok) {
+    Alert.alert(messages().tasks.couldNotChangeQueue, result.message)
+  }
 }
 
 /**
@@ -171,7 +176,7 @@ export async function say(computerId: string, text: string): Promise<void> {
   const writer = writerAgentOf(view.agents)
   const answer =
     writer === null
-      ? { ok: false as const, message: `Set up an agent on ${view.name}.` }
+      ? { ok: false as const, message: messages().phone.setUpAgentOn(view.name) }
       : await client.sendIssueChat({
           conversation: conversation.id,
           // While an issue is talked about, the project is its own.

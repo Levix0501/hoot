@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { chatName } from '../../shared/chats'
+import { rich, useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import {
   AlertDialog,
@@ -18,6 +19,7 @@ import {
  * own folder goes to the Trash.
  */
 export function DeleteArchivedSessionDialog() {
+  const t = useMessages()
   const record = useAppStore((state) =>
     state.sessionDeletion === null
       ? undefined
@@ -37,25 +39,30 @@ export function DeleteArchivedSessionDialog() {
     >
       <AlertDialogContent data-testid="delete-session-dialog" finalFocus={focusAfterOverlay}>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete this session?</AlertDialogTitle>
+          <AlertDialogTitle>{t.archive.deleteTitle}</AlertDialogTitle>
           <AlertDialogDescription>
-            <span
-              className="font-medium text-foreground [overflow-wrap:anywhere]"
-              data-session-name=""
-            >
-              {name}
-            </span>{' '}
-            will be removed from Hoot for good.
+            {rich(
+              t.archive.deleteBody(
+                <span
+                  className="font-medium text-foreground [overflow-wrap:anywhere]"
+                  data-session-name=""
+                >
+                  {name}
+                </span>,
+              ),
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel data-testid="delete-session-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogCancel data-testid="delete-session-cancel">
+            {t.common.cancel}
+          </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() => void answerDeleteSession(true)}
             data-testid="delete-session-confirm"
           >
-            Delete Session
+            {t.archive.deleteSession}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

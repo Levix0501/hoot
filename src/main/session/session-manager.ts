@@ -3,6 +3,7 @@ import os from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { programName } from '../../pty-host/program-name'
 import { stopsAtRest, type HookEventReport } from '../../shared/hoot-cli'
+import { messages } from '../../shared/i18n/messages'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type {
   PtySessionMetadata,
@@ -508,7 +509,7 @@ export class SessionManager extends EventEmitter<{
     chat: ChatLaunch | null = null,
     agent: AgentLaunch | null = null,
   ): Promise<SessionInfo> {
-    if (this.records.has(request.id)) throw new SessionError('The session already exists.')
+    if (this.records.has(request.id)) throw new SessionError(messages().sessions.exists)
     const { promise: started, resolve: settle } = Promise.withResolvers<void>()
     const createdAt = Date.now()
     const record: SessionRecord = {
@@ -553,7 +554,7 @@ export class SessionManager extends EventEmitter<{
       record.cleanup = launch.cleanup ?? null
       record.resourcesKey = launch.resourcesKey ?? null
       record.cleanupPaths = launch.cleanupPaths ?? []
-      if (record.closing) throw new SessionError('The session was closed before it started.')
+      if (record.closing) throw new SessionError(messages().sessions.closedBeforeStart)
       try {
         const pid = await this.options.host.spawn({
           id: request.id,
@@ -582,7 +583,9 @@ export class SessionManager extends EventEmitter<{
         if (pid > 0) record.pid = pid
       } catch (error) {
         throw new SessionError(
-          `Could not start the session: ${error instanceof Error ? error.message : String(error)}`,
+          messages().sessions.couldNotStartIt(
+            error instanceof Error ? error.message : String(error),
+          ),
         )
       }
       record.starting = false

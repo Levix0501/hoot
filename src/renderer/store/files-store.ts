@@ -16,6 +16,7 @@ import {
   type PanelFolder,
   type ReadFileResult,
 } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
 import { parseRemotePath } from '../../shared/remote'
 import { FolderTree, type Naming } from '../files/folder-tree'
 import { api } from '../lib/api'
@@ -120,7 +121,7 @@ export interface FolderFiles {
  */
 export function trashNameOf(folder: PanelFolder): string {
   const remote = parseRemotePath(folder.projectRoot)
-  if (remote === null) return api.trashName
+  if (remote === null) return trashName(api.platform)
   const computer = useRemoteStore
     .getState()
     .remote?.computers.find((candidate) => candidate.id === remote.computerId)
@@ -361,13 +362,14 @@ function shownPath(entry: string): string {
 
 /** What a toast says when a name typed into the tree could not be taken. */
 function namingFailure(naming: Naming, entry: string): string {
+  const t = messages()
   switch (naming) {
     case 'file':
-      return 'Could not create the file.'
+      return t.files.couldNotCreateFile
     case 'folder':
-      return 'Could not create the folder.'
+      return t.files.couldNotCreateFolder
     case 'rename':
-      return `Could not rename "${entryName(entry)}".`
+      return t.files.couldNotRename(entryName(entry))
   }
 }
 
@@ -805,8 +807,8 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     if (first === undefined) return
     const title =
       failed.length === 1
-        ? `Could not move "${entryName(first.entry)}" to the ${trashNameOf(folder)}.`
-        : `Could not move ${failed.length} items to the ${trashNameOf(folder)}.`
+        ? messages().files.couldNotTrash(entryName(first.entry), trashNameOf(folder))
+        : messages().files.couldNotTrashItems(failed.length, trashNameOf(folder))
     toast.error(title, { description: first.message })
   }
 
@@ -1036,7 +1038,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       }
       toast.error(namingFailure(isFolderPath(entry) ? 'folder' : 'file', entry), {
         description:
-          result.kind === 'exists' ? `"${shownPath(entry)}" already exists.` : result.message,
+          result.kind === 'exists' ? messages().files.exists(shownPath(entry)) : result.message,
       })
       return false
     },
@@ -1052,9 +1054,9 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         unhold(key, paths)
         const description =
           result.kind === 'exists'
-            ? `"${shownPath(to)}" already exists.`
+            ? messages().files.exists(shownPath(to))
             : result.kind === 'missing'
-              ? `"${shownPath(from)}" is no longer there.`
+              ? messages().files.gone(shownPath(from))
               : result.message
         toast.error(namingFailure('rename', from), { description })
         return false

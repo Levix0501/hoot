@@ -1,3 +1,5 @@
+import { messages } from '../../../src/shared/i18n/messages'
+
 /**
  * How the failure of a call crosses the connection, as between the computers
  * (see the desktop's `src/pty-host/rpc-errors.ts`): birpc answers a call that
@@ -28,8 +30,6 @@ export function deserializeRpcMessage(message: unknown): unknown {
     typeof message.e === 'string' ? message.e : (message.e as { message?: unknown }).message
   return {
     ...message,
-    e: new Error(
-      typeof text === 'string' && text !== '' ? text : 'The computer did not say what went wrong.',
-    ),
+    e: new Error(typeof text === 'string' && text !== '' ? text : messages().phone.noReason),
   }
 }

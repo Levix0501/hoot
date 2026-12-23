@@ -1,4 +1,5 @@
 import { gt, lt, valid } from 'semver'
+import { messages, type Messages } from './i18n/messages'
 import { getCodingTool, type CodingToolId } from './tools'
 
 /**
@@ -251,24 +252,6 @@ export interface AgentOperationSummary {
 }
 
 /**
- * What the Agents page says about Install where the computer has no npm that
- * runs: agents are installed with the npm that comes with Node.js.
- */
-export const INSTALL_NEEDS_NODE_MESSAGE = 'Install needs Node.js and npm'
-
-/**
- * What the Agents page says about Install where the user cannot write to the
- * global folder of the computer's npm, which an agent's row also names.
- */
-export const INSTALL_NEEDS_WRITE_ACCESS_MESSAGE = "Install needs write access to npm's folder"
-
-/**
- * Why Update cannot update an installation by npm where the user cannot
- * write to its global folder, as the agent's row writes it after the path.
- */
-export const FOLDER_NOT_WRITABLE_MESSAGE = "npm's folder isn't writable"
-
-/**
  * A command as the Agents page shows it: the program, written as a user
  * would run it, with `~` for the home folder, and its arguments, each in
  * double quotes where it has a space.
@@ -283,12 +266,12 @@ export function shownCommand(parts: string[]): string {
  */
 export function nodeVersionsText(range: string): string {
   const atLeast = /^>=\s*v?(\d+(?:\.\d+){0,2})$/.exec(range.trim())
-  return atLeast ? `${atLeast[1]} or later` : range.trim()
+  return atLeast?.[1] === undefined ? range.trim() : messages().agents.orLater(atLeast[1])
 }
 
 /** What the Agents page says about Install where the agent's latest version needs a newer Node.js. */
 export function installNeedsNodeVersionMessage(requirement: UnmetNodeRequirement): string {
-  return `Install needs Node.js ${nodeVersionsText(requirement.range)}`
+  return messages().agents.installNeedsNode(nodeVersionsText(requirement.range))
 }
 
 /**
@@ -296,7 +279,11 @@ export function installNeedsNodeVersionMessage(requirement: UnmetNodeRequirement
  * writes it: `1.3.0 needs Node.js 22.19.0 or later (yours is 20.19.6)`.
  */
 export function nodeRequirementMessage(version: string, requirement: UnmetNodeRequirement): string {
-  return `${version} needs Node.js ${nodeVersionsText(requirement.range)} (yours is ${requirement.found})`
+  return messages().agents.versionNeedsNode(
+    version,
+    nodeVersionsText(requirement.range),
+    requirement.found,
+  )
 }
 
 /**
@@ -322,9 +309,9 @@ export function belowMinimumVersion(tool: CodingToolId, version: string): boolea
 }
 
 /** That Hoot needs a newer version of an agent, as a clause: "Hoot needs OpenCode 2.1.0 or later". */
-export function minimumVersionText(tool: CodingToolId): string {
+export function minimumVersionText(tool: CodingToolId, { agents }: Messages = messages()): string {
   const { label, minimumVersion } = getCodingTool(tool)
-  return `Hoot needs ${label} ${minimumVersion} or later`
+  return agents.needsVersion(label, minimumVersion)
 }
 
 /** Whether `latest` is a newer version than `installed`, by the rules of semantic versioning. */

@@ -1,9 +1,11 @@
 import { Trash2Icon } from 'lucide-react'
 import { useId } from 'react'
 import { chatName, type ArchivedSessionInfo } from '../../../shared/chats'
+import { messages } from '../../../shared/i18n/messages'
 import { folderName } from '../../../shared/paths'
 import { parseRemotePath, type RemoteComputer } from '../../../shared/remote'
 import { projectLabel, type IssueProject } from '../../lib/issue-projects'
+import { useMessages } from '../../lib/messages'
 import { projectWorktreeRows, useAppStore, worktreeTitleOf } from '../../store/app-store'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { AgentIcon } from '../provider-icon'
@@ -54,7 +56,7 @@ function groupTitle(
 ): string {
   const computer = computers.find(({ id }) => id === group.computerId)
   const named = (name: string) => (computer === undefined ? name : `${computer.name} · ${name}`)
-  if (group.projectRoot === null) return named('Chats')
+  if (group.projectRoot === null) return named(messages().sidebar.chats)
   const project = projects.find(({ root }) => root === group.projectRoot)
   if (project !== undefined) return projectLabel(project)
   return named(folderName(group.projectRoot))
@@ -81,6 +83,7 @@ function useWorktreeName(entry: ArchivedSessionInfo): string | null {
  * brings it back to the sidebar.
  */
 function ArchivedRow({ entry }: { entry: ArchivedSessionInfo }) {
+  const t = useMessages()
   const name = chatName(entry)
   const worktree = useWorktreeName(entry)
   const unarchiveSession = useAppStore((state) => state.unarchiveSession)
@@ -118,7 +121,7 @@ function ArchivedRow({ entry }: { entry: ArchivedSessionInfo }) {
         variant="ghost"
         size="icon-sm"
         className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
-        aria-label={`Delete ${name}`}
+        aria-label={t.archive.deleteNamed(name)}
         // Its label names the session.
         data-user-text=""
         onClick={() => requestDeleteArchivedSession(entry.id)}
@@ -132,7 +135,7 @@ function ArchivedRow({ entry }: { entry: ArchivedSessionInfo }) {
         onClick={() => void unarchiveSession(entry.id)}
         data-testid="archive-row-unarchive"
       >
-        Unarchive
+        {t.archive.unarchive}
       </Button>
     </li>
   )
@@ -175,6 +178,7 @@ function ArchivedGroup({ group }: { group: ArchiveGroup }) {
  * deleted for good after a confirmation, on the computer it is of.
  */
 export function ArchivePage() {
+  const t = useMessages()
   const archived = useAppStore((state) => state.archivedSessions)
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="archive-page">
@@ -182,10 +186,10 @@ export function ArchivePage() {
       <div className="h-11.5 shrink-0 [app-region:drag]" />
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">Archive</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.archive}</h1>
           {archived.length === 0 ? (
             <p className="text-sm text-muted-foreground" data-testid="archive-empty">
-              No archived sessions
+              {t.archive.none}
             </p>
           ) : (
             <div className="flex flex-col gap-6" data-testid="archive-list">

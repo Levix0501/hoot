@@ -39,6 +39,7 @@ import {
 } from '../../../shared/issue-chat'
 import { agentName } from '../../../shared/providers'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
@@ -179,11 +180,12 @@ const pickMedia = (pick: ChatMediaPick): void => {
  * macOS, elsewhere from a menu of the two, as a dialog there picks either.
  */
 export function AttachButton() {
+  const t = useMessages()
   const button = {
     variant: 'ghost',
     size: 'icon-sm',
     className: 'shrink-0 rounded-full text-muted-foreground',
-    'aria-label': 'Attach',
+    'aria-label': t.tasks.attach,
     'data-testid': 'chat-attach',
   } as const
   if (api.filesAndFoldersInOneDialog) {
@@ -206,11 +208,11 @@ export function AttachButton() {
       <DropdownMenuContent align="start" className="w-auto min-w-36" finalFocus={chatField}>
         <DropdownMenuItem onClick={() => pickMedia('files')} data-testid="chat-attach-files">
           <FileIcon className="text-muted-foreground" />
-          Files…
+          {t.tasks.files}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => pickMedia('folders')} data-testid="chat-attach-folders">
           <FolderIcon className="text-muted-foreground" />
-          Folders…
+          {t.tasks.folders}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -236,8 +238,8 @@ interface ProjectOption {
   label: string
 }
 
-/** The item at the end of `ProjectPicker`, which adds a project. */
-const ADD_PROJECT: ProjectOption = { value: -1, label: 'Add Project…' }
+/** The item at the end of `ProjectPicker`, which adds a project, whatever is searched for: it has no name to find. */
+const ADD_PROJECT: ProjectOption = { value: -1, label: '' }
 
 /** What `ProjectPicker` lists: the projects, which scroll, then the item that adds one. */
 interface ProjectGroup {
@@ -254,11 +256,12 @@ const useProjectFound = (): boolean =>
  * none, until the arrows go to the item that adds one (`aimed`).
  */
 function ProjectSearch({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
+  const t = useMessages()
   const found = useProjectFound()
   return (
     <ComboboxPrimitive.Input
-      placeholder="Search projects"
-      aria-label="Projects"
+      placeholder={t.tasks.searchProjects}
+      aria-label={t.sidebar.projects}
       onKeyDown={(event) => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') onAim()
         else if (isEnter(event) && !found && !aimed) {
@@ -279,6 +282,7 @@ function ProjectSearch({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
  * pick it.
  */
 function AddProjectItem({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
+  const t = useMessages()
   const found = useProjectFound()
   return (
     <ComboboxItem
@@ -288,7 +292,7 @@ function AddProjectItem({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
       data-testid="chat-add-project"
     >
       <PlusIcon className="text-muted-foreground" />
-      {ADD_PROJECT.label}
+      {t.tasks.addProject}
     </ComboboxItem>
   )
 }
@@ -418,6 +422,7 @@ export function ProjectChip({
   onChange(projectId: number): void
   testId: string
 }) {
+  const t = useMessages()
   const project = useAppStore(
     (state) => state.projects.find((candidate) => candidate.id === projectId) ?? null,
   )
@@ -431,7 +436,7 @@ export function ProjectChip({
           variant="outline"
           size="xs"
           className="min-w-0 shrink rounded-full px-2.5"
-          aria-label={project === null ? 'Project' : `Project: ${project.name}`}
+          aria-label={project === null ? t.common.project : t.common.projectIs(project.name)}
           data-testid={testId}
           data-project={project?.id ?? ''}
         />
@@ -439,7 +444,7 @@ export function ProjectChip({
     >
       <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate" data-user-text="">
-        {project === null ? 'Project' : project.name}
+        {project === null ? t.common.project : project.name}
       </span>
     </ProjectPicker>
   )
@@ -452,6 +457,7 @@ export function ProjectChip({
  * box, which hides its corners.
  */
 export function ProjectTray() {
+  const t = useMessages()
   const chosen = useIssueChat((state) => state.projectId)
   // `undefined` while no draft is talked about.
   const drafted = useIssueChat(
@@ -476,7 +482,7 @@ export function ProjectTray() {
             variant="ghost"
             size="sm"
             className="max-w-60 min-w-0 rounded-full font-normal hover:bg-accent aria-expanded:bg-accent dark:hover:bg-accent"
-            aria-label={project === null ? 'Project' : `Project: ${project.name}`}
+            aria-label={project === null ? t.common.project : t.common.projectIs(project.name)}
             data-testid="chat-project"
             data-project={project?.id ?? ''}
           />
@@ -487,7 +493,7 @@ export function ProjectTray() {
           className={cn('truncate', project === null && 'text-muted-foreground')}
           data-user-text=""
         >
-          {project === null ? 'Choose project' : project.name}
+          {project === null ? t.tasks.chooseProject : project.name}
         </span>
       </ProjectPicker>
     </div>
@@ -717,6 +723,7 @@ function ComposingFolder({ media }: { media: ChatMedia }) {
 
 /** The button that takes something attached off the message being written again. */
 function RemoveButton({ media, className }: { media: ChatMedia; className: string }) {
+  const t = useMessages()
   return (
     <button
       type="button"
@@ -728,7 +735,7 @@ function RemoveButton({ media, className }: { media: ChatMedia; className: strin
         'pointer-events-none absolute isolate flex size-4 cursor-default items-center justify-center rounded-full bg-background text-background opacity-0 shadow-sm outline-none before:absolute before:inset-0 before:-z-10 before:rounded-full before:bg-muted-foreground group-hover/attached:pointer-events-auto group-hover/attached:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
         className,
       )}
-      aria-label={`Remove ${media.name}`}
+      aria-label={t.tasks.removeAttachment(media.name)}
       data-testid="chat-detach"
     >
       <XIcon className="size-3" strokeWidth={2} />

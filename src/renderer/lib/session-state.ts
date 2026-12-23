@@ -1,4 +1,5 @@
 import type { HookEventReport } from '../../shared/hoot-cli'
+import { messages } from '../../shared/i18n/messages'
 import { describeExit, isClaudeCodeWorkingTitle, type SessionExit } from '../../shared/session'
 import type { ToolId } from '../../shared/tools'
 import { afterProgramStatus, type ProgramState } from '../../shared/program-status'
@@ -323,27 +324,16 @@ export function stampStateSince<Session extends StampedSession>(
   return stamped ? after : null
 }
 
-/** The names of the states of running sessions. */
-const STATE_NAMES: Record<Exclude<SessionState, 'ended' | 'ended-unexpectedly'>, string> = {
-  offline: 'Offline',
-  starting: 'Starting',
-  working: 'Working',
-  waiting: 'Waiting for you',
-  done: 'Done',
-  idle: 'Idle',
-  error: 'Stopped by an error',
-  running: 'Running',
-}
-
 /**
  * What a session's light says to screen readers: the name of its state, or
  * for a session that ended, how it ended, in a sentence.
  */
 export function stateDescription(state: SessionState, exit: SessionExit | null): string {
+  const t = messages()
   if (state === 'ended' || state === 'ended-unexpectedly') {
-    return exit ? describeExit(exit) : 'The session has ended.'
+    return exit ? describeExit(exit) : t.sessions.ended
   }
-  return STATE_NAMES[state]
+  return t.sessions.states[state]
 }
 
 /**
@@ -351,20 +341,19 @@ export function stateDescription(state: SessionState, exit: SessionExit | null):
  * several sessions (a project's, a worktree's, a group's title or a sidebar
  * tab) picks its light from: first the states that need the user, the most
  * pressing first, then those of sessions at work, and last those of sessions
- * that run quietly. Each comes with how the row's description counts its
- * sessions in it: for one session, and for more.
+ * that run quietly.
  */
-const SUMMED_UP: ReadonlyArray<[SessionState, string, string]> = [
-  ['waiting', 'session waiting for you', 'sessions waiting for you'],
-  ['ended-unexpectedly', 'session ended unexpectedly', 'sessions ended unexpectedly'],
-  ['error', 'session stopped by an error', 'sessions stopped by an error'],
-  ['ended', 'session ended', 'sessions ended'],
-  ['done', 'session done', 'sessions done'],
-  ['working', 'session working', 'sessions working'],
-  ['starting', 'session starting', 'sessions starting'],
-  ['offline', 'session offline', 'sessions offline'],
-  ['idle', 'session idle', 'sessions idle'],
-  ['running', 'session running', 'sessions running'],
+const SUMMED_UP: readonly SessionState[] = [
+  'waiting',
+  'ended-unexpectedly',
+  'error',
+  'ended',
+  'done',
+  'working',
+  'starting',
+  'offline',
+  'idle',
+  'running',
 ]
 
 /**
@@ -383,11 +372,15 @@ export interface SessionsSummary {
  * order; `null` without sessions.
  */
 export function sessionsSummary(states: readonly SessionState[]): SessionsSummary | null {
-  const counted = SUMMED_UP.flatMap(([state, one, more]) => {
+  const t = messages()
+  const counted = SUMMED_UP.flatMap((state) => {
     const count = states.filter((candidate) => candidate === state).length
     if (count === 0) return []
-    return [{ state, text: count === 1 ? `1 ${one}` : `${count} ${more}` }]
+    return [{ state, text: t.sessions.summed[state](count) }]
   })
   if (counted.length === 0) return null
-  return { state: counted[0]!.state, description: counted.map(({ text }) => text).join(', ') }
+  return {
+    state: counted[0]!.state,
+    description: counted.map(({ text }) => text).join(t.common.comma),
+  }
 }

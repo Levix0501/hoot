@@ -4,11 +4,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AZURE_PATH,
   catalogModelIds,
+  planName,
   presetPlan,
   type ProviderPreset,
   type WireFormat,
 } from '../../../shared/providers'
+import { searchable } from '../../../shared/search'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { addressesOf, draftCatalog, withPlan, type FormDraft } from '../../lib/provider-draft'
 import { useAppStore } from '../../store/app-store'
 import { Checkbox } from '../ui/checkbox'
@@ -53,6 +56,7 @@ function KeyField({
   autoFocus?: boolean
   onEnter?: () => void
 }) {
+  const t = useMessages()
   const [shown, setShown] = useState(false)
   return (
     <InputGroup>
@@ -77,14 +81,16 @@ function KeyField({
             render={
               <InputGroupButton
                 size="icon-xs"
-                aria-label={shown ? 'Hide key' : 'Show key'}
+                aria-label={shown ? t.settings.providers.hideKey : t.settings.providers.showKey}
                 onClick={() => setShown(!shown)}
               />
             }
           >
             {shown ? <EyeOffIcon /> : <EyeIcon />}
           </TooltipTrigger>
-          <TooltipContent>{shown ? 'Hide key' : 'Show key'}</TooltipContent>
+          <TooltipContent>
+            {shown ? t.settings.providers.hideKey : t.settings.providers.showKey}
+          </TooltipContent>
         </Tooltip>
         {keyUrl !== null && (
           <Tooltip>
@@ -92,14 +98,14 @@ function KeyField({
               render={
                 <InputGroupButton
                   size="icon-xs"
-                  aria-label="Get a key"
+                  aria-label={t.settings.providers.getKey}
                   onClick={() => api.openExternalLink(keyUrl)}
                 />
               }
             >
               <ArrowUpRightIcon />
             </TooltipTrigger>
-            <TooltipContent>Get a key</TooltipContent>
+            <TooltipContent>{t.settings.providers.getKey}</TooltipContent>
           </Tooltip>
         )}
       </InputGroupAddon>
@@ -139,6 +145,7 @@ function ModelPicker({
   picked: string[]
   onChange: (picked: string[]) => void
 }) {
+  const t = useMessages()
   const [query, setQuery] = useState('')
   // The picks the order was last made with.
   const [leading, setLeading] = useState<string[]>(picked)
@@ -148,9 +155,7 @@ function ModelPicker({
   const listRef = useRef<HTMLDivElement>(null)
   const all = [...typed, ...catalog.filter((id) => !typed.includes(id))]
   const wanted = query.trim()
-  const shown = arranged(all, leading).filter((id) =>
-    id.toLowerCase().includes(wanted.toLowerCase()),
-  )
+  const shown = arranged(all, leading).filter((id) => searchable(id).includes(searchable(wanted)))
   const canType = wanted !== '' && !all.includes(wanted)
   const count = shown.length + (canType ? 1 : 0)
   const pickedShown = shown.filter((id) => picked.includes(id)).length
@@ -199,13 +204,17 @@ function ModelPicker({
                   indeterminate={pickedShown > 0 && !allPicked}
                   disabled={shown.length === 0}
                   onCheckedChange={toggleAll}
-                  aria-label={allPicked ? 'Deselect all' : 'Select all'}
+                  aria-label={
+                    allPicked ? t.settings.providers.deselectAll : t.settings.providers.selectAll
+                  }
                   className={ALL_BOX}
                   data-testid="provider-models-all"
                 />
               }
             />
-            <TooltipContent>{allPicked ? 'Deselect all' : 'Select all'}</TooltipContent>
+            <TooltipContent>
+              {allPicked ? t.settings.providers.deselectAll : t.settings.providers.selectAll}
+            </TooltipContent>
           </Tooltip>
         )}
         {/* The search's own mark, which sets it apart from a row, ticked or not. */}
@@ -228,8 +237,12 @@ function ModelPicker({
           }}
           spellCheck={false}
           autoComplete="off"
-          placeholder={all.length > 0 ? 'Search models…' : 'Add model…'}
-          aria-label="Search models"
+          placeholder={
+            all.length > 0
+              ? t.settings.providers.searchModelsPlaceholder
+              : t.settings.providers.addModel
+          }
+          aria-label={t.settings.providers.searchModels}
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           data-testid="provider-models-search"
         />
@@ -274,7 +287,7 @@ function ModelPicker({
               data-testid="provider-model-add"
             >
               <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">Add “{wanted}”</span>
+              <span className="min-w-0 flex-1 truncate">{t.settings.providers.add(wanted)}</span>
             </div>
           )}
         </div>
@@ -348,9 +361,10 @@ function UrlsField({
 
 /** A preset's addresses, which its plan fixes: read-only, to be seen and copied. */
 function AddressList({ urls }: { urls: Partial<Record<WireFormat, string>> }) {
+  const t = useMessages()
   if (FORMATS.every((format) => (urls[format] ?? '') === '')) return null
   return (
-    <Field label="Addresses">
+    <Field label={t.settings.providers.addresses}>
       <div data-testid="provider-addresses">
         <UrlsField urls={urls} />
       </div>
@@ -367,10 +381,11 @@ function PlanField({
   draft: FormDraft
   onChange: (draft: FormDraft) => void
 }) {
+  const t = useMessages()
   const catalogs = useAppStore((state) => state.modelCatalogs)
   const plans = preset.plans ?? []
   if (plans.length === 0) return null
-  const label = preset.planLabel ?? 'Plan'
+  const label = t.settings.providers[preset.planLabel ?? 'plan']
   const pick = (value: unknown) => {
     if (typeof value === 'string') onChange(withPlan(draft, preset, value, catalogs))
   }
@@ -381,7 +396,7 @@ function PlanField({
           <TabsList className="w-full">
             {plans.map((plan) => (
               <TabsTrigger key={plan.id} value={plan.id} className="text-xs">
-                {plan.name}
+                {planName(plan)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -389,7 +404,7 @@ function PlanField({
       </Field>
     )
   }
-  const items = plans.map((plan) => ({ value: plan.id, label: plan.name }))
+  const items = plans.map((plan) => ({ value: plan.id, label: planName(plan) }))
   return (
     <Field label={label}>
       <Select items={items} value={draft.planId} onValueChange={pick}>
@@ -430,6 +445,7 @@ export function ProviderFields({
   onSubmit: () => void
   autoFocus?: boolean
 }) {
+  const t = useMessages()
   const catalogs = useAppStore((state) => state.modelCatalogs)
   const plan = preset === null ? null : presetPlan(preset, draft.planId)
   const keyUrl = plan?.keyUrl ?? preset?.keyUrl ?? null
@@ -437,7 +453,7 @@ export function ProviderFields({
   return (
     <div className="flex flex-col gap-4">
       {preset === null && (
-        <Field label="Addresses">
+        <Field label={t.settings.providers.addresses}>
           <UrlsField
             urls={draft.urls}
             onChange={(urls) => onChange({ ...draft, urls })}
@@ -448,7 +464,7 @@ export function ProviderFields({
       {preset !== null && <PlanField preset={preset} draft={draft} onChange={onChange} />}
       {preset !== null && <AddressList urls={addressesOf(preset, draft)} />}
       {preset?.endpoint !== undefined && (
-        <Field label="Endpoint" htmlFor="provider-endpoint">
+        <Field label={t.settings.providers.endpoint} htmlFor="provider-endpoint">
           <InputGroup>
             <InputGroupInput
               id="provider-endpoint"
@@ -467,7 +483,7 @@ export function ProviderFields({
         </Field>
       )}
       {preset?.cloud === 'vertex' ? (
-        <Field label="Project" htmlFor="provider-project">
+        <Field label={t.common.project} htmlFor="provider-project">
           <Input
             id="provider-project"
             value={draft.project}
@@ -483,7 +499,7 @@ export function ProviderFields({
           />
         </Field>
       ) : (
-        <Field label="API key" htmlFor="provider-key">
+        <Field label={t.settings.providers.key} htmlFor="provider-key">
           <KeyField
             value={draft.apiKey}
             onChange={(apiKey) => onChange({ ...draft, apiKey })}
@@ -493,7 +509,7 @@ export function ProviderFields({
           />
         </Field>
       )}
-      <Field label="Models">
+      <Field label={t.settings.providers.models}>
         <ModelPicker
           // A new list for another plan's catalog.
           key={catalog ?? 'none'}

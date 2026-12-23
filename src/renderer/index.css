@@ -159,6 +159,22 @@
   html {
     @apply font-sans font-normal antialiased;
   }
+  /*
+   * The interface's sentences break between words in Korean, and between
+   * phrases in Japanese, not between any two characters. The documents shown
+   * in it, which may be in any language, do as they do anywhere.
+   */
+  html:lang(ko) {
+    overflow-wrap: break-word;
+    word-break: keep-all;
+  }
+  html:lang(ja) {
+    line-break: strict;
+    word-break: auto-phrase;
+  }
+  .notra-content {
+    word-break: normal;
+  }
   html,
   body,
   #root {

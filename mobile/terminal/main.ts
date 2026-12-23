@@ -96,9 +96,10 @@ function keySequence(terminal: Terminal, key: TerminalKey): string {
   }
 }
 
-function start({ scheme, fontSize, windowsPty }: PageOptions): void {
+function start({ scheme, fontSize, windowsPty, inputLabel }: PageOptions): void {
   const theme = terminalTheme(scheme)
   document.documentElement.style.setProperty('--background', theme.background ?? '#000')
+  Terminal.strings.promptLabel = inputLabel
   const terminal = new Terminal({
     allowProposedApi: true,
     scrollback: SCROLLBACK_LINES,
@@ -248,6 +249,7 @@ const options: PageOptions = window.hootOptions ?? {
   scheme: 'dark',
   fontSize: 12,
   windowsPty: null,
+  inputLabel: 'Terminal input',
 }
 // Cells are measured with the font the terminal opens with.
 void document.fonts

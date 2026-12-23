@@ -11,6 +11,7 @@ import {
   type SavedSessionInfo,
 } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
+import { messages } from '../../shared/i18n/messages'
 import { defaultSessionName, type SessionInfo } from '../../shared/session'
 import type { CodingToolId } from '../../shared/tools'
 import { isWithin } from '../../shared/worktrees'
@@ -197,7 +198,7 @@ export class ChatManager extends EventEmitter<{
     this.trash =
       options.trash ??
       (async () => {
-        throw new Error('There is no Trash to move the folder to.')
+        throw new Error(messages().sessions.noTrash)
       })
   }
 

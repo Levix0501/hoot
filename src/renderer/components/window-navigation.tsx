@@ -1,5 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react'
 import { api } from '../lib/api'
+import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { canStep } from '../store/page-history'
 import { BUTTON_CLASS, NavigationButton } from './navigation-button'
@@ -57,6 +58,7 @@ export function useTopRowInset(): number | undefined {
  * from another button's within 300 ms.
  */
 export function WindowNavigation() {
+  const t = useMessages()
   const fullScreen = useAppStore((state) => state.fullScreen)
   const start = useNavigationStart()
   const canGoBack = useAppStore((state) => canStep(state.history, -1))
@@ -66,37 +68,37 @@ export function WindowNavigation() {
 
   return (
     <nav
-      aria-label="Navigation"
+      aria-label={t.window.navigation}
       className="fixed top-0 left-0 z-20 flex h-11.5 items-center gap-1 transition-[padding] duration-200 ease-linear [app-region:drag] *:[app-region:no-drag]"
       style={{ paddingLeft: start }}
       data-testid="window-navigation"
       data-full-screen={fullScreen}
     >
       <TooltipProvider delay={700} timeout={300}>
-        <NavigationButton label="Toggle sidebar" shortcut="⌘B">
+        <NavigationButton label={t.window.toggleSidebar} shortcut="⌘B">
           <SidebarTrigger className={BUTTON_CLASS} data-testid="toggle-sidebar" />
         </NavigationButton>
-        <NavigationButton label="Back" shortcut="⌘[">
+        <NavigationButton label={t.window.back} shortcut="⌘[">
           <Button
             variant="ghost"
             size="icon-sm"
             className={BUTTON_CLASS}
             disabled={!canGoBack}
             onClick={goBack}
-            aria-label="Back"
+            aria-label={t.window.back}
             data-testid="go-back"
           >
             <ArrowLeftIcon />
           </Button>
         </NavigationButton>
-        <NavigationButton label="Forward" shortcut="⌘]">
+        <NavigationButton label={t.window.forward} shortcut="⌘]">
           <Button
             variant="ghost"
             size="icon-sm"
             className={BUTTON_CLASS}
             disabled={!canGoForward}
             onClick={goForward}
-            aria-label="Forward"
+            aria-label={t.window.forward}
             data-testid="go-forward"
           >
             <ArrowRightIcon />

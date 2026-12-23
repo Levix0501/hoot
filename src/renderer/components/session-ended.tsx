@@ -1,5 +1,6 @@
 import { PlayIcon, XIcon } from 'lucide-react'
 import { describeExit, isNormalExit } from '../../shared/session'
+import { useMessages } from '../lib/messages'
 import { useAppStore, type UiSession } from '../store/app-store'
 import { Button } from './ui/button'
 
@@ -18,6 +19,7 @@ export function SessionEnded({
   session: UiSession
   inPlace?: boolean
 }) {
+  const t = useMessages()
   const closeSession = useAppStore((state) => state.closeSession)
   const resumeChat = useAppStore((state) => state.resumeChat)
   const resumeSavedSession = useAppStore((state) => state.resumeSavedSession)
@@ -63,7 +65,7 @@ export function SessionEnded({
         data-testid={resumable ? 'session-ended-resume' : 'session-ended-close'}
       >
         {resumable ? <PlayIcon /> : <XIcon />}
-        {resumable ? 'Resume' : 'Close'}
+        {resumable ? t.sessions.resume : t.common.close}
       </Button>
     </div>
   )

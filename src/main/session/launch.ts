@@ -26,6 +26,7 @@ import {
   type ToolId,
 } from '../../shared/tools'
 import { belowMinimumVersion, minimumVersionText } from '../../shared/agents'
+import { messages } from '../../shared/i18n/messages'
 import { findAgentCommand } from '../agents/agent-command'
 import { setEnvVariable, type Env } from '../env/env'
 import {
@@ -380,7 +381,9 @@ async function writeClaudeSettings(
   } catch (error) {
     await fs.rm(file, { force: true }).catch(() => {})
     throw new SessionError(
-      `Could not write the session's settings: ${error instanceof Error ? error.message : String(error)}`,
+      messages().sessions.couldNotWriteSettings(
+        error instanceof Error ? error.message : String(error),
+      ),
     )
   }
   return file
@@ -474,7 +477,9 @@ async function writePiProvider(context: LaunchContext, given: PiSessionProvider)
   } catch (error) {
     await fs.rm(file, { force: true }).catch(() => {})
     throw new SessionError(
-      `Could not write the session's provider: ${error instanceof Error ? error.message : String(error)}`,
+      messages().sessions.couldNotWriteProvider(
+        error instanceof Error ? error.message : String(error),
+      ),
     )
   }
 }
@@ -527,7 +532,9 @@ async function writeIssueFolder(cwd: string, issue: SentIssue): Promise<string> 
   } catch (error) {
     if (folder !== null) await fs.rm(folder, { recursive: true, force: true }).catch(() => {})
     throw new SessionError(
-      `Could not write the issue's file: ${error instanceof Error ? error.message : String(error)}`,
+      messages().sessions.couldNotWriteIssue(
+        error instanceof Error ? error.message : String(error),
+      ),
     )
   }
 }
@@ -557,7 +564,7 @@ export async function issueAgentFirstMessage(
 async function checkFolder(cwd: string): Promise<void> {
   const stats = await fs.stat(cwd).catch(() => null)
   if (!stats?.isDirectory()) {
-    throw new SessionError(`The folder no longer exists: ${cwd}`)
+    throw new SessionError(messages().sessions.folderGone(cwd))
   }
 }
 
@@ -665,11 +672,11 @@ export async function agentCommandOf(
 ): Promise<string> {
   const found = await findAgentCommand(tool.id, tool.command, env, home)
   if (!found) {
-    throw new SessionError(`${tool.label} is not installed. Install it on the Agents page.`)
+    throw new SessionError(messages().sessions.notInstalled(tool.label))
   }
   const reported = await version(found)
   if (reported !== null && belowMinimumVersion(tool.id, reported)) {
-    throw new SessionError(`${minimumVersionText(tool.id)}. Update it on the Agents page.`)
+    throw new SessionError(messages().sessions.tooOld(minimumVersionText(tool.id)))
   }
   return found
 }
@@ -716,7 +723,7 @@ export async function resolveLaunch(
 ): Promise<SessionLaunch> {
   const tool = getTool(toolId)
   if (issue !== null && tool.id !== 'claude') {
-    throw new SessionError(`An issue cannot be sent to ${tool.label}.`)
+    throw new SessionError(messages().sessions.noIssueTo(tool.label))
   }
   if (tool.command === null) {
     await checkFolder(cwd)
@@ -741,7 +748,10 @@ export async function resolveLaunch(
   )
   const program = await commandProgram(found, login.env).catch((error: unknown) => {
     throw new SessionError(
-      `Could not start ${tool.label}: ${error instanceof Error ? error.message : String(error)}`,
+      messages().sessions.couldNotStartBecause(
+        tool.label,
+        error instanceof Error ? error.message : String(error),
+      ),
     )
   })
   const env = buildSessionEnv(login.env, {
@@ -860,7 +870,7 @@ export async function resolveLaunch(
       const model = agent.model ?? providerFirstModel('pi', provider, context.catalogs())
       const given = model === null ? null : piSessionProvider(provider, context.catalogs(), model)
       if (model === null || given === null) {
-        throw new SessionError(`${tool.label} cannot run ${provider.name}.`)
+        throw new SessionError(messages().agents.cannotRunProvider(tool.label, provider.name))
       }
       settingsFile = await writePiProvider(context, given)
       env[HOOT_ENV.piProvider] = settingsFile

@@ -6,6 +6,7 @@ import type { RemoteProject } from '../../remote/host'
 import { useHoot } from '../../state/store'
 import { addToQueue } from '../../state/task-actions'
 import { chooseAgent, chooseProject } from '../../ui/choose'
+import { useMessages } from '../../ui/messages'
 import { PrimaryButton, PriorityChip, ProjectChip } from '../../ui/tasks'
 import { useColors } from '../../ui/theme'
 
@@ -18,6 +19,7 @@ const SHEET_GONE_MS = 450
  * the agent it waits for.
  */
 export default function NewIssue() {
+  const t = useMessages()
   const { computer: computerId } = useLocalSearchParams<{ computer: string }>()
   const colors = useColors()
   const view = useHoot((state) => state.views[computerId])
@@ -60,7 +62,7 @@ export default function NewIssue() {
       <TextInput
         value={title}
         onChangeText={setTitle}
-        placeholder="Issue title"
+        placeholder={t.issues.titlePlaceholder}
         placeholderTextColor={colors.faint}
         autoFocus
         style={[styles.title, { color: colors.foreground }]}
@@ -68,7 +70,7 @@ export default function NewIssue() {
       <TextInput
         value={description}
         onChangeText={setDescription}
-        placeholder="Add description…"
+        placeholder={t.issues.addDescription}
         placeholderTextColor={colors.faint}
         multiline
         style={[styles.description, { color: colors.foreground }]}
@@ -83,7 +85,7 @@ export default function NewIssue() {
           />
         </View>
         <PrimaryButton
-          label="Add to queue"
+          label={t.tasks.addToQueue}
           onPress={add}
           disabled={!connected || adding || title.trim() === '' || agents.length === 0}
         />

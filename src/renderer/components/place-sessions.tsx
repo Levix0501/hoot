@@ -1,6 +1,7 @@
 import { ChevronRightIcon, HistoryIcon } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
+import { useMessages } from '../lib/messages'
 import {
   sessionsSummary,
   sessionState,
@@ -341,6 +342,7 @@ function ClosedSessions({
   closed: readonly SavedSessionInfo[]
   depth: Depth
 }) {
+  const t = useMessages()
   const shown = useAppStore((state) => state.shownClosedSessions.has(place))
   const setShown = useAppStore((state) => state.setClosedSessionsShown)
   if (closed.length === 0) return null
@@ -361,7 +363,7 @@ function ClosedSessions({
       >
         <HistoryIcon className="size-3.5" />
         <span className="tabular-nums" data-testid="closed-sessions-count">
-          {closed.length} closed
+          {t.sessions.closed(closed.length)}
         </span>
         <Chevron expanded={shown} className="size-3.5" />
       </CollapsibleTrigger>

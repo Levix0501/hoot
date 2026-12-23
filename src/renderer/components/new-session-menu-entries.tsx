@@ -2,6 +2,7 @@ import { MonitorIcon } from 'lucide-react'
 import { parseRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { useRemoteAgentChoices } from '../lib/agent-choices'
+import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { AgentChoiceLabel, ChatAgentMenuEntries } from './chat-agent-menu'
 import { useComputers } from './issues/use-issue-projects'
@@ -26,19 +27,20 @@ export function RemoteAgentMenuEntries({
   onSelect: (agentId: string) => void
   testId: string
 }) {
+  const t = useMessages()
   const agents = useRemoteAgentChoices(computerId)
   const { Item } = components
   if (agents === null) {
     return (
       <Item disabled data-testid={`${testId}s-checking`}>
-        Checking…
+        {t.common.checking}
       </Item>
     )
   }
   if (agents.length === 0) {
     return (
       <Item disabled data-testid={`${testId}s-none`}>
-        No agents
+        {t.common.noAgents}
       </Item>
     )
   }
@@ -154,6 +156,7 @@ export function NewSessionMenuEntries({
   worktreePath: string | null
   testId: string
 }) {
+  const t = useMessages()
   const newWorktreeSession = useAppStore((state) => state.newWorktreeSession)
   const newTerminalSession = useAppStore((state) => state.newTerminalSession)
   const { Item } = components
@@ -165,7 +168,7 @@ export function NewSessionMenuEntries({
         projectRoot={projectRoot}
         onSelect={(agentId) => void newWorktreeSession(projectRoot, worktreePath, agentId)}
         testId={testId}
-        failure="Could not start a session."
+        failure={t.common.couldNotStartSession}
       />
       <Item
         onClick={() => newTerminalSession(projectRoot, worktreePath)}

@@ -9,6 +9,13 @@ const config = getDefaultConfig(__dirname)
 // show, as the desktop shows them.
 config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../src')]
 
+// The development server serves what an `import()` loads as a bundle of its own, by its path from
+// this folder, which `../src`, where the messages of each language are, has none of. Without
+// those bundles all of it is in the app's one bundle, as in a release.
+const { rewriteRequestUrl } = config.server
+config.server.rewriteRequestUrl = (url) =>
+  rewriteRequestUrl(url).replace(/([?&])lazy=true/, '$1lazy=false')
+
 // What the phone's JavaScript engine lacks, before any module runs.
 const { getPolyfills } = config.serializer
 config.serializer.getPolyfills = (options) => [

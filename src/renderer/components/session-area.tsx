@@ -2,6 +2,7 @@ import { FolderPlusIcon, SquareTerminalIcon } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { TERMINAL_MIN_WIDTH } from '../../shared/file-panel'
 import { CHATS_FOLDER } from '../../shared/files'
+import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { useRemoteStore } from '../store/remote-store'
@@ -71,6 +72,7 @@ export function WorkspacePage({
 
 /** The empty page, shown when the main area shows no other page. */
 export function NoSession() {
+  const t = useMessages()
   // This computer's, or another computer's in its group.
   const hasProjects = useAppStore((state) => state.projects.length > 0)
   const hasRemoteProjects = useRemoteStore(
@@ -86,18 +88,18 @@ export function NoSession() {
           <EmptyMedia variant="icon">
             <SquareTerminalIcon />
           </EmptyMedia>
-          <EmptyTitle>No session</EmptyTitle>
+          <EmptyTitle>{t.sessions.none}</EmptyTitle>
           <EmptyDescription>
             {hasProjects || hasRemoteProjects
-              ? 'Start a session from a project in the sidebar.'
-              : 'Add a project to get started.'}
+              ? t.sessions.startFromProject
+              : t.sessions.addProjectFirst}
           </EmptyDescription>
         </EmptyHeader>
         {!hasProjects && !hasRemoteProjects && (
           <EmptyContent>
             <Button onClick={() => void addProject()}>
               <FolderPlusIcon />
-              Add Project
+              {t.projects.add}
             </Button>
           </EmptyContent>
         )}

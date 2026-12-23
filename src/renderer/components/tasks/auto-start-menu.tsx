@@ -1,5 +1,6 @@
 import { ListVideoIcon } from 'lucide-react'
 import { AUTO_START_LIMITS, AUTO_START_OFF } from '../../../shared/auto-start'
+import { useMessages } from '../../lib/messages'
 import { useWorkQueue } from '../../store/work-queue-store'
 import { Button } from '../ui/button'
 import {
@@ -19,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
  * with the number while it does.
  */
 export function AutoStartMenu() {
+  const t = useMessages()
   const limit = useWorkQueue((state) => state.autoStart)
   const setAutoStart = useWorkQueue((state) => state.setAutoStart)
   const on = limit !== AUTO_START_OFF
@@ -33,7 +35,7 @@ export function AutoStartMenu() {
                   variant="ghost"
                   size={on ? 'sm' : 'icon-sm'}
                   className="shrink-0 [app-region:no-drag]"
-                  aria-label="Auto-start"
+                  aria-label={t.tasks.autoStart}
                   data-testid="auto-start"
                   data-limit={limit}
                 />
@@ -44,11 +46,11 @@ export function AutoStartMenu() {
           <ListVideoIcon data-icon={on ? 'inline-start' : undefined} />
           {on && <span className="tabular-nums">{limit}</span>}
         </TooltipTrigger>
-        <TooltipContent side="bottom">Auto-start</TooltipContent>
+        <TooltipContent side="bottom">{t.tasks.autoStart}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-auto min-w-36 [app-region:no-drag]">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Auto-start</DropdownMenuLabel>
+          <DropdownMenuLabel>{t.tasks.autoStart}</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={limit}
             onValueChange={(value: unknown) => setAutoStart(Number(value))}
@@ -58,7 +60,7 @@ export function AutoStartMenu() {
               value={AUTO_START_OFF}
               data-testid={`auto-start-${AUTO_START_OFF}`}
             >
-              Off
+              {t.tasks.autoStartOff}
             </DropdownMenuRadioItem>
             {AUTO_START_LIMITS.map((count) => (
               <DropdownMenuRadioItem
@@ -67,7 +69,7 @@ export function AutoStartMenu() {
                 value={count}
                 data-testid={`auto-start-${count}`}
               >
-                {`${count} at a time`}
+                {t.tasks.atATime(count)}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

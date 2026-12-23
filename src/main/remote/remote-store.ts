@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import Conf from 'conf'
 import { z } from 'zod'
+import { messages } from '../../shared/i18n/messages'
 import { MAX_REMOTE_SLOT, type RemoteProject } from '../../shared/remote'
 import { certificateDer, fingerprintOf, makeCertificate, type Certificate } from './certificate'
 import { remoteProjects } from './remote-protocol'
@@ -167,7 +168,7 @@ export class RemoteStore {
    */
   newSlot(): number {
     const given = this.firstFreeSlot()
-    if (given > MAX_REMOTE_SLOT) throw new Error('No more computers can be added.')
+    if (given > MAX_REMOTE_SLOT) throw new Error(messages().computers.tooMany)
     this.save(() => this.config.set('remoteNextSlot', given + 1))
     return given
   }

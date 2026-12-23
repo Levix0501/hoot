@@ -1,13 +1,14 @@
 import { ChevronRightIcon, XIcon } from 'lucide-react'
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
-import { isSubmitKey, MODIFIER_KEYS } from '../lib/shortcuts'
+import { useMessages } from '../lib/messages'
+import { isSubmitKey } from '../lib/shortcuts'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay } from '../store/app-store'
 import { DescriptionEditor, type DescriptionEditorHandle } from './issues/description-editor'
 import { TitleField } from './issues/title-field'
+import { SubmitHint } from './submit-hint'
 import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from './ui/dialog'
-import { Kbd, KbdGroup } from './ui/kbd'
 
 export interface ComposerDialogHandle {
   /** Hands on what was typed in the body editor and returns its current Markdown, if mounted. */
@@ -64,12 +65,12 @@ export function ComposerDialog({
   title,
   onTitleChange,
   titlePlaceholder,
-  titleAriaLabel = 'Title',
+  titleAriaLabel,
   titleMaxLength,
   body,
   onBodyChange,
   onBodyEmptyChange,
-  bodyPlaceholder = 'Press / to insert blocks',
+  bodyPlaceholder,
   bodyAriaLabel,
   bodyMediaPlaceId,
   editorKey,
@@ -84,6 +85,7 @@ export function ComposerDialog({
   bodyTestId,
   ref,
 }: ComposerDialogProps) {
+  const t = useMessages()
   const titleRef = useRef<HTMLTextAreaElement>(null)
   const bodyRef = useRef<DescriptionEditorHandle>(null)
 
@@ -125,7 +127,12 @@ export function ComposerDialog({
           <div className="flex-1" />
           <DialogClose
             render={
-              <Button variant="ghost" size="icon-sm" aria-label="Close" data-testid={closeTestId} />
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t.common.close}
+                data-testid={closeTestId}
+              />
             }
           >
             <XIcon />
@@ -155,7 +162,7 @@ export function ComposerDialog({
             onChange={onTitleChange}
             onEnter={() => bodyRef.current?.focus()}
             placeholder={titlePlaceholder}
-            aria-label={titleAriaLabel}
+            aria-label={titleAriaLabel ?? t.common.title}
             className="text-2xl font-semibold md:text-2xl"
             data-user-text=""
             data-testid={titleTestId}
@@ -166,7 +173,7 @@ export function ComposerDialog({
             markdown={body}
             onChange={onBodyChange}
             onEmptyChange={onBodyEmptyChange}
-            placeholder={bodyPlaceholder}
+            placeholder={bodyPlaceholder ?? t.common.insertBlocks}
             ariaLabel={bodyAriaLabel}
             blockHandle
             mediaPlaceId={bodyMediaPlaceId}
@@ -179,11 +186,7 @@ export function ComposerDialog({
 
         <div className="flex shrink-0 items-center gap-1.5 border-t px-4 py-3">
           {footerStart}
-          <div className="flex-1" />
-          <KbdGroup aria-hidden className="mr-1.5">
-            <Kbd>{MODIFIER_KEYS.mod}</Kbd>
-            <Kbd>↵</Kbd>
-          </KbdGroup>
+          <SubmitHint />
           {footerEnd}
         </div>
       </DialogContent>

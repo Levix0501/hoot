@@ -3,7 +3,6 @@ import './markdown-editor.css'
 import { Editor, Extension } from '@tiptap/core'
 import {
   NotraEditorView,
-  createDictionary,
   createNotraExtensions,
   isPreservingMarkdownSource,
   markdownFeatures,
@@ -26,8 +25,11 @@ import {
   referencedEntry,
   type PanelFolder,
 } from '../../../shared/files'
+import { messages } from '../../../shared/i18n/messages'
 import { browserLink } from '../../../shared/links'
 import { api } from '../../lib/api'
+import { editorDictionary, useEditorLanguage } from '../../lib/editor-language'
+import { useMessages } from '../../lib/messages'
 import {
   editStateKey,
   focusNextEditor,
@@ -88,11 +90,11 @@ function pictureUrl(
   const scheme = /^[A-Za-z][A-Za-z\d+.-]*:/.exec(src)?.[0].toLowerCase()
   if (scheme !== undefined) {
     if (SHOWN_PICTURE_SCHEMES.has(scheme)) return src
-    throw new Error(`Pictures at ${scheme} addresses are not shown.`)
+    throw new Error(messages().files.picturesNotShown(scheme))
   }
   if (src.startsWith('//')) return `https:${src}`
   const file = referencedEntry(document, src, top)
-  if (file === null || isFolderPath(file)) throw new Error(`"${src}" is not a file of the folder.`)
+  if (file === null || isFolderPath(file)) throw new Error(messages().files.notOfFolder(src))
   let url = pictures.get(file)
   if (url === undefined) {
     url = readPicture(folder, file)
@@ -108,7 +110,7 @@ async function readPicture(folder: PanelFolder, file: string): Promise<string> {
   if (result.kind === 'text' && entryExtension(file) === 'svg') {
     return URL.createObjectURL(new Blob([result.content], { type: 'image/svg+xml' }))
   }
-  throw new Error(`"${file}" is not a picture.`)
+  throw new Error(messages().files.notPicture(file))
 }
 
 /**
@@ -186,7 +188,7 @@ function openPreview(
     contentType: 'markdown',
     extensions: [
       ...createNotraExtensions({
-        dictionary: createDictionary(),
+        dictionary: editorDictionary(),
         features: FEATURES,
         markdown: {
           preserveSource: true,
@@ -252,6 +254,7 @@ function MarkdownEditor({
   generation: number
   initialText: string
 }) {
+  const t = useMessages()
   const folderId = folderKey(folder)
   const saveNow = useFilesStore((state) => state.saveNow)
   const setTabView = useFilesStore((state) => state.setTabView)
@@ -267,6 +270,7 @@ function MarkdownEditor({
     [preview],
   )
   const mismatched = useSyncExternalStore(subscribe, () => preview.mismatched)
+  useEditorLanguage(preview.editor)
   const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(
@@ -306,9 +310,8 @@ function MarkdownEditor({
     >
       {mismatched && (
         <Notice>
-          <span className="min-w-0 flex-1" data-testid="markdown-preview-read-only">
-            Saving this file from its preview would write all of it again, so the preview only shows
-            it. Edit its source instead.
+          <span className="min-w-0 grow basis-64" data-testid="markdown-preview-read-only">
+            {t.files.previewReadOnly}
           </span>
           <Button
             size="sm"
@@ -318,7 +321,7 @@ function MarkdownEditor({
               setTabView(folderId, path, 'text')
             }}
           >
-            Show Source
+            {t.files.showSource}
           </Button>
         </Notice>
       )}

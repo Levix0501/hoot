@@ -15,7 +15,7 @@ import {
   canDeleteAgent,
   canRun,
   CLAUDE_ROLE_DEFAULTS,
-  CLAUDE_ROLE_NAMES,
+  claudeRoleName,
   CLAUDE_ROLES,
   findProvider,
   providerMark,
@@ -42,6 +42,7 @@ import {
   type AgentDraft,
 } from '../../lib/agent-draft'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import { AgentIcon, ProviderMarkIcon } from '../provider-icon'
 import { Button } from '../ui/button'
@@ -149,6 +150,7 @@ function ProviderSelect({
   value: string
   onChange: (provider: Provider) => void
 }) {
+  const t = useMessages()
   const providers = useProvidersFor(harness)
   const [adding, setAdding] = useState(false)
   const provider = providers.find((candidate) => candidate.id === value)
@@ -165,7 +167,7 @@ function ProviderSelect({
       >
         <SelectTrigger
           size="sm"
-          aria-label="Provider"
+          aria-label={t.settings.agent.provider}
           className={GHOST}
           data-testid="agent-panel-provider"
         >
@@ -202,7 +204,7 @@ function ProviderSelect({
           <SelectItem value={ADD_PROVIDER} data-testid="agent-provider-add">
             <span className="flex items-center gap-2 text-muted-foreground">
               <PlusIcon className="size-4" />
-              Add provider…
+              {t.settings.agent.addProvider}
             </span>
           </SelectItem>
         </SelectContent>
@@ -244,12 +246,13 @@ function ModelItems({
   groups: { value: string; label: string }[][]
   missing: string | null
 }) {
+  const t = useMessages()
   return (
     <>
       {missing !== null && (
         <>
           <SelectGroup>
-            <SelectLabel>Not offered any more</SelectLabel>
+            <SelectLabel>{t.settings.agent.notOffered}</SelectLabel>
             <SelectItem value={missing}>
               <span className="font-mono text-xs">{missing}</span>
             </SelectItem>
@@ -297,6 +300,7 @@ function ModelSelect({
   state: AgentState | undefined
   onChange: (model: string) => void
 }) {
+  const t = useMessages()
   const catalogs = useAppStore((app) => app.modelCatalogs)
   const groups = modelGroups(draft.harness, provider, state, catalogs)
   const models = groups.flat()
@@ -317,7 +321,7 @@ function ModelSelect({
     >
       <SelectTrigger
         size="sm"
-        aria-label="Model"
+        aria-label={t.settings.agent.model}
         className={cn(GHOST, missing && 'text-destructive')}
         data-testid="agent-panel-model"
       >
@@ -326,7 +330,7 @@ function ModelSelect({
         ) : signedOut ? (
           // Not the placeholder's muted color: the disabled picker alone dims
           // it, as far as the property's name is.
-          <span className="text-foreground">Not signed in</span>
+          <span className="text-foreground">{t.settings.agent.notSignedIn}</span>
         ) : current !== null ? (
           <>
             {missing && <CircleAlertIcon className="size-3.5" />}
@@ -362,6 +366,7 @@ function EffortSelect({
   state: AgentState | undefined
   onChange: (effort: string | null) => void
 }) {
+  const t = useMessages()
   const catalogs = useAppStore((app) => app.modelCatalogs)
   const levels = effortsOf(draft.harness, draft.model, provider, state, catalogs)
   const defaultLevel = defaultEffortOf(draft.harness, draft.model, provider, state, catalogs)
@@ -377,7 +382,7 @@ function EffortSelect({
     >
       <SelectTrigger
         size="sm"
-        aria-label="Effort"
+        aria-label={t.settings.agent.effort}
         className={GHOST}
         data-testid="agent-panel-effort"
       >
@@ -398,7 +403,9 @@ function EffortSelect({
             <SelectItem key={level} value={level} data-testid={`agent-effort-option-${level}`}>
               <span className="font-mono text-xs">{level}</span>
               {level === defaultLevel && (
-                <span className="ml-auto pl-6 text-xs text-muted-foreground">Default</span>
+                <span className="ml-auto pl-6 text-xs text-muted-foreground">
+                  {t.settings.agents.default}
+                </span>
               )}
             </SelectItem>
           ))}
@@ -410,7 +417,7 @@ function EffortSelect({
                 >
                   {stale}
                 </TooltipTrigger>
-                <TooltipContent>Not listed for {draft.model ?? 'this model'}</TooltipContent>
+                <TooltipContent>{t.settings.agent.notListed(draft.model)}</TooltipContent>
               </Tooltip>
             </SelectItem>
           )}
@@ -448,6 +455,7 @@ function RoleSelect({
   /** Given `null` where the role is left to Claude Code. */
   onChange: (model: string | null) => void
 }) {
+  const t = useMessages()
   const shown = value ?? (leaves ? null : runs)
   const missing = shown !== null && !groups.some((models) => models.some((m) => m.value === shown))
   return (
@@ -459,7 +467,11 @@ function RoleSelect({
     >
       <SelectTrigger
         size="sm"
-        aria-label={`${CLAUDE_ROLE_NAMES[role]} model`}
+        aria-label={
+          role === 'subagent'
+            ? t.settings.agent.subagentModel
+            : t.settings.agent.roleModel(claudeRoleName(role))
+        }
         className={cn(GHOST, missing && 'text-destructive')}
         data-testid={`agent-panel-role-${role}`}
       >
@@ -494,6 +506,7 @@ function RoleSelect({
 
 /** The extra arguments of an agent as chips, removed with their ×, and a field that adds more. */
 function ArgsField({ args, onChange }: { args: string[]; onChange: (args: string[]) => void }) {
+  const t = useMessages()
   const [typed, setTyped] = useState('')
   const commit = () => {
     const parts = splitArguments(typed)
@@ -512,7 +525,7 @@ function ArgsField({ args, onChange }: { args: string[]; onChange: (args: string
           <span className="truncate">{displayArgument(argument)}</span>
           <button
             type="button"
-            aria-label={`Remove ${argument}`}
+            aria-label={t.settings.agent.removeArgument(argument)}
             className="flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
             onClick={() => onChange(args.filter((_, at) => at !== index))}
           >
@@ -533,9 +546,9 @@ function ArgsField({ args, onChange }: { args: string[]; onChange: (args: string
           }
         }}
         onBlur={commit}
-        placeholder={args.length === 0 ? 'Add arguments…' : ''}
+        placeholder={args.length === 0 ? t.settings.agent.addArgumentsPlaceholder : ''}
         spellCheck={false}
-        aria-label="Add arguments"
+        aria-label={t.settings.agent.addArguments}
         className="h-6 min-w-24 flex-1 bg-transparent px-1 font-mono text-xs outline-none placeholder:font-sans placeholder:text-muted-foreground"
         data-testid="agent-panel-args"
       />
@@ -545,6 +558,7 @@ function ArgsField({ args, onChange }: { args: string[]; onChange: (args: string
 
 /** The button that copies a command, and says for a moment that it did. */
 function CopyCommandButton({ command }: { command: string }) {
+  const t = useMessages()
   const [copied, markCopied] = useCopied()
   return (
     <Tooltip>
@@ -554,7 +568,7 @@ function CopyCommandButton({ command }: { command: string }) {
             variant="ghost"
             size="icon-xs"
             className="text-muted-foreground"
-            aria-label="Copy command"
+            aria-label={t.settings.agent.copyCommand}
             onClick={() => {
               api.writeClipboardText(command)
               markCopied()
@@ -565,7 +579,9 @@ function CopyCommandButton({ command }: { command: string }) {
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
       </TooltipTrigger>
-      <TooltipContent>{copied ? 'Copied' : 'Copy command'}</TooltipContent>
+      <TooltipContent>
+        {copied ? t.settings.agent.copied : t.settings.agent.copyCommand}
+      </TooltipContent>
     </Tooltip>
   )
 }
@@ -618,10 +634,10 @@ function CommandLine({
   )
 }
 
-/** A property of the panel: its name, and the picker that sets it. */
+/** A property of the panel: its name, in a column with the others', and the picker that sets it. */
 function Property({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-1">
+    <div className="col-span-full grid grid-cols-subgrid items-center">
       <span className="pl-2 text-sm text-muted-foreground">{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
@@ -631,8 +647,8 @@ function Property({ label, children }: { label: string; children: ReactNode }) {
 /** A group of the panel, under a small heading. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-1">
-      <h3 className="px-2 pb-1 text-xs font-medium text-muted-foreground">{title}</h3>
+    <section className="col-span-full grid grid-cols-subgrid gap-y-1">
+      <h3 className="col-span-full px-2 pb-1 text-xs font-medium text-muted-foreground">{title}</h3>
       {children}
     </section>
   )
@@ -654,13 +670,14 @@ function PanelFields({
   state: AgentState | undefined
   onChange: (draft: AgentDraft) => void
 }) {
+  const t = useMessages()
   const catalogs = useAppStore((app) => app.modelCatalogs)
   const provider = useAgentProvider(draft)
   const leaves = leavesRoles(draft.harness, provider, draft.model, catalogs)
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-0.5">
-        <Property label="Provider">
+    <div className="grid grid-cols-[minmax(6rem,max-content)_minmax(0,1fr)] gap-x-1 gap-y-6">
+      <div className="col-span-full grid grid-cols-subgrid gap-y-0.5">
+        <Property label={t.settings.agent.provider}>
           {provider?.own != null ? (
             <ProviderValue provider={provider} />
           ) : (
@@ -673,7 +690,7 @@ function PanelFields({
             />
           )}
         </Property>
-        <Property label="Model">
+        <Property label={t.settings.agent.model}>
           <ModelSelect
             draft={draft}
             provider={provider}
@@ -681,7 +698,7 @@ function PanelFields({
             onChange={(model) => onChange(draftWithModel(draft, model, provider, state, catalogs))}
           />
         </Property>
-        <Property label="Effort">
+        <Property label={t.settings.agent.effort}>
           <EffortSelect
             draft={draft}
             provider={provider}
@@ -691,9 +708,9 @@ function PanelFields({
         </Property>
       </div>
       {provider !== undefined && mapsRoles(draft.harness, provider) && (
-        <Section title="Model mapping">
+        <Section title={t.settings.agent.modelMapping}>
           {CLAUDE_ROLES.map((role) => (
-            <Property key={role} label={CLAUDE_ROLE_NAMES[role]}>
+            <Property key={role} label={claudeRoleName(role)}>
               <RoleSelect
                 role={role}
                 groups={modelGroups(draft.harness, provider, state, catalogs)}
@@ -711,16 +728,16 @@ function PanelFields({
           ))}
         </Section>
       )}
-      <Section title="Arguments">
-        <div className="px-2">
+      <Section title={t.settings.agent.arguments}>
+        <div className="col-span-full px-2">
           <ArgsField
             args={draft.extraArgs}
             onChange={(extraArgs) => onChange({ ...draft, extraArgs })}
           />
         </div>
       </Section>
-      <Section title="Command">
-        <div className="px-2">
+      <Section title={t.settings.agent.command}>
+        <div className="col-span-full px-2">
           <CommandLine draft={command} provider={provider} state={state} />
         </div>
       </Section>
@@ -730,12 +747,13 @@ function PanelFields({
 
 /** The switch that turns an agent on and off, which shows it in the new session menus. */
 export function AgentSwitch({ agent }: { agent: Agent }) {
+  const t = useMessages()
   const changeAgent = useAppStore((app) => app.changeAgent)
   return (
     <Switch
       checked={agent.enabled}
       onCheckedChange={(checked) => changeAgent(agent.id, { enabled: checked })}
-      aria-label="Use this agent"
+      aria-label={t.settings.agent.use}
       data-testid={`agent-enabled-${agent.id}`}
     />
   )
@@ -751,6 +769,7 @@ function EditPanel({
   state: AgentState | undefined
   onClose: () => void
 }) {
+  const t = useMessages()
   const changeAgent = useAppStore((app) => app.changeAgent)
   const deleteAgent = useAppStore((app) => app.deleteAgent)
   const catalogs = useAppStore((app) => app.modelCatalogs)
@@ -826,7 +845,7 @@ function EditPanel({
             data-testid="agent-panel-delete"
           >
             <Trash2Icon />
-            Delete
+            {t.common.delete}
           </Button>
         </div>
       )}
@@ -860,6 +879,7 @@ function NewPanel({
   onMade: (agent: Agent) => void
   onClose: () => void
 }) {
+  const t = useMessages()
   const makeAgent = useAppStore((app) => app.makeAgent)
   const catalogs = useAppStore((app) => app.modelCatalogs)
   const providers = useProvidersFor(harness)
@@ -887,7 +907,7 @@ function NewPanel({
     })
     setBusy(false)
     if (result.ok) onMade(result.agent)
-    else toast.error('Could not make the agent.', { description: result.message })
+    else toast.error(t.settings.agent.couldNotMake, { description: result.message })
   }
   return (
     <div className="flex h-full flex-col" data-testid={`new-agent-panel-${harness}`}>
@@ -896,7 +916,10 @@ function NewPanel({
         <SheetTitle render={<div className="flex min-w-0 flex-1" />}>
           <TitleName
             value={nameText}
-            own={(provider === undefined ? '' : own) || `New ${getCodingTool(harness).label} agent`}
+            own={
+              (provider === undefined ? '' : own) ||
+              t.settings.agent.newName(getCodingTool(harness).label)
+            }
             onChange={setNameText}
             autoFocus
           />
@@ -907,14 +930,14 @@ function NewPanel({
       </div>
       <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
         <Button variant="outline" onClick={onClose}>
-          Cancel
+          {t.common.cancel}
         </Button>
         <Button
           disabled={!ready}
           onClick={() => void make()}
           data-testid={`new-agent-create-${harness}`}
         >
-          Create
+          {t.settings.agent.create}
         </Button>
       </div>
     </div>

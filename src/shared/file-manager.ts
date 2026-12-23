@@ -1,10 +1,13 @@
+import { messages } from './i18n/messages'
+
 /**
  * The app that shows the files and folders on `platform` (a `process.platform`
  * value), by the name buttons and menus give it, as in Show in Finder: File
  * Explorer on Windows, Finder on macOS.
  */
 export function fileManagerName(platform: string): string {
-  return platform === 'win32' ? 'File Explorer' : 'Finder'
+  const { fileExplorer, finder } = messages().system
+  return platform === 'win32' ? fileExplorer : finder
 }
 
 /**
@@ -13,7 +16,8 @@ export function fileManagerName(platform: string): string {
  * Trash elsewhere.
  */
 export function trashName(platform: string): string {
-  return platform === 'win32' ? 'Recycle Bin' : 'Trash'
+  const { recycleBin, trash } = messages().system
+  return platform === 'win32' ? recycleBin : trash
 }
 
 /**
@@ -22,6 +26,7 @@ export function trashName(platform: string): string {
  * Computer elsewhere.
  */
 export function thisComputerName(platform: string): string {
-  if (platform === 'darwin') return 'This Mac'
-  return platform === 'win32' ? 'This PC' : 'This Computer'
+  const { thisComputer, thisMac, thisPc } = messages().system
+  if (platform === 'darwin') return thisMac
+  return platform === 'win32' ? thisPc : thisComputer
 }

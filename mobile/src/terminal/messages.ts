@@ -21,6 +21,8 @@ export interface PageOptions {
   scheme: 'light' | 'dark'
   fontSize: number
   windowsPty: WindowsPty | null
+  /** What screen readers call the field its input goes to. */
+  inputLabel: string
 }
 
 /** What the app tells the terminal. */

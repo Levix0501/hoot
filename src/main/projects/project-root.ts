@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { Env } from '../env/env'
 import { gitEnvironment, parseWorktreeList, runGit } from '../git/git'
 
@@ -65,7 +66,10 @@ export async function resolveProjectRoot(
   try {
     canonical = await fs.realpath(directory)
   } catch (error) {
-    return { kind: 'error', message: `Cannot open the folder: ${(error as Error).message}` }
+    return {
+      kind: 'error',
+      message: messages().projects.cannotOpenFolder((error as Error).message),
+    }
   }
 
   const env = gitEnvironment(options.env)
@@ -76,12 +80,12 @@ export async function resolveProjectRoot(
   )
   if (list.code !== 0) {
     if (/not a git repository/i.test(list.stderr)) return { kind: 'ok', root: canonical }
-    const message = list.stderr.trim() || `git exited with code ${list.code}.`
+    const message = list.stderr.trim() || messages().git.exited(list.code)
     return { kind: 'error', message }
   }
   // Git lists the main worktree first, marked bare for a bare repository.
   const first = parseWorktreeList(list.stdout)[0]
-  if (!first) return { kind: 'error', message: 'Git did not report the main worktree.' }
+  if (!first) return { kind: 'error', message: messages().git.noMainWorktree }
   if (first.bare) return { kind: 'bare' }
 
   const located = await runGit(
@@ -99,7 +103,7 @@ export async function resolveProjectRoot(
   )
   const [commonDir, gitDir, insideWorkTree] = located.stdout.split('\n')
   if (located.code !== 0 || !commonDir || !gitDir) {
-    const message = located.stderr.trim() || `git exited with code ${located.code}.`
+    const message = located.stderr.trim() || messages().git.exited(located.code)
     return { kind: 'error', message }
   }
   const mainWorktree = await findMainWorktree(options.git, env, canonical, {
@@ -113,7 +117,7 @@ export async function resolveProjectRoot(
   } catch (error) {
     return {
       kind: 'error',
-      message: `Cannot open the main worktree ${mainWorktree}: ${(error as Error).message}`,
+      message: messages().projects.cannotOpenMainWorktree(mainWorktree, (error as Error).message),
     }
   }
 }

@@ -1,0 +1,2 @@
+/* What macOS says in Turkish, in place of the text in electron-builder.yml. */
+"NSLocalNetworkUsageDescription" = "Hoot, diğer bilgisayarlarınızdaki projelerde çalışmak için o bilgisayarlardaki Hoot’a bağlanır.";

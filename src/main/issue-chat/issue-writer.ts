@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { messages } from '../../shared/i18n/messages'
 import type { Project } from '../../shared/ipc'
 import type {
   ChatActivity,
@@ -401,7 +402,7 @@ export class IssueWriter {
       const server = await this.options.server()
       const stream = new EventStream(server, this.fetcher, this.log)
       await stream.opened
-      if (stream.ended) throw new Error("OpenCode's server does not answer.")
+      if (stream.ended) throw new Error(messages().tasks.writer.serverSilent)
       return stream
     })()
     this.stream = started
@@ -432,7 +433,9 @@ export class IssueWriter {
       typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : null
     if (!response.ok) {
       const message = typeof object?.message === 'string' ? object.message : answer.slice(0, 300)
-      throw new Error(message === '' ? `OpenCode answered ${response.status}.` : message)
+      throw new Error(
+        message === '' ? messages().tasks.writer.serverAnswered(response.status) : message,
+      )
     }
     return object ?? {}
   }
@@ -506,7 +509,7 @@ export class IssueWriter {
       ...(readable.length > 0 ? { permissions: readingIn(readable) } : {}),
     })
     const data = (created.data ?? {}) as Record<string, unknown>
-    if (typeof data.id !== 'string') throw new Error('OpenCode did not start a conversation.')
+    if (typeof data.id !== 'string') throw new Error(messages().tasks.writer.noConversation)
     this.conversations.set(conversation, {
       sessionId: data.id,
       model: modelKey(model),
@@ -524,7 +527,7 @@ export class IssueWriter {
     onActivity: (activity: ChatActivity) => void = () => {},
   ): Promise<ChatOutcome> {
     const { conversation } = turn
-    if (this.running.has(conversation)) throw new Error('The agent is still at work.')
+    if (this.running.has(conversation)) throw new Error(messages().tasks.writer.stillAtWork)
     // Taken at once, so that a second turn of the same conversation starts none.
     const control: RunControl = { stopped: false, interrupt: async () => {} }
     this.running.set(conversation, async () => {
@@ -585,13 +588,13 @@ export class IssueWriter {
           clearTimeout(silence)
           silence = setTimeout(() => {
             void interrupt()
-            reject(new Error('The model stopped answering.'))
+            reject(new Error(messages().tasks.writer.stoppedAnswering))
           }, this.silenceMs)
         }
         hush()
         unsubscribe = stream.subscribe((event) => {
           if (event.type === 'server.ended') {
-            reject(new Error('OpenCode ended.'))
+            reject(new Error(messages().tasks.writer.ended('OpenCode')))
             return
           }
           const data = event.data ?? {}
@@ -631,7 +634,7 @@ export class IssueWriter {
               const attempt = typeof data.attempt === 'number' ? data.attempt : 0
               if (error.type === 'provider.transport' && attempt > UNREACHABLE_TRIES) {
                 void interrupt()
-                reject(new Error(text(error.message) || 'The model cannot be reached.'))
+                reject(new Error(text(error.message) || messages().tasks.writer.unreachable))
                 break
               }
               onActivity({ kind: 'retrying', message: text(error.message) })
@@ -645,7 +648,7 @@ export class IssueWriter {
               break
             case 'session.execution.failed': {
               const error = (data.error ?? {}) as Record<string, unknown>
-              reject(new Error(text(error.message) || 'The model could not answer.'))
+              reject(new Error(text(error.message) || messages().tasks.writer.couldNotAnswer))
               break
             }
             default:
@@ -679,8 +682,8 @@ export class IssueWriter {
       'GET',
       `/api/session/${sessionId}/message?order=desc&limit=5&type=assistant`,
     )
-    const messages = Array.isArray(answer.data) ? (answer.data as Record<string, unknown>[]) : []
-    for (const message of messages) {
+    const replies = Array.isArray(answer.data) ? (answer.data as Record<string, unknown>[]) : []
+    for (const message of replies) {
       const content = Array.isArray(message.content)
         ? (message.content as Record<string, unknown>[])
         : []

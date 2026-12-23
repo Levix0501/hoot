@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { presetHarnesses, PROVIDER_PRESETS, type ProviderPreset } from '../../../shared/providers'
 import { toolStatus } from '../../../shared/tool-status'
 import { getTool, normalizeHarnessOrder, type CodingToolId } from '../../../shared/tools'
+import { useMessages } from '../../lib/messages'
 import { customMatches, presetMatches } from '../../lib/provider-draft'
 import { useAppStore } from '../../store/app-store'
 import { ProviderMarkIcon } from '../provider-icon'
@@ -19,11 +20,8 @@ export function useInstalled(): CodingToolId[] {
 
 interface Section {
   id: 'vendor' | 'gateway'
-  title: string
   presets: ProviderPreset[]
 }
-
-const GROUP_TITLES = { vendor: 'Vendors', gateway: 'Gateways' } as const
 
 /**
  * The presets offered for a search, makers of models first, then gateways,
@@ -38,7 +36,6 @@ function sectionsOf(query: string, harness: CodingToolId | null): Section[] {
   return (['vendor', 'gateway'] as const)
     .map((group) => ({
       id: group,
-      title: GROUP_TITLES[group],
       presets: presets.filter((preset) => preset.group === group),
     }))
     .filter((section) => section.presets.length > 0)
@@ -58,6 +55,7 @@ function PresetTile({
   onPick: () => void
   bordered?: boolean
 }) {
+  const t = useMessages()
   const installed = useInstalled()
   const unusable =
     preset !== null && !presetHarnesses(preset).some((harness) => installed.includes(harness))
@@ -80,7 +78,9 @@ function PresetTile({
           className={cn('size-5 shrink-0', unusable && 'opacity-50')}
         />
       )}
-      <span className="min-w-0 flex-1 truncate">{preset === null ? 'Custom' : preset.name}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {preset === null ? t.settings.providers.custom : preset.name}
+      </span>
     </button>
   )
 }
@@ -94,12 +94,13 @@ export const CATALOG_SEARCH = 'provider-catalog-search'
  * picked opens its form (`null` for one of the user's own).
  */
 export function ProviderCatalog({ onPick }: { onPick: (presetId: string | null) => void }) {
+  const t = useMessages()
   const [query, setQuery] = useState('')
   const sections = sectionsOf(query, null)
   return (
     <div className="flex flex-col gap-3" data-testid="provider-catalog">
       <div className="flex items-center justify-between gap-4 pt-2">
-        <h2 className="text-sm font-medium">Add a provider</h2>
+        <h2 className="text-sm font-medium">{t.settings.providers.addTitle}</h2>
         <InputGroup className="w-56">
           <InputGroupAddon>
             <SearchIcon />
@@ -114,15 +115,15 @@ export function ProviderCatalog({ onPick }: { onPick: (presetId: string | null) 
               if (first !== undefined) onPick(first.id)
               else if (customMatches(query)) onPick(null)
             }}
-            placeholder="Search"
-            aria-label="Search providers"
+            placeholder={t.settings.providers.searchShort}
+            aria-label={t.settings.providers.search}
           />
         </InputGroup>
       </div>
       {sections.map((section) => (
         <div key={section.id} className="flex flex-col">
           <div className="-mx-2">
-            <SectionTitle>{section.title}</SectionTitle>
+            <SectionTitle>{t.settings.providers.groups[section.id]}</SectionTitle>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {section.presets.map((preset) => (
@@ -157,12 +158,13 @@ export function PresetPicker({
   harness: CodingToolId
   onPick: (preset: ProviderPreset | null) => void
 }) {
+  const t = useMessages()
   const [query, setQuery] = useState('')
   const sections = sectionsOf(query, harness)
   const first = sections[0]?.presets[0]
   return (
     <div className="flex h-full flex-col" data-testid="add-provider-picker">
-      <SheetTitle className="sr-only">Add provider</SheetTitle>
+      <SheetTitle className="sr-only">{t.settings.providers.addProvider}</SheetTitle>
       <div className="flex items-center gap-2.5 border-b px-5 pt-5 pb-4">
         <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
         <input
@@ -174,8 +176,8 @@ export function PresetPicker({
             if (first !== undefined) onPick(first)
             else if (customMatches(query)) onPick(null)
           }}
-          placeholder="Search providers…"
-          aria-label="Search providers"
+          placeholder={t.settings.providers.searchPlaceholder}
+          aria-label={t.settings.providers.search}
           className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           data-testid="add-provider-search"
         />
@@ -183,7 +185,7 @@ export function PresetPicker({
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
         {sections.map((section) => (
           <div key={section.id} className="pb-1">
-            <SectionTitle>{section.title}</SectionTitle>
+            <SectionTitle>{t.settings.providers.groups[section.id]}</SectionTitle>
             <div className="grid grid-cols-2 gap-0.5">
               {section.presets.map((preset) => (
                 <PresetTile key={preset.id} preset={preset} onPick={() => onPick(preset)} />
@@ -197,7 +199,9 @@ export function PresetPicker({
           </div>
         )}
         {sections.length === 0 && !customMatches(query) && (
-          <div className="py-10 text-center text-sm text-muted-foreground">No providers</div>
+          <div className="py-10 text-center text-sm text-muted-foreground">
+            {t.settings.providers.none}
+          </div>
         )}
       </div>
     </div>

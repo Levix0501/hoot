@@ -1,0 +1,2 @@
+/* What macOS says in Japanese, in place of the text in electron-builder.yml. */
+"NSLocalNetworkUsageDescription" = "ほかのコンピュータ上の Hoot に接続し、そのプロジェクトで作業するために使用します。";

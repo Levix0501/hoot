@@ -1,0 +1,2 @@
+/* What macOS says in Korean, in place of the text in electron-builder.yml. */
+"NSLocalNetworkUsageDescription" = "다른 컴퓨터의 Hoot에 연결하여 그 컴퓨터의 프로젝트에서 작업하는 데 사용합니다.";

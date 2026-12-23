@@ -9,6 +9,7 @@ import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
 import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
+import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
 import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
@@ -754,10 +755,16 @@ const issueChat = {
   media: { owns: vi.fn<(file: string) => boolean>(() => false) },
 }
 
+const language = Object.assign(emitter(), {
+  state: { choice: 'system', language: 'en' } satisfies LanguageState,
+  select: vi.fn<(choice: LanguageChoice) => void>(),
+})
+
 beforeEach(() => {
   electron.handlers.clear()
   electron.listeners.clear()
   vi.clearAllMocks()
+  language.removeAllListeners()
   agents.removeAllListeners()
   launchSettings.removeAllListeners()
   providers.removeAllListeners()
@@ -795,6 +802,7 @@ beforeEach(() => {
     providers,
     models,
     appearance: emitter(),
+    language,
     sessions: sessionManager,
     chats,
     updates,
@@ -872,6 +880,22 @@ describe('the prompts and skills Hoot comes with', () => {
     say(IpcChannel.setSkillInstalled, 'hoot-browser', false)
     say(IpcChannel.setSkillInstalled, 'hoot-browser', 'no')
     expect(builtins.setSkillInstalled.mock.calls).toEqual([['hoot-browser', false]])
+  })
+})
+
+describe('the language of the interface', () => {
+  it('is told to the window, as it asks and as another is picked', async () => {
+    expect(await invoke(IpcChannel.getLanguage)).toEqual(language.state)
+
+    const picked: LanguageState = { choice: 'zh-CN', language: 'zh-CN' }
+    language.emit('changed', picked)
+    expect(webContents.send.mock.calls).toEqual([[IpcChannel.languageChanged, picked]])
+  })
+
+  it('is picked in the window, among those Hoot comes in', () => {
+    say(IpcChannel.setLanguage, 'zh-CN')
+    say(IpcChannel.setLanguage, 'tlh')
+    expect(language.select.mock.calls).toEqual([['zh-CN']])
   })
 })
 

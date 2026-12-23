@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "컴퓨터에 표시된 QR 코드를 스캔하여 페어링하는 데 사용합니다.",
+    "NSLocalNetworkUsageDescription": "이 네트워크에 있는 컴퓨터의 Hoot에 연결하는 데 사용합니다."
+  }
+}

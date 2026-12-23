@@ -30,6 +30,15 @@ export interface PageNote {
   element: NotedElement
 }
 
+/** What the page says in what it draws for notes, in the language of Hoot's interface. */
+export interface PageWords {
+  /** What the bubble asks for while nothing is written in it. */
+  addNote: string
+  /** What the bubble's button that takes a note away is called. */
+  deleteNote: string
+  /** What a note's marker is called, with `{number}` for the number it shows. */
+  note: string
+}
 /**
  * The messages between a browser tab's page, in its preload script, and the
  * window showing it. The page sends through `ipcRenderer.sendToHost`, and the
@@ -40,6 +49,8 @@ export const BrowserMessage = {
   notes: 'hoot-browser:notes',
   /** Page → window: whether picking elements to note is on, when the page turned it off itself. */
   annotating: 'hoot-browser:annotating',
+  /** Window → page: what the page is to say (`PageWords`), once it is ready, and again in another language. */
+  words: 'hoot-browser:words',
   /** Window → page: turns picking elements to note on or off (`boolean`). */
   annotate: 'hoot-browser:annotate',
   /** Window → page: takes every note away, as once they were sent. */

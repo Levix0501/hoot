@@ -1,5 +1,6 @@
 import { type ComponentType, type ReactNode } from 'react'
 import { setUpAgent, useAgentChoices, type AgentChoice } from '../lib/agent-choices'
+import { useMessages } from '../lib/messages'
 import { AgentTitleColumns } from './agent-title'
 import { MarkedAgentIcon } from './provider-icon'
 
@@ -38,7 +39,7 @@ export function ChatAgentMenuEntries({
   /** The prefix of the items' test ids, which tells a chat's menu from a worktree's. */
   testId = 'chat-agent',
   /** What the menu says when no agent can start a session. */
-  failure = 'Could not start a chat.',
+  failure,
 }: {
   components: ChatMenuComponents
   /** Called with the agent's id. */
@@ -46,20 +47,24 @@ export function ChatAgentMenuEntries({
   testId?: string
   failure?: string
 }) {
+  const t = useMessages()
   const agents = useAgentChoices()
   const { Item } = components
 
   if (agents === null) {
     return (
       <Item disabled data-testid={`${testId}s-checking`}>
-        Checking…
+        {t.common.checking}
       </Item>
     )
   }
   if (agents.length === 0) {
     return (
-      <Item onClick={() => setUpAgent(failure)} data-testid={`${testId}s-setup`}>
-        Set up an Agent…
+      <Item
+        onClick={() => setUpAgent(failure ?? t.common.couldNotStartChat)}
+        data-testid={`${testId}s-setup`}
+      >
+        {t.common.setUpAgent}
       </Item>
     )
   }

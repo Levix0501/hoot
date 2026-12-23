@@ -1,3 +1,5 @@
+import { messages } from './i18n/messages'
+
 /** Tools that run an agent CLI. */
 export const CODING_TOOL_IDS = ['claude', 'codex', 'opencode', 'antigravity', 'pi'] as const
 
@@ -88,7 +90,10 @@ export const TOOLS: readonly ToolDefinition[] = [
   },
   {
     id: 'shell',
-    label: 'Terminal',
+    // A word of the interface, where the others are products' names.
+    get label() {
+      return messages().sessions.terminal
+    },
     command: null,
     npmPackage: null,
     versions: false,

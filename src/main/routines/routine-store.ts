@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { messages } from '../../shared/i18n/messages'
 import {
   normalizeRoutineName,
   type Routine,
@@ -44,13 +45,13 @@ const SHOWN = `(project_id IS NULL OR project_id IN (${LISTED_PROJECTS}))`
 
 function savedName(raw: string): string {
   const name = normalizeRoutineName(raw)
-  if (name === '') throw new Error('A routine needs a name.')
+  if (name === '') throw new Error(messages().routines.needsName)
   return name
 }
 
 function savedPrompt(raw: string): string {
   const prompt = raw.trim()
-  if (prompt === '') throw new Error('A routine needs instructions.')
+  if (prompt === '') throw new Error(messages().routines.needsInstructions)
   return prompt
 }
 
@@ -186,7 +187,7 @@ export class RoutineStore {
     const source = this.get(id)
     if (!source) return null
     return this.create({
-      name: normalizeRoutineName(`${source.name} copy`),
+      name: normalizeRoutineName(messages().routines.copyOf(source.name)),
       prompt: source.prompt,
       projectId: source.projectId,
       target: source.target,

@@ -1,3 +1,5 @@
+import { useMessages } from '../../lib/messages'
+
 /**
  * A side panel's own classes: no padding or gap of its own, no ring as the
  * focus comes back to it, and out of the area that drags the window, which
@@ -30,6 +32,7 @@ export function TitleName({
   autoFocus?: boolean
   testId?: string
 }) {
+  const t = useMessages()
   return (
     <input
       autoFocus={autoFocus}
@@ -47,7 +50,7 @@ export function TitleName({
         }
       }}
       spellCheck={false}
-      aria-label="Name"
+      aria-label={t.common.name}
       className="-ml-1.5 h-8 min-w-0 flex-1 rounded-md bg-transparent px-1.5 text-base font-semibold outline-none placeholder:text-foreground hover:bg-muted/60 focus:bg-transparent focus:ring-3 focus:ring-ring/50"
       data-testid={testId}
     />

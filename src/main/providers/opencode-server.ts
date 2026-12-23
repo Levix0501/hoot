@@ -2,6 +2,7 @@ import { spawn as spawnProcess, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import { setEnvVariable, type Env } from '../env/env'
 import { commandProgram } from '../tools/command-program'
 import { writeHootOpenCodeConfig, type OpenCodeServer } from './opencode-config'
@@ -374,7 +375,7 @@ export class OpenCodeServers {
       const timer = setTimeout(() => {
         finish(() => {
           child.kill()
-          reject(new Error('OpenCode did not start its server in time.'))
+          reject(new Error(messages().sessions.openCodeServerTimedOut))
         })
       }, START_TIMEOUT_MS)
       child.once('error', (error) => finish(() => reject(error)))
@@ -382,7 +383,9 @@ export class OpenCodeServers {
         void readOutput().then((text) =>
           finish(() => {
             const reason = lastLine(text)
-            reject(new Error(reason === '' ? `It exited with ${code ?? signal}.` : reason))
+            reject(
+              new Error(reason === '' ? messages().agents.version.ended(code ?? signal) : reason),
+            )
           }),
         )
       })

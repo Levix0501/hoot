@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { ChatActivity, ChatTurnAttachment } from '../../shared/issue-chat'
 import { effortArguments, modelArguments } from '../../shared/launch-command'
 import { agentModels, canRun, catalogModelOf, type ModelCatalogs } from '../../shared/providers'
@@ -183,7 +184,9 @@ export function codexWriterLaunch(
   catalogs: ModelCatalogs,
 ): ReturnType<typeof codexProviderLaunch> & { pictures: boolean } {
   const { provider } = agent
-  if (!canRun(provider, 'codex')) throw new Error(`Codex cannot run ${provider.name}.`)
+  if (!canRun(provider, 'codex')) {
+    throw new Error(messages().agents.cannotRunProvider('Codex', provider.name))
+  }
   if (provider.own !== null) {
     return {
       ...codexProviderLaunch(provider, agent.model, agent.effort, catalogs),
@@ -282,7 +285,7 @@ function stderrFailure(stderr: string, code: number | null): Error {
     .map((line) => line.trim())
     .find((line) => /^error: /i.test(line))
   if (said !== undefined) return new Error(said.replace(/^error: /i, ''))
-  return new Error(code === null ? 'Codex ended.' : `Codex ended without an answer (${code}).`)
+  return new Error(messages().tasks.writer.endedWithoutAnswer('Codex', code))
 }
 
 /**
@@ -310,7 +313,9 @@ function codexEvents(attachments: readonly ChatTurnAttachment[]): CliEvents {
         completed = true
       } else if (event.type === 'turn.failed') {
         turnFailed =
-          textOf(objectOf(event.error).message) || lastError || 'The model could not answer.'
+          textOf(objectOf(event.error).message) ||
+          lastError ||
+          messages().tasks.writer.couldNotAnswer
       } else if (event.type === 'error' && message !== '' && !message.startsWith('Reconnecting')) {
         lastError = message
       }

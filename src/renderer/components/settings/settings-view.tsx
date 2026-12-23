@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useEffect, type ComponentType } from 'react'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { useAppStore, type SettingsSection } from '../../store/app-store'
 import {
   Sidebar,
@@ -35,16 +36,15 @@ import { ProvidersPage } from './providers-page'
  */
 const SECTIONS: ReadonlyArray<{
   id: SettingsSection
-  label: string
   icon: ComponentType
 }> = [
-  ...(api.manageAgents ? [{ id: 'agents' as const, label: 'Agents', icon: BotIcon }] : []),
-  { id: 'providers', label: 'Providers', icon: KeyRoundIcon },
-  { id: 'builtins', label: 'Prompts & Skills', icon: ScrollTextIcon },
-  { id: 'computers', label: 'Computers', icon: MonitorIcon },
-  { id: 'appearance', label: 'Appearance', icon: SunMoonIcon },
-  { id: 'archive', label: 'Archive', icon: ArchiveIcon },
-  { id: 'about', label: 'About', icon: InfoIcon },
+  ...(api.manageAgents ? [{ id: 'agents' as const, icon: BotIcon }] : []),
+  { id: 'providers', icon: KeyRoundIcon },
+  { id: 'builtins', icon: ScrollTextIcon },
+  { id: 'computers', icon: MonitorIcon },
+  { id: 'appearance', icon: SunMoonIcon },
+  { id: 'archive', icon: ArchiveIcon },
+  { id: 'about', icon: InfoIcon },
 ]
 
 /**
@@ -97,13 +97,14 @@ function useEscapeLeavesSettings(): void {
 
 /** The list of the settings' pages, in the sidebar's place and as wide. */
 function SettingsNavigation() {
+  const t = useMessages()
   const leaveSettings = useAppStore((state) => state.leaveSettings)
   const section = useShownSection()
   const selectSection = useAppStore((state) => state.selectSettingsSection)
   return (
     <Sidebar
       collapsible="none"
-      aria-label="Settings"
+      aria-label={t.sidebar.settings}
       className="border-r"
       data-testid="settings-navigation"
     >
@@ -119,7 +120,7 @@ function SettingsNavigation() {
             <SidebarMenuItem>
               <SidebarMenuButton onClick={leaveSettings} data-testid="settings-back-to-app">
                 <ArrowLeftIcon />
-                <span>Back to app</span>
+                <span>{t.settings.backToApp}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -130,7 +131,7 @@ function SettingsNavigation() {
             selected page's row and a hovered one next to it don't run together.
           */}
           <SidebarMenu className="gap-1">
-            {SECTIONS.map(({ id, label, icon: Icon }) => (
+            {SECTIONS.map(({ id, icon: Icon }) => (
               <SidebarMenuItem key={id}>
                 <SidebarMenuButton
                   isActive={id === section}
@@ -139,7 +140,7 @@ function SettingsNavigation() {
                   data-testid={`settings-${id}`}
                 >
                   <Icon />
-                  <span>{label}</span>
+                  <span>{t.settings.nav[id]}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}

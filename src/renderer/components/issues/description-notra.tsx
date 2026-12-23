@@ -4,16 +4,14 @@ import './description-editor.css'
 import { Extension } from '@tiptap/core'
 import { Selection } from '@tiptap/pm/state'
 import { useEditor, type Editor } from '@tiptap/react'
-import {
-  NotraEditorView,
-  createDictionary,
-  createNotraExtensions,
-  markdownFeatures,
-} from 'notra-editor'
+import { NotraEditorView, createNotraExtensions, markdownFeatures } from 'notra-editor'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { messages } from '../../../shared/i18n/messages'
 import { issueMediaNameOf, issueMediaPathType, issueMediaUrl } from '../../../shared/issue-media'
 import { browserLink } from '../../../shared/links'
 import { api } from '../../lib/api'
+import { editorDictionary, useEditorLanguage } from '../../lib/editor-language'
+import { useMessages } from '../../lib/messages'
 import { toast } from '../../lib/toast'
 import { cn } from '../../lib/utils'
 import { onFlushIssueEdits } from '../../store/app-store'
@@ -47,7 +45,7 @@ function mediaUrl(placeId: number | null, src: string): string {
   const scheme = /^[A-Za-z][A-Za-z\d+.-]*:/.exec(src)?.[0].toLowerCase()
   if (scheme !== undefined && SHOWN_SCHEMES.has(scheme)) return src
   if (src.startsWith('//')) return `https:${src}`
-  throw new Error(`"${src}" is not shown.`)
+  throw new Error(messages().issues.notShown(src))
 }
 
 /** What notra-editor is made with for a description whose pictures and videos are on the computer of `placeId`. */
@@ -74,8 +72,10 @@ async function addMedia(placeId: number | null, file: File): Promise<string> {
   const bytes = source === '' ? new Uint8Array(await file.arrayBuffer()) : null
   const result = await api.addIssueMedia(placeId, file.type, bytes, source)
   if (result.kind === 'added') return result.reference
-  const what = file.type.startsWith('video/') ? 'video' : 'picture'
-  toast.error(`Could not add the ${what}.`, { description: result.message })
+  const { couldNotAddPicture, couldNotAddVideo } = messages().issues
+  toast.error(file.type.startsWith('video/') ? couldNotAddVideo : couldNotAddPicture, {
+    description: result.message,
+  })
   throw new Error(result.message)
 }
 
@@ -139,8 +139,8 @@ export default function DescriptionNotra({
   markdown,
   onChange,
   onEmptyChange,
-  placeholder = 'Add description…',
-  ariaLabel = 'Description',
+  placeholder: ownPlaceholder,
+  ariaLabel,
   escapeBlurs = false,
   blockHandle = false,
   mediaPlaceId,
@@ -148,6 +148,8 @@ export default function DescriptionNotra({
   testId,
   ref,
 }: DescriptionEditorProps) {
+  const t = useMessages()
+  const placeholder = ownPlaceholder ?? t.issues.addDescription
   const onChangeRef = useRef(onChange)
   const onEmptyChangeRef = useRef(onEmptyChange)
   const escapeBlursRef = useRef(escapeBlurs)
@@ -179,7 +181,7 @@ export default function DescriptionNotra({
     {
       extensions: [
         ...descriptionExtensions({
-          dictionary: createDictionary(),
+          dictionary: editorDictionary(),
           placeholder,
           ...(mediaPlaceId === undefined ? { features: FEATURES } : mediaOptions(mediaPlaceId)),
           markdown: { preserveSource: true },
@@ -216,7 +218,7 @@ export default function DescriptionNotra({
         attributes: {
           // The class notra-editor's styles format the document under.
           class: 'notra-content',
-          'aria-label': ariaLabel,
+          'aria-label': ariaLabel ?? t.issues.description,
           'data-testid': testId,
           'data-user-text': '',
         },
@@ -258,6 +260,7 @@ export default function DescriptionNotra({
   useEffect(() => {
     editorRef.current = editor
   }, [editor])
+  useEditorLanguage(editor, placeholder)
 
   // Before the editor goes, which happens after the layout effects are cleaned up.
   useLayoutEffect(

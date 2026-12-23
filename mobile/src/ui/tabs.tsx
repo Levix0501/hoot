@@ -4,16 +4,14 @@ import type { ToolId } from '../../../src/shared/tools'
 import { nameOf, placeOf, type Place } from '../state/selectors'
 import { useHoot } from '../state/store'
 import { AgentIcon } from './agent-icon'
+import { useMessages } from './messages'
 import { Branch } from './rows'
 import { StateLight } from './state-light'
 import { useColors } from './theme'
 
 export type ListTab = 'projects' | 'chats'
 
-const LIST_TABS: [ListTab, string][] = [
-  ['projects', 'Projects'],
-  ['chats', 'Chats'],
-]
+const LIST_TABS: ListTab[] = ['projects', 'chats']
 
 /**
  * Projects | Chats, as the desktop's sidebar has them: the one not chosen
@@ -28,11 +26,12 @@ export function ListTabs({
   lights: Record<ListTab, SessionState | null>
   onChange(tab: ListTab): void
 }) {
+  const t = useMessages()
   const colors = useColors()
   return (
     <View style={[styles.bar, { backgroundColor: colors.background }]}>
       <View style={[styles.tabs, { backgroundColor: colors.field }]}>
-        {LIST_TABS.map(([value, label]) => {
+        {LIST_TABS.map((value) => {
           const chosen = tab === value
           const light = chosen ? null : lights[value]
           return (
@@ -51,7 +50,7 @@ export function ListTabs({
               ]}
             >
               <Text style={[styles.tabText, { color: chosen ? colors.foreground : colors.muted }]}>
-                {label}
+                {t.sidebar[value]}
               </Text>
               {light !== null && <StateLight state={light} />}
             </Pressable>

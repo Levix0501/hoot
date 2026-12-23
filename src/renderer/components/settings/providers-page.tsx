@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import { useState } from 'react'
 import { canRun, maskKey, providerMark, type Provider } from '../../../shared/providers'
 import { getCodingTool } from '../../../shared/tools'
+import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import { ProviderMarkIcon } from '../provider-icon'
 import { ToolIcon } from '../tool-icon'
@@ -13,6 +14,7 @@ import { ProviderPanel, type ProviderTarget } from './provider-panel'
 
 /** The installed harnesses that can run a provider, as small marks. */
 function HarnessMarks({ provider }: { provider: Provider }) {
+  const t = useMessages()
   const installed = useInstalled()
   const harnesses = installed.filter((harness) => canRun(provider, harness))
   return (
@@ -22,7 +24,9 @@ function HarnessMarks({ provider }: { provider: Provider }) {
           <TooltipTrigger render={<span className="flex" />}>
             <ToolIcon toolId={harness} className="size-3.5" />
           </TooltipTrigger>
-          <TooltipContent>{getCodingTool(harness).label} can run it</TooltipContent>
+          <TooltipContent>
+            {t.settings.providers.canRun(getCodingTool(harness).label)}
+          </TooltipContent>
         </Tooltip>
       ))}
     </span>
@@ -92,6 +96,7 @@ function ProviderRow({
  * Agents page.
  */
 export function ProvidersPage() {
+  const t = useMessages()
   const providers = useAppStore((state) => state.providers)
   const [target, setTarget] = useState<ProviderTarget>(null)
   const listed = providers?.providers ?? []
@@ -102,7 +107,7 @@ export function ProvidersPage() {
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
           <div className="flex min-h-7 items-center justify-between gap-4">
-            <h1 className="text-2xl font-semibold tracking-tight">Providers</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.providers}</h1>
             <Button
               variant="outline"
               size="sm"
@@ -114,7 +119,7 @@ export function ProvidersPage() {
               data-testid="add-provider"
             >
               <PlusIcon />
-              Add provider
+              {t.settings.providers.addProvider}
             </Button>
           </div>
           {listed.length > 0 && (

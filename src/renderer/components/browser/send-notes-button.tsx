@@ -1,6 +1,7 @@
 import { PlusIcon } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { CODING_TOOL_IDS } from '../../../shared/tools'
+import { useMessages } from '../../lib/messages'
 import { sendNotes, sendNotesToNewSession } from '../../lib/send-notes'
 import { sessionState } from '../../lib/session-state'
 import {
@@ -36,6 +37,7 @@ import {
  * that is sent them once it is ready.
  */
 export function SendNotesButton({ tab }: { tab: BrowserTab }) {
+  const t = useMessages()
   const sessions = useAppStore(
     useShallow((state) =>
       orderedSessions(state).filter(
@@ -56,7 +58,7 @@ export function SendNotesButton({ tab }: { tab: BrowserTab }) {
         render={<Button size="sm" className="ms-1" disabled={tab.sending} />}
         data-testid="browser-send"
       >
-        Send
+        {t.browser.send}
         <span className="tabular-nums opacity-55">{tab.notes.length}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-60" finalFocus={focusAfterOverlay}>
@@ -76,7 +78,7 @@ export function SendNotesButton({ tab }: { tab: BrowserTab }) {
         <DropdownMenuSub>
           <DropdownMenuSubTrigger data-testid="browser-send-new">
             <PlusIcon />
-            New Session
+            {t.common.newSession}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-auto min-w-48">
             {tab.folder === null ? (
@@ -84,7 +86,7 @@ export function SendNotesButton({ tab }: { tab: BrowserTab }) {
                 components={dropdownMenuParts}
                 onSelect={startNew}
                 testId="browser-send-agent"
-                failure="Could not start a session."
+                failure={t.common.couldNotStartSession}
               />
             ) : (
               <ProjectAgentMenuEntries
@@ -92,7 +94,7 @@ export function SendNotesButton({ tab }: { tab: BrowserTab }) {
                 projectRoot={tab.folder.projectRoot}
                 onSelect={startNew}
                 testId="browser-send-agent"
-                failure="Could not start a session."
+                failure={t.common.couldNotStartSession}
               />
             )}
           </DropdownMenuSubContent>

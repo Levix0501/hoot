@@ -1,5 +1,6 @@
 import { ActionSheetIOS, Alert, Platform } from 'react-native'
-import { ISSUE_PRIORITIES, PRIORITY_LABELS, type IssuePriority } from '../../../src/shared/issues'
+import { messages } from '../../../src/shared/i18n/messages'
+import { ISSUE_PRIORITIES, type IssuePriority } from '../../../src/shared/issues'
 import { agentTitle, type Agent, type RemoteProject } from '../remote/host'
 
 /**
@@ -15,7 +16,7 @@ export function choose(
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title,
-        options: [...options, 'Cancel'],
+        options: [...options, messages().common.cancel],
         cancelButtonIndex: options.length,
         destructiveButtonIndex: destructive,
       },
@@ -31,7 +32,7 @@ export function choose(
       style: index === destructive ? ('destructive' as const) : ('default' as const),
       onPress: () => pick(index),
     })),
-    { text: 'Cancel', style: 'cancel' as const },
+    { text: messages().common.cancel, style: 'cancel' as const },
   ])
 }
 
@@ -62,7 +63,7 @@ const PRIORITY_ORDER: IssuePriority[] = [
 
 export function choosePriority(pick: (priority: IssuePriority) => void): void {
   choose(
-    PRIORITY_ORDER.map((priority) => PRIORITY_LABELS[priority]),
+    PRIORITY_ORDER.map((priority) => messages().issues.priorities[priority]),
     (index) => pick(PRIORITY_ORDER[index]!),
   )
 }

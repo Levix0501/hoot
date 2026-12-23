@@ -2,6 +2,7 @@ import { FolderIcon, GlobeIcon, LayersIcon, SearchIcon, XIcon } from 'lucide-rea
 import { useEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
 import type { Project } from '../../../shared/ipc'
 import type { Routine } from '../../../shared/routines'
+import { useMessages } from '../../lib/messages'
 import {
   buildRoutineScopeOptions,
   routineScopeKey,
@@ -67,7 +68,6 @@ export function RoutineScopeCombobox({
   options,
   value,
   onChange,
-  allLabel = 'All scopes',
   showCount = false,
   variant = 'ghost',
   size = 'sm',
@@ -77,15 +77,14 @@ export function RoutineScopeCombobox({
   options: readonly RoutineScopeOption[]
   value: RoutineScope
   onChange(scope: RoutineScope): void
-  allLabel?: string
   showCount?: boolean
   variant?: ComponentProps<typeof Button>['variant']
   size?: ComponentProps<typeof Button>['size']
   align?: 'start' | 'end'
   className?: string
 }) {
+  const t = useMessages()
   const selected = options.find((option) => option.value === value) ?? null
-  const displayLabel = selected ? (selected.kind === 'all' ? allLabel : selected.label) : allLabel
 
   return (
     <Combobox
@@ -97,9 +96,7 @@ export function RoutineScopeCombobox({
       isItemEqualToValue={(item: RoutineScopeOption, other: RoutineScopeOption) =>
         item.value === other.value
       }
-      itemToStringLabel={(option: RoutineScopeOption) =>
-        option.kind === 'all' ? allLabel : option.label
-      }
+      itemToStringLabel={(option: RoutineScopeOption) => option.label}
       autoHighlight
     >
       <ComboboxTrigger
@@ -121,7 +118,7 @@ export function RoutineScopeCombobox({
             className={selected.kind === 'all' ? 'text-muted-foreground' : 'opacity-80'}
           />
         )}
-        <span className="max-w-36 truncate">{displayLabel}</span>
+        <span className="max-w-36 truncate">{selected?.label ?? t.routines.allScopes}</span>
         {showCount && selected && selected.kind !== 'all' && selected.count > 0 && (
           <span className="text-[11px] opacity-60 tabular-nums">{selected.count}</span>
         )}
@@ -129,10 +126,10 @@ export function RoutineScopeCombobox({
       <ComboboxContent align={align} className="w-56 [app-region:no-drag]">
         <ComboboxInput
           showTrigger={false}
-          placeholder="Filter scopes…"
-          aria-label="Routine scopes"
+          placeholder={t.routines.filterScopes}
+          aria-label={t.routines.scopes}
         />
-        <ComboboxEmpty>No matching scopes.</ComboboxEmpty>
+        <ComboboxEmpty>{t.routines.noScopes}</ComboboxEmpty>
         <ComboboxList>
           {(option: RoutineScopeOption) => (
             <ComboboxItem
@@ -147,9 +144,7 @@ export function RoutineScopeCombobox({
               }
             >
               <RoutineScopeIcon kind={option.kind} className="size-4 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">
-                {option.kind === 'all' ? allLabel : option.label}
-              </span>
+              <span className="min-w-0 flex-1 truncate">{option.label}</span>
               <span className="text-xs text-muted-foreground tabular-nums">{option.count}</span>
             </ComboboxItem>
           )}
@@ -177,12 +172,13 @@ export function RoutineFilterBar({
   hasActiveFilters,
   onClearFilters,
 }: RoutineFilterBarProps) {
+  const t = useMessages()
   const inputRef = useRef<HTMLInputElement>(null)
   useSearchFocusShortcut(inputRef)
 
   const scopeOptions = useMemo(
-    () => buildRoutineScopeOptions(projects, routines),
-    [projects, routines],
+    () => buildRoutineScopeOptions(projects, routines, t),
+    [projects, routines, t],
   )
 
   return (
@@ -209,8 +205,8 @@ export function RoutineFilterBar({
                 event.currentTarget.blur()
               }
             }}
-            placeholder="Search routines by name or prompt…"
-            aria-label="Search routines"
+            placeholder={t.routines.searchPlaceholder}
+            aria-label={t.routines.search}
             className="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
             data-testid="routines-search-input"
           />
@@ -218,7 +214,7 @@ export function RoutineFilterBar({
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="Clear search"
+              aria-label={t.routines.clearSearch}
               onClick={() => {
                 onQueryChange('')
                 inputRef.current?.focus()
@@ -240,7 +236,6 @@ export function RoutineFilterBar({
           options={scopeOptions}
           value={scope}
           onChange={onScopeChange}
-          allLabel="All scopes"
           showCount
           variant="ghost"
           size="sm"
@@ -284,7 +279,7 @@ export function RoutineFilterBar({
                 className="h-7 rounded-lg px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
                 data-testid="routines-clear-filters"
               >
-                Clear
+                {t.routines.clear}
               </Button>
             </div>
           </>

@@ -1,6 +1,9 @@
 import { useId, type ReactNode } from 'react'
+import { thisComputerName } from '../../../shared/file-manager'
+import { messages } from '../../../shared/i18n/messages'
 import type { RemoteComputer, RemoteState } from '../../../shared/remote'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useRemoteStore } from '../../store/remote-store'
 import { Button } from '../ui/button'
@@ -25,16 +28,8 @@ function Row({
   )
 }
 
-const CONNECTION_TEXT: Record<RemoteComputer['connection'], string> = {
-  connecting: 'Connecting…',
-  connected: 'Connected',
-  offline: 'Offline',
-  unpaired: 'Unpaired',
-  'update-here': 'Update Hoot here',
-  'update-there': 'Update Hoot there',
-}
-
 function ConnectionText({ connection }: { connection: RemoteComputer['connection'] }) {
+  const t = useMessages()
   return (
     <span
       className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
@@ -51,7 +46,7 @@ function ConnectionText({ connection }: { connection: RemoteComputer['connection
           )}
         />
       )}
-      {CONNECTION_TEXT[connection]}
+      {connection === 'connecting' ? t.computers.connecting : t.computers.states[connection]}
     </span>
   )
 }
@@ -61,14 +56,15 @@ function ConnectionText({ connection }: { connection: RemoteComputer['connection
  * addresses they reach it at, and the button that shows a code to pair one.
  */
 function ThisComputerGroup({ remote }: { remote: RemoteState }) {
+  const t = useMessages()
   const setSharing = useRemoteStore((state) => state.setSharing)
   const openPairing = useRemoteStore((state) => state.openPairing)
   const switchId = useId()
   const { sharing } = remote
   return (
-    <Group title={api.thisComputer} testId="this-computer">
+    <Group title={thisComputerName(api.platform)} testId="this-computer">
       <label className="flex min-h-12 items-center gap-4 px-4 py-2.5" htmlFor={switchId}>
-        <span className="min-w-0 flex-1 text-sm">Allow other computers to connect</span>
+        <span className="min-w-0 flex-1 text-sm">{t.computers.allow}</span>
         <Switch
           id={switchId}
           checked={sharing.on}
@@ -84,7 +80,7 @@ function ThisComputerGroup({ remote }: { remote: RemoteState }) {
       {sharing.status === 'listening' && (
         <>
           <Row>
-            <span className="flex-1">Address</span>
+            <span className="flex-1">{t.computers.address}</span>
             <span className="flex flex-col items-end" data-testid="sharing-addresses">
               {sharing.addresses.map((address) => (
                 <span key={address} className="font-mono text-sm select-text">
@@ -101,11 +97,11 @@ function ThisComputerGroup({ remote }: { remote: RemoteState }) {
                 onClick={openPairing}
                 data-testid="pair-a-computer"
               >
-                Pair a Computer…
+                {t.computers.pairComputer}
               </Button>
             }
           >
-            <span className="flex-1">Pairing code</span>
+            <span className="flex-1">{t.computers.pairingCode}</span>
           </Row>
         </>
       )}
@@ -113,24 +109,27 @@ function ThisComputerGroup({ remote }: { remote: RemoteState }) {
   )
 }
 
-/** What the settings call this computer, inside a sentence: "this Mac", "this PC". */
-function inSentence(thisComputer: string): string {
-  return thisComputer === 'This Computer' ? 'this computer' : thisComputer.replace(/^This/, 'this')
+/** The title of the computers that paired with this one, on `platform` (a `process.platform` value). */
+function pairedTitle(platform: string): string {
+  const { pairedWithMac, pairedWithPc, pairedWithComputer } = messages().computers
+  if (platform === 'darwin') return pairedWithMac
+  return platform === 'win32' ? pairedWithPc : pairedWithComputer
 }
 
 /** The computers that paired with this one, each of which can be removed. */
 function PairedGroup({ remote }: { remote: RemoteState }) {
+  const t = useMessages()
   const removePairedComputer = useRemoteStore((state) => state.removePairedComputer)
   if (remote.paired.length === 0) return null
   return (
-    <Group title={`Paired with ${inSentence(api.thisComputer)}`} testId="paired">
+    <Group title={pairedTitle(api.platform)} testId="paired">
       {remote.paired.map((paired) => (
         <Row
           key={paired.id}
           testId="paired-computer"
           action={
             <Button variant="outline" size="sm" onClick={() => removePairedComputer(paired.id)}>
-              Remove
+              {t.common.remove}
             </Button>
           }
         >
@@ -144,12 +143,13 @@ function PairedGroup({ remote }: { remote: RemoteState }) {
 
 /** The computers this one connects to, and the button that adds one. */
 function OtherComputersGroup({ remote }: { remote: RemoteState }) {
+  const t = useMessages()
   const openAddComputer = useRemoteStore((state) => state.openAddComputer)
   const reconnectComputer = useRemoteStore((state) => state.reconnectComputer)
   const removeComputer = useRemoteStore((state) => state.removeComputer)
   return (
     <Group
-      title="Other computers"
+      title={t.computers.others}
       testId="other-computers"
       action={
         <Button
@@ -158,12 +158,12 @@ function OtherComputersGroup({ remote }: { remote: RemoteState }) {
           onClick={() => openAddComputer()}
           data-testid="add-computer"
         >
-          Add Computer
+          {t.computers.addComputerButton}
         </Button>
       }
     >
       {remote.computers.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted-foreground">No computers</p>
+        <p className="px-4 py-3 text-sm text-muted-foreground">{t.computers.none}</p>
       ) : (
         remote.computers.map((computer) => (
           <Row
@@ -173,7 +173,7 @@ function OtherComputersGroup({ remote }: { remote: RemoteState }) {
               <>
                 {computer.connection === 'unpaired' ? (
                   <Button variant="outline" size="sm" onClick={() => openAddComputer(computer)}>
-                    Pair Again…
+                    {t.computers.pairAgainMenu}
                   </Button>
                 ) : (
                   (computer.connection === 'offline' || computer.connection === 'update-there') && (
@@ -182,12 +182,12 @@ function OtherComputersGroup({ remote }: { remote: RemoteState }) {
                       size="sm"
                       onClick={() => reconnectComputer(computer.id)}
                     >
-                      Reconnect
+                      {t.computers.reconnect}
                     </Button>
                   )
                 )}
                 <Button variant="outline" size="sm" onClick={() => removeComputer(computer.id)}>
-                  Remove
+                  {t.common.remove}
                 </Button>
               </>
             }
@@ -209,6 +209,7 @@ function OtherComputersGroup({ remote }: { remote: RemoteState }) {
  * other computers, the ones paired with it, and the ones it connects to.
  */
 export function ComputersPage() {
+  const t = useMessages()
   const remote = useRemoteStore((state) => state.remote)
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="computers-page">
@@ -216,7 +217,7 @@ export function ComputersPage() {
       <div className="h-11.5 shrink-0 [app-region:drag]" />
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">Computers</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.computers}</h1>
           {remote !== null && (
             <>
               <ThisComputerGroup remote={remote} />

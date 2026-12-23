@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { Env } from '../env/env'
 
 /**
@@ -57,7 +58,7 @@ export function runGit(
       },
       (error, stdout, stderr) => {
         if (error && typeof error.code !== 'number') {
-          const reason = error.killed ? `git was stopped (${error.signal ?? 'timeout'}).` : ''
+          const reason = error.killed ? messages().git.stopped(error.signal ?? null) : ''
           resolve({ code: -1, stdout, stderr: [stderr, reason || error.message].join('\n').trim() })
           return
         }
@@ -69,7 +70,7 @@ export function runGit(
 
 /** What git says went wrong, or a fallback that names the exit code. */
 export function gitErrorMessage(result: GitResult): string {
-  return result.stderr.trim() || result.stdout.trim() || `git exited with code ${result.code}.`
+  return result.stderr.trim() || result.stdout.trim() || messages().git.exited(result.code)
 }
 
 /** A worktree as `git worktree list --porcelain -z` describes it. */

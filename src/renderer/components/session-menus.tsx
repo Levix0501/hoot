@@ -1,4 +1,5 @@
 import { ArchiveIcon, PencilIcon, XIcon } from 'lucide-react'
+import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore, type UiSession } from '../store/app-store'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 
@@ -24,6 +25,7 @@ const SESSION_MENU_CLASS = 'w-auto min-w-36 [app-region:no-drag]'
  * button closes it. `testId` is the prefix of the items' test ids.
  */
 export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId: string }) {
+  const t = useMessages()
   const open = useAppStore((state) =>
     state.sessions.find((session) => session.savedSessionId === savedId),
   )
@@ -39,11 +41,11 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
     >
       <ContextMenuItem onClick={() => startRenaming(savedId)} data-testid={`${testId}-rename`}>
         <PencilIcon />
-        Rename…
+        {t.sessions.renameMenu}
       </ContextMenuItem>
       <ContextMenuItem onClick={() => void archive(savedId)} data-testid={`${testId}-archive`}>
         <ArchiveIcon />
-        Archive
+        {t.sessions.archive}
       </ContextMenuItem>
       {open && (
         <>
@@ -54,7 +56,7 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
             data-testid={`${testId}-close`}
           >
             <XIcon />
-            Close
+            {t.common.close}
           </ContextMenuItem>
         </>
       )}
@@ -69,6 +71,7 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
  * button closes it. `testId` is the prefix of the items' test ids.
  */
 export function ChatMenu({ chatId, testId }: { chatId: string; testId: string }) {
+  const t = useMessages()
   const open = useAppStore((state) => state.sessions.find((session) => session.chatId === chatId))
   const startRenaming = useAppStore((state) => state.startRenamingChat)
   const archive = useAppStore((state) => state.archiveSession)
@@ -80,11 +83,11 @@ export function ChatMenu({ chatId, testId }: { chatId: string; testId: string })
     >
       <ContextMenuItem onClick={() => startRenaming(chatId)} data-testid={`${testId}-rename`}>
         <PencilIcon />
-        Rename…
+        {t.sessions.renameMenu}
       </ContextMenuItem>
       <ContextMenuItem onClick={() => void archive(chatId)} data-testid={`${testId}-archive`}>
         <ArchiveIcon />
-        Archive
+        {t.sessions.archive}
       </ContextMenuItem>
       {open && (
         <>
@@ -95,7 +98,7 @@ export function ChatMenu({ chatId, testId }: { chatId: string; testId: string })
             data-testid={`${testId}-close`}
           >
             <XIcon />
-            Close
+            {t.common.close}
           </ContextMenuItem>
         </>
       )}
@@ -109,6 +112,7 @@ export function ChatMenu({ chatId, testId }: { chatId: string; testId: string })
  * Close, which takes it away.
  */
 export function SessionMenu({ session, testId }: { session: UiSession; testId: string }) {
+  const t = useMessages()
   const startRenaming = useAppStore((state) => state.startRenaming)
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
   return (
@@ -121,7 +125,7 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
     >
       <ContextMenuItem onClick={() => startRenaming(session.id)} data-testid={`${testId}-rename`}>
         <PencilIcon />
-        Rename…
+        {t.sessions.renameMenu}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem
@@ -130,7 +134,7 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
         data-testid={`${testId}-close`}
       >
         <XIcon />
-        Close
+        {t.common.close}
       </ContextMenuItem>
     </ContextMenuContent>
   )

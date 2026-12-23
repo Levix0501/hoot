@@ -21,6 +21,7 @@ import type {
   WriteFileResult,
 } from './files'
 import type { HookEventReport } from './hoot-cli'
+import type { LanguageChoice, LanguageState } from './i18n/languages'
 import type {
   ChatActivity,
   ChatMedia,
@@ -416,6 +417,9 @@ export const IpcChannel = {
   getAppearance: 'appearance:get',
   setAppearance: 'appearance:set',
   appearanceChanged: 'appearance:changed',
+  getLanguage: 'language:get',
+  setLanguage: 'language:set',
+  languageChanged: 'language:changed',
   getBuiltins: 'builtins:get',
   setPrompt: 'builtins:set-prompt',
   setSkill: 'builtins:set-skill',
@@ -551,6 +555,8 @@ export type SessionCommand =
 /** API exposed to the renderer by the preload script as `window.hoot`. */
 export interface HootApi {
   testHooks: boolean
+  /** The system Hoot runs on, a `process.platform` value, which tells what to call its parts (see `file-manager.ts`). */
+  platform: string
   /** The window's own buttons, and the room the page leaves for them in its top row. */
   windowControls: WindowControls
   /**
@@ -564,10 +570,6 @@ export interface HootApi {
    * macOS, Control (`ctrl`) on Windows and Linux.
    */
   primaryModifier: PrimaryModifier
-  /** The app that shows files and folders: Finder, or File Explorer on Windows. */
-  fileManager: string
-  /** Where deleted files go: the Trash, or the Recycle Bin on Windows. */
-  trashName: string
   /**
    * Whether Hoot manages agents here: shows the Agents page in the settings,
    * and sends to it from the new session menu. On macOS and Windows.
@@ -861,6 +863,11 @@ export interface HootApi {
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
   onAppearanceChanged(listener: (appearance: Appearance) => void): () => void
+  /** The language picked in the settings, and the one Hoot shows in. */
+  getLanguage(): Promise<LanguageState>
+  /** Picks a language, which applies at once and is saved for the next start. */
+  setLanguage(choice: LanguageChoice): void
+  onLanguageChanged(listener: (language: LanguageState) => void): () => void
   /** The prompts and skills Hoot comes with, as the user has them. */
   getBuiltins(): Promise<Builtins>
   /** Puts a text in a prompt's place, from its next use on (see `withPrompt`). */
@@ -1240,8 +1247,6 @@ export interface HootApi {
   onBrowserTabRequested(listener: (request: BrowserTabRequest) => void): () => void
   /** Answers a `BrowserTabRequest`. */
   answerBrowserTab(requestId: string, answer: BrowserTabAnswer): void
-  /** What the settings call this computer: This Mac, This PC on Windows. */
-  thisComputer: string
   /** This computer's sharing, the computers that paired with it, and the ones it connects to. */
   getRemoteState(): Promise<RemoteState>
   onRemoteStateChanged(listener: (state: RemoteState) => void): () => void

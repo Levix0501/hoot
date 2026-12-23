@@ -1,6 +1,7 @@
 import { ListTodoIcon, RepeatIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Project } from '../../shared/ipc'
+import { useMessages } from '../lib/messages'
 import type { SidebarProject } from '../lib/sidebar-project'
 import { useAppStore } from '../store/app-store'
 import { isRoutinesPage, isTasksPage } from '../store/page-history'
@@ -66,12 +67,13 @@ function ProjectPanel({ shown }: { shown: SidebarProject | null }) {
 
 /** What the sidebar shows beside its column of projects while Chats is chosen: every chat, newest first. */
 function ChatsPanel() {
+  const t = useMessages()
   const chats = useAppStore((state) => state.chats)
   return (
     <SidebarGroup>
       {chats.length === 0 ? (
         <p className="px-2 py-1 text-sm text-muted-foreground" data-testid="no-chats">
-          No chats
+          {t.sidebar.noChats}
         </p>
       ) : (
         <SidebarMenu className="gap-px" data-testid="chat-list">
@@ -142,6 +144,7 @@ function SidebarPanel() {
  * needs are said and become issues.
  */
 function TasksItem() {
+  const t = useMessages()
   const showTasks = useAppStore((state) => state.showTasks)
   const selected = useAppStore((state) => isTasksPage(state.currentPage))
   return (
@@ -152,7 +155,7 @@ function TasksItem() {
         data-testid="sidebar-tasks"
       >
         <ListTodoIcon />
-        <span>Tasks</span>
+        <span>{t.sidebar.tasks}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
@@ -160,6 +163,7 @@ function TasksItem() {
 
 /** The sidebar's Routines row, below New chat: opens the repeatable routines page. */
 function RoutinesItem() {
+  const t = useMessages()
   const showRoutines = useAppStore((state) => state.showRoutines)
   const selected = useAppStore((state) => isRoutinesPage(state.currentPage))
   return (
@@ -170,17 +174,18 @@ function RoutinesItem() {
         data-testid="sidebar-routines"
       >
         <RepeatIcon />
-        <span>Routines</span>
+        <span>{t.sidebar.routines}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
 }
 
 export function ProjectSidebar() {
+  const t = useMessages()
   return (
     // Slides out of the window when collapsed, and back in when expanded. In
     // each of its rows, the icon, the name and what follows are 6px apart.
-    <Sidebar aria-label="Sidebar" className="**:data-[sidebar=menu-button]:gap-1.5">
+    <Sidebar aria-label={t.sidebar.label} className="**:data-[sidebar=menu-button]:gap-1.5">
       {/*
         The sidebar's part of the window's top row, which drags the window.
         The traffic lights and the navigation sit on it. It reaches over the

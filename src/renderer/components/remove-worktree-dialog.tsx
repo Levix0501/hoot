@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { useMessages } from '../lib/messages'
 import {
   focusAfterOverlay,
   openSessionsOf,
@@ -21,13 +22,10 @@ import {
 
 /** The open sessions of the worktree, which close before it is removed. */
 function OpenSessions({ names }: { names: readonly string[] }) {
+  const t = useMessages()
   return (
     <div className="grid gap-1.5" data-testid="worktree-remove-sessions">
-      <p>
-        {names.length === 1
-          ? 'This session is still open in it, and will be closed first:'
-          : 'These sessions are still open in it, and will be closed first:'}
-      </p>
+      <p>{names.length === 1 ? t.worktrees.sessionOpen : t.worktrees.sessionsOpen}</p>
       <ul className="grid gap-0.5">
         {names.map((name, index) => (
           <li
@@ -51,6 +49,7 @@ function OpenSessions({ names }: { names: readonly string[] }) {
  * close by themselves and it is cleaned up, it stops asking.
  */
 export function RemoveWorktreeDialog() {
+  const t = useMessages()
   const removal = useAppStore((state) => state.worktreeRemoval)
   const answer = useAppStore((state) => state.answerRemoveWorktree)
   const shownAsMissing = useAppStore(
@@ -90,23 +89,25 @@ export function RemoveWorktreeDialog() {
     >
       <AlertDialogContent finalFocus={focusAfterOverlay} data-testid="remove-worktree-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove this worktree?</AlertDialogTitle>
+          <AlertDialogTitle>{t.worktrees.removeTitle}</AlertDialogTitle>
           <AlertDialogDescription render={<div />} className="w-full">
             <div className="grid gap-3 text-left">
-              <p>The folder of this worktree is missing.</p>
+              <p>{t.worktrees.folderMissing}</p>
               {names.length > 0 && <OpenSessions names={names} />}
-              <p>Its saved sessions are removed from Hoot too. No branch is deleted.</p>
+              <p>{t.worktrees.removeNote}</p>
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel data-testid="worktree-remove-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogCancel data-testid="worktree-remove-cancel">
+            {t.common.cancel}
+          </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() => void answer(true)}
             data-testid="worktree-remove-confirm"
           >
-            Remove
+            {t.common.remove}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

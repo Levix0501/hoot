@@ -23,6 +23,7 @@ import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
 import { TooltipProvider } from './components/ui/tooltip'
 import { WindowNavigation } from './components/window-navigation'
 import { useMarkdownDrops } from './lib/markdown-drops'
+import { useMessages } from './lib/messages'
 import { sessionShortcut } from '../shared/session-shortcuts'
 import { Toasts } from './lib/toast'
 import { focusAfterOverlay, useAppStore } from './store/app-store'
@@ -81,6 +82,9 @@ export function App() {
   }, [initialize])
   useSessionShortcuts()
   useMarkdownDrops()
+  // Draws the whole window again in a language picked meanwhile, with what
+  // reads `messages()` as it is drawn, without following the language itself.
+  useMessages()
 
   return (
     <TooltipProvider>

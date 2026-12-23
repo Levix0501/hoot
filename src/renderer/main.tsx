@@ -11,6 +11,7 @@ import { api } from './lib/api'
 import { useAppStore } from './store/app-store'
 import { startAutoStart } from './store/auto-start'
 import { useBuiltins } from './store/builtins-store'
+import { useLanguageStore } from './store/language-store'
 import { useRemoteStore } from './store/remote-store'
 import { loadTerminalFont } from './terminal/terminal-font'
 
@@ -32,13 +33,16 @@ function render(content: ReactNode): void {
   )
 }
 
-// The top row leaves room at its right end for the window's own buttons (index.css).
-document.documentElement.dataset.windowControls = api.windowControls
-
-const startup = await api.getStartupState()
-if (startup.kind === 'database-error') {
-  render(<DatabaseErrorPage message={startup.message} path={startup.path} />)
-} else {
+/** Shows the page, in its language: a function, as a module may not wait for that (see `setLanguage`). */
+async function start(): Promise<void> {
+  const [startup] = await Promise.all([
+    api.getStartupState(),
+    useLanguageStore.getState().initialize(),
+  ])
+  if (startup.kind === 'database-error') {
+    render(<DatabaseErrorPage message={startup.message} path={startup.path} />)
+    return
+  }
   // Terminals measure their cells with their font when they open, and the
   // sidebar opens as it was left, with the other computers' groups.
   await Promise.all([
@@ -53,3 +57,7 @@ if (startup.kind === 'database-error') {
     .initialize()
     .catch((error: unknown) => console.error('Could not read the prompts and skills:', error))
 }
+
+// The top row leaves room at its right end for the window's own buttons (index.css).
+document.documentElement.dataset.windowControls = api.windowControls
+void start()

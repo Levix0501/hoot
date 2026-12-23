@@ -1,4 +1,5 @@
 import { parseVersion, shownCommand } from '../../shared/agents'
+import { messages } from '../../shared/i18n/messages'
 import type { CodingToolId } from '../../shared/tools'
 import type { Env } from '../env/env'
 import { commandProgram, type CommandProgram } from '../tools/command-program'
@@ -42,7 +43,7 @@ export async function readVersion(
     const reason = error instanceof Error ? error.message : String(error)
     return {
       version: null,
-      output: `It could not start: ${reason}`,
+      output: messages().agents.version.couldNotStart(reason),
       command: shownCommand([command, '--version']),
       exitCode: null,
     }
@@ -58,11 +59,11 @@ export async function readVersion(
     return { version, output: '', command: shown, exitCode: 0 }
   }
   let ending: string
-  if (result.error) ending = `It could not start: ${result.error.message}`
-  else if (result.timedOut) ending = `It did not finish within ${timeoutMs / 1000} seconds.`
-  else if (result.signal) ending = `It was ended by ${result.signal}.`
-  else if (result.code !== 0) ending = `It exited with code ${result.code}.`
-  else ending = 'It reported no version.'
+  if (result.error) ending = messages().agents.version.couldNotStart(result.error.message)
+  else if (result.timedOut) ending = messages().agents.version.timedOut(timeoutMs / 1000)
+  else if (result.signal) ending = messages().agents.version.endedBy(result.signal)
+  else if (result.code !== 0) ending = messages().agents.version.exited(result.code)
+  else ending = messages().agents.version.none
   return {
     version: null,
     output: output === '' ? ending : `${output}\n${ending}`,

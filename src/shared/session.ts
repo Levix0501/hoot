@@ -1,4 +1,5 @@
 import type { AgentOperationSummary } from './agents'
+import { messages } from './i18n/messages'
 import { getTool, type ToolId } from './tools'
 
 /** How a session's process ended. */
@@ -66,9 +67,10 @@ export function isNormalExit(exit: SessionExit): boolean {
 
 /** A sentence that says how the session ended, shown below its terminal. */
 export function describeExit(exit: SessionExit): string {
-  if (exit.abnormal) return 'The terminal host stopped unexpectedly. The session has ended.'
-  if (exit.signal) return `Process terminated by signal ${exit.signal}.`
-  return `Process exited with code ${exit.code ?? 'unknown'}.`
+  const { exits } = messages().sessions
+  if (exit.abnormal) return exits.hostStopped
+  if (exit.signal) return exits.signal(exit.signal)
+  return exits.code(exit.code)
 }
 
 /**
@@ -146,22 +148,16 @@ export type QuitReason = 'quit' | 'update' | 'background'
 
 /** The question the quit confirmation asks. */
 export function quitQuestion(reason: QuitReason): string {
-  return reason === 'update' ? 'Restart to Update?' : 'Quit Hoot?'
+  const { quit } = messages()
+  return reason === 'update' ? quit.titleToUpdate : quit.title
 }
 
 /** What the quit confirmation says about the sessions that are still running. */
 export function describeRunningSessions(count: number, reason: QuitReason): string {
-  if (reason === 'background') {
-    const still =
-      count === 1
-        ? '1 session is still running. It keeps running in the background after Hoot quits'
-        : `${count} sessions are still running. They keep running in the background after Hoot quits`
-    return `${still}, and Hoot shows ${count === 1 ? 'it' : 'them'} again when it opens. To end sessions, stop them in Settings › About. Hoot tells you this once.`
-  }
-  const ending = reason === 'quit' ? 'Quitting' : 'Restarting'
-  return count === 1
-    ? `1 session is still running. ${ending} will end it.`
-    : `${count} sessions are still running. ${ending} will end them.`
+  const { quit } = messages()
+  return reason === 'background'
+    ? quit.background(count)
+    : quit.sessions(count, reason === 'update')
 }
 
 /**
@@ -172,19 +168,11 @@ export function describeAgentOperations(
   operations: readonly AgentOperationSummary[],
   reason: QuitReason,
 ): string {
-  const clauses = operations.map(({ label, kind, waiting }) => {
-    // A switch installs a version, which its label names.
-    const done =
-      kind === 'install' || kind === 'switch'
-        ? 'installed'
-        : kind === 'update'
-          ? 'updated'
-          : 'uninstalled'
-    return waiting ? `${label} is waiting to be ${done}` : `${label} is being ${done}`
-  })
-  const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(clauses)
-  const ending = reason === 'update' ? 'Restarting' : 'Quitting'
-  return `${list}. ${ending} will stop ${operations.length === 1 ? 'it' : 'them'}.`
+  const { quit } = messages()
+  const clauses = operations.map(({ label, kind, waiting }) =>
+    (waiting ? quit.waits : quit.runs)[kind](label),
+  )
+  return quit.stopsOperations(clauses, reason === 'update')
 }
 
 /**
@@ -199,7 +187,7 @@ export function describeQuit(
   const parts: string[] = []
   if (operations.length > 0) parts.push(describeAgentOperations(operations, reason))
   if (runningSessions > 0) parts.push(describeRunningSessions(runningSessions, reason))
-  return parts.join(' ')
+  return parts.join(messages().common.sentenceGap)
 }
 
 /**
@@ -208,8 +196,8 @@ export function describeQuit(
  * the sessions keep running in the background, it only quits.
  */
 export function quitConfirmationLabel(count: number, reason: QuitReason): string {
-  if (reason === 'background') return 'Quit'
-  const action = reason === 'quit' ? 'Quit' : 'Restart'
-  if (count === 0) return `Stop and ${action}`
-  return count === 1 ? `End Session and ${action}` : `End Sessions and ${action}`
+  const { quit } = messages()
+  if (reason === 'background') return quit.quit
+  if (count === 0) return reason === 'quit' ? quit.stopAndQuit : quit.stopAndRestart
+  return reason === 'quit' ? quit.endAndQuit(count) : quit.endAndRestart(count)
 }

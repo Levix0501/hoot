@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import {
   bareModel,
   CLAUDE_ROLES,
@@ -90,7 +91,7 @@ async function readSettings(file: string): Promise<JsonObject | null> {
   }
   if (text.trim() === '') return {}
   const settings = objectOf(JSON.parse(text))
-  if (settings === null) throw new Error(`${file} does not hold a JSON object.`)
+  if (settings === null) throw new Error(messages().agents.notJsonObject(file))
   return settings
 }
 

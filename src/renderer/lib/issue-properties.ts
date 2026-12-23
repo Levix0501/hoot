@@ -1,6 +1,7 @@
+import type { Messages } from '../../shared/i18n/messages'
 import {
-  PRIORITY_LABELS,
-  STATUS_LABELS,
+  ISSUE_PRIORITIES,
+  ISSUE_STATUSES,
   type IssuePriority,
   type IssueStatus,
 } from '../../shared/issues'
@@ -14,28 +15,21 @@ export interface PropertyOption<T> {
 }
 
 /** The statuses, in the order of their workflow, each picked by its own number. */
-export const STATUS_OPTIONS: ReadonlyArray<PropertyOption<IssueStatus>> = [
-  { value: 'todo', label: STATUS_LABELS.todo, shortcut: '1' },
-  { value: 'in_progress', label: STATUS_LABELS.in_progress, shortcut: '2' },
-  { value: 'done', label: STATUS_LABELS.done, shortcut: '3' },
-  { value: 'canceled', label: STATUS_LABELS.canceled, shortcut: '4' },
-]
-
-/** The priorities, none first, each picked by its own number. */
-export const PRIORITY_OPTIONS: ReadonlyArray<PropertyOption<IssuePriority>> = [
-  { value: 0, label: PRIORITY_LABELS[0], shortcut: '0' },
-  { value: 1, label: PRIORITY_LABELS[1], shortcut: '1' },
-  { value: 2, label: PRIORITY_LABELS[2], shortcut: '2' },
-  { value: 3, label: PRIORITY_LABELS[3], shortcut: '3' },
-  { value: 4, label: PRIORITY_LABELS[4], shortcut: '4' },
-]
-
-export function statusLabel(status: IssueStatus): string {
-  return STATUS_LABELS[status]
+export function statusOptions({ issues }: Messages): PropertyOption<IssueStatus>[] {
+  return ISSUE_STATUSES.map((value, index) => ({
+    value,
+    label: issues.statuses[value],
+    shortcut: String(index + 1),
+  }))
 }
 
-export function priorityLabel(priority: IssuePriority): string {
-  return PRIORITY_LABELS[priority]
+/** The priorities, none first, each picked by its own number. */
+export function priorityOptions({ issues }: Messages): PropertyOption<IssuePriority>[] {
+  return ISSUE_PRIORITIES.map((value) => ({
+    value,
+    label: issues.priorities[value],
+    shortcut: String(value),
+  }))
 }
 
 /** The option of the digit typed while a picker of the property is open, if any. */

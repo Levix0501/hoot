@@ -5,8 +5,10 @@ import {
   DragOverlay,
   useSensor,
   useSensors,
+  type Active,
   type DragEndEvent,
   type Modifier,
+  type Over,
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -23,7 +25,9 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
 import { remotePath, type RemoteComputer } from '../../shared/remote'
 import { PROJECT_RAIL_WIDTH } from '../../shared/sidebar-width'
+import { dragAccessibility } from '../lib/drag-accessibility'
 import { DragSensor } from '../lib/drag-sensor'
+import { useMessages } from '../lib/messages'
 import { projectHue } from '../lib/project-badge'
 import { sessionsSummary, sessionState, type SessionsSummary } from '../lib/session-state'
 import { formatModShortcut } from '../lib/shortcuts'
@@ -236,12 +240,15 @@ function DraggedRailProject(props: RailProjectProps) {
  * wherever it is, and no part of the window drags the window.
  */
 function RailProjects({ chosenRoot }: { chosenRoot: string | null }) {
+  const t = useMessages()
   const projects = useAppStore((state) => state.projects)
   const moveProject = useAppStore((state) => state.moveProject)
   const listRef = useRef<HTMLDivElement>(null)
   const [draggedRoot, setDraggedRoot] = useState<string | null>(null)
   // A press that moves the pointer less than 6px is a click.
   const sensors = useSensors(useSensor(DragSensor, { activationConstraint: { distance: 6 } }))
+  const projectName = ({ id }: Active | Over) =>
+    projects.find((project) => project.root === String(id))?.name
 
   if (projects.length === 0) return null
   const dragged = projects.find((project) => project.root === draggedRoot)
@@ -277,6 +284,7 @@ function RailProjects({ chosenRoot }: { chosenRoot: string | null }) {
       sensors={sensors}
       collisionDetection={closestCenter}
       modifiers={[keepAmongProjects]}
+      accessibility={dragAccessibility(t, projectName)}
       // By where the dragged project is, as the pointer can be far from it, and
       // slowly enough to stop at a place among many.
       autoScroll={{ activator: AutoScrollActivator.DraggableRect, acceleration: 3 }}
@@ -439,21 +447,22 @@ function DownloadRing({ percent }: { percent: number }) {
  * click does, or how far the download is.
  */
 function RailUpdate() {
+  const t = useMessages()
   const update = useAppStore((state) => state.update)
   const installUpdate = useAppStore((state) => state.installUpdate)
   if (update.kind === 'none') return null
   const busy = update.kind === 'downloading' || update.kind === 'restarting'
   const [label, description] =
     update.kind === 'available'
-      ? ['Update', `Update to Hoot ${update.version}`]
+      ? [t.updates.update, t.updates.updateToHoot(update.version)]
       : update.kind === 'downloading'
         ? [
-            `Downloading ${update.percent}%`,
-            `Downloading Hoot ${update.version}, ${update.percent}%`,
+            t.updates.downloading(update.percent),
+            t.updates.downloadingHoot(update.version, update.percent),
           ]
         : update.kind === 'downloaded'
-          ? ['Restart to Update', `Restart into Hoot ${update.version}`]
-          : ['Restarting', `Restarting into Hoot ${update.version}`]
+          ? [t.updates.restartToUpdate, t.updates.restartInto(update.version)]
+          : [t.updates.restarting, t.updates.restartingInto(update.version)]
   return (
     <RailTooltip label={<span className="tabular-nums">{label}</span>}>
       <button
@@ -491,9 +500,10 @@ function RailUpdate() {
 
 /** The button at the end of the projects that adds a project, with the folder picked. */
 function AddProjectButton() {
+  const t = useMessages()
   const addProject = useAppStore((state) => state.addProject)
   return (
-    <RailTooltip label="Add Project" shortcut={formatModShortcut({ key: 'O' })}>
+    <RailTooltip label={t.projects.add} shortcut={formatModShortcut({ key: 'O' })}>
       <button
         type="button"
         className={cn(BUTTON, 'h-9 text-muted-foreground')}
@@ -506,7 +516,7 @@ function AddProjectButton() {
         >
           <PlusIcon className="size-4" />
         </span>
-        <span className="sr-only">Add Project</span>
+        <span className="sr-only">{t.projects.add}</span>
       </button>
     </RailTooltip>
   )
@@ -578,12 +588,13 @@ function ChatsLight() {
 
 /** Chats at the foot of the column, which shows the chats beside the column. */
 function ChatsButton() {
+  const t = useMessages()
   const chosen = useAppStore((state) => state.sidebarTab === 'chats')
   const setSidebarTab = useAppStore((state) => state.setSidebarTab)
   return (
     <RailFootButton
       icon={<MessageSquareIcon />}
-      label="Chats"
+      label={t.sidebar.chats}
       chosen={chosen}
       onClick={() => setSidebarTab('chats')}
       testId="sidebar-tab-chats"
@@ -604,6 +615,7 @@ function ChatsButton() {
  * row's do.
  */
 export function ProjectRail() {
+  const t = useMessages()
   const tab = useAppStore((state) => state.sidebarTab)
   const computers = useComputers()
   const shown = useSidebarProject()
@@ -611,7 +623,7 @@ export function ProjectRail() {
   const chosenRoot = tab === 'projects' ? (shown?.root ?? null) : null
   return (
     <nav
-      aria-label="Projects"
+      aria-label={t.sidebar.projects}
       className="flex shrink-0 flex-col border-r border-sidebar-border"
       style={{ width: PROJECT_RAIL_WIDTH }}
       data-testid="project-rail"
@@ -630,7 +642,7 @@ export function ProjectRail() {
           <ChatsButton />
           <RailFootButton
             icon={<SettingsIcon />}
-            label="Settings"
+            label={t.sidebar.settings}
             shortcut={formatModShortcut({ key: ',' })}
             onClick={() => showSettings()}
             testId="sidebar-settings"

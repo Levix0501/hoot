@@ -1,6 +1,7 @@
 import { router } from 'expo-router'
 import { Alert, Dimensions } from 'react-native'
 import { create } from 'zustand'
+import { messages } from '../../../src/shared/i18n/messages'
 import { TERMINAL_FONT_SIZE } from '../terminal/terminal-view'
 import type { ActionResult, TerminalSize } from './computer-client'
 import { clientOf } from './hoot'
@@ -54,7 +55,7 @@ export async function openRow(computerId: string, target: RowTarget): Promise<vo
     target.kind === 'saved'
       ? await client.openSaved(target.id, startingSize())
       : await client.openChat(target.id, startingSize())
-  afterStart(computerId, result, 'Could not open the session.')
+  afterStart(computerId, result, messages().sessions.couldNotOpen)
 }
 
 /**

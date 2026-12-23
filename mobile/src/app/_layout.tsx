@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { startHoot } from '../state/hoot'
 import { SessionButtons } from '../ui/header-buttons'
+import { useMessages, useSystemLanguage } from '../ui/messages'
 import { SessionTitle } from '../ui/tabs'
 import { useColors } from '../ui/theme'
 
@@ -22,7 +23,9 @@ function sessionOptions({ route }: { route: { params?: object } }) {
 export const unstable_settings = { anchor: 'index' }
 
 export default function Layout() {
+  const t = useMessages()
   const colors = useColors()
+  useSystemLanguage()
   useEffect(() => startHoot(), [])
   const base = colors.scheme === 'dark' ? DarkTheme : DefaultTheme
   const theme = {
@@ -53,7 +56,10 @@ export default function Layout() {
       >
         <Stack.Screen name="index" options={{ title: '' }} />
         <Stack.Screen name="[computer]/[session]" options={sessionOptions} />
-        <Stack.Screen name="pair" options={{ presentation: 'modal', title: 'Add Computer' }} />
+        <Stack.Screen
+          name="pair"
+          options={{ presentation: 'modal', title: t.computers.addComputerButton }}
+        />
         <Stack.Screen name="[computer]/new" options={{ presentation: 'modal', title: '' }} />
         <Stack.Screen name="[computer]/new-issue" options={{ presentation: 'modal', title: '' }} />
         <Stack.Screen name="[computer]/issue/[issue]" options={{ title: '' }} />

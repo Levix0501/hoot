@@ -11,6 +11,7 @@ import { StyleSheet } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { WindowsPty } from '../../../src/shared/windows-pty'
 import { clientOf } from '../state/hoot'
+import { useMessages } from '../ui/messages'
 import type { AppMessage, PageMessage, PageOptions, TerminalKey } from './messages'
 import { TERMINAL_PAGE } from './page.generated'
 
@@ -188,14 +189,20 @@ export const TerminalView = forwardRef<TerminalControls, Props>(function Termina
 
   // The scheme changes in place, by message: the page is not loaded again for it.
   const [initialScheme] = useState(scheme)
+  const [inputLabel] = useState(useMessages().sessions.terminalInput)
   const html = useMemo(() => {
-    const options: PageOptions = { scheme: initialScheme, fontSize: TERMINAL_FONT_SIZE, windowsPty }
+    const options: PageOptions = {
+      scheme: initialScheme,
+      fontSize: TERMINAL_FONT_SIZE,
+      windowsPty,
+      inputLabel,
+    }
     // Set before the page's own script runs, as the terminal opens with them.
     return TERMINAL_PAGE.replace(
       '<head>',
       `<head><script>window.hootOptions=${JSON.stringify(options)}</script>`,
     )
-  }, [initialScheme, windowsPty])
+  }, [initialScheme, windowsPty, inputLabel])
 
   return (
     // Its declaration's default type argument, `undefined`, would leave it no props.

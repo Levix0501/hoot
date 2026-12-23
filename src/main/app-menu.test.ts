@@ -1,29 +1,35 @@
 import type { MenuItemConstructorOptions } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setLanguage } from '../shared/i18n/set-language'
 
 vi.mock('electron', () => ({ Menu: { buildFromTemplate: vi.fn<() => void>() } }))
 
 const { appMenuTemplate, databaseErrorMenuTemplate } = await import('./app-menu')
 
-function setup(options: { sidebarOpen?: boolean; filePanelOpen?: boolean } = {}) {
+function setup(
+  options: { sidebarOpen?: boolean; filePanelOpen?: boolean; platform?: NodeJS.Platform } = {},
+) {
   const calls: string[] = []
-  const template = appMenuTemplate({
-    includeDeveloperItems: false,
-    showAbout: () => calls.push('showAbout'),
-    showSettings: () => calls.push('showSettings'),
-    addProject: () => calls.push('addProject'),
-    newChat: () => calls.push('newChat'),
-    closeSession: () => calls.push('closeSession'),
-    selectNextSession: () => calls.push('selectNextSession'),
-    selectPreviousSession: () => calls.push('selectPreviousSession'),
-    goBack: () => calls.push('goBack'),
-    goForward: () => calls.push('goForward'),
-    splitCommand: (command) => calls.push(command),
-    sidebarOpen: options.sidebarOpen ?? true,
-    toggleSidebar: () => calls.push('toggleSidebar'),
-    filePanelOpen: options.filePanelOpen ?? false,
-    toggleFilePanel: () => calls.push('toggleFilePanel'),
-  })
+  const template = appMenuTemplate(
+    {
+      includeDeveloperItems: false,
+      showAbout: () => calls.push('showAbout'),
+      showSettings: () => calls.push('showSettings'),
+      addProject: () => calls.push('addProject'),
+      newChat: () => calls.push('newChat'),
+      closeSession: () => calls.push('closeSession'),
+      selectNextSession: () => calls.push('selectNextSession'),
+      selectPreviousSession: () => calls.push('selectPreviousSession'),
+      goBack: () => calls.push('goBack'),
+      goForward: () => calls.push('goForward'),
+      splitCommand: (command) => calls.push(command),
+      sidebarOpen: options.sidebarOpen ?? true,
+      toggleSidebar: () => calls.push('toggleSidebar'),
+      filePanelOpen: options.filePanelOpen ?? false,
+      toggleFilePanel: () => calls.push('toggleFilePanel'),
+    },
+    options.platform,
+  )
   return { template, calls }
 }
 
@@ -32,6 +38,13 @@ function submenu(item: MenuItemConstructorOptions | undefined): MenuItemConstruc
   if (!Array.isArray(items))
     throw new Error(`${item?.label ?? item?.role ?? 'item'} has no submenu`)
   return items
+}
+
+/** The items that do something, wherever they are in the menus. */
+function leaves(items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {
+  return items.flatMap((item) =>
+    Array.isArray(item.submenu) ? leaves(item.submenu) : item.type === 'separator' ? [] : [item],
+  )
 }
 
 function click(item: MenuItemConstructorOptions | undefined): void {
@@ -250,15 +263,38 @@ describe('appMenuTemplate', () => {
 
 describe('databaseErrorMenuTemplate', () => {
   it('offers only the app menu, editing and the window, with nothing about projects, sessions or settings', () => {
-    const template = databaseErrorMenuTemplate()
-    expect(template.map((item) => item.role)).toEqual(['appMenu', 'editMenu', 'windowMenu'])
-    expect(template.every((item) => item.submenu === undefined && item.click === undefined)).toBe(
-      true,
-    )
+    for (const platform of ['darwin', 'win32'] as const) {
+      const template = databaseErrorMenuTemplate(platform)
+      expect(template.map((item) => item.role)).toEqual(['appMenu', 'editMenu', 'windowMenu'])
+      // Every item is one macOS or Electron carries out.
+      expect(leaves(template).filter((item) => item.click !== undefined)).toEqual([])
+    }
   })
 
-  it("keeps the app menu's own items, whose About Hoot opens the panel of macOS", () => {
-    const [app] = databaseErrorMenuTemplate()
-    expect(app).toEqual({ role: 'appMenu' })
+  it('opens the panel of macOS for About Hoot', () => {
+    const [app] = databaseErrorMenuTemplate('darwin')
+    expect(submenu(app)[0]).toEqual({ role: 'about', label: 'About Hoot' })
+  })
+})
+
+describe('in another language', () => {
+  afterEach(() => setLanguage('en'))
+
+  it('has every item in it', async () => {
+    await setLanguage('zh-CN')
+    // Only macOS shows the menu bar.
+    const { template } = setup({ platform: 'darwin' })
+    expect(template.map((item) => item.label ?? item.role)).toEqual([
+      // macOS shows the name of the app.
+      'appMenu',
+      '文件',
+      '编辑',
+      '显示',
+      '窗口',
+    ])
+    for (const items of [template, databaseErrorMenuTemplate('darwin')]) {
+      const labels = leaves(items).map((item) => item.label ?? `${item.role} has no label`)
+      expect(labels.filter((label) => !/[\u4e00-\u9fff]/.test(label))).toEqual([])
+    }
   })
 })

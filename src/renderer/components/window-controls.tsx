@@ -2,6 +2,7 @@ import { CopyIcon, MinusIcon, SquareIcon, XIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { api } from '../lib/api'
+import { useMessages } from '../lib/messages'
 import { Button } from './ui/button'
 import { BUTTON_CLASS } from './navigation-button'
 
@@ -26,6 +27,7 @@ export function WindowControls() {
  * where it is, in a terminal say, when clicked.
  */
 function WindowsControls() {
+  const t = useMessages()
   const [maximized, setMaximized] = useState(false)
   const [fullScreen, setFullScreen] = useState(false)
   useEffect(() => {
@@ -43,21 +45,21 @@ function WindowsControls() {
       data-testid="window-controls"
     >
       <WindowControlButton
-        label="Minimize"
+        label={t.window.minimize}
         testId="window-control-minimize"
         onClick={() => api.minimizeWindow()}
       >
         <MinusIcon />
       </WindowControlButton>
       <WindowControlButton
-        label={maximized ? 'Restore' : 'Maximize'}
+        label={maximized ? t.window.restore : t.window.maximize}
         testId="window-control-maximize"
         onClick={() => api.toggleMaximizeWindow()}
       >
         {maximized ? <CopyIcon /> : <SquareIcon />}
       </WindowControlButton>
       <WindowControlButton
-        label="Close"
+        label={t.common.close}
         testId="window-control-close"
         close
         onClick={() => api.closeWindow()}

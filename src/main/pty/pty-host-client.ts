@@ -7,6 +7,7 @@ import { createBirpc, type BirpcReturn } from 'birpc'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import { readNdjson, writeNdjson } from '../../pty-host/ndjson-stream'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
+import { messages } from '../../shared/i18n/messages'
 import {
   PTY_PROTOCOL_VERSION,
   type DaemonAuthMessage,
@@ -118,7 +119,7 @@ function connectSocket(socketPath: string, timeoutMs = CONNECT_TIMEOUT_MS): Prom
     const onTimeout = () => {
       cleanup()
       socket.destroy()
-      reject(new Error('Timed out connecting to the terminal host.'))
+      reject(new Error(messages().terminalHost.timedOut))
     }
     const onConnect = () => {
       cleanup()
@@ -349,9 +350,9 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
       }
     }
     throw new Error(
-      `The terminal host did not start in time: ${
-        lastError instanceof Error ? lastError.message : String(lastError)
-      }`,
+      messages().terminalHost.didNotStart(
+        lastError instanceof Error ? lastError.message : String(lastError),
+      ),
     )
   }
 
@@ -370,7 +371,10 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
     if (connection.hello.protocolVersion !== PTY_PROTOCOL_VERSION) {
       connection.dispose()
       throw new Error(
-        `A background terminal host (protocol v${connection.hello.protocolVersion}) is incompatible with this Hoot (protocol v${PTY_PROTOCOL_VERSION}).`,
+        messages().terminalHost.incompatible(
+          connection.hello.protocolVersion,
+          PTY_PROTOCOL_VERSION,
+        ),
       )
     }
     if (connection.hello.sessionCount === 0 && this.isOutdated(connection.hello)) {
@@ -409,7 +413,7 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
   /** Connects and authenticates with the secret the daemon noted, and says hello. */
   private async openRpcConnection(): Promise<Connection> {
     const state = readPtyHostState(this.options.statePath)
-    if (state === null) throw new Error('The terminal host has not noted its secret.')
+    if (state === null) throw new Error(messages().terminalHost.noSecret)
     const socket = await connectSocket(this.options.socketPath)
     let rpcHandler: ((message: unknown) => void) | null = null
     const detachReader = readNdjson(socket, (message) => rpcHandler?.(message))
@@ -442,12 +446,12 @@ export class PtyHostClient extends EventEmitter<PtyHostClientEvents> {
     connection.rpc = rpc
     connection.dispose = () => {
       detachReader()
-      if (!rpc.$closed) rpc.$close(new Error('Disconnected from the terminal host.'))
+      if (!rpc.$closed) rpc.$close(new Error(messages().terminalHost.disconnected))
       socket.destroy()
     }
     // Pending calls fail at once when the daemon goes, rather than time out.
     void closed.then(() => {
-      if (!rpc.$closed) rpc.$close(new Error('The terminal host closed the connection.'))
+      if (!rpc.$closed) rpc.$close(new Error(messages().terminalHost.closed))
     })
     const auth: DaemonAuthMessage = { type: 'hoot-auth', token: state.token }
     writeNdjson(socket, auth)

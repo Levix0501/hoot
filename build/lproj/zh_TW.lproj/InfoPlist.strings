@@ -1,0 +1,2 @@
+/* What macOS says in Traditional Chinese, in place of the text in electron-builder.yml. */
+"NSLocalNetworkUsageDescription" = "Hoot 需要連線到你其他電腦上的 Hoot，以便處理其中的專案。";

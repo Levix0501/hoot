@@ -12,10 +12,12 @@ import {
 } from 'react'
 import { shownAddress } from '../../shared/browser'
 import { entryName, folderKey, type FoundFile, type PanelFolder } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
 import { isRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { setUpAgent, useProjectAgentChoices } from '../lib/agent-choices'
 import { api } from '../lib/api'
+import { useMessages } from '../lib/messages'
 import {
   canPick,
   fileIndex,
@@ -58,7 +60,7 @@ function openItem(item: NewTabItem, folder: PanelFolder, paneId: string): void {
       app.openFile(folder, item.path, options)
       break
     case 'set-up':
-      setUpAgent('Could not start a session.')
+      setUpAgent(messages().common.couldNotStartSession)
       break
   }
 }
@@ -85,6 +87,7 @@ function NameLabel({
 
 /** What an item shows: its icon and its name, and in muted text what tells it from others of that name. */
 function ItemLabel({ item }: { item: NewTabItem }) {
+  const t = useMessages()
   switch (item.kind) {
     case 'agent':
       return <AgentChoiceLabel agent={item.agent} />
@@ -99,7 +102,7 @@ function ItemLabel({ item }: { item: NewTabItem }) {
       return (
         <>
           <GlobeIcon className="size-4" />
-          Browser
+          {t.newTab.browser}
         </>
       )
     case 'page':
@@ -120,11 +123,11 @@ function ItemLabel({ item }: { item: NewTabItem }) {
         </>
       )
     case 'set-up':
-      return 'Set up an Agent…'
+      return t.common.setUpAgent
     case 'checking':
-      return 'Checking…'
+      return t.common.checking
     case 'no-agents':
-      return 'No agents'
+      return t.common.noAgents
   }
 }
 
@@ -144,6 +147,7 @@ function testIdOf(item: NewTabItem): string {
  * field.
  */
 function NewTabPanel({ folder, pick }: { folder: PanelFolder; pick: (item: NewTabItem) => void }) {
+  const t = useMessages()
   const [text, setText] = useState('')
   /**
    * The file the text leads to as a path (see `HootApi.findFile`): while that
@@ -247,11 +251,11 @@ function NewTabPanel({ folder, pick }: { folder: PanelFolder; pick: (item: NewTa
           spellCheck={false}
           autoComplete="off"
           role="combobox"
-          aria-label="Address or file path"
+          aria-label={t.newTab.addressOrPath}
           aria-expanded
           aria-controls={id}
           aria-activedescendant={active ? idOf(active) : undefined}
-          placeholder="Address or file path"
+          placeholder={t.newTab.addressOrPath}
           className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
           onChange={(event) => type(event.target.value)}
           onPaste={(event) => {
@@ -269,7 +273,7 @@ function NewTabPanel({ folder, pick }: { folder: PanelFolder; pick: (item: NewTa
       <div
         id={id}
         role="listbox"
-        aria-label="New Tab"
+        aria-label={t.newTab.title}
         className="flex min-h-0 gap-1 overflow-y-auto"
       >
         {columns.map((items, column) => (
@@ -301,7 +305,7 @@ function NewTabPanel({ folder, pick }: { folder: PanelFolder; pick: (item: NewTa
             ))}
             {items.length === 0 && (
               <div className="flex h-7 items-center justify-center text-muted-foreground">
-                {!isLooking && (typed?.isPath ? 'No such file' : 'No matches')}
+                {!isLooking && (typed?.isPath ? t.newTab.noSuchFile : t.newTab.noMatches)}
               </div>
             )}
           </div>
@@ -332,6 +336,7 @@ export function NewTabPicker({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const t = useMessages()
   return (
     // Modal, so that a press on a web page beside it closes it too.
     <Popover modal open={open} onOpenChange={onOpenChange}>
@@ -345,7 +350,7 @@ export function NewTabPicker({
         className="max-h-(--available-height) w-auto gap-0 p-0 [app-region:no-drag]"
         initialFocus={false}
         finalFocus={focusAfterOverlay}
-        aria-label="New Tab"
+        aria-label={t.newTab.title}
         data-testid="session-tabs-new-tab"
       >
         <NewTabPanel

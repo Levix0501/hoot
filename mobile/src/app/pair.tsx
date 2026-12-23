@@ -23,6 +23,7 @@ import {
 } from '../../../src/shared/remote'
 import type { PairingPlace } from '../remote/pairing'
 import { pair, type PairError } from '../state/hoot'
+import { useMessages } from '../ui/messages'
 import { Spinner } from '../ui/spinner'
 import { pairErrorText } from '../ui/texts'
 import { useColors } from '../ui/theme'
@@ -63,6 +64,7 @@ function shownAddress({ hosts, port }: PairingTarget): string {
  * link from elsewhere pairs the phone unasked.
  */
 export default function Pair() {
+  const t = useMessages()
   const colors = useColors()
   const params = useLocalSearchParams<{ address?: string }>()
   const linked = useMemo(
@@ -168,7 +170,7 @@ export default function Pair() {
 
   const errorText = error !== null && (
     <Text style={[styles.error, { color: colors.destructive }]}>
-      {pairErrorText(error.error, error.address)}
+      {pairErrorText(error.error, error.address, t)}
     </Text>
   )
 
@@ -204,7 +206,9 @@ export default function Pair() {
           }}
           style={styles.secondary}
         >
-          <Text style={[styles.secondaryText, { color: colors.foreground }]}>Enter Manually</Text>
+          <Text style={[styles.secondaryText, { color: colors.foreground }]}>
+            {t.phone.enterManually}
+          </Text>
         </Pressable>
       </View>
     )
@@ -261,11 +265,15 @@ export default function Pair() {
           {pairing ? (
             <Spinner size={16} color={colors.background} />
           ) : (
-            <Text style={[styles.primaryText, { color: colors.background }]}>Pair</Text>
+            <Text style={[styles.primaryText, { color: colors.background }]}>
+              {t.computers.pair}
+            </Text>
           )}
         </Pressable>
         <Pressable hitSlop={8} onPress={scan} style={styles.secondary}>
-          <Text style={[styles.secondaryText, { color: colors.foreground }]}>Scan QR Code</Text>
+          <Text style={[styles.secondaryText, { color: colors.foreground }]}>
+            {t.phone.scanQrCode}
+          </Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

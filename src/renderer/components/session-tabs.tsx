@@ -13,7 +13,9 @@ import {
 } from 'react'
 import { shownAddress } from '../../shared/browser'
 import { entryName, type PanelFolder } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
+import { useMessages } from '../lib/messages'
 import { sessionState, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
@@ -183,6 +185,7 @@ function SessionTab({
   separated,
   sessionKey,
 }: TabProps & { sessionKey: string }) {
+  const t = useMessages()
   const { session, name } = useTabSession(strip, sessionKey)
   const selectTab = useAppStore((state) => state.selectTab)
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
@@ -191,7 +194,7 @@ function SessionTab({
   const startRenamingChat = useAppStore((state) => state.startRenamingChat)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: tab,
-    data: { kind: 'tab', paneId },
+    data: { kind: 'tab', paneId, name },
   })
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
@@ -276,7 +279,7 @@ function SessionTab({
             }}
             onDoubleClick={(event) => event.stopPropagation()}
             onClick={() => requestCloseSession(session.id)}
-            aria-label="Close Session"
+            aria-label={t.tabs.closeSession}
             data-testid="session-tab-close"
           >
             {/*
@@ -309,6 +312,7 @@ function SessionTab({
  * menu leads to where the file is, and closes it too (see `FileTabMenu`).
  */
 function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { path: string }) {
+  const t = useMessages()
   const folder = useFilesStore((state) => state.folders[strip]?.folder)
   const file = useFilesStore((state) =>
     state.folders[strip]?.tabs.find((candidate) => candidate.path === path),
@@ -317,7 +321,7 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
   const closeTab = useAppStore((state) => state.closeTab)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: tab,
-    data: { kind: 'tab', paneId },
+    data: { kind: 'tab', paneId, name: entryName(path) },
   })
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
@@ -378,7 +382,7 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
           </div>
           {unsaved && (
             <span
-              aria-label="Unsaved changes"
+              aria-label={t.files.unsavedChanges}
               className={cn(
                 'pointer-events-none absolute inset-y-0 end-2.5 my-auto size-2 rounded-full group-hover/tab:opacity-0',
                 stuck ? 'bg-destructive' : 'bg-foreground/45',
@@ -403,7 +407,7 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
             }}
             onDoubleClick={(event) => event.stopPropagation()}
             onClick={() => closeTab(strip, tab)}
-            aria-label="Close File"
+            aria-label={t.tabs.closeFile}
             data-testid="file-tab-close"
           >
             <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
@@ -418,7 +422,7 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
 
 /** What a web page's tab is called: the page's title, or else its address; New Page while it is blank. */
 export function browserTabName(tab: Pick<BrowserTabState, 'title' | 'url'>): string {
-  return tab.title.trim() || shownAddress(tab.url) || 'New Page'
+  return tab.title.trim() || shownAddress(tab.url) || messages().tabs.newPage
 }
 
 /** A web page's icon: the one it names, or a globe while it names none or it does not load. */
@@ -446,12 +450,14 @@ export function PageIcon({ favicon }: { favicon: string | null }) {
  * while pressing drags it; a middle click closes it.
  */
 function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & { id: string }) {
+  const t = useMessages()
   const page = useBrowserStore((state) => state.tabs.find((candidate) => candidate.id === id))
+  const name = page && browserTabName(page)
   const selectTab = useAppStore((state) => state.selectTab)
   const closeTab = useAppStore((state) => state.closeTab)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: tab,
-    data: { kind: 'tab', paneId },
+    data: { kind: 'tab', paneId, name },
   })
   const nodeRef = useRef<HTMLDivElement | null>(null)
 
@@ -460,8 +466,7 @@ function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & {
     if (current) nodeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [current])
 
-  if (page === undefined) return null
-  const name = browserTabName(page)
+  if (page === undefined || name === undefined) return null
   return (
     <div
       ref={(node) => {
@@ -525,7 +530,7 @@ function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & {
           }}
           onDoubleClick={(event) => event.stopPropagation()}
           onClick={() => closeTab(strip, tab)}
-          aria-label="Close Page"
+          aria-label={t.tabs.closePage}
           data-testid="browser-tab-close"
         >
           <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
@@ -711,6 +716,7 @@ export function PaneTabs({
   filesShown: boolean
   pending: boolean
 }) {
+  const t = useMessages()
   const listRef = useRef<HTMLDivElement>(null)
   const inset = useTopRowInset()
   const missing = useAppStore((state) =>
@@ -796,7 +802,7 @@ export function PaneTabs({
             <div
               ref={listRef}
               role="tablist"
-              aria-label="Tabs"
+              aria-label={t.tabs.label}
               className="peer/tabs flex h-full min-w-0 scroll-px-1 items-center gap-[3px] overflow-x-auto select-none [scrollbar-width:none]"
               data-testid="session-tabs"
             >
@@ -834,7 +840,7 @@ export function PaneTabs({
           <div className="flex shrink-0 items-center">
             {folder === null ? (
               <NewChatButton
-                render={<NewTabButton label="New Chat" testId="session-tabs-new-chat" />}
+                render={<NewTabButton label={t.sidebar.newChat} testId="session-tabs-new-chat" />}
                 run={run}
                 open={menuOpen}
                 onOpenChange={onOpenChange}
@@ -845,7 +851,7 @@ export function PaneTabs({
               <NewTabPicker
                 folder={folder}
                 paneId={paneId}
-                render={<NewTabButton label="New Tab" testId="session-tabs-new-session" />}
+                render={<NewTabButton label={t.newTab.title} testId="session-tabs-new-session" />}
                 open={menuOpen}
                 onOpenChange={onOpenChange}
               >

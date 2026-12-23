@@ -8,6 +8,8 @@ import {
 } from 'lucide-react'
 import { belowMinimumVersion, type AgentFollow, type AgentState } from '../../../shared/agents'
 import { getCodingTool } from '../../../shared/tools'
+import { currentLanguage } from '../../../shared/i18n/messages'
+import { rich, useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import { DESTRUCTIVE_SUB_TRIGGER } from '../menu-parts'
 import { Badge } from '../ui/badge'
@@ -41,13 +43,13 @@ interface VersionChoice {
   installed: boolean
 }
 
-/** A day as the menu writes it: Nov 23, with the year only when it is not this one. */
+/** A day as the menu writes it: Nov 23 in English, with the year only when it is not this one. */
 function shortDate(day: string | null): string {
   if (day === null) return ''
   const date = new Date(`${day}T12:00:00`)
   if (Number.isNaN(date.getTime())) return ''
   const sameYear = date.getFullYear() === new Date().getFullYear()
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(currentLanguage(), {
     month: 'short',
     day: 'numeric',
     ...(sameYear ? {} : { year: 'numeric' }),
@@ -110,11 +112,12 @@ const MUTED_ICON = 'text-muted-foreground'
 
 /** A channel's row: its icon, its name, and the version it is on now. */
 function ChannelText({ stable, version }: { stable: boolean; version: string | null }) {
+  const t = useMessages()
   const Icon = stable ? ShieldCheckIcon : CircleArrowUpIcon
   return (
     <>
       <Icon className={MUTED_ICON} />
-      <span className="flex-1">{stable ? 'Stable' : 'Latest'}</span>
+      <span className="flex-1">{stable ? t.settings.agents.stable : t.settings.agents.latest}</span>
       {version !== null && (
         <span className="text-xs text-muted-foreground tabular-nums">{version}</span>
       )}
@@ -133,6 +136,7 @@ function UninstallEntry({
   agent: AgentState
   onUninstall: (ask: UninstallAsk) => void
 }) {
+  const t = useMessages()
   const installation = agent.installation
   if (installation === null) return null
   const id = agent.id
@@ -148,7 +152,7 @@ function UninstallEntry({
         data-testid={`agent-uninstall-${id}`}
       >
         <Trash2Icon />
-        Uninstall
+        {t.settings.agents.uninstall}
       </DropdownMenuItem>
     )
   }
@@ -157,14 +161,14 @@ function UninstallEntry({
       path: installation.path,
       version: installation.version,
       removable: installation.removable,
-      status: 'In use',
+      status: t.settings.agents.inUse,
       inUse: true,
     },
     ...agent.copies.map((copy) => ({
       path: copy.path,
       version: copy.version,
       removable: copy.removable,
-      status: copy.runs ? '' : "Doesn't run",
+      status: copy.runs ? '' : t.settings.agents.doesNotRun,
       inUse: false,
     })),
   ]
@@ -177,9 +181,12 @@ function UninstallEntry({
         data-testid={`agent-uninstall-${id}`}
       >
         <Trash2Icon />
-        Uninstall
+        {t.settings.agents.uninstall}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="w-48" data-testid={`agent-uninstall-menu-${id}`}>
+      <DropdownMenuSubContent
+        className="w-auto min-w-48"
+        data-testid={`agent-uninstall-menu-${id}`}
+      >
         {copies.map((copy, index) => (
           <DropdownMenuItem
             key={copy.path}
@@ -189,8 +196,10 @@ function UninstallEntry({
             }
             data-testid={`agent-uninstall-copy-${id}-${index}`}
           >
-            <span className="tabular-nums">{copy.version ?? 'Unknown version'}</span>
-            <span className="ml-auto pl-3 text-xs text-muted-foreground">{copy.status}</span>
+            <span className="tabular-nums">{copy.version ?? t.settings.agents.unknownVersion}</span>
+            <span className="ml-auto pl-3 text-xs whitespace-nowrap text-muted-foreground">
+              {copy.status}
+            </span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuSubContent>
@@ -225,6 +234,7 @@ export function VersionMenu({
   agent: AgentState
   onUninstall: (ask: UninstallAsk) => void
 }) {
+  const t = useMessages()
   const setFollow = useAppStore((state) => state.setAgentFollow)
   const installation = agent.installation
   if (installation === null || installation.version === null) return null
@@ -296,7 +306,7 @@ export function VersionMenu({
               >
                 <LockIcon className={MUTED_ICON} />
                 <span className="flex-1">
-                  Stay on <span className="tabular-nums">{stayOn}</span>
+                  {rich(t.settings.agents.stayOn(<span className="tabular-nums">{stayOn}</span>))}
                 </span>
               </DropdownMenuRadioItem>
             )}
@@ -308,11 +318,11 @@ export function VersionMenu({
             <DropdownMenuSub>
               <DropdownMenuSubTrigger disabled={pending} data-testid={`agent-other-versions-${id}`}>
                 <HistoryIcon className={MUTED_ICON} />
-                Other versions
+                {t.settings.agents.otherVersions}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent
                 ref={revealChecked}
-                className="max-h-[min(20rem,var(--available-height))] w-60"
+                className="max-h-[min(20rem,var(--available-height))] w-auto min-w-60"
                 data-testid={`agent-versions-${id}`}
               >
                 <DropdownMenuRadioGroup value={selected} onValueChange={pick}>
@@ -330,7 +340,7 @@ export function VersionMenu({
                           className="h-4.5 px-1.5 font-normal text-muted-foreground"
                           data-testid={`agent-installed-${id}`}
                         >
-                          Installed
+                          {t.settings.agents.installed}
                         </Badge>
                       )}
                       <span className="ml-auto pl-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">

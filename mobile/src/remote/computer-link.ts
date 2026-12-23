@@ -1,5 +1,6 @@
 import { createBirpc, type BirpcReturn } from 'birpc'
 import { z } from 'zod'
+import { messages } from '../../../src/shared/i18n/messages'
 import { openFirst, type Channel, type Reached, type Transport } from './channel'
 import {
   refusedMessage,
@@ -42,7 +43,7 @@ async function awaitAnswer(
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('The computer did not answer in time.')), timeoutMs)
+    timer = setTimeout(() => reject(new Error(messages().phone.noAnswerInTime)), timeoutMs)
   })
   try {
     await Promise.race([answer, late])
@@ -301,7 +302,7 @@ export class ComputerLink {
       if (idle !== null) clearTimeout(idle)
       if (pinger !== null) clearInterval(pinger)
       if (rpc !== null) {
-        if (!rpc.$closed) rpc.$close(new Error('The connection closed.'))
+        if (!rpc.$closed) rpc.$close(new Error(messages().computers.connectionClosed))
         this.options.disconnected(rpc)
       }
       if (this.channel !== channel) return

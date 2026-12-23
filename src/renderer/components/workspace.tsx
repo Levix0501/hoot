@@ -8,6 +8,7 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type Active,
   type Collision,
   type CollisionDetection,
   type DragEndEvent,
@@ -15,6 +16,7 @@ import {
   type DragOverEvent,
   type DragStartEvent,
   type DroppableContainer,
+  type Over,
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import {
@@ -30,7 +32,9 @@ import {
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import type { PanelFolder } from '../../shared/files'
+import { dragAccessibility } from '../lib/drag-accessibility'
 import { DragSensor } from '../lib/drag-sensor'
+import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import {
   PANE_MIN_SIZE,
@@ -284,6 +288,7 @@ function DividerHandle({
   divider: Divider
   roomRef: RefObject<HTMLDivElement | null>
 }) {
+  const t = useMessages()
   const resizePanes = useAppStore((state) => state.resizePanes)
   const equalizePanes = useAppStore((state) => state.equalizePanes)
   const setPaneResizing = useAppStore((state) => state.setPaneResizing)
@@ -337,7 +342,7 @@ function DividerHandle({
       <div
         role="separator"
         aria-orientation={across ? 'vertical' : 'horizontal'}
-        aria-label="Resize panes"
+        aria-label={t.tabs.resizePanes}
         className={cn(
           'group/divider absolute z-30 touch-none select-none [app-region:no-drag]',
           across ? 'cursor-col-resize' : 'cursor-row-resize',
@@ -434,6 +439,11 @@ function startPoint(event: Event): { x: number; y: number } | null {
     : null
 }
 
+/** The name of a tab dragged, or dragged over; a pane has none. */
+function tabName({ data }: Active | Over): string | undefined {
+  return (data.current as { name?: string } | undefined)?.name
+}
+
 /**
  * The panes of a row of tabs, in the room the main area leaves beside the
  * file panel: each where its layout puts it, with 1px lines between them
@@ -456,6 +466,7 @@ export function Workspace({
   folder: PanelFolder | null
   filesShown: boolean
 }) {
+  const t = useMessages()
   const layout = useShownLayout(strip)
   const pendingPane = useAppStore((state) =>
     state.pendingPane?.strip === strip ? state.pendingPane.paneId : null,
@@ -612,6 +623,7 @@ export function Workspace({
         sensors={sensors}
         collisionDetection={collide}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        accessibility={dragAccessibility(t, tabName)}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragMove={onDragMove}

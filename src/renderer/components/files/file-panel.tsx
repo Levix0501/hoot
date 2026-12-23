@@ -8,9 +8,12 @@ import {
   type RefObject,
 } from 'react'
 import { PanelRightIcon } from 'lucide-react'
+import { trashName } from '../../../shared/file-manager'
 import { FILE_TREE_WIDTH, draggedPanelEdge } from '../../../shared/file-panel'
 import { entryName, isFolderPath, type PanelFolder } from '../../../shared/files'
+import { messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
+import { rich, useMessages } from '../../lib/messages'
 import { focusBeforeOverlays } from '../../lib/overlay-focus'
 import { filePanelSlideEnded } from '../../lib/sidebar-slide'
 import { trashNameOf, useFilesStore, type Deletion } from '../../store/files-store'
@@ -144,11 +147,12 @@ function ResizeEdge({
 }: {
   onPointerDown(event: ReactPointerEvent<HTMLElement>): void
 }) {
+  const t = useMessages()
   return (
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize file panel"
+      aria-label={t.files.resizePanel}
       className="group/resize absolute top-11.5 bottom-0 -left-2 z-10 w-4 cursor-col-resize touch-none select-none"
       onPointerDown={(event) => {
         if (event.button === 0) onPointerDown(event)
@@ -276,18 +280,19 @@ function FilePanelContent({
  * as the navigation's do, and pressing it leaves the keyboard focus where it is.
  */
 export function FilePanelToggle() {
+  const t = useMessages()
   const open = useFilesStore((state) => state.layout.open)
   const togglePanel = useFilesStore((state) => state.togglePanel)
   return (
     <div className="absolute top-0 right-[calc(var(--window-controls-width)+--spacing(2))] z-20 flex h-11.5 items-center [app-region:no-drag]">
       <TooltipProvider delay={700} timeout={300}>
-        <NavigationButton label="Toggle files" shortcut="⌘⇧E">
+        <NavigationButton label={t.files.togglePanel} shortcut="⌘⇧E">
           <Button
             variant="ghost"
             size="icon-sm"
             className={BUTTON_CLASS}
             onClick={togglePanel}
-            aria-label="Toggle Files"
+            aria-label={t.files.togglePanel}
             aria-pressed={open}
             data-testid="toggle-file-panel"
           >
@@ -303,9 +308,14 @@ export function FilePanelToggle() {
 function deletionQuestion(deletion: Deletion): { title: string; what: string | null } {
   const [only] = deletion.entries
   if (deletion.entries.length > 1 || only === undefined) {
-    return { title: `Delete ${deletion.entries.length} items?`, what: null }
+    return { title: messages().files.deleteItemsTitle(deletion.entries.length), what: null }
   }
-  return { title: isFolderPath(only) ? 'Delete this folder?' : 'Delete this file?', what: only }
+  return {
+    title: isFolderPath(only)
+      ? messages().files.deleteFolderTitle
+      : messages().files.deleteFileTitle,
+    what: only,
+  }
 }
 
 /**
@@ -314,13 +324,14 @@ function deletionQuestion(deletion: Deletion): { title: string; what: string | n
  * as their menu's Delete or ⌘⌫ in the tree asks for.
  */
 export function DeleteEntriesDialog() {
+  const t = useMessages()
   const deleting = useFilesStore((state) => state.deleting)
   const answerDelete = useFilesStore((state) => state.answerDelete)
   // Kept while the dialog fades out after the answer.
   const [shown, setShown] = useState<Deletion | null>(null)
   if (deleting !== null && deleting !== shown) setShown(deleting)
   const question = shown === null ? null : deletionQuestion(shown)
-  const trash = shown === null ? api.trashName : trashNameOf(shown.folder)
+  const trash = shown === null ? trashName(api.platform) : trashNameOf(shown.folder)
   return (
     <AlertDialog
       open={deleting !== null}
@@ -332,26 +343,28 @@ export function DeleteEntriesDialog() {
         <AlertDialogHeader>
           <AlertDialogTitle>{question?.title}</AlertDialogTitle>
           <AlertDialogDescription>
-            {question?.what != null ? (
-              <>
-                <span className="font-medium text-foreground [overflow-wrap:anywhere]">
-                  {entryName(question.what)}
-                </span>
-                {`${isFolderPath(question.what) ? ' and its contents' : ''} will be moved to the ${trash}.`}
-              </>
-            ) : (
-              `They will be moved to the ${trash}.`
-            )}
+            {question?.what != null
+              ? rich(
+                  (isFolderPath(question.what) ? t.files.trashFolderBody : t.files.trashFileBody)(
+                    <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                      {entryName(question.what)}
+                    </span>,
+                    trash,
+                  ),
+                )
+              : t.files.trashItemsBody(trash)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel data-testid="delete-entries-cancel">Cancel</AlertDialogCancel>
+          <AlertDialogCancel data-testid="delete-entries-cancel">
+            {t.common.cancel}
+          </AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={() => answerDelete(true)}
             data-testid="delete-entries-confirm"
           >
-            Move to {trash}
+            {t.files.moveTo(trash)}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

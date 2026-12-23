@@ -1,4 +1,5 @@
 import type { ChatInfo, SavedSessionInfo } from './chats'
+import { searchable } from './search'
 
 /**
  * Where a project-scoped routine launches its session: in the project's own
@@ -120,7 +121,7 @@ export interface RoutineFilter {
 /** Filters routines by project, agent and free-text query. */
 export function filterRoutines(routines: readonly Routine[], filter: RoutineFilter): Routine[] {
   const projects = filter.projects ?? []
-  const query = (filter.query ?? '').trim().toLowerCase()
+  const query = searchable((filter.query ?? '').trim())
 
   return routines.filter((routine) => {
     if (projects.length > 0 && !projects.includes(routine.projectId)) return false
@@ -132,7 +133,7 @@ export function filterRoutines(routines: readonly Routine[], filter: RoutineFilt
       }
     }
     if (query !== '') {
-      const haystack = `${routine.name}\n${routine.prompt}`.toLowerCase()
+      const haystack = searchable(`${routine.name}\n${routine.prompt}`)
       if (!haystack.includes(query)) return false
     }
     return true

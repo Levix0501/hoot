@@ -1,4 +1,5 @@
 import { MessageSquarePlusIcon } from 'lucide-react'
+import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { contextMenuParts, dropdownMenuParts } from './menu-parts'
 import { NewChatMenuEntries } from './new-session-menu-entries'
@@ -12,6 +13,7 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
  * and picking one starts a chat with it.
  */
 export function NewChatItem() {
+  const t = useMessages()
   const newChat = useAppStore((state) => state.newChat)
   return (
     <ContextMenu>
@@ -23,7 +25,7 @@ export function NewChatItem() {
             className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
           >
             <MessageSquarePlusIcon />
-            <span>New chat</span>
+            <span>{t.sidebar.newChat}</span>
           </DropdownMenuTrigger>
         </ContextMenuTrigger>
         <DropdownMenuContent

@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { DEFAULT_LANGUAGE } from '../../shared/i18n/languages'
+import { setLanguage } from '../../shared/i18n/set-language'
 import { presetById, type Provider } from '../../shared/providers'
 import {
   addressesOf,
@@ -317,6 +319,8 @@ describe('a provider being edited', () => {
 })
 
 describe('a search for a provider', () => {
+  afterEach(() => setLanguage(DEFAULT_LANGUAGE))
+
   it('finds a preset by its name, its id or another name of it', () => {
     expect(presetMatches(preset('doubao'), '火山')).toBe(true)
     expect(presetMatches(preset('doubao'), 'volc')).toBe(true)
@@ -325,5 +329,12 @@ describe('a search for a provider', () => {
     expect(customMatches('cus')).toBe(true)
     expect(customMatches('自定义')).toBe(true)
     expect(customMatches('kimi')).toBe(false)
+  })
+
+  it("finds the user's own by its name in the interface's language", async () => {
+    expect(customMatches('カスタム')).toBe(false)
+    await setLanguage('ja')
+    expect(customMatches('カスタム')).toBe(true)
+    expect(customMatches('cus')).toBe(true)
   })
 })

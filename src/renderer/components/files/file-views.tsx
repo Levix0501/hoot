@@ -2,9 +2,12 @@ import { Editor, type EditorFactory } from '@pierre/diffs/edit'
 import { EditProvider } from '@pierre/diffs/react'
 import { CodeXmlIcon, EyeIcon, FolderOpenIcon, ImageIcon } from 'lucide-react'
 import { lazy, memo, Suspense, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { fileManagerName } from '../../../shared/file-manager'
 import { entryName, folderKey, type PanelFolder } from '../../../shared/files'
+import { currentLanguage, messages } from '../../../shared/i18n/messages'
 import { isRemotePath } from '../../../shared/remote'
 import { api } from '../../lib/api'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import {
   editStateKey,
@@ -34,17 +37,22 @@ export function FileEditProvider({ children }: { children: ReactNode }) {
   return <EditProvider createEditor={createEditor}>{children}</EditProvider>
 }
 
-/** A size in bytes as people read it: `12.3 MB`. */
+/** A size in bytes as people read it, in the interface's language: `12.3 MB`. */
 function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} bytes`
-  const units = ['KB', 'MB', 'GB']
+  if (bytes < 1024) return messages().files.bytes(bytes)
+  const units = ['kilobyte', 'megabyte', 'gigabyte']
   let size = bytes / 1024
   let unit = 0
   while (size >= 1024 && unit < units.length - 1) {
     size /= 1024
     unit++
   }
-  return `${size.toFixed(1)} ${units[unit]}`
+  return new Intl.NumberFormat(currentLanguage(), {
+    style: 'unit',
+    unit: units[unit],
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(size)
 }
 
 /**
@@ -60,6 +68,7 @@ function Unavailable({
   path: string
   message: string
 }) {
+  const t = useMessages()
   return (
     <div
       className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-muted-foreground"
@@ -69,7 +78,7 @@ function Unavailable({
       {!isRemotePath(folder.projectRoot) && (
         <Button variant="outline" size="sm" onClick={() => api.revealFile(folder, path)}>
           <FolderOpenIcon />
-          Reveal in {api.fileManager}
+          {t.common.revealIn(fileManagerName(api.platform))}
         </Button>
       )}
     </div>
@@ -103,6 +112,7 @@ function TextTab({
   text: OpenText
   view: FileView | null
 }) {
+  const t = useMessages()
   const folderId = folderKey(folder)
   const resolveConflict = useFilesStore((state) => state.resolveConflict)
   const saveNow = useFilesStore((state) => state.saveNow)
@@ -110,25 +120,24 @@ function TextTab({
     return (
       <>
         <Notice>
-          <span className="min-w-0 flex-1" data-testid="file-conflict">
-            This file changed on disk while you had unsaved changes. Lines marked − are only in the
-            file on disk, lines marked + only in your changes.
+          <span className="min-w-0 grow basis-64" data-testid="file-conflict">
+            {t.files.conflict}
           </span>
-          <span className="flex gap-2">
+          <span className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="outline"
               onClick={() => resolveConflict(folderId, path, 'disk')}
               data-testid="file-conflict-use-disk"
             >
-              Use the File on Disk
+              {t.files.useDisk}
             </Button>
             <Button
               size="sm"
               onClick={() => resolveConflict(folderId, path, 'mine')}
               data-testid="file-conflict-keep-mine"
             >
-              Keep My Changes
+              {t.files.keepMine}
             </Button>
           </span>
         </Notice>
@@ -140,15 +149,18 @@ function TextTab({
     <>
       {text.deleted ? (
         <Notice>
-          <span className="min-w-0 flex-1" data-testid="file-deleted">
-            This file is no longer on disk.
-            {isUnsaved(text) && ' Your unsaved changes stay here until you close this tab.'}
+          <span className="min-w-0 grow basis-64" data-testid="file-deleted">
+            {t.files.notOnDisk}
+            {isUnsaved(text) && t.common.sentenceGap + t.files.unsavedStay}
           </span>
         </Notice>
       ) : text.saveError !== null ? (
         <Notice tone="error">
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]" data-testid="file-save-error">
-            Could not save this file: {text.saveError}
+          <span
+            className="min-w-0 grow basis-64 [overflow-wrap:anywhere]"
+            data-testid="file-save-error"
+          >
+            {t.files.saveFailed(text.saveError)}
           </span>
           <Button
             size="sm"
@@ -156,7 +168,7 @@ function TextTab({
             className="text-foreground"
             onClick={() => saveNow(folderId, path)}
           >
-            Try Again
+            {t.files.tryAgain}
           </Button>
         </Notice>
       ) : null}
@@ -203,10 +215,11 @@ function ImageView({
   src: string
   svg?: boolean
 }) {
+  const t = useMessages()
   // The image that could not be drawn; the file's next one may be.
   const [broken, setBroken] = useState<string | null>(null)
   if (broken === src) {
-    return <Unavailable folder={folder} path={path} message="This image cannot be shown here." />
+    return <Unavailable folder={folder} path={path} message={t.files.imageUnavailable} />
   }
   return (
     <div
@@ -238,6 +251,7 @@ function SvgImage({ folder, path, text }: { folder: PanelFolder; path: string; t
 
 /** What a file's tab shows: its file, or why the file cannot be shown. */
 export function FileBody({ folder, tab }: { folder: PanelFolder; tab: FileTab }) {
+  const t = useMessages()
   switch (tab.content.kind) {
     case 'loading':
       return <div className="flex-1" />
@@ -246,39 +260,33 @@ export function FileBody({ folder, tab }: { folder: PanelFolder; tab: FileTab })
     case 'image':
       return <ImageView folder={folder} path={tab.path} src={tab.content.url} />
     case 'not-text':
-      return (
-        <Unavailable
-          folder={folder}
-          path={tab.path}
-          message="This file is not UTF-8 text, so it cannot be shown here."
-        />
-      )
+      return <Unavailable folder={folder} path={tab.path} message={t.files.notText} />
     case 'too-large':
       return (
         <Unavailable
           folder={folder}
           path={tab.path}
-          message={`This file is too large to open here (${formatSize(tab.content.size)}).`}
+          message={t.files.tooLarge(formatSize(tab.content.size))}
         />
       )
     case 'missing':
-      return <Unavailable folder={folder} path={tab.path} message="This file is no longer there." />
+      return <Unavailable folder={folder} path={tab.path} message={t.files.missing} />
     case 'error':
       return (
         <Unavailable
           folder={folder}
           path={tab.path}
-          message={`This file could not be read: ${tab.content.message}`}
+          message={t.files.readFailed(tab.content.message)}
         />
       )
   }
 }
 
-/** What the button right of the tabs offers, by the view it switches to. */
-const VIEW_OFFERS: Record<FileView, { label: string; ariaLabel: string; icon: ReactElement }> = {
-  text: { label: 'Show source', ariaLabel: 'Show Source', icon: <CodeXmlIcon /> },
-  image: { label: 'Show image', ariaLabel: 'Show Image', icon: <ImageIcon /> },
-  preview: { label: 'Show preview', ariaLabel: 'Show Preview', icon: <EyeIcon /> },
+/** The icon of the button right of the tabs, by the view it switches to. */
+const VIEW_ICONS: Record<FileView, ReactElement> = {
+  text: <CodeXmlIcon />,
+  image: <ImageIcon />,
+  preview: <EyeIcon />,
 }
 
 /**
@@ -309,13 +317,13 @@ export function FileViewToggle({
   view: FileView
   formatted: FileView
 }) {
+  const t = useMessages()
   const setTabView = useFilesStore((state) => state.setTabView)
   const next = view === 'text' ? formatted : 'text'
-  const offer = VIEW_OFFERS[next]
   return (
     <div className="ms-auto flex shrink-0 items-center ps-2 [app-region:no-drag]">
       <TooltipProvider delay={700} timeout={300}>
-        <NavigationButton label={offer.label}>
+        <NavigationButton label={t.files.show[next]}>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -324,11 +332,11 @@ export function FileViewToggle({
               if (next !== 'image') focusNextEditor(key, path)
               setTabView(key, path, next)
             }}
-            aria-label={offer.ariaLabel}
+            aria-label={t.files.show[next]}
             data-testid="file-view-toggle"
             data-view={view}
           >
-            {offer.icon}
+            {VIEW_ICONS[next]}
           </Button>
         </NavigationButton>
       </TooltipProvider>

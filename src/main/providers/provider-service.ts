@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { messages } from '../../shared/i18n/messages'
 import {
   canDeleteAgent,
   canRun,
@@ -106,7 +107,7 @@ export class ProviderService extends EventEmitter<{
   /** Changes a provider. */
   updateProvider(id: string, change: ProviderChange): ProviderResult<{ provider: Provider }> {
     const current = this.providers.find((provider) => provider.id === id)
-    if (current === undefined) return { ok: false, message: 'The provider no longer exists.' }
+    if (current === undefined) return { ok: false, message: messages().settings.providers.gone }
     const next: Provider = {
       ...current,
       ...(change.name === undefined ? {} : { name: change.name.trim() }),
@@ -130,7 +131,7 @@ export class ProviderService extends EventEmitter<{
   removeProvider(id: string): ProviderResult {
     if (!this.providers.some((provider) => provider.id === id)) return { ok: true }
     if (this.agents.some((agent) => agent.providerId === id)) {
-      return { ok: false, message: 'Agents run on it: delete them first.' }
+      return { ok: false, message: messages().settings.providers.agentsRunOnIt }
     }
     this.providers = this.providers.filter((provider) => provider.id !== id)
     this.store.deleteProvider(id)
@@ -140,13 +141,14 @@ export class ProviderService extends EventEmitter<{
 
   /** Makes an agent on a provider of the user's; Hoot makes those of the harnesses' own models. */
   addAgent(input: NewAgent): ProviderResult<{ agent: Agent }> {
+    const t = messages()
     const provider = this.provider(input.providerId)
-    if (provider === undefined) return { ok: false, message: 'The provider no longer exists.' }
+    if (provider === undefined) return { ok: false, message: t.settings.providers.gone }
     if (!canRun(provider, input.harness)) {
-      return { ok: false, message: 'The provider cannot run this agent.' }
+      return { ok: false, message: t.settings.providers.cannotRunAgent }
     }
     if (provider.own !== null) {
-      return { ok: false, message: `Only Hoot makes an agent on ${provider.name}.` }
+      return { ok: false, message: t.settings.providers.onlyHoot(provider.name) }
     }
     const agent = this.insertAgent(input, true)
     this.emitChanged()
@@ -235,9 +237,9 @@ export class ProviderService extends EventEmitter<{
 
   /** Why a provider cannot be kept as it is; `null` when it can. */
   private providerProblem(provider: NewProvider): string | null {
-    if (provider.name.trim() === '') return 'A provider needs a name.'
+    if (provider.name.trim() === '') return messages().settings.providers.needsName
     if (Object.keys(cleanUrls(provider.urls)).length === 0 && provider.cloud === null) {
-      return 'A provider needs an address.'
+      return messages().settings.providers.needsAddress
     }
     return null
   }

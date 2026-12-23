@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Hoot 需要扫描电脑上显示的二维码，才能与电脑配对。",
+    "NSLocalNetworkUsageDescription": "Hoot 需要通过局域网连接到你电脑上的 Hoot。"
+  }
+}

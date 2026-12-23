@@ -1,5 +1,6 @@
 import { BROWSER_SKILL, notesParts, pasteSafe } from '../../shared/browser'
 import { BrowserMessage } from '../../shared/browser-page'
+import { messages } from '../../shared/i18n/messages'
 import {
   getSessionTerminal,
   layoutIn,
@@ -31,9 +32,9 @@ function nameOf(session: UiSession): string {
 
 /** Says the session waits for an answer, which it gets before anything else. */
 function answerFirst(session: UiSession): void {
-  toast.info(`Answer “${nameOf(session)}” first`, {
+  toast.info(messages().browser.answerFirst(nameOf(session)), {
     action: {
-      label: 'Show',
+      label: messages().browser.showSession,
       onClick: () => useAppStore.getState().selectSession(session.id),
     },
   })
@@ -78,7 +79,7 @@ export async function sendNotes(tabId: string, sessionId: string): Promise<void>
   }
   const terminal = getSessionTerminal(sessionId)?.terminal
   if (terminal === undefined || !terminal.modes.bracketedPasteMode) {
-    toast.error(`“${nameOf(session)}” is not ready for notes yet.`)
+    toast.error(messages().browser.notReadyForNotes(nameOf(session)))
     return
   }
   const { update } = useBrowserStore.getState()
@@ -185,6 +186,6 @@ export async function sendNotesToNewSession(tabId: string, agentId: string): Pro
   }
   if (await whenReady(added.id)) await sendNotes(tabId, added.id)
   else if (sessionOf(added.id)?.status !== 'exited') {
-    toast.error(`“${nameOf(added)}” is not ready for notes yet.`)
+    toast.error(messages().browser.notReadyForNotes(nameOf(added)))
   }
 }

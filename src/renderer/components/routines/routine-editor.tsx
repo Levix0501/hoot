@@ -9,6 +9,7 @@ import {
   type RoutineDraft,
 } from '../../../shared/routines'
 import { computerOfId, projectsOfIssueComputer, sameComputer } from '../../lib/issue-projects'
+import { rich, useMessages } from '../../lib/messages'
 import { MODIFIER_KEYS } from '../../lib/shortcuts'
 import { focusAfterOverlay } from '../../store/app-store'
 import { useRoutinesStore } from '../../store/routines-store'
@@ -53,6 +54,7 @@ export function DeleteRoutineDialog({
   routine: Routine | null
   onClose(): void
 }) {
+  const t = useMessages()
   const deleteRoutine = useRoutinesStore((state) => state.deleteRoutine)
   const [shownName, setShownName] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -69,14 +71,17 @@ export function DeleteRoutineDialog({
     >
       <AlertDialogContent finalFocus={focusAfterOverlay} data-testid="routine-delete-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete this routine?</AlertDialogTitle>
+          <AlertDialogTitle>{t.routines.deleteTitle}</AlertDialogTitle>
           <AlertDialogDescription>
-            <span className="font-medium break-words text-foreground">{shownName}</span> will be
-            deleted permanently.
+            {rich(
+              t.routines.deleteBody(
+                <span className="font-medium break-words text-foreground">{shownName}</span>,
+              ),
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={deleting}>{t.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             disabled={deleting}
@@ -90,7 +95,7 @@ export function DeleteRoutineDialog({
             }}
             data-testid="routine-delete-confirm"
           >
-            Delete
+            {t.common.delete}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -109,6 +114,7 @@ export function RoutineComposerDialog({
   target: RoutineEditorTarget
   onClose(): void
 }) {
+  const t = useMessages()
   const routine = useRoutinesStore((state) =>
     target?.kind === 'edit'
       ? state.routines.find((candidate) => candidate.id === target.routineId)
@@ -210,11 +216,11 @@ export function RoutineComposerDialog({
           computer={routineComputer}
         />
       }
-      heading={isEdit ? 'Edit routine' : 'New routine'}
+      heading={isEdit ? t.routines.edit : t.routines.new}
       title={draft.name}
       onTitleChange={(name) => setDraft((current) => ({ ...current, name }))}
-      titlePlaceholder="Routine name"
-      titleAriaLabel="Routine name"
+      titlePlaceholder={t.routines.name}
+      titleAriaLabel={t.routines.name}
       titleMaxLength={ROUTINE_NAME_MAX_LENGTH}
       body={draft.prompt}
       onBodyChange={(prompt) => {
@@ -222,8 +228,8 @@ export function RoutineComposerDialog({
         setPromptEmpty(prompt.trim() === '')
       }}
       onBodyEmptyChange={setPromptEmpty}
-      bodyPlaceholder="Instructions for the agent, or press / to insert blocks"
-      bodyAriaLabel="Instructions"
+      bodyPlaceholder={t.routines.instructionsPlaceholder}
+      bodyAriaLabel={t.routines.instructions}
       editorKey={editorKey}
       footerStart={
         <>
@@ -253,14 +259,19 @@ export function RoutineComposerDialog({
                 data-testid="routine-composer-save-and-run"
               >
                 <PlayIcon className="fill-current" />
-                {isEdit ? 'Save & Run' : 'Create & Run'}
+                {isEdit ? t.routines.saveAndRun : t.routines.createAndRun}
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" className="flex items-center gap-1">
-              <Kbd>{MODIFIER_KEYS.mod}</Kbd>
-              <Kbd>{MODIFIER_KEYS.alt}</Kbd>
-              <Kbd>Enter</Kbd>
-              {isEdit ? 'to save and run' : 'to create and run'}
+              {rich(
+                (isEdit ? t.routines.toSaveAndRun : t.routines.toCreateAndRun)(
+                  <>
+                    <Kbd>{MODIFIER_KEYS.mod}</Kbd>
+                    <Kbd>{MODIFIER_KEYS.alt}</Kbd>
+                    <Kbd>Enter</Kbd>
+                  </>,
+                ),
+              )}
             </TooltipContent>
           </Tooltip>
           <Tooltip>
@@ -273,13 +284,18 @@ export function RoutineComposerDialog({
                 onClick={() => void save(false)}
                 data-testid="routine-composer-save"
               >
-                {isEdit ? 'Save' : 'Create routine'}
+                {isEdit ? t.routines.save : t.routines.create}
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" className="flex items-center gap-1">
-              <Kbd>{MODIFIER_KEYS.mod}</Kbd>
-              <Kbd>Enter</Kbd>
-              {isEdit ? 'to save changes' : 'to create the routine'}
+              {rich(
+                (isEdit ? t.routines.toSave : t.routines.toCreate)(
+                  <>
+                    <Kbd>{MODIFIER_KEYS.mod}</Kbd>
+                    <Kbd>Enter</Kbd>
+                  </>,
+                ),
+              )}
             </TooltipContent>
           </Tooltip>
         </>

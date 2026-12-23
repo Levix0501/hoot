@@ -11,7 +11,12 @@
  * window the notes as they change (see `BrowserMessage`).
  */
 import { ipcRenderer } from 'electron'
-import { BrowserMessage, type NotedElement, type PageNote } from '../shared/browser-page'
+import {
+  BrowserMessage,
+  type NotedElement,
+  type PageNote,
+  type PageWords,
+} from '../shared/browser-page'
 import { describeElement } from './element-info'
 
 /** A note pinned on the page: on an element, which may leave the page. */
@@ -35,6 +40,7 @@ let notes: Note[] = []
 let draft: Draft | null = null
 let hovered: Element | null = null
 let lastId = 0
+let words: PageWords
 
 const BUBBLE_WIDTH = 288
 const MARGIN = 8
@@ -98,14 +104,22 @@ const bubbleMarker = document.createElement('span')
 bubbleMarker.className = 'marker'
 const field = document.createElement('textarea')
 field.rows = 1
-field.placeholder = 'Add a note'
 field.spellcheck = false
 const deleteButton = document.createElement('button')
 deleteButton.type = 'button'
 deleteButton.className = 'delete'
-deleteButton.setAttribute('aria-label', 'Delete Note')
 deleteButton.innerHTML = TRASH_ICON
 bubble.append(bubbleMarker, field, deleteButton)
+
+/** Says it in these words from now on. */
+function takeWords(given: PageWords): void {
+  words = given
+  field.placeholder = words.addNote
+  deleteButton.setAttribute('aria-label', words.deleteNote)
+}
+
+// In English until the window says otherwise, which it does before a note can be written.
+takeWords({ addNote: 'Add a note', deleteNote: 'Delete Note', note: 'Note {number}' })
 
 /** The markers and outlines drawn for the notes, by note. */
 const drawn = new Map<number, { marker: HTMLButtonElement; outline: HTMLDivElement }>()
@@ -242,7 +256,7 @@ function draw(): void {
     }
     const { marker, outline } = parts
     marker.textContent = String(index + 1)
-    marker.setAttribute('aria-label', `Note ${index + 1}`)
+    marker.setAttribute('aria-label', words.note.replace('{number}', String(index + 1)))
     const rect = note.element.isConnected ? note.element.getBoundingClientRect() : null
     if (rect === null || !inView(rect)) {
       marker.remove()
@@ -422,6 +436,7 @@ deleteButton.addEventListener('click', (event) => {
   closeBubble()
 })
 
+ipcRenderer.on(BrowserMessage.words, (_event, given: PageWords) => takeWords(given))
 ipcRenderer.on(BrowserMessage.annotate, (_event, on: unknown) => setAnnotating(on === true, false))
 ipcRenderer.on(BrowserMessage.clearNotes, () => {
   notes = []

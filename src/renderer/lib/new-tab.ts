@@ -1,5 +1,7 @@
 import { shownAddress, typedAddress } from '../../shared/browser'
 import { parentPath, type FoundFile } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
+import { searchable } from '../../shared/search'
 import { getTool } from '../../shared/tools'
 import type { AgentChoice } from './agent-choices'
 
@@ -56,9 +58,9 @@ function wordsOf(item: NewTabItem): string {
       return `${name} ${getTool(harness).label} ${model ?? ''} ${effort ?? ''}`
     }
     case 'terminal':
-      return `${getTool('shell').label} shell`
+      return messages().newTab.words.terminal
     case 'browser':
-      return 'browser'
+      return messages().newTab.words.browser
     case 'page':
       return `${shownAddress(item.url)} ${item.by ?? ''}`
     case 'file':
@@ -94,7 +96,7 @@ export function pagesAndFiles(
 export type FileIndex = readonly { path: string; lower: string }[]
 
 export function fileIndex(files: readonly string[]): FileIndex {
-  return files.map((path) => ({ path, lower: path.toLowerCase() }))
+  return files.map((path) => ({ path, lower: searchable(path) }))
 }
 
 /** A file found, and where it comes among the others (see `rankOf`). */
@@ -162,7 +164,7 @@ export function readTyped(text: string): Typed | null {
     .replace(/^\.\//, '')
   const isAddress = /^https?:/i.test(line) || url?.startsWith('http:') === true
   return {
-    words: plain.toLowerCase().split(/\s+/).filter(Boolean),
+    words: searchable(plain).split(/\s+/).filter(Boolean),
     url,
     isAddress,
     isPath: !isAddress && /[/\\]|^~/.test(line),
@@ -205,7 +207,7 @@ export function typedItems(
     return unique([...pages, ...page])
   }
   const matching = offered.filter((item) => {
-    const text = wordsOf(item).toLowerCase()
+    const text = searchable(wordsOf(item))
     return canPick(item) && words.every((word) => text.includes(word))
   })
   const items: NewTabItem[] = [

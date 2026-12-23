@@ -2,7 +2,7 @@ import { FolderIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import type { Issue } from '../../../shared/issues'
 import { issuePlace, projectLabel, projectsOfIssueComputer } from '../../lib/issue-projects'
-import { priorityLabel, statusLabel } from '../../lib/issue-properties'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { Button } from '../ui/button'
@@ -37,6 +37,7 @@ export function IssueProperties({
   onPriorityOpenChange(open: boolean): void
   className?: string
 }) {
+  const t = useMessages()
   const updateIssue = useAppStore((state) => state.updateIssue)
   const projects = useIssueProjects()
   const computers = useComputers()
@@ -46,7 +47,7 @@ export function IssueProperties({
   const choices = useMemo(() => projectsOfIssueComputer(projects, issue.id), [projects, issue.id])
   return (
     <section
-      aria-label="Properties"
+      aria-label={t.issues.properties}
       className={cn(
         'flex flex-wrap items-center gap-1.5 @2xl/issue:flex-col @2xl/issue:items-stretch @2xl/issue:gap-0.5',
         className,
@@ -54,7 +55,7 @@ export function IssueProperties({
       data-testid="issue-properties"
     >
       <h2 className="hidden px-2.5 pb-1.5 text-xs font-medium text-muted-foreground @2xl/issue:block">
-        Properties
+        {t.issues.properties}
       </h2>
       <StatusPicker
         value={issue.status}
@@ -67,7 +68,7 @@ export function IssueProperties({
               variant="ghost"
               size="sm"
               className={PROPERTY_BUTTON}
-              aria-label={`Status: ${statusLabel(issue.status)}`}
+              aria-label={t.issues.statusIs(t.issues.statuses[issue.status])}
               data-testid="issue-status"
               data-status={issue.status}
             />
@@ -75,7 +76,7 @@ export function IssueProperties({
         }}
       >
         <StatusIcon status={issue.status} />
-        <span className="flex-1 text-left">{statusLabel(issue.status)}</span>
+        <span className="flex-1 text-left">{t.issues.statuses[issue.status]}</span>
       </StatusPicker>
       <PriorityPicker
         value={issue.priority}
@@ -88,7 +89,7 @@ export function IssueProperties({
               variant="ghost"
               size="sm"
               className={PROPERTY_BUTTON}
-              aria-label={`Priority: ${priorityLabel(issue.priority)}`}
+              aria-label={t.issues.priorityIs(t.issues.priorities[issue.priority])}
               data-testid="issue-priority"
               data-priority={issue.priority}
             />
@@ -97,7 +98,7 @@ export function IssueProperties({
       >
         <PriorityIcon priority={issue.priority} />
         <span className={cn('flex-1 text-left', issue.priority === 0 && 'text-muted-foreground')}>
-          {issue.priority === 0 ? 'Set priority' : priorityLabel(issue.priority)}
+          {issue.priority === 0 ? t.issues.setPriority : t.issues.priorities[issue.priority]}
         </span>
       </PriorityPicker>
       <ProjectPicker
@@ -111,7 +112,7 @@ export function IssueProperties({
               variant="ghost"
               size="sm"
               className={PROPERTY_BUTTON}
-              aria-label={`Project: ${project ? projectLabel(project) : 'No project'}`}
+              aria-label={t.common.projectIs(project ? projectLabel(project) : t.common.noProject)}
               data-testid="issue-project"
               data-project-id={issue.projectId ?? undefined}
             />
@@ -124,7 +125,7 @@ export function IssueProperties({
           data-path={project ? '' : undefined}
           data-testid="issue-project-name"
         >
-          {place ?? 'Add to project'}
+          {place ?? t.issues.addToProject}
         </span>
       </ProjectPicker>
     </section>

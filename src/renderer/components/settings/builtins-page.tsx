@@ -2,10 +2,11 @@ import { ChevronRightIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { useState, type ReactNode } from 'react'
 import { promptEdited, skillEdited, type Prompt, type Skill } from '../../../shared/builtins'
+import { useMessages } from '../../lib/messages'
 import { useBuiltins } from '../../store/builtins-store'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { BuiltInPanel, PROMPT_NAMES, type BuiltInTarget } from './builtin-panel'
+import { BuiltInPanel, type BuiltInTarget } from './builtin-panel'
 import { Group, RowControl } from './group'
 
 /**
@@ -22,7 +23,8 @@ function BuiltInRow({
   testId,
 }: {
   name: string
-  edited: boolean
+  /** What marks it as changed; `null` while it is as Hoot comes with it. */
+  edited: string | null
   /** Whether it is not in use. */
   faint?: boolean
   /** Whether the panel shows it. */
@@ -53,7 +55,7 @@ function BuiltInRow({
         <span className={cn('truncate text-sm font-medium', faint && 'text-muted-foreground')}>
           {name}
         </span>
-        {edited && <Badge variant="secondary">Edited</Badge>}
+        {edited !== null && <Badge variant="secondary">{edited}</Badge>}
       </span>
       {action && <RowControl>{action}</RowControl>}
       <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -63,6 +65,7 @@ function BuiltInRow({
 
 /** Installs a skill in the sessions that start from now on, or uninstalls it from them. */
 function InstallButton({ skill }: { skill: Skill }) {
+  const t = useMessages()
   const setSkillInstalled = useBuiltins((state) => state.setSkillInstalled)
   return (
     <Button
@@ -71,7 +74,7 @@ function InstallButton({ skill }: { skill: Skill }) {
       onClick={() => setSkillInstalled(skill.name, !skill.installed)}
       data-testid={`skill-${skill.installed ? 'uninstall' : 'install'}-${skill.name}`}
     >
-      {skill.installed ? 'Uninstall' : 'Install'}
+      {skill.installed ? t.settings.builtins.uninstall : t.settings.builtins.install}
     </Button>
   )
 }
@@ -82,13 +85,14 @@ function InstallButton({ skill }: { skill: Skill }) {
  * where the user edits it.
  */
 export function BuiltinsPage() {
+  const t = useMessages()
   const builtins = useBuiltins((state) => state.builtins)
   const [target, setTarget] = useState<BuiltInTarget>(null)
   const promptRow = (prompt: Prompt) => (
     <BuiltInRow
       key={prompt.id}
-      name={PROMPT_NAMES[prompt.id]}
-      edited={promptEdited(prompt)}
+      name={t.settings.builtins.names[prompt.id]}
+      edited={promptEdited(prompt) ? t.settings.builtins.editedPrompt : null}
       selected={target !== null && 'prompt' in target && target.prompt === prompt.id}
       onOpen={() => setTarget({ prompt: prompt.id })}
       testId={`prompt-row-${prompt.id}`}
@@ -98,7 +102,7 @@ export function BuiltinsPage() {
     <BuiltInRow
       key={skill.name}
       name={skill.name}
-      edited={skillEdited(skill)}
+      edited={skillEdited(skill) ? t.settings.builtins.editedSkill : null}
       faint={!skill.installed}
       selected={target !== null && 'skill' in target && target.skill === skill.name}
       onOpen={() => setTarget({ skill: skill.name })}
@@ -112,14 +116,14 @@ export function BuiltinsPage() {
       <div className="h-11.5 shrink-0 [app-region:drag]" />
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">Prompts &amp; Skills</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.builtins}</h1>
           {builtins !== null && (
             <>
-              <Group title="Prompts" testId="prompts">
+              <Group title={t.settings.builtins.prompts} testId="prompts">
                 {builtins.prompts.map(promptRow)}
               </Group>
               {builtins.skills.length > 0 && (
-                <Group title="Skills" testId="skills">
+                <Group title={t.settings.builtins.skills} testId="skills">
                   {builtins.skills.map(skillRow)}
                 </Group>
               )}

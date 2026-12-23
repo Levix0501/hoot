@@ -9,6 +9,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { shownAddress, typedAddress } from '../../../shared/browser'
 import { BrowserMessage } from '../../../shared/browser-page'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
@@ -41,6 +42,7 @@ export function pageAnchor(id: string): string {
  * of a blank tab takes the focus as the tab shows, and keeps it on Escape.
  */
 function AddressBar({ tab }: { tab: BrowserTab }) {
+  const t = useMessages()
   const ref = useRef<HTMLInputElement>(null)
   const [typed, setTyped] = useState<string | null>(null)
   const navigate = useBrowserStore((state) => state.navigate)
@@ -64,7 +66,7 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
       value={typed ?? tab.url}
       spellCheck={false}
       autoComplete="off"
-      aria-label="Address"
+      aria-label={t.browser.address}
       className="mx-1.5 h-7 min-w-0 flex-1 rounded-lg bg-muted px-2.5 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
       onFocus={(event) => {
         setTyped(tab.url)
@@ -98,6 +100,7 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
  * many, which sends them to the session picked from its menu.
  */
 function BrowserToolbar({ tab }: { tab: BrowserTab }) {
+  const t = useMessages()
   const update = useBrowserStore((state) => state.update)
   const webview = () => webviewOf(tab.id)
   const toggleAnnotating = () => {
@@ -115,7 +118,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Back"
+        aria-label={t.window.back}
         disabled={!tab.canGoBack}
         onClick={() => webview()?.goBack()}
         data-testid="browser-back"
@@ -125,7 +128,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Forward"
+        aria-label={t.window.forward}
         disabled={!tab.canGoForward}
         onClick={() => webview()?.goForward()}
         data-testid="browser-forward"
@@ -135,7 +138,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={tab.loading ? 'Stop' : 'Reload'}
+        aria-label={tab.loading ? t.browser.stop : t.browser.reload}
         disabled={tab.src === null}
         onClick={() => (tab.loading ? webview()?.stop() : webview()?.reload())}
         data-testid="browser-reload"
@@ -146,7 +149,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label="Annotate"
+        aria-label={t.browser.annotate}
         aria-pressed={tab.annotating}
         disabled={tab.src === null || tab.failure !== null}
         className={cn(
@@ -169,6 +172,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
  * not be shown, why, with a button that tries again.
  */
 function PageSlot({ tab }: { tab: BrowserTab }) {
+  const t = useMessages()
   const ref = useRef<HTMLDivElement>(null)
   const setShown = useBrowserStore((state) => state.setShown)
   const { id } = tab
@@ -210,7 +214,7 @@ function PageSlot({ tab }: { tab: BrowserTab }) {
           <EmptyContent>
             <Button variant="outline" size="sm" onClick={() => webviewOf(id)?.reload()}>
               <RotateCwIcon />
-              Reload
+              {t.browser.reload}
             </Button>
           </EmptyContent>
         </Empty>

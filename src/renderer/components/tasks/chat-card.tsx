@@ -1,6 +1,6 @@
 import { ChevronDownIcon, XIcon } from 'lucide-react'
 import { useRef } from 'react'
-import { priorityLabel } from '../../lib/issue-properties'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { useIssueChat, type ChatCard, type ChatCardField } from '../../store/issue-chat-store'
@@ -29,6 +29,7 @@ const CHIP = 'rounded-full px-2.5'
  * for one to be picked first.
  */
 export function IssueCard({ card }: { card: ChatCard }) {
+  const t = useMessages()
   // The agents show as soon as the issue is confirmed.
   const picking = useIssueChat((state) => state.picking === card.id)
   const picked = useRef(false)
@@ -50,7 +51,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
         rewriting && 'opacity-60',
       )}
       inert={rewriting}
-      aria-label="Issue"
+      aria-label={t.issues.issue}
       data-testid="chat-card"
       data-card={card.id}
       data-stage={card.stage}
@@ -61,8 +62,8 @@ export function IssueCard({ card }: { card: ChatCard }) {
           key={card.rev}
           value={card.title}
           onChange={(title) => useIssueChat.getState().edit(card.id, { title })}
-          placeholder="Issue title"
-          aria-label="Title"
+          placeholder={t.issues.titlePlaceholder}
+          aria-label={t.common.title}
           className={cn('rounded-md text-[17px]/6 font-semibold md:text-[17px]/6', flash('title'))}
           data-user-text=""
           data-testid="chat-card-title"
@@ -75,7 +76,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
             useIssueChat.getState().discard(card.id)
             focusChat()
           }}
-          aria-label="Discard"
+          aria-label={t.tasks.discard}
           data-testid="chat-card-discard"
         >
           <XIcon />
@@ -90,7 +91,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
         <DescriptionEditor
           markdown={card.body}
           onChange={(body) => useIssueChat.getState().edit(card.id, { body })}
-          placeholder="Press / to insert blocks"
+          placeholder={t.common.insertBlocks}
           blockHandle
           // Pictures and videos in it, as an issue written by hand has, are on this computer.
           mediaPlaceId={null}
@@ -120,7 +121,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
                 variant="outline"
                 size="xs"
                 className={cn(CHIP, flash('priority'))}
-                aria-label={`Priority: ${priorityLabel(card.priority)}`}
+                aria-label={t.issues.priorityIs(t.issues.priorities[card.priority])}
                 data-testid="chat-card-priority"
                 data-priority={card.priority}
               />
@@ -128,7 +129,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
           }}
         >
           <PriorityIcon priority={card.priority} className="size-3.5" />
-          {card.priority === 0 ? 'Priority' : priorityLabel(card.priority)}
+          {card.priority === 0 ? t.issues.priority : t.issues.priorities[card.priority]}
         </PriorityPicker>
         <ProjectChip
           projectId={card.projectId}
@@ -149,7 +150,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
             onClick={() => useIssueChat.getState().confirm(card.id)}
             data-testid="chat-card-confirm"
           >
-            Confirm
+            {t.tasks.confirm}
           </Button>
         )}
         {card.stage === 'confirmed' && (
@@ -167,7 +168,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
                 />
               }
             >
-              Add to queue
+              {t.tasks.addToQueue}
               <ChevronDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -179,7 +180,7 @@ export function IssueCard({ card }: { card: ChatCard }) {
               <ChatAgentMenuEntries
                 components={dropdownMenuParts}
                 testId="chat-card-queue-agent"
-                failure="Could not queue the issue."
+                failure={t.tasks.couldNotQueue}
                 onSelect={(agentId) => {
                   const agent = queuedAgent(agentId)
                   if (agent === null) return

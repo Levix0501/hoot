@@ -1,4 +1,5 @@
 import { utilityProcess } from 'electron'
+import { messages } from '../../shared/i18n/messages'
 
 export const DELETER_SERVICE_NAME = 'Hoot deleter'
 
@@ -18,11 +19,7 @@ export function deleteFolderApart(modulePath: string, folder: string): Promise<s
       child.kill()
     })
     child.once('exit', (code) => {
-      resolve(
-        problem !== undefined
-          ? problem
-          : `The process deleting the files exited with code ${code}.`,
-      )
+      resolve(problem !== undefined ? problem : messages().worktrees.deleterExited(code))
     })
   })
 }

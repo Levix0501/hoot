@@ -12,6 +12,7 @@ import { chooseAgent, chooseProject } from '../../ui/choose'
 import { Icon } from '../../ui/icon'
 import { Spinner } from '../../ui/spinner'
 import { StartOverButton } from '../../ui/header-buttons'
+import { useMessages } from '../../ui/messages'
 import { Chip, Composer, PrimaryButton, PriorityChip, ProjectChip } from '../../ui/tasks'
 import { useColors } from '../../ui/theme'
 
@@ -40,6 +41,7 @@ function Card({
   projects: readonly RemoteProject[]
   agents: readonly Agent[]
 }) {
+  const t = useMessages()
   const colors = useColors()
   const add = () => {
     const pickAgent = (projectId: number) =>
@@ -84,7 +86,7 @@ function Card({
         </View>
         {card.queued === null ? (
           <PrimaryButton
-            label="Add to queue"
+            label={t.tasks.addToQueue}
             onPress={add}
             disabled={card.adding || agents.length === 0}
           />
@@ -149,6 +151,7 @@ function Entry({
  * can be picked over the box.
  */
 export default function Writer() {
+  const t = useMessages()
   const { computer: computerId } = useLocalSearchParams<{ computer: string }>()
   const colors = useColors()
   const insets = useSafeAreaInsets()
@@ -198,7 +201,7 @@ export default function Writer() {
         <View style={styles.tray}>
           <Chip
             icon={<Icon name="folder" size={13} color={colors.muted} />}
-            label={picked?.name ?? 'Project'}
+            label={picked?.name ?? t.common.project}
             onPress={() =>
               chooseProject(projects, (project) => pickWriterProject(computerId, project.id))
             }

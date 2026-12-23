@@ -9,6 +9,7 @@ import {
   type ReadFileResult,
   type WriteFileResult,
 } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
 import { entryIn } from './file-places'
 import {
   addFileNextTo,
@@ -18,7 +19,7 @@ import {
   writeTextFile,
 } from './folder-files'
 
-const NOT_OPEN = { kind: 'error', message: 'This file was not opened in Hoot.' } as const
+const notOpen = () => ({ kind: 'error', message: messages().files.notOpened }) as const
 
 /** Where a file is: the folder it is in, and its path from there. */
 interface Place {
@@ -79,7 +80,7 @@ export class OutsideFiles {
 
   async readFile(file: string): Promise<ReadFileResult> {
     const place = this.placeOf(file) ?? this.pictureOf(file)
-    if (place === null) return NOT_OPEN
+    if (place === null) return notOpen()
     const result = await readFile(place.folder, place.entry)
     const top = this.opened.get(file)
     return result.kind === 'text' && top !== undefined ? { ...result, top } : result
@@ -93,7 +94,7 @@ export class OutsideFiles {
   ): Promise<WriteFileResult> {
     const place = this.placeOf(file)
     return place === null
-      ? NOT_OPEN
+      ? notOpen()
       : writeTextFile(place.folder, place.entry, content, expected, bom)
   }
 
@@ -105,7 +106,7 @@ export class OutsideFiles {
     source: string,
   ): Promise<AddFileResult> {
     const place = this.placeOf(document)
-    if (place === null) return NOT_OPEN
+    if (place === null) return notOpen()
     const added = await addFileNextTo(place.folder, place.entry, name, bytes, source)
     return added.kind === 'added'
       ? { kind: 'added', file: `${parentPath(document)}${added.file}` }

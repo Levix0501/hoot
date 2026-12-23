@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto'
 import { z } from 'zod'
+import { messages } from '../../../src/shared/i18n/messages'
 import type { ChatOutcome, ChatResult, ChatTurn } from '../../../src/shared/issue-chat'
 import type { Issue, NewIssue } from '../../../src/shared/issues'
 import type { QueueResult } from '../../../src/shared/work-queue'
@@ -115,8 +116,6 @@ function failure(error: unknown): { ok: false; message: string } {
 function unknownFunction(error: unknown): boolean {
   return error instanceof Error && /^\[birpc\] function ".*" not found$/.test(error.message)
 }
-
-const NO_ANSWER = 'The computer gave no answer it can read.'
 
 function newSession(info: HostSession): SessionView {
   return { info, known: false, customName: null, createdAt: Date.now(), signals: NO_SIGNALS }
@@ -597,7 +596,7 @@ export class ComputerClient {
 
   private async call<T>(run: (rpc: HostRpc) => Promise<T>): Promise<T> {
     const { rpc } = this
-    if (rpc === null) throw new Error(`${this.computer.name} is offline.`)
+    if (rpc === null) throw new Error(messages().phone.isOffline(this.computer.name))
     return run(rpc)
   }
 
@@ -622,7 +621,7 @@ export class ComputerClient {
         Promise.resolve(rpc.startSession({ ...request, id, ...size })),
       )
       const parsed = hostStartResult.safeParse(answer)
-      if (!parsed.success) return { ok: false, message: 'The computer gave no answer it can read.' }
+      if (!parsed.success) return { ok: false, message: messages().phone.noAnswer }
       if (!parsed.data.ok) return parsed.data
       this.takeSessions([parsed.data.session], false)
       return { ok: true, sessionId: parsed.data.session.id }
@@ -636,7 +635,9 @@ export class ComputerClient {
     const saved = useHoot
       .getState()
       .views[this.id]?.savedSessions.find((candidate) => candidate.id === savedId)
-    if (saved === undefined) return Promise.resolve({ ok: false, message: 'The session is gone.' })
+    if (saved === undefined) {
+      return Promise.resolve({ ok: false, message: messages().phone.sessionGone })
+    }
     return this.startSession(
       {
         projectRoot: saved.projectRoot,
@@ -656,7 +657,9 @@ export class ComputerClient {
     const chat = useHoot
       .getState()
       .views[this.id]?.chats.find((candidate) => candidate.id === chatId)
-    if (chat === undefined) return Promise.resolve({ ok: false, message: 'The chat is gone.' })
+    if (chat === undefined) {
+      return Promise.resolve({ ok: false, message: messages().phone.chatGone })
+    }
     return this.startSession(
       {
         projectRoot: chat.folder,
@@ -683,7 +686,7 @@ export class ComputerClient {
         Promise.resolve(rpc.createSavedSession(root, worktreePath, agentId)),
       )
       const parsed = hostCreateSavedResult.safeParse(answer)
-      if (!parsed.success) return { ok: false, message: 'The computer gave no answer it can read.' }
+      if (!parsed.success) return { ok: false, message: messages().phone.noAnswer }
       if (!parsed.data.ok) return parsed.data
       const saved = parsed.data.session
       updateView(this.id, (view) => ({
@@ -702,7 +705,7 @@ export class ComputerClient {
     try {
       const answer = await this.call((rpc) => Promise.resolve(rpc.createChat(agentId)))
       const parsed = hostCreateChatResult.safeParse(answer)
-      if (!parsed.success) return { ok: false, message: 'The computer gave no answer it can read.' }
+      if (!parsed.success) return { ok: false, message: messages().phone.noAnswer }
       if (!parsed.data.ok) return parsed.data
       const { chat } = parsed.data
       updateView(this.id, (view) => ({
@@ -747,7 +750,7 @@ export class ComputerClient {
   private failed(error: unknown): { ok: false; message: string } {
     if (!unknownFunction(error)) return failure(error)
     const name = useHoot.getState().views[this.id]?.name ?? this.computer.name
-    return { ok: false, message: `Update Hoot on ${name}.` }
+    return { ok: false, message: messages().phone.updateHootOn(name) }
   }
 
   /** Makes an issue on the computer, which it lists before it answers. */
@@ -758,7 +761,7 @@ export class ComputerClient {
       const parsed = hostIssueResult.safeParse(
         await this.call((rpc) => Promise.resolve(rpc.createIssue(issue))),
       )
-      return parsed.success ? parsed.data : { ok: false, message: NO_ANSWER }
+      return parsed.success ? parsed.data : { ok: false, message: messages().phone.noAnswer }
     } catch (error) {
       return this.failed(error)
     }
@@ -770,7 +773,7 @@ export class ComputerClient {
       const parsed = hostQueueResult.safeParse(
         await this.call((rpc) => Promise.resolve(change(rpc))),
       )
-      return parsed.success ? parsed.data : { ok: false, message: NO_ANSWER }
+      return parsed.success ? parsed.data : { ok: false, message: messages().phone.noAnswer }
     } catch (error) {
       return this.failed(error)
     }
@@ -810,9 +813,11 @@ export class ComputerClient {
     const project = view?.projects?.find((candidate) => candidate.id === issue?.projectId)
     const agent = agentId ?? view?.queued?.find((entry) => entry.issueId === issueId)?.agent.id
     if (view === undefined || issue === undefined || project === undefined || agent === undefined) {
-      return { ok: false, message: 'The issue is gone.' }
+      return { ok: false, message: messages().phone.issueGone }
     }
-    if (view.sending.includes(issueId)) return { ok: false, message: 'The agent is starting.' }
+    if (view.sending.includes(issueId)) {
+      return { ok: false, message: messages().phone.agentStarting }
+    }
     this.setSending(issueId, true)
     try {
       const parsed = hostSendIssueResult.safeParse(
@@ -820,7 +825,7 @@ export class ComputerClient {
           Promise.resolve(rpc.sendIssueToAgent(project.root, issueId, agent)),
         ),
       )
-      if (!parsed.success) return { ok: false, message: NO_ANSWER }
+      if (!parsed.success) return { ok: false, message: messages().phone.noAnswer }
       if (!parsed.data.ok) return parsed.data
       const saved = parsed.data.session
       updateView(this.id, (current) => ({
@@ -842,7 +847,7 @@ export class ComputerClient {
       const parsed = hostChatResult.safeParse(
         await this.call((rpc) => Promise.resolve(rpc.sendIssueChat(turn))),
       )
-      return parsed.success ? parsed.data : { ok: false, message: NO_ANSWER }
+      return parsed.success ? parsed.data : { ok: false, message: messages().phone.noAnswer }
     } catch (error) {
       return this.failed(error)
     }

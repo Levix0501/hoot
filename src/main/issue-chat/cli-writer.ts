@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { messages } from '../../shared/i18n/messages'
 import type { Project } from '../../shared/ipc'
 import type {
   ChatActivity,
@@ -165,7 +166,7 @@ export class CliIssueWriter<A> {
   ): Promise<ChatOutcome> {
     const { conversation } = turn
     const { label } = this.cli
-    if (this.running.has(conversation)) throw new Error('The agent is still at work.')
+    if (this.running.has(conversation)) throw new Error(messages().tasks.writer.stillAtWork)
     // Taken at once, so that a second turn of the same conversation starts none.
     const run: Run = { stopped: false, closed: false, child: null }
     this.running.set(conversation, run)
@@ -179,12 +180,12 @@ export class CliIssueWriter<A> {
       }
       if (said === null) return { kind: 'stopped' }
       // A conversation started afresh is never lost.
-      if (said === 'lost') throw new Error(`${label} could not start the conversation.`)
+      if (said === 'lost') throw new Error(messages().tasks.writer.couldNotStartConversation(label))
       return turnOutcome(said, turn)
     } catch (error) {
       // What went wrong may have left its conversation unusable: the next turn starts afresh.
       this.conversations.delete(conversation)
-      if (run.closed) throw new Error(`${label} ended.`, { cause: error })
+      if (run.closed) throw new Error(messages().tasks.writer.ended(label), { cause: error })
       throw error
     } finally {
       this.running.delete(conversation)
@@ -234,7 +235,7 @@ export class CliIssueWriter<A> {
       if (end.kind === 'answered') return end.text
       if (end.kind === 'failed') throw end.error
       if (resume) return 'lost'
-      throw new Error(`${this.cli.label} could not start the conversation.`)
+      throw new Error(messages().tasks.writer.couldNotStartConversation(this.cli.label))
     } finally {
       await prepared.dispose()
     }
@@ -313,7 +314,7 @@ export class CliIssueWriter<A> {
       child.on('error', (error) => {
         clearTimeout(silence)
         run.child = null
-        reject(new Error(`Could not start ${this.cli.label}: ${error.message}`))
+        reject(new Error(messages().sessions.couldNotStartBecause(this.cli.label, error.message)))
       })
       child.on('close', (code) => {
         clearTimeout(silence)
@@ -328,7 +329,7 @@ export class CliIssueWriter<A> {
           return
         }
         if (silent) {
-          reject(new Error('The model stopped answering.'))
+          reject(new Error(messages().tasks.writer.stoppedAnswering))
           return
         }
         resolve({ code, stderr })
@@ -415,8 +416,8 @@ export class RunFiles {
   constructor(
     folder: string,
     log: (message: string) => void,
-    /** What the files are, as a failure to write them says: `Claude Code's settings`. */
-    private readonly what: string,
+    /** What the files are, as a failure to remove them says: `Claude Code's settings`. */
+    what: string,
   ) {
     this.folder = new OwnFolder(folder, log, what)
   }
@@ -431,7 +432,9 @@ export class RunFiles {
     } catch (error) {
       await fs.rm(file, { force: true }).catch(() => {})
       throw new Error(
-        `Could not write ${this.what}: ${error instanceof Error ? error.message : String(error)}`,
+        messages().tasks.writer.couldNotWriteSettings(
+          error instanceof Error ? error.message : String(error),
+        ),
         { cause: error },
       )
     }

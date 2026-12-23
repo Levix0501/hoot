@@ -1,3 +1,4 @@
+import type { Messages } from '../../shared/i18n/messages'
 import { projectLabel, type IssueProject } from './issue-projects'
 import type { PropertyOption } from './issue-properties'
 
@@ -15,10 +16,11 @@ export type ProjectChoice = number | null
  */
 export function projectOptions(
   projects: readonly IssueProject[],
+  { common }: Messages,
   { withComputers = true }: { withComputers?: boolean } = {},
 ): PropertyOption<ProjectChoice>[] {
   return [
-    { value: null, label: 'No project' },
+    { value: null, label: common.noProject },
     ...projects.map((project) => ({
       value: project.id,
       label: withComputers ? projectLabel(project) : project.name,

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { findNodeAtLocation, parse, parseTree, type JSONPath, type ParseError } from 'jsonc-parser'
 import type { AgentLaunchOptions } from '../../shared/agents'
+import { messages } from '../../shared/i18n/messages'
 import {
   agentModels,
   bareModel,
@@ -90,7 +91,7 @@ async function readConfig(file: string): Promise<{ text: string; config: JsonObj
   if (text.trim() === '') return { text: '{}\n', config: {} }
   const errors: ParseError[] = []
   const config = objectOf(parse(text, errors, { allowTrailingComma: true }))
-  if (errors.length > 0 || config === null) throw new Error(`${file} does not hold a JSON object.`)
+  if (errors.length > 0 || config === null) throw new Error(messages().agents.notJsonObject(file))
   return { text, config }
 }
 
@@ -322,7 +323,7 @@ async function openCodeApi(
   )
   if (result.code !== 0) {
     const reason = result.output.trim().split('\n')[0] ?? ''
-    throw new Error(reason === '' ? `It exited with code ${result.code}.` : reason)
+    throw new Error(reason === '' ? messages().agents.version.exited(result.code) : reason)
   }
   return apiData(result.stdout)
 }
@@ -354,7 +355,7 @@ export async function createOpenCodeSession(
     await openCodeApi(command, env, cwd, ['session.create', '-d', JSON.stringify(body)], server),
   )
   const id = textOf(data?.id)
-  if (id === null) throw new Error('OpenCode made no conversation.')
+  if (id === null) throw new Error(messages().sessions.openCodeMadeNone)
   return id
 }
 

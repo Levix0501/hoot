@@ -1,3 +1,4 @@
+import { messages } from '../../shared/i18n/messages'
 import {
   canRun,
   catalogModelOf,
@@ -56,7 +57,7 @@ function openCodeWriterModel(
   const ref = openCodeModelRef(provider, agent.model, catalogs)
   const slash = ref.indexOf('/')
   const id = ref.slice(slash + 1)
-  if (id === '') throw new Error("The agent's provider offers no model.")
+  if (id === '') throw new Error(messages().tasks.writer.noModel)
   const format = providerFormat(provider, 'opencode')
   const variant =
     provider.own !== null || format === null
@@ -83,11 +84,11 @@ export function writerAgent(
   catalogs: ModelCatalogs,
 ): WriterAgent {
   const agent = agents.agent(agentId)
-  if (agent === undefined) throw new Error('The agent that writes issues is gone. Pick another.')
+  if (agent === undefined) throw new Error(messages().tasks.writer.writerGone)
   const { harness } = agent
   const provider = agents.provider(agent.providerId)
   if (provider === undefined || !canRun(provider, harness)) {
-    throw new Error("The agent's provider is gone.")
+    throw new Error(messages().tasks.writer.providerGone)
   }
   switch (harness) {
     case 'opencode':

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { FolderListing } from '../../shared/files'
+import { messages } from '../../shared/i18n/messages'
 import { issueBranchAttempt, issueBranchName } from '../../shared/issue-worktrees'
 import type { Issue } from '../../shared/issues'
 import {
@@ -61,10 +62,6 @@ const LOOK_INTERVAL_MS = 1_000
 
 /** How many names an issue's branch is tried with before Hoot gives up: its name, then `-2` on. */
 const ISSUE_BRANCH_ATTEMPTS = 1_000
-
-/** What Hoot says to do instead when it cannot tell which branch to start a worktree from. */
-const PICK_BASE_IN_DIALOG =
-  "Open the New Worktree dialog with the project's + button instead, and pick the base branches under Advanced."
 
 /** How many branch names a new worktree is tried with before Hoot gives up: its name, then `-2` on. */
 const WORKTREE_BRANCH_ATTEMPTS = 1_000
@@ -509,12 +506,12 @@ export class WorktreeService extends EventEmitter<{
    */
   async newWorktreeOptions(projectRoot: string, from?: string): Promise<NewWorktreeOptionsResult> {
     const state = this.projects.get(projectRoot)
-    if (!state) return { ok: false, message: 'This project is no longer in the list.' }
+    if (!state) return { ok: false, message: messages().projects.noLongerListed }
     const context = await this.options.gitContext()
     if (!(await locateRepository(context, projectRoot))) {
       return {
         ok: false,
-        message: 'This project is not a Git repository, so it cannot have worktrees.',
+        message: messages().projects.notRepository,
       }
     }
     await this.discover(state)
@@ -523,7 +520,7 @@ export class WorktreeService extends EventEmitter<{
       const entry = (await this.readEntries(context, state))?.entries.find(
         (candidate) => candidate.path === from,
       )
-      if (!entry) return { ok: false, message: `The worktree no longer exists: ${from}` }
+      if (!entry) return { ok: false, message: messages().worktrees.goneAt(from) }
       const branch = branchOf(entry)
       const members = await this.memberBranches(context, state, entry.path, branch)
       source = {
@@ -610,7 +607,7 @@ export class WorktreeService extends EventEmitter<{
     request: Omit<CreateWorktreeRequest, 'agentId'> & { agentId?: string },
   ): Promise<CreateNamedWorktreeResult> {
     const state = this.projects.get(request.projectRoot)
-    if (!state) return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+    if (!state) return { ok: false, reason: 'invalid', message: messages().projects.notListed }
     await this.discover(state)
     const context = await this.options.gitContext()
     const typed = request.name.trim()
@@ -640,7 +637,7 @@ export class WorktreeService extends EventEmitter<{
       return {
         ok: false,
         reason: 'invalid',
-        message: `Branches named ${base} with every suffix up to -${WORKTREE_BRANCH_ATTEMPTS} exist already.`,
+        message: messages().worktrees.namesTaken(base, WORKTREE_BRANCH_ATTEMPTS),
       }
     }
     const result = await this.create({
@@ -672,7 +669,7 @@ export class WorktreeService extends EventEmitter<{
    */
   async create(request: WorktreeCreation): Promise<CreateWorktreeMembersResult> {
     const state = this.projects.get(request.projectRoot)
-    if (!state) return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+    if (!state) return { ok: false, reason: 'invalid', message: messages().projects.notListed }
     state.creating++
     try {
       return await this.createMembers(state, request)
@@ -686,7 +683,7 @@ export class WorktreeService extends EventEmitter<{
     request: WorktreeCreation,
   ): Promise<CreateWorktreeMembersResult> {
     if (!(await this.isValidBranchName(request.branch))) {
-      return { ok: false, reason: 'invalid', message: 'The name is not a valid branch name.' }
+      return { ok: false, reason: 'invalid', message: messages().worktrees.invalidBranchName }
     }
     const context = await this.options.gitContext()
     if (request.nested.length > 0 && state.inner === null) await this.discover(state)
@@ -701,7 +698,7 @@ export class WorktreeService extends EventEmitter<{
         return {
           ok: false,
           reason: 'invalid',
-          message: `${entry.relativePath} is not an inner repository of ${state.name}.`,
+          message: messages().worktrees.notInner(entry.relativePath, state.name),
         }
       }
       included.add(entry.relativePath)
@@ -720,7 +717,7 @@ export class WorktreeService extends EventEmitter<{
         return {
           ok: false,
           reason: 'invalid',
-          message: `${label(relativePath)} has no local branch named ${base}.`,
+          message: messages().worktrees.noLocalBranch(label(relativePath), base),
         }
       }
     }
@@ -732,7 +729,10 @@ export class WorktreeService extends EventEmitter<{
       return {
         ok: false,
         reason: 'branch-exists',
-        message: `A branch named ${request.branch} already exists in ${existing.join(', ')}.`,
+        message: messages().worktrees.branchTaken(
+          request.branch,
+          existing.join(messages().common.listComma),
+        ),
       }
     }
 
@@ -750,7 +750,7 @@ export class WorktreeService extends EventEmitter<{
       return {
         ok: false,
         reason: 'failed',
-        message: `Could not create the folder for the worktree: ${(error as Error).message}`,
+        message: messages().worktrees.couldNotMakeFolder((error as Error).message),
       }
     }
 
@@ -820,7 +820,7 @@ export class WorktreeService extends EventEmitter<{
    */
   private async defaultWorktreeBases(
     projectRoot: string,
-    branchSubject: string,
+    wants: 'issue' | 'routine',
   ): Promise<
     | { ok: true; base: string; nested: CreateWorktreeRequest['nested'] }
     | { ok: false; reason: 'invalid' | 'no-base'; message: string }
@@ -829,6 +829,10 @@ export class WorktreeService extends EventEmitter<{
     // The project is no longer in the list, or not a Git repository.
     if (!offered.ok) return { ok: false, reason: 'invalid', message: offered.message }
     const { options } = offered
+    const {
+      common: { sentenceGap },
+      worktrees: { noBase },
+    } = messages()
     const name = path.basename(projectRoot) || projectRoot
     const base = options.current
     if (base === null) {
@@ -845,8 +849,8 @@ export class WorktreeService extends EventEmitter<{
         reason: 'no-base',
         message:
           unborn.code === 0
-            ? `The branch checked out in the main worktree of ${name} has no commits yet, so there is nothing to start ${branchSubject} from.`
-            : `The main worktree of ${name} has no branch checked out (its HEAD is detached), so Hoot cannot tell which branch to start ${branchSubject} from. ${PICK_BASE_IN_DIALOG}`,
+            ? noBase.unborn(name, noBase.branchFor[wants])
+            : `${noBase.detached(name, noBase.branchFor[wants])}${sentenceGap}${noBase.pickInDialog}`,
       }
     }
     const nested: CreateWorktreeRequest['nested'] = []
@@ -858,14 +862,10 @@ export class WorktreeService extends EventEmitter<{
       else nested.push({ relativePath: repository.relativePath, base: nestedBase })
     }
     if (undecided.length > 0) {
-      const which =
-        undecided.length === 1
-          ? `${undecided[0]} from: it has`
-          : `${undecided.join(', ')} from: they have`
       return {
         ok: false,
         reason: 'no-base',
-        message: `Hoot cannot tell which branch to start ${which} no branch named ${base}, and no branch checked out. ${PICK_BASE_IN_DIALOG}`,
+        message: `${noBase.nested(undecided, base)}${sentenceGap}${noBase.pickInDialog}`,
       }
     }
     return { ok: true, base, nested }
@@ -877,7 +877,7 @@ export class WorktreeService extends EventEmitter<{
    * name so the sidebar row displays it cleanly.
    */
   async createForRoutine(projectRoot: string, name: string): Promise<CreateNamedWorktreeResult> {
-    const bases = await this.defaultWorktreeBases(projectRoot, "the routine's branch")
+    const bases = await this.defaultWorktreeBases(projectRoot, 'routine')
     if (!bases.ok) {
       return { ok: false, reason: 'invalid', message: bases.message }
     }
@@ -907,11 +907,11 @@ export class WorktreeService extends EventEmitter<{
     projectRoot: string,
     issue: Pick<Issue, 'id' | 'branch'>,
   ): Promise<CreateIssueWorktreeResult> {
-    const bases = await this.defaultWorktreeBases(projectRoot, "the issue's branch")
+    const bases = await this.defaultWorktreeBases(projectRoot, 'issue')
     if (!bases.ok) return bases
     const { base, nested } = bases
     const state = this.projects.get(projectRoot)
-    if (!state) return { ok: false, reason: 'invalid', message: 'The project is not in the list.' }
+    if (!state) return { ok: false, reason: 'invalid', message: messages().projects.notListed }
     const participants = [
       state.root,
       ...nested.flatMap(
@@ -938,7 +938,7 @@ export class WorktreeService extends EventEmitter<{
     return {
       ok: false,
       reason: 'invalid',
-      message: `Branches named ${branchName} with every suffix up to -${ISSUE_BRANCH_ATTEMPTS} exist already.`,
+      message: messages().worktrees.namesTaken(branchName, ISSUE_BRANCH_ATTEMPTS),
     }
   }
 
@@ -993,12 +993,12 @@ export class WorktreeService extends EventEmitter<{
    */
   async changes(projectRoot: string, worktreePath: string): Promise<WorktreeChangesResult> {
     const state = this.projects.get(projectRoot)
-    if (!state) return { ok: false, message: 'The project is not in the list.' }
+    if (!state) return { ok: false, message: messages().projects.notListed }
     await state.ready
     if (state.inner === null) await this.discover(state)
     const worktree = readable(state, worktreePath)
     if (worktree === null) {
-      return { ok: false, message: `The worktree no longer exists: ${worktreePath}` }
+      return { ok: false, message: messages().worktrees.goneAt(worktreePath) }
     }
     const context = await this.options.gitContext()
     const members = await this.memberBranches(context, state, worktree.path, worktree.branch)
@@ -1069,7 +1069,7 @@ export class WorktreeService extends EventEmitter<{
     { discard, closeSessions }: { discard: boolean; closeSessions: () => Promise<void> },
   ): Promise<WorktreeDeletion> {
     const state = this.projects.get(projectRoot)
-    if (!state) return deletionFailed('The project is not in the list.')
+    if (!state) return deletionFailed(messages().projects.notListed)
     if (state.busy.has(worktreePath)) return { ok: false, reason: 'busy' }
     // Not cleaned up meanwhile, as once its folder is moved aside before its
     // registrations go.
@@ -1088,7 +1088,9 @@ export class WorktreeService extends EventEmitter<{
         // Also those that started while it was checked: nothing runs in it then.
         await closeSessions()
         const moved = await moveAside(worktree.path)
-        if (!moved.ok) return deletionFailed(`Could not delete ${worktree.path}: ${moved.message}`)
+        if (!moved.ok) {
+          return deletionFailed(messages().worktrees.couldNotDeleteAt(worktree.path, moved.message))
+        }
         const problem = await this.unregister(context, state, worktree.path)
         if (problem !== null) {
           // Whole again where it was; or, when it cannot be moved back, deleted
@@ -1155,9 +1157,9 @@ export class WorktreeService extends EventEmitter<{
    */
   private async listedWorktree(projectRoot: string, worktreePath: string): Promise<ListedWorktree> {
     const state = this.projects.get(projectRoot)
-    if (!state) return { ok: false, message: 'The project is not in the list.' }
+    if (!state) return { ok: false, message: messages().projects.notListed }
     if (!(await isDirectory(state.root))) {
-      return { ok: false, message: `The project folder is missing: ${state.root}` }
+      return { ok: false, message: messages().projects.folderMissing(state.root) }
     }
     // Its inner members are the worktrees of the inner repositories there are
     // now, which may not have been looked for yet.
@@ -1170,8 +1172,8 @@ export class WorktreeService extends EventEmitter<{
         ok: false,
         message:
           worktree?.missing || (await absent(worktreePath))
-            ? `The folder of the worktree is missing: ${worktreePath}`
-            : `The worktree no longer exists: ${worktreePath}`,
+            ? messages().worktrees.folderMissingAt(worktreePath)
+            : messages().worktrees.goneAt(worktreePath),
       }
     }
     const context = await this.options.gitContext()
@@ -1198,9 +1200,9 @@ export class WorktreeService extends EventEmitter<{
     closeSessions: () => Promise<void> = async () => {},
   ): Promise<RemoveWorktreeResult> {
     const state = this.projects.get(projectRoot)
-    if (!state) return { ok: false, message: 'The project is not in the list.' }
+    if (!state) return { ok: false, message: messages().projects.notListed }
     if (state.deleting.has(worktreePath)) {
-      return { ok: false, message: 'The worktree is being deleted.' }
+      return { ok: false, message: messages().worktrees.beingDeleted }
     }
     // Not cleaned up meanwhile, by a read of the worktrees.
     state.busy.add(worktreePath)
@@ -1209,7 +1211,7 @@ export class WorktreeService extends EventEmitter<{
       if (worktree?.missing === false) {
         return {
           ok: false,
-          message: 'The folder of the worktree exists; delete the worktree instead.',
+          message: messages().worktrees.folderExists,
         }
       }
       if (worktree === null && !this.keepsAnything(state, worktreePath)) {
@@ -1217,10 +1219,10 @@ export class WorktreeService extends EventEmitter<{
         // linked worktree of its repository, which is left as it is.
         const registered = await this.registeredPaths(await this.options.gitContext(), state.root)
         if (registered === null) {
-          return { ok: false, message: `Could not list the worktrees of ${state.name}.` }
+          return { ok: false, message: messages().worktrees.couldNotList(state.name) }
         }
         return registered.includes(worktreePath)
-          ? { ok: false, message: 'The worktree no longer exists.' }
+          ? { ok: false, message: messages().worktrees.gone }
           : { ok: true }
       }
       await closeSessions()
@@ -1262,7 +1264,7 @@ export class WorktreeService extends EventEmitter<{
     for (const repository of state.inner ?? []) {
       const memberPath = path.join(root, repository.relativePath)
       const registered = await this.registeredPaths(context, repository.path)
-      if (registered === null) return `Could not list the worktrees of ${repository.relativePath}.`
+      if (registered === null) return messages().worktrees.couldNotList(repository.relativePath)
       if (registered.includes(memberPath)) {
         inner.push({
           repository: repository.path,
@@ -1274,7 +1276,7 @@ export class WorktreeService extends EventEmitter<{
     }
     const members = deepestFirst(inner)
     const outer = await this.registeredPaths(context, state.root)
-    if (outer === null) return `Could not list the worktrees of ${state.name}.`
+    if (outer === null) return messages().worktrees.couldNotList(state.name)
     if (outer.includes(root)) {
       members.push({ repository: state.root, path: root, relativePath: '', label: state.name })
     }
@@ -1290,7 +1292,9 @@ export class WorktreeService extends EventEmitter<{
           '--force',
           member.path,
         ])
-        if (result.code !== 0) return `Could not remove ${member.path}: ${gitErrorMessage(result)}`
+        if (result.code !== 0) {
+          return messages().worktrees.couldNotRemoveAt(member.path, gitErrorMessage(result))
+        }
         continue
       }
       const problem = await forgetLinkedWorktree(context, member.repository, member.path)
@@ -1489,14 +1493,14 @@ export class WorktreeService extends EventEmitter<{
         { timeout: WORKTREE_COMMAND_TIMEOUT },
       )
       if (result.code !== 0) {
-        problems.push(`Could not remove ${member.path}: ${gitErrorMessage(result)}`)
+        problems.push(messages().worktrees.couldNotRemoveAt(member.path, gitErrorMessage(result)))
       }
     }
     for (const member of branched) {
       const result = await git(context, ['-C', member.repository, 'branch', '-D', branch])
       if (result.code !== 0) {
         problems.push(
-          `Could not delete the branch ${branch} in ${member.label}: ${gitErrorMessage(result)}`,
+          messages().worktrees.couldNotDeleteBranch(branch, member.label, gitErrorMessage(result)),
         )
       }
     }
@@ -1673,7 +1677,11 @@ async function deleteBranches(
     const result = await git(context, ['-C', member.repository, 'branch', '-D', member.branch])
     if (result.code !== 0) {
       problems.push(
-        `Could not delete the branch ${member.branch} in ${member.label}: ${gitErrorMessage(result)}`,
+        messages().worktrees.couldNotDeleteBranch(
+          member.branch,
+          member.label,
+          gitErrorMessage(result),
+        ),
       )
     }
   }

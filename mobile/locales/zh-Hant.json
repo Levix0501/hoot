@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Hoot 需要掃描電腦上顯示的 QR Code，才能與電腦配對。",
+    "NSLocalNetworkUsageDescription": "Hoot 需要透過區域網路連線到你電腦上的 Hoot。"
+  }
+}

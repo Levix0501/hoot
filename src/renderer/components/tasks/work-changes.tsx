@@ -29,6 +29,8 @@ import {
   type RefObject,
 } from 'react'
 import { api } from '../../lib/api'
+import { translateDiff } from '../../lib/code-words'
+import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { hasLines, type ChangedFile } from '../../lib/worktree-changes'
 import { useAppStore } from '../../store/app-store'
@@ -141,13 +143,6 @@ export function ReviewCounts({ files }: { files: readonly ChangedFile[] }) {
   const removed = files.reduce((sum, file) => sum + file.removed, 0)
   if (added === 0 && removed === 0) return null
   return <LineCounts added={added} removed={removed} />
-}
-
-/** Why a file's lines are left out, said where its counts would be. */
-const OMITTED: Readonly<Record<NonNullable<ChangedFile['omitted']>, string>> = {
-  binary: 'Binary',
-  large: 'Too large',
-  submodule: 'Submodule',
 }
 
 /** A file's icon, in its language's color. */
@@ -275,7 +270,6 @@ const MODE_ICONS: Record<DiffMode, typeof Rows2Icon> = {
   split: Columns2Icon,
   auto: SquareSplitHorizontalIcon,
 }
-const MODE_NAMES: Record<DiffMode, string> = { unified: 'unified', split: 'split', auto: 'Auto' }
 /** The least width of the diffs at which Auto puts old beside new. */
 const SPLIT_WIDTH = 800
 
@@ -343,6 +337,7 @@ export function ChangesView({
   lead?: ReactNode
   end?: ReactNode
 }) {
+  const t = useMessages()
   const { files, failure } = changes
   const list = files ?? NO_FILES
   const [wrap, setWrap] = useState(false)
@@ -406,7 +401,7 @@ export function ChangesView({
           <>
             <ControlGroup>
               <IconControl
-                label="Word wrap"
+                label={t.tasks.changes.wrap}
                 pressed={wrap}
                 onClick={() => setWrap(!wrap)}
                 testId="changes-wrap"
@@ -414,7 +409,7 @@ export function ChangesView({
                 <WrapTextIcon />
               </IconControl>
               <IconControl
-                label={anyOpen ? 'Collapse all diffs' : 'Expand all diffs'}
+                label={anyOpen ? t.tasks.changes.collapseAll : t.tasks.changes.expandAll}
                 onClick={() =>
                   setFolds(anyOpen ? new Set(foldable.map((file) => file.path)) : new Set())
                 }
@@ -423,7 +418,7 @@ export function ChangesView({
                 {anyOpen ? <ListChevronsDownUpIcon /> : <ListChevronsUpDownIcon />}
               </IconControl>
               <IconControl
-                label={`Switch to ${MODE_NAMES[NEXT_MODE[mode]]} diff`}
+                label={t.tasks.changes.switchTo[NEXT_MODE[mode]]}
                 onClick={() => setMode(NEXT_MODE[mode])}
                 testId="changes-mode"
               >
@@ -433,7 +428,7 @@ export function ChangesView({
             <MergeButton item={item} />
             <ControlGroup>
               <IconControl
-                label={filesOpen ? 'Hide files' : 'Show files'}
+                label={filesOpen ? t.tasks.changes.hideFiles : t.tasks.changes.showFiles}
                 pressed={filesOpen}
                 onClick={() => showFiles(!filesOpen)}
                 testId="changes-files-toggle"
@@ -489,13 +484,14 @@ export function ChangesView({
 
 /** A worktree without changes yet. */
 function ChangesEmpty() {
+  const t = useMessages()
   return (
     <div
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-3 py-6 text-center"
       data-testid="changes-empty"
     >
       <FilePlus2Icon className="size-16 text-muted-foreground" strokeWidth={1.1} />
-      <p className="text-lg/6 font-medium">No file changes yet</p>
+      <p className="text-lg/6 font-medium">{t.tasks.changes.none}</p>
     </div>
   )
 }
@@ -554,6 +550,7 @@ function DiffList({
         layout: { paddingTop: 0, paddingBottom: 12, gap: 0 },
         itemMetrics: { lineHeight: LINE_HEIGHT, diffHeaderHeight: FILE_HEADER_HEIGHT },
         unsafeCSS: DIFF_CSS,
+        onPostRender: translateDiff,
       }) as const,
     [split, wrap],
   )
@@ -615,6 +612,7 @@ function FileHeader({
   collapsed: boolean
   onToggle(all: boolean): void
 }) {
+  const t = useMessages()
   const lines = hasLines(file)
   return (
     <div
@@ -655,7 +653,7 @@ function FileHeader({
           <LineCounts added={file.added} removed={file.removed} className="mx-1" />
         ) : (
           <span className="mx-1 text-muted-foreground" data-testid="changes-omitted">
-            {OMITTED[file.omitted]}
+            {t.tasks.changes[file.omitted]}
           </span>
         )}
         <DropdownMenu>
@@ -663,7 +661,7 @@ function FileHeader({
             render={
               <button
                 type="button"
-                aria-label="File actions"
+                aria-label={t.tasks.changes.fileActions}
                 onClick={(event) => event.stopPropagation()}
                 className="flex size-5 cursor-default items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-accent"
                 data-testid="changes-file-menu"
@@ -682,12 +680,12 @@ function FileHeader({
               }
             >
               <CopyIcon />
-              Copy Path
+              {t.common.copyPath}
             </DropdownMenuItem>
             {lines && (
               <DropdownMenuItem onClick={() => onToggle(false)}>
                 {collapsed ? <ListChevronsUpDownIcon /> : <ListChevronsDownUpIcon />}
-                {collapsed ? 'Expand File' : 'Collapse File'}
+                {collapsed ? t.tasks.changes.expandFile : t.tasks.changes.collapseFile}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

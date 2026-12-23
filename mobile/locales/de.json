@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Hoot scannt den QR-Code, den Ihr Computer anzeigt, um sich mit ihm zu koppeln.",
+    "NSLocalNetworkUsageDescription": "Hoot verbindet sich mit Hoot auf Ihren Computern in diesem Netzwerk."
+  }
+}

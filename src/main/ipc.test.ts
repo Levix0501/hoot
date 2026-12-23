@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
-import type { FolderListing, PanelFolder } from '../shared/files'
+import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
 import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
@@ -76,36 +76,11 @@ const windowCalls = {
 const window = { isDestroyed: () => false, webContents, ...windowCalls } as unknown as BrowserWindow
 const trusted = { sender: webContents }
 
-/** The page of a document window, and the document it shows while a test sets one. */
-const documentContents = { send: vi.fn<(channel: string, ...args: unknown[]) => void>() }
-const documentWindow = {
-  isDestroyed: () => false,
-  webContents: documentContents,
-  minimize: vi.fn<() => void>(),
-  close: vi.fn<() => void>(),
-}
-const documentWatcher = { watch: vi.fn<(folder: string | null, entries: string[]) => void>() }
-let shownDocument: { folder: string; entry: string } | null = null
-const documents = {
-  of: vi.fn<(contents: unknown) => unknown>((contents) =>
-    contents === documentContents && shownDocument !== null
-      ? {
-          window: documentWindow,
-          folder: { projectRoot: shownDocument.folder, worktreePath: null },
-          entry: shownDocument.entry,
-          watcher: documentWatcher,
-        }
-      : undefined,
-  ),
-  close: vi.fn<(contents: unknown) => void>(),
-}
-const fromDocument = { sender: documentContents }
 const fileOpener = {
-  open: vi.fn<(file: string, scope: string) => Promise<void>>(async () => {}),
+  open: vi.fn<(file: string) => Promise<void>>(async () => {}),
   openNamed: vi.fn<(file: string, folder: PanelFolder | null) => Promise<string | null>>(
     async () => null,
   ),
-  openLinked: vi.fn<(file: string, document: string) => Promise<void>>(async () => {}),
   folderOf: vi.fn<(file: string) => Promise<string | null>>(async () => null),
   placeOf: vi.fn<(file: string) => Promise<{ folder: PanelFolder; entry: string } | null>>(
     async () => null,
@@ -839,7 +814,6 @@ beforeEach(() => {
     readInfoBar,
     systemMemory,
     issueMedia,
-    documents,
     fileOpener,
     fileOpenRequests,
     issueChat,
@@ -862,6 +836,15 @@ const chatTurn = (changes: Partial<ChatTurn> = {}): ChatTurn => ({
   draft: null,
   attachments: [],
   ...changes,
+})
+
+describe('the messages that get an answer', () => {
+  it("answer no page but the main window's", () => {
+    expect(electron.handlers.size).toBeGreaterThan(0)
+    for (const handler of electron.handlers.values()) {
+      expect(() => handler({ sender: {} })).toThrow('Untrusted sender.')
+    }
+  })
 })
 
 describe('the prompts and skills Hoot comes with', () => {
@@ -1219,7 +1202,13 @@ describe("the file panel's messages", () => {
       expect(fileWatcher.watch).toHaveBeenLastCalledWith(project.root, ['src/', 'a.ts']),
     )
     electron.listeners.get(IpcChannel.watchFiles)!(trusted, '/elsewhere', null, ['a.ts'])
-    await vi.waitFor(() => expect(fileWatcher.watch).toHaveBeenLastCalledWith(null, []))
+    await vi.waitFor(() => expect(fileWatcher.watch).toHaveBeenLastCalledWith('/elsewhere', []))
+    // The files of the chats' row, which is of no folder.
+    const chatsRow = CHATS_FOLDER.projectRoot
+    electron.listeners.get(IpcChannel.watchFiles)!(trusted, chatsRow, null, ['/notes/a.md', 'a.ts'])
+    await vi.waitFor(() =>
+      expect(fileWatcher.watch).toHaveBeenLastCalledWith(chatsRow, ['/notes/a.md']),
+    )
     electron.listeners.get(IpcChannel.watchFiles)!(trusted, null, null, [])
     expect(fileWatcher.watch).toHaveBeenLastCalledWith(null, [])
     fileWatcher.emit('changed', project.root, 'a.ts')
@@ -1270,6 +1259,12 @@ describe("the file panel's messages", () => {
       expect(opened).toMatchObject({ kind: 'text', content: 'one' })
       expect(await read(other)).toEqual(refused)
       expect(await api.readFile(project.root, null, notes)).toMatchObject({ kind: 'error' })
+      // In the chats' row, which is of no folder, only by its full path.
+      const chatsRow = CHATS_FOLDER.projectRoot
+      expect(await invoke(IpcChannel.findFile, chatsRow, null, notes)).toMatchObject({
+        path: notes,
+      })
+      expect(await invoke(IpcChannel.findFile, chatsRow, null, 'notes.txt')).toBeNull()
 
       const written = [project.root, null, notes, 'two', opened.version, false]
       expect(await api.writeFile(...(written as Parameters<HostApi['writeFile']>))).toMatchObject({
@@ -3911,159 +3906,10 @@ describe('the messages of routines', () => {
   })
 })
 
-/** Calls a handler, or sends to a listener, as the page `event.sender` would. */
-const invokeFrom = (event: { sender: unknown }, channel: string, ...args: unknown[]) =>
-  electron.handlers.get(channel)!(event, ...args)
-const sendFrom = (event: { sender: unknown }, channel: string, ...args: unknown[]) =>
-  electron.listeners.get(channel)!(event, ...args)
-
-describe('document windows', () => {
-  let folder: string
-
-  beforeEach(() => {
-    folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-document-')))
-    fs.writeFileSync(path.join(folder, 'notes.md'), '# Notes\n')
-    fs.writeFileSync(path.join(folder, 'other.md'), '# Other\n')
-    fs.writeFileSync(path.join(folder, 'secret.txt'), 'secret\n')
-    fs.writeFileSync(path.join(folder, 'pic.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
-    shownDocument = { folder, entry: 'notes.md' }
-  })
-
-  afterEach(async () => {
-    shownDocument = null
-    await removeTestFolder(folder)
-  })
-
-  it('read their own file and its pictures, nothing else', async () => {
-    expect(
-      await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'notes.md'),
-    ).toMatchObject({
-      kind: 'text',
-      content: '# Notes\n',
-    })
-    expect(
-      await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'pic.png'),
-    ).toMatchObject({
-      kind: 'image',
-    })
-    const refused = { kind: 'error', message: 'Not a file of the document.' }
-    expect(await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'other.md')).toEqual(
-      refused,
-    )
-    expect(await invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'secret.txt')).toEqual(
-      refused,
-    )
-    expect(
-      await invokeFrom(fromDocument, IpcChannel.readFile, project.root, null, 'notes.md'),
-    ).toEqual(refused)
-    expect(await invokeFrom(fromDocument, IpcChannel.readFile, folder, folder, 'notes.md')).toEqual(
-      refused,
-    )
-  })
-
-  it('write only their own file', async () => {
-    const read = (await invokeFrom(
-      fromDocument,
-      IpcChannel.readFile,
-      folder,
-      null,
-      'notes.md',
-    )) as {
-      version: { mtimeMs: number; size: number }
-    }
-    expect(
-      await invokeFrom(
-        fromDocument,
-        IpcChannel.writeFile,
-        folder,
-        null,
-        'notes.md',
-        '# Saved\n',
-        read.version,
-        false,
-      ),
-    ).toMatchObject({ kind: 'saved' })
-    expect(fs.readFileSync(path.join(folder, 'notes.md'), 'utf8')).toBe('# Saved\n')
-    expect(
-      await invokeFrom(
-        fromDocument,
-        IpcChannel.writeFile,
-        folder,
-        null,
-        'other.md',
-        'x',
-        read.version,
-        false,
-      ),
-    ).toEqual({ kind: 'error', message: 'Not a file of the document.' })
-    expect(fs.readFileSync(path.join(folder, 'other.md'), 'utf8')).toBe('# Other\n')
-  })
-
-  it("are refused what only the main window's page may ask", async () => {
-    expect(() => invokeFrom(fromDocument, IpcChannel.listProjects)).toThrow('Untrusted sender.')
-    expect(() => invokeFrom(fromDocument, IpcChannel.takeFileOpenRequests)).toThrow(
-      'Untrusted sender.',
-    )
-    expect(() =>
-      invokeFrom(fromDocument, IpcChannel.openNamedFile, null, null, path.join(folder, 'other.md')),
-    ).toThrow('Untrusted sender.')
-    shownDocument = null
-    expect(() => invokeFrom(fromDocument, IpcChannel.readFile, folder, null, 'notes.md')).toThrow(
-      'Untrusted sender.',
-    )
-  })
-
-  it('say which document they show, and close once told to', async () => {
-    expect(await invokeFrom(fromDocument, IpcChannel.getDocument)).toEqual({
-      folder: { projectRoot: folder, worktreePath: null },
-      entry: 'notes.md',
-    })
-    expect(await invoke(IpcChannel.getDocument)).toBeNull()
-    sendFrom(trusted, IpcChannel.closeDocument)
-    expect(documents.close).not.toHaveBeenCalled()
-    sendFrom(fromDocument, IpcChannel.closeDocument)
-    expect(documents.close).toHaveBeenCalledWith(documentContents)
-  })
-
-  it('follow only their own file', () => {
-    sendFrom(fromDocument, IpcChannel.watchFiles, folder, null, ['notes.md', 'other.md'])
-    expect(documentWatcher.watch).toHaveBeenLastCalledWith(folder, ['notes.md'])
-    sendFrom(fromDocument, IpcChannel.watchFiles, project.root, null, ['README.md'])
-    expect(documentWatcher.watch).toHaveBeenLastCalledWith(null, [])
-  })
-
-  it('show only their own file in the file manager', async () => {
-    sendFrom(fromDocument, IpcChannel.revealFile, folder, null, 'other.md')
-    sendFrom(fromDocument, IpcChannel.revealFile, folder, null, 'notes.md')
-    await vi.waitFor(() =>
-      expect(electron.shell.showItemInFolder).toHaveBeenCalledExactlyOnceWith(
-        path.join(folder, 'notes.md'),
-      ),
-    )
-  })
-
-  it('open the files their links lead to, from their own folder', () => {
-    sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, 'other.md')
-    expect(fileOpener.openLinked).toHaveBeenCalledWith(
-      path.join(folder, 'other.md'),
-      path.join(folder, 'notes.md'),
-    )
-    fileOpener.openLinked.mockClear()
-    sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, '../elsewhere.md')
-    sendFrom(fromDocument, IpcChannel.openLinkedFile, project.root, null, 'README.md')
-    sendFrom(fromDocument, IpcChannel.openLinkedFile, folder, null, 'docs/')
-    sendFrom(trusted, IpcChannel.openLinkedFile, folder, null, 'other.md')
-    expect(fileOpener.openLinked).not.toHaveBeenCalled()
-  })
-})
-
 describe('opening files by their paths', () => {
-  it('opens the Markdown files dropped on a window', () => {
+  it('opens the Markdown files dropped on the window', () => {
     electron.listeners.get(IpcChannel.openFiles)!(trusted, ['/notes/a.md', '/notes/b.md'])
-    expect(fileOpener.open.mock.calls).toEqual([
-      ['/notes/a.md', 'markdown'],
-      ['/notes/b.md', 'markdown'],
-    ])
+    expect(fileOpener.open.mock.calls).toEqual([['/notes/a.md'], ['/notes/b.md']])
     fileOpener.open.mockClear()
     electron.listeners.get(IpcChannel.openFiles)!(trusted, '/notes/a.md')
     electron.listeners.get(IpcChannel.openFiles)!(trusted, [7])
@@ -4112,6 +3958,13 @@ describe('opening files by their paths', () => {
         expect(await open(shown, null, plan)).toBeNull()
         expect(fileOpener.openNamed).toHaveBeenLastCalledWith(plan, null)
       }
+      fs.writeFileSync(path.join(root, 'notes.md'), '# Notes\n')
+      const inChats = (file: string) =>
+        invoke(IpcChannel.readFile, CHATS_FOLDER.projectRoot, null, `${outside}/${file}`)
+      expect(await inChats('notes.md')).toEqual(refused)
+      fileOpener.openNamed.mockResolvedValueOnce(`${outside}/notes.md`)
+      expect(await open(null, null, path.join(root, 'notes.md'))).toBe(`${outside}/notes.md`)
+      expect(await inChats('notes.md')).toMatchObject({ kind: 'text', content: '# Notes\n' })
       fileOpener.openNamed.mockClear()
       expect(await open(project.root, null, 7)).toBeNull()
       expect(await open(project.root, 7, plan)).toBeNull()

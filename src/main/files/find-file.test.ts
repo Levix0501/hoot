@@ -91,6 +91,17 @@ describe('findFile', () => {
     expect(await findFile(folder, '../home/Documents/todo.md', home)).toEqual(found)
   })
 
+  it('finds one without a folder by its full path, or that from the home folder', async () => {
+    const notes = write('elsewhere', 'notes.md')
+    write('home', 'todo.md')
+    expect(await findFile(null, notes, home)).toEqual({
+      path: outside(notes),
+      folder: path.dirname(notes),
+    })
+    expect((await findFile(null, '~/todo.md', home))?.folder).toBe('~')
+    expect(await findFile(null, 'todo.md', home)).toBeNull()
+  })
+
   // Windows names no file so.
   it.skipIf(process.platform === 'win32')(
     'finds a file whose own name ends like a line, before one with the line left out',

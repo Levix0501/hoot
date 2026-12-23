@@ -37,7 +37,6 @@ import {
   type CreateChatResult,
   type CreateSavedSessionResult,
   type DeleteChatResult,
-  type DocumentFile,
   type SessionStartAnswer,
   type BrowserTabAnswer,
   type StartSessionRequest,
@@ -54,10 +53,10 @@ import {
   type NewIssue,
 } from '../shared/issues'
 import {
+  CHATS_FOLDER,
   MAX_ADDED_FILE_BYTES,
   MAX_OPENED_FILE_BYTES,
   folderKey,
-  isFolderPath,
   isMarkdownPath,
   isOutsidePath,
   type AddFileResult,
@@ -140,12 +139,6 @@ import type {
 import type { AgentService } from './agents/agent-service'
 import { discardIssue } from './issues/worktree-outcomes'
 import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-manager'
-import {
-  documentReads,
-  isDocumentFolder,
-  type DocumentWindow,
-  type DocumentWindows,
-} from './files/document-windows'
 import type { FileOpener, FileOpenRequests } from './files/file-opener'
 import { namedFilePath } from './files/file-places'
 import type { FileWatcher } from './files/file-watcher'
@@ -259,11 +252,9 @@ export interface IpcDependencies {
   fileWatcher: FileWatcher
   /** One more, for the file panel of a computer connected to this one. */
   newFileWatcher(): FileWatcher
-  /** The document windows, each of a Markdown file. */
-  documents: DocumentWindows
-  /** Opens files by their full paths, in the window or in document windows. */
+  /** Opens Markdown files by their full paths, in tabs of the window. */
   fileOpener: FileOpener
-  /** The files the window is to open in tabs of their folders. */
+  /** The files the window is to open in tabs. */
   fileOpenRequests: FileOpenRequests
   appearance: AppearanceStore
   sessions: SessionManager
@@ -646,12 +637,8 @@ function mergingSession(
   return last === undefined ? null : { saved: last, running: null }
 }
 
-/**
- * Registers handlers that accept messages only from the main window, and,
- * for the channels given a handler of their own for them, from document
- * windows (see `DocumentWindows`), which that handler answers.
- */
-function trustedIpc(getWindow: () => BrowserWindow | null, documents?: DocumentWindows) {
+/** Registers handlers that accept messages only from the main window. */
+function trustedIpc(getWindow: () => BrowserWindow | null) {
   const trusted = (event: IpcMainInvokeEvent | IpcMainEvent) => {
     const window = getWindow()
     return window !== null && !window.isDestroyed() && event.sender === window.webContents
@@ -659,27 +646,15 @@ function trustedIpc(getWindow: () => BrowserWindow | null, documents?: DocumentW
   const handle = (
     channel: string,
     handler: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
-    forDocument?: (document: DocumentWindow, ...args: unknown[]) => unknown,
   ) => {
     ipcMain.handle(channel, (event, ...args) => {
-      if (trusted(event)) return handler(event, ...args)
-      const document = forDocument === undefined ? undefined : documents?.of(event.sender)
-      if (document === undefined) throw new Error('Untrusted sender.')
-      return forDocument!(document, ...args)
+      if (!trusted(event)) throw new Error('Untrusted sender.')
+      return handler(event, ...args)
     })
   }
-  const on = (
-    channel: string,
-    listener: (...args: unknown[]) => void,
-    forDocument?: (document: DocumentWindow, ...args: unknown[]) => void,
-  ) => {
+  const on = (channel: string, listener: (...args: unknown[]) => void) => {
     ipcMain.on(channel, (event, ...args) => {
-      if (trusted(event)) {
-        listener(...args)
-        return
-      }
-      const document = forDocument === undefined ? undefined : documents?.of(event.sender)
-      if (document !== undefined) forDocument!(document, ...args)
+      if (trusted(event)) listener(...args)
     })
   }
   const send = (channel: string, ...args: unknown[]) => {
@@ -757,15 +732,6 @@ function byLastArchived(a: ArchivedSessionInfo, b: ArchivedSessionInfo): number 
   return b.archivedAt - a.archivedAt || b.createdAt - a.createdAt || compareIds(a.id, b.id)
 }
 
-/** Opens a web address a page asks to open in the default browser; nothing else. */
-function openExternalLink(value: unknown): void {
-  const link = typeof value === 'string' ? browserLink(value) : null
-  if (link === null) return
-  shell.openExternal(link).catch((error: unknown) => {
-    console.error(`Could not open ${link}:`, error)
-  })
-}
-
 /** What a call of the Tasks page's chat came to, or what went wrong, in words. */
 async function chatResult<T>(call: () => Promise<T>): Promise<ChatResult<T>> {
   try {
@@ -776,7 +742,7 @@ async function chatResult<T>(call: () => Promise<T>): Promise<ChatResult<T>> {
 }
 
 export function registerIpc(deps: IpcDependencies): void {
-  const { handle, on, send } = trustedIpc(deps.getWindow, deps.documents)
+  const { handle, on, send } = trustedIpc(deps.getWindow)
 
   /**
    * The sizes of this computer's sessions' terminals, as the windows showing
@@ -1113,23 +1079,10 @@ export function registerIpc(deps: IpcDependencies): void {
     fullScreen: deps.getWindow()?.isFullScreen() ?? false,
     focused: deps.getWindow()?.isFocused() ?? false,
   }))
-  // The window's own buttons, which the page draws on Windows; a document
-  // window's page draws them too.
-  on(
-    IpcChannel.minimizeWindow,
-    () => deps.getWindow()?.minimize(),
-    (document) => document.window.minimize(),
-  )
-  on(
-    IpcChannel.toggleMaximizeWindow,
-    () => toggleMaximized(deps.getWindow()),
-    (document) => toggleMaximized(document.window),
-  )
-  on(
-    IpcChannel.closeWindow,
-    () => deps.getWindow()?.close(),
-    (document) => document.window.close(),
-  )
+  // The window's own buttons, which the page draws on Windows.
+  on(IpcChannel.minimizeWindow, () => deps.getWindow()?.minimize())
+  on(IpcChannel.toggleMaximizeWindow, () => toggleMaximized(deps.getWindow()))
+  on(IpcChannel.closeWindow, () => deps.getWindow()?.close())
   on(IpcChannel.setSidebarOpen, (open) => {
     const parsed = z.boolean().safeParse(open)
     if (parsed.success) deps.sidebar.setOpen(parsed.data)
@@ -2353,157 +2306,85 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.findFile, async (_event, ...args): Promise<FoundFile | null> => {
     const parsed = findFileArguments.safeParse(args)
     if (!parsed.success) return null
-    const [root] = parsed.data
+    const [root, , text] = parsed.data
     if (isRemotePath(root)) {
       return (await computers.ofPath(root)?.findFile(...parsed.data)) ?? null
     }
-    const found = await files.findFile(...parsed.data)
+    const found =
+      root === CHATS_FOLDER.projectRoot
+        ? await findFile(null, text, os.homedir())
+        : await files.findFile(...parsed.data)
     if (found !== null && isOutsidePath(found.path)) await openOutside(found.path)
     return found
   })
-  // A document window reads only its file and the pictures it shows, and
-  // writes only its file and the pictures pasted or dropped into it.
-  const notDocument = { kind: 'error', message: 'Not a file of the document.' } as const
-  handle(
-    IpcChannel.readFile,
-    async (_event, ...args): Promise<ReadFileResult> => {
-      const parsed = folderEntryArguments.safeParse(args)
-      if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
-      const [root, , file] = parsed.data
-      if (isOutsidePath(file)) return deps.outsideFiles.readFile(file)
-      return (await filesOf(root)?.readFile(...parsed.data)) ?? notShown
-    },
-    (document, ...args): Promise<ReadFileResult> | ReadFileResult => {
-      const parsed = folderEntryArguments.safeParse(args)
-      if (!parsed.success) return notDocument
-      const [root, worktreePath, file] = parsed.data
-      if (!isDocumentFolder(document, root, worktreePath) || !documentReads(document, file)) {
-        return notDocument
-      }
-      return readFile(root, file)
-    },
-  )
-  handle(
-    IpcChannel.writeFile,
-    async (_event, ...args): Promise<WriteFileResult> => {
-      const parsed = writeFileArguments.safeParse(args)
-      if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
-      const [root, , file, ...written] = parsed.data
-      if (isOutsidePath(file)) return deps.outsideFiles.writeFile(file, ...written)
-      return (await filesOf(root)?.writeFile(...parsed.data)) ?? notShown
-    },
-    (document, ...args): Promise<WriteFileResult> | WriteFileResult => {
-      const parsed = writeFileArguments.safeParse(args)
-      if (!parsed.success) return notDocument
-      const [root, worktreePath, file, content, expected, bom] = parsed.data
-      if (!isDocumentFolder(document, root, worktreePath) || file !== document.entry) {
-        return notDocument
-      }
-      return writeTextFile(root, file, content, expected, bom)
-    },
-  )
-  const addFileArguments = z.tuple([
-    ...panelFolder,
-    entryPath,
-    z.string().max(1_024),
-    addedFile,
-    z.string().max(4_096),
-  ])
-  handle(
-    IpcChannel.addFile,
-    async (_event, ...args): Promise<AddFileResult> => {
-      const parsed = addFileArguments.safeParse(args)
-      if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
-      const [root, worktreePath, document, name, bytes, source] = parsed.data
-      if (isOutsidePath(document)) {
-        return deps.outsideFiles.addFile(document, name, bytes, source)
-      }
-      if (!isRemotePath(root)) {
-        return files.addFile(root, worktreePath, document, name, bytes, source)
-      }
-      // Where the picture is on this computer says nothing on another.
-      const remote = computers.ofPath(root)
-      return (await remote?.addFile(root, worktreePath, document, name, bytes)) ?? notShown
-    },
-    (document, ...args): Promise<AddFileResult> | AddFileResult => {
-      const parsed = addFileArguments.safeParse(args)
-      if (!parsed.success) return notDocument
-      const [root, worktreePath, file, name, bytes, source] = parsed.data
-      if (!isDocumentFolder(document, root, worktreePath) || file !== document.entry) {
-        return notDocument
-      }
-      return addFileNextTo(root, file, name, bytes, source)
-    },
-  )
+  handle(IpcChannel.readFile, async (_event, ...args): Promise<ReadFileResult> => {
+    const parsed = folderEntryArguments.safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
+    const [root, , file] = parsed.data
+    if (isOutsidePath(file)) return deps.outsideFiles.readFile(file)
+    return (await filesOf(root)?.readFile(...parsed.data)) ?? notShown
+  })
+  handle(IpcChannel.writeFile, async (_event, ...args): Promise<WriteFileResult> => {
+    const parsed = writeFileArguments.safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
+    const [root, , file, ...written] = parsed.data
+    if (isOutsidePath(file)) return deps.outsideFiles.writeFile(file, ...written)
+    return (await filesOf(root)?.writeFile(...parsed.data)) ?? notShown
+  })
+  handle(IpcChannel.addFile, async (_event, ...args): Promise<AddFileResult> => {
+    const parsed = z
+      .tuple([...panelFolder, entryPath, z.string().max(1_024), addedFile, z.string().max(4_096)])
+      .safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Not a file of the panel.' }
+    const [root, worktreePath, document, name, bytes, source] = parsed.data
+    if (isOutsidePath(document)) return deps.outsideFiles.addFile(document, name, bytes, source)
+    if (!isRemotePath(root)) return files.addFile(root, worktreePath, document, name, bytes, source)
+    // Where the picture is on this computer says nothing on another.
+    const remote = computers.ofPath(root)
+    return (await remote?.addFile(root, worktreePath, document, name, bytes)) ?? notShown
+  })
   // Only the last request counts, also when the folder of an earlier one is
   // found out about after it.
   let watchRequests = 0
   /** The other computer whose folder the file panel follows, if it follows one of another's. */
   let watchingRemote: ComputerMirror | null = null
-  on(
-    IpcChannel.watchFiles,
-    (...args) => {
-      const parsed = watchFilesArguments.safeParse(args)
-      if (!parsed.success) return
-      const request = ++watchRequests
-      const [root, worktreePath, entries] = parsed.data
-      const remote = root !== null && isRemotePath(root) ? (computers.ofPath(root) ?? null) : null
-      if (watchingRemote !== null && watchingRemote !== remote)
-        watchingRemote.watchFiles(null, null, [])
-      watchingRemote = remote
-      if (root === null || isRemotePath(root)) {
-        deps.fileWatcher.watch(null, [])
-        remote?.watchFiles(root, worktreePath, entries)
-        return
-      }
-      void deps.folderAccess.folder(root, worktreePath).then((folder) => {
-        if (request === watchRequests)
-          deps.fileWatcher.watch(folder, folder === null ? [] : entries)
-      })
-    },
-    // A document window follows its file, whose changes go to it alone.
-    (document, ...args) => {
-      const parsed = watchFilesArguments.safeParse(args)
-      if (!parsed.success) return
-      const [root, worktreePath, entries] = parsed.data
-      if (root === null || !isDocumentFolder(document, root, worktreePath)) {
-        document.watcher.watch(null, [])
-        return
-      }
-      document.watcher.watch(
-        root,
-        entries.filter((entry) => entry === document.entry),
-      )
-    },
-  )
+  on(IpcChannel.watchFiles, (...args) => {
+    const parsed = watchFilesArguments.safeParse(args)
+    if (!parsed.success) return
+    const request = ++watchRequests
+    const [root, worktreePath, entries] = parsed.data
+    const remote = root !== null && isRemotePath(root) ? (computers.ofPath(root) ?? null) : null
+    if (watchingRemote !== null && watchingRemote !== remote)
+      watchingRemote.watchFiles(null, null, [])
+    watchingRemote = remote
+    if (root === null || isRemotePath(root)) {
+      deps.fileWatcher.watch(null, [])
+      remote?.watchFiles(root, worktreePath, entries)
+      return
+    }
+    void deps.folderAccess.folder(root, worktreePath).then((folder) => {
+      if (request !== watchRequests) return
+      // Files outside the folder also when there is none, as in the chats' row.
+      const followed = folder === null ? entries.filter(isOutsidePath) : entries
+      deps.fileWatcher.watch(worktreePath ?? root, followed)
+    })
+  })
   deps.fileWatcher.on('changed', (folder, entry) => send(IpcChannel.filesChanged, folder, entry))
   computers.on('files-changed', (folder, entry) => send(IpcChannel.filesChanged, folder, entry))
-  on(
-    IpcChannel.revealFile,
-    (...args) => {
-      const parsed = folderEntryArguments.safeParse(args)
-      // On another computer, there is nothing to show here.
-      if (!parsed.success || isRemotePath(parsed.data[0])) return
-      void locationOf(...parsed.data).then((location) => {
-        if (location !== null) void showInFileManager(location)
-      })
-    },
-    (document, ...args) => {
-      const parsed = folderEntryArguments.safeParse(args)
-      if (!parsed.success) return
-      const [root, worktreePath, entry] = parsed.data
-      if (!isDocumentFolder(document, root, worktreePath) || entry !== document.entry) return
-      const location = entryLocation(root, entry)
+  on(IpcChannel.revealFile, (...args) => {
+    const parsed = folderEntryArguments.safeParse(args)
+    // On another computer, there is nothing to show here.
+    if (!parsed.success || isRemotePath(parsed.data[0])) return
+    void locationOf(...parsed.data).then((location) => {
       if (location !== null) void showInFileManager(location)
-    },
-  )
-  // Files dropped on the window or a document window, by their full paths.
-  const openFiles = (value: unknown) => {
+    })
+  })
+  // Files dropped on the window, by their full paths.
+  on(IpcChannel.openFiles, (value) => {
     const parsed = z.array(z.string().min(1).max(4_096)).max(1_000).safeParse(value)
     if (!parsed.success) return
-    for (const file of parsed.data) void deps.fileOpener.open(file, 'markdown')
-  }
-  on(IpcChannel.openFiles, openFiles, (_document, value) => openFiles(value))
+    for (const file of parsed.data) void deps.fileOpener.open(file)
+  })
   // One ⌘-clicked in a session's terminal, which opens beside that session.
   handle(IpcChannel.openNamedFile, async (_event, ...args): Promise<string | null> => {
     const parsed = z
@@ -2523,22 +2404,6 @@ export function registerIpc(deps: IpcDependencies): void {
     if (opened !== null && isOutsidePath(opened)) await openOutside(opened)
     return opened
   })
-  // The window opens the files its documents' links lead to in tabs of their own.
-  on(
-    IpcChannel.openLinkedFile,
-    () => undefined,
-    (document, ...args) => {
-      const parsed = folderEntryArguments.safeParse(args)
-      if (!parsed.success) return
-      const [root, worktreePath, entry] = parsed.data
-      if (!isDocumentFolder(document, root, worktreePath) || entry === '' || isFolderPath(entry)) {
-        return
-      }
-      const location = entryLocation(root, entry)
-      if (location === null) return
-      void deps.fileOpener.openLinked(location, path.join(root, document.entry))
-    },
-  )
   handle(IpcChannel.takeFileOpenRequests, () => deps.fileOpenRequests.take())
   handle(IpcChannel.findMarkdownFile, async (_event, ...args): Promise<string | null> => {
     const parsed = z.tuple([sessionId, z.string().min(1).max(4_096)]).safeParse(args)
@@ -2569,18 +2434,6 @@ export function registerIpc(deps: IpcDependencies): void {
       return place !== null && folderKey(place.folder) !== (worktreePath ?? root)
     })
   })
-  handle(
-    IpcChannel.getDocument,
-    () => null,
-    (document): DocumentFile => ({ folder: document.folder, entry: document.entry }),
-  )
-  on(
-    IpcChannel.closeDocument,
-    () => undefined,
-    (document) => {
-      if (!document.window.isDestroyed()) deps.documents.close(document.window.webContents)
-    },
-  )
   on(IpcChannel.copyFilePath, (...args) => {
     const parsed = folderEntryArguments.safeParse(args)
     if (!parsed.success) return
@@ -3120,8 +2973,13 @@ export function registerIpc(deps: IpcDependencies): void {
     })
   })
 
-  // Also the links of a document window's file.
-  on(IpcChannel.openExternalLink, openExternalLink, (_document, value) => openExternalLink(value))
+  on(IpcChannel.openExternalLink, (value) => {
+    const link = typeof value === 'string' ? browserLink(value) : null
+    if (link === null) return
+    shell.openExternal(link).catch((error: unknown) => {
+      console.error(`Could not open ${link}:`, error)
+    })
+  })
 
   handle(IpcChannel.getRemoteState, () => deps.remote.getState())
   deps.remote.on('changed', () => send(IpcChannel.remoteStateChanged, deps.remote.getState()))

@@ -1,4 +1,4 @@
-import { folderKey, type PanelFolder } from '../../shared/files'
+import { CHATS_FOLDER, folderKey, type PanelFolder } from '../../shared/files'
 import type { Project } from '../../shared/ipc'
 
 /**
@@ -76,11 +76,8 @@ export function relativeSession(
   return order[(index + offset + order.length) % order.length]!
 }
 
-/**
- * The key in `layouts` of the chats' row of tabs, which no folder's root
- * is: the roots of projects and worktrees are absolute paths.
- */
-export const CHAT_TABS = 'chats'
+/** The key in `layouts` of the chats' row of tabs, which no folder has (see `CHATS_FOLDER`). */
+export const CHAT_TABS = folderKey(CHATS_FOLDER)
 
 /**
  * The row of tabs a session's tab is in, by its key in `layouts`: for a

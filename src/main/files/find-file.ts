@@ -35,33 +35,39 @@ export function namedPaths(text: string, path: typeof nodePath = nodePath): stri
   return [...new Set([...paths, ...paths.map((named) => named.replace(POSITION, ''))])]
 }
 
+/** Where a location is on disk, without symbolic links; as it is given when nothing is there. */
+function realPath(location: string): Promise<string> {
+  return fs.realpath(location).catch(() => location)
+}
+
 /**
  * The file that a path typed or pasted leads to from the folder `folder`: a
  * full path, one from the home folder `home` (`~/…`), or one from the folder
- * itself (see `namedPaths`). A file in the folder is given as the panel names
- * its entries, one outside by its full path, each as it is written on disk.
- * `null` when there is no such file.
+ * itself (see `namedPaths`), without a folder (`null`) only the former two.
+ * A file in the folder is given as the panel names its entries, one outside
+ * by its full path, each as it is written on disk. `null` when there is no
+ * such file.
  */
 export async function findFile(
-  folder: string,
+  folder: string | null,
   text: string,
   home: string,
 ): Promise<FoundFile | null> {
   for (const named of namedPaths(text)) {
     if (named === '' || named.includes('\0')) continue
-    const file = namedFilePath(named, folder, home)
+    if (folder === null && !named.startsWith('~') && !nodePath.isAbsolute(named)) continue
+    const file = namedFilePath(named, folder ?? home, home)
     if (file === null) continue
     const stats = await fs.stat(file).catch(() => null)
     if (stats?.isFile() !== true) continue
-    const [real, realFolder, realHome] = await Promise.all(
-      [file, folder, home].map((location) => fs.realpath(location).catch(() => location)),
-    )
+    const real = await realPath(file)
     // A link in the folder that leads out of it is still an entry of it.
-    const entry = entryIn(realFolder!, real!) ?? entryIn(folder, file)
+    const entry =
+      folder === null ? null : (entryIn(await realPath(folder), real) ?? entryIn(folder, file))
     if (entry !== null) return { path: entry, folder: parentPath(entry).replace(/\/$/, '') }
     return {
-      path: real!.split(nodePath.sep).join('/'),
-      folder: displayPath(nodePath.dirname(real!), realHome!),
+      path: real.split(nodePath.sep).join('/'),
+      folder: displayPath(nodePath.dirname(real), await realPath(home)),
     }
   }
   return null

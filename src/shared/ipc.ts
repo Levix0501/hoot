@@ -259,26 +259,14 @@ export type BrowserTabAnswer =
   | { ok: false; message: string }
 
 /**
- * A file Hoot was asked to open, as from Finder, which is in a project's own
- * folder or in one of its worktrees: the window opens it in a tab among that
- * folder's sessions, as a click in the folder's tree does.
+ * A Markdown file Hoot was asked to open, as from Finder: the window opens
+ * one in a project's own folder or in one of its worktrees in a tab among
+ * that folder's sessions, as a click in the folder's tree does, and any other
+ * (`null`) in a tab beside what it shows.
  */
 export interface FileOpenRequest {
-  folder: PanelFolder
-  /** The file's path from the folder (see `src/shared/files.ts`). */
-  entry: string
-}
-
-/**
- * The Markdown file a document window shows: one outside every project's
- * folder and worktree, or one a chat named (see `HootApi.openNamedFile`).
- * Its folder is the one right around it, or the project's folder or the
- * worktree it is in; the window reads only the file and the pictures it
- * shows of it.
- */
-export interface DocumentFile {
-  folder: PanelFolder
-  /** The file's path from the folder. */
+  folder: PanelFolder | null
+  /** The file's path from the folder, or its full path without one (see `src/shared/files.ts`). */
   entry: string
 }
 
@@ -475,13 +463,9 @@ export const IpcChannel = {
   trashEntries: 'files:trash',
   openFiles: 'files:open',
   openNamedFile: 'files:open-named',
-  openLinkedFile: 'files:open-linked',
   fileOpenRequested: 'files:open-requested',
   takeFileOpenRequests: 'files:take-open-requests',
   findMarkdownFile: 'files:find-markdown',
-  getDocument: 'document:get',
-  documentCloseRequested: 'document:close-requested',
-  closeDocument: 'document:close',
   listIssues: 'issues:list',
   createIssue: 'issues:create',
   updateIssue: 'issues:update',
@@ -1075,33 +1059,21 @@ export interface HootApi {
   trashEntries(folder: PanelFolder, entries: string[]): Promise<TrashEntriesResult>
   /**
    * Opens Markdown files by their full paths, as dropping them on the window
-   * does: one in a project's own folder or in one of its worktrees in a tab
-   * among that folder's sessions, any other in a document window of its own.
-   * Paths of anything else are ignored.
+   * does: each comes back through `onFileOpenRequested`. Paths of anything
+   * else are ignored.
    */
   openFiles(paths: string[]): void
   /**
    * Opens a Markdown file that a session's terminal names, by its full path
    * (see `findMarkdownFile`), as ⌘-clicking its name does. Resolves with the
    * path the window opens it by in a tab beside the session, whose tab is
-   * among those of `folder`: its path from the folder, or its full path when
-   * it is in another project's folder or worktree, which the window can open
-   * from then on (see `isOutsidePath`). Resolves with `null` when the window
-   * has nothing to open: a file in no project opens in a document window of
-   * its own, and so does any that a chat in the chats' row names, which is
-   * the row of no folder (`null`).
+   * among those of `folder`, or in the chats' row, which is the row of no
+   * folder (`null`): its path from the folder, or its full path when it is
+   * outside, which the window can open from then on (see `isOutsidePath`).
+   * Resolves with `null` when no such file is there.
    */
   openNamedFile(folder: PanelFolder | null, file: string): Promise<string | null>
-  /**
-   * Opens a file a link of a document window's file leads to, by its path
-   * from the document's folder: one in a project's own folder or in one of
-   * its worktrees in a tab among that folder's sessions, a Markdown file
-   * elsewhere in a document window of its own, and any other file in Finder
-   * (File Explorer on Windows). From a document that is itself in a project,
-   * every Markdown file opens in a document window.
-   */
-  openLinkedFile(folder: PanelFolder, entry: string): void
-  /** Hoot was asked to open a file of a project's folder or worktree, which the window opens. */
+  /** Hoot was asked to open a Markdown file, which the window opens. */
   onFileOpenRequested(listener: (request: FileOpenRequest) => void): () => void
   /**
    * The files Hoot was asked to open before the window could open them, as
@@ -1116,12 +1088,6 @@ export interface HootApi {
    * such file is there.
    */
   findMarkdownFile(sessionId: string, text: string): Promise<string | null>
-  /** The file a document window shows; `null` in the main window. */
-  getDocument(): Promise<DocumentFile | null>
-  /** The user asked to close the document window, which closes once its edits are saved. */
-  onDocumentCloseRequested(listener: () => void): () => void
-  /** Closes the document window, whose edits were saved or given up. */
-  closeDocument(): void
   /**
    * The issues without a project and those of the projects in the list, in
    * the order they were created, then those of the other computers, which

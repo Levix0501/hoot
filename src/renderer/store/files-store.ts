@@ -22,6 +22,7 @@ import { api } from '../lib/api'
 import { diskChange } from '../lib/file-sync'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
+import { CHAT_TABS } from './session-order'
 
 /** How long a file waits after its last edit before it is saved, in milliseconds. */
 export const AUTOSAVE_DELAY_MS = 3_000
@@ -155,11 +156,6 @@ export interface FilesState {
   setResizing(resizing: boolean): void
   /** Notes the folder whose files are on screen, or `null` once none is, and looks at its files again. */
   showFolder(folder: PanelFolder | null): void
-  /**
-   * Opens a file of a folder on its own, as a document window shows one: the
-   * folder is on screen without its tree, and only the file is followed.
-   */
-  showDocument(folder: PanelFolder, path: string): void
   /** Looks at the files of the folder on screen again, as when the window gets the focus. */
   refreshShown(): void
   /** Opens a file in a tab of its own, or keeps it when it is open already. */
@@ -858,15 +854,10 @@ export const useFilesStore = create<FilesState>()((set, get) => {
             : { ...state.folders, [key]: { folder, tabs: [] } },
       }))
       if (folder !== null && key !== null) {
-        folderTree(folder)
+        // The chats' row is of no folder a tree could show.
+        if (key !== CHAT_TABS) folderTree(folder)
         refresh(key)
       }
-      followShownEntries()
-    },
-
-    showDocument(folder, path) {
-      set({ shown: folderKey(folder) })
-      get().openFile(folder, path)
       followShownEntries()
     },
 

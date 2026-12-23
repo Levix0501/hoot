@@ -58,7 +58,7 @@ import {
   type PaneTab,
   type Side,
 } from '../store/pane-layout'
-import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
+import { tabKey, tabStrip } from '../store/session-order'
 import { BrowserBody } from './browser/browser-pane'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
@@ -93,9 +93,7 @@ function useShownLayout(strip: string): PaneLayout | null {
     ),
   )
   const files = useFilesStore(
-    useShallow((state) =>
-      strip === CHAT_TABS ? [] : (state.folders[strip]?.tabs ?? []).map((tab) => fileTab(tab.path)),
-    ),
+    useShallow((state) => (state.folders[strip]?.tabs ?? []).map((tab) => fileTab(tab.path))),
   )
   const browsers = useBrowserStore(
     useShallow((state) => browserTabIds(state.tabs, strip).map(browserTab)),

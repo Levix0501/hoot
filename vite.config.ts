@@ -26,17 +26,7 @@ export default defineConfig({
       '@': path.join(import.meta.dirname, 'src/renderer'),
     },
   },
-  build: {
-    outDir: 'dist',
-    minify: false,
-    // The main window's page, and a document window's (see `createDocumentWindow`).
-    rolldownOptions: {
-      input: {
-        index: path.join(import.meta.dirname, 'index.html'),
-        document: path.join(import.meta.dirname, 'document.html'),
-      },
-    },
-  },
+  build: { outDir: 'dist', minify: false },
   plugins: [
     react(),
     tailwindcss(),

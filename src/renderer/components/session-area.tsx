@@ -1,6 +1,7 @@
 import { FolderPlusIcon, SquareTerminalIcon } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { TERMINAL_MIN_WIDTH } from '../../shared/file-panel'
+import { CHATS_FOLDER } from '../../shared/files'
 import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { useRemoteStore } from '../store/remote-store'
@@ -20,7 +21,7 @@ import {
  * The page of a row of tabs, which a session's page or a file's shows: the
  * row's panes (see `Workspace`), and for a folder, also its file panel,
  * right of them while it is shown, and the button that shows and hides it,
- * at the top row's right end. The files of the folder on screen are looked
+ * at the top row's right end. The files open in the row on screen are looked
  * at again as the window gets the focus, and followed on disk, also those
  * of a folder on another computer, which that computer follows.
  */
@@ -43,8 +44,7 @@ export function WorkspacePage({
   )
 
   useEffect(() => {
-    if (folder === null) return
-    showFolder(folder)
+    showFolder(folder ?? CHATS_FOLDER)
     return () => showFolder(null)
   }, [folder, showFolder])
 

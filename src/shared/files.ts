@@ -125,6 +125,14 @@ export function folderKey(folder: PanelFolder): string {
   return folder.worktreePath ?? folder.projectRoot
 }
 
+/**
+ * Stands for a folder where files are open in the chats' row of tabs, which
+ * is the row of none: every file there is outside it, named by its full path
+ * (see {@link isOutsidePath}). No folder has its root, as folders' are
+ * absolute paths.
+ */
+export const CHATS_FOLDER: PanelFolder = { projectRoot: 'chats', worktreePath: null }
+
 /** The files of a folder, as what opens one by its name lists them. */
 export interface FolderListing {
   /** The files Git does not ignore, by their paths from the folder. */

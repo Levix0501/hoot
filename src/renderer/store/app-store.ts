@@ -25,6 +25,7 @@ import type {
   AddProjectResult,
   AgentResult,
   ArchiveChatResult,
+  FileOpenRequest,
   Project,
   ProviderChangeResult,
   ProviderResult,
@@ -66,7 +67,7 @@ import {
   type SessionInfo,
 } from '../../shared/session'
 import { isLoopbackLink } from '../../shared/browser'
-import { folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
+import { CHATS_FOLDER, folderKey, isFolderPath, type PanelFolder } from '../../shared/files'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
 import {
   isRemotePath,
@@ -719,7 +720,7 @@ export interface AppState {
    * the folder's row of tabs (see `placeTabBeside`), or shows it in the pane
    * it is open in; its editor takes the keyboard focus with `focus`. With
    * `paneId`, as from that pane's `+`, its tab goes last there instead, from
-   * another pane too.
+   * another pane too. For `CHATS_FOLDER`, that row is the chats'.
    */
   openFile(folder: PanelFolder, path: string, options: { focus: boolean; paneId?: string }): void
   /**
@@ -1162,9 +1163,9 @@ export function tabPage(
 }
 
 /**
- * The tabs open in a row: its sessions', in the order they started, then for
- * a folder its open files', in the order they opened, then its web pages'
- * (`browsers`, the ids of its browser tabs), in the order they opened.
+ * The tabs open in a row: its sessions', in the order they started, then its
+ * open files', in the order they opened, then its web pages' (`browsers`, the
+ * ids of its browser tabs), in the order they opened.
  */
 export function openTabsOf(
   sessions: readonly UiSession[],
@@ -1176,18 +1177,19 @@ export function openTabsOf(
     ...sessions
       .filter((session) => tabStrip(session) === strip)
       .map((session) => sessionTab(tabKey(session))),
-    ...(strip === CHAT_TABS ? [] : (files?.tabs ?? []).map((tab) => fileTab(tab.path))),
+    ...(files?.tabs ?? []).map((tab) => fileTab(tab.path)),
     ...browsers.map(browserTab),
   ]
 }
 
 /**
- * Whether a tab of a row was opened beside the folder's own sessions: a
- * file's, a web page's, or a chat's session's.
+ * Whether a tab of a row was opened beside the row's own sessions: a file's,
+ * a web page's, or in a folder's row, a chat's session's.
  */
 function openedBeside(state: Pick<AppState, 'sessions'>, strip: string, tab: PaneTab): boolean {
   const target = tabTarget(tab)
   if (target.kind !== 'session') return true
+  if (strip === CHAT_TABS) return false
   return (sessionOfTab(state.sessions, strip, target.key)?.chatId ?? null) !== null
 }
 
@@ -1215,7 +1217,7 @@ export function shownFolder(
       return { projectRoot: session.projectRoot, worktreePath: session.worktreePath }
     }
     case 'file':
-      return files[page.folder]?.folder ?? null
+      return page.folder === CHAT_TABS ? null : (files[page.folder]?.folder ?? null)
     case 'browser':
       return browserTabOf(page.id)?.folder ?? null
     default:
@@ -1918,17 +1920,16 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Opens a Markdown file that a session's terminal names, by its full path,
-   * beside the session, or in a window of its own (see
-   * `HootApi.openNamedFile`).
+   * beside the session (see `HootApi.openNamedFile`).
    */
   const openNamedFile = async (id: string, file: string) => {
     const session = findSession(id)
     if (session === undefined) return
     const folder = sessionFolder(session)
     const path = await api.openNamedFile(folder, file)
-    if (folder === null || path === null) return
+    if (path === null) return
     focusInRow(id)
-    get().openFile(folder, path, { focus: true })
+    get().openFile(folder ?? CHATS_FOLDER, path, { focus: true })
   }
 
   /** Creates a session's terminal, wired to the session's process. */
@@ -2224,6 +2225,30 @@ export const useAppStore = create<AppState>()((set, get) => {
     shownFolder(get(), useFilesStore.getState().folders)
 
   /**
+   * The folder in whose row of tabs a file of no project opens, as one from
+   * Finder: the one whose row the main area shows; or while that shows no
+   * row, such as on the Tasks page, the folder of the row of the sidebar's
+   * project that it showed last (see `projectRow`), or else the project's own.
+   * It is the chats' row while that shows or the sidebar shows the chats, and
+   * in place of another computer's.
+   */
+  const folderForLooseFile = (): PanelFolder => {
+    const state = get()
+    const { folders } = useFilesStore.getState()
+    if (pageTab(state, state.currentPage)?.strip === CHAT_TABS) return CHATS_FOLDER
+    const shown = shownFolder(state, folders)
+    if (shown !== null) return isRemotePath(shown.projectRoot) ? CHATS_FOLDER : shown
+    const computers = useRemoteStore.getState().remote?.computers ?? []
+    const project =
+      state.sidebarTab === 'projects'
+        ? sidebarProjectOf(state.projects, computers, state.sidebarProject)
+        : null
+    if (project?.kind !== 'local') return CHATS_FOLDER
+    const row = projectRow(project.root, orderedSessions(state), folders, shownRows)
+    return { projectRoot: project.root, worktreePath: row === project.root ? null : row }
+  }
+
+  /**
    * Moves the open session of a chat to the row of tabs of `folder`, beside
    * its focused pane, out of the row it was in, and shows it there.
    */
@@ -2415,7 +2440,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     // chats' row.
     const files = useFilesStore.getState()
     for (const [key, open] of Object.entries(files.folders)) {
-      if (left(open.folder.projectRoot)) files.closeFolderFiles(key)
+      if (key !== CHAT_TABS && left(open.folder.projectRoot)) files.closeFolderFiles(key)
     }
     const browsers = useBrowserStore.getState()
     for (const tab of browsers.tabs) {
@@ -3727,13 +3752,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       // What arrived for sessions the list does not have, which are gone.
       for (const id of heldEvents.keys()) if (!restoringSessions.has(id)) heldEvents.delete(id)
       await restored
-      // The files of the projects' folders and worktrees Hoot is asked to
-      // open, as from Finder, each in a tab among its folder's sessions:
-      // those asked for before the window could open them, then each as it comes.
-      api.onFileOpenRequested(({ folder, entry }) => get().openFile(folder, entry, { focus: true }))
-      for (const { folder, entry } of await api.takeFileOpenRequests()) {
-        get().openFile(folder, entry, { focus: true })
-      }
+      // The Markdown files Hoot is asked to open, as from Finder, each in a
+      // tab among the sessions of its folder, or of the row shown: those asked
+      // for before the window could open them, then each as it comes.
+      const openRequested = ({ folder, entry }: FileOpenRequest) =>
+        get().openFile(folder ?? folderForLooseFile(), entry, { focus: true })
+      api.onFileOpenRequested(openRequested)
+      for (const request of await api.takeFileOpenRequests()) openRequested(request)
       const tools = await api.getTools()
       set({ tools })
     },
@@ -5080,7 +5105,7 @@ useAppStore.subscribe((state, previous) => {
   }
 })
 
-// Files open as tabs among the sessions of their folder.
+// Files open as tabs among the sessions of their folder, or of the chats' row.
 setFileOpener((folder, path, options) => useAppStore.getState().openFile(folder, path, options))
 // And keep their places there as they are renamed.
 setFileTabsRenamer((strip, renames) => useAppStore.getState().renameFileTabs(strip, renames))

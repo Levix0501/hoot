@@ -782,7 +782,7 @@ export function PaneTabs({
         !edges.top || !edges.right
           ? 'pr-0'
           : strip === CHAT_TABS
-            ? 'pr-(--window-controls-width)'
+            ? 'pr-[calc(--spacing(2)+var(--window-controls-width))]'
             : filesShown
               ? 'pr-0'
               : 'pr-[calc(--spacing(10)+var(--window-controls-width))]',

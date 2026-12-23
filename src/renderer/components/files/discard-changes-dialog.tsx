@@ -12,15 +12,10 @@ import {
   AlertDialogTitle,
 } from '../ui/alert-dialog'
 
-/**
- * Asks before a file is closed whose changes could not be saved, which
- * closing it discards: its tab, or the window of a document (`closing`).
- */
+/** Asks before a tab is closed whose changes could not be saved, which closing it discards. */
 export function DiscardChangesDialog({
-  closing = 'tab',
   finalFocus,
 }: {
-  closing?: 'tab' | 'window'
   /** Where the keyboard focus goes as it closes, instead of back to what had it. */
   finalFocus?: ComponentProps<typeof AlertDialogContent>['finalFocus']
 }) {
@@ -44,7 +39,7 @@ export function DiscardChangesDialog({
           <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
           <AlertDialogDescription>
             <span className="font-medium text-foreground [overflow-wrap:anywhere]">{name}</span> has
-            changes that could not be saved. Closing its {closing} discards them.
+            changes that could not be saved. Closing its tab discards them.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

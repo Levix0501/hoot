@@ -4,6 +4,7 @@ import {
   BotIcon,
   InfoIcon,
   KeyRoundIcon,
+  LibraryIcon,
   MonitorIcon,
   ScrollTextIcon,
   SunMoonIcon,
@@ -25,14 +26,15 @@ import { AboutPage } from './about-page'
 import { AgentsPage } from './agents-page'
 import { AppearancePage } from './appearance-page'
 import { ArchivePage } from './archive-page'
-import { BuiltinsPage } from './builtins-page'
 import { ComputersPage } from './computers-page'
+import { PromptsPage } from './prompts-page'
 import { ProvidersPage } from './providers-page'
+import { SkillsPage } from './skills-page'
 
 /**
  * The pages of the settings, in the order of their list: Agents first where Hoot manages them,
- * then the providers the agents run on, what Hoot tells them and the user's other computers,
- * About last.
+ * then the providers the agents run on, their skills, what Hoot tells them and the user's other
+ * computers, About last.
  */
 const SECTIONS: ReadonlyArray<{
   id: SettingsSection
@@ -40,7 +42,8 @@ const SECTIONS: ReadonlyArray<{
 }> = [
   ...(api.manageAgents ? [{ id: 'agents' as const, icon: BotIcon }] : []),
   { id: 'providers', icon: KeyRoundIcon },
-  { id: 'builtins', icon: ScrollTextIcon },
+  { id: 'skills', icon: LibraryIcon },
+  { id: 'prompts', icon: ScrollTextIcon },
   { id: 'computers', icon: MonitorIcon },
   { id: 'appearance', icon: SunMoonIcon },
   { id: 'archive', icon: ArchiveIcon },
@@ -55,12 +58,16 @@ function useShownSection(): SettingsSection {
   return useAppStore((state) => state.settingsSection) ?? SECTIONS[0].id
 }
 
-/** Whether the keyboard focus is where text is typed, where Esc is the field's. */
+/**
+ * Whether the keyboard focus is where text is typed, where Esc is the
+ * field's, or in a form that has a use for Esc wherever in it that is.
+ */
 function focusInField(): boolean {
   const focused = document.activeElement
   return (
     focused instanceof HTMLElement &&
-    (focused.isContentEditable || focused.matches('input, textarea, select'))
+    (focused.isContentEditable ||
+      focused.matches('input, textarea, select, form[data-takes-escape] *'))
   )
 }
 
@@ -164,8 +171,10 @@ export function SettingsView() {
       <SettingsNavigation />
       {section === 'providers' ? (
         <ProvidersPage />
-      ) : section === 'builtins' ? (
-        <BuiltinsPage />
+      ) : section === 'skills' ? (
+        <SkillsPage />
+      ) : section === 'prompts' ? (
+        <PromptsPage />
       ) : section === 'computers' ? (
         <ComputersPage />
       ) : section === 'about' ? (

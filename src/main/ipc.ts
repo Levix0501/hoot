@@ -111,6 +111,7 @@ import {
 } from '../shared/remote'
 import type { SessionInfo } from '../shared/session'
 import { SIDEBAR_TABS } from '../shared/sidebar-tabs'
+import { MAX_SKILL_SOURCE_LENGTH, type SkillFolder, type SkillRef } from '../shared/skills'
 import {
   agentName,
   canRun,
@@ -214,6 +215,7 @@ import type { FilePanelStore } from './settings/file-panel-store'
 import type { LanguageStore } from './settings/language-store'
 import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
+import type { SkillsService } from './skills/skills-service'
 import type { ToolService } from './tools/tool-service'
 import type { UpdateService } from './updates/update-service'
 import { mergeRequest } from './worktrees/merge'
@@ -247,6 +249,8 @@ export interface IpcDependencies {
   autoStart: Pick<AutoStartStore, 'limit' | 'setLimit'>
   /** The prompts and skills Hoot comes with, as the user has them. */
   builtins: BuiltinsStore
+  /** The skills the user has for the agents of this computer. */
+  skills: SkillsService
   /** Which folders the file panel may read and write files in. */
   folderAccess: FolderAccess
   /** The files the user opened among the tabs of a folder they are not in, by their paths. */
@@ -481,6 +485,19 @@ const skillText = z.strictObject({
   description: z.string().max(MAX_SKILL_DESCRIPTION_LENGTH),
   instructions: z.string().max(MAX_SKILL_INSTRUCTIONS_LENGTH),
 }) satisfies z.ZodType<SkillText>
+const skillRef = z.strictObject({
+  place: z.string().min(1).max(10_000),
+  name: z.string().min(1).max(1_000),
+}) satisfies z.ZodType<SkillRef>
+const skillRefs = z.array(skillRef).max(10_000)
+/** The names of the skills to install, their place, and whether Claude Code gets them. */
+const skillInstallation = z.tuple([
+  z.array(skillRef.shape.name).max(10_000),
+  skillRef.shape.place,
+  z.boolean(),
+])
+const skillFolder = z.enum(['claude', 'shared']) satisfies z.ZodType<SkillFolder>
+const skillSource = z.string().max(MAX_SKILL_SOURCE_LENGTH)
 const providerText = z.string().max(10_000)
 const providerUrls = z.strictObject({
   anthropic: providerText.optional(),
@@ -1165,6 +1182,25 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.tuple([skillName, z.boolean()]).safeParse(args)
     if (parsed.success) deps.builtins.setSkillInstalled(...parsed.data)
   })
+
+  handle(IpcChannel.listSkills, () => deps.skills.list())
+  handle(IpcChannel.checkSkills, () => deps.skills.check())
+  handle(IpcChannel.readSkill, (_event, skill) => deps.skills.read(skillRef.parse(skill)))
+  on(IpcChannel.revealSkill, (skill) => {
+    const parsed = skillRef.safeParse(skill)
+    const folder = parsed.success ? deps.skills.folderOf(parsed.data) : null
+    if (folder !== null) void showInFileManager(folder)
+  })
+  handle(IpcChannel.findSkills, (_event, source) => deps.skills.find(skillSource.parse(source)))
+  on(IpcChannel.endSkillSearch, () => deps.skills.endSearch())
+  handle(IpcChannel.installSkills, (_event, ...args) =>
+    deps.skills.install(...skillInstallation.parse(args)),
+  )
+  handle(IpcChannel.setSkillFolder, (_event, ...args) =>
+    deps.skills.setFolder(...z.tuple([skillRef, skillFolder, z.boolean()]).parse(args)),
+  )
+  handle(IpcChannel.updateSkills, (_event, skills) => deps.skills.update(skillRefs.parse(skills)))
+  handle(IpcChannel.removeSkills, (_event, skills) => deps.skills.remove(skillRefs.parse(skills)))
 
   /** The other computers this one connects to, and what the window shows of their projects. */
   const { computers } = deps.remote

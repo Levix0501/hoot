@@ -58,6 +58,7 @@ import type {
 } from './routines'
 import type { SessionHostStatus, SessionSnapshot } from './pty-protocol'
 import type { QuitReason, SessionInfo } from './session'
+import type { FoundSkills, SkillFolder, SkillPlace, SkillRef, SkillsChange } from './skills'
 import type { SidebarTab } from './sidebar-tabs'
 import type { CodingToolId, ToolId } from './tools'
 import type { UpdateStatus } from './updates'
@@ -424,6 +425,16 @@ export const IpcChannel = {
   setPrompt: 'builtins:set-prompt',
   setSkill: 'builtins:set-skill',
   setSkillInstalled: 'builtins:set-skill-installed',
+  listSkills: 'skills:list',
+  checkSkills: 'skills:check',
+  readSkill: 'skills:read',
+  revealSkill: 'skills:reveal',
+  findSkills: 'skills:find',
+  endSkillSearch: 'skills:end-search',
+  installSkills: 'skills:install',
+  setSkillFolder: 'skills:set-folder',
+  updateSkills: 'skills:update',
+  removeSkills: 'skills:remove',
   confirmQuit: 'app:confirm-quit',
   quitResponse: 'app:quit-response',
   getUpdateStatus: 'updates:get-status',
@@ -876,6 +887,33 @@ export interface HootApi {
   setSkill(name: string, text: SkillText): void
   /** Installs a skill in the sessions that start from now on, or uninstalls it from them. */
   setSkillInstalled(name: string, installed: boolean): void
+  /** The skills the user has for the agents of this computer, wherever they are now. */
+  listSkills(): Promise<SkillPlace[]>
+  /** Asks the sources of the skills listed last for newer ones, unless it did a moment ago. */
+  checkSkills(): Promise<SkillPlace[]>
+  /** What a skill tells agents, in Markdown; `null` where it cannot be read. */
+  readSkill(skill: SkillRef): Promise<string | null>
+  /** Shows the folder of a skill in Finder (File Explorer on Windows). */
+  revealSkill(skill: SkillRef): void
+  /**
+   * Looks for the skills of a source the user typed or pasted, and keeps
+   * what it downloaded for `installSkills`, until the next search or
+   * `endSkillSearch`.
+   */
+  findSkills(source: string): Promise<FoundSkills>
+  /** Gives up the search for skills, or lets go of what it found. */
+  endSkillSearch(): void
+  /**
+   * Installs skills the last search found in a place, by their names: for
+   * the agents that share a folder and, for `claude`, for Claude Code too.
+   */
+  installSkills(names: string[], place: string, claude: boolean): Promise<SkillsChange>
+  /** Puts a skill in one of the two folders too, or takes it out of it where it is in both. */
+  setSkillFolder(skill: SkillRef, folder: SkillFolder, on: boolean): Promise<SkillsChange>
+  /** Installs the updates of skills. */
+  updateSkills(skills: SkillRef[]): Promise<SkillsChange>
+  /** Moves skills to the trash, for every agent. */
+  removeSkills(skills: SkillRef[]): Promise<SkillsChange>
   /**
    * Quitting, or restarting into an update, needs confirmation because
    * `runningSessions` sessions are running, or agents are being installed or

@@ -23,6 +23,8 @@ export interface ToastOptions {
   icon?: ReactNode
   /** How long it shows, in milliseconds, unless the pointer is on the toasts. */
   duration?: number
+  /** Called once it goes, for whatever reason, after its button did its work. */
+  onClose?: () => void
 }
 
 /**
@@ -62,7 +64,10 @@ function Toast({
   description,
   action,
   icon,
-}: { id: string | number; level: ToastLevel; title: ReactNode } & Omit<ToastOptions, 'duration'>) {
+}: { id: string | number; level: ToastLevel; title: ReactNode } & Omit<
+  ToastOptions,
+  'duration' | 'onClose'
+>) {
   const t = useMessages()
   const inline = description === undefined
   const button = action && (
@@ -163,9 +168,11 @@ export function Toasts() {
 }
 
 function show(level: ToastLevel, title: ReactNode, options: ToastOptions = {}): string | number {
-  const { duration, ...rest } = options
+  const { duration, onClose, ...rest } = options
   return sonner.custom((id) => <Toast id={id} level={level} title={title} {...rest} />, {
     duration,
+    onDismiss: onClose,
+    onAutoClose: onClose,
   })
 }
 

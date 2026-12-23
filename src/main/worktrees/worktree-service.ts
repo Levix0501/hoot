@@ -1006,6 +1006,19 @@ export class WorktreeService extends EventEmitter<{
   }
 
   /**
+   * The folders of a project's repositories, in its own folder: that itself,
+   * and the inner repositories found last, looked for first only when they
+   * never were. None when the project is not in the list.
+   */
+  async repositories(projectRoot: string): Promise<string[]> {
+    const state = this.projects.get(projectRoot)
+    if (!state) return []
+    await state.ready
+    if (state.inner === null) await this.discover(state)
+    return [state.root, ...(state.inner ?? []).map((repository) => repository.path)]
+  }
+
+  /**
    * The files of a project's own folder, for a `worktreePath` of `null`, or
    * of one of its worktrees, and those of them changed last (see
    * `readListing`), in the project's repository and its inner repositories

@@ -1,0 +1,46 @@
+/*
+ * What a skill tells agents, in the look of an issue's description
+ * (description-editor.css), somewhat smaller and with headings in the scale
+ * of the settings, as it stands below the skill's own name. Many skills break
+ * their lines at 80 characters, which Markdown reads as spaces.
+ */
+.skill-text .notra-content p {
+  white-space: normal;
+}
+
+.skill-text .issue-description.notra-editor[data-block-handle] .notra-content {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.skill-text .issue-description.notra-editor[data-block-handle] .notra-content :is(h1, h2, h3, h4) {
+  border: 0;
+  padding: 0;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.skill-text .issue-description.notra-editor[data-block-handle] .notra-content h1 {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.skill-text .issue-description.notra-editor[data-block-handle] .notra-content h2 {
+  font-size: 14.5px;
+  line-height: 22px;
+}
+
+.skill-text .issue-description.notra-editor[data-block-handle] .notra-content :is(h3, h4) {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.skill-text .issue-description.notra-editor[data-block-handle] .notra-content :not(pre) > code {
+  padding: 0.1rem 0.25rem;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.skill-text .issue-description.notra-editor[data-block-handle] .notra-content pre {
+  font-size: 12px;
+}

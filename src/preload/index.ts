@@ -149,6 +149,18 @@ const api: HootApi = {
   setSkill: (name, text) => ipcRenderer.send(IpcChannel.setSkill, name, text),
   setSkillInstalled: (name, installed) =>
     ipcRenderer.send(IpcChannel.setSkillInstalled, name, installed),
+  listSkills: () => ipcRenderer.invoke(IpcChannel.listSkills),
+  checkSkills: () => ipcRenderer.invoke(IpcChannel.checkSkills),
+  readSkill: (skill) => ipcRenderer.invoke(IpcChannel.readSkill, skill),
+  revealSkill: (skill) => ipcRenderer.send(IpcChannel.revealSkill, skill),
+  findSkills: (source) => ipcRenderer.invoke(IpcChannel.findSkills, source),
+  endSkillSearch: () => ipcRenderer.send(IpcChannel.endSkillSearch),
+  installSkills: (names, place, claude) =>
+    ipcRenderer.invoke(IpcChannel.installSkills, names, place, claude),
+  setSkillFolder: (skill, folder, on) =>
+    ipcRenderer.invoke(IpcChannel.setSkillFolder, skill, folder, on),
+  updateSkills: (skills) => ipcRenderer.invoke(IpcChannel.updateSkills, skills),
+  removeSkills: (skills) => ipcRenderer.invoke(IpcChannel.removeSkills, skills),
   onConfirmQuit: (listener) => subscribe(IpcChannel.confirmQuit, listener),
   respondToQuit: (confirmed) => ipcRenderer.send(IpcChannel.quitResponse, confirmed),
   getUpdateStatus: () => ipcRenderer.invoke(IpcChannel.getUpdateStatus),

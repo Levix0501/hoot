@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ZodError } from 'zod'
 import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
@@ -28,6 +29,7 @@ import {
   type ProvidersState,
 } from '../shared/providers'
 import type { SessionInfo } from '../shared/session'
+import { MAX_SKILL_SOURCE_LENGTH } from '../shared/skills'
 import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
 import type { SystemMemory } from '../shared/usage'
@@ -572,6 +574,16 @@ const builtins = {
   setSkill: vi.fn<(name: string, text: unknown) => void>(),
   setSkillInstalled: vi.fn<(name: string, installed: boolean) => void>(),
 }
+const skills = {
+  read: vi.fn<(...args: unknown[]) => Promise<string>>(async () => 'Do it.'),
+  find: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ skills: [], asked: [] })),
+  install: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ problem: null })),
+  setFolder: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ problem: null })),
+  remove: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ problem: null })),
+  folderOf: vi.fn<(skill: { name: string }) => string | null>(({ name }) =>
+    name === 'one' ? os.tmpdir() : null,
+  ),
+}
 /** The file panel may show the project's own folder only. */
 const folderAccess = {
   folder: vi.fn<(root: string, worktreePath: string | null) => Promise<string | null>>(
@@ -815,6 +827,7 @@ beforeEach(() => {
     filePanel,
     autoStart,
     builtins,
+    skills,
     folderAccess,
     outsideFiles: new OutsideFiles(),
     fileWatcher,
@@ -896,6 +909,47 @@ describe('the language of the interface', () => {
     say(IpcChannel.setLanguage, 'zh-CN')
     say(IpcChannel.setLanguage, 'tlh')
     expect(language.select.mock.calls).toEqual([['zh-CN']])
+  })
+})
+
+describe('the skills the user has', () => {
+  const one = { place: 'global', name: 'one' }
+
+  it('takes what the window asks for, and nothing that is not it', async () => {
+    expect(await invoke(IpcChannel.readSkill, one)).toBe('Do it.')
+    await invoke(IpcChannel.findSkills, 'owner/repo')
+    await invoke(IpcChannel.installSkills, ['one', 'two'], 'global', true)
+    await invoke(IpcChannel.setSkillFolder, one, 'claude', true)
+    await invoke(IpcChannel.removeSkills, [one])
+
+    expect(() => invoke(IpcChannel.readSkill, { ...one, name: '' })).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.readSkill, { ...one, path: '/etc' })).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.findSkills, 'x'.repeat(MAX_SKILL_SOURCE_LENGTH + 1))).toThrow(
+      ZodError,
+    )
+    expect(() => invoke(IpcChannel.installSkills, 'one', 'global', true)).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.installSkills, ['one', ''], 'global', true)).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.installSkills, ['one'], 'global')).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.setSkillFolder, one, 'codex', true)).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.setSkillFolder, one, 'claude')).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.removeSkills, one)).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.removeSkills, [one, { ...one, path: '/etc' }])).toThrow(ZodError)
+
+    expect(skills.read.mock.calls).toEqual([[one]])
+    expect(skills.find.mock.calls).toEqual([['owner/repo']])
+    expect(skills.install.mock.calls).toEqual([[['one', 'two'], 'global', true]])
+    expect(skills.setFolder.mock.calls).toEqual([[one, 'claude', true]])
+    expect(skills.remove.mock.calls).toEqual([[[one]]])
+  })
+
+  it('shows the folder of one that is there', async () => {
+    const { showItemInFolder } = electron.shell
+    showItemInFolder.mockClear()
+    say(IpcChannel.revealSkill, 'one')
+    say(IpcChannel.revealSkill, { ...one, name: 'gone' })
+    say(IpcChannel.revealSkill, one)
+    await vi.waitFor(() => expect(showItemInFolder).toHaveBeenCalled())
+    expect(showItemInFolder.mock.calls).toEqual([[os.tmpdir()]])
   })
 })
 

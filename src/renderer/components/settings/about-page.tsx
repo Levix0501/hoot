@@ -1,5 +1,5 @@
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from 'lucide-react'
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { environmentEntries, environmentText, type AppInfo } from '../../../shared/app-info'
 import { HOOT_NEW_ISSUE_URL, HOOT_REPOSITORY_URL, releaseNotesUrl } from '../../../shared/links'
 import type { SessionHostStatus } from '../../../shared/pty-protocol'
@@ -23,12 +23,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/colla
 import { Progress } from '../ui/progress'
 import { Spinner } from '../ui/spinner'
 import { Group } from './group'
-
-/** Opens the link in the default browser: the window itself never leaves its page. */
-function openInBrowser(event: MouseEvent<HTMLAnchorElement>): void {
-  event.preventDefault()
-  api.openExternalLink(event.currentTarget.href)
-}
+import { openInBrowser, TextLink } from './text-link'
 
 /** A row of Hoot's group that opens a page in the default browser. */
 function LinkRow({ href, label, testId }: { href: string; label: string; testId: string }) {
@@ -41,29 +36,6 @@ function LinkRow({ href, label, testId }: { href: string; label: string; testId:
     >
       <span className="min-w-0">{label}</span>
       <ArrowUpRightIcon className="size-4 text-muted-foreground" aria-hidden />
-    </a>
-  )
-}
-
-/** A link inside a line of text, to a page that opens in the default browser. */
-function TextLink({
-  href,
-  children,
-  testId,
-}: {
-  href: string
-  children: ReactNode
-  testId: string
-}) {
-  return (
-    <a
-      href={href}
-      onClick={openInBrowser}
-      className="inline-flex items-center gap-0.5 rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-      data-testid={testId}
-    >
-      {children}
-      <ArrowUpRightIcon className="size-3.5" aria-hidden />
     </a>
   )
 }

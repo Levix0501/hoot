@@ -149,6 +149,7 @@ import { FilePanelStore } from './settings/file-panel-store'
 import { LanguageStore } from './settings/language-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
+import { SkillsService } from './skills/skills-service'
 import { commandProgram } from './tools/command-program'
 import { defaultShell } from './tools/default-shell'
 import { findCommand } from './tools/find-command'
@@ -1003,6 +1004,9 @@ let worktrees: WorktreeService | null = null
 /** The own folders of the projects in the list, followed once the database is open. */
 let projectFolders: ProjectFolders | null = null
 
+/** The skills the user has for the agents of this computer, once the database is open. */
+let skillsService: SkillsService | null = null
+
 /** How to run git for the projects: where it is, and the login shell environment it gets. */
 async function projectGit(): Promise<{ git: string; env: ReturnType<typeof gitEnvironment> }> {
   const git = await gitExecutable()
@@ -1048,6 +1052,8 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
   window.on('closed', () => {
     if (mainWindow === window) mainWindow = null
     fileOpenRequests?.reset()
+    // The page that looked for skills went with it.
+    skillsService?.endSearch()
   })
   // Files to open wait while its page loads, and go to the page once it asks for them.
   window.webContents.on('did-start-loading', () => fileOpenRequests?.reset())
@@ -1133,6 +1139,8 @@ if (!app.requestSingleInstanceLock()) {
     const shutdown = (async () => {
       // Also when Hoot quits without asking, as on SIGTERM.
       await agents.stopAll()
+      // A skill the user removed a moment ago still goes.
+      await skillsService?.settled()
       // Its conversation is the window's, which goes on with a new server.
       await stopIssueChat()
       issueWriters.close()
@@ -1267,6 +1275,22 @@ function startWithDatabase(database: DatabaseSync): void {
   worktrees = worktreeService
   const folders = new ProjectFolders({ gitContext: projectGit })
   projectFolders = folders
+  const skills = new SkillsService({
+    script: path.join(import.meta.dirname, '../skills/index.js'),
+    home: os.homedir(),
+    env: async () => (await tools.getLoginEnvironment()).env,
+    gitContext: () => projectGit().catch(() => null),
+    projects: () =>
+      Promise.all(
+        projects.list().map(async (project) => ({
+          ...project,
+          repositories: await worktreeService.repositories(project.root),
+        })),
+      ),
+    own: builtins.all().skills.map(({ name }) => name),
+    trash: (folder) => desktop.trashItem(folder),
+  })
+  skillsService = skills
   // A worktree that is gone is cleaned up once the last of its open sessions closes.
   sessions.on('closed', (session) => {
     if (session.chatId === null && session.worktreePath !== null) {
@@ -1507,6 +1531,7 @@ function startWithDatabase(database: DatabaseSync): void {
     filePanel,
     autoStart,
     builtins,
+    skills,
     folderAccess: new FolderAccess({
       isProject: (root) => projects.find(root) !== undefined,
       isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),

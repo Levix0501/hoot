@@ -122,7 +122,7 @@ function arranged(all: readonly string[], picked: readonly string[]): string[] {
  * The select-all box's dash, while some of the rows shown are picked: drawn
  * here, the box itself having a tick only.
  */
-const ALL_BOX =
+export const ALL_BOX =
   'transition-none data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary [&[data-indeterminate]_svg]:hidden data-indeterminate:before:h-0.5 data-indeterminate:before:w-2 data-indeterminate:before:rounded-full data-indeterminate:before:bg-current'
 
 const ROW =

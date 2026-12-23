@@ -25,6 +25,7 @@
     "src/preload",
     "src/pty-host",
     "src/shared",
+    "src/skills",
     "scripts",
     "mobile/scripts",
     "mobile/test",

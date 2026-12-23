@@ -68,6 +68,7 @@ end of the top row, to check on a Mac what they would cover.
 | -------------- | ------------------------------------------------------------------------------------------------- |
 | `src/main`     | The main process: window, menus, database, projects, issues, worktrees, agents and sessions       |
 | `src/pty-host` | The utility process that runs the sessions' terminals, the only place node-pty is loaded          |
+| `src/skills`   | The process that runs the skills program (`npx skills`), which is bundled with Hoot               |
 | `src/preload`  | `window.hoot`, the bridge between the renderer and the main process                               |
 | `src/renderer` | The interface: React 19, zustand, Tailwind CSS 4, shadcn/ui on Base UI, and xterm.js              |
 | `src/shared`   | Types and messages used by more than one process                                                  |

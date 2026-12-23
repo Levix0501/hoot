@@ -115,6 +115,18 @@ export default defineConfig({
           },
         },
       },
+      {
+        // The process that runs the skills program, which Hoot's own
+        // executable runs as Node.js too.
+        entry: 'src/skills/index.ts',
+        vite: {
+          build: {
+            outDir: 'dist-electron/skills',
+            minify: false,
+            rolldownOptions: { output: { codeSplitting: false, paths: originalFs } },
+          },
+        },
+      },
     ]),
   ],
 })

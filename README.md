@@ -78,9 +78,10 @@ desk. It is not in the app stores yet; for now you [build it yourself](CONTRIBUT
 
 Hoot has no accounts, no telemetry and no server of its own. Your projects, tasks and settings stay
 on your computer, except for what your agents send to their model providers, and your agents' own
-configuration files stay as they are. Hoot goes online to update itself and your agents, and to read
-the list of models from [models.dev](https://models.dev). A phone or another computer reaches it
-only once you pair the two, over an encrypted connection straight from one to the other.
+configuration files stay as they are. Hoot goes online to update itself and your agents, to download
+the skills you add and their updates, and to read the list of models from
+[models.dev](https://models.dev). A phone or another computer reaches it only once you pair the two,
+over an encrypted connection straight from one to the other.
 
 ## Contributing
 

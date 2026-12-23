@@ -383,6 +383,12 @@ describe('WorktreeService', () => {
     expect(await listed()).toMatchObject([{ path: R, innerMembers: ['later'] }])
   })
 
+  it("tells the folders of a project's repositories, also right after it starts, and none of a project not in the list", async () => {
+    expect(await service.repositories(project)).toEqual([])
+    service.addProject(project)
+    expect(await service.repositories(project)).toEqual([project, inner, deep])
+  })
+
   it('offers no new worktree for a project that is not a Git repository or not in the list', async () => {
     const plain = path.join(root, 'plain')
     fs.mkdirSync(plain)

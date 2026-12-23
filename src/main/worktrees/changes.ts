@@ -218,10 +218,11 @@ async function findWorktreeFile(file: string): Promise<Found> {
 /** How many files are looked at or read at once. */
 const CONCURRENCY = 16
 
-/** `work` on each item, `CONCURRENCY` at a time, the results in the items' order. */
+/** `work` on each item, `limit` at a time, the results in the items' order. */
 export async function eachLimited<T, R>(
   items: readonly T[],
   work: (item: T) => Promise<R>,
+  limit = CONCURRENCY,
 ): Promise<R[]> {
   const results: R[] = Array.from({ length: items.length })
   let next = 0
@@ -232,7 +233,7 @@ export async function eachLimited<T, R>(
       results[index] = await work(items[index])
     }
   }
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
   return results
 }
 

@@ -869,7 +869,8 @@ export const en = {
     nav: {
       agents: 'Agents',
       providers: 'Providers',
-      builtins: 'Prompts & Skills',
+      skills: 'Skills',
+      prompts: 'Prompts',
       computers: 'Computers',
       appearance: 'Appearance',
       archive: 'Archive',
@@ -1025,18 +1026,57 @@ export const en = {
         pi: 'Pi providers',
       },
     },
+    /** The Skills page, in the words of the skills program (`npx skills`). */
+    skills: {
+      add: 'Add skills',
+      /** Where skills are for every project. */
+      global: 'Global',
+      scope: 'Scope',
+      agents: 'Agents',
+      /** The agents that share a folder, all of them. */
+      universal: 'Universal',
+      source: 'Source',
+      update: 'Update',
+      /** Updates so many skills. */
+      updateCount: (count: number) => `Update ${count}`,
+      updateAvailable: 'Update available',
+      removed: (name: string) => `Removed ${name}`,
+      removedFrom: (name: string, project: string) => `Removed ${name} from ${project}`,
+      pasteLink: 'Paste a GitHub link',
+      clear: 'Clear',
+      lookIn: <T>(source: T) => parts`Look for skills in ${source}`,
+      noSources: 'Paste a link to a GitHub repository to see its skills.',
+      search: 'Search skills',
+      searchPlaceholder: 'Search skills…',
+      selectAll: 'Select all',
+      installed: 'Installed',
+      install: 'Install',
+      /** Installs two skills or more. */
+      installCount: (count: number) => `Install ${count} skills`,
+      couldNotRead: 'Could not read your skills.',
+      couldNotInstall: (name: string) => `Could not install "${name}".`,
+      /** Some of several skills, or none of them, got installed. */
+      couldNotInstallAll: 'Could not install every skill.',
+      couldNotUpdate: (name: string) => `Could not update "${name}".`,
+      couldNotUpdateAll: 'Could not update every skill.',
+      couldNotRemove: (name: string) => `Could not remove "${name}".`,
+      couldNotChangeAgents: (name: string) => `Could not change which agents have "${name}".`,
+      foundGone: 'The skills found are gone. Find them again.',
+      folderTaken: (name: string, other: string) =>
+        `"${other}" is in the folder "${name}" would go in.`,
+      folderGone: 'That folder is not there anymore.',
+      pathTaken: (path: string) => `Something else is at ${path}.`,
+      timedOut: 'It took too long.',
+      ended: (code: number | null) => `The skills program ended with code ${code}.`,
+    },
+    /** The prompts and skills Hoot comes with. */
     builtins: {
-      prompts: 'Prompts',
-      skills: 'Skills',
       description: 'Description',
       instructions: 'Instructions',
-      /** Marks a prompt, and a skill, that was changed. */
-      editedPrompt: 'Edited',
-      editedSkill: 'Edited',
+      /** Marks a prompt that was changed. */
+      edited: 'Edited',
       restore: 'Restore default',
       restored: 'Default restored',
-      install: 'Install',
-      uninstall: 'Uninstall',
       names: {
         'issue-writer': 'Write issues',
         merge: 'Merge',

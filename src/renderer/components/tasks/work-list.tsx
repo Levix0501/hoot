@@ -161,12 +161,11 @@ function MergeReview({
 const CORNER_RING =
   'bg-background group-hover/row:shadow-[inset_0_0_0_8px_color-mix(in_oklab,var(--muted)_50%,transparent)] in-focus-visible:bg-muted in-data-popup-open:bg-muted'
 
-/**
- * How a row lays out what it starts with: its badge, and after it its title,
- * on a first line as high as the badge. The issue's panel, which opens over
- * the row, starts the same way (see `WorkPanel`), so that neither moves.
- */
-export const ROW_LAYOUT = 'flex items-start gap-3 px-2.5 py-2'
+/** The room around the list's rows, which an issue's panel has as well (see `IssueSide`). */
+export const LIST_ROOM = 'px-2 pt-1'
+
+/** How a row lays out its badge and after it its title, as an issue's panel does too. */
+export const ROW_LAYOUT = 'flex items-start gap-3 px-2.5'
 
 /**
  * From a row's start to its title's, where what is under the title starts
@@ -323,14 +322,14 @@ function StartedMenuEntries({
  * it, and that of an issue whose agent stopped with changes to take over (see
  * `useFilesToReview`) what merges its worktree and what opens its changes
  * (`onReview`), beside the row's own button, which they cannot be inside. A
- * click on the row but its buttons opens the issue's panel from the row
- * (`onOpen`, see `WorkPanel`); its context menu has what can be done with it:
- * in the queue, start it, queue it for another agent or take it out; once
- * started, review, merge or discard its work (see `StartedMenuEntries`).
- * While its worktree is being deleted, the row stays as it was, grey, but for
- * a spinner in the place of the light and Deleting… at its end, and takes
- * nothing from the pointer or the keyboard. The other issues' rows are
- * compact (see `CompactRow`).
+ * click on the row but its buttons opens the issue's panel (`onOpen`, see
+ * `WorkPanel`); its context menu has what can be done with it: in the queue,
+ * start it, queue it for another agent or take it out; once started, review,
+ * merge or discard its work (see `StartedMenuEntries`). While its worktree is
+ * being deleted, the row stays as it was, grey, but for a spinner in the
+ * place of the light and Deleting… at its end, and takes nothing from the
+ * pointer or the keyboard. The other issues' rows are compact (see
+ * `CompactRow`).
  */
 function WorkRow({
   item,
@@ -359,9 +358,9 @@ function WorkRow({
         type="button"
         className={cn(
           ROW_LAYOUT,
-          'w-full cursor-default rounded-xl text-left outline-none group-hover/row:bg-muted/50 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-muted',
+          'w-full cursor-default rounded-xl py-2 text-left outline-none group-hover/row:bg-muted/50 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-muted',
         )}
-        onClick={(event) => onOpen(item.issue.id, event.currentTarget)}
+        onClick={() => onOpen(item.issue.id)}
         data-popup-open={menuOpen || undefined}
         data-testid="work-row"
         data-issue-id={item.issue.id}
@@ -481,14 +480,14 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
   )
 }
 
-/** What a click on an issue's row of the work list calls, with the issue's id and the row's button. */
-export type OpenWork = (issueId: number, row: HTMLElement) => void
+/** What a click on an issue's row of the work list calls, with the issue's id. */
+export type OpenWork = (issueId: number) => void
 
 /** What opens an issue's changes, from its row's Review or its menu's. */
 export type ReviewWork = (item: WorkItem) => void
 
 /** What is over the issues completed on a day, in line with their titles: the day (see `dayName`). */
-const DayHeading = memo(function DayHeading({ day }: { day: number }) {
+export const DayHeading = memo(function DayHeading({ day }: { day: number }) {
   // Drawn again in a language picked meanwhile.
   useMessages()
   const today = useToday()
@@ -550,7 +549,7 @@ export function WorkList({
         {...{ [WORK_SCROLL]: '' }}
         data-testid="work-scroll"
       >
-        <div className="flex flex-col gap-4 px-2 pt-1 pb-8">
+        <div className={cn('flex flex-col gap-4 pb-8', LIST_ROOM)}>
           {handed.map(
             ([stage, items]) =>
               items.length > 0 && (
@@ -561,17 +560,16 @@ export function WorkList({
                 </div>
               ),
           )}
+          {/* Leading the list, these start lower, so that their first line is where a larger row's title is. */}
           {sections.todo.length > 0 && (
-            // Leading the list, it leaves its first issue's panel the room to
-            // open with its title where the row's is.
-            <div className="flex flex-col gap-px first:mt-1" data-testid="work-todo">
+            <div className="flex flex-col gap-px first:mt-2" data-testid="work-todo">
               {compact(sections.todo)}
             </div>
           )}
           {/* The latest completed first, and so the days. */}
           {[...Map.groupBy(sections.completed, ({ issue }) => dayOf(issue.completedAt ?? 0))].map(
             ([day, items]) => (
-              <div key={day} className="flex flex-col gap-px" data-testid="work-day">
+              <div key={day} className="flex flex-col gap-px first:mt-3" data-testid="work-day">
                 <DayHeading day={day} />
                 {compact(items)}
               </div>

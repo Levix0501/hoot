@@ -9,9 +9,8 @@ import { CHANGES_PANEL } from './changes-panel'
 import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
 import { dropOnManualIssue } from './manual-issue'
-import type { Box } from './panel-place'
-import { SideToggle, WorkList, type OpenWork } from './work-list'
-import { rowBoxIn, WORK_PANEL, WorkPanel } from './work-panel'
+import { SideToggle, WorkList } from './work-list'
+import { WORK_PANEL, WorkPanel } from './work-panel'
 
 /** Whether a drag carries files from outside the window. */
 const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes('Files')
@@ -50,11 +49,10 @@ const openReview = (item: WorkItem) => showChanges(item.issue.id)
 export function TasksPage() {
   const inset = useTopRowInset()
   const tinted = useIssueChat((state) => state.dragging === 'agent')
-  const pageRef = useRef<HTMLDivElement>(null)
   // The side shown where the page has room for one only.
   const [side, setSide] = useState<'chat' | 'work'>('chat')
-  // The issue whose panel is open, and where its row was as it opened.
-  const [panel, setPanel] = useState<{ issueId: number; from: Box } | null>(null)
+  // The issue whose panel is open.
+  const [panel, setPanel] = useState<number | null>(null)
   const closePanel = useCallback(() => setPanel(null), [])
   // Changes shown over the page, from anywhere, close the panel.
   useEffect(
@@ -64,17 +62,14 @@ export function TasksPage() {
       }),
     [],
   )
-  const openPanel = useCallback<OpenWork>((issueId, row) => {
-    const page = pageRef.current
-    if (page === null) return
+  const openPanel = useCallback((issueId: number) => {
     showChanges(null)
-    setPanel({ issueId, from: rowBoxIn(row, page) })
+    setPanel(issueId)
   }, [])
   // Entering a child counts too, and leaving one; the drag left the page once they even out.
   const depth = useRef(0)
   return (
     <div
-      ref={pageRef}
       className="@container/tasks relative flex min-h-0 flex-1 bg-background text-foreground"
       onDragEnter={(event) => {
         if (!pageDrag(event)) return
@@ -130,14 +125,7 @@ export function TasksPage() {
         onOpen={openPanel}
         onReview={openReview}
       />
-      {panel !== null && (
-        <WorkPanel
-          key={panel.issueId}
-          issueId={panel.issueId}
-          from={panel.from}
-          onClose={closePanel}
-        />
-      )}
+      {panel !== null && <WorkPanel key={panel} issueId={panel} onClose={closePanel} />}
       {tinted && (
         <div
           className="pointer-events-none absolute inset-x-0 top-11.5 bottom-0 z-40 bg-ring/12 dark:bg-ring/18"

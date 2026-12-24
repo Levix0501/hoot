@@ -1,16 +1,9 @@
-import { ChevronDownIcon, Maximize2Icon, PlayIcon, XIcon } from 'lucide-react'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react'
-import { createPortal, flushSync } from 'react-dom'
-import { issueTitle } from '../../../shared/issues'
+import { ChevronDownIcon, Maximize2Icon, PlayIcon, SquareTerminalIcon, XIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { isCompleted, issueTitle } from '../../../shared/issues'
 import { useAgentTitle } from '../../lib/agent-title'
+import { dayOf } from '../../lib/days'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
@@ -29,37 +22,22 @@ import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { AreaPanel } from './area-panel'
 import { queuedAgent } from './chat-parts'
-import { COMPACT_ROW, ROW_PAD, WORK_ROW, WORK_SCROLL, zoomIntoSession } from './fly'
-import { PANEL_PAD, panelPlace, type Box } from './panel-place'
+import { rowOf, zoomIntoSession } from './fly'
 import { QueueMenu } from './queue-menu'
-import { ROW_LAYOUT, RowBadge, TITLE_INDENT, titleWeight, useWorkSections } from './work-list'
+import {
+  DayHeading,
+  LIST_ROOM,
+  ROW_LAYOUT,
+  RowBadge,
+  TITLE_INDENT,
+  titleWeight,
+  useWorkSections,
+} from './work-list'
 
 /** The attribute an issue's panel has, which what happens on the page around it goes by. */
 export const WORK_PANEL = 'data-work-panel'
-
-/** Where `element` is on `page`. */
-export function boxIn(element: Element, page: Element): Box {
-  const box = element.getBoundingClientRect()
-  const room = page.getBoundingClientRect()
-  return {
-    left: box.left - room.left,
-    top: box.top - room.top,
-    width: box.width,
-    height: box.height,
-  }
-}
-
-/**
- * Where the issue's row whose button is `button` is on `page`, for the
- * issue's panel to open over it: a compact row's as if it had the room over
- * its title that the others, and the panel, have (see `ROW_LAYOUT`).
- */
-export function rowBoxIn(button: HTMLElement, page: Element): Box {
-  const row = button.closest(`[${WORK_ROW}]`) ?? button
-  const box = boxIn(row, page)
-  return row.hasAttribute(COMPACT_ROW) ? { ...box, top: box.top - ROW_PAD } : box
-}
 
 /** The issue of the work list with id `issueId`, as the list has it now; `null` once it left. */
 export function useWorkItem(issueId: number): WorkItem | null {
@@ -78,31 +56,15 @@ export function useWorkItem(issueId: number): WorkItem | null {
 }
 
 /**
- * Whether an issue's panel has a side for its agent: its session, what
- * queues the issue for one or starts it, or what resumes it.
+ * The issue, edited in place. It starts as the list under it does, so that
+ * opening the list's first issue leaves its title where it is: with what its
+ * row starts with (see `RowBadge`) and its title, as large and as heavy as
+ * there, and over them, once it is completed, the day it was. Level with
+ * that, in the panel's corner, is what closes the panel; under the title are
+ * the issue's properties and its description. Enter in the title goes on to
+ * the description.
  */
-const hasAgentSide = (item: WorkItem): boolean =>
-  item.sessionId !== null ||
-  item.stage === 'todo' ||
-  item.stage === 'queued' ||
-  item.savedSessionId !== null
-
-/**
- * The issue, edited as on its page: its badge and its title, laid out as its
- * row does so that they are where the row's were, with what closes the panel
- * at their end, and under the title its properties and its description.
- * Enter in the title goes on to the description.
- */
-function IssueSide({
-  item,
-  contentsRef,
-  onClose,
-}: {
-  item: WorkItem
-  /** What its properties and description are in, as high as they are. */
-  contentsRef: RefObject<HTMLDivElement | null>
-  onClose(): void
-}) {
+function IssueSide({ item, onClose }: { item: WorkItem; onClose(): void }) {
   const t = useMessages()
   const { issue } = item
   const updateIssue = useAppStore((state) => state.updateIssue)
@@ -111,55 +73,66 @@ function IssueSide({
   // What is typed while the title has the focus; `null` shows the saved title.
   const [typed, setTyped] = useState<string | null>(null)
   const description = useRef<DescriptionEditorHandle>(null)
-  // As on its row when the panel opened, and kept, so that the title's
-  // letters do not move as the issue's agent starts or stops.
+  // As in the list when the panel opened, and kept, so that the title stays as
+  // it is while the issue's agent starts or stops, or while it is completed.
   const [weight] = useState(() => titleWeight(item))
+  const [dated] = useState(() => isCompleted(issue.status))
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="work-panel-issue">
-      <div
-        className={cn(ROW_LAYOUT, 'shrink-0 pb-0')}
-        style={{ marginTop: PANEL_PAD, marginInline: PANEL_PAD }}
-      >
-        <RowBadge item={item} />
-        <TitleField
-          value={typed ?? issue.title}
-          onFocus={() => setTyped(issue.title)}
-          onBlur={() => setTyped(null)}
-          onChange={(title) => {
-            setTyped(title)
-            if (issueTitle(title) !== '') updateIssue(issue.id, { title })
-          }}
-          onEnter={() => description.current?.focus()}
-          onEscape={(field) => field.blur()}
-          aria-label={t.common.title}
-          className={cn('min-w-0 flex-1 py-1.5 text-sm/5 md:text-sm/5', weight)}
-          data-user-text=""
-          data-testid="work-panel-title"
-        />
-        <span className="flex h-8 shrink-0 items-center">
+    <div
+      // Where the page shows the list alone, this is over its agent, and starts
+      // at the page's edge, as the list does there, instead of the panel's.
+      className="flex min-h-0 min-w-0 flex-1 flex-col border-l @max-[860px]/tasks:order-first @max-[860px]/tasks:-ml-2 @max-[860px]/tasks:border-b @max-[860px]/tasks:border-l-0"
+      data-testid="work-panel-issue"
+    >
+      {/*
+        From where the list starts, a little under the panel's top. A title of
+        many lines scrolls by itself, and leaves the rest its room.
+      */}
+      <div className={cn('mt-1.5 max-h-1/2 shrink-0 overflow-y-auto pb-1', LIST_ROOM)}>
+        {dated && (
+          <div className="mt-3 mb-px h-6">
+            {issue.completedAt !== null && <DayHeading day={dayOf(issue.completedAt)} />}
+          </div>
+        )}
+        <div className={cn(ROW_LAYOUT, !dated && 'pt-2')}>
+          <RowBadge item={item} />
+          <TitleField
+            value={typed ?? issue.title}
+            onFocus={() => setTyped(issue.title)}
+            onBlur={() => setTyped(null)}
+            onChange={(title) => {
+              setTyped(title)
+              if (issueTitle(title) !== '') updateIssue(issue.id, { title })
+            }}
+            onEnter={() => description.current?.focus()}
+            onEscape={(field) => field.blur()}
+            aria-label={t.common.title}
+            className={cn('mr-6 min-w-0 flex-1 py-1.5 text-sm/5 md:text-sm/5', weight)}
+            data-user-text=""
+            data-testid="work-panel-title"
+          />
           <Button
             variant="ghost"
             size="icon-sm"
+            className="absolute top-5 right-3"
             onClick={onClose}
             aria-label={t.common.close}
             data-testid="work-panel-close"
           >
             <XIcon />
           </Button>
-        </span>
+        </div>
       </div>
-      <div
-        className="min-h-0 flex-1 overflow-y-auto pr-4"
-        style={{ paddingLeft: PANEL_PAD + TITLE_INDENT }}
-      >
-        <div ref={contentsRef} className="pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2">
+        {/* In line with the title, and no wider than its text reads well at. */}
+        <div className="box-content max-w-2xl pr-2 pb-6" style={{ paddingLeft: TITLE_INDENT }}>
           <IssueProperties
             issue={issue}
             statusOpen={statusOpen}
             onStatusOpenChange={setStatusOpen}
             priorityOpen={priorityOpen}
             onPriorityOpenChange={setPriorityOpen}
-            className="mt-2 -ml-2"
+            className="mt-1 -ml-2"
           />
           <DescriptionEditor
             ref={description}
@@ -244,10 +217,8 @@ function QueuedStart({ item }: { item: WorkItem }) {
 }
 
 /** What resumes the issue's closed session, there, with the agent it had. */
-function Resume({ item }: { item: WorkItem }) {
+function Resume({ item, saved }: { item: WorkItem; saved: string }) {
   const t = useMessages()
-  const saved = item.savedSessionId
-  if (saved === null) return null
   return (
     <div className="flex flex-1 items-center justify-center">
       <Button
@@ -272,13 +243,11 @@ function Resume({ item }: { item: WorkItem }) {
 /**
  * The issue's agent: its session's terminal, which takes the keyboard, once
  * its agent ended with why under it (see `SessionEnded`), and over it, level
- * with the issue's title, the button that grows it into its session's page;
- * for an issue to do, what adds it to the queue, once it has a project, where
- * its agent works; in the queue, what starts it; with its session closed,
- * what resumes it.
- * Its width is the panel's to set (see `WorkPanel`), and includes the line
- * between the sides: on the issue's, the line would move the title by its
- * own width, which differs between screens.
+ * with what closes the panel, the button that grows it into its session's
+ * page; for an issue to do, what adds it to the queue, once it has a project,
+ * where its agent works; in the queue, what starts it; with its session
+ * closed, what resumes it; and with no agent, as once it is completed, an
+ * icon alone.
  */
 function AgentSide({
   item,
@@ -296,40 +265,34 @@ function AgentSide({
   return (
     <div
       ref={sideRef}
-      className="flex min-h-0 shrink-0 flex-col border-r"
+      className="flex min-h-0 w-1/2 shrink-0 flex-col @max-[860px]/tasks:h-1/2 @max-[860px]/tasks:w-full"
       data-testid="work-panel-agent"
     >
-      <div
-        className={cn(ROW_LAYOUT, 'shrink-0 justify-end pb-0')}
-        style={{ marginTop: PANEL_PAD, marginRight: PANEL_PAD }}
-      >
-        <span className="flex h-8 items-center">
-          {session !== undefined && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() =>
-                      zoomIntoSession(
-                        session.id,
-                        sideRef.current?.querySelector<HTMLElement>(
-                          '[data-testid=terminal-area]',
-                        ) ?? null,
-                      )
-                    }
-                    aria-label={t.tasks.expand}
-                    data-testid="work-panel-expand"
-                  />
-                }
-              >
-                <Maximize2Icon />
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{t.tasks.expand}</TooltipContent>
-            </Tooltip>
-          )}
-        </span>
+      <div className="flex h-12.5 shrink-0 justify-end pt-5 pr-3">
+        {session !== undefined && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() =>
+                    zoomIntoSession(
+                      session.id,
+                      sideRef.current?.querySelector<HTMLElement>('[data-testid=terminal-area]') ??
+                        null,
+                    )
+                  }
+                  aria-label={t.tasks.expand}
+                  data-testid="work-panel-expand"
+                />
+              }
+            >
+              <Maximize2Icon />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t.tasks.expand}</TooltipContent>
+          </Tooltip>
+        )}
       </div>
       {session !== undefined ? (
         <>
@@ -352,127 +315,45 @@ function AgentSide({
         </div>
       ) : item.stage === 'queued' ? (
         <QueuedStart item={item} />
+      ) : item.savedSessionId !== null ? (
+        <Resume item={item} saved={item.savedSessionId} />
       ) : (
-        <Resume item={item} />
+        <SquareTerminalIcon className="m-auto size-5 text-muted-foreground/40" />
       )}
     </div>
   )
 }
 
 /**
- * An issue's panel, opened at once from its row of the work list (`from`,
- * on the Tasks page it is put in), as a select's list opens over its
- * button: the issue's badge and title where the row's are, unless the page has
- * no room for the panel there (see `panelPlace`). The issue shows on its right,
- * edited as on its page; on its left, its agent (see `AgentSide`), whose
- * session the user views there as on its page. The window around it is
- * dimmed, and stays as it was to the pointer: a press anywhere else closes
- * the panel and goes on to what it pressed, but for one on another row,
- * which shows that row's panel instead, and those in menus and pickers,
- * which lie outside the window's root, as the panel's own do. The window has
- * no drag area while it is open, so a press on the top row closes it as
- * well. Esc closes it too, but not from its agent's terminal, where Esc is
- * the agent's, nor from a field, which it leaves first, nor while a menu or
- * a picker is open. It closes as its issue leaves the work list, as its
- * worktree is deleted, or as its row leaves the page.
+ * An issue's panel, opened at once from its row of the work list, over the
+ * Tasks page (see `AreaPanel`): on its right, where the list is, the issue
+ * (see `IssueSide`), and on its left its agent (see `AgentSide`), whose
+ * session the user views there as on its page. Where the page shows the list
+ * alone, the issue is over its agent instead. A press anywhere else closes
+ * the panel and goes on to what it pressed, but for those in menus and
+ * pickers, which lie outside the window's root, as the panel's own do. Esc
+ * closes it too, but not from its agent's terminal, where Esc is the agent's,
+ * nor from a field, which it leaves first, nor while a menu or a picker is
+ * open. It closes as its issue leaves the work list, or as its worktree is
+ * deleted.
  */
-export function WorkPanel({
-  issueId,
-  from,
-  onClose,
-}: {
-  issueId: number
-  from: Box
-  onClose(): void
-}) {
+export function WorkPanel({ issueId, onClose }: { issueId: number; onClose(): void }) {
   const item = useWorkItem(issueId)
-  // Whether it has its agent's side, from when it opens, so that it keeps its shape.
-  const [agent] = useState(() => item !== null && hasAgentSide(item))
   const panelRef = useRef<HTMLDivElement>(null)
   const sideRef = useRef<HTMLDivElement>(null)
-  const contentsRef = useRef<HTMLDivElement>(null)
-  // Where its row was when it was put in place last, and how large the page was.
-  const placed = useRef(from)
-  const placedIn = useRef({ width: 0, height: 0 })
-  const setWorkPanelSession = useAppStore((state) => state.setWorkPanelSession)
 
-  /** Puts the panel where it goes for its row at `row`, as the page it is in is now. */
-  const lay = useCallback(
-    (row: Box) => {
-      const panel = panelRef.current
-      const room = panel?.offsetParent
-      if (panel === null || room === null || room === undefined) return
-      const scroll = room.querySelector(`[${WORK_SCROLL}]`)
-      const ceiling = (scroll === null ? 0 : boxIn(scroll, room).top) - PANEL_PAD
-      const size = { width: room.clientWidth, height: room.clientHeight }
-      placed.current = row
-      placedIn.current = size
-      const place = panelPlace(row, size, ceiling, agent, (width, most) => {
-        panel.style.width = `${width}px`
-        panel.style.height = 'auto'
-        panel.style.maxHeight = `${most}px`
-        return panel.offsetHeight
-      })
-      panel.style.left = `${place.left}px`
-      panel.style.top = `${place.top}px`
-      panel.style.width = `${place.width}px`
-      panel.style.height = agent ? `${place.room}px` : 'auto'
-      panel.style.maxHeight = `${place.room}px`
-      if (sideRef.current !== null) sideRef.current.style.width = `${place.agentWidth}px`
-    },
-    [agent],
-  )
-
-  /** Its issue's row, while the page shows it. */
-  const shownRow = useCallback(() => {
-    const row = panelRef.current?.offsetParent?.querySelector<HTMLElement>(
-      `[data-testid=work-row][data-issue-id="${issueId}"]`,
-    )
-    return row !== null && row !== undefined && row.getClientRects().length > 0 ? row : null
-  }, [issueId])
-
-  /** Closes it, the keyboard going back to its row, as a select's goes back to its button. */
+  /** Closes it, the keyboard going back to its issue's row. */
   const close = useCallback(() => {
-    const row = shownRow()
+    const row = rowOf(issueId)
     onClose()
-    row?.focus({ preventScroll: true })
-  }, [onClose, shownRow])
-
-  // In place before the window paints.
-  useLayoutEffect(() => lay(from), [lay, from])
-
-  // A page that changes size takes the panel along, to where its row is
-  // then; only then, so that it stays put as its row moves in the list.
-  useEffect(() => {
-    const room = panelRef.current?.offsetParent
-    if (room === null || room === undefined) return
-    const observer = new ResizeObserver(() => {
-      const last = placedIn.current
-      if (room.clientWidth === last.width && room.clientHeight === last.height) return
-      const row = shownRow()
-      if (row === null) onClose()
-      else lay(rowBoxIn(row, room))
-    })
-    observer.observe(room)
-    return () => observer.disconnect()
-  }, [lay, onClose, shownRow])
-
-  // Without its agent's side, it grows with its issue, such as its description
-  // once that shows, moving up as far as the page needs it to.
-  useEffect(() => {
-    const contents = contentsRef.current
-    if (agent || contents === null) return
-    const observer = new ResizeObserver(() => lay(placed.current))
-    observer.observe(contents)
-    return () => observer.disconnect()
-  }, [agent, lay])
+    row?.querySelector('button')?.focus({ preventScroll: true })
+  }, [issueId, onClose])
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Element) || panelRef.current?.contains(target)) return
       if (target.closest('#root') === null) return
-      if (target.closest('[data-testid=work-row]') !== null) return
       close()
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -499,6 +380,7 @@ export function WorkPanel({
   }, [issueId, setWorkPanelIssue])
 
   // The user views its agent's session here as on the session's page.
+  const setWorkPanelSession = useAppStore((state) => state.setWorkPanelSession)
   const sessionId = item?.sessionId ?? null
   useEffect(() => {
     setWorkPanelSession(sessionId)
@@ -506,7 +388,7 @@ export function WorkPanel({
   useEffect(() => () => setWorkPanelSession(null), [setWorkPanelSession])
 
   // Without its agent's terminal, the keyboard goes to the panel, from where Tab goes into it.
-  const terminal = item?.sessionId !== null && item?.sessionId !== undefined
+  const terminal = sessionId !== null
   useEffect(() => {
     if (!terminal) panelRef.current?.focus({ preventScroll: true })
   }, [terminal])
@@ -517,34 +399,20 @@ export function WorkPanel({
   }, [gone, onClose])
 
   return (
-    <>
-      <div
-        className="pointer-events-none fixed inset-0 z-40 bg-black/15 dark:bg-black/40"
-        data-testid="work-panel-dim"
-      />
-      {/*
-        The top row is the window's drag area, where a press goes to the
-        system and never reaches the page. This takes it away while the panel
-        is open. It comes last in the document, after every drag area, since a
-        later one, such as the navigation's, would win over it.
-      */}
-      {createPortal(
-        <div className="pointer-events-none fixed inset-0 [app-region:no-drag]" />,
-        document.body,
+    <AreaPanel
+      ref={panelRef}
+      className="@max-[860px]/tasks:flex-col"
+      aria-label={item?.issue.title}
+      {...{ [WORK_PANEL]: issueId }}
+      testId="work-panel"
+      data-issue-id={issueId}
+    >
+      {item !== null && (
+        <>
+          <AgentSide item={item} sideRef={sideRef} />
+          <IssueSide item={item} onClose={close} />
+        </>
       )}
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-label={item?.issue.title}
-        tabIndex={-1}
-        className="absolute z-50 flex overflow-hidden rounded-xl bg-background shadow-[0_24px_60px_-18px_rgb(0_0_0/0.35),0_8px_20px_-8px_rgb(0_0_0/0.12)] ring-1 ring-foreground/10 outline-none [app-region:no-drag]"
-        {...{ [WORK_PANEL]: issueId }}
-        data-testid="work-panel"
-        data-issue-id={issueId}
-      >
-        {item !== null && agent && <AgentSide item={item} sideRef={sideRef} />}
-        {item !== null && <IssueSide item={item} contentsRef={contentsRef} onClose={close} />}
-      </div>
-    </>
+    </AreaPanel>
   )
 }

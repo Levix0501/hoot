@@ -41,7 +41,7 @@ function queue(issueId: number, agent: QueuedAgent): void {
  * the keyboard, what adds it to the queue takes the place of those, unless it
  * has no project, where its agent would work; it is in the row's context menu
  * too, which a completed issue's row does not have. A click anywhere else on
- * the row opens the issue's panel from the row (`onOpen`, see `WorkPanel`).
+ * the row opens the issue's panel (`onOpen`, see `WorkPanel`).
  */
 export const CompactRow = memo(function CompactRow({
   issue,
@@ -71,7 +71,7 @@ export const CompactRow = memo(function CompactRow({
         type="button"
         // What it takes a click on is all of the row.
         className="min-w-0 flex-1 cursor-default text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-1 focus-visible:after:ring-ring/50"
-        onClick={(event) => onOpen(issue.id, event.currentTarget)}
+        onClick={() => onOpen(issue.id)}
         data-testid="work-row"
         data-issue-id={issue.id}
         data-stage={completed ? issue.status : 'todo'}

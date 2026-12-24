@@ -4,8 +4,8 @@ import { useAppStore } from '../../store/app-store'
 /** The attribute an issue's row in the work list has, with the issue's id. */
 export const WORK_ROW = 'data-work-row'
 
-/** The room the work list's rows have over their title's line (see `ROW_LAYOUT`). */
-export const ROW_PAD = 8
+/** The room the work list's rows have over their title's line (see `WorkRow`). */
+const ROW_PAD = 8
 
 /** What marks a row of the work list without that room, nor any under the line (see `CompactRow`). */
 export const COMPACT_ROW = 'data-compact-row'

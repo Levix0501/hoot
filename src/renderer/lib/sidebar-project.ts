@@ -21,6 +21,23 @@ function remoteProject(computer: RemoteComputer, project: RemoteProject): Sideba
 }
 
 /**
+ * The project with the root `root`, of `projects` and the projects
+ * `computers` listed last; `null` while it is not listed.
+ */
+export function listedProject(
+  projects: readonly Project[],
+  computers: readonly RemoteComputer[],
+  root: string,
+): SidebarProject | null {
+  const local = projects.find((project) => project.root === root)
+  if (local) return { kind: 'local', root, project: local }
+  const parsed = parseRemotePath(root)
+  const computer = parsed && computers.find((candidate) => candidate.id === parsed.computerId)
+  const project = computer?.projects.find((candidate) => candidate.root === parsed!.path)
+  return computer && project ? remoteProject(computer, project) : null
+}
+
+/**
  * The project the sidebar shows while Projects is chosen, of `projects` and
  * the projects `computers` listed last: the one chosen, by its root, while
  * it is listed; otherwise the first of this computer's, or without any, the
@@ -31,14 +48,8 @@ export function sidebarProjectOf(
   computers: readonly RemoteComputer[],
   chosen: string | null,
 ): SidebarProject | null {
-  if (chosen !== null) {
-    const local = projects.find((project) => project.root === chosen)
-    if (local) return { kind: 'local', root: local.root, project: local }
-    const parsed = parseRemotePath(chosen)
-    const computer = parsed && computers.find((candidate) => candidate.id === parsed.computerId)
-    const project = computer?.projects.find((candidate) => candidate.root === parsed!.path)
-    if (computer && project) return remoteProject(computer, project)
-  }
+  const listed = chosen === null ? null : listedProject(projects, computers, chosen)
+  if (listed !== null) return listed
   const first = projects[0]
   if (first) return { kind: 'local', root: first.root, project: first }
   for (const computer of computers) {

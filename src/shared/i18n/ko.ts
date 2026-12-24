@@ -191,7 +191,6 @@ export const ko: Messages = {
     closeNamed: (name) => `‘${name}’ 닫기`,
     closed: (count) => `닫은 세션 ${count}개`,
     none: '세션 없음',
-    startFromProject: '사이드바의 프로젝트에서 세션을 시작하세요.',
     addProjectFirst: '시작하려면 프로젝트를 추가하세요.',
     resume: '이어하기',
     ended: '세션이 종료되었습니다.',

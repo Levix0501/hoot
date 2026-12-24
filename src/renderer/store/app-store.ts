@@ -101,7 +101,7 @@ import {
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
 import { focusBeforeOverlays } from '../lib/overlay-focus'
-import { sidebarProjectOf } from '../lib/sidebar-project'
+import { listedProject, sidebarProjectOf, type SidebarProject } from '../lib/sidebar-project'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
@@ -121,6 +121,7 @@ import {
   filePage,
   forget,
   isSettingsPage,
+  projectPage,
   routinesPage,
   samePage,
   sessionPage,
@@ -176,7 +177,6 @@ import {
 } from './pane-layout'
 import {
   CHAT_TABS,
-  currentAfterClosing,
   inTabOrder,
   projectRow,
   relativeSession,
@@ -416,7 +416,12 @@ export interface AppState {
    * their session opens or creating it fails.
    */
   sendingIssues: readonly number[]
-  /** What the window shows; `null` for the empty page. */
+  /**
+   * Whether the window has opened on a page, which waits for the projects and
+   * for the sessions still open from before.
+   */
+  opened: boolean
+  /** What the window shows; `null` for the empty page, while there is no project. */
   currentPage: Page | null
   /**
    * The session an issue's panel shows on the Tasks page, over the page,
@@ -839,10 +844,10 @@ export interface AppState {
   /** Chooses Chats in the sidebar, or Projects for the project it shows, and saves it. */
   setSidebarTab(tab: SidebarTab): void
   /**
-   * Shows a project in the sidebar, by its root, and saves it; while tabs
-   * are open in the project, the main area shows one of them, the one it
-   * showed last where it can (see `projectPage`), which takes the keyboard
-   * focus.
+   * Shows a project in the sidebar, by its root, and saves it, and in the
+   * main area: of the tabs open in the project, the one shown last where it
+   * can, which takes the keyboard focus, or without any, the project's own
+   * page (see `pageOfProject`).
    */
   showSidebarProject(root: string): void
   /** Expands or collapses a project in the sidebar, and saves its state. */
@@ -1117,17 +1122,17 @@ function disposeTerminal(id: string): void {
 }
 
 /**
- * The session the main area shows, or `null` when it shows a file, the Tasks
- * or the Routines page or the empty page, or when the window shows the
- * settings.
+ * The session the main area shows, or `null` when it shows a file, a web
+ * page, a project's own page, the Tasks or the Routines page or the empty
+ * page, or when the window shows the settings.
  */
 export function currentSessionId(state: Pick<AppState, 'currentPage'>): string | null {
   return state.currentPage?.kind === 'session' ? state.currentPage.sessionId : null
 }
 
 /**
- * The row of tabs and the tab of a page that shows one: a session's page or
- * an open file's.
+ * The row of tabs and the tab of a page that shows one: a session's page, an
+ * open file's or a web page's.
  */
 export function pageTab(
   state: Pick<AppState, 'sessions'>,
@@ -1366,7 +1371,7 @@ function withPageShown(
 /**
  * The rows of tabs of folders the main area showed since Hoot started, by
  * their keys, the one shown last first: of a project's, the one it shows
- * again once the project is chosen in the column of projects (see
+ * again for the project, as once it is chosen in the column of projects (see
  * `projectRow`).
  */
 let shownRows: readonly string[] = []
@@ -1765,6 +1770,29 @@ export function closedSessionsOf(
 }
 
 /**
+ * The saved sessions of a project, in its own folder and in its worktrees,
+ * that are not open and can be, the one opened last first: not those of a
+ * worktree that is missing or being deleted. Until the project's worktrees
+ * have been listed, all of them count as there.
+ */
+export function closedProjectSessions(
+  state: Pick<AppState, 'sessions' | 'savedSessions' | 'worktrees' | 'deletingWorktrees'>,
+  projectRoot: string,
+): SavedSessionInfo[] {
+  const worktrees = state.worktrees[projectRoot]
+  const isThere = (path: string) =>
+    !isBeingDeleted(state, path) &&
+    (worktrees === undefined || worktrees.some((entry) => entry.path === path && !entry.missing))
+  const open = new Set(state.sessions.map((session) => session.savedSessionId))
+  return state.savedSessions
+    .filter(
+      ({ id, projectRoot: root, worktreePath }) =>
+        root === projectRoot && !open.has(id) && (worktreePath === null || isThere(worktreePath)),
+    )
+    .toSorted((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+}
+
+/**
  * Whether a worktree that has sessions, open or closed, is expanded in the
  * sidebar: as it was expanded or collapsed last since Hoot opened, or else
  * while sessions are open in it.
@@ -1844,6 +1872,115 @@ function isOwnSession(session: Pick<UiSession, 'projectRoot'>): boolean {
  */
 function ownSessionIds(sessions: readonly UiSession[]): string[] {
   return sessions.filter(isOwnSession).map((session) => session.id)
+}
+
+/** The project the sidebar shows while Projects is chosen (see `sidebarProjectOf`). */
+function shownProject(state: Pick<AppState, 'projects' | 'sidebarProject'>): SidebarProject | null {
+  const computers = useRemoteStore.getState().remote?.computers ?? []
+  return sidebarProjectOf(state.projects, computers, state.sidebarProject)
+}
+
+/** Whether a project is listed, by its root: one of `projects`, or another computer's. */
+function isListed(projects: readonly Project[], root: string): boolean {
+  const computers = useRemoteStore.getState().remote?.computers ?? []
+  return listedProject(projects, computers, root) !== null
+}
+
+/** What the pages below are found from, besides the files and web pages open. */
+type PagesState = Pick<
+  AppState,
+  | 'projects'
+  | 'worktrees'
+  | 'knownWorktrees'
+  | 'sessions'
+  | 'layouts'
+  | 'pendingPane'
+  | 'sidebarTab'
+  | 'sidebarProject'
+>
+
+/** The row of tabs the main area shows for a project, by its root (see `projectRow`). */
+function rowOfProject(state: PagesState, root: string): string | null {
+  return projectRow(
+    root,
+    orderedSessions(state),
+    useFilesStore.getState().folders,
+    useBrowserStore.getState().tabs,
+    shownRows,
+  )
+}
+
+/**
+ * The page the main area shows for a project, by its root: the tab shown in
+ * the focused pane of the project's row of tabs that the main area showed
+ * last, or else of its first with tabs open; the project's own page while no
+ * tab is open in it. Unless the user chose the project (`chosen`), another
+ * computer's shows its own page also while tabs are open in it: a session
+ * there is shown only once opened, as showing it fits its terminal there to
+ * this window too.
+ */
+function pageOfProject(state: PagesState, root: string, chosen = false): Page {
+  const strip = chosen || !isRemotePath(root) ? rowOfProject(state, root) : null
+  const layout = strip === null ? null : layoutIn(state, strip)
+  const tab = layout === null ? null : shownTab(layout)
+  const page = strip === null || tab === null ? null : tabPage(state, strip, tab)
+  return page ?? projectPage(root)
+}
+
+/**
+ * The page the main area shows for what the sidebar has chosen: the project
+ * it shows (see `pageOfProject`), or with Chats chosen, or without a project,
+ * the first of the chats open on this computer; `null` without any of them.
+ */
+function pageOfSidebar(state: PagesState): Page | null {
+  const project = shownProject(state)
+  const chat = orderedSessions(state).find(
+    (session) => tabStrip(session) === CHAT_TABS && isOwnSession(session),
+  )
+  if (chat !== undefined && (project === null || state.sidebarTab === 'chats')) {
+    return sessionPage(chat.id)
+  }
+  return project === null ? null : pageOfProject(state, project.root)
+}
+
+/**
+ * The window showing the page of a history's current entry; without one, as
+ * when Hoot starts, the page of what the sidebar has chosen, which the
+ * history then records.
+ */
+function showingEntry(
+  state: PagesState,
+  history: PageHistory,
+): Pick<AppState, 'currentPage' | 'history' | 'layouts'> {
+  const first = currentEntry(history) === null ? pageOfSidebar(state) : null
+  const shown = first === null ? history : visit(history, first)
+  const currentPage = currentEntry(shown)
+  return { currentPage, history: shown, layouts: withPageShown(state, currentPage) }
+}
+
+/**
+ * The window once the tab of the current page closed, which was in the row
+ * `strip` of `folder` (`null` for the chats'), laid out as `before`. The tab
+ * its pane shows next is shown (see `tabShownAfter`); once the row has none
+ * left, the page of its project, so that closing what is open in a project
+ * never leads to another one; and where the row was of no project, or of one
+ * no longer listed, the page shown before. `state` and `history` are without
+ * the tab and its page.
+ */
+function showingAfterClosing(
+  state: PagesState,
+  history: PageHistory,
+  closed: { strip: string; folder: PanelFolder | null; tab: PaneTab },
+  before: PaneLayout | undefined,
+): Pick<AppState, 'currentPage' | 'history' | 'layouts'> {
+  const { strip, folder } = closed
+  const tab = tabShownAfter(before, state.layouts[strip], closed.tab)
+  const next =
+    (tab === null ? null : tabPage(state, strip, tab)) ??
+    (folder === null || !isListed(state.projects, folder.projectRoot)
+      ? null
+      : pageOfProject(state, folder.projectRoot))
+  return showingEntry(state, next === null ? history : visit(history, next))
 }
 
 function updateSession(
@@ -2043,25 +2180,16 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Brings up what holds the row of a session that has just become the
-   * current one, however it became current, so that the row shows in the
-   * sidebar while Projects is chosen: its project, which the sidebar then
-   * shows and expands, also another computer's, and the worktree it runs in.
-   * A worktree collapsed by hand then follows its open sessions again, as one
-   * never collapsed does, and collapses once they are all closed (see
+   * Expands what holds the row of a session in the sidebar, unless it is a
+   * chat's: its project, also another computer's, and the worktree it runs
+   * in. A worktree collapsed by hand then follows its open sessions again, as
+   * one never collapsed does, and collapses once they are all closed (see
    * `isWorktreeExpanded`).
    */
-  const expandParentsOf = (page: Page | null) => {
-    if (page?.kind !== 'session') return
-    const { sessions, projects } = get()
-    const session = sessions.find((candidate) => candidate.id === page.sessionId)
+  const expandParentsOf = (id: string) => {
+    const session = findSession(id)
     if (!session || session.chatId !== null) return
-    const root = session.projectRoot
-    if (parseRemotePath(root) === null && !projects.some((candidate) => candidate.root === root)) {
-      return
-    }
-    noteSidebarProject(root)
-    get().expandProject(root)
+    get().expandProject(session.projectRoot)
     const path = session.worktreePath
     const { toggledWorktrees } = get()
     if (path !== null && toggledWorktrees.get(path) === false) {
@@ -2069,6 +2197,23 @@ export const useAppStore = create<AppState>()((set, get) => {
       toggled.delete(path)
       set({ toggledWorktrees: toggled })
     }
+  }
+
+  /**
+   * Has the sidebar follow the current page, which has just become so,
+   * however it did: while Projects is chosen, the sidebar then shows the
+   * project the page is in, also another computer's, and the row of its
+   * session. A page of no project leaves it as it is.
+   */
+  const followCurrentPage = () => {
+    const { currentPage: page, projects } = get()
+    const root =
+      page?.kind === 'project'
+        ? page.root
+        : shownFolder(get(), useFilesStore.getState().folders)?.projectRoot
+    if (root === undefined || !isListed(projects, root)) return
+    noteSidebarProject(root)
+    if (page?.kind === 'session') expandParentsOf(page.sessionId)
   }
 
   /**
@@ -2081,9 +2226,9 @@ export const useAppStore = create<AppState>()((set, get) => {
    */
   const showPage = (page: Page, focus = true) => {
     const { currentPage } = get()
-    // Also a session shown again becomes current again.
-    expandParentsOf(page)
     if (samePage(currentPage, page)) {
+      // Also a page shown again becomes current again.
+      followCurrentPage()
       if (focus && (page.kind === 'session' || page.kind === 'file' || page.kind === 'browser')) {
         focusCurrentTerminal()
       }
@@ -2095,58 +2240,47 @@ export const useAppStore = create<AppState>()((set, get) => {
       history: visit(state.history, page),
       layouts: withPageShown(state, page),
     }))
+    followCurrentPage()
     if (focus && page.kind === 'file') focusEditor(page.folder, page.path)
     if (focus && page.kind === 'browser') focusBrowserTab(page.id)
   }
 
   /**
-   * The page the main area shows once a project is chosen in the column of
-   * projects, by its root: the tab shown in the focused pane of the project's
-   * row of tabs that the main area showed last, or else of its first with
-   * tabs open (see `projectRow`); `null` while no tab is open in the project.
+   * While the window shows no page, as when Hoot has just started or had no
+   * project, shows that of what the sidebar has chosen, once there is one
+   * (see `pageOfSidebar`).
    */
-  const projectPage = (root: string): Page | null => {
-    const state = get()
-    const strip = projectRow(
-      root,
-      orderedSessions(state),
-      useFilesStore.getState().folders,
-      shownRows,
-    )
-    if (strip === null) return null
-    const layout = layoutIn(state, strip)
-    const tab = layout === null ? null : shownTab(layout)
-    return tab === null ? null : tabPage(state, strip, tab)
+  const showFirstPage = () => {
+    if (!get().opened || get().currentPage !== null) return
+    set((state) => showingEntry(state, state.history))
+    followCurrentPage()
   }
 
   /**
-   * Takes the pages of closed sessions out of the window, and the closed
-   * sessions with their terminals and tabs, and the issues of removed
-   * projects. When the current page is among them, a closed session gives
-   * way to the tab its pane shows next (see `tabShownAfter`), and once its
-   * row has none left, to the next of this computer's sessions in switch
-   * order (or the previous one), which is recorded in the history (see
-   * `currentAfterClosing`): another computer's is shown only once opened, as
-   * showing it fits its terminal there to this window too. Without another
-   * session, the page of the history's current entry is shown, or the empty
-   * page without one.
+   * Takes the pages of closed sessions out of the window, with the sessions,
+   * their terminals and tabs, and the issues of removed projects, and the
+   * projects' own pages once they are no longer listed. When the current page
+   * is among them, another takes its place (see `showingAfterClosing`), or
+   * for a project's own page, the one shown before it.
    */
   const removePages = (
     ids: ReadonlySet<string>,
     projectIds: ReadonlySet<number> = new Set(),
     projects?: Project[],
   ) => {
-    let sessionShown = false
+    const { currentPage: before } = get()
     const keep = (id: string | null) => (id !== null && ids.has(id) ? null : id)
-    const gone = (page: Page) => pageIn(page, ids)
     set((state) => {
+      const listed = projects ?? state.projects
+      const gone = (page: Page) =>
+        page.kind === 'project' ? !isListed(listed, page.root) : pageIn(page, ids)
       const goneIssues = new Set(
         state.issues
           .filter((issue) => issue.projectId !== null && projectIds.has(issue.projectId))
           .map((issue) => issue.id),
       )
       // The history forgets the pages before it records the one shown instead.
-      let history = forget(state.history, gone)
+      const history = forget(state.history, gone)
       const closed = state.sessions.filter((session) => ids.has(session.id))
       const sessions = state.sessions.filter((session) => !ids.has(session.id))
       // The rows of the closed sessions lose their tabs.
@@ -2154,62 +2288,43 @@ export const useAppStore = create<AppState>()((set, get) => {
       for (const strip of new Set(closed.map(tabStrip))) {
         layouts = withLayout(layouts, strip, layoutIn({ ...state, sessions }, strip))
       }
-      let currentPage = state.currentPage
+      const { currentPage } = state
+      let shown = { currentPage, history, layouts }
       if (currentPage !== null && gone(currentPage)) {
-        const current = currentPage
-        const session = closed.find(
-          (candidate) => current.kind === 'session' && candidate.id === current.sessionId,
-        )
-        let next: Page | null = null
-        if (session !== undefined) {
+        const after = { ...state, projects: listed, sessions, layouts }
+        const session = closed.find(({ id }) => id === currentSessionId(state))
+        if (session === undefined) shown = showingEntry(after, history)
+        else {
           const strip = tabStrip(session)
-          const tab = tabShownAfter(
+          shown = showingAfterClosing(
+            after,
+            history,
+            { strip, folder: sessionFolder(session), tab: sessionTab(tabKey(session)) },
             layoutIn(state, strip) ?? undefined,
-            layouts[strip],
-            sessionTab(tabKey(session)),
           )
-          next = tab === null ? null : tabPage({ sessions }, strip, tab)
-          if (next === null) {
-            const id = currentAfterClosing(
-              orderedSessions(state),
-              session.id,
-              ids,
-              tabStrip,
-              isOwnSession,
-            )
-            next = id === null ? null : sessionPage(id)
-          }
         }
-        if (next !== null) {
-          currentPage = next
-          history = visit(history, currentPage)
-          sessionShown = next.kind === 'session'
-        } else {
-          currentPage = currentEntry(history)
-          sessionShown = currentPage?.kind === 'session'
-        }
-        layouts = withPageShown({ ...state, sessions, layouts }, currentPage)
       }
       for (const id of goneIssues) unsavedChanges.delete(id)
       return {
-        projects: projects ?? state.projects,
+        projects: listed,
         sessions,
-        layouts,
-        currentPage,
-        history,
+        ...shown,
         renamingSessionId: keep(state.renamingSessionId),
         // What was entered for a removed project's issues goes with them.
         issues: state.issues.filter((issue) => !goneIssues.has(issue.id)),
       }
     })
-    if (sessionShown) expandParentsOf(get().currentPage)
+    const { currentPage: now } = get()
+    const changed = now !== before
+    if (changed) followCurrentPage()
     // Once the window no longer shows them.
     setTimeout(() => {
       for (const id of ids) disposeTerminal(id)
       // A newly shown session's terminal takes the focus by itself. Otherwise
       // give the focus back to the terminal if what had it went away.
       const focused = document.activeElement
-      if (!sessionShown && (focused === null || focused === document.body)) {
+      const taken = changed && now?.kind === 'session'
+      if (!taken && (focused === null || focused === document.body)) {
         focusCurrentTerminal()
       }
     }, 0)
@@ -2229,10 +2344,10 @@ export const useAppStore = create<AppState>()((set, get) => {
   /**
    * The folder in whose row of tabs a file of no project opens, as one from
    * Finder: the one whose row the main area shows; or while that shows no
-   * row, such as on the Tasks page, the folder of the row of the sidebar's
-   * project that it showed last (see `projectRow`), or else the project's own.
-   * It is the chats' row while that shows or the sidebar shows the chats, and
-   * in place of another computer's.
+   * row, such as on the Tasks page or a project's own, the folder of the row
+   * of the sidebar's project that it showed last (see `projectRow`), or else
+   * the project's own. It is the chats' row while that shows or the sidebar
+   * shows the chats, and in place of another computer's.
    */
   const folderForLooseFile = (): PanelFolder => {
     const state = get()
@@ -2240,13 +2355,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (pageTab(state, state.currentPage)?.strip === CHAT_TABS) return CHATS_FOLDER
     const shown = shownFolder(state, folders)
     if (shown !== null) return isRemotePath(shown.projectRoot) ? CHATS_FOLDER : shown
-    const computers = useRemoteStore.getState().remote?.computers ?? []
-    const project =
-      state.sidebarTab === 'projects'
-        ? sidebarProjectOf(state.projects, computers, state.sidebarProject)
-        : null
+    const project = state.sidebarTab === 'projects' ? shownProject(state) : null
     if (project?.kind !== 'local') return CHATS_FOLDER
-    const row = projectRow(project.root, orderedSessions(state), folders, shownRows)
+    const row = rowOfProject(state, project.root)
     return { projectRoot: project.root, worktreePath: row === project.root ? null : row }
   }
 
@@ -2274,7 +2385,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         history: visit(state.history, page),
       }
     })
-    expandParentsOf(page)
+    followCurrentPage()
   }
 
   /**
@@ -2480,6 +2591,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             : new Set(collapsed),
       }
     })
+    showFirstPage()
     if (!issuesRead || projects.some((project) => !known.has(project.id))) loadIssues()
   }
 
@@ -2795,7 +2907,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     }))
     if (page.kind === 'file') focusEditor(page.folder, page.path)
     if (page.kind === 'browser') focusBrowserTab(page.id)
-    expandParentsOf(page)
+    followCurrentPage()
   }
 
   /** The pane a session started from a pane's `+` goes to, while it starts (see `startInPane`). */
@@ -2896,8 +3008,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     })
     if (placed && placement === target) placement = null
-    // Its place's row shows in the sidebar, also when its project was collapsed.
-    expandParentsOf(sessionPage(id))
+    // Its row shows in the sidebar, also when its project was collapsed; one
+    // that is not shown leaves the sidebar at the project it shows.
+    if (show) followCurrentPage()
+    else expandParentsOf(id)
     return id
   }
 
@@ -2927,36 +3041,31 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Takes the tabs of files that closed out of their row, and their pages out
-   * of the window, as `removePages` does a closed session's: when the
-   * current page is among them, the tab its pane shows next is shown, or
-   * once the row has none left, the page of the history's current entry.
+   * Takes the tabs of files or web pages that closed out of their row, that
+   * of `folder` (`null` for the chats'), and their pages (`gone`) out of the
+   * window, as `removePages` does a closed session's.
    */
-  const closeFileTabs = (strip: string, paths: ReadonlySet<string>) => {
+  const closeTabs = (strip: string, folder: PanelFolder | null, gone: (page: Page) => boolean) => {
     let changed = false
     set((state) => {
-      const gone = (page: Page) => filePageIn(page, strip, paths)
-      const before = state.layouts[strip]
-      const after = layoutIn(state, strip)
-      let history = forget(state.history, gone)
-      let currentPage = state.currentPage
-      let layouts = withLayout(state.layouts, strip, after)
-      if (currentPage?.kind === 'file' && gone(currentPage)) {
-        const tab = tabShownAfter(before, after, fileTab(currentPage.path))
-        const next = tab === null ? null : tabPage(state, strip, tab)
-        if (next !== null) {
-          currentPage = next
-          history = visit(history, next)
-        } else currentPage = currentEntry(history)
-        layouts = withPageShown({ ...state, layouts }, currentPage)
-        changed = true
-      }
-      return { layouts, history, currentPage }
+      const layouts = withLayout(state.layouts, strip, layoutIn(state, strip))
+      const history = forget(state.history, gone)
+      const { currentPage } = state
+      if (currentPage === null || !gone(currentPage)) return { layouts, history }
+      const closed = pageTab(state, currentPage)
+      if (closed === null) return { layouts, history }
+      changed = true
+      return showingAfterClosing(
+        { ...state, layouts },
+        history,
+        { strip, folder, tab: closed.tab },
+        state.layouts[strip],
+      )
     })
     if (!changed) return
-    expandParentsOf(get().currentPage)
+    followCurrentPage()
     // A newly shown session's terminal takes the focus by itself; once the
-    // window no longer shows the files, the page shown instead takes it if
+    // window no longer shows what closed, the page shown instead takes it if
     // what had it went away.
     setTimeout(() => {
       const focused = document.activeElement
@@ -2972,55 +3081,19 @@ export const useAppStore = create<AppState>()((set, get) => {
       const closed = new Set(
         before.tabs.filter((tab) => !open.has(tab.path)).map((tab) => tab.path),
       )
-      if (closed.size > 0) closeFileTabs(key, closed)
+      if (closed.size > 0) closeTabs(key, before.folder, (page) => filePageIn(page, key, closed))
     }
   })
-
-  /**
-   * Takes the tabs of web pages that closed out of their row, and their
-   * pages out of the window, as `closeFileTabs` does files'.
-   */
-  const closeBrowserTabs = (strip: string, ids: ReadonlySet<string>) => {
-    let changed = false
-    const gone = (page: Page) => page.kind === 'browser' && ids.has(page.id)
-    set((state) => {
-      const before = state.layouts[strip]
-      const after = layoutIn(state, strip)
-      let history = forget(state.history, gone)
-      let currentPage = state.currentPage
-      let layouts = withLayout(state.layouts, strip, after)
-      if (currentPage?.kind === 'browser' && gone(currentPage)) {
-        const tab = tabShownAfter(before, after, browserTab(currentPage.id))
-        const next = tab === null ? null : tabPage(state, strip, tab)
-        if (next !== null) {
-          currentPage = next
-          history = visit(history, next)
-        } else currentPage = currentEntry(history)
-        layouts = withPageShown({ ...state, layouts }, currentPage)
-        changed = true
-      }
-      return { layouts, history, currentPage }
-    })
-    if (!changed) return
-    expandParentsOf(get().currentPage)
-    setTimeout(() => {
-      const focused = document.activeElement
-      if (focused === null || focused === document.body) focusCurrentTerminal()
-    }, 0)
-  }
 
   // A web page whose tab closed leaves its row of tabs.
   useBrowserStore.subscribe((browsers, previous) => {
     if (browsers.tabs === previous.tabs) return
     const open = new Set(browsers.tabs.map((tab) => tab.id))
-    const closed = new Map<string, Set<string>>()
-    for (const tab of previous.tabs) {
-      if (open.has(tab.id)) continue
-      const ids = closed.get(tab.strip) ?? new Set<string>()
-      ids.add(tab.id)
-      closed.set(tab.strip, ids)
+    const closed = previous.tabs.filter((tab) => !open.has(tab.id))
+    const ids = new Set(closed.map((tab) => tab.id))
+    for (const [strip, folder] of new Map(closed.map((tab) => [tab.strip, tab.folder]))) {
+      closeTabs(strip, folder, (page) => page.kind === 'browser' && ids.has(page.id))
     }
-    for (const [strip, ids] of closed) closeBrowserTabs(strip, ids)
   })
 
   /** The row the current page's tab is in, with its layout as it shows. */
@@ -3259,6 +3332,7 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   return {
     initialized: false,
+    opened: false,
     projects: [],
     worktrees: {},
     worktreesListed: false,
@@ -3399,10 +3473,16 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.onIssuesChanged(applyChangedIssues)
       api.onIssuesDeleted((ids) => removeIssues(new Set(ids)))
       void startWorkQueue()
-      // The sessions of a computer that goes offline go grey and take no
-      // input until it is back.
       useRemoteStore.subscribe(({ remote }, previous) => {
         if (remote === previous.remote) return
+        // The pages of the projects a computer no longer lists go, as once it
+        // is removed, and the first project listed shows its own.
+        const { history, projects } = get()
+        const isLeft = (page: Page) => page.kind === 'project' && !isListed(projects, page.root)
+        if (history.entries.some(isLeft)) removePages(new Set())
+        showFirstPage()
+        // The sessions of a computer that goes offline go grey and take no
+        // input until it is back.
         const flipped = get().sessions.filter(
           (session) => session.offline !== isOffline(session.projectRoot),
         )
@@ -3518,12 +3598,10 @@ export const useAppStore = create<AppState>()((set, get) => {
        * and those another computer's window started in this computer's
        * projects, and the other computers' sessions this window follows.
        * Each terminal reads what the host kept of its screen, then what
-       * arrived for it since, each once. Unless `show` is false, the window
-       * shows the first of this computer's sessions if it showed nothing:
-       * another computer's is shown only once opened, as showing it fits
-       * its terminal there to this window too.
+       * arrived for it since, each once. None of them is shown until it is
+       * picked, but the one the window opens with (see `pageOfSidebar`).
        */
-      const restoreSessions = async (infos: readonly SessionInfo[], show = true) => {
+      const restoreSessions = async (infos: readonly SessionInfo[]) => {
         const fresh = infos.filter(
           (info) =>
             !restoringSessions.has(info.id) &&
@@ -3549,9 +3627,8 @@ export const useAppStore = create<AppState>()((set, get) => {
             sessionTerminal.programStatus.takeOver(snapshot.programStatus)
           if (info.status === 'exited') setTerminalInputEnabled(sessionTerminal, false)
         }
-        const shown = get().currentPage
-        set((state) => {
-          const all = [
+        set((state) => ({
+          sessions: [
             ...state.sessions,
             ...open.map((info) =>
               fromInfo(
@@ -3564,23 +3641,20 @@ export const useAppStore = create<AppState>()((set, get) => {
                 snapshots.get(info.id),
               ),
             ),
-          ]
-          const first = show
-            ? orderedSessions({ ...state, sessions: all }).find(isOwnSession)
-            : undefined
-          const currentPage =
-            state.currentPage ?? (first === undefined ? null : sessionPage(first.id))
-          return {
-            sessions: all,
-            currentPage,
-            history:
-              currentPage === null || state.currentPage !== null
-                ? state.history
-                : visit(state.history, currentPage),
-          }
-        })
+          ],
+        }))
         for (const info of open) hydrate(info, snapshots.get(info.id) ?? null)
-        if (shown === null) expandParentsOf(get().currentPage)
+      }
+
+      const takeIn = (infos: readonly SessionInfo[]): Promise<void> =>
+        restoreSessions(infos).catch((error: unknown) =>
+          console.error('Could not take in the sessions:', error),
+        )
+
+      /** Settles once the sessions of this computer's host so far are in the window. */
+      let restored: Promise<unknown> = Promise.resolve()
+      const restore = (infos: readonly SessionInfo[]) => {
+        restored = Promise.all([restored, takeIn(infos)])
       }
 
       /**
@@ -3627,17 +3701,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         }
       }
 
-      api.onSessionsRestored((infos) => {
-        void restoreSessions(infos).catch((error: unknown) =>
-          console.error('Could not restore the sessions:', error),
-        )
-      })
-      // Started by another window: not shown until it is picked.
-      api.onSessionsAdded((infos) => {
-        void restoreSessions(infos, false).catch((error: unknown) =>
-          console.error('Could not take in the sessions:', error),
-        )
-      })
+      api.onSessionsRestored(restore)
+      // Started by another window.
+      api.onSessionsAdded((infos) => void takeIn(infos))
       api.onSessionsReconnected((infos) => {
         void resyncSessions(infos).catch((error: unknown) =>
           console.error('Could not bring the sessions up to date:', error),
@@ -3754,11 +3820,16 @@ export const useAppStore = create<AppState>()((set, get) => {
       applyProjects(projects)
       // After a reload or restart: every session still alive in the
       // background terminal host, or that ended while no window showed it.
-      const restored = restoreSessions(sessions)
+      restore(sessions.filter(isOwnSession))
+      // Those of the other computers, which are never shown by themselves,
+      // keep the window from nothing meanwhile.
+      void takeIn(sessions.filter((session) => !isOwnSession(session)))
       listing = false
       // What arrived for sessions the list does not have, which are gone.
       for (const id of heldEvents.keys()) if (!restoringSessions.has(id)) heldEvents.delete(id)
       await restored
+      set({ opened: true })
+      showFirstPage()
       // The Markdown files Hoot is asked to open, as from Finder, each in a
       // tab among the sessions of its folder, or of the row shown: those asked
       // for before the window could open them, then each as it comes.
@@ -3795,14 +3866,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     moveProject(root, place) {
-      const { projects, sidebarProject } = get()
+      const { projects } = get()
       const from = projects.findIndex((project) => project.root === root)
       const to = projects.findIndex((project) => project.root === place)
       const moved = projects[from]
       if (moved === undefined || to === -1 || from === to) return
       // The project shown stays shown, also one that is only for being the first.
-      const computers = useRemoteStore.getState().remote?.computers ?? []
-      const shown = sidebarProjectOf(projects, computers, sidebarProject)
+      const shown = shownProject(get())
       if (shown !== null) noteSidebarProject(shown.root)
       const reordered = projects.toSpliced(from, 1).toSpliced(to, 0, moved)
       set({ projects: reordered })
@@ -4565,6 +4635,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
       showPage(filePage(strip, path), focus)
       useFilesStore.getState().openFile(folder, path)
+      // The folder of the first file open in it is known only now.
+      followCurrentPage()
       const layout = layoutIn(get(), strip)
       const moved = from !== null && layout !== null && paneOf(layout, tab) !== from
       if (focus && moved) focusMovedEditor(strip, tab)
@@ -4836,7 +4908,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         stepHistory(-1)
         return
       }
-      set((state) => ({ currentPage: null, history: forget(state.history, isSettingsPage) }))
+      // Opened before the window showed any other page.
+      set((state) => showingEntry(state, forget(state.history, isSettingsPage)))
+      followCurrentPage()
     },
 
     setAppearance(appearance) {
@@ -4900,8 +4974,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     showSidebarProject(root) {
       noteSidebarProject(root)
       get().setSidebarTab('projects')
-      const page = projectPage(root)
-      if (page !== null) showPage(page)
+      showPage(pageOfProject(get(), root, true))
     },
 
     setProjectExpanded(projectId, expanded) {

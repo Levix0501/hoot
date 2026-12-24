@@ -198,7 +198,6 @@ export const es: Messages = {
     closeNamed: (name) => `Cerrar “${name}”`,
     closed: (count) => (count === 1 ? '1 cerrada' : `${count} cerradas`),
     none: 'Ninguna sesión abierta',
-    startFromProject: 'Abre una sesión desde un proyecto de la barra lateral.',
     addProjectFirst: 'Añade un proyecto para empezar.',
     resume: 'Reanudar',
     ended: 'La sesión ha finalizado.',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../shared/ipc'
 import { remotePath, type RemoteComputer } from '../../shared/remote'
-import { sidebarProjectOf } from './sidebar-project'
+import { listedProject, sidebarProjectOf } from './sidebar-project'
 
 const project = (id: number, name: string): Project =>
   ({ id, root: `/Users/dev/${name}`, name }) as Project
@@ -19,6 +19,30 @@ const payments = project(2, 'payments-api')
 const macMini = computer('ab'.repeat(32), ['infra', 'docs'])
 const infra = remotePath(macMini.id, '/Users/mini/infra')
 const docs = remotePath(macMini.id, '/Users/mini/docs')
+
+describe('listedProject', () => {
+  it('finds a project by its root, this computer’s or another’s', () => {
+    expect(listedProject([storefront, payments], [macMini], payments.root)).toEqual({
+      kind: 'local',
+      root: payments.root,
+      project: payments,
+    })
+    expect(listedProject([storefront], [macMini], docs)).toEqual({
+      kind: 'remote',
+      root: docs,
+      computer: macMini,
+      project: macMini.projects[1],
+    })
+  })
+
+  it('finds none that is not listed: removed, or of a computer that was', () => {
+    expect(listedProject([storefront], [macMini], payments.root)).toBeNull()
+    expect(
+      listedProject([storefront], [macMini], remotePath(macMini.id, '/Users/mini/gone')),
+    ).toBeNull()
+    expect(listedProject([storefront], [], docs)).toBeNull()
+  })
+})
 
 describe('sidebarProjectOf', () => {
   it('shows the project chosen, this computer’s or another’s', () => {

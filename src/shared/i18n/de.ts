@@ -196,7 +196,6 @@ export const de: Messages = {
     closeNamed: (name) => `„${name}“ schließen`,
     closed: (count) => `${count} geschlossen`,
     none: 'Keine Sitzung',
-    startFromProject: 'Starten Sie eine Sitzung über ein Projekt in der Seitenleiste.',
     addProjectFirst: 'Fügen Sie ein Projekt hinzu, um loszulegen.',
     resume: 'Fortsetzen',
     ended: 'Die Sitzung wurde beendet.',

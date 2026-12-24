@@ -204,7 +204,6 @@ export const fr: Messages = {
     closeNamed: (name) => `Fermer ${quoted(name)}`,
     closed: (count) => `${count} fermée${s(count)}`,
     none: 'Aucune session',
-    startFromProject: 'Démarrez une session depuis un projet de la barre latérale.',
     addProjectFirst: 'Ajoutez un projet pour commencer.',
     resume: 'Reprendre',
     ended: 'La session est terminée.',

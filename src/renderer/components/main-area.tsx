@@ -3,6 +3,7 @@ import { pageTab, shownFolder, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { showChanges, useReview } from '../store/review-store'
 import { CHAT_TABS } from '../store/session-order'
+import { ProjectPage } from './project-page'
 import { RoutinesPage } from './routines/routines-page'
 import { NoSession, WorkspacePage } from './session-area'
 import { ChangesPanel } from './tasks/changes-panel'
@@ -57,6 +58,19 @@ function ShownPage() {
     case 'file':
     case 'browser':
       return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
+    case 'project':
+      // Keyed as the row of the project's own folder, whose first tab takes
+      // the page's place beside the same file panel.
+      return (
+        <WorkspacePage
+          key={page.root}
+          strip={page.root}
+          projectRoot={page.root}
+          worktreePath={null}
+        >
+          <ProjectPage root={page.root} />
+        </WorkspacePage>
+      )
     case 'tasks':
       return <TasksPage />
     case 'routines':
@@ -73,9 +87,10 @@ const closeChanges = () => showChanges(null)
 /**
  * What the main area shows: the current page, or the empty page without one.
  * A session's page, a file's and a web page's show the panes of their row
- * of tabs. Over the page, the changes of an issue its Review opened, on the
- * Tasks page or in the sidebar (see `ChangesPanel`). The settings are shown
- * in place of the main area, not in it.
+ * of tabs, and a project's own page what can start in the project. Over the
+ * page, the changes of an issue its Review opened, on the Tasks page or in
+ * the sidebar (see `ChangesPanel`). The settings are shown in place of the
+ * main area, not in it.
  */
 export function MainArea() {
   const review = useReview((state) => state.issueId)

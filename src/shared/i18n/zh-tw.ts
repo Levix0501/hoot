@@ -185,7 +185,6 @@ export const zhTW: Messages = {
     closeNamed: (name) => `關閉「${name}」`,
     closed: (count) => `${count} 個已關閉`,
     none: '沒有工作階段',
-    startFromProject: '從側邊欄的專案啟動工作階段。',
     addProjectFirst: '新增專案即可開始使用。',
     resume: '繼續',
     ended: '工作階段已結束。',

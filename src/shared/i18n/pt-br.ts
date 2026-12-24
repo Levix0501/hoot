@@ -206,7 +206,6 @@ export const ptBR: Messages = {
     closeNamed: (name) => `Fechar “${name}”`,
     closed: (count) => counted(count, 'fechada', 'fechadas'),
     none: 'Nenhuma sessão',
-    startFromProject: 'Inicie uma sessão a partir de um projeto na barra lateral.',
     addProjectFirst: 'Adicione um projeto para começar.',
     resume: 'Retomar',
     ended: 'A sessão foi encerrada.',

@@ -200,7 +200,6 @@ export const it: Messages = {
     closeNamed: (name) => `Chiudi “${name}”`,
     closed: (count) => (count === 1 ? '1 chiusa' : `${count} chiuse`),
     none: 'Nessuna sessione',
-    startFromProject: 'Avvia una sessione da un progetto nella barra laterale.',
     addProjectFirst: 'Aggiungi un progetto per iniziare.',
     resume: 'Riprendi',
     ended: 'La sessione è terminata.',

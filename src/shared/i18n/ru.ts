@@ -212,7 +212,6 @@ export const ru: Messages = {
     closeNamed: (name) => `Закрыть «${name}»`,
     closed: (count) => `Закрытые: ${count}`,
     none: 'Нет открытых сессий',
-    startFromProject: 'Запустите сессию из проекта на боковой панели.',
     addProjectFirst: 'Чтобы начать, добавьте проект.',
     resume: 'Возобновить',
     ended: 'Сессия завершена.',

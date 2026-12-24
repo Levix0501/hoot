@@ -1,14 +1,17 @@
 /**
  * What the window shows: in its main area a session, an open file or a web
- * page, in the panes of its row of tabs, the Tasks page or the Routines page,
- * or in place of the sidebar and the main area the settings. A file's page
- * names its folder by its key (see `folderKey`), and a web page its row of
- * tabs, with its browser tab's id (see `browser-store.ts`).
+ * page, in the panes of its row of tabs, a project's own page, which stands
+ * for the project while no tab is open in it, the Tasks page or the Routines
+ * page, or in place of the sidebar and the main area the settings. A file's
+ * page names its folder by its key (see `folderKey`), a web page its row of
+ * tabs, with its browser tab's id (see `browser-store.ts`), and a project's
+ * its root, another computer's as `remotePath` makes it.
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
   | { kind: 'file'; folder: string; path: string }
   | { kind: 'browser'; strip: string; id: string }
+  | { kind: 'project'; root: string }
   | { kind: 'tasks' }
   | { kind: 'routines' }
   | { kind: 'settings' }
@@ -23,6 +26,10 @@ export function filePage(folder: string, path: string): Page {
 
 export function browserPage(strip: string, id: string): Page {
   return { kind: 'browser', strip, id }
+}
+
+export function projectPage(root: string): Page {
+  return { kind: 'project', root }
 }
 
 export const tasksPage: Page = { kind: 'tasks' }
@@ -53,6 +60,8 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'file' && b.folder === a.folder && b.path === a.path
     case 'browser':
       return b.kind === 'browser' && b.id === a.id
+    case 'project':
+      return b.kind === 'project' && b.root === a.root
     case 'tasks':
       return b.kind === 'tasks'
     case 'routines':

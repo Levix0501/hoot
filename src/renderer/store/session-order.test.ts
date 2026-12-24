@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   CHAT_TABS,
-  currentAfterClosing,
   inTabOrder,
   projectRow,
   relativeSession,
@@ -59,61 +58,6 @@ describe('sidebarOrder with worktrees', () => {
   })
 })
 
-describe('currentAfterClosing', () => {
-  // Two rows of tabs, `a` and `b`, in switch order.
-  const order = [
-    { id: 'a1', strip: 'a' },
-    { id: 'a2', strip: 'a' },
-    { id: 'a3', strip: 'a' },
-    { id: 'b1', strip: 'b' },
-  ]
-  const after = (current: string, closing: readonly string[]) =>
-    currentAfterClosing(order, current, new Set(closing), (session) => session.strip)
-
-  it('keeps the current session when another one closes', () => {
-    expect(after('a1', ['a2'])).toBe('a1')
-    expect(currentAfterClosing(order, null, new Set(['a1']), (session) => session.strip)).toBeNull()
-  })
-
-  it('moves to the next tab of its row, or to the previous one after the last', () => {
-    expect(after('a2', ['a2'])).toBe('a3')
-    expect(after('a3', ['a3'])).toBe('a2')
-  })
-
-  it('moves to the next tab of its row past those that close too, before leaving the row', () => {
-    expect(after('a1', ['a1', 'a2'])).toBe('a3')
-    expect(after('a3', ['a2', 'a3'])).toBe('a1')
-  })
-
-  it('moves to another row once its own has no tab left: the next session, else the previous one', () => {
-    expect(after('a1', ['a1', 'a2', 'a3'])).toBe('b1')
-    expect(after('b1', ['b1'])).toBe('a3')
-    expect(after('b1', ['a3', 'b1'])).toBe('a2')
-  })
-
-  it('shows none once every session closes', () => {
-    expect(after('a1', ['a1', 'a2', 'a3', 'b1'])).toBeNull()
-  })
-
-  it('moves to another row only to a session it can show there', () => {
-    // `c` is another row of tabs, whose sessions cannot be shown unless opened.
-    const rows = [...order, { id: 'c1', strip: 'c' }, { id: 'c2', strip: 'c' }]
-    const close = (current: string, closing: readonly string[]) =>
-      currentAfterClosing(
-        rows,
-        current,
-        new Set(closing),
-        (session) => session.strip,
-        (session) => session.strip !== 'c',
-      )
-    expect(close('b1', ['b1'])).toBe('a3')
-    expect(close('a1', ['a1', 'a2', 'a3', 'b1'])).toBeNull()
-    // Those of its own row are its pane's tabs.
-    expect(close('c1', ['c1'])).toBe('c2')
-    expect(close('c2', ['c1', 'c2'])).toBe('b1')
-  })
-})
-
 describe('relativeSession', () => {
   const order = ['s1', 's2', 's3']
 
@@ -168,18 +112,18 @@ describe('projectRow', () => {
   const sessions = [own('/G'), own('/G', '/W/G/a-tree'), own('/H'), own('/G', '/W/G/b-tree')]
 
   it("is the project's row the main area showed last", () => {
-    expect(projectRow('/G', sessions, {}, ['/H', '/W/G/b-tree', '/G'])).toBe('/W/G/b-tree')
-    expect(projectRow('/G', sessions, {}, ['/G', '/W/G/b-tree'])).toBe('/G')
-    expect(projectRow('/H', sessions, {}, ['/W/G/a-tree', '/H'])).toBe('/H')
+    expect(projectRow('/G', sessions, {}, [], ['/H', '/W/G/b-tree', '/G'])).toBe('/W/G/b-tree')
+    expect(projectRow('/G', sessions, {}, [], ['/G', '/W/G/b-tree'])).toBe('/G')
+    expect(projectRow('/H', sessions, {}, [], ['/W/G/a-tree', '/H'])).toBe('/H')
   })
 
   it("is the project's first row with tabs open when the main area showed none of them", () => {
-    expect(projectRow('/G', sessions, {}, [])).toBe('/G')
-    expect(projectRow('/G', sessions.slice(1), {}, ['/H'])).toBe('/W/G/a-tree')
+    expect(projectRow('/G', sessions, {}, [], [])).toBe('/G')
+    expect(projectRow('/G', sessions.slice(1), {}, [], ['/H'])).toBe('/W/G/a-tree')
   })
 
   it('passes over the rows shown before that no longer have tabs open', () => {
-    expect(projectRow('/G', sessions, {}, ['/W/G/gone', '/W/G/a-tree'])).toBe('/W/G/a-tree')
+    expect(projectRow('/G', sessions, {}, [], ['/W/G/gone', '/W/G/a-tree'])).toBe('/W/G/a-tree')
   })
 
   it('counts the chats open in the rows of the project, and the files open there', () => {
@@ -192,14 +136,29 @@ describe('projectRow', () => {
       chatSession(null),
       chatSession({ projectRoot: '/G', worktreePath: '/W/G/c-tree' }),
     ]
-    expect(projectRow('/G', withChats, files, [])).toBe('/W/G/c-tree')
-    expect(projectRow('/G', withChats, files, ['/W/G/d-tree'])).toBe('/W/G/d-tree')
-    expect(projectRow('/G', [], files, ['/W/G/e-tree', '/H'])).toBe('/W/G/d-tree')
+    expect(projectRow('/G', withChats, files, [], [])).toBe('/W/G/c-tree')
+    expect(projectRow('/G', withChats, files, [], ['/W/G/d-tree'])).toBe('/W/G/d-tree')
+    expect(projectRow('/G', [], files, [], ['/W/G/e-tree', '/H'])).toBe('/W/G/d-tree')
+  })
+
+  it('counts the web pages open in the rows of the project, after the sessions and files', () => {
+    const files = {
+      '/W/G/d-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/d-tree' }, tabs: ['f'] },
+    }
+    const browsers = [
+      { strip: CHAT_TABS, folder: null },
+      { strip: '/H', folder: { projectRoot: '/H', worktreePath: null } },
+      { strip: '/W/G/a-tree', folder: { projectRoot: '/G', worktreePath: '/W/G/a-tree' } },
+    ]
+    expect(projectRow('/G', [], {}, browsers, [])).toBe('/W/G/a-tree')
+    expect(projectRow('/G', [], files, browsers, [])).toBe('/W/G/d-tree')
+    expect(projectRow('/G', [], files, browsers, ['/H', '/W/G/a-tree'])).toBe('/W/G/a-tree')
+    expect(projectRow('/O', [], files, browsers, [])).toBeNull()
   })
 
   it('is none while no tab is open in the project', () => {
-    expect(projectRow('/O', sessions, {}, ['/O'])).toBeNull()
-    expect(projectRow('/C/c1', [chatSession(null)], {}, [CHAT_TABS])).toBeNull()
+    expect(projectRow('/O', sessions, {}, [], ['/O'])).toBeNull()
+    expect(projectRow('/C/c1', [chatSession(null)], {}, [], [CHAT_TABS])).toBeNull()
   })
 })
 

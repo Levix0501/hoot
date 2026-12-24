@@ -207,7 +207,6 @@ export const tr: Messages = {
     closeNamed: (name) => `“${name}” oturumunu kapat`,
     closed: (count) => `${count} kapalı`,
     none: 'Oturum yok',
-    startFromProject: 'Kenar çubuğundaki bir projede oturum başlatın.',
     addProjectFirst: 'Başlamak için bir proje ekleyin.',
     resume: 'Sürdür',
     ended: 'Oturum sona erdi.',

@@ -185,7 +185,6 @@ export const zhCN: Messages = {
     closeNamed: (name) => `关闭“${name}”`,
     closed: (count) => `${count} 个已关闭`,
     none: '没有会话',
-    startFromProject: '从侧边栏中的项目启动会话。',
     addProjectFirst: '添加一个项目即可开始。',
     resume: '继续',
     ended: '会话已结束。',

@@ -8,6 +8,7 @@ import {
   isRoutinesPage,
   isSettingsPage,
   isTasksPage,
+  projectPage,
   routinesPage,
   samePage,
   sessionPage,
@@ -19,7 +20,7 @@ import {
   type PageHistory,
 } from './page-history'
 
-/** Session pages by session id, the Tasks page, pages of files by name, and the settings. */
+/** Session pages by session id, the Tasks page, pages of files by name, two projects' own, and the settings. */
 const page = {
   s1: sessionPage('s1'),
   s2: sessionPage('s2'),
@@ -28,6 +29,8 @@ const page = {
   a: filePage('/G', 'a.ts'),
   b: filePage('/G', 'b.ts'),
   c: filePage('/G', 'c.ts'),
+  G: projectPage('/G'),
+  H: projectPage('/H'),
   routines: routinesPage,
   settings: settingsPage,
 } satisfies Record<string, Page>
@@ -49,6 +52,9 @@ const files = (...paths: string[]) => {
   const closed = new Set(paths)
   return (gone: Page) => gone.kind === 'file' && closed.has(gone.path)
 }
+
+/** The own page of a project that was removed. */
+const project = (root: string) => (gone: Page) => gone.kind === 'project' && gone.root === root
 
 /** Steps back or forward, failing when there is no entry that way. */
 function go(from: PageHistory, offset: -1 | 1): PageHistory {
@@ -80,6 +86,12 @@ describe('samePage', () => {
     expect(samePage(filePage('/G', 'a.ts'), filePage('/W/G/x', 'a.ts'))).toBe(false)
     expect(samePage(filePage('/G', 'a.ts'), filePage('/G', 'b.ts'))).toBe(false)
     expect(samePage(filePage('/G', 'a.ts'), page.s1)).toBe(false)
+  })
+
+  it('takes the own page of each project for another page', () => {
+    expect(samePage(page.G, { kind: 'project', root: '/G' })).toBe(true)
+    expect(samePage(page.G, page.H)).toBe(false)
+    expect(samePage(page.G, page.a)).toBe(false)
   })
 
   it('takes the settings for one page, which is neither a session nor the Tasks page', () => {
@@ -187,6 +199,23 @@ describe('forget', () => {
       history(['tasks', 'a'], 0),
     )
     expect(forget(history(['a', 'c', 's1'], 1), files('a.ts', 'c.ts'))).toEqual(history(['s1'], -1))
+  })
+})
+
+describe("the projects' own pages among the pages", () => {
+  it('take the place of the last page of their project, to go back from and to', () => {
+    // s1 closes while it is shown, which had nothing else open beside it.
+    const shown = visit(forget(history(['s2', 's1'], 1), sessions('s1')), page.G)
+    expect(shown).toEqual(history(['s2', 'G'], 1))
+    // What starts there comes after it.
+    expect(visit(shown, page.s3)).toEqual(history(['s2', 'G', 's3'], 2))
+    // Closed in turn, it leaves the page once.
+    expect(visit(forget(visit(shown, page.s3), sessions('s3')), page.G)).toEqual(shown)
+  })
+
+  it('go once their projects are removed', () => {
+    expect(forget(history(['s1', 'G', 'H'], 1), project('/G'))).toEqual(history(['s1', 'H'], 0))
+    expect(forget(history(['G', 'H'], 0), project('/G'))).toEqual(history(['H'], -1))
   })
 })
 

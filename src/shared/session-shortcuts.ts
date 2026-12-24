@@ -33,13 +33,13 @@ const ARROWS: Readonly<Record<string, Direction>> = {
 /**
  * The session command of a key press: ⌘1–⌘9 select the session at that place
  * in the sidebar, ⌘⇧] and ⌘⇧[ the next and previous session, ⌘[ and ⌘] go
- * back and forward among the pages shown (sessions, files, the Tasks and the
- * Routines page, and the settings), ⌘W closes the current session or file, ⌘, shows the
- * settings, and ⌘⇧E shows or hides the file panel. The panes take the keys
- * of Ghostty's splits: ⌘D splits the focused pane to the right and ⌘⇧D
- * downward, ⌘⌥ and an arrow focus the pane next to it that way, ⌘⌃ and an
- * arrow move its divider that way, ⌘⌃= shares the room evenly, and ⌘⇧↩
- * zooms it.
+ * back and forward among the pages shown (sessions, files, web pages, the
+ * projects' own, the Tasks and the Routines page, and the settings), ⌘W closes
+ * the current session, file or web page, ⌘, shows the settings, and ⌘⇧E
+ * shows or hides the file panel. The panes take the keys of Ghostty's splits:
+ * ⌘D splits the focused pane to the right and ⌘⇧D downward, ⌘⌥ and an arrow
+ * focus the pane next to it that way, ⌘⌃ and an arrow move its divider that
+ * way, ⌘⌃= shares the room evenly, and ⌘⇧↩ zooms it.
  * Digits are matched by the key's position on the number row, the other keys
  * by the character they type.
  */

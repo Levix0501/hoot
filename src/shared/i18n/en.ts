@@ -200,7 +200,6 @@ export const en = {
     closeNamed: (name: string) => `Close ${name}`,
     closed: (count: number) => `${count} closed`,
     none: 'No session',
-    startFromProject: 'Start a session from a project in the sidebar.',
     addProjectFirst: 'Add a project to get started.',
     resume: 'Resume',
     ended: 'The session has ended.',

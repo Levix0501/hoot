@@ -189,7 +189,6 @@ export const ja: Messages = {
     closeNamed: (name) => `「${name}」を閉じる`,
     closed: (count) => `閉じたセッション ${count} 件`,
     none: 'セッションはありません',
-    startFromProject: 'サイドバーのプロジェクトからセッションを開始できます。',
     addProjectFirst: 'まずプロジェクトを追加してください。',
     resume: '再開',
     ended: 'セッションは終了しました。',

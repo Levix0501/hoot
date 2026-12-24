@@ -35,33 +35,6 @@ export function sidebarOrder<T extends { projectRoot: string; worktreePath: stri
 }
 
 /**
- * The session shown once the sessions in `closing` are closed: the current
- * one if it stays; otherwise the first remaining tab after it in its row of
- * tabs, else the last remaining one before it there; once its row has no tab
- * left, the first remaining session after it in switch order that `canShow`
- * allows, else the last such one before it; otherwise none. `strip` gives
- * the row of a session's tab (see `tabStrip`).
- */
-export function currentAfterClosing<T extends { id: string }>(
-  order: readonly T[],
-  current: string | null,
-  closing: ReadonlySet<string>,
-  strip: (session: T) => string,
-  canShow: (session: T) => boolean = () => true,
-): string | null {
-  if (current === null || !closing.has(current)) return current
-  const index = order.findIndex((session) => session.id === current)
-  const row = index === -1 ? null : strip(order[index]!)
-  const stays = (session: T) => !closing.has(session.id)
-  const after = order.slice(index + 1).filter(stays)
-  const before = order.slice(0, Math.max(index, 0)).filter(stays)
-  const inRow = (session: T) => strip(session) === row
-  const next =
-    after.find(inRow) ?? before.findLast(inRow) ?? after.find(canShow) ?? before.findLast(canShow)
-  return next?.id ?? null
-}
-
-/**
  * The session `offset` steps from the current one in sidebar order, wrapping
  * around at either end.
  */
@@ -97,14 +70,15 @@ export function tabStrip(session: {
 }
 
 /**
- * The row of tabs of a project's folder that the main area shows once the
- * project is chosen in the column of projects, by its key: of the rows that
- * have tabs open in the project's own folder and in its worktrees — those
- * of its sessions and of the chats open beside them, in the order of
- * `sessions`, then those where only files are open, as `files` gives the
- * open files of each folder by key — the one the main area showed last, as
- * `shown` lists the rows it showed, the one shown last first; else the
- * first of them. `null` while none has tabs open.
+ * The row of tabs of a project's folder that the main area shows for the
+ * project, as once it is chosen in the column of projects, by its key: of
+ * the rows that have tabs open in the project's own folder and in its
+ * worktrees — those of its sessions and of the chats open beside them, in
+ * the order of `sessions`, then those where only files are open, as `files`
+ * gives the open files of each folder by key, and those where only web pages
+ * are (`browsers`) — the one the main area showed last, as `shown` lists the
+ * rows it showed, the one shown last first; else the first of them. `null`
+ * while none has tabs open.
  */
 export function projectRow(
   projectRoot: string,
@@ -115,6 +89,7 @@ export function projectRow(
     openIn: PanelFolder | null
   }[],
   files: Readonly<Record<string, { folder: PanelFolder; tabs: readonly unknown[] }>>,
+  browsers: readonly { strip: string; folder: PanelFolder | null }[],
   shown: readonly string[],
 ): string | null {
   const rows = [
@@ -125,6 +100,7 @@ export function projectRow(
     ...Object.entries(files).flatMap(([key, open]) =>
       open.folder.projectRoot === projectRoot && open.tabs.length > 0 ? [key] : [],
     ),
+    ...browsers.flatMap((tab) => (tab.folder?.projectRoot === projectRoot ? [tab.strip] : [])),
   ]
   return shown.find((row) => rows.includes(row)) ?? rows[0] ?? null
 }

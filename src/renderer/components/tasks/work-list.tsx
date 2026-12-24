@@ -3,14 +3,17 @@ import {
   CheckIcon,
   ChevronDownIcon,
   FileDiffIcon,
+  FolderIcon,
   ListTodoIcon,
   MessageSquareIcon,
   PlayIcon,
   Trash2Icon,
   XIcon,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { isCompleted } from '../../../shared/issues'
+import { dayName, dayOf } from '../../lib/days'
 import { useMessages } from '../../lib/messages'
 import { projectHue } from '../../lib/project-badge'
 import { cn } from '../../lib/utils'
@@ -26,7 +29,7 @@ import { contextMenuParts } from '../menu-parts'
 import { ProjectBadge } from '../project-badge'
 import { AgentIcon } from '../provider-icon'
 import { StateLight } from '../state-light'
-import { TimeAgo } from '../time-ago'
+import { TimeAgo, useToday } from '../time-ago'
 import { Button } from '../ui/button'
 import {
   ContextMenu,
@@ -42,34 +45,51 @@ import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AutoStartMenu } from './auto-start-menu'
 import { queuedAgent } from './chat-parts'
+import { CompactRow } from './compact-row'
 import { WORK_ROW, WORK_SCROLL } from './fly'
 import { MergeMenu } from './merge-menu'
 import { COUNT_COLORS, ReviewCounts, useFilesToReview } from './work-changes'
 
-/** The work the list shows, in its parts (see `workItems`), as the window has it now. */
+/**
+ * The work the list shows, in its parts (see `workItems`), as the window has
+ * it now. What comes after the queue waits until the window, as it opens,
+ * knows the worktrees and the queue: until then their issues look to do as
+ * well, and their rows would push the others down as they come.
+ */
 export function useWorkSections(): WorkSections {
   const issues = useAppStore((state) => state.issues)
   const projects = useAppStore((state) => state.projects)
   const worktrees = useAppStore((state) => state.worktrees)
+  const worktreesListed = useAppStore((state) => state.worktreesListed)
   const sessions = useAppStore(useShallow((state) => listedSessions(state).sessions))
   const savedSessions = useAppStore(useShallow((state) => listedSessions(state).savedSessions))
   const sending = useAppStore((state) => state.sendingIssues)
   const queued = useWorkQueue((state) => state.queued)
-  return useMemo(
-    () =>
-      workSections(
-        workItems({
-          issues,
-          projects,
-          worktrees,
-          sessions,
-          savedSessions,
-          queued,
-          sending,
-        }),
-      ),
-    [issues, projects, worktrees, sessions, savedSessions, queued, sending],
-  )
+  const queueListed = useWorkQueue((state) => state.listed)
+  return useMemo(() => {
+    const sections = workSections(
+      workItems({
+        issues,
+        projects,
+        worktrees,
+        sessions,
+        savedSessions,
+        queued,
+        sending,
+      }),
+    )
+    return worktreesListed && queueListed ? sections : { ...sections, todo: [], completed: [] }
+  }, [
+    issues,
+    projects,
+    worktrees,
+    worktreesListed,
+    sessions,
+    savedSessions,
+    sending,
+    queued,
+    queueListed,
+  ])
 }
 
 /** Starts the agent a queued issue is queued for, in a new worktree, without leaving the page. */
@@ -159,30 +179,42 @@ export const titleWeight = (item: WorkItem): string =>
   item.stage === 'needs-you' ? 'font-medium' : 'font-normal'
 
 /**
- * What an issue's row starts with: its project's badge, and at the badge's
- * corner its agent's light, a spinner while its worktree is being created or
- * deleted, or once done a tick. `ring` is the corner's ring, of the color
- * behind the badge, which is the page's unless given.
+ * What an issue's row, and its panel, start with: its project's badge, or a
+ * folder without one, and at the badge's corner its agent's light, a spinner
+ * while its worktree is being created or deleted, or once it is completed a
+ * tick, or a cross for one canceled. `ring` is the corner's ring, of the
+ * color behind the badge, which is the page's unless given.
  */
 export function RowBadge({ item, ring = 'bg-background' }: { item: WorkItem; ring?: string }) {
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const deleting = useAppStore((state) => isBeingDeleted(state, item.worktree?.path ?? null))
-  const done = item.stage === 'done'
   const corner =
     sending || deleting ? (
       <Spinner className="size-3 text-muted-foreground" />
     ) : item.state !== null ? (
       <StateLight state={item.state} />
-    ) : done ? (
+    ) : item.stage === 'done' ? (
       <CheckIcon className="size-3 text-muted-foreground" />
+    ) : item.stage === 'canceled' ? (
+      <XIcon className="size-3 text-muted-foreground" />
     ) : null
+  const faded = (deleting || isCompleted(item.issue.status)) && 'opacity-50'
   return (
     <span className="relative shrink-0">
-      <ProjectBadge
-        name={item.projectName}
-        hue={projectHue(item.issue.projectId ?? item.projectRoot)}
-        className={cn((done || deleting) && 'opacity-50')}
-      />
+      {item.issue.projectId === null ? (
+        <span
+          className={cn('grid size-8 place-items-center rounded-[10px] bg-muted', faded)}
+          aria-hidden
+        >
+          <FolderIcon className="size-3.5 text-muted-foreground" />
+        </span>
+      ) : (
+        <ProjectBadge
+          name={item.projectName}
+          hue={projectHue(item.issue.projectId)}
+          className={cn(faded)}
+        />
+      )}
       {corner !== null && (
         <span
           className={cn(
@@ -283,22 +315,22 @@ function StartedMenuEntries({
 }
 
 /**
- * An issue's row: its project's badge, with at its corner its agent's light,
- * a spinner while its worktree is being created, or once done a tick; its
- * title; and at its end its priority, unless it has none or is done, the
- * agent it is queued for or that works on it, and how long it has been where
- * it is (see `WorkItem.since`). Under its title, a queued issue's row has
- * what starts it, and that of an issue whose agent stopped with changes to
- * take over (see `useFilesToReview`) what merges its worktree and what opens
- * its changes (`onReview`), beside the row's own button, which they cannot
- * be inside. A click on the row but its buttons opens the issue's panel from
- * the row (`onOpen`, see `WorkPanel`); its context menu has what can be done
- * with it: in the queue, start it, queue it for another agent or take it
- * out; once started, review, merge or discard its work (see
- * `StartedMenuEntries`). A done issue's row has no menu. While its worktree
- * is being deleted, the row stays as it was, grey, but for a spinner in the
- * place of the light and Deleting… at its end, and takes nothing from the
- * pointer or the keyboard.
+ * The row of an issue handed to an agent: its project's badge, with at its
+ * corner its agent's light, or a spinner while its worktree is being created;
+ * its title; and at its end its priority, unless it has none, the agent it is
+ * queued for or that works on it, and how long it has been where it is (see
+ * `WorkItem.since`). Under its title, a queued issue's row has what starts
+ * it, and that of an issue whose agent stopped with changes to take over (see
+ * `useFilesToReview`) what merges its worktree and what opens its changes
+ * (`onReview`), beside the row's own button, which they cannot be inside. A
+ * click on the row but its buttons opens the issue's panel from the row
+ * (`onOpen`, see `WorkPanel`); its context menu has what can be done with it:
+ * in the queue, start it, queue it for another agent or take it out; once
+ * started, review, merge or discard its work (see `StartedMenuEntries`).
+ * While its worktree is being deleted, the row stays as it was, grey, but for
+ * a spinner in the place of the light and Deleting… at its end, and takes
+ * nothing from the pointer or the keyboard. The other issues' rows are
+ * compact (see `CompactRow`).
  */
 function WorkRow({
   item,
@@ -313,7 +345,6 @@ function WorkRow({
   const [menuOpen, setMenuOpen] = useState(false)
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const deleting = useAppStore((state) => isBeingDeleted(state, item.worktree?.path ?? null))
-  const done = item.stage === 'done'
   const files = useFilesToReview(item)
   const buttons =
     files !== null ? (
@@ -330,7 +361,7 @@ function WorkRow({
           ROW_LAYOUT,
           'w-full cursor-default rounded-xl text-left outline-none group-hover/row:bg-muted/50 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-muted',
         )}
-        onClick={(event) => onOpen(item, event.currentTarget)}
+        onClick={(event) => onOpen(item.issue.id, event.currentTarget)}
         data-popup-open={menuOpen || undefined}
         data-testid="work-row"
         data-issue-id={item.issue.id}
@@ -344,7 +375,7 @@ function WorkRow({
               className={cn(
                 'min-w-0 flex-1 truncate text-sm',
                 titleWeight(item),
-                (done || deleting) && 'text-muted-foreground',
+                deleting && 'text-muted-foreground',
               )}
               data-user-text=""
             >
@@ -354,7 +385,7 @@ function WorkRow({
               {item.projectName}
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
-              {!done && item.issue.priority !== 0 && (
+              {item.issue.priority !== 0 && (
                 <>
                   <PriorityIcon
                     priority={item.issue.priority}
@@ -395,7 +426,6 @@ function WorkRow({
       )}
     </>
   )
-  if (done) return <div {...row}>{content}</div>
   return (
     <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
       <ContextMenuTrigger render={<div />} {...row}>
@@ -451,20 +481,37 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
   )
 }
 
-/** What a click on an issue's row of the work list calls, with the row's button. */
-export type OpenWork = (item: WorkItem, row: HTMLElement) => void
+/** What a click on an issue's row of the work list calls, with the issue's id and the row's button. */
+export type OpenWork = (issueId: number, row: HTMLElement) => void
 
 /** What opens an issue's changes, from its row's Review or its menu's. */
 export type ReviewWork = (item: WorkItem) => void
 
+/** What is over the issues completed on a day, in line with their titles: the day (see `dayName`). */
+const DayHeading = memo(function DayHeading({ day }: { day: number }) {
+  // Drawn again in a language picked meanwhile.
+  useMessages()
+  const today = useToday()
+  return (
+    <h2
+      className="flex h-6 items-center text-xs text-muted-foreground"
+      style={{ paddingLeft: TITLE_INDENT }}
+      data-testid="work-day-name"
+    >
+      {dayName(day, today)}
+    </h2>
+  )
+})
+
 /**
- * The Tasks page's list of the work: this computer's issues once handed
- * to an agent (see `workItems`), by whose move it is. What waits on the
- * user leads, then what agents work on, then the queue, then the latest
- * done; the parts are apart by room alone. The window's top row over it
- * holds what sets how many issues the queue starts by itself (see
- * `AutoStartMenu`), and then `top`; a click on a row calls `onOpen`,
- * Review on a row or in its menu `onReview`.
+ * The Tasks page's list of the work: all of this computer's issues (see
+ * `workItems`). Those handed to an agent lead, by whose move it is: what
+ * waits on the user, then what agents work on, then the queue. The others
+ * follow in rows a size smaller: what is to do, then what was completed, by
+ * the day it was. Only the days have a heading; the parts are apart by room
+ * alone. The window's top row over the list holds what sets how many issues
+ * the queue starts by itself (see `AutoStartMenu`), and then `top`; a click
+ * on a row calls `onOpen`, Review on a row or in its menu `onReview`.
  */
 export function WorkList({
   className,
@@ -479,12 +526,15 @@ export function WorkList({
 }) {
   const t = useMessages()
   const sections = useWorkSections()
-  const parts = [
+  const handed = [
     ['needs-you', sections.needsYou],
     ['working', sections.working],
     ['queued', sections.queued],
-    ['done', sections.done],
   ] as const
+  const compact = (items: readonly WorkItem[]) =>
+    items.map(({ issue, projectName }) => (
+      <CompactRow key={issue.id} issue={issue} projectName={projectName} onOpen={onOpen} />
+    ))
   return (
     <section
       className={cn('flex min-h-0 min-w-0 flex-col', className)}
@@ -501,7 +551,7 @@ export function WorkList({
         data-testid="work-scroll"
       >
         <div className="flex flex-col gap-4 px-2 pt-1 pb-8">
-          {parts.map(
+          {handed.map(
             ([stage, items]) =>
               items.length > 0 && (
                 <div key={stage} className="flex flex-col gap-px" data-testid={`work-${stage}`}>
@@ -510,6 +560,22 @@ export function WorkList({
                   ))}
                 </div>
               ),
+          )}
+          {sections.todo.length > 0 && (
+            // Leading the list, it leaves its first issue's panel the room to
+            // open with its title where the row's is.
+            <div className="flex flex-col gap-px first:mt-1" data-testid="work-todo">
+              {compact(sections.todo)}
+            </div>
+          )}
+          {/* The latest completed first, and so the days. */}
+          {[...Map.groupBy(sections.completed, ({ issue }) => dayOf(issue.completedAt ?? 0))].map(
+            ([day, items]) => (
+              <div key={day} className="flex flex-col gap-px" data-testid="work-day">
+                <DayHeading day={day} />
+                {compact(items)}
+              </div>
+            ),
           )}
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { dayOf } from '../lib/days'
 import { timeAgo } from '../lib/time-ago'
 import { cn } from '../lib/utils'
 
@@ -25,6 +26,11 @@ function subscribe(listener: () => void): () => void {
     clearInterval(timer)
     timer = undefined
   }
+}
+
+/** The start of today (see `dayOf`), another within half a minute of midnight. */
+export function useToday(): number {
+  return useSyncExternalStore(subscribe, () => dayOf(Date.now()))
 }
 
 /** How long ago `at` was (see `timeAgo`), small and grey, brought up to date every half minute. */

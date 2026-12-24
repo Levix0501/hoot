@@ -12,8 +12,8 @@ import { useHoot, type ComputerView } from './store'
 
 /**
  * A computer's tasks, as its Tasks page lists them (see the desktop's
- * `work-items.ts`): its issues once handed to an agent, by whose move it
- * is, from what it listed.
+ * `work-items.ts`): its issues, those handed to an agent by whose move it is,
+ * from what it listed.
  */
 
 /** A worktree as the desktop's lists take it, with what the phone is not told of it. */

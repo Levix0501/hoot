@@ -4,7 +4,6 @@ import type { Issue } from '../../shared/issues'
 import { remoteId } from '../../shared/remote'
 import type { WorktreeInfo } from '../../shared/worktrees'
 import {
-  DONE_SHOWN,
   nextToStart,
   readyToReview,
   workItems,
@@ -158,6 +157,7 @@ describe('workItems', () => {
         issue(3),
         issue(4),
         issue(5, { status: 'done', completedAt: 50 }),
+        issue(6, { createdAt: 60 }),
       ],
       queued: [queued(1, 10)],
       worktrees: { [ROOT]: [worktree(2), worktree(3), worktree(4)] },
@@ -166,8 +166,9 @@ describe('workItems', () => {
     })
     const since = Object.fromEntries(workItems(work).map((item) => [item.issue.id, item.since]))
     // Queued since it was added; at its session's light; its saved session
-    // last opened; its worktree made, without a session; done since done.
-    expect(since).toEqual({ 1: 10, 2: 20, 3: 30, 4: 4000, 5: 50 })
+    // last opened; its worktree made, without a session; done since done; to
+    // do since it was created.
+    expect(since).toEqual({ 1: 10, 2: 20, 3: 30, 4: 4000, 5: 50, 6: 60 })
   })
 
   it("finds an issue's worktree by the issue Hoot made it for, not by another issue's branch it shares", () => {
@@ -225,18 +226,36 @@ describe('workItems', () => {
     expect(readyToReview(done)).toBe(true)
   })
 
-  it('leaves out open issues that are neither queued nor have a worktree, and canceled ones', () => {
-    const work = source({
-      issues: [issue(1), issue(2, { status: 'canceled' }), issue(3, { status: 'in_progress' })],
-      queued: [queued(2, 10)],
+  it('has open issues that are neither queued nor have a worktree to do', () => {
+    const work = source({ issues: [issue(1), issue(2, { status: 'in_progress' })] })
+    expect(stages(work)).toEqual({ 1: 'todo', 2: 'todo' })
+    expect(workItems(work)[0]).toMatchObject({
+      projectName: 'shop',
+      state: null,
+      sessionId: null,
+      savedSessionId: null,
+      worktree: null,
+      agent: null,
+      queued: null,
     })
-    expect(workItems(work)).toEqual([])
   })
 
-  it("leaves out another computer's issues and issues without a project in the list", () => {
+  it('has an issue without a project to do, also while the queue keeps its place', () => {
+    const work = source({ issues: [issue(1, { projectId: null })], queued: [queued(1, 10)] })
+    expect(workItems(work)[0]).toMatchObject({
+      stage: 'todo',
+      projectRoot: '',
+      projectName: '',
+      agent: null,
+      queued: null,
+    })
+    expect(stages({ ...work, issues: [issue(1)] })).toEqual({ 1: 'queued' })
+  })
+
+  it("leaves out another computer's issues and those of a project not in the list", () => {
     const work = source({
-      issues: [issue(remoteId(1, 4)), issue(5, { projectId: null }), issue(6, { projectId: 9 })],
-      queued: [queued(remoteId(1, 4), 1), queued(5, 2), queued(6, 3)],
+      issues: [issue(remoteId(1, 4)), issue(6, { projectId: 9 })],
+      queued: [queued(remoteId(1, 4), 1), queued(6, 3)],
     })
     expect(workItems(work)).toEqual([])
   })
@@ -318,12 +337,21 @@ describe('workItems', () => {
     expect(workItems(deleting)).toEqual([{ ...before, worktree: worktree(1, { deleting: true }) }])
   })
 
-  it('lists done issues, also those without a worktree', () => {
+  it('has no agent on completed issues, also in the queue or with a worktree', () => {
     const work = source({
-      issues: [issue(1, { status: 'done', completedAt: 5 })],
+      issues: [
+        issue(1, { status: 'done', completedAt: 5 }),
+        issue(2, { status: 'canceled', completedAt: 6 }),
+      ],
+      queued: [queued(2, 10)],
       worktrees: { [ROOT]: [worktree(1)] },
+      sessions: [session(1, { programStatus: 'working' })],
     })
-    expect(stages(work)).toEqual({ 1: 'done' })
+    const none = { state: null, sessionId: null, worktree: null, agent: null, queued: null }
+    expect(workItems(work)).toMatchObject([
+      { stage: 'done', since: 5, ...none },
+      { stage: 'canceled', since: 6, ...none },
+    ])
   })
 })
 
@@ -370,12 +398,26 @@ describe('workSections', () => {
     expect(working.map((item) => item.issue.id)).toEqual([1, 2])
   })
 
-  it(`shows the ${DONE_SHOWN} latest done issues`, () => {
-    const issues = Array.from({ length: DONE_SHOWN + 2 }, (_, index) =>
-      issue(index + 1, { status: 'done', completedAt: index }),
+  it('orders what is to do by status, those in progress first, then priority, then newest first', () => {
+    const work = source({
+      issues: [
+        issue(1),
+        issue(2, { priority: 2 }),
+        issue(3),
+        issue(4, { priority: 1 }),
+        issue(5, { status: 'in_progress' }),
+      ],
+    })
+    const { todo } = workSections(workItems(work))
+    expect(todo.map((item) => item.issue.id)).toEqual([5, 4, 2, 3, 1])
+  })
+
+  it('puts all completed issues together, done or canceled, the latest first', () => {
+    const issues = Array.from({ length: 9 }, (_, index) =>
+      issue(index + 1, { status: index % 2 === 0 ? 'done' : 'canceled', completedAt: index }),
     )
-    const { done } = workSections(workItems(source({ issues })))
-    expect(done.map((item) => item.issue.id)).toEqual([7, 6, 5, 4, 3])
+    const { completed } = workSections(workItems(source({ issues })))
+    expect(completed.map((item) => item.issue.id)).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1])
   })
 })
 
@@ -452,6 +494,14 @@ describe('nextToStart', () => {
     )
     expect(next({ issues, limit: 2 })).toBeNull()
     expect(next({ issues, limit: 2, worktrees: { [ROOT]: [worktree(1)] } })).toBe(4)
+  })
+
+  it('starts none that is not queued, nor one that lost its project', () => {
+    expect(next({ queued: [] })).toBeNull()
+    const issues = autoSource().issues.map((entry) =>
+      entry.id === 4 ? { ...entry, projectId: null } : entry,
+    )
+    expect(next({ issues })).toBe(3)
   })
 
   it('counts neither done nor canceled issues, nor issues of another computer', () => {

@@ -153,9 +153,13 @@ export function TaskRow({
   )
 }
 
+/** How many done tasks the list shows, the latest first. */
+const DONE_SHOWN = 5
+
 /**
- * Every task, by whose move it is, the parts apart by space alone; a long
- * press on a queued one is `onLongPressQueued`.
+ * The tasks handed to an agent, by whose move it is, and the latest done, the
+ * parts apart by space alone; a long press on a queued one is
+ * `onLongPressQueued`.
  */
 export function TaskList({
   computerId,
@@ -168,7 +172,11 @@ export function TaskList({
   sending: readonly number[]
   onLongPressQueued(item: WorkItem): void
 }) {
-  const parts = [sections.needsYou, sections.working, sections.queued, sections.done].filter(
+  // A row says its task's project, which one may not have.
+  const done = sections.completed
+    .filter((item) => item.stage === 'done' && item.issue.projectId !== null)
+    .slice(0, DONE_SHOWN)
+  const parts = [sections.needsYou, sections.working, sections.queued, done].filter(
     (part) => part.length > 0,
   )
   return (

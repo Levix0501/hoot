@@ -8,7 +8,7 @@ import {
   useState,
   type RefObject,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { issueTitle } from '../../../shared/issues'
 import { useAgentTitle } from '../../lib/agent-title'
 import { useMessages } from '../../lib/messages'
@@ -30,8 +30,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dr
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { queuedAgent } from './chat-parts'
-import { WORK_SCROLL, zoomIntoSession } from './fly'
+import { COMPACT_ROW, ROW_PAD, WORK_ROW, WORK_SCROLL, zoomIntoSession } from './fly'
 import { PANEL_PAD, panelPlace, type Box } from './panel-place'
+import { QueueMenu } from './queue-menu'
 import { ROW_LAYOUT, RowBadge, TITLE_INDENT, titleWeight, useWorkSections } from './work-list'
 
 /** The attribute an issue's panel has, which what happens on the page around it goes by. */
@@ -49,21 +50,42 @@ export function boxIn(element: Element, page: Element): Box {
   }
 }
 
+/**
+ * Where the issue's row whose button is `button` is on `page`, for the
+ * issue's panel to open over it: a compact row's as if it had the room over
+ * its title that the others, and the panel, have (see `ROW_LAYOUT`).
+ */
+export function rowBoxIn(button: HTMLElement, page: Element): Box {
+  const row = button.closest(`[${WORK_ROW}]`) ?? button
+  const box = boxIn(row, page)
+  return row.hasAttribute(COMPACT_ROW) ? { ...box, top: box.top - ROW_PAD } : box
+}
+
 /** The issue of the work list with id `issueId`, as the list has it now; `null` once it left. */
 export function useWorkItem(issueId: number): WorkItem | null {
   const sections = useWorkSections()
   return useMemo(
     () =>
-      [...sections.needsYou, ...sections.working, ...sections.queued, ...sections.done].find(
-        (item) => item.issue.id === issueId,
-      ) ?? null,
+      [
+        ...sections.needsYou,
+        ...sections.working,
+        ...sections.queued,
+        ...sections.todo,
+        ...sections.completed,
+      ].find((item) => item.issue.id === issueId) ?? null,
     [sections, issueId],
   )
 }
 
-/** Whether an issue's panel has a side for its agent: its session, what starts it, or what resumes it. */
+/**
+ * Whether an issue's panel has a side for its agent: its session, what
+ * queues the issue for one or starts it, or what resumes it.
+ */
 const hasAgentSide = (item: WorkItem): boolean =>
-  item.sessionId !== null || item.stage === 'queued' || item.savedSessionId !== null
+  item.sessionId !== null ||
+  item.stage === 'todo' ||
+  item.stage === 'queued' ||
+  item.savedSessionId !== null
 
 /**
  * The issue, edited as on its page: its badge and its title, laid out as its
@@ -251,7 +273,9 @@ function Resume({ item }: { item: WorkItem }) {
  * The issue's agent: its session's terminal, which takes the keyboard, once
  * its agent ended with why under it (see `SessionEnded`), and over it, level
  * with the issue's title, the button that grows it into its session's page;
- * in the queue, what starts it; with its session closed, what resumes it.
+ * for an issue to do, what adds it to the queue, once it has a project, where
+ * its agent works; in the queue, what starts it; with its session closed,
+ * what resumes it.
  * Its width is the panel's to set (see `WorkPanel`), and includes the line
  * between the sides: on the issue's, the line would move the title by its
  * own width, which differs between screens.
@@ -312,6 +336,20 @@ function AgentSide({
           <TerminalView key={session.id} sessionId={session.id} focused />
           <SessionEnded session={session} inPlace />
         </>
+      ) : item.stage === 'todo' ? (
+        <div className="flex flex-1 items-center justify-center">
+          <QueueMenu
+            size="sm"
+            align="center"
+            disabled={item.issue.projectId === null}
+            onPick={(agent) => {
+              flushSync(() => useWorkQueue.getState().enqueue(item.issue.id, agent))
+              // To the agent picked, which is there instead, and can be changed.
+              sideRef.current?.querySelector('button')?.focus()
+            }}
+            testId="work-panel-queue"
+          />
+        </div>
       ) : item.stage === 'queued' ? (
         <QueuedStart item={item} />
       ) : (
@@ -413,7 +451,7 @@ export function WorkPanel({
       if (room.clientWidth === last.width && room.clientHeight === last.height) return
       const row = shownRow()
       if (row === null) onClose()
-      else lay(boxIn(row, room))
+      else lay(rowBoxIn(row, room))
     })
     observer.observe(room)
     return () => observer.disconnect()

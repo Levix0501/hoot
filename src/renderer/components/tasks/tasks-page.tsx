@@ -10,8 +10,8 @@ import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
 import { dropOnManualIssue } from './manual-issue'
 import type { Box } from './panel-place'
-import { SideToggle, WorkList } from './work-list'
-import { boxIn, WORK_PANEL, WorkPanel } from './work-panel'
+import { SideToggle, WorkList, type OpenWork } from './work-list'
+import { rowBoxIn, WORK_PANEL, WorkPanel } from './work-panel'
 
 /** Whether a drag carries files from outside the window. */
 const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes('Files')
@@ -37,7 +37,7 @@ const openReview = (item: WorkItem) => showChanges(item.issue.id)
 
 /**
  * The Tasks page: on its left the chat where needs are said and become
- * issues (see `IssueChat`), on its right the work they became (see
+ * issues (see `IssueChat`), on its right all of this computer's issues (see
  * `WorkList`); where the page has no room for both, one of them, with a
  * button in its top row that shows the other. A click on an issue's row of
  * the work list opens the issue's panel over the page (see `WorkPanel`),
@@ -64,12 +64,12 @@ export function TasksPage() {
       }),
     [],
   )
-  const openPanel = (item: WorkItem, row: HTMLElement) => {
+  const openPanel = useCallback<OpenWork>((issueId, row) => {
     const page = pageRef.current
     if (page === null) return
     showChanges(null)
-    setPanel({ issueId: item.issue.id, from: boxIn(row, page) })
-  }
+    setPanel({ issueId, from: rowBoxIn(row, page) })
+  }, [])
   // Entering a child counts too, and leaving one; the drag left the page once they even out.
   const depth = useRef(0)
   return (

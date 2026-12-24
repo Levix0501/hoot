@@ -4,6 +4,16 @@ import { useAppStore } from '../../store/app-store'
 /** The attribute an issue's row in the work list has, with the issue's id. */
 export const WORK_ROW = 'data-work-row'
 
+/** The room the work list's rows have over their title's line (see `ROW_LAYOUT`). */
+export const ROW_PAD = 8
+
+/** What marks a row of the work list without that room, nor any under the line (see `CompactRow`). */
+export const COMPACT_ROW = 'data-compact-row'
+
+/** An issue's row in the work list; `null` while the page does not have it. */
+export const rowOf = (issueId: number): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[${WORK_ROW}="${issueId}"]`)
+
 /** What marks the part of the work list that scrolls. */
 export const WORK_SCROLL = 'data-work-scroll'
 
@@ -44,6 +54,12 @@ export function flyToRow(from: Element | null, issueId: number, commit: () => vo
   const name = `work-${issueId}`
   // What it was, as the page is now, carries the name its row has once committed.
   from.style.viewTransitionName = name
+  if (from.hasAttribute(COMPACT_ROW)) {
+    // With the room its row has once committed, which moves nothing around it:
+    // their titles then lie on each other as the one fades into the other.
+    from.style.height = `${from.offsetHeight + 2 * ROW_PAD}px`
+    from.style.marginBlock = `${-ROW_PAD}px`
+  }
   const lift = document.createElement('style')
   lift.textContent =
     `::view-transition-group(${name}) { z-index: 1; border-radius: 12px; background: var(--background); }` +
@@ -55,7 +71,7 @@ export function flyToRow(from: Element | null, issueId: number, commit: () => vo
     // What stays of it on the page, such as an emptied title, is not the row.
     from.style.viewTransitionName = ''
     flushSync(commit)
-    const landing = document.querySelector<HTMLElement>(`[${WORK_ROW}="${issueId}"]`)
+    const landing = rowOf(issueId)
     // A row the narrow page keeps out of sight is not there to land in.
     if (landing === null || landing.getClientRects().length === 0) return
     reveal(landing)

@@ -1,7 +1,12 @@
 import { AUTO_START_OFF } from '../../shared/auto-start'
 import type { SavedSessionInfo } from '../../shared/chats'
 import type { Project } from '../../shared/ipc'
-import { isCompleted, type Issue, type IssuePriority } from '../../shared/issues'
+import {
+  compareInGroup,
+  STATUS_GROUP_ORDER,
+  type Issue,
+  type IssuePriority,
+} from '../../shared/issues'
 import { parseRemoteId } from '../../shared/remote'
 import type { ToolId } from '../../shared/tools'
 import type { QueuedIssue } from '../../shared/work-queue'
@@ -9,16 +14,16 @@ import { issueWorktree, type WorktreeInfo } from '../../shared/worktrees'
 import { sessionState, type SessionState, type StateSource } from '../lib/session-state'
 
 /**
- * The work the Tasks page lists: this computer's issues once handed to
- * an agent, by whose move it is. An issue waits on the user while one of its
- * agents asks something, stopped on an error, or is done or at rest, and
- * while none of them runs; it is worked on while one works; it is in the
- * queue until its agent is started; and the latest done issues close the
- * list.
+ * The work the Tasks page lists: all of this computer's issues. Those handed
+ * to an agent come first, by whose move it is: an issue waits on the user
+ * while one of its agents asks something, stopped on an error, or is done or
+ * at rest, and while none of them runs; it is worked on while one works; and
+ * it is in the queue until its agent is started. Then come the issues no
+ * agent has, which are to do, and at the end the completed ones.
  */
 
-/** Where an issue of the list is: whose move it is, or that it is done. */
-export type WorkStage = 'needs-you' | 'working' | 'queued' | 'done'
+/** Where an issue of the list is: whose move it is, that no agent has it, or how it was completed. */
+export type WorkStage = 'needs-you' | 'working' | 'queued' | 'todo' | 'done' | 'canceled'
 
 /** A session as the list goes by it. */
 export interface WorkSession extends StateSource {
@@ -43,7 +48,7 @@ export interface WorkAgent {
 export interface WorkItem {
   issue: Issue
   stage: WorkStage
-  /** The light of its agents, which the list shows; `null` in the queue and once done. */
+  /** The light of its agents, which the list shows; `null` before they start, and once it is completed. */
   state: SessionState | null
   /** The open session whose state that is, which a click shows; `null` for none. */
   sessionId: string | null
@@ -52,20 +57,23 @@ export interface WorkItem {
    * worktree, which a click opens again; `null` otherwise.
    */
   savedSessionId: string | null
+  /** Its project's folder; empty for an issue without a project, which no agent can start on. */
   projectRoot: string
+  /** Its project's name; empty for an issue without a project. */
   projectName: string
-  /** The worktree its agents work in; `null` before they start, and once it is done. */
+  /** The worktree its agents work in; `null` before they start, and once it is completed. */
   worktree: WorktreeInfo | null
-  /** The agent it is queued for, or that works on it; `null` once it is done. */
+  /** The agent it is queued for, or that works on it; `null` while it is to do, and once it is completed. */
   agent: WorkAgent | null
   /** Its place in the queue; `null` out of it. */
   queued: QueuedIssue | null
   /**
    * Milliseconds since the Unix epoch, since when it is where it is: in the
-   * queue since it was added, done since it was done, and otherwise since
-   * the light of the session it shows last changed where its agent is (see
-   * `UiSession.stateSince`), or without an open session, since the latest
-   * saved one was last opened; `null` where that is not known.
+   * queue since it was added, to do since it was created, completed since it
+   * was, and otherwise since the light of the session it shows last changed
+   * where its agent is (see `UiSession.stateSince`), or without an open
+   * session, since the latest saved one was last opened; `null` where that is
+   * not known.
    */
   since: number | null
 }
@@ -82,9 +90,6 @@ export interface WorkSource {
   /** The issues whose worktree is being created for their agent. */
   sending: readonly number[]
 }
-
-/** How many done issues the list shows, the latest first. */
-export const DONE_SHOWN = 5
 
 /**
  * How soon each state of an issue's agents calls for the user, the soonest
@@ -171,12 +176,13 @@ function inWorktree(
 }
 
 /**
- * The issues of the list, unordered: this computer's issues of its projects
- * that are done, that have a worktree of their own, as one an agent was sent
- * them in, or that are in the queue. A queued issue stays in the queue while
- * its worktree is being created, also once Git lists the worktree, until
- * Hoot takes it out of the queue as its agent gets it; one being sent whose
- * worktree shows before its agent's session does is starting.
+ * The issues of the list, unordered: all of this computer's, but those of a
+ * project that left the window's list. A queued issue stays in the queue
+ * while its worktree is being created, also once Git lists the worktree,
+ * until Hoot takes it out of the queue as its agent gets it; one being sent
+ * whose worktree shows before its agent's session does is starting. One that
+ * lost its project is to do, also while the queue keeps its place: its agent
+ * would start in a worktree of the project.
  */
 export function workItems(source: WorkSource): WorkItem[] {
   const queue = new Map(source.queued.map((entry) => [entry.issueId, entry]))
@@ -186,23 +192,26 @@ export function workItems(source: WorkSource): WorkItem[] {
     // Another computer's issues are that computer's work.
     if (parseRemoteId(issue.id) !== null) continue
     const project = source.projects.find((candidate) => candidate.id === issue.projectId)
-    if (project === undefined) continue
-    const base = { issue, projectRoot: project.root, projectName: project.name }
-    if (issue.status === 'done') {
-      items.push({
-        ...base,
-        stage: 'done',
-        state: null,
-        sessionId: null,
-        savedSessionId: null,
-        worktree: null,
-        agent: null,
-        queued: null,
-        since: issue.completedAt,
-      })
+    if (project === undefined && issue.projectId !== null) continue
+    const base = { issue, projectRoot: project?.root ?? '', projectName: project?.name ?? '' }
+    // With no agent on it.
+    const unstarted = {
+      ...base,
+      state: null,
+      sessionId: null,
+      savedSessionId: null,
+      worktree: null,
+      agent: null,
+      queued: null,
+    }
+    if (issue.status === 'done' || issue.status === 'canceled') {
+      items.push({ ...unstarted, stage: issue.status, since: issue.completedAt })
       continue
     }
-    if (isCompleted(issue.status)) continue
+    if (project === undefined) {
+      items.push({ ...unstarted, stage: 'todo', since: issue.createdAt })
+      continue
+    }
     const queued = queue.get(issue.id)
     const sent = sending.has(issue.id)
     const worktree =
@@ -211,20 +220,17 @@ export function workItems(source: WorkSource): WorkItem[] {
         : issueWorktree(source.worktrees[project.root] ?? [], issue.id)
     if (worktree !== null) {
       items.push(inWorktree(source, base, worktree, sent))
-      continue
+    } else if (queued !== undefined) {
+      items.push({
+        ...unstarted,
+        stage: 'queued',
+        agent: { toolId: queued.agent.harness, providerId: queued.agent.providerId },
+        queued,
+        since: queued.queuedAt,
+      })
+    } else {
+      items.push({ ...unstarted, stage: 'todo', since: issue.createdAt })
     }
-    if (queued === undefined) continue
-    items.push({
-      ...base,
-      stage: 'queued',
-      state: null,
-      sessionId: null,
-      savedSessionId: null,
-      worktree: null,
-      agent: { toolId: queued.agent.harness, providerId: queued.agent.providerId },
-      queued,
-      since: queued.queuedAt,
-    })
   }
   return items
 }
@@ -237,13 +243,16 @@ export interface WorkSections {
   working: WorkItem[]
   /** By priority, then in the order they were added. */
   queued: WorkItem[]
-  /** The latest done first, `DONE_SHOWN` of them at most. */
-  done: WorkItem[]
+  /** Those in progress first, on which the user works alone; then by priority, then the newest first. */
+  todo: WorkItem[]
+  /** Those done and those canceled, the latest first. */
+  completed: WorkItem[]
 }
 
 export function workSections(items: readonly WorkItem[]): WorkSections {
   const at = (stage: WorkStage) => items.filter((item) => item.stage === stage)
   const urgency = (item: WorkItem) => URGENCY[item.state ?? 'ended']
+  const statusOrder = (item: WorkItem) => STATUS_GROUP_ORDER.indexOf(item.issue.status)
   return {
     needsYou: at('needs-you').toSorted(
       (a, b) => urgency(a) - urgency(b) || a.issue.id - b.issue.id,
@@ -257,9 +266,12 @@ export function workSections(items: readonly WorkItem[]): WorkSections {
         priorityOrder(a.issue.priority) - priorityOrder(b.issue.priority) ||
         (a.queued?.queuedAt ?? 0) - (b.queued?.queuedAt ?? 0),
     ),
-    done: at('done')
-      .toSorted((a, b) => (b.issue.completedAt ?? 0) - (a.issue.completedAt ?? 0))
-      .slice(0, DONE_SHOWN),
+    todo: at('todo').toSorted(
+      (a, b) => statusOrder(a) - statusOrder(b) || compareInGroup(a.issue, b.issue),
+    ),
+    completed: items
+      .filter((item) => item.stage === 'done' || item.stage === 'canceled')
+      .toSorted((a, b) => compareInGroup(a.issue, b.issue)),
   }
 }
 

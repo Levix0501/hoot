@@ -395,8 +395,8 @@ export interface AppState {
   /**
    * The pane a split just added, by its row and id, while it waits for a
    * session to start in it from the menu it opens with: it goes once the
-   * menu closes without one (`starting` false), or once what was picked
-   * started nothing there.
+   * menu closes without one (`starting` false), also as another row or page
+   * shows, or once what was picked started nothing there.
    */
   pendingPane: { strip: string; paneId: string; starting: boolean } | null
   /** Whether a line between panes is being dragged. */
@@ -2200,13 +2200,17 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Has the sidebar follow the current page, which has just become so,
-   * however it did: while Projects is chosen, the sidebar then shows the
-   * project the page is in, also another computer's, and the row of its
-   * session. A page of no project leaves it as it is.
+   * Has the rest of the window follow the current page, which has just
+   * become so, however it did. While Projects is chosen, the sidebar then
+   * shows the project the page is in, also another computer's, and the row
+   * of its session; a page of no project leaves it as it is. A pane a split
+   * just added goes, as its menu does, once its row is not the one shown.
    */
   const followCurrentPage = () => {
-    const { currentPage: page, projects } = get()
+    const { currentPage: page, projects, pendingPane } = get()
+    if (pendingPane !== null && pageTab(get(), page)?.strip !== pendingPane.strip) {
+      get().dropPendingPane(pendingPane.paneId)
+    }
     const root =
       page?.kind === 'project'
         ? page.root

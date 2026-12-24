@@ -1,5 +1,35 @@
 # hoot
 
+## 0.2.0
+
+### Minor Changes
+
+- [`259fbdc`](https://github.com/Levix0501/hoot/commit/259fbdce4d7780688b5333e78e3eb9b697de56be) - The Tasks page lists every task: under those being worked on and queued come the ones to do, which you can add to the queue right there, and then everything done or canceled, by day.
+
+- [`5dcb1e3`](https://github.com/Levix0501/hoot/commit/5dcb1e3b4ecd434040b8a1f0386cb4693fe5ec3a) - Hoot and its phone app now come in German, Spanish, French, Italian, Brazilian Portuguese, Russian, Turkish, Simplified and Traditional Chinese, Japanese and Korean as well as English: both follow the language of your system, and Settings › Appearance lets you pick another for Hoot on the computer.
+
+- [`81a4fbd`](https://github.com/Levix0501/hoot/commit/81a4fbdf5a477e9b0f95cbffedd95a1967b9ee69) - Closing a project's last session or deleting its worktree no longer jumps to another project: each project has a page of its own, shown while nothing is open in it, where you start an agent, Terminal, the browser or a new worktree, or open one of its last sessions again.
+
+- [`21c74b9`](https://github.com/Levix0501/hoot/commit/21c74b96f908f44533ded4c3fe1a033133f28a0f) - The projects in the sidebar's left column can be dragged into another order, which Hoot keeps and uses wherever it lists projects.
+
+- [`92c8d99`](https://github.com/Levix0501/hoot/commit/92c8d998781a5ab4231393896600fee8e1f2e29f) - The settings have a Skills page that shows the skills your agents have, for every project and in each, where you install more from a GitHub link as with `npx skills add`, picking the skills, their scope and the agents that get them, and where you update or remove them.
+
+- [`7ec7812`](https://github.com/Levix0501/hoot/commit/7ec78126c420a5f872363ef484003b967cf4002e) - Every task on the Tasks page opens in a panel of the same size, as large as the page, instead of one over its row that was smaller the lower the row was and the less the task had to show.
+
+### Patch Changes
+
+- [`81a4fbd`](https://github.com/Levix0501/hoot/commit/81a4fbdf5a477e9b0f95cbffedd95a1967b9ee69) - A task that starts by itself, or that you start on the Tasks page, no longer switches the sidebar to its project.
+
+- [`80fd054`](https://github.com/Levix0501/hoot/commit/80fd054e460bf20eb4657d5d7838749005e2cdd7) - Markdown files outside your projects no longer open in windows of their own: opened from Finder, dropped on Hoot or ⌘-clicked in a session (Ctrl-clicked on Windows), they open in a tab beside what you are viewing, and files and localhost pages ⌘-clicked in a chat open beside that chat.
+
+- [`055fa90`](https://github.com/Levix0501/hoot/commit/055fa908ca4ef09a83e1068bddb45c3c131a7c30) - Notes on a page's elements are sent to the agent as text alone, without pictures, and say exactly which element each is on, also among many alike, such as the buttons of a list.
+
+- [`b9d89e8`](https://github.com/Levix0501/hoot/commit/b9d89e882feefa4f74ddd858186c47083558d7f5) - The sidebar and the Tasks page no longer show Merge and Review for a task whose agent stopped without changing anything.
+
+- [`efb5d9f`](https://github.com/Levix0501/hoot/commit/efb5d9f67766ed2cfa7bae1e62a66d589aa25359) - ⌘D keeps splitting after the session beside a new split closes before anything was opened in that split.
+
+- [`b64d399`](https://github.com/Levix0501/hoot/commit/b64d399756c8ff3d9e5c9ac172ea2946a7b05fb8) - The Tasks page's list shows each task's priority until the task is done, with icons that tell low, medium and high apart at a glance.
+
 ## 0.1.0
 
 ### Minor Changes

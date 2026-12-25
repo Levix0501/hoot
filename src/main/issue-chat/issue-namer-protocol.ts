@@ -32,7 +32,7 @@ Reply in exactly this form, with nothing before or after it:
 <branch>...</branch>
 </issue>
 
-- title: one line that says what is to be done, by which the user tells the issue from the others in a list. When they ask for several things, it says what these come to together, not only the first. It starts with a verb, has at most ${TITLE_LENGTH} characters and no period at the end. It is in the language the user writes in, with code names, paths and quoted interface text as they are.
+- title: one line that says what is to be done, by which the user tells the issue from the others in a list. When they ask for several things, it says what these come to together, not only the first. It starts with a verb, or ends with one in a language that puts it last, such as Japanese, and has at most ${TITLE_LENGTH} characters and no period at the end. It is in the language the user writes in, with code names, paths and quoted interface text as they are.
 ${PRIORITY_RULE} Say nothing about the priority in the title.
 ${BRANCH_RULE}
 

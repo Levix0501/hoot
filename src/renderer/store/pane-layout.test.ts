@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   activateTab,
+  changesTab,
   dividers,
   dividerToMove,
   dropSide,
@@ -52,17 +53,18 @@ function twoPanes(): PaneLayout {
 }
 
 describe('tabs', () => {
-  it("names sessions, files and a project's own pages apart", () => {
+  it("names sessions, files, a worktree's changes and a project's own pages apart", () => {
     expect(tabTarget(sessionTab('s:1'))).toEqual({ kind: 'session', key: 's:1' })
     expect(tabTarget(fileTab('/G', 'a/session:b'))).toEqual({
       kind: 'file',
       folder: '/G',
       path: 'a/session:b',
     })
+    expect(tabTarget(changesTab('C:\\G'))).toEqual({ kind: 'changes', projectRoot: 'C:\\G' })
     expect(tabTarget(projectPageTab('tasks'))).toEqual({ kind: 'page', page: 'tasks' })
     expect(tabTarget(projectPageTab('new-task'))).toEqual({ kind: 'page', page: 'new-task' })
     expect(hasProjectPage(onePane(a, projectPageTab('tasks')))).toBe(true)
-    expect(hasProjectPage(onePane(a, f))).toBe(false)
+    expect(hasProjectPage(onePane(a, f, changesTab('/G')))).toBe(false)
   })
 })
 
@@ -388,9 +390,9 @@ describe('withOpenTabs', () => {
     expect(withOpenTabs(layout, [a, b])).toBe(layout)
   })
 
-  it("keeps the tabs of a project's own pages, which are open there alone", () => {
-    const pages = [projectPageTab('project'), projectPageTab('routines')]
-    const layout = onePane(pages[0]!, a, pages[1]!)
+  it("keeps the tabs of changes and of a project's own pages, which are open there alone", () => {
+    const pages = [projectPageTab('project'), projectPageTab('routines'), changesTab('/G')]
+    const layout = onePane(pages[0]!, a, pages[1]!, pages[2]!)
     expect(withOpenTabs(layout, [a])).toBe(layout)
     expect(layoutTabs(withOpenTabs(layout, [f])!)).toEqual([...pages, f])
     expect(layoutTabs(withOpenTabs(layout, [])!)).toEqual(pages)

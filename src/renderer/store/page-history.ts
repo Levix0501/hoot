@@ -13,16 +13,25 @@ export interface ProjectPage {
   root: string
 }
 
+/** What a worktree changed, by its root and its project's. */
+export interface ChangesPage {
+  kind: 'changes'
+  projectRoot: string
+  worktreePath: string
+}
+
 /**
  * What the window shows: in its main area a session, an open file, a web
- * page or a project's own page, in the panes of its row of tabs, or in place
- * of the sidebar and the main area the settings. A web page names its row of
- * tabs (see `tabStrip`), with its browser tab's id (see `browser-store.ts`).
+ * page, what a worktree changed or a project's own page, in the panes of its
+ * row of tabs, or in place of the sidebar and the main area the settings. A
+ * web page names its row of tabs (see `tabStrip`), with its browser tab's id
+ * (see `browser-store.ts`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
   | { kind: 'file'; folder: PanelFolder; path: string }
   | { kind: 'browser'; strip: string; id: string }
+  | ChangesPage
   | ProjectPage
   | { kind: 'settings' }
 
@@ -36,6 +45,10 @@ export function filePage(folder: PanelFolder, path: string): Page {
 
 export function browserPage(strip: string, id: string): Page {
   return { kind: 'browser', strip, id }
+}
+
+export function changesPage(projectRoot: string, worktreePath: string): ChangesPage {
+  return { kind: 'changes', projectRoot, worktreePath }
 }
 
 /** A project's own page: its default page, or the one of `kind`. */
@@ -72,6 +85,8 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'file' && folderKey(b.folder) === folderKey(a.folder) && b.path === a.path
     case 'browser':
       return b.kind === 'browser' && b.id === a.id
+    case 'changes':
+      return b.kind === 'changes' && b.worktreePath === a.worktreePath
     case 'project':
     case 'tasks':
     case 'new-task':

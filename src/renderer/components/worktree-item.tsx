@@ -15,6 +15,7 @@ import { api } from '../lib/api'
 import { rich, useMessages } from '../lib/messages'
 import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
+import type { ChangedFile } from '../lib/worktree-changes'
 import {
   currentSessionId,
   shownSessionName,
@@ -22,7 +23,6 @@ import {
   worktreeTitleOf,
   type UiSession,
 } from '../store/app-store'
-import { showChanges } from '../store/review-store'
 import type { WorktreeRow } from '../store/worktree-rows'
 import { MergeSubmenu } from './merge-menu-entries'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
@@ -51,7 +51,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/contex
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 import { Spinner } from './ui/spinner'
-import { WorktreeActions, WorktreeActionsRoom, type ReadyWork } from './worktree-actions'
+import { WorktreeActions, WorktreeActionsRoom } from './worktree-actions'
 
 /**
  * What the menus say about a locked worktree, below Delete or Remove, which
@@ -74,7 +74,7 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
 /**
  * What a worktree's `⋯` menu and its context menu hold, the same in both:
  * while its issue's agent stopped with changes to take over (see
- * `useReadyWork`), first Review, which opens its changes over the page; the
+ * `useReadyWork`), first Review, which shows its changes in their tab; the
  * agents to start a session with in the worktree, and Terminal, which starts
  * a Terminal session in it; New Worktree…, which opens the New Worktree
  * dialog for a worktree made from this one; Merge, which has the agent that
@@ -99,7 +99,7 @@ export function WorktreeMenuEntries({
   projectRoot: string
   worktree: WorktreeRow
   /** What it has for the user to take over (see `useReadyWork`). */
-  ready: ReadyWork | null
+  ready: readonly ChangedFile[] | null
   /** The prefix of the items' test ids, which tells the `⋯` menu from the context menu. */
   testId: string
 }) {
@@ -107,6 +107,7 @@ export function WorktreeMenuEntries({
   const openNewWorktreeDialog = useAppStore((state) => state.openNewWorktreeDialog)
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   const removeMissingWorktree = useAppStore((state) => state.removeMissingWorktree)
+  const showChanges = useAppStore((state) => state.showChanges)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
   const { Item, Separator, Sub, SubTrigger, SubContent } = components
 
@@ -151,7 +152,10 @@ export function WorktreeMenuEntries({
     <>
       {ready !== null && (
         <>
-          <Item onClick={() => showChanges(ready.item.issue.id)} data-testid={`${testId}-review`}>
+          <Item
+            onClick={() => showChanges(projectRoot, worktree.path)}
+            data-testid={`${testId}-review`}
+          >
             <FileDiffIcon />
             {t.worktrees.review}
           </Item>
@@ -237,7 +241,7 @@ export function WorktreeItem({
   /** The closed session whose row it is; `null` where that is an open one's, or none's. */
   closed: SavedSessionInfo | null
   first: boolean
-  ready: ReadyWork | null
+  ready: readonly ChangedFile[] | null
   deleting: boolean
 }) {
   const t = useMessages()
@@ -461,7 +465,12 @@ export function WorktreeItem({
           />
         )}
         {actions !== null && (
-          <WorktreeActions work={actions} className={cn(deleting && 'opacity-50')} />
+          <WorktreeActions
+            projectRoot={projectRoot}
+            worktreePath={worktree.path}
+            files={actions}
+            className={cn(deleting && 'opacity-50')}
+          />
         )}
       </ContextMenuTrigger>
 

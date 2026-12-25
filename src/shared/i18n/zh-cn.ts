@@ -151,6 +151,7 @@ export const zhCN: Messages = {
     closeFile: '关闭文件',
     newPage: '新页面',
     closePage: '关闭页面',
+    changes: '更改',
   },
 
   newTab: {
@@ -563,7 +564,7 @@ export const zhCN: Messages = {
     couldNotChangeQueue: '无法更改队列。',
     notInQueue: '此任务已不在队列中。',
     changes: {
-      none: '还没有文件更改',
+      none: '没有文件更改',
       showFiles: '显示文件列表',
       hideFiles: '隐藏文件列表',
       expandAll: '展开所有差异',

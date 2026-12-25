@@ -1,9 +1,8 @@
-import type { ChangeTypes } from '@pierre/diffs'
+import type { ChangeTypes, CodeView as DiffViewer } from '@pierre/diffs'
 import { CodeView, type CodeViewHandle, type CodeViewItem } from '@pierre/diffs/react'
 import type { GitStatus } from '@pierre/trees'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import {
-  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   Columns2Icon,
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,22 +31,27 @@ import {
 import { api } from '../../lib/api'
 import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
+import { sessionState } from '../../lib/session-state'
 import { cn } from '../../lib/utils'
 import { hasLines, type ChangedFile } from '../../lib/worktree-changes'
 import { useAppStore } from '../../store/app-store'
 import {
+  changesView,
+  FILES_WIDTH,
   filesToReview,
+  NEW_VIEW,
   noteAgentAtWork,
+  setChangesView,
   takeChanges,
   UNREAD,
   useChanges,
+  type ChangesView,
+  type DiffMode,
   type ReadChanges,
 } from '../../store/changes-store'
 import { readyToReview, type WorkItem } from '../../store/work-items'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { TREE_STYLE } from '../files/file-tree-pane'
-import { StatusIcon } from '../issues/issue-icons'
-import { StateLight } from '../state-light'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,17 +62,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { MergeMenu } from './merge-menu'
 
 /**
- * What an issue's worktree changed (see `WorktreeChange`), read as this
- * starts, and again as the issue's light changes, as when its agent stops,
- * also while the window is in the background, and as the window comes to the
- * front, as after a file changed elsewhere. Nothing is read without an issue.
+ * What a worktree changed (see `WorktreeChange`), read as this starts, and
+ * again as `light`, the light of its agents, changes, as when one stops, also
+ * while the window is in the background, and as the window comes to the
+ * front, as after a file changed elsewhere. Nothing is read without a
+ * worktree. With `atRest`, its agent is at rest (see `takeChanges`).
  */
-export function useItemChanges(item: WorkItem | null): ReadChanges {
-  const projectRoot = item?.projectRoot ?? null
-  const worktreePath = item?.worktree?.path ?? null
-  const light = item?.state ?? null
-  const atRest = item !== null && readyToReview(item)
-
+function useReadChanges(
+  projectRoot: string | null,
+  worktreePath: string | null,
+  light: string | null,
+  atRest: boolean,
+): ReadChanges {
   useEffect(() => {
     if (projectRoot === null || worktreePath === null) return
     // The read begun last, whose result alone counts.
@@ -105,7 +111,14 @@ export function useFilesToReview(item: WorkItem | null): readonly ChangedFile[] 
   useEffect(() => {
     if (worktreePath !== null && !ready) noteAgentAtWork(worktreePath)
   }, [worktreePath, ready])
-  return filesToReview(useItemChanges(ready ? item : null))
+  return filesToReview(
+    useReadChanges(
+      item?.projectRoot ?? null,
+      ready ? worktreePath : null,
+      item?.state ?? null,
+      ready,
+    ),
+  )
 }
 
 /** The colors of lines added and removed, as Git's. */
@@ -212,10 +225,11 @@ function IconControl({
  * that worked in the worktree, or opening the agents to merge with (see
  * `MergeMenu`).
  */
-function MergeButton({ item }: { item: WorkItem }) {
+function MergeButton({ projectRoot, worktreePath }: { projectRoot: string; worktreePath: string }) {
   return (
     <MergeMenu
-      item={item}
+      projectRoot={projectRoot}
+      worktreePath={worktreePath}
       align="end"
       testId="changes-merge-agent"
       trigger={
@@ -262,8 +276,6 @@ pre {
 }
 `
 
-/** How a file's lines show: one column, old beside new, or old beside new on a wide enough view. */
-type DiffMode = 'unified' | 'split' | 'auto'
 const NEXT_MODE: Record<DiffMode, DiffMode> = { unified: 'split', split: 'auto', auto: 'unified' }
 const MODE_ICONS: Record<DiffMode, typeof Rows2Icon> = {
   unified: Rows2Icon,
@@ -283,68 +295,48 @@ function storedFilesOpen(): boolean {
   }
 }
 
-/** The changed files' pane: 250 px at first, 200 px to 60% of the changes as dragged, hidden when dragged under 100 px. */
-const TREE_WIDTH = 250
-const TREE_LEAST = 200
-const TREE_CLOSE = 100
+/**
+ * How narrow the changed files' pane gets as it is dragged, in CSS pixels,
+ * and how narrow a drag hides it. It takes 60% of the changes at most, also
+ * as they get narrower.
+ */
+const FILES_LEAST = 200
+const FILES_CLOSE = 100
 
 /** No files, while there are none to show. */
 const NO_FILES: readonly ChangedFile[] = []
 
-/** What leads the title of the issue whose changes show: its agent's light, once done a tick, else its status. */
-function Lead({ item }: { item: WorkItem }) {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-      {item.stage === 'done' ? (
-        <CheckIcon className="size-3.5 text-muted-foreground/70" />
-      ) : item.state !== null ? (
-        <StateLight state={item.state} />
-      ) : (
-        <StatusIcon status={item.issue.status} className="size-3.5" />
-      )}
-    </span>
-  )
-}
-
-/** The title of the issue whose changes show, after its agent's light. */
-export function ChangesTitle({ item }: { item: WorkItem }) {
-  return (
-    <span className="flex min-w-0 items-center gap-2.5 ps-1.5" data-testid="changes-title">
-      <Lead item={item} />
-      <span className="truncate text-sm/5" data-user-text="">
-        {item.issue.title}
-      </span>
-    </span>
-  )
-}
-
 /**
- * What an issue's worktree changed: a row with `lead` (as the issue's
- * title), the lines added and removed, the diffs' own controls, Merge, what
- * shows or hides the changed files, and `end`; under it the diffs, file
- * after file, each under a head that folds it, and beside them the changed
- * files as a tree, where a click scrolls the diffs to a file. Deleted files,
- * and files without lines to show, start folded.
+ * The page of what a worktree changed, which its Review opens, on the Tasks
+ * page or in the sidebar, in a tab of the worktree's row: a line with the
+ * lines added and removed, the diffs' own controls, Merge, and what shows or
+ * hides the changed files; under it the diffs, file after file, each under a
+ * head that folds it, and beside them the changed files as a tree, where a
+ * click scrolls the diffs to a file. Deleted files, and files without lines
+ * to show, start folded. It shows as it was left when its tab shows again
+ * (see `ChangesView`).
  */
-export function ChangesView({
-  item,
-  changes,
-  lead,
-  end,
+export function ChangesPage({
+  projectRoot,
+  worktreePath,
 }: {
-  item: WorkItem
-  changes: ReadChanges
-  lead?: ReactNode
-  end?: ReactNode
+  projectRoot: string
+  worktreePath: string
 }) {
   const t = useMessages()
-  const { files, failure } = changes
+  const lights = useAppStore((state) =>
+    state.sessions
+      .filter((session) => session.worktreePath === worktreePath)
+      .map(sessionState)
+      .join(),
+  )
+  const { files, failure } = useReadChanges(projectRoot, worktreePath, lights, false)
   const list = files ?? NO_FILES
-  const [wrap, setWrap] = useState(false)
-  const [mode, setMode] = useState<DiffMode>('auto')
-  // The files folded, once the user folded or unfolded one; till then the
-  // deleted ones. Those without lines always are.
-  const [folds, setFolds] = useState<ReadonlySet<string> | null>(null)
+  const view = useChanges((state) => state.views[worktreePath]) ?? NEW_VIEW
+  const { wrap, mode, folds, filesWidth } = view
+  const setView = (change: Partial<ChangesView>) => setChangesView(worktreePath, change)
+  // Till the user folds or unfolds one, the deleted files are folded. Those
+  // without lines always are.
   const collapsed = useMemo(() => {
     const folded = new Set(
       folds ?? list.filter((file) => file.type === 'deleted').map((file) => file.path),
@@ -354,8 +346,7 @@ export function ChangesView({
   }, [folds, list])
   const foldable = useMemo(() => list.filter(hasLines), [list])
   const [filesOpen, setFilesOpen] = useState(storedFilesOpen)
-  const [treeWidth, setTreeWidth] = useState(TREE_WIDTH)
-  const view = useRef<CodeViewHandle<undefined, undefined>>(null)
+  const diffs = useRef<CodeViewHandle<undefined, undefined>>(null)
   const total = useMemo(
     () => ({
       added: list.reduce((sum, file) => sum + file.added, 0),
@@ -365,7 +356,6 @@ export function ChangesView({
   )
   const anyOpen = foldable.some((file) => !collapsed.has(file.path))
   const ModeIcon = MODE_ICONS[mode]
-  const some = list.length > 0
 
   const showFiles = (open: boolean) => {
     setFilesOpen(open)
@@ -381,108 +371,112 @@ export function ChangesView({
     if (collapsed.has(path) && foldable.some((file) => file.path === path)) {
       const next = new Set(collapsed)
       next.delete(path)
-      setFolds(next)
+      setView({ folds: next })
     }
-    requestAnimationFrame(() => view.current?.scrollTo({ type: 'item', id: path, align: 'start' }))
+    requestAnimationFrame(() => diffs.current?.scrollTo({ type: 'item', id: path, align: 'start' }))
   }
 
+  if (list.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="changes">
+        {files !== null ? (
+          <ChangesEmpty />
+        ) : (
+          failure !== null && (
+            <p
+              className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
+              data-testid="changes-failure"
+            >
+              {failure}
+            </p>
+          )
+        )}
+      </div>
+    )
+  }
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col', COUNT_COLORS)} data-testid="changes">
+    <div
+      className={cn('@container/changes flex min-h-0 flex-1 flex-col', COUNT_COLORS)}
+      data-testid="changes"
+    >
       <div
         className="flex h-12 shrink-0 items-center gap-1.5 border-b px-2"
         data-testid="changes-header"
       >
-        {lead}
-        {some && (
-          <LineCounts added={total.added} removed={total.removed} className="ps-2 text-[13px]" />
-        )}
+        {/* In a pane too narrow for all of the line, the buttons have it. */}
+        <LineCounts
+          added={total.added}
+          removed={total.removed}
+          className="ps-2 text-[13px] @max-[360px]/changes:hidden"
+        />
         <span className="flex-1" />
-        {some && (
-          <>
-            <ControlGroup>
-              <IconControl
-                label={t.tasks.changes.wrap}
-                pressed={wrap}
-                onClick={() => setWrap(!wrap)}
-                testId="changes-wrap"
-              >
-                <WrapTextIcon />
-              </IconControl>
-              <IconControl
-                label={anyOpen ? t.tasks.changes.collapseAll : t.tasks.changes.expandAll}
-                onClick={() =>
-                  setFolds(anyOpen ? new Set(foldable.map((file) => file.path)) : new Set())
-                }
-                testId="changes-fold-all"
-              >
-                {anyOpen ? <ListChevronsDownUpIcon /> : <ListChevronsUpDownIcon />}
-              </IconControl>
-              <IconControl
-                label={t.tasks.changes.switchTo[NEXT_MODE[mode]]}
-                onClick={() => setMode(NEXT_MODE[mode])}
-                testId="changes-mode"
-              >
-                <ModeIcon />
-              </IconControl>
-            </ControlGroup>
-            <MergeButton item={item} />
-            <ControlGroup>
-              <IconControl
-                label={filesOpen ? t.tasks.changes.hideFiles : t.tasks.changes.showFiles}
-                pressed={filesOpen}
-                onClick={() => showFiles(!filesOpen)}
-                testId="changes-files-toggle"
-              >
-                <ListTreeIcon />
-              </IconControl>
-            </ControlGroup>
-          </>
-        )}
-        {end}
-      </div>
-      {files === null ? (
-        failure === null ? (
-          <div className="flex-1" />
-        ) : (
-          <p
-            className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground"
-            data-testid="changes-failure"
+        <ControlGroup>
+          <IconControl
+            label={t.tasks.changes.wrap}
+            pressed={wrap}
+            onClick={() => setView({ wrap: !wrap })}
+            testId="changes-wrap"
           >
-            {failure}
-          </p>
-        )
-      ) : !some ? (
-        <ChangesEmpty />
-      ) : (
-        <div className="relative flex min-h-0 flex-1">
-          <DiffList
-            item={item}
+            <WrapTextIcon />
+          </IconControl>
+          <IconControl
+            label={anyOpen ? t.tasks.changes.collapseAll : t.tasks.changes.expandAll}
+            onClick={() =>
+              setView({ folds: new Set(anyOpen ? foldable.map((file) => file.path) : []) })
+            }
+            testId="changes-fold-all"
+          >
+            {anyOpen ? <ListChevronsDownUpIcon /> : <ListChevronsUpDownIcon />}
+          </IconControl>
+          <IconControl
+            label={t.tasks.changes.switchTo[NEXT_MODE[mode]]}
+            onClick={() => setView({ mode: NEXT_MODE[mode] })}
+            testId="changes-mode"
+          >
+            <ModeIcon />
+          </IconControl>
+        </ControlGroup>
+        <MergeButton projectRoot={projectRoot} worktreePath={worktreePath} />
+        <ControlGroup>
+          <IconControl
+            label={filesOpen ? t.tasks.changes.hideFiles : t.tasks.changes.showFiles}
+            pressed={filesOpen}
+            onClick={() => showFiles(!filesOpen)}
+            testId="changes-files-toggle"
+          >
+            <ListTreeIcon />
+          </IconControl>
+        </ControlGroup>
+      </div>
+      <div className="relative flex min-h-0 flex-1">
+        <DiffList
+          projectRoot={projectRoot}
+          worktreePath={worktreePath}
+          files={list}
+          collapsed={collapsed}
+          onCollapse={(next) => setView({ folds: next })}
+          wrap={wrap}
+          mode={mode}
+          diffs={diffs}
+        />
+        {filesOpen && (
+          <ChangedFilesTree
             files={list}
-            collapsed={collapsed}
-            onCollapse={setFolds}
-            wrap={wrap}
-            mode={mode}
-            view={view}
+            width={filesWidth}
+            onWidth={(width) => setView({ filesWidth: width })}
+            onClose={() => {
+              showFiles(false)
+              setView({ filesWidth: FILES_WIDTH })
+            }}
+            onPick={goTo}
           />
-          {filesOpen && (
-            <ChangedFilesTree
-              files={list}
-              width={treeWidth}
-              onWidth={setTreeWidth}
-              onClose={() => {
-                showFiles(false)
-                setTreeWidth(TREE_WIDTH)
-              }}
-              onPick={goTo}
-            />
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
 
-/** A worktree without changes yet. */
+/** A worktree without changes, as before its agent makes any, or once they are merged. */
 function ChangesEmpty() {
   const t = useMessages()
   return (
@@ -496,34 +490,91 @@ function ChangesEmpty() {
   )
 }
 
-/** The diffs, file after file, each under its head, scrolling on their own. */
-function DiffList({
-  item,
-  files,
-  collapsed,
-  onCollapse,
-  wrap,
-  mode,
-  view,
-}: {
-  item: WorkItem
+/**
+ * What scrolls the diffs back to where they are: the first line in view, as
+ * far from the top as it is now, or a file, where none of its lines are;
+ * `null` at their start. It holds while the files before it change.
+ */
+function placeOf(viewer: DiffViewer<undefined, undefined>): ChangesView['place'] {
+  const top = viewer.getScrollTop()
+  if (top <= 0) return null
+  for (const { id, instance } of viewer.getRenderedItems()) {
+    const start = viewer.getTopForItem(id)
+    if (start === undefined || start + instance.getVirtualizedHeight() <= top) continue
+    // The head of a file whose start is out of view covers the lines at the top.
+    const covered = start < top ? FILE_HEADER_HEIGHT : 0
+    const line = start < top ? instance.getNumericScrollAnchor(top - start + covered) : undefined
+    if (line === undefined) return { type: 'item', id, offset: start - top }
+    const { lineNumber, side } = line
+    return { type: 'line', id, lineNumber, side, offset: start + line.top - top - covered }
+  }
+  return null
+}
+
+interface DiffsProps {
+  projectRoot: string
+  worktreePath: string
   files: readonly ChangedFile[]
   collapsed: ReadonlySet<string>
   onCollapse(next: ReadonlySet<string>): void
   wrap: boolean
-  mode: DiffMode
-  view: RefObject<CodeViewHandle<undefined, undefined> | null>
-}) {
+  diffs: RefObject<CodeViewHandle<undefined, undefined> | null>
+}
+
+/** The diffs, drawn once it is known whether there is room for old beside new, or they would be drawn twice. */
+function DiffList({ mode, ...props }: DiffsProps & { mode: DiffMode }) {
   const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  useEffect(() => {
+  const [wide, setWide] = useState<boolean | null>(null)
+  useLayoutEffect(() => {
     const element = box.current
     if (element === null) return
-    const observer = new ResizeObserver(() => setWidth(element.clientWidth))
+    const measure = () => setWide(element.clientWidth >= SPLIT_WIDTH)
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const split = mode === 'split' || (mode === 'auto' && width >= SPLIT_WIDTH)
+  return (
+    <div ref={box} className="flex min-h-0 min-w-0 flex-1">
+      {wide !== null && <Diffs {...props} split={mode === 'split' || (mode === 'auto' && wide)} />}
+    </div>
+  )
+}
+
+/**
+ * The diffs, file after file, each under its head, scrolling on their own,
+ * and back to where they were when their tab shows again.
+ */
+function Diffs({
+  projectRoot,
+  worktreePath,
+  files,
+  collapsed,
+  onCollapse,
+  wrap,
+  split,
+  diffs,
+}: DiffsProps & { split: boolean }) {
+  useLayoutEffect(() => {
+    const viewer = diffs.current?.getInstance()
+    if (viewer === undefined) return
+    const { place } = changesView(worktreePath)
+    if (place !== null && viewer.getItem(place.id) !== undefined) {
+      // The start of the file, should the line no longer be in it.
+      viewer.scrollTo({ type: 'item', id: place.id })
+      viewer.scrollTo(place)
+    }
+    // Taken down before they get there, as React does once in development,
+    // they keep the place they were on the way to.
+    let scrolled = false
+    const unsubscribe = viewer.subscribeToScroll(() => {
+      scrolled = true
+    })
+    return () => {
+      unsubscribe()
+      if (scrolled) setChangesView(worktreePath, { place: placeOf(viewer) })
+    }
+  }, [diffs, worktreePath])
   const items = useMemo<CodeViewItem<undefined>[]>(
     () =>
       files.map((file) => ({
@@ -531,7 +582,8 @@ function DiffList({
         type: 'diff',
         fileDiff: file.diff,
         collapsed: collapsed.has(file.path),
-        version: collapsed.has(file.path) ? 1 : 0,
+        // A file is drawn again only under another version.
+        version: 2 * file.version + (collapsed.has(file.path) ? 1 : 0),
       })),
     [files, collapsed],
   )
@@ -571,26 +623,25 @@ function DiffList({
   }
 
   return (
-    <div ref={box} className="flex min-h-0 min-w-0 flex-1">
-      <CodeView
-        ref={view}
-        items={items}
-        options={options}
-        disableWorkerPool
-        className="min-h-0 min-w-0 flex-1 overflow-auto"
-        renderCustomHeader={(entry) => {
-          const file = byPath.get(entry.id)
-          return file === undefined ? null : (
-            <FileHeader
-              item={item}
-              file={file}
-              collapsed={collapsed.has(file.path)}
-              onToggle={(all) => toggle(file, all)}
-            />
-          )
-        }}
-      />
-    </div>
+    <CodeView
+      ref={diffs}
+      items={items}
+      options={options}
+      disableWorkerPool
+      className="min-h-0 min-w-0 flex-1 overflow-auto"
+      renderCustomHeader={(entry) => {
+        const file = byPath.get(entry.id)
+        return file === undefined ? null : (
+          <FileHeader
+            projectRoot={projectRoot}
+            worktreePath={worktreePath}
+            file={file}
+            collapsed={collapsed.has(file.path)}
+            onToggle={(all) => toggle(file, all)}
+          />
+        )
+      }}
+    />
   )
 }
 
@@ -602,12 +653,14 @@ function DiffList({
  * show has no chevron and does not unfold.
  */
 function FileHeader({
-  item,
+  projectRoot,
+  worktreePath,
   file,
   collapsed,
   onToggle,
 }: {
-  item: WorkItem
+  projectRoot: string
+  worktreePath: string
   file: ChangedFile
   collapsed: boolean
   onToggle(all: boolean): void
@@ -672,12 +725,7 @@ function FileHeader({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto min-w-36">
             <DropdownMenuItem
-              onClick={() =>
-                api.copyFilePath(
-                  { projectRoot: item.projectRoot, worktreePath: item.worktree?.path ?? null },
-                  file.path,
-                )
-              }
+              onClick={() => api.copyFilePath({ projectRoot, worktreePath }, file.path)}
             >
               <CopyIcon />
               {t.common.copyPath}
@@ -738,8 +786,9 @@ const TREE_CSS = `
 /**
  * The changed files as a tree beside the diffs, every folder open, each file
  * with its lines added and removed at its end; a click on one scrolls the
- * diffs to it. Its left edge drags it wider or narrower (see `TREE_WIDTH`).
- * It is made again as the files change.
+ * diffs to it. Its left edge drags it wider or narrower (see `FILES_LEAST`),
+ * and a double click there gives it its first width back. It is made again as
+ * the files change.
  */
 function ChangedFilesTree({
   files,
@@ -765,24 +814,23 @@ function ChangedFilesTree({
     [files],
   )
 
-  /** Drags the pane's left edge: wider to the left, narrower to the right, gone under `TREE_CLOSE`. */
+  /** Drags the pane's left edge: wider to the left, narrower to the right, gone under `FILES_CLOSE`. */
   const drag = (event: ReactPointerEvent<HTMLDivElement>) => {
     const handle = event.currentTarget
     const room = pane.current?.parentElement?.clientWidth ?? 0
-    const most = Math.max(TREE_LEAST, room * 0.6)
     const startX = event.clientX
-    const startWidth = width
+    const startWidth = pane.current?.offsetWidth ?? width
     let wanted = startWidth
     handle.setPointerCapture(event.pointerId)
     const move = (moved: PointerEvent) => {
       wanted = startWidth + startX - moved.clientX
-      onWidth(Math.min(most, Math.max(TREE_LEAST, wanted)))
+      onWidth(Math.min(room * 0.6, Math.max(FILES_LEAST, wanted)))
     }
     const end = () => {
       handle.removeEventListener('pointermove', move)
       handle.removeEventListener('pointerup', end)
       handle.removeEventListener('pointercancel', end)
-      if (wanted < TREE_CLOSE) onClose()
+      if (wanted < FILES_CLOSE) onClose()
     }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('pointerup', end)
@@ -792,14 +840,14 @@ function ChangedFilesTree({
   return (
     <div
       ref={pane}
-      className="relative flex h-full shrink-0 border-l"
+      className="relative flex h-full max-w-3/5 shrink-0 border-l"
       style={{ width }}
       data-testid="changes-tree"
     >
       <div
         className="group/edge absolute inset-y-0 -left-2 z-10 w-4 cursor-col-resize"
         onPointerDown={drag}
-        onDoubleClick={() => onWidth(TREE_WIDTH)}
+        onDoubleClick={() => onWidth(FILES_WIDTH)}
         role="separator"
         aria-orientation="vertical"
       >

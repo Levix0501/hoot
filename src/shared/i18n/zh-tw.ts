@@ -151,6 +151,7 @@ export const zhTW: Messages = {
     closeFile: '關閉檔案',
     newPage: '新網頁',
     closePage: '關閉網頁',
+    changes: '變更',
   },
 
   newTab: {
@@ -562,7 +563,7 @@ export const zhTW: Messages = {
     couldNotChangeQueue: '無法變更佇列。',
     notInQueue: '這項任務已經不在佇列中。',
     changes: {
-      none: '還沒有檔案變更',
+      none: '沒有檔案變更',
       showFiles: '顯示檔案清單',
       hideFiles: '隱藏檔案清單',
       expandAll: '展開所有差異',

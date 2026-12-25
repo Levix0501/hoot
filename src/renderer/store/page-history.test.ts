@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   canStep,
+  changesPage,
   currentEntry,
   emptyHistory,
   filePage,
@@ -82,6 +83,14 @@ describe('samePage', () => {
     expect(samePage(page.a, filePage(worktree, 'a.ts'))).toBe(false)
     expect(samePage(page.a, page.b)).toBe(false)
     expect(samePage(page.a, page.s1)).toBe(false)
+  })
+
+  it('takes what each worktree changed for another page, none of a project itself', () => {
+    const changes = changesPage('/G', '/W/G/x')
+    expect(samePage(changes, changesPage('/G', '/W/G/x'))).toBe(true)
+    expect(samePage(changes, changesPage('/G', '/W/G/y'))).toBe(false)
+    expect(samePage(changes, filePage(worktree, 'a.ts'))).toBe(false)
+    expect(isProjectPage(changes)).toBe(false)
   })
 
   it('takes each own page of each project for another page', () => {

@@ -122,24 +122,26 @@ function StartButton({ item }: { item: WorkItem }) {
 }
 
 /**
- * What merges an issue's worktree, and what opens its changes (`onReview`),
- * saying how many lines the `files` it changed add and remove (see
- * `ReviewCounts`).
+ * What merges an issue's worktree, and what shows its changes in their tab
+ * (see `ChangesPage`), saying how many lines the `files` it changed add and
+ * remove (see `ReviewCounts`).
  */
 function MergeReview({
-  item,
+  projectRoot,
+  worktreePath,
   files,
-  onReview,
 }: {
-  item: WorkItem
+  projectRoot: string
+  worktreePath: string
   files: readonly ChangedFile[]
-  onReview: ReviewWork
 }) {
   const t = useMessages()
+  const showChanges = useAppStore((state) => state.showChanges)
   return (
     <>
       <MergeMenu
-        item={item}
+        projectRoot={projectRoot}
+        worktreePath={worktreePath}
         align="start"
         testId="work-merge-agent"
         trigger={<Button size="xs" className="px-2.5" data-testid="work-merge" />}
@@ -149,7 +151,7 @@ function MergeReview({
         variant="outline"
         size="xs"
         className={cn('px-2.5', COUNT_COLORS)}
-        onClick={() => onReview(item)}
+        onClick={() => showChanges(projectRoot, worktreePath)}
         data-testid="work-review"
       >
         {t.worktrees.review}
@@ -274,33 +276,34 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
 
 /**
  * What the context menu of an issue whose agent started holds: Review, which
- * opens its changes (`onReview`); Merge, as its worktree's Merge in the
+ * shows its changes in their tab; Merge, as its worktree's Merge in the
  * sidebar (see `MergeSubmenu`), though without the agent's session showing;
- * and Discard, which deletes the
- * worktree and its branches without merging, asking first when that would
- * lose work (see `deleteWorktree`), after which the issue is no longer in
- * progress.
+ * and Discard, which deletes the worktree and its branches without merging,
+ * asking first when that would lose work (see `deleteWorktree`), after which
+ * the issue is no longer in progress.
  */
 function StartedMenuEntries({
-  item,
+  projectRoot,
   worktreePath,
-  onReview,
 }: {
-  item: WorkItem
+  projectRoot: string
   worktreePath: string
-  onReview: ReviewWork
 }) {
   const t = useMessages()
+  const showChanges = useAppStore((state) => state.showChanges)
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
   return (
     <>
-      <ContextMenuItem onClick={() => onReview(item)} data-testid="work-menu-review">
+      <ContextMenuItem
+        onClick={() => showChanges(projectRoot, worktreePath)}
+        data-testid="work-menu-review"
+      >
         <FileDiffIcon />
         {t.worktrees.review}
       </ContextMenuItem>
       <MergeSubmenu
         components={contextMenuParts}
-        projectRoot={item.projectRoot}
+        projectRoot={projectRoot}
         worktreePath={worktreePath}
         testId="work-menu-merge"
         agentTestId="work-menu-merge-agent"
@@ -309,7 +312,7 @@ function StartedMenuEntries({
       <ContextMenuSeparator />
       <ContextMenuItem
         variant="destructive"
-        onClick={() => void deleteWorktree(item.projectRoot, worktreePath, 'discard')}
+        onClick={() => void deleteWorktree(projectRoot, worktreePath, 'discard')}
         data-testid="work-menu-discard"
       >
         <Trash2Icon />
@@ -326,34 +329,26 @@ function StartedMenuEntries({
  * queued for or that works on it, and how long it has been where it is (see
  * `WorkItem.since`). Under its title, a queued issue's row has what starts
  * it, and that of an issue whose agent stopped with changes to take over (see
- * `useFilesToReview`) what merges its worktree and what opens its changes
- * (`onReview`), beside the row's own button, which they cannot be inside. A
- * click on the row but its buttons opens the issue's panel (`onOpen`, see
- * `WorkPanel`); its context menu has what can be done with it: in the queue,
- * start it, queue it for another agent or take it out; once started, review,
- * merge or discard its work (see `StartedMenuEntries`). While its worktree is
- * being deleted, the row stays as it was, grey, but for a spinner in the
- * place of the light and Deleting… at its end, and takes nothing from the
- * pointer or the keyboard. The other issues' rows are compact (see
- * `CompactRow`).
+ * `useFilesToReview`) what merges its worktree and what shows its changes
+ * (see `MergeReview`), beside the row's own button, which they cannot be
+ * inside. A click on the row but its buttons opens the issue's panel
+ * (`onOpen`, see `WorkPanel`); its context menu has what can be done with it:
+ * in the queue, start it, queue it for another agent or take it out; once
+ * started, review, merge or discard its work (see `StartedMenuEntries`).
+ * While its worktree is being deleted, the row stays as it was, grey, but for
+ * a spinner in the place of the light and Deleting… at its end, and takes
+ * nothing from the pointer or the keyboard. The other issues' rows are
+ * compact (see `CompactRow`).
  */
-function WorkRow({
-  item,
-  onOpen,
-  onReview,
-}: {
-  item: WorkItem
-  onOpen: OpenWork
-  onReview: ReviewWork
-}) {
+function WorkRow({ item, onOpen }: { item: WorkItem; onOpen: OpenWork }) {
   const t = useMessages()
   const [menuOpen, setMenuOpen] = useState(false)
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
   const deleting = useAppStore((state) => isBeingDeleted(state, item.worktree?.path ?? null))
   const files = useFilesToReview(item)
   const buttons =
-    files !== null ? (
-      <MergeReview item={item} files={files} onReview={onReview} />
+    item.worktree !== null && files !== null ? (
+      <MergeReview projectRoot={item.projectRoot} worktreePath={item.worktree.path} files={files} />
     ) : item.stage === 'queued' && !sending ? (
       <StartButton item={item} />
     ) : null
@@ -443,7 +438,7 @@ function WorkRow({
         {item.worktree === null ? (
           <QueuedMenuEntries item={item} />
         ) : (
-          <StartedMenuEntries item={item} worktreePath={item.worktree.path} onReview={onReview} />
+          <StartedMenuEntries projectRoot={item.projectRoot} worktreePath={item.worktree.path} />
         )}
       </ContextMenuContent>
     </ContextMenu>
@@ -452,9 +447,6 @@ function WorkRow({
 
 /** What a click on an issue's row of the work list calls, with the issue's id. */
 export type OpenWork = (issueId: number) => void
-
-/** What opens an issue's changes, from its row's Review or its menu's. */
-export type ReviewWork = (item: WorkItem) => void
 
 /** What is over the issues completed on a day, in line with their titles: the day (see `dayName`). */
 export const DayHeading = memo(function DayHeading({ day }: { day: number }) {
@@ -478,19 +470,16 @@ export const DayHeading = memo(function DayHeading({ day }: { day: number }) {
  * waits on the user, then what agents work on, then the queue. The others
  * follow in rows a size smaller: what is to do, then what was completed, by
  * the day it was. Only the days have a heading; the parts are apart by room
- * alone. A click on a row calls `onOpen`, Review on a row or in its menu
- * `onReview`. Without any issue, there is a button alone, which writes the
- * first one (`onWrite`).
+ * alone. A click on a row calls `onOpen`. Without any issue, there is a
+ * button alone, which writes the first one (`onWrite`).
  */
 export function WorkList({
   projectId,
   onOpen,
-  onReview,
   onWrite,
 }: {
   projectId: number | null
   onOpen: OpenWork
-  onReview: ReviewWork
   onWrite(): void
 }) {
   const t = useMessages()
@@ -535,7 +524,7 @@ export function WorkList({
               items.length > 0 && (
                 <div key={stage} className="flex flex-col gap-px" data-testid={`work-${stage}`}>
                   {items.map((item) => (
-                    <WorkRow key={item.issue.id} item={item} onOpen={onOpen} onReview={onReview} />
+                    <WorkRow key={item.issue.id} item={item} onOpen={onOpen} />
                   ))}
                 </div>
               ),

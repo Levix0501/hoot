@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { WorktreeChange } from '../../shared/worktrees'
 import {
+  changesView,
   filesToReview,
+  NEW_VIEW,
   noteAgentAtWork,
+  resetChangesView,
+  setChangesView,
   takeChanges,
   UNREAD,
   useChanges,
@@ -33,7 +37,7 @@ const read = (files: WorktreeChange[], atRest = true) =>
 const offered = () => filesToReview(kept())?.map((file) => file.path) ?? null
 
 beforeEach(() => {
-  useChanges.setState({ byWorktree: {} })
+  useChanges.setState({ byWorktree: {}, views: {} })
 })
 
 describe('the files to merge and review in a worktree', () => {
@@ -63,6 +67,12 @@ describe('the files to merge and review in a worktree', () => {
     expect(offered()).toEqual(['app.ts', 'lib.ts'])
   })
 
+  it('stay offered when they are read by their tab, which does not tell whether it is at rest', () => {
+    read([change('app.ts')])
+    read([change('app.ts'), change('lib.ts')], false)
+    expect(offered()).toEqual(['app.ts', 'lib.ts'])
+  })
+
   it('stay as they were read when they cannot be read again, as while it is being deleted', () => {
     read([change('app.ts')])
     takeChanges(PATH, { ok: false, message: 'The worktree no longer exists.' }, true)
@@ -86,5 +96,17 @@ describe('takeChanges', () => {
     takeChanges('/work/shop-worktrees/issue-2', { ok: true, files: [] }, true)
     noteAgentAtWork('/work/shop-worktrees/issue-2')
     expect(offered()).toEqual(['app.ts'])
+  })
+})
+
+describe('how the changes of a worktree show', () => {
+  it("is kept for each worktree's tab, until a new one opens", () => {
+    expect(changesView(PATH)).toEqual(NEW_VIEW)
+    setChangesView(PATH, { wrap: true })
+    setChangesView(PATH, { mode: 'split' })
+    expect(changesView(PATH)).toEqual({ ...NEW_VIEW, wrap: true, mode: 'split' })
+    expect(changesView('/work/shop-worktrees/issue-2')).toEqual(NEW_VIEW)
+    resetChangesView(PATH)
+    expect(changesView(PATH)).toEqual(NEW_VIEW)
   })
 })

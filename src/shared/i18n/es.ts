@@ -160,6 +160,7 @@ export const es: Messages = {
     closeFile: 'Cerrar archivo',
     newPage: 'Nueva página',
     closePage: 'Cerrar página',
+    changes: 'Cambios',
   },
 
   newTab: {
@@ -583,7 +584,7 @@ export const es: Messages = {
     couldNotChangeQueue: 'No se pudo modificar la cola.',
     notInQueue: 'La tarea ya no está en la cola.',
     changes: {
-      none: 'Aún no hay archivos modificados',
+      none: 'No hay archivos modificados',
       showFiles: 'Mostrar archivos',
       hideFiles: 'Ocultar archivos',
       expandAll: 'Expandir todos los archivos',

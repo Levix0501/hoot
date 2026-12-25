@@ -6,29 +6,20 @@ import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import type { ChangedFile } from '../lib/worktree-changes'
 import { useAppStore } from '../store/app-store'
-import { showChanges } from '../store/review-store'
-import { workItems, type WorkItem } from '../store/work-items'
+import { workItems } from '../store/work-items'
 import { useWorkQueue } from '../store/work-queue-store'
 import { listedSessions, type WorktreeRow } from '../store/worktree-rows'
 import { MergeMenu } from './tasks/merge-menu'
 import { COUNT_COLORS, ReviewCounts, useFilesToReview } from './tasks/work-changes'
 import { Button } from './ui/button'
 
-/** What a worktree has for the user to take over (see `useReadyWork`). */
-export interface ReadyWork {
-  /** The issue the worktree was made for, as the Tasks page lists it. */
-  item: WorkItem
-  /** The files it changed, one at least. */
-  files: readonly ChangedFile[]
-}
-
 /**
- * The issue a worktree was made for (see `worktreeIssue`), once its agent
- * stopped with changes there for the user to take over (see
- * `useFilesToReview`); `null` otherwise, as when it changed nothing, or for a
- * worktree of no issue.
+ * What a worktree has for the user to take over: the files it changed, one at
+ * least, once the agent of the issue it was made for (see `worktreeIssue`)
+ * stopped (see `useFilesToReview`); `null` otherwise, as when it changed
+ * nothing, or for a worktree of no issue.
  */
-export function useReadyWork(worktree: WorktreeRow): ReadyWork | null {
+export function useReadyWork(worktree: WorktreeRow): readonly ChangedFile[] | null {
   const issueId = worktreeIssue(worktree)
   const issue = useAppStore((state) =>
     issueId === null ? undefined : state.issues.find((candidate) => candidate.id === issueId),
@@ -52,8 +43,7 @@ export function useReadyWork(worktree: WorktreeRow): ReadyWork | null {
     })
     return listed !== undefined && listed.worktree?.path === worktree.path ? listed : null
   }, [issue, projects, worktrees, sessions, savedSessions, queued, sending, worktree.path])
-  const files = useFilesToReview(item)
-  return item === null || files === null ? null : { item, files }
+  return useFilesToReview(item)
 }
 
 /** The class of a button in a row of the sidebar: 20px high, a size under the Tasks page's. */
@@ -69,25 +59,31 @@ export function WorktreeActionsRoom() {
  * to take over (see `useReadyWork`), on a line of their own under
  * its branch, where its text starts, over the room the row leaves for them
  * (see `WorktreeActionsRoom`), away from its own buttons: Merge, as the Tasks
- * page's (see `MergeMenu`), and Review, which opens the worktree's changes
- * over the page (see `ChangesPanel`), saying how many lines it adds and
- * removes.
+ * page's (see `MergeMenu`), and Review, which shows the worktree's changes in
+ * their tab (see `ChangesPage`), saying how many lines the `files` it changed
+ * add and remove.
  */
 export function WorktreeActions({
-  work: { item, files },
+  projectRoot,
+  worktreePath,
+  files,
   className,
 }: {
-  work: ReadyWork
+  projectRoot: string
+  worktreePath: string
+  files: readonly ChangedFile[]
   className?: string
 }) {
   const t = useMessages()
+  const showChanges = useAppStore((state) => state.showChanges)
   return (
     <span
       className={cn('absolute bottom-[5px] left-[44px] flex items-center gap-1.5', className)}
       data-testid="worktree-actions"
     >
       <MergeMenu
-        item={item}
+        projectRoot={projectRoot}
+        worktreePath={worktreePath}
         align="start"
         testId="worktree-row-merge-agent"
         trigger={<Button className={SMALL} data-testid="worktree-row-merge" />}
@@ -96,7 +92,7 @@ export function WorktreeActions({
       <Button
         variant="outline"
         className={cn(SMALL, 'bg-sidebar', COUNT_COLORS)}
-        onClick={() => showChanges(item.issue.id)}
+        onClick={() => showChanges(projectRoot, worktreePath)}
         data-testid="worktree-row-review"
       >
         {t.worktrees.review}

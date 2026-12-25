@@ -175,6 +175,7 @@ export const ru: Messages = {
     closeFile: 'Закрыть файл',
     newPage: 'Новая страница',
     closePage: 'Закрыть страницу',
+    changes: 'Изменения',
   },
 
   newTab: {
@@ -606,7 +607,7 @@ export const ru: Messages = {
     couldNotChangeQueue: 'Не удалось изменить очередь.',
     notInQueue: 'Задачи больше нет в очереди.',
     changes: {
-      none: 'Изменений в файлах пока нет',
+      none: 'Изменений в файлах нет',
       showFiles: 'Показать файлы',
       hideFiles: 'Скрыть файлы',
       expandAll: 'Развернуть все изменения',

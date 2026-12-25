@@ -166,6 +166,7 @@ export const it: Messages = {
     closeFile: 'Chiudi file',
     newPage: 'Nuova pagina',
     closePage: 'Chiudi pagina',
+    changes: 'Modifiche',
   },
 
   newTab: {
@@ -592,7 +593,7 @@ export const it: Messages = {
     couldNotChangeQueue: 'Impossibile modificare la coda.',
     notInQueue: 'L’attività non è più in coda.',
     changes: {
-      none: 'Ancora nessuna modifica ai file',
+      none: 'Nessuna modifica ai file',
       showFiles: 'Mostra file',
       hideFiles: 'Nascondi file',
       expandAll: 'Espandi tutti i diff',

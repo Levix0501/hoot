@@ -157,6 +157,7 @@ export const ko: Messages = {
     closeFile: '파일 닫기',
     newPage: '새 페이지',
     closePage: '페이지 닫기',
+    changes: '변경 사항',
   },
 
   newTab: {
@@ -572,7 +573,7 @@ export const ko: Messages = {
     couldNotChangeQueue: '대기열을 변경할 수 없습니다.',
     notInQueue: '작업이 더 이상 대기열에 없습니다.',
     changes: {
-      none: '아직 변경된 파일 없음',
+      none: '변경된 파일 없음',
       showFiles: '파일 목록 보기',
       hideFiles: '파일 목록 가리기',
       expandAll: '모두 펼치기',

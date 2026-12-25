@@ -16,7 +16,6 @@ import { useMessages } from '../../lib/messages'
 import { listedProject } from '../../lib/sidebar-project'
 import { placeBranch, useAppStore } from '../../store/app-store'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
-import { useReview } from '../../store/review-store'
 import { PlaceTitle } from '../project-item'
 import {
   ContextMenu,
@@ -108,20 +107,19 @@ export const SETTLING_WIDTH_CLASS =
  * project, on the line of the window's tabs, over the branch checked out in
  * the folder, as the project's row in the sidebar shows its own. It lines up
  * with the icons below. The branch's room stays empty while there is none to
- * tell, and while a panel over the page (see `AreaPanel`) would cover all but
- * its top.
+ * tell, and while an issue's panel over the page (see `WorkPanel`) would
+ * cover all but its top.
  */
 function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelFolder }) {
   const projects = useAppStore((state) => state.projects)
   const project = listedProject(projects, useComputers(), projectRoot)?.project
   const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
   const issueOver = useAppStore((state) => state.workPanelIssueId !== null)
-  const changesOver = useReview((state) => state.issueId !== null)
   return (
     <div className="flex h-14.25 shrink-0 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] pt-[13px] text-sm">
       <PlaceTitle
         name={project?.name ?? folderName(projectRoot)}
-        branch={issueOver || changesOver ? null : branch}
+        branch={issueOver ? null : branch}
         testId="file-tree"
       />
     </div>

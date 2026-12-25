@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { cn } from '../../lib/utils'
 
 /**
- * A panel over the main area, as an issue's and its changes' are: as wide as
+ * A panel over the main area, as an issue's is (see `WorkPanel`): as wide as
  * the area and from its top row down to its bottom, whatever it shows, the
  * window dimmed around it. What is around it stays as it was to the pointer,
  * but for the window's drag area, which is gone while the panel is open, so

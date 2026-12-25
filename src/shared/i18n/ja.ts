@@ -155,6 +155,7 @@ export const ja: Messages = {
     closeFile: 'ファイルを閉じる',
     newPage: '新規ページ',
     closePage: 'ページを閉じる',
+    changes: '変更',
   },
 
   newTab: {
@@ -581,7 +582,7 @@ export const ja: Messages = {
     couldNotChangeQueue: 'キューを変更できませんでした。',
     notInQueue: 'このタスクはもうキューにありません。',
     changes: {
-      none: 'ファイルの変更はまだありません',
+      none: 'ファイルの変更はありません',
       showFiles: 'ファイル一覧を表示',
       hideFiles: 'ファイル一覧を非表示',
       expandAll: 'すべての差分を展開',

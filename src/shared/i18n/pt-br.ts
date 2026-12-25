@@ -171,6 +171,7 @@ export const ptBR: Messages = {
     closeFile: 'Fechar arquivo',
     newPage: 'Nova página',
     closePage: 'Fechar página',
+    changes: 'Alterações',
   },
 
   newTab: {
@@ -599,7 +600,7 @@ export const ptBR: Messages = {
     couldNotChangeQueue: 'Não foi possível alterar a fila.',
     notInQueue: 'A tarefa não está mais na fila.',
     changes: {
-      none: 'Nenhum arquivo alterado ainda',
+      none: 'Nenhum arquivo alterado',
       showFiles: 'Mostrar arquivos',
       hideFiles: 'Ocultar arquivos',
       expandAll: 'Expandir todos os diffs',

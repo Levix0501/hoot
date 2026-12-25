@@ -40,7 +40,7 @@ import {
 const WORK_PANEL = 'data-work-panel'
 
 /** The issue of the work list with id `issueId`, as the list has it now; `null` once it left. */
-export function useWorkItem(issueId: number): WorkItem | null {
+function useWorkItem(issueId: number): WorkItem | null {
   const sections = useWorkSections()
   return useMemo(
     () =>

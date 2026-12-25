@@ -13,13 +13,16 @@ import type { ProjectPageKind } from './page-history'
 /**
  * A tab: a session's, by its tab key (see `tabKey`), a file's, by the key of
  * its folder (see `folderKey`) and its path there, a web page's, by its
- * browser tab's id (see `browser-store.ts`), or one of a project's own pages,
- * which is open for as long as it has its tab.
+ * browser tab's id (see `browser-store.ts`), that of what the row's worktree
+ * changed, by the root of the worktree's project, or one of a project's own
+ * pages. The changes and a project's own page are open for as long as they
+ * have their tab.
  */
 export type PaneTab =
   | `session:${string}`
   | `file:${string}`
   | `browser:${string}`
+  | `changes:${string}`
   | `page:${ProjectPageKind}`
 
 export function sessionTab(key: string): PaneTab {
@@ -34,6 +37,10 @@ export function browserTab(id: string): PaneTab {
   return `browser:${id}`
 }
 
+export function changesTab(projectRoot: string): PaneTab {
+  return `changes:${projectRoot}`
+}
+
 export function projectPageTab(page: ProjectPageKind): PaneTab {
   return `page:${page}`
 }
@@ -43,11 +50,15 @@ export type TabTarget =
   | { kind: 'session'; key: string }
   | { kind: 'file'; folder: string; path: string }
   | { kind: 'browser'; id: string }
+  | { kind: 'changes'; projectRoot: string }
   | { kind: 'page'; page: ProjectPageKind }
 
 export function tabTarget(tab: PaneTab): TabTarget {
   if (tab.startsWith('session:')) return { kind: 'session', key: tab.slice('session:'.length) }
   if (tab.startsWith('browser:')) return { kind: 'browser', id: tab.slice('browser:'.length) }
+  if (tab.startsWith('changes:')) {
+    return { kind: 'changes', projectRoot: tab.slice('changes:'.length) }
+  }
   if (tab.startsWith('page:')) {
     return { kind: 'page', page: tab.slice('page:'.length) as ProjectPageKind }
   }
@@ -642,12 +653,19 @@ export function hasProjectPage(layout: PaneLayout): boolean {
   return layoutTabs(layout).some((tab) => tabTarget(tab).kind === 'page')
 }
 
+/** Whether what a tab stands for is open in its row's layout alone, for as long as it has the tab. */
+function openWithTab(tab: PaneTab): boolean {
+  const { kind } = tabTarget(tab)
+  return kind === 'changes' || kind === 'page'
+}
+
 /**
- * The layout holding just the tabs `open` holds, and its tabs of a project's
- * own pages, which are open there alone: without the others, and with those
- * it lacks in its focused pane, after the tabs there, but for the sessions',
- * which have tabs only once they are shown; panes without tabs leave it, but
- * `keep`. `null` once it has no tab and nothing to keep.
+ * The layout holding just the tabs `open` holds, and its tabs of a worktree's
+ * changes and of a project's own pages, which are open there alone: without
+ * the others, and with those it lacks in its focused pane, after the tabs
+ * there, but for the sessions', which have tabs only once they are shown;
+ * panes without tabs leave it, but `keep`. `null` once it has no tab and
+ * nothing to keep.
  */
 export function withOpenTabs(
   layout: PaneLayout,
@@ -657,7 +675,7 @@ export function withOpenTabs(
   const wanted = new Set(open)
   let kept = layout
   for (const tab of layoutTabs(layout)) {
-    if (!wanted.has(tab) && tabTarget(tab).kind !== 'page') kept = removeTab(kept, tab, keep)
+    if (!wanted.has(tab) && !openWithTab(tab)) kept = removeTab(kept, tab, keep)
   }
   for (const [id, pane] of Object.entries(kept.panes)) {
     if (pane.tabs.length === 0 && id !== keep) kept = removePane(kept, id)

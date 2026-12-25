@@ -163,6 +163,7 @@ export const en = {
     closeFile: 'Close File',
     newPage: 'New Page',
     closePage: 'Close Page',
+    changes: 'Changes',
   },
 
   /** The page of a new tab. */
@@ -608,7 +609,7 @@ export const en = {
     notInQueue: 'The issue is no longer in the queue.',
     /** The changes of a task, to review. */
     changes: {
-      none: 'No file changes yet',
+      none: 'No file changes',
       showFiles: 'Show files',
       hideFiles: 'Hide files',
       expandAll: 'Expand all diffs',

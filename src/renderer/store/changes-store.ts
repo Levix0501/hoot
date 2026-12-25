@@ -1,3 +1,4 @@
+import type { CodeViewItemScrollTarget, CodeViewLineScrollTarget } from '@pierre/diffs'
 import { create } from 'zustand'
 import type { WorktreeChangesResult } from '../../shared/worktrees'
 import { changedFiles, type ChangedFile } from '../lib/worktree-changes'
@@ -15,10 +16,42 @@ export interface ReadChanges {
 /** Changes not read yet. */
 export const UNREAD: ReadChanges = { files: null, failure: null, atRest: false }
 
-/** What each worktree changed as read last, by its path, which shows at once wherever it shows next. */
+/** How a file's lines show: one column, old beside new, or old beside new on a wide enough view. */
+export type DiffMode = 'unified' | 'split' | 'auto'
+
+/** How a worktree's changes show in their tab, as long as they have it, also while another shows. */
+export interface ChangesView {
+  /** Whether long lines wrap. */
+  wrap: boolean
+  mode: DiffMode
+  /** The files folded, once the user folded or unfolded one; `null` till then. */
+  folds: ReadonlySet<string> | null
+  /** The width of the changed files' pane, in CSS pixels. */
+  filesWidth: number
+  /** The file or line the diffs were scrolled to as they last left the screen; `null` at their start. */
+  place: CodeViewItemScrollTarget | CodeViewLineScrollTarget | null
+}
+
+/** The width of the changed files' pane until it is dragged. */
+export const FILES_WIDTH = 250
+
+/** How changes show at first. */
+export const NEW_VIEW: ChangesView = {
+  wrap: false,
+  mode: 'auto',
+  folds: null,
+  filesWidth: FILES_WIDTH,
+  place: null,
+}
+
+/**
+ * What each worktree changed as read last, by its path, which shows at once
+ * wherever it shows next, and how the changes show in their tab.
+ */
 export const useChanges = create<{
   byWorktree: Readonly<Record<string, ReadChanges | undefined>>
-}>()(() => ({ byWorktree: {} }))
+  views: Readonly<Record<string, ChangesView | undefined>>
+}>()(() => ({ byWorktree: {}, views: {} }))
 
 function setChanges(worktreePath: string, change: (before: ReadChanges) => ReadChanges): void {
   useChanges.setState((state) => {
@@ -30,9 +63,10 @@ function setChanges(worktreePath: string, change: (before: ReadChanges) => ReadC
 }
 
 /**
- * Takes in what reading a worktree's changes came to, which began while its
- * agent was at rest or not (`atRest`). Those read before stay when they
- * could not be read again.
+ * Takes in what reading a worktree's changes came to. With `atRest`, its
+ * agent was at rest as that began, so that they are there to review (see
+ * `filesToReview`); without, what is known of that stays. Those read before
+ * stay when they could not be read again.
  */
 export function takeChanges(
   worktreePath: string,
@@ -42,8 +76,9 @@ export function takeChanges(
   setChanges(worktreePath, (before) => {
     if (!result.ok) return { ...before, failure: result.message }
     const files = changedFiles(before.files, result.files)
-    const same = files === before.files && before.failure === null && before.atRest === atRest
-    return same ? before : { files, failure: null, atRest }
+    const rests = before.atRest || atRest
+    const same = files === before.files && before.failure === null && before.atRest === rests
+    return same ? before : { files, failure: null, atRest: rests }
   })
 }
 
@@ -60,4 +95,21 @@ export function noteAgentAtWork(worktreePath: string): void {
 export function filesToReview(changes: ReadChanges): readonly ChangedFile[] | null {
   const { files, atRest } = changes
   return atRest && files !== null && files.length > 0 ? files : null
+}
+
+/** How a worktree's changes show in their tab. */
+export function changesView(worktreePath: string): ChangesView {
+  return useChanges.getState().views[worktreePath] ?? NEW_VIEW
+}
+
+/** Changes how a worktree's changes show in their tab. */
+export function setChangesView(worktreePath: string, change: Partial<ChangesView>): void {
+  useChanges.setState(({ views }) => ({
+    views: { ...views, [worktreePath]: { ...(views[worktreePath] ?? NEW_VIEW), ...change } },
+  }))
+}
+
+/** Has a worktree's changes show as at first, as in a new tab. */
+export function resetChangesView(worktreePath: string): void {
+  useChanges.setState(({ views }) => ({ views: { ...views, [worktreePath]: undefined } }))
 }

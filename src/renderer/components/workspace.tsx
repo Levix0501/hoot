@@ -74,6 +74,7 @@ import { SessionEnded } from './session-ended'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
 import { NewTaskPage } from './tasks/new-task-page'
 import { TasksPage } from './tasks/tasks-page'
+import { ChangesPage } from './tasks/work-changes'
 import { TerminalView } from './terminal-view'
 
 /** A share of the room, as a CSS length. */
@@ -150,13 +151,20 @@ const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string }>> = 
   routines: RoutinesPage,
 }
 
-/** What a pane shows of its tab: the tab's session, its file, its web page or its project's own page. */
+/**
+ * What a pane shows of its tab: the tab's session, its file, its web page, its
+ * project's own page or what its worktree changed.
+ */
 function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focused: boolean }) {
   const target = tabTarget(tab)
   if (target.kind === 'browser') return <BrowserBody id={target.id} />
   if (target.kind === 'page') {
     const Page = PROJECT_PAGES[target.page]
     return <Page root={strip} />
+  }
+  if (target.kind === 'changes') {
+    // The row is the worktree's, whose key is its path.
+    return <ChangesPage projectRoot={target.projectRoot} worktreePath={strip} />
   }
   return <FolderBody strip={strip} tab={tab} focused={focused} />
 }

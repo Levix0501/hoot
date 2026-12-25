@@ -169,6 +169,7 @@ export const fr: Messages = {
     closeFile: 'Fermer le fichier',
     newPage: 'Nouvelle page',
     closePage: 'Fermer la page',
+    changes: 'Modifications',
   },
 
   newTab: {
@@ -601,7 +602,7 @@ export const fr: Messages = {
     couldNotChangeQueue: 'Impossible de modifier la file d’attente.',
     notInQueue: 'La tâche n’est plus dans la file d’attente.',
     changes: {
-      none: 'Aucun fichier modifié pour l’instant',
+      none: 'Aucun fichier modifié',
       showFiles: 'Afficher les fichiers',
       hideFiles: 'Masquer les fichiers',
       expandAll: 'Développer tous les diffs',

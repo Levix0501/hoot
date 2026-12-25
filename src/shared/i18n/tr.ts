@@ -170,6 +170,7 @@ export const tr: Messages = {
     closeFile: 'Dosyayı Kapat',
     newPage: 'Yeni Sayfa',
     closePage: 'Sayfayı Kapat',
+    changes: 'Değişiklikler',
   },
 
   newTab: {
@@ -594,7 +595,7 @@ export const tr: Messages = {
     couldNotChangeQueue: 'Kuyruk değiştirilemedi.',
     notInQueue: 'Görev artık kuyrukta değil.',
     changes: {
-      none: 'Henüz dosya değişikliği yok',
+      none: 'Dosya değişikliği yok',
       showFiles: 'Dosyaları göster',
       hideFiles: 'Dosyaları gizle',
       expandAll: 'Tüm farkları genişlet',

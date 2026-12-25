@@ -80,6 +80,8 @@ describe('changedFiles', () => {
     expect(second).not.toBe(first)
     expect(second[0]).toBe(first[0])
     expect(second[1]).not.toBe(first[1])
+    expect(first.map((file) => file.version)).toEqual([1, 1])
+    expect(second.map((file) => file.version)).toEqual([1, 2])
     expect(changedFiles(second, [change('a.ts')]).map((file) => file.path)).toEqual(['a.ts'])
   })
 })

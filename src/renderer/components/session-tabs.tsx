@@ -2,6 +2,7 @@ import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
+  FileDiffIcon,
   GlobeIcon,
   ListTodoIcon,
   PlusIcon,
@@ -603,7 +604,19 @@ function ProjectPageTab({ page, ...props }: TabProps & { page: ProjectPageKind }
   )
 }
 
-/** A pane's tab: its session's, its file's, its web page's or its project's own page's. */
+/** The icon of the tab of what a worktree changed, which Review in its menus has too. */
+const CHANGES_ICON = <FileDiffIcon className="size-4 shrink-0 opacity-70" />
+
+/** A pane's tab of what its row's worktree changed. */
+function ChangesTab(props: TabProps) {
+  const t = useMessages()
+  return <PageTab {...props} icon={CHANGES_ICON} name={t.tabs.changes} testId="changes-tab" />
+}
+
+/**
+ * A pane's tab: its session's, its file's, its web page's, its project's own
+ * page's or its worktree's changes'.
+ */
 function PaneTabView(props: TabProps) {
   const target = tabTarget(props.tab)
   switch (target.kind) {
@@ -615,11 +628,14 @@ function PaneTabView(props: TabProps) {
       return <BrowserTab {...props} id={target.id} />
     case 'page':
       return <ProjectPageTab {...props} page={target.page} />
+    case 'changes':
+      return <ChangesTab {...props} />
   }
 }
 
 /** The copy of a tab that follows the pointer while the tab is dragged, shaded. */
 export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
+  const t = useMessages()
   const target = tabTarget(tab)
   const own = useProjectPageLabel(strip, target.kind === 'page' ? target.page : 'project')
   const key = target.kind === 'session' ? target.key : ''
@@ -649,6 +665,11 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
             <>
               {own.icon}
               <span className="min-w-0 truncate">{own.name}</span>
+            </>
+          ) : target.kind === 'changes' ? (
+            <>
+              {CHANGES_ICON}
+              <span className="min-w-0 truncate">{t.tabs.changes}</span>
             </>
           ) : (
             <span className="min-w-0 truncate">

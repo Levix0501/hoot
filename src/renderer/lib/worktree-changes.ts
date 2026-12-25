@@ -17,6 +17,8 @@ export interface ChangedFile {
   diff: FileDiffMetadata
   /** What Hoot read of it, which tells whether it changed since. */
   read: WorktreeChange
+  /** How many times it was read not as it was before, by which its diff on screen is drawn again. */
+  version: number
 }
 
 /** Paths in a file tree's order: a folder's entries before the files beside it, each by name. */
@@ -38,7 +40,7 @@ export function treeOrder(a: string, b: string): number {
  * a line that differs only by the carriage return at its end is the same,
  * as when Git converts line endings. One whose text is left out has no lines.
  */
-export function changedFile(change: WorktreeChange): ChangedFile {
+export function changedFile(change: WorktreeChange, version = 1): ChangedFile {
   const diff = parseDiffFromFile(
     change.status === 'added'
       ? null
@@ -58,6 +60,7 @@ export function changedFile(change: WorktreeChange): ChangedFile {
     omitted: change.omitted,
     diff,
     read: change,
+    version,
   }
 }
 
@@ -82,7 +85,8 @@ export function changedFiles(
   const next = changes
     .map((change) => {
       const before = known.get(change.path)
-      return before !== undefined && sameRead(before.read, change) ? before : changedFile(change)
+      if (before === undefined) return changedFile(change)
+      return sameRead(before.read, change) ? before : changedFile(change, before.version + 1)
     })
     .toSorted((a, b) => treeOrder(a.path, b.path))
   const same =

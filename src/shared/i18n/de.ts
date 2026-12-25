@@ -160,6 +160,7 @@ export const de: Messages = {
     closeFile: 'Datei schließen',
     newPage: 'Neue Seite',
     closePage: 'Seite schließen',
+    changes: 'Änderungen',
   },
 
   newTab: {
@@ -597,7 +598,7 @@ export const de: Messages = {
     couldNotChangeQueue: 'Die Warteschlange konnte nicht geändert werden.',
     notInQueue: 'Die Aufgabe ist nicht mehr in der Warteschlange.',
     changes: {
-      none: 'Noch keine Dateien geändert',
+      none: 'Keine Dateien geändert',
       showFiles: 'Dateien einblenden',
       hideFiles: 'Dateien ausblenden',
       expandAll: 'Alle Diffs aufklappen',

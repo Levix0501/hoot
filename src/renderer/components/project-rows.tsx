@@ -62,7 +62,7 @@ export function ProjectRows({ project }: { project: ListedProject }) {
     [listed, withSessions, known],
   )
   return (
-    <ul className="mt-2 flex min-w-0 flex-col gap-2 empty:hidden" data-testid="project-rows">
+    <ul className="mt-px flex min-w-0 flex-col gap-px empty:hidden" data-testid="project-rows">
       {sessions.map((session) => (
         <SessionItem key={tabKey(session)} session={session} branch={branch} />
       ))}

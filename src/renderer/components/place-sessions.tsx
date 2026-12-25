@@ -48,7 +48,7 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
  * such a margin only when the sides are cut off too.)
  */
 const SLIDING_ROWS =
-  'flex h-(--collapsible-panel-height) min-w-0 flex-col gap-2 overflow-clip transition-[height] duration-200 ease-linear [overflow-clip-margin:2px] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:duration-0 [&>:first-child]:mt-2'
+  'flex h-(--collapsible-panel-height) min-w-0 flex-col gap-px overflow-clip transition-[height] duration-200 ease-linear [overflow-clip-margin:2px] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:duration-0 [&>:first-child]:mt-px'
 
 /** How far in a row below a project's starts, whose icon lines up with the project's name. */
 export const INSET = 'pl-[22px]'

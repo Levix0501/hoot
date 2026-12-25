@@ -152,6 +152,19 @@
   --window-controls-width: 140px;
 }
 
+/*
+ * On a column's side border: the line stops 8px short of the column's ends,
+ * as far as the sidebar's first and last rows stay from them.
+ */
+@utility short-line {
+  border-image: linear-gradient(
+      transparent 8px,
+      var(--border) 8px calc(100% - 8px),
+      transparent calc(100% - 8px)
+    )
+    0 1;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

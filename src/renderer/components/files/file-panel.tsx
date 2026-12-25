@@ -262,7 +262,7 @@ function FilePanelContent({
     // while the panel slides or its edge is dragged, do not show through.
     <div
       ref={ref}
-      className={`relative flex h-full min-w-0 shrink border-l bg-background ${SETTLING_WIDTH_CLASS}`}
+      className={`relative flex h-full min-w-0 shrink border-l short-line bg-background ${SETTLING_WIDTH_CLASS}`}
       // Its width, which the page holds, and the line at its left edge.
       style={{ width: 'calc(var(--file-tree-width) + 1px)' }}
       data-file-panel=""

@@ -112,7 +112,7 @@ function SettingsNavigation() {
     <Sidebar
       collapsible="none"
       aria-label={t.sidebar.settings}
-      className="border-r"
+      className="border-r short-line"
       data-testid="settings-navigation"
     >
       {/*

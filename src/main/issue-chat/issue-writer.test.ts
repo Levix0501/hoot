@@ -172,6 +172,7 @@ const BIG_PICKLE = { providerID: 'opencode', id: 'big-pickle', variant: null }
 const SEER = { providerID: 'opencode', id: 'seer', variant: null }
 
 const turn = (changes: Partial<WriterTurn> = {}): WriterTurn => ({
+  job: 'write',
   conversation: 'c1',
   picked: null,
   model: BIG_PICKLE,
@@ -181,6 +182,20 @@ const turn = (changes: Partial<WriterTurn> = {}): WriterTurn => ({
   attachments: [],
   ...changes,
 })
+
+/** An issue the user wrote, as the agent is asked to name it. */
+const NAMING = {
+  job: 'name',
+  conversation: 'n1',
+  text: '',
+  draft: {
+    title: '',
+    projectId: 1,
+    priority: 0,
+    branch: null,
+    description: 'The coupon field is too narrow.',
+  },
+} as const
 
 /** The text of each prompt sent. */
 const promptTexts = (): string[] =>
@@ -343,6 +358,32 @@ describe('IssueWriter', () => {
     ])
   })
 
+  it('names an issue the user wrote with an agent of its own, shown its pictures, with no folder to look in', async () => {
+    fake.script = answers(
+      '<issue><title>Widen the coupon field</title><priority>medium</priority><branch>fix/coupon-field</branch></issue>',
+    )
+    const picture = path.join(folder, 'a.png')
+    const attachments = [{ name: 'a.png', kind: 'image' as const, path: picture, fresh: true }]
+    await expect(writer.send(turn({ ...NAMING, model: SEER, attachments }))).resolves.toEqual({
+      kind: 'issue',
+      issue: {
+        title: 'Widen the coupon field',
+        projectId: 1,
+        priority: 3,
+        branch: 'fix/coupon-field',
+        description: '',
+      },
+    })
+    const created = fake.requests.find((request) => request.route === '/api/session')
+    expect(created?.body).toMatchObject({ agent: 'issue-namer' })
+    expect(created?.body).not.toHaveProperty('permissions')
+    const prompt = fake.requests.find((request) => request.route.endsWith('/prompt'))
+    expect(prompt?.body).toEqual({
+      text: `<project>storefront</project>\n\n<attachments>\n- a.png (picture, shown with this message): ${picture}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+      files: [{ uri: pathToFileURL(picture).href, name: 'a.png' }],
+    })
+  })
+
   it('reads the reply from OpenCode when the events carried no text', async () => {
     fake.script = () => [{ type: 'session.execution.succeeded' }]
     fake.lastMessage = ISSUE
@@ -427,11 +468,15 @@ describe('IssueWriter', () => {
 })
 
 describe('issueWriterConfig', () => {
-  it('tells its one agent what it is given', () => {
-    const { default_agent: agent, agents } = issueWriterConfig('Write it my way.')
-    expect(agents).toEqual({
-      [agent as string]: expect.objectContaining({ system: 'Write it my way.' }) as unknown,
-    })
+  it('tells the agent of each job what it is given for it, and lets none do more than look', () => {
+    const config = issueWriterConfig((job) => (job === 'name' ? 'Name it.' : 'Write it my way.'))
+    expect(config.default_agent).toBe('issue-writer')
+    const agents = config.agents as Record<string, { system: string; permissions: unknown }>
+    expect(Object.entries(agents).map(([name, { system }]) => [name, system])).toEqual([
+      ['issue-writer', 'Write it my way.'],
+      ['issue-namer', 'Name it.'],
+    ])
+    expect(agents['issue-namer']?.permissions).toEqual(agents['issue-writer']?.permissions)
   })
 })
 

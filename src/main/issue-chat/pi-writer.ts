@@ -27,8 +27,8 @@ import {
   type CliWriterTurn,
   type WriterCli,
 } from './cli-writer'
-import { attachedFolders, toolTarget } from './issue-writer'
-import { turnText } from './issue-writer-protocol'
+import { readableFolders, toolTarget } from './issue-writer'
+import { turnText } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -324,7 +324,7 @@ function piCli(options: PiWriterOptions, files: RunFiles): WriterCli<SessionWrit
               : attachment,
         ),
       )
-      const readable = [options.folder, ...(await attachedFolders(turn.attachments))]
+      const readable = [options.folder, ...(await readableFolders(turn))]
       const input = turnText(turn, attachments)
       return {
         async prepare(conversation) {
@@ -351,7 +351,7 @@ function piCli(options: PiWriterOptions, files: RunFiles): WriterCli<SessionWrit
           const args = [
             ...command.args,
             ...piWriterArguments({
-              instructions: options.instructions(),
+              instructions: options.instructions(turn.job),
               extension,
               model,
               effort: turn.agent.effort,

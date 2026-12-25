@@ -61,6 +61,7 @@ describe('tabs', () => {
       path: 'a/session:b',
     })
     expect(tabTarget(projectPageTab('tasks'))).toEqual({ kind: 'page', page: 'tasks' })
+    expect(tabTarget(projectPageTab('new-task'))).toEqual({ kind: 'page', page: 'new-task' })
     expect(hasProjectPage(onePane(a, projectPageTab('tasks')))).toBe(true)
     expect(hasProjectPage(onePane(a, f))).toBe(false)
   })

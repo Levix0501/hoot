@@ -93,6 +93,31 @@
   height: 1.5rem;
 }
 
+/* As large as on a page of its own (`large`). */
+.issue-description-large.notra-editor[data-block-handle] .notra-content {
+  font-size: 1rem;
+  line-height: 1.75rem;
+}
+
+.issue-description-large.notra-editor[data-block-handle] .notra-content h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+.issue-description-large.notra-editor[data-block-handle] .notra-content h2 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+.issue-description-large.notra-editor[data-block-handle] .notra-content h3 {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+.issue-description-large .notra-content ul[data-type='taskList'] li > label {
+  height: 1.75rem;
+}
+
 /* Table cells as close around their text as the rest of the description is. */
 .issue-description .notra-content :is(th, td) {
   padding: 0.25em 0.5em;
@@ -101,4 +126,9 @@
 /* The caret beside a block such as a picture, in the text's color rather than black. */
 .issue-description .ProseMirror-gapcursor::after {
   border-top-color: currentColor;
+}
+
+/* What to write shows while there is nothing yet, not again on each empty line. */
+.issue-description .notra-content p.is-empty:not(.is-editor-empty)::before {
+  content: none;
 }

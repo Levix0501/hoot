@@ -18,8 +18,8 @@ import {
   SkillTitle,
 } from './skills-pane'
 
-/** Loaded when something shows text, as its editor is large. */
-const Prose = lazy(() => import('../tasks/chat-prose'))
+/** Loaded when a skill first shows, as its editor is large. */
+const SkillProse = lazy(() => import('./skill-prose'))
 
 /** What a skill tells agents, read anew with each answer about the skills, one of which may be that it was updated. */
 function useInstructions(place: string, skill: InstalledSkill): string | null {
@@ -109,7 +109,7 @@ export function SkillView({
       {instructions && (
         <div className="skill-text mt-6 border-t pt-5" data-testid="skill-instructions">
           <Suspense fallback={null}>
-            <Prose key={instructions} markdown={instructions} />
+            <SkillProse key={instructions} markdown={instructions} />
           </Suspense>
         </div>
       )}

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ChatOutcome } from '../../shared/issue-chat'
 import { ownProvider } from '../../shared/providers'
 import { CODING_TOOL_IDS, type CodingToolId } from '../../shared/tools'
-import { IssueWriters, type HarnessWriters, type IssueWriterTurn } from './writers'
+import type { JobTurn } from './turns'
+import { IssueWriters, type HarnessWriters } from './writers'
 
 /** A harness's writer that answers each turn with a reply naming the harness. */
 const fakeWriter = (harness: CodingToolId) => ({
@@ -23,7 +24,8 @@ const fakes = () =>
     ReturnType<typeof fakeWriter>
   >
 
-const turn: IssueWriterTurn = {
+const turn: JobTurn = {
+  job: 'write',
   conversation: 'c1',
   picked: null,
   text: 'The total is wrong',

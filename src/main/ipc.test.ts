@@ -14,6 +14,7 @@ import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
 import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
+import type { IssueNaming } from '../shared/issue-naming'
 import type { Issue, NewIssue } from '../shared/issues'
 import type { ChosenFolder, CloneFolder, ProjectSource } from '../shared/new-projects'
 import type { QueuedAgent, QueuedIssue } from '../shared/work-queue'
@@ -753,24 +754,21 @@ const claudeLaunch = {
   modelMap: {},
   leavesRoles: false,
 }
-/** The Tasks chat's agents, answering a turn with a reply that names the harness of the agent. */
-const issueChat = {
-  writers: {
-    send: vi.fn<
-      (
-        agent: WriterAgent,
-        turn: unknown,
-        onActivity: (activity: ChatActivity) => void,
-      ) => Promise<ChatOutcome>
-    >(async (agent) => ({
-      kind: 'reply',
-      text: `From ${agent.harness}`,
-    })),
-    stop: vi.fn<(conversation: string) => Promise<void>>(async () => {}),
-    forget: vi.fn<(conversation: string) => void>(),
-    warm: vi.fn<() => Promise<void>>(async () => {}),
-  },
-  media: { owns: vi.fn<(file: string) => boolean>(() => false) },
+/** The agents that write and name issues, answering a turn with a reply that names the harness of the agent. */
+const issueWriters = {
+  send: vi.fn<
+    (
+      agent: WriterAgent,
+      turn: unknown,
+      onActivity?: (activity: ChatActivity) => void,
+    ) => Promise<ChatOutcome>
+  >(async (agent) => ({
+    kind: 'reply',
+    text: `From ${agent.harness}`,
+  })),
+  stop: vi.fn<(conversation: string) => Promise<void>>(async () => {}),
+  forget: vi.fn<(conversation: string) => void>(),
+  warm: vi.fn<() => Promise<void>>(async () => {}),
 }
 
 const language = Object.assign(emitter(), {
@@ -843,7 +841,7 @@ beforeEach(() => {
     issueMedia,
     fileOpener,
     fileOpenRequests,
-    issueChat,
+    issueWriters,
     newProjects,
     isGitInstalled,
     installGit,
@@ -857,7 +855,7 @@ const invoke = (channel: string, ...args: unknown[]) =>
 const say = (channel: string, ...args: unknown[]) =>
   electron.listeners.get(channel)!(trusted, ...args)
 
-/** A turn of the Tasks chat's, with Claude Code's own agent unless changed. */
+/** A turn of a phone's chat, with Claude Code's own agent unless changed. */
 const chatTurn = (changes: Partial<ChatTurn> = {}): ChatTurn => ({
   conversation: 'c1',
   picked: null,
@@ -1059,93 +1057,189 @@ describe('the skills the user has', () => {
   })
 })
 
-describe('the Tasks chat', () => {
-  it("sends a turn to the picked agent's writer, with what is attached by its whole path", async () => {
-    const attachments: ChatTurn['attachments'] = [
-      // Picked or dropped, where it is.
-      { name: 'shot.png', kind: 'image', path: path.resolve('/desktop/shot.png'), fresh: true },
-      { name: 'designs', kind: 'folder', path: path.resolve('/work/designs'), fresh: false },
-    ]
-    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ attachments }))).toEqual({
+describe('naming an issue the user wrote', () => {
+  /** What the window asks, with Claude Code's own agent unless changed. */
+  const naming = (changes: Partial<IssueNaming> = {}): IssueNaming => ({
+    run: 'n1',
+    agentId: 'claude',
+    projectId: project.id,
+    title: '',
+    description: 'The coupon field is too narrow.',
+    ...changes,
+  })
+  const named: ChatOutcome = {
+    kind: 'issue',
+    issue: {
+      title: 'Widen the coupon field',
+      projectId: project.id,
+      priority: 3,
+      branch: 'fix/coupon-field',
+      description: '',
+    },
+  }
+
+  it('asks the agent for its names, in a conversation of its own that is over then', async () => {
+    issueWriters.send.mockResolvedValueOnce(named)
+    expect(await invoke(IpcChannel.nameIssue, naming())).toEqual({
       ok: true,
-      value: { kind: 'reply', text: 'From claude' },
+      value: { title: 'Widen the coupon field', priority: 3, branch: 'fix/coupon-field' },
     })
-    expect(issueChat.writers.send).toHaveBeenCalledWith(
+    expect(issueWriters.send).toHaveBeenCalledWith(
       expect.objectContaining({
         harness: 'claude',
         agent: expect.objectContaining({ effort: 'high' }),
       }),
-      expect.objectContaining({ conversation: 'c1', attachments, projects: [project] }),
-      expect.any(Function),
+      {
+        job: 'name',
+        conversation: 'n1',
+        picked: null,
+        text: '',
+        draft: {
+          title: '',
+          projectId: project.id,
+          priority: 0,
+          branch: null,
+          description: 'The coupon field is too narrow.',
+        },
+        attachments: [],
+        projects: [project],
+      },
     )
-    expect(issueChat.writers.send.mock.calls[0]?.[1]).not.toHaveProperty('agentId')
+    expect(issueWriters.forget.mock.calls).toEqual([['n1']])
   })
 
-  it('sends a turn to an agent of any harness, as its sessions start', async () => {
-    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ agentId: 'codex' }))).toEqual({
-      ok: true,
-      value: { kind: 'reply', text: 'From codex' },
-    })
-    expect(issueChat.writers.send).toHaveBeenCalledWith(
+  it('takes an agent of any harness, as its sessions start, and an issue of no project', async () => {
+    issueWriters.send.mockResolvedValueOnce(named)
+    await invoke(IpcChannel.nameIssue, naming({ agentId: 'codex', projectId: null }))
+    expect(issueWriters.send).toHaveBeenCalledWith(
       { harness: 'codex', agent: { provider: ownProvider('codex'), model: null, effort: 'high' } },
-      expect.objectContaining({ conversation: 'c1' }),
-      expect.any(Function),
+      expect.objectContaining({ draft: expect.objectContaining({ projectId: null }) }),
     )
   })
 
-  it('refuses what is attached by no whole path, and an agent that is gone', async () => {
-    const loose = { name: 'a.txt', kind: 'file' as const, path: 'a.txt', fresh: true }
-    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ attachments: [loose] }))).toEqual({
+  it('gives the pictures and videos this computer keeps where they are', async () => {
+    issueMedia.size.mockResolvedValueOnce(3)
+    issueWriters.send.mockResolvedValueOnce(named)
+    await invoke(
+      IpcChannel.nameIssue,
+      naming({ description: `See ![](hoot-media:${OUR_PICTURE})` }),
+    )
+    expect(issueMedia.copy).not.toHaveBeenCalled()
+    expect(issueWriters.send).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        draft: expect.objectContaining({
+          description: `See ![](/user-data/data/issue-media/${OUR_PICTURE})`,
+        }),
+      }),
+    )
+  })
+
+  it('says why there are no names, in the words of the agent where it gave any', async () => {
+    expect(await invoke(IpcChannel.nameIssue, naming())).toEqual({
       ok: false,
-      message: 'Invalid request.',
+      message: 'From claude',
     })
-    expect(await invoke(IpcChannel.sendIssueChat, chatTurn({ agentId: 'gone' }))).toEqual({
+    issueWriters.send.mockRejectedValueOnce(new Error('API Error: 401'))
+    expect(await invoke(IpcChannel.nameIssue, naming({ run: 'n2' }))).toEqual({
+      ok: false,
+      message: 'API Error: 401',
+    })
+    expect(await invoke(IpcChannel.nameIssue, naming({ agentId: 'gone' }))).toEqual({
       ok: false,
       message: 'The agent that writes issues is gone. Pick another.',
     })
-    expect(issueChat.writers.send).not.toHaveBeenCalled()
-  })
-
-  it('stops and forgets a conversation in every harness', async () => {
-    electron.listeners.get(IpcChannel.stopIssueChat)?.(trusted, 'c1')
-    electron.listeners.get(IpcChannel.forgetIssueChat)?.(trusted, 'c1')
-    expect(issueChat.writers.stop).toHaveBeenCalledWith('c1')
-    expect(issueChat.writers.forget).toHaveBeenCalledWith('c1')
-  })
-
-  it("keeps each computer's conversations its own, and tells it alone what the agent does in them", async () => {
-    const api = hostApi()
-    issueChat.writers.send.mockImplementationOnce(async (_agent, _turn, onActivity) => {
-      onActivity({ kind: 'thinking' })
-      return { kind: 'reply', text: 'From Claude Code' }
+    expect(await invoke(IpcChannel.nameIssue, { ...naming(), branch: 'fix/x' })).toEqual({
+      ok: false,
+      message: 'Invalid request.',
     })
+    expect(issueWriters.send).toHaveBeenCalledTimes(2)
+    expect(issueWriters.forget.mock.calls).toEqual([['n1'], ['n2']])
+  })
+
+  it('shows the start alone of what an agent goes on about instead', async () => {
+    issueWriters.send.mockResolvedValueOnce({ kind: 'reply', text: 'Well, '.repeat(500) })
+    expect(await invoke(IpcChannel.nameIssue, naming())).toEqual({
+      ok: false,
+      message: `${'Well, '.repeat(49)}Well,…`,
+    })
+  })
+
+  it('gives no names once it is stopped, by the id it was asked with', async () => {
+    issueWriters.send.mockResolvedValueOnce({ kind: 'stopped' })
+    const asked = invoke(IpcChannel.nameIssue, naming())
+    say(IpcChannel.stopNamingIssue, 'n1')
+    expect(await asked).toEqual({ ok: true, value: null })
+    expect(issueWriters.stop.mock.calls).toEqual([['n1']])
+    say(IpcChannel.stopNamingIssue, { run: 'n1' })
+    expect(issueWriters.stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts OpenCode ahead of the first time', () => {
+    say(IpcChannel.warmIssueNaming)
+    expect(issueWriters.warm).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("the phone's chat", () => {
+  it("sends a turn to the picked agent's writer, in a conversation of its computer's own", async () => {
+    const api = hostApi()
     expect(await api.sendIssueChat('phone-1', chatTurn())).toEqual({
       ok: true,
-      value: { kind: 'reply', text: 'From Claude Code' },
+      value: { kind: 'reply', text: 'From claude' },
     })
-    expect(issueChat.writers.send).toHaveBeenCalledWith(
-      expect.objectContaining({ harness: 'claude' }),
+    expect(issueWriters.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        harness: 'claude',
+        agent: expect.objectContaining({ effort: 'high' }),
+      }),
+      expect.objectContaining({ job: 'write', conversation: 'phone-1/c1', projects: [project] }),
+      expect.any(Function),
+    )
+    expect(issueWriters.send.mock.calls[0]?.[1]).not.toHaveProperty('agentId')
+  })
+
+  it('sends a turn to an agent of any harness, as its sessions start', async () => {
+    expect(await hostApi().sendIssueChat('phone-1', chatTurn({ agentId: 'codex' }))).toEqual({
+      ok: true,
+      value: { kind: 'reply', text: 'From codex' },
+    })
+    expect(issueWriters.send).toHaveBeenCalledWith(
+      { harness: 'codex', agent: { provider: ownProvider('codex'), model: null, effort: 'high' } },
       expect.objectContaining({ conversation: 'phone-1/c1' }),
       expect.any(Function),
     )
-    expect(remote.tellComputer).toHaveBeenCalledWith('phone-1', 'issueChatActivity', 'c1', {
-      kind: 'thinking',
-    })
-    expect(webContents.send).not.toHaveBeenCalledWith(
-      IpcChannel.issueChatActivity,
-      expect.anything(),
-      expect.anything(),
-    )
-    api.stopIssueChat('phone-1', 'c1')
-    api.forgetIssueChat('phone-1', 'c1')
-    expect(issueChat.writers.stop).toHaveBeenCalledWith('phone-1/c1')
-    expect(issueChat.writers.forget).toHaveBeenCalledWith('phone-1/c1')
-    // Its paths say nothing here.
+  })
+
+  it('refuses anything attached, as its paths say nothing here, and an agent that is gone', async () => {
+    const api = hostApi()
     const shot = { name: 'shot.png', kind: 'image' as const, path: '/tmp/shot.png', fresh: true }
     expect(await api.sendIssueChat('phone-1', chatTurn({ attachments: [shot] }))).toEqual({
       ok: false,
       message: 'Invalid request.',
     })
+    expect(await api.sendIssueChat('phone-1', chatTurn({ agentId: 'gone' }))).toEqual({
+      ok: false,
+      message: 'The agent that writes issues is gone. Pick another.',
+    })
+    expect(issueWriters.send).not.toHaveBeenCalled()
+  })
+
+  it('tells the computer alone what the agent does, and stops and forgets its conversations', async () => {
+    const api = hostApi()
+    issueWriters.send.mockImplementationOnce(async (_agent, _turn, onActivity) => {
+      onActivity?.({ kind: 'thinking' })
+      return { kind: 'reply', text: 'From Claude Code' }
+    })
+    await api.sendIssueChat('phone-1', chatTurn())
+    expect(remote.tellComputer).toHaveBeenCalledWith('phone-1', 'issueChatActivity', 'c1', {
+      kind: 'thinking',
+    })
+    expect(webContents.send).not.toHaveBeenCalled()
+    api.stopIssueChat('phone-1', 'c1')
+    api.forgetIssueChat('phone-1', 'c1')
+    expect(issueWriters.stop).toHaveBeenCalledWith('phone-1/c1')
+    expect(issueWriters.forget).toHaveBeenCalledWith('phone-1/c1')
   })
 })
 

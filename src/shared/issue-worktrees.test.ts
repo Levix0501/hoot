@@ -5,6 +5,7 @@ import {
   issueBranchAttempt,
   issueBranchName,
   issueBranchOf,
+  typedIssueBranch,
 } from './issue-worktrees'
 import {
   issueOfBranch,
@@ -82,8 +83,68 @@ describe('issueBranchOf', () => {
       expect(issueBranchOf(branch)).toBe(branch)
       expect(isIssueBranchName(branch)).toBe(true)
     }
-    expect(isIssueBranchName('Feat/Dark Mode')).toBe(false)
-    expect(isIssueBranchName('fix/修复')).toBe(false)
+  })
+})
+
+describe('typedIssueBranch', () => {
+  it('keeps what was typed, with hyphens for the spaces in it', () => {
+    expect(typedIssueBranch('feature/ABC-123')).toBe('feature/ABC-123')
+    expect(typedIssueBranch('  Fix/login  error ')).toBe('Fix/login-error')
+    expect(typedIssueBranch('修复/登录\u3000页')).toBe('修复/登录-页')
+    expect(typedIssueBranch('  ')).toBe('')
+  })
+})
+
+describe('isIssueBranchName', () => {
+  it('takes any name Git takes', () => {
+    const names = [
+      'fix/login-error',
+      'feature/ABC-123',
+      'Release_2.0',
+      '修复/登录',
+      'user/levi/fix#12',
+      "a'b(c)=d,e;f&g!h$i%j`k{l}+m",
+    ]
+    expect(names.filter((name) => !isIssueBranchName(name))).toEqual([])
+  })
+
+  it('takes no name Git refuses', () => {
+    const names = [
+      '',
+      'two words',
+      'a\tb',
+      'a\u007fb',
+      '-x',
+      '/a',
+      'a/',
+      'a//b',
+      '.a',
+      'a/.b',
+      'a.',
+      'a..b',
+      'a.lock',
+      'a.lock/b',
+      'a@{b',
+      '@',
+      'HEAD',
+      'a~1',
+      'a^',
+      'a:b',
+      'a?',
+      'a*',
+      'a[b',
+      'a\\b',
+    ]
+    expect(names.filter(isIssueBranchName)).toEqual([])
+  })
+
+  it('takes no name Windows cannot give a file', () => {
+    expect(['a"b', 'a<b', 'a>b', 'a|b'].filter(isIssueBranchName)).toEqual([])
+  })
+
+  it('takes no name longer than an issue keeps', () => {
+    expect(isIssueBranchName('a'.repeat(ISSUE_BRANCH_MAX_LENGTH))).toBe(true)
+    expect(isIssueBranchName('a'.repeat(ISSUE_BRANCH_MAX_LENGTH + 1))).toBe(false)
   })
 })
 

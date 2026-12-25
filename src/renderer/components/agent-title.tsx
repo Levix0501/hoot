@@ -29,12 +29,13 @@ export function AgentTitleInline({ model, effort, fallback, className }: AgentTi
 }
 
 /**
- * An agent's title in a menu: the model in a monospace column, and the effort
- * level in the column after it, `null` where it takes none or is not known.
+ * An agent's title in a menu: the model in a monospace column, narrower where
+ * the menu leaves it less room, and the effort level in the column after it,
+ * `null` where it takes none or is not known.
  */
 export function AgentTitleColumns({ model, effort, fallback, className }: AgentTitleProps) {
   return (
-    <span className={cn('flex shrink-0 items-center gap-2', className)}>
+    <span className={cn('flex min-w-0 items-center gap-2', className)}>
       <span
         className={cn('w-[12.5rem] truncate font-mono text-[13px]', model === null && 'font-sans')}
       >

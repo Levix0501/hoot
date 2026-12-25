@@ -28,9 +28,9 @@ export interface Issue {
   /** When it last became done or canceled, in milliseconds since the Unix epoch; `null` while it is neither. */
   completedAt: number | null
   /**
-   * The branch its worktree is made on, as the agent that wrote it named it,
-   * such as `fix/login-error` (see `issueBranchOf`); `null` for none, which
-   * makes it `issue-` and its number.
+   * The branch its worktree is made on, as the user or the agent that wrote
+   * it named it, such as `fix/login-error` (see `isIssueBranchName`); `null`
+   * for none, which makes it `issue-` and its number.
    */
   branch: string | null
 }
@@ -57,7 +57,7 @@ export interface NewIssue {
   description: string
   status: IssueStatus
   priority: IssuePriority
-  /** Its branch (see `Issue.branch`), which must be one an issue keeps as it is; none when left out. */
+  /** Its branch (see `Issue.branch`), which must be one an issue can have; none when left out. */
   branch?: string | null
 }
 

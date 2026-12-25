@@ -12,15 +12,15 @@ import { browserLink } from '../../../shared/links'
 import { api } from '../../lib/api'
 import { openLink } from '../issues/markdown'
 
-/** What the agent writes: what GitHub Flavored Markdown keeps, without pictures. */
+/** What GitHub Flavored Markdown keeps, without pictures. */
 const FEATURES = { ...markdownFeatures, underline: false, image: false }
 
 /**
- * What the chat's agent says in plain words, shown as the Markdown it is, in
- * the editor Hoot's issues use, with nothing in it to type. Links open in
- * the default browser.
+ * What a skill tells agents, shown as the Markdown it is, in the editor
+ * Hoot's issues use, with nothing in it to type. Links open in the default
+ * browser.
  */
-export default function ChatProse({ markdown }: { markdown: string }) {
+export default function SkillProse({ markdown }: { markdown: string }) {
   const editor = useEditor(
     {
       extensions: createNotraExtensions({
@@ -41,7 +41,7 @@ export default function ChatProse({ markdown }: { markdown: string }) {
       editorProps: {
         attributes: {
           class: 'notra-content',
-          'data-testid': 'chat-agent-text',
+          'data-testid': 'skill-prose',
           'data-user-text': '',
         },
         handleClick: (_view, _position, event) => openLink(event),
@@ -54,10 +54,6 @@ export default function ChatProse({ markdown }: { markdown: string }) {
     [],
   )
   return (
-    <NotraEditorView
-      editor={editor}
-      blockHandle={false}
-      className="chat-prose issue-description min-w-0"
-    />
+    <NotraEditorView editor={editor} blockHandle={false} className="issue-description min-w-0" />
   )
 }

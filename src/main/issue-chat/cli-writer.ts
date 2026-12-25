@@ -3,15 +3,10 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { messages } from '../../shared/i18n/messages'
-import type { Project } from '../../shared/ipc'
-import type {
-  ChatActivity,
-  ChatOutcome,
-  ChatTurn,
-  ChatTurnAttachment,
-} from '../../shared/issue-chat'
+import type { ChatActivity, ChatOutcome, ChatTurnAttachment } from '../../shared/issue-chat'
 import type { Env } from '../env/env'
-import { turnOutcome, withShown, type ShownAttachment } from './issue-writer-protocol'
+import { withShown, type ShownAttachment } from './issue-writer-protocol'
+import { turnOutcome, type JobTurn, type WriterInstructions } from './turns'
 
 /**
  * What the chat's agents have in common where the user picked one whose
@@ -90,11 +85,8 @@ export interface TurnPlan {
   prepare(conversation: RunConversation): Promise<PreparedRun>
 }
 
-/**
- * A turn of the chat's, with the agent that writes in place of its id, and
- * this computer's projects, which the issue is about one of.
- */
-export type CliWriterTurn<A> = Omit<ChatTurn, 'agentId'> & { agent: A; projects: Project[] }
+/** A turn, with the agent that takes it in place of its id. */
+export type CliWriterTurn<A> = JobTurn & { agent: A }
 
 /** What of writing issues is an agent's own: how it is run, and how its events read. */
 export interface WriterCli<A> {
@@ -114,8 +106,7 @@ export interface WriterCli<A> {
 export interface CliWriterOptions {
   /** The agent's own folder, which holds nothing, where it works; made when missing. */
   folder: string
-  /** What the agent is told, in place of its harness's own instructions, as each run starts (see `issueWriterInstructions`). */
-  instructions(): string
+  instructions: WriterInstructions
   log?(message: string): void
   /** How long a run may stay silent before it is given up on. */
   silenceMs?: number

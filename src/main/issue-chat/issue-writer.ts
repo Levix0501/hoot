@@ -2,16 +2,17 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { messages } from '../../shared/i18n/messages'
-import type { Project } from '../../shared/ipc'
-import type {
-  ChatActivity,
-  ChatOutcome,
-  ChatTurn,
-  ChatTurnAttachment,
-} from '../../shared/issue-chat'
+import type { ChatActivity, ChatOutcome, ChatTurnAttachment } from '../../shared/issue-chat'
 import { setEnvVariable, type Env } from '../env/env'
 import type { OpenCodeServer } from '../providers/opencode-config'
-import { turnOutcome, turnText, withShown } from './issue-writer-protocol'
+import { withShown } from './issue-writer-protocol'
+import {
+  turnOutcome,
+  turnText,
+  type JobTurn,
+  type WriterInstructions,
+  type WriterJob,
+} from './turns'
 
 /**
  * The chat's agent where the user picked an OpenCode one to write issues:
@@ -22,11 +23,13 @@ import { turnOutcome, turnText, withShown } from './issue-writer-protocol'
  * agent's own that holds nothing, with an agent that can only look, and
  * only at what is attached: it writes from what it is told and given, and
  * leaves the projects' code to the agent that takes the issue. A Claude Code
- * one writes them the same way in Claude Code (see `ClaudeIssueWriter`).
+ * one writes them the same way in Claude Code (see `ClaudeIssueWriter`). An
+ * issue the user wrote is named there as well, by an agent of its own (see
+ * `WriterJob`).
  */
 
-/** The name of the agent the chat's server of OpenCode defines (see `issueWriterConfig`). */
-const AGENT = 'issue-writer'
+/** The name of the agent of each job the chat's server of OpenCode defines (see `issueWriterConfig`). */
+const AGENTS: Record<WriterJob, string> = { write: 'issue-writer', name: 'issue-namer' }
 
 /** The user name a server of OpenCode's takes its password with. */
 const SERVER_USER = 'opencode'
@@ -70,15 +73,17 @@ const PERMISSIONS = [
 ]
 
 /**
- * The folders outside its own the agent may read in for what is attached:
- * each folder attached, and the folder of each copy, also by its real path,
- * which is the one OpenCode checks.
+ * The folders outside its own the agent may read in for what is attached to
+ * a turn: each folder attached, and the folder of each copy, also by its real
+ * path, which is the one OpenCode checks. None to name an issue, which it
+ * does from what it is told and shown alone.
  */
-export async function attachedFolders(
-  attachments: readonly ChatTurnAttachment[],
+export async function readableFolders(
+  turn: Pick<JobTurn, 'job' | 'attachments'>,
 ): Promise<string[]> {
+  if (turn.job === 'name') return []
   const folders = new Set<string>()
-  for (const attachment of attachments) {
+  for (const attachment of turn.attachments) {
     const folder = path.resolve(
       attachment.kind === 'folder' ? attachment.path : path.dirname(attachment.path),
     )
@@ -98,10 +103,16 @@ const readingIn = (folders: readonly string[]) =>
   }))
 
 /**
- * The configuration of the chat's server of OpenCode, with its one agent,
- * which is told `instructions` (see `issueWriterInstructions`).
+ * The configuration of the chat's server of OpenCode, with an agent for each
+ * job, which is told `instructions` for it.
  */
-export function issueWriterConfig(instructions: string): Record<string, unknown> {
+export function issueWriterConfig(instructions: WriterInstructions): Record<string, unknown> {
+  const agent = (job: WriterJob, description: string) => ({
+    description,
+    mode: 'primary',
+    system: instructions(job),
+    permissions: PERMISSIONS,
+  })
   return {
     $schema: 'https://opencode.ai/config.json',
     share: 'disabled',
@@ -110,14 +121,10 @@ export function issueWriterConfig(instructions: string): Record<string, unknown>
     snapshots: false,
     lsp: false,
     formatter: false,
-    default_agent: AGENT,
+    default_agent: AGENTS.write,
     agents: {
-      [AGENT]: {
-        description: 'Turns what the user says into an issue',
-        mode: 'primary',
-        system: instructions,
-        permissions: PERMISSIONS,
-      },
+      [AGENTS.write]: agent('write', 'Turns what the user says into an issue'),
+      [AGENTS.name]: agent('name', 'Names an issue the user wrote'),
     },
   }
 }
@@ -340,11 +347,8 @@ export interface WriterModel {
   variant: string | null
 }
 
-/**
- * A turn of the chat's, with the model its agent runs on in place of the
- * agent, and this computer's projects, which the issue is about one of.
- */
-export type WriterTurn = Omit<ChatTurn, 'agentId'> & { model: WriterModel; projects: Project[] }
+/** A turn, with the model its agent runs on in place of the agent. */
+export type WriterTurn = JobTurn & { model: WriterModel }
 
 /** A model as a conversation of OpenCode's keeps to it: another one starts another conversation. */
 const modelKey = (model: WriterModel): string =>
@@ -362,7 +366,7 @@ interface Conversation {
   sessionId: string
   /** See `modelKey`. */
   model: string
-  /** The folders outside its own the agent may read in (see `attachedFolders`). */
+  /** The folders outside its own the agent may read in (see `readableFolders`). */
   readable: string[]
 }
 
@@ -475,13 +479,13 @@ export class IssueWriter {
   }
 
   /**
-   * The conversation of OpenCode's `conversation` goes on in, made where
-   * there is none for it, in which the agent may also read in `readable`.
+   * The conversation of OpenCode's the turn's goes on in, made with the
+   * agent of its job where there is none for it, in which the agent may also
+   * read in `readable`.
    */
   private async sessionFor(
     server: OpenCodeServer,
-    conversation: string,
-    model: WriterModel,
+    { job, conversation, model }: Pick<WriterTurn, 'job' | 'conversation' | 'model'>,
     readable: readonly string[],
   ): Promise<string> {
     const known = this.conversations.get(conversation)
@@ -498,7 +502,7 @@ export class IssueWriter {
     }
     await fs.mkdir(this.options.folder, { recursive: true })
     const created = await this.call(server, 'POST', '/api/session', {
-      agent: AGENT,
+      agent: AGENTS[job],
       model: {
         providerID: model.providerID,
         id: model.id,
@@ -538,8 +542,8 @@ export class IssueWriter {
       const stream = await this.ready()
       const { server } = stream
       const sees = await this.takes(server, turn.model)
-      const readable = await attachedFolders(turn.attachments)
-      const sessionId = await this.sessionFor(server, conversation, turn.model, readable)
+      const readable = await readableFolders(turn)
+      const sessionId = await this.sessionFor(server, turn, readable)
       if (control.stopped) return { kind: 'stopped' }
       control.interrupt = () =>
         this.call(server, 'POST', `/api/session/${sessionId}/interrupt`).then(

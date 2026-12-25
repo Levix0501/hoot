@@ -8,7 +8,6 @@ import {
   app,
   BrowserWindow,
   Menu,
-  nativeImage,
   nativeTheme,
   net,
   powerMonitor,
@@ -94,7 +93,6 @@ import {
   type OpenCodeServer,
 } from './providers/opencode-config'
 import { OpenCodeServers } from './providers/opencode-server'
-import { ChatMediaStore } from './issue-chat/chat-media'
 import { AntigravityIssueWriter } from './issue-chat/antigravity-writer'
 import { ClaudeIssueWriter } from './issue-chat/claude-writer'
 import { CodexIssueWriter } from './issue-chat/codex-writer'
@@ -104,8 +102,10 @@ import {
   issueWriterEnv,
   prepareIssueWriterHome,
 } from './issue-chat/issue-writer'
+import { ISSUE_NAMER_PROMPT, issueNamerInstructions } from './issue-chat/issue-namer-protocol'
 import { ISSUE_WRITER_PROMPT, issueWriterInstructions } from './issue-chat/issue-writer-protocol'
 import { PiIssueWriter } from './issue-chat/pi-writer'
+import type { WriterInstructions } from './issue-chat/turns'
 import { IssueWriters } from './issue-chat/writers'
 import { ModelsDev } from './providers/models-dev'
 import { ProviderService } from './providers/provider-service'
@@ -296,7 +296,11 @@ const filePanel = new FilePanelStore(app.getPath('userData'))
 const autoStart = new AutoStartStore(app.getPath('userData'))
 /** The prompts and skills Hoot comes with, as the user has them. */
 const builtins = new BuiltinsStore(app.getPath('userData'), {
-  prompts: { 'issue-writer': ISSUE_WRITER_PROMPT, merge: MERGE_PROMPT },
+  prompts: {
+    'issue-namer': ISSUE_NAMER_PROMPT,
+    'issue-writer': ISSUE_WRITER_PROMPT,
+    merge: MERGE_PROMPT,
+  },
   skills: builtInSkills(agentSkillsFolder(baseAntigravityHooks)),
 })
 /** The files the user opened among the tabs of a folder they are not in, by their paths. */
@@ -434,24 +438,27 @@ const openCodeServers = new OpenCodeServers({
   launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
 })
 /**
- * Where the Tasks page's chat keeps what is its own: its server of
- * OpenCode's home, the folders its agents work in, the files its runs of
- * other harnesses start with, Pi's conversations, Codex's on providers of
- * the user's, and its copies.
+ * Where the agents that write and name issues keep what is their own: the
+ * home of their server of OpenCode's, the folders they work in, the files
+ * the runs of other harnesses start with, Pi's conversations, and Codex's on
+ * providers of the user's.
  */
 const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
 const issueChatHome = path.join(issueChatFolder, 'home')
-/** What the chat's agent is told, whichever harness runs it, as the user has it now. */
-const writerInstructions = () => issueWriterInstructions(builtins.prompt('issue-writer'))
+/** What the agent of a job is told, whichever harness runs it, as the user has it now. */
+const writerInstructions: WriterInstructions = (job) =>
+  job === 'name'
+    ? issueNamerInstructions(builtins.prompt('issue-namer'))
+    : issueWriterInstructions(builtins.prompt('issue-writer'))
 /**
- * The server of OpenCode's the Tasks page's chat runs its agent on, with
- * a home of its own (see `issueWriterEnv`), the agent's configuration and
- * the user's providers, as Hoot's own servers take them.
+ * The server of OpenCode's that issues are written and named on with an
+ * OpenCode agent, with a home of its own (see `issueWriterEnv`), its agents'
+ * configuration and the user's providers, as Hoot's own servers take them.
  */
 const issueChatServers = new OpenCodeServers({
   configFile: path.join(issueChatFolder, 'opencode.json'),
   config: () => ({
-    ...issueWriterConfig(writerInstructions()),
+    ...issueWriterConfig(writerInstructions),
     ...hootOpenCodeConfig(providerService?.getState().providers ?? [], modelsDev.catalogs()),
   }),
   stateFile: path.join(issueChatFolder, 'servers.json'),
@@ -459,8 +466,9 @@ const issueChatServers = new OpenCodeServers({
   launcher: async () => (await daemonRuntime()).stagedResources?.node ?? process.execPath,
 })
 /**
- * The chat's agent, on the OpenCode its sessions run (see `agentCommandOf`),
- * found again whenever its server is started.
+ * What writes and names issues with an OpenCode agent, on the OpenCode its
+ * sessions run (see `agentCommandOf`), found again whenever its server is
+ * started.
  */
 const issueWriter = new IssueWriter({
   server: async () => {
@@ -480,13 +488,13 @@ const issueWriter = new IssueWriter({
   folder: path.join(issueChatFolder, 'work'),
 })
 /**
- * How the chat's runs of an agent other than OpenCode's run its harness: the
- * copy its sessions run (see `agentCommandOf`), found again for each turn,
- * once no update replaces its files, as the program that runs it (see
- * `commandProgram`), with the login shell's environment, its own updater
- * off where Hoot keeps it up to date, as in its sessions (see
- * `noSelfUpdateEnv`); with the command itself, as Codex's catalog support
- * is read for it (see `codexCatalogSupport`).
+ * How a run that writes or names an issue with an agent of another harness
+ * runs that harness: the copy its sessions run (see `agentCommandOf`), found
+ * again for each turn, once no update replaces its files, as the program
+ * that runs it (see `commandProgram`), with the login shell's environment,
+ * its own updater off where Hoot keeps it up to date, as in its sessions
+ * (see `noSelfUpdateEnv`); with the command itself, as Codex's catalog
+ * support is read for it (see `codexCatalogSupport`).
  */
 async function issueWriterCommand(
   id: CodingToolId,
@@ -507,10 +515,10 @@ async function issueWriterCommand(
   return { file: program.file, args: program.args, env, command: found }
 }
 /**
- * The chat's agents where one of another harness writes the issues, each
- * run as its sessions run it (see `issueWriterCommand`): Claude Code's,
- * Codex's and Pi's in the same folder as OpenCode's, Antigravity CLI's in
- * one of its own, which holds the file of its agent.
+ * What writes and names issues with an agent of another harness, each run
+ * as its sessions run it (see `issueWriterCommand`): Claude Code's, Codex's
+ * and Pi's in the same folder as OpenCode's, Antigravity CLI's in one of its
+ * own, which holds the files of its agents.
  */
 const claudeIssueWriter = new ClaudeIssueWriter({
   command: () => issueWriterCommand('claude'),
@@ -545,7 +553,7 @@ const antigravityIssueWriter = new AntigravityIssueWriter({
   home: os.homedir(),
   tempFolder: path.join(issueChatFolder, 'antigravity-temp'),
 })
-/** The chat's agent of each harness, of which the one the user picked writes each turn. */
+/** What writes and names issues with an agent of each harness, of which the user picks one. */
 const issueWriters = new IssueWriters({
   opencode: issueWriter,
   claude: claudeIssueWriter,
@@ -553,18 +561,8 @@ const issueWriters = new IssueWriters({
   pi: piIssueWriter,
   antigravity: antigravityIssueWriter,
 })
-/** A thumbnail of a file as Finder shows one, which Quick Look makes (see `ChatMediaStore.thumbnail`). */
-async function quickLookThumbnail(file: string): Promise<string | null> {
-  const image = await nativeImage.createThumbnailFromPath(file, { width: 352, height: 352 })
-  return image.isEmpty() ? null : image.toDataURL()
-}
-// Elsewhere, attached files show their kinds' icons.
-const chatMedia = new ChatMediaStore(
-  path.join(issueChatFolder, 'media'),
-  process.platform === 'darwin' ? quickLookThumbnail : null,
-)
 
-/** Stops the chat's agent and its server of OpenCode, as Hoot quits or OpenCode is replaced. */
+/** Stops the agents of issues on OpenCode and their server, as Hoot quits or OpenCode is replaced. */
 async function stopIssueChat(): Promise<void> {
   issueWriter.close()
   await issueChatServers.stopAll()
@@ -1256,7 +1254,7 @@ function startWithDatabase(database: DatabaseSync): void {
   // their models.
   providers.on('changed', writeOpenCodeConfig)
   modelsDev.on('changed', writeOpenCodeConfig)
-  // So do they take the user's skills, and the chat's server its agent's prompt.
+  // So do they take the user's skills, and the chat's server its agents' prompts.
   builtins.on('changed', writeOpenCodeConfig)
   // A deleted default agent leaves none: the first usable agent stands in.
   providers.on('removed', (id) => {
@@ -1590,7 +1588,7 @@ function startWithDatabase(database: DatabaseSync): void {
     projectFolders: folders,
     sessionStarts,
     browserPages,
-    issueChat: { writers: issueWriters, media: chatMedia },
+    issueWriters,
     newProjects: folderMaker,
     isGitInstalled: async () => (await gitExecutable()) !== null,
     installGit,

@@ -2,9 +2,10 @@ import { folderKey, type PanelFolder } from '../../shared/files'
 
 /**
  * The pages a project has of its own: its default page, which also stands
- * for the project while no tab is open in it, its tasks and its routines.
+ * for the project while no tab is open in it, its tasks, the one a new task
+ * is written on and its routines.
  */
-export type ProjectPageKind = 'project' | 'tasks' | 'routines'
+export type ProjectPageKind = 'project' | 'tasks' | 'new-task' | 'routines'
 
 /** A project's own page, by the project's root, another computer's as `remotePath` makes it. */
 export interface ProjectPage {
@@ -46,7 +47,15 @@ export const settingsPage: Page = { kind: 'settings' }
 
 /** Whether a page is one of a project's own. */
 export function isProjectPage(page: Page): page is ProjectPage {
-  return page.kind === 'project' || page.kind === 'tasks' || page.kind === 'routines'
+  switch (page.kind) {
+    case 'project':
+    case 'tasks':
+    case 'new-task':
+    case 'routines':
+      return true
+    default:
+      return false
+  }
 }
 
 export function isSettingsPage(page: Page | null): boolean {
@@ -65,6 +74,7 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'browser' && b.id === a.id
     case 'project':
     case 'tasks':
+    case 'new-task':
     case 'routines':
       return b.kind === a.kind && b.root === a.root
     case 'settings':

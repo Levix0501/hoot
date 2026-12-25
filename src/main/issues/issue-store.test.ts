@@ -92,9 +92,16 @@ describe('IssueStore', () => {
     expect(issues.create(newIssue(project.id, 'No branch', { branch: null }))?.branch).toBeNull()
   })
 
-  it('refuses a branch an issue does not keep as it is, creating nothing', () => {
+  it('keeps a branch as the user typed it', () => {
     const { issues } = start()
-    for (const branch of ['Fix/Login', 'fix/修复', '', 'fix login']) {
+    for (const branch of ['feature/ABC-123', '修复/登录']) {
+      expect(issues.create(newIssue(null, 'Fix login', { branch }))?.branch).toBe(branch)
+    }
+  })
+
+  it('refuses a branch Git does not take, creating nothing', () => {
+    const { issues } = start()
+    for (const branch of ['', 'fix login', 'fix/', 'a..b']) {
       expect(() => issues.create(newIssue(null, 'Fix login', { branch }))).toThrow(
         'The branch is not one an issue can have.',
       )

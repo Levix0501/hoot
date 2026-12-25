@@ -1,0 +1,258 @@
+import { GitBranchIcon } from 'lucide-react'
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { ISSUE_BRANCH_MAX_LENGTH, typedIssueBranch } from '../../../shared/issue-worktrees'
+import { useMessages } from '../../lib/messages'
+import { cn } from '../../lib/utils'
+import { useAppStore } from '../../store/app-store'
+import { useNewTask } from '../../store/new-task-store'
+import { projectPageTab } from '../../store/pane-layout'
+import { draftProject, type TaskDraft } from '../../store/task-draft'
+import { PriorityIcon } from '../issues/issue-icons'
+import { PriorityPicker } from '../issues/property-picker'
+import { TitleField } from '../issues/title-field'
+import { ProjectGlyph } from '../project-glyph'
+import { Button } from '../ui/button'
+import { Skeleton } from '../ui/skeleton'
+import { reducedMotion } from './fly'
+import { isEnter, ProjectPicker } from './project-picker'
+
+/**
+ * A row of the New task page's column, on a `Button`: its icon and its text
+ * are right over those of the menu it opens, which is as wide as it is.
+ */
+export const ROW = 'h-8 w-full justify-start gap-2 px-[9px] text-[13px] font-normal'
+
+/** A row that opens a picker, with the chevron `ComboboxTrigger` puts last at its end. */
+const PICKER_ROW = cn(
+  ROW,
+  '[&>svg:last-child]:ml-auto [&>svg:last-child]:size-3.5 [&>svg:last-child]:opacity-50',
+)
+
+/** A row's part of the draft on the page of the project `pageId`. */
+interface RowProps {
+  pageId: number
+  draft: TaskDraft
+}
+
+/** Wipes in what an agent filled `field` in with, `named`, as it comes; not where motion is reduced. */
+function useReveal(field: RefObject<HTMLElement | null>, named: string): void {
+  const shown = useRef(named)
+  useLayoutEffect(() => {
+    if (shown.current === named) return
+    shown.current = named
+    if (named === '' || reducedMotion()) return
+    field.current?.animate(
+      { clipPath: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'] },
+      { duration: 420, easing: 'cubic-bezier(0.3, 0, 0, 1)' },
+    )
+  }, [field, named])
+}
+
+/**
+ * A field an agent can fill in. While one is to (`pending`), what it has
+ * pulses, or in a blank one, a bar in place of what is to come.
+ */
+function NameField({
+  pending,
+  blank,
+  bar,
+  children,
+}: {
+  pending: boolean
+  blank: boolean
+  /** The class of the bar's width. */
+  bar: string
+  children: ReactNode
+}) {
+  return (
+    <div className="relative min-w-0 flex-1" aria-busy={pending}>
+      <div className={cn(pending && !blank && 'animate-pulse motion-reduce:animate-none')}>
+        {children}
+      </div>
+      {pending && blank && (
+        <Skeleton
+          className={cn(
+            'pointer-events-none absolute inset-y-[14%] left-0 motion-reduce:animate-none',
+            bar,
+          )}
+        />
+      )}
+    </div>
+  )
+}
+
+/** The task's title, in as many lines as it takes. Enter calls `onEnter`. */
+export function TaskTitle({
+  pageId,
+  draft,
+  field,
+  onEnter,
+}: RowProps & { field: RefObject<HTMLTextAreaElement | null>; onEnter(): void }) {
+  const t = useMessages()
+  const edit = useNewTask((state) => state.edit)
+  const pending = useNewTask((state) => state.naming[pageId]?.title === true)
+  useReveal(field, draft.named.title)
+  return (
+    <div className="flex px-2.5">
+      <NameField pending={pending} blank={draft.title === ''} bar="w-3/5">
+        <TitleField
+          ref={field}
+          value={draft.title}
+          onChange={(title) => edit(pageId, { title })}
+          onEnter={onEnter}
+          placeholder={pending ? '' : t.common.title}
+          aria-label={t.common.title}
+          className="text-[17px]/7 font-semibold md:text-[17px]/7"
+          data-user-text=""
+          data-testid="new-task-title"
+        />
+      </NameField>
+    </div>
+  )
+}
+
+/**
+ * The branch the task's worktree is made on, which Hoot names where it is
+ * left blank. `refused` shows that Git does not take the one typed, which
+ * `onTyping` tells the page to wait with while it is typed. Enter calls
+ * `onEnter`.
+ */
+export function BranchRow({
+  pageId,
+  draft,
+  field,
+  refused,
+  onTyping,
+  onEnter,
+}: RowProps & {
+  field: RefObject<HTMLInputElement | null>
+  /** The id of what says that the branch is refused, once it is. */
+  refused: string | undefined
+  onTyping(typing: boolean): void
+  onEnter(): void
+}) {
+  const t = useMessages()
+  const edit = useNewTask((state) => state.edit)
+  const pending = useNewTask((state) => state.naming[pageId]?.branch === true)
+  useReveal(field, draft.named.branch)
+  return (
+    <label className="flex h-8 cursor-text items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted dark:hover:bg-muted/50">
+      <GitBranchIcon aria-hidden className="size-4 shrink-0" />
+      <NameField pending={pending} blank={draft.branch === ''} bar="w-2/5">
+        <input
+          ref={field}
+          value={draft.branch}
+          maxLength={ISSUE_BRANCH_MAX_LENGTH}
+          onChange={(event) => {
+            onTyping(true)
+            edit(pageId, { branch: event.target.value })
+          }}
+          onBlur={() => {
+            onTyping(false)
+            edit(pageId, { branch: typedIssueBranch(draft.branch) })
+          }}
+          onKeyDown={(event) => {
+            if (!isEnter(event)) return
+            event.preventDefault()
+            onEnter()
+          }}
+          placeholder={pending ? '' : t.tasks.branch}
+          aria-label={t.tasks.branch}
+          aria-invalid={refused !== undefined || undefined}
+          aria-describedby={refused}
+          autoComplete="off"
+          spellCheck={false}
+          className="block h-5 w-full min-w-0 bg-transparent text-ellipsis outline-none placeholder:text-muted-foreground not-placeholder-shown:font-mono not-placeholder-shown:text-foreground aria-invalid:text-destructive"
+          data-user-text=""
+          data-testid="new-task-branch"
+        />
+      </NameField>
+    </label>
+  )
+}
+
+/**
+ * The project of the task on the page of the project `pageId`, whose root is
+ * `root`: that one, until another is picked. One added from here is picked
+ * too, with the page shown again.
+ */
+export function ProjectRow({ pageId, root, draft }: RowProps & { root: string }) {
+  const t = useMessages()
+  const project = useAppStore((state) => draftProject(pageId, draft, state.projects))
+  const pick = (projectId: number) =>
+    useNewTask.getState().edit(pageId, { projectId: projectId === pageId ? null : projectId })
+  const add = async () => {
+    await useAppStore.getState().addProject()
+    const { projects, sidebarProject, selectTab } = useAppStore.getState()
+    // The window has gone to the project added, or to the one that was there already.
+    const added = projects.find((candidate) => candidate.root === sidebarProject)
+    if (added === undefined || added.id === pageId) return
+    pick(added.id)
+    selectTab(root, projectPageTab('new-task'))
+  }
+  const name = project?.name ?? t.common.project
+  return (
+    <ProjectPicker
+      projectId={project?.id ?? null}
+      onChange={pick}
+      onAdd={() => void add()}
+      trigger={
+        <Button
+          variant="ghost"
+          className={PICKER_ROW}
+          aria-label={t.common.projectIs(name)}
+          data-testid="new-task-project"
+          data-project={project?.id ?? ''}
+        />
+      }
+    >
+      <ProjectGlyph icon={project?.icon ?? null} className="size-4 text-muted-foreground" />
+      <span className="truncate" data-user-text="">
+        {name}
+      </span>
+    </ProjectPicker>
+  )
+}
+
+/** The task's priority, picked or filled in by an agent. */
+export function PriorityRow({ pageId, draft }: RowProps) {
+  const t = useMessages()
+  const edit = useNewTask((state) => state.edit)
+  const pending = useNewTask((state) => state.naming[pageId]?.priority === true)
+  const text = useRef<HTMLSpanElement>(null)
+  const { priority, named } = draft
+  useReveal(text, named.priority === 0 ? '' : String(named.priority))
+  return (
+    <PriorityPicker
+      value={priority}
+      onChange={(picked) => edit(pageId, { priority: picked })}
+      triggerProps={{
+        render: (
+          <Button
+            variant="ghost"
+            className={cn(PICKER_ROW, priority === 0 && 'text-muted-foreground')}
+            aria-label={t.issues.priorityIs(t.issues.priorities[priority])}
+            aria-busy={pending}
+            data-testid="new-task-priority"
+            data-priority={priority}
+          />
+        ),
+      }}
+    >
+      <PriorityIcon
+        priority={priority}
+        className={cn(pending && 'animate-pulse motion-reduce:animate-none')}
+      />
+      {pending && priority === 0 ? (
+        <Skeleton className="h-3.5 w-14 motion-reduce:animate-none" />
+      ) : (
+        <span
+          ref={text}
+          className={cn('truncate', pending && 'animate-pulse motion-reduce:animate-none')}
+        >
+          {priority === 0 ? t.issues.priority : t.issues.priorities[priority]}
+        </span>
+      )}
+    </PriorityPicker>
+  )
+}

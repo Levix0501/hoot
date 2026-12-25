@@ -2,6 +2,7 @@ import { ChevronDownIcon, Maximize2Icon, PlayIcon, SquareTerminalIcon, XIcon } f
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { isCompleted, issueTitle } from '../../../shared/issues'
+import { queuedAgent } from '../../lib/agent-choices'
 import { useAgentTitle } from '../../lib/agent-title'
 import { dayOf } from '../../lib/days'
 import { useMessages } from '../../lib/messages'
@@ -23,7 +24,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dr
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AreaPanel } from './area-panel'
-import { queuedAgent } from './chat-parts'
 import { rowOf, zoomIntoSession } from './fly'
 import { QueueMenu } from './queue-menu'
 import {

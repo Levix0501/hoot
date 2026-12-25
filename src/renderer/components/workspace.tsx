@@ -25,6 +25,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -49,6 +50,7 @@ import {
 } from '../store/app-store'
 import { browserTabIds, useBrowserStore } from '../store/browser-store'
 import { useFilesStore } from '../store/files-store'
+import type { ProjectPageKind } from '../store/page-history'
 import {
   browserTab,
   dividers,
@@ -73,6 +75,7 @@ import { ProjectPage } from './project-page'
 import { RoutinesPage } from './routines/routines-page'
 import { SessionEnded } from './session-ended'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
+import { NewTaskPage } from './tasks/new-task-page'
 import { TasksPage } from './tasks/tasks-page'
 import { TerminalView } from './terminal-view'
 
@@ -157,7 +160,12 @@ const SessionBody = memo(function SessionBody({
 })
 
 /** The pages of a project's own, in its row of tabs, whose key is its root. */
-const PROJECT_PAGES = { project: ProjectPage, tasks: TasksPage, routines: RoutinesPage }
+const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string }>> = {
+  project: ProjectPage,
+  tasks: TasksPage,
+  'new-task': NewTaskPage,
+  routines: RoutinesPage,
+}
 
 /** What a pane shows of its tab: the tab's session, its file, its web page or its project's own page. */
 function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focused: boolean }) {

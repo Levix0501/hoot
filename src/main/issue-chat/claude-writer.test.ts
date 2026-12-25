@@ -182,6 +182,7 @@ const SUBSCRIPTION: ClaudeWriterAgent = {
 }
 
 const turn = (changes: Partial<ClaudeWriterTurn> = {}): ClaudeWriterTurn => ({
+  job: 'write',
   conversation: 'c1',
   picked: null,
   agent: ON_DEEPSEEK,
@@ -191,6 +192,32 @@ const turn = (changes: Partial<ClaudeWriterTurn> = {}): ClaudeWriterTurn => ({
   attachments: [],
   ...changes,
 })
+
+/** An issue the user wrote, as an agent is asked to name it, and its reply. */
+const NAMING = {
+  job: 'name',
+  conversation: 'n1',
+  text: '',
+  draft: {
+    title: '',
+    projectId: 1,
+    priority: 0,
+    branch: null,
+    description: 'The coupon field is too narrow.',
+  },
+} as const
+const NAMES =
+  '<issue><title>Widen the coupon field</title><priority>medium</priority><branch>fix/coupon-field</branch></issue>'
+const NAMED = {
+  kind: 'issue',
+  issue: {
+    title: 'Widen the coupon field',
+    projectId: 1,
+    priority: 3,
+    branch: 'fix/coupon-field',
+    description: '',
+  },
+}
 
 let folder: string
 /** The folder of the agent's own. */
@@ -233,7 +260,7 @@ const newWriter = (changes: { silenceMs?: number; file?: string } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
-    instructions: () => instructions,
+    instructions: (job) => (job === 'name' ? 'Name it.' : instructions),
     folder: work,
     settingsFolder,
     catalogs: () => catalogs,
@@ -347,6 +374,24 @@ describe('ClaudeIssueWriter', () => {
       ISSUE_WRITER_PROMPT,
       'Write it my way.',
     ])
+  })
+
+  it('names an issue the user wrote, told so instead, with its pictures shown and no folder to look in', async () => {
+    plan({ kind: 'answer', reply: NAMES })
+    const picture = path.join(folder, 'a.png')
+    fs.writeFileSync(picture, 'picture')
+    const attachments = [{ name: 'a.png', kind: 'image' as const, path: picture, fresh: true }]
+    await expect(
+      writer.send(turn({ ...NAMING, agent: SUBSCRIPTION, attachments })),
+    ).resolves.toEqual(NAMED)
+    const [run] = runs()
+    expect(run?.args[run.args.indexOf('--system-prompt') + 1]).toBe('Name it.')
+    expect(addedFolders(run!)).toEqual([])
+    const [said, shown] = run!.message.message.content
+    expect(said?.text).toBe(
+      `<project>storefront</project>\n\n<attachments>\n- a.png (picture, shown with this message): ${picture}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+    )
+    expect(shown).toMatchObject({ type: 'image' })
   })
 
   it('starts the conversation afresh where Claude Code no longer has it', async () => {

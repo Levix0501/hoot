@@ -1,8 +1,8 @@
 import 'notra-editor/styles.css'
 import '../files/markdown-editor.css'
 import './description-editor.css'
-import { Extension } from '@tiptap/core'
-import { Selection } from '@tiptap/pm/state'
+import { Extension, type JSONContent } from '@tiptap/core'
+import { Selection, type EditorState } from '@tiptap/pm/state'
 import { useEditor, type Editor } from '@tiptap/react'
 import { NotraEditorView, createNotraExtensions, markdownFeatures } from 'notra-editor'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
@@ -21,6 +21,9 @@ import { openLink } from './markdown'
 
 /** How long typing pauses before what was typed is handed on. */
 const SETTLE_MS = 300
+
+/** How long a description counts as not shown yet for its pictures and videos, which take their sizes as they load. */
+const SIZES_MS = 200
 
 /**
  * What a description holds: what GitHub Flavored Markdown keeps, without
@@ -94,6 +97,96 @@ function fileHandling(editor: Editor): FileHandling | null {
   return handler === undefined ? null : (handler.options as FileHandling)
 }
 
+/** Puts the keyboard at the start of an editor's document, or at its end. */
+function focusAt(editor: Editor, at: 'start' | 'end'): void {
+  // Not with the focus command, which waits for the next frame: keys typed meanwhile would go astray.
+  const { state, view } = editor
+  const { doc, schema, tr } = state
+  if (at === 'end' && doc.lastChild?.type !== schema.nodes.paragraph) {
+    // At the end of what does not end in a paragraph, such as a list, a
+    // picture or a video, on a line of its own after it, which is no edit
+    // to undo and, left empty, none of the Markdown.
+    tr.insert(doc.content.size, schema.nodes.paragraph!.create()).setMeta('addToHistory', false)
+  }
+  const selection = at === 'end' ? Selection.atEnd(tr.doc) : Selection.atStart(tr.doc)
+  view.dispatch(tr.setSelection(selection).scrollIntoView())
+  view.focus()
+}
+
+/** Whether a picture or a video has the size it takes as it loads. */
+const hasSize = (media: HTMLImageElement | HTMLVideoElement): boolean =>
+  media instanceof HTMLVideoElement ? media.readyState > 0 : media.naturalWidth > 0
+
+/**
+ * Calls `onSized` once the pictures and videos in `element` have their
+ * sizes, at once where they do, and after `SIZES_MS` at the latest. Returns
+ * what calls it off.
+ */
+function whenSized(element: HTMLElement, onSized: () => void): () => void {
+  const media = element.querySelectorAll<HTMLImageElement | HTMLVideoElement>('img, video')
+  const waiting = new Set<EventTarget | null>([...media].filter((each) => !hasSize(each)))
+  const listening = new AbortController()
+  const end = () => {
+    listening.abort()
+    clearTimeout(timer)
+    onSized()
+  }
+  const timer = setTimeout(end, SIZES_MS)
+  if (waiting.size === 0) end()
+  // On their way down, as they do not go up.
+  for (const type of ['load', 'loadedmetadata', 'error']) {
+    element.addEventListener(
+      type,
+      ({ target }) => {
+        waiting.delete(target)
+        if (waiting.size === 0) end()
+      },
+      { capture: true, signal: listening.signal },
+    )
+  }
+  return () => {
+    listening.abort()
+    clearTimeout(timer)
+  }
+}
+
+/** Where a document goes on at its end: in its last line where that is blank, else after it. */
+function endOf({ doc, schema }: EditorState): number {
+  const last = doc.lastChild
+  const blank = last?.type === schema.nodes.paragraph && last?.childCount === 0
+  return blank ? doc.content.size - 1 : doc.content.size
+}
+
+/** A path as code, in an editor's document. */
+const pathNode = (path: string) => ({ type: 'text', text: path, marks: [{ type: 'code' }] })
+
+/**
+ * Writes paths as code into an editor's document: in the text at `position`,
+ * with a space between each and what is beside it, or for `null` at its end,
+ * each on a line of its own.
+ */
+function insertPaths(editor: Editor, paths: readonly string[], position: number | null): void {
+  const insert = (at: number, content: JSONContent[]) =>
+    editor.chain().insertContentAt(at, content).scrollIntoView().run()
+  if (position === null) {
+    insert(
+      endOf(editor.state),
+      paths.map((path) => ({ type: 'paragraph', content: [pathNode(path)] })),
+    )
+    return
+  }
+  const space = { type: 'text', text: ' ' }
+  const { parent, parentOffset } = editor.state.doc.resolve(position)
+  const textOf = (from: number, to: number): string =>
+    parent.isTextblock ? parent.textBetween(from, to, undefined, ' ') : ''
+  insert(position, [
+    ...(/\S$/.test(textOf(0, parentOffset)) ? [space] : []),
+    ...paths.flatMap((path, index) => (index === 0 ? [pathNode(path)] : [space, pathNode(path)])),
+    // Also at the end of the line, to write on after it.
+    ...(/^\s/.test(textOf(parentOffset, parent.content.size)) ? [] : [space]),
+  ])
+}
+
 /** notra-editor's `/` menu, while it is open. */
 const SLASH_MENU = '[data-notra-slash-menu]'
 
@@ -140,10 +233,13 @@ export default function DescriptionNotra({
   markdown,
   onChange,
   onEmptyChange,
+  onShown,
   placeholder: ownPlaceholder,
   ariaLabel,
+  autoFocus = false,
   escapeBlurs = false,
   blockHandle = false,
+  large = false,
   mediaPlaceId,
   className,
   testId,
@@ -217,6 +313,8 @@ export default function DescriptionNotra({
       immediatelyRender: false,
       shouldRerenderOnTransaction: false,
       editorProps: {
+        // On a page, what is written keeps off its edges as it scrolls.
+        ...(large && { scrollThreshold: 40, scrollMargin: 40 }),
         attributes: {
           // The class notra-editor's styles format the document under.
           class: 'notra-content',
@@ -261,6 +359,11 @@ export default function DescriptionNotra({
 
   useEffect(() => {
     editorRef.current = editor
+    if (editor === null) return
+    if (autoFocus) focusAt(editor, 'end')
+    if (onShown !== undefined) return whenSized(editor.view.dom, onShown)
+    // Once for each editor, as it is there.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [editor])
   useEditorLanguage(editor, placeholder)
 
@@ -286,30 +389,36 @@ export default function DescriptionNotra({
 
   useImperativeHandle(ref, () => ({
     focus: (at = 'start') => {
-      if (!editor) return
-      // Not with the focus command, which waits for the next frame: keys typed meanwhile would go astray.
-      const { state, view } = editor
-      const { doc, schema, tr } = state
-      if (at === 'end' && doc.lastChild?.type !== schema.nodes.paragraph) {
-        // At the end of what does not end in a paragraph, such as a list, a
-        // picture or a video, on a line of its own after it, which is no edit
-        // to undo and, left empty, none of the Markdown.
-        tr.insert(doc.content.size, schema.nodes.paragraph!.create()).setMeta('addToHistory', false)
-      }
-      const selection = at === 'end' ? Selection.atEnd(tr.doc) : Selection.atStart(tr.doc)
-      view.dispatch(tr.setSelection(selection).scrollIntoView())
-      view.focus()
+      if (editor) focusAt(editor, at)
     },
     flush,
-    addFiles: (files, point) => {
+    addFiles: (files, at) => {
       if (!editor || editor.isDestroyed) return false
       const handling = fileHandling(editor)
-      const allowed = handling?.allowedMimeTypes
-      const taken = files.filter((file) => allowed === undefined || allowed.includes(file.type))
-      if (handling?.onDrop === undefined || taken.length === 0) return false
+      const shows = (file: File): boolean =>
+        handling?.onDrop !== undefined && handling.allowedMimeTypes?.includes(file.type) !== false
+      const shown = files.filter(shows)
+      const paths = files
+        .filter((file) => !shows(file))
+        .map((file) => api.pathForFile(file))
+        .filter((path) => path !== '')
+      if (shown.length === 0 && paths.length === 0) return false
       const { state, view } = editor
-      const dropped = point && view.posAtCoords({ left: point.x, top: point.y })
-      handling.onDrop(editor, taken, dropped ? dropped.pos : state.doc.content.size)
+      const over = typeof at === 'object' ? view.posAtCoords({ left: at.x, top: at.y }) : null
+      const position =
+        at === 'caret'
+          ? state.selection.from
+          : over === null
+            ? null
+            : // Under the last line counts as in it, where that is blank.
+              Math.min(over.pos, endOf(state))
+      if (paths.length > 0) insertPaths(editor, paths, position)
+      if (shown.length > 0) {
+        // After the paths, where there are any.
+        const added = editor.state.doc.content.size - state.doc.content.size
+        handling!.onDrop!(editor, shown, position === null ? endOf(editor.state) : position + added)
+      }
+      view.focus()
       return true
     },
   }))
@@ -323,7 +432,7 @@ export default function DescriptionNotra({
       key={editor?.instanceId}
       editor={editor}
       blockHandle={blockHandle}
-      className={cn('issue-description min-w-0', className)}
+      className={cn('issue-description min-w-0', large && 'issue-description-large', className)}
     />
   )
 }

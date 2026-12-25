@@ -533,7 +533,6 @@ export const en = {
     cannotRename: (from: string, to: string) => `"${from}" cannot be named "${to}".`,
     intoItself: (name: string) => `"${name}" cannot go into itself.`,
     tooManyNamed: (name: string) => `The folder already has files named like "${name}".`,
-    fileTooLarge: 'The file is too large.',
     notOpened: 'This file was not opened in Hoot.',
     folderNotInHoot: 'This folder is no longer in Hoot.',
     /** What a diff says of itself. */
@@ -584,22 +583,15 @@ export const en = {
     },
   },
 
-  /** The Tasks page. */
+  /** The Tasks page, and the page a new task is written on. */
   tasks: {
     whatNeedsDoing: 'What needs doing?',
-    whatShouldChange: 'What should change?',
-    attach: 'Attach',
-    files: 'Files…',
-    folders: 'Folders…',
-    removeAttachment: (name: string) => `Remove ${name}`,
     addProject: 'Create Project…',
-    chooseProject: 'Choose project',
     searchProjects: 'Search projects',
-    send: 'Send',
     stop: 'Stop',
-    chat: 'Chat',
     newTask: 'New task',
-    newConversation: 'New conversation',
+    branch: 'Branch',
+    generate: 'Generate',
     start: 'Start',
     addToQueue: 'Add to queue',
     removeFromQueue: 'Remove from queue',
@@ -608,31 +600,9 @@ export const en = {
     atATime: (count: number) => `${count} at a time`,
     work: 'Work',
     expand: 'Expand',
-    discard: 'Discard',
-    confirm: 'Confirm',
-    retry: 'Retry',
-    thinking: 'Thinking',
-    writing: 'Writing',
-    reading: (target: string) => `Reading ${target}`,
-    listing: (target: string) => `Listing ${target}`,
-    searchingFor: (target: string) => `Searching for ${target}`,
-    lookingFor: (target: string) => `Looking for ${target}`,
-    running: (command: string) => `Running ${command}`,
-    listingFiles: 'Listing files',
-    tryingAgain: 'Trying again',
-    tryingAgainAfter: (reason: string) => `Trying again: ${reason}`,
-    /** What the agent is still at, such as `Thinking` or `Reading notes.txt`. */
-    ongoing: (doing: string) => `${doing}…`,
-    seconds: (count: number) => `${count}s`,
-    minutes: (minutes: number, seconds: number) =>
-      `${minutes}m ${String(seconds).padStart(2, '0')}s`,
-    couldNotWrite: 'Could not write the issue.',
-    noWriter: 'No agent can write issues.',
-    couldNotAttach: (name: string) => `Could not attach ${name}.`,
-    couldNotAttachItems: (count: number) => `Could not attach ${count} items.`,
     notOnThisComputer: 'Not on this computer.',
-    couldNotRead: 'It could not be read.',
     couldNotQueue: 'Could not queue the issue.',
+    couldNotGenerate: 'Could not generate the title and branch.',
     couldNotChangeQueue: 'Could not change the queue.',
     notInQueue: 'The issue is no longer in the queue.',
     /** The changes of a task, to review. */
@@ -661,8 +631,6 @@ export const en = {
       providerGone: "The agent's provider is gone.",
       noModel: "The agent's provider offers no model.",
       stillAtWork: 'The agent is still at work.',
-      nothingToAttach: 'There is nothing to attach.',
-      onlyFilesAndFolders: 'Only files and folders can be attached.',
       unreachable: 'The model cannot be reached.',
       stoppedAnswering: 'The model stopped answering.',
       couldNotAnswer: 'The model could not answer.',
@@ -685,7 +653,6 @@ export const en = {
 
   /** What an issue holds, and why one cannot be saved or started. */
   issues: {
-    issue: 'Issue',
     properties: 'Properties',
     titlePlaceholder: 'Issue title',
     description: 'Description',
@@ -1132,6 +1099,7 @@ export const en = {
       restore: 'Restore default',
       restored: 'Default restored',
       names: {
+        'issue-namer': 'Generate title and branch',
         'issue-writer': 'Write issues',
         merge: 'Merge',
       },

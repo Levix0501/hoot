@@ -22,8 +22,8 @@ import {
   type CliWriterTurn,
   type WriterCli,
 } from './cli-writer'
-import { attachedFolders } from './issue-writer'
-import { turnText } from './issue-writer-protocol'
+import { readableFolders } from './issue-writer'
+import { turnText } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -425,7 +425,7 @@ function codexCli(options: CodexWriterOptions, files: RunFiles): WriterCli<Sessi
               : attachment,
         ),
       )
-      const folders = await attachedFolders(turn.attachments)
+      const folders = await readableFolders(turn)
       const input = turnText(turn, attachments)
       const env = { ...command.env }
       removeEnvVariable(env, CODEX_KEY_VARIABLE)
@@ -433,7 +433,7 @@ function codexCli(options: CodexWriterOptions, files: RunFiles): WriterCli<Sessi
       for (const [name, value] of Object.entries(launch.env)) setEnvVariable(env, name, value)
       return {
         async prepare(conversation) {
-          const instructions = await files.write('.md', options.instructions())
+          const instructions = await files.write('.md', options.instructions(turn.job))
           const written = [instructions]
           let catalogFile: string | null = null
           try {

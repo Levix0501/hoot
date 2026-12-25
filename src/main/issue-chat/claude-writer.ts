@@ -28,8 +28,9 @@ import {
   type CliWriterTurn,
   type WriterCli,
 } from './cli-writer'
-import { attachedFolders, toolTarget } from './issue-writer'
-import { turnText, type ShownAttachment } from './issue-writer-protocol'
+import { readableFolders, toolTarget } from './issue-writer'
+import type { ShownAttachment } from './issue-writer-protocol'
+import { turnText } from './turns'
 
 /**
  * The chat's agent where the user picked a Claude Code one to write issues:
@@ -289,10 +290,7 @@ export interface ClaudeWriterOptions extends CliWriterOptions {
   catalogs(): ModelCatalogs
 }
 
-/**
- * A turn of the chat's, with the agent that writes in place of its id, and
- * this computer's projects, which the issue is about one of.
- */
+/** A turn, with the agent that takes it in place of its id (see `CliWriterTurn`). */
 export type ClaudeWriterTurn = CliWriterTurn<ClaudeWriterAgent>
 
 /** Claude Code's part in writing issues (see `WriterCli`). */
@@ -309,7 +307,7 @@ function claudeCli(options: ClaudeWriterOptions, files: RunFiles): WriterCli<Cla
         claudeTakesPictures(turn.agent, catalogs),
         MAX_SHOWN_PICTURE_BYTES,
       )
-      const readable = await attachedFolders(turn.attachments)
+      const readable = await readableFolders(turn)
       const settings = claudeWriterSettings(turn.agent, catalogs, Object.keys(command.env))
       return {
         async prepare(conversation) {
@@ -325,7 +323,7 @@ function claudeCli(options: ClaudeWriterOptions, files: RunFiles): WriterCli<Cla
           const args = [
             ...command.args,
             ...claudeWriterArguments({
-              instructions: options.instructions(),
+              instructions: options.instructions(turn.job),
               agent: turn.agent,
               settingsFile,
               readable,

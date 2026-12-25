@@ -71,17 +71,13 @@ import { agentTitleParts } from '../shared/agent-models'
 import { MAX_PROMPT_LENGTH } from '../shared/hoot-cli'
 import { LANGUAGE_CHOICES } from '../shared/i18n/languages'
 import {
-  MAX_CHAT_MEDIA_BYTES,
   MAX_CHAT_TEXT_LENGTH,
   type ChatActivity,
-  type ChatMedia,
-  type ChatMediaAttached,
-  type ChatMediaPick,
-  type ChatMediaSource,
   type ChatOutcome,
   type ChatResult,
   type ChatTurn,
 } from '../shared/issue-chat'
+import type { IssueNames, IssueNaming } from '../shared/issue-naming'
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
 import type { ChosenFolder, CreateProjectRequest } from '../shared/new-projects'
@@ -155,7 +151,7 @@ import {
   writeTextFile,
 } from './files/folder-files'
 import type { OutsideFiles } from './files/outside-files'
-import { attachDialogProperties, type ChatMediaStore } from './issue-chat/chat-media'
+import { namingTurn } from './issue-chat/turns'
 import { writerAgent } from './issue-chat/writer-agent'
 import type { IssueWriters } from './issue-chat/writers'
 import {
@@ -294,12 +290,8 @@ export interface IpcDependencies {
   sessionStarts: SessionStartRequests
   /** The pages beside the sessions, whose requests to the window the window answers. */
   browserPages: Pick<BrowserPages, 'answer'>
-  /** The Tasks page's chat: its agent, and the copies of what is attached in it. */
-  issueChat: {
-    /** The chat's agents, one for each harness. */
-    writers: IssueWriters
-    media: ChatMediaStore
-  }
+  /** The agents that write issues in the phone's chat, and name those written on the New task page. */
+  issueWriters: IssueWriters
   /** The folders of the projects the user creates. */
   newProjects: Pick<NewProjects, 'chosen' | 'cloneFolder' | 'make' | 'cancel'>
   isGitInstalled(): Promise<boolean>
@@ -413,7 +405,6 @@ const runRoutineRequest = z.strictObject({
 }) satisfies z.ZodType<RunRoutineRequest>
 const chatConversation = z.string().min(1).max(100)
 const chatMediaKind = z.enum(['image', 'video', 'file', 'folder'])
-const chatMediaPick = z.enum(['any', 'files', 'folders']) satisfies z.ZodType<ChatMediaPick>
 const chatTurn = z.strictObject({
   conversation: chatConversation,
   picked: rowId.nullable(),
@@ -440,9 +431,9 @@ const chatTurn = z.strictObject({
     .max(200),
 }) satisfies z.ZodType<ChatTurn>
 /**
- * A conversation of a computer connected to this one with the Tasks page's
- * chat, by an id of its own here: each computer names its conversations
- * as it likes, and this window as its own.
+ * A conversation of a phone or a computer connected to this one with the
+ * agent that writes issues, by an id of its own here: each names its
+ * conversations as it likes, as the window does the times it has one named.
  */
 const computerConversation = (computer: string, conversation: string): string =>
   `${computer}/${conversation}`
@@ -458,12 +449,16 @@ const queuedIssue = z.object({
   }),
   queuedAt: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 }) satisfies z.ZodType<QueuedIssue>
-const chatMediaSource = z.strictObject({
-  name: z.string().max(1_000),
-  type: z.string().max(200),
-  path: z.string(),
-  bytes: z.instanceof(Uint8Array).nullable(),
-}) satisfies z.ZodType<ChatMediaSource>
+/** An issue the window asks an agent to name; a run goes by an id of the window's, as a conversation does. */
+const issueNaming = z.strictObject({
+  run: chatConversation,
+  agentId,
+  projectId: rowId.nullable(),
+  title: issueTitle,
+  description: issueDescription,
+}) satisfies z.ZodType<IssueNaming>
+/** How much of what an agent says in place of an issue's names is shown, in a toast. */
+const SHOWN_REPLY_LENGTH = 300
 const sessionStartAnswer = z.union([
   z.strictObject({ ok: z.literal(true), worktreePath: z.string() }),
   z.strictObject({ ok: z.literal(false), message: z.string().max(100_000) }),
@@ -759,7 +754,7 @@ function byLastArchived(a: ArchivedSessionInfo, b: ArchivedSessionInfo): number 
   return b.archivedAt - a.archivedAt || b.createdAt - a.createdAt || compareIds(a.id, b.id)
 }
 
-/** What a call of the Tasks page's chat came to, or what went wrong, in words. */
+/** What asking an agent to write or name an issue came to, or what went wrong, in words. */
 async function chatResult<T>(call: () => Promise<T>): Promise<ChatResult<T>> {
   try {
     return { ok: true, value: await call() }
@@ -2785,11 +2780,7 @@ export function registerIpc(deps: IpcDependencies): void {
     return there === null ? routineActions.run(parsed.data) : there.routines.runRoutine(parsed.data)
   })
 
-  /**
-   * A turn of the Tasks page's chat, of this window's or of a computer
-   * connected to this one, whose conversations go by ids of their own (see
-   * `computerConversation`).
-   */
+  /** A turn of the chat of a phone or a computer connected to this one. */
   const issueChatTurn = (
     turn: ChatTurn,
     onActivity: (activity: ChatActivity) => void,
@@ -2798,77 +2789,45 @@ export function registerIpc(deps: IpcDependencies): void {
     return chatResult(async () => {
       const agent = writerAgent(writer, deps.providers, deps.models.catalogs())
       const projects = deps.projects.list()
-      return deps.issueChat.writers.send(agent, { ...rest, projects }, onActivity)
+      return deps.issueWriters.send(agent, { ...rest, job: 'write', projects }, onActivity)
     })
   }
-  const stopIssueChat = (conversation: string) => {
-    void deps.issueChat.writers.stop(conversation)
-  }
-  const forgetIssueChat = (conversation: string) => {
-    deps.issueChat.writers.forget(conversation)
-  }
 
-  on(IpcChannel.warmIssueChat, () => {
-    deps.issueChat.writers
+  on(IpcChannel.warmIssueNaming, () => {
+    deps.issueWriters
       .warm()
-      .catch((error: unknown) => console.error("Could not start the chat's OpenCode:", error))
+      .catch((error: unknown) => console.error('Could not start the OpenCode of issues:', error))
   })
-  // About one of this computer's projects.
-  handle(IpcChannel.sendIssueChat, async (_event, value): Promise<ChatResult<ChatOutcome>> => {
-    const parsed = chatTurn.safeParse(value)
+  handle(IpcChannel.nameIssue, async (_event, value): Promise<ChatResult<IssueNames | null>> => {
+    const parsed = issueNaming.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-    const turn = parsed.data
-    // What is attached goes by its whole path: a file or a folder picked or
-    // dropped where it is, and a pasted file as the chat's own copy.
-    if (!turn.attachments.every((attachment) => path.isAbsolute(attachment.path))) {
-      return { ok: false, message: 'Invalid request.' }
-    }
-    return issueChatTurn(turn, (activity) =>
-      send(IpcChannel.issueChatActivity, turn.conversation, activity),
-    )
+    const { agentId: namer, ...naming } = parsed.data
+    return chatResult(async () => {
+      const agent = writerAgent(namer, deps.providers, deps.models.catalogs())
+      try {
+        // This computer's pictures and videos are given where they are, copied to no folder.
+        const description = await givenIssueMedia(naming.description, '', deps.issueMedia)
+        const turn = await namingTurn({ ...naming, description }, deps.projects.list())
+        const outcome = await deps.issueWriters.send(agent, turn)
+        if (outcome.kind === 'stopped') return null
+        // What it says instead tells why there are none.
+        if (outcome.kind === 'reply') {
+          const { text } = outcome
+          throw new Error(
+            text.length > SHOWN_REPLY_LENGTH ? `${text.slice(0, SHOWN_REPLY_LENGTH - 1)}…` : text,
+          )
+        }
+        const { title, priority, branch } = outcome.issue
+        return { title, priority, branch }
+      } finally {
+        // Each time it is asked is a conversation of its own.
+        deps.issueWriters.forget(naming.run)
+      }
+    })
   })
-  on(IpcChannel.stopIssueChat, (value) => {
+  on(IpcChannel.stopNamingIssue, (value) => {
     const parsed = chatConversation.safeParse(value)
-    if (parsed.success) stopIssueChat(parsed.data)
-  })
-  on(IpcChannel.forgetIssueChat, (value) => {
-    const parsed = chatConversation.safeParse(value)
-    if (parsed.success) forgetIssueChat(parsed.data)
-  })
-  handle(IpcChannel.saveChatMedia, async (_event, value): Promise<ChatResult<ChatMedia>> => {
-    const parsed = chatMediaSource.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-    if ((parsed.data.bytes?.byteLength ?? 0) > MAX_CHAT_MEDIA_BYTES) {
-      return { ok: false, message: messages().files.fileTooLarge }
-    }
-    return chatResult(() => deps.issueChat.media.save(parsed.data))
-  })
-  handle(IpcChannel.pickChatMedia, async (_event, value): Promise<ChatMediaAttached> => {
-    const parsed = chatMediaPick.safeParse(value)
-    if (!parsed.success) return { attached: [], failed: [] }
-    const window = deps.getWindow()
-    const options: Electron.OpenDialogOptions = {
-      title: messages().tasks.attach,
-      buttonLabel: messages().tasks.attach,
-      properties: attachDialogProperties(parsed.data, process.platform),
-    }
-    const picked = window
-      ? await dialog.showOpenDialog(window, options)
-      : await dialog.showOpenDialog(options)
-    if (picked.canceled) return { attached: [], failed: [] }
-    return deps.issueChat.media.saveAll(picked.filePaths)
-  })
-  handle(IpcChannel.readChatMedia, async (_event, value): Promise<Uint8Array | null> => {
-    const parsed = z.string().min(1).safeParse(value)
-    return parsed.success ? deps.issueChat.media.read(parsed.data) : null
-  })
-  handle(IpcChannel.chatMediaThumbnail, async (_event, value): Promise<string | null> => {
-    const parsed = z.string().min(1).safeParse(value)
-    return parsed.success ? deps.issueChat.media.thumbnail(parsed.data) : null
-  })
-  on(IpcChannel.discardChatMedia, (value) => {
-    const parsed = z.array(z.string().min(1)).max(10_000).safeParse(value)
-    if (parsed.success) void deps.issueChat.media.discard(parsed.data)
+    if (parsed.success) void deps.issueWriters.stop(parsed.data)
   })
 
   on(IpcChannel.writeClipboardText, (value) => {
@@ -3239,11 +3198,11 @@ export function registerIpc(deps: IpcDependencies): void {
     },
     stopIssueChat: (computer, value) => {
       const parsed = chatConversation.safeParse(value)
-      if (parsed.success) stopIssueChat(computerConversation(computer, parsed.data))
+      if (parsed.success) void deps.issueWriters.stop(computerConversation(computer, parsed.data))
     },
     forgetIssueChat: (computer, value) => {
       const parsed = chatConversation.safeParse(value)
-      if (parsed.success) forgetIssueChat(computerConversation(computer, parsed.data))
+      if (parsed.success) deps.issueWriters.forget(computerConversation(computer, parsed.data))
     },
     addIssueMedia: async (...args) => {
       const parsed = z.tuple([z.string().max(255), hostAddedIssueMedia]).safeParse(args)

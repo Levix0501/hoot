@@ -26,7 +26,6 @@ const api: HootApi = {
   manageAgents: managesAgents(process.platform),
   windowsPty: windowsPtyFor(process.platform, process.getSystemVersion()),
   droppedPathQuoting: droppedPathQuotingFor(process.platform),
-  filesAndFoldersInOneDialog: process.platform === 'darwin',
   pathForFile: (file) => webUtils.getPathForFile(file),
   getStartupState: () => ipcRenderer.invoke(IpcChannel.getStartupState),
   getAppInfo: () => ipcRenderer.invoke(IpcChannel.getAppInfo),
@@ -262,25 +261,9 @@ const api: HootApi = {
   deleteRoutine: (id) => ipcRenderer.invoke(IpcChannel.deleteRoutine, id),
   runRoutine: (request) => ipcRenderer.invoke(IpcChannel.runRoutine, request),
   onRoutinesChanged: (listener) => subscribe(IpcChannel.routinesChanged, listener),
-  warmIssueChat: () => ipcRenderer.send(IpcChannel.warmIssueChat),
-  sendIssueChat: (turn) => ipcRenderer.invoke(IpcChannel.sendIssueChat, turn),
-  stopIssueChat: (conversation) => ipcRenderer.send(IpcChannel.stopIssueChat, conversation),
-  forgetIssueChat: (conversation) => ipcRenderer.send(IpcChannel.forgetIssueChat, conversation),
-  onIssueChatActivity: (listener) => subscribe(IpcChannel.issueChatActivity, listener),
-  // A pasted file has no path: its content goes over instead. A folder has one.
-  saveChatMedia: async (file) => {
-    const path = webUtils.getPathForFile(file)
-    return ipcRenderer.invoke(IpcChannel.saveChatMedia, {
-      name: file.name,
-      type: file.type,
-      path,
-      bytes: path === '' ? new Uint8Array(await file.arrayBuffer()) : null,
-    })
-  },
-  pickChatMedia: (pick) => ipcRenderer.invoke(IpcChannel.pickChatMedia, pick),
-  readChatMedia: (path) => ipcRenderer.invoke(IpcChannel.readChatMedia, path),
-  chatMediaThumbnail: (path) => ipcRenderer.invoke(IpcChannel.chatMediaThumbnail, path),
-  discardChatMedia: (paths) => ipcRenderer.send(IpcChannel.discardChatMedia, paths),
+  warmIssueNaming: () => ipcRenderer.send(IpcChannel.warmIssueNaming),
+  nameIssue: (naming) => ipcRenderer.invoke(IpcChannel.nameIssue, naming),
+  stopNamingIssue: (run) => ipcRenderer.send(IpcChannel.stopNamingIssue, run),
   sendIssueToAgent: (projectRoot, issueId, agentId) =>
     ipcRenderer.invoke(IpcChannel.sendIssueToAgent, projectRoot, issueId, agentId),
   addIssueMedia: (placeId, type, bytes, source) =>

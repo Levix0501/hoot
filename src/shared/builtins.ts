@@ -1,13 +1,13 @@
 /**
  * The prompts and the skills Hoot comes with, which the user manages in the
- * settings: what Hoot tells the agent that writes issues and the one that
- * merges a worktree, and the skills it gives the agents of its sessions. The
- * user can write their own text in place of each and go back to Hoot's, and
- * can uninstall a skill and install it again.
+ * settings: what Hoot tells the agents that name and write issues and the
+ * one that merges a worktree, and the skills it gives the agents of its
+ * sessions. The user can write their own text in place of each and go back
+ * to Hoot's, and can uninstall a skill and install it again.
  */
 
 /** The prompts, in the order the settings list them. */
-export const PROMPT_IDS = ['issue-writer', 'merge'] as const
+export const PROMPT_IDS = ['issue-namer', 'issue-writer', 'merge'] as const
 
 export type PromptId = (typeof PROMPT_IDS)[number]
 

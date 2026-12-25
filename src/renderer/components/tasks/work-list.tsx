@@ -4,16 +4,15 @@ import {
   ChevronDownIcon,
   FileDiffIcon,
   FolderIcon,
-  ListTodoIcon,
   PlayIcon,
   PlusIcon,
-  SquarePenIcon,
   Trash2Icon,
   XIcon,
 } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { isCompleted } from '../../../shared/issues'
+import { queuedAgent } from '../../lib/agent-choices'
 import { dayName, dayOf } from '../../lib/days'
 import { useMessages } from '../../lib/messages'
 import { projectHue } from '../../lib/project-badge'
@@ -27,7 +26,6 @@ import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { PriorityIcon } from '../issues/issue-icons'
 import { MergeSubmenu } from '../merge-menu-entries'
 import { contextMenuParts } from '../menu-parts'
-import { BUTTON_CLASS } from '../navigation-button'
 import { ProjectBadge } from '../project-badge'
 import { AgentIcon } from '../provider-icon'
 import { StateLight } from '../state-light'
@@ -44,8 +42,6 @@ import {
   ContextMenuTrigger,
 } from '../ui/context-menu'
 import { Spinner } from '../ui/spinner'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { queuedAgent } from './chat-parts'
 import { CompactRow } from './compact-row'
 import { WORK_ROW, WORK_SCROLL } from './fly'
 import { MergeMenu } from './merge-menu'
@@ -451,50 +447,6 @@ function WorkRow({
         )}
       </ContextMenuContent>
     </ContextMenu>
-  )
-}
-
-/**
- * What shows the other side of a project's Tasks page: from the chat, the
- * work, with how many issues wait on the user; from the work, the chat, where
- * an issue is written.
- */
-export function SideToggle({
-  to,
-  projectId,
-  onClick,
-}: {
-  to: 'chat' | 'work'
-  projectId: number | null
-  onClick(): void
-}) {
-  const t = useMessages()
-  const waiting = useWorkSections(projectId).needsYou.length
-  const label = to === 'work' ? t.tasks.work : t.tasks.newTask
-  const counted = to === 'work' && waiting > 0
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size={counted ? 'sm' : 'icon-sm'}
-            className={cn('shrink-0', BUTTON_CLASS)}
-            onClick={onClick}
-            aria-label={label}
-            data-testid={`tasks-show-${to}`}
-          />
-        }
-      >
-        {to === 'chat' ? (
-          <SquarePenIcon />
-        ) : (
-          <ListTodoIcon data-icon={counted ? 'inline-start' : undefined} />
-        )}
-        {counted && <span className="tabular-nums">{waiting}</span>}
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
   )
 }
 

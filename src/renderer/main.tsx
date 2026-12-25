@@ -5,6 +5,7 @@ import { StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { DatabaseErrorPage } from './components/database-error-page'
+import { loadDescriptionEditor } from './components/issues/description-editor'
 import { WindowControls } from './components/window-controls'
 import { WindowControlsPlaceholder } from './components/window-controls-placeholder'
 import { api } from './lib/api'
@@ -56,6 +57,7 @@ async function start(): Promise<void> {
     .getState()
     .initialize()
     .catch((error: unknown) => console.error('Could not read the prompts and skills:', error))
+  requestIdleCallback(() => void loadDescriptionEditor())
 }
 
 // The top row leaves room at its right end for the window's own buttons (index.css).

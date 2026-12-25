@@ -167,7 +167,7 @@ export class IssueStore extends EventEmitter<{
    * Creates an issue, created now, with the next number: in a project in the
    * list, or in none. `null` when the project is not in the list. Throws,
    * creating nothing, when the title is empty, or the branch is not one an
-   * issue keeps as it is (see `issueBranchOf`).
+   * issue can have (see `isIssueBranchName`).
    */
   create(issue: NewIssue): Issue | null {
     const title = savedTitle(issue.title)

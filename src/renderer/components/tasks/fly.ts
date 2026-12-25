@@ -21,7 +21,7 @@ export const WORK_SCROLL = 'data-work-scroll'
 const FLIGHT = 'work-flight'
 
 /** Whether the system asks for less motion. */
-const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
+export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * Scrolls the part of the work list `row` is in, and nothing around it, as

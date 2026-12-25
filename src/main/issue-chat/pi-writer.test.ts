@@ -197,6 +197,7 @@ const OWN: SessionWriterAgent = {
 }
 
 const turn = (changes: Partial<PiWriterTurn> = {}): PiWriterTurn => ({
+  job: 'write',
   conversation: 'c1',
   picked: null,
   agent: ON_DEEPSEEK,
@@ -206,6 +207,32 @@ const turn = (changes: Partial<PiWriterTurn> = {}): PiWriterTurn => ({
   attachments: [],
   ...changes,
 })
+
+/** An issue the user wrote, as an agent is asked to name it, and its reply. */
+const NAMING = {
+  job: 'name',
+  conversation: 'n1',
+  text: '',
+  draft: {
+    title: '',
+    projectId: 1,
+    priority: 0,
+    branch: null,
+    description: 'The coupon field is too narrow.',
+  },
+} as const
+const NAMES =
+  '<issue><title>Widen the coupon field</title><priority>medium</priority><branch>fix/coupon-field</branch></issue>'
+const NAMED = {
+  kind: 'issue',
+  issue: {
+    title: 'Widen the coupon field',
+    projectId: 1,
+    priority: 3,
+    branch: 'fix/coupon-field',
+    description: '',
+  },
+}
 
 let folder: string
 /** The folder of the agent's own. */
@@ -251,7 +278,7 @@ const newWriter = (changes: { silenceMs?: number } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
-    instructions: () => instructions,
+    instructions: (job) => (job === 'name' ? 'Name it.' : instructions),
     extension: async () => '/hoot/resources/pi-extension/hoot.ts',
     folder: work,
     settingsFolder,
@@ -537,6 +564,24 @@ describe('PiIssueWriter', () => {
       ISSUE_WRITER_PROMPT,
       'Write it my way.',
     ])
+  })
+
+  it('names an issue the user wrote, told so instead, with its pictures shown and no folder but its own to look in', async () => {
+    plan({ kind: 'answer', reply: NAMES })
+    const shot = path.join(folder, 'shot.png')
+    fs.writeFileSync(shot, STILL_PNG)
+    const attachments: ChatTurnAttachment[] = [
+      { name: 'shot.png', kind: 'image', path: shot, fresh: true },
+    ]
+    const agent = { ...ON_DEEPSEEK, model: 'deepseek-vision' }
+    await expect(writer.send(turn({ ...NAMING, agent, attachments }))).resolves.toEqual(NAMED)
+    const [run] = runs()
+    expect(argument(run, '--system-prompt')).toBe('Name it.')
+    expect(JSON.parse(run?.readable ?? '[]')).toEqual([work])
+    expect(run?.args.slice(run.args.indexOf('--'))).toEqual(['--', `@${shot}`])
+    expect(run?.message).toBe(
+      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, shown with this message): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+    )
   })
 
   it('starts the conversation afresh where Pi no longer has it', async () => {

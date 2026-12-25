@@ -20,7 +20,11 @@ const BROWSER = { description: 'Looks at pages.', instructions: 'Run it.' }
 
 /** What a Hoot comes with, `browser` being its text of the one skill. */
 const own = (changes: { merge?: string; browser?: Partial<typeof BROWSER> } = {}) => ({
-  prompts: { 'issue-writer': 'Write issues.', merge: changes.merge ?? 'Merge it.' },
+  prompts: {
+    'issue-namer': 'Name issues.',
+    'issue-writer': 'Write issues.',
+    merge: changes.merge ?? 'Merge it.',
+  },
   skills: [{ name: 'browser', builtIn: { ...BROWSER, ...changes.browser } }],
 })
 
@@ -36,6 +40,7 @@ describe('BuiltinsStore', () => {
     const store = new BuiltinsStore(directory, own())
     expect(store.all()).toEqual({
       prompts: [
+        { id: 'issue-namer', text: 'Name issues.', builtIn: 'Name issues.' },
         { id: 'issue-writer', text: 'Write issues.', builtIn: 'Write issues.' },
         { id: 'merge', text: 'Merge it.', builtIn: 'Merge it.' },
       ],

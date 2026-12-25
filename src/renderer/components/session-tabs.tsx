@@ -1,7 +1,15 @@
 import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GlobeIcon, ListTodoIcon, PlusIcon, RepeatIcon, XIcon, type LucideIcon } from 'lucide-react'
+import {
+  GlobeIcon,
+  ListTodoIcon,
+  PlusIcon,
+  RepeatIcon,
+  SquarePenIcon,
+  XIcon,
+  type LucideIcon,
+} from 'lucide-react'
 import {
   createContext,
   useContext,
@@ -631,6 +639,7 @@ function BrowserTab({ id, ...props }: TabProps & { id: string }) {
 /** The icon of each of a project's own pages but its default one, which has the project's. */
 const PROJECT_PAGE_ICONS: Record<Exclude<ProjectPageKind, 'project'>, LucideIcon> = {
   tasks: ListTodoIcon,
+  'new-task': SquarePenIcon,
   routines: RepeatIcon,
 }
 
@@ -650,7 +659,10 @@ function useProjectPageLabel(
     return { icon: <ProjectGlyph icon={icon} className="opacity-70" />, name }
   }
   const Icon = PROJECT_PAGE_ICONS[page]
-  return { icon: <Icon className="size-4 shrink-0 opacity-70" />, name: t.sidebar[page] }
+  return {
+    icon: <Icon className="size-4 shrink-0 opacity-70" />,
+    name: page === 'new-task' ? t.tasks.newTask : t.sidebar[page],
+  }
 }
 
 /** A pane's tab of a project's own page; its default page's closes only beside others (see `pageCloses`). */
@@ -955,13 +967,9 @@ export function PaneTabs({
           formatted={toggle.formatted}
         />
       )}
-      {shown?.kind === 'page' && shown.page !== 'project' && (
+      {shown?.kind === 'page' && (shown.page === 'tasks' || shown.page === 'routines') && (
         <div className="ms-auto flex shrink-0 items-center gap-1 ps-2 [app-region:no-drag]">
-          {shown.page === 'tasks' ? (
-            <TasksButtons root={strip} />
-          ) : (
-            <NewRoutineButton root={strip} />
-          )}
+          {shown.page === 'tasks' ? <TasksButtons /> : <NewRoutineButton root={strip} />}
         </div>
       )}
     </div>

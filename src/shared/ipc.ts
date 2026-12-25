@@ -22,16 +22,9 @@ import type {
 } from './files'
 import type { HookEventReport } from './hoot-cli'
 import type { LanguageChoice, LanguageState } from './i18n/languages'
-import type {
-  ChatActivity,
-  ChatMedia,
-  ChatMediaAttached,
-  ChatMediaPick,
-  ChatOutcome,
-  ChatResult,
-  ChatTurn,
-} from './issue-chat'
+import type { ChatResult } from './issue-chat'
 import type { AddIssueMediaResult } from './issue-media'
+import type { IssueNames, IssueNaming } from './issue-naming'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
 import type { QueuedIssue, QueueResult } from './work-queue'
 import type { LaunchSettings } from './launch-settings'
@@ -466,16 +459,9 @@ export const IpcChannel = {
   deleteRoutine: 'routines:delete',
   runRoutine: 'routines:run',
   routinesChanged: 'routines:changed',
-  warmIssueChat: 'issue-chat:warm',
-  sendIssueChat: 'issue-chat:send',
-  stopIssueChat: 'issue-chat:stop',
-  forgetIssueChat: 'issue-chat:forget',
-  issueChatActivity: 'issue-chat:activity',
-  saveChatMedia: 'issue-chat:save-media',
-  pickChatMedia: 'issue-chat:pick-media',
-  readChatMedia: 'issue-chat:read-media',
-  chatMediaThumbnail: 'issue-chat:media-thumbnail',
-  discardChatMedia: 'issue-chat:discard-media',
+  warmIssueNaming: 'issue-naming:warm',
+  nameIssue: 'issue-naming:name',
+  stopNamingIssue: 'issue-naming:stop',
   sendIssueToAgent: 'issues:send-to-agent',
   addIssueMedia: 'issues:add-media',
   tidyIssueMedia: 'issues:tidy-media',
@@ -570,11 +556,6 @@ export interface HootApi {
    * does elsewhere.
    */
   droppedPathQuoting: DroppedPathQuoting
-  /**
-   * Whether one open dialog picks files and folders together: on macOS.
-   * Elsewhere a dialog picks either files or folders.
-   */
-  filesAndFoldersInOneDialog: boolean
   /**
    * The path of a file or folder dropped on the window from Finder (File
    * Explorer on Windows) or another app; empty for a file that is not on disk.
@@ -1129,33 +1110,15 @@ export interface HootApi {
    * changed, run or deleted, or another computer's show or no longer do.
    */
   onRoutinesChanged(listener: (routines: Routine[]) => void): () => void
-  /** Starts the OpenCode the Tasks page's chat runs its agent on, so that its first turn need not wait. */
-  warmIssueChat(): void
-  /** Says a turn of the Tasks page's chat to its agent; resolves with what the agent made of it. */
-  sendIssueChat(turn: ChatTurn): Promise<ChatResult<ChatOutcome>>
-  /** Stops what the chat's agent does in a conversation. */
-  stopIssueChat(conversation: string): void
-  /** A conversation of the chat's that is over: its next message would start afresh. */
-  forgetIssueChat(conversation: string): void
-  /** What the chat's agent is doing in a conversation, as it changes. */
-  onIssueChatActivity(listener: (conversation: string, activity: ChatActivity) => void): () => void
+  /** Starts the OpenCode its agents name issues on, so that the first one need not wait for it. */
+  warmIssueNaming(): void
   /**
-   * Attaches a file or a folder in the chat, for its agent and for the window
-   * to show, by its path, as it is; a file pasted, which has no path, as a
-   * copy Hoot keeps.
+   * Has an agent name an issue the user wrote; resolves with the names it
+   * gave, or with `null` once it was stopped (see `stopNamingIssue`).
    */
-  saveChatMedia(file: File): Promise<ChatResult<ChatMedia>>
-  /** Picks files and folders to attach in the chat with an open dialog, and attaches them as `saveChatMedia` does. */
-  pickChatMedia(pick: ChatMediaPick): Promise<ChatMediaAttached>
-  /** What a picture or a video `saveChatMedia` attached holds, to show it; `null` where it cannot be shown. */
-  readChatMedia(path: string): Promise<Uint8Array | null>
-  /**
-   * A thumbnail of what a file `saveChatMedia` attached holds, as the
-   * `data:` URL of a PNG, as macOS's Finder shows one; `null` for none.
-   */
-  chatMediaThumbnail(path: string): Promise<string | null>
-  /** Removes copies of `saveChatMedia`'s the chat no longer needs. */
-  discardChatMedia(paths: string[]): void
+  nameIssue(naming: IssueNaming): Promise<ChatResult<IssueNames | null>>
+  /** Stops the agent naming an issue, by the id of the time it was asked. */
+  stopNamingIssue(run: string): void
   /**
    * Creates a new worktree for an issue of a project and makes a saved
    * session of an agent in it, sent the issue as its first message.
@@ -1182,7 +1145,7 @@ export interface HootApi {
   /**
    * Removes the pictures and videos this computer keeps that no description
    * of its issues refers to any more, but those named in `kept`, which the
-   * window refers to elsewhere (the Tasks page's chat). Once a run, as the
+   * window refers to elsewhere (the New task pages). Once a run, as the
    * window has read what it keeps; later calls do nothing.
    */
   tidyIssueMedia(kept: string[]): void

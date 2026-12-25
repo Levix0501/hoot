@@ -631,7 +631,8 @@ export interface AppState {
     issueId: number,
     agentId: string,
     options?: {
-      show?: boolean
+      /** Whether its page shows, or what tells once the session is made. */
+      show?: boolean | (() => boolean)
       /**
        * Whether Hoot sends it by itself, as the queue does (see
        * `startAutoStart`), rather than the user: an agent that cannot be used
@@ -757,6 +758,8 @@ export interface AppState {
   setAppearance(appearance: Appearance): void
   /** Shows the tasks of the project the sidebar shows, in a tab of the project's. */
   showTasks(): void
+  /** Shows the page a new task is written on, in a tab of the project the sidebar shows. */
+  showNewTask(): void
   /** Shows the routines of the project the sidebar shows, in a tab of the project's. */
   showRoutines(): void
   /**
@@ -1173,6 +1176,7 @@ export function pageFolder(
       return browserTabOf(page.id)?.folder ?? null
     case 'project':
     case 'tasks':
+    case 'new-task':
     case 'routines':
       return { projectRoot: page.root, worktreePath: null }
     default:
@@ -4151,7 +4155,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (latest && status && status !== latest.status) {
           get().updateIssue(latest.id, { status })
         }
-        if (show) get().openCreatedSession(result.session)
+        if (typeof show === 'function' ? show() : show) get().openCreatedSession(result.session)
         else startUnseen(result.session)
         return true
       } finally {
@@ -4619,6 +4623,11 @@ export const useAppStore = create<AppState>()((set, get) => {
     showTasks() {
       const project = shownProject(get())
       if (project !== null) showPage(projectPage(project.root, 'tasks'))
+    },
+
+    showNewTask() {
+      const project = shownProject(get())
+      if (project !== null) showPage(projectPage(project.root, 'new-task'))
     },
 
     showRoutines() {

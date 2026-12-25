@@ -18,7 +18,8 @@ import {
   type WriterCli,
 } from './cli-writer'
 import { toolTarget } from './issue-writer'
-import { turnText, withShown } from './issue-writer-protocol'
+import { withShown } from './issue-writer-protocol'
+import { turnText, type WriterJob } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -40,8 +41,11 @@ import type { SessionWriterAgent } from './writer-agent'
  * out but moving Antigravity CLI's data, with the user's sign-in.
  */
 
-/** The name of the agent of Hoot's that writes issues in Antigravity CLI. */
-export const ANTIGRAVITY_WRITER_AGENT = 'hoot-issue-writer'
+/** The agent of Hoot's for each job in Antigravity CLI: its name, and what it does. */
+export const ANTIGRAVITY_WRITER_AGENTS: Record<WriterJob, { name: string; description: string }> = {
+  write: { name: 'hoot-issue-writer', description: "Writes issues for Hoot's Tasks chat." },
+  name: { name: 'hoot-issue-namer', description: 'Names the issues the user writes in Hoot.' },
+}
 
 /**
  * How often in a row a run may try the model again, with nothing to show for
@@ -51,16 +55,18 @@ export const ANTIGRAVITY_WRITER_AGENT = 'hoot-issue-writer'
 const MAX_FAILED_TRIES = 20
 
 /**
- * The file that defines the agent, a Markdown file Antigravity CLI finds in
- * the folder it works in: the writer's instructions, its headings one level
- * down, as Antigravity CLI tags each top heading's section, and the tool that
- * reads a file alone. A conversation keeps the instructions it started with.
+ * The file that defines the agent of a job, a Markdown file Antigravity CLI
+ * finds in the folder it works in: what the agent is told, its headings one
+ * level down, as Antigravity CLI tags each top heading's section, and the
+ * tool that reads a file alone. A conversation keeps the instructions it
+ * started with.
  */
-export function antigravityAgentFile(instructions: string): string {
+export function antigravityAgentFile(job: WriterJob, instructions: string): string {
+  const { name, description } = ANTIGRAVITY_WRITER_AGENTS[job]
   return [
     '---',
-    `name: ${ANTIGRAVITY_WRITER_AGENT}`,
-    "description: Writes issues for Hoot's Tasks chat.",
+    `name: ${name}`,
+    `description: ${description}`,
     'tools:',
     '  - read_file',
     'excludeDefaultComponents: true',
@@ -75,9 +81,9 @@ export function antigravityAgentFile(instructions: string): string {
   ].join('\n')
 }
 
-/** Where the file that defines the agent is, in the folder Antigravity CLI works in. */
-export function antigravityAgentFilePath(folder: string): string {
-  return path.join(folder, '.agents', 'agents', `${ANTIGRAVITY_WRITER_AGENT}.md`)
+/** Where the file that defines the agent of a job is, in the folder Antigravity CLI works in. */
+export function antigravityAgentFilePath(folder: string, job: WriterJob): string {
+  return path.join(folder, '.agents', 'agents', `${ANTIGRAVITY_WRITER_AGENTS[job].name}.md`)
 }
 
 /**
@@ -106,11 +112,12 @@ export function antigravityWriterSettings(
 /**
  * The arguments of a run, after those that run Antigravity CLI (see
  * `AntigravityWriterOptions.command`): a message in and events out as JSON
- * lines, the agent of Hoot's, slash commands taken as text, the run's
- * settings, the agent's model and effort level as its sessions take them,
- * and the conversation it goes on with, where it does.
+ * lines, the agent of Hoot's for the job, slash commands taken as text, the
+ * run's settings, the agent's model and effort level as its sessions take
+ * them, and the conversation it goes on with, where it does.
  */
 export function antigravityWriterArguments(run: {
+  job: WriterJob
   model: string | null
   effort: string | null
   settings: Record<string, unknown>
@@ -122,7 +129,7 @@ export function antigravityWriterArguments(run: {
     '--output-format',
     'stream-json',
     '--agent',
-    ANTIGRAVITY_WRITER_AGENT,
+    ANTIGRAVITY_WRITER_AGENTS[run.job].name,
     '--disable-slash-commands',
     '--settings',
     JSON.stringify(run.settings),
@@ -258,19 +265,19 @@ export interface AntigravityWriterOptions extends CliWriterOptions {
   tempFolder: string
 }
 
-/** A turn of the chat's, with the agent that writes in place of its id (see `CliWriterTurn`). */
+/** A turn, with the agent that takes it in place of its id (see `CliWriterTurn`). */
 export type AntigravityWriterTurn = CliWriterTurn<SessionWriterAgent>
 
 /**
- * Writes the file that defines the agent (see `antigravityAgentFile`) whole,
- * in place of the one there, which a run that starts meanwhile reads.
+ * Writes the file that defines the agent of a job (see `antigravityAgentFile`)
+ * whole, in place of the one there, which a run that starts meanwhile reads.
  */
-async function writeAgentFile(folder: string, instructions: string): Promise<void> {
-  const file = antigravityAgentFilePath(folder)
+async function writeAgentFile(folder: string, job: WriterJob, instructions: string): Promise<void> {
+  const file = antigravityAgentFilePath(folder, job)
   await fs.mkdir(path.dirname(file), { recursive: true })
   const written = `${file}.${randomUUID()}.tmp`
   try {
-    await fs.writeFile(written, antigravityAgentFile(instructions))
+    await fs.writeFile(written, antigravityAgentFile(job, instructions))
     await fs.rename(written, file)
   } catch (error) {
     await fs.rm(written, { force: true }).catch(() => {})
@@ -294,14 +301,17 @@ function antigravityCli(options: AntigravityWriterOptions): WriterCli<SessionWri
     newConversation: () => null,
     async plan(turn) {
       const command = await options.command()
-      await writeAgentFile(options.folder, options.instructions())
+      await writeAgentFile(options.folder, turn.job, options.instructions(turn.job))
       const temp = await tempFolder.ready()
       const input = `${JSON.stringify({
         event: 'user',
         message: { content: turnText(turn, withShown(turn.attachments, ['text'])) },
       })}\n`
       const settings = antigravityWriterSettings(
-        turn.attachments.map((attachment) => path.resolve(attachment.path)),
+        // An issue is named from what is told of it alone.
+        turn.job === 'name'
+          ? []
+          : turn.attachments.map((attachment) => path.resolve(attachment.path)),
         options.home,
       )
       const env = { ...command.env }
@@ -313,6 +323,7 @@ function antigravityCli(options: AntigravityWriterOptions): WriterCli<SessionWri
           const args = [
             ...command.args,
             ...antigravityWriterArguments({
+              job: turn.job,
               model: turn.agent.model,
               effort: turn.agent.effort,
               settings,

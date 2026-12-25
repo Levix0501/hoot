@@ -1,12 +1,12 @@
 import { ChevronDownIcon } from 'lucide-react'
 import type { ComponentProps } from 'react'
+import { queuedAgent } from '../../lib/agent-choices'
 import { useMessages } from '../../lib/messages'
 import type { QueuedAgent } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries, type ChatMenuComponents } from '../chat-agent-menu'
 import { dropdownMenuParts } from '../menu-parts'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
-import { queuedAgent } from './chat-parts'
 
 /** The agents to queue an issue for, in a menu: a click on one calls `onPick`. */
 export function QueueMenuEntries({

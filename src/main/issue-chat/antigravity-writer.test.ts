@@ -176,6 +176,7 @@ const ON_ACCOUNT: SessionWriterAgent = {
 }
 
 const turn = (changes: Partial<AntigravityWriterTurn> = {}): AntigravityWriterTurn => ({
+  job: 'write',
   conversation: 'c1',
   picked: null,
   agent: ON_ACCOUNT,
@@ -185,6 +186,32 @@ const turn = (changes: Partial<AntigravityWriterTurn> = {}): AntigravityWriterTu
   attachments: [],
   ...changes,
 })
+
+/** An issue the user wrote, as an agent is asked to name it, and its reply. */
+const NAMING = {
+  job: 'name',
+  conversation: 'n1',
+  text: '',
+  draft: {
+    title: '',
+    projectId: 1,
+    priority: 0,
+    branch: null,
+    description: 'The coupon field is too narrow.',
+  },
+} as const
+const NAMES =
+  '<issue><title>Widen the coupon field</title><priority>medium</priority><branch>fix/coupon-field</branch></issue>'
+const NAMED = {
+  kind: 'issue',
+  issue: {
+    title: 'Widen the coupon field',
+    projectId: 1,
+    priority: 3,
+    branch: 'fix/coupon-field',
+    description: '',
+  },
+}
 
 let folder: string
 /** The folder of the agent's own. */
@@ -220,7 +247,7 @@ const newWriter = (changes: { silenceMs?: number } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
-    instructions: () => instructions,
+    instructions: (job) => (job === 'name' ? 'Name it.' : instructions),
     folder: work,
     home,
     tempFolder,
@@ -262,7 +289,7 @@ afterEach(async () => {
 
 describe('antigravityAgentFile', () => {
   it('defines an agent with the writer’s instructions alone, under one heading, and the tool that reads a file', () => {
-    const file = antigravityAgentFile(ISSUE_WRITER_PROMPT)
+    const file = antigravityAgentFile('write', ISSUE_WRITER_PROMPT)
     expect(file.startsWith('---\nname: hoot-issue-writer\n')).toBe(true)
     const [, front, body] = file.split('---\n')
     expect(front).toContain('tools:\n  - read_file\n')
@@ -271,6 +298,18 @@ describe('antigravityAgentFile', () => {
     expect(body?.split('\n').filter((line) => line.startsWith('# '))).toEqual(['# Instructions'])
     expect(body).toContain('## What to reply')
     expect(body?.replace(/^## /gm, '# ')).toContain(ISSUE_WRITER_PROMPT)
+  })
+
+  it('defines another agent for each job, in a file of its own', () => {
+    expect(
+      antigravityAgentFile('name', 'Name it.').startsWith('---\nname: hoot-issue-namer\n'),
+    ).toBe(true)
+    expect(antigravityAgentFilePath('/work', 'name')).toBe(
+      path.join('/work', '.agents', 'agents', 'hoot-issue-namer.md'),
+    )
+    expect(antigravityAgentFilePath('/work', 'write')).toBe(
+      path.join('/work', '.agents', 'agents', 'hoot-issue-writer.md'),
+    )
   })
 })
 
@@ -294,6 +333,7 @@ describe('antigravityWriterArguments', () => {
     const settings = { agentMode: '' }
     expect(
       antigravityWriterArguments({
+        job: 'write',
         model: 'gemini-3.1-pro',
         effort: 'high',
         settings,
@@ -316,14 +356,20 @@ describe('antigravityWriterArguments', () => {
       '--conversation=conv-1',
     ])
     expect(
-      antigravityWriterArguments({ model: null, effort: null, settings, conversation: null }),
+      antigravityWriterArguments({
+        job: 'name',
+        model: null,
+        effort: null,
+        settings,
+        conversation: null,
+      }),
     ).toEqual([
       '--input-format',
       'stream-json',
       '--output-format',
       'stream-json',
       '--agent',
-      'hoot-issue-writer',
+      'hoot-issue-namer',
       '--disable-slash-commands',
       '--settings',
       '{"agentMode":""}',
@@ -387,9 +433,9 @@ describe('AntigravityIssueWriter', () => {
     await writer.send(turn({ attachments }))
     const [run] = runs()
     expect(fs.realpathSync.native(run?.cwd ?? '')).toBe(work)
-    expect(run?.agentFile).toBe(antigravityAgentFile(ISSUE_WRITER_PROMPT))
+    expect(run?.agentFile).toBe(antigravityAgentFile('write', ISSUE_WRITER_PROMPT))
     expect(fs.readdirSync(work)).toEqual(['.agents'])
-    expect(fs.existsSync(antigravityAgentFilePath(work))).toBe(true)
+    expect(fs.existsSync(antigravityAgentFilePath(work, 'write'))).toBe(true)
     expect(run?.settings.permissions).toEqual({
       allow: [
         `read_file(${path.join(media, 'shot.png')})`,
@@ -417,9 +463,25 @@ describe('AntigravityIssueWriter', () => {
     instructions = 'Write it my way.'
     await writer.send(turn({ text: 'And the tax' }))
     expect(runs().map((run) => run.agentFile)).toEqual([
-      antigravityAgentFile(ISSUE_WRITER_PROMPT),
-      antigravityAgentFile('Write it my way.'),
+      antigravityAgentFile('write', ISSUE_WRITER_PROMPT),
+      antigravityAgentFile('write', 'Write it my way.'),
     ])
+  })
+
+  it('names an issue the user wrote, as an agent told so instead, which reads nothing', async () => {
+    plan({ kind: 'answer', reply: NAMES })
+    const shot = path.join(folder, 'shot.png')
+    const attachments: ChatTurnAttachment[] = [
+      { name: 'shot.png', kind: 'image', path: shot, fresh: true },
+    ]
+    await expect(writer.send(turn({ ...NAMING, attachments }))).resolves.toEqual(NAMED)
+    const [run] = runs()
+    expect(run?.args[run.args.indexOf('--agent') + 1]).toBe('hoot-issue-namer')
+    expect(run?.agentFile).toBe(antigravityAgentFile('name', 'Name it.'))
+    expect(run?.settings.permissions.allow).toEqual([])
+    expect(run?.message.message.content).toBe(
+      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, not shown): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+    )
   })
 
   it('starts the conversation afresh where Antigravity CLI no longer has it', async () => {

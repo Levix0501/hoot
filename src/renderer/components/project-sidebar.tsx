@@ -1,14 +1,14 @@
-import { ListTodoIcon, RepeatIcon, SettingsIcon } from 'lucide-react'
+import { ListTodoIcon, RepeatIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Project } from '../../shared/ipc'
 import { useMessages } from '../lib/messages'
 import type { SidebarProject } from '../lib/sidebar-project'
 import { useAppStore } from '../store/app-store'
-import { useIssueChat } from '../store/issue-chat-store'
 import { RemoteProjectPanel } from './computer-group'
 import { ProjectItem } from './project-item'
 import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
+import { focusNewTask } from './tasks/new-task-page'
 import {
   Sidebar,
   SidebarContent,
@@ -94,8 +94,36 @@ function SidebarPanel() {
 }
 
 /**
- * The sidebar's first row: opens the list of the project's tasks in a tab of
- * the project's. Another computer's are not known here.
+ * The sidebar's first row: opens the page a new task is written on, in a tab
+ * of the project's, with the keyboard in it, also where it shows already.
+ * Another computer's projects have none here.
+ */
+function NewTaskItem() {
+  const t = useMessages()
+  const shown = useSidebarProject()
+  const showNewTask = useAppStore((state) => state.showNewTask)
+  const selected = useAppStore((state) => state.currentPage?.kind === 'new-task')
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={selected}
+        disabled={shown?.kind !== 'local'}
+        onClick={() => {
+          showNewTask()
+          focusNewTask()
+        }}
+        data-testid="sidebar-new-task"
+      >
+        <SquarePenIcon />
+        <span>{t.tasks.newTask}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+/**
+ * The sidebar's Tasks row, below New task: opens the list of the project's
+ * tasks in a tab of the project's. Another computer's are not known here.
  */
 function TasksItem() {
   const t = useMessages()
@@ -107,10 +135,7 @@ function TasksItem() {
       <SidebarMenuButton
         isActive={selected}
         disabled={shown?.kind !== 'local'}
-        onClick={() => {
-          useIssueChat.getState().showIn(null)
-          showTasks()
-        }}
+        onClick={() => showTasks()}
         data-testid="sidebar-tasks"
       >
         <ListTodoIcon />
@@ -174,6 +199,7 @@ export function ProjectSidebar() {
     >
       <SidebarGroup className="shrink-0">
         <SidebarMenu className="gap-px">
+          <NewTaskItem />
           <TasksItem />
           <RoutinesItem />
         </SidebarMenu>

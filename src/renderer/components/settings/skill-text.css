@@ -8,6 +8,15 @@
   white-space: normal;
 }
 
+/* The empty last paragraph the editor keeps for typing in takes no room where nothing is typed. */
+.skill-text .notra-content > p:last-child:has(> br.ProseMirror-trailingBreak:only-child) {
+  display: none;
+}
+
+.skill-text .notra-content > :last-child {
+  margin-bottom: 0;
+}
+
 .skill-text .issue-description.notra-editor[data-block-handle] .notra-content {
   font-size: 13px;
   line-height: 1.6;

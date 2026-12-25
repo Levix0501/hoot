@@ -71,9 +71,9 @@ export const HOOT_ENV = {
    */
   piProvider: 'HOOT_PI_PROVIDER',
   /**
-   * In a run of Pi that writes an issue for the Tasks page's chat, the
-   * folders it may read in, as a JSON array of whole paths, to which the
-   * extension Hoot gives Pi keeps its tools.
+   * In a run of Pi that writes or names an issue, the folders it may read
+   * in, as a JSON array of whole paths, to which the extension Hoot gives Pi
+   * keeps its tools.
    */
   piReadable: 'HOOT_PI_READABLE',
 } as const

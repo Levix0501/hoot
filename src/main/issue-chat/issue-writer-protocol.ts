@@ -1,27 +1,33 @@
-import { messages } from '../../shared/i18n/messages'
 import type { Project } from '../../shared/ipc'
-import type {
-  ChatIssueText,
-  ChatMediaKind,
-  ChatOutcome,
-  ChatTurnAttachment,
-} from '../../shared/issue-chat'
+import type { ChatIssueText, ChatMediaKind, ChatTurnAttachment } from '../../shared/issue-chat'
 import { issueBranchOf } from '../../shared/issue-worktrees'
 import { ISSUE_PRIORITIES, type IssuePriority } from '../../shared/issues'
 
 /**
- * What the chat's agent is told, how a turn is put to it, and how its reply
- * is read back as an issue: plain text with a few tags, since its
- * description is Markdown, which survives tags better than JSON strings.
+ * What the agent that writes issues is told, how a turn of the chat's is put
+ * to it, and how its reply is read back as an issue: plain text with a few
+ * tags, since its description is Markdown, which survives tags better than
+ * JSON strings.
  */
 
 /** Hoot's priorities by number, as the agent writes them: 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
 const PRIORITY_WORDS = ['none', 'urgent', 'high', 'medium', 'low'] as const
 
-/** The longest title the agent is asked for. */
-const TITLE_LENGTH = 70
+/** The longest title an agent is asked for. */
+export const TITLE_LENGTH = 70
 
-/** The agent's instructions, unless the user wrote their own (see `issueWriterInstructions`). */
+/** How an agent is asked to judge an issue's priority, whether it writes the issue or names it. */
+export const PRIORITY_RULE = `- priority: how soon the work should be done: urgent, high, medium or low. When the user says how urgent or important it is, take that. Otherwise judge it yourself from what the issue is:
+  - urgent: the project or one of its main uses stops working, or data is lost, corrupted or exposed, as in "the app crashes when it starts".
+  - high: something people rely on is broken or wrong, as in "the cart adds tax twice".
+  - medium: something smaller is broken, or something is to be added or changed, as in "add a dark mode to the settings page".
+  - low: polish, such as how something looks or reads, tidying up or a small convenience, as in "the toolbar icons are not lined up".
+  It is none only when the user asks for no priority.`
+
+/** How an agent is asked to name an issue's branch, whether it writes the issue or names it. */
+export const BRANCH_RULE = `- branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name.`
+
+/** The instructions of the agent that writes issues, unless the user wrote their own (see `issueWriterInstructions`). */
 export const ISSUE_WRITER_PROMPT = `You are the issue writer of Hoot, a desktop app that hands issues to coding agents. The user tells you what they need in one of their projects. You write it down as one issue, for a coding agent to take.
 
 The issue holds what the user says and attaches, and nothing else. Unless they ask you to, add nothing of your own: no requirement, detail, step, example, reason, consequence, background or assumption they did not give, no guess at a cause, a file, a function or a fix, and no list of what has to be true when it is done. Leave out nothing they say about what they need. You do not look at the projects' code, nor answer what the user asks about how one works now: the coding agent that takes the issue will.
@@ -60,13 +66,8 @@ Reply with the issue in exactly this form, with nothing before or after it. When
 - project: its name exactly as <projects> lists it.
 - description: Markdown: everything the user said and attached, said clearly and in their terms, and no longer than they said it; empty when the title holds every detail. File paths and code identifiers the user gives go in backticks; project names and ordinary words do not. No title line and no headings.
 - title: one line that sums up the description, or that holds every detail when the description is empty. It starts with a verb, has at most ${TITLE_LENGTH} characters and no period at the end.
-- priority: how soon the work should be done: urgent, high, medium or low. When the user says how urgent or important it is, take that. Otherwise judge it yourself from what the issue is:
-  - urgent: the project or one of its main uses stops working, or data is lost, corrupted or exposed, as in "the app crashes when it starts".
-  - high: something people rely on is broken or wrong, as in "the cart adds tax twice".
-  - medium: something smaller is broken, or something is to be added or changed, as in "add a dark mode to the settings page".
-  - low: polish, such as how something looks or reads, tidying up or a small convenience, as in "the toolbar icons are not lined up".
-  It is none only when the user asks for no priority. Say nothing about the priority in the title or the description. A <draft> keeps its priority unless the request changes how urgent the work is.
-- branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name. A <draft> keeps its branch unless the request changes what the work is.
+${PRIORITY_RULE} Say nothing about the priority in the title or the description. A <draft> keeps its priority unless the request changes how urgent the work is.
+${BRANCH_RULE} A <draft> keeps its branch unless the request changes what the work is.
 - Write in the language the user writes in: the description, the title and whatever you say. Keep code names, paths and quoted interface text as they are.
 
 For example, "add a dark mode to the settings page" gets only the title "Add a dark mode to the settings page", and "the button on the orders page does nothing" only the title "Fix the button on the orders page that does nothing", which keeps "the button" as it is: which button they mean is not yours to guess. "the cupon feild at checkout is to narrow cant see the hole code" gets the description "The coupon field at checkout is too narrow to show the whole code." and then the title "Fix the coupon field at checkout", and no more: not why it matters, how wide it should be or what has to be true when it is done. In "notifications come twice, but only after i log in on a second device", "only after logging in on a second device" is a detail the issue keeps.
@@ -204,6 +205,23 @@ export function withShown(
   }))
 }
 
+/** What is attached as an agent is told of it, each with its path; `null` for nothing. */
+export function attachmentsBlock(attachments: readonly ShownAttachment[]): string | null {
+  if (attachments.length === 0) return null
+  return [
+    '<attachments>',
+    ...attachments.map((attachment) => {
+      const what = KIND_WORDS[attachment.kind]
+      if (attachment.kind === 'file' || attachment.kind === 'folder') {
+        return `- ${attachment.name} (${what}): ${attachment.path}`
+      }
+      const shown = attachment.shown ? 'shown with this message' : 'not shown'
+      return `- ${attachment.name} (${what}, ${shown}): ${attachment.path}`
+    }),
+    '</attachments>',
+  ].join('\n')
+}
+
 /** The issue as it goes to the agent, in the order it is asked to write one. */
 function issueBlock(tag: string, issue: WrittenIssue): string {
   return [
@@ -244,76 +262,14 @@ export function composeTurn({
   }
   if (picked !== null) parts.push(`<picked-project>${picked}</picked-project>`)
   if (draft !== null) parts.push(issueBlock('draft', draft))
-  if (attachments.length > 0) {
-    parts.push(
-      [
-        '<attachments>',
-        ...attachments.map((attachment) => {
-          const what = KIND_WORDS[attachment.kind]
-          if (attachment.kind === 'file' || attachment.kind === 'folder') {
-            return `- ${attachment.name} (${what}): ${attachment.path}`
-          }
-          const shown = attachment.shown ? 'shown with this message' : 'not shown'
-          return `- ${attachment.name} (${what}, ${shown}): ${attachment.path}`
-        }),
-        '</attachments>',
-      ].join('\n'),
-    )
-  }
+  const attached = attachmentsBlock(attachments)
+  if (attached !== null) parts.push(attached)
   parts.push(`<request>\n${text.trim()}\n</request>`)
   return parts.join('\n\n')
 }
 
-/** What a turn of the chat's is about, as the agent is told of it and its reply is read back. */
-export interface TurnContext {
-  text: string
-  picked: number | null
-  draft: ChatIssueText | null
-  projects: readonly Project[]
-}
-
-/**
- * A turn of the chat's as the agent reads it (see `composeTurn`), with the
- * projects by the names it knows them by (see `projectNames`).
- */
-export function turnText(turn: TurnContext, attachments: readonly ShownAttachment[]): string {
-  const names = projectNames(turn.projects)
-  const nameOf = (projectId: number | null): string | null =>
-    projectId === null ? null : (names.get(projectId) ?? null)
-  const { draft } = turn
-  return composeTurn({
-    text: turn.text,
-    projects: [...names.values()],
-    picked: nameOf(turn.picked),
-    draft:
-      draft === null
-        ? null
-        : {
-            title: draft.title,
-            project: nameOf(draft.projectId),
-            priority: draft.priority,
-            branch: draft.branch,
-            description: draft.description,
-          },
-    attachments,
-  })
-}
-
-/**
- * What the agent's reply to a turn comes to: the issue it wrote, about the
- * project it named (see `issueProject`), or what it says instead. Throws
- * for a reply of nothing.
- */
-export function turnOutcome(said: string, turn: TurnContext): ChatOutcome {
-  const reply = parseReply(said)
-  if (reply.kind === 'empty') throw new Error(messages().tasks.writer.answeredNothing)
-  if (reply.kind === 'reply') return { kind: 'reply', text: reply.text }
-  const { project, ...issue } = reply.issue
-  return { kind: 'issue', issue: { ...issue, projectId: issueProject(project, turn) } }
-}
-
 /** The text between a tag's first opening and the closing after it. */
-function between(text: string, tag: string): string | undefined {
+export function between(text: string, tag: string): string | undefined {
   return new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i').exec(text)?.[1]
 }
 
@@ -360,7 +316,7 @@ function splitDescription(inner: string): { description: string | undefined; res
  * A priority word as Hoot's number, whatever its case, the marks around it
  * or the word "priority" a model may add; none for anything else.
  */
-function priorityOf(written: unknown): IssuePriority {
+export function priorityOf(written: unknown): IssuePriority {
   const word = String(written ?? '')
     .toLowerCase()
     .replace(/\bpriority\b/g, ' ')
@@ -381,7 +337,7 @@ function tidyProject(project: unknown): string | null {
 }
 
 /** One line, without the quotes, the heading marks or the period a model may add. */
-function tidyTitle(title: unknown): string {
+export function tidyTitle(title: unknown): string {
   return String(title ?? '')
     .split('\n')
     .map((line) => line.trim())

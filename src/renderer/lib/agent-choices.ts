@@ -1,7 +1,8 @@
-import { agentsChecking, usableChatAgents } from '../../shared/chats'
+import { agentsChecking, chatAgent, usableChatAgents } from '../../shared/chats'
 import { messages } from '../../shared/i18n/messages'
 import { agentName, findProvider, providerMark } from '../../shared/providers'
 import { parseRemotePath, type RemoteAgent } from '../../shared/remote'
+import type { QueuedAgent } from '../../shared/work-queue'
 import { useAppStore } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
 import { useAgentTitle } from './agent-title'
@@ -34,6 +35,33 @@ export function useAgentChoices(): AgentChoices {
       mark: provider === undefined || provider.own !== null ? null : providerMark(provider),
     }
   })
+}
+
+/**
+ * The agent used where the one picked is `picked`, by its id (see
+ * `chatAgent`), as the menus list it: `null` without any, and `undefined`
+ * while they are being checked for.
+ */
+export function usePickedAgent(picked: string | null): AgentChoice | null | undefined {
+  const agents = useAgentChoices()
+  const id = useAppStore(
+    ({ tools, providers, launchSettings }) =>
+      chatAgent(tools, providers, launchSettings, picked)?.id,
+  )
+  return agents === null ? undefined : (agents.find((agent) => agent.id === id) ?? null)
+}
+
+/** An agent of this computer's, as an issue is queued for it, by its id; `null` once it is gone. */
+export function queuedAgent(agentId: string): QueuedAgent | null {
+  const { providers } = useAppStore.getState()
+  const agent = providers?.agents.find((candidate) => candidate.id === agentId)
+  if (providers === null || agent === undefined) return null
+  return {
+    id: agent.id,
+    name: agentName(agent, providers),
+    harness: agent.harness,
+    providerId: agent.providerId,
+  }
 }
 
 /** Another computer's agents, as it last listed them: `null` until it did. */

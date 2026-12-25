@@ -88,7 +88,8 @@ function PropertyPicker<T>({
       <ComboboxContent
         anchor={anchor}
         finalFocus={finalFocus}
-        className="w-56 [app-region:no-drag]"
+        // As wide as the button where that is wider: on its own, it would be a little wider still.
+        className="w-56 min-w-(--anchor-width) [app-region:no-drag]"
       >
         <ComboboxInput
           showTrigger={false}

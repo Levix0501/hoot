@@ -22,7 +22,7 @@ const G = { projectRoot: '/G', worktreePath: null }
 const worktree = { projectRoot: '/G', worktreePath: '/W/G/x' }
 
 /**
- * Session pages by session id, pages of files by name, a project's own three,
+ * Session pages by session id, pages of files by name, a project's own four,
  * another's default page, and the settings.
  */
 const page = {
@@ -30,6 +30,7 @@ const page = {
   s2: sessionPage('s2'),
   s3: sessionPage('s3'),
   tasks: projectPage('/G', 'tasks'),
+  newTask: projectPage('/G', 'new-task'),
   a: filePage(G, 'a.ts'),
   b: filePage(G, 'b.ts'),
   c: filePage(G, 'c.ts'),
@@ -91,13 +92,12 @@ describe('samePage', () => {
     expect(samePage(page.tasks, projectPage('/H', 'tasks'))).toBe(false)
     expect(samePage(page.tasks, page.G)).toBe(false)
     expect(samePage(page.routines, page.tasks)).toBe(false)
-    expect([page.G, page.tasks, page.routines, page.a, page.settings].map(isProjectPage)).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false,
-    ])
+    expect(samePage(page.newTask, { kind: 'new-task', root: '/G' })).toBe(true)
+    expect(samePage(page.newTask, projectPage('/H', 'new-task'))).toBe(false)
+    expect(samePage(page.newTask, page.tasks)).toBe(false)
+    const { G: home, tasks, newTask, routines, a, settings } = page
+    expect([home, tasks, newTask, routines].map(isProjectPage)).toEqual([true, true, true, true])
+    expect([a, settings].map(isProjectPage)).toEqual([false, false])
   })
 
   it('takes the settings for one page, which is neither a session nor a project page', () => {

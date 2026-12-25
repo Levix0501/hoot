@@ -1,13 +1,11 @@
-import { ChevronRightIcon, HistoryIcon } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
-import { useMessages } from '../lib/messages'
 import { sessionState, stateDescription, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
+  closedSessionRows,
   closedSessionsOf,
   currentSessionId,
-  foldedSessions,
   isSessionRunning,
   placeBranch,
   shownSessionName,
@@ -26,7 +24,6 @@ import {
 } from './session-row-actions'
 import { StateLight } from './state-light'
 import { TimeAgo } from './time-ago'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
@@ -36,42 +33,12 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
  * session of a place has a row of its own, with the place's branch under its
  * name: one in the project's own folder a `SessionItem`, one in a worktree a
  * `WorktreeItem`, which leads to what can be done with the worktree too. The
- * closed ones are behind one row after them all (see `ClosedSessions`).
+ * closed ones follow them as rows of their own, grey, the one opened last
+ * first (see `ClosedSessions`).
  */
-
-/**
- * What slides open and closed below the row of a project's closed sessions
- * as the sidebar itself slides, or shows and hides at once when the system
- * reduces motion, its rows as far apart as those above.
- * What reaches more than 2px past it is cut off, so that the focus ring of a
- * row, 2px wide, shows whole, also at its top and bottom. (Chromium keeps
- * such a margin only when the sides are cut off too.)
- */
-const SLIDING_ROWS =
-  'flex h-(--collapsible-panel-height) min-w-0 flex-col gap-px overflow-clip transition-[height] duration-200 ease-linear [overflow-clip-margin:2px] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:duration-0 [&>:first-child]:mt-px'
 
 /** How far in a row below a project's starts, whose icon lines up with the project's name. */
 export const INSET = 'pl-[22px]'
-
-/**
- * A chevron that points at what follows it while what it expands is
- * collapsed, and down while it is expanded, turning as the rows below slide.
- * Its box turns rather than the icon itself, which Chromium would turn
- * without the GPU.
- */
-function Chevron({ expanded, className }: { expanded: boolean; className?: string }) {
-  return (
-    <span
-      className={cn(
-        'flex shrink-0 transition-[rotate] duration-200 ease-linear motion-reduce:duration-0',
-        expanded && 'rotate-90',
-      )}
-      aria-hidden
-    >
-      <ChevronRightIcon className={className} />
-    </span>
-  )
-}
 
 /** A place's sessions, as the rows of the sidebar show them. */
 interface Place {
@@ -278,44 +245,19 @@ function ClosedSessionItem({ saved }: { saved: SavedSessionInfo }) {
 }
 
 /**
- * The last row of a project while it has closed sessions that no row above
- * shows (see `foldedSessions`), grey: how many there are, which a click lists
- * below it, the one opened last first, or hides again.
+ * The rows of a project's closed sessions that no row above shows (see
+ * `closedSessionRows`), grey, the one opened last first: a click opens one
+ * again, where it continues its conversation, and its row joins those of
+ * the open sessions.
  */
 export function ClosedSessions({ projectRoot }: { projectRoot: string }) {
-  const t = useMessages()
-  const closed = useAppStore(useShallow((state) => foldedSessions(state, projectRoot)))
-  const shown = useAppStore((state) => state.shownClosedSessions.has(projectRoot))
-  const setShown = useAppStore((state) => state.setClosedSessionsShown)
+  const closed = useAppStore(useShallow((state) => closedSessionRows(state, projectRoot)))
   if (closed.length === 0) return null
   return (
-    <Collapsible
-      render={<li />}
-      open={shown}
-      onOpenChange={(open) => setShown(projectRoot, open)}
-      data-testid="closed-sessions"
-    >
-      <CollapsibleTrigger
-        render={
-          <SidebarMenuButton
-            className={cn('cursor-default text-xs', GREY, INSET)}
-            data-testid="closed-sessions-button"
-          />
-        }
-      >
-        <span className="flex size-4 shrink-0 items-center justify-center">
-          <HistoryIcon className="size-3.5" />
-        </span>
-        <span className="tabular-nums" data-testid="closed-sessions-count">
-          {t.sessions.closed(closed.length)}
-        </span>
-        <Chevron expanded={shown} className="size-3.5" />
-      </CollapsibleTrigger>
-      <CollapsibleContent render={<ul />} className={SLIDING_ROWS}>
-        {closed.map((saved) => (
-          <ClosedSessionItem key={saved.id} saved={saved} />
-        ))}
-      </CollapsibleContent>
-    </Collapsible>
+    <>
+      {closed.map((saved) => (
+        <ClosedSessionItem key={saved.id} saved={saved} />
+      ))}
+    </>
   )
 }

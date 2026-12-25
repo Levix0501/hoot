@@ -471,11 +471,6 @@ export interface AppState {
    * slides out and back in as well.
    */
   sidebarEdgeDragging: boolean
-  /**
-   * The projects whose closed sessions the sidebar lists, by their roots;
-   * every other one's show only as their number (see `foldedSessions`).
-   */
-  shownClosedSessions: ReadonlySet<string>
   /** Whether the window is in full screen. */
   fullScreen: boolean
   /** Whether the window is the system's active window. */
@@ -799,8 +794,6 @@ export interface AppState {
   hideProject(root: string): void
   /** Hides every project's tab but that of the project `root`, which then shows. */
   hideOtherProjects(root: string): void
-  /** Lists or hides a project's closed sessions in the sidebar until Hoot quits. */
-  setClosedSessionsShown(projectRoot: string, shown: boolean): void
   /** Closes a session, as its × does (see `closeSession`). */
   requestCloseSession(id: string): void
   /**
@@ -1801,12 +1794,12 @@ export function closedProjectSessions(
 }
 
 /**
- * The closed sessions of a project that no row of the sidebar shows by
- * itself, the one opened last first: all of them (see
- * `closedProjectSessions`) but, for each worktree without an open session,
- * the one opened last, whose row is the worktree's.
+ * The closed sessions of a project that the sidebar lists as rows of their
+ * own, the one opened last first: all of them (see `closedProjectSessions`)
+ * but, for each worktree without an open session, the one opened last, whose
+ * row is the worktree's.
  */
-export function foldedSessions(
+export function closedSessionRows(
   state: Pick<AppState, 'sessions' | 'savedSessions' | 'worktrees' | 'deletingWorktrees'>,
   projectRoot: string,
 ): SavedSessionInfo[] {
@@ -3208,7 +3201,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     hiddenProjects: new Set(),
     sidebarResizing: false,
     sidebarEdgeDragging: false,
-    shownClosedSessions: new Set(),
     fullScreen: false,
     windowFocused: false,
     appearance: DEFAULT_APPEARANCE,
@@ -4673,15 +4665,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         others.map((tab) => tab.root),
         root,
       )
-    },
-
-    setClosedSessionsShown(projectRoot, shown) {
-      const { shownClosedSessions } = get()
-      if (shownClosedSessions.has(projectRoot) === shown) return
-      const next = new Set(shownClosedSessions)
-      if (shown) next.add(projectRoot)
-      else next.delete(projectRoot)
-      set({ shownClosedSessions: next })
     },
 
     requestCloseSession(id) {

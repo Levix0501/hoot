@@ -18,8 +18,8 @@ export type ListedProject = Pick<Project, 'root' | 'name'>
 /**
  * The rows of a worktree in the sidebar: one for each of its open sessions,
  * in the order they were made; without one, that of its session opened last,
- * the others being among the project's closed ones (see `ClosedSessions`);
- * and without any session, a row of its own. While it is being deleted, they
+ * the others being closed rows of their own (see `ClosedSessions`); and
+ * without any session, a row of its own. While it is being deleted, they
  * stay as they were, grey, and take nothing from the pointer or the keyboard.
  */
 function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
@@ -46,7 +46,7 @@ function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktre
 /**
  * The rows below a project's: of the open sessions in its own folder, whose
  * row is the project's; of its worktrees, newest first by when they were
- * made; and then of its closed sessions, behind one row (see
+ * made; and then of its closed sessions, each a row of its own (see
  * `ClosedSessions`).
  */
 export function ProjectRows({ project }: { project: ListedProject }) {

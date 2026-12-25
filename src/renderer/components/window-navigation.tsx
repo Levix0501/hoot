@@ -5,7 +5,7 @@ import { useAppStore } from '../store/app-store'
 import { canStep } from '../store/page-history'
 import { BUTTON_CLASS, NavigationButton } from './navigation-button'
 import { Button } from './ui/button'
-import { SidebarTrigger, useSidebar } from './ui/sidebar'
+import { SidebarTrigger } from './ui/sidebar'
 import { TooltipProvider } from './ui/tooltip'
 
 /**
@@ -31,16 +31,9 @@ function useNavigationStart(): number {
     : NAVIGATION_START.pastTrafficLights
 }
 
-/**
- * How far the projects' tabs keep from the left end of their row: while the
- * sidebar is collapsed, the row starts at the window's left edge, under the
- * navigation. `undefined` leaves the row's own padding.
- */
-export function useTopRowInset(): number | undefined {
-  const { state } = useSidebar()
-  const start = useNavigationStart()
-  if (state === 'expanded') return undefined
-  return start + NAVIGATION_WIDTH + HEADER_GAP
+/** How far the projects' tabs keep from the left end of the window's top row, which the navigation lies over. */
+export function useTopRowInset(): number {
+  return useNavigationStart() + NAVIGATION_WIDTH + HEADER_GAP
 }
 
 /**

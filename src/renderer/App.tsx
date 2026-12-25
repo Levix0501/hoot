@@ -112,26 +112,28 @@ export function App() {
           <SettingsView />
         ) : (
           <>
-            <ProjectSidebar />
             {/*
-              On the tab bar's color, the projects' tabs, and below them the
-              main area, in one color with the sidebar, from which a line sets
-              it off. Clipped rather than hidden: what lies past its edges,
-              such as the file panel while it slides in, cannot scroll it into
-              view, as a file's tab scrolling itself into view would.
+              The projects' tabs, across the window, and below them the sidebar
+              and the main area, in one color, with a line between the two.
+              Clipped rather than hidden: what lies past its edges, such as the
+              file panel while it slides in, cannot scroll it into view, as a
+              file's tab scrolling itself into view would.
             */}
-            <div className="flex min-w-0 flex-1 flex-col overflow-clip bg-tab-bar">
+            <div className="flex min-w-0 flex-1 flex-col overflow-clip">
               <ProjectTabs />
-              <SidebarInset
-                className={cn(
-                  // The window's buttons on Windows are beside the tabs, not in its rows.
-                  'min-h-0 w-auto overflow-clip border-l short-line transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
-                  // The line at its left goes out of the window with the sidebar.
-                  !sidebarOpen && '-ml-px',
-                )}
-              >
-                <MainArea />
-              </SidebarInset>
+              <div className="flex min-h-0 flex-1">
+                <ProjectSidebar />
+                <SidebarInset
+                  className={cn(
+                    // The window's buttons on Windows are beside the tabs, not in its rows.
+                    'min-w-0 overflow-clip border-l short-line transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
+                    // The line at its left goes out of the window with the sidebar.
+                    !sidebarOpen && '-ml-px',
+                  )}
+                >
+                  <MainArea />
+                </SidebarInset>
+              </div>
             </div>
             {/* Last, so that its buttons are cut out of the drag area of what lies under them. */}
             <WindowNavigation />

@@ -594,15 +594,14 @@ function ComputerTabs({
 }
 
 /**
- * The window's top row right of the sidebar, on the tab bar's color, whose
- * blank parts drag the window: the button of the menu that hidden tabs go
- * into; a tab for each of this computer's projects, which drag into another
- * order; then, after the name of each other computer added, its projects'
- * tabs, in the order they have there; and the button that adds a project.
- * The chosen tab, whose project the sidebar shows, runs into the page below.
- * While the sidebar slides, the row's left padding changes in step, keeping
- * the tabs clear of the navigation; at its right end, it leaves room for the
- * window's buttons on Windows.
+ * The window's top row, on the tab bar's color, whose blank parts drag the
+ * window. Right of the navigation, which lies over it, it holds the button of
+ * the menu that hidden tabs go into; a tab for each of this computer's
+ * projects, which drag into another order; then, after the name of each other
+ * computer added, its projects' tabs, in the order they have there; and the
+ * button that adds a project. The chosen tab, whose project the sidebar
+ * shows, runs into the sidebar and the page below. At its right end, the row
+ * leaves room for the window's buttons on Windows.
  */
 export function ProjectTabs() {
   const t = useMessages()
@@ -619,7 +618,7 @@ export function ProjectTabs() {
   return (
     <nav
       aria-label={t.sidebar.projects}
-      className="flex h-10 shrink-0 items-center pr-[calc(--spacing(2)+var(--window-controls-width))] pl-2 text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
+      className="flex h-10 shrink-0 items-center bg-tab-bar pr-[calc(--spacing(2)+var(--window-controls-width))] text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
       style={{ paddingLeft: inset }}
       data-testid="project-tabs"
     >

@@ -15,7 +15,6 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -168,19 +167,14 @@ function SettingsItem() {
 export function ProjectSidebar() {
   const t = useMessages()
   return (
-    // Slides out of the window when collapsed, and back in when expanded. In
-    // each of its rows, the icon, the name and what follows are 6px apart. The
-    // line at its right is the main area's (see `App`).
+    // Below the window's top row. Slides out of the window when collapsed, and
+    // back in when expanded. In each of its rows, the icon, the name and what
+    // follows are 6px apart. The line at its right is the main area's (see
+    // `App`).
     <Sidebar
       aria-label={t.sidebar.label}
-      className="group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
+      className="top-10 h-auto group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
     >
-      {/*
-        The sidebar's part of the window's top row, as high as the projects'
-        tabs and in their color, which drags the window. The traffic lights
-        and the navigation sit on it.
-      */}
-      <SidebarHeader className="h-10 shrink-0 bg-tab-bar [app-region:drag]" />
       <SidebarGroup className="shrink-0">
         <SidebarMenu className="gap-px">
           <TasksItem />

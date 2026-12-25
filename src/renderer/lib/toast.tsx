@@ -151,7 +151,7 @@ export function Toasts({ belowTabs }: { belowTabs: boolean }) {
     <Toaster
       containerAriaLabel={t.common.notifications}
       position="top-center"
-      offset={{ top: belowTabs ? 89 : 48 }}
+      offset={{ top: belowTabs ? 88 : 48 }}
       gap={8}
       duration={5000}
       swipeDirections={['right']}

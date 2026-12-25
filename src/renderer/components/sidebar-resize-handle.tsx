@@ -118,7 +118,7 @@ export function SidebarResizeHandle() {
       role="separator"
       aria-orientation="vertical"
       aria-label={t.sidebar.resize}
-      className="group/resize absolute top-[41px] -right-2 bottom-0 w-4 cursor-col-resize touch-none select-none group-data-[state=collapsed]:pointer-events-none"
+      className="group/resize absolute top-10 -right-2 bottom-0 w-4 cursor-col-resize touch-none select-none group-data-[state=collapsed]:pointer-events-none"
       onPointerDown={(event) => {
         if (event.button === 0) dragSidebarEdge(event)
       }}

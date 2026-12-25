@@ -46,18 +46,18 @@ import { useTopRowInset } from './window-navigation'
 /**
  * The shape of the chosen tab, in the color of the page below, which it runs
  * into: its upper corners rounded by 10px, its lower ones flaring out by
- * 12px, over its neighbors, which take the pointer there. The line around
- * the page goes over it: the shape's foot covers the page's top border, and
- * the line follows the flares up its sides instead.
+ * 12px, over its neighbors, which take the pointer there.
  */
 function ChosenShape() {
   return (
-    <span aria-hidden className="pointer-events-none absolute inset-x-[3px] top-0 -bottom-px">
-      <span className="absolute inset-x-0 top-0 bottom-[13px] rounded-t-[10px] border border-b-0 bg-background" />
-      <span className="absolute inset-x-px bottom-0 h-[13px] bg-background" />
-      {/* Each a square less a quarter of a circle of 12px around its outer upper corner. */}
-      <span className="absolute bottom-0 -left-3 size-[13px] rounded-tl-[12px] border-t border-l bg-background [corner-shape:scoop]" />
-      <span className="absolute -right-3 bottom-0 size-[13px] rounded-tr-[12px] border-t border-r bg-background [corner-shape:scoop]" />
+    <span aria-hidden className="pointer-events-none absolute inset-x-[3px] inset-y-0">
+      <span className="absolute inset-0 rounded-t-[10px] bg-background" />
+      {/*
+        Each a square less a quarter of a circle of 12px around its outer
+        upper corner, and 1px more under the shape, so that no seam shows.
+      */}
+      <span className="absolute bottom-0 -left-3 h-3 w-[13px] rounded-tl-[12px] bg-background [corner-shape:scoop]" />
+      <span className="absolute -right-3 bottom-0 h-3 w-[13px] rounded-tr-[12px] bg-background [corner-shape:scoop]" />
     </span>
   )
 }
@@ -115,13 +115,13 @@ function TabFace({
       )}
       <span
         className={cn(
-          'relative mx-[3px] flex h-full items-center gap-1.5 overflow-hidden px-2 text-[13px] @max-[60px]:px-0',
+          'relative mx-[3px] flex h-full items-center gap-2 overflow-hidden px-2 text-[13px] @max-[60px]:px-0',
           chosen ? 'text-foreground' : 'text-foreground/70',
         )}
       >
         <span
           className={cn(
-            'flex min-w-0 flex-1 items-center gap-1.5 @max-[60px]:justify-center-safe',
+            'flex min-w-0 flex-1 items-center gap-2 @max-[60px]:justify-center-safe',
             faded && 'opacity-50',
           )}
         >
@@ -147,7 +147,7 @@ function TabFace({
             <StateLight
               state={summary.state}
               className={cn(
-                '@max-[60px]:absolute @max-[60px]:top-0.5 @max-[60px]:right-0.5',
+                'size-3.5 @max-[60px]:absolute @max-[60px]:top-px @max-[60px]:right-px',
                 givesWay,
               )}
               testId="project-tab-light"
@@ -159,7 +159,7 @@ function TabFace({
           closable && (
             <span
               aria-hidden
-              className="hidden size-3 shrink-0 @min-[60px]:group-hover/tab:block @min-[60px]:group-has-focus-visible/tab:block"
+              className="hidden size-3.5 shrink-0 @min-[60px]:group-hover/tab:block @min-[60px]:group-has-focus-visible/tab:block"
             />
           )
         )}
@@ -175,8 +175,9 @@ function showsName(tab: Element | undefined): boolean {
 }
 
 /**
- * Whether a thin line sets the tab of the project `root` off from the next
- * one of `tabs`: when neither is the chosen one.
+ * Whether a thin line sets the tab of the project `root`, one of `tabs`, off
+ * from the next one, or the last from what follows them, such as the button
+ * that adds a project: when neither tab is the chosen one.
  */
 function isSeparated(
   tabs: readonly { root: string }[],
@@ -184,8 +185,7 @@ function isSeparated(
   chosenRoot: string | null,
 ): boolean {
   const index = tabs.findIndex((tab) => tab.root === root)
-  const next = tabs[index + 1]
-  return index !== -1 && next !== undefined && root !== chosenRoot && next.root !== chosenRoot
+  return index !== -1 && root !== chosenRoot && tabs[index + 1]?.root !== chosenRoot
 }
 
 /** A tab as it lies in the row. */
@@ -309,7 +309,7 @@ function ProjectTab({
             size="icon-xs"
             // Centered where the light is, as a session's tab has its own.
             className={cn(
-              'pointer-events-none absolute inset-y-0 right-[7px] my-auto size-5 rounded-[10px] bg-clip-border text-foreground opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-has-focus-visible/tab:pointer-events-auto group-has-focus-visible/tab:opacity-100 hover:bg-accent dark:hover:bg-accent',
+              'pointer-events-none absolute inset-y-0 right-2 my-auto size-5 rounded-[10px] bg-clip-border text-foreground opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-has-focus-visible/tab:pointer-events-auto group-has-focus-visible/tab:opacity-100 hover:bg-accent dark:hover:bg-accent',
               chosen ? '@max-[60px]:inset-x-0 @max-[60px]:mx-auto' : '@max-[60px]:hidden',
             )}
             // Pressing it does not drag the tab.
@@ -609,8 +609,7 @@ export function ProjectTabs() {
   return (
     <nav
       aria-label={t.sidebar.projects}
-      // Over the page's top border, which the foot of the chosen tab covers.
-      className="relative z-1 flex h-[41px] shrink-0 items-center pt-1.5 pr-[calc(--spacing(2)+var(--window-controls-width))] pb-px pl-2 text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
+      className="flex h-10 shrink-0 items-center pt-1.5 pr-[calc(--spacing(2)+var(--window-controls-width))] pl-2 text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
       style={{ paddingLeft: inset }}
       data-testid="project-tabs"
     >
@@ -618,12 +617,12 @@ export function ProjectTabs() {
         <ProjectTabsMenu {...projects} />
         {/*
           The padding at its ends has room for the flares of a chosen tab
-          there, and the one at its foot for what covers the page's border.
-          It reaches 6px over the buttons beside it, and stays out of the
+          there. It reaches 6px over the buttons beside it, which are thus
+          6px from the tabs, as another tab would be, and stays out of the
           area that drags the window, which app-region, being inherited,
           would give back what the button before it takes out of it.
         */}
-        <div className="no-scrollbar relative -mx-1.5 -mb-px flex h-[35px] min-w-0 scroll-px-3 overflow-x-auto px-3 pb-px [app-region:initial]">
+        <div className="no-scrollbar relative -mx-1.5 flex h-full min-w-0 scroll-px-[9px] overflow-x-auto px-[9px] [app-region:initial]">
           <LocalTabs {...row} />
           {computers.map((computer) => (
             <ComputerTabs key={computer.id} computer={computer} {...row} />

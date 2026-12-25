@@ -180,7 +180,7 @@ export function ProjectSidebar() {
         tabs, which drags the window. The traffic lights and the navigation
         sit on it.
       */}
-      <SidebarHeader className="h-[41px] shrink-0 [app-region:drag]" />
+      <SidebarHeader className="h-10 shrink-0 [app-region:drag]" />
       <SidebarGroup className="shrink-0">
         <SidebarMenu className="gap-px">
           <TasksItem />

@@ -1,6 +1,5 @@
 import {
   ChevronRightIcon,
-  FolderIcon,
   GitBranchIcon,
   ShuffleIcon,
   SlidersHorizontalIcon,
@@ -38,6 +37,7 @@ import {
 import { useRemoteStore } from '../store/remote-store'
 import { Spinner } from './ui/spinner'
 import { AgentTitleColumns, AgentTitleInline } from './agent-title'
+import { ProjectGlyph } from './project-glyph'
 import { AgentIcon, MarkedAgentIcon } from './provider-icon'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
@@ -159,7 +159,7 @@ function BranchSelect({
 }
 
 /** A project the dialog can make a worktree in, by its root as the window knows it. */
-type DialogProject = Pick<Project, 'root' | 'name'>
+type DialogProject = Pick<Project, 'root' | 'name' | 'icon'>
 
 /** An agent the dialog can open the new worktree's session with. */
 interface AgentChoice {
@@ -323,6 +323,7 @@ function useProjectsBeside(projectRoot: string): DialogProject[] {
         : (listed ?? []).map((project) => ({
             root: remotePath(computerId, project.root),
             name: project.name,
+            icon: project.icon,
           })),
     [computerId, local, listed],
   )
@@ -366,7 +367,7 @@ function ProjectPicker({
           />
         }
       >
-        <FolderIcon className="size-3.5 text-muted-foreground" />
+        <ProjectGlyph icon={value.icon} className="size-3.5 text-muted-foreground" />
         <span data-path="">{value.name}</span>
       </ComboboxTrigger>
       <ComboboxContent className="w-64">
@@ -385,7 +386,7 @@ function ProjectPicker({
               data-testid="worktree-dialog-project"
               data-project-root={project.root}
             >
-              <FolderIcon className="text-muted-foreground" />
+              <ProjectGlyph icon={project.icon} className="text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate" data-path="">
                 {project.name}
               </span>

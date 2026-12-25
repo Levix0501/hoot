@@ -89,6 +89,9 @@ the only runtime dependency.
   `src/renderer/assets/provider-icons`, comes from
   [LobeHub's icons](https://github.com/lobehub/lobe-icons), under the license beside them. They
   are their owners' trademarks.
+- **Emoji**, for the icons of projects, are Unicode's, with what each language calls them, in
+  `src/renderer/lib/emoji`, under the license beside them. `node scripts/emoji-data.ts` reads them
+  again, as when a new version of Unicode is out.
 
 ## Languages
 
@@ -102,9 +105,9 @@ interface says is in `src/shared/i18n`, in a file for each language.
   put it in its own order. Components read the texts with `useMessages()` and other code with
   `messages()`, when they are shown: one read while a module loads stays in English.
 - **Another language**: name it in `languages.ts`, translate `en.ts` into a file of its own, and
-  add that to `set-language.ts` and `all-messages.ts`. What the system says when it asks for a
-  permission is in `build/lproj` for macOS, and in `mobile/locales` for the phone, which
-  `mobile/app.json` lists.
+  add that to `set-language.ts` and `all-messages.ts`. Name it in `scripts/emoji-data.ts` too, and
+  run that. What the system says when it asks for a permission is in `build/lproj` for macOS, and
+  in `mobile/locales` for the phone, which `mobile/app.json` lists.
 - **What stays in English**: the `hoot` command, what Hoot writes for agents, such as its prompts
   and skills, and logs.
 

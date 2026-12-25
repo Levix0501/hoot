@@ -1,5 +1,6 @@
 import type { Project } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
+import type { ProjectIcon } from '../../shared/project-icons'
 import { parseRemoteId, remoteId, remotePath, type RemoteComputer } from '../../shared/remote'
 
 /**
@@ -12,6 +13,8 @@ export interface IssueProject {
   /** Its folder in the window (see `remotePath`). */
   root: string
   name: string
+  /** The icon picked for it; `null` for none. */
+  icon: ProjectIcon | null
   /** The computer it is on; `null` for this one. */
   computer: RemoteComputer | null
 }
@@ -25,12 +28,13 @@ export function issueProjects(
   computers: readonly RemoteComputer[],
 ): IssueProject[] {
   return [
-    ...projects.map(({ id, root, name }) => ({ id, root, name, computer: null })),
+    ...projects.map(({ id, root, name, icon }) => ({ id, root, name, icon, computer: null })),
     ...computers.flatMap((computer) =>
       computer.projects.map((project) => ({
         id: remoteId(computer.slot, project.id),
         root: remotePath(computer.id, project.root),
         name: project.name,
+        icon: project.icon,
         computer,
       })),
     ),

@@ -1,4 +1,4 @@
-import { ChevronDownIcon, FolderClosedIcon, FolderOpenIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ChevronDownIcon, SearchIcon, XIcon } from 'lucide-react'
 import {
   useEffect,
   useId,
@@ -16,6 +16,7 @@ import type { ProjectTabs, SidebarProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { BUTTON_CLASS } from './navigation-button'
+import { ProjectGlyph } from './project-glyph'
 import { StateLight } from './state-light'
 import { Button } from './ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -90,14 +91,13 @@ function MenuButton({
 }
 
 /**
- * A project in the menu: its folder, open for the one shown, its name, and
- * while sessions are open in it, the light of their most pressing state.
- * Picking it shows the project. With `onHide`, a button that hides its tab
- * takes the light's place under the pointer.
+ * A project in the menu: its icon, its name, and while sessions are open in
+ * it, the light of their most pressing state. Picking it shows the project.
+ * With `onHide`, a button that hides its tab takes the light's place under
+ * the pointer.
  */
 function ProjectOption({
   entry,
-  shown,
   active,
   onPoint,
   onPick,
@@ -105,7 +105,6 @@ function ProjectOption({
   ...props
 }: {
   entry: SidebarProject
-  shown: boolean
   active: boolean
   onPoint: () => void
   onPick: () => void
@@ -113,7 +112,6 @@ function ProjectOption({
 } & ComponentProps<'div'>) {
   const t = useMessages()
   const summary = sessionsSummary(useSessionStates([entry.root]))
-  const Folder = shown ? FolderOpenIcon : FolderClosedIcon
   return (
     <div
       {...props}
@@ -134,7 +132,7 @@ function ProjectOption({
           entry.kind === 'remote' && entry.computer.connection !== 'connected' && 'opacity-50',
         )}
       >
-        <Folder className="size-4 shrink-0 opacity-70" />
+        <ProjectGlyph icon={entry.project.icon} className="opacity-70" />
         <span className="truncate" data-user-text="">
           {nameOf(entry)}
         </span>
@@ -177,12 +175,7 @@ function ProjectOption({
  * their names. The first one found is chosen; the arrow keys and the pointer
  * choose another, while the keyboard focus stays in the field.
  */
-function ProjectsPanel({
-  tabs,
-  hidden,
-  shown,
-  onPick,
-}: ProjectTabs & { onPick: (root: string) => void }) {
+function ProjectsPanel({ tabs, hidden, onPick }: ProjectTabs & { onPick: (root: string) => void }) {
   const t = useMessages()
   const hideProject = useAppStore((state) => state.hideProject)
   const [text, setText] = useState('')
@@ -265,7 +258,6 @@ function ProjectsPanel({
                 key={entry.root}
                 id={idOf(entry)}
                 entry={entry}
-                shown={entry.root === shown?.root}
                 active={entry === active}
                 onPoint={() => setChosen(entry.root)}
                 onPick={() => onPick(entry.root)}

@@ -47,6 +47,7 @@ import type {
   ProvidersState,
 } from './providers'
 import type { ProjectFolderInfo } from './project-folders'
+import type { ProjectIcon } from './project-icons'
 import type { AddComputerResult, RemoteState } from './remote'
 import type {
   DeleteRoutineResult,
@@ -90,6 +91,8 @@ export interface Project {
   root: string
   /** Display name: the one the user gave it, or else the last path segment of `root`. */
   name: string
+  /** The icon the user picked for it; `null` for none, when it shows a plain folder. */
+  icon: ProjectIcon | null
 }
 
 export type CreateProjectResult =
@@ -298,6 +301,7 @@ export const IpcChannel = {
   createProject: 'projects:create',
   cancelCreateProject: 'projects:cancel-create',
   cloneProgress: 'projects:clone-progress',
+  editProject: 'projects:edit',
   removeProject: 'projects:remove',
   reorderProjects: 'projects:reorder',
   projectsChanged: 'projects:changed',
@@ -601,6 +605,8 @@ export interface HootApi {
   cancelCreateProject(): void
   /** How far along the clone of the project being created is, in percent. */
   onCloneProgress(listener: (percent: number) => void): () => void
+  /** Gives a project of this computer's a name, its folder's for a blank one, and an icon. */
+  editProject(root: string, name: string, icon: ProjectIcon | null): void
   removeProject(root: string): Promise<{ ok: boolean; message?: string }>
   /** Puts the projects in the list in this order, by their ids. */
   reorderProjects(ids: number[]): void

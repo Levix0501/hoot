@@ -5,6 +5,7 @@ import { AddComputerDialog, PairingCodeDialog } from './components/computer-dial
 import { CreateProjectDialog } from './components/create-project-dialog'
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
 import { DeleteWorktreeDialog } from './components/delete-worktree-dialog'
+import { EditProjectDialog } from './components/edit-project-dialog'
 import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
 import { DeleteEntriesDialog } from './components/files/file-panel'
 import { MainArea } from './components/main-area'
@@ -153,6 +154,7 @@ export function App() {
       <RemoveWorktreeDialog />
       <DeleteWorktreeDialog />
       <CreateProjectDialog />
+      <EditProjectDialog />
       <AddComputerDialog />
       <PairingCodeDialog />
       <DiscardChangesDialog finalFocus={focusAfterOverlay} />

@@ -751,12 +751,30 @@ describe('the upgrade to the names of projects', () => {
     db = openDatabase(file)
     expect(userVersion(db)).toBe(MIGRATIONS.length)
     expect(db.prepare('SELECT * FROM projects ORDER BY id').all()).toEqual(
-      before.map((project) => ({ ...project, name: null })),
+      before.map((project) => ({ ...project, name: null, icon: null })),
     )
     expect(db.prepare('SELECT project_id FROM issues').all()).toEqual([{ project_id: 1 }])
     // A name is there or not, and never an empty one.
     expect(() => db.exec("UPDATE projects SET name = '' WHERE id = 1")).toThrow(/CHECK constraint/)
     db.exec("UPDATE projects SET name = 'India' WHERE id = 1")
+    db.close()
+  })
+})
+
+describe('the upgrade to the icons of projects', () => {
+  it('keeps the projects and their names, and gives them no icon', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 22))
+    db.exec(`
+      INSERT INTO projects (id, root, name, list_position)
+        VALUES (1, '/work/india', 'India', 2), (2, '/work/juliet', NULL, NULL);
+    `)
+    const before = db.prepare('SELECT * FROM projects ORDER BY id').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    expect(db.prepare('SELECT * FROM projects ORDER BY id').all()).toEqual(
+      before.map((project) => ({ ...project, icon: null })),
+    )
     db.close()
   })
 })

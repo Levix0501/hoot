@@ -39,6 +39,7 @@ const api: HootApi = {
   createProject: (request) => ipcRenderer.invoke(IpcChannel.createProject, request),
   cancelCreateProject: () => ipcRenderer.send(IpcChannel.cancelCreateProject),
   onCloneProgress: (listener) => subscribe(IpcChannel.cloneProgress, listener),
+  editProject: (root, name, icon) => ipcRenderer.send(IpcChannel.editProject, root, name, icon),
   removeProject: (root) => ipcRenderer.invoke(IpcChannel.removeProject, root),
   reorderProjects: (ids) => ipcRenderer.send(IpcChannel.reorderProjects, ids),
   onProjectsChanged: (listener) => subscribe(IpcChannel.projectsChanged, listener),

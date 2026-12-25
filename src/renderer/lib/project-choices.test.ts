@@ -4,8 +4,20 @@ import { remoteId, type RemoteComputer } from '../../shared/remote'
 import type { IssueProject } from './issue-projects'
 import { projectOptions } from './project-choices'
 
-const gamma: IssueProject = { id: 1, root: '/work/gamma', name: 'gamma', computer: null }
-const hotel: IssueProject = { id: 2, root: '/work/hotel', name: 'hotel', computer: null }
+const gamma: IssueProject = {
+  id: 1,
+  root: '/work/gamma',
+  name: 'gamma',
+  icon: null,
+  computer: null,
+}
+const hotel: IssueProject = {
+  id: 2,
+  root: '/work/hotel',
+  name: 'hotel',
+  icon: null,
+  computer: null,
+}
 
 const mini: RemoteComputer = {
   id: 'a'.repeat(64),
@@ -13,7 +25,7 @@ const mini: RemoteComputer = {
   name: 'Mac mini',
   address: 'mini.local',
   connection: 'connected',
-  projects: [{ id: 1, root: '/srv/api-server', name: 'api-server' }],
+  projects: [{ id: 1, root: '/srv/api-server', name: 'api-server', icon: null }],
   agents: null,
   platform: 'darwin',
   windowsPty: null,
@@ -22,6 +34,7 @@ const apiServer: IssueProject = {
   id: remoteId(1, 1),
   root: `hoot-remote:${mini.id}:/srv/api-server`,
   name: 'api-server',
+  icon: null,
   computer: mini,
 }
 

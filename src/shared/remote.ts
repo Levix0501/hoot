@@ -1,3 +1,4 @@
+import type { ProjectIcon } from './project-icons'
 import type { ProviderMark } from './providers'
 import type { CodingToolId } from './tools'
 import type { WindowsPty } from './windows-pty'
@@ -80,6 +81,8 @@ export interface RemoteProject {
   /** Its folder on that computer. */
   root: string
   name: string
+  /** The icon picked for it there; `null` for none. */
+  icon: ProjectIcon | null
 }
 
 /**

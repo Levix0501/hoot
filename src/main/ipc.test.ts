@@ -19,6 +19,7 @@ import type { ChosenFolder, CloneFolder, ProjectSource } from '../shared/new-pro
 import type { QueuedAgent, QueuedIssue } from '../shared/work-queue'
 import type { ArchivedSessionInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
+import type { ProjectIcon } from '../shared/project-icons'
 import { remoteId, remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
 import {
   agentName,
@@ -280,9 +281,14 @@ const projects = {
     root === project.root ? project : undefined,
   ),
   reorder: vi.fn<(ids: number[]) => void>(),
-  add: vi.fn<(root: string, typed: string) => { added: boolean; project: typeof project }>(
-    (root, name) => ({ added: true, project: { id: 2, root, name } }),
-  ),
+  add: vi.fn<
+    (
+      root: string,
+      typed: string,
+      icon: ProjectIcon | null,
+    ) => { added: boolean; project: typeof project }
+  >((root, name) => ({ added: true, project: { id: 2, root, name } })),
+  edit: vi.fn<(root: string, typed: string, icon: ProjectIcon | null) => void>(),
 }
 /** Makes the folders of new projects as asked, each its own root. */
 const newProjects = {
@@ -871,6 +877,9 @@ describe('the messages that get an answer', () => {
   })
 })
 
+/** An icon picked for a project. */
+const rocket: ProjectIcon = { kind: 'emoji', emoji: '🚀' }
+
 describe('creating a project', () => {
   const folder: ProjectSource = { kind: 'folder', path: '/work/new' }
   const repository: ProjectSource = { kind: 'repository', address: 'owner/new', parent: null }
@@ -904,12 +913,13 @@ describe('creating a project', () => {
   })
 
   it('adds the folder made for it by the name typed, for all that follows the projects', async () => {
-    expect(await invoke(IpcChannel.createProject, { name: 'Mine', source: folder })).toEqual({
+    const request = { name: 'Mine', icon: rocket, source: folder }
+    expect(await invoke(IpcChannel.createProject, request)).toEqual({
       kind: 'created',
       project: { id: 2, root: '/work/new', name: 'Mine' },
     })
     expect(newProjects.make.mock.calls).toEqual([[folder, expect.any(Function)]])
-    expect(projects.add.mock.calls).toEqual([['/work/new', 'Mine']])
+    expect(projects.add.mock.calls).toEqual([['/work/new', 'Mine', rocket]])
     expect(worktrees.addProject.mock.calls).toEqual([['/work/new']])
     expect(projectFolders.addProject.mock.calls).toEqual([['/work/new']])
     expect(webContents.send.mock.calls).toEqual([[IpcChannel.projectsChanged, [project]]])
@@ -918,10 +928,8 @@ describe('creating a project', () => {
 
   it('finds the one in the list already, whose name may have changed', async () => {
     projects.add.mockReturnValueOnce({ added: false, project })
-    expect(await invoke(IpcChannel.createProject, { name: 'Mine', source: folder })).toEqual({
-      kind: 'duplicate',
-      project,
-    })
+    const request = { name: 'Mine', icon: null, source: folder }
+    expect(await invoke(IpcChannel.createProject, request)).toEqual({ kind: 'duplicate', project })
     expect(worktrees.addProject).not.toHaveBeenCalled()
     expect(webContents.send.mock.calls).toEqual([[IpcChannel.projectsChanged, [project]]])
   })
@@ -931,7 +939,7 @@ describe('creating a project', () => {
       onProgress(40)
       return { ok: false, message: 'No access.' }
     })
-    const request = { name: '', source: repository }
+    const request = { name: '', icon: null, source: repository }
     expect(await invoke(IpcChannel.createProject, request)).toEqual({
       kind: 'error',
       message: 'No access.',
@@ -943,8 +951,15 @@ describe('creating a project', () => {
     newProjects.make.mockResolvedValueOnce({ ok: false, message: null })
     expect(await invoke(IpcChannel.createProject, request)).toEqual({ kind: 'cancelled' })
 
-    for (const wrong of [folder, { name: '' }, { name: '', source: { kind: 'folder' } }]) {
-      expect(await invoke(IpcChannel.createProject, wrong)).toMatchObject({ kind: 'error' })
+    const wrong = [
+      folder,
+      { name: '', icon: null },
+      { ...request, source: { kind: 'folder' } },
+      { ...request, icon: { kind: 'emoji', emoji: 'Hoot' } },
+      { ...request, icon: { kind: 'icon', name: 'book', color: '#f00' } },
+    ]
+    for (const value of wrong) {
+      expect(await invoke(IpcChannel.createProject, value)).toMatchObject({ kind: 'error' })
     }
     expect(newProjects.make).toHaveBeenCalledTimes(2)
     expect(projects.add).not.toHaveBeenCalled()
@@ -2783,6 +2798,27 @@ describe('the messages of the sidebar', () => {
       send(IpcChannel.setSessionTabs, keys)
     }
     expect(sidebar.setSessionTabs.mock.calls).toEqual([[['s2', 's1']], [[]]])
+  })
+
+  it('give a project another name and icon, and tell everyone who shows it', () => {
+    send(IpcChannel.editProject, project.root, 'Mine', rocket)
+    send(IpcChannel.editProject, project.root, '', null)
+    expect(projects.edit.mock.calls).toEqual([
+      [project.root, 'Mine', rocket],
+      [project.root, '', null],
+    ])
+    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.projectsChanged, [project])
+    expect(remote.projectsChanged).toHaveBeenCalledTimes(2)
+
+    for (const wrong of [
+      [],
+      [project.root],
+      [project.root, 'Mine'],
+      [project.root, 'Mine', '🚀'],
+    ]) {
+      send(IpcChannel.editProject, ...wrong)
+    }
+    expect(projects.edit).toHaveBeenCalledTimes(2)
   })
 
   it('put the projects in another order, by their ids, and tell everyone who shows them', () => {

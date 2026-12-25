@@ -34,7 +34,7 @@ afterEach(async () => {
   await removeTestFolder(folder)
 })
 
-const PROJECTS = [{ id: 1, root: '/Users/me/api-server', name: 'api-server' }]
+const PROJECTS = [{ id: 1, root: '/Users/me/api-server', name: 'api-server', icon: null }]
 
 /** The addresses the computer says it has, besides the one the tests reach it at. */
 const ADDRESSES = ['192.168.1.20', '100.101.102.103']

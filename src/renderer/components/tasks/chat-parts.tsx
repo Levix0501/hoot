@@ -37,6 +37,7 @@ import {
   type ChatMedia,
   type ChatMediaPick,
 } from '../../../shared/issue-chat'
+import type { ProjectIcon } from '../../../shared/project-icons'
 import { agentName } from '../../../shared/providers'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
@@ -52,6 +53,7 @@ import {
   useIssueChat,
   type QueuedAgent,
 } from '../../store/issue-chat-store'
+import { ProjectGlyph } from '../project-glyph'
 import { Button } from '../ui/button'
 import {
   Combobox,
@@ -236,10 +238,11 @@ export function queuedAgent(agentId: string): QueuedAgent | null {
 interface ProjectOption {
   value: number
   label: string
+  icon: ProjectIcon | null
 }
 
 /** The item at the end of `ProjectPicker`, which adds a project, whatever is searched for: it has no name to find. */
-const ADD_PROJECT: ProjectOption = { value: -1, label: '' }
+const ADD_PROJECT: ProjectOption = { value: -1, label: '', icon: null }
 
 /** What `ProjectPicker` lists: the projects, which scroll, then the item that adds one. */
 interface ProjectGroup {
@@ -334,7 +337,7 @@ export function ProjectPicker({
     (): ProjectGroup[] => [
       {
         value: 'projects',
-        items: projects.map((project) => ({ value: project.id, label: project.name })),
+        items: projects.map(({ id, name, icon }) => ({ value: id, label: name, icon })),
       },
       { value: 'add', items: [ADD_PROJECT] },
     ],
@@ -387,7 +390,7 @@ export function ProjectPicker({
                         data-testid="chat-project-option"
                         data-project={option.value}
                       >
-                        <FolderIcon className="text-muted-foreground" />
+                        <ProjectGlyph icon={option.icon} className="text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate" data-user-text="">
                           {option.label}
                         </span>
@@ -442,7 +445,7 @@ export function ProjectChip({
         />
       }
     >
-      <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <ProjectGlyph icon={project?.icon ?? null} className="size-3.5 text-muted-foreground" />
       <span className="truncate" data-user-text="">
         {project === null ? t.common.project : project.name}
       </span>
@@ -488,7 +491,7 @@ export function ProjectTray() {
           />
         }
       >
-        <FolderIcon className="text-muted-foreground" />
+        <ProjectGlyph icon={project?.icon ?? null} className="size-3.5 text-muted-foreground" />
         <span
           className={cn('truncate', project === null && 'text-muted-foreground')}
           data-user-text=""

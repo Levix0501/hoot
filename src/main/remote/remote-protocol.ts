@@ -59,6 +59,7 @@ import type {
 } from '../../shared/worktrees'
 import type { QueuedIssue, QueueResult } from '../../shared/work-queue'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from '../issues/issue-schemas'
+import { projectIcon } from '../projects/project-icon'
 import { cleanName } from './pairing'
 
 /**
@@ -516,6 +517,8 @@ export const remoteProject = z.object({
   id: z.number(),
   root: z.string().max(4_096),
   name: z.string().max(1_000),
+  // An older Hoot lists none, and a newer one may list some this one does not have.
+  icon: projectIcon.nullable().catch(null),
 })
 
 export const remoteProjects = z.array(remoteProject).max(MAX_REMOTE_PROJECTS)

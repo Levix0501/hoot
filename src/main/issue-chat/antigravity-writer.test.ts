@@ -166,8 +166,8 @@ interface FakeRun {
 const ISSUE =
   '<issue><title>Fix the total</title><project>storefront</project><priority>high</priority><description>Tax is added twice.</description></issue>'
 
-const STOREFRONT = { id: 1, root: '/work/storefront', name: 'storefront' }
-const DOCS = { id: 2, root: '/work/docs', name: 'docs' }
+const STOREFRONT = { id: 1, root: '/work/storefront', name: 'storefront', icon: null }
+const DOCS = { id: 2, root: '/work/docs', name: 'docs', icon: null }
 
 const ON_ACCOUNT: SessionWriterAgent = {
   provider: ownProvider('antigravity'),

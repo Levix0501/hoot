@@ -148,7 +148,7 @@ interface FakeRun {
 const ISSUE =
   '<issue><title>Fix the total</title><project>storefront</project><priority>high</priority><description>Tax is added twice.</description></issue>'
 
-const STOREFRONT = { id: 1, root: '/work/storefront', name: 'storefront' }
+const STOREFRONT = { id: 1, root: '/work/storefront', name: 'storefront', icon: null }
 
 const deepseek: Provider = {
   id: 'p1',

@@ -187,8 +187,13 @@ function closedByHost(socket: tls.TLSSocket): Promise<void> {
 const wrong = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0')
 
 const PROJECTS: RemoteProject[] = [
-  { id: 1, root: '/Users/someone/api-server', name: 'api-server' },
-  { id: 2, root: '/Users/someone/ml-pipeline', name: 'ml-pipeline' },
+  {
+    id: 1,
+    root: '/Users/someone/api-server',
+    name: 'api-server',
+    icon: { kind: 'emoji', emoji: '🚀' },
+  },
+  { id: 2, root: '/Users/someone/ml-pipeline', name: 'ml-pipeline', icon: null },
 ]
 
 describe('RemoteService', () => {

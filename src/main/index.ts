@@ -1497,9 +1497,7 @@ function startWithDatabase(database: DatabaseSync): void {
   const remote = new RemoteService({
     directory: app.getPath('userData'),
     listProjects: () =>
-      projects
-        .list()
-        .map((project) => ({ id: project.id, root: project.root, name: project.name })),
+      projects.list().map(({ id, root, name, icon }) => ({ id, root, name, icon })),
     isLocal: (id) => sessions.knows(id) || chats.get(id) !== undefined,
   })
   remoteService = remote

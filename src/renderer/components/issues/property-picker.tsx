@@ -1,4 +1,4 @@
-import { FolderIcon, FolderXIcon } from 'lucide-react'
+import { FolderXIcon } from 'lucide-react'
 import { useMemo, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 import type { IssuePriority, IssueStatus } from '../../../shared/issues'
 import {
@@ -11,6 +11,7 @@ import type { IssueProject } from '../../lib/issue-projects'
 import { useMessages } from '../../lib/messages'
 import { projectOptions, type ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
+import { ProjectGlyph } from '../project-glyph'
 import {
   Combobox,
   ComboboxContent,
@@ -22,6 +23,7 @@ import {
 } from '../ui/combobox'
 import { Kbd } from '../ui/kbd'
 import { PriorityIcon, StatusIcon } from './issue-icons'
+import { useIssueProjects } from './use-issue-projects'
 
 type FinalFocus = ComponentProps<typeof ComboboxContent>['finalFocus']
 
@@ -161,8 +163,11 @@ export function ProjectOptionIcon({
   value: ProjectChoice
   className?: string
 }) {
-  const Icon = value === null ? FolderXIcon : FolderIcon
-  return <Icon aria-hidden className={cn('size-4 shrink-0 text-muted-foreground', className)} />
+  const projects = useIssueProjects()
+  const look = cn('size-4 shrink-0 text-muted-foreground', className)
+  if (value === null) return <FolderXIcon aria-hidden className={look} />
+  const icon = projects.find(({ id }) => id === value)?.icon ?? null
+  return <ProjectGlyph icon={icon} className={look} />
 }
 
 /**

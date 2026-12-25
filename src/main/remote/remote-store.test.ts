@@ -88,6 +88,20 @@ describe('RemoteStore', () => {
     expect(store.paired()).toEqual([])
   })
 
+  it('takes a project without an icon, as an older Hoot lists it, or with one it does not have', () => {
+    fs.mkdirSync(directory, { recursive: true })
+    const project = { id: 1, root: '/work/alpha', name: 'alpha' }
+    const icons = [undefined, { kind: 'icon', name: 'later', color: 'red' }, { kind: 'photo' }]
+    const projects = icons.map((icon) => ({ ...project, icon }))
+    fs.writeFileSync(
+      path.join(directory, 'settings.json'),
+      JSON.stringify({ remoteComputers: [{ ...macMini, projects }] }),
+    )
+    expect(new RemoteStore(directory).computers()[0]?.projects).toEqual(
+      icons.map(() => ({ ...project, icon: null })),
+    )
+  })
+
   it('leaves out what it cannot read, and keeps the other settings', () => {
     fs.mkdirSync(directory, { recursive: true })
     fs.writeFileSync(

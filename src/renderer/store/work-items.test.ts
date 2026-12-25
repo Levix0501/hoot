@@ -108,8 +108,8 @@ function source(changes: Partial<WorkSource> = {}): WorkSource {
   return {
     issues: [],
     projects: [
-      { id: 1, root: ROOT, name: 'shop' },
-      { id: 2, root: OTHER_ROOT, name: 'blog' },
+      { id: 1, root: ROOT, name: 'shop', icon: null },
+      { id: 2, root: OTHER_ROOT, name: 'blog', icon: null },
     ],
     worktrees: {},
     sessions: [],

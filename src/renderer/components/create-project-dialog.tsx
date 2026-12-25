@@ -2,12 +2,13 @@ import { FolderIcon, FolderPlusIcon, GitBranchIcon, LinkIcon, XIcon } from 'luci
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { CreateProjectResult } from '../../shared/ipc'
 import type { ChosenFolder, CloneFolder } from '../../shared/new-projects'
+import type { ProjectIcon } from '../../shared/project-icons'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { errorMessage, focusAfterOverlay, useAppStore } from '../store/app-store'
+import { ProjectNameField } from './project-name-field'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from './ui/dialog'
-import { InputGroup, InputGroupAddon, InputGroupInput } from './ui/input-group'
 import { Label } from './ui/label'
 import { Spinner } from './ui/spinner'
 
@@ -60,6 +61,7 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
   const close = useAppStore((state) => state.closeCreateProject)
   const gitInstalled = useGitInstalled()
   const [name, setName] = useState('')
+  const [icon, setIcon] = useState<ProjectIcon | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [address, setAddress] = useState('')
   /** The folder picked to clone into a new one of, if any, and where that one will be. */
@@ -69,7 +71,6 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
   const [percent, setPercent] = useState(0)
   const [problem, setProblem] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-  const nameId = useId()
   const sourceId = useId()
 
   useEffect(() => api.onCloneProgress(setPercent), [])
@@ -119,6 +120,7 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
     const result = await api
       .createProject({
         name,
+        icon,
         source:
           source.kind === 'folder'
             ? { kind: 'folder', path: source.folder.path }
@@ -168,28 +170,16 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
       </div>
 
       <div className="grid gap-4 p-4">
-        <div className="grid gap-2">
-          <Label htmlFor={nameId}>{t.projects.new.name}</Label>
-          <InputGroup>
-            <InputGroupAddon>
-              <FolderIcon />
-            </InputGroupAddon>
-            <InputGroupInput
-              ref={nameRef}
-              id={nameId}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              readOnly={creating}
-              autoFocus
-              spellCheck={false}
-              autoComplete="off"
-              maxLength={200}
-              // The name an empty one gives it.
-              placeholder={folderName ?? undefined}
-              data-testid="project-name-input"
-            />
-          </InputGroup>
-        </div>
+        <ProjectNameField
+          ref={nameRef}
+          icon={icon}
+          onIconChange={setIcon}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          readOnly={creating}
+          // The name an empty one gives it.
+          placeholder={folderName ?? undefined}
+        />
 
         <div className="grid gap-2" role="group" aria-labelledby={sourceId}>
           <Label id={sourceId}>{t.projects.new.source}</Label>
@@ -311,10 +301,10 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
 }
 
 /**
- * The dialog that creates a project: its name, blank for its folder's, and
- * where that folder comes from, one of this computer's or a repository to
- * clone. It stays open while the project is being created, and says why when
- * it could not be.
+ * The dialog that creates a project: its name, blank for its folder's, the
+ * icon it shows by, and where that folder comes from, one of this computer's
+ * or a repository to clone. It stays open while the project is being created,
+ * and says why when it could not be.
  */
 export function CreateProjectDialog() {
   const open = useAppStore((state) => state.creatingProject)

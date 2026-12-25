@@ -11,10 +11,10 @@ import {
   withShown,
 } from './issue-writer-protocol'
 
-const HOOT: Project = { id: 1, root: '/work/hoot', name: 'hoot' }
-const HAITU: Project = { id: 2, root: '/work/earn-haitu', name: 'earn-haitu' }
-const APP_A: Project = { id: 3, root: '/a/app', name: 'app' }
-const APP_B: Project = { id: 4, root: '/b/App', name: 'App' }
+const HOOT: Project = { id: 1, root: '/work/hoot', name: 'hoot', icon: null }
+const HAITU: Project = { id: 2, root: '/work/earn-haitu', name: 'earn-haitu', icon: null }
+const APP_A: Project = { id: 3, root: '/a/app', name: 'app', icon: null }
+const APP_B: Project = { id: 4, root: '/b/App', name: 'App', icon: null }
 
 describe('issueWriterInstructions', () => {
   const FORM = /<issue>\n[\s\S]*?\n<\/issue>/
@@ -162,7 +162,7 @@ describe('projectNamed', () => {
   })
 
   it('compares names in any script', () => {
-    const chart: Project = { id: 9, root: '/work/海图', name: '海图' }
+    const chart: Project = { id: 9, root: '/work/海图', name: '海图', icon: null }
     expect(projectNamed('海图', [HOOT, chart])).toBe(9)
   })
 })

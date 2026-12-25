@@ -1,10 +1,10 @@
-import { FolderIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import type { Issue } from '../../../shared/issues'
 import { issuePlace, projectLabel, projectsOfIssueComputer } from '../../lib/issue-projects'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
+import { ProjectGlyph } from '../project-glyph'
 import { Button } from '../ui/button'
 import { PriorityIcon, StatusIcon } from './issue-icons'
 import { PriorityPicker, ProjectPicker, StatusPicker } from './property-picker'
@@ -119,7 +119,7 @@ export function IssueProperties({
           ),
         }}
       >
-        <FolderIcon className="text-muted-foreground" />
+        <ProjectGlyph icon={project?.icon ?? null} className="size-3.5 text-muted-foreground" />
         <span
           className={cn('min-w-0 flex-1 truncate text-left', !project && 'text-muted-foreground')}
           data-path={project ? '' : undefined}

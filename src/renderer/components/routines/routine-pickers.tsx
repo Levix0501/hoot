@@ -2,7 +2,6 @@ import {
   BotIcon,
   CheckIcon,
   ChevronDownIcon,
-  FolderIcon,
   FolderOpenIcon,
   FolderXIcon,
   GitBranchIcon,
@@ -29,6 +28,7 @@ import {
 import { ProjectPicker } from '../issues/property-picker'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
+import { ProjectGlyph } from '../project-glyph'
 import { AgentIcon, MarkedAgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import {
@@ -195,7 +195,7 @@ export function RoutineProjectTag({
     >
       {project ? (
         <>
-          <FolderIcon className="size-3.5 shrink-0" />
+          <ProjectGlyph icon={project.icon} className="size-3.5" />
           <span className="truncate" data-user-text="">
             {projectLabel(project)}
           </span>
@@ -262,7 +262,7 @@ export function RoutineProjectPicker({
       }}
     >
       {project ? (
-        <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <ProjectGlyph icon={project.icon} className="size-3.5 text-muted-foreground" />
       ) : (
         <FolderXIcon className="size-3.5 shrink-0 text-muted-foreground" />
       )}

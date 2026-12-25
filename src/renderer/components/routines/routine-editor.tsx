@@ -289,7 +289,7 @@ export function RoutineComposerDialog({
                 onClick={() => void save(false)}
                 data-testid="routine-composer-save"
               >
-                {isEdit ? t.routines.save : t.routines.create}
+                {isEdit ? t.common.save : t.routines.create}
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" className="flex items-center gap-1">

@@ -1,15 +1,7 @@
 import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import {
-  FolderOpenIcon,
-  GlobeIcon,
-  ListTodoIcon,
-  PlusIcon,
-  RepeatIcon,
-  XIcon,
-  type LucideIcon,
-} from 'lucide-react'
+import { GlobeIcon, ListTodoIcon, PlusIcon, RepeatIcon, XIcon, type LucideIcon } from 'lucide-react'
 import {
   createContext,
   useContext,
@@ -52,6 +44,7 @@ import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { NewTabPicker } from './new-tab-panel'
+import { ProjectGlyph } from './project-glyph'
 import { NewRoutineButton } from './routines/routines-page'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
@@ -635,16 +628,15 @@ function BrowserTab({ id, ...props }: TabProps & { id: string }) {
   )
 }
 
-/** The icon of each of a project's own pages, which the sidebar's row that opens it has too. */
-const PROJECT_PAGE_ICONS: Record<ProjectPageKind, LucideIcon> = {
-  project: FolderOpenIcon,
+/** The icon of each of a project's own pages but its default one, which has the project's. */
+const PROJECT_PAGE_ICONS: Record<Exclude<ProjectPageKind, 'project'>, LucideIcon> = {
   tasks: ListTodoIcon,
   routines: RepeatIcon,
 }
 
 /**
  * The icon and the name of a project's own page, those of the sidebar's row
- * that opens it: its default page goes by the project's name.
+ * that opens it: its default page goes by the project's.
  */
 function useProjectPageLabel(
   root: string,
@@ -653,14 +645,12 @@ function useProjectPageLabel(
   const t = useMessages()
   const projects = useAppStore((state) => state.projects)
   const computers = useComputers()
-  const Icon = PROJECT_PAGE_ICONS[page]
-  return {
-    icon: <Icon className="size-4 shrink-0 opacity-70" />,
-    name:
-      page === 'project'
-        ? (listedProject(projects, computers, root)?.project.name ?? '')
-        : t.sidebar[page],
+  if (page === 'project') {
+    const { name = '', icon = null } = listedProject(projects, computers, root)?.project ?? {}
+    return { icon: <ProjectGlyph icon={icon} className="opacity-70" />, name }
   }
+  const Icon = PROJECT_PAGE_ICONS[page]
+  return { icon: <Icon className="size-4 shrink-0 opacity-70" />, name: t.sidebar[page] }
 }
 
 /** A pane's tab of a project's own page; its default page's closes only beside others (see `pageCloses`). */

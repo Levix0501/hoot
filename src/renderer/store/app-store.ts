@@ -390,6 +390,8 @@ export interface AppState {
   paneResizing: boolean
   /** Whether the dialog that creates a project is open. */
   creatingProject: boolean
+  /** The project the dialog that edits one is open for, by its root. */
+  editingProject: string | null
   /**
    * The issues whose send button is creating a worktree for them, until
    * their session opens or creating it fails.
@@ -502,6 +504,10 @@ export interface AppState {
    * found in the list already, shows then.
    */
   closeCreateProject(result?: Extract<CreateProjectResult, { project: Project }>): void
+  /** Opens the dialog that gives a project of this computer's another name and icon. */
+  startEditingProject(root: string): void
+  /** Closes that dialog, with what the project is to go by from now on, or `null` to leave it as it is. */
+  finishEditingProject(edited: Pick<Project, 'name' | 'icon'> | null): void
   removeProject(root: string): Promise<void>
   /**
    * Moves a project of this computer's to the place in the list of another,
@@ -3179,6 +3185,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     pendingPane: null,
     paneResizing: false,
     creatingProject: false,
+    editingProject: null,
     sendingIssues: [],
     currentPage: null,
     workPanelSessionId: null,
@@ -3676,6 +3683,18 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       set({ creatingProject: false })
       for (const resolve of creatingProjectEnds.splice(0)) resolve()
+    },
+
+    startEditingProject(root) {
+      set({ editingProject: root })
+    },
+
+    finishEditingProject(edited) {
+      const { editingProject } = get()
+      if (editingProject !== null && edited !== null) {
+        api.editProject(editingProject, edited.name, edited.icon)
+      }
+      set({ editingProject: null })
     },
 
     async removeProject(root) {

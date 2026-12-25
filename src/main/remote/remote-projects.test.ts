@@ -49,7 +49,7 @@ afterEach(async () => {
 
 const ROOT = '/Users/someone/api-server'
 const WORKTREE = '/Users/someone/.hoot/worktrees/api-server/fix-login'
-const PROJECTS: RemoteProject[] = [{ id: 1, root: ROOT, name: 'api-server' }]
+const PROJECTS: RemoteProject[] = [{ id: 1, root: ROOT, name: 'api-server', icon: null }]
 
 const SESSION: SessionInfo = {
   id: '6f1d2c1e-0000-4000-8000-000000000001',
@@ -706,7 +706,7 @@ describe('the projects of another computer', () => {
     const session = { ...SESSION, projectRoot: root, worktreePath: worktree, issueId: null }
     const saved = { ...SAVED, folder: worktree, projectRoot: root, worktreePath: worktree }
     const worktreeInfo = { ...WORKTREE_INFO, path: worktree }
-    const project = { id: 1, root, name: 'api-server' }
+    const project = { id: 1, root, name: 'api-server', icon: null }
     const { client, api, at } = await connect(
       () => ({
         ...STATE,

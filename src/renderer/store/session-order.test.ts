@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { CHATS_FOLDER } from '../../shared/files'
 import { CHAT_TABS, relativeSession, sidebarOrder, tabKey, tabStrip } from './session-order'
 
-const project = (root: string) => ({ id: root.charCodeAt(1), root, name: root.slice(1) })
+const project = (root: string) => ({
+  id: root.charCodeAt(1),
+  root,
+  name: root.slice(1),
+  icon: null,
+})
 
 describe('sidebarOrder', () => {
   it('groups sessions by project in list order, then by start order', () => {

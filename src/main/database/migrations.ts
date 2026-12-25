@@ -672,4 +672,10 @@ export const MIGRATIONS: readonly string[] = [
   -- goes by its folder's.
   ALTER TABLE projects ADD COLUMN name TEXT CHECK (name <> '');
   `,
+  // 23: the icons the user picks for projects.
+  `
+  -- A JSON object: the icon picked for the project, such as
+  -- {"kind":"emoji","emoji":"🚀"}; NULL for none, when it shows a plain folder.
+  ALTER TABLE projects ADD COLUMN icon TEXT;
+  `,
 ]

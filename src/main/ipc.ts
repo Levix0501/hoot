@@ -180,6 +180,7 @@ import type { IssueStore } from './issues/issue-store'
 import type { WorkQueue } from './issues/work-queue'
 import type { NewProjects } from './projects/new-projects'
 import type { ProjectFolders } from './projects/project-folders'
+import { projectIcon } from './projects/project-icon'
 import type { ProjectStore } from './projects/project-store'
 import type { SessionHostStatus } from '../shared/pty-protocol'
 import type { QuitGuard } from './quit-guard'
@@ -341,8 +342,10 @@ const createWorktreeRequest = z.object({
 const repositoryAddress = z.string().max(10_000)
 /** A folder picked to clone a repository into; `null` for the one Hoot takes. */
 const cloneParent = z.string().min(1).nullable()
+const projectName = z.string().max(1_000)
 const createProjectRequest = z.object({
-  name: z.string().max(1_000),
+  name: projectName,
+  icon: projectIcon.nullable(),
   source: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('folder'), path: z.string().min(1) }),
     z.object({
@@ -352,6 +355,7 @@ const createProjectRequest = z.object({
     }),
   ]),
 }) satisfies z.ZodType<CreateProjectRequest>
+const editProjectArguments = z.tuple([projectRoot, projectName, projectIcon.nullable()])
 /** An agent, by its id. */
 const agentId = z.string().min(1).max(100)
 const savedSessionArguments = z.tuple([projectRoot, z.string().min(1).nullable(), agentId])
@@ -855,7 +859,7 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IpcChannel.createProject, async (_event, value): Promise<CreateProjectResult> => {
     const parsed = createProjectRequest.safeParse(value)
     if (!parsed.success) return { kind: 'error', message: 'Invalid request.' }
-    const { name, source } = parsed.data
+    const { name, icon, source } = parsed.data
     const made = await deps.newProjects.make(source, (percent) =>
       send(IpcChannel.cloneProgress, percent),
     )
@@ -863,12 +867,12 @@ export function registerIpc(deps: IpcDependencies): void {
       const { message } = made
       return message === null ? { kind: 'cancelled' } : { kind: 'error', message }
     }
-    const { added, project } = deps.projects.add(made.root, name)
+    const { added, project } = deps.projects.add(made.root, name, icon)
     if (added) {
       deps.worktrees.addProject(project.root)
       deps.projectFolders.addProject(project.root)
     }
-    // Also when only its name changed.
+    // Also when only its name or icon changed.
     send(IpcChannel.projectsChanged, deps.projects.list())
     deps.remote.projectsChanged()
     return { kind: added ? 'created' : 'duplicate', project }
@@ -878,6 +882,14 @@ export function registerIpc(deps: IpcDependencies): void {
 
   handle(IpcChannel.isGitInstalled, () => deps.isGitInstalled())
   on(IpcChannel.installGit, () => deps.installGit())
+
+  on(IpcChannel.editProject, (...args) => {
+    const parsed = editProjectArguments.safeParse(args)
+    if (!parsed.success) return
+    deps.projects.edit(...parsed.data)
+    send(IpcChannel.projectsChanged, deps.projects.list())
+    deps.remote.projectsChanged()
+  })
 
   handle(IpcChannel.removeProject, (_event, value) => {
     const parsed = projectRoot.safeParse(value)

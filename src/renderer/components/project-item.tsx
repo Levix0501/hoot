@@ -3,6 +3,7 @@ import {
   FolderOpenIcon,
   GitBranchPlusIcon,
   MoreHorizontalIcon,
+  PencilIcon,
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react'
@@ -18,6 +19,7 @@ import { projectPage, samePage } from '../store/page-history'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
+import { ProjectGlyph } from './project-glyph'
 import { ScrollingText } from './scrolling-text'
 import { Badge } from './ui/badge'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
@@ -122,11 +124,12 @@ export function PlaceTitle({
  * What a project's `⋯` menu and its context menu hold, the same in both: the
  * agents to start a session with in the project's own folder, and Terminal,
  * as a worktree's New Session ▸ lists them; New Worktree…, which opens the
- * New Worktree dialog; Reveal in Finder (File Explorer on Windows), but for
+ * New Worktree dialog; Edit Project…, which opens the dialog that gives it
+ * another name and icon; Reveal in Finder (File Explorer on Windows), but for
  * a project on another computer, and Copy Path, which gives the path there
  * for one that is; and Remove from list, which cannot be chosen while one of
  * the project's sessions runs, in its folder or any of its worktrees.
- * Another computer's project is not removed from here.
+ * Another computer's project is neither edited nor removed from here.
  */
 function ProjectMenuEntries({
   components,
@@ -141,6 +144,7 @@ function ProjectMenuEntries({
   const t = useMessages()
   const removeProject = useAppStore((state) => state.removeProject)
   const openNewWorktreeDialog = useAppStore((state) => state.openNewWorktreeDialog)
+  const startEditingProject = useAppStore((state) => state.startEditingProject)
   const missing = useAppStore((state) => state.projectFolders[project.root]?.missing === true)
   const runningHere = useAppStore((state) =>
     state.sessions.some(
@@ -174,14 +178,23 @@ function ProjectMenuEntries({
         {t.common.newWorktree}
       </Item>
       {!remote && (
-        <Item
-          disabled={missing}
-          onClick={() => api.revealProjectFolder(project.root)}
-          data-testid={`${testId}-reveal`}
-        >
-          <FolderOpenIcon />
-          {t.common.revealIn(fileManagerName(api.platform))}
-        </Item>
+        <>
+          <Item
+            onClick={() => startEditingProject(project.root)}
+            data-testid={`${testId}-edit-project`}
+          >
+            <PencilIcon />
+            {t.projects.editMenu}
+          </Item>
+          <Item
+            disabled={missing}
+            onClick={() => api.revealProjectFolder(project.root)}
+            data-testid={`${testId}-reveal`}
+          >
+            <FolderOpenIcon />
+            {t.common.revealIn(fileManagerName(api.platform))}
+          </Item>
+        </>
       )}
       <Item
         onClick={() => api.copyProjectFolderPath(project.root)}
@@ -210,7 +223,7 @@ function ProjectMenuEntries({
 
 /**
  * A project's row in the sidebar, which is also the row of its own folder:
- * its name and whether the folder is missing; under them, smaller and
+ * its icon, its name and whether the folder is missing; under them, smaller and
  * lighter, the branch checked out in the folder, or the abbreviated commit
  * while HEAD is on no branch. A click on it shows the project's own page
  * (see `ProjectPage`), and it is highlighted while that shows; the rows of
@@ -220,7 +233,7 @@ function ProjectMenuEntries({
  * unless the folder is missing, its `+`, which starts a session in the
  * folder as a worktree's `+` does in the worktree.
  */
-export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name'> }) {
+export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name' | 'icon'> }) {
   const t = useMessages()
   const missing = useAppStore((state) => state.projectFolders[project.root]?.missing === true)
   const branch = useAppStore((state) => placeBranch(state, project.root, null))
@@ -245,7 +258,7 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
           onClick={() => showProjectPage(project.root)}
           data-testid="project-item-button"
         >
-          <FolderOpenIcon className={cn(twoLines && 'mt-0.5')} />
+          <ProjectGlyph icon={project.icon} className={cn(twoLines && 'mt-0.5')} />
           <PlaceTitle
             name={project.name}
             branch={branch}

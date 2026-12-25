@@ -1,4 +1,3 @@
-import { FolderIcon } from 'lucide-react'
 import { createRef, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useMessages } from '../../lib/messages'
 import { isSubmitKey } from '../../lib/shortcuts'
@@ -11,6 +10,7 @@ import { PriorityIcon } from '../issues/issue-icons'
 import { PriorityPicker } from '../issues/property-picker'
 import { TitleField } from '../issues/title-field'
 import { dropdownMenuParts } from '../menu-parts'
+import { ProjectGlyph } from '../project-glyph'
 import { SubmitHint } from '../submit-hint'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
@@ -242,7 +242,7 @@ function ManualProject({
         />
       }
     >
-      <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <ProjectGlyph icon={project?.icon ?? null} className="size-3.5 text-muted-foreground" />
       <span
         className={cn('truncate', project === null && 'text-muted-foreground')}
         data-user-text=""

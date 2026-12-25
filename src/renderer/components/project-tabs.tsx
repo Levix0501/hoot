@@ -12,11 +12,12 @@ import {
 } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { FolderClosedIcon, FolderOpenIcon, PlusIcon, XIcon } from 'lucide-react'
+import { PlusIcon, XIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import type { Project } from '../../shared/ipc'
-import { remotePath, type RemoteComputer } from '../../shared/remote'
+import type { ProjectIcon } from '../../shared/project-icons'
+import { isRemotePath, remotePath, type RemoteComputer } from '../../shared/remote'
 import { dragAccessibility } from '../lib/drag-accessibility'
 import { DragSensor } from '../lib/drag-sensor'
 import { useMessages } from '../lib/messages'
@@ -28,6 +29,7 @@ import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { ComputerMenuEntries, computerConnectionText } from './computer-group'
 import { contextMenuParts, dropdownMenuParts } from './menu-parts'
 import { BUTTON_CLASS, NavigationButton } from './navigation-button'
+import { ProjectGlyph } from './project-glyph'
 import { ProjectTabsMenu } from './project-tabs-menu'
 import { ScrollingText } from './scrolling-text'
 import { StateLight } from './state-light'
@@ -36,6 +38,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -80,23 +83,25 @@ const GIVES_WAY_WHILE_WIDE =
 interface ProjectTabProps {
   root: string
   name: string
+  icon: ProjectIcon | null
   chosen: boolean
   faded?: boolean
 }
 
 /**
  * What a project's tab shows, in its shape while it is chosen, and shaded
- * under the pointer otherwise: a folder, open while it is chosen, the
- * project's name, and while sessions are open in it, the light of their most
- * pressing state. As it narrows, it leaves out the folder first, and then
- * shows the project's initials in place of the name, as its badge does, with
- * the light at its upper right. Faded, all but the light, while its computer
- * is not connected. With `closable`, it makes room for the tab's × where
- * that shows (see `ProjectTab`).
+ * under the pointer otherwise: the project's icon and name, and while
+ * sessions are open in it, the light of their most pressing state. As it
+ * narrows, it leaves out the icon first, and then shows the project's
+ * initials in place of the name, as its badge does, with the light at its
+ * upper right. Faded, all but the light, while its computer is not
+ * connected. With `closable`, it makes room for the tab's × where that shows
+ * (see `ProjectTab`).
  */
 function TabFace({
   root,
   name,
+  icon,
   chosen,
   faded = false,
   shaded = false,
@@ -104,7 +109,6 @@ function TabFace({
 }: ProjectTabProps & { shaded?: boolean; closable?: boolean }) {
   const summary = sessionsSummary(useSessionStates([root]))
   const givesWay = closable && (chosen ? GIVES_WAY : GIVES_WAY_WHILE_WIDE)
-  const Folder = chosen ? FolderOpenIcon : FolderClosedIcon
   return (
     <>
       {chosen ? (
@@ -133,11 +137,9 @@ function TabFace({
           )}
         >
           {/* Dimmed as a whole, so that its strokes do not add up where they cross. */}
-          <Folder
-            className={cn(
-              'size-4 shrink-0 text-foreground @max-[90px]:hidden',
-              !chosen && 'opacity-70',
-            )}
+          <ProjectGlyph
+            icon={icon}
+            className={cn('text-foreground @max-[90px]:hidden', !chosen && 'opacity-70')}
           />
           <ScrollingText className="@max-[60px]:sr-only" fade="1rem" data-testid="project-tab-name">
             {name}
@@ -214,11 +216,13 @@ interface RowTabProps extends ProjectTabProps {
  * narrow for more, the initials' too; on another as narrow, it stays away,
  * so that a click there shows the project. A hidden tab stays in the row
  * without any width, out of reach, so that it narrows as it is hidden, and
- * widens where it was as it comes back.
+ * widens where it was as it comes back. The context menu of a project of
+ * this computer's also opens the dialog that edits it.
  */
 function ProjectTab({
   root,
   name,
+  icon,
   chosen,
   faded,
   hidden,
@@ -232,6 +236,7 @@ function ProjectTab({
   const showSidebarProject = useAppStore((state) => state.showSidebarProject)
   const hideProject = useAppStore((state) => state.hideProject)
   const hideOtherProjects = useAppStore((state) => state.hideOtherProjects)
+  const startEditingProject = useAppStore((state) => state.startEditingProject)
   const tabRef = useRef<HTMLDivElement | null>(null)
 
   // When the tabs do not fit, the chosen one scrolls into view.
@@ -286,6 +291,7 @@ function ProjectTab({
                 <TabFace
                   root={root}
                   name={name}
+                  icon={icon}
                   chosen={chosen}
                   faded={faded}
                   closable={closable}
@@ -352,6 +358,17 @@ function ProjectTab({
         >
           {t.projects.hideOtherTabs}
         </ContextMenuItem>
+        {!isRemotePath(root) && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              onClick={() => startEditingProject(root)}
+              data-testid="project-tab-context-edit"
+            >
+              {t.projects.editMenu}
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -432,6 +449,7 @@ function LocalTabs({ chosenRoot, hiddenRoots, closable }: TabRowProps) {
   const propsOf = (project: Project): ProjectTabProps => ({
     root: project.root,
     name: project.name,
+    icon: project.icon,
     chosen: project.root === chosenRoot,
   })
 
@@ -573,6 +591,7 @@ function ComputerTabs({
   const projects = computer.projects.map((project) => ({
     root: remotePath(computer.id, project.root),
     name: project.name,
+    icon: project.icon,
   }))
   const tabs = projects.filter((project) => !hiddenRoots.has(project.root))
   return (

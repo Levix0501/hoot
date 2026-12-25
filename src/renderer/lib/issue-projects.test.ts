@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Project } from '../../shared/ipc'
+import type { ProjectIcon } from '../../shared/project-icons'
 import { remoteId, type RemoteComputer } from '../../shared/remote'
 import {
   computerOfId,
@@ -9,7 +10,7 @@ import {
   sameComputer,
 } from './issue-projects'
 
-const gamma: Project = { id: 1, root: '/work/gamma', name: 'gamma' }
+const gamma: Project = { id: 1, root: '/work/gamma', name: 'gamma', icon: null }
 
 function computer(
   slot: number,
@@ -29,27 +30,37 @@ function computer(
   }
 }
 
+const rocket: ProjectIcon = { kind: 'emoji', emoji: '🚀' }
+
 const mini = computer(1, 'Mac mini', [
-  { id: 1, root: '/srv/api-server', name: 'api-server' },
-  { id: 4, root: '/srv/web', name: 'web' },
+  { id: 1, root: '/srv/api-server', name: 'api-server', icon: rocket },
+  { id: 4, root: '/srv/web', name: 'web', icon: null },
 ])
-const studio = computer(2, 'Studio', [{ id: 1, root: '/Users/me/site', name: 'site' }])
+const studio = computer(2, 'Studio', [{ id: 1, root: '/Users/me/site', name: 'site', icon: null }])
 
 describe('issueProjects', () => {
   it("lists this computer's projects, then each other computer's, by their ids and folders in the window", () => {
     expect(issueProjects([gamma], [mini, studio])).toEqual([
-      { id: 1, root: '/work/gamma', name: 'gamma', computer: null },
+      { id: 1, root: '/work/gamma', name: 'gamma', icon: null, computer: null },
       {
         id: remoteId(1, 1),
         root: `hoot-remote:${mini.id}:/srv/api-server`,
         name: 'api-server',
+        icon: rocket,
         computer: mini,
       },
-      { id: remoteId(1, 4), root: `hoot-remote:${mini.id}:/srv/web`, name: 'web', computer: mini },
+      {
+        id: remoteId(1, 4),
+        root: `hoot-remote:${mini.id}:/srv/web`,
+        name: 'web',
+        icon: null,
+        computer: mini,
+      },
       {
         id: remoteId(2, 1),
         root: `hoot-remote:${studio.id}:/Users/me/site`,
         name: 'site',
+        icon: null,
         computer: studio,
       },
     ])

@@ -132,7 +132,7 @@ function RemoteProjectEntry({
   const listed = useMemo(() => ({ root, name: project.name }), [root, project.name])
   return (
     <li data-testid="remote-project" data-project-root={root}>
-      <ProjectItem project={listed} />
+      <ProjectItem project={{ ...listed, icon: project.icon }} />
       <ProjectRows project={listed} />
     </li>
   )

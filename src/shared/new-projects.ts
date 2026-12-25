@@ -1,3 +1,5 @@
+import type { ProjectIcon } from './project-icons'
+
 /** Where the folder of a new project comes from. */
 export type ProjectSource =
   /** A folder of this computer's, by its root as `ChosenFolder` gives it. */
@@ -11,6 +13,8 @@ export type ProjectSource =
 export interface CreateProjectRequest {
   /** The name typed for it; blank for its folder's. */
   name: string
+  /** The icon picked for it; `null` for none. */
+  icon: ProjectIcon | null
   source: ProjectSource
 }
 

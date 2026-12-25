@@ -23,7 +23,7 @@ import { api } from '../lib/api'
 import { diskChange } from '../lib/file-sync'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
-import { CHAT_TABS, tabStrip } from './session-order'
+import { CHAT_TABS } from './session-order'
 
 /** How long a file waits after its last edit before it is saved, in milliseconds. */
 export const AUTOSAVE_DELAY_MS = 3_000
@@ -107,8 +107,8 @@ export function formattedView(path: string): FileView | null {
 
 /**
  * The files open in a folder, in the order they were opened; where their
- * tabs are, and which of them shows, the panes of the row of tabs they are
- * in say (see `pane-layout.ts`).
+ * tabs are, and which of them shows, the panes of the folder's row of tabs
+ * say (see `pane-layout.ts`).
  */
 export interface FolderFiles {
   folder: PanelFolder
@@ -157,7 +157,7 @@ export interface FilesState {
   setResizing(resizing: boolean): void
   /** Notes the folder whose files are on screen, or `null` once none is, and looks at its files again. */
   showFolder(folder: PanelFolder | null): void
-  /** Looks at the files of the row of tabs on screen again, as when the window gets the focus. */
+  /** Looks at the files of the folder on screen again, as when the window gets the focus. */
   refreshShown(): void
   /** Opens a file in a tab of its own, or keeps it when it is open already. */
   openFile(folder: PanelFolder, path: string): void
@@ -449,34 +449,23 @@ async function hold(key: string, paths: readonly string[]): Promise<void> {
 }
 
 /**
- * The folders with files in the row of tabs on screen, by key, the one whose
- * panel is on screen first; none while none is.
- */
-function shownFolders({ shown, folders }: Pick<FilesState, 'shown' | 'folders'>): string[] {
-  const files = shown === null ? undefined : folders[shown]
-  if (shown === null || files === undefined) return []
-  const strip = tabStrip(files.folder)
-  const others = Object.keys(folders).filter(
-    (key) => key !== shown && tabStrip(folders[key]!.folder) === strip,
-  )
-  return [shown, ...others.filter((key) => folders[key]!.tabs.length > 0)]
-}
-
-/**
- * Follows the open files of the row of tabs on screen, and the expanded
- * folders of the panel beside it, in place of what was followed before.
+ * Follows the entries of the folder on screen, its open files and its
+ * expanded folders, in place of what was followed before.
  */
 function followShownEntries(): void {
   const { shown, folders } = useFilesStore.getState()
-  const followed = shownFolders({ shown, folders }).map((key) => {
-    const { folder, tabs } = folders[key]!
-    const expanded = key === shown ? (trees.get(key)?.expandedFolders() ?? []) : []
-    return { folder, entries: [...expanded, ...tabs.map((tab) => tab.path)].toSorted() }
-  })
-  const request = JSON.stringify(followed)
+  const files = shown === null ? undefined : folders[shown]
+  const entries =
+    files === undefined
+      ? []
+      : [
+          ...(trees.get(shown!)?.expandedFolders() ?? []),
+          ...files.tabs.map((tab) => tab.path),
+        ].toSorted()
+  const request = JSON.stringify([shown, entries])
   if (request === watched) return
   watched = request
-  api.watchFiles(followed)
+  api.watchFiles(files?.folder ?? null, entries)
 }
 
 export const useFilesStore = create<FilesState>()((set, get) => {
@@ -762,14 +751,9 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     followShownEntries()
   }
 
-  /** Looks at a folder's open files again. */
-  const checkAll = (key: string) => {
-    for (const tab of get().folders[key]?.tabs ?? []) void check(key, tab.path)
-  }
-
   /** Looks at a folder's files again: its open files, and its expanded folders. */
   const refresh = (key: string) => {
-    checkAll(key)
+    for (const tab of get().folders[key]?.tabs ?? []) void check(key, tab.path)
     trees.get(key)?.refreshExpanded()
   }
 
@@ -863,8 +847,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
 
     showFolder(folder) {
       const key = folder === null ? null : folderKey(folder)
-      const { shown } = get()
-      if (key === shown) return
+      if (key === get().shown) return
       set((state) => ({
         shown: key,
         folders:
@@ -875,18 +858,14 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       if (folder !== null && key !== null) {
         // That row is of no folder a tree could show.
         if (key !== CHAT_TABS) folderTree(folder)
-        // As a row comes on screen, all of its files, which no one followed
-        // meanwhile; within one, those of its other folders are followed.
-        if (shown === null) get().refreshShown()
-        else refresh(key)
+        refresh(key)
       }
       followShownEntries()
     },
 
     refreshShown() {
-      const [shown, ...others] = shownFolders(get())
-      if (shown !== undefined) refresh(shown)
-      for (const key of others) checkAll(key)
+      const { shown } = get()
+      if (shown !== null) refresh(shown)
     },
 
     openFile(folder, path) {

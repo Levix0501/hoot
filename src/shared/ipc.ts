@@ -1026,12 +1026,10 @@ export interface HootApi {
     source: string,
   ): Promise<AddFileResult>
   /**
-   * Follows entries of folders with files in the row of tabs shown, in place
-   * of what was followed before: the open files of each, and of the first,
-   * whose file panel shows, also the folders expanded there. Of another
-   * computer's folders, only the first is followed.
+   * Follows `entries` of a file panel's folder, its open files and expanded
+   * folders, in place of what was followed before; nothing for `null`.
    */
-  watchFiles(followed: { folder: PanelFolder; entries: string[] }[]): void
+  watchFiles(folder: PanelFolder | null, entries: string[]): void
   /** An entry followed with `watchFiles` changed, appeared or went away; `folder` is its root. */
   onFilesChanged(listener: (folder: string, entry: string) => void): () => void
   /** Shows an entry of a file panel's folder in Finder (File Explorer on Windows). */

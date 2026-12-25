@@ -13,7 +13,7 @@ export interface BrowserTab {
   /** Its id, which no other browser tab of the window has had. */
   id: string
   /**
-   * The folder it was opened for, in whose project's row of tabs it is (see
+   * The folder it was opened for, in whose row of tabs it is (see
    * `tabStrip`), and whose sessions work with its page.
    */
   folder: PanelFolder

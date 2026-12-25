@@ -2206,7 +2206,6 @@ export function registerIpc(deps: IpcDependencies): void {
   ])
   const renameEntryArguments = z.tuple([...panelFolder, entryPath, entryPath])
   const trashEntriesArguments = z.tuple([...panelFolder, z.array(entryPath).max(10_000)])
-  const folderEntries = z.tuple([...panelFolder, z.array(entryPath).max(10_000)])
   const watchFilesArguments = z.tuple([
     z.string().min(1).nullable(),
     z.string().min(1).nullable(),
@@ -2268,29 +2267,27 @@ export function registerIpc(deps: IpcDependencies): void {
   // Only the last request counts, also when the folder of an earlier one is
   // found out about after it.
   let watchRequests = 0
-  /** The other computer whose folder the window follows, if it follows one of another's. */
+  /** The other computer whose folder the file panel follows, if it follows one of another's. */
   let watchingRemote: ComputerMirror | null = null
-  on(IpcChannel.watchFiles, (value) => {
-    const parsed = z.array(folderEntries).max(1_000).safeParse(value)
+  on(IpcChannel.watchFiles, (...args) => {
+    const parsed = watchFilesArguments.safeParse(args)
     if (!parsed.success) return
     const request = ++watchRequests
-    // Another computer follows one folder for the window: the one whose panel shows, the first.
-    const away = parsed.data.find(([root]) => isRemotePath(root))
-    const remote = away === undefined ? null : (computers.ofPath(away[0]) ?? null)
+    const [root, worktreePath, entries] = parsed.data
+    const remote = root !== null && isRemotePath(root) ? (computers.ofPath(root) ?? null) : null
     if (watchingRemote !== null && watchingRemote !== remote)
       watchingRemote.watchFiles(null, null, [])
     watchingRemote = remote
-    if (away !== undefined) remote?.watchFiles(...away)
-    const here = parsed.data.filter(([root]) => !isRemotePath(root))
-    void Promise.all(
-      here.map(async ([root, worktreePath, entries]) => {
-        const folder = await deps.folderAccess.folder(root, worktreePath)
-        // Files outside the folder also when there is none, as in the row of none.
-        const followed = folder === null ? entries.filter(isOutsidePath) : entries
-        return { folder: worktreePath ?? root, entries: followed }
-      }),
-    ).then((followed) => {
-      if (request === watchRequests) deps.fileWatcher.watchAll(followed)
+    if (root === null || isRemotePath(root)) {
+      deps.fileWatcher.watch(null, [])
+      remote?.watchFiles(root, worktreePath, entries)
+      return
+    }
+    void deps.folderAccess.folder(root, worktreePath).then((folder) => {
+      if (request !== watchRequests) return
+      // Files outside the folder also when there is none, as in the row of none.
+      const followed = folder === null ? entries.filter(isOutsidePath) : entries
+      deps.fileWatcher.watch(worktreePath ?? root, followed)
     })
   })
   deps.fileWatcher.on('changed', (folder, entry) => send(IpcChannel.filesChanged, folder, entry))

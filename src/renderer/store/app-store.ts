@@ -181,7 +181,14 @@ import {
   type Side,
   type Size,
 } from './pane-layout'
-import { CHAT_TABS, relativeSession, sidebarOrder, tabKey, tabStrip } from './session-order'
+import {
+  CHAT_TABS,
+  lastShownFirst,
+  relativeSession,
+  sidebarOrder,
+  tabKey,
+  tabStrip,
+} from './session-order'
 import { startWorkQueue } from './work-queue-store'
 import { asMade, worktreeRows, type WorktreeRow } from './worktree-rows'
 
@@ -375,8 +382,9 @@ export interface AppState {
    * How each row of tabs, by its key (see `tabStrip`), is split into panes,
    * and which tab each pane shows (see `pane-layout.ts`). A row's tabs are
    * those of its sessions that were shown, its open files', its web pages'
-   * and its project's own pages'; a tab that closes leaves it, so that it
-   * comes last when it opens again. A row without tabs has none.
+   * and, in the row of a project's own folder, the project's own pages'; a
+   * tab that closes leaves it, so that it comes last when it opens again. A
+   * row without tabs has none.
    */
   layouts: Readonly<Record<string, PaneLayout>>
   /**
@@ -668,7 +676,7 @@ export interface AppState {
   closeTab(strip: string, tab: PaneTab): void
   /**
    * Opens a file of a folder in a tab of its own, beside the focused pane of
-   * its project's row of tabs (see `placeTabBeside`), or shows it in the pane
+   * the folder's row of tabs (see `placeTabBeside`), or shows it in the pane
    * it is open in; its editor takes the keyboard focus with `focus`. With
    * `paneId`, as from that pane's `+`, its tab goes last there instead, from
    * another pane too. For `CHATS_FOLDER`, that row is the one of no folder.
@@ -676,7 +684,7 @@ export interface AppState {
   openFile(folder: PanelFolder, path: string, options: { focus: boolean; paneId?: string }): void
   /**
    * Opens a web page in a browser tab of a folder, beside the focused pane of
-   * its project's row of tabs (see `placeTabBeside`), or last in pane
+   * the folder's row of tabs (see `placeTabBeside`), or last in pane
    * `paneId`, as from that pane's `+`, and shows it; the keyboard focus goes
    * into the page unless `focus` is false. For a `url` of `null` the tab is
    * blank, and its address bar takes the focus. Gives the browser tab's id.
@@ -1095,7 +1103,10 @@ function sessionOfTab(
   return sessions.find((session) => tabStrip(session) === strip && tabKey(session) === key)
 }
 
-/** The page of a tab of a row; `null` for a session's tab without an open session. */
+/**
+ * The page of a tab of a row; `null` for a session's tab without an open
+ * session, and for a file's of a folder that has no files open.
+ */
 export function tabPage(
   state: Pick<AppState, 'sessions'>,
   strip: string,
@@ -1103,9 +1114,8 @@ export function tabPage(
 ): Page | null {
   const target = tabTarget(tab)
   if (target.kind === 'file') {
-    // The project's own folder, whose key is its root, or one of its worktrees.
-    const worktreePath = target.folder === strip ? null : target.folder
-    return filePage({ projectRoot: strip, worktreePath }, target.path)
+    const folder = useFilesStore.getState().folders[target.folder]?.folder
+    return folder === undefined ? null : filePage(folder, target.path)
   }
   if (target.kind === 'browser') return browserPage(strip, target.id)
   if (target.kind === 'page') return projectPage(strip, target.page)
@@ -1113,11 +1123,9 @@ export function tabPage(
   return session === undefined ? null : sessionPage(session.id)
 }
 
-/** The tabs of the files open in a row, those of each folder in the order they opened. */
+/** The tabs of the files open in a row, whose key is its folder's, in the order they opened. */
 export function fileTabs(folders: Readonly<Record<string, FolderFiles>>, strip: string): PaneTab[] {
-  return Object.entries(folders).flatMap(([key, { folder, tabs }]) =>
-    tabStrip(folder) === strip ? tabs.map((tab) => fileTab(key, tab.path)) : [],
-  )
+  return (folders[strip]?.tabs ?? []).map((tab) => fileTab(strip, tab.path))
 }
 
 /**
@@ -1916,14 +1924,28 @@ type PagesState = Pick<
 >
 
 /**
+ * The rows of tabs the main area has shown since Hoot started, by their
+ * keys, the one shown last first: a project goes back to the one of its own
+ * that was shown last (see `pageOfProject`).
+ */
+let shownRows: readonly string[] = []
+
+/**
  * The page the main area shows for a project, by its root: the tab shown in
- * the focused pane of its row, or the project's default page while no tab is
- * open in it.
+ * the focused pane of one of its rows of tabs, that of its own folder and
+ * those of its worktrees. Of those with a tab, that is the row shown last,
+ * or before any was shown, the first one in the sidebar's order. While none
+ * has a tab, it is the project's default page.
  */
 function pageOfProject(state: PagesState, root: string): Page {
-  const layout = layoutIn(state, root)
-  const tab = layout === null ? null : shownTab(layout)
-  return (tab === null ? null : tabPage(state, root, tab)) ?? projectPage(root)
+  const rows = [root, ...projectWorktreeRows(state, root).map((row) => row.path)]
+  for (const row of lastShownFirst(rows, shownRows)) {
+    const layout = layoutIn(state, row)
+    const tab = layout === null ? null : shownTab(layout)
+    const page = tab === null ? null : tabPage(state, row, tab)
+    if (page !== null) return page
+  }
+  return projectPage(root)
 }
 
 /**
@@ -1952,22 +1974,25 @@ function showingEntry(
 
 /**
  * The window once the tab `tab` of the current page closed, which was in the
- * row `strip`, laid out as `before`. The tab its pane shows next is shown
- * (see `tabShownAfter`); once the row has none left, the page of its project,
- * so that closing what is open in a project never leads to another one; and
- * where the row was of no project, or of one no longer listed, the page shown
- * before. `state` and `history` are without the tab and its page.
+ * row of `folder`, laid out as `before`. The tab its pane shows next is shown
+ * (see `tabShownAfter`); once the row has none left, what its project shows
+ * then (see `pageOfProject`), so that closing what is open in a project never
+ * leads to another one; and where the row was of no project, or of one no
+ * longer listed, the page shown before. `state` and `history` are without the
+ * tab and its page.
  */
 function showingAfterClosing(
   state: PagesState,
   history: PageHistory,
-  { strip, tab: closed }: { strip: string; tab: PaneTab },
+  { folder, tab: closed }: { folder: PanelFolder; tab: PaneTab },
   before: PaneLayout | undefined,
 ): Pick<AppState, 'currentPage' | 'history' | 'layouts'> {
+  const strip = tabStrip(folder)
+  const { projectRoot } = folder
   const tab = tabShownAfter(before, state.layouts[strip], closed)
   const next =
     (tab === null ? null : tabPage(state, strip, tab)) ??
-    (isListed(state.projects, strip) ? projectPage(strip) : null)
+    (isListed(state.projects, projectRoot) ? pageOfProject(state, projectRoot) : null)
   return showingEntry(state, next === null ? history : visit(history, next))
 }
 
@@ -2176,14 +2201,17 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Has the rest of the window follow the current page, which has just
-   * become so, however it did. The sidebar then shows the project the page is
-   * in, also another computer's; a page of no project leaves it as it is. A
-   * pane a split just added goes, as its menu does, once its row is not the
-   * one shown.
+   * become so, however it did. Its row of tabs is the one shown last from now
+   * on (see `shownRows`). The sidebar then shows the project the page is in,
+   * also another computer's; a page of no project leaves it as it is. A pane
+   * a split just added goes, as its menu does, once its row is not the one
+   * shown.
    */
   const followCurrentPage = () => {
     const { currentPage: page, projects, pendingPane } = get()
-    if (pendingPane !== null && pageTab(get(), page)?.strip !== pendingPane.strip) {
+    const strip = pageTab(get(), page)?.strip
+    if (strip !== undefined) shownRows = [strip, ...shownRows.filter((row) => row !== strip)]
+    if (pendingPane !== null && strip !== pendingPane.strip) {
       get().dropPendingPane(pendingPane.paneId)
     }
     const root = currentPageRoot()
@@ -2283,7 +2311,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       for (const strip of new Set(closed.map(tabStrip))) {
         layouts = withLayout(layouts, strip, layoutIn({ ...state, sessions }, strip))
       }
-      // A row is of the project its key names.
+      // A project's own pages are in the row its root names.
       for (const [strip, layout] of Object.entries(layouts)) {
         if (hasProjectPage(layout) && !isListed(listed, strip)) {
           layouts = withLayout(layouts, strip, null)
@@ -2296,12 +2324,11 @@ export const useAppStore = create<AppState>()((set, get) => {
         const session = closed.find(({ id }) => id === currentSessionId(state))
         if (session === undefined) shown = showingEntry(after, history)
         else {
-          const strip = tabStrip(session)
           shown = showingAfterClosing(
             after,
             history,
-            { strip, tab: sessionTab(tabKey(session)) },
-            layoutIn(state, strip) ?? undefined,
+            { folder: sessionFolder(session), tab: sessionTab(tabKey(session)) },
+            layoutIn(state, tabStrip(session)) ?? undefined,
           )
         }
       }
@@ -2886,12 +2913,17 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Takes the tabs of files or web pages that closed out of their row, or
-   * `tab`, that of a session, which goes on without it, or of a project's own
-   * page, which closes with it; and their pages (`gone`) out of the window,
-   * as `removePages` does a closed session's.
+   * Takes the tabs of files or web pages that closed out of their row, that
+   * of `folder`, or `tab`, that of a session, which goes on without it, or of
+   * a project's own page, which closes with it; and their pages (`gone`) out
+   * of the window, as `removePages` does a closed session's.
    */
-  const closeTabs = (strip: string, gone: (page: Page) => boolean, tab: PaneTab | null = null) => {
+  const closeTabs = (
+    folder: PanelFolder,
+    gone: (page: Page) => boolean,
+    tab: PaneTab | null = null,
+  ) => {
+    const strip = tabStrip(folder)
     let changed = false
     set((state) => {
       const before = state.layouts[strip]
@@ -2906,7 +2938,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       const closed = pageTab(state, currentPage)
       if (closed === null) return { layouts, history }
       changed = true
-      return showingAfterClosing({ ...state, layouts }, history, closed, before)
+      return showingAfterClosing(
+        { ...state, layouts },
+        history,
+        { folder, tab: closed.tab },
+        before,
+      )
     })
     if (!changed) return
     followCurrentPage()
@@ -2927,9 +2964,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const closed = new Set(
         before.tabs.filter((tab) => !open.has(tab.path)).map((tab) => tab.path),
       )
-      if (closed.size > 0) {
-        closeTabs(tabStrip(before.folder), (page) => filePageIn(page, key, closed))
-      }
+      if (closed.size > 0) closeTabs(before.folder, (page) => filePageIn(page, key, closed))
     }
   })
 
@@ -2939,8 +2974,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     const open = new Set(browsers.tabs.map((tab) => tab.id))
     const closed = previous.tabs.filter((tab) => !open.has(tab.id))
     const ids = new Set(closed.map((tab) => tab.id))
-    for (const strip of new Set(closed.map((tab) => tabStrip(tab.folder)))) {
-      closeTabs(strip, (page) => page.kind === 'browser' && ids.has(page.id))
+    const folders = new Map(closed.map(({ folder }) => [folderKey(folder), folder]))
+    for (const folder of folders.values()) {
+      closeTabs(folder, (page) => page.kind === 'browser' && ids.has(page.id))
     }
   })
 
@@ -4284,8 +4320,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         return
       }
       const page = tabPage(get(), strip, tab)
-      if (page === null || (isProjectPage(page) && !pageCloses(get(), page))) return
-      closeTabs(strip, (candidate) => samePage(candidate, page), tab)
+      const folder = pageFolder(get(), page)
+      if (page === null || folder === null) return
+      if (isProjectPage(page) && !pageCloses(get(), page)) return
+      closeTabs(folder, (candidate) => samePage(candidate, page), tab)
     },
 
     renameFileTabs(key, renames) {
@@ -4869,7 +4907,7 @@ useAppStore.subscribe((state, previous) => {
   api.setSessionTabs(tabs)
 })
 
-// Files open as tabs among the sessions of their project, or in the row of no folder.
+// Files open as tabs among the sessions of their folder, or in the row of no folder.
 setFileOpener((folder, path, options) => useAppStore.getState().openFile(folder, path, options))
 // And keep their places there as they are renamed.
 setFileTabsRenamer((key, renames) => useAppStore.getState().renameFileTabs(key, renames))

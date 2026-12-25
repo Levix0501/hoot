@@ -7,7 +7,6 @@ import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { FilePanel, FilePanelToggle } from './files/file-panel'
 import { Button } from './ui/button'
-import { TabBranchesProvider } from './session-tabs'
 import { Workspace } from './workspace'
 import {
   Empty,
@@ -20,12 +19,11 @@ import {
 
 /**
  * The page of a row of tabs, which any page but the settings shows: the
- * row's panes (see `Workspace`), and for a page of a folder, also the
- * folder's file panel, right of them while it is shown, and the button that
- * shows and hides it, at the top row's right end. The files open in the row
- * on screen are looked at again as the window gets the focus, and followed on
- * disk, also those of a folder on another computer, which that computer
- * follows.
+ * row's panes (see `Workspace`), and for a folder, also its file panel, right
+ * of them while it is shown, and the button that shows and hides it, at the
+ * top row's right end. The files open in the row on screen are looked at
+ * again as the window gets the focus, and followed on disk, also those of a
+ * folder on another computer, which that computer follows.
  */
 export function WorkspacePage({
   strip,
@@ -33,7 +31,7 @@ export function WorkspacePage({
   worktreePath,
 }: {
   strip: string
-  /** The folder of the current page; `null` in the row of no folder, where only files are. */
+  /** The folder of the row; `null` for the row of no folder, where only files are. */
   projectRoot: string | null
   worktreePath: string | null
 }) {
@@ -45,9 +43,10 @@ export function WorkspacePage({
     [projectRoot, worktreePath],
   )
 
-  useEffect(() => showFolder(folder ?? CHATS_FOLDER), [folder, showFolder])
-  // Not as the folder gives way to another of the row, whose files stay followed.
-  useEffect(() => () => showFolder(null), [showFolder])
+  useEffect(() => {
+    showFolder(folder ?? CHATS_FOLDER)
+    return () => showFolder(null)
+  }, [folder, showFolder])
 
   return (
     <div
@@ -62,9 +61,7 @@ export function WorkspacePage({
         className="flex min-h-0 flex-1 flex-col"
         style={{ minWidth: `min(${TERMINAL_MIN_WIDTH}px, 50%)` }}
       >
-        <TabBranchesProvider strip={strip}>
-          <Workspace strip={strip} folder={folder} filesShown={folder !== null && filePanelOpen} />
-        </TabBranchesProvider>
+        <Workspace strip={strip} folder={folder} filesShown={folder !== null && filePanelOpen} />
       </div>
       {folder !== null && <FilePanel open={filePanelOpen} {...folder} />}
       {folder !== null && <FilePanelToggle />}

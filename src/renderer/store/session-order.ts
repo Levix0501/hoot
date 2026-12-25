@@ -1,4 +1,4 @@
-import { CHATS_FOLDER, folderKey } from '../../shared/files'
+import { CHATS_FOLDER, folderKey, type PanelFolder } from '../../shared/files'
 import type { Project } from '../../shared/ipc'
 
 /**
@@ -53,11 +53,24 @@ export const CHAT_TABS = folderKey(CHATS_FOLDER)
 
 /**
  * The row of tabs that a folder's tabs are in, its sessions', its files' and
- * its web pages', by its key in `layouts`: its project's root, as a project
- * has one row, for its own folder and its worktrees together.
+ * its web pages', by its key in `layouts`: the folder's key, as a project's
+ * own folder and each of its worktrees have a row to themselves. What starts
+ * or opens from a row is thus of the row's folder.
  */
-export function tabStrip(folder: { projectRoot: string }): string {
-  return folder.projectRoot
+export function tabStrip(folder: PanelFolder): string {
+  return folderKey(folder)
+}
+
+/**
+ * The rows of tabs `rows`, by their keys, in the order in which a project
+ * goes back to them: first those the main area has shown, in the order of
+ * `shown`, which has the one shown last first, then the others.
+ */
+export function lastShownFirst(rows: readonly string[], shown: readonly string[]): string[] {
+  return [
+    ...shown.filter((row) => rows.includes(row)),
+    ...rows.filter((row) => !shown.includes(row)),
+  ]
 }
 
 /**

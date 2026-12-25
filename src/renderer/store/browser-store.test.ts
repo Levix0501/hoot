@@ -55,14 +55,16 @@ describe('the browser tab hoot works with', () => {
 const row = (strip: string) => browserTabIds(useBrowserStore.getState().tabs, strip)
 
 describe("a project's browser tabs", () => {
-  it('are in one row, those of its worktrees too, each working with its own folder', () => {
+  it('are each in the row of the folder it was opened for, a worktree apart from the project', () => {
     const store = useBrowserStore.getState()
     const own = store.open(folder, 'http://localhost:5173/')
     const theirs = store.open(worktree, 'http://localhost:6006/')
-    expect(row('/work/gamma')).toEqual([own, theirs])
+    expect(row('/work/gamma')).toEqual([own])
+    expect(row('/trees/gamma/one')).toEqual([theirs])
     expect(last('/work/gamma')).toBe('http://localhost:5173/')
     expect(last('/trees/gamma/one')).toBe('http://localhost:6006/')
     store.closeFolder('/trees/gamma/one')
+    expect(row('/trees/gamma/one')).toEqual([])
     expect(row('/work/gamma')).toEqual([own])
   })
 })

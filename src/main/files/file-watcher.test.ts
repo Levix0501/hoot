@@ -72,28 +72,6 @@ describe('FileWatcher', () => {
     expect(reported).toEqual([[path.join(root, 'src'), '/elsewhere.md']])
   })
 
-  it('follows entries of several folders at once, each by its own', async () => {
-    const [src, docs] = [path.join(root, 'src'), path.join(root, 'docs')]
-    fs.mkdirSync(docs)
-    fs.writeFileSync(path.join(docs, 'a.ts'), 'one')
-    watcher.watchAll([
-      { folder: src, entries: ['a.ts'] },
-      { folder: docs, entries: ['a.ts'] },
-    ])
-    await delay(60)
-    fs.writeFileSync(path.join(docs, 'a.ts'), 'two, longer')
-    await reportedEntry('a.ts')
-    expect(reported).toEqual([[docs, 'a.ts']])
-    // The other one goes on being followed without it.
-    watcher.watchAll([{ folder: src, entries: ['a.ts'] }])
-    reported = []
-    fs.writeFileSync(path.join(docs, 'a.ts'), 'three, longer still')
-    fs.writeFileSync(path.join(src, 'a.ts'), 'two, longer')
-    await reportedEntry('a.ts')
-    await delay(60)
-    expect(reported).toEqual([[src, 'a.ts']])
-  })
-
   it('stops reporting what it no longer watches', async () => {
     watcher.watch(root, ['src/a.ts'])
     watcher.watch(root, [])

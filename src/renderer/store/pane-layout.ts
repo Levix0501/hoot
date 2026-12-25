@@ -131,16 +131,6 @@ export function paneOf(layout: PaneLayout, tab: PaneTab): string | null {
   return null
 }
 
-/**
- * Of the tabs of a row, those that another one of another folder shares its
- * name with, as a file open from two worktrees does.
- */
-export function lookAlikes<T extends { name: string; folder: string }>(tabs: readonly T[]): T[] {
-  return tabs.filter(({ name, folder }) =>
-    tabs.some((other) => other.name === name && other.folder !== folder),
-  )
-}
-
 /** The panes in the order they read: left to right, top to bottom. */
 export function paneOrder(layout: PaneLayout): string[] {
   const ids: string[] = []

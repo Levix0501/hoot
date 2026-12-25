@@ -39,12 +39,9 @@ import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import {
   fileTabs,
-  issueWorktreeOf,
   PANE_MIN_SIZE,
-  pageFolder,
   setWorkspaceRoom,
   shownLayout,
-  tabPage,
   useAppStore,
   type UiSession,
 } from '../store/app-store'
@@ -119,9 +116,7 @@ function useShownLayout(strip: string): PaneLayout | null {
  * A session shown in a pane: its terminal, with the info bar under it for a
  * Claude Code session while it runs, and once it ended, why, with a button
  * that resumes it or closes it (see `SessionEnded`). The terminal takes the
- * keyboard focus while the pane is the focused one (`focused`). A session has
- * one terminal: while the panel of its worktree's issue is over the panes
- * (see `WorkPanel`), that shows it instead.
+ * keyboard focus while the pane is the focused one (`focused`).
  */
 const SessionBody = memo(function SessionBody({
   session,
@@ -130,14 +125,6 @@ const SessionBody = memo(function SessionBody({
   session: UiSession
   focused: boolean
 }) {
-  const inPanel = useAppStore((state) => {
-    const issue = state.issues.find(({ id }) => id === state.workPanelIssueId)
-    return (
-      issue !== undefined &&
-      session.worktreePath !== null &&
-      issueWorktreeOf(state, issue)?.path === session.worktreePath
-    )
-  })
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
@@ -146,11 +133,7 @@ const SessionBody = memo(function SessionBody({
       data-status={session.status}
       data-tool={session.toolId}
     >
-      {inPanel ? (
-        <div className="min-h-0 flex-1" />
-      ) : (
-        <TerminalView key={session.id} sessionId={session.id} focused={focused} />
-      )}
+      <TerminalView key={session.id} sessionId={session.id} focused={focused} />
       {session.toolId === 'claude' && session.status !== 'exited' && (
         <InfoBar key={`info-bar:${session.id}`} sessionId={session.id} />
       )}
@@ -159,7 +142,7 @@ const SessionBody = memo(function SessionBody({
   )
 })
 
-/** The pages of a project's own, in its row of tabs, whose key is its root. */
+/** The pages of a project's own: in the row of its own folder, whose key is its root. */
 const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string }>> = {
   project: ProjectPage,
   tasks: TasksPage,
@@ -201,18 +184,6 @@ function FolderBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focu
   )
 }
 
-/** The folder a pane is of: its tab's, or without a tab, `shown`, that of the current page. */
-function usePaneFolder(
-  strip: string,
-  tab: PaneTab | null,
-  shown: PanelFolder | null,
-): PanelFolder | null {
-  const folder = useAppStore(
-    useShallow((state) => (tab === null ? null : pageFolder(state, tabPage(state, strip, tab)))),
-  )
-  return tab === null ? shown : folder
-}
-
 /** Where the box that shows where a dropped tab goes lies in a pane's body, by the side it splits off. */
 const DROP_BOXES: Record<Side, CSSProperties> = {
   left: { left: 0, top: 0, width: '50%', height: '100%' },
@@ -245,14 +216,12 @@ function PaneView({
   tabs: readonly PaneTab[]
   active: PaneTab | null
   focused: boolean
-  /** The folder of the current page. */
   folder: PanelFolder | null
   filesShown: boolean
   pending: boolean
   drop: Side | null
 }) {
   const focusPane = useAppStore((state) => state.focusPane)
-  const paneFolder = usePaneFolder(strip, active, folder)
   const { setNodeRef } = useDroppable({ id: `body:${paneId}`, data: { kind: 'body', paneId } })
   const edges: PaneEdges = {
     top: near(box.y, 0),
@@ -286,7 +255,7 @@ function PaneView({
         paneId={paneId}
         tabs={tabs}
         active={active}
-        folder={paneFolder}
+        folder={folder}
         edges={edges}
         filesShown={filesShown}
         pending={pending}
@@ -509,7 +478,7 @@ export function Workspace({
   filesShown,
 }: {
   strip: string
-  /** The folder of the current page; `null` in the row of no folder. */
+  /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
   filesShown: boolean
 }) {

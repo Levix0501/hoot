@@ -222,10 +222,12 @@ const api: HootApi = {
       bytes,
       source,
     ),
-  watchFiles: (followed) =>
+  watchFiles: (folder, entries) =>
     ipcRenderer.send(
       IpcChannel.watchFiles,
-      followed.map(({ folder, entries }) => [folder.projectRoot, folder.worktreePath, entries]),
+      folder?.projectRoot ?? null,
+      folder?.worktreePath ?? null,
+      entries,
     ),
   onFilesChanged: (listener) => subscribe(IpcChannel.filesChanged, listener),
   revealFile: (folder, entry) =>

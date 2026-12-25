@@ -600,7 +600,7 @@ const folderAccess = {
   ),
 }
 const fileWatcher = Object.assign(emitter(), {
-  watchAll: vi.fn<(followed: readonly { folder: string; entries: readonly string[] }[]) => void>(),
+  watch: vi.fn<(folder: string | null, entries: readonly string[]) => void>(),
 })
 /** A file watcher, as one made for another computer's window. */
 const fakeWatcher = () =>
@@ -1475,30 +1475,19 @@ describe("the file panel's messages", () => {
   })
 
   it('follow the entries asked for, and pass on their changes to the window', async () => {
-    const follows = (...followed: { folder: string; entries: string[] }[]) =>
-      vi.waitFor(() => expect(fileWatcher.watchAll).toHaveBeenLastCalledWith(followed))
+    const follows = (folder: string | null, entries: string[]) =>
+      vi.waitFor(() => expect(fileWatcher.watch).toHaveBeenLastCalledWith(folder, entries))
     const watchFiles = electron.listeners.get(IpcChannel.watchFiles)!
-    watchFiles(trusted, [[project.root, null, ['src/', 'a.ts']]])
-    await follows({ folder: project.root, entries: ['src/', 'a.ts'] })
-    watchFiles(trusted, [['/elsewhere', null, ['a.ts']]])
-    await follows({ folder: '/elsewhere', entries: [] })
+    watchFiles(trusted, project.root, null, ['src/', 'a.ts'])
+    await follows(project.root, ['src/', 'a.ts'])
+    watchFiles(trusted, '/elsewhere', null, ['a.ts'])
+    await follows('/elsewhere', [])
     // The files of the row of no folder.
     const looseRow = CHATS_FOLDER.projectRoot
-    watchFiles(trusted, [[looseRow, null, ['/notes/a.md', 'a.ts']]])
-    await follows({ folder: looseRow, entries: ['/notes/a.md'] })
-    // Those of several folders of a project, which are in one row.
-    folderAccess.folder.mockImplementation(async (root, worktreePath) => worktreePath ?? root)
-    watchFiles(trusted, [
-      [project.root, null, ['a.ts']],
-      [project.root, '/trees/one', ['b.ts']],
-    ])
-    await follows(
-      { folder: project.root, entries: ['a.ts'] },
-      { folder: '/trees/one', entries: ['b.ts'] },
-    )
-    folderAccess.folder.mockReset()
-    watchFiles(trusted, [])
-    await follows()
+    watchFiles(trusted, looseRow, null, ['/notes/a.md', 'a.ts'])
+    await follows(looseRow, ['/notes/a.md'])
+    watchFiles(trusted, null, null, [])
+    await follows(null, [])
     fileWatcher.emit('changed', project.root, 'a.ts')
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.filesChanged, project.root, 'a.ts')
   })
@@ -3518,22 +3507,16 @@ describe("the files of the folders of other computers' projects", () => {
 
   it("follow a folder's files on its computer, and this computer's here", async () => {
     remote.computers.ofPath.mockImplementation((value) => (value === root ? mirror : undefined))
-    send(IpcChannel.watchFiles, [
-      [root, null, ['src/', 'a.ts']],
-      // It follows one folder for this window, the one whose panel shows.
-      [root, '/trees/one', ['b.ts']],
-    ])
+    send(IpcChannel.watchFiles, root, null, ['src/', 'a.ts'])
     expect(mirror.watchFiles).toHaveBeenLastCalledWith(root, null, ['src/', 'a.ts'])
-    await vi.waitFor(() => expect(fileWatcher.watchAll).toHaveBeenLastCalledWith([]))
+    expect(fileWatcher.watch).toHaveBeenLastCalledWith(null, [])
     remote.computers.emit('files-changed', root, 'a.ts')
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.filesChanged, root, 'a.ts')
-    // A folder here: that computer follows nothing any more.
-    send(IpcChannel.watchFiles, [[project.root, null, ['a.ts']]])
+    // Another folder here: that computer follows nothing any more.
+    send(IpcChannel.watchFiles, project.root, null, ['a.ts'])
     expect(mirror.watchFiles).toHaveBeenLastCalledWith(null, null, [])
     await vi.waitFor(() =>
-      expect(fileWatcher.watchAll).toHaveBeenLastCalledWith([
-        { folder: project.root, entries: ['a.ts'] },
-      ]),
+      expect(fileWatcher.watch).toHaveBeenLastCalledWith(project.root, ['a.ts']),
     )
   })
 
@@ -3595,7 +3578,7 @@ describe("the files of the folders of other computers' projects", () => {
     madeWatchers[0]!.emit('changed', project.root, 'a.ts')
     expect(remote.tell.mock.calls).toEqual([['macbook:1', 'filesChanged', project.root, 'a.ts']])
     // This window's follows on.
-    expect(fileWatcher.watchAll).not.toHaveBeenCalled()
+    expect(fileWatcher.watch).not.toHaveBeenCalled()
     api.watchFiles('macbook:1', null, null, [])
     expect(madeWatchers[0]!.dispose).toHaveBeenCalled()
     api.viewerLeft('mini:2')

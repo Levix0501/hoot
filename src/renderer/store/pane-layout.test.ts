@@ -10,7 +10,6 @@ import {
   focusPane,
   hasProjectPage,
   layoutTabs,
-  lookAlikes,
   movedDivider,
   neighborPane,
   newLayout,
@@ -366,23 +365,6 @@ describe('focus', () => {
   it('stops the zoom of another pane', () => {
     expect(focusPane(toggleZoom(twoPanes()), 'p1').zoomed).toBeNull()
     expect(focusPane(toggleZoom(twoPanes()), 'p2').zoomed).toBe('p2')
-  })
-})
-
-describe('lookAlikes', () => {
-  it('gives the tabs whose name one of another folder has too', () => {
-    const own = { name: 'README.md', folder: '/G' }
-    const theirs = { name: 'README.md', folder: '/W/G/x' }
-    const others = [
-      { name: 'a.ts', folder: '/G' },
-      { name: 'b.ts', folder: '/W/G/x' },
-    ]
-    expect(lookAlikes([own, others[0]!, theirs, others[1]!])).toEqual([own, theirs])
-  })
-
-  it('leaves alone those of one folder, which the folder does not tell apart', () => {
-    const index = { name: 'index.ts', folder: '/G' }
-    expect(lookAlikes([index, { ...index }])).toEqual([])
   })
 })
 

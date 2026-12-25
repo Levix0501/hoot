@@ -11,8 +11,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import {
-  createContext,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -20,9 +18,8 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { shownAddress } from '../../shared/browser'
-import { entryName, folderKey, type PanelFolder } from '../../shared/files'
+import { entryName, type PanelFolder } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { useMessages } from '../lib/messages'
@@ -30,24 +27,16 @@ import { listedProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import {
   pageCloses,
-  pageFolder,
-  placeBranch,
   projectWorktreeRows,
   shownSessionName,
-  tabPage,
   useAppStore,
   worktreeNameOf,
-  type AppState,
   type UiSession,
 } from '../store/app-store'
-import {
-  browserTabOf,
-  useBrowserStore,
-  type BrowserTab as BrowserTabState,
-} from '../store/browser-store'
+import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/browser-store'
 import { isUnsaved, useFilesStore } from '../store/files-store'
 import { projectPage, type ProjectPageKind } from '../store/page-history'
-import { layoutTabs, lookAlikes, tabTarget, type PaneTab } from '../store/pane-layout'
+import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
@@ -97,66 +86,6 @@ export function TabShade({ shaded }: { shaded: boolean }) {
   )
 }
 
-/** The branches that tabs show after their names (see `TabBranchesProvider`). */
-const TabBranches = createContext<ReadonlyMap<PaneTab, string>>(new Map())
-
-/** The name a tab shows; `null` for one of a project's own page, or one that is no longer open. */
-function tabNameOf(state: AppState, strip: string, tab: PaneTab): string | null {
-  const target = tabTarget(tab)
-  if (target.kind === 'file') return entryName(target.path)
-  if (target.kind === 'browser') {
-    const page = browserTabOf(target.id)
-    return page === undefined ? null : browserTabName(page)
-  }
-  const page = tabPage(state, strip, tab)
-  if (page?.kind !== 'session') return null
-  const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
-  return session === undefined ? null : shownSessionName(state, session)
-}
-
-/**
- * Tells the tabs of a row apart that go by the same name (see `lookAlikes`):
- * each of them shows the branch of its folder after it. The row's panes are
- * rendered in here.
- */
-export function TabBranchesProvider({ strip, children }: { strip: string; children: ReactNode }) {
-  // The names of web pages change there.
-  useBrowserStore((state) => state.tabs)
-  const branches = useAppStore(
-    useShallow((state) => {
-      const layout = state.layouts[strip]
-      const named = (layout === undefined ? [] : layoutTabs(layout)).flatMap((tab) => {
-        const name = tabNameOf(state, strip, tab)
-        const folder = pageFolder(state, tabPage(state, strip, tab))
-        return name === null || folder === null
-          ? []
-          : [{ tab, name, folder: folderKey(folder), at: folder }]
-      })
-      return new Map(
-        lookAlikes(named).flatMap(({ tab, at }) => {
-          const branch = placeBranch(state, at.projectRoot, at.worktreePath)
-          return branch === null ? [] : [[tab, branch] as const]
-        }),
-      )
-    }),
-  )
-  return <TabBranches value={branches}>{children}</TabBranches>
-}
-
-/** A tab's name, and in muted text what tells it from one that looks the same (see `TabBranchesProvider`). */
-function TabName({ tab, name }: { tab: PaneTab; name: string }) {
-  const branch = useContext(TabBranches).get(tab)
-  if (branch === undefined) return name
-  return (
-    <>
-      {name}{' '}
-      <span className="ms-0.5 text-muted-foreground" data-testid="tab-branch">
-        {branch}
-      </span>
-    </>
-  )
-}
-
 /**
  * The agent icon of a session's tab, and its name, which fades out where it is
  * cut off and scrolls while the pointer is on the tab (see `ScrollingText`).
@@ -170,7 +99,7 @@ function TabLabel({
   toolId: ToolId
   /** The provider its agent runs on, whose mark the icon carries. */
   providerId: string | null
-  name: ReactNode
+  name: string
 }) {
   return (
     <>
@@ -311,11 +240,7 @@ function SessionTab({
               current ? 'text-foreground' : 'text-foreground/70',
             )}
           >
-            <TabLabel
-              toolId={session.toolId}
-              providerId={session.providerId}
-              name={<TabName tab={tab} name={name} />}
-            />
+            <TabLabel toolId={session.toolId} providerId={session.providerId} name={name} />
           </div>
           <Button
             variant="ghost"
@@ -434,9 +359,7 @@ function FileTab({
               current ? 'text-foreground' : 'text-foreground/70',
             )}
           >
-            <ScrollingText data-testid="file-tab-name">
-              <TabName tab={tab} name={entryName(path)} />
-            </ScrollingText>
+            <ScrollingText data-testid="file-tab-name">{entryName(path)}</ScrollingText>
           </div>
           {unsaved && (
             <span
@@ -585,9 +508,7 @@ function PageTab({
         >
           {icon}
           <span className="flex min-w-0 flex-1">
-            <ScrollingText data-testid={`${testId}-name`}>
-              <TabName tab={tab} name={name} />
-            </ScrollingText>
+            <ScrollingText data-testid={`${testId}-name`}>{name}</ScrollingText>
           </span>
         </div>
         {closes && (
@@ -718,17 +639,11 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
         <TabShade shaded />
         <div className={cn(LABEL, 'text-foreground')}>
           {session !== undefined ? (
-            <TabLabel
-              toolId={session.toolId}
-              providerId={session.providerId}
-              name={<TabName tab={tab} name={name} />}
-            />
+            <TabLabel toolId={session.toolId} providerId={session.providerId} name={name} />
           ) : page !== undefined ? (
             <>
               <PageIcon favicon={page.favicon} />
-              <span className="min-w-0 truncate">
-                <TabName tab={tab} name={browserTabName(page)} />
-              </span>
+              <span className="min-w-0 truncate">{browserTabName(page)}</span>
             </>
           ) : target.kind === 'page' ? (
             <>
@@ -737,7 +652,7 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
             </>
           ) : (
             <span className="min-w-0 truncate">
-              {target.kind === 'file' && <TabName tab={tab} name={entryName(target.path)} />}
+              {target.kind === 'file' ? entryName(target.path) : ''}
             </span>
           )}
         </div>
@@ -792,24 +707,22 @@ export interface PaneEdges {
 }
 
 /**
- * The tabs of a pane, in a row above it, whatever folder of the project each
- * is of, in the order dragging them sets. A pane at the top of the room has
- * them in the main area's top row, whose blank parts drag the window; the
- * right one leaves room there for the file panel's button while the panel is
- * hidden (the panel's own part of the row has it while it shows). The tab the
- * pane shows is the current one. A thin line sets off two tabs next to each
- * other when neither is the current one. Right after the last tab comes a
- * `+`, unless the pane is of no folder or of one that is missing: it opens in
- * this pane what is picked or typed in its panel, another session in the
- * folder of the tab the pane shows, a web page or a file of it (see
- * `NewTabPanel`). In a pane a split just added
- * (`pending`), it is open from the start, and the pane goes once it closes
- * with nothing picked. While the tabs do not fit, they scroll, and
- * the `+` stays at the end of the row; they fade out toward an end of the
- * row while more of them lie beyond it. An SVG or Markdown file's tab, when
- * the pane shows it, has a button at the row's right end that switches it
- * between its image or preview and its text, and a project's tasks and
- * routines have theirs there.
+ * The tabs of a pane, in a row above it, in the order dragging them sets. A
+ * pane at the top of the room has them in the main area's top row, whose
+ * blank parts drag the window; the right one leaves room there for the file
+ * panel's button while the panel is hidden (the panel's own part of the row
+ * has it while it shows). The tab the pane shows is the current one. A thin
+ * line sets off two tabs next to each other when neither is the current one.
+ * Right after the last tab of a folder's row comes a `+`, unless the folder
+ * is missing: it opens in this pane what is picked or typed in its panel,
+ * another session in the folder, a web page or a file of it (see
+ * `NewTabPanel`). In a pane a split just added (`pending`), it is open from
+ * the start, and the pane goes once it closes with nothing picked. While the
+ * tabs do not fit, they scroll, and the `+` stays at the end of the row; they
+ * fade out toward an end of the row while more of them lie beyond it. An SVG
+ * or Markdown file's tab, when the pane shows it, has a button at the row's
+ * right end that switches it between its image or preview and its text, and a
+ * project's tasks and routines have theirs there.
  */
 export function PaneTabs({
   strip,
@@ -825,7 +738,7 @@ export function PaneTabs({
   paneId: string
   tabs: readonly PaneTab[]
   active: PaneTab | null
-  /** The folder of the tab the pane shows; `null` in the row of no folder. */
+  /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
   edges: PaneEdges
   filesShown: boolean

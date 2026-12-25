@@ -39,8 +39,8 @@ interface SectionGroup {
 }
 
 /**
- * The pages of the settings, in the groups and the order of their list. The agents are among them
- * where Hoot manages these.
+ * The pages of the settings, in the groups and the order of their list, the first of which the
+ * settings open on. The agents are among them where Hoot manages these.
  */
 const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
   {
@@ -68,10 +68,7 @@ const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
   },
 ]
 
-/**
- * The page of the settings to show: the one chosen last since Hoot started,
- * the first in their list to begin with.
- */
+/** The page of the settings to show: the first in their list until another is chosen. */
 function useShownSection(): SettingsSection {
   return useAppStore((state) => state.settingsSection) ?? SECTION_GROUPS[0].sections[0].id
 }
@@ -184,8 +181,8 @@ function SettingsNavigation() {
 
 /**
  * What the window shows in place of the sidebar and the main area while the
- * settings are the current page: the list of their pages, and the page of
- * theirs shown last since Hoot started, the first in their list to begin with.
+ * settings are the current page: the list of their pages, and one of these,
+ * each time they are entered the first.
  */
 export function SettingsView() {
   useEscapeLeavesSettings()

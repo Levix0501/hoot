@@ -493,10 +493,9 @@ export interface AppState {
   /** The appearance picked in the settings. */
   appearance: Appearance
   /**
-   * The page of the settings shown last since Hoot started, which they show
-   * again when they are shown; `null` until one is chosen, while they show
-   * the first page of their list. Showing another is not recorded in the
-   * history.
+   * The page of the settings chosen since they were entered; `null` until one
+   * is, while they show the first page of their list, and again once they are
+   * left. Showing another is not recorded in the history.
    */
   settingsSection: SettingsSection | null
 
@@ -756,8 +755,8 @@ export interface AppState {
   goForward(): void
   /**
    * Shows the settings in place of the sidebar and the main area, at a page
-   * of theirs; without one, at the page they showed last, the first of their
-   * list to begin with.
+   * of theirs; without one, at the first of their list, or where they are
+   * once they show.
    */
   showSettings(section?: SettingsSection): void
   /** Shows another page of the settings, without recording it in the history. */
@@ -2271,10 +2270,12 @@ export const useAppStore = create<AppState>()((set, get) => {
    * Has the rest of the window follow the current page, which has just
    * become so, however it did. Its row of tabs is the one shown last from now
    * on (see `shownRows`). The sidebar then shows the project the page is in,
-   * also another computer's; a page of no project leaves it as it is.
+   * also another computer's; a page of no project leaves it as it is. Once
+   * left, the settings no longer know which page they showed.
    */
   const followCurrentPage = () => {
-    const { currentPage: page, projects } = get()
+    const { currentPage: page, projects, settingsSection } = get()
+    if (settingsSection !== null && !isSettingsPage(page)) set({ settingsSection: null })
     const strip = pageTab(get(), page)?.strip
     if (strip !== undefined) shownRows = [strip, ...shownRows.filter((row) => row !== strip)]
     const root = currentPageRoot()

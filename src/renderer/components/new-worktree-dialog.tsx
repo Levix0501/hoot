@@ -1052,8 +1052,7 @@ export function NewWorktreeDialog() {
     >
       <DialogContent
         showCloseButton={false}
-        // Below the window's top row, whose blank parts drag the window.
-        className="top-[max(3.5rem,12vh)] translate-y-0 gap-0 p-0 sm:max-w-xl"
+        className="gap-0 p-0 sm:max-w-xl"
         finalFocus={focusAfterOverlay}
         data-testid="new-worktree-dialog"
         data-creating={busy}

@@ -99,9 +99,9 @@ export function ComposerDialog({
         showCloseButton={false}
         initialFocus={titleRef}
         finalFocus={focusAfterOverlay}
-        // Below the window's top row, whose blank parts drag the window; the same height whatever is written.
+        // The same height whatever is written.
         className={cn(
-          'top-[max(3rem,7vh)] flex h-[min(80vh,720px)] translate-y-0 flex-col gap-0 overflow-hidden p-0 shadow-2xl sm:max-w-3xl',
+          'flex h-[min(80vh,720px)] flex-col gap-0 overflow-hidden p-0 shadow-2xl sm:max-w-3xl',
           className,
         )}
         // Before the body editor, where ⌘ Enter / Ctrl+Enter would otherwise break the line.

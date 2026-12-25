@@ -18,9 +18,6 @@ import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Spinner } from './ui/spinner'
 
-/** Below the window's top row, whose blank parts drag the window, as the other dialogs. */
-const DIALOG = 'top-[max(3.5rem,12vh)] translate-y-0 gap-0 p-0'
-
 /** A code as it shows: its two halves apart, "482 913". */
 function spacedCode(code: string): string {
   const half = PAIRING_CODE_LENGTH / 2
@@ -150,7 +147,7 @@ export function PairingCodeDialog() {
     <Dialog open={open} onOpenChange={(next) => !next && closePairing()}>
       <DialogContent
         showCloseButton={false}
-        className={cn(DIALOG, 'sm:max-w-sm')}
+        className="gap-0 p-0 sm:max-w-sm"
         data-testid="pairing-dialog"
       >
         <DialogHeader title={t.computers.pairing.title} />
@@ -422,7 +419,7 @@ export function AddComputerDialog() {
     <Dialog open={adding !== null} onOpenChange={(open) => !open && closeAddComputer()}>
       <DialogContent
         showCloseButton={false}
-        className={cn(DIALOG, 'sm:max-w-md')}
+        className="gap-0 p-0 sm:max-w-md"
         finalFocus={focusAfterOverlay}
         data-testid="add-computer-dialog"
       >

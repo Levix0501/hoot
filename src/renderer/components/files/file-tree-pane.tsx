@@ -13,7 +13,11 @@ import { folderName } from '../../../shared/paths'
 import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
 import { useMessages } from '../../lib/messages'
+import { listedProject } from '../../lib/sidebar-project'
+import { placeBranch, useAppStore } from '../../store/app-store'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
+import { useReview } from '../../store/review-store'
+import { PlaceTitle } from '../project-item'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -22,13 +26,16 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from '../ui/context-menu'
+import { useComputers } from '../use-sidebar-project'
 import { EntryLocationItems } from './file-menus'
 
 /**
  * The tree's colors and type, through the variables it offers for them: the
  * window's background and text, in the interface's font, with a faint shade
  * under the pointer, a stronger one on the selected row, and the focus ring
- * at half strength, as elsewhere in Hoot.
+ * at half strength, as elsewhere in Hoot. Its rows have the corners of the
+ * sidebar's, and stand 8px from its sides as those do, so that their icons and
+ * names line up as they do there.
  */
 export const TREE_STYLE = {
   '--trees-bg-override': 'var(--background)',
@@ -44,6 +51,8 @@ export const TREE_STYLE = {
   '--trees-indent-guide-bg-override': 'var(--border)',
   '--trees-font-family-override': "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   '--trees-font-size-override': '13px',
+  '--trees-padding-inline-override': '8px',
+  '--trees-border-radius-override': 'var(--radius)',
 } as CSSProperties
 
 /**
@@ -95,19 +104,44 @@ export const SETTLING_WIDTH_CLASS =
   'in-data-[file-panel-settling]:transition-[width] in-data-[file-panel-settling]:duration-200 in-data-[file-panel-settling]:ease-linear'
 
 /**
- * The file panel's tree of a folder, with the folder's name in the window's
- * top row above it. A click on a file opens it in a tab of its own in the
- * focused pane, or shows it in the pane it is open in, while the tree keeps
- * the keyboard focus; a double click, or ⌘↓ on the file the arrow keys got
- * to (Enter on Windows and Linux), gives its editor the keyboard focus too.
- * A right click opens the menu of the entry under the pointer, or of the
- * folder itself on no entry: New File and New Folder, in the folder or
- * beside the file, Reveal in Finder (File Explorer on Windows) unless the
- * folder is on another computer, Copy Path, which gives the path there for
- * one that is, and for an entry Rename (also Return on macOS, or F2) and
- * Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes every
- * selected entry when the entry is one of them. Its keys are those of the
- * platform's file manager (see `fileTreeShortcut`). It is as wide as the
+ * What the file panel's tree is of, above it: the name of the folder's
+ * project, on the line of the window's tabs, over the branch checked out in
+ * the folder, as the project's row in the sidebar shows its own. It lines up
+ * with the icons below. The branch's room stays empty while there is none to
+ * tell, and while a panel over the page (see `AreaPanel`) would cover all but
+ * its top.
+ */
+function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelFolder }) {
+  const projects = useAppStore((state) => state.projects)
+  const project = listedProject(projects, useComputers(), projectRoot)?.project
+  const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
+  const issueOver = useAppStore((state) => state.workPanelIssueId !== null)
+  const changesOver = useReview((state) => state.issueId !== null)
+  return (
+    <div className="flex h-14.25 shrink-0 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] pt-[13px] text-sm">
+      <PlaceTitle
+        name={project?.name ?? folderName(projectRoot)}
+        branch={issueOver || changesOver ? null : branch}
+        testId="file-tree"
+      />
+    </div>
+  )
+}
+
+/**
+ * The file panel's tree of a folder, with the names of the folder's project
+ * and branch above it (see {@link FolderTitle}). A click on a file opens it
+ * in a tab of its own in the focused pane, or shows it in the pane it is open
+ * in, while the tree keeps the keyboard focus; a double click, or ⌘↓ on the
+ * file the arrow keys got to (Enter on Windows and Linux), gives its editor
+ * the keyboard focus too. A right click opens the menu of the entry under the
+ * pointer, or of the folder itself on no entry: New File and New Folder, in
+ * the folder or beside the file, Reveal in Finder (File Explorer on Windows)
+ * unless the folder is on another computer, Copy Path, which gives the path
+ * there for one that is, and for an entry Rename (also Return on macOS, or
+ * F2) and Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes
+ * every selected entry when the entry is one of them. Its keys are those of
+ * the platform's file manager (see `fileTreeShortcut`). It is as wide as the
  * page says (`--file-tree-width`).
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
@@ -123,7 +157,6 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
   // alone instead of giving it back to the tree.
   const afterMenu = useRef<(() => void) | null>(null)
   const focusTaken = useRef(false)
-  const root = folder.worktreePath ?? folder.projectRoot
 
   /** Opens a row's field with `start` once the menu has closed. */
   const openField = (start: () => void) => {
@@ -143,18 +176,12 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
 
   return (
     <div
-      className={`flex h-full w-(--file-tree-width) shrink-0 flex-col ${SETTLING_WIDTH_CLASS}`}
+      className={`relative flex h-full w-(--file-tree-width) shrink-0 flex-col ${SETTLING_WIDTH_CLASS}`}
       data-testid="file-tree-pane"
     >
       {/* The panel's part of the window's top row, which drags the window. */}
-      <div className="flex h-11.5 shrink-0 items-center ps-3 pe-[calc(--spacing(12)+var(--window-controls-width))] [app-region:drag]">
-        <span
-          className="min-w-0 truncate text-[13px] font-medium text-muted-foreground"
-          data-testid="file-tree-folder-name"
-        >
-          {folderName(root)}
-        </span>
-      </div>
+      <div className="absolute inset-x-0 top-0 h-11.5 [app-region:drag]" />
+      <FolderTitle folder={folder} />
       <ContextMenu
         onOpenChange={(menuOpen) => {
           if (!menuOpen) return

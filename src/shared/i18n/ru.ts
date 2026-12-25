@@ -286,6 +286,10 @@ export const ru: Messages = {
     add: 'Добавить проект',
     added: 'Проект добавлен.',
     removeFromList: 'Убрать из списка',
+    hideTab: 'Скрыть вкладку',
+    hideOtherTabs: 'Скрыть остальные вкладки',
+    hiddenTabs: 'Скрытые',
+    shownTabs: 'На панели вкладок',
     missing: 'Нет папки',
     initTitle: 'Создать репозиторий Git в этой папке?',
     initBody: (folder, count, gitInit) =>

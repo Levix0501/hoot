@@ -270,6 +270,10 @@ export const es: Messages = {
     add: 'Añadir proyecto',
     added: 'Proyecto añadido.',
     removeFromList: 'Quitar de la lista',
+    hideTab: 'Ocultar pestaña',
+    hideOtherTabs: 'Ocultar las demás pestañas',
+    hiddenTabs: 'Ocultos',
+    shownTabs: 'En la barra de pestañas',
     missing: 'No existe',
     initTitle: '¿Inicializar esta carpeta como repositorio Git?',
     initBody: (folder, count, gitInit) =>

@@ -236,6 +236,36 @@ describe('SidebarStateStore: shown project', () => {
   })
 })
 
+describe('SidebarStateStore: hidden tabs', () => {
+  it('has every project’s tab shown when nothing was saved, without writing anything', () => {
+    expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
+    expect(fs.existsSync(file)).toBe(false)
+  })
+
+  it('saves which projects’ tabs are hidden, apart from the one shown, across instances', () => {
+    const first = new SidebarStateStore(directory)
+    first.setProject('/Users/dev/storefront')
+    first.setHiddenProjects(['/Users/dev/infra', '/Users/dev/docs'])
+    expect(first.hiddenProjects).toEqual(['/Users/dev/infra', '/Users/dev/docs'])
+    expect(saved()).toEqual({
+      sidebarProject: '/Users/dev/storefront',
+      hiddenProjects: ['/Users/dev/infra', '/Users/dev/docs'],
+    })
+    const reopened = new SidebarStateStore(directory)
+    expect(reopened.hiddenProjects).toEqual(['/Users/dev/infra', '/Users/dev/docs'])
+
+    reopened.setHiddenProjects([])
+    expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
+  })
+
+  it('leaves out saved values that are not roots', () => {
+    writeSettings({ hiddenProjects: ['/Users/dev/infra', '', 3, null] })
+    expect(new SidebarStateStore(directory).hiddenProjects).toEqual(['/Users/dev/infra'])
+    writeSettings({ hiddenProjects: 'all' })
+    expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
+  })
+})
+
 describe("SidebarStateStore: other computers' groups", () => {
   const macMini = 'ab'.repeat(32)
   const studioPc = 'cd'.repeat(32)

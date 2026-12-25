@@ -69,7 +69,7 @@ export function projectsOfIssueComputer(
  * its computer's name before it for another computer's, such as
  * "Mac mini · api-server".
  */
-export function projectLabel(project: IssueProject): string {
+export function projectLabel(project: Pick<IssueProject, 'name' | 'computer'>): string {
   return project.computer === null ? project.name : `${project.computer.name} · ${project.name}`
 }
 

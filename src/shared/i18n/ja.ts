@@ -260,6 +260,10 @@ export const ja: Messages = {
     add: 'プロジェクトを追加',
     added: 'プロジェクトを追加しました。',
     removeFromList: 'リストから外す',
+    hideTab: 'タブを非表示',
+    hideOtherTabs: 'ほかのタブを非表示',
+    hiddenTabs: '非表示',
+    shownTabs: 'タブバーに表示中',
     missing: 'フォルダなし',
     initTitle: 'このフォルダを Git リポジトリにしますか？',
     initBody: (folder, count, gitInit) =>

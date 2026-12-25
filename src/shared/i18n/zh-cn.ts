@@ -251,6 +251,10 @@ export const zhCN: Messages = {
     add: '添加项目',
     added: '已添加项目。',
     removeFromList: '从列表中移除',
+    hideTab: '收起',
+    hideOtherTabs: '收起其他项目',
+    hiddenTabs: '收起的',
+    shownTabs: '标签栏上',
     missing: '已丢失',
     initTitle: '将此文件夹初始化为 Git 仓库？',
     initBody: (folder, count, gitInit) =>

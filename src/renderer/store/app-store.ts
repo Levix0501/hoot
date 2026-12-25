@@ -99,7 +99,13 @@ import {
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
 import { focusBeforeOverlays } from '../lib/overlay-focus'
-import { listedProject, sidebarProjectOf, type SidebarProject } from '../lib/sidebar-project'
+import {
+  listedProject,
+  projectTabs,
+  tabAfterHiding,
+  type ProjectTabs,
+  type SidebarProject,
+} from '../lib/sidebar-project'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
 import { useRemoteStore } from './remote-store'
@@ -465,6 +471,8 @@ export interface AppState {
    * (see `useSidebarProject`).
    */
   sidebarProject: string | null
+  /** The roots of the projects whose tabs are hidden, made the same way (see `projectTabs`). */
+  hiddenProjects: ReadonlySet<string>
   /**
    * Whether the sidebar's edge is being dragged, and the sidebar's width
    * follows the pointer at once, without sliding.
@@ -793,9 +801,18 @@ export interface AppState {
    * Shows a project in the sidebar, by its root, and saves it, and in the
    * main area: of the tabs open in the project, the one shown last where it
    * can, which takes the keyboard focus, or without any, the project's own
-   * page (see `pageOfProject`).
+   * page (see `pageOfProject`). A project whose tab is hidden has it back, as
+   * whenever one shows.
    */
   showSidebarProject(root: string): void
+  /**
+   * Hides the tab of a project, by its root, and saves it; the project's
+   * sessions go on. In place of the project shown, another one shows (see
+   * `tabAfterHiding`); the only tab stays.
+   */
+  hideProject(root: string): void
+  /** Hides every project's tab but that of the project `root`, which then shows. */
+  hideOtherProjects(root: string): void
   /** Expands or collapses a project in the sidebar, and saves its state. */
   setProjectExpanded(projectId: number, expanded: boolean): void
   /**
@@ -1786,10 +1803,17 @@ function ownSessionIds(sessions: readonly UiSession[]): string[] {
   return sessions.filter(isOwnSession).map((session) => session.id)
 }
 
-/** The project the sidebar shows (see `sidebarProjectOf`). */
-function shownProject(state: Pick<AppState, 'projects' | 'sidebarProject'>): SidebarProject | null {
+/** The projects with a tab, and those whose tabs are hidden (see `projectTabs`). */
+function tabsOfProjects(
+  state: Pick<AppState, 'projects' | 'sidebarProject' | 'hiddenProjects'>,
+): ProjectTabs {
   const computers = useRemoteStore.getState().remote?.computers ?? []
-  return sidebarProjectOf(state.projects, computers, state.sidebarProject)
+  return projectTabs(state.projects, computers, state.sidebarProject, state.hiddenProjects)
+}
+
+/** The project the sidebar shows (see `projectTabs`). */
+function shownProject(state: Parameters<typeof tabsOfProjects>[0]): SidebarProject | null {
+  return tabsOfProjects(state).shown
 }
 
 /** Whether a project is listed, by its root: one of `projects`, or another computer's. */
@@ -1808,6 +1832,7 @@ type PagesState = Pick<
   | 'layouts'
   | 'pendingPane'
   | 'sidebarProject'
+  | 'hiddenProjects'
 >
 
 /** The row of tabs the main area shows for a project, by its root (see `projectRow`). */
@@ -2063,8 +2088,22 @@ export const useAppStore = create<AppState>()((set, get) => {
     return sessionTerminal
   }
 
-  /** Records which project the sidebar shows, by its root, and saves it. */
+  /** Records which projects' tabs are hidden, by their roots, and saves them. */
+  const setHiddenProjects = (roots: string[]) => {
+    set({ hiddenProjects: new Set(roots) })
+    api.setHiddenProjects(roots)
+  }
+
+  /** Gives the projects that `comesBack` names by their roots their tabs back, as if never hidden. */
+  const unhideProjects = (comesBack: (root: string) => boolean) => {
+    const { hiddenProjects } = get()
+    const hidden = [...hiddenProjects].filter((root) => !comesBack(root))
+    if (hidden.length < hiddenProjects.size) setHiddenProjects(hidden)
+  }
+
+  /** Records which project the sidebar shows, by its root, and saves it; its tab shows from now on. */
   const noteSidebarProject = (root: string) => {
+    unhideProjects((hidden) => hidden === root)
     if (root === get().sidebarProject) return
     set({ sidebarProject: root })
     api.setSidebarProject(root)
@@ -2089,6 +2128,14 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
   }
 
+  /** The root of the project the current page is in; `undefined` for a page of no project. */
+  const currentPageRoot = (): string | undefined => {
+    const page = get().currentPage
+    return page?.kind === 'project'
+      ? page.root
+      : shownFolder(get(), useFilesStore.getState().folders)?.projectRoot
+  }
+
   /**
    * Has the rest of the window follow the current page, which has just
    * become so, however it did. The sidebar then shows the project the page is
@@ -2101,10 +2148,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (pendingPane !== null && pageTab(get(), page)?.strip !== pendingPane.strip) {
       get().dropPendingPane(pendingPane.paneId)
     }
-    const root =
-      page?.kind === 'project'
-        ? page.root
-        : shownFolder(get(), useFilesStore.getState().folders)?.projectRoot
+    const root = currentPageRoot()
     if (root === undefined || !isListed(projects, root)) return
     noteSidebarProject(root)
     if (page?.kind === 'session') expandParentsOf(page.sessionId)
@@ -2137,6 +2181,25 @@ export const useAppStore = create<AppState>()((set, get) => {
     followCurrentPage()
     if (focus && page.kind === 'file') focusEditor(page.folder, page.path)
     if (focus && page.kind === 'browser') focusBrowserTab(page.id)
+  }
+
+  /**
+   * Hides the tabs of projects, by their roots, and saves it. With the
+   * project shown among them, `next` shows in its place: in the sidebar, and
+   * in the main area where it shows a page of that project, not one of none,
+   * such as the Tasks page. While a menu is open, the page leaves the
+   * keyboard focus alone.
+   */
+  const hideTabs = (roots: readonly string[], next: string) => {
+    const shown = shownProject(get())?.root
+    if (shown !== undefined && roots.includes(shown)) {
+      const follows = currentPageRoot() === shown
+      noteSidebarProject(next)
+      if (follows) {
+        showPage(pageOfProject(get(), next), document.querySelector(OPEN_OVERLAY) === null)
+      }
+    }
+    setHiddenProjects([...get().hiddenProjects, ...roots])
   }
 
   /**
@@ -2388,6 +2451,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     for (const [root, worktrees] of Object.entries(state.worktrees)) {
       if (left(root)) for (const { path } of worktrees) endDeleting(path)
     }
+    // Forgotten, so that one added again has its tab.
+    unhideProjects(left)
     // Their processes have all ended: a project cannot be removed while one runs.
     if (orphaned.length > 0 || removed.size > 0) removePages(new Set(orphaned), removed, projects)
     else set({ projects })
@@ -2424,6 +2489,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         break
       }
       case 'duplicate':
+        if (get().hiddenProjects.has(result.project.root)) {
+          get().showSidebarProject(result.project.root)
+        }
         toast.info(messages().projects.duplicate, {
           description: pathText(result.project.root),
         })
@@ -2692,14 +2760,25 @@ export const useAppStore = create<AppState>()((set, get) => {
     closeEndedSessionsIn(path)
   }
 
+  /**
+   * The ids of the sessions the keyboard shortcuts switch between, in order:
+   * those of a project whose tab is hidden are passed over, as switching to
+   * one would bring the tab back.
+   */
+  const switchOrder = (): string[] => {
+    const hidden = new Set(tabsOfProjects(get()).hidden.map(({ root }) => root))
+    return orderedSessions(get())
+      .filter((session) => !hidden.has(session.projectRoot))
+      .map((session) => session.id)
+  }
+
   const selectAt = (index: number) => {
-    const session = orderedSessions(get())[index]
-    if (session) get().selectSession(session.id)
+    const id = switchOrder()[index]
+    if (id !== undefined) get().selectSession(id)
   }
 
   const selectRelative = (offset: 1 | -1) => {
-    const order = orderedSessions(get()).map((session) => session.id)
-    const id = relativeSession(order, currentSessionId(get()), offset)
+    const id = relativeSession(switchOrder(), currentSessionId(get()), offset)
     if (id !== null) get().selectSession(id)
   }
 
@@ -3166,6 +3245,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     sidebarOpen: true,
     sidebarWidth: SIDEBAR_WIDTH.default,
     sidebarProject: null,
+    hiddenProjects: new Set(),
     sidebarResizing: false,
     sidebarEdgeDragging: false,
     collapsedProjects: new Set(),
@@ -3191,6 +3271,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           sidebarOpen,
           sidebarWidth,
           sidebarProject,
+          hiddenProjects,
           collapsedProjects,
           filePanel,
           fullScreen,
@@ -3203,6 +3284,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         sidebarOpen,
         sidebarWidth,
         sidebarProject,
+        hiddenProjects: new Set(hiddenProjects),
         collapsedProjects: new Set(collapsedProjects),
         fullScreen,
         windowFocused: focused,
@@ -3264,6 +3346,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       void startWorkQueue()
       useRemoteStore.subscribe(({ remote }, previous) => {
         if (remote === previous.remote) return
+        // Forgotten, so that a computer added again has its projects' tabs.
+        const computers = new Set(remote?.computers.map((computer) => computer.id))
+        unhideProjects((root) => {
+          const computerId = parseRemotePath(root)?.computerId
+          return computerId !== undefined && !computers.has(computerId)
+        })
         // The pages of the projects a computer no longer lists go, as once it
         // is removed, and the first project listed shows its own.
         const { history, projects } = get()
@@ -4603,6 +4691,19 @@ export const useAppStore = create<AppState>()((set, get) => {
     showSidebarProject(root) {
       noteSidebarProject(root)
       showPage(pageOfProject(get(), root, true))
+    },
+
+    hideProject(root) {
+      const next = tabAfterHiding(tabsOfProjects(get()).tabs, root)
+      if (next !== null) hideTabs([root], next.root)
+    },
+
+    hideOtherProjects(root) {
+      const others = tabsOfProjects(get()).tabs.filter((tab) => tab.root !== root)
+      hideTabs(
+        others.map((tab) => tab.root),
+        root,
+      )
     },
 
     setProjectExpanded(projectId, expanded) {

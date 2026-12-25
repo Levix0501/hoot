@@ -277,6 +277,10 @@ export const fr: Messages = {
     add: 'Ajouter un projet',
     added: 'Projet ajouté.',
     removeFromList: 'Retirer de la liste',
+    hideTab: 'Masquer l’onglet',
+    hideOtherTabs: 'Masquer les autres onglets',
+    hiddenTabs: 'Masqués',
+    shownTabs: 'Dans la barre d’onglets',
     missing: 'Introuvable',
     initTitle: 'Initialiser un dépôt Git dans ce dossier\u00a0?',
     initBody: (folder, count, gitInit) =>

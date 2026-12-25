@@ -9,10 +9,16 @@ interface StoredSettings {
   sidebarWidth?: number
   /** The root of the project the sidebar showed last, another computer's as `remotePath` makes it. */
   sidebarProject?: string
+  /** The roots of the projects whose tabs are hidden, made the same way; every other one has its tab. */
+  hiddenProjects?: string[]
   /** The ids of the projects collapsed in the sidebar; every other project is expanded. */
   collapsedProjects?: number[]
   /** The ids of the other computers whose groups are collapsed; every other one is expanded. */
   collapsedComputers?: string[]
+}
+
+function isProjectRoot(value: unknown): value is string {
+  return typeof value === 'string' && value !== ''
 }
 
 function isProjectId(value: unknown): value is number {
@@ -26,17 +32,18 @@ function isComputerId(value: unknown): value is string {
 
 /**
  * Whether the sidebar is expanded, how wide it is, which project it shows,
- * and which of its projects and other computers are collapsed, kept in
- * `settings.json` in the user data directory, next to the launch settings,
- * so that Hoot opens with the sidebar as it was left. Conf reads the file
- * before every change and writes all of it, so the settings do not overwrite
- * each other.
+ * which projects' tabs are hidden, and which projects and other computers
+ * are collapsed in it, kept in `settings.json` in the user data directory,
+ * next to the launch settings, so that Hoot opens with them as they were
+ * left. Conf reads the file before every change and writes all of it, so the
+ * settings do not overwrite each other.
  */
 export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }> {
   private readonly config: Conf<StoredSettings>
   private expanded: boolean
   private sidebarWidth: number
   private shownProject: string | null
+  private hidden: string[]
   private collapsed: Set<number>
   private collapsedComputerIds: Set<string>
 
@@ -53,8 +60,10 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     this.sidebarWidth = sidebarWidthWithin(this.config.get('sidebarWidth'))
     // The first project until one is chosen.
     const storedProject: unknown = this.config.get('sidebarProject')
-    this.shownProject =
-      typeof storedProject === 'string' && storedProject !== '' ? storedProject : null
+    this.shownProject = isProjectRoot(storedProject) ? storedProject : null
+    // A project has its tab until it is hidden for the first time.
+    const storedHidden: unknown = this.config.get('hiddenProjects')
+    this.hidden = Array.isArray(storedHidden) ? storedHidden.filter(isProjectRoot) : []
     // A project is expanded until it is collapsed for the first time.
     const stored: unknown = this.config.get('collapsedProjects')
     this.collapsed = new Set(Array.isArray(stored) ? stored.filter(isProjectId) : [])
@@ -114,6 +123,22 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     } catch (error) {
       // The project stays shown until Hoot quits.
       console.error('Could not save the project of the sidebar:', error)
+    }
+  }
+
+  /** The roots of the projects whose tabs are hidden. */
+  get hiddenProjects(): string[] {
+    return this.hidden
+  }
+
+  /** Records which projects' tabs are hidden, by their roots, and saves them. */
+  setHiddenProjects(roots: string[]): void {
+    this.hidden = roots
+    try {
+      this.config.set('hiddenProjects', roots)
+    } catch (error) {
+      // The tabs stay as they are until Hoot quits.
+      console.error("Could not save which projects' tabs are hidden:", error)
     }
   }
 

@@ -278,6 +278,10 @@ export const ptBR: Messages = {
     add: 'Adicionar projeto',
     added: 'Projeto adicionado.',
     removeFromList: 'Remover da lista',
+    hideTab: 'Ocultar aba',
+    hideOtherTabs: 'Ocultar outras abas',
+    hiddenTabs: 'Ocultos',
+    shownTabs: 'Na barra de abas',
     missing: 'Ausente',
     initTitle: 'Inicializar esta pasta como um repositório Git?',
     initBody: (folder, count, gitInit) =>

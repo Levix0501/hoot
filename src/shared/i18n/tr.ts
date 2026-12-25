@@ -275,6 +275,10 @@ export const tr: Messages = {
     add: 'Proje Ekle',
     added: 'Proje eklendi.',
     removeFromList: 'Listeden Kaldır',
+    hideTab: 'Sekmeyi Gizle',
+    hideOtherTabs: 'Diğer Sekmeleri Gizle',
+    hiddenTabs: 'Gizlenenler',
+    shownTabs: 'Sekme çubuğunda',
     missing: 'Kayıp',
     initTitle: 'Bu klasörde bir Git deposu oluşturulsun mu?',
     initBody: (folder, count, gitInit) =>

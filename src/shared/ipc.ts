@@ -273,6 +273,11 @@ export interface WindowState {
    * `remotePath` makes it; `null` until one is chosen.
    */
   sidebarProject: string | null
+  /**
+   * The roots of the projects whose tabs are hidden, as they were left,
+   * another computer's as `remotePath` makes it; the others have theirs.
+   */
+  hiddenProjects: string[]
   /** The ids of the projects collapsed in the sidebar, as they were left; the others are expanded. */
   collapsedProjects: number[]
   /** The ids of the other computers whose groups are collapsed in the sidebar, as they were left. */
@@ -387,6 +392,7 @@ export const IpcChannel = {
   setSidebarOpen: 'window:set-sidebar-open',
   setSidebarWidth: 'window:set-sidebar-width',
   setSidebarProject: 'window:set-sidebar-project',
+  setHiddenProjects: 'window:set-hidden-projects',
   setProjectExpanded: 'window:set-project-expanded',
   setComputerExpanded: 'window:set-computer-expanded',
   toggleSidebarRequested: 'window:toggle-sidebar-requested',
@@ -804,6 +810,8 @@ export interface HootApi {
   setSidebarWidth(width: number): void
   /** Saves which project the sidebar shows, by its root, so that Hoot opens with it as it was left. */
   setSidebarProject(root: string): void
+  /** Saves which projects' tabs are hidden, by their roots, so that Hoot opens with them as they were left. */
+  setHiddenProjects(roots: string[]): void
   /** Saves whether a project is expanded in the sidebar, so that Hoot opens with it as it was left. */
   setProjectExpanded(projectId: number, expanded: boolean): void
   /**

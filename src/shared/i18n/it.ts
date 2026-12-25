@@ -269,6 +269,10 @@ export const it: Messages = {
     add: 'Aggiungi progetto',
     added: 'Progetto aggiunto.',
     removeFromList: 'Rimuovi dall’elenco',
+    hideTab: 'Nascondi scheda',
+    hideOtherTabs: 'Nascondi altre schede',
+    hiddenTabs: 'Nascosti',
+    shownTabs: 'Nella barra delle schede',
     missing: 'Mancante',
     initTitle: 'Inizializzare Git in questa cartella?',
     initBody: (folder, count, gitInit) =>

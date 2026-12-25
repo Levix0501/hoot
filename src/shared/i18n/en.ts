@@ -269,6 +269,12 @@ export const en = {
     add: 'Add Project',
     added: 'Project added.',
     removeFromList: 'Remove from list',
+    /** On a project's tab in the window's top row. */
+    hideTab: 'Hide Tab',
+    hideOtherTabs: 'Hide Other Tabs',
+    /** Over the projects in the menu before those tabs: whose tabs are hidden, and which have one. */
+    hiddenTabs: 'Hidden',
+    shownTabs: 'In the tab bar',
     missing: 'Missing',
     initTitle: 'Initialize this folder as a Git repository?',
     initBody: <T>(folder: T, count: number, gitInit: T) =>

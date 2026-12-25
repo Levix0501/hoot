@@ -257,6 +257,10 @@ export const ko: Messages = {
     add: '프로젝트 추가',
     added: '프로젝트를 추가했습니다.',
     removeFromList: '목록에서 제거',
+    hideTab: '탭 가리기',
+    hideOtherTabs: '다른 탭 가리기',
+    hiddenTabs: '가려진 항목',
+    shownTabs: '탭 막대에 있는 항목',
     missing: '폴더 없음',
     initTitle: '이 폴더를 Git 저장소로 초기화하시겠습니까?',
     initBody: (folder, count, gitInit) =>

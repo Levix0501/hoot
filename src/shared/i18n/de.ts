@@ -270,6 +270,10 @@ export const de: Messages = {
     add: 'Projekt hinzufügen',
     added: 'Projekt hinzugefügt.',
     removeFromList: 'Aus der Liste entfernen',
+    hideTab: 'Tab ausblenden',
+    hideOtherTabs: 'Andere Tabs ausblenden',
+    hiddenTabs: 'Ausgeblendet',
+    shownTabs: 'In der Tableiste',
     missing: 'Fehlt',
     initTitle: 'Diesen Ordner als Git-Repository initialisieren?',
     initBody: (folder, count, gitInit) =>

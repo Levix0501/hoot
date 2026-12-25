@@ -251,6 +251,10 @@ export const zhTW: Messages = {
     add: '新增專案',
     added: '已新增專案。',
     removeFromList: '從清單中移除',
+    hideTab: '收起',
+    hideOtherTabs: '收起其他專案',
+    hiddenTabs: '已收起',
+    shownTabs: '分頁列上',
     missing: '已遺失',
     initTitle: '要將這個資料夾初始化為 Git 儲存庫嗎？',
     initBody: (folder, count, gitInit) =>

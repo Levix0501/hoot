@@ -1,5 +1,33 @@
 # hoot
 
+## 0.3.0
+
+### Minor Changes
+
+- [`87015b1`](https://github.com/Levix0501/hoot/commit/87015b1d2d4d420628ca713bb21136404c98e42b) - Closing a session's tab leaves the session running, with its row in the sidebar to open it again, and the × of that row is what stops it.
+
+- [`71409d4`](https://github.com/Levix0501/hoot/commit/71409d457ba0aa48106e7d6e3612f6848a5390d9) - Projects are now created in a dialog, where you pick a folder or give the address of a Git repository for Hoot to clone, and can name the project other than its folder.
+
+- [`71409d4`](https://github.com/Levix0501/hoot/commit/71409d457ba0aa48106e7d6e3612f6848a5390d9) - A folder outside Git becomes a repository as you create its project, without a question first: Hoot adds a `.gitignore` that leaves out secrets, dependencies and build output, unless the folder has one, and makes the first commit; where Git is missing, the dialog offers to install it, and the folder becomes a repository once you need a worktree.
+
+- [`bdb6463`](https://github.com/Levix0501/hoot/commit/bdb64631ec8b3b633c4a70e26afc30fd62c3e1fe) - A project's tab can be put away with its ×, which leaves its sessions running, and the button before the first tab finds every project by name and brings its tab back.
+
+- [`87015b1`](https://github.com/Levix0501/hoot/commit/87015b1d2d4d420628ca713bb21136404c98e42b) - A project has one row of tabs: the sessions, files and web pages of its folder and of all its worktrees are side by side in it, and can be split beside each other.
+
+- [`a946a95`](https://github.com/Levix0501/hoot/commit/a946a95ad2dc8d7baa7bd9d2b65426c794825995) - A project's page, its tasks and its routines open in tabs beside its sessions, and Tasks shows that project's list alone, with a button that writes a new task in its place.
+
+- [`7c4f36e`](https://github.com/Levix0501/hoot/commit/7c4f36e78e88aa110249bd6ced788725d1894691) - Your projects are tabs across the top of the window instead of a column at its left, and Settings and the update button are at the foot of the sidebar.
+
+- [`9b1b12e`](https://github.com/Levix0501/hoot/commit/9b1b12e508d708a4294ab0ee99a870116a50b4df) - Chats are gone: every session runs in a project, a routine without a project needs one before it runs, and the chats you had stay on disk but no longer show.
+
+- [`a946a95`](https://github.com/Levix0501/hoot/commit/a946a95ad2dc8d7baa7bd9d2b65426c794825995) - Every session has a row of its own in the sidebar with its branch under it, however many a worktree has, and a click on the project's row opens the project's page instead of folding what is below it.
+
+- [`67ef1f5`](https://github.com/Levix0501/hoot/commit/67ef1f54035205f93a548b81cec6a0c8d9173403) - A session's tab is its icon and its name alone: how its agent is doing shows on its row in the sidebar and on its project's tab.
+
+### Patch Changes
+
+- [`82d2d46`](https://github.com/Levix0501/hoot/commit/82d2d46cba0f23a0fc34a54daf0e7d51c800f4c9) - The dialogs for new worktrees, routines and pairing computers now open in the middle of the window, as all the others do.
+
 ## 0.2.0
 
 ### Minor Changes

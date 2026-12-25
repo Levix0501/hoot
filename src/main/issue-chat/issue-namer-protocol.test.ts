@@ -49,6 +49,10 @@ describe('issueNamerInstructions', () => {
   })
 })
 
+/** What the agent is given of a description. */
+const given = (description: string): string =>
+  composeNaming({ project: null, title: '', description, attachments: [] })
+
 describe('composeNaming', () => {
   it('puts the description alone where nothing else is known', () => {
     expect(
@@ -91,12 +95,25 @@ describe('composeNaming', () => {
     )
   })
 
-  it('gives the start of a long description', () => {
-    const long = `Start${'x'.repeat(NAMED_TEXT_LENGTH)}End`
-    const text = composeNaming({ project: null, title: '', description: long, attachments: [] })
-    expect(text).toContain('Startxxx')
-    expect(text).not.toContain('End')
+  it('gives the start and the end of a long description, and says that its middle is left out', () => {
+    const log = 'x'.repeat(NAMED_TEXT_LENGTH)
+    const text = given(`Start${log}Middle${log}End`)
+    expect(text).toMatch(
+      /^<description>\nStartx+\n\n\[The middle [^\]]+\]\n\nx+End\n<\/description>$/,
+    )
     expect(text.length).toBeLessThan(NAMED_TEXT_LENGTH + 100)
+  })
+
+  it('gives a description whole up to that length', () => {
+    const whole = 'x'.repeat(NAMED_TEXT_LENGTH)
+    expect(given(`\n${whole}\n`)).toBe(`<description>\n${whole}\n</description>`)
+  })
+
+  it('leaves no half of a character where it cuts a long description', () => {
+    // An emoji is two code units: with one more at either end, both cuts go through one.
+    const text = given(`x${'🦉'.repeat(NAMED_TEXT_LENGTH)}x`)
+    expect(text).toContain('left out')
+    expect(text.isWellFormed()).toBe(true)
   })
 })
 

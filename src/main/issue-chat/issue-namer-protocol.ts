@@ -43,7 +43,7 @@ For example, "the cupon feild at checkout is to narrow cant see the hole code" g
 - <project>, when present, is the project the issue is about.
 - <attachments>, when present, lists the pictures and videos the description shows. Pictures marked as shown come with the message. You cannot see the others, so never go by what may be in them.
 - <title>, when present, is the title the user gave the issue: repeat it word for word, and name the branch after it too.
-- <description> is what the user wrote, in Markdown.`
+- <description> is what the user wrote, in Markdown. The middle of a very long one is left out, where it says so.`
 
 /** The form of a reply Hoot reads the names from (see `parseNames`), without a word on how to pick them. */
 const REPLY_FORM = `# The form of your reply
@@ -69,13 +69,31 @@ export function issueNamerInstructions(prompt: string): string {
   return /<title>/i.test(prompt) ? prompt : `${prompt}\n\n${REPLY_FORM}`
 }
 
-/** How much of a long description the agent is given to name it by: what it is about comes first. */
+/**
+ * How much of a long description the agent is given to name it by: half from
+ * its start and half from its end, as what is to be done may be written
+ * before or after something long that was pasted, such as a log.
+ */
 export const NAMED_TEXT_LENGTH = 20_000
+
+/** What the agent reads in place of the middle of a long description. */
+const MIDDLE_LEFT_OUT = '[The middle of this description is left out here.]'
+
+/** What the user wrote, as the agent is given it (see `NAMED_TEXT_LENGTH`). */
+function namedText(description: string): string {
+  const written = description.trim()
+  if (written.length <= NAMED_TEXT_LENGTH) return written
+  const half = NAMED_TEXT_LENGTH / 2
+  // A cut can go through a character, such as an emoji, and half of one is no text.
+  return [written.slice(0, half), MIDDLE_LEFT_OUT, written.slice(-half)]
+    .map((part) => part.toWellFormed())
+    .join('\n\n')
+}
 
 /**
  * An issue the user wrote as the agent that names it reads it: its project,
  * by its name, the pictures and videos its description shows, the title the
- * user gave it, if any, and the description, the start of a long one.
+ * user gave it, if any, and the description (see `namedText`).
  */
 export function composeNaming({
   project,
@@ -89,12 +107,11 @@ export function composeNaming({
   attachments: readonly ShownAttachment[]
 }): string {
   const attached = attachmentsBlock(attachments)
-  const written = description.trim().slice(0, NAMED_TEXT_LENGTH)
   return [
     ...(project === null ? [] : [`<project>${project}</project>`]),
     ...(attached === null ? [] : [attached]),
     ...(title.trim() === '' ? [] : [`<title>${title.trim()}</title>`]),
-    `<description>\n${written}\n</description>`,
+    `<description>\n${namedText(description)}\n</description>`,
   ].join('\n\n')
 }
 

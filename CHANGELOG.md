@@ -1,5 +1,23 @@
 # hoot
 
+## 0.4.0
+
+### Minor Changes
+
+- [`2e5c5ef`](https://github.com/Levix0501/hoot/commit/2e5c5efae0cb13572d4f434efc46a7a824454e92) - The file panel is headed by the project and the branch its files are of, instead of the name of their folder, and its rows line up as the sidebar's do.
+
+- [`ae2c4c9`](https://github.com/Levix0501/hoot/commit/ae2c4c93e0992fb480e64baafd15284914fcafc8) - New task in the sidebar opens a page of its own, in a tab, to write a task on: you say what needs doing, give it a title, a branch and a priority or have an agent come up with them from what you wrote, pick its project and its agent, and start it at once or add it to the queue; it takes the place of the chat and the form on the Tasks page.
+
+- [`1f5958f`](https://github.com/Levix0501/hoot/commit/1f5958fbc3661a9573d0b2b34c4e323866d4bab6) - A project can have an icon of its own, an emoji or one of Hoot's in the color you like, which you pick as you create the project, or later with Edit Project…, where you can rename it too.
+
+- [`2e8e203`](https://github.com/Levix0501/hoot/commit/2e8e2037d49bb534a49f71719d63c7ead2b1c124) - The sidebar lists a project's closed sessions straight away, each as a row of its own.
+
+### Patch Changes
+
+- [`1f5958f`](https://github.com/Levix0501/hoot/commit/1f5958fbc3661a9573d0b2b34c4e323866d4bab6) - A project without an icon shows the same plain folder everywhere, whether or not it is the one open.
+
+- [`280518f`](https://github.com/Levix0501/hoot/commit/280518ff1d14267a8990000df1be585e5b7265e8) - What you type right after pasting or dropping a picture into a task's description or a Markdown file no longer replaces the picture.
+
 ## 0.3.0
 
 ### Minor Changes

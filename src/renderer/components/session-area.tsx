@@ -70,8 +70,8 @@ export function WorkspacePage({
 }
 
 /**
- * The empty page, shown while there is no project, whose own page would
- * show; blank until the window has opened on a page.
+ * The empty page, shown while there is no project to open a new tab in;
+ * blank until the window has opened on a page.
  */
 export function NoSession() {
   const t = useMessages()

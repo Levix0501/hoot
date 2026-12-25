@@ -93,6 +93,7 @@ export const fr: Messages = {
     endSessionsAndQuit: 'Terminer toutes les sessions et quitter',
     file: 'Fichier',
     addProject: 'Créer un projet…',
+    newTab: 'Nouvel onglet',
     splitRight: 'Diviser à droite',
     splitDown: 'Diviser en bas',
     closeTab: 'Fermer l’onglet',
@@ -175,13 +176,10 @@ export const fr: Messages = {
   newTab: {
     title: 'Nouvel onglet',
     browser: 'Navigateur',
-    addressOrPath: 'Adresse ou chemin de fichier',
+    openFile: 'Ouvrir un fichier…',
+    fileNameOrPath: 'Nom ou chemin du fichier',
     noMatches: 'Aucun résultat',
     noSuchFile: 'Fichier introuvable',
-    words: {
-      terminal: 'console ligne de commande invite de commandes terminal shell',
-      browser: 'navigateur web internet browser',
-    },
   },
 
   sessions: {
@@ -196,7 +194,6 @@ export const fr: Messages = {
     archive: 'Archiver',
     archiveNamed: (name) => `Archiver ${quoted(name)}`,
     closeNamed: (name) => `Fermer ${quoted(name)}`,
-    closed: (count) => `${count} fermée${s(count)}`,
     none: 'Aucune session',
     addProjectFirst: 'Créez un projet pour commencer.',
     resume: 'Reprendre',

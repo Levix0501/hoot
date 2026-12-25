@@ -25,6 +25,8 @@ export interface AppMenuActions {
   /** Shows the settings in the window. */
   showSettings(): void
   addProject(): void
+  /** Opens a new tab in the row of tabs shown. */
+  newTab(): void
   /** Closes the tab shown in the window: its session, or its file. */
   closeSession(): void
   selectNextSession(): void
@@ -111,8 +113,9 @@ function editMenu(platform: NodeJS.Platform): MenuItemConstructorOptions {
  * sidebar, file panel and settings commands are also handled in the window,
  * which receives their key presses first (see the renderer's session
  * shortcuts and the sidebar's ⌘B); ⌘1–⌘9 have no menu items and work only
- * there. The split commands are named, and have the keys, as Ghostty's: with
- * ⌘ only, as on Windows Ctrl and D ends a shell's input.
+ * there. The split commands are named, and have the keys, as Ghostty's. Like
+ * New Tab, they have them with ⌘ only, as on Windows Ctrl and D ends a
+ * shell's input, and Ctrl and T is the shell's too.
  */
 export function appMenuTemplate(
   actions: AppMenuActions,
@@ -159,6 +162,7 @@ export function appMenuTemplate(
       label: menu.file,
       submenu: [
         { label: menu.addProject, accelerator: 'CmdOrCtrl+O', click: () => actions.addProject() },
+        { label: menu.newTab, accelerator: 'Cmd+T', click: () => actions.newTab() },
         { type: 'separator' },
         split(menu.splitRight, 'Cmd+D', 'split-right'),
         split(menu.splitDown, 'Cmd+Shift+D', 'split-down'),

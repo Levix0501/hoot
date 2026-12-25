@@ -14,9 +14,9 @@ import type { ProjectPageKind } from './page-history'
  * A tab: a session's, by its tab key (see `tabKey`), a file's, by the key of
  * its folder (see `folderKey`) and its path there, a web page's, by its
  * browser tab's id (see `browser-store.ts`), that of what the row's worktree
- * changed, by the root of the worktree's project, or one of a project's own
- * pages. The changes and a project's own page are open for as long as they
- * have their tab.
+ * changed, by the root of the worktree's project, one of a project's own
+ * pages, or a new tab's, by its page's id and the root of the row's project.
+ * The last three are open for as long as they have their tab.
  */
 export type PaneTab =
   | `session:${string}`
@@ -24,6 +24,7 @@ export type PaneTab =
   | `browser:${string}`
   | `changes:${string}`
   | `page:${ProjectPageKind}`
+  | `new-tab:${string}`
 
 export function sessionTab(key: string): PaneTab {
   return `session:${key}`
@@ -45,6 +46,10 @@ export function projectPageTab(page: ProjectPageKind): PaneTab {
   return `page:${page}`
 }
 
+export function newTabTab(id: string, projectRoot: string): PaneTab {
+  return `new-tab:${id}\0${projectRoot}`
+}
+
 /** What a tab stands for. */
 export type TabTarget =
   | { kind: 'session'; key: string }
@@ -52,6 +57,7 @@ export type TabTarget =
   | { kind: 'browser'; id: string }
   | { kind: 'changes'; projectRoot: string }
   | { kind: 'page'; page: ProjectPageKind }
+  | { kind: 'new-tab'; id: string; projectRoot: string }
 
 export function tabTarget(tab: PaneTab): TabTarget {
   if (tab.startsWith('session:')) return { kind: 'session', key: tab.slice('session:'.length) }
@@ -61,6 +67,10 @@ export function tabTarget(tab: PaneTab): TabTarget {
   }
   if (tab.startsWith('page:')) {
     return { kind: 'page', page: tab.slice('page:'.length) as ProjectPageKind }
+  }
+  if (tab.startsWith('new-tab:')) {
+    const [id, projectRoot] = tab.slice('new-tab:'.length).split('\0') as [string, string]
+    return { kind: 'new-tab', id, projectRoot }
   }
   const [folder, path] = tab.slice('file:'.length).split('\0') as [string, string]
   return { kind: 'file', folder, path }
@@ -251,6 +261,29 @@ export function placeTab(
     }
   }
   return activate ? activateTab(placed, tab) : placed
+}
+
+/** Whether a tab is a new one, whose page offers what can open in its place. */
+export function isNewTab(tab: PaneTab): boolean {
+  return tabTarget(tab).kind === 'new-tab'
+}
+
+/**
+ * Shows `tab` in pane `paneId`, which is focused, as what it stands for opens
+ * there: in the place of the new tab the pane shows, which goes, or while it
+ * shows none, last among its tabs. One the pane has already stays where it is
+ * in it, and one of another pane leaves that. A new tab takes no other's
+ * place.
+ */
+export function openTab(layout: PaneLayout, tab: PaneTab, paneId: string): PaneLayout {
+  const pane = layout.panes[paneId]
+  if (pane === undefined) return layout
+  const { tabs, active } = pane
+  const replaced = active !== null && isNewTab(active) && !isNewTab(tab) ? active : null
+  const opened = tabs.includes(tab)
+    ? activateTab(layout, tab)
+    : placeTab(layout, tab, paneId, replaced === null ? undefined : tabs.indexOf(replaced))
+  return replaced === null ? opened : removeTab(opened, replaced)
 }
 
 /** The node at `path`, or `null` when there is none. */
@@ -598,9 +631,9 @@ export function neighborPane(
  * the Side opens an editor: last in the pane right of it (see
  * `neighborPane`), or without one, in a new pane `newId` split off its right
  * side. While the focused pane shows a tab that `besideTab` says was opened
- * so, the tab goes last in that pane instead, so that opening one after
- * another does not split off pane after pane. The tab is shown, and its pane
- * focused. `tab` is not in the layout.
+ * so, the tab goes in that pane instead, so that opening one after another
+ * does not split off pane after pane. The tab is shown, and its pane focused
+ * (see `openTab`). `tab` is not in the layout.
  */
 export function placeTabBeside(
   layout: PaneLayout,
@@ -610,9 +643,9 @@ export function placeTabBeside(
 ): PaneLayout {
   const focused = focusedPane(layout)
   const shown = layout.panes[focused]?.active ?? null
-  if (shown !== null && besideTab(shown)) return placeTab(layout, tab, focused)
+  if (shown !== null && besideTab(shown)) return openTab(layout, tab, focused)
   const neighbor = neighborPane(layout, focused, 'right')
-  if (neighbor !== null) return placeTab(layout, tab, neighbor)
+  if (neighbor !== null) return openTab(layout, tab, neighbor)
   return placeTab(splitPane(layout, focused, 'right', newId), tab, newId)
 }
 
@@ -648,67 +681,55 @@ export function toggleZoom(layout: PaneLayout): PaneLayout {
   return { ...layout, zoomed: focusedPane(layout) }
 }
 
-/** Whether a layout holds a tab of a project's own page. */
-export function hasProjectPage(layout: PaneLayout): boolean {
-  return layoutTabs(layout).some((tab) => tabTarget(tab).kind === 'page')
-}
-
-/** Whether what a tab stands for is open in its row's layout alone, for as long as it has the tab. */
-function openWithTab(tab: PaneTab): boolean {
-  const { kind } = tabTarget(tab)
-  return kind === 'changes' || kind === 'page'
+/**
+ * The root of the project that a tab of the row `strip` names, which only
+ * those have that are open in the row's layout alone, for as long as they
+ * have their tab: a worktree's changes, a project's own pages and a new tab.
+ * `null` for the others.
+ */
+export function tabProject(strip: string, tab: PaneTab): string | null {
+  const target = tabTarget(tab)
+  if (target.kind === 'changes' || target.kind === 'new-tab') return target.projectRoot
+  return target.kind === 'page' ? strip : null
 }
 
 /**
- * The layout holding just the tabs `open` holds, and its tabs of a worktree's
- * changes and of a project's own pages, which are open there alone: without
- * the others, and with those it lacks in its focused pane, after the tabs
- * there, but for the sessions', which have tabs only once they are shown;
- * panes without tabs leave it, but `keep`. `null` once it has no tab and
- * nothing to keep.
+ * The layout of the row `strip` holding just the tabs `open` holds, and
+ * those that are open there alone (see `tabProject`): without the others,
+ * and with those it lacks in its focused pane, after the tabs there, but for
+ * the sessions', which have tabs only once they are shown; panes without
+ * tabs leave it. `null` once it has no tab.
  */
 export function withOpenTabs(
   layout: PaneLayout,
   open: readonly PaneTab[],
-  keep: string | null = null,
+  strip: string,
 ): PaneLayout | null {
   const wanted = new Set(open)
   let kept = layout
   for (const tab of layoutTabs(layout)) {
-    if (!wanted.has(tab) && !openWithTab(tab)) kept = removeTab(kept, tab, keep)
+    if (!wanted.has(tab) && tabProject(strip, tab) === null) kept = removeTab(kept, tab)
   }
   for (const [id, pane] of Object.entries(kept.panes)) {
-    if (pane.tabs.length === 0 && id !== keep) kept = removePane(kept, id)
+    if (pane.tabs.length === 0) kept = removePane(kept, id)
   }
   const have = new Set(layoutTabs(kept))
   for (const tab of open) {
     if (have.has(tab) || tabTarget(tab).kind === 'session') continue
     kept = placeTab(kept, tab, focusedPane(kept), undefined, false)
   }
-  if (layoutTabs(kept).length === 0 && (keep === null || kept.panes[keep] === undefined)) {
-    return null
-  }
-  return kept
+  return layoutTabs(kept).length === 0 ? null : kept
 }
 
-/**
- * The tab shown in the focused pane, or while that pane has none, as one a
- * split just added, in the pane focused last before it that shows one;
- * `null` when no pane shows a tab.
- */
+/** The tab shown in the focused pane; `null` while that has none. */
 export function shownTab(layout: PaneLayout): PaneTab | null {
-  for (const id of layout.recent) {
-    const shown = layout.panes[id]?.active ?? null
-    if (shown !== null) return shown
-  }
-  return null
+  return layout.panes[focusedPane(layout)]?.active ?? null
 }
 
 /**
  * The tab to show once `tab`, shown before, has gone with the layout going
  * from `before` to `after`: the one its pane shows now, or, once its pane
- * has gone too, the one the pane focused last shows. `null` when no pane
- * shows a tab.
+ * has gone too, the one the focused pane shows. `null` without a tab.
  */
 export function tabShownAfter(
   before: PaneLayout | undefined,

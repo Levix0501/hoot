@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sessionShortcut } from './session-shortcuts'
+import { digitOf, sessionShortcut } from './session-shortcuts'
 
 const press = (
   key: string,
@@ -15,6 +15,18 @@ const press = (
     altKey: modifiers.alt ?? false,
     isComposing: false,
   })
+
+describe('digitOf', () => {
+  it('takes a digit by its place on the number row, or by what is typed', () => {
+    expect(digitOf({ code: 'Digit3', key: '3' })).toBe(3)
+    // A layout where the number row types other characters.
+    expect(digitOf({ code: 'Digit3', key: '"' })).toBe(3)
+    expect(digitOf({ code: 'Numpad9', key: '9' })).toBe(9)
+    expect(digitOf({ code: 'Digit0', key: '0' })).toBeNull()
+    expect(digitOf({ code: 'KeyA', key: 'a' })).toBeNull()
+    expect(digitOf({ code: 'F1', key: 'F1' })).toBeNull()
+  })
+})
 
 describe('sessionShortcut', () => {
   it('selects the session at the place of the digit', () => {
@@ -36,7 +48,12 @@ describe('sessionShortcut', () => {
     expect(press('[', 'BracketLeft', { ctrl: true })).toBeNull()
   })
 
-  it('closes the current session or file with W', () => {
+  it('opens a new tab with T', () => {
+    expect(press('t', 'KeyT')).toEqual({ kind: 'new-tab' })
+    expect(press('T', 'KeyT', { shift: true })).toBeNull()
+  })
+
+  it('closes the current tab with W', () => {
     expect(press('w', 'KeyW')).toEqual({ kind: 'close' })
     expect(press('W', 'KeyW')).toEqual({ kind: 'close' })
     expect(press('W', 'KeyW', { shift: true })).toBeNull()

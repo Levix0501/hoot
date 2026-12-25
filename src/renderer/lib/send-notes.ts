@@ -162,8 +162,7 @@ export async function sendNotesToNewSession(tabId: string, agentId: string): Pro
       : (neighborPane(layout, page, 'left') ?? neighborPane(layout, page, 'right'))
   const start = () =>
     app.newWorktreeSession(tab.folder.projectRoot, tab.folder.worktreePath, agentId)
-  if (beside !== null) app.startInPane(strip, beside, start)
-  else await start()
+  await (beside === null ? start() : app.startInPane(strip, beside, start))
   const found = () =>
     useAppStore
       .getState()

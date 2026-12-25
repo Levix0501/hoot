@@ -1,11 +1,10 @@
 import { folderKey, type PanelFolder } from '../../shared/files'
 
 /**
- * The pages a project has of its own: its default page, which also stands
- * for the project while no tab is open in it, its tasks, the one a new task
- * is written on and its routines.
+ * The pages a project has of its own: its tasks, the one a new task is
+ * written on and its routines.
  */
-export type ProjectPageKind = 'project' | 'tasks' | 'new-task' | 'routines'
+export type ProjectPageKind = 'tasks' | 'new-task' | 'routines'
 
 /** A project's own page, by the project's root, another computer's as `remotePath` makes it. */
 export interface ProjectPage {
@@ -21,11 +20,21 @@ export interface ChangesPage {
 }
 
 /**
+ * The page of a new tab in the row of a folder, by an id of its own: it
+ * offers what can open there, which then takes its place (see `openTab`).
+ */
+export interface NewTabPage {
+  kind: 'new-tab'
+  folder: PanelFolder
+  id: string
+}
+
+/**
  * What the window shows: in its main area a session, an open file, a web
- * page, what a worktree changed or a project's own page, in the panes of its
- * row of tabs, or in place of the sidebar and the main area the settings. A
- * web page names its row of tabs (see `tabStrip`), with its browser tab's id
- * (see `browser-store.ts`).
+ * page, what a worktree changed, a project's own page or that of a new tab,
+ * in the panes of its row of tabs, or in place of the sidebar and the main
+ * area the settings. A web page names its row of tabs (see `tabStrip`), with
+ * its browser tab's id (see `browser-store.ts`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
@@ -33,6 +42,7 @@ export type Page =
   | { kind: 'browser'; strip: string; id: string }
   | ChangesPage
   | ProjectPage
+  | NewTabPage
   | { kind: 'settings' }
 
 export function sessionPage(sessionId: string): Page {
@@ -51,9 +61,12 @@ export function changesPage(projectRoot: string, worktreePath: string): ChangesP
   return { kind: 'changes', projectRoot, worktreePath }
 }
 
-/** A project's own page: its default page, or the one of `kind`. */
-export function projectPage(root: string, kind: ProjectPageKind = 'project'): ProjectPage {
+export function projectPage(root: string, kind: ProjectPageKind): ProjectPage {
   return { kind, root }
+}
+
+export function newTabPage(folder: PanelFolder, id: string): NewTabPage {
+  return { kind: 'new-tab', folder, id }
 }
 
 export const settingsPage: Page = { kind: 'settings' }
@@ -61,7 +74,6 @@ export const settingsPage: Page = { kind: 'settings' }
 /** Whether a page is one of a project's own. */
 export function isProjectPage(page: Page): page is ProjectPage {
   switch (page.kind) {
-    case 'project':
     case 'tasks':
     case 'new-task':
     case 'routines':
@@ -87,7 +99,8 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'browser' && b.id === a.id
     case 'changes':
       return b.kind === 'changes' && b.worktreePath === a.worktreePath
-    case 'project':
+    case 'new-tab':
+      return b.kind === 'new-tab' && b.id === a.id
     case 'tasks':
     case 'new-task':
     case 'routines':

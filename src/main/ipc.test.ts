@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
-import net, { type AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -93,9 +92,6 @@ const fileOpener = {
     async () => null,
   ),
   folderOf: vi.fn<(file: string) => Promise<string | null>>(async () => null),
-  placeOf: vi.fn<(file: string) => Promise<{ folder: PanelFolder; entry: string } | null>>(
-    async () => null,
-  ),
 }
 const fileOpenRequests = { take: vi.fn<() => unknown[]>(() => []) }
 
@@ -1367,25 +1363,6 @@ describe("the window's own buttons", () => {
   })
 })
 
-/** Starts a server on this computer, and gives the address of its page and what stops it. */
-async function serve(): Promise<{ url: string; stop: () => Promise<void> }> {
-  const server = net.createServer((socket) => socket.destroy())
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return {
-    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
-    stop: () => new Promise((resolve) => server.close(() => resolve())),
-  }
-}
-
-/** Which of the pages at `urls` are served now, as a project's folder asks. */
-const servedNow = (root: string, urls: unknown) => invoke(IpcChannel.runningPages, root, null, urls)
-
-/** Where a file would be that is in the project's own folder, or in a worktree of it. */
-const placeIn = (worktreePath: string | null) => ({
-  folder: { projectRoot: project.root, worktreePath },
-  entry: 'server',
-})
-
 describe("the file panel's messages", () => {
   it('read and write only in a folder the panel may show', async () => {
     const refused = { kind: 'error', message: 'This folder is no longer in Hoot.' }
@@ -1569,35 +1546,6 @@ describe("the file panel's messages", () => {
       await removeTestFolder(root)
     }
   })
-
-  it("tell which pages a folder's sessions named are served now, on this computer", async () => {
-    const { url, stop } = await serve()
-    try {
-      expect(await servedNow(project.root, ['https://example.com/', url])).toMatchObject([{ url }])
-      expect(await servedNow('/elsewhere', [url])).toEqual([])
-      expect(await servedNow(project.root, [7])).toEqual([])
-      // Of another computer's, an address of its own leads to this one.
-      expect(await servedNow(otherSession.projectRoot, [url, 'file:///etc/hosts'])).toEqual([])
-    } finally {
-      await stop()
-    }
-  })
-
-  it.runIf(process.platform === 'darwin')(
-    'leave out on macOS a page whose server runs in another worktree',
-    async () => {
-      const { url, stop } = await serve()
-      try {
-        fileOpener.placeOf.mockResolvedValueOnce(placeIn(null))
-        expect(await servedNow(project.root, [url])).toMatchObject([{ url }])
-        expect(fileOpener.placeOf).toHaveBeenLastCalledWith(path.join(process.cwd(), 'server'))
-        fileOpener.placeOf.mockResolvedValueOnce(placeIn(saved.worktreePath))
-        expect(await servedNow(project.root, [url])).toEqual([])
-      } finally {
-        await stop()
-      }
-    },
-  )
 
   it('save whether the panel shows and how wide its tree is', () => {
     electron.listeners.get(IpcChannel.setFilePanelOpen)!(trusted, true)

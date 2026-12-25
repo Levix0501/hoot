@@ -8,6 +8,7 @@ import {
   forget,
   isProjectPage,
   isSettingsPage,
+  newTabPage,
   projectPage,
   samePage,
   sessionPage,
@@ -23,8 +24,8 @@ const G = { projectRoot: '/G', worktreePath: null }
 const worktree = { projectRoot: '/G', worktreePath: '/W/G/x' }
 
 /**
- * Session pages by session id, pages of files by name, a project's own four,
- * another's default page, and the settings.
+ * Session pages by session id, pages of files by name, a project's own three,
+ * another's tasks, a new tab, and the settings.
  */
 const page = {
   s1: sessionPage('s1'),
@@ -35,9 +36,9 @@ const page = {
   a: filePage(G, 'a.ts'),
   b: filePage(G, 'b.ts'),
   c: filePage(G, 'c.ts'),
-  G: projectPage('/G'),
-  H: projectPage('/H'),
+  H: projectPage('/H', 'tasks'),
   routines: projectPage('/G', 'routines'),
+  n: newTabPage(G, '1'),
   settings: settingsPage,
 } satisfies Record<string, Page>
 
@@ -58,6 +59,9 @@ const files = (...paths: string[]) => {
   const closed = new Set(paths)
   return (gone: Page) => gone.kind === 'file' && closed.has(gone.path)
 }
+
+/** The new tabs whose place something took. */
+const newTabs = (gone: Page) => gone.kind === 'new-tab'
 
 /** The own pages of a project that was removed. */
 const project = (root: string) => (gone: Page) => isProjectPage(gone) && gone.root === root
@@ -94,19 +98,22 @@ describe('samePage', () => {
   })
 
   it('takes each own page of each project for another page', () => {
-    expect(samePage(page.G, { kind: 'project', root: '/G' })).toBe(true)
-    expect(samePage(page.G, page.H)).toBe(false)
-    expect(samePage(page.G, page.a)).toBe(false)
     expect(samePage(page.tasks, { kind: 'tasks', root: '/G' })).toBe(true)
-    expect(samePage(page.tasks, projectPage('/H', 'tasks'))).toBe(false)
-    expect(samePage(page.tasks, page.G)).toBe(false)
+    expect(samePage(page.tasks, page.H)).toBe(false)
+    expect(samePage(page.tasks, page.a)).toBe(false)
     expect(samePage(page.routines, page.tasks)).toBe(false)
     expect(samePage(page.newTask, { kind: 'new-task', root: '/G' })).toBe(true)
     expect(samePage(page.newTask, projectPage('/H', 'new-task'))).toBe(false)
     expect(samePage(page.newTask, page.tasks)).toBe(false)
-    const { G: home, tasks, newTask, routines, a, settings } = page
-    expect([home, tasks, newTask, routines].map(isProjectPage)).toEqual([true, true, true, true])
-    expect([a, settings].map(isProjectPage)).toEqual([false, false])
+    const { tasks, newTask, routines, a, n, settings } = page
+    expect([tasks, newTask, routines].map(isProjectPage)).toEqual([true, true, true])
+    expect([a, n, settings].map(isProjectPage)).toEqual([false, false, false])
+  })
+
+  it('takes each new tab for another page, wherever its folder is', () => {
+    expect(samePage(page.n, newTabPage({ ...G }, '1'))).toBe(true)
+    expect(samePage(page.n, newTabPage(G, '2'))).toBe(false)
+    expect(samePage(page.n, page.tasks)).toBe(false)
   })
 
   it('takes the settings for one page, which is neither a session nor a project page', () => {
@@ -209,21 +216,22 @@ describe('forget', () => {
 })
 
 describe("the projects' own pages among the pages", () => {
-  it('take the place of the last page of their project, to go back from and to', () => {
-    // s1 closes while it is shown, which had nothing else open beside it.
-    const shown = visit(forget(history(['s2', 's1'], 1), sessions('s1')), page.G)
-    expect(shown).toEqual(history(['s2', 'G'], 1))
-    // What starts there comes after it.
-    expect(visit(shown, page.s3)).toEqual(history(['s2', 'G', 's3'], 2))
-    // Closed in turn, it leaves the page once.
-    expect(visit(forget(visit(shown, page.s3), sessions('s3')), page.G)).toEqual(shown)
-  })
-
   it('go once their projects are removed', () => {
-    expect(forget(history(['s1', 'G', 'H'], 1), project('/G'))).toEqual(history(['s1', 'H'], 0))
-    expect(forget(history(['G', 'H'], 0), project('/G'))).toEqual(history(['H'], -1))
-    expect(forget(history(['H', 'G', 'tasks', 'routines'], 3), project('/G'))).toEqual(
+    expect(forget(history(['s1', 'tasks', 'H'], 1), project('/G'))).toEqual(history(['s1', 'H'], 0))
+    expect(forget(history(['tasks', 'H'], 0), project('/G'))).toEqual(history(['H'], -1))
+    expect(forget(history(['H', 'newTask', 'tasks', 'routines'], 3), project('/G'))).toEqual(
       history(['H'], 0),
+    )
+  })
+})
+
+describe('new tabs among the pages', () => {
+  it('leave no entry once something took their place', () => {
+    const shown = visit(visit(history(['s1'], 0), page.n), page.a)
+    expect(forget(shown, newTabs)).toEqual(history(['s1', 'a'], 1))
+    // What was shown before the new tab, opened again from it, is one entry.
+    expect(forget(visit(visit(history(['s1'], 0), page.n), page.s1), newTabs)).toEqual(
+      history(['s1'], 0),
     )
   })
 })

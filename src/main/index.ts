@@ -1652,6 +1652,7 @@ function startWithDatabase(database: DatabaseSync): void {
         showAbout: () => getWindow()?.webContents.send(IpcChannel.showAboutRequested),
         showSettings: () => getWindow()?.webContents.send(IpcChannel.showSettingsRequested),
         addProject: () => getWindow()?.webContents.send(IpcChannel.addProjectRequested),
+        newTab: () => sendSessionCommand('new-tab'),
         closeSession: () => sendSessionCommand('close-current'),
         selectNextSession: () => sendSessionCommand('select-next'),
         selectPreviousSession: () => sendSessionCommand('select-previous'),

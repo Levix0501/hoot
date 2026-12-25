@@ -75,6 +75,7 @@ export const zhCN: Messages = {
     endSessionsAndQuit: '结束所有会话并退出',
     file: '文件',
     addProject: '创建项目…',
+    newTab: '新建标签页',
     splitRight: '向右拆分',
     splitDown: '向下拆分',
     closeTab: '关闭标签页',
@@ -155,15 +156,12 @@ export const zhCN: Messages = {
   },
 
   newTab: {
-    title: '新建标签页',
+    title: '新标签页',
     browser: '浏览器',
-    addressOrPath: '网址或文件路径',
+    openFile: '打开文件…',
+    fileNameOrPath: '文件名或路径',
     noMatches: '没有匹配项',
     noSuchFile: '没有此文件',
-    words: {
-      terminal: '终端 terminal shell',
-      browser: '浏览器 browser',
-    },
   },
 
   sessions: {
@@ -178,7 +176,6 @@ export const zhCN: Messages = {
     archive: '归档',
     archiveNamed: (name) => `归档“${name}”`,
     closeNamed: (name) => `关闭“${name}”`,
-    closed: (count) => `${count} 个已关闭`,
     none: '没有会话',
     addProjectFirst: '创建一个项目即可开始。',
     resume: '继续',

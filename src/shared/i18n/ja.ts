@@ -79,6 +79,7 @@ export const ja: Messages = {
     endSessionsAndQuit: 'すべてのセッションと Hoot を終了',
     file: 'ファイル',
     addProject: 'プロジェクトを作成…',
+    newTab: '新規タブ',
     splitRight: '右に分割',
     splitDown: '下に分割',
     closeTab: 'タブを閉じる',
@@ -161,13 +162,10 @@ export const ja: Messages = {
   newTab: {
     title: '新規タブ',
     browser: 'ブラウザ',
-    addressOrPath: 'URL またはファイルパス',
+    openFile: 'ファイルを開く…',
+    fileNameOrPath: 'ファイル名またはパス',
     noMatches: '一致する項目はありません',
     noSuchFile: 'ファイルが見つかりません',
-    words: {
-      terminal: 'ターミナル たーみなる 端末 シェル コンソール terminal shell',
-      browser: 'ブラウザー ぶらうざー ウェブ browser',
-    },
   },
 
   sessions: {
@@ -182,7 +180,6 @@ export const ja: Messages = {
     archive: 'アーカイブ',
     archiveNamed: (name) => `「${name}」をアーカイブ`,
     closeNamed: (name) => `「${name}」を閉じる`,
-    closed: (count) => `閉じたセッション ${count} 件`,
     none: 'セッションはありません',
     addProjectFirst: 'まずプロジェクトを作成してください。',
     resume: '再開',

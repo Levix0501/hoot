@@ -40,6 +40,7 @@ import { cn } from '../lib/utils'
 import {
   fileTabs,
   PANE_MIN_SIZE,
+  rowFolder,
   setWorkspaceRoom,
   shownLayout,
   useAppStore,
@@ -68,7 +69,7 @@ import { tabKey, tabStrip } from '../store/session-order'
 import { BrowserBody } from './browser/browser-pane'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
-import { ProjectPage } from './project-page'
+import { NewTabPage } from './new-tab-page'
 import { RoutinesPage } from './routines/routines-page'
 import { SessionEnded } from './session-ended'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
@@ -93,9 +94,6 @@ function near(a: number, b: number): boolean {
  */
 function useShownLayout(strip: string): PaneLayout | null {
   const raw = useAppStore((state) => state.layouts[strip])
-  const keep = useAppStore((state) =>
-    state.pendingPane?.strip === strip ? state.pendingPane.paneId : null,
-  )
   const sessions = useAppStore(
     useShallow((state) =>
       state.sessions
@@ -108,8 +106,8 @@ function useShownLayout(strip: string): PaneLayout | null {
     useShallow((state) => browserTabIds(state.tabs, strip).map(browserTab)),
   )
   return useMemo(
-    () => shownLayout(raw, [...sessions, ...files, ...browsers], keep),
-    [raw, sessions, files, browsers, keep],
+    () => shownLayout(raw, [...sessions, ...files, ...browsers], strip),
+    [raw, sessions, files, browsers, strip],
   )
 }
 
@@ -145,7 +143,6 @@ const SessionBody = memo(function SessionBody({
 
 /** The pages of a project's own: in the row of its own folder, whose key is its root. */
 const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string }>> = {
-  project: ProjectPage,
   tasks: TasksPage,
   'new-task': NewTaskPage,
   routines: RoutinesPage,
@@ -153,9 +150,20 @@ const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string }>> = 
 
 /**
  * What a pane shows of its tab: the tab's session, its file, its web page, its
- * project's own page or what its worktree changed.
+ * project's own page, what its worktree changed, or for a new one, what can
+ * open in its place.
  */
-function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focused: boolean }) {
+function PaneBody({
+  strip,
+  paneId,
+  tab,
+  focused,
+}: {
+  strip: string
+  paneId: string
+  tab: PaneTab
+  focused: boolean
+}) {
   const target = tabTarget(tab)
   if (target.kind === 'browser') return <BrowserBody id={target.id} />
   if (target.kind === 'page') {
@@ -165,6 +173,17 @@ function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focuse
   if (target.kind === 'changes') {
     // The row is the worktree's, whose key is its path.
     return <ChangesPage projectRoot={target.projectRoot} worktreePath={strip} />
+  }
+  if (target.kind === 'new-tab') {
+    return (
+      <NewTabPage
+        key={target.id}
+        folder={rowFolder(strip, target.projectRoot)}
+        id={target.id}
+        paneId={paneId}
+        focused={focused}
+      />
+    )
   }
   return <FolderBody strip={strip} tab={tab} focused={focused} />
 }
@@ -215,7 +234,6 @@ function PaneView({
   focused,
   folder,
   filesShown,
-  pending,
   drop,
 }: {
   strip: string
@@ -226,7 +244,6 @@ function PaneView({
   focused: boolean
   folder: PanelFolder | null
   filesShown: boolean
-  pending: boolean
   drop: Side | null
 }) {
   const focusPane = useAppStore((state) => state.focusPane)
@@ -266,14 +283,15 @@ function PaneView({
         folder={folder}
         edges={edges}
         filesShown={filesShown}
-        pending={pending}
       />
       <div
         ref={setNodeRef}
         className="relative flex min-h-0 flex-1 flex-col"
         data-testid="pane-body"
       >
-        {active !== null && <PaneBody strip={strip} tab={active} focused={focused} />}
+        {active !== null && (
+          <PaneBody strip={strip} paneId={paneId} tab={active} focused={focused} />
+        )}
         {drop !== null && (
           <div
             aria-hidden
@@ -492,9 +510,6 @@ export function Workspace({
 }) {
   const t = useMessages()
   const layout = useShownLayout(strip)
-  const pendingPane = useAppStore((state) =>
-    state.pendingPane?.strip === strip ? state.pendingPane.paneId : null,
-  )
   const moveTab = useAppStore((state) => state.moveTab)
   const splitWithTab = useAppStore((state) => state.splitWithTab)
   const roomRef = useRef<HTMLDivElement>(null)
@@ -678,7 +693,6 @@ export function Workspace({
                 focused={paneId === focused}
                 folder={folder}
                 filesShown={filesShown}
-                pending={paneId === pendingPane}
                 drop={zone?.paneId === paneId ? zone.side : null}
               />
             )

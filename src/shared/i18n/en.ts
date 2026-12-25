@@ -84,6 +84,7 @@ export const en = {
     endSessionsAndQuit: 'End All Sessions and Quit',
     file: 'File',
     addProject: 'Create Project…',
+    newTab: 'New Tab',
     splitRight: 'Split Right',
     splitDown: 'Split Down',
     closeTab: 'Close Tab',
@@ -170,14 +171,10 @@ export const en = {
   newTab: {
     title: 'New Tab',
     browser: 'Browser',
-    addressOrPath: 'Address or file path',
+    openFile: 'Open File…',
+    fileNameOrPath: 'File name or path',
     noMatches: 'No matches',
     noSuchFile: 'No such file',
-    /** More words that find an entry than its name has. */
-    words: {
-      terminal: 'terminal shell',
-      browser: 'browser',
-    },
   },
 
   /** Sessions: their names, their states, and why one cannot start. */
@@ -193,7 +190,6 @@ export const en = {
     archive: 'Archive',
     archiveNamed: (name: string) => `Archive ${name}`,
     closeNamed: (name: string) => `Close ${name}`,
-    closed: (count: number) => `${count} closed`,
     none: 'No session',
     addProjectFirst: 'Create a project to get started.',
     resume: 'Resume',

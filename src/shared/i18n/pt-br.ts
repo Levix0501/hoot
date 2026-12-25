@@ -95,6 +95,7 @@ export const ptBR: Messages = {
     endSessionsAndQuit: 'Encerrar Hoot e todas as sessões',
     file: 'Arquivo',
     addProject: 'Criar projeto…',
+    newTab: 'Nova aba',
     splitRight: 'Dividir à direita',
     splitDown: 'Dividir para baixo',
     closeTab: 'Fechar aba',
@@ -177,13 +178,10 @@ export const ptBR: Messages = {
   newTab: {
     title: 'Nova aba',
     browser: 'Navegador',
-    addressOrPath: 'Endereço ou caminho de arquivo',
+    openFile: 'Abrir arquivo…',
+    fileNameOrPath: 'Nome ou caminho do arquivo',
     noMatches: 'Nenhum resultado',
     noSuchFile: 'Arquivo não encontrado',
-    words: {
-      terminal: 'console linha de comando terminal shell',
-      browser: 'navegador web internet browser',
-    },
   },
 
   sessions: {
@@ -198,7 +196,6 @@ export const ptBR: Messages = {
     archive: 'Arquivar',
     archiveNamed: (name) => `Arquivar “${name}”`,
     closeNamed: (name) => `Fechar “${name}”`,
-    closed: (count) => counted(count, 'fechada', 'fechadas'),
     none: 'Nenhuma sessão',
     addProjectFirst: 'Crie um projeto para começar.',
     resume: 'Retomar',

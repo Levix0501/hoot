@@ -11,24 +11,17 @@ import {
   XIcon,
   type LucideIcon,
 } from 'lucide-react'
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { shownAddress } from '../../shared/browser'
 import { entryName, type PanelFolder } from '../../shared/files'
-import { messages } from '../../shared/i18n/messages'
+import { messages, type Messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { useMessages } from '../lib/messages'
-import { listedProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import {
-  pageCloses,
-  projectWorktreeRows,
+  isFolderMissing,
+  newTabCloses,
+  rowFolder,
   shownSessionName,
   useAppStore,
   worktreeNameOf,
@@ -36,13 +29,11 @@ import {
 } from '../store/app-store'
 import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/browser-store'
 import { isUnsaved, useFilesStore } from '../store/files-store'
-import { projectPage, type ProjectPageKind } from '../store/page-history'
+import { newTabPage, type ProjectPageKind } from '../store/page-history'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
-import { NewTabPicker } from './new-tab-panel'
-import { ProjectGlyph } from './project-glyph'
 import { NewRoutineButton } from './routines/routines-page'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
@@ -50,7 +41,6 @@ import { AgentIcon } from './provider-icon'
 import { TasksButtons } from './tasks/tasks-page'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
-import { useComputers } from './use-sidebar-project'
 
 /**
  * The corners of a tab and of the `+`: a quarter rounder than `rounded-lg`,
@@ -558,28 +548,15 @@ function BrowserTab({ id, ...props }: TabProps & { id: string }) {
   )
 }
 
-/** The icon of each of a project's own pages but its default one, which has the project's. */
-const PROJECT_PAGE_ICONS: Record<Exclude<ProjectPageKind, 'project'>, LucideIcon> = {
+/** The icon of each of a project's own pages, that of the sidebar's row that opens it. */
+const PROJECT_PAGE_ICONS: Record<ProjectPageKind, LucideIcon> = {
   tasks: ListTodoIcon,
   'new-task': SquarePenIcon,
   routines: RepeatIcon,
 }
 
-/**
- * The icon and the name of a project's own page, those of the sidebar's row
- * that opens it: its default page goes by the project's.
- */
-function useProjectPageLabel(
-  root: string,
-  page: ProjectPageKind,
-): { icon: ReactNode; name: string } {
-  const t = useMessages()
-  const projects = useAppStore((state) => state.projects)
-  const computers = useComputers()
-  if (page === 'project') {
-    const { name = '', icon = null } = listedProject(projects, computers, root)?.project ?? {}
-    return { icon: <ProjectGlyph icon={icon} className="opacity-70" />, name }
-  }
+/** The icon and the name of a project's own page, those of the sidebar's row that opens it. */
+function projectPageLabel(t: Messages, page: ProjectPageKind): { icon: ReactNode; name: string } {
   const Icon = PROJECT_PAGE_ICONS[page]
   return {
     icon: <Icon className="size-4 shrink-0 opacity-70" />,
@@ -587,21 +564,11 @@ function useProjectPageLabel(
   }
 }
 
-/** A pane's tab of a project's own page; its default page's closes only beside others (see `pageCloses`). */
+/** A pane's tab of a project's own page. */
 function ProjectPageTab({ page, ...props }: TabProps & { page: ProjectPageKind }) {
-  const { strip } = props
-  const { icon, name } = useProjectPageLabel(strip, page)
-  const closes = useAppStore((state) => pageCloses(state, projectPage(strip, page)))
-  return (
-    <PageTab
-      {...props}
-      icon={icon}
-      name={name}
-      closes={closes}
-      testId="page-tab"
-      data-page={page}
-    />
-  )
+  const t = useMessages()
+  const { icon, name } = projectPageLabel(t, page)
+  return <PageTab {...props} icon={icon} name={name} testId="page-tab" data-page={page} />
 }
 
 /** The icon of the tab of what a worktree changed, which Review in its menus has too. */
@@ -613,9 +580,18 @@ function ChangesTab(props: TabProps) {
   return <PageTab {...props} icon={CHANGES_ICON} name={t.tabs.changes} testId="changes-tab" />
 }
 
+/** A pane's new tab, which has no icon until something opens in its place (see `NewTabPage`). */
+function NewTab({ id, projectRoot, ...props }: TabProps & { id: string; projectRoot: string }) {
+  const t = useMessages()
+  const closes = useAppStore((state) =>
+    newTabCloses(state, newTabPage(rowFolder(props.strip, projectRoot), id)),
+  )
+  return <PageTab {...props} icon={null} name={t.newTab.title} closes={closes} testId="new-tab" />
+}
+
 /**
  * A pane's tab: its session's, its file's, its web page's, its project's own
- * page's or its worktree's changes'.
+ * page's, its worktree's changes' or a new one.
  */
 function PaneTabView(props: TabProps) {
   const target = tabTarget(props.tab)
@@ -630,6 +606,8 @@ function PaneTabView(props: TabProps) {
       return <ProjectPageTab {...props} page={target.page} />
     case 'changes':
       return <ChangesTab {...props} />
+    case 'new-tab':
+      return <NewTab {...props} id={target.id} projectRoot={target.projectRoot} />
   }
 }
 
@@ -637,7 +615,7 @@ function PaneTabView(props: TabProps) {
 export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
   const t = useMessages()
   const target = tabTarget(tab)
-  const own = useProjectPageLabel(strip, target.kind === 'page' ? target.page : 'project')
+  const own = target.kind === 'page' ? projectPageLabel(t, target.page) : null
   const key = target.kind === 'session' ? target.key : ''
   const { session, name } = useTabSession(strip, key)
   const page = useBrowserStore((state) =>
@@ -661,7 +639,7 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
               <PageIcon favicon={page.favicon} />
               <span className="min-w-0 truncate">{browserTabName(page)}</span>
             </>
-          ) : target.kind === 'page' ? (
+          ) : own !== null ? (
             <>
               {own.icon}
               <span className="min-w-0 truncate">{own.name}</span>
@@ -673,7 +651,7 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
             </>
           ) : (
             <span className="min-w-0 truncate">
-              {target.kind === 'file' ? entryName(target.path) : ''}
+              {target.kind === 'file' ? entryName(target.path) : t.newTab.title}
             </span>
           )}
         </div>
@@ -682,41 +660,27 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
   )
 }
 
-/**
- * The `+` after the tabs, which opens its menu or its panel, whose trigger
- * renders it, with its props merged in.
- */
-function NewTabButton({
-  label,
-  testId,
-  ...props
-}: ComponentProps<typeof Button> & { label: string; testId: string }) {
+/** The `+` after the tabs of a pane, which opens a new tab last among them. */
+function NewTabButton({ folder, paneId }: { folder: PanelFolder; paneId: string }) {
+  const t = useMessages()
+  const openNewTab = useAppStore((state) => state.openNewTab)
   return (
     <Button
-      {...props}
       variant="ghost"
       size="icon-sm"
-      // Its shade, out to its edges, comes and goes at once, as a tab's
-      // does: the accent under the pointer, which leaves its icon's color
-      // alone, and the current tab's shade while its menu is open.
-      className={`${CORNERS} bg-clip-border text-foreground transition-none [app-region:no-drag] hover:bg-accent aria-expanded:bg-secondary dark:hover:bg-accent dark:aria-expanded:bg-secondary`}
-      aria-label={label}
-      data-testid={testId}
-    />
-  )
-}
-
-/**
- * The icon of the `+` after the tabs: an 11px plus of 1.05px strokes, 1.48 of
- * its 24 units at this size, dimmed to half as a whole like the close
- * buttons' cross, and at full strength while its menu is open.
- */
-function NewTabIcon() {
-  return (
-    <PlusIcon
-      className="size-[17px] opacity-50 group-aria-expanded/button:opacity-100"
-      strokeWidth={1.48}
-    />
+      // Its shade, out to its edges, comes and goes at once, as a tab's does:
+      // the accent under the pointer, which leaves its icon's color alone.
+      className={`${CORNERS} shrink-0 bg-clip-border text-foreground transition-none [app-region:no-drag] hover:bg-accent dark:hover:bg-accent`}
+      onClick={() => openNewTab(folder, paneId)}
+      aria-label={t.newTab.title}
+      data-testid="session-tabs-new-session"
+    >
+      {/*
+        An 11px plus of 1.05px strokes, 1.48 of its 24 units at this size,
+        dimmed to half as a whole like the close buttons' cross.
+      */}
+      <PlusIcon className="size-[17px] opacity-50" strokeWidth={1.48} />
+    </Button>
   )
 }
 
@@ -735,14 +699,12 @@ export interface PaneEdges {
  * has it while it shows). The tab the pane shows is the current one. A thin
  * line sets off two tabs next to each other when neither is the current one.
  * Right after the last tab of a folder's row comes a `+`, unless the folder
- * is missing: it opens in this pane what is picked or typed in its panel,
- * another session in the folder, a web page or a file of it (see
- * `NewTabPanel`). In a pane a split just added (`pending`), it is open from
- * the start, and the pane goes once it closes with nothing picked. While the
- * tabs do not fit, they scroll, and the `+` stays at the end of the row; they
- * fade out toward an end of the row while more of them lie beyond it. An SVG
- * or Markdown file's tab, when the pane shows it, has a button at the row's
- * right end that switches it between its image or preview and its text, and a
+ * is missing: it opens a new tab, whose page offers another session in the
+ * folder, a web page or a file of it (see `NewTabPage`). While the tabs do not
+ * fit, they scroll, and the `+` stays at the end of the row; they fade out
+ * toward an end of the row while more of them lie beyond it. An SVG or
+ * Markdown file's tab, when the pane shows it, has a button at the row's right
+ * end that switches it between its image or preview and its text, and a
  * project's tasks and routines have theirs there.
  */
 export function PaneTabs({
@@ -753,7 +715,6 @@ export function PaneTabs({
   folder,
   edges,
   filesShown,
-  pending,
 }: {
   strip: string
   paneId: string
@@ -763,21 +724,10 @@ export function PaneTabs({
   folder: PanelFolder | null
   edges: PaneEdges
   filesShown: boolean
-  pending: boolean
 }) {
   const t = useMessages()
   const listRef = useRef<HTMLDivElement>(null)
-  const missing = useAppStore((state) =>
-    folder === null
-      ? false
-      : folder.worktreePath === null
-        ? state.projectFolders[folder.projectRoot]?.missing === true
-        : (projectWorktreeRows(state, folder.projectRoot).find(
-            (row) => row.path === folder.worktreePath,
-          )?.missing ?? true),
-  )
-  const dropPendingPane = useAppStore((state) => state.dropPendingPane)
-  const [menuOpen, setMenuOpen] = useState(pending)
+  const missing = useAppStore((state) => folder !== null && isFolderMissing(state, folder))
   const { setNodeRef } = useDroppable({ id: `strip:${paneId}`, data: { kind: 'strip', paneId } })
   const shown = active === null ? null : tabTarget(active)
   const file = useFilesStore((state) =>
@@ -816,12 +766,6 @@ export function PaneTabs({
       list.removeEventListener('scroll', update)
     }
   }, [])
-
-  const onOpenChange = (open: boolean) => {
-    setMenuOpen(open)
-    // After a pick, which starts something in the pane first.
-    if (!open && pending) setTimeout(() => dropPendingPane(paneId), 0)
-  }
 
   return (
     <div
@@ -879,19 +823,7 @@ export function PaneTabs({
             className="pointer-events-none absolute inset-y-0 end-0 z-10 w-10 bg-linear-to-r from-transparent to-background opacity-0 transition-opacity duration-150 [app-region:initial] peer-data-more-after/tabs:opacity-100"
           />
         </div>
-        {folder !== null && !missing && (
-          <div className="flex shrink-0 items-center">
-            <NewTabPicker
-              folder={folder}
-              paneId={paneId}
-              render={<NewTabButton label={t.newTab.title} testId="session-tabs-new-session" />}
-              open={menuOpen}
-              onOpenChange={onOpenChange}
-            >
-              <NewTabIcon />
-            </NewTabPicker>
-          </div>
-        )}
+        {folder !== null && !missing && <NewTabButton folder={folder} paneId={paneId} />}
       </div>
       {shown?.kind === 'file' && file !== undefined && toggle !== null && (
         <FileViewToggle

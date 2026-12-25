@@ -84,6 +84,7 @@ export const es: Messages = {
     endSessionsAndQuit: 'Finalizar todas las sesiones y salir',
     file: 'Archivo',
     addProject: 'Crear proyecto…',
+    newTab: 'Nueva pestaña',
     splitRight: 'Dividir a la derecha',
     splitDown: 'Dividir hacia abajo',
     closeTab: 'Cerrar pestaña',
@@ -166,13 +167,10 @@ export const es: Messages = {
   newTab: {
     title: 'Nueva pestaña',
     browser: 'Navegador',
-    addressOrPath: 'Dirección o ruta de archivo',
+    openFile: 'Abrir archivo…',
+    fileNameOrPath: 'Nombre o ruta del archivo',
     noMatches: 'Sin coincidencias',
     noSuchFile: 'Ese archivo no existe',
-    words: {
-      terminal: 'consola línea linea de comandos terminal shell',
-      browser: 'navegador web browser',
-    },
   },
 
   sessions: {
@@ -187,7 +185,6 @@ export const es: Messages = {
     archive: 'Archivar',
     archiveNamed: (name) => `Archivar “${name}”`,
     closeNamed: (name) => `Cerrar “${name}”`,
-    closed: (count) => (count === 1 ? '1 cerrada' : `${count} cerradas`),
     none: 'Ninguna sesión abierta',
     addProjectFirst: 'Crea un proyecto para empezar.',
     resume: 'Reanudar',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   activateTab,
+  browserTab,
   changesTab,
   dividers,
   dividerToMove,
@@ -9,11 +10,13 @@ import {
   fileTab,
   focusedPane,
   focusPane,
-  hasProjectPage,
+  isNewTab,
   layoutTabs,
   movedDivider,
   neighborPane,
   newLayout,
+  newTabTab,
+  openTab,
   paneBoxes,
   paneOf,
   paneOrder,
@@ -27,6 +30,7 @@ import {
   sessionTab,
   shownTab,
   splitPane,
+  tabProject,
   tabShownAfter,
   tabTarget,
   toggleZoom,
@@ -38,6 +42,9 @@ const a = sessionTab('a')
 const b = sessionTab('b')
 const c = sessionTab('c')
 const f = fileTab('/G', 'src/f.ts')
+/** New tabs in a row of the project at `/G`. */
+const n = newTabTab('1', '/G')
+const m = newTabTab('2', '/G')
 
 /** A layout of one pane `p1` holding `tabs`, the first shown. */
 function onePane(...tabs: ReturnType<typeof sessionTab>[]): PaneLayout {
@@ -53,7 +60,7 @@ function twoPanes(): PaneLayout {
 }
 
 describe('tabs', () => {
-  it("names sessions, files, a worktree's changes and a project's own pages apart", () => {
+  it("names sessions, files, a worktree's changes, a project's own pages and new tabs apart", () => {
     expect(tabTarget(sessionTab('s:1'))).toEqual({ kind: 'session', key: 's:1' })
     expect(tabTarget(fileTab('/G', 'a/session:b'))).toEqual({
       kind: 'file',
@@ -63,8 +70,56 @@ describe('tabs', () => {
     expect(tabTarget(changesTab('C:\\G'))).toEqual({ kind: 'changes', projectRoot: 'C:\\G' })
     expect(tabTarget(projectPageTab('tasks'))).toEqual({ kind: 'page', page: 'tasks' })
     expect(tabTarget(projectPageTab('new-task'))).toEqual({ kind: 'page', page: 'new-task' })
-    expect(hasProjectPage(onePane(a, projectPageTab('tasks')))).toBe(true)
-    expect(hasProjectPage(onePane(a, f, changesTab('/G')))).toBe(false)
+    expect(tabTarget(newTabTab('7', 'C:\\G'))).toEqual({
+      kind: 'new-tab',
+      id: '7',
+      projectRoot: 'C:\\G',
+    })
+    expect([a, f, projectPageTab('tasks'), n].map(isNewTab)).toEqual([false, false, false, true])
+  })
+
+  it('name the project of what is open in the layout alone', () => {
+    expect(tabProject('/W/G/x', changesTab('/G'))).toBe('/G')
+    expect(tabProject('/W/G/x', n)).toBe('/G')
+    expect(tabProject('/G', projectPageTab('routines'))).toBe('/G')
+    expect([a, f, browserTab('1')].map((tab) => tabProject('/G', tab))).toEqual([null, null, null])
+  })
+})
+
+describe('openTab', () => {
+  it('puts a tab in the place of the new tab its pane shows', () => {
+    const layout = openTab(activateTab(onePane(a, n, b), n), c, 'p1')
+    expect(layout.panes.p1).toEqual({ tabs: [a, c, b], active: c })
+    expect(openTab(onePane(n), c, 'p1').panes.p1).toEqual({ tabs: [c], active: c })
+  })
+
+  it('puts it last where a tab that is not new shows, leaving new ones behind it', () => {
+    expect(openTab(onePane(a, n), c, 'p1').panes.p1).toEqual({ tabs: [a, n, c], active: c })
+    expect(openTab(newLayout('p1'), c, 'p1').panes.p1).toEqual({ tabs: [c], active: c })
+  })
+
+  it('takes the place of the new tab with a tab the row has already', () => {
+    // One of the pane's own stays where it is.
+    expect(openTab(activateTab(onePane(a, b, n), n), a, 'p1').panes.p1).toEqual({
+      tabs: [a, b],
+      active: a,
+    })
+    // One of another pane leaves that, which goes with its last tab.
+    const layout = openTab(placeTab(twoPanes(), n, 'p2', 0), a, 'p2')
+    expect(paneOrder(layout)).toEqual(['p2'])
+    expect(layout.panes.p2).toEqual({ tabs: [a, b], active: a })
+  })
+
+  it('adds a new tab beside the ones there are', () => {
+    expect(openTab(onePane(n), m, 'p1').panes.p1).toEqual({ tabs: [n, m], active: m })
+    expect(openTab(onePane(n), n, 'p1')).toEqual(onePane(n))
+  })
+
+  it('focuses the pane, and leaves the layout without it', () => {
+    const layout = openTab(twoPanes(), c, 'p1')
+    expect(focusedPane(layout)).toBe('p1')
+    expect(layout.panes.p1).toEqual({ tabs: [a, c], active: c })
+    expect(openTab(layout, f, 'p3')).toBe(layout)
   })
 })
 
@@ -108,6 +163,17 @@ describe('placeTabBeside', () => {
     const layout = placeTabBeside(opened, t, 'p3', (tab) => tab === b)
     expect(paneOrder(layout)).toEqual(['p1', 'p2'])
     expect(layout.panes.p2).toEqual({ tabs: [b, t], active: t })
+  })
+
+  it('takes the place of a new tab that shows where the tab goes', () => {
+    // [p1 | p2], p2 showing a new tab: from p1 and, as one opened beside before, from p2.
+    const beside = placeTab(twoPanes(), n, 'p2')
+    const opened = placeTabBeside(focusPane(beside, 'p1'), t, 'p3')
+    expect(opened.panes.p2).toEqual({ tabs: [b, t], active: t })
+    expect(placeTabBeside(beside, t, 'p3', (tab) => tab === n).panes.p2).toEqual({
+      tabs: [b, t],
+      active: t,
+    })
   })
 
   it('opens beside a zoomed pane, which no longer is', () => {
@@ -372,31 +438,30 @@ describe('focus', () => {
 
 describe('withOpenTabs', () => {
   it('drops tabs that closed and adds the ones missing to the focused pane', () => {
-    const layout = withOpenTabs(twoPanes(), [a, f])!
+    const layout = withOpenTabs(twoPanes(), [a, f], '/G')!
     expect(paneOrder(layout)).toEqual(['p1'])
     expect(layout.panes.p1).toEqual({ tabs: [a, f], active: a })
   })
 
-  it('keeps an empty pane it is told to, and gives up once nothing is left', () => {
-    const pending = splitPane(onePane(a), 'p1', 'right', 'p2')
-    expect(withOpenTabs(pending, [a], 'p2')).toBe(pending)
-    expect(paneOrder(withOpenTabs(pending, [a])!)).toEqual(['p1'])
-    expect(withOpenTabs(onePane(a), [])).toBeNull()
+  it('drops panes without tabs, and gives up once nothing is left', () => {
+    const empty = splitPane(onePane(a), 'p1', 'right', 'p2')
+    expect(paneOrder(withOpenTabs(empty, [a], '/G')!)).toEqual(['p1'])
+    expect(withOpenTabs(onePane(a), [], '/G')).toBeNull()
   })
 
   it('adds no tab for a session, which has one only once it was shown', () => {
-    expect(withOpenTabs(newLayout('p1'), [b, c])).toBeNull()
+    expect(withOpenTabs(newLayout('p1'), [b, c], '/G')).toBeNull()
     const layout = onePane(a)
-    expect(withOpenTabs(layout, [a, b])).toBe(layout)
+    expect(withOpenTabs(layout, [a, b], '/G')).toBe(layout)
   })
 
-  it("keeps the tabs of changes and of a project's own pages, which are open there alone", () => {
-    const pages = [projectPageTab('project'), projectPageTab('routines'), changesTab('/G')]
+  it("keeps the tabs of changes, a project's own pages and new ones, open there alone", () => {
+    const pages = [projectPageTab('routines'), changesTab('/G'), n]
     const layout = onePane(pages[0]!, a, pages[1]!, pages[2]!)
-    expect(withOpenTabs(layout, [a])).toBe(layout)
-    expect(layoutTabs(withOpenTabs(layout, [f])!)).toEqual([...pages, f])
-    expect(layoutTabs(withOpenTabs(layout, [])!)).toEqual(pages)
-    expect(withOpenTabs(removeTab(onePane(pages[0]!), pages[0]!), [])).toBeNull()
+    expect(withOpenTabs(layout, [a], '/G')).toBe(layout)
+    expect(layoutTabs(withOpenTabs(layout, [f], '/G')!)).toEqual([...pages, f])
+    expect(layoutTabs(withOpenTabs(layout, [], '/G')!)).toEqual(pages)
+    expect(withOpenTabs(removeTab(onePane(n), n), [], '/G')).toBeNull()
   })
 })
 
@@ -407,12 +472,9 @@ describe('shownTab', () => {
     expect(shownTab(activateTab(onePane(a, b, c), c))).toBe(c)
   })
 
-  it('is the tab of the pane focused before a pane a split just added', () => {
-    expect(shownTab(splitPane(focusPane(twoPanes(), 'p1'), 'p2', 'bottom', 'p3'))).toBe(a)
-  })
-
-  it('is none without a tab', () => {
+  it('is none while that pane has no tab', () => {
     expect(shownTab(newLayout('p1'))).toBeNull()
+    expect(shownTab(splitPane(twoPanes(), 'p2', 'bottom', 'p3'))).toBeNull()
   })
 })
 

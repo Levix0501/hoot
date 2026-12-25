@@ -84,6 +84,7 @@ export const de: Messages = {
     endSessionsAndQuit: 'Alle Sitzungen und Hoot beenden',
     file: 'Ablage',
     addProject: 'Projekt erstellen\u00a0…',
+    newTab: 'Neuer Tab',
     splitRight: 'Nach rechts teilen',
     splitDown: 'Nach unten teilen',
     closeTab: 'Tab schließen',
@@ -166,13 +167,10 @@ export const de: Messages = {
   newTab: {
     title: 'Neuer Tab',
     browser: 'Browser',
-    addressOrPath: 'Adresse oder Dateipfad',
+    openFile: 'Datei öffnen\u00a0…',
+    fileNameOrPath: 'Dateiname oder -pfad',
     noMatches: 'Keine Treffer',
     noSuchFile: 'Datei nicht gefunden',
-    words: {
-      terminal: 'konsole kommandozeile befehlszeile eingabeaufforderung terminal shell',
-      browser: 'internet webseite website webbrowser browser',
-    },
   },
 
   sessions: {
@@ -187,7 +185,6 @@ export const de: Messages = {
     archive: 'Archivieren',
     archiveNamed: (name) => `„${name}“ archivieren`,
     closeNamed: (name) => `„${name}“ schließen`,
-    closed: (count) => `${count} geschlossen`,
     none: 'Keine Sitzung',
     addProjectFirst: 'Erstellen Sie ein Projekt, um loszulegen.',
     resume: 'Fortsetzen',

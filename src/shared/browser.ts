@@ -34,13 +34,6 @@ export function isLoopbackLink(link: string): boolean {
   return isBrowserAddress(link) && isLoopbackHost(new URL(link).hostname)
 }
 
-/** A page a server serves now, and the command that started the server, where it is known. */
-export interface RunningPage {
-  url: string
-  /** `pnpm dev`; `null` where the system does not tell. */
-  command: string | null
-}
-
 /** A host as it is typed: a name or an IPv4 address, with or without a port. */
 const TYPED_HOST = /^(\[[0-9a-f:.]+\]|[^\s/:?#[\]@]+)(:\d{1,5})?$/i
 

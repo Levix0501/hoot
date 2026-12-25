@@ -90,6 +90,7 @@ export const it: Messages = {
     endSessionsAndQuit: 'Termina tutte le sessioni ed esci',
     file: 'File',
     addProject: 'Crea progetto…',
+    newTab: 'Nuova scheda',
     splitRight: 'Dividi a destra',
     splitDown: 'Dividi in basso',
     closeTab: 'Chiudi scheda',
@@ -172,13 +173,10 @@ export const it: Messages = {
   newTab: {
     title: 'Nuova scheda',
     browser: 'Browser',
-    addressOrPath: 'Indirizzo o percorso di un file',
+    openFile: 'Apri file…',
+    fileNameOrPath: 'Nome o percorso del file',
     noMatches: 'Nessun risultato',
     noSuchFile: 'File non trovato',
-    words: {
-      terminal: 'terminale console terminal shell',
-      browser: 'browser',
-    },
   },
 
   sessions: {
@@ -193,7 +191,6 @@ export const it: Messages = {
     archive: 'Archivia',
     archiveNamed: (name) => `Archivia “${name}”`,
     closeNamed: (name) => `Chiudi “${name}”`,
-    closed: (count) => (count === 1 ? '1 chiusa' : `${count} chiuse`),
     none: 'Nessuna sessione',
     addProjectFirst: 'Crea un progetto per iniziare.',
     resume: 'Riprendi',

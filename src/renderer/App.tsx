@@ -10,6 +10,7 @@ import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
 import { DeleteEntriesDialog } from './components/files/file-panel'
 import { MainArea } from './components/main-area'
 import { NewWorktreeDialog } from './components/new-worktree-dialog'
+import { OpenFileDialog } from './components/open-file-dialog'
 import { ProjectSidebar } from './components/project-sidebar'
 import { ProjectTabs } from './components/project-tabs'
 import { QuitDialog } from './components/quit-dialog'
@@ -44,7 +45,7 @@ const SIDEBAR_RESIZING_CLASS =
   'data-resizing:**:data-[slot=sidebar-container]:transition-none data-resizing:**:data-[slot=sidebar-gap]:transition-none'
 
 /**
- * Handles the session shortcuts (⌘1–⌘9, ⌘⇧], ⌘⇧[, ⌘[, ⌘] and ⌘W), the
+ * Handles the session shortcuts (⌘1–⌘9, ⌘⇧], ⌘⇧[, ⌘[, ⌘], ⌘T and ⌘W), the
  * split shortcuts (⌘D, ⌘⇧D, ⌘⌥ and ⌘⌃ with an arrow, ⌘⌃= and ⌘⇧↩), ⌘, for
  * the settings and ⌘⇧E for the file panel wherever the keyboard focus is in
  * the window, terminals, editors and text fields included. The window
@@ -151,6 +152,7 @@ export function App() {
       <RenameSavedSessionDialog />
       <DeleteArchivedSessionDialog />
       <NewWorktreeDialog />
+      <OpenFileDialog />
       <RemoveWorktreeDialog />
       <DeleteWorktreeDialog />
       <CreateProjectDialog />

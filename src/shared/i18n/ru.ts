@@ -99,6 +99,7 @@ export const ru: Messages = {
     endSessionsAndQuit: 'Завершить все сессии и выйти',
     file: 'Файл',
     addProject: 'Создать проект…',
+    newTab: 'Новая вкладка',
     splitRight: 'Разделить вправо',
     splitDown: 'Разделить вниз',
     closeTab: 'Закрыть вкладку',
@@ -181,13 +182,10 @@ export const ru: Messages = {
   newTab: {
     title: 'Новая вкладка',
     browser: 'Браузер',
-    addressOrPath: 'Адрес или путь к файлу',
+    openFile: 'Открыть файл…',
+    fileNameOrPath: 'Имя файла или путь к нему',
     noMatches: 'Ничего не найдено',
     noSuchFile: 'Такого файла нет',
-    words: {
-      terminal: 'терминал консоль командная строка terminal shell',
-      browser: 'браузер веб сайт страница browser',
-    },
   },
 
   sessions: {
@@ -202,7 +200,6 @@ export const ru: Messages = {
     archive: 'В архив',
     archiveNamed: (name) => `Отправить «${name}» в архив`,
     closeNamed: (name) => `Закрыть «${name}»`,
-    closed: (count) => `Закрытые: ${count}`,
     none: 'Нет открытых сессий',
     addProjectFirst: 'Чтобы начать, создайте проект.',
     resume: 'Возобновить',

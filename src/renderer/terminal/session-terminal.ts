@@ -8,7 +8,6 @@ import {
 } from '../../shared/program-status'
 import type { WindowsPty } from '../../shared/windows-pty'
 import { watchOutputParsing } from './output-parsing'
-import { watchShownAddresses } from './shown-addresses'
 import { connectClipboard } from './terminal-clipboard'
 import { TERMINAL_FONT_FAMILY, TERMINAL_FONT_SIZE } from './terminal-font'
 import { connectLinks, connectMarkdownLinks, type NamedMarkdownFiles } from './terminal-links'
@@ -31,8 +30,6 @@ export interface SessionTerminal {
    * answers the queries in that output, and is none of the user's input.
    */
   parsingOutput: () => boolean
-  /** The addresses of the computer the session runs on that it showed (see `watchShownAddresses`). */
-  shownAddresses: () => string[]
 }
 
 export function systemColorScheme(): ColorScheme {
@@ -109,7 +106,6 @@ export function createSessionTerminal(
     fit,
     programStatus: watchProgramStatus(terminal, programStatusChanged, { arrivedAt }),
     parsingOutput: watchOutputParsing(terminal),
-    shownAddresses: watchShownAddresses(terminal),
   }
 }
 

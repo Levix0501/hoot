@@ -94,6 +94,7 @@ export const tr: Messages = {
     endSessionsAndQuit: 'Tüm Oturumları Sonlandır ve Çık',
     file: 'Dosya',
     addProject: 'Proje Oluştur…',
+    newTab: 'Yeni Sekme',
     splitRight: 'Sağa Böl',
     splitDown: 'Aşağıya Böl',
     closeTab: 'Sekmeyi Kapat',
@@ -176,13 +177,10 @@ export const tr: Messages = {
   newTab: {
     title: 'Yeni Sekme',
     browser: 'Tarayıcı',
-    addressOrPath: 'Adres veya dosya yolu',
+    openFile: 'Dosya Aç…',
+    fileNameOrPath: 'Dosya adı veya yolu',
     noMatches: 'Eşleşme yok',
     noSuchFile: 'Böyle bir dosya yok',
-    words: {
-      terminal: 'uçbirim ucbirim kabuk komut satırı konsol terminal shell',
-      browser: 'tarayıcı web internet browser',
-    },
   },
 
   sessions: {
@@ -197,7 +195,6 @@ export const tr: Messages = {
     archive: 'Arşivle',
     archiveNamed: (name) => `“${name}” oturumunu arşivle`,
     closeNamed: (name) => `“${name}” oturumunu kapat`,
-    closed: (count) => `${count} kapalı`,
     none: 'Oturum yok',
     addProjectFirst: 'Başlamak için bir proje oluşturun.',
     resume: 'Sürdür',

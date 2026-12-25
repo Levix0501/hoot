@@ -75,6 +75,7 @@ export const zhTW: Messages = {
     endSessionsAndQuit: '停止所有工作階段並結束 Hoot',
     file: '檔案',
     addProject: '建立專案…',
+    newTab: '新增分頁',
     splitRight: '向右分割',
     splitDown: '向下分割',
     closeTab: '關閉分頁',
@@ -157,13 +158,10 @@ export const zhTW: Messages = {
   newTab: {
     title: '新分頁',
     browser: '瀏覽器',
-    addressOrPath: '網址或檔案路徑',
+    openFile: '開啟檔案…',
+    fileNameOrPath: '檔案名稱或路徑',
     noMatches: '沒有符合的項目',
     noSuchFile: '找不到這個檔案',
-    words: {
-      terminal: '終端機 命令列 terminal shell',
-      browser: '瀏覽器 網頁 browser',
-    },
   },
 
   sessions: {
@@ -178,7 +176,6 @@ export const zhTW: Messages = {
     archive: '封存',
     archiveNamed: (name) => `封存「${name}」`,
     closeNamed: (name) => `關閉「${name}」`,
-    closed: (count) => `${count} 個已關閉`,
     none: '沒有工作階段',
     addProjectFirst: '建立專案即可開始使用。',
     resume: '繼續',

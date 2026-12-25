@@ -11,6 +11,7 @@ export type SessionShortcut =
   | { kind: 'close' }
   | { kind: 'settings' }
   | { kind: 'files' }
+  | { kind: 'new-tab' }
   | { kind: 'split'; side: 'right' | 'bottom' }
   | { kind: 'focus-pane'; direction: Direction }
   | { kind: 'move-divider'; direction: Direction }
@@ -31,12 +32,21 @@ const ARROWS: Readonly<Record<string, Direction>> = {
 }
 
 /**
+ * The digit from 1 to 9 that a key stands for, by its place on the number
+ * row, whatever it types there, or by what it types; `null` for the others.
+ */
+export function digitOf({ code, key }: Pick<KeyboardEvent, 'code' | 'key'>): number | null {
+  const digit = /^Digit([1-9])$/.exec(code)?.[1] ?? /^[1-9]$/.exec(key)?.[0]
+  return digit === undefined ? null : Number(digit)
+}
+
+/**
  * The session command of a key press: ⌘1–⌘9 select the session at that place
  * in the sidebar, ⌘⇧] and ⌘⇧[ the next and previous session, ⌘[ and ⌘] go
  * back and forward among the pages shown (sessions, files, web pages, the
- * projects' own, the Tasks and the Routines page, and the settings), ⌘W closes
- * the current session, file or web page, ⌘, shows the settings, and ⌘⇧E
- * shows or hides the file panel. The panes take the keys of Ghostty's splits:
+ * projects' own, new tabs and the settings), ⌘T opens a new tab, ⌘W closes
+ * the current one, ⌘, shows the settings, and ⌘⇧E shows or hides the file
+ * panel. The panes take the keys of Ghostty's splits:
  * ⌘D splits the focused pane to the right and ⌘⇧D downward, ⌘⌥ and an arrow
  * focus the pane next to it that way, ⌘⌃ and an arrow move its divider that
  * way, ⌘⌃= shares the room evenly, and ⌘⇧↩ zooms it.
@@ -69,9 +79,10 @@ export function sessionShortcut(event: ShortcutKeyEvent): SessionShortcut | null
   }
   if (key === '[') return { kind: 'back' }
   if (key === ']') return { kind: 'forward' }
+  if (key === 't') return { kind: 'new-tab' }
   if (key === 'w') return { kind: 'close' }
   if (key === ',') return { kind: 'settings' }
   if (key === 'd') return { kind: 'split', side: 'right' }
-  const digit = /^Digit([1-9])$/.exec(event.code)?.[1] ?? /^[1-9]$/.exec(event.key)?.[0]
-  return digit ? { kind: 'select', index: Number(digit) - 1 } : null
+  const digit = digitOf(event)
+  return digit === null ? null : { kind: 'select', index: digit - 1 }
 }

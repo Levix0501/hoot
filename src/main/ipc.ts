@@ -53,7 +53,6 @@ import {
   CHATS_FOLDER,
   MAX_ADDED_FILE_BYTES,
   MAX_OPENED_FILE_BYTES,
-  folderKey,
   isMarkdownPath,
   isOutsidePath,
   type AddFileResult,
@@ -81,9 +80,7 @@ import type { IssueNames, IssueNaming } from '../shared/issue-naming'
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
 import type { ChosenFolder, CreateProjectRequest } from '../shared/new-projects'
-import { isBrowserAddress, isLoopbackLink, type RunningPage } from '../shared/browser'
 import { messages } from '../shared/i18n/messages'
-import { runningPages } from './browser/running-pages'
 import {
   ROUTINE_NAME_MAX_LENGTH,
   ROUTINE_PROMPT_MAX_LENGTH,
@@ -2333,24 +2330,6 @@ export function registerIpc(deps: IpcDependencies): void {
     if (file === null || !isMarkdownPath(path.basename(file))) return null
     const stats = await fs.promises.stat(file).catch(() => null)
     return stats?.isFile() === true ? file : null
-  })
-  handle(IpcChannel.runningPages, async (_event, ...args): Promise<RunningPage[]> => {
-    const parsed = z
-      .tuple([...panelFolder, z.array(z.string().max(10_000)).max(50)])
-      .safeParse(args)
-    if (!parsed.success) return []
-    const [root, worktreePath, urls] = parsed.data
-    // Another computer's are at its address, this one's at its own.
-    if (isRemotePath(root)) {
-      const there = urls.filter((url) => isBrowserAddress(url) && !isLoopbackLink(url))
-      return runningPages(there, null)
-    }
-    if ((await deps.folderAccess.folder(root, worktreePath)) === null) return []
-    return runningPages(urls.filter(isLoopbackLink), async (directory) => {
-      // The folder that a file of the server's working directory would be in.
-      const place = await deps.fileOpener.placeOf(path.join(directory, 'server'))
-      return place !== null && folderKey(place.folder) !== (worktreePath ?? root)
-    })
   })
   on(IpcChannel.copyFilePath, (...args) => {
     const parsed = folderEntryArguments.safeParse(args)

@@ -81,6 +81,7 @@ export const ko: Messages = {
     endSessionsAndQuit: '모든 세션을 끝내고 종료',
     file: '파일',
     addProject: '프로젝트 만들기…',
+    newTab: '새 탭',
     splitRight: '오른쪽으로 분할',
     splitDown: '아래로 분할',
     closeTab: '탭 닫기',
@@ -163,13 +164,10 @@ export const ko: Messages = {
   newTab: {
     title: '새 탭',
     browser: '브라우저',
-    addressOrPath: '주소 또는 파일 경로',
+    openFile: '파일 열기…',
+    fileNameOrPath: '파일 이름 또는 경로',
     noMatches: '일치하는 항목 없음',
     noSuchFile: '파일을 찾을 수 없음',
-    words: {
-      terminal: '터미널 셸 쉘 콘솔 terminal shell',
-      browser: '브라우저 웹 인터넷 browser',
-    },
   },
 
   sessions: {
@@ -184,7 +182,6 @@ export const ko: Messages = {
     archive: '보관',
     archiveNamed: (name) => `‘${name}’ 보관`,
     closeNamed: (name) => `‘${name}’ 닫기`,
-    closed: (count) => `닫은 세션 ${count}개`,
     none: '세션 없음',
     addProjectFirst: '시작하려면 프로젝트를 만드세요.',
     resume: '이어하기',

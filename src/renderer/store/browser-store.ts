@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { PageNote } from '../../shared/browser-page'
-import type { PanelFolder } from '../../shared/files'
+import { folderKey, type PanelFolder } from '../../shared/files'
+import { tabStrip } from './session-order'
 
 /**
  * A web page open in a tab of a row of tabs, beside the sessions and files
@@ -11,9 +12,10 @@ import type { PanelFolder } from '../../shared/files'
 export interface BrowserTab {
   /** Its id, which no other browser tab of the window has had. */
   id: string
-  /** The row of tabs it is in, by its key in the layouts (see `tabStrip`). */
-  strip: string
-  /** The folder of that row. */
+  /**
+   * The folder it was opened for, in whose project's row of tabs it is (see
+   * `tabStrip`), and whose sessions work with its page.
+   */
   folder: PanelFolder
   /**
    * The address the page opened at, which its `<webview>` was made with: it
@@ -40,8 +42,8 @@ export interface BrowserTab {
   sending: boolean
   /**
    * When it was opened or shown last, or hoot opened it again, by a count of
-   * those: of the tabs of a row, the one used last is the page hoot's browser
-   * commands work with.
+   * those: of the tabs of a folder, the one used last is the page hoot's
+   * browser commands work with.
    */
   usedAt: number
   /** Whether its page draws while no pane shows it, though no one sees it, for a picture of it. */
@@ -56,23 +58,19 @@ export interface BrowserState {
   /** A pane shows a browser tab now, or no longer. */
   setShown(id: string, shown: boolean): void
   /**
-   * Opens a browser tab at `url`, or a blank one for `null`, in a row of
-   * tabs, of the folder `folder`, and gives its id; where it goes, the
-   * layouts say.
+   * Opens a browser tab at `url`, or a blank one for `null`, for a folder,
+   * and gives its id; where it goes, the layouts say.
    */
-  open(strip: string, folder: PanelFolder, url: string | null): string
+  open(folder: PanelFolder, url: string | null): string
   /** Goes to `url` in a browser tab: a blank one's page opens there. */
   navigate(id: string, url: string): void
   /** Counts a browser tab as used now (see `usedAt`). */
   use(id: string): void
   /** Closes a browser tab, and its page with it. */
   close(id: string): void
-  /** Closes the browser tabs of a row of tabs, as of a folder that left Hoot. */
-  closeStrip(strip: string): void
-  update(
-    id: string,
-    changes: Partial<Omit<BrowserTab, 'id' | 'strip' | 'folder' | 'src' | 'usedAt'>>,
-  ): void
+  /** Closes the browser tabs of a folder that left Hoot, by its key (see `folderKey`). */
+  closeFolder(key: string): void
+  update(id: string, changes: Partial<Omit<BrowserTab, 'id' | 'folder' | 'src' | 'usedAt'>>): void
 }
 
 let opened = 0
@@ -99,7 +97,7 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
   use(id) {
     set((state) => ({ tabs: usedNow(state.tabs, id) }))
   },
-  open(strip, folder, url) {
+  open(folder, url) {
     opened += 1
     uses += 1
     const id = String(opened)
@@ -108,7 +106,6 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
         ...state.tabs,
         {
           id,
-          strip,
           folder,
           src: url,
           url: url ?? '',
@@ -145,10 +142,10 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
     set((state) => ({ tabs: state.tabs.filter((tab) => tab.id !== id) }))
     slotSizes.delete(id)
   },
-  closeStrip(strip) {
+  closeFolder(key) {
     set((state) =>
-      state.tabs.some((tab) => tab.strip === strip)
-        ? { tabs: state.tabs.filter((tab) => tab.strip !== strip) }
+      state.tabs.some((tab) => folderKey(tab.folder) === key)
+        ? { tabs: state.tabs.filter((tab) => folderKey(tab.folder) !== key) }
         : state,
     )
   },
@@ -165,16 +162,17 @@ export function browserTabOf(id: string): BrowserTab | undefined {
 }
 
 /**
- * The browser tab of a row used last (see `usedAt`), which hoot's browser
- * commands work with: none that is blank, which has no page to work with.
+ * The browser tab of a folder, by its key, used last (see `usedAt`), which
+ * hoot's browser commands work with: none that is blank, which has no page
+ * to work with.
  */
 export function lastUsedBrowserTab(
   tabs: readonly BrowserTab[],
-  strip: string,
+  key: string,
 ): BrowserTab | undefined {
   let last: BrowserTab | undefined
   for (const tab of tabs) {
-    if (tab.strip !== strip || tab.src === null) continue
+    if (folderKey(tab.folder) !== key || tab.src === null) continue
     if (last === undefined || tab.usedAt > last.usedAt) last = tab
   }
   return last
@@ -182,7 +180,7 @@ export function lastUsedBrowserTab(
 
 /** The ids of the browser tabs of a row, in the order they opened. */
 export function browserTabIds(tabs: readonly BrowserTab[], strip: string): string[] {
-  return tabs.filter((tab) => tab.strip === strip).map((tab) => tab.id)
+  return tabs.filter((tab) => tabStrip(tab.folder) === strip).map((tab) => tab.id)
 }
 
 /** A size in CSS pixels. */

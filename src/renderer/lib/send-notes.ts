@@ -1,5 +1,6 @@
 import { BROWSER_SKILL, notesParts, pasteSafe } from '../../shared/browser'
 import { BrowserMessage } from '../../shared/browser-page'
+import { folderKey } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
 import {
   getSessionTerminal,
@@ -106,15 +107,12 @@ export async function sendNotes(tabId: string, sessionId: string): Promise<void>
   }
 }
 
-/**
- * Shows a session that was sent notes beside the page, when it is in
- * another pane of the page's row, which every session sent notes is in.
- */
+/** Shows a session that was sent notes beside the page, when it has its tab in another pane. */
 function showSent(tabId: string, session: UiSession): void {
   const tab = browserTabOf(tabId)
   if (tab === undefined) return
   const state = useAppStore.getState()
-  const strip = tab.strip
+  const strip = tabStrip(tab.folder)
   const layout = layoutIn(state, strip)
   const own = layout === null ? null : paneOf(layout, sessionTab(tabKey(session)))
   const page = layout === null ? null : paneOf(layout, browserTab(tabId))
@@ -146,8 +144,8 @@ function whenReady(sessionId: string): Promise<boolean> {
 }
 
 /**
- * Starts a session of an agent, by its id, in the row of a browser tab, and
- * sends it the tab's notes once it is ready: beside the page, in the pane
+ * Starts a session of an agent, by its id, in the folder of a browser tab,
+ * and sends it the tab's notes once it is ready: beside the page, in the pane
  * next to the page's, or in a new one split off its left side.
  */
 export async function sendNotesToNewSession(tabId: string, agentId: string): Promise<void> {
@@ -155,7 +153,8 @@ export async function sendNotesToNewSession(tabId: string, agentId: string): Pro
   if (tab === undefined || tab.notes.length === 0) return
   const app = useAppStore.getState()
   const before = new Set(app.sessions.map((session) => session.id))
-  const layout = layoutIn(app, tab.strip)
+  const strip = tabStrip(tab.folder)
+  const layout = layoutIn(app, strip)
   const page = layout === null ? null : paneOf(layout, browserTab(tabId))
   const beside =
     layout === null || page === null
@@ -163,12 +162,14 @@ export async function sendNotesToNewSession(tabId: string, agentId: string): Pro
       : (neighborPane(layout, page, 'left') ?? neighborPane(layout, page, 'right'))
   const start = () =>
     app.newWorktreeSession(tab.folder.projectRoot, tab.folder.worktreePath, agentId)
-  if (beside !== null) app.startInPane(tab.strip, beside, start)
+  if (beside !== null) app.startInPane(strip, beside, start)
   else await start()
   const found = () =>
     useAppStore
       .getState()
-      .sessions.find((session) => !before.has(session.id) && tabStrip(session) === tab.strip)
+      .sessions.find(
+        (session) => !before.has(session.id) && folderKey(session) === folderKey(tab.folder),
+      )
   const added = await new Promise<UiSession | undefined>((resolve) => {
     const startedAt = Date.now()
     const look = () => {
@@ -180,7 +181,7 @@ export async function sendNotesToNewSession(tabId: string, agentId: string): Pro
   })
   if (added === undefined) return
   if (beside === null && page !== null) {
-    useAppStore.getState().splitWithTab(tab.strip, sessionTab(tabKey(added)), page, 'left')
+    useAppStore.getState().splitWithTab(strip, sessionTab(tabKey(added)), page, 'left')
   }
   if (await whenReady(added.id)) await sendNotes(tabId, added.id)
   else if (sessionOf(added.id)?.status !== 'exited') {

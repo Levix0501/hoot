@@ -228,11 +228,11 @@ export type SessionStartAnswer = { ok: true; worktreePath: string } | { ok: fals
  * What hoot's browser commands ask of the window, which answers with
  * `answerBrowserTab` under the request's id, but for `release`:
  *
- * - `find`: the page beside the session, of the browser tabs of its row of
- *   tabs the one shown or opened last.
+ * - `find`: the page beside the session, of the browser tabs of its folder
+ *   the one shown or opened last.
  * - `open`: opens `url` beside the session, in a tab of the pane right of its
  *   own, else left of it, else in its own, without showing it; the tab of the
- *   row at that address, when there is one, instead.
+ *   folder at that address, when there is one, instead.
  * - `capture`: the page draws while no pane shows it, though no one sees it,
  *   so that a picture can be taken of it, until `release`.
  */
@@ -278,6 +278,12 @@ export interface WindowState {
    * another computer's as `remotePath` makes it; the others have theirs.
    */
   hiddenProjects: string[]
+  /**
+   * Which of this computer's sessions had tabs, in the order of the tabs, by
+   * their tab keys (see `tabKey`); `null` before Hoot kept them, when every
+   * session had its tab.
+   */
+  sessionTabs: string[] | null
   /** Whether the file panel is shown and how wide its parts are, as they were left. */
   filePanel: FilePanelLayout
   /**
@@ -389,6 +395,7 @@ export const IpcChannel = {
   setSidebarWidth: 'window:set-sidebar-width',
   setSidebarProject: 'window:set-sidebar-project',
   setHiddenProjects: 'window:set-hidden-projects',
+  setSessionTabs: 'window:set-session-tabs',
   toggleSidebarRequested: 'window:toggle-sidebar-requested',
   setFilePanelOpen: 'window:set-file-panel-open',
   setFileTreeWidth: 'window:set-file-tree-width',
@@ -806,6 +813,8 @@ export interface HootApi {
   setSidebarProject(root: string): void
   /** Saves which projects' tabs are hidden, by their roots, so that Hoot opens with them as they were left. */
   setHiddenProjects(roots: string[]): void
+  /** Saves which sessions have tabs, by their tab keys, so that they have them when Hoot opens again. */
+  setSessionTabs(keys: string[]): void
   /** The application menu asked to show or hide the sidebar. */
   onToggleSidebarRequested(listener: () => void): () => void
   /** Saves whether the file panel is shown, so that Hoot opens with it as it was left. */
@@ -1035,10 +1044,12 @@ export interface HootApi {
     source: string,
   ): Promise<AddFileResult>
   /**
-   * Follows `entries` of a file panel's folder, its open files and expanded
-   * folders, in place of what was followed before; nothing for `null`.
+   * Follows entries of folders with files in the row of tabs shown, in place
+   * of what was followed before: the open files of each, and of the first,
+   * whose file panel shows, also the folders expanded there. Of another
+   * computer's folders, only the first is followed.
    */
-  watchFiles(folder: PanelFolder | null, entries: string[]): void
+  watchFiles(followed: { folder: PanelFolder; entries: string[] }[]): void
   /** An entry followed with `watchFiles` changed, appeared or went away; `folder` is its root. */
   onFilesChanged(listener: (folder: string, entry: string) => void): () => void
   /** Shows an entry of a file panel's folder in Finder (File Explorer on Windows). */

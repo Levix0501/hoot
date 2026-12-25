@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHATS_FOLDER } from '../../shared/files'
-import {
-  CHAT_TABS,
-  inTabOrder,
-  projectRow,
-  relativeSession,
-  sidebarOrder,
-  tabKey,
-  tabStrip,
-} from './session-order'
+import { CHAT_TABS, relativeSession, sidebarOrder, tabKey, tabStrip } from './session-order'
 
 const project = (root: string) => ({ id: root.charCodeAt(1), root, name: root.slice(1) })
 
@@ -77,74 +69,11 @@ describe('relativeSession', () => {
 })
 
 describe('tabStrip', () => {
-  it("is the root of a session's worktree, and its project's for the project's own folder", () => {
-    expect(tabStrip({ projectRoot: '/G', worktreePath: '/W/G/a-tree' })).toBe('/W/G/a-tree')
-    expect(tabStrip({ projectRoot: '/G', worktreePath: null })).toBe('/G')
-  })
-})
-
-/** A session in a project's own folder, or in one of its worktrees. */
-function own(projectRoot: string, worktreePath: string | null = null) {
-  return { projectRoot, worktreePath }
-}
-
-describe('projectRow', () => {
-  // Sessions in G's own folder, in two of its worktrees and in H.
-  const sessions = [own('/G'), own('/G', '/W/G/a-tree'), own('/H'), own('/G', '/W/G/b-tree')]
-
-  it("is the project's row the main area showed last", () => {
-    expect(projectRow('/G', sessions, {}, [], ['/H', '/W/G/b-tree', '/G'])).toBe('/W/G/b-tree')
-    expect(projectRow('/G', sessions, {}, [], ['/G', '/W/G/b-tree'])).toBe('/G')
-    expect(projectRow('/H', sessions, {}, [], ['/W/G/a-tree', '/H'])).toBe('/H')
-  })
-
-  it("is the project's first row with tabs open when the main area showed none of them", () => {
-    expect(projectRow('/G', sessions, {}, [], [])).toBe('/G')
-    expect(projectRow('/G', sessions.slice(1), {}, [], ['/H'])).toBe('/W/G/a-tree')
-  })
-
-  it('passes over the rows shown before that no longer have tabs open', () => {
-    expect(projectRow('/G', sessions, {}, [], ['/W/G/gone', '/W/G/a-tree'])).toBe('/W/G/a-tree')
-  })
-
-  it('counts the files open in the rows of the project, after the sessions', () => {
-    const files = {
-      '/W/G/d-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/d-tree' }, tabs: ['f'] },
-      '/W/G/e-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/e-tree' }, tabs: [] },
-      '/H': { folder: { projectRoot: '/H', worktreePath: null }, tabs: ['f'] },
-    }
-    const session = own('/G', '/W/G/c-tree')
-    expect(projectRow('/G', [session], files, [], [])).toBe('/W/G/c-tree')
-    expect(projectRow('/G', [session], files, [], ['/W/G/d-tree'])).toBe('/W/G/d-tree')
-    expect(projectRow('/G', [], files, [], ['/W/G/e-tree', '/H'])).toBe('/W/G/d-tree')
-  })
-
-  it('counts the web pages open in the rows of the project, after the sessions and files', () => {
-    const files = {
-      '/W/G/d-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/d-tree' }, tabs: ['f'] },
-    }
-    const browsers = [
-      { strip: '/H', folder: { projectRoot: '/H', worktreePath: null } },
-      { strip: '/W/G/a-tree', folder: { projectRoot: '/G', worktreePath: '/W/G/a-tree' } },
-    ]
-    expect(projectRow('/G', [], {}, browsers, [])).toBe('/W/G/a-tree')
-    expect(projectRow('/G', [], files, browsers, [])).toBe('/W/G/d-tree')
-    expect(projectRow('/G', [], files, browsers, ['/H', '/W/G/a-tree'])).toBe('/W/G/a-tree')
-    expect(projectRow('/O', [], files, browsers, [])).toBeNull()
-  })
-
-  it("counts the project's own pages in its own row, after all else", () => {
-    const session = own('/G', '/W/G/c-tree')
-    expect(projectRow('/G', [], {}, [], [], true)).toBe('/G')
-    expect(projectRow('/G', [session], {}, [], [], true)).toBe('/W/G/c-tree')
-    expect(projectRow('/G', [session], {}, [], ['/H', '/G'], true)).toBe('/G')
-  })
-
-  it('is none while no tab is open in the project', () => {
-    expect(projectRow('/O', sessions, {}, [], ['/O'])).toBeNull()
-    // Nor in the row of no folder, which no project's page shows.
-    const files = { [CHAT_TABS]: { folder: CHATS_FOLDER, tabs: ['f'] } }
-    expect(projectRow('/O', [], files, [], [CHAT_TABS])).toBeNull()
+  it('is one row for a project, for its own folder and its worktrees together', () => {
+    expect(tabStrip({ projectRoot: '/G' })).toBe('/G')
+    const session = { id: 's1', projectRoot: '/G', worktreePath: '/W/G/a-tree' }
+    expect(tabStrip(session)).toBe('/G')
+    expect(tabStrip(CHATS_FOLDER)).toBe(CHAT_TABS)
   })
 })
 
@@ -152,25 +81,5 @@ describe('tabKey', () => {
   it("is a saved session's id for its session, and a session's own id otherwise", () => {
     expect(tabKey({ id: 's1', savedSessionId: 'v1' })).toBe('v1')
     expect(tabKey({ id: 's3', savedSessionId: null })).toBe('s3')
-  })
-})
-
-describe('inTabOrder', () => {
-  const tabs = [
-    { key: 'a', createdAt: 1 },
-    { key: 'c', createdAt: 3 },
-    { key: 'b', createdAt: 2 },
-    { key: 'd', createdAt: 4 },
-  ]
-  const keys = (order: readonly string[]) =>
-    inTabOrder(tabs, (tab) => tab.key, order).map((tab) => tab.key)
-
-  it('puts the tabs in the order they were made when none was dragged', () => {
-    expect(keys([])).toEqual(['a', 'b', 'c', 'd'])
-  })
-
-  it('puts the tabs in the order given, and the others after them in the order they were made', () => {
-    expect(keys(['c', 'a'])).toEqual(['c', 'a', 'b', 'd'])
-    expect(keys(['gone', 'd', 'b', 'c', 'a'])).toEqual(['d', 'b', 'c', 'a'])
   })
 })

@@ -17,6 +17,10 @@ import {
   type PageHistory,
 } from './page-history'
 
+/** The folder of the files, and a worktree of its project. */
+const G = { projectRoot: '/G', worktreePath: null }
+const worktree = { projectRoot: '/G', worktreePath: '/W/G/x' }
+
 /**
  * Session pages by session id, pages of files by name, a project's own three,
  * another's default page, and the settings.
@@ -26,9 +30,9 @@ const page = {
   s2: sessionPage('s2'),
   s3: sessionPage('s3'),
   tasks: projectPage('/G', 'tasks'),
-  a: filePage('/G', 'a.ts'),
-  b: filePage('/G', 'b.ts'),
-  c: filePage('/G', 'c.ts'),
+  a: filePage(G, 'a.ts'),
+  b: filePage(G, 'b.ts'),
+  c: filePage(G, 'c.ts'),
   G: projectPage('/G'),
   H: projectPage('/H'),
   routines: projectPage('/G', 'routines'),
@@ -73,12 +77,10 @@ describe('samePage', () => {
   })
 
   it('takes a file in another folder for another page', () => {
-    expect(samePage(filePage('/G', 'a.ts'), { kind: 'file', folder: '/G', path: 'a.ts' })).toBe(
-      true,
-    )
-    expect(samePage(filePage('/G', 'a.ts'), filePage('/W/G/x', 'a.ts'))).toBe(false)
-    expect(samePage(filePage('/G', 'a.ts'), filePage('/G', 'b.ts'))).toBe(false)
-    expect(samePage(filePage('/G', 'a.ts'), page.s1)).toBe(false)
+    expect(samePage(page.a, { kind: 'file', folder: { ...G }, path: 'a.ts' })).toBe(true)
+    expect(samePage(page.a, filePage(worktree, 'a.ts'))).toBe(false)
+    expect(samePage(page.a, page.b)).toBe(false)
+    expect(samePage(page.a, page.s1)).toBe(false)
   })
 
   it('takes each own page of each project for another page', () => {
@@ -282,7 +284,7 @@ describe('going back and forward among pages', () => {
   it("leaves a project's tasks once when the file shown between two visits of them closes", () => {
     let shown = visit(visit(visit(visit(emptyHistory, page.tasks), page.b), page.tasks), {
       kind: 'file',
-      folder: '/G',
+      folder: G,
       path: 'b.ts',
     })
     shown = forget(shown, files('b.ts'))

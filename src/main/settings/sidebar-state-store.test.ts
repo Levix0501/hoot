@@ -200,3 +200,28 @@ describe('SidebarStateStore: hidden tabs', () => {
     expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
   })
 })
+
+describe('SidebarStateStore: session tabs', () => {
+  it('knows of none when nothing was saved, without writing anything', () => {
+    expect(new SidebarStateStore(directory).sessionTabs).toBeNull()
+    expect(fs.existsSync(file)).toBe(false)
+  })
+
+  it('saves which sessions have tabs, in their order, also none, across instances', () => {
+    const first = new SidebarStateStore(directory)
+    first.setSessionTabs(['s2', 's1'])
+    expect(first.sessionTabs).toEqual(['s2', 's1'])
+    expect(saved()).toEqual({ sessionTabs: ['s2', 's1'] })
+    const reopened = new SidebarStateStore(directory)
+    expect(reopened.sessionTabs).toEqual(['s2', 's1'])
+    reopened.setSessionTabs([])
+    expect(new SidebarStateStore(directory).sessionTabs).toEqual([])
+  })
+
+  it('leaves out saved values that are not keys', () => {
+    writeSettings({ sessionTabs: ['s1', 3, null] })
+    expect(new SidebarStateStore(directory).sessionTabs).toEqual(['s1'])
+    writeSettings({ sessionTabs: 'all' })
+    expect(new SidebarStateStore(directory).sessionTabs).toBeNull()
+  })
+})

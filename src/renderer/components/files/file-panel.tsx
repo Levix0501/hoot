@@ -10,7 +10,7 @@ import {
 import { PanelRightIcon } from 'lucide-react'
 import { trashName } from '../../../shared/file-manager'
 import { FILE_TREE_WIDTH, draggedPanelEdge } from '../../../shared/file-panel'
-import { entryName, isFolderPath, type PanelFolder } from '../../../shared/files'
+import { entryName, folderKey, isFolderPath, type PanelFolder } from '../../../shared/files'
 import { messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { rich, useMessages } from '../../lib/messages'
@@ -269,7 +269,7 @@ function FilePanelContent({
       data-testid="file-panel"
     >
       <ResizeEdge onPointerDown={dragPanelEdge} />
-      <FileTreePane folder={folder} />
+      <FileTreePane key={folderKey(folder)} folder={folder} />
     </div>
   )
 }

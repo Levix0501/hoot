@@ -158,7 +158,6 @@ export const en = {
   tabs: {
     label: 'Tabs',
     resizePanes: 'Resize panes',
-    closeSession: 'Close Session',
     closeFile: 'Close File',
     newPage: 'New Page',
     closePage: 'Close Page',

@@ -146,7 +146,6 @@ export const zhTW: Messages = {
   tabs: {
     label: '分頁',
     resizePanes: '調整窗格大小',
-    closeSession: '關閉工作階段',
     closeFile: '關閉檔案',
     newPage: '新網頁',
     closePage: '關閉網頁',

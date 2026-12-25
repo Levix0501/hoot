@@ -1,5 +1,6 @@
 import { PlusIcon } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
+import { folderKey } from '../../../shared/files'
 import { CODING_TOOL_IDS } from '../../../shared/tools'
 import { useMessages } from '../../lib/messages'
 import { sendNotes, sendNotesToNewSession } from '../../lib/send-notes'
@@ -11,7 +12,6 @@ import {
   useAppStore,
 } from '../../store/app-store'
 import type { BrowserTab } from '../../store/browser-store'
-import { tabStrip } from '../../store/session-order'
 import { dropdownMenuParts } from '../menu-parts'
 import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { AgentIcon } from '../provider-icon'
@@ -30,7 +30,7 @@ import {
 
 /**
  * Send, with how many notes are pinned on a browser tab's page: its menu
- * lists the agents' sessions of the tab's row, in the order of their tabs,
+ * lists the agents' sessions of the tab's folder, in the sidebar's order,
  * with their lights, one of which is sent the notes (see `sendNotes`), and
  * after them New Session ▸, whose agents start a session beside the page
  * that is sent them once it is ready.
@@ -41,7 +41,7 @@ export function SendNotesButton({ tab }: { tab: BrowserTab }) {
     useShallow((state) =>
       orderedSessions(state).filter(
         (session) =>
-          tabStrip(session) === tab.strip &&
+          folderKey(session) === folderKey(tab.folder) &&
           session.status !== 'exited' &&
           (CODING_TOOL_IDS as readonly string[]).includes(session.toolId),
       ),

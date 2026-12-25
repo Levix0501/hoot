@@ -1,6 +1,5 @@
 import { useShallow } from 'zustand/react/shallow'
-import { pageTab, shownFolder, useAppStore } from '../store/app-store'
-import { useFilesStore } from '../store/files-store'
+import { pageFolder, pageTab, useAppStore } from '../store/app-store'
 import { showChanges, useReview } from '../store/review-store'
 import { CHAT_TABS } from '../store/session-order'
 import { NoSession, WorkspacePage } from './session-area'
@@ -8,42 +7,26 @@ import { ChangesPanel } from './tasks/changes-panel'
 import { WorkPanel } from './tasks/work-panel'
 
 /**
- * The row of tabs of the current page, and the folder it is of; `null` for
- * the row of no folder.
+ * The row of tabs of the current page, and the folder the page is of, which
+ * is `null` in the row of no folder; `null` without a row.
  */
 function useShownRow(): {
   strip: string
   projectRoot: string | null
   worktreePath: string | null
 } | null {
-  const shown = useAppStore(
+  return useAppStore(
     useShallow((state) => {
-      const row = pageTab(state, state.currentPage)
-      if (row === null) return null
-      const file = state.currentPage?.kind === 'file'
-      // A file's folder follows the open files, below.
-      const folder = file ? null : shownFolder(state, useFilesStore.getState().folders)
+      const strip = pageTab(state, state.currentPage)?.strip
+      const folder = pageFolder(state, state.currentPage)
+      if (strip === undefined || (folder === null && strip !== CHAT_TABS)) return null
       return {
-        strip: row.strip,
+        strip,
         projectRoot: folder?.projectRoot ?? null,
         worktreePath: folder?.worktreePath ?? null,
-        file,
       }
     }),
   )
-  const folder = useFilesStore((state) =>
-    shown?.file === true ? state.folders[shown.strip]?.folder : undefined,
-  )
-  if (shown === null) return null
-  if (shown.strip === CHAT_TABS)
-    return { strip: shown.strip, projectRoot: null, worktreePath: null }
-  if (shown.file) {
-    return folder === undefined
-      ? null
-      : { strip: shown.strip, projectRoot: folder.projectRoot, worktreePath: folder.worktreePath }
-  }
-  if (shown.projectRoot === null) return null
-  return { strip: shown.strip, projectRoot: shown.projectRoot, worktreePath: shown.worktreePath }
 }
 
 /** The panes of the current page's row of tabs, or the empty page without a page. */

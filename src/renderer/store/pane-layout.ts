@@ -11,10 +11,10 @@ import type { ProjectPageKind } from './page-history'
  */
 
 /**
- * A tab: a session's, by its tab key (see `tabKey`), a file's, by its path
- * in its folder, a web page's, by its browser tab's id (see
- * `browser-store.ts`), or one of a project's own pages, in the row of the
- * project's own folder, which is open for as long as it has its tab.
+ * A tab: a session's, by its tab key (see `tabKey`), a file's, by the key of
+ * its folder (see `folderKey`) and its path there, a web page's, by its
+ * browser tab's id (see `browser-store.ts`), or one of a project's own pages,
+ * which is open for as long as it has its tab.
  */
 export type PaneTab =
   | `session:${string}`
@@ -26,8 +26,8 @@ export function sessionTab(key: string): PaneTab {
   return `session:${key}`
 }
 
-export function fileTab(path: string): PaneTab {
-  return `file:${path}`
+export function fileTab(folder: string, path: string): PaneTab {
+  return `file:${folder}\0${path}`
 }
 
 export function browserTab(id: string): PaneTab {
@@ -41,7 +41,7 @@ export function projectPageTab(page: ProjectPageKind): PaneTab {
 /** What a tab stands for. */
 export type TabTarget =
   | { kind: 'session'; key: string }
-  | { kind: 'file'; path: string }
+  | { kind: 'file'; folder: string; path: string }
   | { kind: 'browser'; id: string }
   | { kind: 'page'; page: ProjectPageKind }
 
@@ -51,7 +51,8 @@ export function tabTarget(tab: PaneTab): TabTarget {
   if (tab.startsWith('page:')) {
     return { kind: 'page', page: tab.slice('page:'.length) as ProjectPageKind }
   }
-  return { kind: 'file', path: tab.slice('file:'.length) }
+  const [folder, path] = tab.slice('file:'.length).split('\0') as [string, string]
+  return { kind: 'file', folder, path }
 }
 
 export interface Pane {
@@ -128,6 +129,16 @@ export function paneOf(layout: PaneLayout, tab: PaneTab): string | null {
     if (pane.tabs.includes(tab)) return id
   }
   return null
+}
+
+/**
+ * Of the tabs of a row, those that another one of another folder shares its
+ * name with, as a file open from two worktrees does.
+ */
+export function lookAlikes<T extends { name: string; folder: string }>(tabs: readonly T[]): T[] {
+  return tabs.filter(({ name, folder }) =>
+    tabs.some((other) => other.name === name && other.folder !== folder),
+  )
 }
 
 /** The panes in the order they read: left to right, top to bottom. */
@@ -644,8 +655,9 @@ export function hasProjectPage(layout: PaneLayout): boolean {
 /**
  * The layout holding just the tabs `open` holds, and its tabs of a project's
  * own pages, which are open there alone: without the others, and with those
- * it lacks in its focused pane, after the tabs there; panes without tabs
- * leave it, but `keep`. `null` once it has no tab and nothing to keep.
+ * it lacks in its focused pane, after the tabs there, but for the sessions',
+ * which have tabs only once they are shown; panes without tabs leave it, but
+ * `keep`. `null` once it has no tab and nothing to keep.
  */
 export function withOpenTabs(
   layout: PaneLayout,
@@ -662,7 +674,8 @@ export function withOpenTabs(
   }
   const have = new Set(layoutTabs(kept))
   for (const tab of open) {
-    if (!have.has(tab)) kept = placeTab(kept, tab, focusedPane(kept), undefined, false)
+    if (have.has(tab) || tabTarget(tab).kind === 'session') continue
+    kept = placeTab(kept, tab, focusedPane(kept), undefined, false)
   }
   if (layoutTabs(kept).length === 0 && (keep === null || kept.panes[keep] === undefined)) {
     return null

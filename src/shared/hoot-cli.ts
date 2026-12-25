@@ -262,7 +262,7 @@ export type HookEventAnswer = { ok: true } | { ok: false; message: string }
 
 /**
  * The page beside a session, which hoot's browser commands work with: of the
- * browser tabs in the session's row of tabs, the one shown or opened last.
+ * browser tabs of the session's folder, the one shown or opened last.
  */
 export interface HootBrowserPage {
   url: string

@@ -37,8 +37,9 @@ export function ArchiveButtonRoom({ open }: { open: boolean }) {
 /**
  * The close button of an open session's row in the sidebar, where the row's
  * light is, at its right end: it shows while the pointer is on the row or the
- * keyboard focus in it, and closes the session as its tab's close button
- * does. `name` is the session's, as its row shows it.
+ * keyboard focus in it, and closes the session, its agent with it, where its
+ * tab's close button closes the tab alone. `name` is the session's, as its
+ * row shows it.
  */
 export function SessionCloseButton({
   session,

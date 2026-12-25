@@ -19,6 +19,7 @@ import {
 } from '../../store/browser-store'
 import { isSettingsPage } from '../../store/page-history'
 import { browserTab } from '../../store/pane-layout'
+import { tabStrip } from '../../store/session-order'
 import { pageAnchor } from './browser-pane'
 
 /** The size a page takes before a pane has shown it. */
@@ -63,7 +64,8 @@ const PageView = memo(function PageView({
 }) {
   const t = useMessages()
   const ref = useRef<WebviewElement | null>(null)
-  const { id, strip } = tab
+  const { id } = tab
+  const strip = tabStrip(tab.folder)
 
   // A page that is ready says it in the language picked meanwhile.
   useEffect(() => {
@@ -190,7 +192,7 @@ export function BrowserLayer() {
       const id = browserTabOfContents(contentsId)
       const tab = id === null ? undefined : browserTabOf(id)
       if (tab === undefined) return
-      useAppStore.getState().openBrowser(tab.strip, tab.folder, url, { focus: !background })
+      useAppStore.getState().openBrowser(tab.folder, url, { focus: !background })
     })
     const stopKeys = api.onBrowserKey((contentsId, key) => {
       const id = browserTabOfContents(contentsId)

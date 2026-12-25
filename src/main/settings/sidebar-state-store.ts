@@ -11,6 +11,8 @@ interface StoredSettings {
   sidebarProject?: string
   /** The roots of the projects whose tabs are hidden, made the same way; every other one has its tab. */
   hiddenProjects?: string[]
+  /** Which sessions have tabs, in the order of the tabs, by the keys the window gives them. */
+  sessionTabs?: string[]
 }
 
 function isProjectRoot(value: unknown): value is string {
@@ -18,11 +20,12 @@ function isProjectRoot(value: unknown): value is string {
 }
 
 /**
- * Whether the sidebar is expanded, how wide it is, which project it shows
- * and which projects' tabs are hidden, kept in `settings.json` in the user
- * data directory, next to the launch settings, so that Hoot opens with them
- * as they were left. Conf reads the file before every change and writes all
- * of it, so the settings do not overwrite each other.
+ * Whether the sidebar is expanded, how wide it is, which project it shows,
+ * which projects' tabs are hidden and which sessions have tabs, kept in
+ * `settings.json` in the user data directory, next to the launch settings, so
+ * that Hoot opens with them as they were left. Conf reads the file before
+ * every change and writes all of it, so the settings do not overwrite each
+ * other.
  */
 export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }> {
   private readonly config: Conf<StoredSettings>
@@ -30,6 +33,7 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
   private sidebarWidth: number
   private shownProject: string | null
   private hidden: string[]
+  private tabs: string[] | null
 
   constructor(directory: string) {
     super()
@@ -48,6 +52,10 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     // A project has its tab until it is hidden for the first time.
     const storedHidden: unknown = this.config.get('hiddenProjects')
     this.hidden = Array.isArray(storedHidden) ? storedHidden.filter(isProjectRoot) : []
+    const storedTabs: unknown = this.config.get('sessionTabs')
+    this.tabs = Array.isArray(storedTabs)
+      ? storedTabs.filter((key) => typeof key === 'string')
+      : null
   }
 
   get open(): boolean {
@@ -115,6 +123,22 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     } catch (error) {
       // The tabs stay as they are until Hoot quits.
       console.error("Could not save which projects' tabs are hidden:", error)
+    }
+  }
+
+  /** Which sessions have tabs, by the keys of the tabs; `null` until it is recorded for the first time. */
+  get sessionTabs(): string[] | null {
+    return this.tabs
+  }
+
+  /** Records which sessions have tabs, by the keys of the tabs, and saves it. */
+  setSessionTabs(keys: string[]): void {
+    this.tabs = keys
+    try {
+      this.config.set('sessionTabs', keys)
+    } catch (error) {
+      // The tabs stay as they are until Hoot quits.
+      console.error('Could not save which sessions have tabs:', error)
     }
   }
 }

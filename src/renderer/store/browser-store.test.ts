@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  browserTabIds,
   browserTabOf,
   lastUsedBrowserTab,
   setWebview,
@@ -8,22 +9,22 @@ import {
 } from './browser-store'
 
 const folder = { projectRoot: '/work/gamma', worktreePath: null }
+const worktree = { projectRoot: '/work/gamma', worktreePath: '/trees/gamma/one' }
 
 beforeEach(() => {
   useBrowserStore.setState({ tabs: [], shown: [] })
 })
 
-/** The tab of a row hoot's browser commands work with, by its address. */
-const last = (strip: string) =>
-  lastUsedBrowserTab(useBrowserStore.getState().tabs, strip)?.url ?? null
+/** The tab of a folder, by its key, hoot's browser commands work with, by its address. */
+const last = (key: string) => lastUsedBrowserTab(useBrowserStore.getState().tabs, key)?.url ?? null
 
 describe('the browser tab hoot works with', () => {
-  it('is the one of its row opened, shown or used last', () => {
+  it('is the one of its folder opened, shown or used last', () => {
     const store = useBrowserStore.getState()
     expect(last('/work/gamma')).toBeNull()
-    const first = store.open('/work/gamma', folder, 'http://localhost:5173/')
-    const second = store.open('/work/gamma', folder, 'http://localhost:6006/')
-    store.open('/work/hotel', { projectRoot: '/work/hotel', worktreePath: null }, 'http://x/')
+    const first = store.open(folder, 'http://localhost:5173/')
+    const second = store.open(folder, 'http://localhost:6006/')
+    store.open({ projectRoot: '/work/hotel', worktreePath: null }, 'http://x/')
     expect(last('/work/gamma')).toBe('http://localhost:6006/')
     store.setShown(first, true)
     expect(last('/work/gamma')).toBe('http://localhost:5173/')
@@ -41,9 +42,9 @@ describe('the browser tab hoot works with', () => {
 
   it('is none that is blank, until an address is typed in it', () => {
     const store = useBrowserStore.getState()
-    const blank = store.open('/work/gamma', folder, null)
+    const blank = store.open(folder, null)
     expect(last('/work/gamma')).toBeNull()
-    store.open('/work/gamma', folder, 'http://localhost:5173/')
+    store.open(folder, 'http://localhost:5173/')
     store.use(blank)
     expect(last('/work/gamma')).toBe('http://localhost:5173/')
     store.navigate(blank, 'http://localhost:6006/')
@@ -51,10 +52,25 @@ describe('the browser tab hoot works with', () => {
   })
 })
 
+const row = (strip: string) => browserTabIds(useBrowserStore.getState().tabs, strip)
+
+describe("a project's browser tabs", () => {
+  it('are in one row, those of its worktrees too, each working with its own folder', () => {
+    const store = useBrowserStore.getState()
+    const own = store.open(folder, 'http://localhost:5173/')
+    const theirs = store.open(worktree, 'http://localhost:6006/')
+    expect(row('/work/gamma')).toEqual([own, theirs])
+    expect(last('/work/gamma')).toBe('http://localhost:5173/')
+    expect(last('/trees/gamma/one')).toBe('http://localhost:6006/')
+    store.closeFolder('/trees/gamma/one')
+    expect(row('/work/gamma')).toEqual([own])
+  })
+})
+
 describe('going to an address in a browser tab', () => {
   it("opens a blank one's page there, and has a page it shows load it", () => {
     const store = useBrowserStore.getState()
-    const id = store.open('/work/gamma', folder, null)
+    const id = store.open(folder, null)
     expect(browserTabOf(id)).toMatchObject({ src: null, url: '', loading: false })
     store.navigate(id, 'http://localhost:5173/')
     const opened = { src: 'http://localhost:5173/', url: 'http://localhost:5173/', loading: true }

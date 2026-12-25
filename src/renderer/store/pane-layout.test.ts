@@ -10,6 +10,7 @@ import {
   focusPane,
   hasProjectPage,
   layoutTabs,
+  lookAlikes,
   movedDivider,
   neighborPane,
   newLayout,
@@ -36,7 +37,7 @@ import {
 const a = sessionTab('a')
 const b = sessionTab('b')
 const c = sessionTab('c')
-const f = fileTab('src/f.ts')
+const f = fileTab('/G', 'src/f.ts')
 
 /** A layout of one pane `p1` holding `tabs`, the first shown. */
 function onePane(...tabs: ReturnType<typeof sessionTab>[]): PaneLayout {
@@ -54,7 +55,11 @@ function twoPanes(): PaneLayout {
 describe('tabs', () => {
   it("names sessions, files and a project's own pages apart", () => {
     expect(tabTarget(sessionTab('s:1'))).toEqual({ kind: 'session', key: 's:1' })
-    expect(tabTarget(fileTab('a/session:b'))).toEqual({ kind: 'file', path: 'a/session:b' })
+    expect(tabTarget(fileTab('/G', 'a/session:b'))).toEqual({
+      kind: 'file',
+      folder: '/G',
+      path: 'a/session:b',
+    })
     expect(tabTarget(projectPageTab('tasks'))).toEqual({ kind: 'page', page: 'tasks' })
     expect(hasProjectPage(onePane(a, projectPageTab('tasks')))).toBe(true)
     expect(hasProjectPage(onePane(a, f))).toBe(false)
@@ -62,7 +67,7 @@ describe('tabs', () => {
 })
 
 describe('placeTabBeside', () => {
-  const t = fileTab('docs/beside.md')
+  const t = fileTab('/G', 'docs/beside.md')
 
   it('splits a pane off the right of the only pane, and shows the tab there', () => {
     const layout = placeTabBeside(onePane(a, b), t, 'p2')
@@ -153,7 +158,7 @@ describe('removeTab', () => {
 })
 
 describe('renameTabs', () => {
-  const g = fileTab('lib/f.ts')
+  const g = fileTab('/G', 'lib/f.ts')
   const toLib = (tab: ReturnType<typeof fileTab>) => (tab === f ? g : tab)
 
   it('gives tabs their new names where they are, shown or not', () => {
@@ -363,6 +368,23 @@ describe('focus', () => {
   })
 })
 
+describe('lookAlikes', () => {
+  it('gives the tabs whose name one of another folder has too', () => {
+    const own = { name: 'README.md', folder: '/G' }
+    const theirs = { name: 'README.md', folder: '/W/G/x' }
+    const others = [
+      { name: 'a.ts', folder: '/G' },
+      { name: 'b.ts', folder: '/W/G/x' },
+    ]
+    expect(lookAlikes([own, others[0]!, theirs, others[1]!])).toEqual([own, theirs])
+  })
+
+  it('leaves alone those of one folder, which the folder does not tell apart', () => {
+    const index = { name: 'index.ts', folder: '/G' }
+    expect(lookAlikes([index, { ...index }])).toEqual([])
+  })
+})
+
 describe('withOpenTabs', () => {
   it('drops tabs that closed and adds the ones missing to the focused pane', () => {
     const layout = withOpenTabs(twoPanes(), [a, f])!
@@ -375,14 +397,19 @@ describe('withOpenTabs', () => {
     expect(withOpenTabs(pending, [a], 'p2')).toBe(pending)
     expect(paneOrder(withOpenTabs(pending, [a])!)).toEqual(['p1'])
     expect(withOpenTabs(onePane(a), [])).toBeNull()
-    expect(layoutTabs(withOpenTabs(newLayout('p1'), [b, c])!)).toEqual([b, c])
+  })
+
+  it('adds no tab for a session, which has one only once it was shown', () => {
+    expect(withOpenTabs(newLayout('p1'), [b, c])).toBeNull()
+    const layout = onePane(a)
+    expect(withOpenTabs(layout, [a, b])).toBe(layout)
   })
 
   it("keeps the tabs of a project's own pages, which are open there alone", () => {
     const pages = [projectPageTab('project'), projectPageTab('routines')]
     const layout = onePane(pages[0]!, a, pages[1]!)
     expect(withOpenTabs(layout, [a])).toBe(layout)
-    expect(layoutTabs(withOpenTabs(layout, [b])!)).toEqual([...pages, b])
+    expect(layoutTabs(withOpenTabs(layout, [f])!)).toEqual([...pages, f])
     expect(layoutTabs(withOpenTabs(layout, [])!)).toEqual(pages)
     expect(withOpenTabs(removeTab(onePane(pages[0]!), pages[0]!), [])).toBeNull()
   })

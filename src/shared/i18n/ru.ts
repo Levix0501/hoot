@@ -173,7 +173,6 @@ export const ru: Messages = {
   tabs: {
     label: 'Вкладки',
     resizePanes: 'Изменить размер панелей',
-    closeSession: 'Закрыть сессию',
     closeFile: 'Закрыть файл',
     newPage: 'Новая страница',
     closePage: 'Закрыть страницу',

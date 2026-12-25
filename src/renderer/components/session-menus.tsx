@@ -29,7 +29,7 @@ export function renameSession(session: MenuSession): void {
 }
 
 /**
- * The class of the menus a tab shares with its session's rows in the sidebar.
+ * The class of the menus of a session's tab and of its rows in the sidebar.
  * Opened on a tab, such a menu lies partly over the window's top row, which
  * drags the window, and takes the pointer there too.
  */
@@ -74,10 +74,9 @@ export function SessionMenuEntries({
 }
 
 /**
- * The context menu of a saved session, the same on its tab, also while it
- * is closed, and on the rows that show it, but for a worktree's, whose menu
- * holds more (see `WorktreeItem`): Rename… and Archive (see
- * `SessionMenuEntries`), and Close while it is open, as its close button
+ * The context menu of the rows that show a saved session, but for a
+ * worktree's, whose menu holds more (see `WorktreeItem`): Rename… and Archive
+ * (see `SessionMenuEntries`), and Close while it is open, as its close button
  * closes it. `testId` is the prefix of the items' test ids.
  */
 export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId: string }) {
@@ -107,9 +106,8 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
 }
 
 /**
- * The context menu of a session Hoot does not keep, such as one started for
- * an issue, the same on its tab and on the rows that show it: Rename… and
- * Close, which takes it away.
+ * The context menu of the rows that show a session Hoot does not keep, such
+ * as one started for an issue: Rename… and Close, which takes it away.
  */
 export function SessionMenu({ session, testId }: { session: UiSession; testId: string }) {
   const t = useMessages()
@@ -129,6 +127,43 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
       >
         <XIcon />
         {t.common.close}
+      </ContextMenuItem>
+    </ContextMenuContent>
+  )
+}
+
+/**
+ * The context menu of an open session's tab: what every menu of a session
+ * starts with (see `SessionMenuEntries`), and Close Tab, which closes the tab
+ * as its close button does.
+ */
+export function SessionTabMenu({
+  session,
+  renames,
+  onClose,
+}: {
+  session: UiSession
+  /** Whether it has Rename…: not where the tab goes by another name than the session's. */
+  renames: boolean
+  onClose: () => void
+}) {
+  const t = useMessages()
+  return (
+    <ContextMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
+      {(renames || session.savedSessionId !== null) && (
+        <>
+          <SessionMenuEntries
+            components={contextMenuParts}
+            session={menuSession(session)}
+            renames={renames}
+            testId="session-tab-context"
+          />
+          <ContextMenuSeparator />
+        </>
+      )}
+      <ContextMenuItem onClick={onClose} data-testid="session-tab-context-close">
+        <XIcon />
+        {t.menu.closeTab}
       </ContextMenuItem>
     </ContextMenuContent>
   )

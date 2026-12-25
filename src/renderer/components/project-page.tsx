@@ -132,7 +132,7 @@ function StartCards({ root, disabled }: { root: string; disabled: boolean }) {
         icon={<GlobeIcon className="size-4" />}
         disabled={disabled}
         onClick={() =>
-          openBrowser(root, { projectRoot: root, worktreePath: null }, null, { focus: true })
+          openBrowser({ projectRoot: root, worktreePath: null }, null, { focus: true })
         }
         data-testid="project-page-browser"
       >

@@ -1,3 +1,4 @@
+import { folderKey } from '../../shared/files'
 import type { BrowserTabAnswer, BrowserTabRequest } from '../../shared/ipc'
 import { useAppStore } from '../store/app-store'
 import {
@@ -7,7 +8,6 @@ import {
   useBrowserStore,
   type WebviewElement,
 } from '../store/browser-store'
-import { tabStrip } from '../store/session-order'
 
 /** How long a new tab's page is waited for to attach. */
 const ATTACH_TIMEOUT_MS = 10_000
@@ -146,7 +146,7 @@ export async function answerBrowserTabRequest(
     case 'find': {
       const session = useAppStore.getState().sessions.find((one) => one.id === request.sessionId)
       if (session === undefined) return { ok: false, message: NOT_IN_WINDOW }
-      const tab = lastUsedBrowserTab(useBrowserStore.getState().tabs, tabStrip(session))
+      const tab = lastUsedBrowserTab(useBrowserStore.getState().tabs, folderKey(session))
       return tab === undefined ? { ok: false, message: NO_PAGE } : pageAnswer(tab.id, false)
     }
     case 'open': {

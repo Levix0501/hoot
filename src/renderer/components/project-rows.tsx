@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
 import { isBeingDeleted, placeBranch, sessionWorktrees, useAppStore } from '../store/app-store'
 import { tabKey } from '../store/session-order'
-import { firstMade, listedSessions, worktreeRows, type WorktreeRow } from '../store/worktree-rows'
+import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
 import { ClosedSessions, SessionItem, usePlace } from './place-sessions'
 import { useReadyWork } from './worktree-actions'
 import { WorktreeItem } from './worktree-item'
@@ -17,16 +17,13 @@ export type ListedProject = Pick<Project, 'root' | 'name'>
 
 /**
  * The rows of a worktree in the sidebar: one for each of its open sessions,
- * in the order of their tabs; without one, that of its session opened last,
+ * in the order they were made; without one, that of its session opened last,
  * the others being among the project's closed ones (see `ClosedSessions`);
  * and without any session, a row of its own. While it is being deleted, they
  * stay as they were, grey, and take nothing from the pointer or the keyboard.
  */
 function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
   const { sessions, closed } = usePlace(projectRoot, worktree.path)
-  const first = useAppStore(
-    (state) => firstMade(sessions, listedSessions(state).savedSessions)?.id ?? null,
-  )
   const ready = useReadyWork(worktree)
   const deleting = useAppStore((state) => isBeingDeleted(state, worktree.path))
   const row = { projectRoot, worktree, ready, deleting }
@@ -34,14 +31,14 @@ function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktre
     const last = closed[0] ?? null
     return <WorktreeItem key={last?.id ?? ''} {...row} open={null} closed={last} first />
   }
-  return sessions.map((session) => (
+  return sessions.map((session, index) => (
     <WorktreeItem
       // The one it stays as the session closes and opens again.
       key={tabKey(session)}
       {...row}
       open={session}
       closed={null}
-      first={session.id === first}
+      first={index === 0}
     />
   ))
 }

@@ -270,7 +270,7 @@ export function WorktreeItem({
 
   const menuEntries = (components: MenuParts, testId: string) => (
     <>
-      {session !== null && (
+      {session !== null && (session.savedId !== null || !goesByWorktree) && (
         <>
           <SessionMenuEntries
             components={components}

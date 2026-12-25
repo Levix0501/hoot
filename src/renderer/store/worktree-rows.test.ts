@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorktreeInfo } from '../../shared/worktrees'
-import { firstMade, listedSessions, worktreeRows } from './worktree-rows'
+import { asMade, listedSessions, worktreeRows } from './worktree-rows'
 
 const worktree = (path: string, displayName: string, changes: Partial<WorktreeInfo> = {}) => ({
   path,
@@ -54,10 +54,13 @@ const open = (id: string, createdAt: number, savedSessionId: string | null = nul
   savedSessionId,
 })
 
-describe('firstMade', () => {
-  it('gives the session made first, whatever the order of the tabs', () => {
-    expect(firstMade([open('b', 20), open('a', 10), open('c', 30)], [])?.id).toBe('a')
-    expect(firstMade([], [])).toBeUndefined()
+const ids = (sessions: readonly { id: string }[]) => sessions.map(({ id }) => id)
+
+describe('asMade', () => {
+  it('puts sessions in the order they were made', () => {
+    const sessions = [open('b', 20), open('a', 10), open('c', 30)]
+    expect(ids(asMade(sessions, []))).toEqual(['a', 'b', 'c'])
+    expect(ids(sessions)).toEqual(['b', 'a', 'c'])
   })
 
   it('goes by when Hoot first kept a saved session, not by when it was opened again', () => {
@@ -66,8 +69,7 @@ describe('firstMade', () => {
       { id: 'saved-b', createdAt: 20 },
     ]
     const sessions = [open('b', 20, 'saved-b'), open('a', 90, 'saved-a'), open('terminal', 15)]
-    expect(firstMade(sessions, saved)?.id).toBe('a')
-    expect(firstMade(sessions.slice(0, 1).concat(sessions.slice(2)), saved)?.id).toBe('terminal')
+    expect(ids(asMade(sessions, saved))).toEqual(['a', 'terminal', 'b'])
   })
 })
 

@@ -11,6 +11,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -18,8 +20,9 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { shownAddress } from '../../shared/browser'
-import { entryName, type PanelFolder } from '../../shared/files'
+import { entryName, folderKey, type PanelFolder } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { useMessages } from '../lib/messages'
@@ -28,22 +31,31 @@ import { listedProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import {
   pageCloses,
+  pageFolder,
+  placeBranch,
   projectWorktreeRows,
   shownSessionName,
+  tabPage,
   useAppStore,
+  worktreeNameOf,
+  type AppState,
   type UiSession,
 } from '../store/app-store'
-import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/browser-store'
+import {
+  browserTabOf,
+  useBrowserStore,
+  type BrowserTab as BrowserTabState,
+} from '../store/browser-store'
 import { isUnsaved, useFilesStore } from '../store/files-store'
 import { projectPage, type ProjectPageKind } from '../store/page-history'
-import { tabTarget, type PaneTab } from '../store/pane-layout'
+import { layoutTabs, lookAlikes, tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { NewTabPicker } from './new-tab-panel'
 import { NewRoutineButton } from './routines/routines-page'
 import { ScrollingText } from './scrolling-text'
-import { SavedSessionMenu, SessionMenu } from './session-menus'
+import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { StateLight } from './state-light'
 import { AgentIcon } from './provider-icon'
 import { TasksButtons } from './tasks/tasks-page'
@@ -86,6 +98,66 @@ export function TabShade({ shaded }: { shaded: boolean }) {
   )
 }
 
+/** The branches that tabs show after their names (see `TabBranchesProvider`). */
+const TabBranches = createContext<ReadonlyMap<PaneTab, string>>(new Map())
+
+/** The name a tab shows; `null` for one of a project's own page, or one that is no longer open. */
+function tabNameOf(state: AppState, strip: string, tab: PaneTab): string | null {
+  const target = tabTarget(tab)
+  if (target.kind === 'file') return entryName(target.path)
+  if (target.kind === 'browser') {
+    const page = browserTabOf(target.id)
+    return page === undefined ? null : browserTabName(page)
+  }
+  const page = tabPage(state, strip, tab)
+  if (page?.kind !== 'session') return null
+  const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
+  return session === undefined ? null : shownSessionName(state, session)
+}
+
+/**
+ * Tells the tabs of a row apart that go by the same name (see `lookAlikes`):
+ * each of them shows the branch of its folder after it. The row's panes are
+ * rendered in here.
+ */
+export function TabBranchesProvider({ strip, children }: { strip: string; children: ReactNode }) {
+  // The names of web pages change there.
+  useBrowserStore((state) => state.tabs)
+  const branches = useAppStore(
+    useShallow((state) => {
+      const layout = state.layouts[strip]
+      const named = (layout === undefined ? [] : layoutTabs(layout)).flatMap((tab) => {
+        const name = tabNameOf(state, strip, tab)
+        const folder = pageFolder(state, tabPage(state, strip, tab))
+        return name === null || folder === null
+          ? []
+          : [{ tab, name, folder: folderKey(folder), at: folder }]
+      })
+      return new Map(
+        lookAlikes(named).flatMap(({ tab, at }) => {
+          const branch = placeBranch(state, at.projectRoot, at.worktreePath)
+          return branch === null ? [] : [[tab, branch] as const]
+        }),
+      )
+    }),
+  )
+  return <TabBranches value={branches}>{children}</TabBranches>
+}
+
+/** A tab's name, and in muted text what tells it from one that looks the same (see `TabBranchesProvider`). */
+function TabName({ tab, name }: { tab: PaneTab; name: string }) {
+  const branch = useContext(TabBranches).get(tab)
+  if (branch === undefined) return name
+  return (
+    <>
+      {name}{' '}
+      <span className="ms-0.5 text-muted-foreground" data-testid="tab-branch">
+        {branch}
+      </span>
+    </>
+  )
+}
+
 /**
  * A tab's agent icon, its name, which fades out where it is cut off and
  * scrolls while the pointer is on the tab (see `ScrollingText`), and the
@@ -103,7 +175,7 @@ function TabLabel({
   toolId: ToolId
   /** The provider its agent runs on, whose mark the icon carries. */
   providerId: string | null
-  name: string
+  name: ReactNode
   state: SessionState
   closable?: boolean
 }) {
@@ -133,21 +205,24 @@ function TabLabel({
 }
 
 /**
- * The session of a tab of a row, by the tab's key, and the name it shows:
- * the one of the session's saved session, which keeps the last title its
- * agent set when the agent clears the terminal title, or else the session's.
+ * The session of a tab of a row, by the tab's key; the name it shows, that of
+ * the session's row in the sidebar (see `shownSessionName`); and whether that
+ * is the session's own, by which it can be renamed.
  */
 function useTabSession(
   strip: string,
   key: string,
-): { session: UiSession | undefined; name: string } {
+): { session: UiSession | undefined; name: string; renames: boolean } {
   const session = useAppStore((state) =>
     state.sessions.find((candidate) => tabStrip(candidate) === strip && tabKey(candidate) === key),
   )
   const name = useAppStore((state) =>
     session === undefined ? '' : shownSessionName(state, session),
   )
-  return { session, name }
+  const renames = useAppStore(
+    (state) => session !== undefined && worktreeNameOf(state, session) === null,
+  )
+  return { session, name, renames }
 }
 
 /** The thin line that sets a tab off from the next one, when neither is the one its pane shows. */
@@ -178,10 +253,9 @@ interface TabProps {
  * keyboard focus left out of the tab so that the session's terminal takes
  * it; moving the pointer 6px while pressing drags the tab instead. Its close
  * button shows in the place of its light while the pointer is on it, also on
- * the current tab, and closes its session, as a middle click does too; the
- * saved session it continues stays in the sidebar, among the closed sessions
- * of its folder (see `PlaceSessions`). A double click renames it. Its context
- * menu is its session's, as everywhere else (see `session-menus.tsx`).
+ * the current tab, and closes the tab alone, as a middle click does too: the
+ * session goes on, and its row in the sidebar shows it again. A double click
+ * renames it, unless it goes by its worktree's name (see `worktreeNameOf`).
  */
 function SessionTab({
   strip,
@@ -192,11 +266,9 @@ function SessionTab({
   sessionKey,
 }: TabProps & { sessionKey: string }) {
   const t = useMessages()
-  const { session, name } = useTabSession(strip, sessionKey)
+  const { session, name, renames } = useTabSession(strip, sessionKey)
   const selectTab = useAppStore((state) => state.selectTab)
-  const requestCloseSession = useAppStore((state) => state.requestCloseSession)
-  const startRenaming = useAppStore((state) => state.startRenaming)
-  const startRenamingSavedSession = useAppStore((state) => state.startRenamingSavedSession)
+  const closeTab = useAppStore((state) => state.closeTab)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: tab,
     data: { kind: 'tab', paneId, name },
@@ -209,11 +281,6 @@ function SessionTab({
   }, [current])
 
   if (session === undefined) return null
-  // A saved session is renamed itself, as its context menu renames it.
-  const rename = () => {
-    if (session.savedSessionId !== null) startRenamingSavedSession(session.savedSessionId)
-    else startRenaming(session.id)
-  }
   return (
     <div
       ref={(node) => {
@@ -248,9 +315,11 @@ function SessionTab({
           onAuxClick={(event) => {
             if (event.button !== 1) return
             event.preventDefault()
-            requestCloseSession(session.id)
+            closeTab(strip, tab)
           }}
-          onDoubleClick={rename}
+          onDoubleClick={() => {
+            if (renames) renameSession(menuSession(session))
+          }}
         >
           <TabShade shaded={current} />
           <div
@@ -261,7 +330,7 @@ function SessionTab({
             <TabLabel
               toolId={session.toolId}
               providerId={session.providerId}
-              name={name}
+              name={<TabName tab={tab} name={name} />}
               state={sessionState(session)}
               closable
             />
@@ -282,8 +351,8 @@ function SessionTab({
               event.stopPropagation()
             }}
             onDoubleClick={(event) => event.stopPropagation()}
-            onClick={() => requestCloseSession(session.id)}
-            aria-label={t.tabs.closeSession}
+            onClick={() => closeTab(strip, tab)}
+            aria-label={t.menu.closeTab}
             data-testid="session-tab-close"
           >
             {/*
@@ -294,11 +363,7 @@ function SessionTab({
             <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
           </Button>
         </ContextMenuTrigger>
-        {session.savedSessionId !== null ? (
-          <SavedSessionMenu savedId={session.savedSessionId} testId="session-tab-context" />
-        ) : (
-          <SessionMenu session={session} testId="session-tab-context" />
-        )}
+        <SessionTabMenu session={session} renames={renames} onClose={() => closeTab(strip, tab)} />
       </ContextMenu>
       <TabSeparator shown={separated} />
     </div>
@@ -313,11 +378,19 @@ function SessionTab({
  * pointer 6px while pressing drags it; a middle click closes it. Its context
  * menu leads to where the file is, and closes it too (see `FileTabMenu`).
  */
-function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { path: string }) {
+function FileTab({
+  strip,
+  paneId,
+  tab,
+  current,
+  separated,
+  folderId,
+  path,
+}: TabProps & { folderId: string; path: string }) {
   const t = useMessages()
-  const folder = useFilesStore((state) => state.folders[strip]?.folder)
+  const folder = useFilesStore((state) => state.folders[folderId]?.folder)
   const file = useFilesStore((state) =>
-    state.folders[strip]?.tabs.find((candidate) => candidate.path === path),
+    state.folders[folderId]?.tabs.find((candidate) => candidate.path === path),
   )
   const selectTab = useAppStore((state) => state.selectTab)
   const closeTab = useAppStore((state) => state.closeTab)
@@ -380,7 +453,9 @@ function FileTab({ strip, paneId, tab, current, separated, path }: TabProps & { 
               current ? 'text-foreground' : 'text-foreground/70',
             )}
           >
-            <ScrollingText data-testid="file-tab-name">{entryName(path)}</ScrollingText>
+            <ScrollingText data-testid="file-tab-name">
+              <TabName tab={tab} name={entryName(path)} />
+            </ScrollingText>
           </div>
           {unsaved && (
             <span
@@ -529,7 +604,9 @@ function PageTab({
         >
           {icon}
           <span className="flex min-w-0 flex-1">
-            <ScrollingText data-testid={`${testId}-name`}>{name}</ScrollingText>
+            <ScrollingText data-testid={`${testId}-name`}>
+              <TabName tab={tab} name={name} />
+            </ScrollingText>
           </span>
         </div>
         {closes && (
@@ -630,7 +707,7 @@ function PaneTabView(props: TabProps) {
     case 'session':
       return <SessionTab {...props} sessionKey={target.key} />
     case 'file':
-      return <FileTab {...props} path={target.path} />
+      return <FileTab {...props} folderId={target.folder} path={target.path} />
     case 'browser':
       return <BrowserTab {...props} id={target.id} />
     case 'page':
@@ -662,13 +739,15 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
             <TabLabel
               toolId={session.toolId}
               providerId={session.providerId}
-              name={name}
+              name={<TabName tab={tab} name={name} />}
               state={sessionState(session)}
             />
           ) : page !== undefined ? (
             <>
               <PageIcon favicon={page.favicon} />
-              <span className="min-w-0 truncate">{browserTabName(page)}</span>
+              <span className="min-w-0 truncate">
+                <TabName tab={tab} name={browserTabName(page)} />
+              </span>
             </>
           ) : target.kind === 'page' ? (
             <>
@@ -677,7 +756,7 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
             </>
           ) : (
             <span className="min-w-0 truncate">
-              {target.kind === 'file' ? entryName(target.path) : ''}
+              {target.kind === 'file' && <TabName tab={tab} name={entryName(target.path)} />}
             </span>
           )}
         </div>
@@ -732,16 +811,17 @@ export interface PaneEdges {
 }
 
 /**
- * The tabs of a pane, in a row above it: its sessions' and its files', in
- * the order dragging them sets. A pane at the top of the room has them in
- * the main area's top row, whose blank parts drag the window; the right one
- * leaves room there for the file panel's button while the panel is hidden
- * (the panel's own part of the row has it while it shows). The tab the pane
- * shows is the current one. A thin line sets off two tabs next to each
- * other when neither is the current one. Right after the last tab of a
- * folder's row comes a `+`, unless the folder is missing: it opens in this
- * pane what is picked or typed in its panel, another session there, a web
- * page or a file (see `NewTabPanel`). In a pane a split just added
+ * The tabs of a pane, in a row above it, whatever folder of the project each
+ * is of, in the order dragging them sets. A pane at the top of the room has
+ * them in the main area's top row, whose blank parts drag the window; the
+ * right one leaves room there for the file panel's button while the panel is
+ * hidden (the panel's own part of the row has it while it shows). The tab the
+ * pane shows is the current one. A thin line sets off two tabs next to each
+ * other when neither is the current one. Right after the last tab comes a
+ * `+`, unless the pane is of no folder or of one that is missing: it opens in
+ * this pane what is picked or typed in its panel, another session in the
+ * folder of the tab the pane shows, a web page or a file of it (see
+ * `NewTabPanel`). In a pane a split just added
  * (`pending`), it is open from the start, and the pane goes once it closes
  * with nothing picked. While the tabs do not fit, they scroll, and
  * the `+` stays at the end of the row; they fade out toward an end of the
@@ -764,7 +844,7 @@ export function PaneTabs({
   paneId: string
   tabs: readonly PaneTab[]
   active: PaneTab | null
-  /** The folder of the row; `null` for the row of no folder. */
+  /** The folder of the tab the pane shows; `null` in the row of no folder. */
   folder: PanelFolder | null
   edges: PaneEdges
   filesShown: boolean
@@ -787,7 +867,7 @@ export function PaneTabs({
   const shown = active === null ? null : tabTarget(active)
   const file = useFilesStore((state) =>
     shown?.kind === 'file'
-      ? state.folders[strip]?.tabs.find((candidate) => candidate.path === shown.path)
+      ? state.folders[shown.folder]?.tabs.find((candidate) => candidate.path === shown.path)
       : undefined,
   )
   const toggle = file === undefined ? null : viewToggle(file)
@@ -898,9 +978,9 @@ export function PaneTabs({
           </div>
         )}
       </div>
-      {file !== undefined && toggle !== null && (
+      {shown?.kind === 'file' && file !== undefined && toggle !== null && (
         <FileViewToggle
-          folderId={strip}
+          folderId={shown.folder}
           path={file.path}
           view={toggle.view}
           formatted={toggle.formatted}

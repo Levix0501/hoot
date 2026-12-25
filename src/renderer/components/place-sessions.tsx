@@ -12,12 +12,9 @@ import {
   placeBranch,
   shownSessionName,
   useAppStore,
-  type AppState,
   type UiSession,
 } from '../store/app-store'
-import { layoutTabs, tabTarget } from '../store/pane-layout'
-import { inTabOrder, tabKey } from '../store/session-order'
-import { listedSessions } from '../store/worktree-rows'
+import { asMade, listedSessions } from '../store/worktree-rows'
 import { PLACE_ROW, PlaceTitle, TWO_LINES } from './project-item'
 import { AgentIcon } from './provider-icon'
 import { menuSession, renameSession, SavedSessionMenu, SessionMenu } from './session-menus'
@@ -76,30 +73,9 @@ function Chevron({ expanded, className }: { expanded: boolean; className?: strin
   )
 }
 
-/** The open sessions of a place, in the order of their tabs. */
-function openSessionsOf(
-  sessions: readonly UiSession[],
-  layouts: AppState['layouts'],
-  projectRoot: string,
-  path: string | null,
-): UiSession[] {
-  const here = sessions.filter(
-    (session) => session.projectRoot === projectRoot && session.worktreePath === path,
-  )
-  const layout = layouts[path ?? projectRoot]
-  const keys =
-    layout === undefined
-      ? []
-      : layoutTabs(layout).flatMap((tab) => {
-          const target = tabTarget(tab)
-          return target.kind === 'session' ? [target.key] : []
-        })
-  return inTabOrder(here, tabKey, keys)
-}
-
 /** A place's sessions, as the rows of the sidebar show them. */
 interface Place {
-  /** Its open sessions, in the order of their tabs. */
+  /** Its open sessions, in the order they were made (see `asMade`). */
   sessions: UiSession[]
   /** Its saved sessions that are not open, the one opened last first. */
   closed: SavedSessionInfo[]
@@ -108,9 +84,15 @@ interface Place {
 /** A place's sessions (see `Place`), those of a worktree being deleted as they were (see `listedSessions`). */
 export function usePlace(projectRoot: string, path: string | null): Place {
   const sessions = useAppStore(
-    useShallow((state) =>
-      openSessionsOf(listedSessions(state).sessions, state.layouts, projectRoot, path),
-    ),
+    useShallow((state) => {
+      const listed = listedSessions(state)
+      return asMade(
+        listed.sessions.filter(
+          (session) => session.projectRoot === projectRoot && session.worktreePath === path,
+        ),
+        listed.savedSessions,
+      )
+    }),
   )
   const closed = useAppStore(
     useShallow((state) => closedSessionsOf(listedSessions(state), projectRoot, path)),
@@ -143,11 +125,10 @@ export function LeftLight({ state, testId }: { state: SessionState; testId: stri
  * row's right end, how long its agent has been where it is (see
  * `UiSession.stateSince`), which a Terminal session, whose light changes with
  * every command, does not show. While the pointer is on the row, that gives
- * way to its close button, which closes the session as its tab's does, and
+ * way to its close button, which closes the session, its agent with it, and
  * for a saved session, the archive button shows left of it. Cut off, the name
  * scrolls while the pointer is on the row (see `ScrollingText`). A click
- * shows the session, and a double click renames it; its context menu is the
- * one of its tab.
+ * shows the session, in a tab of its own, and a double click renames it.
  */
 export function SessionItem({ session, branch }: { session: UiSession; branch: string | null }) {
   const current = useAppStore((state) => currentSessionId(state) === session.id)
@@ -244,7 +225,7 @@ export const GREY =
  * at its right end how long ago it was last opened. A click opens it again,
  * where it continues its conversation, and its row joins those of the open
  * sessions. While the pointer is on the row, its archive button shows in the
- * place of the time. Its context menu is the one of its tab.
+ * place of the time.
  */
 function ClosedSessionItem({ saved }: { saved: SavedSessionInfo }) {
   const openSavedSession = useAppStore((state) => state.openSavedSession)

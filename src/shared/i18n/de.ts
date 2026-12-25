@@ -157,7 +157,6 @@ export const de: Messages = {
   tabs: {
     label: 'Tabs',
     resizePanes: 'Größe der Bereiche ändern',
-    closeSession: 'Sitzung schließen',
     closeFile: 'Datei schließen',
     newPage: 'Neue Seite',
     closePage: 'Seite schließen',

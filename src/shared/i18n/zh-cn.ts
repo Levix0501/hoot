@@ -146,7 +146,6 @@ export const zhCN: Messages = {
   tabs: {
     label: '标签页',
     resizePanes: '调整窗格大小',
-    closeSession: '关闭会话',
     closeFile: '关闭文件',
     newPage: '新页面',
     closePage: '关闭页面',

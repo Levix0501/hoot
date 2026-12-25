@@ -336,6 +336,7 @@ const sidebar = {
   setTab: vi.fn<(tab: string) => void>(),
   setProject: vi.fn<(root: string) => void>(),
   setHiddenProjects: vi.fn<(roots: string[]) => void>(),
+  setSessionTabs: vi.fn<(keys: string[]) => void>(),
 }
 /** The id of the one other computer added. */
 const computerId = 'ab'.repeat(32)
@@ -564,7 +565,7 @@ const folderAccess = {
   ),
 }
 const fileWatcher = Object.assign(emitter(), {
-  watch: vi.fn<(folder: string | null, entries: readonly string[]) => void>(),
+  watchAll: vi.fn<(followed: readonly { folder: string; entries: readonly string[] }[]) => void>(),
 })
 /** A file watcher, as one made for another computer's window. */
 const fakeWatcher = () =>
@@ -1246,20 +1247,30 @@ describe("the file panel's messages", () => {
   })
 
   it('follow the entries asked for, and pass on their changes to the window', async () => {
-    electron.listeners.get(IpcChannel.watchFiles)!(trusted, project.root, null, ['src/', 'a.ts'])
-    await vi.waitFor(() =>
-      expect(fileWatcher.watch).toHaveBeenLastCalledWith(project.root, ['src/', 'a.ts']),
+    const follows = (...followed: { folder: string; entries: string[] }[]) =>
+      vi.waitFor(() => expect(fileWatcher.watchAll).toHaveBeenLastCalledWith(followed))
+    const watchFiles = electron.listeners.get(IpcChannel.watchFiles)!
+    watchFiles(trusted, [[project.root, null, ['src/', 'a.ts']]])
+    await follows({ folder: project.root, entries: ['src/', 'a.ts'] })
+    watchFiles(trusted, [['/elsewhere', null, ['a.ts']]])
+    await follows({ folder: '/elsewhere', entries: [] })
+    // The files of the row of no folder.
+    const looseRow = CHATS_FOLDER.projectRoot
+    watchFiles(trusted, [[looseRow, null, ['/notes/a.md', 'a.ts']]])
+    await follows({ folder: looseRow, entries: ['/notes/a.md'] })
+    // Those of several folders of a project, which are in one row.
+    folderAccess.folder.mockImplementation(async (root, worktreePath) => worktreePath ?? root)
+    watchFiles(trusted, [
+      [project.root, null, ['a.ts']],
+      [project.root, '/trees/one', ['b.ts']],
+    ])
+    await follows(
+      { folder: project.root, entries: ['a.ts'] },
+      { folder: '/trees/one', entries: ['b.ts'] },
     )
-    electron.listeners.get(IpcChannel.watchFiles)!(trusted, '/elsewhere', null, ['a.ts'])
-    await vi.waitFor(() => expect(fileWatcher.watch).toHaveBeenLastCalledWith('/elsewhere', []))
-    // The files of the chats' row, which is of no folder.
-    const chatsRow = CHATS_FOLDER.projectRoot
-    electron.listeners.get(IpcChannel.watchFiles)!(trusted, chatsRow, null, ['/notes/a.md', 'a.ts'])
-    await vi.waitFor(() =>
-      expect(fileWatcher.watch).toHaveBeenLastCalledWith(chatsRow, ['/notes/a.md']),
-    )
-    electron.listeners.get(IpcChannel.watchFiles)!(trusted, null, null, [])
-    expect(fileWatcher.watch).toHaveBeenLastCalledWith(null, [])
+    folderAccess.folder.mockReset()
+    watchFiles(trusted, [])
+    await follows()
     fileWatcher.emit('changed', project.root, 'a.ts')
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.filesChanged, project.root, 'a.ts')
   })
@@ -2646,6 +2657,15 @@ describe('the messages of the sidebar', () => {
     ])
   })
 
+  it('keep which sessions have tabs, by the keys of the tabs, and nothing else', () => {
+    send(IpcChannel.setSessionTabs, ['s2', 's1'])
+    send(IpcChannel.setSessionTabs, [])
+    for (const keys of [undefined, null, 's1', [''], [3], ['s1', null]]) {
+      send(IpcChannel.setSessionTabs, keys)
+    }
+    expect(sidebar.setSessionTabs.mock.calls).toEqual([[['s2', 's1']], [[]]])
+  })
+
   it('put the projects in another order, by their ids, and tell everyone who shows them', () => {
     const reordered = [{ id: 2, root: '/work/other', name: 'other' }, project]
     projects.list.mockReturnValueOnce(reordered)
@@ -3249,16 +3269,22 @@ describe("the files of the folders of other computers' projects", () => {
 
   it("follow a folder's files on its computer, and this computer's here", async () => {
     remote.computers.ofPath.mockImplementation((value) => (value === root ? mirror : undefined))
-    send(IpcChannel.watchFiles, root, null, ['src/', 'a.ts'])
+    send(IpcChannel.watchFiles, [
+      [root, null, ['src/', 'a.ts']],
+      // It follows one folder for this window, the one whose panel shows.
+      [root, '/trees/one', ['b.ts']],
+    ])
     expect(mirror.watchFiles).toHaveBeenLastCalledWith(root, null, ['src/', 'a.ts'])
-    expect(fileWatcher.watch).toHaveBeenLastCalledWith(null, [])
+    await vi.waitFor(() => expect(fileWatcher.watchAll).toHaveBeenLastCalledWith([]))
     remote.computers.emit('files-changed', root, 'a.ts')
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.filesChanged, root, 'a.ts')
-    // Another folder here: that computer follows nothing any more.
-    send(IpcChannel.watchFiles, project.root, null, ['a.ts'])
+    // A folder here: that computer follows nothing any more.
+    send(IpcChannel.watchFiles, [[project.root, null, ['a.ts']]])
     expect(mirror.watchFiles).toHaveBeenLastCalledWith(null, null, [])
     await vi.waitFor(() =>
-      expect(fileWatcher.watch).toHaveBeenLastCalledWith(project.root, ['a.ts']),
+      expect(fileWatcher.watchAll).toHaveBeenLastCalledWith([
+        { folder: project.root, entries: ['a.ts'] },
+      ]),
     )
   })
 
@@ -3320,7 +3346,7 @@ describe("the files of the folders of other computers' projects", () => {
     madeWatchers[0]!.emit('changed', project.root, 'a.ts')
     expect(remote.tell.mock.calls).toEqual([['macbook:1', 'filesChanged', project.root, 'a.ts']])
     // This window's follows on.
-    expect(fileWatcher.watch).not.toHaveBeenCalled()
+    expect(fileWatcher.watchAll).not.toHaveBeenCalled()
     api.watchFiles('macbook:1', null, null, [])
     expect(madeWatchers[0]!.dispose).toHaveBeenCalled()
     api.viewerLeft('mini:2')

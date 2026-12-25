@@ -31,6 +31,7 @@ import {
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { lookAtFolder, useNewTabStore } from '../store/new-tab-store'
+import { tabStrip } from '../store/session-order'
 import { AgentChoiceLabel } from './chat-agent-menu'
 import { ToolIcon } from './tool-icon'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -38,7 +39,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 /** Opens what was picked in a pane's panel in that pane, last among its tabs. */
 function openItem(item: NewTabItem, folder: PanelFolder, paneId: string): void {
   const app = useAppStore.getState()
-  const strip = folderKey(folder)
+  const strip = tabStrip(folder)
   const { projectRoot, worktreePath } = folder
   const options = { focus: true, paneId }
   switch (item.kind) {
@@ -51,10 +52,10 @@ function openItem(item: NewTabItem, folder: PanelFolder, paneId: string): void {
       app.startInPane(strip, paneId, () => app.newTerminalSession(projectRoot, worktreePath))
       break
     case 'browser':
-      app.openBrowser(strip, folder, null, options)
+      app.openBrowser(folder, null, options)
       break
     case 'page':
-      app.openBrowser(strip, folder, item.url, options)
+      app.openBrowser(folder, item.url, options)
       break
     case 'file':
       app.openFile(folder, item.path, options)

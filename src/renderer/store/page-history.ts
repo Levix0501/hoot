@@ -1,3 +1,5 @@
+import { folderKey, type PanelFolder } from '../../shared/files'
+
 /**
  * The pages a project has of its own: its default page, which also stands
  * for the project while no tab is open in it, its tasks and its routines.
@@ -13,13 +15,12 @@ export interface ProjectPage {
 /**
  * What the window shows: in its main area a session, an open file, a web
  * page or a project's own page, in the panes of its row of tabs, or in place
- * of the sidebar and the main area the settings. A file's page names its
- * folder by its key (see `folderKey`), and a web page its row of tabs, with
- * its browser tab's id (see `browser-store.ts`).
+ * of the sidebar and the main area the settings. A web page names its row of
+ * tabs (see `tabStrip`), with its browser tab's id (see `browser-store.ts`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
-  | { kind: 'file'; folder: string; path: string }
+  | { kind: 'file'; folder: PanelFolder; path: string }
   | { kind: 'browser'; strip: string; id: string }
   | ProjectPage
   | { kind: 'settings' }
@@ -28,7 +29,7 @@ export function sessionPage(sessionId: string): Page {
   return { kind: 'session', sessionId }
 }
 
-export function filePage(folder: string, path: string): Page {
+export function filePage(folder: PanelFolder, path: string): Page {
   return { kind: 'file', folder, path }
 }
 
@@ -59,7 +60,7 @@ export function samePage(a: Page | null, b: Page | null): boolean {
     case 'session':
       return b.kind === 'session' && b.sessionId === a.sessionId
     case 'file':
-      return b.kind === 'file' && b.folder === a.folder && b.path === a.path
+      return b.kind === 'file' && folderKey(b.folder) === folderKey(a.folder) && b.path === a.path
     case 'browser':
       return b.kind === 'browser' && b.id === a.id
     case 'project':

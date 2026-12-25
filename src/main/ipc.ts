@@ -1729,30 +1729,33 @@ export function registerIpc(deps: IpcDependencies): void {
     ): Promise<MergeWorktreeResult> => {
       const project = deps.projects.find(root)
       if (!project) return { ok: false, message: messages().projects.notListed }
-      const savedIn = deps.chats
-        .listSavedSessions()
-        .filter((saved) => saved.projectRoot === root && saved.worktreePath === worktreePath)
-      // A merge under way shows its session again, and asks nothing more.
-      const underWay = deps.worktreeMerges.underWay(root, worktreePath)
-      if (underWay !== null) {
-        if (underWay.sessionId !== null) {
-          return { ok: true, merge: 'sent', sessionId: underWay.sessionId }
-        }
-        const saved = savedIn.find((candidate) => candidate.id === underWay.savedSessionId)
-        if (saved !== undefined) return { ok: true, merge: 'start', session: saved }
-      }
       // Nothing stops the merge but a project folder or worktree that is
       // gone: what to do about anything in the way, or about nothing being
       // left to merge, is the agent's to judge.
       const planned = await deps.worktrees.planMerge(root, worktreePath)
       if (!planned.ok) return planned
       const { plan } = planned
+      // What to merge, as the user's merge prompt has it.
+      const request = mergeRequest(deps.builtins.prompt('merge'), plan)
+      const savedIn = deps.chats
+        .listSavedSessions()
+        .filter((saved) => saved.projectRoot === root && saved.worktreePath === worktreePath)
+      // A merge under way shows its session again, whose agent is asked again
+      // if it stopped with something left to merge.
+      const underWay = deps.worktreeMerges.underWay(root, worktreePath)
+      if (underWay !== null) {
+        if (underWay.sessionId !== null) {
+          deps.worktreeMerges.askAgain(root, worktreePath, request)
+          return { ok: true, merge: 'sent', sessionId: underWay.sessionId }
+        }
+        const saved = savedIn.find((candidate) => candidate.id === underWay.savedSessionId)
+        if (saved !== undefined) return { ok: true, merge: 'start', session: saved }
+      }
       const issueId = projectIssue(deps.issues, project.id, plan.issueId)
       // Its own agent, in the session the user worked with last, is told what
-      // to merge, as the user's merge prompt has it. Hoot follows the merge up
-      // (see `WorktreeMerges`): once it is merged, the issue it was for is
-      // done, and the worktree stays until the user deletes it.
-      const request = mergeRequest(deps.builtins.prompt('merge'), plan)
+      // to merge. Hoot follows the merge up (see `WorktreeMerges`): once it is
+      // merged, the issue it was for is done, and the worktree stays until the
+      // user deletes it.
       const target = mergingSession(savedIn, deps.sessions.list())
       if (target === null) {
         // One of the agent chosen, made in the worktree, has it as its first message.

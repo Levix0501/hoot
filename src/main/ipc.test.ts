@@ -329,6 +329,7 @@ const worktreeMerges = {
       worktreePath: string,
     ) => { savedSessionId: string; sessionId: string | null } | null
   >(() => null),
+  askAgain: vi.fn<(root: string, worktreePath: string, request: string) => void>(),
 }
 const worktrees = Object.assign(emitter(), {
   known: vi.fn<() => Record<string, unknown[]>>(() => ({ [project.root]: [worktreeAt] })),
@@ -2349,16 +2350,26 @@ describe('the messages of worktrees', () => {
       expect(worktreeMerges.start).toHaveBeenCalledTimes(4)
     })
 
-    it('showing the session of a merge under way instead of asking again', async () => {
+    it('again, for a merge under way, in the session it is in', async () => {
+      // Not the one opened last, which a merge would start in.
+      sessionOf(later.id, 'session-2', 'running')
       worktreeMerges.underWay.mockReturnValueOnce({
         savedSessionId: saved.id,
         sessionId: 'session-1',
       })
+      builtins.prompt.mockReturnValueOnce('Rebase, then merge {{branches}}.')
       expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
         ok: true,
         merge: 'sent',
         sessionId: 'session-1',
       })
+      expect(worktreeMerges.askAgain).toHaveBeenCalledExactlyOnceWith(
+        project.root,
+        at,
+        mergeRequest('Rebase, then merge {{branches}}.', plan),
+      )
+
+      // In one still to start, it is asked as that starts.
       worktreeMerges.underWay.mockReturnValueOnce({ savedSessionId: saved.id, sessionId: null })
       expect(await invoke(IpcChannel.mergeWorktree, project.root, at, null)).toEqual({
         ok: true,
@@ -2366,7 +2377,7 @@ describe('the messages of worktrees', () => {
         session: saved,
       })
       expect(worktreeMerges.underWay).toHaveBeenCalledWith(project.root, at)
-      expect(worktrees.planMerge).not.toHaveBeenCalled()
+      expect(worktreeMerges.askAgain).toHaveBeenCalledTimes(1)
       expect(worktreeMerges.start).not.toHaveBeenCalled()
     })
 

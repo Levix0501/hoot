@@ -936,7 +936,8 @@ export interface HootApi {
    * or one of `agentId` made in the worktree when it has none. Once the
    * agent comes to rest with everything in the worktree merged, the issue it
    * was for is done (see `WorktreeMerges`); the worktree stays, with its
-   * branches and its sessions. A merge under way shows its session.
+   * branches and its sessions. A merge under way shows its session, whose
+   * agent is asked again if it stopped with something left to merge.
    */
   mergeWorktree(
     projectRoot: string,

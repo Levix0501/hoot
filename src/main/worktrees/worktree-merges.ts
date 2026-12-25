@@ -87,6 +87,8 @@ export interface WorktreeMergesOptions {
   startTimeoutMs?: number
   /** How long after pasting the request Enter is pressed, in milliseconds. */
   enterDelayMs?: number
+  /** How long an agent that was asked may take to begin, in milliseconds. */
+  beginTimeoutMs?: number
 }
 
 /** A session a merge follows, with its follower once it has one. */
@@ -105,6 +107,12 @@ interface RunningMerge extends WorktreeMerge {
   followed: Followed | null
   /** What the program of the followed session last reported of its status; `null` before it did. */
   status: ProgramState | null
+  /**
+   * When its agent was asked last, in milliseconds since the Unix epoch;
+   * when the merge started, before it was, or for a new session, which was
+   * asked in its first message.
+   */
+  askedAt: number
   /** Whether the request was pasted, with Enter still to be pressed. */
   pasted: boolean
   sending: boolean
@@ -117,6 +125,8 @@ interface RunningMerge extends WorktreeMerge {
 
 const START_TIMEOUT_MS = 60_000
 const ENTER_DELAY_MS = 50
+/** Agents report that they work well within a second of Enter. */
+const BEGIN_TIMEOUT_MS = 3_000
 
 /**
  * Whether a program is at rest, ready for a message: idle, done, or stopped by
@@ -156,7 +166,8 @@ function mergeKey(projectRoot: string, worktreePath: string): string {
  * - Each time its agent comes to rest after that, the worktree is checked:
  *   once everything in it is merged, the merge ends, and the issue it was
  *   for is done. Until then, as while a branch is not merged, it is checked
- *   again at the agent's next rest.
+ *   again at the agent's next rest, and Merge chosen again meanwhile, while
+ *   the agent is at rest, asks it again (see `askAgain`).
  *
  * Nothing of the worktree is deleted: it stays, with its branches and its
  * sessions, until the user deletes it. A merge also ends as soon as its
@@ -178,6 +189,7 @@ export class WorktreeMerges {
       ...merge,
       followed: null,
       status: null,
+      askedAt: Date.now(),
       pasted: false,
       sending: false,
       checking: false,
@@ -200,6 +212,22 @@ export class WorktreeMerges {
     const merge = this.merges.get(mergeKey(projectRoot, worktreePath))
     if (merge === undefined) return null
     return { savedSessionId: merge.savedSessionId, sessionId: merge.followed?.sessionId ?? null }
+  }
+
+  /**
+   * Asks the agent of a merge under way again, as Merge chosen again does,
+   * when it is at rest with something left to merge: as when it waits for
+   * tests it left running in the background, or found something in the way.
+   * Not while it works, which may be on the merge, or is to be asked once it
+   * stops, nor just after it was asked, as by a double click, while it has
+   * yet to begin.
+   */
+  askAgain(projectRoot: string, worktreePath: string, request: string): void {
+    const merge = this.merges.get(mergeKey(projectRoot, worktreePath))
+    if (merge === undefined || !atRest(merge.status)) return
+    if (Date.now() - merge.askedAt < (this.options.beginTimeoutMs ?? BEGIN_TIMEOUT_MS)) return
+    merge.request = request
+    this.act(merge)
   }
 
   /**
@@ -404,6 +432,7 @@ export class WorktreeMerges {
     if (merge.status === 'blocked') return
     this.options.write(followed.sessionId, '\r')
     merge.request = null
+    merge.askedAt = Date.now()
     merge.pasted = false
   }
 
@@ -422,7 +451,8 @@ export class WorktreeMerges {
       do {
         merge.checkAgain = false
         if (await this.options.merged(merge.projectRoot, merge.worktreePath)) {
-          if (!this.runs(merge)) return
+          // Being asked again meanwhile, its agent is checked after its next stop.
+          if (!this.runs(merge) || merge.request !== null) return
           this.end(merge)
           if (merge.issueId !== null) this.options.completeIssue(merge.issueId)
           return

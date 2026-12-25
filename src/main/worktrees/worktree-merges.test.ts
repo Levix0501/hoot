@@ -102,6 +102,7 @@ function setUp(snapshot: TerminalSnapshot | null = snapshotAt('idle')) {
     completeIssue: vi.fn<(issueId: number) => void>(),
     startTimeoutMs: 1_000,
     enterDelayMs: 0,
+    beginTimeoutMs: 0,
   }
   const merges = new WorktreeMerges(options)
   /** What the agent last followed reports. */
@@ -213,6 +214,103 @@ describe('a merge by the agent of a session that runs', () => {
     expect(options.merged).toHaveBeenCalledTimes(2)
     expect(options.completeIssue).toHaveBeenCalledWith(12)
     expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
+  })
+
+  it('asks its agent again when Merge is chosen again, each time it stopped with something left to merge', async () => {
+    const { merges, options, report } = setUp()
+    options.merged.mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+    merges.start(merge)
+    await settled()
+    for (const [stopped, request] of [
+      ['done', 'Merge it now.'],
+      ['error', 'And now.'],
+    ] as const) {
+      report('working')
+      report(stopped)
+      await settled()
+      options.write.mockClear()
+      merges.askAgain(ROOT, WORKTREE, request)
+      await settled()
+      expect(options.write.mock.calls).toEqual([
+        ['session-1', `\x1b[200~${request}\x1b[201~`],
+        ['session-1', '\r'],
+      ])
+    }
+    expect(options.completeIssue).not.toHaveBeenCalled()
+
+    // Followed as before.
+    report('working')
+    report('done')
+    await settled()
+    expect(options.completeIssue).toHaveBeenCalledWith(12)
+    expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
+  })
+
+  it('asks it again when it did not begin in time, as when a dialog of its own took the request', async () => {
+    const { merges, options } = setUp()
+    options.beginTimeoutMs = 50
+    merges.start(merge)
+    await settled()
+    expect(options.write).toHaveBeenCalledTimes(2)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    merges.askAgain(ROOT, WORKTREE, REQUEST)
+    await settled()
+    expect(options.write).toHaveBeenCalledTimes(4)
+  })
+
+  it('does not ask again an agent still to be asked, asked just now, or at work', async () => {
+    const { merges, options, report } = setUp(snapshotAt('working'))
+    merges.start(merge)
+    await settled()
+    // Asked once it stops, as it was going to be.
+    merges.askAgain(ROOT, WORKTREE, 'Again.')
+    await settled()
+    expect(options.write).not.toHaveBeenCalled()
+    report('done')
+    await settled()
+    const asked = [
+      ['session-1', `\x1b[200~${REQUEST}\x1b[201~`],
+      ['session-1', '\r'],
+    ]
+    expect(options.write.mock.calls).toEqual(asked)
+    // The second click of a double click, before it begins.
+    options.beginTimeoutMs = 10_000
+    merges.askAgain(ROOT, WORKTREE, 'Again.')
+    options.beginTimeoutMs = 0
+    // On it, or waiting for the user meanwhile.
+    report('working')
+    merges.askAgain(ROOT, WORKTREE, 'Again.')
+    report('blocked')
+    merges.askAgain(ROOT, WORKTREE, 'Again.')
+    // Without a merge under way.
+    merges.askAgain(ROOT, `${WORKTREE}-2`, 'Again.')
+    report('working')
+    report('done')
+    await settled()
+    expect(options.write.mock.calls).toEqual(asked)
+  })
+
+  it('goes on when its agent is asked again while the worktree is checked, also when that finds it merged', async () => {
+    const { merges, options, report } = setUp()
+    const first = Promise.withResolvers<boolean>()
+    options.merged.mockImplementationOnce(() => first.promise)
+    merges.start(merge)
+    await settled()
+    report('working')
+    report('done')
+    options.enterDelayMs = 50
+    merges.askAgain(ROOT, WORKTREE, REQUEST)
+    // Pasted, with Enter still to be pressed.
+    expect(options.write).toHaveBeenCalledTimes(3)
+    first.resolve(true)
+    await settled()
+    expect(merges.underWay(ROOT, WORKTREE)).not.toBeNull()
+    await vi.waitFor(() => expect(options.write).toHaveBeenCalledTimes(4))
+    expect(options.write.mock.calls[3]).toEqual(['session-1', '\r'])
+    report('working')
+    report('done')
+    await settled()
+    expect(options.completeIssue).toHaveBeenCalledExactlyOnceWith(12)
   })
 
   it('checks again at the next rest when the check fails, and ends for a worktree for no issue once it is merged', async () => {

@@ -50,18 +50,18 @@ function useReveal(field: RefObject<HTMLElement | null>, named: string): void {
 
 /**
  * A field an agent can fill in. While one is to (`pending`), what it has
- * pulses, or in a blank one, a bar in place of what is to come.
+ * pulses, or in a blank one, bars in place of what is to come.
  */
 function NameField({
   pending,
   blank,
-  bar,
+  bars,
   children,
 }: {
   pending: boolean
   blank: boolean
-  /** The class of the bar's width. */
-  bar: string
+  /** The classes of the bars' widths, a bar for each line the field has room for. */
+  bars: readonly string[]
   children: ReactNode
 }) {
   return (
@@ -70,18 +70,20 @@ function NameField({
         {children}
       </div>
       {pending && blank && (
-        <Skeleton
-          className={cn(
-            'pointer-events-none absolute inset-y-[14%] left-0 motion-reduce:animate-none',
-            bar,
-          )}
-        />
+        <div className="pointer-events-none absolute inset-0 grid auto-rows-fr items-center">
+          {bars.map((width) => (
+            <Skeleton key={width} className={cn('h-[72%] motion-reduce:animate-none', width)} />
+          ))}
+        </div>
       )}
     </div>
   )
 }
 
-/** The task's title, in as many lines as it takes. Enter calls `onEnter`. */
+/**
+ * The task's title, in as many lines as it takes, with room for two, which
+ * most titles an agent gives fill. Enter calls `onEnter`.
+ */
 export function TaskTitle({
   pageId,
   draft,
@@ -94,7 +96,7 @@ export function TaskTitle({
   useReveal(field, draft.named.title)
   return (
     <div className="flex px-2.5">
-      <NameField pending={pending} blank={draft.title === ''} bar="w-3/5">
+      <NameField pending={pending} blank={draft.title === ''} bars={['w-full', 'w-3/5']}>
         <TitleField
           ref={field}
           value={draft.title}
@@ -102,7 +104,7 @@ export function TaskTitle({
           onEnter={onEnter}
           placeholder={pending ? '' : t.common.title}
           aria-label={t.common.title}
-          className="text-[17px]/7 font-semibold md:text-[17px]/7"
+          className="min-h-14 text-[17px]/7 font-semibold md:text-[17px]/7"
           data-user-text=""
           data-testid="new-task-title"
         />
@@ -138,7 +140,7 @@ export function BranchRow({
   return (
     <label className="flex h-8 cursor-text items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted dark:hover:bg-muted/50">
       <GitBranchIcon aria-hidden className="size-4 shrink-0" />
-      <NameField pending={pending} blank={draft.branch === ''} bar="w-2/5">
+      <NameField pending={pending} blank={draft.branch === ''} bars={['w-2/5']}>
         <input
           ref={field}
           value={draft.branch}

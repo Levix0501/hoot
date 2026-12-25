@@ -47,9 +47,10 @@ const BRANCH_REFUSED = 'new-task-branch-refused'
  * made on, its project and its priority, then what has an agent fill in all
  * of these but the project (`onGenerate`); and under them, with `children`,
  * its agent and what hands it on. Enter goes on from the title to the branch,
- * and from there to `onDone`. A branch that Git does not take says so once it
- * is left, in what is free under the last button, so that no button moves as
- * it does.
+ * and from there to `onDone`. So that no button moves, a title of more than
+ * two lines goes up, as far as there is room over it, and a branch that Git
+ * does not take says so once it is left, in what is free under the last
+ * button.
  */
 function TaskSide({
   pageId,
@@ -75,16 +76,18 @@ function TaskSide({
   const refused = !typing && !branchUsable(draft.branch)
   return (
     <aside
-      className="w-74 shrink-0 overflow-y-auto border-l px-3.5 pt-(--top) pb-12 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5"
+      className="w-74 shrink-0 overflow-y-auto border-l px-3.5 pb-12 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5"
       data-testid="new-task-side"
     >
       <div className="@max-[44rem]/new-task:max-w-80">
-        <TaskTitle
-          pageId={pageId}
-          draft={draft}
-          field={title}
-          onEnter={() => branch.current?.focus()}
-        />
+        <div className="flex min-h-[calc(var(--top)+--spacing(14))] flex-col justify-end @max-[44rem]/new-task:min-h-0">
+          <TaskTitle
+            pageId={pageId}
+            draft={draft}
+            field={title}
+            onEnter={() => branch.current?.focus()}
+          />
+        </div>
         <div className="mt-3 flex flex-col gap-0.5">
           <BranchRow
             pageId={pageId}

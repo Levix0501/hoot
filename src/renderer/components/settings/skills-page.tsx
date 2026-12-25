@@ -192,8 +192,11 @@ export function SkillsPage() {
   return (
     <div className="flex min-w-0 flex-1 bg-background" data-testid="skills-page">
       <div className="flex w-[clamp(9rem,30%,15rem)] shrink-0 flex-col border-r">
-        {/* Its part of the window's top row, which drags the window, over the border too. */}
-        <div className="-mr-px flex h-11.5 shrink-0 items-center gap-1 pr-2 pl-4 [app-region:drag]">
+        {/*
+          Its part of the window's top row, which drags the window, over the
+          border too. What it holds is level with the window's own buttons.
+        */}
+        <div className="-mr-px flex h-11.5 shrink-0 items-center gap-1 pr-2 pb-1.5 pl-4 [app-region:drag]">
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{t.settings.nav.skills}</h1>
           <Button
             variant="ghost"

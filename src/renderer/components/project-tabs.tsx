@@ -62,6 +62,13 @@ function ChosenShape() {
   )
 }
 
+/**
+ * The part of a tab that is shaded under the pointer, and in whose middle
+ * the tab's contents are: as far from the row's top as from its foot, 6px,
+ * through which the shape of the chosen tab alone runs on.
+ */
+const BODY_CLASS = 'absolute inset-x-[3px] top-0 h-7 rounded-[10px]'
+
 /** What gives way to a tab's × where that shows: under the pointer, or with the keyboard focus in the tab. */
 const GIVES_WAY = 'group-hover/tab:invisible group-has-focus-visible/tab:invisible'
 
@@ -106,7 +113,7 @@ function TabFace({
         <span
           aria-hidden
           className={cn(
-            'absolute inset-[3px] rounded-[10px]',
+            BODY_CLASS,
             shaded
               ? 'bg-sidebar-accent'
               : 'group-hover/tab:bg-sidebar-accent group-data-popup-open/tab:bg-sidebar-accent',
@@ -115,7 +122,7 @@ function TabFace({
       )}
       <span
         className={cn(
-          'relative mx-[3px] flex h-full items-center gap-2 overflow-hidden px-2 text-[13px] @max-[60px]:px-0',
+          'absolute inset-x-[3px] top-0 flex h-7 items-center gap-2 overflow-hidden px-2 text-[13px] @max-[60px]:px-0',
           chosen ? 'text-foreground' : 'text-foreground/70',
         )}
       >
@@ -147,7 +154,7 @@ function TabFace({
             <StateLight
               state={summary.state}
               className={cn(
-                'size-3.5 @max-[60px]:absolute @max-[60px]:top-px @max-[60px]:right-px',
+                'size-3.5 @max-[60px]:absolute @max-[60px]:-top-px @max-[60px]:right-px',
                 givesWay,
               )}
               testId="project-tab-light"
@@ -283,7 +290,12 @@ function ProjectTab({
                   faded={faded}
                   closable={closable}
                 />
-                <span className="pointer-events-none absolute inset-[3px] rounded-[10px] ring-sidebar-ring ring-inset group-focus-visible/face:ring-2" />
+                <span
+                  className={cn(
+                    BODY_CLASS,
+                    'pointer-events-none ring-sidebar-ring ring-inset group-focus-visible/face:ring-2',
+                  )}
+                />
               </button>
             }
           />
@@ -294,12 +306,12 @@ function ProjectTab({
         {/* Under the pointer, over the line that sets the tab before it off. */}
         <span
           aria-hidden
-          className="pointer-events-none absolute top-1/2 -left-px hidden h-4 w-px -translate-y-1/2 bg-tab-bar group-hover/tab:block"
+          className="pointer-events-none absolute top-1.5 -left-px hidden h-4 w-px bg-tab-bar group-hover/tab:block"
         />
         {separated && (
           <span
             aria-hidden
-            className="pointer-events-none absolute top-1/2 right-0 h-4 w-px -translate-y-1/2 bg-border group-hover/tab:opacity-0"
+            className="pointer-events-none absolute top-1.5 right-0 h-4 w-px bg-border group-hover/tab:opacity-0"
             data-testid="project-tab-separator"
           />
         )}
@@ -309,7 +321,7 @@ function ProjectTab({
             size="icon-xs"
             // Centered where the light is, as a session's tab has its own.
             className={cn(
-              'pointer-events-none absolute inset-y-0 right-2 my-auto size-5 rounded-[10px] bg-clip-border text-foreground opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-has-focus-visible/tab:pointer-events-auto group-has-focus-visible/tab:opacity-100 hover:bg-accent dark:hover:bg-accent',
+              'pointer-events-none absolute top-1 right-2 size-5 rounded-[10px] bg-clip-border text-foreground opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-has-focus-visible/tab:pointer-events-auto group-has-focus-visible/tab:opacity-100 hover:bg-accent dark:hover:bg-accent',
               chosen ? '@max-[60px]:inset-x-0 @max-[60px]:mx-auto' : '@max-[60px]:hidden',
             )}
             // Pressing it does not drag the tab.
@@ -373,7 +385,7 @@ function SortableProjectTab(props: RowTabProps) {
 /**
  * The copy of a tab that follows the pointer while its project is dragged,
  * as wide as the tab: in its shape while it is chosen, else shaded, on the
- * sidebar's color, so that it hides what it passes over.
+ * tab bar's color, so that it hides what it passes over.
  */
 function DraggedProjectTab(props: ProjectTabProps) {
   return (
@@ -381,9 +393,7 @@ function DraggedProjectTab(props: ProjectTabProps) {
       className="@container relative size-full cursor-grabbing"
       data-testid="project-tab-dragged"
     >
-      {!props.chosen && (
-        <span aria-hidden className="absolute inset-[3px] rounded-[10px] bg-tab-bar" />
-      )}
+      {!props.chosen && <span aria-hidden className={cn(BODY_CLASS, 'bg-tab-bar')} />}
       <TabFace {...props} shaded />
     </div>
   )
@@ -514,14 +524,14 @@ function ComputerName({ computer }: { computer: RemoteComputer }) {
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<div className="flex h-full shrink-0 items-center px-1.5 [app-region:no-drag]" />}
+        render={<div className="flex h-7 shrink-0 items-center px-1.5 [app-region:no-drag]" />}
       >
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <button
                 type="button"
-                className="flex h-7 max-w-48 cursor-default items-center gap-1.5 rounded-[10px] px-2 text-xs text-muted-foreground outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent"
+                className="flex h-7 max-w-48 cursor-default items-center gap-1.5 rounded-[10px] px-2 text-xs text-muted-foreground ring-inset outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent"
                 data-testid="project-tabs-computer"
                 data-computer-id={computer.id}
               />
@@ -584,7 +594,7 @@ function ComputerTabs({
 }
 
 /**
- * The window's top row right of the sidebar, on the sidebar's color, whose
+ * The window's top row right of the sidebar, on the tab bar's color, whose
  * blank parts drag the window: the button of the menu that hidden tabs go
  * into; a tab for each of this computer's projects, which drag into another
  * order; then, after the name of each other computer added, its projects'
@@ -609,7 +619,7 @@ export function ProjectTabs() {
   return (
     <nav
       aria-label={t.sidebar.projects}
-      className="flex h-10 shrink-0 items-center pt-1.5 pr-[calc(--spacing(2)+var(--window-controls-width))] pl-2 text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
+      className="flex h-10 shrink-0 items-center pr-[calc(--spacing(2)+var(--window-controls-width))] pl-2 text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
       style={{ paddingLeft: inset }}
       data-testid="project-tabs"
     >
@@ -622,7 +632,7 @@ export function ProjectTabs() {
           area that drags the window, which app-region, being inherited,
           would give back what the button before it takes out of it.
         */}
-        <div className="no-scrollbar relative -mx-1.5 flex h-full min-w-0 scroll-px-[9px] overflow-x-auto px-[9px] [app-region:initial]">
+        <div className="no-scrollbar relative -mx-1.5 flex h-[34px] min-w-0 self-end scroll-px-[9px] overflow-x-auto px-[9px] [app-region:initial]">
           <LocalTabs {...row} />
           {computers.map((computer) => (
             <ComputerTabs key={computer.id} computer={computer} {...row} />

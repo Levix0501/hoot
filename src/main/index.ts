@@ -1023,12 +1023,12 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
     minHeight: 480,
     title: 'Hoot',
     // No title bar: the page takes the whole window. The traffic lights
-    // (x 15–75, y 16–30) sit in the middle of the page's 46px top row, which
+    // (x 15–75, y 13–27) sit in the middle of the page's 40px top row, which
     // leaves them room. On Windows, the page draws the minimize, maximize and
     // close buttons at the right end of the row, and a window without a title
     // bar has no menu bar either.
     titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 15, y: 16 },
+    trafficLightPosition: { x: 15, y: 13 },
     show: false,
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     webPreferences: {

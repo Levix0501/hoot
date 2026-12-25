@@ -173,28 +173,26 @@ export function ProjectSidebar() {
     // line at its right is the main area's (see `App`).
     <Sidebar
       aria-label={t.sidebar.label}
-      className="group-data-[side=left]:border-r-0 *:data-[slot=sidebar-inner]:bg-tab-bar **:data-[sidebar=menu-button]:gap-1.5"
+      className="group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
     >
       {/*
         The sidebar's part of the window's top row, as high as the projects'
         tabs and in their color, which drags the window. The traffic lights
         and the navigation sit on it.
       */}
-      <SidebarHeader className="h-10 shrink-0 [app-region:drag]" />
-      <div className="flex min-h-0 flex-1 flex-col rounded-tl-[8px] bg-sidebar">
-        <SidebarGroup className="shrink-0">
-          <SidebarMenu className="gap-px">
-            <TasksItem />
-            <RoutinesItem />
-          </SidebarMenu>
-        </SidebarGroup>
-        <SidebarPanel />
-        <SidebarFooter>
-          <SidebarMenu className="gap-px">
-            <SettingsItem />
-          </SidebarMenu>
-        </SidebarFooter>
-      </div>
+      <SidebarHeader className="h-10 shrink-0 bg-tab-bar [app-region:drag]" />
+      <SidebarGroup className="shrink-0">
+        <SidebarMenu className="gap-px">
+          <TasksItem />
+          <RoutinesItem />
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarPanel />
+      <SidebarFooter>
+        <SidebarMenu className="gap-px">
+          <SettingsItem />
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarResizeHandle />
     </Sidebar>
   )

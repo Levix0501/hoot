@@ -125,10 +125,9 @@ export function App() {
               <SidebarInset
                 className={cn(
                   // The window's buttons on Windows are beside the tabs, not in its rows.
-                  'min-h-0 w-auto overflow-clip border-l transition-[margin,border-radius] duration-200 ease-linear [--window-controls-width:0px]',
-                  // The line at its left goes out of the window with the
-                  // sidebar, whose rounded corner it takes over.
-                  !sidebarOpen && '-ml-px rounded-tl-[8px]',
+                  'min-h-0 w-auto overflow-clip border-l transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
+                  // The line at its left goes out of the window with the sidebar.
+                  !sidebarOpen && '-ml-px',
                 )}
               >
                 <MainArea />

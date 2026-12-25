@@ -41,7 +41,7 @@ function WindowsControls() {
   if (fullScreen) return null
   return (
     <div
-      className="fixed top-0 right-0 z-40 flex h-11.5 items-center gap-1 pe-2 [app-region:no-drag]"
+      className="fixed top-0 right-0 z-40 flex h-10 items-center gap-1 pe-2 [app-region:no-drag]"
       data-testid="window-controls"
     >
       <WindowControlButton

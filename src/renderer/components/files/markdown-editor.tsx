@@ -27,6 +27,7 @@ import {
 } from '../../../shared/files'
 import { messages } from '../../../shared/i18n/messages'
 import { browserLink } from '../../../shared/links'
+import { CaretAfterMedia } from '../../lib/added-media'
 import { api } from '../../lib/api'
 import { editorDictionary, useEditorLanguage } from '../../lib/editor-language'
 import { useMessages } from '../../lib/messages'
@@ -202,6 +203,7 @@ function openPreview(
         onLinkClick: (href) => openLink(folder, path, top, href),
       }),
       NoUnderline,
+      CaretAfterMedia,
     ],
     // The class notra-editor's styles format the document under.
     editorProps: { attributes: { class: 'notra-content' } },

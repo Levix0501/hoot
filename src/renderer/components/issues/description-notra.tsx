@@ -9,6 +9,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } 
 import { messages } from '../../../shared/i18n/messages'
 import { issueMediaNameOf, issueMediaPathType, issueMediaUrl } from '../../../shared/issue-media'
 import { browserLink } from '../../../shared/links'
+import { CaretAfterMedia } from '../../lib/added-media'
 import { api } from '../../lib/api'
 import { editorDictionary, useEditorLanguage } from '../../lib/editor-language'
 import { useMessages } from '../../lib/messages'
@@ -192,6 +193,7 @@ export default function DescriptionNotra({
           },
         }),
         DisabledEditorShortcuts,
+        CaretAfterMedia,
         // After the editor's own keys, so that Esc closes its menus first.
         Extension.create({
           name: 'escapeBlurs',

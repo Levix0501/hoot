@@ -1,10 +1,7 @@
 import { folderKey, type PanelFolder } from '../../shared/files'
 
-/**
- * The pages a project has of its own: its tasks, the one a new task is
- * written on and its routines.
- */
-export type ProjectPageKind = 'tasks' | 'new-task' | 'routines'
+/** The pages a project has of its own: its tasks and its routines. */
+export type ProjectPageKind = 'tasks' | 'routines'
 
 /** A project's own page, by the project's root, another computer's as `remotePath` makes it. */
 export interface ProjectPage {
@@ -75,7 +72,6 @@ export const settingsPage: Page = { kind: 'settings' }
 export function isProjectPage(page: Page): page is ProjectPage {
   switch (page.kind) {
     case 'tasks':
-    case 'new-task':
     case 'routines':
       return true
     default:
@@ -102,7 +98,6 @@ export function samePage(a: Page | null, b: Page | null): boolean {
     case 'new-tab':
       return b.kind === 'new-tab' && b.id === a.id
     case 'tasks':
-    case 'new-task':
     case 'routines':
       return b.kind === a.kind && b.root === a.root
     case 'settings':

@@ -195,6 +195,7 @@ import {
   tabKey,
   tabStrip,
 } from './session-order'
+import { leaveTaskForm, showBesideTasks } from './tasks-view-store'
 import { startWorkQueue } from './work-queue-store'
 import { asMade, worktreeRows, type WorktreeRow } from './worktree-rows'
 
@@ -419,12 +420,10 @@ export interface AppState {
   /** What the window shows; `null` for the empty page, while there is no project. */
   currentPage: Page | null
   /**
-   * The session an issue's panel shows on the Tasks page, over the page,
-   * which the user views there as on its own page; `null` for none.
+   * The session the Tasks page shows with its issue, beside its list, which
+   * the user views there as on its own page; `null` for none.
    */
-  workPanelSessionId: string | null
-  /** The issue whose panel is open on the Tasks page, which the user may be changing; `null` for none. */
-  workPanelIssueId: number | null
+  taskSessionId: string | null
   /** The pages shown one after another, for going back and forward. */
   history: PageHistory
   /** The issues without a project, and those of the projects in the list. */
@@ -567,7 +566,7 @@ export interface AppState {
    * continuing its conversation — or, for a worktree or project folder that
    * is gone, says so instead and starts nothing. With `show: false`, the
    * page does not show, and the agent starts once a terminal view shows the
-   * session, as an issue's panel on the Tasks page does.
+   * session, as the one the Tasks page has with its issue does.
    */
   openSavedSession(id: string, options?: { show?: boolean }): void
   /**
@@ -747,10 +746,8 @@ export interface AppState {
   /** Shares the room of the split at `path` of a row's panes evenly; every split's without `path`. */
   equalizePanes(strip: string, path?: NodePath): void
   setPaneResizing(resizing: boolean): void
-  /** Notes the session an issue's panel shows on the Tasks page; `null` once it shows none. */
-  setWorkPanelSession(id: string | null): void
-  /** Opens the panel of an issue over the Tasks page (see `WorkPanel`); with `null`, closes it. */
-  setWorkPanelIssue(issueId: number | null): void
+  /** Notes the session the Tasks page shows with its issue; `null` once it shows none. */
+  setTaskSession(id: string | null): void
   runShortcut(shortcut: SessionShortcut): void
   runMenuCommand(command: SessionCommand): void
   /** Shows the page shown before the current one, if any. */
@@ -772,9 +769,12 @@ export interface AppState {
   leaveSettings(): void
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
-  /** Shows the tasks of the project the sidebar shows, in a tab of the project's. */
+  /**
+   * Shows the tasks of the project the sidebar shows, in a tab of the
+   * project's, with the one shown there last beside their list.
+   */
   showTasks(): void
-  /** Shows the page a new task is written on, in a tab of the project the sidebar shows. */
+  /** Shows the tasks of that project with the form a new one is written in beside their list. */
   showNewTask(): void
   /** Shows the routines of the project the sidebar shows, in a tab of the project's. */
   showRoutines(): void
@@ -1197,7 +1197,6 @@ export function pageFolder(
     case 'new-tab':
       return page.folder
     case 'tasks':
-    case 'new-task':
     case 'routines':
       return { projectRoot: page.root, worktreePath: null }
     default:
@@ -1411,21 +1410,16 @@ function shownTabs(layout: PaneLayout): Array<[string, PaneTab]> {
 /**
  * The sessions the user is viewing, while the window is the system's active
  * window: the one the main area shows, and those the other panes of its row
- * show beside it, or on the Tasks page the one an issue's panel shows.
+ * show beside it, the one the Tasks page shows with its issue among them.
  */
 export function viewedSessionIds(
-  state: Pick<
-    AppState,
-    'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'workPanelSessionId'
-  >,
+  state: Pick<AppState, 'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'taskSessionId'>,
 ): ReadonlySet<string> {
   const viewed = new Set<string>()
   if (!state.windowFocused) return viewed
   const current = currentSessionId(state)
   if (current !== null) viewed.add(current)
-  if (state.currentPage?.kind === 'tasks' && state.workPanelSessionId !== null) {
-    viewed.add(state.workPanelSessionId)
-  }
+  if (state.taskSessionId !== null) viewed.add(state.taskSessionId)
   const shown = pageTab(state, state.currentPage)
   const layout = shown === null ? undefined : state.layouts[shown.strip]
   if (shown === null || layout === undefined) return viewed
@@ -2139,7 +2133,7 @@ export const useAppStore = create<AppState>()((set, get) => {
   /**
    * Makes a session the one that the focused pane of its row of tabs shows,
    * so that what a link clicked in it leads to opens beside it (see
-   * `withTabBeside`): in an issue's panel, it may have no tab yet.
+   * `withTabBeside`): shown on the Tasks page, it may have no tab yet.
    */
   const focusInRow = (id: string) =>
     set((state) => ({ layouts: withPageShown(state, sessionPage(id)) }))
@@ -3304,8 +3298,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     editingProject: null,
     sendingIssues: [],
     currentPage: null,
-    workPanelSessionId: null,
-    workPanelIssueId: null,
+    taskSessionId: null,
     history: emptyHistory,
     issues: [],
     issuesListed: false,
@@ -4576,12 +4569,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ paneResizing: resizing })
     },
 
-    setWorkPanelSession(id) {
-      set({ workPanelSessionId: id })
-    },
-
-    setWorkPanelIssue(issueId) {
-      set({ workPanelIssueId: issueId })
+    setTaskSession(id) {
+      set({ taskSessionId: id })
     },
 
     runShortcut(shortcut) {
@@ -4729,12 +4718,16 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     showTasks() {
       const project = shownProject(get())
-      if (project !== null) showPage(projectPage(project.root, 'tasks'))
+      if (project === null) return
+      leaveTaskForm(project.root)
+      showPage(projectPage(project.root, 'tasks'))
     },
 
     showNewTask() {
       const project = shownProject(get())
-      if (project !== null) showPage(projectPage(project.root, 'new-task'))
+      if (project === null) return
+      showBesideTasks(project.root, 'new')
+      showPage(projectPage(project.root, 'tasks'))
     },
 
     showRoutines() {
@@ -4986,14 +4979,8 @@ useAppStore.subscribe((state, previous) => {
   api.setSessionTabs(tabs)
 })
 
-// An issue's panel is of the page it was opened over: another page shown in
-// its place closes it.
-useAppStore.subscribe((state, previous) => {
-  if (state.workPanelIssueId === null || samePage(state.currentPage, previous.currentPage)) return
-  state.setWorkPanelIssue(null)
-})
-
-// So does the dialog that opens a file with the new tab it was opened from.
+// The dialog that opens a file is of the new tab it was opened from: another
+// page shown in its place closes it.
 useAppStore.subscribe((state, previous) => {
   if (state.openingFile === null || samePage(state.currentPage, previous.currentPage)) return
   state.finishOpeningFile(null)

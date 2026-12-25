@@ -7,7 +7,6 @@ import {
   ListTodoIcon,
   PlusIcon,
   RepeatIcon,
-  SquarePenIcon,
   XIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -38,7 +37,7 @@ import { NewRoutineButton } from './routines/routines-page'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
-import { TasksButtons } from './tasks/tasks-page'
+import { AutoStartMenu } from './tasks/auto-start-menu'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 
@@ -551,7 +550,6 @@ function BrowserTab({ id, ...props }: TabProps & { id: string }) {
 /** The icon of each of a project's own pages, that of the sidebar's row that opens it. */
 const PROJECT_PAGE_ICONS: Record<ProjectPageKind, LucideIcon> = {
   tasks: ListTodoIcon,
-  'new-task': SquarePenIcon,
   routines: RepeatIcon,
 }
 
@@ -560,7 +558,7 @@ function projectPageLabel(t: Messages, page: ProjectPageKind): { icon: ReactNode
   const Icon = PROJECT_PAGE_ICONS[page]
   return {
     icon: <Icon className="size-4 shrink-0 opacity-70" />,
-    name: page === 'new-task' ? t.tasks.newTask : t.sidebar[page],
+    name: t.sidebar[page],
   }
 }
 
@@ -835,7 +833,7 @@ export function PaneTabs({
       )}
       {shown?.kind === 'page' && (shown.page === 'tasks' || shown.page === 'routines') && (
         <div className="ms-auto flex shrink-0 items-center gap-1 ps-2 [app-region:no-drag]">
-          {shown.page === 'tasks' ? <TasksButtons /> : <NewRoutineButton root={strip} />}
+          {shown.page === 'tasks' ? <AutoStartMenu /> : <NewRoutineButton root={strip} />}
         </div>
       )}
     </div>

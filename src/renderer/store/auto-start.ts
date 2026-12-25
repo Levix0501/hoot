@@ -1,5 +1,6 @@
 import { agentsChecking } from '../../shared/chats'
 import { useAppStore, type AppState } from './app-store'
+import { useTasksView } from './tasks-view-store'
 import { nextToStart, type FailedStart } from './work-items'
 import { useWorkQueue, type WorkQueueState } from './work-queue-store'
 
@@ -39,7 +40,6 @@ const WATCHED: readonly (keyof AppState)[] = [
   'worktrees',
   'worktreesListed',
   'sendingIssues',
-  'workPanelIssueId',
   'tools',
   'providers',
 ]
@@ -77,7 +77,7 @@ export function startAutoStart(): void {
       sending: app.sendingIssues,
       limit: queue.autoStart,
       failed,
-      held: app.workPanelIssueId,
+      held: useTasksView.getState().writtenIn,
     })
     if (next === null || next.queued === null) return
     const { agent, queuedAt } = next.queued
@@ -115,6 +115,9 @@ export function startAutoStart(): void {
     ) {
       look()
     }
+  })
+  useTasksView.subscribe((state, previous) => {
+    if (state.writtenIn !== previous.writtenIn) look()
   })
   look()
 }

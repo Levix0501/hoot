@@ -570,6 +570,7 @@ export const es: Messages = {
     start: 'Iniciar',
     addToQueue: 'Poner en cola',
     removeFromQueue: 'Quitar de la cola',
+    queued: 'En cola',
     autoStart: 'Inicio automático',
     autoStartOff: 'Desactivado',
     atATime: (count) => `${count} a la vez`,

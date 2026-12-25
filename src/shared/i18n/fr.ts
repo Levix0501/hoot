@@ -588,6 +588,7 @@ export const fr: Messages = {
     start: 'Démarrer',
     addToQueue: 'Mettre en file',
     removeFromQueue: 'Retirer de la file',
+    queued: 'En file d’attente',
     autoStart: 'Démarrage automatique',
     autoStartOff: 'Désactivé',
     atATime: (count) => `${count} à la fois`,

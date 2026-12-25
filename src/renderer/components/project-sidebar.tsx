@@ -4,12 +4,13 @@ import type { Project } from '../../shared/ipc'
 import { useMessages } from '../lib/messages'
 import type { SidebarProject } from '../lib/sidebar-project'
 import { useAppStore } from '../store/app-store'
+import { useTasksView } from '../store/tasks-view-store'
 import { RemoteProjectPanel } from './computer-group'
 import { NeedsYou } from './needs-you'
 import { ProjectItem } from './project-item'
 import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
-import { focusNewTask } from './tasks/new-task-page'
+import { focusNewTask } from './tasks/new-task-form'
 import {
   Sidebar,
   SidebarContent,
@@ -95,15 +96,27 @@ function SidebarPanel() {
 }
 
 /**
- * The sidebar's first row: opens the page a new task is written on, in a tab
- * of the project's, with the keyboard in it, also where it shows already.
- * Another computer's projects have none here.
+ * What the main area shows of a project's tasks: the form a new one is
+ * written in, or one of them, each beside their list; `null` for neither.
+ */
+function useTasksShown(): 'form' | 'task' | null {
+  const root = useAppStore(({ currentPage }) =>
+    currentPage?.kind === 'tasks' ? currentPage.root : null,
+  )
+  const writing = useTasksView(({ shown }) => root !== null && shown[root] === 'new')
+  return root === null ? null : writing ? 'form' : 'task'
+}
+
+/**
+ * The sidebar's first row: opens the form a new task is written in, in the
+ * tab of the project's tasks, with the keyboard in it, also where it shows
+ * already. Another computer's projects have none here.
  */
 function NewTaskItem() {
   const t = useMessages()
   const shown = useSidebarProject()
   const showNewTask = useAppStore((state) => state.showNewTask)
-  const selected = useAppStore((state) => state.currentPage?.kind === 'new-task')
+  const selected = useTasksShown() === 'form'
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -123,14 +136,14 @@ function NewTaskItem() {
 }
 
 /**
- * The sidebar's Tasks row, below New task: opens the list of the project's
- * tasks in a tab of the project's. Another computer's are not known here.
+ * The sidebar's Tasks row, below New task: opens the tab of the project's
+ * tasks, with the one shown there last. Another computer's are not known here.
  */
 function TasksItem() {
   const t = useMessages()
   const shown = useSidebarProject()
   const showTasks = useAppStore((state) => state.showTasks)
-  const selected = useAppStore((state) => state.currentPage?.kind === 'tasks')
+  const selected = useTasksShown() === 'task'
   return (
     <SidebarMenuItem>
       <SidebarMenuButton

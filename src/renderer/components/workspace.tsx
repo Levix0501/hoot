@@ -73,7 +73,6 @@ import { NewTabPage } from './new-tab-page'
 import { RoutinesPage } from './routines/routines-page'
 import { SessionEnded } from './session-ended'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
-import { NewTaskPage } from './tasks/new-task-page'
 import { TasksPage } from './tasks/tasks-page'
 import { ChangesPage } from './tasks/work-changes'
 import { TerminalView } from './terminal-view'
@@ -142,9 +141,8 @@ const SessionBody = memo(function SessionBody({
 })
 
 /** The pages of a project's own: in the row of its own folder, whose key is its root. */
-const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string }>> = {
+const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string; focused: boolean }>> = {
   tasks: TasksPage,
-  'new-task': NewTaskPage,
   routines: RoutinesPage,
 }
 
@@ -168,7 +166,7 @@ function PaneBody({
   if (target.kind === 'browser') return <BrowserBody id={target.id} />
   if (target.kind === 'page') {
     const Page = PROJECT_PAGES[target.page]
-    return <Page root={strip} />
+    return <Page root={strip} focused={focused} />
   }
   if (target.kind === 'changes') {
     // The row is the worktree's, whose key is its path.

@@ -2,7 +2,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { pageFolder, pageTab, useAppStore } from '../store/app-store'
 import { CHAT_TABS } from '../store/session-order'
 import { NoSession, WorkspacePage } from './session-area'
-import { WorkPanel } from './tasks/work-panel'
 
 /**
  * The row of tabs of the current page, and the folder the page is of, which
@@ -27,25 +26,12 @@ function useShownRow(): {
   )
 }
 
-/** The panes of the current page's row of tabs, or the empty page without a page. */
-function ShownPage() {
-  const row = useShownRow()
-  return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
-}
-
-const closeIssue = () => useAppStore.getState().setWorkPanelIssue(null)
-
 /**
- * What the main area shows: the current page, or the empty page without one.
- * Over the page, the panel of an issue opened on the Tasks page (see
- * `WorkPanel`). The settings are shown in place of the main area, not in it.
+ * What the main area shows: the panes of the current page's row of tabs, or
+ * the empty page without a page. The settings are shown in place of the main
+ * area, not in it.
  */
 export function MainArea() {
-  const issue = useAppStore((state) => state.workPanelIssueId)
-  return (
-    <>
-      <ShownPage />
-      {issue !== null && <WorkPanel key={issue} issueId={issue} onClose={closeIssue} />}
-    </>
-  )
+  const row = useShownRow()
+  return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
 }

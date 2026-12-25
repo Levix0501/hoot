@@ -292,7 +292,7 @@ export interface AutoStartSource extends Pick<
    * the same agent; one added again or queued for another agent is.
    */
   failed: ReadonlyMap<number, FailedStart>
-  /** The issue whose panel is open, which the user may be changing; `null` for none. */
+  /** The issue the user is writing in, whose agent would not get what is yet to be typed; `null` for none. */
   held: number | null
 }
 
@@ -309,10 +309,10 @@ function failedAsQueued(item: WorkItem, failed: ReadonlyMap<number, FailedStart>
 
 /**
  * The queued issue to start by itself now, in the queue's order (see
- * `workSections`): its first one that is not being started already, whose
- * panel is not open, and that did not fail to start as it is queued; while
- * fewer issues are under way than the limit, counting those being started.
- * `null` for none.
+ * `workSections`): its first one that is not being started already, that the
+ * user is not writing in, and that did not fail to start as it is queued;
+ * while fewer issues are under way than the limit, counting those being
+ * started. `null` for none.
  */
 export function nextToStart(source: AutoStartSource): WorkItem | null {
   if (source.limit <= AUTO_START_OFF) return null

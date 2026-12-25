@@ -579,6 +579,7 @@ export const it: Messages = {
     start: 'Avvia',
     addToQueue: 'Metti in coda',
     removeFromQueue: 'Rimuovi dalla coda',
+    queued: 'In coda',
     autoStart: 'Avvio automatico',
     autoStartOff: 'Disattivato',
     atATime: (count) => `${count} alla volta`,

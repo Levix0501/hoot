@@ -549,6 +549,7 @@ export const zhTW: Messages = {
     start: '開始',
     addToQueue: '加入佇列',
     removeFromQueue: '從佇列移除',
+    queued: '佇列',
     autoStart: '自動開始',
     autoStartOff: '關閉',
     atATime: (count) => `同時最多 ${count} 項`,

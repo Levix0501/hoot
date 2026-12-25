@@ -568,6 +568,7 @@ export const ja: Messages = {
     start: '開始',
     addToQueue: 'キューに追加',
     removeFromQueue: 'キューから外す',
+    queued: 'キュー',
     autoStart: '自動開始',
     autoStartOff: 'オフ',
     atATime: (count) => `同時に ${count} 件`,

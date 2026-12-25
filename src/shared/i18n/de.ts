@@ -584,6 +584,7 @@ export const de: Messages = {
     start: 'Starten',
     addToQueue: 'Einreihen',
     removeFromQueue: 'Aus der Warteschlange entfernen',
+    queued: 'Eingereiht',
     autoStart: 'Automatisch starten',
     autoStartOff: 'Aus',
     atATime: (count) => (count === 1 ? 'Eine nach der anderen' : `${count} gleichzeitig`),

@@ -4,12 +4,6 @@ import { useAppStore } from '../../store/app-store'
 /** The attribute an issue's row in the work list has, with the issue's id. */
 export const WORK_ROW = 'data-work-row'
 
-/** The room the work list's rows have over their title's line (see `WorkRow`). */
-const ROW_PAD = 8
-
-/** What marks a row of the work list without that room, nor any under the line (see `CompactRow`). */
-export const COMPACT_ROW = 'data-compact-row'
-
 /** An issue's row in the work list; `null` while the page does not have it. */
 export const rowOf = (issueId: number): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[${WORK_ROW}="${issueId}"]`)
@@ -27,7 +21,7 @@ export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion:
  * Scrolls the part of the work list `row` is in, and nothing around it, as
  * little as shows the row whole.
  */
-function reveal(row: HTMLElement): void {
+export function revealRow(row: HTMLElement): void {
   const scroller = row.closest<HTMLElement>(`[${WORK_SCROLL}]`)
   if (scroller === null) return
   const room = scroller.getBoundingClientRect()
@@ -54,16 +48,10 @@ export function flyToRow(from: Element | null, issueId: number, commit: () => vo
   const name = `work-${issueId}`
   // What it was, as the page is now, carries the name its row has once committed.
   from.style.viewTransitionName = name
-  if (from.hasAttribute(COMPACT_ROW)) {
-    // With the room its row has once committed, which moves nothing around it:
-    // their titles then lie on each other as the one fades into the other.
-    from.style.height = `${from.offsetHeight + 2 * ROW_PAD}px`
-    from.style.marginBlock = `${-ROW_PAD}px`
-  }
   const lift = document.createElement('style')
   lift.textContent =
-    `::view-transition-group(${name}) { z-index: 1; border-radius: 12px; background: var(--background); }` +
-    `::view-transition-image-pair(${name}) { overflow: clip; border-radius: 12px; animation: work-lift 360ms cubic-bezier(0.3, 0, 0, 1) both; }`
+    `::view-transition-group(${name}) { z-index: 1; border-radius: 8px; background: var(--background); }` +
+    `::view-transition-image-pair(${name}) { overflow: clip; border-radius: 8px; animation: work-lift 360ms cubic-bezier(0.3, 0, 0, 1) both; }`
   document.head.append(lift)
   document.documentElement.classList.add(FLIGHT)
   let row: HTMLElement | null = null
@@ -73,7 +61,7 @@ export function flyToRow(from: Element | null, issueId: number, commit: () => vo
     flushSync(commit)
     const landing = rowOf(issueId)
     if (landing === null) return
-    reveal(landing)
+    revealRow(landing)
     landing.style.viewTransitionName = name
     row = landing
   })
@@ -88,10 +76,9 @@ export function flyToRow(from: Element | null, issueId: number, commit: () => vo
 const ZOOM = 'session-zoom'
 
 /**
- * Shows the page of session `sessionId`, the terminal `from` shows it in,
- * such as an issue's panel's, growing into the page's: its text as it is,
- * not stretched, the page changing around it; at once where motion is
- * reduced.
+ * Shows the page of session `sessionId`, the terminal `from` shows it in, on
+ * the Tasks page, growing into the page's: its text as it is, not stretched,
+ * the page changing around it; at once where motion is reduced.
  */
 export function zoomIntoSession(sessionId: string, from: HTMLElement | null): void {
   const show = () => useAppStore.getState().selectSession(sessionId)

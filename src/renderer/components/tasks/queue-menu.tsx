@@ -1,12 +1,34 @@
 import { ChevronDownIcon } from 'lucide-react'
 import type { ComponentProps } from 'react'
+import { flushSync } from 'react-dom'
 import { queuedAgent } from '../../lib/agent-choices'
 import { useMessages } from '../../lib/messages'
-import type { QueuedAgent } from '../../store/work-queue-store'
+import { foldWorkGroup } from '../../store/tasks-view-store'
+import { useWorkQueue, type QueuedAgent } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries, type ChatMenuComponents } from '../chat-agent-menu'
 import { dropdownMenuParts } from '../menu-parts'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
+import { flyToRow, rowOf } from './fly'
+
+/**
+ * Adds an issue to do to the queue for an agent, its row in the work list
+ * gliding to where the queue has it. The keyboard goes to what `next` finds
+ * then, as what had it is gone.
+ */
+export function queueIssue(
+  issueId: number,
+  agent: QueuedAgent,
+  next: () => HTMLElement | null | undefined,
+): void {
+  flyToRow(rowOf(issueId), issueId, () => {
+    flushSync(() => {
+      foldWorkGroup('queued', false)
+      useWorkQueue.getState().enqueue(issueId, agent)
+    })
+    next()?.focus({ preventScroll: true })
+  })
+}
 
 /** The agents to queue an issue for, in a menu: a click on one calls `onPick`. */
 export function QueueMenuEntries({

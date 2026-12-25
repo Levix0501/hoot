@@ -107,19 +107,17 @@ export const SETTLING_WIDTH_CLASS =
  * project, on the line of the window's tabs, over the branch checked out in
  * the folder, as the project's row in the sidebar shows its own. It lines up
  * with the icons below. The branch's room stays empty while there is none to
- * tell, and while an issue's panel over the page (see `WorkPanel`) would
- * cover all but its top.
+ * tell.
  */
 function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelFolder }) {
   const projects = useAppStore((state) => state.projects)
   const project = listedProject(projects, useComputers(), projectRoot)?.project
   const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
-  const issueOver = useAppStore((state) => state.workPanelIssueId !== null)
   return (
     <div className="flex h-14.25 shrink-0 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] pt-[13px] text-sm">
       <PlaceTitle
         name={project?.name ?? folderName(projectRoot)}
-        branch={issueOver ? null : branch}
+        branch={branch}
         testId="file-tree"
       />
     </div>

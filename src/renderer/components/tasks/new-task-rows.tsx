@@ -17,7 +17,7 @@ import { reducedMotion } from './fly'
 import { isEnter, ProjectPicker } from './project-picker'
 
 /**
- * A row of the New task page's column, on a `Button`: its icon and its text
+ * A row of the New task form's column, on a `Button`: its icon and its text
  * are right over those of the menu it opens, which is as wide as it is.
  */
 export const ROW = 'h-8 w-full justify-start gap-2 px-[9px] text-[13px] font-normal'
@@ -190,7 +190,7 @@ export function ProjectRow({ pageId, root, draft }: RowProps & { root: string })
     const added = projects.find((candidate) => candidate.root === sidebarProject)
     if (added === undefined || added.id === pageId) return
     pick(added.id)
-    selectTab(root, projectPageTab('new-task'))
+    selectTab(root, projectPageTab('tasks'))
   }
   const name = project?.name ?? t.common.project
   return (

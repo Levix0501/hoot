@@ -3,6 +3,7 @@ import { agentsChecking, chatAgent } from '../../shared/chats'
 import { messages } from '../../shared/i18n/messages'
 import { issueMediaNames } from '../../shared/issue-media'
 import { typedIssueBranch } from '../../shared/issue-worktrees'
+import type { Issue } from '../../shared/issues'
 import type { Agent } from '../../shared/providers'
 import { queuedAgent, setUpAgent } from '../lib/agent-choices'
 import { api } from '../lib/api'
@@ -24,14 +25,15 @@ import {
   type KeptDrafts,
   type TaskDraft,
 } from './task-draft'
+import { showBesideTasks, useTasksView } from './tasks-view-store'
 import { useWorkQueue, type QueuedAgent } from './work-queue-store'
 
 /**
- * What is being written on the New task pages, a draft on each project's
- * (see `TaskDraft`), which agents name, running in Hoot's main process (see
- * `IssueNaming`). A draft becomes one of Hoot's issues as it is added to the
- * queue (see `useWorkQueue`), or as an agent is started on it, and is kept
- * until then, for the next time Hoot opens too.
+ * What is being written in the New task forms, a draft on each project's
+ * Tasks page (see `TaskDraft`), which agents name, running in Hoot's main
+ * process (see `IssueNaming`). A draft becomes one of Hoot's issues as it is
+ * added to the queue (see `useWorkQueue`), or as an agent is started on it,
+ * and is kept until then, for the next time Hoot opens too.
  */
 
 /** An agent at work on a draft: the id it is stopped by, and which fields it is to fill in. */
@@ -39,24 +41,32 @@ export interface NamingRun extends Readonly<Record<keyof DraftNames, boolean>> {
   id: string
 }
 
-/** A task handed on from its page, which shows it as it was until the window shows where it went. */
-export interface Leaving {
-  draft: TaskDraft
-  /** Whether an agent is being started on it, rather than it going to wait in the queue. */
-  starting: boolean
-}
-
 /**
  * What lands an issue added to the queue there: applies `commit`, which
- * empties its page and lists it in the queue, as the window shows that.
+ * empties its form and lists it in the queue, as the window shows that.
  */
 export type QueueLanding = (issue: { id: number; projectRoot: string }, commit: () => void) => void
 
 export interface NewTaskState extends KeptDrafts {
   /** The agents at work, by the ids of the projects whose pages they name the drafts of. */
   naming: Readonly<Record<number, NamingRun>>
-  /** The tasks being handed on, by the ids of the projects whose pages they are on. */
-  leaving: Readonly<Record<number, Leaving>>
+  /**
+   * The tasks being handed on, by the ids of the projects whose pages they
+   * are on, which show them as they were until the window shows where they
+   * went.
+   */
+  leaving: Readonly<Record<number, TaskDraft>>
+  /**
+   * How many tasks each page handed on since the window opened, by its
+   * project's id: with each, its form starts over blank.
+   */
+  handedOn: Readonly<Record<number, number>>
+  /**
+   * The issues there were as a task was handed on, which the list beside its
+   * form shows until the window shows where the task went: the issue it
+   * becomes would show as to do on its way. `null` while none is on its way.
+   */
+  issuesMeanwhile: readonly Issue[] | null
 
   setNamer(id: string): void
   setAssignee(id: string): void
@@ -71,16 +81,16 @@ export interface NewTaskState extends KeptDrafts {
   stopNaming(pageId: number): void
   /**
    * Adds the draft on a page to the queue for the agent picked: it becomes an
-   * issue of its project, to do, and the page starts over blank as `land`
+   * issue of its project, to do, and the form starts over blank as `land`
    * lists it in the queue. `false` where it was not added.
    */
   queue(pageId: number, land: QueueLanding): Promise<boolean>
   /**
    * Starts the agent picked on the draft on a page, as an issue of its
-   * project: the page closes as its session shows, which it does not once the
-   * user has gone to another page. `false` where the agent was not started,
-   * which a toast says why: the issue, once it is one, then waits in the
-   * queue, which shows.
+   * project, which takes the place of the form at once, on its project's
+   * page, but not once the user has gone elsewhere. `false` where the agent
+   * was not started, which a toast says why: the issue, once it is one, then
+   * waits in the queue.
    */
   start(pageId: number): Promise<boolean>
 }
@@ -130,7 +140,7 @@ function agentFor(picked: string | null, failure: string): Agent | null {
 export const draftOn = (
   { leaving, drafts }: Pick<NewTaskState, 'leaving' | 'drafts'>,
   pageId: number,
-): TaskDraft => leaving[pageId]?.draft ?? drafts[pageId] ?? NO_DRAFT
+): TaskDraft => leaving[pageId] ?? drafts[pageId] ?? NO_DRAFT
 
 export const useNewTask = create<NewTaskState>()((set, get) => {
   /** Records the agent at work on a page, or that none is any more. */
@@ -141,12 +151,21 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
     set({ naming })
   }
 
-  /** Records the task being handed on from a page, or that none is any more. */
-  function setLeaving(pageId: number, task: Leaving | null): void {
-    const leaving: Record<number, Leaving> = { ...get().leaving }
-    if (task === null) delete leaving[pageId]
-    else leaving[pageId] = task
-    set({ leaving })
+  /** The tasks being handed on but that of a page, whose has gone, or was not taken. */
+  function withoutLeaving(pageId: number): Record<number, TaskDraft> {
+    const leaving: Record<number, TaskDraft> = { ...get().leaving }
+    delete leaving[pageId]
+    return leaving
+  }
+
+  /** Starts a page's form over blank, its task having gone. */
+  function startOver(pageId: number): void {
+    const { handedOn } = get()
+    set({
+      leaving: withoutLeaving(pageId),
+      handedOn: { ...handedOn, [pageId]: (handedOn[pageId] ?? 0) + 1 },
+      issuesMeanwhile: null,
+    })
   }
 
   const setDraft = (pageId: number, draft: TaskDraft): void =>
@@ -154,13 +173,12 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
 
   /**
    * Makes the draft on a page an issue of its project, to do, for the agent
-   * picked, and starts the page over blank, once `setLeaving` says that the
-   * task has gone. `null` where it was not made one, and the draft is still
-   * on its page; `failure` is what the window says for want of an agent.
+   * picked, the form showing it as it was until `startOver`. `null` where it
+   * was not made one, and the draft is still in its form; `failure` is what
+   * the window says for want of an agent.
    */
   async function handOn(
     pageId: number,
-    starting: boolean,
     failure: string,
   ): Promise<{ id: number; projectRoot: string; agent: QueuedAgent } | null> {
     const app = useAppStore.getState()
@@ -172,7 +190,7 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
     const agent = assignee === null ? null : queuedAgent(assignee.id)
     if (agent === null) return null
     get().stopNaming(pageId)
-    setLeaving(pageId, { draft, starting })
+    set({ leaving: { ...get().leaving, [pageId]: draft }, issuesMeanwhile: app.issues })
     const branch = typedIssueBranch(draft.branch)
     const issue = await app.addIssue({
       projectId: project.id,
@@ -183,7 +201,7 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
       branch: branch === '' ? null : branch,
     })
     if (issue === null) {
-      setLeaving(pageId, null)
+      set({ leaving: withoutLeaving(pageId), issuesMeanwhile: null })
       return null
     }
     setDraft(pageId, NO_DRAFT)
@@ -194,6 +212,8 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
     ...readKept(),
     naming: {},
     leaving: {},
+    handedOn: {},
+    issuesMeanwhile: null,
 
     setNamer(id) {
       set({ namer: id })
@@ -247,30 +267,33 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
     },
 
     async queue(pageId, land) {
-      const issue = await handOn(pageId, false, messages().tasks.couldNotQueue)
+      const issue = await handOn(pageId, messages().tasks.couldNotQueue)
       if (issue === null) return false
       land(issue, () => {
         useWorkQueue.getState().enqueue(issue.id, issue.agent)
-        setLeaving(pageId, null)
+        startOver(pageId)
       })
       return true
     },
 
     async start(pageId) {
-      const { projects, sendIssueToAgent, selectTab, closeTab } = useAppStore.getState()
+      const { projects, sendIssueToAgent, selectTab } = useAppStore.getState()
       const root = projects.find((project) => project.id === pageId)?.root
       if (root === undefined) return false
-      const issue = await handOn(pageId, true, messages().common.couldNotStartSession)
+      const issue = await handOn(pageId, messages().common.couldNotStartSession)
       if (issue === null) return false
       // It waits there until the agent has it, and where the agent does not start.
       useWorkQueue.getState().enqueue(issue.id, issue.agent)
-      const shown = (): boolean =>
-        samePage(useAppStore.getState().currentPage, projectPage(root, 'new-task'))
-      const started = await sendIssueToAgent(issue.id, issue.agent.id, { show: shown })
-      if (!started && shown()) selectTab(issue.projectRoot, projectPageTab('tasks'), false)
-      closeTab(root, projectPageTab('new-task'))
-      setLeaving(pageId, null)
-      return started
+      const { currentPage } = useAppStore.getState()
+      if (
+        samePage(currentPage, projectPage(root, 'tasks')) &&
+        useTasksView.getState().shown[root] === 'new'
+      ) {
+        showBesideTasks(issue.projectRoot, issue.id)
+        selectTab(issue.projectRoot, projectPageTab('tasks'), false)
+      }
+      startOver(pageId)
+      return sendIssueToAgent(issue.id, issue.agent.id, { show: false })
     },
   }
 })

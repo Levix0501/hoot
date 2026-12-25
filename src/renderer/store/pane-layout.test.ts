@@ -69,7 +69,6 @@ describe('tabs', () => {
     })
     expect(tabTarget(changesTab('C:\\G'))).toEqual({ kind: 'changes', projectRoot: 'C:\\G' })
     expect(tabTarget(projectPageTab('tasks'))).toEqual({ kind: 'page', page: 'tasks' })
-    expect(tabTarget(projectPageTab('new-task'))).toEqual({ kind: 'page', page: 'new-task' })
     expect(tabTarget(newTabTab('7', 'C:\\G'))).toEqual({
       kind: 'new-tab',
       id: '7',

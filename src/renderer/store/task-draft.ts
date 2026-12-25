@@ -3,7 +3,7 @@ import { isIssueBranchName, typedIssueBranch } from '../../shared/issue-worktree
 import { ISSUE_PRIORITIES, type IssuePriority } from '../../shared/issues'
 
 /**
- * A task as it is being written on a project's New task page, before it is
+ * A task as it is being written in a project's New task form, before it is
  * added to the queue (see `useNewTask`): what needs doing, in the user's own
  * words, and the names it goes by, which they give it or an agent does.
  */
@@ -110,7 +110,7 @@ export function withDraft(drafts: Drafts, pageId: number, draft: TaskDraft): Dra
   return changed
 }
 
-/** What is kept of the New task pages for the next time Hoot opens. */
+/** What is kept of the New task forms for the next time Hoot opens. */
 export interface KeptDrafts {
   /** The id of the agent picked to name tasks (see `chatAgent`); `null` for none picked. */
   namer: string | null
@@ -152,7 +152,7 @@ function draftFrom(value: unknown): TaskDraft {
   }
 }
 
-/** What was kept of the New task pages, as far as it is of use. */
+/** What was kept of the New task forms, as far as it is of use. */
 export function keptDrafts(value: unknown): KeptDrafts {
   const { namer, assignee, drafts } = recordOf(value)
   let kept: Drafts = {}

@@ -516,7 +516,7 @@ describe('nextToStart', () => {
     expect(next({ sending: [4], limit: 4 })).toBe(3)
   })
 
-  it('leaves alone the issue whose panel is open', () => {
+  it('leaves alone the issue the user is writing in', () => {
     expect(next({ held: 4 })).toBe(3)
   })
 

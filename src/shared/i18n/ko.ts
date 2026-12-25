@@ -559,6 +559,7 @@ export const ko: Messages = {
     start: '시작',
     addToQueue: '대기열에 추가',
     removeFromQueue: '대기열에서 제거',
+    queued: '대기열',
     autoStart: '자동 시작',
     autoStartOff: '끔',
     atATime: (count) => `한 번에 ${count}개`,

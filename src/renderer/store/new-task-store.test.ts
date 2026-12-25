@@ -6,6 +6,7 @@ import { draftOn, useNewTask, type QueueLanding } from './new-task-store'
 import { projectPage, type Page } from './page-history'
 import { projectPageTab } from './pane-layout'
 import { NO_DRAFT, type TaskDraft } from './task-draft'
+import { showBesideTasks, useTasksView } from './tasks-view-store'
 
 const { kept, api, toast, app, agents, enqueue, setUpAgent } = vi.hoisted(() => {
   const stored = new Map<string, string>()
@@ -28,13 +29,11 @@ const { kept, api, toast, app, agents, enqueue, setUpAgent } = vi.hoisted(() => 
         { id: 2, root: '/work/docs', name: 'docs' },
       ],
       currentPage: null as Page | null,
+      issues: [] as Issue[],
       addIssue: vi.fn<(issue: NewIssue) => Promise<Issue | null>>(),
       sendIssueToAgent:
-        vi.fn<
-          (issueId: number, agentId: string, options: { show(): boolean }) => Promise<boolean>
-        >(),
+        vi.fn<(issueId: number, agentId: string, options: { show: boolean }) => Promise<boolean>>(),
       selectTab: vi.fn<(strip: string, tab: string, focus: boolean) => void>(),
-      closeTab: vi.fn<(strip: string, tab: string) => void>(),
     },
     agents: { checking: false, usable: [] as { id: string }[], marked: null as string | null },
     enqueue: vi.fn<(issueId: number, agent: unknown) => void>(),
@@ -64,7 +63,7 @@ const BODY = 'The coupon field is too narrow.'
 /** An agent as an issue is queued for it. */
 const queued = (id: string) => ({ id, name: `The ${id}`, harness: 'claude', providerId: 'own' })
 const HOME = '/work/storefront'
-const NEW_TASK = projectPageTab('new-task')
+const DOCS = '/work/docs'
 
 const store = () => useNewTask.getState()
 const draftOf = (pageId: number): TaskDraft => store().drafts[pageId] ?? NO_DRAFT
@@ -84,15 +83,8 @@ function asked() {
   return { answer: answer.resolve, done: store().name(1) }
 }
 
-/** The task of page 1 being started, with its agent, which starts once told to. */
-async function starting() {
-  store().edit(1, { body: BODY, title: 'Widen it', projectId: 2 })
-  const sent = Promise.withResolvers<boolean>()
-  app.sendIssueToAgent.mockReturnValueOnce(sent.promise)
-  const done = store().start(1)
-  await vi.waitFor(() => expect(app.sendIssueToAgent).toHaveBeenCalled())
-  return { started: sent.resolve, done }
-}
+/** What each project's Tasks page shows beside its list. */
+const beside = () => useTasksView.getState().shown
 
 /** Lands a task in the queue at once, as where motion is reduced. */
 const land: QueueLanding = (_issue, commit) => commit()
@@ -105,8 +97,17 @@ beforeEach(() => {
     usable: [{ id: 'claude' }, { id: 'codex' }],
     marked: null,
   })
-  app.currentPage = projectPage(HOME, 'new-task')
-  useNewTask.setState({ namer: null, assignee: null, drafts: {}, naming: {}, leaving: {} })
+  Object.assign(app, { currentPage: projectPage(HOME, 'tasks'), issues: [] })
+  useTasksView.setState({ shown: { [HOME]: 'new' }, lastIssue: {} })
+  useNewTask.setState({
+    namer: null,
+    assignee: null,
+    drafts: {},
+    naming: {},
+    leaving: {},
+    handedOn: {},
+    issuesMeanwhile: null,
+  })
 })
 
 describe('naming a task', () => {
@@ -230,7 +231,7 @@ describe('naming a task', () => {
 })
 
 describe('queueing a task', () => {
-  it('makes it an issue of its project, queues it and starts its page over', async () => {
+  it('makes it an issue of its project, queues it and starts its form over', async () => {
     store().edit(1, {
       body: BODY,
       title: ' Widen it ',
@@ -252,9 +253,9 @@ describe('queueing a task', () => {
         },
       ],
     ])
-    expect(landed.mock.lastCall![0]).toMatchObject({ id: 7, projectRoot: '/work/docs' })
+    expect(landed.mock.lastCall![0]).toMatchObject({ id: 7, projectRoot: DOCS })
     expect(enqueue.mock.calls).toEqual([[7, queued('claude')]])
-    expect(store()).toMatchObject({ drafts: {}, leaving: {} })
+    expect(store()).toMatchObject({ drafts: {}, leaving: {}, handedOn: { 1: 1 } })
   })
 
   it('queues it for the agent picked while it can work, else the default one', async () => {
@@ -271,15 +272,48 @@ describe('queueing a task', () => {
     expect(await queuedFor()).toEqual(queued('codex'))
   })
 
-  it('shows it as it was until it lands, whatever its page still hands on', async () => {
+  it('shows it as it was, in its form alone, until it lands, whatever that still hands on', async () => {
     store().edit(1, { body: BODY, title: 'Widen it' })
     const landing = Promise.withResolvers<() => void>()
     expect(await store().queue(1, (_issue, commit) => landing.resolve(commit))).toBe(true)
     store().edit(1, { body: 'Too late' })
     expect(draftOn(store(), 1)).toMatchObject({ body: BODY, title: 'Widen it' })
-    expect(store().leaving[1]?.starting).toBe(false)
+    expect(store().handedOn).toEqual({})
     ;(await landing.promise)()
     expect(draftOn(store(), 1)).toEqual(NO_DRAFT)
+    expect(store().handedOn).toEqual({ 1: 1 })
+  })
+
+  it('has the list show the issues there were before it, until it lands or starts', async () => {
+    const before = [{ id: 3 }] as Issue[]
+    const meanwhile = () => store().issuesMeanwhile
+    // Listed before the window hears that it was made.
+    app.addIssue.mockImplementation(async (issue) => {
+      const made = { id: 7, ...issue } as unknown as Issue
+      app.issues = [...app.issues, made]
+      expect(meanwhile()).toBe(before)
+      return made
+    })
+    app.issues = before
+    store().edit(1, { title: 'Widen it' })
+    await store().queue(1, (_issue, commit) => {
+      expect(meanwhile()).toBe(before)
+      commit()
+    })
+    expect(meanwhile()).toBeNull()
+    app.issues = before
+    store().edit(1, { title: 'Widen it' })
+    app.sendIssueToAgent.mockImplementationOnce(async () => {
+      expect(meanwhile()).toBeNull()
+      return true
+    })
+    expect(await store().start(1)).toBe(true)
+    expect(app.addIssue).toHaveBeenCalledTimes(2)
+    // And with what could not be made one.
+    app.addIssue.mockResolvedValueOnce(null)
+    store().edit(1, { title: 'Widen it' })
+    expect(await store().queue(1, land)).toBe(false)
+    expect(meanwhile()).toBeNull()
   })
 
   it('leaves the branch to Hoot where it is blank, and stops the agent at work on it', async () => {
@@ -310,7 +344,7 @@ describe('queueing a task', () => {
     app.addIssue.mockResolvedValueOnce(null)
     expect(await store().queue(1, land)).toBe(false)
     expect(draftOf(1)).toMatchObject({ title: 'Widen it', body: BODY })
-    expect(store().leaving).toEqual({})
+    expect(store()).toMatchObject({ leaving: {}, handedOn: {} })
     expect(enqueue).not.toHaveBeenCalled()
   })
 
@@ -328,48 +362,57 @@ describe('queueing a task', () => {
 })
 
 describe('starting a task', () => {
-  it('starts its agent on the issue it becomes, its page showing it until then', async () => {
+  it('starts its agent on the issue it becomes, which takes the place of its form at once', async () => {
     store().setAssignee('codex')
-    const { started, done } = await starting()
+    store().edit(1, { body: BODY, title: 'Widen it' })
+    const sent = Promise.withResolvers<boolean>()
+    app.sendIssueToAgent.mockReturnValueOnce(sent.promise)
+    const done = store().start(1)
+    await vi.waitFor(() => expect(app.sendIssueToAgent).toHaveBeenCalled())
     // In the queue until its agent has it.
     expect(enqueue.mock.calls).toEqual([[7, queued('codex')]])
-    expect(app.sendIssueToAgent.mock.lastCall!.slice(0, 2)).toEqual([7, 'codex'])
-    store().edit(1, { body: 'Too late' })
-    expect(draftOn(store(), 1)).toMatchObject({ body: BODY, title: 'Widen it' })
-    expect(store()).toMatchObject({ drafts: {}, leaving: { 1: { starting: true } } })
-    started(true)
+    expect(app.sendIssueToAgent.mock.calls).toEqual([[7, 'codex', { show: false }]])
+    expect(beside()).toEqual({ [HOME]: 7 })
+    expect(app.selectTab.mock.calls).toEqual([[HOME, projectPageTab('tasks'), false]])
+    expect(store()).toMatchObject({ drafts: {}, leaving: {}, handedOn: { 1: 1 } })
+    sent.resolve(true)
     expect(await done).toBe(true)
-    expect(app.closeTab.mock.calls).toEqual([[HOME, NEW_TASK]])
+  })
+
+  it('shows it on the page of its own project, the form staying as it was on the other', async () => {
+    store().edit(1, { title: 'Widen it', projectId: 2 })
+    app.sendIssueToAgent.mockResolvedValueOnce(true)
+    await store().start(1)
+    expect(beside()).toEqual({ [HOME]: 'new', [DOCS]: 7 })
+    expect(app.selectTab.mock.calls).toEqual([[DOCS, projectPageTab('tasks'), false]])
+  })
+
+  it('leaves the user where they went meanwhile, with its agent started', async () => {
+    const elsewhere = [
+      () => (app.currentPage = null),
+      () => (app.currentPage = projectPage(DOCS, 'tasks')),
+      () => showBesideTasks(HOME, 3),
+    ]
+    for (const go of elsewhere) {
+      app.currentPage = projectPage(HOME, 'tasks')
+      showBesideTasks(HOME, 'new')
+      store().edit(1, { title: 'Widen it' })
+      const done = store().start(1)
+      go()
+      await done
+    }
+    expect(app.sendIssueToAgent).toHaveBeenCalledTimes(3)
     expect(app.selectTab).not.toHaveBeenCalled()
-    expect(store()).toMatchObject({ drafts: {}, leaving: {} })
+    expect(beside()).toEqual({ [HOME]: 3 })
   })
 
-  it('shows its session unless the user has gone to another page', async () => {
-    const { started, done } = await starting()
-    const { show } = app.sendIssueToAgent.mock.lastCall![2]
-    expect(show()).toBe(true)
-    app.currentPage = projectPage(HOME, 'tasks')
-    expect(show()).toBe(false)
-    app.currentPage = projectPage('/work/docs', 'new-task')
-    expect(show()).toBe(false)
-    started(true)
-    await done
-    expect(app.closeTab).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows it in the queue where its agent does not start, unless the user has gone', async () => {
-    const first = await starting()
-    first.started(false)
-    expect(await first.done).toBe(false)
-    expect(app.selectTab.mock.calls).toEqual([['/work/docs', projectPageTab('tasks'), false]])
-    expect(app.closeTab.mock.calls).toEqual([[HOME, NEW_TASK]])
+  it('says whether its agent started, the issue showing in the queue where not', async () => {
+    store().edit(1, { title: 'Widen it' })
+    app.sendIssueToAgent.mockResolvedValueOnce(false)
+    expect(await store().start(1)).toBe(false)
+    expect(beside()).toEqual({ [HOME]: 7 })
+    expect(enqueue).toHaveBeenCalledTimes(1)
     expect(store()).toMatchObject({ drafts: {}, leaving: {} })
-    const second = await starting()
-    app.currentPage = null
-    second.started(false)
-    await second.done
-    expect(app.selectTab).toHaveBeenCalledTimes(1)
-    expect(app.closeTab).toHaveBeenCalledTimes(2)
   })
 
   it('keeps what cannot be started', async () => {
@@ -385,7 +428,7 @@ describe('starting a task', () => {
     expect(draftOf(1)).toMatchObject({ title: 'Widen it', body: BODY })
     expect(store().leaving).toEqual({})
     expect(app.sendIssueToAgent).not.toHaveBeenCalled()
-    expect(app.closeTab).not.toHaveBeenCalled()
+    expect(beside()).toEqual({ [HOME]: 'new' })
   })
 })
 

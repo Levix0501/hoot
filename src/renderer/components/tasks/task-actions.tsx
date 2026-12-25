@@ -12,7 +12,6 @@ import { AgentTitleInline } from '../agent-title'
 import { MarkedAgentIcon } from '../provider-icon'
 import { SubmitKeys } from '../submit-hint'
 import { Button } from '../ui/button'
-import { Spinner } from '../ui/spinner'
 import { AgentMenu } from './agent-menu'
 import { ROW } from './new-task-rows'
 
@@ -81,9 +80,8 @@ export function TaskActions({
 }) {
   const t = useMessages()
   const ready = useNewTask((state) => canQueue(draftOn(state, pageId)))
-  const starting = useNewTask((state) => state.leaving[pageId]?.starting === true)
   const checking = useAgentChoices() === null
-  const disabled = !ready || starting || checking
+  const disabled = !ready || checking
   return (
     <div className="mx-2.5 flex gap-2">
       <Button
@@ -95,7 +93,7 @@ export function TaskActions({
         onClick={onStart}
         data-testid="new-task-start"
       >
-        {starting ? <Spinner className="size-3" /> : <PlayIcon className="size-3 fill-current" />}
+        <PlayIcon className="size-3 fill-current" />
         {t.tasks.start}
       </Button>
       <Button

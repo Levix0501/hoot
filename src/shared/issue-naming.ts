@@ -1,7 +1,7 @@
 import type { IssuePriority } from './issues'
 
 /**
- * Naming an issue the user writes on the New task page: once they wrote what
+ * Naming an issue the user writes in the New task form: once they wrote what
  * needs doing, they can have an agent of Hoot's give it a title, a priority
  * and a branch, from what they wrote alone. The agent runs in Hoot's main
  * process, once each time it is asked.

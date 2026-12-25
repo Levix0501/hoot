@@ -9,8 +9,8 @@ import { Button } from './ui/button'
  * button that resumes a saved session whose agent ended any other way than
  * normally, or else closes the session; a session that runs shows nothing
  * here. Resuming a saved session shows the session that continues it, unless
- * `inPlace`, where it continues in the terminal shown above, as in an
- * issue's panel on the Tasks page.
+ * `inPlace`, where it continues in the terminal shown above, as with its
+ * issue on the Tasks page.
  */
 export function SessionEnded({
   session,

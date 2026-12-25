@@ -75,9 +75,9 @@ interface Caller {
   project: string
 }
 
-/** The session the user has open: the one the main area shows, or on the Tasks page, the one a task's panel shows. */
+/** The session the user has open: the one the main area shows, or on the Tasks page, the one of the task shown there. */
 function openSessionId(state: AppState): string | null {
-  return state.currentPage?.kind === 'tasks' ? state.workPanelSessionId : currentSessionId(state)
+  return state.currentPage?.kind === 'tasks' ? state.taskSessionId : currentSessionId(state)
 }
 
 /** The sessions of every project that call for the user, in the order they are listed. */

@@ -287,7 +287,7 @@ export interface IpcDependencies {
   sessionStarts: SessionStartRequests
   /** The pages beside the sessions, whose requests to the window the window answers. */
   browserPages: Pick<BrowserPages, 'answer'>
-  /** The agents that write issues in the phone's chat, and name those written on the New task page. */
+  /** The agents that write issues in the phone's chat, and name those written in the New task form. */
   issueWriters: IssueWriters
   /** The folders of the projects the user creates. */
   newProjects: Pick<NewProjects, 'chosen' | 'cloneFolder' | 'make' | 'cancel'>

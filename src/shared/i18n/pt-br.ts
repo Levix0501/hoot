@@ -586,6 +586,7 @@ export const ptBR: Messages = {
     start: 'Iniciar',
     addToQueue: 'Pôr na fila',
     removeFromQueue: 'Remover da fila',
+    queued: 'Na fila',
     autoStart: 'Início automático',
     autoStartOff: 'Desativado',
     atATime: (count) => `${count} por vez`,

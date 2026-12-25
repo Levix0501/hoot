@@ -1,14 +1,15 @@
 /*
  * An issue added to the queue glides from where it was written into its
  * row of the work list (see `flyToRow`), which marks the window for as long
- * as it does; everything else changes at once, and stays clickable meanwhile.
+ * as it does. The page around it is no part of the transition: it changes at
+ * once, and takes clicks meanwhile, which a page the transition shows a
+ * picture of does not.
  */
+:root.work-flight {
+  view-transition-name: none;
+}
 :root.work-flight::view-transition {
   pointer-events: none;
-}
-:root.work-flight::view-transition-old(root),
-:root.work-flight::view-transition-new(root) {
-  animation: none;
 }
 :root.work-flight::view-transition-group(*) {
   animation-duration: 360ms;
@@ -32,15 +33,12 @@
 }
 
 /*
- * The terminal of an issue's panel grows into its session's page (see
- * `zoomIntoSession`), which marks the window for as long as it does: its
- * text as it is, not stretched, the box growing to show more of the page's
- * terminal, which its agent redraws for its size; the page changes around
- * it, and stays clickable meanwhile.
+ * The terminal the Tasks page shows with an issue grows into its session's
+ * page (see `zoomIntoSession`), which marks the window for as long as it
+ * does: its text as it is, not stretched, the box growing to show more of the
+ * page's terminal, which its agent redraws for its size; the page changes
+ * around it.
  */
-:root.session-zoom::view-transition {
-  pointer-events: none;
-}
 :root.session-zoom::view-transition-group(*) {
   animation-duration: 420ms;
   animation-timing-function: cubic-bezier(0.3, 0, 0, 1);

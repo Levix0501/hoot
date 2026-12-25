@@ -593,6 +593,7 @@ export const ru: Messages = {
     start: 'Запустить',
     addToQueue: 'В очередь',
     removeFromQueue: 'Убрать из очереди',
+    queued: 'В очереди',
     autoStart: 'Автозапуск',
     autoStartOff: 'Выключен',
     atATime: (count) => `По ${count} ${many(count, 'задаче', 'задачи', 'задач')}`,

@@ -550,6 +550,7 @@ export const zhCN: Messages = {
     start: '开始',
     addToQueue: '加入队列',
     removeFromQueue: '从队列中移除',
+    queued: '队列',
     autoStart: '自动开始',
     autoStartOff: '关闭',
     atATime: (count) => `同时 ${count} 个`,

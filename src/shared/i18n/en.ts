@@ -581,7 +581,7 @@ export const en = {
     },
   },
 
-  /** The Tasks page, and the page a new task is written on. */
+  /** The Tasks page, and the form a new task is written in there. */
   tasks: {
     whatNeedsDoing: 'What needs doing?',
     addProject: 'Create Project…',
@@ -593,6 +593,8 @@ export const en = {
     start: 'Start',
     addToQueue: 'Add to queue',
     removeFromQueue: 'Remove from queue',
+    /** The tasks in the queue, as a group of the list. */
+    queued: 'Queued',
     autoStart: 'Auto-start',
     autoStartOff: 'Off',
     atATime: (count: number) => `${count} at a time`,

@@ -581,6 +581,7 @@ export const tr: Messages = {
     start: 'Başlat',
     addToQueue: 'Kuyruğa ekle',
     removeFromQueue: 'Kuyruktan Çıkar',
+    queued: 'Kuyrukta',
     autoStart: 'Otomatik başlatma',
     autoStartOff: 'Kapalı',
     atATime: (count) => `Aynı anda ${count} görev`,

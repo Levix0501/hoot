@@ -1144,7 +1144,7 @@ export interface HootApi {
   /**
    * Removes the pictures and videos this computer keeps that no description
    * of its issues refers to any more, but those named in `kept`, which the
-   * window refers to elsewhere (the New task pages). Once a run, as the
+   * window refers to elsewhere (the New task forms). Once a run, as the
    * window has read what it keeps; later calls do nothing.
    */
   tidyIssueMedia(kept: string[]): void

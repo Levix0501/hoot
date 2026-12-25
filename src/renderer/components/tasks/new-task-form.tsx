@@ -15,35 +15,45 @@ import { useAppStore } from '../../store/app-store'
 import { draftOn, useNewTask } from '../../store/new-task-store'
 import { projectPageTab } from '../../store/pane-layout'
 import { branchUsable, type TaskDraft } from '../../store/task-draft'
+import { foldWorkGroup, showBesideTasks } from '../../store/tasks-view-store'
 import { DescriptionEditor, type DescriptionEditorHandle } from '../issues/description-editor'
 import { flyToRow } from './fly'
 import { GenerateButton } from './generate-button'
 import { BranchRow, PriorityRow, ProjectRow, TaskTitle } from './new-task-rows'
 import { AssigneeRow, TaskActions } from './task-actions'
 
-/** What needs doing, on the New task page shown. */
+/** What needs doing, in the form shown. */
 const body = createRef<DescriptionEditorHandle>()
 
-/** Puts the keyboard in what needs doing on the New task page shown, at its end. */
+/** Puts the keyboard in what needs doing in the form shown, at its end. */
 export const focusNewTask = (): void => body.current?.focus('end')
 
 /** Whether `target` is in what needs doing. */
 const inBody = (target: EventTarget): boolean =>
   target instanceof Element && target.closest('[data-testid=new-task-body]') !== null
 
-/** Whether an event is of the page itself: React hands on those of its open menus too. */
+/** Whether an event is of the form itself: React hands on those of its open menus too. */
 const isOwn = ({ currentTarget, target }: SyntheticEvent): boolean =>
   target instanceof Node && currentTarget.contains(target)
 
 /** Whether a drag carries files from outside the window. */
 const carriesFiles = (event: DragEvent): boolean => event.dataTransfer.types.includes('Files')
 
+interface NewTaskFormProps {
+  /** The project whose Tasks page the form is on, by its id. */
+  pageId: number
+  /** That project's root. */
+  root: string
+  /** Whether the page's pane is the focused one: the keyboard goes into the form as it shows. */
+  focused: boolean
+}
+
 /** What says that Git does not take the branch typed. */
 const BRANCH_REFUSED = 'new-task-branch-refused'
 
 /**
  * What the task goes by and goes to, in the column beside what needs doing,
- * or under it where the page is narrow: its title, the branch its worktree is
+ * or under it where the form is narrow: its title, the branch its worktree is
  * made on, its project and its priority, then what has an agent fill in all
  * of these but the project (`onGenerate`); and under them, with `children`,
  * its agent and what hands it on. Enter goes on from the title to the branch,
@@ -76,7 +86,8 @@ function TaskSide({
   const refused = !typing && !branchUsable(draft.branch)
   return (
     <aside
-      className="w-74 shrink-0 overflow-y-auto border-l px-3.5 pb-12 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5"
+      // Its line is as long as the list's beside the form.
+      className="w-74 shrink-0 overflow-y-auto border-l short-line px-3.5 pb-12 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:[border-image-source:none] @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5"
       data-testid="new-task-side"
     >
       <div className="@max-[44rem]/new-task:max-w-80">
@@ -119,21 +130,21 @@ function TaskSide({
 }
 
 /**
- * The task being written on the page of the project `pageId`, whose root is
- * `root` (see `useNewTask`): what needs doing on the page itself, with block
- * handles in the room on its left, and past one line, what the task goes by
- * and goes to (see `TaskSide`). Each scrolls by itself where it is long, so
- * that the other stays in view.
+ * The task being written on the Tasks page of the project `pageId`, whose
+ * root is `root` (see `useNewTask`): what needs doing, with block handles in
+ * the room on its left, and past one line, what the task goes by and goes to
+ * (see `TaskSide`). Each scrolls by itself where it is long, so that the
+ * other stays in view.
  *
- * Files dropped anywhere on the page, or pasted, go into what needs doing:
+ * Files dropped anywhere on the form, or pasted, go into what needs doing:
  * pictures and videos show there, and other files and folders are named by
  * their paths. ⌘ Enter (Ctrl+Enter on Windows and Linux) adds the task to the
  * queue, and with ⌥ (Alt), starts its agent, as the buttons do, or puts the
  * keyboard in what keeps it from that. Once queued, its title glides into its
- * row on its project's Tasks page, which shows as this page closes; started,
- * its agent's session does, once it is there.
+ * row of its project's list, and the form is blank for the next one; started,
+ * the task itself takes the form's place.
  */
-function TaskForm({ pageId, root }: { pageId: number; root: string }) {
+function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
   const t = useMessages()
   const edit = useNewTask((state) => state.edit)
   const name = useNewTask((state) => state.name)
@@ -146,13 +157,13 @@ function TaskForm({ pageId, root }: { pageId: number; root: string }) {
   const [written] = useState(draft.body)
   // Not before its pictures have their sizes: they would push down what is under them.
   const [shown, setShown] = useState(false)
-  // Shown beside the page the keyboard is in, it leaves the keyboard there.
-  const [current] = useState(() => useAppStore.getState().currentPage?.kind === 'new-task')
+  // Shown beside the pane the keyboard is in, it leaves the keyboard there.
+  const [takesFocus] = useState(focused)
   const title = useRef<HTMLTextAreaElement>(null)
   const branch = useRef<HTMLInputElement>(null)
   const queueButton = useRef<HTMLButtonElement>(null)
   const [dropping, setDropping] = useState(false)
-  // Entering a child counts too, and leaving one; the drag left the page once they even out.
+  // Entering a child counts too, and leaving one; the drag left the form once they even out.
   const depth = useRef(0)
 
   /** Whether the task can be handed on, with what was typed a moment ago; the keyboard goes to what is missing. */
@@ -175,10 +186,12 @@ function TaskForm({ pageId, root }: { pageId: number; root: string }) {
     if (!ready()) return
     void queue(pageId, ({ id, projectRoot }, commit) =>
       flyToRow(title.current, id, () => {
+        foldWorkGroup('queued', false)
         commit()
-        const { selectTab, closeTab } = useAppStore.getState()
-        selectTab(projectRoot, projectPageTab('tasks'), false)
-        closeTab(root, projectPageTab('new-task'))
+        if (projectRoot === root) return
+        // Where the task went, to go on writing there.
+        showBesideTasks(projectRoot, 'new')
+        useAppStore.getState().selectTab(projectRoot, projectPageTab('tasks'), false)
       }),
     )
   }
@@ -188,7 +201,7 @@ function TaskForm({ pageId, root }: { pageId: number; root: string }) {
 
   return (
     <div
-      className="@container/new-task flex min-h-0 flex-1 flex-col bg-background text-foreground"
+      className="@container/new-task flex min-h-0 min-w-0 flex-1 flex-col"
       inert={leaving}
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return
@@ -234,7 +247,7 @@ function TaskForm({ pageId, root }: { pageId: number; root: string }) {
         if (event.altKey) startTask()
         else queueTask()
       }}
-      data-testid="new-task-page"
+      data-testid="new-task-form"
     >
       <section
         className={cn(
@@ -265,7 +278,7 @@ function TaskForm({ pageId, root }: { pageId: number; root: string }) {
             onShown={() => setShown(true)}
             placeholder={t.tasks.whatNeedsDoing}
             ariaLabel={t.tasks.whatNeedsDoing}
-            autoFocus={current}
+            autoFocus={takesFocus}
             blockHandle
             large
             // On this computer, whichever project the task is for.
@@ -303,12 +316,12 @@ function TaskForm({ pageId, root }: { pageId: number; root: string }) {
 }
 
 /**
- * The page a new task is written on, of a project by its root, in a tab of
- * the project's: see `TaskForm`. What is written there stays until it is
- * handed on, whatever shows meanwhile, on each project's page its own.
+ * The form a new task is written in, beside the list of a project's tasks:
+ * see `TaskForm`. What is written there stays until it is handed on, whatever
+ * shows meanwhile, on each project's page its own; then the form starts over.
  */
-export function NewTaskPage({ root }: { root: string }) {
-  const pageId = useAppStore((state) => state.projects.find((project) => project.root === root)?.id)
-  // Another page takes its place once the project is gone.
-  return pageId === undefined ? null : <TaskForm key={pageId} pageId={pageId} root={root} />
+export function NewTaskForm(props: NewTaskFormProps) {
+  const { pageId } = props
+  const handedOn = useNewTask((state) => state.handedOn[pageId] ?? 0)
+  return <TaskForm key={`${pageId}:${handedOn}`} {...props} />
 }

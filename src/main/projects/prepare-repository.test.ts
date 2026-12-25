@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { runGit } from '../git/git'
 import { removeTestFolder } from '../test-support'
 import type { GitContext } from '../worktrees/repositories'
 import { git, makeRepository, makeSandbox } from '../worktrees/test-support'
@@ -214,11 +215,11 @@ describe('prepareRepository', () => {
     fs.mkdirSync(path.join(empty, '.git'))
     for (const at of [gone, empty]) {
       const before = contents(at)
-      const prepared = await prepare(at)
-      expect(prepared).toEqual({
-        ok: false,
-        message: expect.stringContaining('not a git repository'),
-      })
+      // Its words for it differ between its versions.
+      const asked = ['-C', at, 'rev-parse', '--is-inside-work-tree']
+      const { stderr } = await runGit(context.git, asked, context.env)
+      expect(stderr).toMatch(/^fatal: /)
+      expect(await prepare(at)).toEqual({ ok: false, message: stderr.trim() })
       expect(contents(at)).toEqual(before)
     }
   })

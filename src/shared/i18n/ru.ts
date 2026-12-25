@@ -884,6 +884,11 @@ export const ru: Messages = {
       archive: 'Архив',
       about: 'О приложении',
     },
+    groups: {
+      general: 'Общие',
+      ai: 'ИИ',
+      other: 'Другое',
+    },
     agents: {
       new: 'Новый агент',
       none: 'Не выбран',

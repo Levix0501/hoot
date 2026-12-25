@@ -830,6 +830,11 @@ export const zhCN: Messages = {
       archive: '归档',
       about: '关于',
     },
+    groups: {
+      general: '通用',
+      ai: 'AI',
+      other: '其他',
+    },
     agents: {
       new: '新建智能体',
       none: '无',

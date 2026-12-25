@@ -9,7 +9,8 @@ import {
   ScrollTextIcon,
   SunMoonIcon,
 } from 'lucide-react'
-import { useEffect, type ComponentType } from 'react'
+import { useEffect, useId, type ComponentType } from 'react'
+import type { Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { useAppStore, type SettingsSection } from '../../store/app-store'
@@ -17,6 +18,7 @@ import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -31,23 +33,39 @@ import { PromptsPage } from './prompts-page'
 import { ProvidersPage } from './providers-page'
 import { SkillsPage } from './skills-page'
 
+interface SectionGroup {
+  id: keyof Messages['settings']['groups']
+  sections: ReadonlyArray<{ id: SettingsSection; icon: ComponentType }>
+}
+
 /**
- * The pages of the settings, in the order of their list: Agents first where Hoot manages them,
- * then the providers the agents run on, their skills, what Hoot tells them and the user's other
- * computers, About last.
+ * The pages of the settings, in the groups and the order of their list. The agents are among them
+ * where Hoot manages these.
  */
-const SECTIONS: ReadonlyArray<{
-  id: SettingsSection
-  icon: ComponentType
-}> = [
-  ...(api.manageAgents ? [{ id: 'agents' as const, icon: BotIcon }] : []),
-  { id: 'providers', icon: KeyRoundIcon },
-  { id: 'skills', icon: LibraryIcon },
-  { id: 'prompts', icon: ScrollTextIcon },
-  { id: 'computers', icon: MonitorIcon },
-  { id: 'appearance', icon: SunMoonIcon },
-  { id: 'archive', icon: ArchiveIcon },
-  { id: 'about', icon: InfoIcon },
+const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
+  {
+    id: 'general',
+    sections: [
+      { id: 'appearance', icon: SunMoonIcon },
+      { id: 'computers', icon: MonitorIcon },
+    ],
+  },
+  {
+    id: 'ai',
+    sections: [
+      ...(api.manageAgents ? [{ id: 'agents' as const, icon: BotIcon }] : []),
+      { id: 'providers', icon: KeyRoundIcon },
+      { id: 'skills', icon: LibraryIcon },
+      { id: 'prompts', icon: ScrollTextIcon },
+    ],
+  },
+  {
+    id: 'other',
+    sections: [
+      { id: 'archive', icon: ArchiveIcon },
+      { id: 'about', icon: InfoIcon },
+    ],
+  },
 ]
 
 /**
@@ -55,7 +73,7 @@ const SECTIONS: ReadonlyArray<{
  * the first in their list to begin with.
  */
 function useShownSection(): SettingsSection {
-  return useAppStore((state) => state.settingsSection) ?? SECTIONS[0].id
+  return useAppStore((state) => state.settingsSection) ?? SECTION_GROUPS[0].sections[0].id
 }
 
 /**
@@ -108,6 +126,7 @@ function SettingsNavigation() {
   const leaveSettings = useAppStore((state) => state.leaveSettings)
   const section = useShownSection()
   const selectSection = useAppStore((state) => state.selectSettingsSection)
+  const titleId = useId()
   return (
     <Sidebar
       collapsible="none"
@@ -132,27 +151,32 @@ function SettingsNavigation() {
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
-        <SidebarGroup>
-          {/*
-            As far apart as the sessions' rows in the sidebar, so that the
-            selected page's row and a hovered one next to it don't run together.
-          */}
-          <SidebarMenu className="gap-1">
-            {SECTIONS.map(({ id, icon: Icon }) => (
-              <SidebarMenuItem key={id}>
-                <SidebarMenuButton
-                  isActive={id === section}
-                  aria-current={id === section ? 'page' : undefined}
-                  onClick={() => selectSection(id)}
-                  data-testid={`settings-${id}`}
-                >
-                  <Icon />
-                  <span>{t.settings.nav[id]}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
+        {SECTION_GROUPS.map((group) => (
+          <SidebarGroup key={group.id}>
+            <SidebarGroupLabel id={`${titleId}-${group.id}`}>
+              {t.settings.groups[group.id]}
+            </SidebarGroupLabel>
+            {/*
+              As far apart as the sessions' rows in the sidebar, so that the
+              selected page's row and a hovered one next to it don't run together.
+            */}
+            <SidebarMenu aria-labelledby={`${titleId}-${group.id}`} className="gap-1">
+              {group.sections.map(({ id, icon: Icon }) => (
+                <SidebarMenuItem key={id}>
+                  <SidebarMenuButton
+                    isActive={id === section}
+                    aria-current={id === section ? 'page' : undefined}
+                    onClick={() => selectSection(id)}
+                    data-testid={`settings-${id}`}
+                  >
+                    <Icon />
+                    <span>{t.settings.nav[id]}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
     </Sidebar>
   )

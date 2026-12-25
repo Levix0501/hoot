@@ -855,6 +855,11 @@ export const ko: Messages = {
       archive: '보관함',
       about: '정보',
     },
+    groups: {
+      general: '일반',
+      ai: 'AI',
+      other: '기타',
+    },
     agents: {
       new: '새 에이전트',
       none: '없음',

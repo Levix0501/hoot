@@ -866,6 +866,11 @@ export const ja: Messages = {
       archive: 'アーカイブ',
       about: 'Hoot について',
     },
+    groups: {
+      general: '一般',
+      ai: 'AI',
+      other: 'その他',
+    },
     agents: {
       new: '新規エージェント',
       none: 'なし',

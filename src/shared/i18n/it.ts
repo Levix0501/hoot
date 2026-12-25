@@ -875,6 +875,11 @@ export const it: Messages = {
       archive: 'Archivio',
       about: 'Informazioni',
     },
+    groups: {
+      general: 'Generali',
+      ai: 'IA',
+      other: 'Altro',
+    },
     agents: {
       new: 'Nuovo agente',
       none: 'Nessuno',

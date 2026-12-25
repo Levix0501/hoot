@@ -201,12 +201,12 @@ import { asMade, worktreeRows, type WorktreeRow } from './worktree-rows'
 
 /** The pages of the settings, in the order the settings list them. */
 export type SettingsSection =
+  | 'appearance'
+  | 'computers'
   | 'agents'
   | 'providers'
   | 'skills'
   | 'prompts'
-  | 'computers'
-  | 'appearance'
   | 'archive'
   | 'about'
 

@@ -829,6 +829,11 @@ export const zhTW: Messages = {
       archive: '封存',
       about: '關於',
     },
+    groups: {
+      general: '一般',
+      ai: 'AI',
+      other: '其他',
+    },
     agents: {
       new: '新增代理程式',
       none: '無',

@@ -881,6 +881,11 @@ export const ptBR: Messages = {
       archive: 'Sessões arquivadas',
       about: 'Sobre',
     },
+    groups: {
+      general: 'Geral',
+      ai: 'IA',
+      other: 'Outros',
+    },
     agents: {
       new: 'Novo agente',
       none: 'Nenhum',

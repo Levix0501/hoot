@@ -890,6 +890,11 @@ export const fr: Messages = {
       archive: 'Archives',
       about: 'À propos',
     },
+    groups: {
+      general: 'Général',
+      ai: 'IA',
+      other: 'Autres',
+    },
     agents: {
       new: 'Nouvel agent',
       none: 'Aucun',

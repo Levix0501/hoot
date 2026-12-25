@@ -867,6 +867,11 @@ export const tr: Messages = {
       archive: 'Arşiv',
       about: 'Hakkında',
     },
+    groups: {
+      general: 'Genel',
+      ai: 'Yapay zekâ',
+      other: 'Diğer',
+    },
     agents: {
       new: 'Yeni ajan',
       none: 'Yok',

@@ -897,6 +897,12 @@ export const en = {
       archive: 'Archive',
       about: 'About',
     },
+    /** What the list of the pages calls its groups. */
+    groups: {
+      general: 'General',
+      ai: 'AI',
+      other: 'Other',
+    },
     /** The Agents page. */
     agents: {
       new: 'New agent',

@@ -860,6 +860,11 @@ export const es: Messages = {
       archive: 'Sesiones archivadas',
       about: 'Acerca de',
     },
+    groups: {
+      general: 'General',
+      ai: 'IA',
+      other: 'Otros',
+    },
     agents: {
       new: 'Nuevo agente',
       none: 'Ninguno',

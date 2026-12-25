@@ -1,8 +1,8 @@
 import { cn } from 'cn'
 import { useEffect } from 'react'
-import { AddProjectDialog } from './components/add-project-dialog'
 import { BrowserLayer } from './components/browser/browser-layer'
 import { AddComputerDialog, PairingCodeDialog } from './components/computer-dialogs'
+import { CreateProjectDialog } from './components/create-project-dialog'
 import { DeleteArchivedSessionDialog } from './components/delete-archived-session-dialog'
 import { DeleteWorktreeDialog } from './components/delete-worktree-dialog'
 import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
@@ -152,7 +152,7 @@ export function App() {
       <NewWorktreeDialog />
       <RemoveWorktreeDialog />
       <DeleteWorktreeDialog />
-      <AddProjectDialog />
+      <CreateProjectDialog />
       <AddComputerDialog />
       <PairingCodeDialog />
       <DiscardChangesDialog finalFocus={focusAfterOverlay} />

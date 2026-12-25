@@ -7,7 +7,6 @@ const FILE_EXPLORER = 'Explorateur de fichiers'
 const s = (count: number): string => (count > 1 ? 's' : '')
 
 const sessions = (count: number): string => `${count} session${s(count)}`
-const files = (count: number): string => `${count} fichier${s(count)}`
 const items = (count: number): string => `${count} élément${s(count)}`
 
 /** A name the user gave, in quotation marks. */
@@ -92,7 +91,7 @@ export const fr: Messages = {
     quit: 'Quitter Hoot',
     endSessionsAndQuit: 'Terminer toutes les sessions et quitter',
     file: 'Fichier',
-    addProject: 'Ajouter un projet…',
+    addProject: 'Créer un projet…',
     splitRight: 'Diviser à droite',
     splitDown: 'Diviser en bas',
     closeTab: 'Fermer l’onglet',
@@ -196,7 +195,7 @@ export const fr: Messages = {
     closeNamed: (name) => `Fermer ${quoted(name)}`,
     closed: (count) => `${count} fermée${s(count)}`,
     none: 'Aucune session',
-    addProjectFirst: 'Ajoutez un projet pour commencer.',
+    addProjectFirst: 'Créez un projet pour commencer.',
     resume: 'Reprendre',
     ended: 'La session est terminée.',
     offline: (computer) => parts`${computer} est hors ligne`,
@@ -273,34 +272,30 @@ export const fr: Messages = {
   },
 
   projects: {
-    add: 'Ajouter un projet',
-    added: 'Projet ajouté.',
+    add: 'Créer un projet',
+    new: {
+      name: 'Nom du projet',
+      source: 'Source',
+      localFolder: 'Dossier local',
+      remoteRepository: 'Dépôt distant',
+      repositoryAddress: 'Adresse du dépôt',
+      changeFolder: 'Modifier…',
+      creating: 'Création…',
+      cloning: (percent) => `Clonage… ${percent}\u00a0%`,
+      noAccess: 'Ce dépôt n’existe pas, ou vous n’y avez pas accès.',
+      gitMissing: 'Git n’est pas installé',
+      installGit: 'Installer',
+    },
     removeFromList: 'Retirer de la liste',
     hideTab: 'Masquer l’onglet',
     hideOtherTabs: 'Masquer les autres onglets',
     hiddenTabs: 'Masqués',
     shownTabs: 'Dans la barre d’onglets',
     missing: 'Introuvable',
-    initTitle: 'Initialiser un dépôt Git dans ce dossier\u00a0?',
-    initBody: (folder, count, gitInit) =>
-      parts`Hoot exécutera ${gitInit} dans ${folder}, puis créera un premier commit contenant ${files(count)}.`,
-    initAndAdd: 'Initialiser et ajouter le projet',
-    commitTitle: 'Créer le premier commit de ce dépôt\u00a0?',
-    commitBody: (folder, count) =>
-      parts`Le dépôt Git de ${folder} n’a encore aucun commit. Hoot créera le premier, qui contiendra ${files(count)}.`,
-    commitAndAdd: 'Créer le commit et ajouter le projet',
-    noGitignore: (gitignore, env, nodeModules) =>
-      parts`Il n’y a pas de ${gitignore} ici\u00a0: des éléments comme ${env} et ${nodeModules} feront donc aussi partie du commit.`,
-    couldNotAdd: 'Impossible d’ajouter le projet.',
     duplicate: 'Ce projet est déjà dans la liste.',
     bare: 'Les dépôts nus (bare) ne sont pas encore pris en charge.',
     unknownMainWorktree:
       'Impossible de déterminer le worktree principal de ce dépôt\u00a0: il n’est donc pas encore pris en charge.',
-    changedSinceAsked: 'Le dossier a changé entre-temps\u00a0: ajoutez-le de nouveau.',
-    nowRepository: 'Le dossier se trouve désormais dans un dépôt Git qui a déjà un commit.',
-    nowCommitted: 'Le dépôt a désormais un commit.',
-    cannotAddAsIs: 'Impossible d’ajouter le dossier en l’état.',
-    couldNotReadFiles: (folder) => `Impossible de lire les fichiers du dossier ${folder}.`,
     cannotOpenFolder: (reason) => `Impossible d’ouvrir le dossier\u00a0: ${reason}`,
     cannotOpenMainWorktree: (folder, reason) =>
       `Impossible d’ouvrir le worktree principal ${folder}\u00a0: ${reason}`,
@@ -526,7 +521,7 @@ export const fr: Messages = {
     files: 'Fichiers…',
     folders: 'Dossiers…',
     removeAttachment: (name) => `Retirer ${quoted(name)}`,
-    addProject: 'Ajouter un projet…',
+    addProject: 'Créer un projet…',
     chooseProject: 'Projet',
     searchProjects: 'Rechercher un projet',
     send: 'Envoyer',
@@ -1303,8 +1298,7 @@ export const fr: Messages = {
 
   git: {
     stopped: (signal) => `git a été interrompu (${signal ?? 'délai dépassé'}).`,
-    notFound:
-      'Git est introuvable dans le PATH. Installez-le depuis https://git-scm.com, puis redémarrez Hoot.',
+    notFound: 'Git n’est pas installé. Installez-le depuis https://git-scm.com.',
     exited: (code) => `git s’est terminé avec le code ${code}.`,
     noMainWorktree: 'Git n’a pas indiqué le worktree principal.',
     notRepository: (folder) => `${folder} n’est pas un dépôt Git.`,

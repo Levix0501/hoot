@@ -91,7 +91,7 @@ describe('appMenuTemplate', () => {
     const { template, calls } = setup()
     const file = submenu(template.find((item) => item.label === 'File'))
     expect(file.map((item) => [item.label ?? item.type, item.accelerator ?? null])).toEqual([
-      ['Add Project…', 'CmdOrCtrl+O'],
+      ['Create Project…', 'CmdOrCtrl+O'],
       ['separator', null],
       ['Split Right', 'Cmd+D'],
       ['Split Down', 'Cmd+Shift+D'],

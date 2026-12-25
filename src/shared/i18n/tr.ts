@@ -4,9 +4,6 @@ import { parts } from './parts'
 /** So many sessions: a word stays singular after a number. */
 const sessions = (count: number): string => `${count} oturum`
 
-/** So many files, as what something is done to. */
-const theFiles = (count: number): string => `${count} dosyayı`
-
 /** The file manager where something is shown. */
 const inApp = (app: string): string => {
   if (app === 'Finder') return 'Finder’da'
@@ -95,7 +92,7 @@ export const tr: Messages = {
     quit: 'Hoot’tan Çık',
     endSessionsAndQuit: 'Tüm Oturumları Sonlandır ve Çık',
     file: 'Dosya',
-    addProject: 'Proje Ekle…',
+    addProject: 'Proje Oluştur…',
     splitRight: 'Sağa Böl',
     splitDown: 'Aşağıya Böl',
     closeTab: 'Sekmeyi Kapat',
@@ -199,7 +196,7 @@ export const tr: Messages = {
     closeNamed: (name) => `“${name}” oturumunu kapat`,
     closed: (count) => `${count} kapalı`,
     none: 'Oturum yok',
-    addProjectFirst: 'Başlamak için bir proje ekleyin.',
+    addProjectFirst: 'Başlamak için bir proje oluşturun.',
     resume: 'Sürdür',
     ended: 'Oturum sona erdi.',
     offline: (computer) => parts`${computer} çevrimdışı`,
@@ -271,34 +268,30 @@ export const tr: Messages = {
   },
 
   projects: {
-    add: 'Proje Ekle',
-    added: 'Proje eklendi.',
+    add: 'Proje Oluştur',
+    new: {
+      name: 'Proje adı',
+      source: 'Kaynak',
+      localFolder: 'Yerel klasör',
+      remoteRepository: 'Uzak depo',
+      repositoryAddress: 'Depo adresi',
+      changeFolder: 'Değiştir…',
+      creating: 'Oluşturuluyor…',
+      cloning: (percent) => `Klonlanıyor… %${percent}`,
+      noAccess: 'Böyle bir depo yok ya da ona erişiminiz yok.',
+      gitMissing: 'Git kurulu değil',
+      installGit: 'Kur',
+    },
     removeFromList: 'Listeden Kaldır',
     hideTab: 'Sekmeyi Gizle',
     hideOtherTabs: 'Diğer Sekmeleri Gizle',
     hiddenTabs: 'Gizlenenler',
     shownTabs: 'Sekme çubuğunda',
     missing: 'Kayıp',
-    initTitle: 'Bu klasörde bir Git deposu oluşturulsun mu?',
-    initBody: (folder, count, gitInit) =>
-      parts`Hoot, ${folder} klasöründe ${gitInit} komutunu çalıştıracak ve klasördeki ${theFiles(count)} ilk commit olarak kaydedecek.`,
-    initAndAdd: 'Depoyu Oluştur ve Projeyi Ekle',
-    commitTitle: 'Bu deponun dosyaları commit edilsin mi?',
-    commitBody: (folder, count) =>
-      parts`${folder} klasöründeki Git deposunda henüz commit yok. Hoot, depodaki ${theFiles(count)} ilk commit olarak kaydedecek.`,
-    commitAndAdd: 'Commit Et ve Projeyi Ekle',
-    noGitignore: (gitignore, env, nodeModules) =>
-      parts`Burada ${gitignore} dosyası yok; bu yüzden ${env} ve ${nodeModules} gibi dosyalar da commit edilecek.`,
-    couldNotAdd: 'Proje eklenemedi.',
     duplicate: 'Bu proje zaten listede.',
     bare: 'Çıplak (bare) depolar henüz desteklenmiyor.',
     unknownMainWorktree:
       'Bu deponun ana çalışma ağacı belirlenemiyor, bu yüzden depo henüz desteklenmiyor.',
-    changedSinceAsked: 'Klasör, Hoot sorduktan sonra değişti; yeniden ekleyin.',
-    nowRepository: 'Klasör artık commit içeren bir Git deposunda.',
-    nowCommitted: 'Depoda artık bir commit var.',
-    cannotAddAsIs: 'Klasör bu hâliyle eklenemiyor.',
-    couldNotReadFiles: (folder) => `${folder} klasöründeki dosyalar okunamadı.`,
     cannotOpenFolder: (reason) => `Klasör açılamıyor: ${reason}`,
     cannotOpenMainWorktree: (folder, reason) =>
       `${folder} klasöründeki ana çalışma ağacı açılamıyor: ${reason}`,
@@ -521,7 +514,7 @@ export const tr: Messages = {
     files: 'Dosyalar…',
     folders: 'Klasörler…',
     removeAttachment: (name) => `“${name}” ekini kaldır`,
-    addProject: 'Proje Ekle…',
+    addProject: 'Proje Oluştur…',
     chooseProject: 'Proje seçin',
     searchProjects: 'Projelerde arayın',
     send: 'Gönder',
@@ -1277,8 +1270,7 @@ export const tr: Messages = {
 
   git: {
     stopped: (signal) => `git durduruldu (${signal ?? 'zaman aşımı'}).`,
-    notFound:
-      'Git, PATH üzerinde bulunamadı. https://git-scm.com adresinden kurun, ardından Hoot’u yeniden başlatın.',
+    notFound: 'Git kurulu değil. https://git-scm.com adresinden kurabilirsiniz.',
     exited: (code) => `git ${code} çıkış koduyla sona erdi.`,
     noMainWorktree: 'Git ana çalışma ağacını bildirmedi.',
     notRepository: (folder) => `${folder} bir Git deposu değil.`,

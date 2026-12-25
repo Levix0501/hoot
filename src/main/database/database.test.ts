@@ -738,6 +738,29 @@ describe('the upgrade that takes the backlog out of the statuses', () => {
   })
 })
 
+describe('the upgrade to the names of projects', () => {
+  it('keeps the projects, which go by their folders as before', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 21))
+    db.exec(`
+      INSERT INTO projects (id, root, list_position) VALUES (1, '/work/india', 2), (2, '/work/juliet', NULL);
+      INSERT INTO issues (project_id, title, description, status, priority, created_at)
+        VALUES (1, 'I1', '', 'todo', 0, 100);
+    `)
+    const before = db.prepare('SELECT * FROM projects ORDER BY id').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    expect(db.prepare('SELECT * FROM projects ORDER BY id').all()).toEqual(
+      before.map((project) => ({ ...project, name: null })),
+    )
+    expect(db.prepare('SELECT project_id FROM issues').all()).toEqual([{ project_id: 1 }])
+    // A name is there or not, and never an empty one.
+    expect(() => db.exec("UPDATE projects SET name = '' WHERE id = 1")).toThrow(/CHECK constraint/)
+    db.exec("UPDATE projects SET name = 'India' WHERE id = 1")
+    db.close()
+  })
+})
+
 describe('migrate', () => {
   it('does nothing to a database at the latest version', () => {
     const db = new DatabaseSync(':memory:')

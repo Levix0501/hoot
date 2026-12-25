@@ -78,6 +78,50 @@ describe('ProjectStore', () => {
     expect(start().list()).toEqual([expect.objectContaining({ root: '/work/beta' }), alpha])
   })
 
+  it('names a project as typed, and keeps the name across starts', () => {
+    const store = start()
+    const alpha = store.add('/work/alpha', '  My project ')
+    expect(alpha).toEqual({
+      added: true,
+      project: { id: expect.any(Number), root: '/work/alpha', name: 'My project' },
+    })
+    expect(store.add('/work/beta', ' ').project.name).toBe('beta')
+    expect(start().list()).toEqual([
+      alpha.project,
+      expect.objectContaining({ root: '/work/beta', name: 'beta' }),
+    ])
+  })
+
+  it('names one in the list anew only when a name is typed, and one added again as if new', () => {
+    const store = start()
+    const { id } = store.add('/work/alpha', 'First').project
+    store.add('/work/beta')
+    expect(store.add('/work/alpha')).toEqual({
+      added: false,
+      project: { id, root: '/work/alpha', name: 'First' },
+    })
+    expect(store.add('/work/alpha', 'Second')).toEqual({
+      added: false,
+      project: { id, root: '/work/alpha', name: 'Second' },
+    })
+    expect(store.list().map((project) => project.name)).toEqual(['Second', 'beta'])
+    // Its folder's name, typed, takes back the one it had.
+    expect(store.add('/work/alpha', 'alpha').project.name).toBe('alpha')
+
+    store.add('/work/alpha', 'Third')
+    store.remove('/work/alpha')
+    expect(store.add('/work/alpha')).toEqual({
+      added: true,
+      project: { id, root: '/work/alpha', name: 'alpha' },
+    })
+    store.remove('/work/alpha')
+    expect(store.add('/work/alpha', 'Fourth').project).toEqual({
+      id,
+      root: '/work/alpha',
+      name: 'Fourth',
+    })
+  })
+
   it('puts the projects in another order, and keeps it across starts', () => {
     const store = start()
     const [a, b, c] = ['/work/a', '/work/b', '/work/c'].map((root) => store.add(root).project)

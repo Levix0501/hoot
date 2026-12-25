@@ -10,10 +10,6 @@ const countItems = (count: number): string => (count === 1 ? '1 elemento' : `${c
 /** "1 segundo", "2 segundos". */
 const countSeconds = (count: number): string => (count === 1 ? '1 segundo' : `${count} segundos`)
 
-/** The files of a folder: "su único archivo", "sus 2 archivos". */
-const itsFiles = (count: number): string =>
-  count === 1 ? 'su único archivo' : `sus ${count} archivos`
-
 /** Spanish. */
 export const es: Messages = {
   common: {
@@ -86,7 +82,7 @@ export const es: Messages = {
     quit: 'Salir de Hoot',
     endSessionsAndQuit: 'Finalizar todas las sesiones y salir',
     file: 'Archivo',
-    addProject: 'Añadir proyecto…',
+    addProject: 'Crear proyecto…',
     splitRight: 'Dividir a la derecha',
     splitDown: 'Dividir hacia abajo',
     closeTab: 'Cerrar pestaña',
@@ -190,7 +186,7 @@ export const es: Messages = {
     closeNamed: (name) => `Cerrar “${name}”`,
     closed: (count) => (count === 1 ? '1 cerrada' : `${count} cerradas`),
     none: 'Ninguna sesión abierta',
-    addProjectFirst: 'Añade un proyecto para empezar.',
+    addProjectFirst: 'Crea un proyecto para empezar.',
     resume: 'Reanudar',
     ended: 'La sesión ha finalizado.',
     offline: (computer) => parts`${computer} está sin conexión`,
@@ -266,34 +262,30 @@ export const es: Messages = {
   },
 
   projects: {
-    add: 'Añadir proyecto',
-    added: 'Proyecto añadido.',
+    add: 'Crear proyecto',
+    new: {
+      name: 'Nombre del proyecto',
+      source: 'Origen',
+      localFolder: 'Carpeta local',
+      remoteRepository: 'Repositorio remoto',
+      repositoryAddress: 'Dirección del repositorio',
+      changeFolder: 'Cambiar…',
+      creating: 'Creando…',
+      cloning: (percent) => `Clonando… ${percent}\u00a0%`,
+      noAccess: 'Este repositorio no existe o no tienes acceso a él.',
+      gitMissing: 'Git no está instalado',
+      installGit: 'Instalar',
+    },
     removeFromList: 'Quitar de la lista',
     hideTab: 'Ocultar pestaña',
     hideOtherTabs: 'Ocultar las demás pestañas',
     hiddenTabs: 'Ocultos',
     shownTabs: 'En la barra de pestañas',
     missing: 'No existe',
-    initTitle: '¿Inicializar esta carpeta como repositorio Git?',
-    initBody: (folder, count, gitInit) =>
-      parts`Hoot ejecutará ${gitInit} en ${folder} y creará ${count === 0 ? 'un primer commit vacío' : `el primer commit con ${itsFiles(count)}`}.`,
-    initAndAdd: 'Inicializar y añadir proyecto',
-    commitTitle: '¿Hacer commit de los archivos de este repositorio?',
-    commitBody: (folder, count) =>
-      parts`El repositorio Git de ${folder} aún no tiene commits. Hoot creará ${count === 0 ? 'uno vacío' : `el primero con ${itsFiles(count)}`}.`,
-    commitAndAdd: 'Hacer commit y añadir proyecto',
-    noGitignore: (gitignore, env, nodeModules) =>
-      parts`Aquí no hay ${gitignore}, así que el commit también incluirá archivos como ${env} y ${nodeModules}.`,
-    couldNotAdd: 'No se pudo añadir el proyecto.',
     duplicate: 'Este proyecto ya está en la lista.',
     bare: 'Hoot aún no admite repositorios bare.',
     unknownMainWorktree:
       'No se puede determinar el worktree principal de este repositorio, así que Hoot aún no lo admite.',
-    changedSinceAsked: 'La carpeta cambió después de que Hoot preguntara; vuelve a añadirla.',
-    nowRepository: 'La carpeta ya está en un repositorio Git con commits.',
-    nowCommitted: 'El repositorio ya tiene un commit.',
-    cannotAddAsIs: 'La carpeta no se puede añadir tal como está.',
-    couldNotReadFiles: (folder) => `No se pudieron leer los archivos de ${folder}.`,
     cannotOpenFolder: (reason) => `No se puede abrir la carpeta: ${reason}`,
     cannotOpenMainWorktree: (folder, reason) =>
       `No se puede abrir el worktree principal ${folder}: ${reason}`,
@@ -511,7 +503,7 @@ export const es: Messages = {
     files: 'Archivos…',
     folders: 'Carpetas…',
     removeAttachment: (name) => `Quitar “${name}”`,
-    addProject: 'Añadir proyecto…',
+    addProject: 'Crear proyecto…',
     chooseProject: 'Proyecto',
     searchProjects: 'Buscar proyectos',
     send: 'Enviar',
@@ -1277,7 +1269,7 @@ export const es: Messages = {
 
   git: {
     stopped: (signal) => `git se detuvo (${signal ?? 'tiempo de espera agotado'}).`,
-    notFound: 'No se encontró Git en el PATH. Instálalo desde https://git-scm.com y reinicia Hoot.',
+    notFound: 'Git no está instalado. Instálalo desde https://git-scm.com.',
     exited: (code) => `git terminó con el código ${code}.`,
     noMainWorktree: 'Git no indicó cuál es el worktree principal.',
     notRepository: (folder) => `${folder} no es un repositorio Git.`,

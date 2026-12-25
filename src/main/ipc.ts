@@ -30,9 +30,8 @@ import {
 } from '../shared/builtins'
 import {
   IpcChannel,
-  type AddProjectConfirmation,
-  type AddProjectResult,
   type ArchiveChatResult,
+  type CreateProjectResult,
   type CreateSavedSessionResult,
   type DeleteChatResult,
   type SessionStartAnswer,
@@ -85,6 +84,7 @@ import {
 } from '../shared/issue-chat'
 import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
+import type { ChosenFolder, CreateProjectRequest } from '../shared/new-projects'
 import { isBrowserAddress, isLoopbackLink, type RunningPage } from '../shared/browser'
 import { messages } from '../shared/i18n/messages'
 import { runningPages } from './browser/running-pages'
@@ -178,7 +178,7 @@ import {
 } from '../shared/issue-media'
 import type { IssueStore } from './issues/issue-store'
 import type { WorkQueue } from './issues/work-queue'
-import type { AddProjectInspection } from './projects/add-project'
+import type { NewProjects } from './projects/new-projects'
 import type { ProjectFolders } from './projects/project-folders'
 import type { ProjectStore } from './projects/project-store'
 import type { SessionHostStatus } from '../shared/pty-protocol'
@@ -299,13 +299,11 @@ export interface IpcDependencies {
     writers: IssueWriters
     media: ChatMediaStore
   }
-  /** What adding a folder as a project takes: nothing, or a first commit after a confirmation. */
-  inspectProjectFolder(directory: string): Promise<AddProjectInspection>
-  /** Runs `git init` in a folder, or makes the first commit of a repository without one. */
-  initializeProject(
-    folder: string,
-    mode: 'init' | 'first-commit',
-  ): Promise<{ ok: true; root: string } | { ok: false; message: string }>
+  /** The folders of the projects the user creates. */
+  newProjects: Pick<NewProjects, 'chosen' | 'cloneFolder' | 'make' | 'cancel'>
+  isGitInstalled(): Promise<boolean>
+  /** Has macOS offer to install Git, or opens the page to download it from. */
+  installGit(): void
 }
 
 const sessionId = z.string().min(1).max(100)
@@ -340,10 +338,20 @@ const createWorktreeRequest = z.object({
     .array(z.object({ relativePath: z.string().min(1), base: z.string().min(1) }))
     .max(1_000),
 }) satisfies z.ZodType<CreateWorktreeRequest>
-const addProjectConfirmation = z.object({
-  folder: z.string().min(1),
-  mode: z.enum(['init', 'first-commit']),
-}) satisfies z.ZodType<AddProjectConfirmation>
+const repositoryAddress = z.string().max(10_000)
+/** A folder picked to clone a repository into; `null` for the one Hoot takes. */
+const cloneParent = z.string().min(1).nullable()
+const createProjectRequest = z.object({
+  name: z.string().max(1_000),
+  source: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('folder'), path: z.string().min(1) }),
+    z.object({
+      kind: z.literal('repository'),
+      address: repositoryAddress,
+      parent: cloneParent,
+    }),
+  ]),
+}) satisfies z.ZodType<CreateProjectRequest>
 /** An agent, by its id. */
 const agentId = z.string().min(1).max(100)
 const savedSessionArguments = z.tuple([projectRoot, z.string().min(1).nullable(), agentId])
@@ -821,79 +829,55 @@ export function registerIpc(deps: IpcDependencies): void {
 
   handle(IpcChannel.listProjects, () => deps.projects.list())
 
-  /** Adds a folder that is ready to be a project: to the list, and its worktrees. */
-  const addProjectRoot = (root: string): AddProjectResult => {
-    const { added, project } = deps.projects.add(root)
-    if (!added) return { kind: 'duplicate', project }
-    deps.worktrees.addProject(project.root)
-    deps.projectFolders.addProject(project.root)
-    send(IpcChannel.projectsChanged, deps.projects.list())
-    deps.remote.projectsChanged()
-    return { kind: 'added', project }
-  }
-
-  /** What adding a folder comes to: added, or what the confirmation must say first. */
-  const inspectProjectFolder = async (directory: string): Promise<AddProjectResult> => {
-    const inspection = await deps.inspectProjectFolder(directory)
-    switch (inspection.kind) {
-      case 'ready':
-        return addProjectRoot(inspection.root)
-      case 'needs-init':
-        return {
-          kind: 'needs-init',
-          folder: inspection.folder,
-          fileCount: inspection.fileCount,
-          hasGitignore: inspection.hasGitignore,
-        }
-      case 'needs-first-commit':
-        return {
-          kind: 'needs-first-commit',
-          folder: inspection.folder,
-          fileCount: inspection.fileCount,
-          hasGitignore: inspection.hasGitignore,
-        }
-      case 'bare':
-        return { kind: 'bare', path: directory }
-      case 'unknown-main-worktree':
-        return { kind: 'unknown-main-worktree', path: directory }
-      case 'error':
-        return { kind: 'error', message: inspection.message }
-    }
-  }
-
-  handle(IpcChannel.addProject, async (): Promise<AddProjectResult> => {
+  /** Has the user pick a folder in the system's dialog; `null` when none was picked. */
+  const pickFolder = async (): Promise<string | null> => {
     const window = deps.getWindow()
     const options: Electron.OpenDialogOptions = {
-      title: messages().projects.add,
-      buttonLabel: messages().projects.add,
       properties: ['openDirectory', 'createDirectory'],
     }
     const selection = window
       ? await dialog.showOpenDialog(window, options)
       : await dialog.showOpenDialog(options)
-    const directory = selection.filePaths[0]
-    if (selection.canceled || !directory) return { kind: 'cancelled' }
-    return inspectProjectFolder(directory)
+    return selection.canceled ? null : (selection.filePaths[0] ?? null)
+  }
+
+  handle(IpcChannel.chooseProjectFolder, async (): Promise<ChosenFolder> => {
+    const folder = await pickFolder()
+    return folder === null ? { kind: 'cancelled' } : deps.newProjects.chosen(folder)
   })
 
-  handle(IpcChannel.addProjectConfirmed, async (_event, value): Promise<AddProjectResult> => {
-    const parsed = addProjectConfirmation.safeParse(value)
+  handle(IpcChannel.chooseCloneParent, pickFolder)
+
+  handle(IpcChannel.cloneFolder, (_event, ...args) =>
+    deps.newProjects.cloneFolder(...z.tuple([repositoryAddress, cloneParent]).parse(args)),
+  )
+
+  handle(IpcChannel.createProject, async (_event, value): Promise<CreateProjectResult> => {
+    const parsed = createProjectRequest.safeParse(value)
     if (!parsed.success) return { kind: 'error', message: 'Invalid request.' }
-    const { folder, mode } = parsed.data
-    // What was confirmed may have changed since, as by a commit made meanwhile.
-    const inspection = await deps.inspectProjectFolder(folder)
-    const expected = mode === 'init' ? 'needs-init' : 'needs-first-commit'
-    if (inspection.kind !== expected) {
-      return {
-        kind: 'error',
-        message:
-          inspection.kind === 'error' ? inspection.message : messages().projects.changedSinceAsked,
-      }
+    const { name, source } = parsed.data
+    const made = await deps.newProjects.make(source, (percent) =>
+      send(IpcChannel.cloneProgress, percent),
+    )
+    if (!made.ok) {
+      const { message } = made
+      return message === null ? { kind: 'cancelled' } : { kind: 'error', message }
     }
-    const result = await deps.initializeProject(folder, mode)
-    if (!result.ok) return { kind: 'error', message: result.message }
-    return addProjectRoot(result.root)
+    const { added, project } = deps.projects.add(made.root, name)
+    if (added) {
+      deps.worktrees.addProject(project.root)
+      deps.projectFolders.addProject(project.root)
+    }
+    // Also when only its name changed.
+    send(IpcChannel.projectsChanged, deps.projects.list())
+    deps.remote.projectsChanged()
+    return { kind: added ? 'created' : 'duplicate', project }
   })
+
+  on(IpcChannel.cancelCreateProject, () => void deps.newProjects.cancel())
+
+  handle(IpcChannel.isGitInstalled, () => deps.isGitInstalled())
+  on(IpcChannel.installGit, () => deps.installGit())
 
   handle(IpcChannel.removeProject, (_event, value) => {
     const parsed = projectRoot.safeParse(value)

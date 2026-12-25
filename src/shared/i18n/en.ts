@@ -82,7 +82,7 @@ export const en = {
     quit: 'Quit Hoot',
     endSessionsAndQuit: 'End All Sessions and Quit',
     file: 'File',
-    addProject: 'Add Project…',
+    addProject: 'Create Project…',
     splitRight: 'Split Right',
     splitDown: 'Split Down',
     closeTab: 'Close Tab',
@@ -192,7 +192,7 @@ export const en = {
     closeNamed: (name: string) => `Close ${name}`,
     closed: (count: number) => `${count} closed`,
     none: 'No session',
-    addProjectFirst: 'Add a project to get started.',
+    addProjectFirst: 'Create a project to get started.',
     resume: 'Resume',
     ended: 'The session has ended.',
     offline: <T>(computer: T) => parts`${computer} is offline`,
@@ -265,8 +265,21 @@ export const en = {
 
   /** Adding projects, and removing them. */
   projects: {
-    add: 'Add Project',
-    added: 'Project added.',
+    add: 'Create Project',
+    /** The dialog that creates a project. */
+    new: {
+      name: 'Project name',
+      source: 'Source',
+      localFolder: 'Local folder',
+      remoteRepository: 'Remote repository',
+      repositoryAddress: 'Repository address',
+      changeFolder: 'Change…',
+      creating: 'Creating…',
+      cloning: (percent: number) => `Cloning… ${percent}%`,
+      noAccess: 'This repository does not exist, or you have no access to it.',
+      gitMissing: 'Git is not installed',
+      installGit: 'Install',
+    },
     removeFromList: 'Remove from list',
     /** On a project's tab in the window's top row. */
     hideTab: 'Hide Tab',
@@ -275,26 +288,10 @@ export const en = {
     hiddenTabs: 'Hidden',
     shownTabs: 'In the tab bar',
     missing: 'Missing',
-    initTitle: 'Initialize this folder as a Git repository?',
-    initBody: <T>(folder: T, count: number, gitInit: T) =>
-      parts`Hoot will run ${gitInit} in ${folder} and commit its ${count === 1 ? '1 file' : `${count} files`} as the first commit.`,
-    initAndAdd: 'Initialize and Add Project',
-    commitTitle: 'Commit this repository’s files?',
-    commitBody: <T>(folder: T, count: number) =>
-      parts`The Git repository of ${folder} has no commits yet. Hoot will commit its ${count === 1 ? '1 file' : `${count} files`} as the first commit.`,
-    commitAndAdd: 'Commit and Add Project',
-    noGitignore: <T>(gitignore: T, env: T, nodeModules: T) =>
-      parts`There is no ${gitignore} here, so files such as ${env} and ${nodeModules} will be committed too.`,
-    couldNotAdd: 'Could not add the project.',
     duplicate: 'This project is already in the list.',
     bare: 'Bare repositories are not supported yet.',
     unknownMainWorktree:
       'The main worktree of this repository cannot be determined, so it is not supported yet.',
-    changedSinceAsked: 'The folder changed since Hoot asked; add it again.',
-    nowRepository: 'The folder is now in a Git repository with a commit.',
-    nowCommitted: 'The repository now has a commit.',
-    cannotAddAsIs: 'The folder cannot be added as it is.',
-    couldNotReadFiles: (folder: string) => `Could not read the files of ${folder}.`,
     cannotOpenFolder: (reason: string) => `Cannot open the folder: ${reason}`,
     cannotOpenMainWorktree: (folder: string, reason: string) =>
       `Cannot open the main worktree ${folder}: ${reason}`,
@@ -526,7 +523,7 @@ export const en = {
     files: 'Files…',
     folders: 'Folders…',
     removeAttachment: (name: string) => `Remove ${name}`,
-    addProject: 'Add Project…',
+    addProject: 'Create Project…',
     chooseProject: 'Choose project',
     searchProjects: 'Search projects',
     send: 'Send',
@@ -1322,7 +1319,7 @@ export const en = {
   /** What is wrong with running Git. What Git itself says is shown as it is. */
   git: {
     stopped: (signal: string | null) => `git was stopped (${signal ?? 'timeout'}).`,
-    notFound: 'Git was not found on PATH. Install it from https://git-scm.com, then restart Hoot.',
+    notFound: 'Git is not installed. Get it from https://git-scm.com.',
     exited: (code: number) => `git exited with code ${code}.`,
     noMainWorktree: 'Git did not report the main worktree.',
     notRepository: (folder: string) => `${folder} is not a Git repository.`,

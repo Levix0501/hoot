@@ -6,7 +6,6 @@ const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`
 
 const sessions = (count: number): string => counted(count, 'sessão', 'sessões')
-const files = (count: number): string => counted(count, 'arquivo', 'arquivos')
 const items = (count: number): string => counted(count, 'item', 'itens')
 const seconds = (count: number): string => counted(count, 'segundo', 'segundos')
 
@@ -94,7 +93,7 @@ export const ptBR: Messages = {
     quit: 'Encerrar Hoot',
     endSessionsAndQuit: 'Encerrar Hoot e todas as sessões',
     file: 'Arquivo',
-    addProject: 'Adicionar projeto…',
+    addProject: 'Criar projeto…',
     splitRight: 'Dividir à direita',
     splitDown: 'Dividir para baixo',
     closeTab: 'Fechar aba',
@@ -198,7 +197,7 @@ export const ptBR: Messages = {
     closeNamed: (name) => `Fechar “${name}”`,
     closed: (count) => counted(count, 'fechada', 'fechadas'),
     none: 'Nenhuma sessão',
-    addProjectFirst: 'Adicione um projeto para começar.',
+    addProjectFirst: 'Crie um projeto para começar.',
     resume: 'Retomar',
     ended: 'A sessão foi encerrada.',
     offline: (computer) => parts`${computer} está offline`,
@@ -274,34 +273,30 @@ export const ptBR: Messages = {
   },
 
   projects: {
-    add: 'Adicionar projeto',
-    added: 'Projeto adicionado.',
+    add: 'Criar projeto',
+    new: {
+      name: 'Nome do projeto',
+      source: 'Origem',
+      localFolder: 'Pasta local',
+      remoteRepository: 'Repositório remoto',
+      repositoryAddress: 'Endereço do repositório',
+      changeFolder: 'Alterar…',
+      creating: 'Criando…',
+      cloning: (percent) => `Clonando… ${percent}%`,
+      noAccess: 'Este repositório não existe, ou você não tem acesso a ele.',
+      gitMissing: 'O Git não está instalado',
+      installGit: 'Instalar',
+    },
     removeFromList: 'Remover da lista',
     hideTab: 'Ocultar aba',
     hideOtherTabs: 'Ocultar outras abas',
     hiddenTabs: 'Ocultos',
     shownTabs: 'Na barra de abas',
     missing: 'Ausente',
-    initTitle: 'Inicializar esta pasta como um repositório Git?',
-    initBody: (folder, count, gitInit) =>
-      parts`O Hoot vai executar ${gitInit} em ${folder} e fazer o primeiro commit com ${files(count)}.`,
-    initAndAdd: 'Inicializar e adicionar projeto',
-    commitTitle: 'Fazer commit dos arquivos deste repositório?',
-    commitBody: (folder, count) =>
-      parts`O repositório Git de ${folder} ainda não tem commits. O Hoot vai fazer o primeiro commit com ${files(count)}.`,
-    commitAndAdd: 'Fazer commit e adicionar projeto',
-    noGitignore: (gitignore, env, nodeModules) =>
-      parts`Não há um ${gitignore} aqui, então arquivos como ${env} e ${nodeModules} também entrarão no commit.`,
-    couldNotAdd: 'Não foi possível adicionar o projeto.',
     duplicate: 'Este projeto já está na lista.',
     bare: 'Ainda não há suporte a repositórios bare.',
     unknownMainWorktree:
       'Não foi possível determinar a worktree principal deste repositório, então ainda não há suporte a ele.',
-    changedSinceAsked: 'A pasta mudou desde que o Hoot perguntou; adicione-a de novo.',
-    nowRepository: 'A pasta agora está em um repositório Git com um commit.',
-    nowCommitted: 'O repositório agora tem um commit.',
-    cannotAddAsIs: 'A pasta não pode ser adicionada como está.',
-    couldNotReadFiles: (folder) => `Não foi possível ler os arquivos de ${folder}.`,
     cannotOpenFolder: (reason) => `Não foi possível abrir a pasta: ${reason}`,
     cannotOpenMainWorktree: (folder, reason) =>
       `Não foi possível abrir a worktree principal ${folder}: ${reason}`,
@@ -524,7 +519,7 @@ export const ptBR: Messages = {
     files: 'Arquivos…',
     folders: 'Pastas…',
     removeAttachment: (name) => `Remover “${name}”`,
-    addProject: 'Adicionar projeto…',
+    addProject: 'Criar projeto…',
     chooseProject: 'Definir projeto',
     searchProjects: 'Buscar projetos',
     send: 'Enviar',
@@ -1291,8 +1286,7 @@ export const ptBR: Messages = {
 
   git: {
     stopped: (signal) => `O git foi interrompido (${signal ?? 'tempo esgotado'}).`,
-    notFound:
-      'O Git não foi encontrado no PATH. Baixe-o em https://git-scm.com, instale-o e reinicie o Hoot.',
+    notFound: 'O Git não está instalado. Instale-o em https://git-scm.com.',
     exited: (code) => `O git terminou com o código ${code}.`,
     noMainWorktree: 'O Git não informou a worktree principal.',
     notRepository: (folder) => `${folder} não é um repositório Git.`,

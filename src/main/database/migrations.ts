@@ -666,4 +666,10 @@ export const MIGRATIONS: readonly string[] = [
 
   DROP TABLE work_queue_21;
   `,
+  // 22: the names the user gives projects.
+  `
+  -- The name typed for the project as it was created; NULL for none, when it
+  -- goes by its folder's.
+  ALTER TABLE projects ADD COLUMN name TEXT CHECK (name <> '');
+  `,
 ]

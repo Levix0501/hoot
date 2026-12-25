@@ -35,6 +35,7 @@ import type { AddIssueMediaResult } from './issue-media'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
 import type { QueuedIssue, QueueResult } from './work-queue'
 import type { LaunchSettings } from './launch-settings'
+import type { ChosenFolder, CloneFolder, CreateProjectRequest } from './new-projects'
 import type {
   Agent,
   AgentChange,
@@ -87,42 +88,16 @@ export interface Project {
    * repository's main worktree, or a folder outside Git.
    */
   root: string
-  /** Display name, the last path segment of `root`. */
+  /** Display name: the one the user gave it, or else the last path segment of `root`. */
   name: string
 }
 
-export type AddProjectResult =
-  | { kind: 'added'; project: Project }
+export type CreateProjectResult =
+  | { kind: 'created'; project: Project }
+  /** The folder makes a project that is in the list already. */
   | { kind: 'duplicate'; project: Project }
   | { kind: 'cancelled' }
-  | { kind: 'bare'; path: string }
-  | { kind: 'unknown-main-worktree'; path: string }
   | { kind: 'error'; message: string }
-  | {
-      /**
-       * The folder is in no Git repository: with the user's confirmation,
-       * Hoot runs `git init` there and commits its files, then adds it.
-       */
-      kind: 'needs-init'
-      folder: string
-      /** How many files the first commit would hold. */
-      fileCount: number
-      /** The folder has a `.gitignore`, which leaves files out of the commit. */
-      hasGitignore: boolean
-    }
-  | {
-      /** The folder's Git repository has no commit yet: Hoot would make its first commit, then add it. */
-      kind: 'needs-first-commit'
-      folder: string
-      fileCount: number
-      hasGitignore: boolean
-    }
-
-/** A folder the user confirmed Hoot may initialize or commit, and how. */
-export interface AddProjectConfirmation {
-  folder: string
-  mode: 'init' | 'first-commit'
-}
 
 export interface ToolAvailability {
   id: ToolId
@@ -317,12 +292,18 @@ export const IpcChannel = {
   revealDatabase: 'app:reveal-database',
   quit: 'app:quit',
   listProjects: 'projects:list',
-  addProject: 'projects:add',
-  addProjectConfirmed: 'projects:add-confirmed',
+  chooseProjectFolder: 'projects:choose-folder',
+  chooseCloneParent: 'projects:choose-clone-parent',
+  cloneFolder: 'projects:clone-folder',
+  createProject: 'projects:create',
+  cancelCreateProject: 'projects:cancel-create',
+  cloneProgress: 'projects:clone-progress',
   removeProject: 'projects:remove',
   reorderProjects: 'projects:reorder',
   projectsChanged: 'projects:changed',
   addProjectRequested: 'projects:add-requested',
+  isGitInstalled: 'git:is-installed',
+  installGit: 'git:install',
   getTools: 'tools:get',
   toolsChanged: 'tools:changed',
   getAgents: 'agents:get',
@@ -605,16 +586,30 @@ export interface HootApi {
   revealDatabase(): void
   quit(): void
   listProjects(): Promise<Project[]>
-  /** Asks for a folder to add; one that needs a first commit says so, with what it would hold. */
-  addProject(): Promise<AddProjectResult>
-  /** Adds a folder the user confirmed Hoot may initialize, or make its first commit in. */
-  addProjectConfirmed(confirmation: AddProjectConfirmation): Promise<AddProjectResult>
+  /** Asks for a folder of this computer's to make a project of. */
+  chooseProjectFolder(): Promise<ChosenFolder>
+  /** Asks for the folder to clone a repository into a new one of; `null` when none was picked. */
+  chooseCloneParent(): Promise<string | null>
+  /** Where the repository at an address would be cloned to, in a folder picked for it if any. */
+  cloneFolder(address: string, parent: string | null): Promise<CloneFolder>
+  /**
+   * Adds a project, cloning its repository first if it has one to clone, and
+   * making its folder a Git repository unless it is one.
+   */
+  createProject(request: CreateProjectRequest): Promise<CreateProjectResult>
+  /** Cancels the clone of the project being created. */
+  cancelCreateProject(): void
+  /** How far along the clone of the project being created is, in percent. */
+  onCloneProgress(listener: (percent: number) => void): () => void
   removeProject(root: string): Promise<{ ok: boolean; message?: string }>
   /** Puts the projects in the list in this order, by their ids. */
   reorderProjects(ids: number[]): void
   onProjectsChanged(listener: (projects: Project[]) => void): () => void
   /** The application menu asked to add a project. */
   onAddProjectRequested(listener: () => void): () => void
+  isGitInstalled(): Promise<boolean>
+  /** Has macOS offer to install Git, or opens the page to download it from on Windows. */
+  installGit(): void
   getTools(): Promise<ToolsState>
   onToolsChanged(listener: (state: ToolsState) => void): () => void
   /** The agents of the Agents page, as last read, with their operations. */

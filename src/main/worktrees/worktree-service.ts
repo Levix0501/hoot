@@ -34,6 +34,7 @@ import {
   type GitResult,
   type WorktreeEntry,
 } from '../git/git'
+import type { PreparedRepository } from '../projects/prepare-repository'
 import { readChanges } from './changes'
 import { deleteFolder, foldersMovedAside, moveAside, moveBack } from './delete-folder'
 import type { WorktreeLayout } from './layout'
@@ -122,6 +123,13 @@ export interface WorktreeServiceOptions {
   keeping?: WorktreeKeeping
   /** How often the registrations of every project's linked worktrees are looked at, in milliseconds. */
   intervalMs?: number
+  /**
+   * Makes a project's folder ready for worktrees, as when its project was
+   * created without Git, and says why it could not, or `null` where it leaves
+   * the folder as it is (see `prepareRepository`). Without it, a folder is
+   * left so.
+   */
+  prepare?: (projectRoot: string) => Promise<PreparedRepository>
   /**
    * Deletes a folder, as `deleteFolder` does, and says why it could not
    * delete everything, or `null`: a deleted worktree's, moved aside, in the
@@ -498,7 +506,8 @@ export class WorktreeService extends EventEmitter<{
   }
 
   /**
-   * What the new worktree dialog offers, after looking for inner repositories
+   * What the new worktree dialog offers, after making the project's folder
+   * ready for worktrees, unless it is, and looking for inner repositories
    * again; or why it offers nothing, as for a project that is not a Git
    * repository. For a new worktree made `from` one of the project's
    * worktrees, by its root, also the branch each member of that worktree has
@@ -507,12 +516,17 @@ export class WorktreeService extends EventEmitter<{
   async newWorktreeOptions(projectRoot: string, from?: string): Promise<NewWorktreeOptionsResult> {
     const state = this.projects.get(projectRoot)
     if (!state) return { ok: false, message: messages().projects.noLongerListed }
-    const context = await this.options.gitContext()
+    let context: GitContext
+    try {
+      context = await this.options.gitContext()
+    } catch (error) {
+      // Git is not installed.
+      return { ok: false, message: (error as Error).message }
+    }
+    const prepared = await this.options.prepare?.(projectRoot)
     if (!(await locateRepository(context, projectRoot))) {
-      return {
-        ok: false,
-        message: messages().projects.notRepository,
-      }
+      const reason = prepared?.ok === false ? prepared.message : null
+      return { ok: false, message: reason ?? messages().projects.notRepository }
     }
     await this.discover(state)
     let source: SourceWorktree | null = null

@@ -12,9 +12,6 @@ const many = (count: number, one: string, few: string, other: string): string =>
 /** So many sessions. */
 const sessions = (count: number): string => `${count} ${many(count, 'сессия', 'сессии', 'сессий')}`
 
-/** So many files. */
-const files = (count: number): string => `${count} ${many(count, 'файл', 'файла', 'файлов')}`
-
 /** So many files and folders. */
 const items = (count: number): string => `${count} ${many(count, 'объект', 'объекта', 'объектов')}`
 
@@ -100,7 +97,7 @@ export const ru: Messages = {
     quit: 'Завершить Hoot',
     endSessionsAndQuit: 'Завершить все сессии и выйти',
     file: 'Файл',
-    addProject: 'Добавить проект…',
+    addProject: 'Создать проект…',
     splitRight: 'Разделить вправо',
     splitDown: 'Разделить вниз',
     closeTab: 'Закрыть вкладку',
@@ -204,7 +201,7 @@ export const ru: Messages = {
     closeNamed: (name) => `Закрыть «${name}»`,
     closed: (count) => `Закрытые: ${count}`,
     none: 'Нет открытых сессий',
-    addProjectFirst: 'Чтобы начать, добавьте проект.',
+    addProjectFirst: 'Чтобы начать, создайте проект.',
     resume: 'Возобновить',
     ended: 'Сессия завершена.',
     offline: (computer) => parts`${computer} не в сети`,
@@ -282,34 +279,30 @@ export const ru: Messages = {
   },
 
   projects: {
-    add: 'Добавить проект',
-    added: 'Проект добавлен.',
+    add: 'Создать проект',
+    new: {
+      name: 'Название проекта',
+      source: 'Источник',
+      localFolder: 'Локальная папка',
+      remoteRepository: 'Удалённый репозиторий',
+      repositoryAddress: 'Адрес репозитория',
+      changeFolder: 'Изменить…',
+      creating: 'Создание…',
+      cloning: (percent) => `Клонирование… ${percent}\u00a0%`,
+      noAccess: 'Такого репозитория нет, или у вас нет к нему доступа.',
+      gitMissing: 'Git не установлен',
+      installGit: 'Установить',
+    },
     removeFromList: 'Убрать из списка',
     hideTab: 'Скрыть вкладку',
     hideOtherTabs: 'Скрыть остальные вкладки',
     hiddenTabs: 'Скрытые',
     shownTabs: 'На панели вкладок',
     missing: 'Нет папки',
-    initTitle: 'Создать репозиторий Git в этой папке?',
-    initBody: (folder, count, gitInit) =>
-      parts`Hoot выполнит ${gitInit} в папке ${folder} и добавит в первый коммит ${files(count)}.`,
-    initAndAdd: 'Создать и добавить',
-    commitTitle: 'Сделать первый коммит?',
-    commitBody: (folder, count) =>
-      parts`В репозитории Git в папке ${folder} еще нет коммитов. Hoot добавит в первый коммит ${files(count)}.`,
-    commitAndAdd: 'Сделать коммит и добавить',
-    noGitignore: (gitignore, env, nodeModules) =>
-      parts`Здесь нет ${gitignore}, поэтому в коммит попадут и такие файлы, как ${env} и ${nodeModules}.`,
-    couldNotAdd: 'Не удалось добавить проект.',
     duplicate: 'Этот проект уже есть в списке.',
     bare: 'Bare-репозитории пока не поддерживаются.',
     unknownMainWorktree:
       'Не удалось определить основное рабочее дерево этого репозитория, поэтому он пока не поддерживается.',
-    changedSinceAsked: 'Папка изменилась, пока Hoot ждал ответа. Добавьте ее снова.',
-    nowRepository: 'Теперь папка находится в репозитории Git, в котором есть коммит.',
-    nowCommitted: 'Теперь в репозитории есть коммит.',
-    cannotAddAsIs: 'Добавить папку в таком виде нельзя.',
-    couldNotReadFiles: (folder) => `Не удалось прочитать файлы в папке ${folder}.`,
     cannotOpenFolder: (reason) => `Не удалось открыть папку: ${reason}`,
     cannotOpenMainWorktree: (folder, reason) =>
       `Не удалось открыть основное рабочее дерево ${folder}: ${reason}`,
@@ -533,7 +526,7 @@ export const ru: Messages = {
     files: 'Файлы…',
     folders: 'Папки…',
     removeAttachment: (name) => `Убрать «${name}»`,
-    addProject: 'Добавить проект…',
+    addProject: 'Создать проект…',
     chooseProject: 'Проект',
     searchProjects: 'Поиск проектов',
     send: 'Отправить',
@@ -1290,7 +1283,7 @@ export const ru: Messages = {
 
   git: {
     stopped: (signal) => `git остановлен (${signal ?? 'тайм-аут'}).`,
-    notFound: 'Git не найден в PATH. Установите его с https://git-scm.com и перезапустите Hoot.',
+    notFound: 'Git не установлен. Установите его с https://git-scm.com.',
     exited: (code) => `git завершился с кодом ${code}.`,
     noMainWorktree: 'Git не сообщил об основном рабочем дереве.',
     notRepository: (folder) => `${folder}\u00a0— не репозиторий Git.`,

@@ -1,5 +1,5 @@
 import { ArchiveIcon } from 'lucide-react'
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { create } from 'zustand'
 import {
   type AgentFollow,
@@ -20,10 +20,9 @@ import {
   type SavedSessionInfo,
 } from '../../shared/chats'
 import type {
-  AddProjectConfirmation,
-  AddProjectResult,
   AgentResult,
   ArchiveChatResult,
+  CreateProjectResult,
   FileOpenRequest,
   Project,
   ProviderChangeResult,
@@ -389,16 +388,8 @@ export interface AppState {
   pendingPane: { strip: string; paneId: string; starting: boolean } | null
   /** Whether a line between panes is being dragged. */
   paneResizing: boolean
-  /**
-   * A folder the user picked to add as a project, while Hoot asks whether to
-   * run `git init` there or make its first commit.
-   */
-  addProjectConfirmation:
-    | (AddProjectConfirmation & {
-        fileCount: number
-        hasGitignore: boolean
-      })
-    | null
+  /** Whether the dialog that creates a project is open. */
+  creatingProject: boolean
   /**
    * The issues whose send button is creating a worktree for them, until
    * their session opens or creating it fails.
@@ -506,7 +497,16 @@ export interface AppState {
    */
   initializeWindow(): Promise<void>
   initialize(): Promise<void>
+  /**
+   * Opens the dialog that creates a project; settles once it has closed, with
+   * a project created or without.
+   */
   addProject(): Promise<void>
+  /**
+   * Closes the dialog that creates a project; the project it created, or
+   * found in the list already, shows then.
+   */
+  closeCreateProject(result?: Extract<CreateProjectResult, { project: Project }>): void
   removeProject(root: string): Promise<void>
   /**
    * Moves a project of this computer's to the place in the list of another,
@@ -590,8 +590,6 @@ export interface AppState {
   startRenamingSavedSession(id: string): void
   /** Ends renaming a saved session; `null` keeps its name as it was. */
   finishRenamingSavedSession(id: string, name: string | null): void
-  /** Confirms or cancels adding a folder that needs `git init` or its first commit. */
-  answerAddProject(confirmed: boolean): Promise<void>
   /**
    * Archives a saved session, as the button on its row does: at once
    * it leaves the sidebar for the Archive page and its sessions the window,
@@ -1505,11 +1503,6 @@ const issueEditorFlushes = new Set<() => void>()
 export function onFlushIssueEdits(flush: () => void): () => void {
   issueEditorFlushes.add(flush)
   return () => issueEditorFlushes.delete(flush)
-}
-
-/** A file path shown in a message; marked so it is not mistaken for interface text. */
-function pathText(path: string): ReactNode {
-  return createElement('span', { 'data-path': '' }, path)
 }
 
 /** The message of something thrown, such as a failed call to the main process. */
@@ -2511,61 +2504,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (!issuesRead || projects.some((project) => !known.has(project.id))) loadIssues()
   }
 
-  /** Says what adding a folder as a project came to, or asks before Hoot makes its first commit. */
-  const applyAddProjectResult = (result: AddProjectResult) => {
-    switch (result.kind) {
-      case 'added': {
-        const { projects, showSidebarProject } = get()
-        if (!projects.some((project) => project.id === result.project.id)) {
-          applyProjects([...projects, result.project])
-        }
-        showSidebarProject(result.project.root)
-        toast.success(messages().projects.added, { description: pathText(result.project.root) })
-        break
-      }
-      case 'duplicate':
-        if (get().hiddenProjects.has(result.project.root)) {
-          get().showSidebarProject(result.project.root)
-        }
-        toast.info(messages().projects.duplicate, {
-          description: pathText(result.project.root),
-        })
-        break
-      case 'bare':
-        toast.error(messages().projects.bare, {
-          description: pathText(result.path),
-        })
-        break
-      case 'unknown-main-worktree':
-        toast.error(messages().projects.unknownMainWorktree, { description: pathText(result.path) })
-        break
-      case 'error':
-        toast.error(messages().projects.couldNotAdd, { description: result.message })
-        break
-      case 'cancelled':
-        break
-      case 'needs-init':
-        set({
-          addProjectConfirmation: {
-            folder: result.folder,
-            mode: 'init',
-            fileCount: result.fileCount,
-            hasGitignore: result.hasGitignore,
-          },
-        })
-        break
-      case 'needs-first-commit':
-        set({
-          addProjectConfirmation: {
-            folder: result.folder,
-            mode: 'first-commit',
-            fileCount: result.fileCount,
-            hasGitignore: result.hasGitignore,
-          },
-        })
-        break
-    }
-  }
+  /** What waits for the dialog that creates a project to close. */
+  const creatingProjectEnds: Array<() => void> = []
 
   /** Shows a worktree as being deleted from now on (see `AppState.deletingWorktrees`). */
   const showDeleting = (path: string) => {
@@ -3245,7 +3185,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     layouts: {},
     pendingPane: null,
     paneResizing: false,
-    addProjectConfirmation: null,
+    creatingProject: false,
     sendingIssues: [],
     currentPage: null,
     workPanelSessionId: null,
@@ -3728,19 +3668,22 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ tools })
     },
 
-    async addProject() {
-      applyAddProjectResult(await api.addProject())
+    addProject() {
+      set({ creatingProject: true })
+      return new Promise((resolve) => creatingProjectEnds.push(resolve))
     },
 
-    async answerAddProject(confirmed) {
-      const confirmation = get().addProjectConfirmation
-      if (confirmation === null) return
-      set({ addProjectConfirmation: null })
-      if (!confirmed) return
-      const result = await api
-        .addProjectConfirmed({ folder: confirmation.folder, mode: confirmation.mode })
-        .catch((error: unknown) => ({ kind: 'error' as const, message: errorMessage(error) }))
-      applyAddProjectResult(result)
+    closeCreateProject(result) {
+      if (result !== undefined) {
+        const { project } = result
+        const { projects, showSidebarProject } = get()
+        if (!projects.some(({ id }) => id === project.id)) applyProjects([...projects, project])
+        // It shows, also while Chats or Issues was chosen.
+        showSidebarProject(project.root)
+        if (result.kind === 'duplicate') toast.info(messages().projects.duplicate)
+      }
+      set({ creatingProject: false })
+      for (const resolve of creatingProjectEnds.splice(0)) resolve()
     },
 
     async removeProject(root) {

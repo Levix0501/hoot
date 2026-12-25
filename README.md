@@ -61,7 +61,7 @@ desk. It is not in the app stores yet; for now you [build it yourself](CONTRIBUT
 
 ## Getting started
 
-1. Click **Add Project** and pick a project's folder.
+1. Click **Create Project** and pick a folder, or give the address of a Git repository to clone.
 2. In **Settings › Agents**, turn on the agent you use, or install one there: Claude Code, Codex,
    OpenCode, Antigravity CLI or Pi. They run on the subscription you already have, and most of them
    also on an API key you add in **Settings › Providers**.

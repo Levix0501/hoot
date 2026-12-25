@@ -16,7 +16,7 @@ import {
   makeSandbox,
 } from './test-support'
 import { openDatabase } from '../database/database'
-import { WorktreeService, deepestFirst } from './worktree-service'
+import { WorktreeService, deepestFirst, type WorktreeServiceOptions } from './worktree-service'
 import { WorktreeStore } from './worktree-store'
 
 /** How the tests have a worktree listed as being deleted. */
@@ -78,7 +78,9 @@ describe('WorktreeService', () => {
   /** The deletions of folders moved aside that the service started, in the order it started them. */
   let deletions: Array<Promise<string | null>>
 
-  function makeService(options: { intervalMs?: number } = {}): WorktreeService {
+  function makeService(
+    options: Partial<Pick<WorktreeServiceOptions, 'intervalMs' | 'prepare' | 'gitContext'>> = {},
+  ): WorktreeService {
     return new WorktreeService({
       layout: new WorktreeLayout(W, home),
       records,
@@ -90,7 +92,7 @@ describe('WorktreeService', () => {
         hasOpenSessions: (projectRoot, worktreePath) =>
           projectRoot === project && kept.open.includes(worktreePath),
       },
-      intervalMs: options.intervalMs,
+      ...options,
       deleteFolder: (folder) => {
         const deletion = deleteFolder(folder)
         deletions.push(deletion)
@@ -403,6 +405,41 @@ describe('WorktreeService', () => {
       ok: false,
       message: 'This project is no longer in the list.',
     })
+  })
+
+  it("makes a project's folder ready before it offers a new worktree, or creates an issue's", async () => {
+    const plain = path.join(root, 'plain')
+    fs.mkdirSync(plain)
+    const asked: string[] = []
+    let refusal: string | null = 'No room left.'
+    service.dispose()
+    service = makeService({
+      prepare: async (projectRoot) => {
+        asked.push(projectRoot)
+        if (refusal !== null) return { ok: false, message: refusal }
+        makeRepository(projectRoot)
+        return { ok: true }
+      },
+    })
+    service.addProject(plain)
+    expect(await service.newWorktreeOptions(plain)).toEqual({ ok: false, message: 'No room left.' })
+    refusal = null
+    expect(await service.createForIssue(plain, forIssue(1))).toMatchObject({
+      ok: true,
+      branch: 'issue-1',
+    })
+    expect(asked).toEqual([plain, plain])
+  })
+
+  it('offers no new worktree while Git is not installed, and says so', async () => {
+    service.dispose()
+    service = makeService({
+      gitContext: () => Promise.reject(new Error('Git is not installed.')),
+    })
+    service.addProject(project)
+    const answer = { ok: false, message: 'Git is not installed.' }
+    expect(await service.newWorktreeOptions(project)).toEqual(answer)
+    expect(await service.createForIssue(project, forIssue(1))).toMatchObject(answer)
   })
 
   it('offers the branches and inner repositories, checks names, and previews the location', async () => {

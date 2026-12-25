@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -63,6 +64,7 @@ import { OutsideFiles } from './files/outside-files'
 import { databaseFile, openDatabase } from './database/database'
 import { captureBaseEnv, setEnvVariable, type Env } from './env/env'
 import { fallbackUtf8Locale, type TerminalEnvOptions } from './env/session-env'
+import { findGit } from './git/find-git'
 import { gitEnvironment } from './git/git'
 import { HootServer } from './hoot-cli/hoot-server'
 import { hootCliSetup } from './hoot-cli/setup'
@@ -77,7 +79,7 @@ import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media
 import { IssueStore } from './issues/issue-store'
 import { WorkQueue } from './issues/work-queue'
 import { completeIssue } from './issues/worktree-outcomes'
-import { addProjectWithFirstCommit, inspectAddProject } from './projects/add-project'
+import { NewProjects } from './projects/new-projects'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
 import { RemoteService } from './remote/remote-service'
@@ -152,7 +154,6 @@ import { SidebarStateStore } from './settings/sidebar-state-store'
 import { SkillsService } from './skills/skills-service'
 import { commandProgram } from './tools/command-program'
 import { defaultShell } from './tools/default-shell'
-import { findCommand } from './tools/find-command'
 import { ToolService } from './tools/tool-service'
 import { UpdateService } from './updates/update-service'
 import { systemMemory } from './usage/system-memory'
@@ -981,21 +982,39 @@ const updates = new UpdateService({
 // and updates of agents, stopped for the restart, can run again.
 updates.on('failed', () => quitGuard.updateFailed())
 
-// Only said on Windows, where PATH is what it was when Hoot started: there is
-// no login shell to read it from again, so a git installed since is found
-// once Hoot starts again.
 /**
- * Where git is: on PATH, as the login shell or Hoot itself has it, or else
- * /usr/bin/git, which macOS always has. Windows has no such place: `null`
- * when it is not on PATH there.
+ * Where git is, by the PATH of the login shell, then the one Hoot itself has
+ * (see `findGit`); `null` when it is not installed.
  */
 async function gitExecutable(): Promise<string | null> {
-  const login = await tools.getLoginEnvironment()
-  return (
-    (await findCommand('git', login.env)) ??
-    (await findCommand('git', baseEnv)) ??
-    (process.platform === 'win32' ? null : '/usr/bin/git')
-  )
+  return findGit({ envs: [(await tools.getLoginEnvironment()).env, baseEnv] })
+}
+
+/**
+ * Has macOS offer to install Apple's developer tools, which have Git, or
+ * opens the page Git for Windows is downloaded from.
+ */
+function installGit(): void {
+  if (process.platform === 'darwin') {
+    // It fails when they are being offered already.
+    execFile('/usr/bin/xcode-select', ['--install'], () => {})
+    return
+  }
+  void desktop.openExternal('https://git-scm.com/downloads/win').catch(() => undefined)
+}
+
+/** The folders the system gives the user for all of their files: none becomes a repository. */
+function personalFolders(): string[] {
+  const names = ['desktop', 'documents', 'downloads', 'music', 'pictures', 'videos'] as const
+  const inHome = names.flatMap((name) => {
+    try {
+      return app.getPath(name)
+    } catch {
+      // The system has no such folder.
+      return []
+    }
+  })
+  return [os.homedir(), ...inHome]
 }
 
 /** The worktrees of the projects in the list; started with the database, which keeps their names. */
@@ -1003,6 +1022,9 @@ let worktrees: WorktreeService | null = null
 
 /** The own folders of the projects in the list, followed once the database is open. */
 let projectFolders: ProjectFolders | null = null
+
+/** The folders of the projects the user creates, once the database is open. */
+let newProjects: NewProjects | null = null
 
 /** The skills the user has for the agents of this computer, once the database is open. */
 let skillsService: SkillsService | null = null
@@ -1139,6 +1161,7 @@ if (!app.requestSingleInstanceLock()) {
     const shutdown = (async () => {
       // Also when Hoot quits without asking, as on SIGTERM.
       await agents.stopAll()
+      await newProjects?.cancel()
       // A skill the user removed a moment ago still goes.
       await skillsService?.settled()
       // Its conversation is the window's, which goes on with a new server.
@@ -1239,6 +1262,13 @@ function startWithDatabase(database: DatabaseSync): void {
   providers.on('removed', (id) => {
     if (launchSettings.all().defaultAgent === id) launchSettings.setDefaultAgent(null)
   })
+  const folderMaker = new NewProjects({
+    gitContext: projectGit,
+    home: os.homedir(),
+    personalFolders,
+    projectRoots: () => projects.list().map((project) => project.root),
+  })
+  newProjects = folderMaker
   // Worktrees live in the home directory, not in the user data directory, so
   // that an installed Hoot and one run from its repository share them; their
   // names come from the database, and those of issues' worktrees from the
@@ -1267,6 +1297,7 @@ function startWithDatabase(database: DatabaseSync): void {
           ),
       hasOpenSessions: (root, worktreePath) => sessions.hasOpenIn(root, worktreePath),
     },
+    prepare: (root) => folderMaker.prepare(root),
     deleteFolder: (folder) =>
       deleteFolderApart(path.join(import.meta.dirname, '../deleter/index.js'), folder),
   })
@@ -1562,26 +1593,9 @@ function startWithDatabase(database: DatabaseSync): void {
     sessionStarts,
     browserPages,
     issueChat: { writers: issueWriters, media: chatMedia },
-    inspectProjectFolder: async (directory) => {
-      try {
-        return await inspectAddProject(directory, await projectGit())
-      } catch (error) {
-        return {
-          kind: 'error',
-          message: error instanceof Error ? error.message : String(error),
-        }
-      }
-    },
-    initializeProject: async (folder, mode) => {
-      try {
-        return await addProjectWithFirstCommit(folder, mode, await projectGit())
-      } catch (error) {
-        return {
-          ok: false,
-          message: error instanceof Error ? error.message : String(error),
-        }
-      }
-    },
+    newProjects: folderMaker,
+    isGitInstalled: async () => (await gitExecutable()) !== null,
+    installGit,
   })
 
   hootServer = new HootServer({

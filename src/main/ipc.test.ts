@@ -15,6 +15,7 @@ import type { InfoBarReport } from '../shared/info-bar'
 import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
 import type { Issue, NewIssue } from '../shared/issues'
+import type { ChosenFolder, CloneFolder, ProjectSource } from '../shared/new-projects'
 import type { QueuedAgent, QueuedIssue } from '../shared/work-queue'
 import type { ArchivedSessionInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
@@ -36,6 +37,7 @@ import type { SystemMemory } from '../shared/usage'
 import type { SessionSnapshot } from '../shared/pty-protocol'
 import { OutsideFiles } from './files/outside-files'
 import type { WriterAgent } from './issue-chat/writer-agent'
+import type { MadeFolder } from './projects/new-projects'
 import type { HostApi } from './remote/remote-host'
 import { removeTestFolder } from './test-support'
 import { MERGE_PROMPT, mergeRequest } from './worktrees/merge'
@@ -55,7 +57,11 @@ const electron = vi.hoisted(() => {
     },
     clipboard: { writeText: vi.fn<(text: string) => Promise<void>>(async () => {}) },
     app: {},
-    dialog: {},
+    dialog: {
+      showOpenDialog: vi.fn<
+        (...args: unknown[]) => Promise<{ canceled: boolean; filePaths: string[] }>
+      >(async () => ({ canceled: true, filePaths: [] })),
+    },
     shell: {
       showItemInFolder: vi.fn<(path: string) => void>(),
       trashItem: vi.fn<(path: string) => Promise<void>>(async () => {}),
@@ -274,7 +280,28 @@ const projects = {
     root === project.root ? project : undefined,
   ),
   reorder: vi.fn<(ids: number[]) => void>(),
+  add: vi.fn<(root: string, typed: string) => { added: boolean; project: typeof project }>(
+    (root, name) => ({ added: true, project: { id: 2, root, name } }),
+  ),
 }
+/** Makes the folders of new projects as asked, each its own root. */
+const newProjects = {
+  chosen: vi.fn<(folder: string) => Promise<ChosenFolder>>(async (folder) => ({
+    kind: 'chosen',
+    path: folder,
+    shownParent: '/work/',
+    name: 'new',
+  })),
+  cloneFolder: vi.fn<(address: string, parent: string | null) => Promise<CloneFolder>>(
+    async (_address, parent) => ({ parent: parent ?? '/work', shownParent: '/work/', name: 'new' }),
+  ),
+  make: vi.fn<
+    (source: ProjectSource, onProgress: (percent: number) => void) => Promise<MadeFolder>
+  >(async () => ({ ok: true, root: '/work/new' })),
+  cancel: vi.fn<() => Promise<void>>(async () => {}),
+}
+const isGitInstalled = vi.fn<() => Promise<boolean>>(async () => true)
+const installGit = vi.fn<() => void>()
 const worktreeAt = {
   path: saved.worktreePath,
   branch: 'fix-login-bug',
@@ -298,6 +325,7 @@ const worktreeMerges = {
 }
 const worktrees = Object.assign(emitter(), {
   known: vi.fn<() => Record<string, unknown[]>>(() => ({ [project.root]: [worktreeAt] })),
+  addProject: vi.fn<(root: string) => void>(),
   currentWorktree: vi.fn<() => Promise<typeof worktreeAt | null>>(async () => worktreeAt),
   newWorktreeOptions: vi.fn<(root: string, from?: string) => Promise<unknown>>(async () => ({
     ok: false,
@@ -810,6 +838,9 @@ beforeEach(() => {
     fileOpener,
     fileOpenRequests,
     issueChat,
+    newProjects,
+    isGitInstalled,
+    installGit,
   } as unknown as Parameters<typeof registerIpc>[0])
 })
 
@@ -837,6 +868,94 @@ describe('the messages that get an answer', () => {
     for (const handler of electron.handlers.values()) {
       expect(() => handler({ sender: {} })).toThrow('Untrusted sender.')
     }
+  })
+})
+
+describe('creating a project', () => {
+  const folder: ProjectSource = { kind: 'folder', path: '/work/new' }
+  const repository: ProjectSource = { kind: 'repository', address: 'owner/new', parent: null }
+  const { showOpenDialog } = electron.dialog
+
+  it("has the user pick its folder, or the one to clone it into, in the system's dialog", async () => {
+    expect(await invoke(IpcChannel.chooseProjectFolder)).toEqual({ kind: 'cancelled' })
+    expect(await invoke(IpcChannel.chooseCloneParent)).toBeNull()
+    expect(newProjects.chosen).not.toHaveBeenCalled()
+
+    const picked = { canceled: false, filePaths: ['/work/new'] }
+    showOpenDialog.mockResolvedValueOnce(picked).mockResolvedValueOnce(picked)
+    expect(await invoke(IpcChannel.chooseProjectFolder)).toEqual({
+      kind: 'chosen',
+      path: '/work/new',
+      shownParent: '/work/',
+      name: 'new',
+    })
+    expect(await invoke(IpcChannel.chooseCloneParent)).toBe('/work/new')
+    expect(newProjects.chosen.mock.calls).toEqual([['/work/new']])
+  })
+
+  it('tells where a repository would be cloned to', async () => {
+    expect(await invoke(IpcChannel.cloneFolder, 'owner/new', '/other')).toMatchObject({
+      parent: '/other',
+      name: 'new',
+    })
+    expect(() => invoke(IpcChannel.cloneFolder, 'owner/new')).toThrow(ZodError)
+    expect(() => invoke(IpcChannel.cloneFolder, 'x'.repeat(10_001), null)).toThrow(ZodError)
+    expect(newProjects.cloneFolder.mock.calls).toEqual([['owner/new', '/other']])
+  })
+
+  it('adds the folder made for it by the name typed, for all that follows the projects', async () => {
+    expect(await invoke(IpcChannel.createProject, { name: 'Mine', source: folder })).toEqual({
+      kind: 'created',
+      project: { id: 2, root: '/work/new', name: 'Mine' },
+    })
+    expect(newProjects.make.mock.calls).toEqual([[folder, expect.any(Function)]])
+    expect(projects.add.mock.calls).toEqual([['/work/new', 'Mine']])
+    expect(worktrees.addProject.mock.calls).toEqual([['/work/new']])
+    expect(projectFolders.addProject.mock.calls).toEqual([['/work/new']])
+    expect(webContents.send.mock.calls).toEqual([[IpcChannel.projectsChanged, [project]]])
+    expect(remote.projectsChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('finds the one in the list already, whose name may have changed', async () => {
+    projects.add.mockReturnValueOnce({ added: false, project })
+    expect(await invoke(IpcChannel.createProject, { name: 'Mine', source: folder })).toEqual({
+      kind: 'duplicate',
+      project,
+    })
+    expect(worktrees.addProject).not.toHaveBeenCalled()
+    expect(webContents.send.mock.calls).toEqual([[IpcChannel.projectsChanged, [project]]])
+  })
+
+  it('says how far along a clone is, and why there is no project', async () => {
+    newProjects.make.mockImplementationOnce(async (_source, onProgress) => {
+      onProgress(40)
+      return { ok: false, message: 'No access.' }
+    })
+    const request = { name: '', source: repository }
+    expect(await invoke(IpcChannel.createProject, request)).toEqual({
+      kind: 'error',
+      message: 'No access.',
+    })
+    expect(webContents.send.mock.calls).toEqual([[IpcChannel.cloneProgress, 40]])
+
+    say(IpcChannel.cancelCreateProject)
+    expect(newProjects.cancel).toHaveBeenCalledTimes(1)
+    newProjects.make.mockResolvedValueOnce({ ok: false, message: null })
+    expect(await invoke(IpcChannel.createProject, request)).toEqual({ kind: 'cancelled' })
+
+    for (const wrong of [folder, { name: '' }, { name: '', source: { kind: 'folder' } }]) {
+      expect(await invoke(IpcChannel.createProject, wrong)).toMatchObject({ kind: 'error' })
+    }
+    expect(newProjects.make).toHaveBeenCalledTimes(2)
+    expect(projects.add).not.toHaveBeenCalled()
+  })
+
+  it('says whether Git is installed, and has it installed', async () => {
+    isGitInstalled.mockResolvedValueOnce(false)
+    expect(await invoke(IpcChannel.isGitInstalled)).toBe(false)
+    expect(await invoke(IpcChannel.isGitInstalled)).toBe(true)
+    say(IpcChannel.installGit)
+    expect(installGit).toHaveBeenCalledTimes(1)
   })
 })
 

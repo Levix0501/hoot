@@ -93,25 +93,34 @@ export interface CommandResult extends ProcessEnd {
 }
 
 /**
- * Ends a process on Windows together with the processes it started, which
- * Windows, having neither signals nor process groups, leaves running when the
- * process alone is ended. taskkill finds them by their parent, while the
- * process still runs, as a closed session's processes are ended (see
+ * Ends a process together with the processes it started: with SIGKILL to its
+ * process group, which it was started in on its own (`detached`). Windows,
+ * having neither signals nor process groups, leaves them running when the
+ * process alone is ended: there taskkill finds them by their parent, while
+ * the process still runs, as a closed session's processes are ended (see
  * `endWindowsSession`); the process then exits with code 1.
  */
-function endProcessTree(child: ReturnType<typeof spawn>): void {
+export function endProcessTree(child: ReturnType<typeof spawn>): void {
   if (!child.pid) return
-  // When it fails, the process has ended meanwhile, or taskkill cannot end it.
-  execFile(TASKKILL, ['/T', '/F', '/PID', String(child.pid)], (error) => {
-    if (error) child.kill('SIGKILL')
-  })
+  if (process.platform === 'win32') {
+    // When it fails, the process has ended meanwhile, or taskkill cannot end it.
+    execFile(TASKKILL, ['/T', '/F', '/PID', String(child.pid)], (error) => {
+      if (error) child.kill('SIGKILL')
+    })
+    return
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    // It has ended meanwhile.
+    child.kill('SIGKILL')
+  }
 }
 
 /**
  * Runs a command to its end and returns what it wrote. A command that is not
  * done within `timeoutMs` is ended together with the processes it started,
- * which could otherwise keep its output open: with SIGKILL to its process
- * group, or on Windows with taskkill.
+ * which could otherwise keep its output open (see `endProcessTree`).
  */
 export async function runCommand(spec: CommandSpec, timeoutMs: number): Promise<CommandResult> {
   let stdout = ''
@@ -147,16 +156,7 @@ export async function runCommand(spec: CommandSpec, timeoutMs: number): Promise<
   let timedOut = false
   const timer = setTimeout(() => {
     timedOut = true
-    if (process.platform === 'win32') {
-      endProcessTree(child)
-      return
-    }
-    try {
-      if (child.pid) process.kill(-child.pid, 'SIGKILL')
-    } catch {
-      // It has ended meanwhile.
-      child.kill('SIGKILL')
-    }
+    endProcessTree(child)
   }, timeoutMs)
   const end = await new Promise<ProcessEnd>((resolve) => {
     let settled = false

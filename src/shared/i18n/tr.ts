@@ -160,6 +160,7 @@ export const tr: Messages = {
     tasks: 'Görevler',
     routines: 'Rutinler',
     projects: 'Projeler',
+    needsYou: 'Sizi bekliyor',
     settings: 'Ayarlar',
   },
 
@@ -1322,7 +1323,6 @@ export const tr: Messages = {
 
   phone: {
     name: 'Telefon',
-    needsYou: 'Sizi bekliyor',
     scanQrCode: 'QR Kodunu Tara',
     enterManually: 'Elle Gir',
     needsLocalNetwork: 'Yerel Ağ erişimi gerekiyor',

@@ -165,6 +165,7 @@ export const ru: Messages = {
     tasks: 'Задачи',
     routines: 'Сценарии',
     projects: 'Проекты',
+    needsYou: 'Ждут вас',
     settings: 'Настройки',
   },
 
@@ -1335,7 +1336,6 @@ export const ru: Messages = {
 
   phone: {
     name: 'Телефон',
-    needsYou: 'Ждут вас',
     scanQrCode: 'Отсканировать QR-код',
     enterManually: 'Ввести вручную',
     needsLocalNetwork: 'Нужен доступ к локальной сети',

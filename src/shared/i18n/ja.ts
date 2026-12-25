@@ -145,6 +145,7 @@ export const ja: Messages = {
     tasks: 'タスク',
     routines: 'ルーティン',
     projects: 'プロジェクト',
+    needsYou: '要確認',
     settings: '設定',
   },
 
@@ -1315,7 +1316,6 @@ export const ja: Messages = {
 
   phone: {
     name: 'スマートフォン',
-    needsYou: '要確認',
     scanQrCode: 'QR コードをスキャン',
     enterManually: '手動で入力',
     needsLocalNetwork: '「ローカルネットワーク」へのアクセス権が必要です',

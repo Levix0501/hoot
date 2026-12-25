@@ -1,0 +1,214 @@
+import { useEffect, useId, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { folderName } from '../../shared/paths'
+import { projectLabel } from '../lib/issue-projects'
+import { useMessages } from '../lib/messages'
+import { sessionsCalling, slidingRows, type SlidingRow } from '../lib/needs-you'
+import { sessionState, stateDescription } from '../lib/session-state'
+import { cn } from '../lib/utils'
+import {
+  currentSessionId,
+  shownSessionName,
+  useAppStore,
+  type AppState,
+  type UiSession,
+} from '../store/app-store'
+import { useIssueProjects } from './issues/use-issue-projects'
+import { PLACE_ROW, TWO_LINES } from './project-item'
+import { ScrollingText } from './scrolling-text'
+import { SavedSessionMenu, SessionMenu } from './session-menus'
+import { StateLight } from './state-light'
+import { TimeAgo } from './time-ago'
+import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
+import {
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarSeparator,
+} from './ui/sidebar'
+
+/** How long a row takes to slide open or shut, in milliseconds: as long as `sliding` has it. */
+const SLIDE_MS = 180
+
+/** The class of what slides open as it comes, and shut as it leaves (see `SlidingRow.motion`). */
+function sliding(motion: SlidingRow<unknown>['motion']): string {
+  return cn(
+    // Without `min-h-0`, a flex item stays as high as what it holds all the way.
+    'min-h-0 shrink-0 overflow-clip transition-[height,opacity] duration-180 ease-out [interpolate-size:allow-keywords] [overflow-clip-margin:2px] motion-reduce:transition-none',
+    motion === 'coming' && 'starting:h-0 starting:opacity-0',
+    motion === 'leaving' && 'pointer-events-none h-0 opacity-0',
+  )
+}
+
+/** The rows of a list of `items`, each until it has slid shut (see `slidingRows`). */
+function useSlidingRows<Item extends { id: string }>(items: readonly Item[]): SlidingRow<Item>[] {
+  const [list, setList] = useState(() => ({
+    items,
+    rows: items.map((item): SlidingRow<Item> => ({ item, motion: null })),
+  }))
+  if (list.items !== items) setList({ items, rows: slidingRows(list.rows, items) })
+
+  const leaving = list.rows
+    .flatMap(({ item, motion }) => (motion === 'leaving' ? [item.id] : []))
+    .join()
+  useEffect(() => {
+    if (leaving === '') return
+    const timer = setTimeout(() => {
+      setList((now) => ({
+        ...now,
+        rows: now.rows.filter(({ motion }) => motion !== 'leaving'),
+      }))
+    }, SLIDE_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
+  return list.rows
+}
+
+/** A session that calls for the user, as its row shows it, also while that slides shut. */
+interface Caller {
+  id: string
+  session: UiSession
+  name: string
+  /** Its project, with its computer's name before it for another computer's. */
+  project: string
+}
+
+/** The session the user has open: the one the main area shows, or on the Tasks page, the one a task's panel shows. */
+function openSessionId(state: AppState): string | null {
+  return state.currentPage?.kind === 'tasks' ? state.workPanelSessionId : currentSessionId(state)
+}
+
+/** The sessions of every project that call for the user, in the order they are listed. */
+function useCallers(): Caller[] {
+  const sessions = useAppStore(
+    useShallow((state) => sessionsCalling(state.sessions, openSessionId(state))),
+  )
+  const names = useAppStore(
+    useShallow((state) => sessions.map((session) => shownSessionName(state, session))),
+  )
+  const projects = useIssueProjects()
+  return useMemo(
+    () =>
+      sessions.map((session, index) => {
+        const project = projects.find(({ root }) => root === session.projectRoot)
+        return {
+          id: session.id,
+          session,
+          name: names[index]!,
+          project: project ? projectLabel(project) : folderName(session.projectRoot),
+        }
+      }),
+    [sessions, names, projects],
+  )
+}
+
+/**
+ * The row of a session that calls for the user: its light and its name, which
+ * scrolls, cut off, while the pointer is on the row (see `ScrollingText`),
+ * and under it its project, and how long the session has called. A click
+ * shows the session, in its project's tab; its context menu is that of its
+ * other rows.
+ */
+function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Caller>['motion'] }) {
+  const selectSession = useAppStore((state) => state.selectSession)
+  const { session, name, project } = caller
+  const state = sessionState(session)
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<SidebarMenuItem />}
+        // The room over it slides with it, as a gap between rows would not.
+        className={cn('pt-px', sliding(motion))}
+        data-scroll-scope=""
+        data-testid="needs-you-row"
+        data-session-id={session.id}
+        data-state={state}
+      >
+        <SidebarMenuButton
+          render={<button type="button" />}
+          className={cn(PLACE_ROW, TWO_LINES)}
+          onClick={(event) => {
+            // Not the second click of a double one: the row has left for the
+            // first, and another took its place under the pointer.
+            if (event.detail < 2) selectSession(session.id)
+          }}
+          data-testid="needs-you-row-button"
+        >
+          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+            <StateLight state={state} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <ScrollingText
+              className="leading-5"
+              fade="1.25rem"
+              data-user-text=""
+              data-testid="needs-you-row-name"
+            >
+              {name}
+            </ScrollingText>
+            <span className="flex min-w-0 items-center gap-2 text-xs leading-4 text-muted-foreground">
+              <span
+                className="min-w-0 flex-1 truncate"
+                data-user-text=""
+                data-testid="needs-you-row-project"
+              >
+                {project}
+              </span>
+              {session.stateSince !== null && (
+                <TimeAgo
+                  at={session.stateSince}
+                  className="leading-4"
+                  testId="needs-you-row-time"
+                />
+              )}
+            </span>
+          </span>
+          <span className="sr-only">{stateDescription(state, session.exit)}</span>
+        </SidebarMenuButton>
+      </ContextMenuTrigger>
+      {session.savedSessionId === null ? (
+        <SessionMenu session={session} testId="needs-you-context" />
+      ) : (
+        <SavedSessionMenu savedId={session.savedSessionId} testId="needs-you-context" />
+      )}
+    </ContextMenu>
+  )
+}
+
+/**
+ * The sidebar's Needs you, at the foot of what it shows of a project, under
+ * a line: the sessions that call for the user, of every project, whether its
+ * tab shows or not, but the one the user has open (see `sessionsCalling`).
+ * It takes no more than two fifths of the sidebar, in which its rows scroll,
+ * and is gone while no session calls.
+ */
+export function NeedsYou() {
+  const t = useMessages()
+  const titleId = useId()
+  const rows = useSlidingRows(useCallers())
+  const [first] = rows
+  if (first === undefined) return null
+  // The title comes and leaves with the rows, as they all do so together.
+  const together = rows.every(({ motion }) => motion === first.motion)
+  return (
+    <SidebarGroup className="max-h-2/5 shrink-0 p-0" data-testid="needs-you">
+      <div className={sliding(together ? first.motion : null)}>
+        {/* From edge to edge of the rows. */}
+        <SidebarSeparator className="data-horizontal:w-auto" />
+        <SidebarGroupLabel id={titleId} className="mx-2 mt-2 h-6">
+          {t.sidebar.needsYou}
+        </SidebarGroupLabel>
+      </div>
+      <SidebarMenu
+        aria-labelledby={titleId}
+        className="no-scrollbar overflow-y-auto px-2 pt-0.5 pb-1"
+      >
+        {rows.map(({ item, motion }) => (
+          <CallerRow key={item.id} caller={item} motion={motion} />
+        ))}
+      </SidebarMenu>
+    </SidebarGroup>
+  )
+}

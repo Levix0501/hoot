@@ -152,6 +152,7 @@ export const en = {
     tasks: 'Tasks',
     routines: 'Routines',
     projects: 'Projects',
+    needsYou: 'Needs you',
     settings: 'Settings',
   },
 
@@ -1375,7 +1376,6 @@ export const en = {
   /** What only the phone app says. */
   phone: {
     name: 'Phone',
-    needsYou: 'Needs you',
     scanQrCode: 'Scan QR Code',
     enterManually: 'Enter Manually',
     needsLocalNetwork: 'Needs Local Network access',

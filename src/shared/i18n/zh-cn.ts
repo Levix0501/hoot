@@ -141,6 +141,7 @@ export const zhCN: Messages = {
     tasks: '任务',
     routines: '例程',
     projects: '项目',
+    needsYou: '等待你处理',
     settings: '设置',
   },
 
@@ -1271,7 +1272,6 @@ export const zhCN: Messages = {
 
   phone: {
     name: '手机',
-    needsYou: '等待你处理',
     scanQrCode: '扫描二维码',
     enterManually: '手动输入',
     needsLocalNetwork: '需要“本地网络”权限',

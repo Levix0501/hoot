@@ -161,6 +161,7 @@ export const ptBR: Messages = {
     tasks: 'Tarefas',
     routines: 'Rotinas',
     projects: 'Projetos',
+    needsYou: 'Aguardando você',
     settings: 'Configurações',
   },
 
@@ -1338,7 +1339,6 @@ export const ptBR: Messages = {
 
   phone: {
     name: 'Celular',
-    needsYou: 'Aguardando você',
     scanQrCode: 'Escanear QR Code',
     enterManually: 'Digitar manualmente',
     needsLocalNetwork: 'Precisa de acesso à Rede Local',

@@ -150,6 +150,7 @@ export const de: Messages = {
     tasks: 'Aufgaben',
     routines: 'Routinen',
     projects: 'Projekte',
+    needsYou: 'Wartet auf Sie',
     settings: 'Einstellungen',
   },
 
@@ -1353,7 +1354,6 @@ export const de: Messages = {
 
   phone: {
     name: 'Smartphone',
-    needsYou: 'Wartet auf Sie',
     scanQrCode: 'QR-Code scannen',
     enterManually: 'Manuell eingeben',
     needsLocalNetwork: 'Zugriff auf lokales Netzwerk nötig',

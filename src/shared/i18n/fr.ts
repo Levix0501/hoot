@@ -159,6 +159,7 @@ export const fr: Messages = {
     tasks: 'Tâches',
     routines: 'Routines',
     projects: 'Projets',
+    needsYou: 'Action requise',
     settings: 'Paramètres',
   },
 
@@ -1349,7 +1350,6 @@ export const fr: Messages = {
 
   phone: {
     name: 'Téléphone',
-    needsYou: 'Action requise',
     scanQrCode: 'Scanner le code QR',
     enterManually: 'Saisir manuellement',
     needsLocalNetwork: 'Accès au réseau local requis',

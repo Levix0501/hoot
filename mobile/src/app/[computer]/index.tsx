@@ -66,7 +66,7 @@ export default function Computer() {
             )}
           </View>
         )}
-        {needing.length > 0 && <GroupLabel>{t.phone.needsYou}</GroupLabel>}
+        {needing.length > 0 && <GroupLabel>{t.sidebar.needsYou}</GroupLabel>}
         {needing.map((session) => (
           <NeedsYouRow
             key={session.info.id}

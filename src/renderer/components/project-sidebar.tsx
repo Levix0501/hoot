@@ -5,6 +5,7 @@ import { useMessages } from '../lib/messages'
 import type { SidebarProject } from '../lib/sidebar-project'
 import { useAppStore } from '../store/app-store'
 import { RemoteProjectPanel } from './computer-group'
+import { NeedsYou } from './needs-you'
 import { ProjectItem } from './project-item'
 import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
@@ -205,6 +206,7 @@ export function ProjectSidebar() {
         </SidebarMenu>
       </SidebarGroup>
       <SidebarPanel />
+      <NeedsYou />
       <SidebarFooter>
         <SidebarMenu className="gap-px">
           <SettingsItem />

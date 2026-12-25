@@ -11,7 +11,8 @@ import {
 import { searchable } from '../../shared/search'
 import { projectLabel } from '../lib/issue-projects'
 import { useMessages } from '../lib/messages'
-import { sessionsSummary, type SessionState } from '../lib/session-state'
+import { CALLING } from '../lib/needs-you'
+import { sessionsSummary } from '../lib/session-state'
 import type { ProjectTabs, SidebarProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
@@ -21,14 +22,6 @@ import { StateLight } from './state-light'
 import { Button } from './ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { useSessionStates } from './use-sidebar-project'
-
-/** The states of a session that call for the user, who does not see them while its project's tab is hidden. */
-const CALLING: ReadonlySet<SessionState> = new Set([
-  'waiting',
-  'ended-unexpectedly',
-  'error',
-  'done',
-])
 
 /** What the menu calls a project: with its computer's name before it for another computer's. */
 function nameOf(entry: SidebarProject): string {
@@ -49,7 +42,7 @@ function MenuButton({
 }: { hiddenProjects: readonly SidebarProject[] } & ComponentProps<typeof Button>) {
   const t = useMessages()
   const states = useSessionStates(hiddenProjects.map(({ root }) => root))
-  const summary = sessionsSummary(states.filter((state) => CALLING.has(state)))
+  const summary = sessionsSummary(states.filter((state) => state in CALLING))
   const chevronRef = useRef<SVGSVGElement>(null)
   const count = useAppStore((state) => state.hiddenProjects.size)
   const countBefore = useRef(count)

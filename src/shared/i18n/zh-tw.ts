@@ -141,6 +141,7 @@ export const zhTW: Messages = {
     tasks: '任務',
     routines: '例行工作',
     projects: '專案',
+    needsYou: '等你處理',
     settings: '設定',
   },
 
@@ -1272,7 +1273,6 @@ export const zhTW: Messages = {
 
   phone: {
     name: '手機',
-    needsYou: '等你處理',
     scanQrCode: '掃描 QR Code',
     enterManually: '手動輸入',
     needsLocalNetwork: '需要「區域網路」權限',

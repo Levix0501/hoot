@@ -147,6 +147,7 @@ export const ko: Messages = {
     tasks: '작업',
     routines: '루틴',
     projects: '프로젝트',
+    needsYou: '확인 필요',
     settings: '설정',
   },
 
@@ -1297,7 +1298,6 @@ export const ko: Messages = {
 
   phone: {
     name: '휴대폰',
-    needsYou: '확인 필요',
     scanQrCode: 'QR 코드 스캔',
     enterManually: '직접 입력',
     needsLocalNetwork: '로컬 네트워크 접근 권한 필요',

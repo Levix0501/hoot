@@ -1,5 +1,35 @@
 # hoot
 
+## 0.5.0
+
+### Minor Changes
+
+- [`9094ad3`](https://github.com/Levix0501/hoot/commit/9094ad3b4ac35361bbbcca796ac1f82c5b1a7a91) - Review opens a worktree's changes in a tab of their own, beside its sessions and files, instead of a panel over the page.
+
+- [`2815145`](https://github.com/Levix0501/hoot/commit/28151454f9cbb22f4e4e23728194c17f28e6f1ac) - The foot of the sidebar lists the sessions of every project that need you: those waiting for an answer first, then those that failed, then those that are done.
+
+- [`15ddced`](https://github.com/Levix0501/hoot/commit/15ddced0069880439afed5d42dd9e325b5eda428) - The + after the tabs opens a new tab instead of a panel, as ⌘T does, where a click or a number picks the agent, Terminal, web page or file that opens in its place; a click on a project in the sidebar opens one too, in place of the project's own page.
+
+- [`8ded9c9`](https://github.com/Levix0501/hoot/commit/8ded9c9eabbeba1bfb0181b9c42364e8597cfb8b) - A project's folder and each of its worktrees have a row of tabs to themselves again, so the + after the tabs always starts a session in the worktree whose tabs are shown.
+
+- [`9e1ddc8`](https://github.com/Levix0501/hoot/commit/9e1ddc857a0fa2e141e1167f1a31f3913f4204ff) - New task and Tasks are one tab: a project's tasks are listed at the left, a line each in groups that fold, and at the right is the one you pick, with its agent's terminal, or the form to write a new one in, which stays open for the next task.
+
+### Patch Changes
+
+- [`56f67b3`](https://github.com/Levix0501/hoot/commit/56f67b3ec2c4c86ec37d1ab333ed9a5b4443e652) - Titles that Generate writes in Japanese end with their verb, as Japanese does, instead of starting with it and a colon.
+
+- [`9479ce2`](https://github.com/Levix0501/hoot/commit/9479ce26feff70d3f17b1bf82f34987586e69233) - Merge works again when the agent asked to merge stopped before it was done, such as to wait for tests it left running: another press asks it once more, where nothing happened before.
+
+- [`140b3ca`](https://github.com/Levix0501/hoot/commit/140b3cac8f1bc4e989899b2acf5620f67ef83219) - Generate reads the end of a very long description as well as its start, so what you ask for under a long log you pasted is what the title is about.
+
+- [`5f6ab47`](https://github.com/Levix0501/hoot/commit/5f6ab47df951d37a37e78205bb39e1e4373ddab2) - On the New task page, a title that takes two or three lines no longer pushes down what is under it, so a second press on Generate no longer lands on the priority.
+
+- [`cd7f2cf`](https://github.com/Levix0501/hoot/commit/cd7f2cf449b87ce5a42795512cbb92874de25a1a) - Esc leaves the settings again once a dropdown list on the page shown, such as that of the languages, was opened.
+
+- [`6b1502f`](https://github.com/Levix0501/hoot/commit/6b1502fc5f0d17d826f7830ff4d938ca3a0dde5b) - The settings list their pages in three groups: General, AI and Other.
+
+- [`fe25df3`](https://github.com/Levix0501/hoot/commit/fe25df3ebd37348cf0421904119a492294f8617d) - The settings open on Appearance, the first page of their list, each time, rather than on the page they showed last.
+
 ## 0.4.0
 
 ### Minor Changes

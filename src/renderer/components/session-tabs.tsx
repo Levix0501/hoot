@@ -26,7 +26,6 @@ import { entryName, folderKey, type PanelFolder } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { useMessages } from '../lib/messages'
-import { sessionState, type SessionState } from '../lib/session-state'
 import { listedProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import {
@@ -56,7 +55,6 @@ import { NewTabPicker } from './new-tab-panel'
 import { NewRoutineButton } from './routines/routines-page'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
-import { StateLight } from './state-light'
 import { AgentIcon } from './provider-icon'
 import { TasksButtons } from './tasks/tasks-page'
 import { Button } from './ui/button'
@@ -73,9 +71,9 @@ export const CORNERS = 'rounded-[12.5px] [corner-shape:superellipse(1.5)]'
 export const TAB = `group/tab relative flex h-7 w-full min-w-0 items-center bg-background px-2 ${CORNERS}`
 
 /**
- * A tab's icon, name and light, in a row, which a file's tab ends early to
- * leave room for its close button when it shows; the name is 13px, with the
- * line height of `text-sm`.
+ * A tab's icon and name, in a row, which ends early to leave room for the
+ * tab's close button while that shows; the name is 13px, with the line height
+ * of `text-sm`.
  */
 export const LABEL =
   'relative flex min-w-0 flex-1 items-center gap-2 text-[13px]/[calc(1.25/0.875)]'
@@ -159,25 +157,19 @@ function TabName({ tab, name }: { tab: PaneTab; name: string }) {
 }
 
 /**
- * A tab's agent icon, its name, which fades out where it is cut off and
- * scrolls while the pointer is on the tab (see `ScrollingText`), and the
- * light of its session's state. With `closable`, the light gives way to the
- * tab's close button, which shows in its place, while the pointer is on the
- * tab or the keyboard focus in it.
+ * The agent icon of a session's tab, and its name, which fades out where it is
+ * cut off and scrolls while the pointer is on the tab (see `ScrollingText`).
+ * How the session is doing, its row in the sidebar and its project's tab show.
  */
 function TabLabel({
   toolId,
   providerId,
   name,
-  state,
-  closable = false,
 }: {
   toolId: ToolId
   /** The provider its agent runs on, whose mark the icon carries. */
   providerId: string | null
   name: ReactNode
-  state: SessionState
-  closable?: boolean
 }) {
   return (
     <>
@@ -187,19 +179,6 @@ function TabLabel({
           {name}
         </ScrollingText>
       </span>
-      {/*
-        2px from the name rather than the row's 8px gap, leaving the name more
-        room. It keeps its room while the close button shows over it, so that
-        the name stays as it is.
-      */}
-      <StateLight
-        state={state}
-        className={cn(
-          '-ms-1.5',
-          closable && 'group-hover/tab:invisible group-has-focus-visible/tab:invisible',
-        )}
-        testId="session-tab-light"
-      />
     </>
   )
 }
@@ -252,10 +231,10 @@ interface TabProps {
  * A pane's tab of a session. Pressing it shows its session, with the
  * keyboard focus left out of the tab so that the session's terminal takes
  * it; moving the pointer 6px while pressing drags the tab instead. Its close
- * button shows in the place of its light while the pointer is on it, also on
- * the current tab, and closes the tab alone, as a middle click does too: the
- * session goes on, and its row in the sidebar shows it again. A double click
- * renames it, unless it goes by its worktree's name (see `worktreeNameOf`).
+ * button shows while the pointer is on it, also on the current tab, and closes
+ * the tab alone, as a middle click does too: the session goes on, and its row
+ * in the sidebar shows it again. A double click renames it, unless it goes by
+ * its worktree's name (see `worktreeNameOf`).
  */
 function SessionTab({
   strip,
@@ -325,23 +304,24 @@ function SessionTab({
           <div
             role="tab"
             aria-selected={current}
-            className={cn(LABEL, current ? 'text-foreground' : 'text-foreground/70')}
+            className={cn(
+              LABEL,
+              'group-hover/tab:pe-5 group-has-focus-visible/tab:pe-5',
+              current ? 'text-foreground' : 'text-foreground/70',
+            )}
           >
             <TabLabel
               toolId={session.toolId}
               providerId={session.providerId}
               name={<TabName tab={tab} name={name} />}
-              state={sessionState(session)}
-              closable
             />
           </div>
           <Button
             variant="ghost"
             size="icon-xs"
-            // Centered where the light is, it shows and hides at once, as the
-            // light does: fading, the two would show at the same time for a
-            // moment. Under the pointer, it takes the accent, out to its
-            // edges, and keeps its color.
+            // It shows and hides at once, as the name makes room for it. Under
+            // the pointer, it takes the accent, out to its edges, and keeps
+            // its color.
             className="pointer-events-none absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 hover:bg-accent focus-visible:pointer-events-auto focus-visible:opacity-100 dark:hover:bg-accent"
             // Pressing it neither shows nor drags the tab, and leaves the
             // keyboard focus where it is.
@@ -740,7 +720,6 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
               toolId={session.toolId}
               providerId={session.providerId}
               name={<TabName tab={tab} name={name} />}
-              state={sessionState(session)}
             />
           ) : page !== undefined ? (
             <>

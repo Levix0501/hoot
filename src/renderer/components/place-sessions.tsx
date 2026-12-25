@@ -120,15 +120,15 @@ export function LeftLight({ state, testId }: { state: SessionState; testId: stri
 
 /**
  * The row of an open session in a project's own folder: the light of its
- * state, as its tab shows it, then the agent's icon (see `LIGHT_LEFT`), the
- * session's name, and under it the branch checked out in the folder; at the
- * row's right end, how long its agent has been where it is (see
- * `UiSession.stateSince`), which a Terminal session, whose light changes with
- * every command, does not show. While the pointer is on the row, that gives
- * way to its close button, which closes the session, its agent with it, and
- * for a saved session, the archive button shows left of it. Cut off, the name
- * scrolls while the pointer is on the row (see `ScrollingText`). A click
- * shows the session, in a tab of its own, and a double click renames it.
+ * state, then the agent's icon (see `LIGHT_LEFT`), the session's name, and
+ * under it the branch checked out in the folder; at the row's right end, how
+ * long its agent has been where it is (see `UiSession.stateSince`), which a
+ * Terminal session, whose light changes with every command, does not show.
+ * While the pointer is on the row, that gives way to its close button, which
+ * closes the session, its agent with it, and for a saved session, the archive
+ * button shows left of it. Cut off, the name scrolls while the pointer is on
+ * the row (see `ScrollingText`). A click shows the session, in a tab of its
+ * own, and a double click renames it.
  */
 export function SessionItem({ session, branch }: { session: UiSession; branch: string | null }) {
   const current = useAppStore((state) => currentSessionId(state) === session.id)

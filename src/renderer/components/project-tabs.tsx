@@ -319,7 +319,7 @@ function ProjectTab({
           <Button
             variant="ghost"
             size="icon-xs"
-            // Centered where the light is, as a session's tab has its own.
+            // Centered where the light is, whose place it takes.
             className={cn(
               'pointer-events-none absolute top-1 right-2 size-5 rounded-[10px] bg-clip-border text-foreground opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-has-focus-visible/tab:pointer-events-auto group-has-focus-visible/tab:opacity-100 hover:bg-accent dark:hover:bg-accent',
               chosen ? '@max-[60px]:inset-x-0 @max-[60px]:mx-auto' : '@max-[60px]:hidden',

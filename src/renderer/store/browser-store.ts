@@ -13,8 +13,8 @@ export interface BrowserTab {
   id: string
   /** The row of tabs it is in, by its key in the layouts (see `tabStrip`). */
   strip: string
-  /** The folder of that row; `null` for the chats'. */
-  folder: PanelFolder | null
+  /** The folder of that row. */
+  folder: PanelFolder
   /**
    * The address the page opened at, which its `<webview>` was made with: it
    * stays, as setting another would load that. `null` for a tab opened blank,
@@ -57,10 +57,10 @@ export interface BrowserState {
   setShown(id: string, shown: boolean): void
   /**
    * Opens a browser tab at `url`, or a blank one for `null`, in a row of
-   * tabs, of the folder `folder` (`null` for the chats'), and gives its id;
-   * where it goes, the layouts say.
+   * tabs, of the folder `folder`, and gives its id; where it goes, the
+   * layouts say.
    */
-  open(strip: string, folder: PanelFolder | null, url: string | null): string
+  open(strip: string, folder: PanelFolder, url: string | null): string
   /** Goes to `url` in a browser tab: a blank one's page opens there. */
   navigate(id: string, url: string): void
   /** Counts a browser tab as used now (see `usedAt`). */

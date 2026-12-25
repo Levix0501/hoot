@@ -52,7 +52,6 @@ export const ptBR: Messages = {
     moreActions: (name) => `Mais ações para “${name}”`,
     newSessionIn: (name) => `Nova sessão em “${name}”`,
     couldNotStartSession: 'Não foi possível iniciar a sessão.',
-    couldNotStartChat: 'Não foi possível iniciar o chat.',
     fullStop: '.',
     sentenceGap: ' ',
     comma: ', ',
@@ -96,7 +95,6 @@ export const ptBR: Messages = {
     endSessionsAndQuit: 'Encerrar Hoot e todas as sessões',
     file: 'Arquivo',
     addProject: 'Adicionar projeto…',
-    newChat: 'Novo chat',
     splitRight: 'Dividir à direita',
     splitDown: 'Dividir para baixo',
     closeTab: 'Fechar aba',
@@ -160,12 +158,9 @@ export const ptBR: Messages = {
   sidebar: {
     label: 'Barra lateral',
     resize: 'Redimensionar barra lateral',
-    newChat: 'Novo chat',
     tasks: 'Tarefas',
     routines: 'Rotinas',
     projects: 'Projetos',
-    chats: 'Chats',
-    noChats: 'Nenhum chat',
     settings: 'Configurações',
   },
 
@@ -199,8 +194,6 @@ export const ptBR: Messages = {
     renameMenu: 'Renomear…',
     renameSession: 'Renomear sessão',
     sessionName: 'Nome da sessão',
-    renameChat: 'Renomear chat',
-    chatName: 'Nome do chat',
     archive: 'Arquivar',
     archiveNamed: (name) => `Arquivar “${name}”`,
     closeNamed: (name) => `Fechar “${name}”`,
@@ -222,13 +215,10 @@ export const ptBR: Messages = {
     exists: 'A sessão já existe.',
     closedBeforeStart: 'A sessão foi fechada antes de iniciar.',
     savedSessionGone: 'A sessão salva não existe mais.',
-    chatGone: 'O chat não existe mais.',
     folderGone: (path) => `A pasta não existe mais: ${path}`,
     notInstalled: (agent) => `O ${agent} não está instalado. Instale-o na página Agentes.`,
     tooOld: (needed) => `${needed}. Atualize o agente na página Agentes.`,
     noIssueTo: (agent) => `Não é possível enviar tarefas para o ${agent}.`,
-    couldNotMakeFolder: (reason) => `Não foi possível criar a pasta do chat: ${reason}`,
-    noTrash: 'Não há uma lixeira para onde mover a pasta.',
     couldNotWriteSettings: (reason) =>
       `Não foi possível gravar as configurações da sessão: ${reason}`,
     couldNotWriteProvider: (reason) => `Não foi possível gravar o provedor da sessão: ${reason}`,
@@ -273,7 +263,6 @@ export const ptBR: Messages = {
 
   archive: {
     none: 'Nenhuma sessão arquivada',
-    archivedChat: 'Chat arquivado',
     archivedSession: 'Sessão arquivada',
     unarchive: 'Desarquivar',
     deleteSession: 'Excluir sessão',
@@ -691,8 +680,6 @@ export const ptBR: Messages = {
     unavailableAgent: 'Agente indisponível',
     worktree: 'Worktree',
     local: 'Local',
-    global: 'Global',
-    globalOn: (computer) => `${computer} · Global`,
     noProjectOn: (computer) => `${computer} · Sem projeto`,
     scopes: 'Escopos das rotinas',
     allScopes: 'Todos os escopos',
@@ -727,6 +714,7 @@ export const ptBR: Messages = {
     gone: 'A rotina não existe mais.',
     needsName: 'A rotina precisa de um nome.',
     needsInstructions: 'A rotina precisa de instruções.',
+    needsProject: 'A rotina precisa de um projeto.',
   },
 
   computers: {
@@ -871,7 +859,7 @@ export const ptBR: Messages = {
       default: 'Padrão',
       makeDefault: 'Tornar padrão',
       defaultAgent: 'Agente padrão',
-      defaultNote: 'Usado em novos chats.',
+      defaultNote: 'Usado em novas sessões.',
       yolo: 'Modo YOLO',
       yoloNote: 'Os agentes agem sem pedir sua aprovação.',
       reorder: (agent) => `Reordenar o ${agent}`,
@@ -1322,8 +1310,6 @@ export const ptBR: Messages = {
 
   phone: {
     name: 'Celular',
-    chat: 'Chat',
-    newChat: 'Novo chat',
     needsYou: 'Aguardando você',
     scanQrCode: 'Escanear QR Code',
     enterManually: 'Digitar manualmente',
@@ -1339,7 +1325,6 @@ export const ptBR: Messages = {
     noAnswer: 'Não foi possível entender a resposta do computador.',
     noReason: 'O computador não informou o que deu errado.',
     sessionGone: 'A sessão não existe mais.',
-    chatGone: 'O chat não existe mais.',
     issueGone: 'A tarefa não existe mais.',
     agentStarting: 'O agente está iniciando.',
     couldNotStartAgent: 'Não foi possível iniciar o agente.',

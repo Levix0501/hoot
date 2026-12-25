@@ -166,19 +166,24 @@ export function ProjectOptionIcon({
 }
 
 /**
- * A picker of the project an issue belongs to: no project, or one of
- * `projects`, in their order; another computer's are named as
- * `projectOptions` names them.
+ * A picker of the project an issue or a routine belongs to: no project, or
+ * one of `projects`, in their order, as `projectOptions` offers and names
+ * them.
  */
 export function ProjectPicker({
   projects,
   withComputers = true,
+  withNone = true,
   ...props
-}: PickerProps<ProjectChoice> & { projects: readonly IssueProject[]; withComputers?: boolean }) {
+}: PickerProps<ProjectChoice> & {
+  projects: readonly IssueProject[]
+  withComputers?: boolean
+  withNone?: boolean
+}) {
   const t = useMessages()
   const options = useMemo(
-    () => projectOptions(projects, t, { withComputers }),
-    [projects, t, withComputers],
+    () => projectOptions(projects, t, { withComputers, withNone }),
+    [projects, t, withComputers, withNone],
   )
   return (
     <PropertyPicker

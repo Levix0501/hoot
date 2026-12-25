@@ -144,8 +144,8 @@ function SessionTabs({
 
 /**
  * A session's terminal, with what a phone's keyboard lacks below it: keys
- * terminal programs take. A session in a project's folder shows over it the
- * tabs of the folder's sessions, whose name and branch the header shows.
+ * terminal programs take. Over it are the tabs of the sessions of its folder,
+ * whose name and branch the header shows.
  */
 export default function Session() {
   const t = useMessages()
@@ -212,10 +212,9 @@ export default function Session() {
   if (view === undefined || session === undefined) return null
   const { info } = session
   const connected = view.link === 'connected'
-  const chat = view.chats.find((candidate) => candidate.id === info.chatId)
   const saved = view.savedSessions.find((candidate) => candidate.id === info.savedSessionId)
-  // As on the desktop: a chat's or saved session's agent that ended any other way than normally can be resumed.
-  const resumable = (chat ?? saved) !== undefined && info.exit !== null && !isNormalExit(info.exit)
+  // As on the desktop: a saved session's agent that ended any other way than normally can be resumed.
+  const resumable = saved !== undefined && info.exit !== null && !isNormalExit(info.exit)
   const keyboardUp = keyboardInset > 0
 
   const close = () => void clientOf(computerId)?.closeSession(info.id)
@@ -224,9 +223,7 @@ export default function Session() {
     const client = clientOf(computerId)
     if (client === undefined || resuming.current) return
     resuming.current = true
-    const result = chat
-      ? await client.openChat(chat.id, startingSize())
-      : await client.openSaved(saved?.id ?? '', startingSize())
+    const result = await client.openSaved(saved?.id ?? '', startingSize())
     resuming.current = false
     if (result.ok) {
       show(result.sessionId)

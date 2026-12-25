@@ -174,12 +174,6 @@ export interface ChatLaunch {
   conversationId: string | null
   resume: boolean
   firstMessage?: string
-  /**
-   * Whether the chat runs in a folder Hoot made for it, rather than in a
-   * worktree or a project's folder: Antigravity CLI, which asks whether to
-   * trust a folder the first time it runs there, is told to trust it.
-   */
-  ownFolder?: boolean
 }
 
 /** The file of a session started from an issue, and the branch of its worktree. */
@@ -633,26 +627,10 @@ export function firstMessageArguments(tool: CodingToolId, message: string): stri
  * The arguments Hoot adds to every Antigravity CLI session: the folder of
  * its hooks, as a folder of the session's workspace, whose hooks Antigravity
  * CLI runs as it runs those of its own folders, without asking whether to
- * trust it. In a chat's own folder (see `ChatLaunch`), the setting that
- * trusts that folder for the session alone, as it would be once the user
- * said so, unless the extra arguments give settings of their own: it is the
- * one folder of the session Antigravity CLI would ask about.
+ * trust it.
  */
-export function antigravityArguments(
-  hooks: string,
-  cwd: string,
-  chat: ChatLaunch | null,
-  extraArgs: readonly string[],
-): string[] {
-  const own = chat?.ownFolder === true
-  const settings = extraArgs.some(
-    (argument) => argument === '--settings' || argument.startsWith('--settings='),
-  )
-  return [
-    '--add-dir',
-    hooks,
-    ...(own && !settings ? ['--settings', JSON.stringify({ trustedWorkspaces: [cwd] })] : []),
-  ]
+export function antigravityArguments(hooks: string): string[] {
+  return ['--add-dir', hooks]
 }
 
 /**
@@ -711,7 +689,7 @@ export async function agentCommandOf(
  * server of their own; else to its background service. A chat's session also
  * gets the arguments that continue its conversation, and those that send the
  * first message of one it starts with one. The launch tells whether the agent
- * is sent a first message that gives it work, an issue's or a chat's. Either
+ * is sent a first message that gives it work, an issue's or a routine's. Either
  * environment also has what hoot needs to run in the session.
  */
 export async function resolveLaunch(
@@ -853,7 +831,7 @@ export async function resolveLaunch(
     hookArguments = ['-c', CODEX_HOOK_SETTING]
     if (!ownUpdates) providerArguments = [...providerArguments, ...CODEX_NO_UPDATE_CHECK]
   } else if (tool.id === 'antigravity') {
-    hookArguments = antigravityArguments(context.antigravityHooks, cwd, chat, agent.extraArgs)
+    hookArguments = antigravityArguments(context.antigravityHooks)
   } else if (tool.id === 'pi') {
     // Pi runs a provider of the user's by Hoot's extension, which registers
     // it from a file the session's environment names, under the name the

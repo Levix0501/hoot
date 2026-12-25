@@ -2,15 +2,7 @@ import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GlobeIcon, PlusIcon, XIcon } from 'lucide-react'
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { shownAddress } from '../../shared/browser'
 import { entryName, type PanelFolder } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
@@ -19,7 +11,6 @@ import { useMessages } from '../lib/messages'
 import { sessionState, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
-  focusAfterOverlay,
   projectWorktreeRows,
   shownSessionName,
   useAppStore,
@@ -31,16 +22,13 @@ import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
-import { dropdownMenuParts } from './menu-parts'
-import { NewChatMenuEntries } from './new-session-menu-entries'
 import { NewTabPicker } from './new-tab-panel'
 import { ScrollingText } from './scrolling-text'
-import { ChatMenu, SavedSessionMenu, SessionMenu } from './session-menus'
+import { SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
 import { AgentIcon } from './provider-icon'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 
 /**
  * The corners of a tab and of the `+`: a quarter rounder than `rounded-lg`,
@@ -125,9 +113,8 @@ function TabLabel({
 
 /**
  * The session of a tab of a row, by the tab's key, and the name it shows:
- * the one of the session's saved session or chat, which keeps the last title
- * its agent set when the agent clears the terminal title, or else the
- * session's.
+ * the one of the session's saved session, which keeps the last title its
+ * agent set when the agent clears the terminal title, or else the session's.
  */
 function useTabSession(
   strip: string,
@@ -171,10 +158,9 @@ interface TabProps {
  * it; moving the pointer 6px while pressing drags the tab instead. Its close
  * button shows in the place of its light while the pointer is on it, also on
  * the current tab, and closes its session, as a middle click does too; the
- * chat the session continues stays in the sidebar, and the saved session it
- * continues among the closed sessions of its folder there (see
- * `PlaceSessions`). A double click renames it. Its context menu is its session's, as everywhere
- * else (see `session-menus.tsx`).
+ * saved session it continues stays in the sidebar, among the closed sessions
+ * of its folder (see `PlaceSessions`). A double click renames it. Its context
+ * menu is its session's, as everywhere else (see `session-menus.tsx`).
  */
 function SessionTab({
   strip,
@@ -190,7 +176,6 @@ function SessionTab({
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
   const startRenaming = useAppStore((state) => state.startRenaming)
   const startRenamingSavedSession = useAppStore((state) => state.startRenamingSavedSession)
-  const startRenamingChat = useAppStore((state) => state.startRenamingChat)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: tab,
     data: { kind: 'tab', paneId, name },
@@ -203,10 +188,9 @@ function SessionTab({
   }, [current])
 
   if (session === undefined) return null
-  // A saved session or a chat is renamed itself, as its context menu renames it.
+  // A saved session is renamed itself, as its context menu renames it.
   const rename = () => {
     if (session.savedSessionId !== null) startRenamingSavedSession(session.savedSessionId)
-    else if (session.chatId !== null) startRenamingChat(session.chatId)
     else startRenaming(session.id)
   }
   return (
@@ -291,8 +275,6 @@ function SessionTab({
         </ContextMenuTrigger>
         {session.savedSessionId !== null ? (
           <SavedSessionMenu savedId={session.savedSessionId} testId="session-tab-context" />
-        ) : session.chatId !== null ? (
-          <ChatMenu chatId={session.chatId} testId="session-tab-context" />
         ) : (
           <SessionMenu session={session} testId="session-tab-context" />
         )}
@@ -633,40 +615,6 @@ function NewTabIcon() {
   )
 }
 
-/**
- * The `+` after the chats' tabs, drawn as `render` with `children` in it:
- * its menu lists the agents a chat can start with, as the right-click menu
- * of the Chats title does, and one of them starts a new chat. `run` runs
- * what is picked, and `open` with `onOpenChange` open and close the menu.
- */
-function NewChatButton({
-  render,
-  children,
-  run,
-  open,
-  onOpenChange,
-}: {
-  render: ReactElement
-  children: ReactNode
-  run: (start: () => unknown) => void
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const newChat = useAppStore((state) => state.newChat)
-  return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger render={render}>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
-        <NewChatMenuEntries
-          components={dropdownMenuParts}
-          onSelect={(agentId, computerId) => run(() => newChat(agentId, computerId))}
-          testId="session-tabs-chat-agent"
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 /** Where a pane lies in the room of its row's panes: whether it reaches its top, left and right edges. */
 export interface PaneEdges {
   top: boolean
@@ -681,11 +629,10 @@ export interface PaneEdges {
  * leaves room there for the file panel's button while the panel is hidden
  * (the panel's own part of the row has it while it shows). The tab the pane
  * shows is the current one. A thin line sets off two tabs next to each
- * other when neither is the current one. Right after the last tab
- * comes a `+`, unless the folder is missing: for a folder, one that opens in
- * this pane what is picked or typed in its panel, another session there, a
- * web page or a file (see `NewTabPanel`); for chats, one that starts a new
- * chat with the agent picked from its menu. In a pane a split just added
+ * other when neither is the current one. Right after the last tab of a
+ * folder's row comes a `+`, unless the folder is missing: it opens in this
+ * pane what is picked or typed in its panel, another session there, a web
+ * page or a file (see `NewTabPanel`). In a pane a split just added
  * (`pending`), it is open from the start, and the pane goes once it closes
  * with nothing picked. While the tabs do not fit, they scroll, and
  * the `+` stays at the end of the row; they fade out toward an end of the
@@ -707,7 +654,7 @@ export function PaneTabs({
   paneId: string
   tabs: readonly PaneTab[]
   active: PaneTab | null
-  /** The folder of the row, `null` for the chats'. */
+  /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
   edges: PaneEdges
   filesShown: boolean
@@ -724,7 +671,6 @@ export function PaneTabs({
             (row) => row.path === folder.worktreePath,
           )?.missing ?? true),
   )
-  const startInPane = useAppStore((state) => state.startInPane)
   const dropPendingPane = useAppStore((state) => state.dropPendingPane)
   const [menuOpen, setMenuOpen] = useState(pending)
   const { setNodeRef } = useDroppable({ id: `strip:${paneId}`, data: { kind: 'strip', paneId } })
@@ -766,7 +712,6 @@ export function PaneTabs({
     }
   }, [])
 
-  const run = (start: () => unknown) => startInPane(strip, paneId, start)
   const onOpenChange = (open: boolean) => {
     setMenuOpen(open)
     // After a pick, which starts something in the pane first.
@@ -829,28 +774,17 @@ export function PaneTabs({
             className="pointer-events-none absolute inset-y-0 end-0 z-10 w-10 bg-linear-to-r from-transparent to-background opacity-0 transition-opacity duration-150 [app-region:initial] peer-data-more-after/tabs:opacity-100"
           />
         </div>
-        {!missing && (
+        {folder !== null && !missing && (
           <div className="flex shrink-0 items-center">
-            {folder === null ? (
-              <NewChatButton
-                render={<NewTabButton label={t.sidebar.newChat} testId="session-tabs-new-chat" />}
-                run={run}
-                open={menuOpen}
-                onOpenChange={onOpenChange}
-              >
-                <NewTabIcon />
-              </NewChatButton>
-            ) : (
-              <NewTabPicker
-                folder={folder}
-                paneId={paneId}
-                render={<NewTabButton label={t.newTab.title} testId="session-tabs-new-session" />}
-                open={menuOpen}
-                onOpenChange={onOpenChange}
-              >
-                <NewTabIcon />
-              </NewTabPicker>
-            )}
+            <NewTabPicker
+              folder={folder}
+              paneId={paneId}
+              render={<NewTabButton label={t.newTab.title} testId="session-tabs-new-session" />}
+              open={menuOpen}
+              onOpenChange={onOpenChange}
+            >
+              <NewTabIcon />
+            </NewTabPicker>
           </div>
         )}
       </div>

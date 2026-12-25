@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { z } from 'zod'
-import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
 import {
   isEntryPath,
   isFolderPath,
@@ -19,7 +19,6 @@ import {
 import { REPORTED_EVENTS, type HookEventReport } from '../../shared/hoot-cli'
 import type {
   ArchiveChatResult,
-  CreateChatResult,
   CreateSavedSessionResult,
   DeleteChatResult,
   StartSessionRequest,
@@ -98,17 +97,26 @@ export const PING_INTERVAL_MS = 15_000
 /** How long a connection may be silent before it is taken for dead. */
 export const IDLE_TIMEOUT_MS = 45_000
 
+/** A session as the host tells of it: a Hoot that still has chats takes none without `chatId`. */
+export interface SentSession extends SessionInfo {
+  chatId: null
+}
+
+export function sentSession(session: SessionInfo): SentSession {
+  return { ...session, chatId: null }
+}
+
 /**
  * What the host shows a paired computer of itself, besides the projects and
- * the issues: the sessions of its projects and of its chats, the projects'
- * saved sessions, the chats, the chats and saved sessions archived, the
- * projects' worktrees and own folders, and the agents a session there can
- * start with. Paths are the host's.
+ * the issues: the sessions of its projects, the projects' saved sessions,
+ * those archived, the projects' worktrees and own folders, and the agents a
+ * session there can start with. Paths are the host's.
  */
 export interface HostState {
-  sessions: SessionInfo[]
+  sessions: SentSession[]
   savedSessions: SavedSessionInfo[]
-  chats: ChatInfo[]
+  /** Always none: a Hoot that still has chats reads no state without them. */
+  chats: never[]
   archived: ArchivedSessionInfo[]
   /** By the root of each project. */
   worktrees: Record<string, WorktreeInfo[]>
@@ -138,8 +146,10 @@ export type HostReadFileResult =
 export interface HostFunctions {
   ping(): true
   getSessionSnapshot(id: string): Promise<SessionSnapshot | null>
-  /** A session of a project, maybe of a saved session, or of a chat; not of an issue. */
-  startSession(request: StartSessionRequest): Promise<StartSessionResult>
+  /** A session of a project, maybe of a saved session; not of an issue. */
+  startSession(
+    request: StartSessionRequest,
+  ): Promise<{ ok: true; session: SentSession } | Extract<StartSessionResult, { ok: false }>>
   closeSession(id: string): Promise<void>
   writeSession(id: string, data: string, binary: boolean): void
   /**
@@ -161,17 +171,7 @@ export interface HostFunctions {
   renameSavedSession(id: string, name: string): void
   setSavedSessionTitle(id: string, title: string): void
   deleteSavedSession(id: string): Promise<DeleteChatResult>
-  /*
-   * What the host's own window does with its chats, and with the chats and
-   * saved sessions archived, by the host's ids. What it changes is listed
-   * before the answer comes.
-   */
-  /** A chat of one of the host's agents, by its id (see `RemoteAgent`). */
-  createChat(agentId: string): Promise<CreateChatResult>
-  renameChat(id: string, name: string): void
-  setChatTitle(id: string, title: string): void
-  deleteChat(id: string): Promise<DeleteChatResult>
-  /** Archives a chat or saved session, as its archive button does there. */
+  /** Archives a saved session, as its archive button does there: listed before the answer comes. */
   archiveSession(id: string): Promise<ArchiveChatResult>
   unarchiveSession(id: string): Promise<UnarchiveChatResult>
   /*
@@ -316,9 +316,8 @@ export interface HostFunctions {
   duplicateRoutine(id: number): Promise<RoutineResult>
   deleteRoutine(id: number): Promise<DeleteRoutineResult>
   /**
-   * Runs a routine with one of the host's agents: in a chat, or in a saved
-   * session of its project, maybe in a new worktree, listed before the
-   * answer comes.
+   * Runs a routine with one of the host's agents: in a saved session of its
+   * project, maybe in a new worktree, listed before the answer comes.
    */
   runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult>
 }
@@ -332,8 +331,6 @@ export const HOST_EVENTS = [
   'renameSession',
   'renameSavedSession',
   'setSavedSessionTitle',
-  'renameChat',
-  'setChatTitle',
   'watchFiles',
   'windowFocused',
   'stopIssueChat',
@@ -372,10 +369,10 @@ export interface ClientFunctions {
   projectsChanged(projects: RemoteProject[]): void
   listed(state: HostState): void
   sessionData(id: string, data: string, seq: number | null): void
-  sessionUpdated(session: SessionInfo): void
+  sessionUpdated(session: SentSession): void
   sessionHookEvent(id: string, report: HookEventReport): void
   /** Sessions that started, or that the host took in again after it restarted. */
-  sessionsAdded(sessions: SessionInfo[]): void
+  sessionsAdded(sessions: SentSession[]): void
   sessionClosed(id: string): void
   sessionRenamed(id: string, name: string | null): void
   /**
@@ -385,7 +382,6 @@ export interface ClientFunctions {
    */
   sessionResized(id: string, cols: number, rows: number): void
   savedSessionsChanged(sessions: SavedSessionInfo[]): void
-  chatsChanged(chats: ChatInfo[]): void
   archivedChanged(sessions: ArchivedSessionInfo[]): void
   worktreesChanged(root: string, worktrees: WorktreeInfo[]): void
   worktreesRemoved(root: string, paths: string[]): void
@@ -438,7 +434,6 @@ export const CLIENT_EVENTS = [
   'sessionRenamed',
   'sessionResized',
   'savedSessionsChanged',
-  'chatsChanged',
   'archivedChanged',
   'worktreesChanged',
   'worktreesRemoved',
@@ -553,21 +548,23 @@ const sessionExit = z.object({
   abnormal: z.boolean(),
 }) satisfies z.ZodType<SessionExit>
 
-export const hostSession = z.object({
-  id,
-  // A chat's folder, for a session of a chat.
-  projectRoot: hostPath,
-  worktreePath: hostPath.nullable(),
-  chatId: id.nullable(),
-  savedSessionId: id.nullable(),
-  toolId: z.enum(TOOL_IDS),
-  providerId: z.string().max(1_000).nullable(),
-  issueId: z.number().int().positive().nullable(),
-  status: z.enum(['running', 'exited']),
-  exit: sessionExit.nullable(),
-  program: z.string().max(1_000).nullable(),
-  sentFirstMessage: z.boolean().optional(),
-}) satisfies z.ZodType<SessionInfo>
+export const hostSession = z
+  .object({
+    id,
+    projectRoot: hostPath,
+    worktreePath: hostPath.nullable(),
+    // The chat of one of a host that still has chats, which is left out here.
+    chatId: z.null().optional(),
+    savedSessionId: id.nullable(),
+    toolId: z.enum(TOOL_IDS),
+    providerId: z.string().max(1_000).nullable(),
+    issueId: z.number().int().positive().nullable(),
+    status: z.enum(['running', 'exited']),
+    exit: sessionExit.nullable(),
+    program: z.string().max(1_000).nullable(),
+    sentFirstMessage: z.boolean().optional(),
+  })
+  .transform(({ chatId: _chatId, ...session }) => session) satisfies z.ZodType<SessionInfo>
 
 /** A list the host sends, each of whose items the client checks on its own. */
 export const hostList = z.array(z.unknown()).max(MAX_LISTED)
@@ -633,7 +630,7 @@ const chatInfo = {
   providerId: z.string().max(1_000).nullable(),
   model: z.string().max(1_000).nullable(),
   agentId: z.string().max(1_000).nullable(),
-} satisfies { [K in Exclude<keyof ChatInfo, 'projectRoot' | 'worktreePath'>]: z.ZodType }
+} satisfies { [K in Exclude<keyof SavedSessionInfo, 'projectRoot' | 'worktreePath'>]: z.ZodType }
 
 export const hostSavedSession = z.object({
   ...chatInfo,
@@ -641,16 +638,10 @@ export const hostSavedSession = z.object({
   worktreePath: hostPath.nullable(),
 }) satisfies z.ZodType<SavedSessionInfo>
 
-export const hostChat = z.object({
-  ...chatInfo,
-  projectRoot: z.null(),
-  worktreePath: z.null(),
-}) satisfies z.ZodType<ChatInfo>
-
-/** A chat or saved session archived. */
+/** A saved session archived: a chat of a host that still has them has no project, and is left out. */
 export const hostArchivedSession = z.object({
   ...chatInfo,
-  projectRoot: hostPath.nullable(),
+  projectRoot: hostPath,
   worktreePath: hostPath.nullable(),
   archivedAt: time,
 }) satisfies z.ZodType<ArchivedSessionInfo>
@@ -700,7 +691,6 @@ export const hostAgents = z.array(z.unknown()).max(1_000).nullable()
 export const hostState = z.object({
   sessions: hostList,
   savedSessions: hostList,
-  chats: hostList,
   archived: hostList,
   worktrees: hostByRoot,
   projectFolders: hostByRoot,
@@ -900,11 +890,6 @@ export const hostDeleteWorktreeResult = z.union([
   z.object({ ok: z.literal(false), reason: z.literal('failed'), message: text }),
 ]) satisfies z.ZodType<DeleteWorktreeResult>
 
-export const hostCreateChatResult = z.union([
-  z.object({ ok: z.literal(true), chat: hostChat }),
-  failure,
-])
-
 export const hostArchiveResult = z.union([
   z.object({ ok: z.literal(true), archived: z.boolean() }),
   failure,
@@ -1007,7 +992,6 @@ export const hostRoutineResult = z.union([
 ])
 
 export const hostRunRoutineResult = z.union([
-  z.object({ ok: z.literal(true), kind: z.literal('chat'), chat: hostChat, routine: hostRoutine }),
   z.object({
     ok: z.literal(true),
     kind: z.literal('saved-session'),

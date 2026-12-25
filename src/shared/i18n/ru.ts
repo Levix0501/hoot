@@ -58,7 +58,6 @@ export const ru: Messages = {
     moreActions: (name) => `Другие действия для «${name}»`,
     newSessionIn: (name) => `Новая сессия в «${name}»`,
     couldNotStartSession: 'Не удалось запустить сессию.',
-    couldNotStartChat: 'Не удалось начать чат.',
     fullStop: '.',
     sentenceGap: ' ',
     comma: ', ',
@@ -102,7 +101,6 @@ export const ru: Messages = {
     endSessionsAndQuit: 'Завершить все сессии и выйти',
     file: 'Файл',
     addProject: 'Добавить проект…',
-    newChat: 'Новый чат',
     splitRight: 'Разделить вправо',
     splitDown: 'Разделить вниз',
     closeTab: 'Закрыть вкладку',
@@ -166,12 +164,9 @@ export const ru: Messages = {
   sidebar: {
     label: 'Боковая панель',
     resize: 'Изменить ширину боковой панели',
-    newChat: 'Новый чат',
     tasks: 'Задачи',
     routines: 'Сценарии',
     projects: 'Проекты',
-    chats: 'Чаты',
-    noChats: 'Нет чатов',
     settings: 'Настройки',
   },
 
@@ -205,8 +200,6 @@ export const ru: Messages = {
     renameMenu: 'Переименовать…',
     renameSession: 'Переименовать сессию',
     sessionName: 'Название сессии',
-    renameChat: 'Переименовать чат',
-    chatName: 'Название чата',
     archive: 'В архив',
     archiveNamed: (name) => `Отправить «${name}» в архив`,
     closeNamed: (name) => `Закрыть «${name}»`,
@@ -228,13 +221,10 @@ export const ru: Messages = {
     exists: 'Сессия уже существует.',
     closedBeforeStart: 'Сессию закрыли до того, как она запустилась.',
     savedSessionGone: 'Сохраненная сессия больше не существует.',
-    chatGone: 'Чат больше не существует.',
     folderGone: (path) => `Папка больше не существует: ${path}`,
     notInstalled: (agent) => `${agent} не установлен. Установите его на странице «Агенты».`,
     tooOld: (needed) => `${needed}. Обновите его на странице «Агенты».`,
     noIssueTo: (agent) => `Отправить задачу агенту ${agent} нельзя.`,
-    couldNotMakeFolder: (reason) => `Не удалось создать папку чата: ${reason}`,
-    noTrash: 'Папку некуда переместить: Корзина недоступна.',
     couldNotWriteSettings: (reason) => `Не удалось записать настройки сессии: ${reason}`,
     couldNotWriteProvider: (reason) =>
       `Не удалось записать данные провайдера для сессии: ${reason}`,
@@ -281,7 +271,6 @@ export const ru: Messages = {
 
   archive: {
     none: 'В архиве нет сессий',
-    archivedChat: 'Чат отправлен в архив',
     archivedSession: 'Сессия отправлена в архив',
     unarchive: 'Вернуть из архива',
     deleteSession: 'Удалить сессию',
@@ -698,8 +687,6 @@ export const ru: Messages = {
     unavailableAgent: 'Недоступный агент',
     worktree: 'Рабочее дерево',
     local: 'Папка проекта',
-    global: 'Без проекта',
-    globalOn: (computer) => `${computer} · Без проекта`,
     noProjectOn: (computer) => `${computer} · Без проекта`,
     scopes: 'Область поиска',
     allScopes: 'Везде',
@@ -733,6 +720,7 @@ export const ru: Messages = {
     gone: 'Сценарий больше не существует.',
     needsName: 'Сценарию нужно название.',
     needsInstructions: 'Сценарию нужны инструкции.',
+    needsProject: 'Сценарию нужен проект.',
   },
 
   computers: {
@@ -876,7 +864,7 @@ export const ru: Messages = {
       default: 'По умолчанию',
       makeDefault: 'Использовать по умолчанию',
       defaultAgent: 'Агент по умолчанию',
-      defaultNote: 'Используется в новых чатах.',
+      defaultNote: 'Используется в новых сессиях.',
       yolo: 'Режим YOLO',
       yoloNote: 'Агенты действуют, не спрашивая разрешения.',
       reorder: (agent) => `Переместить ${agent}`,
@@ -1320,8 +1308,6 @@ export const ru: Messages = {
 
   phone: {
     name: 'Телефон',
-    chat: 'Чат',
-    newChat: 'Новый чат',
     needsYou: 'Ждут вас',
     scanQrCode: 'Отсканировать QR-код',
     enterManually: 'Ввести вручную',
@@ -1337,7 +1323,6 @@ export const ru: Messages = {
     noAnswer: 'Не удалось разобрать ответ компьютера.',
     noReason: 'Компьютер не сообщил, что пошло не так.',
     sessionGone: 'Сессия больше не существует.',
-    chatGone: 'Чат больше не существует.',
     issueGone: 'Задача больше не существует.',
     agentStarting: 'Агент запускается.',
     couldNotStartAgent: 'Не удалось запустить агента.',

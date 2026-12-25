@@ -30,8 +30,6 @@ export interface WorkSession extends StateSource {
   id: string
   projectRoot: string
   worktreePath: string | null
-  /** The chat it runs, which is no issue's work; `null` for a session of a project. */
-  chatId: string | null
   providerId: string | null
   createdAt: number
   /** Since when its light shows where its agent is; see `UiSession.stateSince`. */
@@ -143,7 +141,7 @@ function inWorktree(
   let shown: WorkSession | null = null
   let state: SessionState = sending ? 'starting' : 'ended'
   for (const session of source.sessions) {
-    if (session.chatId !== null || session.toolId === 'shell') continue
+    if (session.toolId === 'shell') continue
     if (session.worktreePath !== worktree.path) continue
     const candidate = sessionState(session)
     const sooner =

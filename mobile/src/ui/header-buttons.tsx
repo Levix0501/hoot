@@ -86,7 +86,7 @@ export function HomeTitle() {
   )
 }
 
-/** On the home page, the computer's projects and chats. */
+/** On the home page, the computer's projects. */
 export function ProjectsButton() {
   const computer = useHoot((state) => state.computers[0]?.id)
   if (computer === undefined) return null
@@ -147,7 +147,7 @@ export function SessionButtons({ computer, session }: { computer: string; sessio
   const issueId = useHoot((state) => {
     const view = state.views[computer]
     const info = view?.sessions[session]?.info
-    if (view === undefined || info === undefined || info.chatId !== null) return null
+    if (view === undefined || info === undefined) return null
     const issue = issueOfWorktree(view, info.projectRoot, info.worktreePath)
     return issue !== null && view.issues?.some((candidate) => candidate.id === issue) ? issue : null
   })

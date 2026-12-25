@@ -783,7 +783,7 @@ async function openCodeLaunch(
       ),
     )
   }
-  const chatId = sessions.chatIdOf(sessionId) ?? sessions.savedSessionIdOf(sessionId)
+  const chatId = sessions.savedSessionIdOf(sessionId)
   if (chatId !== null) chatManager?.giveConversation(chatId, conversationId)
   return { chat: { ...chat, conversationId, resume: true }, server }
 }
@@ -1204,8 +1204,6 @@ function startWithDatabase(database: DatabaseSync): void {
       home: os.homedir(),
       getLoginEnvironment: () => tools.getLoginEnvironment(),
     }),
-    // The folder of a deleted chat goes where the user can still find it.
-    trash: (folder) => desktop.trashItem(folder),
   })
   chatManager = chats
   // What an earlier Hoot kept for its coding tools, before agents, goes.
@@ -1293,7 +1291,7 @@ function startWithDatabase(database: DatabaseSync): void {
   skillsService = skills
   // A worktree that is gone is cleaned up once the last of its open sessions closes.
   sessions.on('closed', (session) => {
-    if (session.chatId === null && session.worktreePath !== null) {
+    if (session.worktreePath !== null) {
       worktreeService.sessionClosed(session.projectRoot, session.worktreePath)
     }
     if (sessions.totalCount() === 0) {
@@ -1351,7 +1349,7 @@ function startWithDatabase(database: DatabaseSync): void {
   // background pty host are taken in (see `sessionsReady`), so that the
   // events it kept while Hoot was not running reach them too.
   sessions.on('hook-event', (id, report) => {
-    const chatId = sessions.chatIdOf(id) ?? sessions.savedSessionIdOf(id)
+    const chatId = sessions.savedSessionIdOf(id)
     if (chatId !== null) chats.noteHookEvent(chatId, report)
     // A model picked with `/model` in a Claude Code session: its chat goes on
     // with it when it is opened again. Claude Code also saves it in the
@@ -1405,7 +1403,7 @@ function startWithDatabase(database: DatabaseSync): void {
   // The commands that leave a conversation for another, such as `/new`, for
   // the name a chat shows once its agent reports the next one.
   sessions.on('input', (id, data) => {
-    const chatId = sessions.chatIdOf(id) ?? sessions.savedSessionIdOf(id)
+    const chatId = sessions.savedSessionIdOf(id)
     if (chatId !== null) chats.typed(chatId, id, data)
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
@@ -1427,7 +1425,7 @@ function startWithDatabase(database: DatabaseSync): void {
   ptyHost.on('attached', (records) => {
     for (const record of records) {
       if (record.meta === null || sessions.knows(record.id)) continue
-      const chatId = record.meta.chatId ?? record.meta.savedSessionId
+      const chatId = record.meta.savedSessionId
       if (chatId !== null) chats.adoptRun(chatId, record.meta.createdAt)
     }
     sessions.restore(records)
@@ -1648,7 +1646,6 @@ function startWithDatabase(database: DatabaseSync): void {
         showAbout: () => getWindow()?.webContents.send(IpcChannel.showAboutRequested),
         showSettings: () => getWindow()?.webContents.send(IpcChannel.showSettingsRequested),
         addProject: () => getWindow()?.webContents.send(IpcChannel.addProjectRequested),
-        newChat: () => sendSessionCommand('new-chat'),
         closeSession: () => sendSessionCommand('close-current'),
         selectNextSession: () => sendSessionCommand('select-next'),
         selectPreviousSession: () => sendSessionCommand('select-previous'),

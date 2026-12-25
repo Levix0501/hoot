@@ -1,5 +1,6 @@
 import type { BirpcReturn } from 'birpc'
-import type { ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import type { SavedSessionInfo } from '../../shared/chats'
+import { messages } from '../../shared/i18n/messages'
 import { parseRemoteId, remoteId } from '../../shared/remote'
 import type {
   DeleteRoutineResult,
@@ -53,8 +54,6 @@ export class RoutineMirror {
       slot: number
       events: RoutineMirrorEvents
       ask: Ask
-      /** A chat of the computer's, as the window knows it. */
-      chat(id: string): ChatInfo | undefined
       /** A saved session of the computer's, as the window knows it. */
       savedSession(id: string): SavedSessionInfo | undefined
       /** A path of the computer's as the window knows it. */
@@ -124,26 +123,23 @@ export class RoutineMirror {
   }
 
   /**
-   * Runs a routine there with one of the computer's agents: in a chat there,
-   * or in a saved session of its project there, maybe in a new worktree.
+   * Runs a routine there with one of the computer's agents, in a saved
+   * session of its project there, maybe in a new worktree.
    */
   async runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult> {
     const own = this.ownId(request.routineId)
     if (own === null) return failedWith(NOT_ITS_OWN)
+    // A Hoot that still has chats would run one without a project in a chat, which nothing shows here.
+    if (this.routines.find((routine) => routine.id === own)?.projectId === null) {
+      return failedWith(messages().routines.needsProject)
+    }
     const answer = await this.options.ask(
       hostRunRoutineResult,
       (rpc) => rpc.runRoutine({ routineId: own, agentId: request.agentId }),
       failedWith,
     )
     if (!answer.ok) return answer
-    const routine = this.windowRoutine(answer.routine)
     // The computer listed what it made before it answered, unless it was taken for another's.
-    if (answer.kind === 'chat') {
-      const chat = this.options.chat(answer.chat.id)
-      return chat
-        ? { ok: true, kind: 'chat', chat, routine }
-        : failedWith(this.options.unreadable())
-    }
     const session = this.options.savedSession(answer.session.id)
     if (!session) return failedWith(this.options.unreadable())
     return {
@@ -151,7 +147,7 @@ export class RoutineMirror {
       session,
       worktreePath:
         answer.worktreePath === null ? null : this.options.windowPath(answer.worktreePath),
-      routine,
+      routine: this.windowRoutine(answer.routine),
     }
   }
 

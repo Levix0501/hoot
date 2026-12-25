@@ -33,7 +33,7 @@ export function WorkspacePage({
   children,
 }: {
   strip: string
-  /** The folder of the row; `null` for the chats', which runs in folders of their own. */
+  /** The folder of the row; `null` for the row of no folder, where only files are. */
   projectRoot: string | null
   worktreePath: string | null
   children?: ReactNode

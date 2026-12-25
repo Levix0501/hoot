@@ -1,10 +1,9 @@
-import type { ChatInfo, SavedSessionInfo } from './chats'
+import type { SavedSessionInfo } from './chats'
 import { searchable } from './search'
 
 /**
  * Where a project-scoped routine launches its session: in the project's own
- * folder (`local`), or in a fresh Git worktree (`worktree`). Ignored when
- * `projectId` is `null` (runs without a project, as a chat).
+ * folder (`local`), or in a fresh Git worktree (`worktree`).
  */
 export const ROUTINE_TARGETS = ['local', 'worktree'] as const
 export type RoutineTarget = (typeof ROUTINE_TARGETS)[number]
@@ -15,7 +14,11 @@ export interface Routine {
   name: string
   /** Instructions sent to the agent as the session's first message. */
   prompt: string
-  /** Project id the routine belongs to, or `null` when it is global (no project). */
+  /**
+   * Project id the routine belongs to and runs in, or `null` for one made
+   * without a project, as earlier versions of Hoot could, which does not run
+   * until it is given one.
+   */
   projectId: number | null
   /** Session location when `projectId !== null`. */
   target: RoutineTarget
@@ -52,14 +55,8 @@ export interface RunRoutineRequest {
   agentId: string
 }
 
-/** Outcome of launching a routine: the opened chat or saved session, and the updated routine. */
+/** Outcome of launching a routine: the opened saved session, and the updated routine. */
 export type RunRoutineResult =
-  | {
-      ok: true
-      kind: 'chat'
-      chat: ChatInfo
-      routine: Routine
-    }
   | {
       ok: true
       kind: 'saved-session'
@@ -111,7 +108,7 @@ export function emptyRoutineDraft(projectId: number | null = null): RoutineDraft
 }
 
 export interface RoutineFilter {
-  /** Selected project choices (`null` matches global routines). Empty matches all. */
+  /** Selected project choices (`null` matches routines without one). Empty matches all. */
   projects?: readonly (number | null)[]
   /** Agent id filter: `undefined`/`null` = all, `'default'` = default agent only, or an agent id. */
   agent?: string | 'default' | null

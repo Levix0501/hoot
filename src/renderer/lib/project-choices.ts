@@ -9,18 +9,19 @@ import type { PropertyOption } from './issue-properties'
 export type ProjectChoice = number | null
 
 /**
- * The choices, in the order they are offered: no project, then the projects
- * in the order given. Another computer's projects are named with the
- * computer's name before them, unless `withComputers` is false, as when they
- * all are of the computer of the issue they are offered for.
+ * The choices, in the order they are offered: no project, unless `withNone`
+ * is false, as for a routine, which needs one; then the projects in the order
+ * given. Another computer's projects are named with the computer's name
+ * before them, unless `withComputers` is false, as when they all are of the
+ * computer of the issue they are offered for.
  */
 export function projectOptions(
   projects: readonly IssueProject[],
   { common }: Messages,
-  { withComputers = true }: { withComputers?: boolean } = {},
+  { withComputers = true, withNone = true }: { withComputers?: boolean; withNone?: boolean } = {},
 ): PropertyOption<ProjectChoice>[] {
   return [
-    { value: null, label: common.noProject },
+    ...(withNone ? [{ value: null, label: common.noProject }] : []),
     ...projects.map((project) => ({
       value: project.id,
       label: withComputers ? projectLabel(project) : project.name,

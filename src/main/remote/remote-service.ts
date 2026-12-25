@@ -32,8 +32,8 @@ export interface RemoteServiceOptions {
   /** The projects this computer lists to the others. */
   listProjects(): RemoteProject[]
   /**
-   * Whether this computer has a session or chat of its own by an id, which
-   * none of another computer's may then have.
+   * Whether this computer has a session of its own, saved or not, by an id,
+   * which none of another computer's may then have.
    */
   isLocal?(id: string): boolean
   /** For tests: what the host is given besides. */

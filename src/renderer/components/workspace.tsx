@@ -462,7 +462,7 @@ export function Workspace({
   filesShown,
 }: {
   strip: string
-  /** The folder of the row, `null` for the chats'. */
+  /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
   filesShown: boolean
 }) {

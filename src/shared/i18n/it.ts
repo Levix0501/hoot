@@ -46,7 +46,6 @@ export const it: Messages = {
     moreActions: (name) => `Altre azioni per “${name}”`,
     newSessionIn: (name) => `Nuova sessione in “${name}”`,
     couldNotStartSession: 'Impossibile avviare la sessione.',
-    couldNotStartChat: 'Impossibile avviare la chat.',
     fullStop: '.',
     sentenceGap: ' ',
     comma: ', ',
@@ -90,7 +89,6 @@ export const it: Messages = {
     endSessionsAndQuit: 'Termina tutte le sessioni ed esci',
     file: 'File',
     addProject: 'Aggiungi progetto…',
-    newChat: 'Nuova chat',
     splitRight: 'Dividi a destra',
     splitDown: 'Dividi in basso',
     closeTab: 'Chiudi scheda',
@@ -154,12 +152,9 @@ export const it: Messages = {
   sidebar: {
     label: 'Barra laterale',
     resize: 'Ridimensiona barra laterale',
-    newChat: 'Nuova chat',
     tasks: 'Attività',
     routines: 'Routine',
     projects: 'Progetti',
-    chats: 'Chat',
-    noChats: 'Nessuna chat',
     settings: 'Impostazioni',
   },
 
@@ -193,8 +188,6 @@ export const it: Messages = {
     renameMenu: 'Rinomina…',
     renameSession: 'Rinomina sessione',
     sessionName: 'Nome della sessione',
-    renameChat: 'Rinomina chat',
-    chatName: 'Nome della chat',
     archive: 'Archivia',
     archiveNamed: (name) => `Archivia “${name}”`,
     closeNamed: (name) => `Chiudi “${name}”`,
@@ -216,13 +209,10 @@ export const it: Messages = {
     exists: 'La sessione esiste già.',
     closedBeforeStart: 'La sessione è stata chiusa prima dell’avvio.',
     savedSessionGone: 'La sessione salvata non esiste più.',
-    chatGone: 'La chat non esiste più.',
     folderGone: (path) => `La cartella non esiste più: ${path}`,
     notInstalled: (agent) => `${agent} non è installato. Installalo dalla pagina Agenti.`,
     tooOld: (needed) => `${needed}. Aggiornalo dalla pagina Agenti.`,
     noIssueTo: (agent) => `Impossibile inviare un’attività a ${agent}.`,
-    couldNotMakeFolder: (reason) => `Impossibile creare la cartella della chat: ${reason}`,
-    noTrash: 'Non c’è un Cestino in cui spostare la cartella.',
     couldNotWriteSettings: (reason) =>
       `Impossibile salvare le impostazioni della sessione: ${reason}`,
     couldNotWriteProvider: (reason) => `Impossibile salvare il provider della sessione: ${reason}`,
@@ -264,7 +254,6 @@ export const it: Messages = {
 
   archive: {
     none: 'Nessuna sessione archiviata',
-    archivedChat: 'Chat archiviata',
     archivedSession: 'Sessione archiviata',
     unarchive: 'Togli dall’archivio',
     deleteSession: 'Elimina sessione',
@@ -684,8 +673,6 @@ export const it: Messages = {
     unavailableAgent: 'Agente non disponibile',
     worktree: 'Worktree',
     local: 'Locale',
-    global: 'Globale',
-    globalOn: (computer) => `${computer} · Globale`,
     noProjectOn: (computer) => `${computer} · Nessun progetto`,
     scopes: 'Ambiti delle routine',
     allScopes: 'Tutti gli ambiti',
@@ -720,6 +707,7 @@ export const it: Messages = {
     gone: 'La routine non esiste più.',
     needsName: 'Una routine deve avere un nome.',
     needsInstructions: 'Una routine deve avere delle istruzioni.',
+    needsProject: 'Una routine deve avere un progetto.',
   },
 
   computers: {
@@ -864,7 +852,7 @@ export const it: Messages = {
       default: 'Predefinito',
       makeDefault: 'Rendi predefinito',
       defaultAgent: 'Agente predefinito',
-      defaultNote: 'Le nuove chat usano questo agente.',
+      defaultNote: 'Le nuove sessioni usano questo agente.',
       yolo: 'Modalità YOLO',
       yoloNote: 'Gli agenti agiscono senza chiedere la tua approvazione.',
       reorder: (agent) => `Sposta ${agent}`,
@@ -1315,8 +1303,6 @@ export const it: Messages = {
 
   phone: {
     name: 'Telefono',
-    chat: 'Chat',
-    newChat: 'Nuova chat',
     needsYou: 'Tocca a te',
     scanQrCode: 'Scansiona codice QR',
     enterManually: 'Inserisci manualmente',
@@ -1333,7 +1319,6 @@ export const it: Messages = {
     noAnswer: 'Impossibile interpretare la risposta del computer.',
     noReason: 'Il computer non ha detto cosa è andato storto.',
     sessionGone: 'La sessione non esiste più.',
-    chatGone: 'La chat non esiste più.',
     issueGone: 'L’attività non esiste più.',
     agentStarting: 'L’agente si sta avviando.',
     couldNotStartAgent: 'Impossibile avviare l’agente.',

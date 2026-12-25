@@ -25,8 +25,6 @@ export interface AppMenuActions {
   /** Shows the settings in the window. */
   showSettings(): void
   addProject(): void
-  /** Opens a new chat with the default agent, or the agent menu when none is usable. */
-  newChat(): void
   /** Closes the tab shown in the window: its session, or its file. */
   closeSession(): void
   selectNextSession(): void
@@ -161,8 +159,6 @@ export function appMenuTemplate(
       label: menu.file,
       submenu: [
         { label: menu.addProject, accelerator: 'CmdOrCtrl+O', click: () => actions.addProject() },
-        { type: 'separator' },
-        { label: menu.newChat, accelerator: 'CmdOrCtrl+N', click: () => actions.newChat() },
         { type: 'separator' },
         split(menu.splitRight, 'Cmd+D', 'split-right'),
         split(menu.splitDown, 'Cmd+Shift+D', 'split-down'),

@@ -27,24 +27,24 @@ export function AgentChoiceLabel({ agent }: { agent: AgentChoice }) {
 }
 
 /**
- * The agent choices of the New chat menu: the agents that can start a chat,
- * each titled with the model it runs and its effort level. Without any, the
- * menu's only item opens the Agents page, where an agent can be set up. Until
- * the first detection has finished, the menu only says that the agents are
- * being checked for.
+ * The agents that can start a session, as a menu lists them: each titled with
+ * the model it runs and its effort level. Without any, the menu's only item
+ * opens the Agents page, where an agent can be set up. Until the first
+ * detection has finished, the menu only says that the agents are being
+ * checked for.
  */
 export function ChatAgentMenuEntries({
   components,
   onSelect,
-  /** The prefix of the items' test ids, which tells a chat's menu from a worktree's. */
-  testId = 'chat-agent',
+  /** The prefix of the items' test ids, which tells one menu from another. */
+  testId,
   /** What the menu says when no agent can start a session. */
   failure,
 }: {
   components: ChatMenuComponents
   /** Called with the agent's id. */
   onSelect: (agentId: string) => void
-  testId?: string
+  testId: string
   failure?: string
 }) {
   const t = useMessages()
@@ -61,7 +61,7 @@ export function ChatAgentMenuEntries({
   if (agents.length === 0) {
     return (
       <Item
-        onClick={() => setUpAgent(failure ?? t.common.couldNotStartChat)}
+        onClick={() => setUpAgent(failure ?? t.common.couldNotStartSession)}
         data-testid={`${testId}s-setup`}
       >
         {t.common.setUpAgent}

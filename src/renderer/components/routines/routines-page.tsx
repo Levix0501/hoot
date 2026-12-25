@@ -37,6 +37,7 @@ import {
 } from '../ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '../ui/empty'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { useSidebarProject } from '../use-sidebar-project'
 import {
   DeleteRoutineDialog,
   RoutineComposerDialog,
@@ -171,11 +172,13 @@ function RoutineCard({
 
 /**
  * The Routines page: a scannable card deck for user-defined repeatable agent
- * routines across projects or globally, of this computer and the others.
+ * routines, of the projects of this computer and the others. A new one starts
+ * with the project the deck is filtered by, or else the sidebar's.
  */
 export function RoutinesPage() {
   const t = useMessages()
   const allProjects = useIssueProjects()
+  const sidebarRoot = useSidebarProject()?.root
   // Another computer's are named with the computer's name before them.
   const projects = useMemo(
     () => allProjects.map((project) => ({ id: project.id, name: projectLabel(project) })),
@@ -198,18 +201,19 @@ export function RoutinesPage() {
   const activeScope = resolveRoutineScope(scope, projects)
 
   const filtered = useMemo(() => {
-    const projectChoices =
-      activeScope === 'all' ? [] : activeScope === 'global' ? [null] : [activeScope]
     return sortRoutines(
       filterRoutines(routines, {
-        projects: projectChoices,
+        projects: activeScope === 'all' ? [] : [activeScope],
         agent: agentFilter,
         query,
       }),
     )
   }, [routines, activeScope, agentFilter, query])
 
-  const defaultProjectForNew = typeof activeScope === 'number' ? activeScope : null
+  const defaultProjectForNew =
+    activeScope === 'all'
+      ? (allProjects.find((project) => project.root === sidebarRoot)?.id ?? null)
+      : activeScope
   const hasActiveFilters = activeScope !== 'all' || agentFilter !== null || query.trim() !== ''
 
   const clearFilters = () => {

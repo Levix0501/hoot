@@ -856,7 +856,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
             : { ...state.folders, [key]: { folder, tabs: [] } },
       }))
       if (folder !== null && key !== null) {
-        // The chats' row is of no folder a tree could show.
+        // That row is of no folder a tree could show.
         if (key !== CHAT_TABS) folderTree(folder)
         refresh(key)
       }

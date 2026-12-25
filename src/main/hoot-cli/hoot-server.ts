@@ -127,7 +127,7 @@ export interface HootServerOptions {
    * requests wait for it.
    */
   ready?: Promise<unknown>
-  /** Whether this Hoot runs a session with this id, which a chat's session has without a project. */
+  /** Whether this Hoot runs a session with this id, whatever its project. */
   hasSession(sessionId: string): boolean
   /** The project of the session with this id, which hoot runs in. */
   sessionProject(sessionId: string): SessionProject
@@ -304,8 +304,8 @@ export class HootServer {
       return failure(400, 'The request does not say which session it comes from.')
     }
     const { pathname, searchParams } = new URL(request.url ?? '/', 'http://hoot')
-    // A chat's session has no project, but its agent's hooks still tell Hoot
-    // which conversation it is in.
+    // The hooks of a session's agent tell Hoot which conversation it is in,
+    // whatever its project.
     if (pathname === '/hook-events' && request.method === 'POST') {
       if (!this.options.hasSession(sessionId)) return failure(404, 'No such session.')
       const parsed = hookEventReport.safeParse(await readJson(request))
@@ -314,7 +314,7 @@ export class HootServer {
       const answer: HookEventAnswer = { ok: true }
       return { status: 200, answer }
     }
-    // A chat's session has pages beside it too.
+    // The pages beside a session need no project either.
     if (pathname === '/browser' || pathname.startsWith('/browser/')) {
       if (!this.options.hasSession(sessionId)) return failure(404, NOT_OPEN)
       return this.browserRequest(sessionId, request, pathname, searchParams)

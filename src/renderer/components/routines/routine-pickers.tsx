@@ -4,8 +4,8 @@ import {
   ChevronDownIcon,
   FolderIcon,
   FolderOpenIcon,
+  FolderXIcon,
   GitBranchIcon,
-  GlobeIcon,
   PlayIcon,
   SparklesIcon,
 } from 'lucide-react'
@@ -167,8 +167,8 @@ function LocalRoutineAgentTag({
 }
 
 /**
- * Compact inline visual tag for a routine's project (or Global when unset),
- * with the computer's name before it for another computer's routine.
+ * Compact inline visual tag for a routine's project, or that it has none, with
+ * the computer's name before it for another computer's routine.
  */
 export function RoutineProjectTag({
   routineId,
@@ -206,9 +206,9 @@ export function RoutineProjectTag({
         </>
       ) : (
         <>
-          <GlobeIcon className="size-3.5 shrink-0" />
+          <FolderXIcon className="size-3.5 shrink-0" />
           <span className="truncate" data-user-text={computer === null ? undefined : ''}>
-            {computer === null ? t.routines.global : t.routines.globalOn(computer.name)}
+            {computer === null ? t.common.noProject : t.routines.noProjectOn(computer.name)}
           </span>
         </>
       )}
@@ -219,7 +219,8 @@ export function RoutineProjectTag({
 /**
  * Project picker reusing Hoot's Combobox `ProjectPicker`, offering
  * `projects`; another computer's are named with the computer's name before
- * them. No project is `computer`'s: this computer's for `null`.
+ * them. Until one is picked, it says that the routine has none, on
+ * `computer`: this computer for `null`.
  */
 export function RoutineProjectPicker({
   value,
@@ -245,6 +246,7 @@ export function RoutineProjectPicker({
   return (
     <ProjectPicker
       projects={projects}
+      withNone={false}
       value={project ? project.id : null}
       onChange={onChange}
       triggerProps={{
@@ -262,7 +264,7 @@ export function RoutineProjectPicker({
       {project ? (
         <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
       ) : (
-        <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <FolderXIcon className="size-3.5 shrink-0 text-muted-foreground" />
       )}
       <span
         className={cn('min-w-0 truncate', !project && 'text-muted-foreground')}

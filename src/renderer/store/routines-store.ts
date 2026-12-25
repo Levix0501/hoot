@@ -252,11 +252,6 @@ export const useRoutinesStore = create<RoutinesState>((set, get) => ({
       }))
 
       const latestApp = useAppStore.getState()
-      if (result.kind === 'chat') {
-        latestApp.openCreatedChat(result.chat)
-        return true
-      }
-
       const root = result.session.projectRoot
       if (!isRemotePath(root) && !latestApp.projects.some((project) => project.root === root)) {
         return false

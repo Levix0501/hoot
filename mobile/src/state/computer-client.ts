@@ -9,10 +9,8 @@ import { ComputerLink, type HostRpc, type Whereabouts } from '../remote/computer
 import {
   byRoot,
   hostAgent,
-  hostChat,
   hostChatActivity,
   hostChatResult,
-  hostCreateChatResult,
   hostCreateSavedResult,
   hostHookEvent,
   hostIssue,
@@ -245,7 +243,6 @@ export class ComputerClient {
         updateView(this.id, () => ({
           listed: true,
           savedSessions: readable(hostSavedSession, data.savedSessions),
-          chats: readable(hostChat, data.chats),
           worktrees: Object.fromEntries(
             byRoot(data.worktrees).map(([root, list]) => [
               root,
@@ -312,10 +309,6 @@ export class ComputerClient {
         const parsed = hostList.safeParse(sessions)
         if (!parsed.success) return
         updateView(this.id, () => ({ savedSessions: readable(hostSavedSession, parsed.data) }))
-      },
-      chatsChanged: (chats) => {
-        const parsed = hostList.safeParse(chats)
-        if (parsed.success) updateView(this.id, () => ({ chats: readable(hostChat, parsed.data) }))
       },
       worktreesChanged: (root, worktrees) => {
         const parsed = hostList.safeParse(worktrees)
@@ -600,15 +593,14 @@ export class ComputerClient {
     return run(rpc)
   }
 
-  /** Starts a session, unless one of the same saved session or chat runs already. */
+  /** Starts a session, unless one of the same saved session runs already. */
   private async startSession(
     request: Omit<StartSessionRequest, 'id' | 'cols' | 'rows'>,
     size: TerminalSize,
   ): Promise<ActionResult> {
     const sessions = Object.values(this.sessions())
     const same = (session: SessionView) =>
-      (request.savedSessionId !== null && session.info.savedSessionId === request.savedSessionId) ||
-      (request.chatId !== null && session.info.chatId === request.chatId)
+      request.savedSessionId !== null && session.info.savedSessionId === request.savedSessionId
     const running = sessions.find((session) => same(session) && session.info.status === 'running')
     if (running !== undefined) return { ok: true, sessionId: running.info.id }
     try {
@@ -642,31 +634,8 @@ export class ComputerClient {
       {
         projectRoot: saved.projectRoot,
         worktreePath: saved.worktreePath,
-        chatId: null,
         savedSessionId: saved.id,
         toolId: saved.toolId,
-        agentId: null,
-        issueId: null,
-      },
-      size,
-    )
-  }
-
-  /** Opens a chat: its agent, continuing its conversation, unless it runs already. */
-  openChat(chatId: string, size: TerminalSize): Promise<ActionResult> {
-    const chat = useHoot
-      .getState()
-      .views[this.id]?.chats.find((candidate) => candidate.id === chatId)
-    if (chat === undefined) {
-      return Promise.resolve({ ok: false, message: messages().phone.chatGone })
-    }
-    return this.startSession(
-      {
-        projectRoot: chat.folder,
-        worktreePath: null,
-        chatId: chat.id,
-        savedSessionId: null,
-        toolId: chat.toolId,
         agentId: null,
         issueId: null,
       },
@@ -700,23 +669,6 @@ export class ComputerClient {
     }
   }
 
-  /** A new chat with an agent. */
-  async newChat(agentId: string, size: TerminalSize): Promise<ActionResult> {
-    try {
-      const answer = await this.call((rpc) => Promise.resolve(rpc.createChat(agentId)))
-      const parsed = hostCreateChatResult.safeParse(answer)
-      if (!parsed.success) return { ok: false, message: messages().phone.noAnswer }
-      if (!parsed.data.ok) return parsed.data
-      const { chat } = parsed.data
-      updateView(this.id, (view) => ({
-        chats: [chat, ...view.chats.filter((candidate) => candidate.id !== chat.id)],
-      }))
-      return await this.openChat(chat.id, size)
-    } catch (error) {
-      return failure(error)
-    }
-  }
-
   /** A Terminal session: the computer's default shell, in a project's folder or a worktree. */
   newTerminal(
     root: string,
@@ -727,7 +679,6 @@ export class ComputerClient {
       {
         projectRoot: root,
         worktreePath,
-        chatId: null,
         savedSessionId: null,
         toolId: 'shell',
         agentId: null,

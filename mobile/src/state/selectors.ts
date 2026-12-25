@@ -1,9 +1,7 @@
 import { sessionState, type SessionState } from '../../../src/renderer/lib/session-state'
-import { messages, type Messages } from '../../../src/shared/i18n/messages'
 import { sessionName } from '../../../src/shared/session'
-import type { ToolId } from '../../../src/shared/tools'
 import { worktreeTitle } from '../../../src/shared/worktrees'
-import type { Chat, RemoteProject, SavedSession, Worktree } from '../remote/host'
+import type { RemoteProject, SavedSession, Worktree } from '../remote/host'
 import type { ComputerView, SessionView } from './store'
 
 /**
@@ -22,37 +20,17 @@ export function stateOf(view: ComputerView, session: SessionView): SessionState 
   })
 }
 
-/** The name a session shows: its saved session's or its chat's, when it has one. */
+/** The name a session shows: its saved session's, when it has one. */
 export function nameOf(view: ComputerView, session: SessionView): string {
   const { info } = session
-  const record =
-    info.savedSessionId !== null
-      ? view.savedSessions.find((saved) => saved.id === info.savedSessionId)
-      : info.chatId !== null
-        ? view.chats.find((chat) => chat.id === info.chatId)
-        : undefined
-  if (record !== undefined) return sessionName(record)
+  const saved = view.savedSessions.find((candidate) => candidate.id === info.savedSessionId)
+  if (saved !== undefined) return sessionName(saved)
   return sessionName({
     toolId: info.toolId,
     title: session.signals.title,
     program: info.program,
     customName: session.customName,
   })
-}
-
-/** What a row opens: a session that runs or ended, a saved session, or a chat. */
-export type RowTarget =
-  | { kind: 'session'; id: string }
-  | { kind: 'saved'; id: string }
-  | { kind: 'chat'; id: string }
-
-export interface ListRow {
-  key: string
-  name: string
-  toolId: ToolId
-  /** The light of its session, while it has one. */
-  state: SessionState | null
-  target: RowTarget
 }
 
 /**
@@ -114,7 +92,6 @@ export function projectPlaces(view: ComputerView): ProjectPlaces[] {
         sessions
           .filter(
             (session) =>
-              session.info.chatId === null &&
               session.info.projectRoot === project.root &&
               session.info.worktreePath !== null &&
               !paths.has(session.info.worktreePath),
@@ -158,10 +135,9 @@ export function projectPlaces(view: ComputerView): ProjectPlaces[] {
   })
 }
 
-/** The place a session runs in, unless it is a chat's. */
+/** The place a session runs in, while the computer lists its project. */
 export function placeOf(view: ComputerView, session: SessionView): Place | undefined {
   const { info } = session
-  if (info.chatId !== null) return undefined
   return projectPlaces(view)
     .find(({ project }) => project.root === info.projectRoot)
     ?.places.find((place) => place.path === info.worktreePath)
@@ -172,9 +148,7 @@ export function openSessionsIn(view: ComputerView, place: Place): SessionView[] 
   return Object.values(view.sessions)
     .filter(
       (session) =>
-        session.info.chatId === null &&
-        session.info.projectRoot === place.root &&
-        session.info.worktreePath === place.path,
+        session.info.projectRoot === place.root && session.info.worktreePath === place.path,
     )
     .toSorted((a, b) => a.createdAt - b.createdAt)
 }
@@ -230,7 +204,7 @@ const NEEDING: Partial<Record<SessionState, number>> = {
   done: 2,
 }
 
-/** The sessions that wait on the user, of any project or chat, the newest first among each state. */
+/** The sessions that wait on the user, of any project, the newest first among each state. */
 export function needingYou(view: ComputerView): SessionView[] {
   return Object.values(view.sessions)
     .map((session) => ({ session, rank: NEEDING[stateOf(view, session)] }))
@@ -239,14 +213,9 @@ export function needingYou(view: ComputerView): SessionView[] {
     .map(({ session }) => session)
 }
 
-/** Where a session runs, as Needs you says it: its project, and after it its worktree; or Chat. */
-export function whereOf(
-  view: ComputerView,
-  session: SessionView,
-  { phone }: Messages = messages(),
-): string {
+/** Where a session runs, as Needs you says it: its project, and after it its worktree. */
+export function whereOf(view: ComputerView, session: SessionView): string {
   const { info } = session
-  if (info.chatId !== null) return phone.chat
   const project = view.projects?.find((candidate) => candidate.root === info.projectRoot)
   const projectName = project?.name ?? folderName(info.projectRoot)
   if (info.worktreePath === null) return projectName
@@ -254,28 +223,4 @@ export function whereOf(
     (candidate) => candidate.path === info.worktreePath,
   )
   return `${projectName} › ${worktree === undefined ? folderName(info.worktreePath) : titleOf(view, project, worktree)}`
-}
-
-/** The session of a saved session or a chat, the one that runs first. */
-function sessionOf(
-  sessions: SessionView[],
-  match: (session: SessionView) => boolean,
-): SessionView | undefined {
-  const of = sessions.filter(match)
-  return of.find((session) => session.info.status === 'running') ?? of[0]
-}
-
-/** A computer's chats, each with the light of its session, while it has one. */
-export function chatRows(view: ComputerView): ListRow[] {
-  const sessions = Object.values(view.sessions)
-  return view.chats.map((chat: Chat) => {
-    const session = sessionOf(sessions, (candidate) => candidate.info.chatId === chat.id)
-    return {
-      key: `chat-${chat.id}`,
-      name: sessionName(chat),
-      toolId: chat.toolId,
-      state: session === undefined ? null : stateOf(view, session),
-      target: { kind: 'chat', id: chat.id },
-    }
-  })
 }

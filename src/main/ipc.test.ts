@@ -16,7 +16,7 @@ import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
 import type { Issue, NewIssue } from '../shared/issues'
 import type { QueuedAgent, QueuedIssue } from '../shared/work-queue'
-import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../shared/chats'
+import type { ArchivedSessionInfo, SavedSessionInfo } from '../shared/chats'
 import type { ProjectFolderInfo } from '../shared/project-folders'
 import { remoteId, remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
 import {
@@ -199,22 +199,6 @@ const launchSettings = Object.assign(new EventEmitter(), {
 })
 
 const sessionStarts = { answer: vi.fn<(requestId: string, answer: unknown) => void>() }
-const chat: ChatInfo = {
-  id: 'chat-1',
-  toolId: 'claude',
-  folder: '/chats/claude-code',
-  projectRoot: null,
-  worktreePath: null,
-  conversationId: 'conversation-1',
-  title: '',
-  customName: null,
-  hasMessages: false,
-  createdAt: 1_000,
-  lastOpenedAt: 1_000,
-  providerId: OWN_PROVIDER_IDS.claude,
-  model: null,
-  agentId: 'claude',
-}
 const saved: SavedSessionInfo = {
   id: 'saved-1',
   toolId: 'claude',
@@ -249,16 +233,14 @@ const local: SavedSessionInfo = {
   agentId: 'claude',
 }
 const chats = Object.assign(emitter(), {
-  list: vi.fn<() => ChatInfo[]>(() => [chat]),
   listSavedSessions: vi.fn<() => SavedSessionInfo[]>(() => [saved, local]),
   createSavedSession: vi.fn<
     (root: string, worktreePath: string | null, agent: unknown) => SavedSessionInfo
   >((_root, worktreePath) => (worktreePath === null ? local : saved)),
   removeForWorktree: vi.fn<(path: string) => void>(),
-  get: vi.fn<(id: string) => ChatInfo | undefined>((id) =>
-    id === chat.id ? chat : id === saved.id ? saved : id === local.id ? local : undefined,
+  get: vi.fn<(id: string) => SavedSessionInfo | undefined>((id) =>
+    [saved, local].find((session) => session.id === id),
   ),
-  create: vi.fn<(agent: unknown) => Promise<ChatInfo>>(async () => chat),
   prepareSession: vi.fn<
     (id: string) => Promise<{
       folder: string
@@ -268,7 +250,7 @@ const chats = Object.assign(emitter(), {
       agentId: string | null
     }>
   >(async (id: string) => {
-    const record = id === saved.id ? saved : id === local.id ? local : chat
+    const record = id === saved.id ? saved : local
     return {
       folder: record.folder,
       launch: { conversationId: record.conversationId, resume: record.hasMessages },
@@ -396,14 +378,12 @@ const remote = Object.assign(emitter(), {
   computers: Object.assign(emitter(), {
     sessions: vi.fn<() => SessionInfo[]>(() => []),
     savedSessions: vi.fn<() => SavedSessionInfo[]>(() => []),
-    chats: vi.fn<() => ChatInfo[]>(() => []),
     archived: vi.fn<() => ArchivedSessionInfo[]>(() => []),
     routines: vi.fn<() => Routine[]>(() => []),
     worktrees: vi.fn<() => Record<string, (typeof worktreeAt)[]>>(() => ({})),
     projectFolders: () => ({}),
     ofSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     ofSavedSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
-    ofChat: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     ofRecord: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     byId: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
     ofPath: vi.fn<(path: string) => typeof mirror | undefined>(() => undefined),
@@ -418,7 +398,6 @@ const otherSession: SessionInfo = {
   id: 'remote-1',
   projectRoot: remotePath(computerId, '/Users/me/app'),
   worktreePath: null,
-  chatId: null,
   savedSessionId: null,
   toolId: 'shell',
   providerId: null,
@@ -427,6 +406,8 @@ const otherSession: SessionInfo = {
   exit: null,
   program: null,
 }
+/** A session as sent to other computers, of which an older one counts on a chat's id or `null`. */
+const sent = (session: SessionInfo) => ({ ...session, chatId: null })
 /** What another computer's window does here, as this computer's Hoot set it. */
 const hostApi = () => remote.setHostApi.mock.lastCall![0]
 /** The sizes the window was told its sessions' terminals take. */
@@ -514,13 +495,6 @@ const mirror = {
     kind: 'added',
     reference: `hoot-media:${THEIR_PICTURE}`,
   })),
-  createChat: vi.fn<(agentId: string) => Promise<unknown>>(async () => ({
-    ok: false,
-    message: 'Not now.',
-  })),
-  renameChat: vi.fn<(id: string, name: string) => void>(),
-  setChatTitle: vi.fn<(id: string, title: string) => void>(),
-  deleteChat: vi.fn<(id: string) => Promise<unknown>>(async () => ({ ok: true })),
   archiveSession: vi.fn<(id: string) => Promise<unknown>>(async () => ({
     ok: true,
     archived: true,
@@ -667,7 +641,6 @@ const sessionManager = Object.assign(emitter(), {
     const session = ownSessions.get(id)
     return session === undefined ? null : (session.worktreePath ?? session.projectRoot)
   }),
-  chatIdOf: vi.fn<(id: string) => string | null>((id) => ownSessions.get(id)?.chatId ?? null),
   list: vi.fn<() => SessionInfo[]>(() => [...ownSessions.values()]),
   getSnapshot: vi.fn<(id: string, keep?: boolean) => Promise<SessionSnapshot | null>>(
     async () => null,
@@ -676,16 +649,15 @@ const sessionManager = Object.assign(emitter(), {
   write: vi.fn<(id: string, data: string, binary: boolean) => void>(),
   resize: vi.fn<(id: string, cols: number, rows: number) => void>(),
   setCustomName: vi.fn<(id: string, customName: string | null) => void>(),
-  runsOf: vi.fn<(chatId: string) => boolean>(() => false),
+  runsOf: vi.fn<(savedSessionId: string) => boolean>(() => false),
   runningIdsOf: vi.fn<(toolId: string) => string[]>(() => []),
-  closeOf: vi.fn<(chatId: string) => Promise<void>>(async () => {}),
+  closeOf: vi.fn<(savedSessionId: string) => Promise<void>>(async () => {}),
   closeIn: vi.fn<(root: string, worktreePath: string) => Promise<void>>(async () => {}),
   forgetWorktree: vi.fn<(worktreePath: string) => void>(),
   start: vi.fn<(request: StartSessionRequest) => Promise<SessionInfo>>(async (request) => ({
     id: request.id,
     projectRoot: request.projectRoot,
     worktreePath: request.worktreePath,
-    chatId: request.chatId ?? null,
     savedSessionId: request.savedSessionId ?? null,
     toolId: request.toolId,
     providerId: null,
@@ -1423,80 +1395,20 @@ describe('the answers to the sessions hoot asks for', () => {
   })
 })
 
-describe('the messages of chats', () => {
-  it('give the chats, make a chat, and pass on every change of them to the window', async () => {
-    expect(await invoke(IpcChannel.listChats)).toEqual([chat])
-    expect(await invoke(IpcChannel.createChat, 'claude')).toEqual({ ok: true, chat })
-    expect(chats.create).toHaveBeenCalledWith(claudeChatAgent)
-    // An agent that is gone makes none.
-    expect(await invoke(IpcChannel.createChat, 'gone')).toEqual({
-      ok: false,
-      message: 'The agent no longer exists.',
-    })
-    expect(chats.create).toHaveBeenCalledOnce()
-    const changed = [{ ...chat, title: 'Fix the login' }]
-    chats.emit('changed', changed)
-    expect(webContents.send).toHaveBeenCalledWith(IpcChannel.chatsChanged, changed)
-  })
-
-  it('gives a chat another name, and notes the title its agent sets', () => {
-    electron.listeners.get(IpcChannel.renameChat)!(trusted, chat.id, 'Login')
-    electron.listeners.get(IpcChannel.setChatTitle)!(trusted, chat.id, '✳ Fix the login')
-    electron.listeners.get(IpcChannel.renameChat)!(trusted, 7, 'Login')
-    expect(chats.rename.mock.calls).toEqual([[chat.id, 'Login']])
-    expect(chats.setTitle.mock.calls).toEqual([[chat.id, '✳ Fix the login']])
-  })
-
-  it('starts a chat in its folder, continuing its conversation, and moves it to the top', async () => {
-    const result = await invoke(IpcChannel.startSession, {
-      id: 's1',
-      projectRoot: chat.folder,
-      worktreePath: null,
-      chatId: chat.id,
-      toolId: 'claude',
-      issueId: null,
-      cols: 80,
-      rows: 24,
-    })
-    expect(result).toMatchObject({ ok: true, session: { chatId: chat.id } })
-    expect(chats.prepareSession).toHaveBeenCalledWith(chat.id)
-    expect(sessionManager.start).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 's1', projectRoot: chat.folder, chatId: chat.id }),
-      null,
-      { conversationId: chat.conversationId, resume: false },
-      claudeLaunch,
-    )
-    expect(chats.opened).toHaveBeenCalledWith(chat.id)
-  })
-
-  it('starts a chat or a saved session once a session of it the window closed has ended', async () => {
+describe('the messages of saved sessions', () => {
+  it('starts one once a session of it the window closed has ended', async () => {
     const { promise: closed, resolve: close } = Promise.withResolvers<void>()
     sessionManager.closeOf.mockImplementationOnce(() => closed)
-    const started = invoke(IpcChannel.startSession, {
-      id: 's1',
-      projectRoot: chat.folder,
-      worktreePath: null,
-      chatId: chat.id,
-      toolId: 'claude',
-      issueId: null,
-      cols: 80,
-      rows: 24,
-    })
+    const started = startLocal()
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(sessionManager.closeOf).toHaveBeenCalledWith(chat.id)
+    expect(sessionManager.closeOf).toHaveBeenCalledWith(local.id)
     expect(chats.prepareSession).not.toHaveBeenCalled()
     close()
     expect(await started).toMatchObject({ ok: true })
-    expect(chats.prepareSession).toHaveBeenCalledWith(chat.id)
-
-    expect(await startLocal()).toMatchObject({ ok: true })
-    expect(sessionManager.closeOf).toHaveBeenLastCalledWith(local.id)
-    expect(sessionManager.closeOf.mock.invocationCallOrder.at(-1)).toBeLessThan(
-      chats.prepareSession.mock.invocationCallOrder.at(-1)!,
-    )
+    expect(chats.prepareSession).toHaveBeenCalledWith(local.id)
   })
 
-  it('leaves Claude Code its own roles by the model of a chat’s agent on Claude’s models at a Custom address', async () => {
+  it('leaves Claude Code its own roles by the model of its agent on Claude’s models at a Custom address', async () => {
     const relay: Provider = {
       id: 'p-relay',
       name: 'Relay',
@@ -1527,25 +1439,16 @@ describe('the messages of chats', () => {
     providers.provider.mockImplementation((id) => (id === relay.id ? relay : undefined))
     providers.agent.mockImplementation((id) => (id === onRelay.id ? onRelay : undefined))
     models.catalogs.mockImplementation(() => claudeModels as unknown as typeof catalogs)
-    /** Starts the chat as one on the relay with a model, and expects its agent to start so. */
+    /** Starts the session as one on the relay with a model, and expects its agent to start so. */
     const startsWith = async (model: string, agentId: string | null, launch: object) => {
       chats.prepareSession.mockResolvedValueOnce({
-        folder: chat.folder,
-        launch: { conversationId: chat.conversationId, resume: true },
+        folder: local.folder,
+        launch: { conversationId: local.conversationId, resume: true },
         providerId: relay.id,
         model,
         agentId,
       })
-      await invoke(IpcChannel.startSession, {
-        id: 's1',
-        projectRoot: chat.folder,
-        worktreePath: null,
-        chatId: chat.id,
-        toolId: 'claude',
-        issueId: null,
-        cols: 80,
-        rows: 24,
-      })
+      await startLocal()
       expect(sessionManager.start).toHaveBeenLastCalledWith(
         expect.anything(),
         null,
@@ -1554,14 +1457,14 @@ describe('the messages of chats', () => {
       )
     }
     try {
-      // A chat that picked Sonnet with /model goes on leaving the roles to Claude Code.
+      // One that picked Sonnet with /model goes on leaving the roles to Claude Code.
       await startsWith('sonnet', onRelay.id, {
         settings: { enabled: true, model: 'sonnet', effort: 'high', extraArgs: ['--verbose'] },
         provider: relay,
         modelMap: { haiku: 'claude-haiku-4-5' },
         leavesRoles: true,
       })
-      // With its agent gone, by the chat's own model.
+      // With its agent gone, by the session's own model.
       await startsWith('claude-opus-5-5', null, expect.objectContaining({ leavesRoles: true }))
       await startsWith('glm-5', null, expect.objectContaining({ leavesRoles: false, modelMap: {} }))
     } finally {
@@ -1593,7 +1496,7 @@ describe('the messages of chats', () => {
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.savedSessionsChanged, changed)
   })
 
-  it('delete a chat or a saved session once its sessions have closed', async () => {
+  it('delete one once its sessions have closed', async () => {
     const order: string[] = []
     sessionManager.closeOf.mockImplementation(async (id) => {
       order.push(`close ${id}`)
@@ -1601,27 +1504,13 @@ describe('the messages of chats', () => {
     chats.delete.mockImplementation(async (id) => {
       order.push(`delete ${id}`)
     })
-    expect(await invoke(IpcChannel.deleteChat, chat.id)).toEqual({ ok: true })
     expect(await invoke(IpcChannel.deleteSavedSession, saved.id)).toEqual({ ok: true })
-    expect(order).toEqual([
-      `close ${chat.id}`,
-      `delete ${chat.id}`,
-      `close ${saved.id}`,
-      `delete ${saved.id}`,
-    ])
+    expect(order).toEqual([`close ${saved.id}`, `delete ${saved.id}`])
 
-    // One that is gone needs nothing more; one of the other kind is refused.
+    // One that is gone needs nothing more.
     vi.clearAllMocks()
-    expect(await invoke(IpcChannel.deleteChat, 'gone')).toEqual({ ok: true })
-    expect(await invoke(IpcChannel.deleteChat, saved.id)).toEqual({
-      ok: false,
-      message: 'Invalid request.',
-    })
-    expect(await invoke(IpcChannel.deleteSavedSession, chat.id)).toEqual({
-      ok: false,
-      message: 'Invalid request.',
-    })
-    expect(await invoke(IpcChannel.deleteChat, 7)).toEqual({
+    expect(await invoke(IpcChannel.deleteSavedSession, 'gone')).toEqual({ ok: true })
+    expect(await invoke(IpcChannel.deleteSavedSession, 7)).toEqual({
       ok: false,
       message: 'Invalid request.',
     })
@@ -1629,7 +1518,7 @@ describe('the messages of chats', () => {
     expect(chats.delete).not.toHaveBeenCalled()
 
     chats.delete.mockRejectedValueOnce(new Error('database is locked'))
-    expect(await invoke(IpcChannel.deleteChat, chat.id)).toEqual({
+    expect(await invoke(IpcChannel.deleteSavedSession, saved.id)).toEqual({
       ok: false,
       message: 'database is locked',
     })
@@ -1637,7 +1526,7 @@ describe('the messages of chats', () => {
     chats.delete.mockImplementation(async () => {})
   })
 
-  it('archive a chat or a saved session once its sessions have closed, and bring it back', async () => {
+  it('archive one once its sessions have closed, and bring it back', async () => {
     const order: string[] = []
     sessionManager.closeOf.mockImplementation(async (id) => {
       order.push(`close ${id}`)
@@ -1646,31 +1535,28 @@ describe('the messages of chats', () => {
       order.push(`archive ${id}`)
       return true
     })
-    expect(await invoke(IpcChannel.archiveSession, chat.id)).toEqual({ ok: true, archived: true })
     expect(await invoke(IpcChannel.archiveSession, saved.id)).toEqual({
       ok: true,
       archived: true,
     })
-    expect(order).toEqual([
-      `close ${chat.id}`,
-      `archive ${chat.id}`,
-      `close ${saved.id}`,
-      `archive ${saved.id}`,
-    ])
+    expect(order).toEqual([`close ${saved.id}`, `archive ${saved.id}`])
 
-    expect(await invoke(IpcChannel.unarchiveSession, chat.id)).toEqual({ ok: true })
-    expect(chats.unarchive.mock.calls).toEqual([[chat.id]])
+    expect(await invoke(IpcChannel.unarchiveSession, saved.id)).toEqual({ ok: true })
+    expect(chats.unarchive.mock.calls).toEqual([[saved.id]])
     expect(await invoke(IpcChannel.archiveSession, 7)).toEqual({
       ok: false,
       message: 'Invalid request.',
     })
 
-    // A chat that went as its sessions closed, never having got a message, is not archived.
+    // One that went as its sessions closed, never having got a message, is not archived.
     chats.archive.mockResolvedValueOnce(false)
-    expect(await invoke(IpcChannel.archiveSession, chat.id)).toEqual({ ok: true, archived: false })
+    expect(await invoke(IpcChannel.archiveSession, saved.id)).toEqual({
+      ok: true,
+      archived: false,
+    })
 
     chats.archive.mockRejectedValueOnce(new Error('database is locked'))
-    expect(await invoke(IpcChannel.archiveSession, chat.id)).toEqual({
+    expect(await invoke(IpcChannel.archiveSession, saved.id)).toEqual({
       ok: false,
       message: 'database is locked',
     })
@@ -1680,7 +1566,7 @@ describe('the messages of chats', () => {
 
   it('gives the archived sessions, and passes on every change of them', async () => {
     expect(await invoke(IpcChannel.listArchivedSessions)).toEqual([])
-    const changed = [{ ...chat, archivedAt: 4_000 }]
+    const changed = [{ ...saved, archivedAt: 4_000 }]
     chats.emit('archived-changed', changed)
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.archivedSessionsChanged, changed)
     expect(chats.listArchived).toHaveBeenCalled()
@@ -1916,21 +1802,6 @@ describe('the messages of chats', () => {
     ).toEqual({ ok: false, message: 'Invalid session request.' })
     expect(sessionManager.start).not.toHaveBeenCalled()
   })
-
-  it('refuses a chat request that names a chat of another agent', async () => {
-    const result = await invoke(IpcChannel.startSession, {
-      id: 's1',
-      projectRoot: chat.folder,
-      worktreePath: null,
-      chatId: chat.id,
-      toolId: 'codex',
-      issueId: null,
-      cols: 80,
-      rows: 24,
-    })
-    expect(result).toEqual({ ok: false, message: 'Invalid session request.' })
-    expect(sessionManager.start).not.toHaveBeenCalled()
-  })
 })
 
 /** Starts the saved session in the project's own folder, as its row would. */
@@ -2004,22 +1875,15 @@ describe("the messages of a project's own folder", () => {
     expect(await startLocal()).toMatchObject({ ok: true })
   })
 
-  it('refuse a request that puts a saved session of the folder in a worktree, or a chat', async () => {
+  it('refuse a request that puts a saved session of the folder in a worktree', async () => {
     expect(await startLocal({ worktreePath: saved.worktreePath })).toEqual({
       ok: false,
       message: 'Invalid session request.',
     })
-    expect(
-      await startLocal({ savedSessionId: null, chatId: local.id, projectRoot: local.folder }),
-    ).toEqual({ ok: false, message: 'Invalid session request.' })
     expect(sessionManager.start).not.toHaveBeenCalled()
   })
 
-  it('delete a saved session of the folder as a saved session, not as a chat', async () => {
-    expect(await invoke(IpcChannel.deleteChat, local.id)).toEqual({
-      ok: false,
-      message: 'Invalid request.',
-    })
+  it('delete a saved session of the folder', async () => {
     expect(await invoke(IpcChannel.deleteSavedSession, local.id)).toEqual({ ok: true })
     expect(chats.delete).toHaveBeenCalledWith(local.id)
   })
@@ -2101,7 +1965,6 @@ describe('the messages of worktrees', () => {
         id,
         projectRoot: project.root,
         worktreePath: at,
-        chatId: null,
         savedSessionId,
         toolId: 'claude',
         providerId: null,
@@ -2764,15 +2627,6 @@ describe('the messages of the About page', () => {
 })
 
 describe('the messages of the sidebar', () => {
-  it('keep which tab is chosen, Projects or Chats, and nothing else', () => {
-    send(IpcChannel.setSidebarTab, 'chats')
-    send(IpcChannel.setSidebarTab, 'issues')
-    send(IpcChannel.setSidebarTab, 'projects')
-    send(IpcChannel.setSidebarTab, 'routines')
-    send(IpcChannel.setSidebarTab, 3)
-    expect(sidebar.setTab.mock.calls).toEqual([['chats'], ['projects']])
-  })
-
   it('keep which project is shown, by a root, and nothing else', () => {
     send(IpcChannel.setSidebarProject, '/Users/dev/storefront')
     send(IpcChannel.setSidebarProject, '')
@@ -2868,9 +2722,14 @@ describe('the messages of other computers', () => {
 })
 
 describe("the sessions of other computers' projects", () => {
-  /** A session of this computer's project, and one of its chat. */
+  /** A session of this computer's project, and one of a saved session of it. */
   const own = { ...otherSession, id: 'own-1', projectRoot: project.root }
-  const ofChat = { ...own, id: 'chat-session-1', projectRoot: chat.folder, chatId: chat.id }
+  const ofSaved: SessionInfo = {
+    ...own,
+    id: 'saved-session-1',
+    savedSessionId: local.id,
+    toolId: 'claude',
+  }
 
   afterEach(() => {
     // As they were made.
@@ -2964,13 +2823,14 @@ describe("the sessions of other computers' projects", () => {
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.sessionRenamed, own.id, 'Build')
   })
 
-  it("let another computer's window do with this computer's sessions, of its projects and chats", async () => {
+  it("let another computer's window do with this computer's sessions", async () => {
     ownSessions.set(own.id, own)
-    ownSessions.set(ofChat.id, ofChat)
+    ownSessions.set(ofSaved.id, ofSaved)
     const api = hostApi()
-    expect(api.state().sessions).toEqual([own, ofChat])
+    expect(api.state().sessions).toEqual([sent(own), sent(ofSaved)])
     expect(api.state().savedSessions).toEqual([saved, local])
-    expect(api.state().chats).toEqual([chat])
+    // An older Hoot counts on a list of chats, which were removed.
+    expect(api.state().chats).toEqual([])
     const request = {
       id: 'other-window-1',
       projectRoot: project.root,
@@ -2983,29 +2843,27 @@ describe("the sessions of other computers' projects", () => {
     for (const refused of [
       { ...request, issueId: 7 },
       { ...request, projectRoot: otherSession.projectRoot },
+      // As an older Hoot starts a chat, in the chat's own folder.
+      { ...request, projectRoot: '/chats/claude-code', chatId: 'chat-1' },
     ]) {
       expect(await api.startSession(refused)).toMatchObject({ ok: false })
     }
     expect(sessionManager.start).not.toHaveBeenCalled()
-    // Nor once more a saved session or chat that runs, which its window here may show.
-    for (const running of [
-      { ...request, savedSessionId: saved.id, worktreePath: saved.worktreePath },
-      { ...request, chatId: chat.id, projectRoot: chat.folder },
-    ]) {
-      sessionManager.runsOf.mockReturnValueOnce(true)
-      expect(await api.startSession(running)).toEqual({
-        ok: false,
-        message: 'The session is already open.',
-      })
-    }
-    expect(sessionManager.runsOf).toHaveBeenLastCalledWith(chat.id)
+    // Nor once more a saved session that runs, which its window here may show.
+    sessionManager.runsOf.mockReturnValueOnce(true)
+    expect(await api.startSession({ ...request, savedSessionId: local.id })).toEqual({
+      ok: false,
+      message: 'The session is already open.',
+    })
+    expect(sessionManager.runsOf).toHaveBeenLastCalledWith(local.id)
     expect(sessionManager.start).not.toHaveBeenCalled()
-    // A chat's that does not run starts, in the chat's folder.
-    sessionManager.start.mockImplementationOnce(async (asked) => ({ ...ofChat, id: asked.id }))
-    expect(
-      await api.startSession({ ...request, chatId: chat.id, projectRoot: chat.folder }),
-    ).toMatchObject({ ok: true, session: { id: request.id, chatId: chat.id } })
-    expect(chats.opened).toHaveBeenCalledWith(chat.id)
+    // One that does not run starts.
+    sessionManager.start.mockImplementationOnce(async (asked) => ({ ...ofSaved, id: asked.id }))
+    expect(await api.startSession({ ...request, savedSessionId: local.id })).toEqual({
+      ok: true,
+      session: sent({ ...ofSaved, id: request.id }),
+    })
+    expect(chats.opened).toHaveBeenCalledWith(local.id)
     expect(await api.getSessionSnapshot('gone')).toBeNull()
     await api.closeSession('gone')
     api.writeSession('gone', 'ls\r', false)
@@ -3016,40 +2874,25 @@ describe("the sessions of other computers' projects", () => {
     expect(sessionManager.write).not.toHaveBeenCalled()
     expect(sessionManager.resize).not.toHaveBeenCalled()
     expect(sessionManager.setCustomName).not.toHaveBeenCalled()
-    for (const session of [own, ofChat]) {
+    for (const session of [own, ofSaved]) {
       await api.getSessionSnapshot(session.id)
       api.writeSession(session.id, 'ls\r', false)
       // What its hooks reported meanwhile stays for this computer's window.
       expect(sessionManager.getSnapshot).toHaveBeenCalledWith(session.id, true)
       expect(sessionManager.write).toHaveBeenCalledWith(session.id, 'ls\r', false)
     }
-    // A chat is no saved session, nor a saved session a chat.
-    api.renameSavedSession(chat.id, 'Notes')
-    api.setSavedSessionTitle(chat.id, 'Notes')
-    api.renameChat(saved.id, 'Notes')
-    api.setChatTitle(saved.id, 'Notes')
-    expect(await api.deleteSavedSession(chat.id)).toEqual({
-      ok: false,
-      message: 'Invalid request.',
-    })
-    expect(await api.deleteChat(saved.id)).toEqual({ ok: false, message: 'Invalid request.' })
-    expect(chats.rename).not.toHaveBeenCalled()
-    expect(chats.setTitle).not.toHaveBeenCalled()
-    expect(chats.delete).not.toHaveBeenCalled()
     api.renameSavedSession(saved.id, 'Login')
-    api.renameChat(chat.id, 'Notes')
-    api.setChatTitle(chat.id, 'Notes')
-    expect(chats.rename.mock.calls).toEqual([
-      [saved.id, 'Login'],
-      [chat.id, 'Notes'],
-    ])
-    expect(chats.setTitle).toHaveBeenCalledWith(chat.id, 'Notes')
+    api.setSavedSessionTitle(saved.id, '✳ Fix the login')
+    expect(chats.rename.mock.calls).toEqual([[saved.id, 'Login']])
+    expect(chats.setTitle.mock.calls).toEqual([[saved.id, '✳ Fix the login']])
+    expect(await api.deleteSavedSession(saved.id)).toEqual({ ok: true })
+    expect(chats.delete).toHaveBeenCalledWith(saved.id)
   })
 
-  it('tell other computers what happens to the sessions of this computer, of its projects and chats', () => {
+  it('tell other computers what happens to the sessions of this computer', () => {
     ownSessions.set(own.id, own)
-    ownSessions.set(ofChat.id, ofChat)
-    for (const session of [ofChat, own]) {
+    ownSessions.set(ofSaved.id, ofSaved)
+    for (const session of [ofSaved, own]) {
       sessionManager.emit('started', session)
       sessionManager.emit('data', session.id, 'ls\r', 4)
       sessionManager.emit('data', session.id, 'ls\r')
@@ -3057,25 +2900,24 @@ describe("the sessions of other computers' projects", () => {
       sessionManager.emit('renamed', session.id, 'Build')
       sessionManager.emit('closed', session)
     }
-    sessionManager.emit('restored', [ofChat, own])
+    sessionManager.emit('restored', [ofSaved, own])
     sessionManager.emit('restored', [])
     expect(remote.broadcast.mock.calls).toEqual([
-      ...[ofChat, own].flatMap((session) => [
-        ['sessionsAdded', [session]],
+      ...[ofSaved, own].flatMap((session) => [
+        ['sessionsAdded', [sent(session)]],
         ['sessionData', session.id, 'ls\r', 4],
         ['sessionData', session.id, 'ls\r', null],
-        ['sessionUpdated', session],
+        ['sessionUpdated', sent(session)],
         ['sessionRenamed', session.id, 'Build'],
         ['sessionClosed', session.id],
       ]),
-      ['sessionsAdded', [ofChat, own]],
+      ['sessionsAdded', [sent(ofSaved), sent(own)]],
     ])
   })
 })
 
 describe("the size of a session's terminal, which windows of several computers may show", () => {
   const own = { ...otherSession, id: 'own-1', projectRoot: project.root }
-  const ofChat = { ...own, id: 'chat-session-1', projectRoot: chat.folder, chatId: chat.id }
 
   afterEach(() => {
     remote.computers.ofSession.mockReset()
@@ -3145,15 +2987,6 @@ describe("the size of a session's terminal, which windows of several computers m
     remote.computers.emit('session-resized', otherSession.id, 90, 30)
     expect(toldWindow()).toEqual([[IpcChannel.sessionResized, otherSession.id, 90, 30]])
     expect(sessionManager.resize).not.toHaveBeenCalled()
-  })
-
-  it("is the smallest the windows showing it have room for also of a chat's session", () => {
-    ownSessions.set(ofChat.id, ofChat)
-    hostApi().resizeSession('macbook:1', ofChat.id, 90, 30)
-    send(IpcChannel.resizeSession, ofChat.id, 120, 40)
-    expect(sessionManager.resize).toHaveBeenLastCalledWith(ofChat.id, 90, 30)
-    expect(toldWindow().at(-1)).toEqual([IpcChannel.sessionResized, ofChat.id, 90, 30])
-    expect(remote.broadcast).toHaveBeenLastCalledWith('sessionResized', ofChat.id, 90, 30)
   })
 })
 
@@ -3504,73 +3337,27 @@ describe("the files of the folders of other computers' projects", () => {
   })
 })
 
-describe('the chats of other computers', () => {
-  const theirs: ChatInfo = {
-    ...chat,
-    id: 'remote-chat-1',
-    folder: remotePath(computerId, '/Users/me/.hoot/chats/claude-code'),
-    lastOpenedAt: 2_000,
+describe('the archived sessions of other computers', () => {
+  const root = remotePath(computerId, '/Users/me/app')
+  const theirs: SavedSessionInfo = {
+    ...local,
+    id: 'remote-saved-1',
+    projectRoot: root,
+    folder: root,
   }
   const archivedThere: ArchivedSessionInfo = {
-    ...chat,
-    id: 'remote-chat-2',
-    folder: remotePath(computerId, '/Users/me/.hoot/chats/claude-code'),
+    ...theirs,
+    id: 'remote-saved-2',
     archivedAt: 3_000,
   }
-  const archivedHere: ArchivedSessionInfo = { ...chat, id: 'chat-2', archivedAt: 4_000 }
+  const archivedHere: ArchivedSessionInfo = { ...saved, id: 'saved-2', archivedAt: 4_000 }
 
   afterEach(() => {
-    remote.computers.chats.mockReset()
-    remote.computers.chats.mockReturnValue([])
     remote.computers.archived.mockReset()
     remote.computers.archived.mockReturnValue([])
-    remote.computers.ofChat.mockReset()
     remote.computers.ofRecord.mockReset()
-    remote.computers.byId.mockReset()
     chats.listArchived.mockReset()
     chats.listArchived.mockReturnValue([])
-  })
-
-  it('show among this computer’s, the last opened first, as they change on either', async () => {
-    remote.computers.chats.mockReturnValue([theirs])
-    expect(await invoke(IpcChannel.listChats)).toEqual([theirs, chat])
-    chats.emit('changed', [chat])
-    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.chatsChanged, [theirs, chat])
-    remote.computers.emit('chats-changed')
-    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.chatsChanged, [theirs, chat])
-  })
-
-  it('are made there with one of its agents, and renamed and deleted there', async () => {
-    remote.computers.byId.mockImplementation((id) => (id === computerId ? mirror : undefined))
-    mirror.createChat.mockResolvedValueOnce({ ok: true, chat: theirs })
-    expect(await invoke(IpcChannel.createChat, 'agent-2', computerId)).toEqual({
-      ok: true,
-      chat: theirs,
-    })
-    expect(mirror.createChat).toHaveBeenCalledWith('agent-2')
-    expect(chats.create).not.toHaveBeenCalled()
-    expect(await invoke(IpcChannel.createChat, 'agent-2', 'cd'.repeat(32))).toEqual({
-      ok: false,
-      message: 'The computer is no longer added.',
-    })
-    expect(await invoke(IpcChannel.createChat, 'agent-2', 'not a computer')).toEqual({
-      ok: false,
-      message: 'Invalid agent.',
-    })
-    remote.computers.ofChat.mockImplementation((id) => (id === theirs.id ? mirror : undefined))
-    remote.computers.ofRecord.mockImplementation((id) =>
-      id === theirs.id || id === archivedThere.id ? mirror : undefined,
-    )
-    send(IpcChannel.renameChat, theirs.id, 'Notes')
-    send(IpcChannel.setChatTitle, theirs.id, 'Notes')
-    expect(mirror.renameChat).toHaveBeenCalledWith(theirs.id, 'Notes')
-    expect(mirror.setChatTitle).toHaveBeenCalledWith(theirs.id, 'Notes')
-    expect(await invoke(IpcChannel.deleteChat, archivedThere.id)).toEqual({ ok: true })
-    expect(mirror.deleteChat).toHaveBeenCalledWith(archivedThere.id)
-    // This computer's own stay here.
-    send(IpcChannel.renameChat, chat.id, 'Mine')
-    expect(chats.rename).toHaveBeenCalledWith(chat.id, 'Mine')
-    expect(mirror.renameChat).toHaveBeenCalledTimes(1)
   })
 
   it('are archived, unarchived and deleted there, and show in the Archive page with this computer’s', async () => {
@@ -3595,25 +3382,18 @@ describe('the chats of other computers', () => {
     ])
   })
 
-  it("let another computer's window do with this computer's chats", async () => {
+  it("let another computer's window do so with this computer's", async () => {
     const api = hostApi()
     chats.listArchived.mockReturnValue([archivedHere])
-    expect(api.state()).toMatchObject({ chats: [chat], archived: [archivedHere] })
-    expect(await api.createChat('claude')).toEqual({ ok: true, chat })
-    expect(chats.create).toHaveBeenCalledWith(claudeChatAgent)
-    expect(await api.createChat(7)).toEqual({ ok: false, message: 'Invalid agent.' })
-    expect(await api.archiveSession(chat.id)).toEqual({ ok: true, archived: true })
-    expect(sessionManager.closeOf).toHaveBeenCalledWith(chat.id)
-    expect(chats.archive).toHaveBeenCalledWith(chat.id)
-    expect(await api.unarchiveSession(chat.id)).toEqual({ ok: true })
-    expect(chats.unarchive).toHaveBeenCalledWith(chat.id)
+    expect(api.state().archived).toEqual([archivedHere])
+    expect(await api.archiveSession(saved.id)).toEqual({ ok: true, archived: true })
+    expect(sessionManager.closeOf).toHaveBeenCalledWith(saved.id)
+    expect(chats.archive).toHaveBeenCalledWith(saved.id)
+    expect(await api.unarchiveSession(saved.id)).toEqual({ ok: true })
+    expect(chats.unarchive).toHaveBeenCalledWith(saved.id)
     expect(await api.archiveSession({})).toEqual({ ok: false, message: 'Invalid request.' })
-    expect(await api.deleteChat(chat.id)).toEqual({ ok: true })
-    expect(chats.delete).toHaveBeenCalledWith(chat.id)
     // Told as they change.
-    chats.emit('changed', [chat])
     chats.emit('archived-changed', [archivedHere])
-    expect(remote.broadcast).toHaveBeenCalledWith('chatsChanged', [chat])
     expect(remote.broadcast).toHaveBeenCalledWith('archivedChanged', [archivedHere])
   })
 })
@@ -3914,22 +3694,17 @@ describe('the messages of routines', () => {
     expect(toldOfRoutines()).toEqual({ window: 4, computers: 4 })
   })
 
-  it('runs a global routine as a named chat with its prompt as first message', async () => {
-    const globalRoutine: Routine = { ...routineRecord, projectId: null }
-    routines.get.mockReturnValueOnce(globalRoutine)
-    routines.recordRun.mockReturnValueOnce({ ...globalRoutine, lastRunAt: 9_000 })
-
-    const result = await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
-    expect(chats.create).toHaveBeenCalledWith(claudeChatAgent, {
-      name: globalRoutine.name,
-      firstMessage: globalRoutine.prompt,
-    })
-    expect(result).toEqual({
-      ok: true,
-      kind: 'chat',
-      chat,
-      routine: { ...globalRoutine, lastRunAt: 9_000 },
-    })
+  it('runs no routine that has no project, for the window or for another computer', async () => {
+    const refused = { ok: false, message: 'A routine needs a project.' }
+    routines.get.mockReturnValueOnce({ ...routineRecord, projectId: null })
+    expect(await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })).toEqual(
+      refused,
+    )
+    routines.get.mockReturnValueOnce({ ...routineRecord, projectId: null })
+    expect(await hostApi().runRoutine({ routineId: 7, agentId: 'claude' })).toEqual(refused)
+    expect(chats.createSavedSession).not.toHaveBeenCalled()
+    expect(routines.recordRun).not.toHaveBeenCalled()
+    expect(toldOfRoutines()).toEqual({ window: 0, computers: 0 })
   })
 
   it('runs a local project routine as a saved session in the project folder', async () => {
@@ -4031,19 +3806,20 @@ describe('opening files by their paths', () => {
       expect(await read('images/a.png')).toMatchObject({ kind: 'image' })
       expect(await read('notes.txt')).toEqual(refused)
 
-      // Without a folder the window may show, as for a chat's of the chats' row.
-      for (const shown of [null, '/elsewhere']) {
-        expect(await open(shown, null, plan)).toBeNull()
-        expect(fileOpener.openNamed).toHaveBeenLastCalledWith(plan, null)
-      }
+      // Without a folder the window may show, as of a project removed meanwhile.
+      expect(await open('/elsewhere', null, plan)).toBeNull()
+      expect(fileOpener.openNamed).toHaveBeenLastCalledWith(plan, null)
       fs.writeFileSync(path.join(root, 'notes.md'), '# Notes\n')
-      const inChats = (file: string) =>
+      const inNoFolder = (file: string) =>
         invoke(IpcChannel.readFile, CHATS_FOLDER.projectRoot, null, `${outside}/${file}`)
-      expect(await inChats('notes.md')).toEqual(refused)
+      expect(await inNoFolder('notes.md')).toEqual(refused)
       fileOpener.openNamed.mockResolvedValueOnce(`${outside}/notes.md`)
-      expect(await open(null, null, path.join(root, 'notes.md'))).toBe(`${outside}/notes.md`)
-      expect(await inChats('notes.md')).toMatchObject({ kind: 'text', content: '# Notes\n' })
+      expect(await open('/elsewhere', null, path.join(root, 'notes.md'))).toBe(
+        `${outside}/notes.md`,
+      )
+      expect(await inNoFolder('notes.md')).toMatchObject({ kind: 'text', content: '# Notes\n' })
       fileOpener.openNamed.mockClear()
+      expect(await open(null, null, plan)).toBeNull()
       expect(await open(project.root, null, 7)).toBeNull()
       expect(await open(project.root, 7, plan)).toBeNull()
       expect(fileOpener.openNamed).not.toHaveBeenCalled()
@@ -4063,7 +3839,6 @@ describe('opening files by their paths', () => {
         id: 's1',
         projectRoot: root,
         worktreePath: null,
-        chatId: null,
         savedSessionId: null,
         toolId: 'shell',
         providerId: null,

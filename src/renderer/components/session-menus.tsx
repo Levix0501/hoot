@@ -65,48 +65,6 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
 }
 
 /**
- * The context menu of a chat, the same on its row in the sidebar and on its
- * tab: Rename…; Archive, which takes it to the settings' Archive page, as
- * the row's archive button does; and Close while it is open, as its close
- * button closes it. `testId` is the prefix of the items' test ids.
- */
-export function ChatMenu({ chatId, testId }: { chatId: string; testId: string }) {
-  const t = useMessages()
-  const open = useAppStore((state) => state.sessions.find((session) => session.chatId === chatId))
-  const startRenaming = useAppStore((state) => state.startRenamingChat)
-  const archive = useAppStore((state) => state.archiveSession)
-  const close = useAppStore((state) => state.closeChat)
-  return (
-    <ContextMenuContent
-      className={SESSION_MENU_CLASS}
-      finalFocus={focusAfterSessionMenu(() => useAppStore.getState().renamingChatId === chatId)}
-    >
-      <ContextMenuItem onClick={() => startRenaming(chatId)} data-testid={`${testId}-rename`}>
-        <PencilIcon />
-        {t.sessions.renameMenu}
-      </ContextMenuItem>
-      <ContextMenuItem onClick={() => void archive(chatId)} data-testid={`${testId}-archive`}>
-        <ArchiveIcon />
-        {t.sessions.archive}
-      </ContextMenuItem>
-      {open && (
-        <>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            variant="destructive"
-            onClick={() => close(chatId)}
-            data-testid={`${testId}-close`}
-          >
-            <XIcon />
-            {t.common.close}
-          </ContextMenuItem>
-        </>
-      )}
-    </ContextMenuContent>
-  )
-}
-
-/**
  * The context menu of a session Hoot does not keep, such as one started for
  * an issue, the same on its tab and on the rows that show it: Rename… and
  * Close, which takes it away.

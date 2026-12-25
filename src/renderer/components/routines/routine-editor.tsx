@@ -153,12 +153,17 @@ export function RoutineComposerDialog({
   }
 
   const isEdit = editingId !== null
-  const canSave = !saving && normalizeRoutineName(draft.name) !== '' && !promptEmpty
+  const canSave =
+    !saving &&
+    normalizeRoutineName(draft.name) !== '' &&
+    !promptEmpty &&
+    // It runs in its project.
+    draft.projectId !== null
 
   const allProjects = useIssueProjects()
   const computers = useComputers()
   // A routine stays on its computer: an edited one is offered that computer's
-  // projects alone, a new one every computer's, and No project is this one's.
+  // projects alone, a new one every computer's.
   const projects = useMemo(
     () => (editingId === null ? allProjects : projectsOfIssueComputer(allProjects, editingId)),
     [allProjects, editingId],
@@ -176,7 +181,7 @@ export function RoutineComposerDialog({
     if (saving) return
     const prompt = composer.current?.flush() ?? draft.prompt
     const currentDraft: RoutineDraft = { ...draft, prompt }
-    if (!isRoutineValid(currentDraft)) return
+    if (!isRoutineValid(currentDraft) || currentDraft.projectId === null) return
     setSaving(true)
     try {
       const saved =

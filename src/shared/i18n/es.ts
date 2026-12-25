@@ -44,7 +44,6 @@ export const es: Messages = {
     moreActions: (name) => `Más acciones de “${name}”`,
     newSessionIn: (name) => `Nueva sesión en “${name}”`,
     couldNotStartSession: 'No se pudo crear la sesión.',
-    couldNotStartChat: 'No se pudo iniciar el chat.',
     fullStop: '.',
     sentenceGap: ' ',
     comma: ', ',
@@ -88,7 +87,6 @@ export const es: Messages = {
     endSessionsAndQuit: 'Finalizar todas las sesiones y salir',
     file: 'Archivo',
     addProject: 'Añadir proyecto…',
-    newChat: 'Nuevo chat',
     splitRight: 'Dividir a la derecha',
     splitDown: 'Dividir hacia abajo',
     closeTab: 'Cerrar pestaña',
@@ -152,12 +150,9 @@ export const es: Messages = {
   sidebar: {
     label: 'Barra lateral',
     resize: 'Cambiar ancho de la barra lateral',
-    newChat: 'Nuevo chat',
     tasks: 'Tareas',
     routines: 'Rutinas',
     projects: 'Proyectos',
-    chats: 'Chats',
-    noChats: 'No hay chats',
     settings: 'Configuración',
   },
 
@@ -191,8 +186,6 @@ export const es: Messages = {
     renameMenu: 'Renombrar…',
     renameSession: 'Renombrar sesión',
     sessionName: 'Nombre de la sesión',
-    renameChat: 'Renombrar chat',
-    chatName: 'Nombre del chat',
     archive: 'Archivar',
     archiveNamed: (name) => `Archivar “${name}”`,
     closeNamed: (name) => `Cerrar “${name}”`,
@@ -214,13 +207,10 @@ export const es: Messages = {
     exists: 'La sesión ya existe.',
     closedBeforeStart: 'La sesión se cerró antes de iniciarse.',
     savedSessionGone: 'La sesión guardada ya no existe.',
-    chatGone: 'El chat ya no existe.',
     folderGone: (path) => `La carpeta ya no existe: ${path}`,
     notInstalled: (agent) => `${agent} no está instalado. Instálalo en la página Agentes.`,
     tooOld: (needed) => `${needed}. Actualízalo en la página Agentes.`,
     noIssueTo: (agent) => `No se pueden enviar tareas a ${agent}.`,
-    couldNotMakeFolder: (reason) => `No se pudo crear la carpeta del chat: ${reason}`,
-    noTrash: 'No hay ninguna Papelera a la que mover la carpeta.',
     couldNotWriteSettings: (reason) =>
       `No se pudo guardar la configuración de la sesión: ${reason}`,
     couldNotWriteProvider: (reason) => `No se pudo guardar el proveedor de la sesión: ${reason}`,
@@ -265,7 +255,6 @@ export const es: Messages = {
 
   archive: {
     none: 'No hay sesiones archivadas',
-    archivedChat: 'Chat archivado',
     archivedSession: 'Sesión archivada',
     unarchive: 'Desarchivar',
     deleteSession: 'Eliminar sesión',
@@ -677,8 +666,6 @@ export const es: Messages = {
     unavailableAgent: 'Agente no disponible',
     worktree: 'Worktree',
     local: 'Local',
-    global: 'Global',
-    globalOn: (computer) => `${computer} · Global`,
     noProjectOn: (computer) => `${computer} · Sin proyecto`,
     scopes: 'Ámbitos de las rutinas',
     allScopes: 'Todos los ámbitos',
@@ -713,6 +700,7 @@ export const es: Messages = {
     gone: 'La rutina ya no existe.',
     needsName: 'La rutina necesita un nombre.',
     needsInstructions: 'La rutina necesita instrucciones.',
+    needsProject: 'La rutina necesita un proyecto.',
   },
 
   computers: {
@@ -854,7 +842,7 @@ export const es: Messages = {
       default: 'Por defecto',
       makeDefault: 'Usar por defecto',
       defaultAgent: 'Agente por defecto',
-      defaultNote: 'Se usa en los chats nuevos.',
+      defaultNote: 'Se usa en las sesiones nuevas.',
       yolo: 'Modo YOLO',
       yoloNote: 'Los agentes actúan sin pedirte permiso.',
       reorder: (agent) => `Reordenar ${agent}`,
@@ -1307,8 +1295,6 @@ export const es: Messages = {
 
   phone: {
     name: 'Teléfono',
-    chat: 'Chat',
-    newChat: 'Nuevo chat',
     needsYou: 'Te esperan',
     scanQrCode: 'Escanear código QR',
     enterManually: 'Escribir manualmente',
@@ -1325,7 +1311,6 @@ export const es: Messages = {
     noAnswer: 'No se pudo interpretar la respuesta del equipo.',
     noReason: 'El equipo no indicó qué salió mal.',
     sessionGone: 'La sesión ya no existe.',
-    chatGone: 'El chat ya no existe.',
     issueGone: 'La tarea ya no existe.',
     agentStarting: 'El agente se está iniciando.',
     couldNotStartAgent: 'No se pudo iniciar el agente.',

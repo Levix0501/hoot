@@ -96,15 +96,6 @@ const api: HootApi = {
     subscribe(IpcChannel.sessionHostStatusChanged, listener),
   stopAllSessions: () => ipcRenderer.invoke(IpcChannel.stopAllSessions),
   restartSessionHost: () => ipcRenderer.invoke(IpcChannel.restartSessionHost),
-  listChats: () => ipcRenderer.invoke(IpcChannel.listChats),
-  createChat: (agentId, computerId) =>
-    computerId === undefined
-      ? ipcRenderer.invoke(IpcChannel.createChat, agentId)
-      : ipcRenderer.invoke(IpcChannel.createChat, agentId, computerId),
-  renameChat: (id, name) => ipcRenderer.send(IpcChannel.renameChat, id, name),
-  setChatTitle: (id, title) => ipcRenderer.send(IpcChannel.setChatTitle, id, title),
-  deleteChat: (id) => ipcRenderer.invoke(IpcChannel.deleteChat, id),
-  onChatsChanged: (listener) => subscribe(IpcChannel.chatsChanged, listener),
   listSavedSessions: () => ipcRenderer.invoke(IpcChannel.listSavedSessions),
   createSavedSession: (projectRoot, worktreePath, agentId) =>
     ipcRenderer.invoke(IpcChannel.createSavedSession, projectRoot, worktreePath, agentId),
@@ -123,7 +114,6 @@ const api: HootApi = {
   onWindowMaximizedChanged: (listener) => subscribe(IpcChannel.windowMaximizedChanged, listener),
   setSidebarOpen: (open) => ipcRenderer.send(IpcChannel.setSidebarOpen, open),
   setSidebarWidth: (width) => ipcRenderer.send(IpcChannel.setSidebarWidth, width),
-  setSidebarTab: (tab) => ipcRenderer.send(IpcChannel.setSidebarTab, tab),
   setSidebarProject: (root) => ipcRenderer.send(IpcChannel.setSidebarProject, root),
   setProjectExpanded: (projectId, expanded) =>
     ipcRenderer.send(IpcChannel.setProjectExpanded, projectId, expanded),

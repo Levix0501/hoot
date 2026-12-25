@@ -1,4 +1,4 @@
-import { FolderIcon, GlobeIcon, LayersIcon, SearchIcon, XIcon } from 'lucide-react'
+import { FolderIcon, LayersIcon, SearchIcon, XIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
 import type { Project } from '../../../shared/ipc'
 import type { Routine } from '../../../shared/routines'
@@ -59,11 +59,11 @@ function useSearchFocusShortcut(inputRef: RefObject<HTMLInputElement | null>) {
 }
 
 function RoutineScopeIcon({ kind, className }: { kind: RoutineScopeKind; className?: string }) {
-  const Icon = kind === 'project' ? FolderIcon : kind === 'global' ? GlobeIcon : LayersIcon
+  const Icon = kind === 'project' ? FolderIcon : LayersIcon
   return <Icon aria-hidden className={cn('size-3.5 shrink-0', className)} />
 }
 
-/** Searchable Combobox for filtering routines by scope (`All scopes`, a project, or `Global`). */
+/** Searchable Combobox for filtering routines by scope (`All scopes`, or a project). */
 export function RoutineScopeCombobox({
   options,
   value,
@@ -138,9 +138,7 @@ export function RoutineScopeCombobox({
               data-testid={
                 option.kind === 'all'
                   ? 'routine-scope-option-all'
-                  : option.kind === 'global'
-                    ? 'routine-scope-option-global'
-                    : `routine-scope-option-project-${option.value}`
+                  : `routine-scope-option-project-${option.value}`
               }
             >
               <RoutineScopeIcon kind={option.kind} className="size-4 text-muted-foreground" />

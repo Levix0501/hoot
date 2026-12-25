@@ -94,7 +94,7 @@ interface SessionRecord {
   exitWaiters: Array<() => void>
   /** The launch's cleanup, until it has run. */
   cleanup: (() => void) | null
-  /** User-given custom name for non-chat sessions, synced with the daemon. */
+  /** User-given custom name for sessions that are no saved session's, synced with the daemon. */
   customName: string | null
   /** When the session was created (ms since Unix epoch). */
   createdAt: number
@@ -212,7 +212,8 @@ export class SessionManager extends EventEmitter<{
    * Takes in the sessions the background pty host daemon holds as Hoot
    * attaches to it: as Hoot starts or restarts after an update, every one;
    * as it attaches again after the connection failed, those it knows are
-   * brought up to date, ending those the daemon ended or no longer has.
+   * brought up to date, ending those the daemon ended or no longer has. One
+   * an earlier Hoot started for a chat is ended instead (see `endChat`).
    */
   restore(daemonSessions: readonly PtySessionRecord[]): RestoredSessions {
     const byId = new Map(daemonSessions.map((daemon) => [daemon.id, daemon]))
@@ -241,6 +242,10 @@ export class SessionManager extends EventEmitter<{
     for (const daemon of daemonSessions) {
       if (!daemon.meta || this.records.has(daemon.id)) continue
       const meta = daemon.meta
+      if (meta.chatId !== null) {
+        void this.endChat(daemon.id)
+        continue
+      }
       const exit: SessionExit | null =
         daemon.status === 'exited' && daemon.exit !== null ? exitOf(daemon.exit) : null
       const program =
@@ -249,7 +254,6 @@ export class SessionManager extends EventEmitter<{
         id: daemon.id,
         projectRoot: meta.projectRoot,
         worktreePath: meta.worktreePath,
-        chatId: meta.chatId,
         savedSessionId: meta.savedSessionId,
         toolId: meta.toolId,
         providerId: meta.providerId,
@@ -293,7 +297,7 @@ export class SessionManager extends EventEmitter<{
         }
       }
       // One that ended while Hoot was away, which the window keeps showing:
-      // its chat reads what its run did.
+      // its saved session reads what its run did.
       if (exit !== null) this.emit('updated', { ...info })
     }
 
@@ -347,7 +351,7 @@ export class SessionManager extends EventEmitter<{
     if (this.records.has(id)) this.options.host.noteUnread?.(id, unread)
   }
 
-  /** Updates the user-given name for a non-chat session so it survives reconnects. */
+  /** Updates the user-given name for a session that is no saved session's, so it survives reconnects. */
   setCustomName(id: string, customName: string | null): void {
     const record = this.records.get(id)
     if (!record || record.customName === customName) return
@@ -418,11 +422,6 @@ export class SessionManager extends EventEmitter<{
     return this.records.get(id)?.info.toolId ?? null
   }
 
-  /** The chat whose agent the session runs, if any. */
-  chatIdOf(id: string): string | null {
-    return this.records.get(id)?.info.chatId ?? null
-  }
-
   /** The saved session whose agent the session runs, if any. */
   savedSessionIdOf(id: string): string | null {
     return this.records.get(id)?.info.savedSessionId ?? null
@@ -436,30 +435,26 @@ export class SessionManager extends EventEmitter<{
   }
 
   /**
-   * Whether a session of a project's worktree, other than a chat, is open:
-   * starting, running, or ended without being closed, as its tab stays.
+   * Whether a session of a project's worktree is open: starting, running, or
+   * ended without being closed, as its tab stays.
    */
   hasOpenIn(projectRoot: string, worktreePath: string): boolean {
     return [...this.records.values()].some(
       (record) =>
-        record.info.chatId === null &&
-        record.info.projectRoot === projectRoot &&
-        record.info.worktreePath === worktreePath,
+        record.info.projectRoot === projectRoot && record.info.worktreePath === worktreePath,
     )
   }
 
   /**
-   * Closes the open sessions of a project's worktree, other than chats (see
-   * `hasOpenIn`), as before a worktree that is gone is removed: settles once
-   * their processes have ended.
+   * Closes the open sessions of a project's worktree (see `hasOpenIn`), as
+   * before a worktree that is gone is removed: settles once their processes
+   * have ended.
    */
   async closeIn(projectRoot: string, worktreePath: string): Promise<void> {
     const ids = [...this.records.values()]
       .filter(
         (record) =>
-          record.info.chatId === null &&
-          record.info.projectRoot === projectRoot &&
-          record.info.worktreePath === worktreePath,
+          record.info.projectRoot === projectRoot && record.info.worktreePath === worktreePath,
       )
       .map((record) => record.info.id)
     await Promise.all(ids.map((id) => this.close(id)))
@@ -475,27 +470,25 @@ export class SessionManager extends EventEmitter<{
   }
 
   /**
-   * Closes the sessions of a chat or saved session, by its id, whether they
-   * are starting, running or ended, as before it is archived or deleted:
-   * settles once their processes have ended.
+   * Closes the sessions of a saved session, by its id, whether they are
+   * starting, running or ended, as before it is archived or deleted: settles
+   * once their processes have ended.
    */
   async closeOf(chatId: string): Promise<void> {
     const ids = [...this.records.values()]
-      .filter((record) => record.info.chatId === chatId || record.info.savedSessionId === chatId)
+      .filter((record) => record.info.savedSessionId === chatId)
       .map((record) => record.info.id)
     await Promise.all(ids.map((id) => this.close(id)))
   }
 
   /**
-   * Whether a session of a chat or saved session, by its id, is starting or
-   * running, other than one being closed.
+   * Whether a session of a saved session, by its id, is starting or running,
+   * other than one being closed.
    */
   runsOf(chatId: string): boolean {
     return [...this.records.values()].some(
       (record) =>
-        (record.info.chatId === chatId || record.info.savedSessionId === chatId) &&
-        isRunning(record) &&
-        record.closing === null,
+        record.info.savedSessionId === chatId && isRunning(record) && record.closing === null,
     )
   }
 
@@ -517,7 +510,6 @@ export class SessionManager extends EventEmitter<{
         id: request.id,
         projectRoot: request.projectRoot,
         worktreePath: request.worktreePath,
-        chatId: request.chatId ?? null,
         savedSessionId: request.savedSessionId ?? null,
         toolId: request.toolId,
         providerId: agent?.provider?.id ?? null,
@@ -568,7 +560,7 @@ export class SessionManager extends EventEmitter<{
           meta: {
             projectRoot: record.info.projectRoot,
             worktreePath: record.info.worktreePath,
-            chatId: record.info.chatId,
+            chatId: null,
             savedSessionId: record.info.savedSessionId,
             toolId: record.info.toolId,
             providerId: record.info.providerId,
@@ -633,11 +625,9 @@ export class SessionManager extends EventEmitter<{
     const record = this.records.get(id)
     if (record && !record.starting && record.info.status === 'running') {
       this.options.host.write(id, data, binary)
-      // What the user types, for a chat or saved session: the commands that
-      // leave its conversation for another, for the name it shows.
-      if (!binary && (record.info.chatId !== null || record.info.savedSessionId !== null)) {
-        this.emit('input', id, data)
-      }
+      // What the user types, for a saved session: the commands that leave its
+      // conversation for another, for the name it shows.
+      if (!binary && record.info.savedSessionId !== null) this.emit('input', id, data)
     }
   }
 
@@ -710,6 +700,18 @@ export class SessionManager extends EventEmitter<{
     this.options.host.kill(id, 'SIGKILL')
     if (record.pid) this.signalProcessGroup(record.pid, 'SIGKILL')
     await this.within(exited, this.killTimeoutMs)
+  }
+
+  /**
+   * Ends a session the daemon kept from an earlier Hoot that started it for a
+   * chat, which this one has none of: SIGHUP first, then SIGKILL, which does
+   * nothing once its process has ended.
+   */
+  private async endChat(id: string): Promise<void> {
+    this.options.host.kill(id, 'SIGHUP')
+    await delay(this.killTimeoutMs)
+    this.options.host.kill(id, 'SIGKILL')
+    this.options.host.remove?.(id)
   }
 
   private waitForExit(record: SessionRecord): Promise<void> {

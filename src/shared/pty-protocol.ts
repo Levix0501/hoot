@@ -27,12 +27,16 @@ export const PTY_PROTOCOL_VERSION = 1
 export interface PtySessionMetadata {
   projectRoot: string
   worktreePath: string | null
+  /**
+   * The chat a Hoot that still had chats started the session for, which ends
+   * once this one finds it; `null` for every session this one starts.
+   */
   chatId: string | null
   savedSessionId: string | null
   toolId: ToolId
   providerId: string | null
   issueId: number | null
-  /** User-given name for a non-chat session, if any. */
+  /** User-given name for a session that is no saved session's, if any. */
   customName: string | null
   /** When the session was created, in milliseconds since the Unix epoch. */
   createdAt: number

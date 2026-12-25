@@ -37,10 +37,10 @@ export function listedProject(
 }
 
 /**
- * The project the sidebar shows while Projects is chosen, of `projects` and
- * the projects `computers` listed last: the one chosen, by its root, while
- * it is listed; otherwise the first of this computer's, or without any, the
- * first of another computer's; `null` without any project.
+ * The project the sidebar shows, of `projects` and the projects `computers`
+ * listed last: the one chosen, by its root, while it is listed; otherwise
+ * the first of this computer's, or without any, the first of another
+ * computer's; `null` without any project.
  */
 export function sidebarProjectOf(
   projects: readonly Project[],

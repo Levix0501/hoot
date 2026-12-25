@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { defaultSessionName, sessionName } from '../../shared/session'
-import { chatName, type ChatInfo, type SavedSessionInfo } from '../../shared/chats'
+import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { Button } from './ui/button'
@@ -111,7 +111,7 @@ export function RenameSessionDialog() {
   )
 }
 
-/** Renames a saved session, as a chat's rename dialog renames a chat. */
+/** Renames a saved session, as a session's rename dialog renames a session. */
 export function RenameSavedSessionDialog() {
   const t = useMessages()
   const saved = useAppStore((state) =>
@@ -142,44 +142,6 @@ export function RenameSavedSessionDialog() {
             ariaLabel={t.sessions.sessionName}
             testId="saved-session-rename-input"
             onRename={(name) => finishRenaming(shown.id, name)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** Renames a chat, as a session's rename dialog renames a session. */
-export function RenameChatDialog() {
-  const t = useMessages()
-  const chat = useAppStore((state) =>
-    state.chats.find((candidate) => candidate.id === state.renamingChatId),
-  )
-  const finishRenamingChat = useAppStore((state) => state.finishRenamingChat)
-  const [shown, setShown] = useState<ChatInfo | undefined>(chat)
-  if (chat && chat !== shown) setShown(chat)
-
-  return (
-    <Dialog
-      open={chat !== undefined}
-      onOpenChange={(open) => {
-        if (!open && chat) finishRenamingChat(chat.id, null)
-      }}
-    >
-      <DialogContent
-        showCloseButton={false}
-        finalFocus={focusAfterOverlay}
-        data-testid="rename-chat-dialog"
-      >
-        {shown && (
-          <RenameForm
-            key={shown.id}
-            title={t.sessions.renameChat}
-            name={chatName(shown)}
-            placeholder={defaultSessionName(shown.toolId, shown.title)}
-            ariaLabel={t.sessions.chatName}
-            testId="chat-rename-input"
-            onRename={(name) => finishRenamingChat(shown.id, name)}
           />
         )}
       </DialogContent>

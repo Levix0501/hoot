@@ -60,7 +60,6 @@ function session(issueId: number | null, changes: Partial<WorkSession> = {}): Wo
     id: `session-${nextSession++}`,
     projectRoot: ROOT,
     worktreePath: issueId === null ? null : worktree(issueId).path,
-    chatId: null,
     providerId: null,
     createdAt: nextSession,
     toolId: 'claude',
@@ -283,14 +282,11 @@ describe('workItems', () => {
     expect(items[4]).toMatchObject({ stage: 'needs-you', state: 'idle' })
   })
 
-  it('goes by agent sessions only, not by Terminal sessions or chats', () => {
+  it('goes by agent sessions only, not by Terminal sessions', () => {
     const work = source({
       issues: [issue(1)],
       worktrees: { [ROOT]: [worktree(1)] },
-      sessions: [
-        session(1, { toolId: 'shell', programStatus: null }),
-        session(1, { chatId: 'chat-1', programStatus: 'working' }),
-      ],
+      sessions: [session(1, { toolId: 'shell', programStatus: null })],
     })
     expect(workItems(work)[0]).toMatchObject({
       stage: 'needs-you',

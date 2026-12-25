@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import tls, { type TLSSocket } from 'node:tls'
 import { createBirpc } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
-import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import { messages } from '../../shared/i18n/messages'
 import type { Issue } from '../../shared/issues'
@@ -382,7 +382,6 @@ export interface RemoteComputersEvents {
   'session-renamed': [id: string, name: string | null]
   'session-resized': [id: string, cols: number, rows: number]
   'saved-sessions-changed': []
-  'chats-changed': []
   'archived-changed': []
   'worktrees-changed': [root: string, worktrees: WorktreeInfo[]]
   'worktrees-removed': [root: string, paths: string[]]
@@ -411,7 +410,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
       store: RemoteStore
       /** This computer's name, as the others show it. */
       name(): string
-      /** Whether this computer has a session or chat of its own by an id. */
+      /** Whether this computer has a session of its own, saved or not, by an id. */
       isLocal?(id: string): boolean
       /** For tests: how long a call waits for its answer, but one of `UNTIMED_HOST_CALLS`. */
       callTimeoutMs?: number
@@ -429,11 +428,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
     return [...this.mirrors.values()].flatMap((mirror) => mirror.listSavedSessions())
   }
 
-  chats(): ChatInfo[] {
-    return [...this.mirrors.values()].flatMap((mirror) => mirror.listChats())
-  }
-
-  /** The chats and saved sessions the computers archived. */
+  /** The saved sessions the computers archived. */
   archived(): ArchivedSessionInfo[] {
     return [...this.mirrors.values()].flatMap((mirror) => mirror.listArchived())
   }
@@ -483,14 +478,10 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
     return [...this.mirrors.values()].find((mirror) => mirror.hasSavedSession(id))
   }
 
-  ofChat(id: string): ComputerMirror | undefined {
-    return [...this.mirrors.values()].find((mirror) => mirror.hasChat(id))
-  }
-
-  /** The computer of a chat or saved session the window knows, archived or not. */
+  /** The computer of a saved session the window knows, archived or not. */
   ofRecord(id: string): ComputerMirror | undefined {
     return [...this.mirrors.values()].find(
-      (mirror) => mirror.hasChat(id) || mirror.hasSavedSession(id) || mirror.hasArchived(id),
+      (mirror) => mirror.hasSavedSession(id) || mirror.hasArchived(id),
     )
   }
 
@@ -649,10 +640,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         [...this.mirrors.values()].some(
           (other) =>
             other !== mirror &&
-            (other.hasSession(id) ||
-              other.hasSavedSession(id) ||
-              other.hasChat(id) ||
-              other.hasArchived(id)),
+            (other.hasSession(id) || other.hasSavedSession(id) || other.hasArchived(id)),
         ),
       events: {
         sessionData: (...args) => this.emit('session-data', ...args),
@@ -664,7 +652,6 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         sessionRenamed: (...args) => this.emit('session-renamed', ...args),
         sessionResized: (...args) => this.emit('session-resized', ...args),
         savedSessionsChanged: () => this.emit('saved-sessions-changed'),
-        chatsChanged: () => this.emit('chats-changed'),
         archivedChanged: () => this.emit('archived-changed'),
         worktreesChanged: (...args) => this.emit('worktrees-changed', ...args),
         worktreesRemoved: (...args) => this.emit('worktrees-removed', ...args),

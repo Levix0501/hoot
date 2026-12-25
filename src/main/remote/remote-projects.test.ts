@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { BirpcReturn } from 'birpc'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
@@ -28,6 +28,7 @@ import { listenOnFirstFree, listingParts, type HostApi } from './remote-host'
 import {
   hostAgent,
   MAX_REMOTE_ADDED_FILE_BYTES,
+  sentSession,
   type ClientFunctions,
   type HostFunctions,
   type HostState,
@@ -54,7 +55,6 @@ const SESSION: SessionInfo = {
   id: '6f1d2c1e-0000-4000-8000-000000000001',
   projectRoot: ROOT,
   worktreePath: WORKTREE,
-  chatId: null,
   savedSessionId: 'saved-1',
   toolId: 'claude',
   providerId: 'anthropic',
@@ -90,17 +90,6 @@ const SAVED: SavedSessionInfo = {
   providerId: 'anthropic',
   model: null,
   agentId: 'claude',
-}
-
-const CHATS = '/Users/someone/.hoot/chats/claude-code'
-
-const CHAT: ChatInfo = {
-  ...SAVED,
-  id: 'chat-1',
-  folder: CHATS,
-  projectRoot: null,
-  worktreePath: null,
-  title: 'Plan the trip',
 }
 
 /** A saved session archived. */
@@ -195,10 +184,6 @@ function fakeApi(
     renameSavedSession: vi.fn<HostApi['renameSavedSession']>(),
     setSavedSessionTitle: vi.fn<HostApi['setSavedSessionTitle']>(),
     deleteSavedSession: vi.fn<HostApi['deleteSavedSession']>(async () => ({ ok: true })),
-    createChat: vi.fn<HostApi['createChat']>(async () => ({ ok: false, message: 'Not now.' })),
-    renameChat: vi.fn<HostApi['renameChat']>(),
-    setChatTitle: vi.fn<HostApi['setChatTitle']>(),
-    deleteChat: vi.fn<HostApi['deleteChat']>(async () => ({ ok: true })),
     archiveSession: vi.fn<HostApi['archiveSession']>(async () => ({ ok: true, archived: true })),
     unarchiveSession: vi.fn<HostApi['unarchiveSession']>(async () => ({ ok: true })),
     listFolder: vi.fn<HostApi['listFolder']>(async () => ({ kind: 'missing' })),
@@ -276,9 +261,9 @@ function fakeApi(
 }
 
 const STATE: HostState = {
-  sessions: [SESSION, TERMINAL],
+  sessions: [SESSION, TERMINAL].map(sentSession),
   savedSessions: [SAVED],
-  chats: [CHAT],
+  chats: [],
   archived: [ARCHIVED],
   worktrees: { [ROOT]: [WORKTREE_INFO] },
   projectFolders: { [ROOT]: FOLDER },
@@ -325,7 +310,6 @@ function listen(client: RemoteService): Heard[] {
     'session-renamed',
     'session-resized',
     'saved-sessions-changed',
-    'chats-changed',
     'archived-changed',
     'worktrees-changed',
     'worktrees-removed',
@@ -413,14 +397,12 @@ describe('the projects of another computer', () => {
       [at(ROOT)]: [{ ...WORKTREE_INFO, path: at(WORKTREE) }],
     })
     expect(client.computers.projectFolders()).toEqual({ [at(ROOT)]: FOLDER })
-    expect(client.computers.chats()).toEqual([{ ...CHAT, folder: at(CHATS) }])
     expect(client.computers.archived()).toEqual([
       { ...ARCHIVED, folder: at(WORKTREE), projectRoot: at(ROOT), worktreePath: at(WORKTREE) },
     ])
-    // The window hears of the saved sessions, chats and worktrees before the sessions below them.
+    // The window hears of the saved sessions and worktrees before the sessions below them.
     expect(heard.map(([event]) => event)).toEqual([
       'saved-sessions-changed',
-      'chats-changed',
       'archived-changed',
       'worktrees-changed',
       'project-folder-changed',
@@ -467,7 +449,7 @@ describe('the projects of another computer', () => {
 
     host.broadcast('sessionData', SESSION.id, 'output', 13)
     host.broadcast('sessionData', TERMINAL.id, 'more', null)
-    host.broadcast('sessionUpdated', { ...SESSION, status: 'exited', exit: null })
+    host.broadcast('sessionUpdated', sentSession({ ...SESSION, status: 'exited', exit: null }))
     const report: HookEventReport = { event: 'Stop', startedAt: 6, subagent: false, turn: null }
     host.broadcast('sessionHookEvent', SESSION.id, { ...report, folder: WORKTREE })
     host.broadcast('sessionRenamed', TERMINAL.id, 'Build')
@@ -566,13 +548,11 @@ describe('the projects of another computer', () => {
       ...request,
       projectRoot: ROOT,
       worktreePath: WORKTREE,
-      chatId: null,
       agentId: null,
       issueId: null,
     })
-    // Not a chat's in a worktree, an issue's, or one in another computer's folder.
+    // Not an issue's, or one in another computer's folder.
     const refused = { ok: false, message: 'Invalid session request.' }
-    expect(await computer.startSession({ ...request, chatId: 'chat-1' })).toEqual(refused)
     expect(await computer.startSession({ ...request, issueId: 3 })).toEqual(refused)
     expect(await computer.startSession({ ...request, projectRoot: ROOT })).toEqual(refused)
     expect(
@@ -591,11 +571,11 @@ describe('the projects of another computer', () => {
     const started: SessionInfo = { ...TERMINAL, id: '6f1d2c1e-0000-4000-8000-000000000004' }
     api.startSession.mockImplementation(async () => {
       // As the host's Hoot does: it tells every computer, then answers.
-      host.broadcast('sessionsAdded', [started])
+      host.broadcast('sessionsAdded', [sentSession(started)])
       host.broadcast('sessionData', started.id, 'prompt', 1)
-      host.broadcast('sessionUpdated', { ...started, program: 'vim' })
-      state = { ...state, sessions: [...state.sessions, started] }
-      return { ok: true as const, session: started } as never
+      host.broadcast('sessionUpdated', sentSession({ ...started, program: 'vim' }))
+      state = { ...state, sessions: [...state.sessions, sentSession(started)] }
+      return { ok: true as const, session: sentSession(started) } as never
     })
     const computer = client.computers.ofPath(at(ROOT))!
 
@@ -627,8 +607,7 @@ describe('the projects of another computer', () => {
         // One in a folder that is no path, and one of an agent this Hoot does not know.
         { ...TERMINAL, projectRoot: 'relative/folder' },
         { ...TERMINAL, toolId: 'unknown' as never },
-      ],
-      chats: [CHAT, { ...CHAT, id: 'chat-2', folder: 'relative/folder' }],
+      ].map(sentSession),
       archived: [ARCHIVED, { ...ARCHIVED, id: 'saved-3', archivedAt: 'yesterday' as never }],
       worktrees: { [ROOT]: [WORKTREE_INFO, { ...WORKTREE_INFO, path: '' }], relative: [] },
       agents: [...AGENTS, { ...AGENTS[0]!, harness: 'unknown' as never }],
@@ -637,7 +616,6 @@ describe('the projects of another computer', () => {
     expect(client.computers.worktrees()).toEqual({
       [at(ROOT)]: [{ ...WORKTREE_INFO, path: at(WORKTREE) }],
     })
-    expect(client.computers.chats().map((chat) => chat.id)).toEqual([CHAT.id])
     expect(client.computers.archived().map((entry) => entry.id)).toEqual([ARCHIVED.id])
     expect(client.getState().computers[0]?.agents).toEqual(AGENTS)
     heard.length = 0
@@ -652,16 +630,50 @@ describe('the projects of another computer', () => {
     expect(client.computers.projectFolders()).toEqual({ [at(ROOT)]: FOLDER })
   })
 
-  it('never take a session or chat of this computer’s for the host’s', async () => {
+  it('leave out the chats of a computer of an earlier version, and all else of them', async () => {
+    const chats = '/Users/someone/.hoot/chats/claude-code'
+    const chat = {
+      ...SAVED,
+      id: 'chat-1',
+      folder: chats,
+      projectRoot: null,
+      worktreePath: null,
+    }
+    const ofChat = { ...TERMINAL, id: 'chat-session-1', projectRoot: chats, chatId: chat.id }
+    const { host, client, heard } = await connect(() => ({
+      ...STATE,
+      sessions: [SESSION, ofChat] as never[],
+      chats: [chat] as never[],
+      archived: [ARCHIVED, { ...chat, id: 'chat-2', archivedAt: 9 } as never],
+    }))
+    expect(client.computers.sessions().map((session) => session.id)).toEqual([SESSION.id])
+    expect(client.computers.savedSessions().map((session) => session.id)).toEqual([SAVED.id])
+    expect(client.computers.archived().map((entry) => entry.id)).toEqual([ARCHIVED.id])
+    expect(client.getState().computers[0]?.agents).toEqual(AGENTS)
+    heard.length = 0
+
+    // One opened, renamed and closed there: it is none of the window's.
+    const earlier = host as unknown as { broadcast(event: string, ...args: unknown[]): void }
+    earlier.broadcast('sessionsAdded', [{ ...ofChat, id: 'chat-session-2' }])
+    earlier.broadcast('sessionUpdated', { ...ofChat, status: 'exited' })
+    earlier.broadcast('sessionData', ofChat.id, 'output', 1)
+    earlier.broadcast('chatsChanged', [{ ...chat, customName: 'Trip' }])
+    earlier.broadcast('sessionClosed', ofChat.id)
+    host.broadcast('sessionRenamed', SESSION.id, 'Last')
+    await vi.waitFor(() => expect(heard.at(-1)?.[0]).toBe('session-renamed'))
+    expect(heard).toEqual([['session-renamed', SESSION.id, 'Last']])
+    expect(client.getState().computers[0]?.connection).toBe('connected')
+  })
+
+  it('never take a session of this computer’s for the host’s', async () => {
     const { client } = await connect(() => STATE, {
-      isLocal: (id) => [TERMINAL.id, SAVED.id, CHAT.id, ARCHIVED.id].includes(id),
+      isLocal: (id) => [TERMINAL.id, SAVED.id, ARCHIVED.id].includes(id),
     })
     expect(client.computers.sessions().map((session) => session.id)).toEqual([SESSION.id])
     expect(client.computers.savedSessions()).toEqual([])
-    expect(client.computers.chats()).toEqual([])
     expect(client.computers.archived()).toEqual([])
     expect(client.computers.ofSession(TERMINAL.id)).toBeUndefined()
-    expect(client.computers.ofRecord(CHAT.id)).toBeUndefined()
+    expect(client.computers.ofRecord(ARCHIVED.id)).toBeUndefined()
   })
 
   it('show again the sessions the window kept while the connection was down, as they are', async () => {
@@ -674,7 +686,8 @@ describe('the projects of another computer', () => {
     // The window keeps what it showed.
     expect(client.computers.sessions()).toHaveLength(2)
     const added: SessionInfo = { ...TERMINAL, id: '6f1d2c1e-0000-4000-8000-000000000005' }
-    state = { ...state, sessions: [{ ...SESSION, status: 'exited' }, added] }
+    const exited: SessionInfo = { ...SESSION, status: 'exited' }
+    state = { ...state, sessions: [exited, added].map(sentSession) }
     await host.setSharing(true)
     client.reconnectComputer(id)
     await vi.waitFor(() => expect(heard.map(([event]) => event)).toContain('sessions-reconnected'))
@@ -697,9 +710,8 @@ describe('the projects of another computer', () => {
     const { client, api, at } = await connect(
       () => ({
         ...STATE,
-        sessions: [session],
+        sessions: [sentSession(session)],
         savedSessions: [saved],
-        chats: [],
         archived: [],
         worktrees: { [root]: [worktreeInfo] },
         projectFolders: { [root]: FOLDER },
@@ -1041,13 +1053,11 @@ describe('the projects of another computer', () => {
       ['session-closed', SESSION.id],
       ['session-closed', TERMINAL.id],
       ['saved-sessions-changed'],
-      ['chats-changed'],
       ['archived-changed'],
       ['worktrees-changed', at(ROOT), []],
     ])
     expect(client.computers.sessions()).toEqual([])
     expect(client.computers.savedSessions()).toEqual([])
-    expect(client.computers.chats()).toEqual([])
     expect(client.computers.archived()).toEqual([])
     expect(client.computers.ofPath(at(ROOT))).toBeUndefined()
   })
@@ -1322,106 +1332,46 @@ describe('the queue and the chat of a computer connected to this one', () => {
   })
 })
 
-describe('the chats and the archive of another computer', () => {
-  it('pass on what happens to them there, under its paths', async () => {
+describe('the archive of another computer', () => {
+  it('pass on what happens to it there, under its paths', async () => {
     const { host, client, heard, at } = await connect()
     heard.length = 0
 
-    const renamed = { ...CHAT, customName: 'Trip' }
-    host.broadcast('chatsChanged', [renamed, { ...CHAT, id: 'chat-2', toolId: 'unknown' as never }])
-    host.broadcast('archivedChanged', [])
-    await vi.waitFor(() => expect(heard).toHaveLength(2))
-    expect(heard).toEqual([['chats-changed'], ['archived-changed']])
-    expect(client.computers.chats()).toEqual([{ ...renamed, folder: at(CHATS) }])
-    expect(client.computers.archived()).toEqual([])
+    const other = { ...ARCHIVED, id: 'saved-4', worktreePath: null, folder: ROOT }
+    host.broadcast('archivedChanged', [
+      ARCHIVED,
+      other,
+      { ...ARCHIVED, id: 'saved-5', toolId: 'unknown' as never },
+    ])
+    await vi.waitFor(() => expect(heard).toEqual([['archived-changed']]))
+    expect(client.computers.archived()).toEqual([
+      { ...ARCHIVED, folder: at(WORKTREE), projectRoot: at(ROOT), worktreePath: at(WORKTREE) },
+      { ...other, folder: at(ROOT), projectRoot: at(ROOT) },
+    ])
   })
 
-  it('start a session of a chat there, in its folder, and only of one it has', async () => {
-    const { client, api, at } = await connect()
-    const computer = client.computers.ofRecord(CHAT.id)!
-    expect(client.computers.ofChat(CHAT.id)).toBe(computer)
+  it('pass on what the window does with it', async () => {
+    const { client, api } = await connect()
+    const computer = client.computers.ofRecord(SAVED.id)!
     expect(client.computers.ofRecord(ARCHIVED.id)).toBe(computer)
-    const started: SessionInfo = {
-      ...TERMINAL,
-      id: '6f1d2c1e-0000-4000-8000-000000000009',
-      projectRoot: CHATS,
-      chatId: CHAT.id,
-      toolId: 'claude',
-    }
-    api.startSession.mockResolvedValueOnce({ ok: true, session: started })
-    const request: StartSessionRequest = {
-      id: started.id,
-      projectRoot: at(CHATS),
-      worktreePath: null,
-      chatId: CHAT.id,
-      toolId: 'claude',
-      issueId: null,
-      cols: 80,
-      rows: 24,
-    }
-    expect(await computer.startSession(request)).toEqual({
-      ok: true,
-      session: { ...started, projectRoot: at(CHATS), issueId: null },
-    })
-    expect(api.startSession).toHaveBeenCalledWith({
-      ...request,
-      projectRoot: CHATS,
-      savedSessionId: null,
-      agentId: null,
-    })
-    for (const refused of [
-      { ...request, id: 'other-1', chatId: 'chat-2' },
-      { ...request, id: 'other-2', worktreePath: at(WORKTREE) },
-    ]) {
-      expect(await computer.startSession(refused)).toEqual({
-        ok: false,
-        message: 'Invalid session request.',
-      })
-    }
-    expect(api.startSession).toHaveBeenCalledTimes(1)
-  })
-
-  it('pass on what the window does with them, which the host lists before it answers', async () => {
-    const { host, client, api, at } = await connect()
-    const computer = client.computers.ofChat(CHAT.id)!
-    const made = { ...CHAT, id: 'chat-3', folder: '/Users/someone/.hoot/chats/codex-1' }
-    api.createChat.mockImplementationOnce(async () => {
-      host.broadcast('chatsChanged', [made, CHAT])
-      return { ok: true, chat: made }
-    })
-    expect(await computer.createChat('agent-2')).toEqual({
-      ok: true,
-      chat: { ...made, folder: at(made.folder) },
-    })
-    expect(api.createChat).toHaveBeenCalledWith('agent-2')
-    // One the host did not list is not taken.
-    api.createChat.mockResolvedValueOnce({ ok: true, chat: { ...made, id: 'chat-4' } })
-    expect(await computer.createChat('agent-2')).toEqual({
-      ok: false,
-      message: 'Mac mini answered in a way this Hoot cannot read.',
-    })
-    computer.renameChat(CHAT.id, 'Trip')
-    computer.setChatTitle(CHAT.id, 'Plans')
-    await vi.waitFor(() => expect(api.setChatTitle).toHaveBeenCalledWith(CHAT.id, 'Plans'))
-    expect(api.renameChat).toHaveBeenCalledWith(CHAT.id, 'Trip')
-    expect(await computer.archiveSession(CHAT.id)).toEqual({ ok: true, archived: true })
-    expect(api.archiveSession).toHaveBeenCalledWith(CHAT.id)
+    expect(client.computers.ofRecord('gone')).toBeUndefined()
+    expect(await computer.archiveSession(SAVED.id)).toEqual({ ok: true, archived: true })
+    expect(api.archiveSession).toHaveBeenCalledWith(SAVED.id)
     expect(await computer.unarchiveSession(ARCHIVED.id)).toEqual({ ok: true })
     expect(api.unarchiveSession).toHaveBeenCalledWith(ARCHIVED.id)
-    expect(await computer.deleteChat(CHAT.id)).toEqual({ ok: true })
-    expect(api.deleteChat).toHaveBeenCalledWith(CHAT.id)
+    expect(await computer.deleteSavedSession(ARCHIVED.id)).toEqual({ ok: true })
+    expect(api.deleteSavedSession).toHaveBeenCalledWith(ARCHIVED.id)
   })
 
   it('fail with why while the host is offline, and stay as last listed', async () => {
     const { host, client, id } = await connect()
     await host.setSharing(false)
     await until(client, ({ computers }) => computers[0]?.connection === 'offline')
-    expect(client.computers.chats()).toHaveLength(1)
     expect(client.computers.archived()).toHaveLength(1)
     const computer = client.computers.byId(id)!
     const offline = { ok: false, message: 'Mac mini is not connected.' }
-    expect(await computer.createChat('claude')).toEqual(offline)
-    expect(await computer.archiveSession(CHAT.id)).toEqual(offline)
+    expect(await computer.archiveSession(SAVED.id)).toEqual(offline)
+    expect(await computer.deleteSavedSession(ARCHIVED.id)).toEqual(offline)
     expect(await computer.routines.deleteRoutine(there(3))).toEqual(offline)
   })
 })
@@ -1438,7 +1388,7 @@ const ROUTINE: Routine = {
   createdAt: 20,
   updatedAt: 20,
 }
-/** One of no project, which runs as a chat there. */
+/** One of no project, which does not run. */
 const NEWS: Routine = { ...ROUTINE, id: 4, name: 'Read the news', projectId: null, target: 'local' }
 
 describe('the routines of another computer', () => {
@@ -1550,8 +1500,8 @@ describe('the routines of another computer', () => {
     expect(api.updateRoutine).toHaveBeenCalledTimes(2)
     expect(api.runRoutine).not.toHaveBeenCalled()
 
-    // A run there makes a saved session in a new worktree there, or a chat there, listed
-    // before the answer comes; making a worktree takes Git as long as it takes.
+    // A run there makes a saved session in a new worktree there, listed before the answer
+    // comes; making a worktree takes Git as long as it takes.
     const worktree = '/Users/someone/.hoot/worktrees/api-server/sync-upstream-mirror'
     const sent = { ...SAVED, id: 'saved-5', folder: worktree, worktreePath: worktree }
     const ran = { ...ROUTINE, lastRunAt: 30 }
@@ -1577,17 +1527,12 @@ describe('the routines of another computer', () => {
       routine: { ...ran, id: there(3), projectId: there(1) },
     })
     expect(api.runRoutine).toHaveBeenCalledWith({ routineId: 3, agentId: 'agent-2' })
-    const chat = { ...CHAT, id: 'chat-5', customName: NEWS.name }
-    api.runRoutine.mockImplementationOnce(async () => {
-      host.broadcast('chatsChanged', [chat, CHAT])
-      return { ok: true, kind: 'chat', chat, routine: NEWS }
-    })
+    // One without a project is not even asked for, as an earlier version there would run it as a chat.
     expect(await mirror.runRoutine({ routineId: there(4), agentId: 'claude' })).toEqual({
-      ok: true,
-      kind: 'chat',
-      chat: { ...chat, folder: at(CHATS) },
-      routine: { ...NEWS, id: there(4) },
+      ok: false,
+      message: 'A routine needs a project.',
     })
+    expect(api.runRoutine).toHaveBeenCalledTimes(1)
   })
 
   it('go from the window once the computer is removed', async () => {

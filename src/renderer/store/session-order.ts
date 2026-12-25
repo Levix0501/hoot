@@ -49,73 +49,54 @@ export function relativeSession(
   return order[(index + offset + order.length) % order.length]!
 }
 
-/** The key in `layouts` of the chats' row of tabs, which no folder has (see `CHATS_FOLDER`). */
+/** The key in `layouts` of the row of tabs of no folder, where only files are (see `CHATS_FOLDER`). */
 export const CHAT_TABS = folderKey(CHATS_FOLDER)
 
 /**
- * The row of tabs a session's tab is in, by its key in `layouts`: for a
- * chat's session, the row of the folder it is open in (`openIn`), or the
- * chats' (`CHAT_TABS`) when it is open in none; otherwise the root of the
- * worktree the session runs in, which for the project's own folder is the
- * project's root.
+ * The row of tabs a session's tab is in, by its key in `layouts`: the root
+ * of the worktree the session runs in, which for the project's own folder is
+ * the project's root.
  */
-export function tabStrip(session: {
-  projectRoot: string
-  worktreePath: string | null
-  chatId: string | null
-  openIn: PanelFolder | null
-}): string {
-  if (session.chatId === null) return session.worktreePath ?? session.projectRoot
-  return session.openIn === null ? CHAT_TABS : folderKey(session.openIn)
+export function tabStrip(session: { projectRoot: string; worktreePath: string | null }): string {
+  return session.worktreePath ?? session.projectRoot
 }
 
 /**
  * The row of tabs of a project's folder that the main area shows for the
  * project, as once the project's tab is chosen, by its key: of
  * the rows that have tabs open in the project's own folder and in its
- * worktrees — those of its sessions and of the chats open beside them, in
- * the order of `sessions`, then those where only files are open, as `files`
- * gives the open files of each folder by key, and those where only web pages
- * are (`browsers`) — the one the main area showed last, as `shown` lists the
- * rows it showed, the one shown last first; else the first of them. `null`
- * while none has tabs open.
+ * worktrees — those of its sessions, in the order of `sessions`, then those
+ * where only files are open, as `files` gives the open files of each folder
+ * by key, and those where only web pages are (`browsers`) — the one the main
+ * area showed last, as `shown` lists the rows it showed, the one shown last
+ * first; else the first of them. `null` while none has tabs open.
  */
 export function projectRow(
   projectRoot: string,
-  sessions: readonly {
-    projectRoot: string
-    worktreePath: string | null
-    chatId: string | null
-    openIn: PanelFolder | null
-  }[],
+  sessions: readonly { projectRoot: string; worktreePath: string | null }[],
   files: Readonly<Record<string, { folder: PanelFolder; tabs: readonly unknown[] }>>,
-  browsers: readonly { strip: string; folder: PanelFolder | null }[],
+  browsers: readonly { strip: string; folder: PanelFolder }[],
   shown: readonly string[],
 ): string | null {
   const rows = [
-    ...sessions.flatMap((session) => {
-      const folder = session.chatId === null ? session : session.openIn
-      return folder?.projectRoot === projectRoot ? [tabStrip(session)] : []
-    }),
+    ...sessions.flatMap((session) =>
+      session.projectRoot === projectRoot ? [tabStrip(session)] : [],
+    ),
     ...Object.entries(files).flatMap(([key, open]) =>
       open.folder.projectRoot === projectRoot && open.tabs.length > 0 ? [key] : [],
     ),
-    ...browsers.flatMap((tab) => (tab.folder?.projectRoot === projectRoot ? [tab.strip] : [])),
+    ...browsers.flatMap((tab) => (tab.folder.projectRoot === projectRoot ? [tab.strip] : [])),
   ]
   return shown.find((row) => rows.includes(row)) ?? rows[0] ?? null
 }
 
 /**
- * The key of a session's tab: the id of its saved session or chat, which
- * the session that continues it after an unexpected end keeps, or else its
- * own id.
+ * The key of a session's tab: the id of its saved session, which the
+ * session that continues it after an unexpected end keeps, or else its own
+ * id.
  */
-export function tabKey(session: {
-  id: string
-  savedSessionId: string | null
-  chatId: string | null
-}): string {
-  return session.savedSessionId ?? session.chatId ?? session.id
+export function tabKey(session: { id: string; savedSessionId: string | null }): string {
+  return session.savedSessionId ?? session.id
 }
 
 /**

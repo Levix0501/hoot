@@ -98,7 +98,7 @@ export function useAgentProvider(
   return provider !== undefined && canRun(provider, agent.harness) ? provider : undefined
 }
 
-/** Whether an agent is the one a new chat starts with, which its row marks Default. */
+/** Whether an agent is the one a new session starts with, which its row marks Default. */
 export function useIsDefault(agentId: string): boolean {
   return useAppStore(
     (state) => chatAgent(state.tools, state.providers, state.launchSettings)?.id === agentId,

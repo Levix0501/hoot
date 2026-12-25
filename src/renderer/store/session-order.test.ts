@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CHATS_FOLDER } from '../../shared/files'
 import {
   CHAT_TABS,
   inTabOrder,
@@ -76,35 +77,15 @@ describe('relativeSession', () => {
 })
 
 describe('tabStrip', () => {
-  it("is the root of a session's worktree, its project's for the project's own folder, and the chats' for a chat", () => {
-    expect(
-      tabStrip({ projectRoot: '/G', worktreePath: '/W/G/a-tree', chatId: null, openIn: null }),
-    ).toBe('/W/G/a-tree')
-    expect(tabStrip({ projectRoot: '/G', worktreePath: null, chatId: null, openIn: null })).toBe(
-      '/G',
-    )
-    expect(tabStrip({ projectRoot: '/C/c1', worktreePath: null, chatId: 'c1', openIn: null })).toBe(
-      CHAT_TABS,
-    )
-  })
-
-  it('is the row of the folder a chat is open in', () => {
-    const chat = { projectRoot: '/C/c1', worktreePath: null, chatId: 'c1' }
-    expect(tabStrip({ ...chat, openIn: { projectRoot: '/G', worktreePath: '/W/G/a-tree' } })).toBe(
-      '/W/G/a-tree',
-    )
-    expect(tabStrip({ ...chat, openIn: { projectRoot: '/G', worktreePath: null } })).toBe('/G')
+  it("is the root of a session's worktree, and its project's for the project's own folder", () => {
+    expect(tabStrip({ projectRoot: '/G', worktreePath: '/W/G/a-tree' })).toBe('/W/G/a-tree')
+    expect(tabStrip({ projectRoot: '/G', worktreePath: null })).toBe('/G')
   })
 })
 
 /** A session in a project's own folder, or in one of its worktrees. */
 function own(projectRoot: string, worktreePath: string | null = null) {
-  return { projectRoot, worktreePath, chatId: null, openIn: null }
-}
-
-/** A chat's session, open in a folder's row of tabs, or with `null` in the chats'. */
-function chatSession(openIn: { projectRoot: string; worktreePath: string | null } | null) {
-  return { projectRoot: '/C/c1', worktreePath: null, chatId: 'c1', openIn }
+  return { projectRoot, worktreePath }
 }
 
 describe('projectRow', () => {
@@ -126,18 +107,15 @@ describe('projectRow', () => {
     expect(projectRow('/G', sessions, {}, [], ['/W/G/gone', '/W/G/a-tree'])).toBe('/W/G/a-tree')
   })
 
-  it('counts the chats open in the rows of the project, and the files open there', () => {
+  it('counts the files open in the rows of the project, after the sessions', () => {
     const files = {
       '/W/G/d-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/d-tree' }, tabs: ['f'] },
       '/W/G/e-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/e-tree' }, tabs: [] },
       '/H': { folder: { projectRoot: '/H', worktreePath: null }, tabs: ['f'] },
     }
-    const withChats = [
-      chatSession(null),
-      chatSession({ projectRoot: '/G', worktreePath: '/W/G/c-tree' }),
-    ]
-    expect(projectRow('/G', withChats, files, [], [])).toBe('/W/G/c-tree')
-    expect(projectRow('/G', withChats, files, [], ['/W/G/d-tree'])).toBe('/W/G/d-tree')
+    const session = own('/G', '/W/G/c-tree')
+    expect(projectRow('/G', [session], files, [], [])).toBe('/W/G/c-tree')
+    expect(projectRow('/G', [session], files, [], ['/W/G/d-tree'])).toBe('/W/G/d-tree')
     expect(projectRow('/G', [], files, [], ['/W/G/e-tree', '/H'])).toBe('/W/G/d-tree')
   })
 
@@ -146,7 +124,6 @@ describe('projectRow', () => {
       '/W/G/d-tree': { folder: { projectRoot: '/G', worktreePath: '/W/G/d-tree' }, tabs: ['f'] },
     }
     const browsers = [
-      { strip: CHAT_TABS, folder: null },
       { strip: '/H', folder: { projectRoot: '/H', worktreePath: null } },
       { strip: '/W/G/a-tree', folder: { projectRoot: '/G', worktreePath: '/W/G/a-tree' } },
     ]
@@ -158,15 +135,16 @@ describe('projectRow', () => {
 
   it('is none while no tab is open in the project', () => {
     expect(projectRow('/O', sessions, {}, [], ['/O'])).toBeNull()
-    expect(projectRow('/C/c1', [chatSession(null)], {}, [], [CHAT_TABS])).toBeNull()
+    // Nor in the row of no folder, which no project's page shows.
+    const files = { [CHAT_TABS]: { folder: CHATS_FOLDER, tabs: ['f'] } }
+    expect(projectRow('/O', [], files, [], [CHAT_TABS])).toBeNull()
   })
 })
 
 describe('tabKey', () => {
-  it("is a saved session's or a chat's id for its session, and a session's own id otherwise", () => {
-    expect(tabKey({ id: 's1', savedSessionId: 'v1', chatId: null })).toBe('v1')
-    expect(tabKey({ id: 's2', savedSessionId: null, chatId: 'c1' })).toBe('c1')
-    expect(tabKey({ id: 's3', savedSessionId: null, chatId: null })).toBe('s3')
+  it("is a saved session's id for its session, and a session's own id otherwise", () => {
+    expect(tabKey({ id: 's1', savedSessionId: 'v1' })).toBe('v1')
+    expect(tabKey({ id: 's3', savedSessionId: null })).toBe('s3')
   })
 })
 

@@ -316,7 +316,7 @@ export function DraggedHarnessAgents({
   )
 }
 
-/** The picker of the default agent: the usable agents, the one new chats start with picked. */
+/** The picker of the default agent: the usable agents, the one new sessions start with picked. */
 export function DefaultAgentPicker() {
   const t = useMessages()
   const tools = useAppStore((state) => state.tools)

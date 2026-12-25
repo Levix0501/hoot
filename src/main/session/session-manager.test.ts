@@ -180,7 +180,6 @@ describe('SessionManager', () => {
       id: 's1',
       projectRoot: '/work/project',
       worktreePath: null,
-      chatId: null,
       savedSessionId: null,
       toolId: 'claude',
       providerId: null,
@@ -196,6 +195,8 @@ describe('SessionManager', () => {
       cols: 80,
       rows: 24,
       reportProgram: false,
+      // A Hoot that still has chats, back in place of this one, counts on the chat's id.
+      meta: { projectRoot: '/work/project', worktreePath: null, chatId: null },
     })
     expect(manager.hasRunningSession()).toBe(true)
     expect(manager.isRunningIn('/work/project')).toBe(true)
@@ -366,14 +367,16 @@ describe('SessionManager', () => {
     ])
   })
 
-  it('passes on what is typed in a chat, to split the conversation it starts anew', async () => {
+  it('passes on what is typed in a saved session, to split the conversation it starts anew', async () => {
     const { manager, host } = setup()
     const inputs: Array<[string, string]> = []
     manager.on('input', (id, data) => inputs.push([id, data]))
-    await manager.start({ ...request('c1', 'claude'), chatId: 'chat-1' })
+    await manager.start({ ...request('c1', 'claude'), savedSessionId: 'saved-1' })
+    await manager.start(request('c2', 'claude'))
     manager.write('c1', 'hello\r', false)
     manager.write('c1', 'pasted', true)
-    manager.write('c2', 'not a chat', false)
+    manager.write('c2', 'not a saved session', false)
+    manager.write('c3', 'not a session', false)
     host.emit('exit', 'c1', 0, 0)
     manager.write('c1', 'after exit', false)
     expect(inputs).toEqual([['c1', 'hello\r']])
@@ -627,7 +630,7 @@ describe('SessionManager', () => {
     manager.on('closed', (session) => closed.push(session.id))
     await manager.start(request('w1', 'shell', '/work/project', '/wt/feat'))
     await manager.start(request('w2', 'shell', '/work/project', '/wt/feat'))
-    await manager.start({ ...request('c1', 'claude', '/wt/chat'), chatId: 'chat' })
+    await manager.start(request('c1', 'claude'))
     await manager.start(request('o1', 'shell', '/work/other', '/wt/feat'))
     host.emit('exit', 'w2', 3, 0)
     // An ended session is open while its tab stays.
@@ -648,12 +651,15 @@ describe('SessionManager', () => {
     expect(closed).toEqual(['w1', 'w2', 'o1'])
   })
 
-  it('closes the sessions of a chat or saved session, running or ended, and no others', async () => {
+  it('closes the sessions of a saved session, running or ended, and no others', async () => {
     const { manager, host } = setup()
     const closed: string[] = []
     manager.on('closed', (session) => closed.push(session.id))
-    await manager.start({ ...request('c1', 'claude', '/chats/one'), chatId: 'chat' })
-    await manager.start({ ...request('c2', 'claude', '/chats/two'), chatId: 'other' })
+    await manager.start(request('c1', 'claude', '/work/project', '/wt/feat'))
+    await manager.start({
+      ...request('c2', 'claude', '/work/project', '/wt/feat'),
+      savedSessionId: 'other',
+    })
     await manager.start({
       ...request('s1', 'claude', '/work/project', '/wt/feat'),
       savedSessionId: 'saved',
@@ -667,9 +673,7 @@ describe('SessionManager', () => {
     await manager.closeOf('saved')
     expect(closed).toEqual(['s1', 's2'])
     expect(host.killed).toEqual([['s2', 'SIGHUP']])
-    await manager.closeOf('chat')
-    expect(closed).toEqual(['s1', 's2', 'c1'])
-    expect(manager.list().map((session) => session.id)).toEqual(['c2'])
+    expect(manager.list().map((session) => session.id)).toEqual(['c1', 'c2'])
   })
 
   it('forgets the ended sessions of a removed project', async () => {
@@ -844,7 +848,7 @@ describe("the cleanup of a session's launch", () => {
         title: 'Working',
         cols: 120,
         rows: 40,
-        meta: { chatId: 'chat-1', customName: 'Keep me', resourcesKey: 'v1-key' },
+        meta: { savedSessionId: 'saved-1', customName: 'Keep me', resourcesKey: 'v1-key' },
         bufferedHookEvents: [runningHook],
         cleanupPaths: ['/tmp/s1.json'],
       }),
@@ -859,7 +863,7 @@ describe("the cleanup of a session's launch", () => {
         pid: 502,
         status: 'exited',
         exit: { exitCode: 0, signal: 0 },
-        meta: { chatId: 'chat-done', createdAt: 12_000 },
+        meta: { savedSessionId: 'saved-done', createdAt: 12_000 },
         bufferedHookEvents: [finishedHook],
       }),
     ])
@@ -873,7 +877,7 @@ describe("the cleanup of a session's launch", () => {
     expect([...manager.resourcesKeys()]).toEqual(['v1-key'])
     // Normally exited session was reconciled and removed from the daemon.
     expect(removed).toEqual(['done-1'])
-    // Both that ended while Hoot was away: their chats read what their runs did.
+    // Both that ended while Hoot was away: a saved session reads what its run did.
     expect(updates).toContainEqual(expect.objectContaining({ id: 'crashed-1', status: 'exited' }))
     expect(updates).toContainEqual(expect.objectContaining({ id: 'done-1', status: 'exited' }))
     expect(hookEvents).toEqual([
@@ -903,6 +907,49 @@ describe("the cleanup of a session's launch", () => {
 
     manager.setCustomName('live-1', 'Renamed')
     expect(updatedMeta).toEqual([['live-1', { customName: 'Renamed' }]])
+  })
+
+  it('ends the sessions an earlier version of Hoot started for chats, and lists none of them', async () => {
+    const { manager, host, updates } = setup({ killTimeoutMs: 20 })
+    const removed: string[] = []
+    host.remove = (id: string) => removed.push(id)
+    const restoredEvents: string[][] = []
+    manager.on('restored', (sessions) => restoredEvents.push(sessions.map((entry) => entry.id)))
+    const hookEvents: string[] = []
+    manager.on('hook-event', (id) => hookEvents.push(id))
+    const meta = { projectRoot: '/chats/claude-code', chatId: 'chat-1', resourcesKey: 'v0-key' }
+
+    const { added } = manager.restore([
+      daemonSession('chat-live', {
+        meta,
+        bufferedHookEvents: [report('Stop')],
+        cleanupPaths: ['/tmp/chat.json'],
+      }),
+      daemonSession('chat-ended', { meta, status: 'exited', exit: { exitCode: 0, signal: 0 } }),
+      daemonSession('kept'),
+    ])
+
+    expect(added.map((session) => session.id)).toEqual(['kept'])
+    expect(restoredEvents).toEqual([['kept']])
+    expect(manager.list().map((session) => session.id)).toEqual(['kept'])
+    expect(manager.knows('chat-live')).toBe(false)
+    expect(manager.runningCount()).toBe(1)
+    expect([...manager.activeCleanupPaths()]).toEqual([])
+    expect([...manager.resourcesKeys()]).toEqual([])
+    expect(hookEvents).toEqual([])
+    expect(updates).toEqual([])
+    expect(host.killed).toEqual([
+      ['chat-live', 'SIGHUP'],
+      ['chat-ended', 'SIGHUP'],
+    ])
+    // Killed if it is still there, and only then forgotten.
+    expect(removed).toEqual([])
+    await vi.waitFor(() => expect(removed).toEqual(['chat-live', 'chat-ended']))
+    expect(host.killed.slice(2)).toEqual([
+      ['chat-live', 'SIGKILL'],
+      ['chat-ended', 'SIGKILL'],
+    ])
+    expect(manager.list().map((session) => session.id)).toEqual(['kept'])
   })
 
   it('brings the sessions it knows up to date as it attaches to the daemon again', async () => {

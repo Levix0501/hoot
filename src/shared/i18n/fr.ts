@@ -50,7 +50,6 @@ export const fr: Messages = {
     moreActions: (name) => `Autres actions pour ${quoted(name)}`,
     newSessionIn: (name) => `Nouvelle session dans ${quoted(name)}`,
     couldNotStartSession: 'Impossible de démarrer une session.',
-    couldNotStartChat: 'Impossible de démarrer une discussion.',
     fullStop: '.',
     sentenceGap: ' ',
     comma: ', ',
@@ -94,7 +93,6 @@ export const fr: Messages = {
     endSessionsAndQuit: 'Terminer toutes les sessions et quitter',
     file: 'Fichier',
     addProject: 'Ajouter un projet…',
-    newChat: 'Nouvelle discussion',
     splitRight: 'Diviser à droite',
     splitDown: 'Diviser en bas',
     closeTab: 'Fermer l’onglet',
@@ -158,12 +156,9 @@ export const fr: Messages = {
   sidebar: {
     label: 'Barre latérale',
     resize: 'Redimensionner la barre latérale',
-    newChat: 'Nouvelle discussion',
     tasks: 'Tâches',
     routines: 'Routines',
     projects: 'Projets',
-    chats: 'Discussions',
-    noChats: 'Aucune discussion',
     settings: 'Paramètres',
   },
 
@@ -197,8 +192,6 @@ export const fr: Messages = {
     renameMenu: 'Renommer…',
     renameSession: 'Renommer la session',
     sessionName: 'Nom de la session',
-    renameChat: 'Renommer la discussion',
-    chatName: 'Nom de la discussion',
     archive: 'Archiver',
     archiveNamed: (name) => `Archiver ${quoted(name)}`,
     closeNamed: (name) => `Fermer ${quoted(name)}`,
@@ -220,14 +213,10 @@ export const fr: Messages = {
     exists: 'La session existe déjà.',
     closedBeforeStart: 'La session a été fermée avant d’avoir démarré.',
     savedSessionGone: 'La session enregistrée n’existe plus.',
-    chatGone: 'La discussion n’existe plus.',
     folderGone: (path) => `Le dossier n’existe plus\u00a0: ${path}`,
     notInstalled: (agent) => `${agent} n’est pas installé. Installez-le depuis la page Agents.`,
     tooOld: (needed) => `${needed}. Mettez l’agent à jour depuis la page Agents.`,
     noIssueTo: (agent) => `Impossible d’envoyer une tâche à ${agent}.`,
-    couldNotMakeFolder: (reason) =>
-      `Impossible de créer le dossier de la discussion\u00a0: ${reason}`,
-    noTrash: 'Il n’y a pas de corbeille où placer le dossier.',
     couldNotWriteSettings: (reason) =>
       `Impossible d’enregistrer les paramètres de la session\u00a0: ${reason}`,
     couldNotWriteProvider: (reason) =>
@@ -273,7 +262,6 @@ export const fr: Messages = {
 
   archive: {
     none: 'Aucune session archivée',
-    archivedChat: 'Discussion archivée',
     archivedSession: 'Session archivée',
     unarchive: 'Désarchiver',
     deleteSession: 'Supprimer la session',
@@ -695,8 +683,6 @@ export const fr: Messages = {
     unavailableAgent: 'Agent indisponible',
     worktree: 'Worktree',
     local: 'Local',
-    global: 'Globale',
-    globalOn: (computer) => `${computer} · Globale`,
     noProjectOn: (computer) => `${computer} · Aucun projet`,
     scopes: 'Portées des routines',
     allScopes: 'Toutes les portées',
@@ -731,6 +717,7 @@ export const fr: Messages = {
     gone: 'La routine n’existe plus.',
     needsName: 'Une routine doit avoir un nom.',
     needsInstructions: 'Une routine doit avoir des instructions.',
+    needsProject: 'Une routine doit avoir un projet.',
   },
 
   computers: {
@@ -882,7 +869,7 @@ export const fr: Messages = {
       default: 'Par défaut',
       makeDefault: 'Définir par défaut',
       defaultAgent: 'Agent par défaut',
-      defaultNote: 'Utilisé pour les nouvelles discussions.',
+      defaultNote: 'Utilisé pour les nouvelles sessions.',
       yolo: 'Mode YOLO',
       yoloNote: 'Les agents agissent sans vous demander votre accord.',
       reorder: (agent) => `Déplacer ${agent}`,
@@ -1335,8 +1322,6 @@ export const fr: Messages = {
 
   phone: {
     name: 'Téléphone',
-    chat: 'Discussion',
-    newChat: 'Nouvelle discussion',
     needsYou: 'Action requise',
     scanQrCode: 'Scanner le code QR',
     enterManually: 'Saisir manuellement',
@@ -1354,7 +1339,6 @@ export const fr: Messages = {
     noAnswer: 'La réponse de l’ordinateur n’a pas pu être lue.',
     noReason: 'L’ordinateur n’a pas précisé ce qui s’est mal passé.',
     sessionGone: 'La session n’existe plus.',
-    chatGone: 'La discussion n’existe plus.',
     issueGone: 'La tâche n’existe plus.',
     agentStarting: 'L’agent est en cours de démarrage.',
     couldNotStartAgent: 'Impossible de lancer l’agent.',

@@ -5,7 +5,6 @@ import type { QueuedIssue } from '../../../src/shared/work-queue'
 import type { LinkState } from '../remote/computer-link'
 import type {
   Agent,
-  Chat,
   HostSession,
   ProjectFolder,
   RemoteProject,
@@ -48,7 +47,6 @@ export interface ComputerView {
   listed: boolean
   sessions: Record<string, SessionView>
   savedSessions: SavedSession[]
-  chats: Chat[]
   worktrees: Record<string, Worktree[]>
   projectFolders: Record<string, ProjectFolder>
   /** The agents its sessions start with; `null` until it knows them. */
@@ -83,7 +81,6 @@ export function emptyView(name: string): ComputerView {
     listed: false,
     sessions: {},
     savedSessions: [],
-    chats: [],
     worktrees: {},
     projectFolders: {},
     agents: null,

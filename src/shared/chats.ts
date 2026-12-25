@@ -6,36 +6,30 @@ import { toolStatus } from './tool-status'
 import { getTool, type CodingToolId, type ToolId } from './tools'
 
 /**
- * A chat: a conversation with an agent that belongs to no project, which Hoot
- * keeps in the database and lists in the sidebar's Chats tab.
+ * A saved session: an agent session Hoot keeps for a worktree, or for its
+ * project's own folder, and shows as a closed tab of that folder while it is
+ * not open, which it continues when the user opens it again. Much of the code
+ * calls it a chat, as Hoot once kept chats of no project beside them.
  */
-export interface ChatInfo {
+export interface SavedSessionInfo {
   id: string
   toolId: CodingToolId
-  /**
-   * The folder the agent runs in: the chat's own folder under `~/.hoot/chats`,
-   * the root of a saved session's worktree, or for a saved session in its
-   * project's own folder, that folder.
-   */
+  /** The folder the agent runs in: the root of its worktree, or its project's own folder. */
   folder: string
-  /** The root of the project of a saved session; `null` for a chat. */
-  projectRoot: string | null
-  /**
-   * The root of the worktree a saved session runs in; `null` for a chat, and
-   * for a saved session in its project's own folder.
-   */
+  projectRoot: string
+  /** The root of the worktree it runs in, or `null` for one in the project's own folder. */
   worktreePath: string | null
-  /** The agent's own id of the conversation the chat is in; `null` until it is known. */
+  /** The agent's own id of the conversation the session is in; `null` until it is known. */
   conversationId: string | null
   /** The terminal title the agent last set in the conversation; empty until it sets one. */
   title: string
-  /** The name the user gave the chat, if any. */
+  /** The name the user gave the session, if any. */
   customName: string | null
   /** Whether the conversation has been sent a message. */
   hasMessages: boolean
-  /** Milliseconds since the Unix epoch, when Hoot made the chat. */
+  /** Milliseconds since the Unix epoch, when Hoot made the session. */
   createdAt: number
-  /** Milliseconds since the Unix epoch, when the chat was last opened. */
+  /** Milliseconds since the Unix epoch, when the session was last opened. */
   lastOpenedAt: number
   /**
    * The provider its agent runs on (see `Provider`), which it keeps when its
@@ -54,40 +48,23 @@ export interface ChatInfo {
 }
 
 /**
- * A saved session: an agent session Hoot keeps for a worktree, or for its
- * project's own folder, and shows as a closed tab of that folder while it is
- * not open, which it continues when the user opens it again. It is a chat of
- * a worktree or of the project folder instead of a folder of its own.
- */
-export interface SavedSessionInfo extends ChatInfo {
-  projectRoot: string
-  /** The root of the worktree it runs in, or `null` for one in the project's own folder. */
-  worktreePath: string | null
-}
-
-/**
- * A chat or saved session the user archived: out of the sidebar until it is
+ * A saved session the user archived: out of the sidebar until it is
  * unarchived or deleted for good from the settings' Archive page.
  */
-export interface ArchivedSessionInfo extends ChatInfo {
+export interface ArchivedSessionInfo extends SavedSessionInfo {
   /** Milliseconds since the Unix epoch, when the user archived it. */
   archivedAt: number
 }
 
-/** Whether a chat is a saved session, of a project's worktree or of its own folder. */
-export function isSavedSession(chat: ChatInfo): chat is SavedSessionInfo {
-  return chat.projectRoot !== null
-}
-
 /**
- * Whether a chat is a saved session in its project's own folder, which the
+ * Whether a saved session is in its project's own folder, which the
  * project's row stands for, rather than in one of its worktrees.
  */
-export function inProjectFolder(chat: Pick<ChatInfo, 'projectRoot' | 'worktreePath'>): boolean {
-  return chat.projectRoot !== null && chat.worktreePath === null
+export function inProjectFolder(chat: Pick<SavedSessionInfo, 'worktreePath'>): boolean {
+  return chat.worktreePath === null
 }
 
-/** The name Hoot shows for a chat: the one the user gave it, else the agent's title, else the agent's name. */
+/** The name Hoot shows for a saved session: the one the user gave it, else the agent's title, else the agent's name. */
 export function chatName(chat: {
   toolId: ToolId
   title: string
@@ -97,7 +74,7 @@ export function chatName(chat: {
 }
 
 /**
- * The agents a new chat can use (see `usableAgents`): those of the coding
+ * The agents a new session can use (see `usableAgents`): those of the coding
  * tools the last detection found installed, grouped in the user's harness
  * order when given. Until the first detection has finished, and until the
  * agents are known, none is.
@@ -118,7 +95,7 @@ export function usableChatAgents(
 /**
  * Whether the agents are still being found for the first time since Hoot
  * started. A later detection leaves the last one's results in place, which
- * New chat and its menu use meanwhile.
+ * what starts a session uses meanwhile.
  */
 export function firstDetectionRunning(tools: ToolsState): boolean {
   return tools.detecting && tools.tools.length === 0
@@ -134,7 +111,7 @@ export function agentsChecking(tools: ToolsState, providers: ProvidersState | nu
 }
 
 /**
- * The agent a new chat uses: the one asked for, by id, when it is among the
+ * The agent a new session uses: the one asked for, by id, when it is among the
  * usable ones, else the default agent while it is usable, else the first
  * usable agent in the default harness order (so reordering harnesses never
  * changes the default agent); `null` when no agent is usable. Without one

@@ -1,11 +1,9 @@
-import { MonitorIcon } from 'lucide-react'
 import { parseRemotePath } from '../../shared/remote'
 import { getTool } from '../../shared/tools'
 import { useRemoteAgentChoices } from '../lib/agent-choices'
 import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { AgentChoiceLabel, ChatAgentMenuEntries } from './chat-agent-menu'
-import { useComputers } from './issues/use-issue-projects'
 import type { MenuParts } from './menu-parts'
 import { ToolIcon } from './tool-icon'
 
@@ -53,7 +51,7 @@ export function RemoteAgentMenuEntries({
 
 /**
  * The agents a menu about a project's folder or worktree offers: this
- * computer's, as the New chat menu lists them, or for another computer's
+ * computer's (see `ChatAgentMenuEntries`), or for another computer's
  * project, that computer's, as its menus list them. `failure` is what the
  * menu says when no agent of this computer's can be chosen.
  */
@@ -90,60 +88,13 @@ export function ProjectAgentMenuEntries({
 }
 
 /**
- * What a New chat menu holds: this computer's agents, as
- * `ChatAgentMenuEntries` lists them, then, set apart by a line, one submenu
- * for each other computer added, named after it, with that computer's
- * agents, which start a chat there.
- */
-export function NewChatMenuEntries({
-  components,
-  onSelect,
-  testId = 'chat-agent',
-}: {
-  components: MenuParts
-  /** Called with the agent's id, and for another computer's agent, with that computer's id. */
-  onSelect: (agentId: string, computerId?: string) => void
-  /** The prefix of the items' test ids. */
-  testId?: string
-}) {
-  const computers = useComputers()
-  const { Separator, Sub, SubTrigger, SubContent } = components
-  return (
-    <>
-      <ChatAgentMenuEntries
-        components={components}
-        onSelect={(agentId) => onSelect(agentId)}
-        testId={testId}
-      />
-      {computers.length > 0 && <Separator />}
-      {computers.map((computer) => (
-        <Sub key={computer.id}>
-          <SubTrigger data-testid={`${testId}-computer-${computer.slot}`}>
-            <MonitorIcon />
-            <span className="truncate">{computer.name}</span>
-          </SubTrigger>
-          <SubContent className="w-auto min-w-48">
-            <RemoteAgentMenuEntries
-              components={components}
-              computerId={computer.id}
-              onSelect={(agentId) => onSelect(agentId, computer.id)}
-              testId={`${testId}-computer-${computer.slot}-agent`}
-            />
-          </SubContent>
-        </Sub>
-      ))}
-    </>
-  )
-}
-
-/**
  * What a menu that starts a session in a worktree, or for a `worktreePath`
- * of `null`, in the project's own folder, holds: the agents, as the New chat
- * menu lists them, or for another computer's project, as that computer's
- * menus do, choosing one of which starts a session of it there; and after
- * them Terminal, which starts a Terminal session there instead, the user's
- * default shell. Terminal can be chosen whatever the agents are, also while
- * they are being checked for. `testId` is the prefix of the items' test ids.
+ * of `null`, in the project's own folder, holds: the agents (see
+ * `ProjectAgentMenuEntries`), choosing one of which starts a session of it
+ * there; and after them Terminal, which starts a Terminal session there
+ * instead, the user's default shell. Terminal can be chosen whatever the
+ * agents are, also while they are being checked for. `testId` is the prefix
+ * of the items' test ids.
  */
 export function NewSessionMenuEntries({
   components,

@@ -41,7 +41,6 @@ export const de: Messages = {
     moreActions: (name) => `Weitere Aktionen für „${name}“`,
     newSessionIn: (name) => `Neue Sitzung in „${name}“`,
     couldNotStartSession: 'Die Sitzung konnte nicht gestartet werden.',
-    couldNotStartChat: 'Der Chat konnte nicht gestartet werden.',
     fullStop: '.',
     sentenceGap: ' ',
     comma: ', ',
@@ -86,7 +85,6 @@ export const de: Messages = {
     endSessionsAndQuit: 'Alle Sitzungen und Hoot beenden',
     file: 'Ablage',
     addProject: 'Projekt hinzufügen\u00a0…',
-    newChat: 'Neuer Chat',
     splitRight: 'Nach rechts teilen',
     splitDown: 'Nach unten teilen',
     closeTab: 'Tab schließen',
@@ -150,12 +148,9 @@ export const de: Messages = {
   sidebar: {
     label: 'Seitenleiste',
     resize: 'Breite der Seitenleiste ändern',
-    newChat: 'Neuer Chat',
     tasks: 'Aufgaben',
     routines: 'Routinen',
     projects: 'Projekte',
-    chats: 'Chats',
-    noChats: 'Keine Chats',
     settings: 'Einstellungen',
   },
 
@@ -189,8 +184,6 @@ export const de: Messages = {
     renameMenu: 'Umbenennen\u00a0…',
     renameSession: 'Sitzung umbenennen',
     sessionName: 'Name der Sitzung',
-    renameChat: 'Chat umbenennen',
-    chatName: 'Name des Chats',
     archive: 'Archivieren',
     archiveNamed: (name) => `„${name}“ archivieren`,
     closeNamed: (name) => `„${name}“ schließen`,
@@ -213,15 +206,11 @@ export const de: Messages = {
     exists: 'Die Sitzung existiert bereits.',
     closedBeforeStart: 'Die Sitzung wurde vor dem Start geschlossen.',
     savedSessionGone: 'Die gespeicherte Sitzung existiert nicht mehr.',
-    chatGone: 'Der Chat existiert nicht mehr.',
     folderGone: (path) => `Der Ordner existiert nicht mehr: ${path}`,
     notInstalled: (agent) =>
       `${agent} ist nicht installiert. Sie können das auf der Seite „Agenten“ nachholen.`,
     tooOld: (needed) => `${needed}. Das Update finden Sie auf der Seite „Agenten“.`,
     noIssueTo: (agent) => `Aufgaben können nicht an ${agent} gesendet werden.`,
-    couldNotMakeFolder: (reason) =>
-      `Der Ordner für den Chat konnte nicht erstellt werden: ${reason}`,
-    noTrash: 'Es gibt keinen Papierkorb, in den der Ordner verschoben werden kann.',
     couldNotWriteSettings: (reason) =>
       `Die Einstellungen der Sitzung konnten nicht gespeichert werden: ${reason}`,
     couldNotWriteProvider: (reason) =>
@@ -266,7 +255,6 @@ export const de: Messages = {
 
   archive: {
     none: 'Keine archivierten Sitzungen',
-    archivedChat: 'Chat archiviert',
     archivedSession: 'Sitzung archiviert',
     unarchive: 'Aus dem Archiv holen',
     deleteSession: 'Sitzung löschen',
@@ -697,8 +685,6 @@ export const de: Messages = {
     unavailableAgent: 'Nicht verfügbarer Agent',
     worktree: 'Worktree',
     local: 'Lokal',
-    global: 'Global',
-    globalOn: (computer) => `${computer} · Global`,
     noProjectOn: (computer) => `${computer} · Kein Projekt`,
     scopes: 'Bereiche der Routinen',
     allScopes: 'Alle Bereiche',
@@ -733,6 +719,7 @@ export const de: Messages = {
     gone: 'Die Routine existiert nicht mehr.',
     needsName: 'Eine Routine braucht einen Namen.',
     needsInstructions: 'Eine Routine braucht Anweisungen.',
+    needsProject: 'Eine Routine braucht ein Projekt.',
   },
 
   computers: {
@@ -884,7 +871,7 @@ export const de: Messages = {
       default: 'Standard',
       makeDefault: 'Als Standard festlegen',
       defaultAgent: 'Standardagent',
-      defaultNote: 'Wird für neue Chats verwendet.',
+      defaultNote: 'Wird für neue Sitzungen verwendet.',
       yolo: 'YOLO-Modus',
       yoloNote: 'Agenten handeln, ohne Sie um Erlaubnis zu fragen.',
       reorder: (agent) => `${agent} verschieben`,
@@ -1341,8 +1328,6 @@ export const de: Messages = {
 
   phone: {
     name: 'Smartphone',
-    chat: 'Chat',
-    newChat: 'Neuer Chat',
     needsYou: 'Wartet auf Sie',
     scanQrCode: 'QR-Code scannen',
     enterManually: 'Manuell eingeben',
@@ -1360,7 +1345,6 @@ export const de: Messages = {
     noAnswer: 'Die Antwort des Computers konnte nicht gelesen werden.',
     noReason: 'Der Computer hat nicht mitgeteilt, was schiefgelaufen ist.',
     sessionGone: 'Die Sitzung existiert nicht mehr.',
-    chatGone: 'Der Chat existiert nicht mehr.',
     issueGone: 'Die Aufgabe existiert nicht mehr.',
     agentStarting: 'Der Agent wird gestartet.',
     couldNotStartAgent: 'Der Agent konnte nicht gestartet werden.',

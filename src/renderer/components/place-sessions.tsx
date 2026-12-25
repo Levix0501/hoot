@@ -94,7 +94,7 @@ export function Chevron({ expanded, className }: { expanded: boolean; className?
   )
 }
 
-/** The open sessions of a place, but chats opened beside them, in the order of their tabs. */
+/** The open sessions of a place, in the order of their tabs. */
 function openSessionsOf(
   sessions: readonly UiSession[],
   layouts: AppState['layouts'],
@@ -102,10 +102,7 @@ function openSessionsOf(
   path: string | null,
 ): UiSession[] {
   const here = sessions.filter(
-    (session) =>
-      session.chatId === null &&
-      session.projectRoot === projectRoot &&
-      session.worktreePath === path,
+    (session) => session.projectRoot === projectRoot && session.worktreePath === path,
   )
   const layout = layouts[path ?? projectRoot]
   const keys =

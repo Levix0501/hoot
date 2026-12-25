@@ -12,7 +12,6 @@ import {
 } from '../../store/app-store'
 import type { BrowserTab } from '../../store/browser-store'
 import { tabStrip } from '../../store/session-order'
-import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { dropdownMenuParts } from '../menu-parts'
 import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { AgentIcon } from '../provider-icon'
@@ -81,22 +80,13 @@ export function SendNotesButton({ tab }: { tab: BrowserTab }) {
             {t.common.newSession}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-auto min-w-48">
-            {tab.folder === null ? (
-              <ChatAgentMenuEntries
-                components={dropdownMenuParts}
-                onSelect={startNew}
-                testId="browser-send-agent"
-                failure={t.common.couldNotStartSession}
-              />
-            ) : (
-              <ProjectAgentMenuEntries
-                components={dropdownMenuParts}
-                projectRoot={tab.folder.projectRoot}
-                onSelect={startNew}
-                testId="browser-send-agent"
-                failure={t.common.couldNotStartSession}
-              />
-            )}
+            <ProjectAgentMenuEntries
+              components={dropdownMenuParts}
+              projectRoot={tab.folder.projectRoot}
+              onSelect={startNew}
+              testId="browser-send-agent"
+              failure={t.common.couldNotStartSession}
+            />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       </DropdownMenuContent>

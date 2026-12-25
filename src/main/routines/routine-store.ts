@@ -40,7 +40,7 @@ const COLUMNS =
   'id, project_id, name, prompt, target, agent_id, pinned, last_run_at, created_at, updated_at'
 /** The projects currently in the list. */
 const LISTED_PROJECTS = 'SELECT id FROM projects WHERE list_position IS NOT NULL'
-/** Limits queries to shown routines: global routines and those of listed projects. */
+/** Limits queries to shown routines: those without a project and those of listed projects. */
 const SHOWN = `(project_id IS NULL OR project_id IN (${LISTED_PROJECTS}))`
 
 function savedName(raw: string): string {
@@ -56,10 +56,10 @@ function savedPrompt(raw: string): string {
 }
 
 /**
- * User-defined repeatable routines stored in SQLite. Only global routines and
- * those belonging to listed projects are readable or editable; routines of a
- * removed project remain in the database and return when the project is added
- * again.
+ * User-defined repeatable routines stored in SQLite. Only those without a
+ * project and those belonging to listed projects are readable or editable;
+ * routines of a removed project remain in the database and return when the
+ * project is added again.
  */
 export class RoutineStore {
   private readonly statements
@@ -90,7 +90,7 @@ export class RoutineStore {
     }
   }
 
-  /** All global routines and routines of listed projects. */
+  /** All routines without a project and those of listed projects. */
   list(): Routine[] {
     return (this.statements.list.all() as unknown as RoutineRow[]).map(routineFromRow)
   }
@@ -105,7 +105,7 @@ export class RoutineStore {
   }
 
   /**
-   * Creates a routine in a listed project or globally (`projectId: null`).
+   * Creates a routine in a listed project, or without one (`projectId: null`).
    * Returns `null` when `projectId` does not belong to a listed project.
    * Throws when name or prompt is blank.
    */

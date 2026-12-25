@@ -55,8 +55,6 @@ export const HOST_EVENTS = [
   'renameSession',
   'renameSavedSession',
   'setSavedSessionTitle',
-  'renameChat',
-  'setChatTitle',
   'watchFiles',
   'windowFocused',
   'stopIssueChat',

@@ -15,19 +15,17 @@ describe('routine scope helpers', () => {
       { value: 'all', label: 'All scopes', kind: 'all', count: 3 },
       { value: 1, label: 'hoot', kind: 'project', count: 2 },
       { value: 2, label: 'web', kind: 'project', count: 0 },
-      { value: 'global', label: 'Global', kind: 'global', count: 1 },
     ])
   })
 
   it('falls back to all when a selected project disappears', () => {
     expect(resolveRoutineScope(1, projects)).toBe(1)
     expect(resolveRoutineScope(99, projects)).toBe('all')
-    expect(resolveRoutineScope('global', projects)).toBe('global')
+    expect(resolveRoutineScope('all', projects)).toBe('all')
   })
 
   it('produces stable string keys for scopes', () => {
     expect(routineScopeKey('all')).toBe('all')
-    expect(routineScopeKey('global')).toBe('global')
     expect(routineScopeKey(42)).toBe('project:42')
   })
 })

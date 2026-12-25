@@ -62,7 +62,7 @@ const issues = [
 /** A session of the project, in a worktree. */
 const sessionIn = (path: string) =>
   ({
-    info: { chatId: null, projectRoot: project.root, worktreePath: path },
+    info: { projectRoot: project.root, worktreePath: path },
   }) as unknown as SessionView
 
 describe("worktrees' names on the phone", () => {

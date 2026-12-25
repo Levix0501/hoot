@@ -18,8 +18,8 @@ export interface AgentLaunchSettings {
  */
 export interface LaunchSettings {
   /**
-   * The agent a new chat starts with while it can be used, by its id; `null`
-   * for none. A new chat starts with the first agent that can be used while
+   * The agent a new session starts with while it can be used, by its id; `null`
+   * for none. A new session starts with the first agent that can be used while
    * this one cannot (see `sessionAgent`).
    */
   defaultAgent: string | null

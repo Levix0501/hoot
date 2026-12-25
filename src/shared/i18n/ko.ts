@@ -37,7 +37,6 @@ export const ko: Messages = {
     moreActions: (name) => `‘${name}’ 메뉴`,
     newSessionIn: (name) => `‘${name}’에서 새 세션 시작`,
     couldNotStartSession: '세션을 시작할 수 없습니다.',
-    couldNotStartChat: '채팅을 시작할 수 없습니다.',
     fullStop: '.',
     sentenceGap: ' ',
     comma: ', ',
@@ -81,7 +80,6 @@ export const ko: Messages = {
     endSessionsAndQuit: '모든 세션을 끝내고 종료',
     file: '파일',
     addProject: '프로젝트 추가…',
-    newChat: '새 채팅',
     splitRight: '오른쪽으로 분할',
     splitDown: '아래로 분할',
     closeTab: '탭 닫기',
@@ -145,12 +143,9 @@ export const ko: Messages = {
   sidebar: {
     label: '사이드바',
     resize: '사이드바 크기 조절',
-    newChat: '새 채팅',
     tasks: '작업',
     routines: '루틴',
     projects: '프로젝트',
-    chats: '채팅',
-    noChats: '채팅 없음',
     settings: '설정',
   },
 
@@ -184,8 +179,6 @@ export const ko: Messages = {
     renameMenu: '이름 변경…',
     renameSession: '세션 이름 변경',
     sessionName: '세션 이름',
-    renameChat: '채팅 이름 변경',
-    chatName: '채팅 이름',
     archive: '보관',
     archiveNamed: (name) => `‘${name}’ 보관`,
     closeNamed: (name) => `‘${name}’ 닫기`,
@@ -207,14 +200,11 @@ export const ko: Messages = {
     exists: '이미 존재하는 세션입니다.',
     closedBeforeStart: '세션이 시작되기 전에 닫혔습니다.',
     savedSessionGone: '저장된 세션이 더 이상 존재하지 않습니다.',
-    chatGone: '채팅이 더 이상 존재하지 않습니다.',
     folderGone: (path) => `폴더가 더 이상 존재하지 않습니다: ${path}`,
     notInstalled: (agent) =>
       `${agent} 프로그램이 설치되어 있지 않습니다. 에이전트 페이지에서 설치하세요.`,
     tooOld: (needed) => `${needed}. 에이전트 페이지에서 업데이트하세요.`,
     noIssueTo: (agent) => `${agent}에는 작업을 보낼 수 없습니다.`,
-    couldNotMakeFolder: (reason) => `채팅 폴더를 만들 수 없습니다: ${reason}`,
-    noTrash: '폴더를 옮길 휴지통이 없습니다.',
     couldNotWriteSettings: (reason) => `세션 설정을 저장할 수 없습니다: ${reason}`,
     couldNotWriteProvider: (reason) => `세션의 제공업체 정보를 저장할 수 없습니다: ${reason}`,
     couldNotWriteIssue: (reason) => `작업 파일을 저장할 수 없습니다: ${reason}`,
@@ -252,7 +242,6 @@ export const ko: Messages = {
 
   archive: {
     none: '보관된 세션 없음',
-    archivedChat: '채팅 보관됨',
     archivedSession: '세션 보관됨',
     unarchive: '보관 해제',
     deleteSession: '세션 삭제',
@@ -663,8 +652,6 @@ export const ko: Messages = {
     unavailableAgent: '사용할 수 없는 에이전트',
     worktree: '워크트리',
     local: '로컬',
-    global: '전역',
-    globalOn: (computer) => `${computer} · 전역`,
     noProjectOn: (computer) => `${computer} · 프로젝트 없음`,
     scopes: '루틴 범위',
     allScopes: '모든 범위',
@@ -699,6 +686,7 @@ export const ko: Messages = {
     gone: '루틴이 더 이상 존재하지 않습니다.',
     needsName: '루틴 이름을 입력하세요.',
     needsInstructions: '루틴 지침을 입력하세요.',
+    needsProject: '루틴의 프로젝트를 선택하세요.',
   },
 
   computers: {
@@ -844,7 +832,7 @@ export const ko: Messages = {
       default: '기본',
       makeDefault: '기본으로 설정',
       defaultAgent: '기본 에이전트',
-      defaultNote: '새 채팅에 사용됩니다.',
+      defaultNote: '새 세션에 사용됩니다.',
       yolo: 'YOLO 모드',
       yoloNote: '에이전트가 승인을 요청하지 않고 동작합니다.',
       reorder: (agent) => `${agent} 순서 변경`,
@@ -1280,8 +1268,6 @@ export const ko: Messages = {
 
   phone: {
     name: '휴대폰',
-    chat: '채팅',
-    newChat: '새 채팅',
     needsYou: '확인 필요',
     scanQrCode: 'QR 코드 스캔',
     enterManually: '직접 입력',
@@ -1297,7 +1283,6 @@ export const ko: Messages = {
     noAnswer: '컴퓨터의 응답을 해석할 수 없습니다.',
     noReason: '컴퓨터가 오류 원인을 알려 주지 않았습니다.',
     sessionGone: '세션이 더 이상 존재하지 않습니다.',
-    chatGone: '채팅이 더 이상 존재하지 않습니다.',
     issueGone: '작업이 더 이상 존재하지 않습니다.',
     agentStarting: '에이전트를 시작하는 중입니다.',
     couldNotStartAgent: '에이전트를 시작할 수 없습니다.',

@@ -597,7 +597,7 @@ describe('resolveLaunch', () => {
     blank.cleanup?.()
   })
 
-  it('gives Antigravity CLI the folder of Hoot’s hooks, and trusts a chat’s own folder for it', async () => {
+  it('gives Antigravity CLI the folder of Hoot’s hooks', async () => {
     const loginEnv = { PATH: onPath(bin, '/usr/bin') }
     await writeNodeCommand(path.join(bin, 'agy'), '')
     const agy = program(bin, 'agy')
@@ -619,49 +619,31 @@ describe('resolveLaunch', () => {
     // It updates itself, as where Hoot does not keep it up to date.
     expect(plain.env).not.toHaveProperty('AGY_CLI_DISABLE_AUTO_UPDATE')
 
-    const chatFolder = path.join(root, 'home', '.hoot', 'chats', 'antigravity-a1b2c3')
-    fs.mkdirSync(chatFolder, { recursive: true })
-    const trusted = ['--settings', JSON.stringify({ trustedWorkspaces: [chatFolder] })]
-    const started = await resolveLaunch(context(loginEnv), 'antigravity', chatFolder, null, {
+    const started = await resolveLaunch(context(loginEnv), 'antigravity', project, null, {
       conversationId: null,
       resume: false,
       firstMessage: '-a\0b',
-      ownFolder: true,
     })
     expect(started.args).toEqual([
       ...agy.args,
       '--dangerously-skip-permissions',
       ...hooks,
-      ...trusted,
       '--prompt-interactive=-ab',
     ])
-    const resumed = await resolveLaunch(context(loginEnv), 'antigravity', chatFolder, null, {
-      conversationId: 'e7ee69e1-321a-4054-978a-8aa5edf7eb48',
-      resume: true,
-      ownFolder: true,
-    })
-    expect(resumed.args).toEqual([
-      ...agy.args,
-      '--dangerously-skip-permissions',
-      ...hooks,
-      ...trusted,
-      '--conversation=e7ee69e1-321a-4054-978a-8aa5edf7eb48',
-    ])
-    // A saved session's project folder is the user's to trust, as are settings the agent gives.
-    const saved = await resolveLaunch(context(loginEnv, {}, false), 'antigravity', project, null, {
-      conversationId: 'c1',
-      resume: true,
-      ownFolder: false,
-    })
-    expect(saved.args).toEqual([...agy.args, ...hooks, '--conversation=c1'])
-    const ownSettings = await resolveLaunch(
+    const resumed = await resolveLaunch(
       context(loginEnv, { antigravity: { extraArgs: ['--settings', '/me/agy.json'] } }, false),
       'antigravity',
-      chatFolder,
+      project,
       null,
-      { conversationId: null, resume: false, ownFolder: true },
+      { conversationId: 'e7ee69e1-321a-4054-978a-8aa5edf7eb48', resume: true },
     )
-    expect(ownSettings.args).toEqual([...agy.args, '--settings', '/me/agy.json', ...hooks])
+    expect(resumed.args).toEqual([
+      ...agy.args,
+      '--settings',
+      '/me/agy.json',
+      ...hooks,
+      '--conversation=e7ee69e1-321a-4054-978a-8aa5edf7eb48',
+    ])
   })
 
   it("gives Pi Hoot's extension, and no file of a provider on its own ones, and continues a chat's conversation by its id", async () => {

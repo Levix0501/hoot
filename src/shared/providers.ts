@@ -1681,7 +1681,7 @@ export interface NewAgent {
 }
 
 /**
- * What changes about an agent; what is left out stays as it is. Its chats
+ * What changes about an agent; what is left out stays as it is. Its sessions
  * keep the provider they began on.
  */
 export interface AgentChange {

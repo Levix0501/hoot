@@ -37,7 +37,6 @@ function workSource(view: ComputerView): WorkSource {
       id: session.info.id,
       projectRoot: session.info.projectRoot,
       worktreePath: session.info.worktreePath,
-      chatId: session.info.chatId,
       providerId: session.info.providerId,
       createdAt: session.createdAt,
       toolId: session.info.toolId,

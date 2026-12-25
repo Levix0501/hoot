@@ -243,9 +243,7 @@ export function ProjectItem({
   // Its open sessions, in its own folder and its worktrees, in the order of the tabs.
   const sessions = useAppStore(
     useShallow((state) =>
-      orderedSessions(state).filter(
-        (session) => session.chatId === null && session.projectRoot === project.root,
-      ),
+      orderedSessions(state).filter((session) => session.projectRoot === project.root),
     ),
   )
   const shown = useAppStore(currentSessionId)

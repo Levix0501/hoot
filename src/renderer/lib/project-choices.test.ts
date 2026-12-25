@@ -35,6 +35,14 @@ describe('projectOptions', () => {
     expect(projectOptions([], en)).toEqual([{ value: null, label: 'No project' }])
   })
 
+  it('offers the projects alone where one is needed', () => {
+    expect(projectOptions([gamma, hotel], en, { withNone: false })).toEqual([
+      { value: 1, label: 'gamma' },
+      { value: 2, label: 'hotel' },
+    ])
+    expect(projectOptions([], en, { withNone: false })).toEqual([])
+  })
+
   it("names another computer's projects with the computer's name, unless told not to", () => {
     expect(projectOptions([gamma, apiServer], en)).toEqual([
       { value: null, label: 'No project' },

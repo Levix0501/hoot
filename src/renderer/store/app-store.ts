@@ -17,7 +17,6 @@ import {
   chatName,
   usableChatAgents,
   type ArchivedSessionInfo,
-  type ChatInfo,
   type SavedSessionInfo,
 } from '../../shared/chats'
 import type {
@@ -78,7 +77,6 @@ import {
   remotePath,
   type RemoteComputer,
 } from '../../shared/remote'
-import type { SidebarTab } from '../../shared/sidebar-tabs'
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockerText } from '../../shared/start-blockers'
 import { getTool, normalizeHarnessOrder, type CodingToolId, type ToolId } from '../../shared/tools'
@@ -204,18 +202,9 @@ export interface UiSession {
   projectRoot: string
   /**
    * The root of the worktree it runs in, or `null` for the project's main
-   * worktree, its own folder, and for a chat.
+   * worktree, its own folder.
    */
   worktreePath: string | null
-  /** The chat whose agent it runs, which belongs to no project; `null` for a session. */
-  chatId: string | null
-  /**
-   * For a chat's session, the folder whose row of tabs it is open in, beside
-   * the folder's own sessions, as a chat opened while that row shows is (see
-   * `tabStrip`); `null` for one in the chats' row, and for every other
-   * session.
-   */
-  openIn: PanelFolder | null
   /**
    * The saved session whose agent it runs, in the worktree or the project's
    * own folder; `null` for every other session.
@@ -223,8 +212,8 @@ export interface UiSession {
   savedSessionId: string | null
   toolId: ToolId
   /**
-   * The agent a session that is no chat's or saved session's starts with, by
-   * its id, as one sent an issue does; `null` for every other session.
+   * The agent a session that is no saved session's starts with, by its id,
+   * as one sent an issue does; `null` for every other session.
    */
   agentId: string | null
   /**
@@ -301,8 +290,8 @@ export interface UiSession {
    * Milliseconds since the Unix epoch, when the session was made: its tab
    * comes after those of the sessions made before it, unless the tabs were
    * dragged, as does the row of a session Hoot does not keep. A session that
-   * continues a saved session or a chat after an unexpected end has the time
-   * of the one it replaces, whose tab's place it keeps.
+   * continues a saved session after an unexpected end has the time of the one
+   * it replaces, whose tab's place it keeps.
    */
   createdAt: number
 }
@@ -377,8 +366,6 @@ export interface AppState {
   modelCatalogs: ModelCatalogs
   /** Every session, in the order they were started. */
   sessions: UiSession[]
-  /** Every chat, in the order of the sidebar's Chats tab. */
-  chats: ChatInfo[]
   /**
    * Every saved session, oldest first; one that is not open shows as a closed
    * tab of its folder.
@@ -438,13 +425,11 @@ export interface AppState {
   issuesListed: boolean
   /** The session the rename dialog is open for. */
   renamingSessionId: string | null
-  /** The chat the rename dialog is open for. */
-  renamingChatId: string | null
   /** The saved session the rename dialog is open for. */
   renamingSavedSessionId: string | null
-  /** The chats and saved sessions the user archived, last archived first. */
+  /** The saved sessions the user archived, last archived first. */
   archivedSessions: ArchivedSessionInfo[]
-  /** An archived chat or saved session the user asked to delete for good, by its id, while Hoot asks for confirmation. */
+  /** An archived session the user asked to delete for good, by its id, while Hoot asks for confirmation. */
   sessionDeletion: string | null
   /**
    * While Hoot asks whether to quit, or to restart into an update: how many
@@ -474,12 +459,10 @@ export interface AppState {
    * narrow for it to leave the main area its narrowest width shows it narrower.
    */
   sidebarWidth: number
-  /** What the sidebar shows: the project chosen among the tabs, or the chats. */
-  sidebarTab: SidebarTab
   /**
-   * The root of the project the sidebar shows while `sidebarTab` is Projects,
-   * another computer's as `remotePath` makes it; `null`, or one no longer
-   * listed, for the first one (see `useSidebarProject`).
+   * The root of the project the sidebar shows, another computer's as
+   * `remotePath` makes it; `null`, or one no longer listed, for the first one
+   * (see `useSidebarProject`).
    */
   sidebarProject: string | null
   /**
@@ -570,25 +553,6 @@ export interface AppState {
   changeAgent(id: string, change: AgentChange): void
   deleteAgent(id: string): void
   /**
-   * Opens a new chat with an agent, by its id, or with the default agent
-   * while it can be used, else the first agent that can: a chat of the agent,
-   * shown in the main area, and its agent's process started. Without an
-   * agent that can be used, opens the Agents page and says that one must be
-   * set up. Until the first detection of the agents finishes, nothing happens.
-   * With another computer's id, the chat is that computer's, with one of its
-   * agents, as its menus list them, and runs there.
-   */
-  newChat(agentId?: string, computerId?: string): Promise<void>
-  /**
-   * Shows a chat's page and, when no process of it runs, starts its agent in
-   * the chat's folder, continuing its conversation; a chat that ended
-   * unexpectedly continues in a new session. While the main area shows the
-   * row of tabs of a folder, the chat opens there, beside the focused pane
-   * (see `placeTabBeside`), leaving the row it was open in; otherwise it
-   * shows where it is open, or in the chats' row.
-   */
-  openChat(chatId: string): void
-  /**
    * Opens a saved session's page: when its agent does not run, starts it in
    * the worktree, or in the project's own folder, with the session's agent,
    * continuing its conversation — or, for a worktree or project folder that
@@ -605,9 +569,10 @@ export interface AppState {
   /**
    * Makes a saved session in a worktree, or with `null` for the worktree, in
    * the project's own folder, and opens it: of an agent, by its id, or
-   * without one, of the agent a new chat would start with. Without an agent
-   * that can be used, opens the Agents page and says that one must be set
-   * up. Until the first detection of the agents finishes, nothing happens.
+   * without one, of the default agent while it can be used, else the first
+   * agent that can. Without an agent that can be used, opens the Agents page
+   * and says that one must be set up. Until the first detection of the agents
+   * finishes, nothing happens.
    */
   newWorktreeSession(
     projectRoot: string,
@@ -621,8 +586,6 @@ export interface AppState {
    * gone once closed; one that cannot start says why and goes.
    */
   newTerminalSession(projectRoot: string, worktreePath: string | null): void
-  /** Opens a chat created outside `newChat` (such as by a routine), showing its page. */
-  openCreatedChat(chat: ChatInfo): void
   /** Opens a saved session the New Worktree dialog made, showing its page. */
   openCreatedSession(session: SavedSessionInfo): void
   /**
@@ -635,15 +598,8 @@ export interface AppState {
   finishRenamingSavedSession(id: string, name: string | null): void
   /** Confirms or cancels adding a folder that needs `git init` or its first commit. */
   answerAddProject(confirmed: boolean): Promise<void>
-  /** Continues a chat whose agent ended unexpectedly, as its Resume button does. */
-  resumeChat(chatId: string): void
   /**
-   * Closes a chat's open session, as its × does. The chat stays, to continue
-   * later.
-   */
-  closeChat(chatId: string): void
-  /**
-   * Archives a chat or saved session, as the button on its row does: at once
+   * Archives a saved session, as the button on its row does: at once
    * it leaves the sidebar for the Archive page and its sessions the window,
    * as closing them does, with a toast that can undo it; a running agent
    * ends meanwhile. One that never got a message goes as its agent ends, as
@@ -651,24 +607,17 @@ export interface AppState {
    */
   archiveSession(id: string): Promise<void>
   /**
-   * Brings an archived chat or saved session back to the sidebar, as the
-   * toast's Undo and the Archive page do; one being archived, once it is.
+   * Brings an archived session back to the sidebar, as the toast's Undo and
+   * the Archive page do; one being archived, once it is.
    */
   unarchiveSession(id: string): Promise<void>
-  /**
-   * Asks for confirmation before an archived chat or saved session is deleted
-   * for good, by its id.
-   */
+  /** Asks for confirmation before an archived session is deleted for good, by its id. */
   requestDeleteArchivedSession(id: string): void
   /**
-   * Deletes the archived chat or saved session asked about, once confirmed:
-   * it leaves the Archive page for good, and a chat's own folder goes to the
-   * Trash. Says why when it cannot be deleted.
+   * Deletes the archived session asked about, once confirmed: it leaves the
+   * Archive page for good. Says why when it cannot be deleted.
    */
   answerDeleteSession(confirmed: boolean): Promise<void>
-  startRenamingChat(chatId: string): void
-  /** Ends renaming a chat; `null` keeps its name as it was. */
-  finishRenamingChat(chatId: string, name: string | null): void
   /**
    * Starts a session for an issue as hoot asked, without showing it: saves
    * the changes to the issue made so far, then starts Claude Code, as the
@@ -727,20 +676,19 @@ export interface AppState {
    * the folder's row of tabs (see `placeTabBeside`), or shows it in the pane
    * it is open in; its editor takes the keyboard focus with `focus`. With
    * `paneId`, as from that pane's `+`, its tab goes last there instead, from
-   * another pane too. For `CHATS_FOLDER`, that row is the chats'.
+   * another pane too. For `CHATS_FOLDER`, that row is the one of no folder.
    */
   openFile(folder: PanelFolder, path: string, options: { focus: boolean; paneId?: string }): void
   /**
    * Opens a web page in a browser tab of a row of tabs, of the folder
-   * `folder` (`null` for the chats' row), beside the focused pane there (see
-   * `placeTabBeside`), or last in pane `paneId`, as from that pane's `+`,
-   * and shows it; the keyboard focus goes into the page unless `focus` is
-   * false. For a `url` of `null` the tab is blank, and its address bar takes
-   * the focus. Gives the browser tab's id.
+   * `folder`, beside the focused pane there (see `placeTabBeside`), or last in
+   * pane `paneId`, as from that pane's `+`, and shows it; the keyboard focus
+   * goes into the page unless `focus` is false. For a `url` of `null` the tab
+   * is blank, and its address bar takes the focus. Gives the browser tab's id.
    */
   openBrowser(
     strip: string,
-    folder: PanelFolder | null,
+    folder: PanelFolder,
     url: string | null,
     options: { focus: boolean; paneId?: string },
   ): string
@@ -749,7 +697,7 @@ export interface AppState {
    * there opens it: the browser tab of the row at that address, when there
    * is one, or else a new one beside the focused pane (see `openBrowser`).
    */
-  openPage(strip: string, folder: PanelFolder | null, url: string): void
+  openPage(strip: string, folder: PanelFolder, url: string): void
   /**
    * Opens a web page beside a session for hoot, without showing it: in a tab
    * of the pane right of the session's, else left of it, else in its own; or
@@ -841,8 +789,6 @@ export interface AppState {
   setSidebarResizing(resizing: boolean): void
   /** Notes that the sidebar's edge is held from now until it is let go of. */
   setSidebarEdgeDragging(dragging: boolean): void
-  /** Chooses Chats in the sidebar, or Projects for the project it shows, and saves it. */
-  setSidebarTab(tab: SidebarTab): void
   /**
    * Shows a project in the sidebar, by its root, and saves it, and in the
    * main area: of the tabs open in the project, the one shown last where it
@@ -1189,27 +1135,20 @@ export function openTabsOf(
   ]
 }
 
-/**
- * Whether a tab of a row was opened beside the row's own sessions: a file's,
- * a web page's, or in a folder's row, a chat's session's.
- */
-function openedBeside(state: Pick<AppState, 'sessions'>, strip: string, tab: PaneTab): boolean {
-  const target = tabTarget(tab)
-  if (target.kind !== 'session') return true
-  if (strip === CHAT_TABS) return false
-  return (sessionOfTab(state.sessions, strip, target.key)?.chatId ?? null) !== null
+/** Whether a tab was opened beside the sessions of its row: a file's, or a web page's. */
+function openedBeside(tab: PaneTab): boolean {
+  return tabTarget(tab).kind !== 'session'
 }
 
-/** The folder of a session's row of tabs: its own, or for a chat's, the one it is open in, if any. */
-function sessionFolder(session: UiSession): PanelFolder | null {
-  if (session.chatId !== null) return session.openIn
+/** The folder of a session's row of tabs. */
+function sessionFolder(session: UiSession): PanelFolder {
   return { projectRoot: session.projectRoot, worktreePath: session.worktreePath }
 }
 
 /**
  * The folder whose row of tabs the main area shows: the one of the session,
- * the file or the web page shown, unless that is the chats' row; `null` when
- * it shows no folder's row. `files` are the open files of each folder.
+ * the file or the web page shown; `null` when it shows no folder's row.
+ * `files` are the open files of each folder.
  */
 export function shownFolder(
   state: Pick<AppState, 'currentPage' | 'sessions'>,
@@ -1219,9 +1158,7 @@ export function shownFolder(
   switch (page?.kind) {
     case 'session': {
       const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
-      if (session === undefined) return null
-      if (session.chatId !== null) return session.openIn
-      return { projectRoot: session.projectRoot, worktreePath: session.worktreePath }
+      return session === undefined ? null : sessionFolder(session)
     }
     case 'file':
       return page.folder === CHAT_TABS ? null : (files[page.folder]?.folder ?? null)
@@ -1293,7 +1230,7 @@ function withTabBeside(
     const paneId = newPaneId()
     return placeTab(newLayout(paneId), tab, paneId)
   }
-  return placeTabBeside(layout, tab, newPaneId(), (shown) => openedBeside(state, strip, shown))
+  return placeTabBeside(layout, tab, newPaneId(), openedBeside)
 }
 
 /**
@@ -1546,10 +1483,7 @@ export function openSessionsOf(
   worktreePath: string,
 ): UiSession[] {
   return state.sessions.filter(
-    (session) =>
-      session.chatId === null &&
-      session.projectRoot === projectRoot &&
-      session.worktreePath === worktreePath,
+    (session) => session.projectRoot === projectRoot && session.worktreePath === worktreePath,
   )
 }
 
@@ -1563,19 +1497,14 @@ export function isBeingDeleted(
 
 /**
  * The name a session shows in the sidebar and on its tab: its saved
- * session's or its chat's, when it has one.
+ * session's, when it has one.
  */
 export function shownSessionName(
-  state: Pick<AppState, 'savedSessions' | 'chats'>,
+  state: Pick<AppState, 'savedSessions'>,
   session: UiSession,
 ): string {
-  const record =
-    session.savedSessionId !== null
-      ? state.savedSessions.find((candidate) => candidate.id === session.savedSessionId)
-      : session.chatId !== null
-        ? state.chats.find((candidate) => candidate.id === session.chatId)
-        : undefined
-  return record === undefined ? sessionName(session) : chatName(record)
+  const saved = state.savedSessions.find((candidate) => candidate.id === session.savedSessionId)
+  return saved === undefined ? sessionName(session) : chatName(saved)
 }
 
 /**
@@ -1620,7 +1549,7 @@ function keptStateSince(
 
 function fromInfo(
   info: SessionInfo,
-  record?: ChatInfo,
+  record?: SavedSessionInfo,
   snapshot?: SessionSnapshot | null,
 ): UiSession {
   const { sentFirstMessage, ...session } = info
@@ -1630,7 +1559,6 @@ function fromInfo(
     : null
   return {
     ...session,
-    openIn: null,
     agentId: null,
     title: snapshot?.title || record?.title || '',
     workingSince: null,
@@ -1741,10 +1669,7 @@ export function hasLocalSessions(
       (saved) => saved.projectRoot === projectRoot && saved.worktreePath === null,
     ) ||
     state.sessions.some(
-      (session) =>
-        session.chatId === null &&
-        session.projectRoot === projectRoot &&
-        session.worktreePath === null,
+      (session) => session.projectRoot === projectRoot && session.worktreePath === null,
     )
   )
 }
@@ -1832,29 +1757,17 @@ function sessionKeys(layouts: readonly PaneLayout[]): string[] {
 /**
  * Every session in switch order, which is the order of the tabs: the
  * sessions of the projects in sidebar order, those of a worktree in the order
- * of its tabs, pane by pane, then the chats' sessions in the order of their
- * tabs, as chats come after the projects in the sidebar.
+ * of its tabs, pane by pane.
  */
 export function orderedSessions(
   state: Pick<AppState, 'projects' | 'worktrees' | 'knownWorktrees' | 'sessions' | 'layouts'>,
 ): UiSession[] {
-  const { [CHAT_TABS]: chatLayout, ...folderLayouts } = state.layouts
-  const sessions = sidebarOrder(
+  return sidebarOrder(
     state.projects,
     // No two rows have a tab with the same key, as the keys are ids.
-    inTabOrder(
-      state.sessions.filter((session) => session.chatId === null),
-      tabKey,
-      sessionKeys(Object.values(folderLayouts)),
-    ),
+    inTabOrder(state.sessions, tabKey, sessionKeys(Object.values(state.layouts))),
     (root) => projectWorktreeRows(state, root).map((row) => row.path),
   )
-  const chats = inTabOrder(
-    state.sessions.filter((session) => session.chatId !== null),
-    tabKey,
-    sessionKeys(chatLayout === undefined ? [] : [chatLayout]),
-  )
-  return [...sessions, ...chats]
 }
 
 /**
@@ -1873,7 +1786,7 @@ function ownSessionIds(sessions: readonly UiSession[]): string[] {
   return sessions.filter(isOwnSession).map((session) => session.id)
 }
 
-/** The project the sidebar shows while Projects is chosen (see `sidebarProjectOf`). */
+/** The project the sidebar shows (see `sidebarProjectOf`). */
 function shownProject(state: Pick<AppState, 'projects' | 'sidebarProject'>): SidebarProject | null {
   const computers = useRemoteStore.getState().remote?.computers ?? []
   return sidebarProjectOf(state.projects, computers, state.sidebarProject)
@@ -1894,7 +1807,6 @@ type PagesState = Pick<
   | 'sessions'
   | 'layouts'
   | 'pendingPane'
-  | 'sidebarTab'
   | 'sidebarProject'
 >
 
@@ -1927,24 +1839,17 @@ function pageOfProject(state: PagesState, root: string, chosen = false): Page {
 }
 
 /**
- * The page the main area shows for what the sidebar has chosen: the project
- * it shows (see `pageOfProject`), or with Chats chosen, or without a project,
- * the first of the chats open on this computer; `null` without any of them.
+ * The page the main area shows for the project the sidebar shows (see
+ * `pageOfProject`); `null` without a project.
  */
 function pageOfSidebar(state: PagesState): Page | null {
   const project = shownProject(state)
-  const chat = orderedSessions(state).find(
-    (session) => tabStrip(session) === CHAT_TABS && isOwnSession(session),
-  )
-  if (chat !== undefined && (project === null || state.sidebarTab === 'chats')) {
-    return sessionPage(chat.id)
-  }
   return project === null ? null : pageOfProject(state, project.root)
 }
 
 /**
  * The window showing the page of a history's current entry; without one, as
- * when Hoot starts, the page of what the sidebar has chosen, which the
+ * when Hoot starts, the page of the project the sidebar shows, which the
  * history then records.
  */
 function showingEntry(
@@ -1959,8 +1864,8 @@ function showingEntry(
 
 /**
  * The window once the tab of the current page closed, which was in the row
- * `strip` of `folder` (`null` for the chats'), laid out as `before`. The tab
- * its pane shows next is shown (see `tabShownAfter`); once the row has none
+ * `strip` of `folder`, laid out as `before`. The tab its pane shows next is
+ * shown (see `tabShownAfter`); once the row has none
  * left, the page of its project, so that closing what is open in a project
  * never leads to another one; and where the row was of no project, or of one
  * no longer listed, the page shown before. `state` and `history` are without
@@ -1969,16 +1874,14 @@ function showingEntry(
 function showingAfterClosing(
   state: PagesState,
   history: PageHistory,
-  closed: { strip: string; folder: PanelFolder | null; tab: PaneTab },
+  closed: { strip: string; folder: PanelFolder; tab: PaneTab },
   before: PaneLayout | undefined,
 ): Pick<AppState, 'currentPage' | 'history' | 'layouts'> {
   const { strip, folder } = closed
   const tab = tabShownAfter(before, state.layouts[strip], closed.tab)
   const next =
     (tab === null ? null : tabPage(state, strip, tab)) ??
-    (folder === null || !isListed(state.projects, folder.projectRoot)
-      ? null
-      : pageOfProject(state, folder.projectRoot))
+    (isListed(state.projects, folder.projectRoot) ? pageOfProject(state, folder.projectRoot) : null)
   return showingEntry(state, next === null ? history : visit(history, next))
 }
 
@@ -2067,7 +1970,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     const path = await api.openNamedFile(folder, file)
     if (path === null) return
     focusInRow(id)
-    get().openFile(folder ?? CHATS_FOLDER, path, { focus: true })
+    get().openFile(folder, path, { focus: true })
   }
 
   /** Creates a session's terminal, wired to the session's process. */
@@ -2141,13 +2044,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       const change = afterTitle(session, title, viewedSessionIds(get()).has(id), arrivedAt)
       set((state) => ({
         sessions: updateSession(state.sessions, id, { title, ...change }),
-        ...(session.chatId === null || title === ''
-          ? {}
-          : {
-              chats: state.chats.map((chat) =>
-                chat.id === session.chatId ? { ...chat, title } : chat,
-              ),
-            }),
         ...(session.savedSessionId === null || title === ''
           ? {}
           : {
@@ -2156,9 +2052,8 @@ export const useAppStore = create<AppState>()((set, get) => {
               ),
             }),
       }))
-      // The name of a chat or saved session follows the last title its agent
-      // set, as a session's does.
-      if (session.chatId !== null && title !== '') api.setChatTitle(session.chatId, title)
+      // The name of a saved session follows the last title its agent set, as a
+      // session's does.
       if (session.savedSessionId !== null && title !== '') {
         api.setSavedSessionTitle(session.savedSessionId, title)
       }
@@ -2168,10 +2063,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     return sessionTerminal
   }
 
-  /**
-   * Records which project the sidebar shows while Projects is chosen, by its
-   * root, and saves it, leaving Chats or Issues chosen.
-   */
+  /** Records which project the sidebar shows, by its root, and saves it. */
   const noteSidebarProject = (root: string) => {
     if (root === get().sidebarProject) return
     set({ sidebarProject: root })
@@ -2179,15 +2071,14 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Expands what holds the row of a session in the sidebar, unless it is a
-   * chat's: its project, also another computer's, and the worktree it runs
-   * in. A worktree collapsed by hand then follows its open sessions again, as
-   * one never collapsed does, and collapses once they are all closed (see
-   * `isWorktreeExpanded`).
+   * Expands what holds the row of a session in the sidebar: its project, also
+   * another computer's, and the worktree it runs in. A worktree collapsed by
+   * hand then follows its open sessions again, as one never collapsed does,
+   * and collapses once they are all closed (see `isWorktreeExpanded`).
    */
   const expandParentsOf = (id: string) => {
     const session = findSession(id)
-    if (!session || session.chatId !== null) return
+    if (!session) return
     get().expandProject(session.projectRoot)
     const path = session.worktreePath
     const { toggledWorktrees } = get()
@@ -2200,10 +2091,10 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Has the rest of the window follow the current page, which has just
-   * become so, however it did. While Projects is chosen, the sidebar then
-   * shows the project the page is in, also another computer's, and the row
-   * of its session; a page of no project leaves it as it is. A pane a split
-   * just added goes, as its menu does, once its row is not the one shown.
+   * become so, however it did. The sidebar then shows the project the page is
+   * in, also another computer's, and the row of its session; a page of no
+   * project leaves it as it is. A pane a split just added goes, as its menu
+   * does, once its row is not the one shown.
    */
   const followCurrentPage = () => {
     const { currentPage: page, projects, pendingPane } = get()
@@ -2250,8 +2141,8 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * While the window shows no page, as when Hoot has just started or had no
-   * project, shows that of what the sidebar has chosen, once there is one
-   * (see `pageOfSidebar`).
+   * project, shows that of the sidebar's project, once there is one (see
+   * `pageOfSidebar`).
    */
   const showFirstPage = () => {
     if (!get().opened || get().currentPage !== null) return
@@ -2337,20 +2228,12 @@ export const useAppStore = create<AppState>()((set, get) => {
   const removeSessions = (ids: readonly string[]) => removePages(new Set(ids))
 
   /**
-   * The folder whose row of tabs a chat opened now opens in: the one the main
-   * area shows (see `shownFolder`); `null` while it shows the chats' row or a
-   * page of no row.
-   */
-  const besideFolder = (): PanelFolder | null =>
-    shownFolder(get(), useFilesStore.getState().folders)
-
-  /**
    * The folder in whose row of tabs a file of no project opens, as one from
    * Finder: the one whose row the main area shows; or while that shows no
    * row, such as on the Tasks page or a project's own, the folder of the row
    * of the sidebar's project that it showed last (see `projectRow`), or else
-   * the project's own. It is the chats' row while that shows or the sidebar
-   * shows the chats, and in place of another computer's.
+   * the project's own. It opens in the row of no folder while that shows or
+   * without a project, and in place of another computer's.
    */
   const folderForLooseFile = (): PanelFolder => {
     const state = get()
@@ -2358,105 +2241,37 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (pageTab(state, state.currentPage)?.strip === CHAT_TABS) return CHATS_FOLDER
     const shown = shownFolder(state, folders)
     if (shown !== null) return isRemotePath(shown.projectRoot) ? CHATS_FOLDER : shown
-    const project = state.sidebarTab === 'projects' ? shownProject(state) : null
+    const project = shownProject(state)
     if (project?.kind !== 'local') return CHATS_FOLDER
     const row = rowOfProject(state, project.root)
     return { projectRoot: project.root, worktreePath: row === project.root ? null : row }
-  }
-
-  /**
-   * Moves the open session of a chat to the row of tabs of `folder`, beside
-   * its focused pane, out of the row it was in, and shows it there.
-   */
-  const moveChatTo = (session: UiSession, folder: PanelFolder) => {
-    const strip = folderKey(folder)
-    const page = sessionPage(session.id)
-    getSessionTerminal(currentSessionId(get()))?.terminal.blur()
-    set((state) => {
-      const from = tabStrip(session)
-      const sessions = updateSession(state.sessions, session.id, { openIn: folder })
-      const moved = { ...state, sessions }
-      const layouts = withLayout(state.layouts, from, layoutIn(moved, from))
-      return {
-        sessions,
-        layouts: withLayout(
-          layouts,
-          strip,
-          withTabBeside({ ...moved, layouts }, strip, sessionTab(tabKey(session))),
-        ),
-        currentPage: page,
-        history: visit(state.history, page),
-      }
-    })
-    followCurrentPage()
-  }
-
-  /**
-   * Takes the chats opened in the rows of tabs of folders that went (`gone`)
-   * out of them, back to the chats' row.
-   */
-  const leaveFolders = (gone: (folder: PanelFolder) => boolean) => {
-    const leaving = get().sessions.filter(
-      (session) => session.openIn !== null && gone(session.openIn),
-    )
-    if (leaving.length === 0) return
-    set((state) => {
-      const ids = new Set(leaving.map((session) => session.id))
-      const sessions = state.sessions.map((session) =>
-        ids.has(session.id) ? { ...session, openIn: null } : session,
-      )
-      const after = { ...state, sessions }
-      let { layouts } = state
-      for (const strip of new Set([...leaving.map(tabStrip), CHAT_TABS])) {
-        layouts = withLayout(layouts, strip, layoutIn({ ...after, layouts }, strip))
-      }
-      return { sessions, layouts: withPageShown({ ...after, layouts }, state.currentPage) }
-    })
   }
 
   /** Whether the issues have been read since Hoot started. */
   let issuesRead = false
 
   /**
-   * The chats and saved sessions being archived, by id, with the answer of
-   * the main process, from when they leave the sidebar until it answers:
-   * they no longer show, also when a list read meanwhile still has them.
+   * The saved sessions being archived, by id, with the answer of the main
+   * process, from when they leave the sidebar until it answers: they no
+   * longer show, also when a list read meanwhile still has them.
    */
   const archiving = new Map<string, Promise<ArchiveChatResult>>()
 
-  /** Says that a chat or saved session was archived, with a button that brings it back. */
-  const toastArchived = (record: ChatInfo) =>
-    toast.info(
-      record.projectRoot === null
-        ? messages().archive.archivedChat
-        : messages().archive.archivedSession,
-      {
-        icon: createElement(ArchiveIcon),
-        action: {
-          label: messages().common.undo,
-          onClick: () => void get().unarchiveSession(record.id),
-        },
+  /** Says that a saved session was archived, with a button that brings it back. */
+  const toastArchived = (id: string) =>
+    toast.info(messages().archive.archivedSession, {
+      icon: createElement(ArchiveIcon),
+      action: {
+        label: messages().common.undo,
+        onClick: () => void get().unarchiveSession(id),
       },
-    )
+    })
 
   /**
-   * The archived chats and saved sessions being deleted for good, by id: they
-   * no longer show on the Archive page, also when a list read meanwhile still
-   * has them.
+   * The archived sessions being deleted for good, by id: they no longer show
+   * on the Archive page, also when a list read meanwhile still has them.
    */
   const deletingArchived = new Set<string>()
-
-  /** Shows the chats as they are now, in the order the sidebar lists them. */
-  const applyChats = (listed: ChatInfo[]) => {
-    const chats = listed.filter((chat) => !archiving.has(chat.id))
-    set((state) => ({
-      chats,
-      renamingChatId:
-        state.renamingChatId !== null && !chats.some((chat) => chat.id === state.renamingChatId)
-          ? null
-          : state.renamingChatId,
-    }))
-  }
 
   /** Shows the saved sessions as they are now, with the names of those running. */
   const applySavedSessions = (listed: SavedSessionInfo[]) => {
@@ -2477,10 +2292,10 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Shows the archived chats and saved sessions as they are now, last
-   * archived first, but those being deleted. Unlike the lists of the sidebar,
-   * one that is being archived is shown as soon as it is: the change that
-   * lists it comes after it is archived.
+   * Shows the archived sessions as they are now, last archived first, but
+   * those being deleted. Unlike the list of the sidebar, one that is being
+   * archived is shown as soon as it is: the change that lists it comes after
+   * it is archived.
    */
   const applyArchivedSessions = (listed: ArchivedSessionInfo[]) => {
     const archivedSessions = listed.filter((entry) => !deletingArchived.has(entry.id))
@@ -2557,20 +2372,18 @@ export const useAppStore = create<AppState>()((set, get) => {
       state.projects.filter((project) => !ids.has(project.id)).map((project) => project.id),
     )
     const orphaned = state.sessions
-      .filter((session) => session.chatId === null && left(session.projectRoot))
+      .filter((session) => left(session.projectRoot))
       .map((session) => session.id)
     // The files of their folders close first, so that none shows in place of
-    // a closed session, and the chats open in their folders go back to the
-    // chats' row.
+    // a closed session.
     const files = useFilesStore.getState()
     for (const [key, open] of Object.entries(files.folders)) {
       if (key !== CHAT_TABS && left(open.folder.projectRoot)) files.closeFolderFiles(key)
     }
     const browsers = useBrowserStore.getState()
     for (const tab of browsers.tabs) {
-      if (tab.folder !== null && left(tab.folder.projectRoot)) browsers.close(tab.id)
+      if (left(tab.folder.projectRoot)) browsers.close(tab.id)
     }
-    leaveFolders((folder) => left(folder.projectRoot))
     // No list tells that those of their worktrees being deleted are gone.
     for (const [root, worktrees] of Object.entries(state.worktrees)) {
       if (left(root)) for (const { path } of worktrees) endDeleting(path)
@@ -2606,7 +2419,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (!projects.some((project) => project.id === result.project.id)) {
           applyProjects([...projects, result.project])
         }
-        // It shows, also while Chats or Issues was chosen.
         showSidebarProject(result.project.root)
         toast.success(messages().projects.added, { description: pathText(result.project.root) })
         break
@@ -2710,10 +2522,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     const began = [...areDeleting].filter((path) => !wereDeleting.has(path))
     for (const path of began) showDeleting(path)
     // The files and issues open in the worktrees Git no longer lists close,
-    // leaving their rows of tabs and the history, and the chats open there go
-    // back to the chats' row; a missing one's stay while it is listed. Those
-    // of one that is being deleted from now on do too, and its sessions with
-    // them, whose processes the main process ends before it goes.
+    // leaving their rows of tabs and the history; a missing one's stay while
+    // it is listed. Those of one that is being deleted from now on do too, and
+    // its sessions with them, whose processes the main process ends before it
+    // goes.
     const left = new Set([
       ...began,
       ...before.map(({ path }) => path).filter((path) => !listed.has(path)),
@@ -2721,9 +2533,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     for (const path of left) {
       useFilesStore.getState().closeFolderFiles(path)
       useBrowserStore.getState().closeStrip(path)
-    }
-    if (left.size > 0) {
-      leaveFolders((folder) => folder.worktreePath !== null && left.has(folder.worktreePath))
     }
     const closing = began.flatMap((path) => openSessionsOf(get(), projectRoot, path))
     if (closing.length > 0) removeSessions(closing.map((session) => session.id))
@@ -2920,11 +2729,9 @@ export const useAppStore = create<AppState>()((set, get) => {
    * Adds a session, which is shown at once unless `show` is false; its
    * terminal view starts the process with the size the terminal has on
    * screen, once it is shown. Its tab goes last in the focused pane of its
-   * row, or in the pane it was started from (see `startInPane`); a chat's,
-   * opened in the row of the folder `openIn`, goes beside the focused pane
-   * there (see `placeTabBeside`). A session that continues another, whose
-   * tab key it has, takes the place of its tab, and `createdAt` is then the
-   * other's. Returns its id.
+   * row, or in the pane it was started from (see `startInPane`). A session
+   * that continues another, whose tab key it has, takes the place of its tab,
+   * and `createdAt` is then the other's. Returns its id.
    */
   const addSession = (
     projectRoot: string,
@@ -2932,11 +2739,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     worktreePath: string | null,
     issueId: number | null = null,
     show = true,
-    chat: ChatInfo | null = null,
     saved: SavedSessionInfo | null = null,
     createdAt = Date.now(),
     agent: Agent | null = null,
-    openIn: PanelFolder | null = null,
   ): string => {
     const id = crypto.randomUUID()
     openTerminal(id, projectRoot)
@@ -2948,16 +2753,14 @@ export const useAppStore = create<AppState>()((set, get) => {
         id,
         projectRoot,
         worktreePath,
-        chatId: chat?.id ?? null,
-        openIn: chat === null ? null : openIn,
         savedSessionId: saved?.id ?? null,
         toolId,
         agentId: agent?.id ?? null,
-        providerId: saved?.providerId ?? chat?.providerId ?? agent?.providerId ?? null,
+        providerId: saved?.providerId ?? agent?.providerId ?? null,
         issueId,
         status: 'starting',
         exit: null,
-        title: saved?.title ?? chat?.title ?? '',
+        title: saved?.title ?? '',
         program: null,
         workingSince: null,
         attention: null,
@@ -2968,7 +2771,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         stateSince: Date.now(),
         firstMessagePending: false,
         offline: isOffline(projectRoot),
-        customName: saved?.customName ?? chat?.customName ?? null,
+        customName: saved?.customName ?? null,
         createdAt,
       }
       const sessions = [...state.sessions, session]
@@ -2989,9 +2792,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         target?.strip === strip && layout.panes[target.paneId] !== undefined ? target.paneId : null
       if (continues) {
         if (show) layout = activateTab(layout, tab)
-      } else if (session.openIn !== null && show && targetPane === null) {
-        // A chat opened in a folder's row goes beside the focused pane.
-        layout = withTabBeside({ ...state, sessions }, strip, tab)
       } else {
         const paneId = targetPane ?? focusedPane(layout)
         placed = paneId === target?.paneId
@@ -3045,10 +2845,10 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Takes the tabs of files or web pages that closed out of their row, that
-   * of `folder` (`null` for the chats'), and their pages (`gone`) out of the
-   * window, as `removePages` does a closed session's.
+   * of `folder`, and their pages (`gone`) out of the window, as `removePages`
+   * does a closed session's.
    */
-  const closeTabs = (strip: string, folder: PanelFolder | null, gone: (page: Page) => boolean) => {
+  const closeTabs = (strip: string, folder: PanelFolder, gone: (page: Page) => boolean) => {
     let changed = false
     set((state) => {
       const layouts = withLayout(state.layouts, strip, layoutIn(state, strip))
@@ -3227,15 +3027,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         ? state.savedSessions
         : [...state.savedSessions, saved].toSorted((a, b) => a.createdAt - b.createdAt),
     }))
-    const id = addSession(
-      saved.projectRoot,
-      saved.toolId,
-      saved.worktreePath,
-      null,
-      false,
-      null,
-      saved,
-    )
+    const id = addSession(saved.projectRoot, saved.toolId, saved.worktreePath, null, false, saved)
     // Not shown, its terminal view does not start it: it starts with the terminal's size.
     const terminal = terminals.get(id)?.terminal
     void get().launchSession(id, terminal?.cols ?? 80, terminal?.rows ?? 24)
@@ -3321,7 +3113,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         issueId,
         false,
         null,
-        null,
         Date.now(),
         agent,
       )
@@ -3351,7 +3142,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     providers: null,
     modelCatalogs: {},
     sessions: [],
-    chats: [],
     savedSessions: [],
     layouts: {},
     pendingPane: null,
@@ -3365,7 +3155,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     issues: [],
     issuesListed: false,
     renamingSessionId: null,
-    renamingChatId: null,
     renamingSavedSessionId: null,
     archivedSessions: [],
     sessionDeletion: null,
@@ -3376,7 +3165,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     sessionHost: null,
     sidebarOpen: true,
     sidebarWidth: SIDEBAR_WIDTH.default,
-    sidebarTab: 'projects',
     sidebarProject: null,
     sidebarResizing: false,
     sidebarEdgeDragging: false,
@@ -3402,7 +3190,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         {
           sidebarOpen,
           sidebarWidth,
-          sidebarTab,
           sidebarProject,
           collapsedProjects,
           filePanel,
@@ -3415,7 +3202,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({
         sidebarOpen,
         sidebarWidth,
-        sidebarTab,
         sidebarProject,
         collapsedProjects: new Set(collapsedProjects),
         fullScreen,
@@ -3636,11 +3422,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             ...open.map((info) =>
               fromInfo(
                 info,
-                info.chatId !== null
-                  ? state.chats.find((chat) => chat.id === info.chatId)
-                  : info.savedSessionId !== null
-                    ? state.savedSessions.find((saved) => saved.id === info.savedSessionId)
-                    : undefined,
+                state.savedSessions.find((saved) => saved.id === info.savedSessionId),
                 snapshots.get(info.id),
               ),
             ),
@@ -3734,11 +3516,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         set((state) => ({ sessions: updateSession(state.sessions, id, { customName }) }))
       })
       api.onSessionCommand((command) => get().runMenuCommand(command))
-      let chatsRead = false
-      api.onChatsChanged((chats) => {
-        chatsRead = true
-        applyChats(chats)
-      })
       let savedSessionsRead = false
       api.onSavedSessionsChanged((sessions) => {
         savedSessionsRead = true
@@ -3806,18 +3583,16 @@ export const useAppStore = create<AppState>()((set, get) => {
         (error: unknown) => console.error('Could not list the worktrees:', error),
       )
 
-      const [projects, sessions, launchSettings, chats, savedSessions, archivedSessions] =
+      const [projects, sessions, launchSettings, savedSessions, archivedSessions] =
         await Promise.all([
           api.listProjects(),
           api.listSessions(),
           api.getLaunchSettings(),
-          api.listChats(),
           api.listSavedSessions(),
           api.listArchivedSessions(),
         ])
       // A setting changed while this was read is reported by the change event, which is newer.
       set((state) => ({ launchSettings: state.launchSettings ?? launchSettings }))
-      if (!chatsRead) applyChats(chats)
       if (!savedSessionsRead) applySavedSessions(savedSessions)
       if (!archivedSessionsRead) applyArchivedSessions(archivedSessions)
       applyProjects(projects)
@@ -3996,101 +3771,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.deleteAgent(id)
     },
 
-    async newChat(agentId, computerId) {
-      let id: string
-      if (computerId !== undefined) {
-        // One of the agents of the other computer, which checks it there.
-        if (agentId === undefined) return
-        id = agentId
-      } else {
-        const { tools, providers, launchSettings } = get()
-        // The first detection of the agents says which can start a chat;
-        // until it has finished, a click does nothing. A later detection
-        // leaves the last one's agents usable meanwhile.
-        if (agentsChecking(tools, get().providers)) return
-        const agent = chatAgent(tools, providers, launchSettings, agentId ?? null)
-        if (agent === null) {
-          toast.error(messages().common.couldNotStartChat, {
-            description: messages().common.setUpAgentFirst,
-          })
-          get().showSettings('agents')
-          return
-        }
-        id = agent.id
-      }
-      const result = await api
-        .createChat(id, computerId)
-        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
-      if (!result.ok) {
-        toast.error(messages().common.couldNotStartChat, { description: result.message })
-        return
-      }
-      set((state) => ({
-        chats: [result.chat, ...state.chats.filter((chat) => chat.id !== result.chat.id)],
-      }))
-      get().openChat(result.chat.id)
-    },
-
-    openChat(chatId) {
-      const chat = get().chats.find((candidate) => candidate.id === chatId)
-      if (!chat) return
-      const beside = besideFolder()
-      const running = get().sessions.find(
-        (session) => session.chatId === chatId && isSessionRunning(session),
-      )
-      if (running) {
-        // A chat that is running only shows its page, without another process:
-        // in the row of the folder shown, if one is, which it moves to.
-        if (beside !== null && tabStrip(running) !== folderKey(beside)) {
-          moveChatTo(running, beside)
-        } else showPage(sessionPage(running.id))
-        return
-      }
-      // An agent that ended unexpectedly leaves its page with the last output
-      // and a Resume button; continuing it starts a new session, in the row of
-      // the folder shown, if one is, or else where it was.
-      const ended = get().sessions.find((session) => session.chatId === chatId)
-      const openIn = beside ?? ended?.openIn ?? null
-      if (ended) {
-        void api.closeSession(ended.id)
-        // Its page goes with it, as a closed session's does, so that going
-        // back does not show the page of a session that is no longer there.
-        const endedPages = new Set([ended.id])
-        set((state) => {
-          const sessions = state.sessions.filter((session) => session.id !== ended.id)
-          const from = tabStrip(ended)
-          return {
-            sessions,
-            // Its tab leaves the row it was in, unless it continues there.
-            layouts:
-              from === tabStrip({ ...ended, openIn })
-                ? state.layouts
-                : withLayout(state.layouts, from, layoutIn({ ...state, sessions }, from)),
-            history: forget(state.history, (page) => pageIn(page, endedPages)),
-          }
-        })
-        // Its terminal goes once the new page is in place.
-        setTimeout(() => disposeTerminal(ended.id), 0)
-      }
-      // Continuing the chat, it takes the place of the tab of the one that ended.
-      addSession(
-        chat.folder,
-        chat.toolId,
-        null,
-        null,
-        true,
-        chat,
-        null,
-        ended?.createdAt,
-        null,
-        openIn,
-      )
-    },
-
-    resumeChat(chatId) {
-      get().openChat(chatId)
-    },
-
     openSavedSession(id, { show = true } = {}) {
       const saved = get().savedSessions.find((candidate) => candidate.id === id)
       if (!saved) return
@@ -4145,7 +3825,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         saved.worktreePath,
         null,
         show,
-        null,
         saved,
         ended?.createdAt,
       )
@@ -4221,13 +3900,6 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
     },
 
-    openCreatedChat(chat) {
-      set((state) => ({
-        chats: [chat, ...state.chats.filter((existing) => existing.id !== chat.id)],
-      }))
-      get().openChat(chat.id)
-    },
-
     openCreatedSession(session) {
       set((state) => ({
         savedSessions: state.savedSessions.some((saved) => saved.id === session.id)
@@ -4270,15 +3942,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (name !== null) api.renameSavedSession(id, name)
     },
 
-    closeChat(chatId) {
-      const open = get().sessions.find((session) => session.chatId === chatId)
-      if (open) get().requestCloseSession(open.id)
-    },
-
     async archiveSession(id) {
-      const record =
-        get().chats.find((chat) => chat.id === id) ??
-        get().savedSessions.find((saved) => saved.id === id)
+      const record = get().savedSessions.find((saved) => saved.id === id)
       if (record === undefined || archiving.has(id)) return
       // The main process ends a running agent before it archives it.
       const answer = api
@@ -4287,35 +3952,31 @@ export const useAppStore = create<AppState>()((set, get) => {
       archiving.set(id, answer)
       // Meanwhile it is out of the sidebar, and its sessions out of the
       // window, as closing them takes them out.
-      const open = get().sessions.filter(
-        (session) => session.chatId === id || session.savedSessionId === id,
-      )
+      const open = get().sessions.filter((session) => session.savedSessionId === id)
       if (open.length > 0) removeSessions(open.map((session) => session.id))
       set((state) => ({
-        chats: state.chats.filter((chat) => chat.id !== id),
         savedSessions: state.savedSessions.filter((saved) => saved.id !== id),
       }))
       // One that got a message is archived, which the toast says at once. One
       // that got none may go as its agent ends, as on closing it, with
       // nothing to bring back: the main process tells.
-      const shown = record.hasMessages ? toastArchived(record) : null
+      const shown = record.hasMessages ? toastArchived(id) : null
       const result = await answer
       archiving.delete(id)
       if (result.ok && result.archived) {
-        if (shown === null) toastArchived(record)
+        if (shown === null) toastArchived(id)
         return
       }
       if (shown !== null) toast.dismiss(shown)
       if (result.ok) return
       toast.error(messages().archive.couldNotArchive, { description: result.message })
       // It stays as the main process has it.
-      void Promise.all([api.listChats(), api.listSavedSessions(), api.listArchivedSessions()]).then(
-        ([chats, savedSessions, archivedSessions]) => {
-          applyChats(chats)
+      void Promise.all([api.listSavedSessions(), api.listArchivedSessions()]).then(
+        ([savedSessions, archivedSessions]) => {
           applySavedSessions(savedSessions)
           applyArchivedSessions(archivedSessions)
         },
-        (error: unknown) => console.error('Could not list the chats:', error),
+        (error: unknown) => console.error('Could not list the saved sessions:', error),
       )
     },
 
@@ -4342,15 +4003,14 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (id === null) return
       set({ sessionDeletion: null })
       if (!confirmed) return
-      const record = get().archivedSessions.find((entry) => entry.id === id)
-      if (record === undefined) return
+      if (!get().archivedSessions.some((entry) => entry.id === id)) return
       deletingArchived.add(id)
       set((state) => ({
         archivedSessions: state.archivedSessions.filter((entry) => entry.id !== id),
       }))
-      const result = await (
-        record.projectRoot === null ? api.deleteChat(id) : api.deleteSavedSession(id)
-      ).catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
+      const result = await api
+        .deleteSavedSession(id)
+        .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
       deletingArchived.delete(id)
       if (result.ok) return
       toast.error(messages().archive.couldNotDelete, { description: result.message })
@@ -4360,31 +4020,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         .then(applyArchivedSessions, (error: unknown) =>
           console.error('Could not list the archived sessions:', error),
         )
-    },
-
-    startRenamingChat(chatId) {
-      if (get().chats.some((chat) => chat.id === chatId)) set({ renamingChatId: chatId })
-    },
-
-    finishRenamingChat(chatId, name) {
-      set((state) => ({
-        renamingChatId: state.renamingChatId === chatId ? null : state.renamingChatId,
-        chats:
-          name === null
-            ? state.chats
-            : state.chats.map((chat) =>
-                chat.id === chatId ? { ...chat, customName: name === '' ? null : name } : chat,
-              ),
-        sessions:
-          name === null
-            ? state.sessions
-            : state.sessions.map((session) =>
-                session.chatId === chatId
-                  ? { ...session, customName: name === '' ? null : name }
-                  : session,
-              ),
-      }))
-      if (name !== null) api.renameChat(chatId, name)
     },
 
     startSessionForAgent(issueId, prompt) {
@@ -4480,7 +4115,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         id,
         projectRoot: session.projectRoot,
         worktreePath: session.worktreePath,
-        ...(session.chatId === null ? {} : { chatId: session.chatId }),
         ...(session.savedSessionId === null ? {} : { savedSessionId: session.savedSessionId }),
         toolId: session.toolId,
         ...(session.agentId === null ? {} : { agentId: session.agentId }),
@@ -4707,7 +4341,8 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     splitFocusedPane(side) {
       const row = currentRow()
-      if (row === null || get().pendingPane !== null) return
+      // The row of no folder has no menu to start a session in the new pane from.
+      if (row === null || row.strip === CHAT_TABS || get().pendingPane !== null) return
       const paneId = newPaneId()
       set((state) => ({
         layouts: withLayout(
@@ -4828,9 +4463,6 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     runMenuCommand(command) {
       switch (command) {
-        case 'new-chat':
-          void get().newChat()
-          break
         case 'close-current':
           closeCurrent()
           break
@@ -4968,15 +4600,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ sidebarEdgeDragging: dragging })
     },
 
-    setSidebarTab(tab) {
-      if (tab === get().sidebarTab) return
-      set({ sidebarTab: tab })
-      api.setSidebarTab(tab)
-    },
-
     showSidebarProject(root) {
       noteSidebarProject(root)
-      get().setSidebarTab('projects')
       showPage(pageOfProject(get(), root, true))
     },
 
@@ -5192,7 +4817,7 @@ useAppStore.subscribe((state, previous) => {
   }
 })
 
-// Files open as tabs among the sessions of their folder, or of the chats' row.
+// Files open as tabs among the sessions of their folder, or in the row of no folder.
 setFileOpener((folder, path, options) => useAppStore.getState().openFile(folder, path, options))
 // And keep their places there as they are renamed.
 setFileTabsRenamer((strip, renames) => useAppStore.getState().renameFileTabs(strip, renames))

@@ -44,9 +44,8 @@ function LinkBanner({ computer }: { computer: PairedComputer }) {
 
 /**
  * The header over a computer's tasks: its name, which switches computers,
- * its projects and chats, and an issue written by hand. Without a
- * computer, it has no buttons, as an empty one would still show its
- * background on iOS.
+ * its projects, and an issue written by hand. Without a computer, it has
+ * no buttons, as an empty one would still show its background on iOS.
  */
 const tasksHeader = {
   headerTitle: () => <HomeTitle />,

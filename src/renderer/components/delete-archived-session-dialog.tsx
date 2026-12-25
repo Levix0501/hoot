@@ -14,9 +14,8 @@ import {
 } from './ui/alert-dialog'
 
 /**
- * Asks before an archived chat or saved session is deleted for good, as the
- * Archive page's Delete does: the session leaves Hoot for good, and a chat's
- * own folder goes to the Trash.
+ * Asks before an archived session is deleted for good, as the Archive page's
+ * Delete does: the session leaves Hoot for good.
  */
 export function DeleteArchivedSessionDialog() {
   const t = useMessages()

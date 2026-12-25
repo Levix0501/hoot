@@ -5,13 +5,7 @@ import { messages } from '../../../src/shared/i18n/messages'
 import { TERMINAL_FONT_SIZE } from '../terminal/terminal-view'
 import type { ActionResult, TerminalSize } from './computer-client'
 import { clientOf } from './hoot'
-import {
-  closedSessionsIn,
-  mostPressing,
-  openSessionsIn,
-  type Place,
-  type RowTarget,
-} from './selectors'
+import { closedSessionsIn, mostPressing, openSessionsIn, type Place } from './selectors'
 import { useHoot } from './store'
 
 /**
@@ -43,29 +37,22 @@ export function afterStart(computerId: string, result: ActionResult, failed: str
   return false
 }
 
-/** Opens what a row shows: its session, or a saved session or chat, continuing its conversation. */
-export async function openRow(computerId: string, target: RowTarget): Promise<void> {
+/** Opens a saved session, continuing its conversation, and shows it. */
+export async function openSaved(computerId: string, savedId: string): Promise<void> {
   const client = clientOf(computerId)
   if (client === undefined) return
-  if (target.kind === 'session') {
-    showSession(computerId, target.id)
-    return
-  }
-  const result =
-    target.kind === 'saved'
-      ? await client.openSaved(target.id, startingSize())
-      : await client.openChat(target.id, startingSize())
+  const result = await client.openSaved(savedId, startingSize())
   afterStart(computerId, result, messages().sessions.couldNotOpen)
 }
 
 /**
- * Shows the sheet that starts a session: in a project's own folder or one of
- * its worktrees, or, without a project, a chat. With `fromTabs`, the page of
- * the place's sessions shows the session it starts (see `useNextTab`).
+ * Shows the sheet that starts a session in a project's own folder or one of
+ * its worktrees. With `fromTabs`, the page of the place's sessions shows the
+ * session it starts (see `useNextTab`).
  */
 export function newSessionSheet(
   computerId: string,
-  root: string | null,
+  root: string,
   worktreePath: string | null,
   fromTabs = false,
 ): void {
@@ -73,7 +60,7 @@ export function newSessionSheet(
     pathname: '/[computer]/new',
     params: {
       computer: computerId,
-      ...(root === null ? {} : { root }),
+      root,
       ...(worktreePath === null ? {} : { worktree: worktreePath }),
       ...(fromTabs ? { tabs: '1' } : {}),
     },
@@ -98,6 +85,6 @@ export async function openPlace(computerId: string, place: Place): Promise<void>
   }
   if (view.link !== 'connected') return
   const latest = closedSessionsIn(view, place)[0]
-  if (latest !== undefined) await openRow(computerId, { kind: 'saved', id: latest.id })
+  if (latest !== undefined) await openSaved(computerId, latest.id)
   else if (!place.missing) newSessionSheet(computerId, place.root, place.path)
 }

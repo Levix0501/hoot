@@ -86,24 +86,27 @@ const sessionExit = z.object({
 export type SessionExit = z.infer<typeof sessionExit>
 
 /** A session that runs on the computer, or ended there and is kept for reading. */
-export const hostSession = z.object({
-  id,
-  // A chat's folder, for a session of a chat.
-  projectRoot: hostPath,
-  worktreePath: hostPath.nullable(),
-  chatId: id.nullable(),
-  savedSessionId: id.nullable(),
-  toolId: z.enum(TOOL_IDS),
-  providerId: z.string().max(1_000).nullable(),
-  issueId: z.number().int().positive().nullable(),
-  status: z.enum(['running', 'exited']),
-  exit: sessionExit.nullable(),
-  program: z.string().max(1_000).nullable(),
-})
+export const hostSession = z
+  .object({
+    id,
+    projectRoot: hostPath,
+    worktreePath: hostPath.nullable(),
+    // The chat of one of a computer that still has chats, which is left out here.
+    chatId: z.null().optional(),
+    savedSessionId: id.nullable(),
+    toolId: z.enum(TOOL_IDS),
+    providerId: z.string().max(1_000).nullable(),
+    issueId: z.number().int().positive().nullable(),
+    status: z.enum(['running', 'exited']),
+    exit: sessionExit.nullable(),
+    program: z.string().max(1_000).nullable(),
+  })
+  .transform(({ chatId: _chatId, ...session }) => session)
 
 export type HostSession = z.infer<typeof hostSession>
 
-const chatFields = {
+/** A session of a project kept to continue: its agent's conversation, in a worktree or not. */
+export const hostSavedSession = z.object({
   id,
   toolId: z.enum(CODING_TOOL_IDS),
   folder: hostPath,
@@ -116,25 +119,11 @@ const chatFields = {
   providerId: z.string().max(1_000).nullable(),
   model: z.string().max(1_000).nullable(),
   agentId: z.string().max(1_000).nullable(),
-}
-
-/** A session of a project kept to continue: its agent's conversation, in a worktree or not. */
-export const hostSavedSession = z.object({
-  ...chatFields,
   projectRoot: hostPath,
   worktreePath: hostPath.nullable(),
 })
 
 export type SavedSession = z.infer<typeof hostSavedSession>
-
-/** A chat: an agent's conversation of no project. */
-export const hostChat = z.object({
-  ...chatFields,
-  projectRoot: z.null(),
-  worktreePath: z.null(),
-})
-
-export type Chat = z.infer<typeof hostChat>
 
 export const hostWorktree = z.object({
   path: hostPath,
@@ -188,7 +177,6 @@ export const hostByRoot = z
 export const hostState = z.object({
   sessions: hostList,
   savedSessions: hostList,
-  chats: hostList,
   worktrees: hostByRoot,
   projectFolders: hostByRoot,
   agents: z.array(z.unknown()).max(1_000).nullable(),
@@ -330,17 +318,11 @@ export const hostCreateSavedResult = z.union([
   failure,
 ])
 
-export const hostCreateChatResult = z.union([
-  z.object({ ok: z.literal(true), chat: hostChat }),
-  failure,
-])
-
 /** A session to start on the computer, as its window starts one (see the desktop's `StartSessionRequest`). */
 export interface StartSessionRequest {
   id: string
   projectRoot: string
   worktreePath: string | null
-  chatId: string | null
   savedSessionId: string | null
   toolId: string
   agentId: string | null
@@ -365,7 +347,6 @@ export interface HostFunctions {
   leaveSessions(): void
   renameSession(id: string, name: string | null): void
   createSavedSession(root: string, worktreePath: string | null, agentId: string): unknown
-  createChat(agentId: string): unknown
   windowFocused(): void
   createIssue(issue: NewIssue): unknown
   sendIssueToAgent(root: string, issueId: number, agentId: string): unknown
@@ -392,7 +373,6 @@ export interface ClientFunctions {
   sessionRenamed(id: unknown, name: unknown): void
   sessionResized(id: unknown, cols: unknown, rows: unknown): void
   savedSessionsChanged(sessions: unknown): void
-  chatsChanged(chats: unknown): void
   archivedChanged(sessions: unknown): void
   worktreesChanged(root: unknown, worktrees: unknown): void
   worktreesRemoved(root: unknown, paths: unknown): void

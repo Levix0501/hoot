@@ -35,7 +35,6 @@ export const ja: Messages = {
     moreActions: (name) => `「${name}」のその他の操作`,
     newSessionIn: (name) => `「${name}」で新規セッションを開始`,
     couldNotStartSession: 'セッションを開始できませんでした。',
-    couldNotStartChat: 'チャットを開始できませんでした。',
     fullStop: '。',
     sentenceGap: '',
     comma: '、',
@@ -79,7 +78,6 @@ export const ja: Messages = {
     endSessionsAndQuit: 'すべてのセッションと Hoot を終了',
     file: 'ファイル',
     addProject: 'プロジェクトを追加…',
-    newChat: '新規チャット',
     splitRight: '右に分割',
     splitDown: '下に分割',
     closeTab: 'タブを閉じる',
@@ -143,12 +141,9 @@ export const ja: Messages = {
   sidebar: {
     label: 'サイドバー',
     resize: 'サイドバーの幅を変更',
-    newChat: '新規チャット',
     tasks: 'タスク',
     routines: 'ルーティン',
     projects: 'プロジェクト',
-    chats: 'チャット',
-    noChats: 'チャットはありません',
     settings: '設定',
   },
 
@@ -182,8 +177,6 @@ export const ja: Messages = {
     renameMenu: '名前を変更…',
     renameSession: 'セッション名を変更',
     sessionName: 'セッション名',
-    renameChat: 'チャット名を変更',
-    chatName: 'チャット名',
     archive: 'アーカイブ',
     archiveNamed: (name) => `「${name}」をアーカイブ`,
     closeNamed: (name) => `「${name}」を閉じる`,
@@ -206,14 +199,11 @@ export const ja: Messages = {
     exists: 'このセッションはすでに存在します。',
     closedBeforeStart: 'セッションは開始前に閉じられました。',
     savedSessionGone: '保存されたセッションはもう存在しません。',
-    chatGone: 'このチャットはもう存在しません。',
     folderGone: (path) => `フォルダはもう存在しません：${path}`,
     notInstalled: (agent) =>
       `${agent} はインストールされていません。「エージェント」ページでインストールしてください。`,
     tooOld: (needed) => `${needed}。「エージェント」ページでアップデートしてください。`,
     noIssueTo: (agent) => `${agent} にはタスクを送信できません。`,
-    couldNotMakeFolder: (reason) => `チャットのフォルダを作成できませんでした：${reason}`,
-    noTrash: 'フォルダの移動先となるゴミ箱がありません。',
     couldNotWriteSettings: (reason) => `セッションの設定を書き込めませんでした：${reason}`,
     couldNotWriteProvider: (reason) =>
       `セッションのプロバイダ情報を書き込めませんでした：${reason}`,
@@ -255,7 +245,6 @@ export const ja: Messages = {
 
   archive: {
     none: 'アーカイブしたセッションはありません',
-    archivedChat: 'チャットをアーカイブしました',
     archivedSession: 'セッションをアーカイブしました',
     unarchive: 'アーカイブから戻す',
     deleteSession: 'セッションを削除',
@@ -671,8 +660,6 @@ export const ja: Messages = {
     unavailableAgent: '使用できないエージェント',
     worktree: 'ワークツリー',
     local: 'ローカル',
-    global: 'グローバル',
-    globalOn: (computer) => `${computer} · グローバル`,
     noProjectOn: (computer) => `${computer} · プロジェクトなし`,
     scopes: 'ルーティンのスコープ',
     allScopes: 'すべてのスコープ',
@@ -707,6 +694,7 @@ export const ja: Messages = {
     gone: 'このルーティンはもう存在しません。',
     needsName: 'ルーティンには名前が必要です。',
     needsInstructions: 'ルーティンには指示が必要です。',
+    needsProject: 'ルーティンにはプロジェクトが必要です。',
   },
 
   computers: {
@@ -855,7 +843,7 @@ export const ja: Messages = {
       default: 'デフォルト',
       makeDefault: 'デフォルトに設定',
       defaultAgent: 'デフォルトのエージェント',
-      defaultNote: '新規チャットで使用されます。',
+      defaultNote: '新規セッションで使用されます。',
       yolo: 'YOLO モード',
       yoloNote: 'エージェントは承認を求めずに操作を実行します。',
       reorder: (agent) => `${agent} の順序を変更`,
@@ -1297,8 +1285,6 @@ export const ja: Messages = {
 
   phone: {
     name: 'スマートフォン',
-    chat: 'チャット',
-    newChat: '新規チャット',
     needsYou: '要確認',
     scanQrCode: 'QR コードをスキャン',
     enterManually: '手動で入力',
@@ -1316,7 +1302,6 @@ export const ja: Messages = {
     noAnswer: 'コンピュータからの応答を解釈できませんでした。',
     noReason: 'コンピュータからエラーの内容が返されませんでした。',
     sessionGone: 'このセッションはもう存在しません。',
-    chatGone: 'このチャットはもう存在しません。',
     issueGone: 'このタスクはもう存在しません。',
     agentStarting: 'エージェントを起動しています。',
     couldNotStartAgent: 'エージェントを起動できませんでした。',

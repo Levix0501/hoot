@@ -162,9 +162,7 @@ export async function sendNotesToNewSession(tabId: string, agentId: string): Pro
       ? null
       : (neighborPane(layout, page, 'left') ?? neighborPane(layout, page, 'right'))
   const start = () =>
-    tab.folder === null
-      ? app.newChat(agentId)
-      : app.newWorktreeSession(tab.folder.projectRoot, tab.folder.worktreePath, agentId)
+    app.newWorktreeSession(tab.folder.projectRoot, tab.folder.worktreePath, agentId)
   if (beside !== null) app.startInPane(tab.strip, beside, start)
   else await start()
   const found = () =>

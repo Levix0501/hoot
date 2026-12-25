@@ -1,17 +1,14 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import {
   inProjectFolder,
   type ArchivedSessionInfo,
-  type ChatInfo,
   type SavedSessionInfo,
 } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
-import { messages } from '../../shared/i18n/messages'
 import { defaultSessionName, type SessionInfo } from '../../shared/session'
 import type { CodingToolId } from '../../shared/tools'
 import { isWithin } from '../../shared/worktrees'
@@ -20,8 +17,8 @@ import { ChatStore, type StoredChat } from './chat-store'
 import type { AgentConversation, ChatConversations } from './conversations'
 
 /**
- * What a chat or saved session is made with: its agent's harness, the
- * provider and model it runs on, and the agent itself.
+ * What a saved session is made with: its agent's harness, the provider and
+ * model it runs on, and the agent itself.
  */
 export interface ChatAgent {
   toolId: CodingToolId
@@ -30,7 +27,7 @@ export interface ChatAgent {
   agentId: string | null
 }
 
-/** What a chat or saved session is made with, besides its folder and its agent. */
+/** What a saved session is made with, besides its folder and its agent. */
 export interface SavedSessionOptions {
   /** The name it shows, as one the user gave it with Rename… would be. */
   name?: string
@@ -44,7 +41,7 @@ export interface SavedSessionOptions {
 /**
  * What a chat session runs: the folder its agent runs in, how to continue its
  * conversation, and the provider, model and agent it runs with (see
- * `ChatInfo`).
+ * `SavedSessionInfo`).
  */
 export interface PreparedChatSession {
   folder: string
@@ -57,17 +54,10 @@ export interface PreparedChatSession {
 export interface ChatManagerOptions {
   db: DatabaseSync
   conversations: ChatConversations
-  /** The user's home directory; `~` of the chats folder. */
-  home?: string
   /** The time to record, in milliseconds since the Unix epoch. */
   now?: () => number
   /** Makes the ids of chats. */
   newId?: () => string
-  /**
-   * Moves a folder, with what is in it, to the Trash (the Recycle Bin on
-   * Windows); rejects when it cannot. Without it, every folder stays.
-   */
-  trash?: (folder: string) => Promise<void>
 }
 
 // Terminal queries and their answers are control characters by nature.
@@ -107,11 +97,10 @@ interface EndedRun {
 }
 
 /**
- * The chats Hoot lists in the sidebar, and the saved sessions it keeps for
- * worktrees and projects' own folders, and what running them takes: the
- * folder each agent runs in (a chat's own under `~/.hoot/chats`, for a saved
- * session a worktree's root or its project's own folder), and the
- * conversation its agent continues.
+ * The saved sessions Hoot keeps for worktrees and projects' own folders,
+ * called chats here, and what running them takes: the folder each agent runs
+ * in (a worktree's root or its project's own folder), and the conversation
+ * its agent continues.
  *
  * A chat is in one conversation at a time, and its agent picks the id of each
  * conversation it starts. When its agent leaves it for another, as with
@@ -150,23 +139,20 @@ interface EndedRun {
  * the session was made.
  *
  * A chat the user archives leaves the lists, and stays in Hoot with its
- * conversation and its folder, to be unarchived or deleted for good from the
- * settings' Archive page. A chat the user deletes leaves the lists for good,
- * but keeps its row, with the conversation it was in, for as long as another
- * chat in its folder could take that conversation up: the agent's records
- * still hold it.
+ * conversation, to be unarchived or deleted for good from the settings'
+ * Archive page. A chat the user deletes leaves the lists for good, but keeps
+ * its row, with the conversation it was in, for as long as another chat in
+ * its folder could take that conversation up: the agent's records still hold
+ * it.
  */
 export class ChatManager extends EventEmitter<{
-  changed: [chats: ChatInfo[]]
   'saved-changed': [sessions: SavedSessionInfo[]]
   'archived-changed': [sessions: ArchivedSessionInfo[]]
 }> {
   private readonly chats: ChatStore
-  private readonly home: string
   private readonly now: () => number
   private readonly newId: () => string
   private readonly conversations: ChatConversations
-  private readonly trash: (folder: string) => Promise<void>
   /** The work under way for each chat, one after another. */
   private readonly queues = new Map<string, Promise<void>>()
   private readonly pending = new Set<Promise<void>>()
@@ -191,20 +177,9 @@ export class ChatManager extends EventEmitter<{
   constructor(options: ChatManagerOptions) {
     super()
     this.chats = new ChatStore(options.db)
-    this.home = options.home ?? os.homedir()
     this.now = options.now ?? Date.now
     this.newId = options.newId ?? randomUUID
     this.conversations = options.conversations
-    this.trash =
-      options.trash ??
-      (async () => {
-        throw new Error(messages().sessions.noTrash)
-      })
-  }
-
-  /** Every chat, in the order of the sidebar's Chats tab. */
-  list(): ChatInfo[] {
-    return this.chats.list()
   }
 
   /**
@@ -215,13 +190,13 @@ export class ChatManager extends EventEmitter<{
     return this.chats.listSavedSessions()
   }
 
-  /** Every archived chat and saved session, last archived first. */
+  /** Every archived saved session, last archived first. */
   listArchived(): ArchivedSessionInfo[] {
     return this.chats.listArchived()
   }
 
-  /** The chat or saved session with this id, if any and the user has not deleted it. */
-  get(id: string): ChatInfo | undefined {
+  /** The saved session with this id, if any and the user has not deleted it. */
+  get(id: string): SavedSessionInfo | undefined {
     const chat = this.chats.get(id)
     if (!chat || chat.deleted) return undefined
     const {
@@ -232,48 +207,6 @@ export class ChatManager extends EventEmitter<{
       ...info
     } = chat
     return info
-  }
-
-  /** The folder all the chats of an agent share, or where every other chat's folder goes. */
-  private get chatsRoot(): string {
-    return path.join(this.home, '.hoot', 'chats')
-  }
-
-  private get claudeFolder(): string {
-    return path.join(this.chatsRoot, 'claude-code')
-  }
-
-  /**
-   * Makes a chat of an agent, in a folder of its own: under `~/.hoot/chats`
-   * for Codex and OpenCode, and in `~/.hoot/chats/claude-code`, which they
-   * share, for Claude Code. It can be made with a name, and with a first
-   * message, which Hoot keeps only until its agent has started.
-   */
-  async create(agent: ChatAgent, options: SavedSessionOptions = {}): Promise<ChatInfo> {
-    const { toolId } = agent
-    const folder = await this.newFolder(toolId)
-    const at = this.now()
-    const chat: ChatInfo = {
-      id: this.newId(),
-      toolId,
-      folder,
-      projectRoot: null,
-      worktreePath: null,
-      // Its agent picks the id of the conversation it starts.
-      conversationId: null,
-      title: '',
-      customName: options.name ?? null,
-      hasMessages: false,
-      createdAt: at,
-      lastOpenedAt: at,
-      providerId: agent.providerId,
-      model: agent.model,
-      agentId: agent.agentId,
-    }
-    this.chats.insert(chat)
-    if (options.firstMessage !== undefined) this.firstMessages.set(chat.id, options.firstMessage)
-    this.emitChanged()
-    return chat
   }
 
   /**
@@ -295,6 +228,7 @@ export class ChatManager extends EventEmitter<{
       folder: worktreePath ?? projectRoot,
       projectRoot,
       worktreePath,
+      // Its agent picks the id of the conversation it starts.
       conversationId: null,
       title: '',
       customName: options.name ?? null,
@@ -316,25 +250,10 @@ export class ChatManager extends EventEmitter<{
     if (this.chats.deleteForWorktree(worktreePath) > 0) this.emitChanged()
   }
 
-  /** The folder a new chat of an agent runs in, made when it does not exist. */
-  private async newFolder(toolId: CodingToolId): Promise<string> {
-    await fs.mkdir(this.chatsRoot, { recursive: true })
-    if (toolId === 'claude') {
-      await fs.mkdir(this.claudeFolder, { recursive: true })
-      return this.claudeFolder
-    }
-    return fs.mkdtemp(path.join(this.chatsRoot, `${toolId}-`))
-  }
-
-  /** Makes a chat's folder when it does not exist, as when it was deleted while the chat stayed. */
-  private async ensureFolder(chat: ChatInfo): Promise<void> {
-    await fs.mkdir(chat.folder, { recursive: true })
-  }
-
   /**
-   * What starting the chat's agent takes: its folder, made when missing, the
-   * conversation to continue, none when it never got a message, so that the
-   * agent starts one and picks its id, and the first message of a saved
+   * What starting the chat's agent takes: its folder, which Hoot does not
+   * make, the conversation to continue, none when it never got a message, so
+   * that the agent starts one and picks its id, and the first message of a
    * session whose agent has not started yet. Once Hoot has read what the
    * agent did in its last run, which takes away a chat whose conversation
    * never got a message: there is none then.
@@ -348,9 +267,6 @@ export class ChatManager extends EventEmitter<{
     this.reported.delete(id)
     const startedAt = this.now()
     this.runStartedAt.set(id, startedAt)
-    // A saved session's folder is its worktree or its project's folder, which
-    // Hoot does not make.
-    if (chat.projectRoot === null) await this.ensureFolder(chat)
     const conversationId = chat.conversationId
     const resume = chat.hasMessages && conversationId !== null
     const firstMessage = this.firstMessages.get(id)
@@ -367,7 +283,6 @@ export class ChatManager extends EventEmitter<{
         conversationId,
         resume,
         ...(firstMessage === undefined || resume ? {} : { firstMessage }),
-        ownFolder: chat.projectRoot === null,
       },
       providerId: chat.providerId,
       model: chat.model,
@@ -399,9 +314,8 @@ export class ChatManager extends EventEmitter<{
   }
 
   /**
-   * Notes that the chat's agent started, which moves the chat to the top of
-   * Chats; it was sent its first message, if it had one, which it is not sent
-   * again.
+   * Notes that the chat's agent started; it was sent its first message, if it
+   * had one, which it is not sent again.
    */
   opened(id: string): void {
     this.firstMessages.delete(id)
@@ -564,9 +478,9 @@ export class ChatManager extends EventEmitter<{
     this.typing.set(sessionId, line)
   }
 
-  /** Reads a chat's or saved session's records again once its process ended, to keep what it did. */
+  /** Reads a saved session's records again once its process ended, to keep what it did. */
   sessionEnded(session: SessionInfo): void {
-    const id = session.chatId ?? session.savedSessionId
+    const id = session.savedSessionId
     if (id === null || session.status !== 'exited') return
     this.running.delete(id)
     this.typing.delete(session.id)
@@ -595,8 +509,8 @@ export class ChatManager extends EventEmitter<{
   }
 
   /**
-   * Reads the records of every chat's and saved session's agent, as when Hoot
-   * starts: first for those the user deleted before Hoot learned which
+   * Reads the records of every saved session's agent, as when Hoot starts:
+   * first for those the user deleted before Hoot learned which
    * conversation they were in, so that no other takes it up. A run of a
    * Codex, OpenCode, Antigravity CLI or Pi chat's agent that Hoot did not see
    * end, as when Hoot quit without ending it, and in which the agent reported
@@ -613,7 +527,6 @@ export class ChatManager extends EventEmitter<{
       // As Hoot left them, before any session of this start began.
       const chats = [
         ...this.chats.deletedWithoutConversation(),
-        ...this.list(),
         ...this.listSavedSessions(),
       ].flatMap((chat) => this.chats.get(chat.id) ?? [])
       for (const chat of chats) {
@@ -638,9 +551,9 @@ export class ChatManager extends EventEmitter<{
   }
 
   /**
-   * Archives a chat or saved session, once its agent has ended: it leaves the
-   * lists, and stays in Hoot, with its conversation and its folder, on the
-   * settings' Archive page, until it is unarchived or deleted for good.
+   * Archives a saved session, once its agent has ended: it leaves the list,
+   * and stays in Hoot, with its conversation, on the settings' Archive page,
+   * until it is unarchived or deleted for good.
    * Settles with whether it is archived: one whose conversation never got a
    * message went as its agent ended, and is not.
    */
@@ -658,7 +571,7 @@ export class ChatManager extends EventEmitter<{
     return archived
   }
 
-  /** Brings an archived chat or saved session back to the lists. */
+  /** Brings an archived saved session back to the list. */
   unarchive(id: string): Promise<void> {
     return this.enqueue(id, async () => {
       const chat = this.chats.get(id)
@@ -669,17 +582,14 @@ export class ChatManager extends EventEmitter<{
   }
 
   /**
-   * Deletes a chat or saved session the user no longer wants, once its agent
-   * has ended: it leaves the lists for good, and the agent's own records of
-   * its conversations stay as they are. As those records still hold its
-   * conversation, a Codex, OpenCode, Antigravity CLI or Pi one keeps its row,
-   * with the conversation it was in, once Hoot read which that is: no other
-   * chat or saved session in its folder takes it up then, and Hoot does not
-   * list it as one of its own again. A Claude Code one, whose conversations
-   * no other takes up, goes altogether. A chat's own folder goes to the Trash with
-   * what is in it, once no other chat runs in it; a folder that cannot be
-   * moved there stays as it is. A saved session's worktree or project folder
-   * stays as it is.
+   * Deletes a saved session the user no longer wants, once its agent has
+   * ended: it leaves the lists for good, and the agent's own records of its
+   * conversations stay as they are, as does the folder it ran in. As those
+   * records still hold its conversation, a Codex, OpenCode, Antigravity CLI
+   * or Pi one keeps its row, with the conversation it was in, once Hoot read
+   * which that is: no other saved session in its folder takes it up then, and
+   * Hoot does not list it as one of its own again. A Claude Code one, whose
+   * conversations no other takes up, goes altogether.
    */
   delete(id: string): Promise<void> {
     this.firstMessages.delete(id)
@@ -698,7 +608,6 @@ export class ChatManager extends EventEmitter<{
         if (!this.anotherRunsIn(chat)) await this.reconcileChat(id)
       }
       this.emitChanged()
-      await this.trashFolderIfOwned(chat)
     })
   }
 
@@ -708,8 +617,8 @@ export class ChatManager extends EventEmitter<{
   }
 
   /**
-   * Takes in the run of a chat's or saved session's agent that a session
-   * Hoot adopted from its background pty host runs, or ran while Hoot was
+   * Takes in the run of a saved session's agent that a session Hoot adopted
+   * from its background pty host runs, or ran while Hoot was
    * away: startup reconciliation leaves a live one to its process, and
    * `sessionEnded` reads what one did since it began, as it does for a run
    * this Hoot started. It began as the unreported run Hoot noted says, or
@@ -750,7 +659,7 @@ export class ChatManager extends EventEmitter<{
       // A Claude Code chat is in the conversation its agent reported a
       // message in: one in none goes, and Hoot does not look for one.
       if (chat.conversationId === null) {
-        await this.removeChat(chat)
+        this.removeChat(chat)
         return
       }
       if (chat.hasMessages) return
@@ -760,7 +669,7 @@ export class ChatManager extends EventEmitter<{
       chat = this.chats.get(chatId)
       if (!chat) return
       if (!exists) {
-        await this.removeChat(chat)
+        this.removeChat(chat)
         return
       }
       this.chats.update(chatId, { hasMessages: true })
@@ -815,7 +724,7 @@ export class ChatManager extends EventEmitter<{
         conversationId === null
           ? !chat.hasMessages || this.hasConversationSibling(chat)
           : !chat.hasMessages
-      if (gone) await this.removeChat(chat)
+      if (gone) this.removeChat(chat)
       return
     }
     // A deleted or archived chat keeps the conversation it was in: one after
@@ -837,7 +746,7 @@ export class ChatManager extends EventEmitter<{
   }
 
   /** The conversations a chat's agent recorded in its folder (see `ChatConversations`). */
-  private recordedConversations(chat: ChatInfo): Promise<AgentConversation[] | null> {
+  private recordedConversations(chat: SavedSessionInfo): Promise<AgentConversation[] | null> {
     switch (chat.toolId) {
       case 'claude':
         return Promise.resolve(null)
@@ -853,14 +762,14 @@ export class ChatManager extends EventEmitter<{
   }
 
   /** Whether another chat in the folder holds a conversation. */
-  private hasConversationSibling(chat: ChatInfo): boolean {
+  private hasConversationSibling(chat: SavedSessionInfo): boolean {
     return this.chats
       .inFolder(chat.folder)
       .some((other) => other.id !== chat.id && other.conversationId !== null)
   }
 
   /** Whether the agent of another chat of the same agent runs in the chat's folder. */
-  private anotherRunsIn(chat: ChatInfo): boolean {
+  private anotherRunsIn(chat: SavedSessionInfo): boolean {
     return this.chats
       .inFolder(chat.folder)
       .some(
@@ -875,7 +784,7 @@ export class ChatManager extends EventEmitter<{
    * started it does not say so itself. The archived ones are not opened any
    * more, and do not count.
    */
-  private isActiveChat(chat: ChatInfo): boolean {
+  private isActiveChat(chat: SavedSessionInfo): boolean {
     const siblings = this.chats.inFolder(chat.folder).filter((other) => !other.archived)
     const active = siblings.reduce((best, candidate) => {
       if (candidate.lastOpenedAt !== best.lastOpenedAt) {
@@ -886,12 +795,10 @@ export class ChatManager extends EventEmitter<{
     return active.id === chat.id
   }
 
-  /** Removes a chat whose conversation never got a message, with its folder when nothing else uses it. */
-  private async removeChat(chat: ChatInfo): Promise<void> {
-    // A saved session's worktree or project folder stays as it is.
+  /** Removes a chat whose conversation never got a message; the folder it ran in stays as it is. */
+  private removeChat(chat: SavedSessionInfo): void {
     this.chats.delete(chat.id)
     this.forget(chat.id)
-    await this.removeFolderIfOwned(chat)
     this.emitChanged()
   }
 
@@ -903,55 +810,7 @@ export class ChatManager extends EventEmitter<{
     this.reported.delete(id)
   }
 
-  /**
-   * Whether a chat runs in a folder Hoot made for it alone: one under
-   * `~/.hoot/chats` for a Codex, OpenCode, Antigravity CLI or Pi chat, which
-   * chats that earlier versions of Hoot split off from it share. Claude Code's shared folder,
-   * and a saved session's worktree or project folder, are not.
-   */
-  private ownsFolder(chat: ChatInfo): boolean {
-    if (chat.projectRoot !== null) return false
-    if (chat.toolId === 'claude') return false
-    if (path.resolve(path.dirname(chat.folder)) !== path.resolve(this.chatsRoot)) return false
-    return path.resolve(chat.folder) !== path.resolve(this.claudeFolder)
-  }
-
-  /**
-   * Removes a folder Hoot made for a chat when it is empty and no other chat
-   * uses it. Claude Code's shared folder stays, and so does any file in it,
-   * which Hoot never removes.
-   */
-  private async removeFolderIfOwned(chat: ChatInfo): Promise<void> {
-    if (!this.ownsFolder(chat)) return
-    if (this.chats.inFolder(chat.folder).length > 0) return
-    try {
-      // Only an empty folder is removed; one with anything in it stays.
-      await fs.rmdir(chat.folder)
-    } catch {
-      // What is in it stays as it is.
-    }
-  }
-
-  /**
-   * Moves the folder Hoot made for a deleted chat to the Trash, with what is
-   * in it, once no chat the user has not deleted runs in it. The deleted
-   * chats of the folder go with it, as no other chat can take up their
-   * conversations then. A folder that cannot be moved stays as it is, and so
-   * do they.
-   */
-  private async trashFolderIfOwned(chat: ChatInfo): Promise<void> {
-    if (!this.ownsFolder(chat)) return
-    if (this.chats.inFolder(chat.folder).some((other) => !other.deleted)) return
-    try {
-      await this.trash(chat.folder)
-    } catch {
-      return
-    }
-    this.chats.deleteInFolder(chat.folder)
-  }
-
   private emitChanged(): void {
-    this.emit('changed', this.chats.list())
     this.emit('saved-changed', this.chats.listSavedSessions())
     this.emit('archived-changed', this.chats.listArchived())
   }
@@ -984,7 +843,7 @@ async function realFolder(folder: string): Promise<string> {
  * that title was `titleAtSwitch`. Without one, it shows the agent's name.
  */
 function titleAfterSwitch(
-  chat: Pick<ChatInfo, 'toolId' | 'title'>,
+  chat: Pick<SavedSessionInfo, 'toolId' | 'title'>,
   titleAtSwitch: string | undefined,
 ): string {
   if (
@@ -1009,7 +868,7 @@ function titleAfterSwitch(
  * agent runs, or ended since and is still to be read.
  */
 export function ownConversations(
-  chat: Pick<ChatInfo, 'projectRoot' | 'worktreePath' | 'conversationId' | 'createdAt'>,
+  chat: Pick<SavedSessionInfo, 'worktreePath' | 'conversationId' | 'createdAt'>,
   recorded: readonly AgentConversation[],
   runStartedAt: number | null = null,
 ): AgentConversation[] {

@@ -5,14 +5,14 @@ import { useAppStore, type UiSession } from '../store/app-store'
 import { SidebarMenuAction } from './ui/sidebar'
 
 /**
- * The class of the button of a chat's row in the sidebar: with a button
+ * The class of the button of a session's row in the sidebar: with a button
  * over the row, the light keeps its place at the row's right end, where the
  * buttons show over it.
  */
 export const ROW_WITH_CLOSE = 'group-has-data-[sidebar=menu-action]/menu-item:pr-2'
 
 /**
- * The class of the light of a chat's row in the sidebar, which gives way
+ * The class of the light of a session's row in the sidebar, which gives way
  * to the row's close button while the pointer is on the row or the keyboard
  * focus in it; it keeps its room meanwhile, where the close button shows.
  */
@@ -20,12 +20,12 @@ export const LIGHT_UNDER_CLOSE =
   'group-hover/menu-item:invisible group-has-focus-visible/menu-item:invisible'
 
 /**
- * The room a chat's row in the sidebar makes for its archive button while
+ * The room a session's row in the sidebar makes for its archive button while
  * the button shows, right after the name, taking back the gap before it: the
  * name ends 8px before the button then, as a worktree's before its buttons,
  * and runs on to the light, or to the row's end, the rest of the time. An
- * open chat's archive button shows left of the light, which its close button
- * shows over.
+ * open session's archive button shows left of the light, which its close
+ * button shows over.
  */
 export function ArchiveButtonRoom({ open }: { open: boolean }) {
   return (
@@ -42,7 +42,7 @@ export function ArchiveButtonRoom({ open }: { open: boolean }) {
 }
 
 /**
- * The close button of an open chat's row in the sidebar, where the row's
+ * The close button of an open session's row in the sidebar, where the row's
  * light is, at its right end: it shows while the pointer is on the row or the
  * keyboard focus in it, and closes the session as its tab's close button
  * does. `name` is the session's, as its row shows it.
@@ -84,10 +84,10 @@ export function SessionCloseButton({
 }
 
 /**
- * The archive button of a chat's row in the sidebar: it shows while the
- * pointer is on the row or the keyboard focus in it, left of the close button
- * while the chat is open, and archives the chat at once, with a toast that
- * can undo it. `name` is the chat's, as its row shows it.
+ * The archive button of a saved session's row in the sidebar: it shows while
+ * the pointer is on the row or the keyboard focus in it, left of the close
+ * button while the session is open, and archives the session at once, with a
+ * toast that can undo it. `name` is the session's, as its row shows it.
  */
 export function SessionArchiveButton({
   id,

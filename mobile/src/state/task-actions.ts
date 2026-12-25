@@ -5,7 +5,7 @@ import { messages } from '../../../src/shared/i18n/messages'
 import type { ChatIssueText, ChatOutcome } from '../../../src/shared/issue-chat'
 import type { IssuePriority } from '../../../src/shared/issues'
 import type { Agent } from '../remote/host'
-import { afterStart, openRow, showSession, startingSize } from './actions'
+import { afterStart, openSaved, showSession, startingSize } from './actions'
 import { clientOf } from './hoot'
 import { useHoot } from './store'
 import {
@@ -51,7 +51,7 @@ export async function startTask(
 
 /** Opens a task's saved session again, continuing its agent's conversation. */
 export function resumeTask(computerId: string, savedId: string): Promise<void> {
-  return openRow(computerId, { kind: 'saved', id: savedId })
+  return openSaved(computerId, savedId)
 }
 
 /** An issue to make, as the phone writes it. */

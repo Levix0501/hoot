@@ -16,7 +16,6 @@ function setup(
       showAbout: () => calls.push('showAbout'),
       showSettings: () => calls.push('showSettings'),
       addProject: () => calls.push('addProject'),
-      newChat: () => calls.push('newChat'),
       closeSession: () => calls.push('closeSession'),
       selectNextSession: () => calls.push('selectNextSession'),
       selectPreviousSession: () => calls.push('selectPreviousSession'),
@@ -88,13 +87,11 @@ describe('appMenuTemplate', () => {
     expect(calls).toEqual(['showAbout'])
   })
 
-  it('puts New Chat, the splits and Close Tab, with Cmd+N and Cmd+W, in place of Close Window in the File menu', () => {
+  it('puts the splits and Close Tab, with Cmd+W, in place of Close Window in the File menu', () => {
     const { template, calls } = setup()
     const file = submenu(template.find((item) => item.label === 'File'))
     expect(file.map((item) => [item.label ?? item.type, item.accelerator ?? null])).toEqual([
       ['Add Project…', 'CmdOrCtrl+O'],
-      ['separator', null],
-      ['New Chat', 'CmdOrCtrl+N'],
       ['separator', null],
       ['Split Right', 'Cmd+D'],
       ['Split Down', 'Cmd+Shift+D'],
@@ -102,10 +99,9 @@ describe('appMenuTemplate', () => {
       ['Close Tab', 'CmdOrCtrl+W'],
     ])
     expect(file.some((item) => item.role === 'close')).toBe(false)
-    click(file.find((item) => item.label === 'New Chat'))
     click(file.find((item) => item.label === 'Split Down'))
     click(file.find((item) => item.label === 'Close Tab'))
-    expect(calls).toEqual(['newChat', 'split-down', 'closeSession'])
+    expect(calls).toEqual(['split-down', 'closeSession'])
   })
 
   it('selects the next and previous sessions from the Window menu', () => {
@@ -237,7 +233,6 @@ describe('appMenuTemplate', () => {
           showAbout: () => {},
           showSettings: () => {},
           addProject: () => {},
-          newChat: () => {},
           closeSession: () => {},
           selectNextSession: () => {},
           selectPreviousSession: () => {},

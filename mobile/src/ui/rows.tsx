@@ -8,7 +8,6 @@ import {
   openSessionsIn,
   stateOf,
   whereOf,
-  type ListRow,
   type Place,
 } from '../state/selectors'
 import type { ComputerView, SessionView } from '../state/store'
@@ -118,20 +117,6 @@ function MissingBadge() {
   )
 }
 
-export function NewChatRow({ onPress }: { onPress(): void }) {
-  const t = useMessages()
-  const colors = useColors()
-  const style = usePressedStyle(false)
-  return (
-    <Pressable onPress={onPress} style={style}>
-      <IconRoom>
-        <Icon name="pencil-sparkles" size={ICON} color={colors.foreground} />
-      </IconRoom>
-      <Text style={[styles.listName, { color: colors.foreground }]}>{t.sidebar.newChat}</Text>
-    </Pressable>
-  )
-}
-
 export function GroupLabel({ children }: { children: string }) {
   const colors = useColors()
   return <Text style={[styles.label, { color: colors.muted }]}>{children}</Text>
@@ -147,7 +132,6 @@ export function NeedsYouRow({
   session: SessionView
   onPress(): void
 }) {
-  const t = useMessages()
   const colors = useColors()
   const style = usePressedStyle(true)
   return (
@@ -160,7 +144,7 @@ export function NeedsYouRow({
           {nameOf(view, session)}
         </Text>
         <Text numberOfLines={1} style={[styles.sub, styles.where, { color: colors.muted }]}>
-          {whereOf(view, session, t)}
+          {whereOf(view, session)}
         </Text>
       </View>
       <View style={styles.lightRoom}>
@@ -264,23 +248,6 @@ export function PlaceRow({
   )
 }
 
-/** A chat: its agent, name and light, while it runs. */
-export function ChatRow({ row, onPress }: { row: ListRow; onPress(): void }) {
-  const colors = useColors()
-  const style = usePressedStyle(false)
-  return (
-    <Pressable onPress={onPress} style={style}>
-      <IconRoom>
-        <AgentIcon toolId={row.toolId} />
-      </IconRoom>
-      <Text numberOfLines={1} style={[styles.listName, styles.fill, { color: colors.foreground }]}>
-        {row.name}
-      </Text>
-      {row.state !== null && <StateLight state={row.state} />}
-    </Pressable>
-  )
-}
-
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
@@ -298,7 +265,6 @@ const styles = StyleSheet.create({
   twoLines: { alignItems: 'flex-start', paddingVertical: 9 },
   iconRoom: { width: ICON, height: 20, alignItems: 'center', justifyContent: 'center' },
   listText: { flex: 1, minWidth: 0 },
-  fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   firstLine: { flexDirection: 'row', alignItems: 'center', minWidth: 0, height: 20 },
   listName: { fontSize: 15, lineHeight: 20 },

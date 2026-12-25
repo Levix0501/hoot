@@ -38,9 +38,9 @@ export class FileOpener {
   /**
    * The path the window opens a Markdown file by that a session named, by its
    * full path, in a tab beside that session, whose tab is among those of
-   * `folder`, or in the chats' row, which is the row of no folder (`null`):
-   * its path from the folder, or its full path when it is outside (see
-   * `isOutsidePath`). `null` for a path that names no Markdown file.
+   * `folder`, `null` when that is not there: its path from the folder, or its
+   * full path when it is outside (see `isOutsidePath`). `null` for a path that
+   * names no Markdown file.
    */
   async openNamed(file: string, folder: PanelFolder | null): Promise<string | null> {
     if (!(await this.isMarkdownFile(file))) return null

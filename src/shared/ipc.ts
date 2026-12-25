@@ -3,7 +3,7 @@ import type { AppInfo } from './app-info'
 import type { BrowserKey, RunningPage } from './browser'
 import type { Appearance } from './appearance'
 import type { Builtins, PromptId, SkillText } from './builtins'
-import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from './chats'
+import type { ArchivedSessionInfo, SavedSessionInfo } from './chats'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
 import type { PrimaryModifier } from './shortcuts'
 import type { FilePanelLayout } from './file-panel'
@@ -59,7 +59,6 @@ import type {
 import type { SessionHostStatus, SessionSnapshot } from './pty-protocol'
 import type { QuitReason, SessionInfo } from './session'
 import type { FoundSkills, SkillFolder, SkillPlace, SkillRef, SkillsChange } from './skills'
-import type { SidebarTab } from './sidebar-tabs'
 import type { CodingToolId, ToolId } from './tools'
 import type { UpdateStatus } from './updates'
 import type { InfoBarReport } from './info-bar'
@@ -146,18 +145,13 @@ export interface ToolsState {
 
 export interface StartSessionRequest {
   id: string
-  /** The project's root, or for a chat the folder its agent runs in. */
+  /** The project's root. */
   projectRoot: string
   /**
    * The root of one of the project's worktrees to run in, or `null` for the
    * main worktree, the project's own folder.
    */
   worktreePath: string | null
-  /**
-   * The chat whose agent the session runs, which has no project and runs in
-   * the chat's folder; `null` or left out for a session of a project.
-   */
-  chatId?: string | null
   /**
    * The saved session whose agent the session runs, in the worktree the
    * request names, or with none, in the project's own folder; `null` or left
@@ -166,9 +160,9 @@ export interface StartSessionRequest {
   savedSessionId?: string | null
   toolId: ToolId
   /**
-   * The agent a session that is no chat's or saved session's starts with, by
-   * its id, such as one sent an issue; a chat's and a saved session's take
-   * theirs from it. Left out for a Terminal session.
+   * The agent a session that is no saved session's starts with, by its id,
+   * such as one sent an issue; a saved session's takes the one it was made
+   * with. Left out for a Terminal session.
    */
   agentId?: string | null
   /**
@@ -198,24 +192,21 @@ export type AgentResult = { ok: true; agent: Agent } | { ok: false; message: str
 /** Whether a provider was deleted, or why not. */
 export type ProviderChangeResult = { ok: true } | { ok: false; message: string }
 
-/** A chat Hoot made, or why it could not. */
-export type CreateChatResult = { ok: true; chat: ChatInfo } | { ok: false; message: string }
-
 /** A saved session Hoot made, or why it could not. */
 export type CreateSavedSessionResult =
   | { ok: true; session: SavedSessionInfo }
   | { ok: false; message: string }
 
-/** Whether a chat or saved session was deleted, or why not. */
+/** Whether a saved session was deleted, or why not. */
 export type DeleteChatResult = { ok: true } | { ok: false; message: string }
 
 /**
- * Whether a chat or saved session was archived, or why not: one whose
+ * Whether a saved session was archived, or why not: one whose
  * conversation never got a message goes as its sessions close, and is not.
  */
 export type ArchiveChatResult = { ok: true; archived: boolean } | { ok: false; message: string }
 
-/** Whether an archived chat or saved session was brought back, or why not. */
+/** Whether an archived saved session was brought back, or why not. */
 export type UnarchiveChatResult = { ok: true } | { ok: false; message: string }
 
 /**
@@ -277,8 +268,6 @@ export interface WindowState {
   sidebarOpen: boolean
   /** The sidebar's width in CSS pixels, as it was last resized. */
   sidebarWidth: number
-  /** The sidebar's tab that was chosen last. */
-  sidebarTab: SidebarTab
   /**
    * The root of the project the sidebar showed last, another computer's as
    * `remotePath` makes it; `null` until one is chosen.
@@ -380,12 +369,6 @@ export const IpcChannel = {
   sessionHostStatusChanged: 'session-host:status-changed',
   stopAllSessions: 'session-host:stop-all-sessions',
   restartSessionHost: 'session-host:restart',
-  listChats: 'chats:list',
-  createChat: 'chats:create',
-  renameChat: 'chats:rename',
-  setChatTitle: 'chats:set-title',
-  deleteChat: 'chats:delete',
-  chatsChanged: 'chats:changed',
   listSavedSessions: 'saved-sessions:list',
   createSavedSession: 'saved-sessions:create',
   renameSavedSession: 'saved-sessions:rename',
@@ -403,7 +386,6 @@ export const IpcChannel = {
   windowMaximizedChanged: 'window:maximized-changed',
   setSidebarOpen: 'window:set-sidebar-open',
   setSidebarWidth: 'window:set-sidebar-width',
-  setSidebarTab: 'window:set-sidebar-tab',
   setSidebarProject: 'window:set-sidebar-project',
   setProjectExpanded: 'window:set-project-expanded',
   setComputerExpanded: 'window:set-computer-expanded',
@@ -544,7 +526,6 @@ export const IpcChannel = {
  * sharing the room evenly, or zooming the focused one.
  */
 export type SessionCommand =
-  | 'new-chat'
   | 'close-current'
   | 'select-next'
   | 'select-previous'
@@ -700,7 +681,7 @@ export interface HootApi {
    * buffered hook events) for an existing session, or `null` if unavailable.
    */
   getSessionSnapshot(id: string): Promise<SessionSnapshot | null>
-  /** Persists a user-given name for a non-chat session in the background host. */
+  /** Persists a user-given name for a session that is no saved session's in the background host. */
   setSessionCustomName(id: string, customName: string | null): void
   /**
    * Notes whether the window has the session's program as having finished
@@ -709,8 +690,8 @@ export interface HootApi {
    */
   noteSessionUnread(id: string, unread: boolean): void
   /**
-   * Starts a session's process; a chat's or saved session's once any other
-   * session of it, as one the window closed, has ended.
+   * Starts a session's process; a saved session's once any other session of
+   * it, as one the window closed, has ended.
    */
   startSession(request: StartSessionRequest): Promise<StartSessionResult>
   /** Ends the session's process if it still runs, then forgets the session. */
@@ -768,28 +749,6 @@ export interface HootApi {
   stopAllSessions(): Promise<void>
   /** Ends every running session and restarts the background session host. */
   restartSessionHost(): Promise<void>
-  /** Every chat, in the order of the sidebar's Chats tab. */
-  listChats(): Promise<ChatInfo[]>
-  /**
-   * Makes a chat of an agent, by its id, in a new folder of its own, and says
-   * which: of one of this computer's agents, or with a `computerId`, of one
-   * of that computer's, which makes it there.
-   */
-  createChat(agentId: string, computerId?: string): Promise<CreateChatResult>
-  /** Gives a chat another name; an empty name gives it its default name again. */
-  renameChat(id: string, name: string): void
-  /** Notes the terminal title the chat's agent set, which names the chat. */
-  setChatTitle(id: string, title: string): void
-  /**
-   * Deletes a chat for good, once its agent has ended: its folder goes to the
-   * Trash unless another chat runs in it. Settles once it is deleted.
-   */
-  deleteChat(id: string): Promise<DeleteChatResult>
-  /**
-   * The chats changed: one was made, opened, renamed, removed or deleted, or
-   * went on in another conversation.
-   */
-  onChatsChanged(listener: (chats: ChatInfo[]) => void): () => void
   /**
    * Every saved session, oldest first; one that is not open shows as a closed
    * tab of its folder.
@@ -816,16 +775,16 @@ export interface HootApi {
    */
   onSavedSessionsChanged(listener: (sessions: SavedSessionInfo[]) => void): () => void
   /**
-   * Archives a chat or saved session, closing its sessions first: it leaves
+   * Archives a saved session, closing its sessions first: it leaves
    * the sidebar but stays in Hoot, on the settings' Archive page. Settles
    * once it is archived, or gone for having never got a message.
    */
   archiveSession(id: string): Promise<ArchiveChatResult>
-  /** Brings an archived chat or saved session back, to the sidebar. */
+  /** Brings an archived saved session back, to the sidebar. */
   unarchiveSession(id: string): Promise<UnarchiveChatResult>
-  /** Every archived chat and saved session, last archived first. */
+  /** Every archived saved session, last archived first. */
   listArchivedSessions(): Promise<ArchivedSessionInfo[]>
-  /** The archived chats and saved sessions changed: one was archived, unarchived or deleted. */
+  /** The archived saved sessions changed: one was archived, unarchived or deleted. */
   onArchivedSessionsChanged(listener: (sessions: ArchivedSessionInfo[]) => void): () => void
   getWindowState(): Promise<WindowState>
   /** Minimizes the window, as the window's own minimize button does. */
@@ -843,8 +802,6 @@ export interface HootApi {
   setSidebarOpen(open: boolean): void
   /** Saves the sidebar's width, so that Hoot opens with it as wide as it was left. */
   setSidebarWidth(width: number): void
-  /** Saves which of the sidebar's tabs is chosen, so that Hoot opens with it as it was left. */
-  setSidebarTab(tab: SidebarTab): void
   /** Saves which project the sidebar shows, by its root, so that Hoot opens with it as it was left. */
   setSidebarProject(root: string): void
   /** Saves whether a project is expanded in the sidebar, so that Hoot opens with it as it was left. */
@@ -1112,12 +1069,11 @@ export interface HootApi {
    * Opens a Markdown file that a session's terminal names, by its full path
    * (see `findMarkdownFile`), as ⌘-clicking its name does. Resolves with the
    * path the window opens it by in a tab beside the session, whose tab is
-   * among those of `folder`, or in the chats' row, which is the row of no
-   * folder (`null`): its path from the folder, or its full path when it is
-   * outside, which the window can open from then on (see `isOutsidePath`).
-   * Resolves with `null` when no such file is there.
+   * among those of `folder`: its path from the folder, or its full path when
+   * it is outside, which the window can open from then on (see
+   * `isOutsidePath`). Resolves with `null` when no such file is there.
    */
-  openNamedFile(folder: PanelFolder | null, file: string): Promise<string | null>
+  openNamedFile(folder: PanelFolder, file: string): Promise<string | null>
   /** Hoot was asked to open a Markdown file, which the window opens. */
   onFileOpenRequested(listener: (request: FileOpenRequest) => void): () => void
   /**
@@ -1146,8 +1102,9 @@ export interface HootApi {
   /** Deletes an issue for good. */
   deleteIssue(id: number): Promise<{ ok: boolean; message?: string }>
   /**
-   * This computer's global routines and those of its listed projects, and
-   * the other computers', by their ids in the window (see `remoteId`).
+   * This computer's routines without a project and those of its listed
+   * projects, and the other computers', by their ids in the window (see
+   * `remoteId`).
    */
   listRoutines(): Promise<Routine[]>
   /** Creates a user-defined routine. */
@@ -1158,7 +1115,7 @@ export interface HootApi {
   duplicateRoutine(id: number): Promise<RoutineResult>
   /** Permanently deletes a routine. */
   deleteRoutine(id: number): Promise<DeleteRoutineResult>
-  /** Launches a routine as a chat or project saved session (local or fresh worktree). */
+  /** Launches a routine as a saved session of its project (local or fresh worktree). */
   runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult>
   /**
    * The routines changed, this computer's or another's: one was made,

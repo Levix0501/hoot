@@ -152,8 +152,8 @@ export const MODEL_EVENT = 'ModelSelected'
 
 /**
  * The event of the hook Hoot adds to every Claude Code session it starts
- * for `/model`, right after it switched the model: the session's chat goes
- * on with the one picked when it is opened again. `/model` also saves the
+ * for `/model`, right after it switched the model: the session goes on
+ * with the one picked when it is opened again. `/model` also saves the
  * model in the user's settings, as Claude Code does, which Hoot leaves as
  * they are: its other sessions each name their own model.
  */
@@ -257,7 +257,7 @@ export type IssueAnswer = HootAnswer<{ issue: Issue | null }>
 export type CreatedIssueAnswer = HootAnswer<{ issue: Issue }>
 /** The session started: the root of the worktree it runs in. */
 export type SessionAnswer = HootAnswer<{ worktreePath: string }>
-/** Hoot took the event; it needs no project, as a chat has none. */
+/** Hoot took the event, or why it could not; the answer names no project. */
 export type HookEventAnswer = { ok: true } | { ok: false; message: string }
 
 /**

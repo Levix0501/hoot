@@ -126,10 +126,10 @@ export function folderKey(folder: PanelFolder): string {
 }
 
 /**
- * Stands for a folder where files are open in the chats' row of tabs, which
- * is the row of none: every file there is outside it, named by its full path
- * (see {@link isOutsidePath}). No folder has its root, as folders' are
- * absolute paths.
+ * Stands for a folder where files are open in the row of tabs of no folder,
+ * as while Hoot has no project: every file there is outside it, named by its
+ * full path (see {@link isOutsidePath}). No folder has its root, as folders'
+ * are absolute paths.
  */
 export const CHATS_FOLDER: PanelFolder = { projectRoot: 'chats', worktreePath: null }
 

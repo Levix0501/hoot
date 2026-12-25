@@ -16,15 +16,10 @@ export type SessionStatus = 'running' | 'exited'
 
 export interface SessionInfo {
   id: string
-  /** The project's root, or for a chat, the folder its agent runs in. */
+  /** The project's root. */
   projectRoot: string
   /** The root of the project's worktree the session runs in, or `null` for the main worktree. */
   worktreePath: string | null
-  /**
-   * The chat whose agent the session runs, which has no project; `null` for
-   * a session of a project.
-   */
-  chatId: string | null
   /**
    * The saved session whose agent the session runs, in one of the project's
    * worktrees; `null` for every other session.

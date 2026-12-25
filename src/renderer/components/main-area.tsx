@@ -11,8 +11,7 @@ import { TasksPage } from './tasks/tasks-page'
 
 /**
  * The row of tabs of the current page, for a session's page, a file's or a
- * web page's, and the folder it is of: the session's, or for a chat open in
- * a folder's row, that folder; the file's; or the web page's row's.
+ * web page's, and the folder it is of; `null` for the row of no folder.
  */
 function useShownRow(): {
   strip: string

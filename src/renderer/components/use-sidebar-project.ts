@@ -11,7 +11,7 @@ export function useComputers(): RemoteComputer[] {
   return useRemoteStore((state) => state.remote?.computers ?? NO_COMPUTERS)
 }
 
-/** The project the sidebar shows while Projects is chosen (see `sidebarProjectOf`). */
+/** The project the sidebar shows (see `sidebarProjectOf`). */
 export function useSidebarProject(): SidebarProject | null {
   const projects = useAppStore((state) => state.projects)
   const chosen = useAppStore((state) => state.sidebarProject)

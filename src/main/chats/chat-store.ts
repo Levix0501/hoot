@@ -1,12 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { ArchivedSessionInfo, ChatInfo, SavedSessionInfo } from '../../shared/chats'
+import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
 import type { CodingToolId } from '../../shared/tools'
 
 interface ChatRow {
   id: string
   tool_id: CodingToolId
   folder: string
-  project_root: string | null
+  project_root: string
   worktree_path: string | null
   conversation_id: string | null
   title: string
@@ -37,11 +37,11 @@ export interface UnreportedRun {
 }
 
 /**
- * A chat or saved session as the database keeps it: also one the user
- * archived, which the settings' Archive page lists, and one the user deleted,
- * which keeps its row so that its conversation stays its own.
+ * A saved session as the database keeps it: also one the user archived,
+ * which the settings' Archive page lists, and one the user deleted, which
+ * keeps its row so that its conversation stays its own.
  */
-export interface StoredChat extends ChatInfo {
+export interface StoredChat extends SavedSessionInfo {
   /** Whether the user archived it, which leaves it out of the sidebar until it is unarchived. */
   archived: boolean
   /** Whether the user deleted it, which leaves it out of the sidebar for good. */
@@ -59,7 +59,7 @@ export interface StoredChat extends ChatInfo {
   unreportedRun: UnreportedRun | null
 }
 
-function chatFromRow(row: ChatRow): ChatInfo {
+function savedSessionFromRow(row: ChatRow): SavedSessionInfo {
   return {
     id: row.id,
     toolId: row.tool_id,
@@ -80,7 +80,7 @@ function chatFromRow(row: ChatRow): ChatInfo {
 
 function storedFromRow(row: ChatRow): StoredChat {
   return {
-    ...chatFromRow(row),
+    ...savedSessionFromRow(row),
     archived: row.archived_at !== null,
     deleted: row.deleted_at !== null,
     conversationReported: row.conversation_reported === 1,
@@ -89,15 +89,9 @@ function storedFromRow(row: ChatRow): StoredChat {
   }
 }
 
-function savedSessionFromRow(row: ChatRow): SavedSessionInfo {
-  const chat = chatFromRow(row)
-  if (chat.projectRoot === null) throw new Error(`The saved session ${chat.id} has no project.`)
-  return { ...chat, projectRoot: chat.projectRoot }
-}
-
 function archivedSessionFromRow(row: ChatRow): ArchivedSessionInfo {
   if (row.archived_at === null) throw new Error(`The session ${row.id} is not archived.`)
-  return { ...chatFromRow(row), archivedAt: row.archived_at }
+  return { ...savedSessionFromRow(row), archivedAt: row.archived_at }
 }
 
 /** What can change about a chat; what is left out stays as it is. */
@@ -114,25 +108,20 @@ export interface ChatChanges {
 }
 
 /**
- * The chats and saved sessions, kept in the database. A chat has no project;
- * a saved session has one, and a worktree of it, or none for one in the
- * project's own folder. The chats come in the order of the sidebar's Chats
- * tab, by when they were last opened, newest first; the saved sessions come
- * by when they were made, oldest first. Those the user archived are in
- * neither list, but in the archive, until they are unarchived; those the
- * user deleted are in neither, and are kept with their conversations.
+ * The saved sessions, kept in the database: each has a project, and a
+ * worktree of it, or none for one in the project's own folder. They come by
+ * when they were made, oldest first. Those the user archived are not in the
+ * list, but in the archive, until they are unarchived; those the user deleted
+ * are in neither, and are kept with their conversations.
+ *
+ * The table also holds the chats earlier versions of Hoot kept, which have no
+ * project: they are never read, changed nor deleted.
  */
 export class ChatStore {
   private readonly statements
 
   constructor(db: DatabaseSync) {
     this.statements = {
-      chats: db.prepare(
-        `SELECT ${COLUMNS}
-         FROM chats
-         WHERE project_root IS NULL AND deleted_at IS NULL AND archived_at IS NULL
-         ORDER BY opened_at DESC, created_at DESC, id`,
-      ),
       savedSessions: db.prepare(
         `SELECT ${COLUMNS}
          FROM chats
@@ -142,17 +131,20 @@ export class ChatStore {
       archived: db.prepare(
         `SELECT ${COLUMNS}
          FROM chats
-         WHERE deleted_at IS NULL AND archived_at IS NOT NULL
+         WHERE project_root IS NOT NULL AND deleted_at IS NULL AND archived_at IS NOT NULL
          ORDER BY archived_at DESC, created_at DESC, id`,
       ),
-      chat: db.prepare(`SELECT ${COLUMNS} FROM chats WHERE id = ?`),
+      chat: db.prepare(`SELECT ${COLUMNS} FROM chats WHERE project_root IS NOT NULL AND id = ?`),
       inFolder: db.prepare(
         `SELECT ${COLUMNS}
-         FROM chats WHERE folder = ? ORDER BY opened_at DESC, created_at DESC, id`,
+         FROM chats
+         WHERE project_root IS NOT NULL AND folder = ?
+         ORDER BY opened_at DESC, created_at DESC, id`,
       ),
       deletedWithoutConversation: db.prepare(
         `SELECT ${COLUMNS}
-         FROM chats WHERE deleted_at IS NOT NULL AND conversation_id IS NULL
+         FROM chats
+         WHERE project_root IS NOT NULL AND deleted_at IS NOT NULL AND conversation_id IS NULL
          ORDER BY created_at, id`,
       ),
       insert: db.prepare(
@@ -172,14 +164,8 @@ export class ChatStore {
       unarchive: db.prepare('UPDATE chats SET archived_at = NULL WHERE id = ?'),
       markDeleted: db.prepare('UPDATE chats SET deleted_at = ? WHERE id = ?'),
       delete: db.prepare('DELETE FROM chats WHERE id = ?'),
-      deleteInFolder: db.prepare('DELETE FROM chats WHERE folder = ?'),
       deleteForWorktree: db.prepare('DELETE FROM chats WHERE worktree_path = ?'),
     }
-  }
-
-  /** Every chat, in the order of the sidebar's Chats tab. */
-  list(): ChatInfo[] {
-    return (this.statements.chats.all() as unknown as ChatRow[]).map(chatFromRow)
   }
 
   /** Every saved session, oldest first. */
@@ -187,31 +173,31 @@ export class ChatStore {
     return (this.statements.savedSessions.all() as unknown as ChatRow[]).map(savedSessionFromRow)
   }
 
-  /** Every archived chat and saved session, last archived first. */
+  /** Every archived saved session, last archived first. */
   listArchived(): ArchivedSessionInfo[] {
     return (this.statements.archived.all() as unknown as ChatRow[]).map(archivedSessionFromRow)
   }
 
-  /** The chat or saved session with this id, if any, also one the user archived or deleted. */
+  /** The saved session with this id, if any, also one the user archived or deleted. */
   get(id: string): StoredChat | undefined {
     const row = this.statements.chat.get(id) as ChatRow | undefined
     return row ? storedFromRow(row) : undefined
   }
 
-  /** The chats and saved sessions whose agent runs in this folder, also those the user deleted. */
+  /** The saved sessions whose agent runs in this folder, also those the user deleted. */
   inFolder(folder: string): StoredChat[] {
     return (this.statements.inFolder.all(folder) as unknown as ChatRow[]).map(storedFromRow)
   }
 
-  /** The chats and saved sessions the user deleted before Hoot learned their conversation's id. */
+  /** The saved sessions the user deleted before Hoot learned their conversation's id. */
   deletedWithoutConversation(): StoredChat[] {
     return (this.statements.deletedWithoutConversation.all() as unknown as ChatRow[]).map(
       storedFromRow,
     )
   }
 
-  /** Adds a chat or saved session; `deletedAt`, when given, is when the user deleted it. */
-  insert(chat: ChatInfo, deletedAt: number | null = null): void {
+  /** Adds a saved session; `deletedAt`, when given, is when the user deleted it. */
+  insert(chat: SavedSessionInfo, deletedAt: number | null = null): void {
     this.statements.insert.run(
       chat.id,
       chat.toolId,
@@ -252,31 +238,23 @@ export class ChatStore {
     return true
   }
 
-  /**
-   * Archives a chat or saved session, recording when: it leaves the lists
-   * until it is unarchived.
-   */
+  /** Archives a saved session, recording when: it leaves the list until it is unarchived. */
   markArchived(id: string, at: number): void {
     this.statements.markArchived.run(at, id)
   }
 
-  /** Brings an archived chat or saved session back to the lists. */
+  /** Brings an archived saved session back to the list. */
   unarchive(id: string): void {
     this.statements.unarchive.run(id)
   }
 
-  /** Leaves a chat or saved session out of the lists from now on, keeping its row. */
+  /** Leaves a saved session out of the lists from now on, keeping its row. */
   markDeleted(id: string, at: number): void {
     this.statements.markDeleted.run(at, id)
   }
 
   delete(id: string): void {
     this.statements.delete.run(id)
-  }
-
-  /** Deletes every chat whose agent runs in this folder, which is gone. */
-  deleteInFolder(folder: string): void {
-    this.statements.deleteInFolder.run(folder)
   }
 
   /** Deletes the saved sessions of a worktree, whose folder is gone or was deleted. */

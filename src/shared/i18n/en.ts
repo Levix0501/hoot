@@ -33,7 +33,6 @@ export const en = {
     moreActions: (name: string) => `More actions for ${name}`,
     newSessionIn: (name: string) => `New session in ${name}`,
     couldNotStartSession: 'Could not start a session.',
-    couldNotStartChat: 'Could not start a chat.',
     fullStop: '.',
     /** What goes between two sentences. */
     sentenceGap: ' ',
@@ -84,7 +83,6 @@ export const en = {
     endSessionsAndQuit: 'End All Sessions and Quit',
     file: 'File',
     addProject: 'Add Project…',
-    newChat: 'New Chat',
     splitRight: 'Split Right',
     splitDown: 'Split Down',
     closeTab: 'Close Tab',
@@ -150,12 +148,9 @@ export const en = {
   sidebar: {
     label: 'Sidebar',
     resize: 'Resize sidebar',
-    newChat: 'New chat',
     tasks: 'Tasks',
     routines: 'Routines',
     projects: 'Projects',
-    chats: 'Chats',
-    noChats: 'No chats',
     settings: 'Settings',
   },
 
@@ -183,7 +178,7 @@ export const en = {
     },
   },
 
-  /** Sessions and chats: their names, their states, and why one cannot start. */
+  /** Sessions: their names, their states, and why one cannot start. */
   sessions: {
     terminal: 'Terminal',
     terminalInput: 'Terminal input',
@@ -193,8 +188,6 @@ export const en = {
     renameMenu: 'Rename…',
     renameSession: 'Rename Session',
     sessionName: 'Session name',
-    renameChat: 'Rename Chat',
-    chatName: 'Chat name',
     archive: 'Archive',
     archiveNamed: (name: string) => `Archive ${name}`,
     closeNamed: (name: string) => `Close ${name}`,
@@ -216,13 +209,10 @@ export const en = {
     exists: 'The session already exists.',
     closedBeforeStart: 'The session was closed before it started.',
     savedSessionGone: 'The saved session no longer exists.',
-    chatGone: 'The chat no longer exists.',
     folderGone: (path: string) => `The folder no longer exists: ${path}`,
     notInstalled: (agent: string) => `${agent} is not installed. Install it on the Agents page.`,
     tooOld: (needed: string) => `${needed}. Update it on the Agents page.`,
     noIssueTo: (agent: string) => `An issue cannot be sent to ${agent}.`,
-    couldNotMakeFolder: (reason: string) => `Could not make the chat's folder: ${reason}`,
-    noTrash: 'There is no Trash to move the folder to.',
     couldNotWriteSettings: (reason: string) => `Could not write the session's settings: ${reason}`,
     couldNotWriteProvider: (reason: string) => `Could not write the session's provider: ${reason}`,
     couldNotWriteIssue: (reason: string) => `Could not write the issue's file: ${reason}`,
@@ -263,7 +253,6 @@ export const en = {
   /** The archived sessions. */
   archive: {
     none: 'No archived sessions',
-    archivedChat: 'Archived chat',
     archivedSession: 'Archived session',
     unarchive: 'Unarchive',
     deleteSession: 'Delete Session',
@@ -694,8 +683,6 @@ export const en = {
     unavailableAgent: 'Unavailable agent',
     worktree: 'Worktree',
     local: 'Local',
-    global: 'Global',
-    globalOn: (computer: string) => `${computer} · Global`,
     noProjectOn: (computer: string) => `${computer} · No project`,
     scopes: 'Routine scopes',
     allScopes: 'All scopes',
@@ -730,6 +717,7 @@ export const en = {
     gone: 'The routine no longer exists.',
     needsName: 'A routine needs a name.',
     needsInstructions: 'A routine needs instructions.',
+    needsProject: 'A routine needs a project.',
   },
 
   /** Other computers: pairing with them, and their connections. */
@@ -882,7 +870,7 @@ export const en = {
       default: 'Default',
       makeDefault: 'Make default',
       defaultAgent: 'Default agent',
-      defaultNote: 'New chats use it.',
+      defaultNote: 'New sessions use it.',
       yolo: 'YOLO mode',
       yoloNote: 'Agents act without asking for your approval.',
       reorder: (agent: string) => `Reorder ${agent}`,
@@ -1352,8 +1340,6 @@ export const en = {
   /** What only the phone app says. */
   phone: {
     name: 'Phone',
-    chat: 'Chat',
-    newChat: 'New Chat',
     needsYou: 'Needs you',
     scanQrCode: 'Scan QR Code',
     enterManually: 'Enter Manually',
@@ -1369,7 +1355,6 @@ export const en = {
     noAnswer: 'The computer gave no answer it can read.',
     noReason: 'The computer did not say what went wrong.',
     sessionGone: 'The session is gone.',
-    chatGone: 'The chat is gone.',
     issueGone: 'The issue is gone.',
     agentStarting: 'The agent is starting.',
     couldNotStartAgent: 'Could not start the agent.',

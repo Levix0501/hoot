@@ -2,10 +2,10 @@ import type { Messages } from '../../shared/i18n/messages'
 import type { Project } from '../../shared/ipc'
 import type { Routine } from '../../shared/routines'
 
-/** Selected scope in the Routines filter bar: all routines, global-only, or a single project id. */
-export type RoutineScope = 'all' | 'global' | number
+/** Selected scope in the Routines filter bar: all routines, or a single project id. */
+export type RoutineScope = 'all' | number
 
-export type RoutineScopeKind = 'all' | 'project' | 'global'
+export type RoutineScopeKind = 'all' | 'project'
 
 export interface RoutineScopeOption {
   value: RoutineScope
@@ -25,7 +25,7 @@ export function resolveRoutineScope(
   return scope
 }
 
-/** Builds ordered scope options (all scopes, projects in sidebar order, `Global`) with routine counts. */
+/** Builds ordered scope options (all scopes, then the projects in sidebar order) with routine counts. */
 export function buildRoutineScopeOptions(
   projects: readonly Pick<Project, 'id' | 'name'>[],
   routines: readonly Pick<Routine, 'projectId'>[],
@@ -44,12 +44,10 @@ export function buildRoutineScopeOptions(
       kind: 'project' as const,
       count: counts.get(project.id) ?? 0,
     })),
-    { value: 'global', label: labels.global, kind: 'global', count: counts.get(null) ?? 0 },
   ]
 }
 
-/** Stable string key for a {@link RoutineScope} (`'all'`, `'global'`, or `'project:<id>'`). */
+/** Stable string key for a {@link RoutineScope} (`'all'`, or `'project:<id>'`). */
 export function routineScopeKey(scope: RoutineScope): string {
-  if (scope === 'all' || scope === 'global') return scope
-  return `project:${scope}`
+  return scope === 'all' ? scope : `project:${scope}`
 }

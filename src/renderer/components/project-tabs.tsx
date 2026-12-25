@@ -84,7 +84,7 @@ function TabFace({
   const states = useAppStore(
     useShallow((state) =>
       state.sessions
-        .filter((session) => session.chatId === null && session.projectRoot === root)
+        .filter((session) => session.projectRoot === root)
         .map((session) => sessionState(session)),
     ),
   )
@@ -449,19 +449,17 @@ function ComputerTabs({
  * a tab for each of this computer's projects, which drag into another order;
  * then, after the name of each other computer added, its projects' tabs, in
  * the order they have there; and the button that adds a project. The chosen
- * tab, whose project the sidebar shows, runs into the page below; none does
- * while the sidebar shows the chats. While the sidebar slides, the row's
- * left padding changes in step, keeping the tabs clear of the navigation; at
- * its right end, it leaves room for the window's buttons on Windows.
+ * tab, whose project the sidebar shows, runs into the page below. While the
+ * sidebar slides, the row's left padding changes in step, keeping the tabs
+ * clear of the navigation; at its right end, it leaves room for the window's
+ * buttons on Windows.
  */
 export function ProjectTabs() {
   const t = useMessages()
   const inset = useTopRowInset()
-  const tab = useAppStore((state) => state.sidebarTab)
   const addProject = useAppStore((state) => state.addProject)
   const computers = useComputers()
-  const shown = useSidebarProject()
-  const chosenRoot = tab === 'projects' ? (shown?.root ?? null) : null
+  const chosenRoot = useSidebarProject()?.root ?? null
   return (
     <nav
       aria-label={t.sidebar.projects}

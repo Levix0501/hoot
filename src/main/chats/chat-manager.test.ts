@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { SavedSessionInfo } from '../../shared/chats'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import { OWN_PROVIDER_IDS } from '../../shared/providers'
 import type { SessionInfo } from '../../shared/session'
@@ -56,7 +57,7 @@ const hook = (
   reason: null,
 })
 
-/** What a chat or saved session of a harness's own agent is made with, by the harness. */
+/** What a saved session of a harness's own agent is made with, by the harness. */
 function agentOf(toolId: CodingToolId): ChatAgent {
   return { toolId, providerId: OWN_PROVIDER_IDS[toolId], model: null, agentId: `agent-${toolId}` }
 }
@@ -70,7 +71,6 @@ const endedSaved = (
   id: `session-${savedSessionId}`,
   projectRoot: '/work/project',
   worktreePath,
-  chatId: null,
   savedSessionId,
   toolId,
   providerId: null,
@@ -89,7 +89,6 @@ const endedLocal = (
   id: `session-${savedSessionId}`,
   projectRoot,
   worktreePath: null,
-  chatId: null,
   savedSessionId,
   toolId,
   providerId: null,
@@ -99,19 +98,9 @@ const endedLocal = (
   program: null,
 })
 
-const ended = (chatId: string, toolId: CodingToolId): SessionInfo => ({
-  id: `session-${chatId}`,
-  projectRoot: `/chats/${chatId}`,
-  worktreePath: null,
-  chatId,
-  savedSessionId: null,
-  toolId,
-  providerId: null,
-  issueId: null,
-  status: 'exited',
-  exit: { code: 0, signal: null, abnormal: false },
-  program: null,
-})
+/** A saved session's process that ended, wherever it ran. */
+const ended = (savedSessionId: string, toolId: CodingToolId): SessionInfo =>
+  endedSaved(savedSessionId, '/work/project-fix', toolId)
 
 describe('ChatManager', () => {
   let root: string
@@ -119,29 +108,16 @@ describe('ChatManager', () => {
   let conversations: FakeConversations
   let clock: number
   let manager: ChatManager
-  /** The folders moved to the Trash, in order. */
-  let trashed: string[]
-  /** Moves a folder to the Trash, which is a folder of the test's own. */
-  let trash: (folder: string) => Promise<void>
+  /** How many worktrees `create` made. */
+  let worktrees: number
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-chats-'))
     db = openDatabase(path.join(root, 'data', 'hoot.db'))
     conversations = new FakeConversations()
     clock = 1_000
-    trashed = []
-    trash = async (folder) => {
-      fs.mkdirSync(path.join(root, 'Trash'), { recursive: true })
-      fs.renameSync(folder, path.join(root, 'Trash', path.basename(folder)))
-      trashed.push(folder)
-    }
-    manager = new ChatManager({
-      db,
-      conversations,
-      home: path.join(root, 'home'),
-      now: () => ++clock,
-      trash: (folder) => trash(folder),
-    })
+    worktrees = 0
+    manager = new ChatManager({ db, conversations, now: () => ++clock })
   })
 
   afterEach(async () => {
@@ -149,38 +125,11 @@ describe('ChatManager', () => {
     await removeTestFolder(root)
   })
 
-  const chatsRoot = () => path.join(root, 'home', '.hoot', 'chats')
-
   /** The manager of a Hoot started again, which reads what happened meanwhile. */
   const restarted = async (): Promise<ChatManager> => {
-    const again = new ChatManager({
-      db,
-      conversations,
-      home: path.join(root, 'home'),
-      now: () => ++clock,
-      trash: (folder) => trash(folder),
-    })
+    const again = new ChatManager({ db, conversations, now: () => ++clock })
     await again.reconcileAll()
     return again
-  }
-
-  /**
-   * Adds a chat that an earlier version of Hoot split off from a chat, in the
-   * same folder, with a conversation of its own, and returns its id.
-   */
-  const splitOff = (chatId: string, conversationId: string): string => {
-    const chat = manager.get(chatId)!
-    const id = `split-${conversationId}`
-    new ChatStore(db).insert({
-      ...chat,
-      id,
-      conversationId,
-      title: '',
-      customName: null,
-      hasMessages: true,
-      createdAt: ++clock,
-    })
-    return id
   }
 
   /** A worktree's folder, with a file in it. */
@@ -189,6 +138,12 @@ describe('ChatManager', () => {
     fs.mkdirSync(folder, { recursive: true })
     fs.writeFileSync(path.join(folder, 'README.md'), '# Project\n')
     return folder
+  }
+
+  /** A new saved session of an agent, in a worktree of its own. */
+  const create = (agent: ChatAgent): SavedSessionInfo => {
+    worktrees += 1
+    return manager.createSavedSession('/work/project', worktreeFolder(`own-${worktrees}`), agent)
   }
 
   /**
@@ -222,62 +177,64 @@ describe('ChatManager', () => {
     return { first, second, firstConversation, secondConversation, record }
   }
 
-  it('gives every Codex and OpenCode chat a new folder, and Claude Code chats the shared one', async () => {
-    const claude = await manager.create(agentOf('claude'))
-    const codex = await manager.create(agentOf('codex'))
-    const opencode = await manager.create(agentOf('opencode'))
-    const codexAgain = await manager.create(agentOf('codex'))
-
-    expect(claude.folder).toBe(path.join(chatsRoot(), 'claude-code'))
-    expect(fs.statSync(claude.folder).isDirectory()).toBe(true)
-    for (const chat of [codex, opencode, codexAgain]) {
-      expect(path.dirname(chat.folder)).toBe(chatsRoot())
-      expect(chat.folder).not.toBe(claude.folder)
-      expect(fs.statSync(chat.folder).isDirectory()).toBe(true)
-    }
-    expect(new Set([codex.folder, opencode.folder, codexAgain.folder]).size).toBe(3)
-
-    // The agents pick the ids of their conversations.
-    expect(claude.conversationId).toBeNull()
-    expect(opencode.conversationId).toBeNull()
-    expect(codex.conversationId).toBeNull()
-    expect(manager.list().map((chat) => chat.id)).toEqual([
-      codexAgain.id,
-      opencode.id,
-      codex.id,
-      claude.id,
-    ])
-  })
-
-  it('keeps a chat name, title and position in the database', async () => {
-    const first = await manager.create(agentOf('claude'))
-    const second = await manager.create(agentOf('codex'))
+  it('keeps the name and title of a saved session in the database', async () => {
+    const first = create(agentOf('claude'))
+    const second = create(agentOf('codex'))
     manager.setTitle(first.id, '✳ Fix the login')
     manager.rename(first.id, 'Login')
     manager.opened(first.id)
 
-    const again = new ChatManager({ db, conversations, home: path.join(root, 'home') })
-    expect(again.list()[0]).toMatchObject({
+    const again = new ChatManager({ db, conversations })
+    expect(again.listSavedSessions()[0]).toMatchObject({
       id: first.id,
       title: '✳ Fix the login',
       customName: 'Login',
     })
-    expect(again.list()[1]!.id).toBe(second.id)
+    expect(again.listSavedSessions()[1]!.id).toBe(second.id)
+  })
+
+  it('leaves the chats an earlier version of Hoot kept in no project as they are, listed nowhere', async () => {
+    const insert = db.prepare(
+      `INSERT INTO chats (id, tool_id, folder, conversation_id, title, has_messages, created_at,
+         opened_at, archived_at)
+       VALUES (?, ?, ?, ?, 'Earlier', ?, 1, 1, ?)`,
+    )
+    insert.run('chat', 'claude', '/chats/claude-code', 'conversation-1', 1, null)
+    insert.run('archived', 'codex', '/chats/codex-1', 'conversation-2', 1, 5)
+    // One that never got a message, which goes as Hoot reads its agent's records.
+    insert.run('empty', 'codex', '/chats/codex-2', null, 0, null)
+    const rows = () => db.prepare('SELECT * FROM chats ORDER BY id').all()
+    const before = rows()
+
+    const again = await restarted()
+    expect(again.listSavedSessions()).toEqual([])
+    expect(again.listArchived()).toEqual([])
+    for (const { id } of before as { id: string }[]) {
+      expect(again.get(id)).toBeUndefined()
+      expect(await again.prepareSession(id)).toBeNull()
+      expect(again.rename(id, 'Mine')).toBe(false)
+      expect(await again.archive(id)).toBe(false)
+      await again.unarchive(id)
+      await again.delete(id)
+      again.opened(id)
+      again.setTitle(id, 'Title')
+      again.noteHookEvent(id, hook('UserPromptSubmit', 'conversation-3'))
+      again.sessionEnded(ended(id, 'codex'))
+    }
+    await again.flush()
+    expect(rows()).toEqual(before)
   })
 
   it('keeps the last title an agent set when its program clears it on exit', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     manager.setTitle(chat.id, '✳ Fix the login')
     manager.setTitle(chat.id, '')
     expect(manager.get(chat.id)?.title).toBe('✳ Fix the login')
   })
 
-  it('makes a chat folder again when it was deleted, and starts its conversation anew or resumes it', async () => {
-    const codex = await manager.create(agentOf('codex'))
-    fs.rmSync(codex.folder, { recursive: true })
-    const prepared = await manager.prepareSession(codex.id)
-    expect(fs.statSync(codex.folder).isDirectory()).toBe(true)
-    expect(prepared).toMatchObject({
+  it('starts a conversation anew, and resumes the one its agent recorded', async () => {
+    const codex = create(agentOf('codex'))
+    expect(await manager.prepareSession(codex.id)).toMatchObject({
       folder: codex.folder,
       launch: { conversationId: null, resume: false },
     })
@@ -290,14 +247,14 @@ describe('ChatManager', () => {
       launch: { conversationId: 'thread-1', resume: true },
     })
 
-    const claude = await manager.create(agentOf('claude'))
+    const claude = create(agentOf('claude'))
     expect(await manager.prepareSession(claude.id)).toMatchObject({
       launch: { conversationId: null, resume: false },
     })
   })
 
   it('goes on in the conversation Claude Code went to at /clear once a message is sent there, adding no chat', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     const first = 'first-conversation'
     manager.setTitle(chat.id, '✳ Fix the login')
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', first))
@@ -307,7 +264,7 @@ describe('ChatManager', () => {
     manager.typed(chat.id, 'session-1', '/clear\r')
     manager.noteHookEvent(chat.id, hook('SessionStart', 'new-conversation', 'clear', 2_000))
     await manager.flush()
-    expect(manager.list()).toEqual([
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({
         id: chat.id,
         conversationId: first,
@@ -318,7 +275,7 @@ describe('ChatManager', () => {
 
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'new-conversation', null, 3_000))
     await manager.flush()
-    expect(manager.list()).toEqual([
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({
         id: chat.id,
         conversationId: 'new-conversation',
@@ -330,7 +287,7 @@ describe('ChatManager', () => {
   })
 
   it('names a chat after the title Claude Code gives the conversation it went on to', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     manager.setTitle(chat.id, '✳ Old conversation')
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'first-conversation'))
     await manager.flush()
@@ -355,7 +312,7 @@ describe('ChatManager', () => {
   })
 
   it('keeps the name the user gave a chat that goes on to another conversation', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     manager.rename(chat.id, 'My task')
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'first-conversation'))
     manager.typed(chat.id, 'session-1', '/clear\r')
@@ -365,7 +322,7 @@ describe('ChatManager', () => {
   })
 
   it('keeps a Claude Code chat in its conversation when the next one gets no message', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     const first = 'first-conversation'
     manager.setTitle(chat.id, '✳ Old conversation')
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', first))
@@ -377,7 +334,7 @@ describe('ChatManager', () => {
     conversations.claude = true
     manager.sessionEnded(ended(chat.id, 'claude'))
     await manager.flush()
-    expect(manager.list()).toEqual([
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({
         id: chat.id,
         conversationId: first,
@@ -388,13 +345,12 @@ describe('ChatManager', () => {
     expect((await manager.prepareSession(chat.id))?.launch).toEqual({
       conversationId: first,
       resume: true,
-      ownFolder: true,
     })
   })
 
   it('goes on in the conversation Claude Code resumes or branches to, another chat’s too', async () => {
-    const one = await manager.create(agentOf('claude'))
-    const two = await manager.create(agentOf('claude'))
+    const one = create(agentOf('claude'))
+    const two = create(agentOf('claude'))
     const theirs = 'their-conversation'
     manager.noteHookEvent(one.id, hook('UserPromptSubmit', 'own-conversation'))
     manager.noteHookEvent(two.id, hook('UserPromptSubmit', theirs))
@@ -404,9 +360,9 @@ describe('ChatManager', () => {
     manager.noteHookEvent(one.id, hook('SessionStart', theirs, 'resume', 2_000))
     manager.noteHookEvent(one.id, hook('UserPromptSubmit', theirs, null, 3_000))
     await manager.flush()
-    expect(manager.list().map((chat) => [chat.id, chat.conversationId])).toEqual([
-      [two.id, theirs],
+    expect(manager.listSavedSessions().map((chat) => [chat.id, chat.conversationId])).toEqual([
       [one.id, theirs],
+      [two.id, theirs],
     ])
 
     manager.noteHookEvent(one.id, hook('SessionStart', 'branch', 'fork', 4_000))
@@ -417,7 +373,7 @@ describe('ChatManager', () => {
   })
 
   it('leaves a chat in the conversation it went on to when a message of the one it left is told late', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     const first = 'first-conversation'
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', first, null, 1_000))
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'next', null, 3_000))
@@ -427,20 +383,20 @@ describe('ChatManager', () => {
   })
 
   it('does not change the conversation of a Claude Code chat that compacts it', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'first-conversation'))
     await manager.flush()
     manager.typed(chat.id, 'session-1', '/compact\r')
     manager.noteHookEvent(chat.id, hook('SessionStart', 'first-conversation', 'compact', 2_000))
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'first-conversation', null, 3_000))
     await manager.flush()
-    expect(manager.list()).toEqual([
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({ conversationId: 'first-conversation', hasMessages: true }),
     ])
   })
 
   it('removes a Claude Code chat whose agent told of no conversation with a message, as with its hooks off', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     await manager.prepareSession(chat.id)
     manager.opened(chat.id)
     manager.typed(chat.id, 'session-1', 'one\r')
@@ -449,16 +405,16 @@ describe('ChatManager', () => {
     conversations.claude = true
     manager.sessionEnded(ended(chat.id, 'claude'))
     await manager.flush()
-    expect(manager.list()).toEqual([])
+    expect(manager.listSavedSessions()).toEqual([])
 
     // So does one left without a conversation when Hoot starts again.
-    const left = await manager.create(agentOf('claude'))
+    const left = create(agentOf('claude'))
     const again = await restarted()
     expect(again.get(left.id)).toBeUndefined()
   })
 
   it('keeps a Claude Code chat in its conversation while its agent tells of none', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'conversation-1'))
     await manager.flush()
     await manager.prepareSession(chat.id)
@@ -470,19 +426,19 @@ describe('ChatManager', () => {
     expect((await manager.prepareSession(chat.id))?.launch).toEqual({
       conversationId: 'conversation-1',
       resume: true,
-      ownFolder: true,
     })
   })
 
   it('opens a Claude Code chat made by an earlier version of Hoot on its own conversation', async () => {
     const store = new ChatStore(db)
     const at = ++clock
+    const folder = worktreeFolder('fix-login-bug')
     const chat = {
       id: 'earlier-chat',
       toolId: 'claude' as const,
-      folder: path.join(chatsRoot(), 'claude-code'),
-      projectRoot: null,
-      worktreePath: null,
+      folder,
+      projectRoot: '/work/project',
+      worktreePath: folder,
       conversationId: '0f6e2c1a-8a51-4a39-9d61-7c2f3b1e4d5a',
       title: '✳ Earlier work',
       customName: null,
@@ -505,11 +461,10 @@ describe('ChatManager', () => {
     })
     conversations.claude = true
 
-    const again = new ChatManager({ db, conversations, home: path.join(root, 'home') })
+    const again = new ChatManager({ db, conversations })
     expect((await again.prepareSession(chat.id))?.launch).toEqual({
       conversationId: chat.conversationId,
       resume: true,
-      ownFolder: true,
     })
     await again.reconcileAll()
     expect(again.get('unseen')).toMatchObject({ hasMessages: true })
@@ -531,7 +486,7 @@ describe('ChatManager', () => {
   })
 
   it('goes on in the newest Codex conversation when the process ends, listing no other', async () => {
-    const chat = await manager.create(agentOf('codex'))
+    const chat = create(agentOf('codex'))
     manager.typed(chat.id, 'session-1', 'first question\r')
     manager.typed(chat.id, 'session-1', '/new\r')
     manager.typed(chat.id, 'session-1', 'second question\r')
@@ -542,18 +497,16 @@ describe('ChatManager', () => {
     manager.sessionEnded(ended(chat.id, 'codex'))
     await manager.flush()
 
-    expect(manager.list()).toEqual([
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({ id: chat.id, conversationId: 'thread-new', hasMessages: true }),
     ])
   })
 
   it('takes up the conversation Antigravity CLI recorded for a chat its hooks told of none, then goes on in those they tell of', async () => {
-    const chat = await manager.create(agentOf('antigravity'))
-    expect(path.basename(chat.folder)).toMatch(/^antigravity-/)
+    const chat = create(agentOf('antigravity'))
     expect((await manager.prepareSession(chat.id))?.launch).toEqual({
       conversationId: null,
       resume: false,
-      ownFolder: true,
     })
     manager.opened(chat.id)
     manager.typed(chat.id, 'session-1', 'What is 21+21?\r')
@@ -587,12 +540,11 @@ describe('ChatManager', () => {
     expect((await manager.prepareSession(chat.id))?.launch).toEqual({
       conversationId: 'dc824547',
       resume: true,
-      ownFolder: true,
     })
   })
 
   it('keeps an OpenCode chat in its conversation after /new until a message is sent in the next one', async () => {
-    const chat = await manager.create(agentOf('opencode'))
+    const chat = create(agentOf('opencode'))
     const old = 'ses_first'
     await manager.prepareSession(chat.id)
     manager.opened(chat.id)
@@ -601,7 +553,7 @@ describe('ChatManager', () => {
     conversations.opencode = [{ id: old, title: 'First', createdAt: clock }]
     manager.sessionEnded(ended(chat.id, 'opencode'))
     await manager.flush()
-    expect(manager.list()).toEqual([
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({ id: chat.id, conversationId: old, hasMessages: true }),
     ])
 
@@ -618,13 +570,13 @@ describe('ChatManager', () => {
     ]
     manager.sessionEnded(ended(chat.id, 'opencode'))
     await manager.flush()
-    expect(manager.list()).toEqual([
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({ id: chat.id, conversationId: 'ses_second', title: 'Second' }),
     ])
   })
 
   it('leaves a chat in its conversation after a run whose agent recorded no other conversation, whatever was typed', async () => {
-    const chat = await manager.create(agentOf('codex'))
+    const chat = create(agentOf('codex'))
     await manager.prepareSession(chat.id)
     manager.opened(chat.id)
     conversations.codex = [{ id: 'thread-1', title: 'One', createdAt: clock }]
@@ -653,7 +605,7 @@ describe('ChatManager', () => {
     }
 
     // OpenCode's the same way.
-    const openCode = await manager.create(agentOf('opencode'))
+    const openCode = create(agentOf('opencode'))
     await manager.prepareSession(openCode.id)
     manager.opened(openCode.id)
     conversations.opencode = [{ id: 'ses_one', title: 'One', createdAt: clock }]
@@ -668,7 +620,7 @@ describe('ChatManager', () => {
   })
 
   it('goes on to a conversation that started in its folder in the run, whatever was typed', async () => {
-    const chat = await manager.create(agentOf('codex'))
+    const chat = create(agentOf('codex'))
     await manager.prepareSession(chat.id)
     manager.opened(chat.id)
     conversations.codex = [{ id: 'thread-1', title: 'One', createdAt: clock }]
@@ -698,7 +650,7 @@ describe('ChatManager', () => {
     }
 
     // A new chat whose agent recorded none takes up the one that started.
-    const fresh = await manager.create(agentOf('codex'))
+    const fresh = create(agentOf('codex'))
     await manager.prepareSession(fresh.id)
     manager.opened(fresh.id)
     conversations.codex = [{ id: 'outside-fresh', title: 'Outside', createdAt: clock + 1 }]
@@ -707,7 +659,7 @@ describe('ChatManager', () => {
     expect(manager.get(fresh.id)).toMatchObject({ conversationId: 'outside-fresh' })
 
     // OpenCode's the same way.
-    const openCode = await manager.create(agentOf('opencode'))
+    const openCode = create(agentOf('opencode'))
     await manager.prepareSession(openCode.id)
     manager.opened(openCode.id)
     conversations.opencode = [{ id: 'ses_one', title: 'One', createdAt: clock }]
@@ -751,19 +703,19 @@ describe('ChatManager', () => {
   })
 
   it('removes a chat whose agent only ran slash commands, without a message', async () => {
-    const chat = await manager.create(agentOf('codex'))
+    const chat = create(agentOf('codex'))
     manager.typed(chat.id, 'session-1', '/model\r')
     await manager.flush()
     expect(manager.get(chat.id)?.hasMessages).toBe(false)
     conversations.codex = []
     manager.sessionEnded(ended(chat.id, 'codex'))
     await manager.flush()
-    expect(manager.list()).toEqual([])
+    expect(manager.listSavedSessions()).toEqual([])
   })
 
   it('removes a chat whose agent recorded no message, whatever was typed', async () => {
     for (const toolId of ['codex', 'opencode'] as const) {
-      const chat = await manager.create(agentOf(toolId))
+      const chat = create(agentOf(toolId))
       await manager.prepareSession(chat.id)
       manager.opened(chat.id)
       manager.typed(chat.id, 'session-1', 'Reply with the single word: ok\r')
@@ -773,33 +725,7 @@ describe('ChatManager', () => {
       await manager.flush()
       expect(manager.get(chat.id)).toBeUndefined()
     }
-    expect(manager.list()).toEqual([])
-  })
-
-  it('removes a chat whose conversation never got a message, and its empty folder', async () => {
-    const chat = await manager.create(agentOf('opencode'))
-    conversations.opencode = []
-    manager.sessionEnded(ended(chat.id, 'opencode'))
-    await manager.flush()
-
-    expect(manager.list()).toEqual([])
-    expect(fs.existsSync(chat.folder)).toBe(false)
-  })
-
-  it('keeps a folder that holds a file, and Claude Code’s shared folder', async () => {
-    const opencode = await manager.create(agentOf('opencode'))
-    fs.writeFileSync(path.join(opencode.folder, 'notes.txt'), 'keep')
-    manager.sessionEnded(ended(opencode.id, 'opencode'))
-    await manager.flush()
-    expect(manager.list()).toEqual([])
-    expect(fs.readdirSync(opencode.folder)).toEqual(['notes.txt'])
-
-    const claude = await manager.create(agentOf('claude'))
-    conversations.claude = false
-    manager.sessionEnded(ended(claude.id, 'claude'))
-    await manager.flush()
-    expect(manager.list()).toEqual([])
-    expect(fs.statSync(claude.folder).isDirectory()).toBe(true)
+    expect(manager.listSavedSessions()).toEqual([])
   })
 
   it('lets only the session opened last go on to a conversation no session has', async () => {
@@ -827,7 +753,7 @@ describe('ChatManager', () => {
   })
 
   it('reads when it starts an OpenCode chat in a conversation an earlier version of Hoot gave OpenCode the id of', async () => {
-    const chat = await manager.create(agentOf('opencode'))
+    const chat = create(agentOf('opencode'))
     // As an earlier version of Hoot made it, which saw no message yet.
     new ChatStore(db).update(chat.id, { conversationId: 'ses_given' })
     conversations.opencode = [
@@ -835,24 +761,24 @@ describe('ChatManager', () => {
       { id: 'ses_second', title: 'Second', createdAt: 2 },
     ]
     // And one made since, which never ran.
-    const fresh = await manager.create(agentOf('opencode'))
+    const fresh = create(agentOf('opencode'))
 
     await manager.reconcileAll()
-    expect(manager.list()).toEqual([
-      expect.objectContaining({ id: fresh.id, conversationId: null, hasMessages: false }),
+    expect(manager.listSavedSessions()).toEqual([
       expect.objectContaining({ id: chat.id, conversationId: 'ses_second', hasMessages: true }),
+      expect.objectContaining({ id: fresh.id, conversationId: null, hasMessages: false }),
     ])
 
     // Reading again changes nothing: no run of theirs was left to read.
     conversations.opencode.push({ id: 'ses_third', title: 'Third', createdAt: 3 })
     await manager.reconcileAll()
-    expect(manager.list().map((entry) => [entry.id, entry.conversationId])).toEqual([
-      [fresh.id, null],
+    expect(manager.listSavedSessions().map((entry) => [entry.id, entry.conversationId])).toEqual([
       [chat.id, 'ses_second'],
+      [fresh.id, null],
     ])
   })
 
-  it('keeps a saved session of a worktree apart from the chats, with its folder as it is', () => {
+  it('makes a saved session in a worktree, leaving its folder as it is', () => {
     const worktree = path.join(root, 'worktrees', 'fix-login-bug')
     fs.mkdirSync(worktree, { recursive: true })
 
@@ -867,7 +793,6 @@ describe('ChatManager', () => {
     })
     expect(saved.conversationId).toBeNull()
     expect(manager.listSavedSessions().map((entry) => entry.id)).toEqual([saved.id, later.id])
-    expect(manager.list().map((entry) => entry.id)).toEqual([])
     // It starts in the worktree, and Hoot makes nothing in it.
     expect(fs.readdirSync(worktree)).toEqual([])
   })
@@ -894,7 +819,6 @@ describe('ChatManager', () => {
       id: 'session-1',
       projectRoot: '/work/project',
       worktreePath: worktree,
-      chatId: null,
       savedSessionId: saved.id,
       toolId: 'claude',
       providerId: null,
@@ -964,35 +888,12 @@ describe('ChatManager', () => {
     expect((await manager.prepareSession(other.id))?.launch).toEqual({
       conversationId: 'conversation-1',
       resume: true,
-      ownFolder: false,
     })
     const gone = manager.createSavedSession(project, null, agentOf('opencode'), {
       firstMessage: 'Hi.',
     })
     await manager.delete(gone.id)
     expect(await manager.prepareSession(gone.id)).toBeNull()
-  })
-
-  it('makes a chat with a name and first message, sent only until its agent has started', async () => {
-    const chat = await manager.create(agentOf('claude'), {
-      name: 'Review diff',
-      firstMessage: 'Review uncommitted changes.',
-    })
-    expect(chat).toMatchObject({ customName: 'Review diff', projectRoot: null })
-    expect(await manager.prepareSession(chat.id)).toMatchObject({
-      launch: {
-        conversationId: null,
-        resume: false,
-        firstMessage: 'Review uncommitted changes.',
-        ownFolder: true,
-      },
-    })
-    manager.opened(chat.id)
-    expect((await manager.prepareSession(chat.id))?.launch).toEqual({
-      conversationId: null,
-      resume: false,
-      ownFolder: true,
-    })
   })
 
   it('goes on in a saved session’s next conversation, adding no session below its worktree', async () => {
@@ -1014,10 +915,9 @@ describe('ChatManager', () => {
     ])
   })
 
-  it('deletes a Claude Code chat for good, leaving the shared folder and what is in it', async () => {
-    const chat = await manager.create(agentOf('claude'))
-    const other = await manager.create(agentOf('claude'))
-    fs.writeFileSync(path.join(chat.folder, 'notes.txt'), 'keep')
+  it('deletes a Claude Code session for good, leaving its folder and what is in it', async () => {
+    const chat = create(agentOf('claude'))
+    const other = create(agentOf('claude'))
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'conversation-1'))
     manager.noteHookEvent(other.id, hook('UserPromptSubmit', 'conversation-2'))
     await manager.flush()
@@ -1025,17 +925,16 @@ describe('ChatManager', () => {
 
     await manager.delete(chat.id)
 
-    expect(manager.list().map((entry) => entry.id)).toEqual([other.id])
+    expect(manager.listSavedSessions().map((entry) => entry.id)).toEqual([other.id])
     expect(manager.get(chat.id)).toBeUndefined()
-    expect(fs.readdirSync(chat.folder)).toEqual(['notes.txt'])
-    expect(trashed).toEqual([])
+    expect(fs.readdirSync(chat.folder)).toEqual(['README.md'])
     const again = await restarted()
-    expect(again.list().map((entry) => entry.id)).toEqual([other.id])
+    expect(again.listSavedSessions().map((entry) => entry.id)).toEqual([other.id])
     expect(again.get(chat.id)).toBeUndefined()
   })
 
   it('no longer starts, renames or opens a deleted chat', async () => {
-    const chat = await manager.create(agentOf('opencode'))
+    const chat = create(agentOf('opencode'))
     manager.typed(chat.id, 'session-1', 'question\r')
     await manager.flush()
     await manager.delete(chat.id)
@@ -1044,69 +943,66 @@ describe('ChatManager', () => {
     expect(manager.rename(chat.id, 'Back')).toBe(false)
     manager.opened(chat.id)
     manager.setTitle(chat.id, 'A title')
-    expect(manager.list()).toEqual([])
+    expect(manager.listSavedSessions()).toEqual([])
     expect(manager.get(chat.id)).toBeUndefined()
   })
 
-  it('archives a chat out of the lists, keeping its folder, and brings it back', async () => {
-    const chat = await manager.create(agentOf('codex'))
-    fs.writeFileSync(path.join(chat.folder, 'notes.txt'), 'keep')
+  it('archives a saved session out of the list, and brings it back', async () => {
+    const chat = create(agentOf('codex'))
 
     expect(await manager.archive(chat.id)).toBe(true)
     // Archived again, it stays as it is.
     expect(await manager.archive(chat.id)).toBe(true)
 
-    expect(manager.list()).toEqual([])
+    expect(manager.listSavedSessions()).toEqual([])
     expect(manager.get(chat.id)?.id).toBe(chat.id)
     expect(manager.listArchived()).toEqual([
       expect.objectContaining({ id: chat.id, archivedAt: clock }),
     ])
-    // An archived chat starts nothing.
+    // An archived session starts nothing.
     expect(await manager.prepareSession(chat.id)).toBeNull()
-    // Its folder, with what is in it, stays as it is, unlike a deleted chat's.
-    expect(fs.readFileSync(path.join(chat.folder, 'notes.txt'), 'utf8')).toBe('keep')
-    expect(trashed).toEqual([])
+    expect(fs.readdirSync(chat.folder)).toEqual(['README.md'])
     // It is archived after a restart too.
     const again = await restarted()
-    expect(again.list()).toEqual([])
+    expect(again.listSavedSessions()).toEqual([])
     expect(again.listArchived().map((entry) => entry.id)).toEqual([chat.id])
 
     await again.unarchive(chat.id)
-    expect(again.list().map((entry) => entry.id)).toEqual([chat.id])
+    expect(again.listSavedSessions().map((entry) => entry.id)).toEqual([chat.id])
     expect(again.listArchived()).toEqual([])
     expect(await again.prepareSession(chat.id)).not.toBeNull()
   })
 
   it('does not archive a chat that went as its agent ended, never having got a message', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     await manager.prepareSession(chat.id)
     manager.opened(chat.id)
     // Its sessions close before it is archived; it goes as its agent ends.
     manager.sessionEnded(ended(chat.id, 'claude'))
 
     expect(await manager.archive(chat.id)).toBe(false)
-    expect(manager.list()).toEqual([])
+    expect(manager.listSavedSessions()).toEqual([])
     expect(manager.listArchived()).toEqual([])
   })
 
   it('does not start a chat again that went as its agent ended, never having got a message', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     await manager.prepareSession(chat.id)
     manager.opened(chat.id)
     // Opened again as soon as its agent ended, before Hoot read what it did.
     manager.sessionEnded(ended(chat.id, 'claude'))
 
     expect(await manager.prepareSession(chat.id)).toBeNull()
-    expect(manager.list()).toEqual([])
+    expect(manager.listSavedSessions()).toEqual([])
   })
 
   it('archives a Claude Code chat with its conversation, and resumes it once unarchived', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'conversation-1'))
     await manager.flush()
 
     await manager.archive(chat.id)
-    expect(manager.list()).toEqual([])
+    expect(manager.listSavedSessions()).toEqual([])
     expect(manager.listArchived()).toEqual([
       expect.objectContaining({ id: chat.id, conversationId: 'conversation-1', hasMessages: true }),
     ])
@@ -1227,66 +1123,17 @@ describe('ChatManager', () => {
     ])
   })
 
-  it('moves the folder of a deleted chat to the Trash with what is in it, once no other chat runs in it', async () => {
-    const chat = await manager.create(agentOf('opencode'))
-    const old = 'ses_first'
-    manager.typed(chat.id, 'session-1', 'first question\r')
-    conversations.opencode = [{ id: old, title: 'First', createdAt: 1 }]
-    manager.sessionEnded(ended(chat.id, 'opencode'))
-    await manager.flush()
-    // A chat an earlier version of Hoot split off from it, in the same folder.
-    const split = splitOff(chat.id, 'ses_earlier')
-    fs.writeFileSync(path.join(chat.folder, 'notes.txt'), 'keep')
-
-    await manager.delete(split)
-    expect(trashed).toEqual([])
-    expect(fs.readdirSync(chat.folder)).toEqual(['notes.txt'])
-    expect(manager.list().map((entry) => entry.id)).toEqual([chat.id])
-
-    await manager.delete(chat.id)
-    expect(trashed).toEqual([chat.folder])
-    expect(fs.existsSync(chat.folder)).toBe(false)
-    expect(fs.readdirSync(path.join(root, 'Trash', path.basename(chat.folder)))).toEqual([
-      'notes.txt',
-    ])
-    expect(manager.list()).toEqual([])
-    // Nothing of the folder's chats is kept once it is gone.
-    expect(db.prepare('SELECT COUNT(*) AS count FROM chats').get()).toEqual({ count: 0 })
-  })
-
-  it('deletes a chat whose folder cannot go to the Trash, leaving the folder as it is', async () => {
-    const chat = await manager.create(agentOf('codex'))
-    manager.typed(chat.id, 'session-1', 'question\r')
-    conversations.codex = [{ id: 'thread-1', title: 'Question', createdAt: 1 }]
-    manager.sessionEnded(ended(chat.id, 'codex'))
-    await manager.flush()
-    fs.writeFileSync(path.join(chat.folder, 'notes.txt'), 'keep')
-    trash = async () => {
-      throw new Error('The folder is in use.')
-    }
-
-    await manager.delete(chat.id)
-
-    expect(manager.list()).toEqual([])
-    expect(fs.readdirSync(chat.folder)).toEqual(['notes.txt'])
-    const again = await restarted()
-    expect(again.list()).toEqual([])
-  })
-
-  it('leaves the other chats and saved sessions as they are', async () => {
+  it('leaves the other saved sessions as they are', async () => {
     const folder = worktreeFolder('fix-login-bug')
     const { first, second } = await twoSavedSessions('opencode', folder)
     manager.rename(second.id, 'Second one')
-    const chat = await manager.create(agentOf('claude'))
-    manager.rename(chat.id, 'Chat')
-    const before = { chats: manager.list(), saved: manager.listSavedSessions() }
+    const elsewhere = create(agentOf('claude'))
+    manager.rename(elsewhere.id, 'Elsewhere')
+    const before = manager.listSavedSessions()
 
     await manager.delete(first.id)
 
-    expect(manager.list()).toEqual(before.chats)
-    expect(manager.listSavedSessions()).toEqual(
-      before.saved.filter((entry) => entry.id !== first.id),
-    )
+    expect(manager.listSavedSessions()).toEqual(before.filter((entry) => entry.id !== first.id))
   })
 
   it('leaves the conversation a running session started to it when a session without one is deleted', async () => {
@@ -1396,7 +1243,7 @@ describe('ChatManager', () => {
     { id: 'outside-2', title: 'Outside 2', createdAt: 20 },
   ]
 
-  it('keeps a saved session in the project folder apart from the chats, and never makes the folder', async () => {
+  it('makes a saved session in the project folder, and never makes the folder', async () => {
     const folder = projectFolder()
     const local = manager.createSavedSession(folder, null, agentOf('claude'))
 
@@ -1407,7 +1254,6 @@ describe('ChatManager', () => {
       hasMessages: false,
     })
     expect(manager.listSavedSessions().map((entry) => entry.id)).toEqual([local.id])
-    expect(manager.list()).toEqual([])
     expect(fs.readdirSync(folder)).toEqual(['README.md'])
 
     // One whose folder is gone, as when it was renamed, does not make it again.
@@ -1451,7 +1297,6 @@ describe('ChatManager', () => {
     await manager.delete(deleted.id)
     expect(manager.listSavedSessions()).toEqual([])
 
-    expect(trashed).toEqual([])
     expect(fs.readdirSync(folder)).toEqual(['README.md'])
   })
 
@@ -1765,8 +1610,8 @@ describe('ChatManager', () => {
   })
 
   it('goes on in the conversation Codex reports a message in after /new, /resume or /fork', async () => {
-    const chat = await manager.create(agentOf('codex'))
-    const other = await manager.create(agentOf('codex'))
+    const chat = create(agentOf('codex'))
+    const other = create(agentOf('codex'))
     await start(chat.id)
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'thread-one', null, ++clock))
     manager.noteHookEvent(other.id, hook('UserPromptSubmit', 'thread-theirs', null, ++clock))
@@ -1782,7 +1627,7 @@ describe('ChatManager', () => {
     manager.typed(chat.id, 'session-1', '/resume\r')
     manager.noteHookEvent(chat.id, hook('UserPromptSubmit', 'thread-theirs', null, ++clock))
     await manager.flush()
-    expect(manager.list().map((entry) => [entry.id, entry.conversationId])).toEqual([
+    expect(manager.listSavedSessions().map((entry) => [entry.id, entry.conversationId])).toEqual([
       [chat.id, 'thread-theirs'],
       [other.id, 'thread-theirs'],
     ])
@@ -1793,14 +1638,13 @@ describe('ChatManager', () => {
     conversations.codex = [{ id: 'thread-later', title: 'Later', createdAt: ++clock }]
     manager.sessionEnded(ended(chat.id, 'codex'))
     await manager.flush()
-    expect(manager.list().map((entry) => [entry.id, entry.conversationId])).toEqual([
+    expect(manager.listSavedSessions().map((entry) => [entry.id, entry.conversationId])).toEqual([
       [chat.id, 'thread-fork'],
       [other.id, 'thread-theirs'],
     ])
     expect((await manager.prepareSession(chat.id))?.launch).toEqual({
       conversationId: 'thread-fork',
       resume: true,
-      ownFolder: true,
     })
   })
 
@@ -2110,7 +1954,6 @@ describe('ChatManager', () => {
     expect((await manager.prepareSession(saved.id))?.launch).toEqual({
       conversationId: 'ses_given',
       resume: false,
-      ownFolder: false,
     })
     manager.opened(saved.id)
     manager.noteHookEvent(saved.id, openCodeMessage('ses_given', folder))
@@ -2119,7 +1962,6 @@ describe('ChatManager', () => {
     expect((await manager.prepareSession(saved.id))?.launch).toEqual({
       conversationId: 'ses_given',
       resume: true,
-      ownFolder: false,
     })
   })
 
@@ -2205,26 +2047,21 @@ describe('ChatManager', () => {
   })
 
   it('keeps an adopted running chat without messages when reconcileAll runs on restart', async () => {
-    const chat = await manager.create(agentOf('claude'))
+    const chat = create(agentOf('claude'))
     await start(chat.id)
     // Hoot starts again while the chat's session still runs in the background host.
-    const next = new ChatManager({ db, conversations, home: path.join(root, 'home') })
+    const next = new ChatManager({ db, conversations })
     next.adoptRun(chat.id, clock)
     await next.reconcileAll()
     expect(next.get(chat.id)).toBeDefined()
   })
 
   it('reads what the run of an adopted session that ended while Hoot was closed did', async () => {
-    const chat = await manager.create(agentOf('codex'))
+    const chat = create(agentOf('codex'))
     await start(chat.id)
     // Hoot quits; its agent starts a conversation, then ends, before Hoot starts again.
     conversations.codex = [{ id: 'thread-1', title: 'One', createdAt: ++clock }]
-    const next = new ChatManager({
-      db,
-      conversations,
-      home: path.join(root, 'home'),
-      now: () => ++clock,
-    })
+    const next = new ChatManager({ db, conversations, now: () => ++clock })
     next.adoptRun(chat.id, chat.createdAt)
     next.sessionEnded(ended(chat.id, 'codex'))
     await next.flush()
@@ -2279,20 +2116,10 @@ describe('ownConversations', () => {
     ).toEqual(['kept'])
   })
 
-  it('leaves a chat and a saved session of a worktree every conversation', () => {
-    for (const owner of [
-      { projectRoot: null, worktreePath: null },
-      { projectRoot: '/work/app', worktreePath: '/work/app-fix' },
-    ]) {
-      for (const runStartedAt of [null, 35]) {
-        expect(
-          ownConversations(
-            { ...owner, createdAt: 30, conversationId: null },
-            recorded,
-            runStartedAt,
-          ),
-        ).toEqual(recorded)
-      }
+  it('leaves a session of a worktree every conversation', () => {
+    const inWorktree = { worktreePath: '/work/app-fix', createdAt: 30, conversationId: null }
+    for (const runStartedAt of [null, 35]) {
+      expect(ownConversations(inWorktree, recorded, runStartedAt)).toEqual(recorded)
     }
   })
 })

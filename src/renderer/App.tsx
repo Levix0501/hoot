@@ -114,20 +114,21 @@ export function App() {
           <>
             <ProjectSidebar />
             {/*
-              On the sidebar's color, the projects' tabs, and below them the
-              main area, its corner between them rounded, with a line at its
-              left. Clipped rather than hidden: what lies past its edges, such
-              as the file panel while it slides in, cannot scroll it into
+              On the tab bar's color, the projects' tabs, and below them the
+              main area, in one color with the sidebar, from which a line sets
+              it off. Clipped rather than hidden: what lies past its edges,
+              such as the file panel while it slides in, cannot scroll it into
               view, as a file's tab scrolling itself into view would.
             */}
-            <div className="flex min-w-0 flex-1 flex-col overflow-clip bg-sidebar">
+            <div className="flex min-w-0 flex-1 flex-col overflow-clip bg-tab-bar">
               <ProjectTabs />
               <SidebarInset
                 className={cn(
                   // The window's buttons on Windows are beside the tabs, not in its rows.
-                  'min-h-0 w-auto overflow-clip rounded-tl-[8px] border-l transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
-                  // The line at its left goes out of the window with the sidebar.
-                  !sidebarOpen && '-ml-px',
+                  'min-h-0 w-auto overflow-clip border-l transition-[margin,border-radius] duration-200 ease-linear [--window-controls-width:0px]',
+                  // The line at its left goes out of the window with the
+                  // sidebar, whose rounded corner it takes over.
+                  !sidebarOpen && '-ml-px rounded-tl-[8px]',
                 )}
               >
                 <MainArea />

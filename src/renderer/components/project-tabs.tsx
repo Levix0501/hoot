@@ -294,7 +294,7 @@ function ProjectTab({
         {/* Under the pointer, over the line that sets the tab before it off. */}
         <span
           aria-hidden
-          className="pointer-events-none absolute top-1/2 -left-px hidden h-4 w-px -translate-y-1/2 bg-sidebar group-hover/tab:block"
+          className="pointer-events-none absolute top-1/2 -left-px hidden h-4 w-px -translate-y-1/2 bg-tab-bar group-hover/tab:block"
         />
         {separated && (
           <span
@@ -382,7 +382,7 @@ function DraggedProjectTab(props: ProjectTabProps) {
       data-testid="project-tab-dragged"
     >
       {!props.chosen && (
-        <span aria-hidden className="absolute inset-[3px] rounded-[10px] bg-sidebar" />
+        <span aria-hidden className="absolute inset-[3px] rounded-[10px] bg-tab-bar" />
       )}
       <TabFace {...props} shaded />
     </div>

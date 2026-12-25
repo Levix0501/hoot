@@ -81,7 +81,7 @@ function MenuButton({
     >
       <ChevronDownIcon ref={chevronRef} />
       {summary !== null && (
-        <span className="absolute -top-px -right-px grid size-3.5 place-items-center rounded-full bg-sidebar">
+        <span className="absolute -top-px -right-px grid size-3.5 place-items-center rounded-full bg-tab-bar">
           <StateLight state={summary.state} className="scale-90" testId="project-tabs-menu-light" />
         </span>
       )}

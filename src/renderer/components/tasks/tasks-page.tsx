@@ -4,7 +4,6 @@ import { cn } from '../../lib/utils'
 import { useIssueChat, type ChatWay } from '../../store/issue-chat-store'
 import { showChanges, useReview } from '../../store/review-store'
 import type { WorkItem } from '../../store/work-items'
-import { useTopRowInset } from '../window-navigation'
 import { CHANGES_PANEL } from './changes-panel'
 import { focusChat, MediaPreview } from './chat-parts'
 import { IssueChat } from './issue-chat'
@@ -47,7 +46,6 @@ const openReview = (item: WorkItem) => showChanges(item.issue.id)
  * page under its top row while they are dragged there.
  */
 export function TasksPage() {
-  const inset = useTopRowInset()
   const tinted = useIssueChat((state) => state.dragging === 'agent')
   // The side shown where the page has room for one only.
   const [side, setSide] = useState<'chat' | 'work'>('chat')
@@ -110,7 +108,6 @@ export function TasksPage() {
       data-testid="tasks-page"
     >
       <IssueChat
-        inset={inset}
         className={cn(side === 'work' && '@max-[860px]/tasks:hidden')}
         top={<SideToggle to="work" onClick={() => setSide('work')} />}
       />

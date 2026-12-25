@@ -372,18 +372,9 @@ function Turn({ entry, cards, last }: { entry: ChatEntry; cards: ChatCard[]; las
  * folds down to its first line (see `useWayInUse`). Once something was said
  * to the agent, the conversation shows in place of the issue written by
  * hand, and the row has the button that starts a new one, which brings the
- * issue back. `inset` keeps the row's content clear of the navigation while
- * the sidebar is collapsed; `top` is what the row holds at its end.
+ * issue back. `top` is what the row holds at its end.
  */
-export function IssueChat({
-  inset,
-  top,
-  className,
-}: {
-  inset: number | undefined
-  top?: ReactNode
-  className?: string
-}) {
+export function IssueChat({ top, className }: { top?: ReactNode; className?: string }) {
   const t = useMessages()
   const entries = useIssueChat((state) => state.entries)
   const cards = useIssueChat((state) => state.cards)
@@ -436,8 +427,7 @@ export function IssueChat({
       data-testid="issue-chat"
     >
       <header
-        className="flex h-11.5 shrink-0 items-center gap-2 pr-2.5 pl-4 text-sm transition-[padding] duration-200 ease-linear [app-region:drag] @max-[860px]/tasks:pr-[calc(--spacing(2.5)+var(--window-controls-width))]"
-        style={{ paddingLeft: inset }}
+        className="flex h-11.5 shrink-0 items-center gap-2 pr-2.5 pl-4 text-sm [app-region:drag] @max-[860px]/tasks:pr-[calc(--spacing(2.5)+var(--window-controls-width))]"
         data-testid="tasks-top-row"
       >
         <div className="min-w-2 flex-1" />

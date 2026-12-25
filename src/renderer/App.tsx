@@ -10,6 +10,7 @@ import { DeleteEntriesDialog } from './components/files/file-panel'
 import { MainArea } from './components/main-area'
 import { NewWorktreeDialog } from './components/new-worktree-dialog'
 import { ProjectSidebar } from './components/project-sidebar'
+import { ProjectTabs } from './components/project-tabs'
 import { QuitDialog } from './components/quit-dialog'
 import { RemoveWorktreeDialog } from './components/remove-worktree-dialog'
 import {
@@ -117,13 +118,25 @@ export function App() {
           <>
             <ProjectSidebar />
             {/*
-              Clipped rather than hidden: what lies past its edges, such as the
-              file panel while it slides in, cannot scroll it into view, as a
-              file's tab scrolling itself into view would.
+              On the sidebar's color, the projects' tabs, and below them the
+              main area, set off from both by a line that rounds its corner
+              between them. Clipped rather than hidden: what lies past its
+              edges, such as the file panel while it slides in, cannot scroll
+              it into view, as a file's tab scrolling itself into view would.
             */}
-            <SidebarInset className="min-w-0 overflow-clip">
-              <MainArea />
-            </SidebarInset>
+            <div className="flex min-w-0 flex-1 flex-col overflow-clip bg-sidebar">
+              <ProjectTabs />
+              <SidebarInset
+                className={cn(
+                  // The window's buttons on Windows are beside the tabs, not in its rows.
+                  '-mt-px min-h-0 w-auto overflow-clip rounded-tl-[8px] border-t border-l transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
+                  // The line at its left goes out of the window with the sidebar.
+                  !sidebarOpen && '-ml-px',
+                )}
+              >
+                <MainArea />
+              </SidebarInset>
+            </div>
             {/* Last, so that its buttons are cut out of the drag area of what lies under them. */}
             <WindowNavigation />
           </>
@@ -148,7 +161,7 @@ export function App() {
       <DiscardChangesDialog finalFocus={focusAfterOverlay} />
       <DeleteEntriesDialog />
       <QuitDialog />
-      <Toasts />
+      <Toasts belowTabs={!settingsShown} />
     </TooltipProvider>
   )
 }

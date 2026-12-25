@@ -223,8 +223,8 @@ function ProjectMenuEntries({
  * while HEAD is on no branch. A click on it expands or collapses the rows
  * below it, of the sessions in the folder and of its worktrees (see
  * `ProjectRows`). While it is collapsed and one of them is shown, it is
- * highlighted; the light of their most pressing state is at the corner of
- * the project's badge in the column of projects. Pointing at it, or moving
+ * highlighted; the light of their most pressing state is on the project's
+ * tab (see `ProjectTabs`). Pointing at it, or moving
  * the keyboard focus into it, shows its `⋯` button, which opens the same
  * menu as a right click, and right of it, unless the folder is missing, its
  * `+`, which starts a session in the folder as a worktree's `+` does in the

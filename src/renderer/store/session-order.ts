@@ -71,7 +71,7 @@ export function tabStrip(session: {
 
 /**
  * The row of tabs of a project's folder that the main area shows for the
- * project, as once it is chosen in the column of projects, by its key: of
+ * project, as once the project's tab is chosen, by its key: of
  * the rows that have tabs open in the project's own folder and in its
  * worktrees — those of its sessions and of the chats open beside them, in
  * the order of `sessions`, then those where only files are open, as `files`

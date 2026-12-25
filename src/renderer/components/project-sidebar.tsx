@@ -1,7 +1,9 @@
-import { ListTodoIcon, RepeatIcon } from 'lucide-react'
+import { ListTodoIcon, MessageSquareIcon, RepeatIcon, SettingsIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
 import { useMessages } from '../lib/messages'
+import { sessionsSummary, sessionState } from '../lib/session-state'
 import type { SidebarProject } from '../lib/sidebar-project'
 import { useAppStore } from '../store/app-store'
 import { isRoutinesPage, isTasksPage } from '../store/page-history'
@@ -9,20 +11,21 @@ import { ChatItem } from './chat-item'
 import { RemoteProjectPanel } from './computer-group'
 import { NewChatItem } from './new-chat-item'
 import { ProjectItem } from './project-item'
-import { ProjectRail } from './project-rail'
 import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
+import { StateLight } from './state-light'
 import { Collapsible } from './ui/collapsible'
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
 } from './ui/sidebar'
+import { UpdateButton } from './update-button'
 import { useSidebarProject } from './use-sidebar-project'
 
 /**
@@ -48,8 +51,8 @@ function ProjectEntry({ project }: { project: Project }) {
 }
 
 /**
- * What the sidebar shows beside its column of projects while a project is
- * chosen there: the project, this computer's or another's, with its rows.
+ * What the sidebar shows while a project is chosen among the tabs: the
+ * project, this computer's or another's, with its rows.
  */
 function ProjectPanel({ shown }: { shown: SidebarProject | null }) {
   if (shown === null) return null
@@ -65,7 +68,7 @@ function ProjectPanel({ shown }: { shown: SidebarProject | null }) {
   )
 }
 
-/** What the sidebar shows beside its column of projects while Chats is chosen: every chat, newest first. */
+/** What the sidebar shows while Chats is chosen: every chat, newest first. */
 function ChatsPanel() {
   const t = useMessages()
   const chats = useAppStore((state) => state.chats)
@@ -93,7 +96,7 @@ function ChatsPanel() {
 const scrollTops = new Map<string, number>()
 
 /**
- * What the sidebar shows beside its column of projects, which scrolls by
+ * What the sidebar shows between its rows above and below, which scrolls by
  * itself and comes back scrolled as it was, before the window paints it,
  * when it is chosen again or the sidebar comes back after the settings took
  * its place. Each of them has a list of its own (see `SidebarPanel`).
@@ -125,8 +128,8 @@ function PanelList({
 }
 
 /**
- * What the column of projects chose, beside it, taking the rest of the
- * sidebar's height: a project with its rows, or the chats.
+ * What the sidebar shows, taking the rest of its height: the project chosen
+ * among the tabs, with its rows, or the chats.
  */
 function SidebarPanel() {
   const tab = useAppStore((state) => state.sidebarTab)
@@ -180,34 +183,92 @@ function RoutinesItem() {
   )
 }
 
+/**
+ * The sidebar's Chats row, above Settings: shows the chats in the sidebar.
+ * While chats run, the light of their most pressing state is at its end.
+ */
+function ChatsItem() {
+  const t = useMessages()
+  const chosen = useAppStore((state) => state.sidebarTab === 'chats')
+  const setSidebarTab = useAppStore((state) => state.setSidebarTab)
+  const states = useAppStore(
+    useShallow((state) =>
+      state.sessions
+        .filter((session) => session.chatId !== null)
+        .map((session) => sessionState(session)),
+    ),
+  )
+  const summary = sessionsSummary(states)
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={chosen}
+        onClick={() => setSidebarTab('chats')}
+        data-testid="sidebar-tab-chats"
+      >
+        <MessageSquareIcon />
+        <span className="flex-1">{t.sidebar.chats}</span>
+        {summary && (
+          <>
+            <StateLight state={summary.state} testId="sidebar-tab-chats-light" />
+            <span className="sr-only">{summary.description}</span>
+          </>
+        )}
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+/**
+ * The sidebar's Settings row, its last: opens the settings, which take the
+ * place of the sidebar, the main area and the navigation. While a newer
+ * version of Hoot is out, the update button is at its right, as far from the
+ * row's right end as from its top and bottom.
+ */
+function SettingsItem() {
+  const t = useMessages()
+  const showSettings = useAppStore((state) => state.showSettings)
+  return (
+    <SidebarMenuItem className="flex items-center gap-1 pr-px">
+      <SidebarMenuButton onClick={() => showSettings()} data-testid="sidebar-settings">
+        <SettingsIcon />
+        <span>{t.sidebar.settings}</span>
+      </SidebarMenuButton>
+      <UpdateButton />
+    </SidebarMenuItem>
+  )
+}
+
 export function ProjectSidebar() {
   const t = useMessages()
   return (
     // Slides out of the window when collapsed, and back in when expanded. In
-    // each of its rows, the icon, the name and what follows are 6px apart.
-    <Sidebar aria-label={t.sidebar.label} className="**:data-[sidebar=menu-button]:gap-1.5">
+    // each of its rows, the icon, the name and what follows are 6px apart. The
+    // line at its right is the main area's (see `App`).
+    <Sidebar
+      aria-label={t.sidebar.label}
+      className="group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
+    >
       {/*
-        The sidebar's part of the window's top row, which drags the window.
-        The traffic lights and the navigation sit on it. It reaches over the
-        sidebar's right border, so that the line drags the window too.
+        The sidebar's part of the window's top row, as high as the projects'
+        tabs, which drags the window. The traffic lights and the navigation
+        sit on it.
       */}
-      <SidebarHeader className="-mr-px h-11.5 shrink-0 [app-region:drag]" />
-      {/* The column of projects, and beside it what it chose. */}
-      <div className="flex min-h-0 flex-1">
-        <ProjectRail />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <SidebarGroup className="shrink-0">
-            <SidebarMenu className="gap-px">
-              <TasksItem />
-              <NewChatItem />
-              <RoutinesItem />
-            </SidebarMenu>
-          </SidebarGroup>
-          {/* Between the rows of every project and what the column chose, from edge to edge. */}
-          <SidebarSeparator className="mx-0 shrink-0" />
-          <SidebarPanel />
-        </div>
-      </div>
+      <SidebarHeader className="h-[41px] shrink-0 [app-region:drag]" />
+      <SidebarGroup className="shrink-0">
+        <SidebarMenu className="gap-px">
+          <TasksItem />
+          <NewChatItem />
+          <RoutinesItem />
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarPanel />
+      <SidebarFooter>
+        <SidebarMenu className="gap-px">
+          <ChatsItem />
+          <SettingsItem />
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarResizeHandle />
     </Sidebar>
   )

@@ -41,7 +41,6 @@ import { AgentIcon } from './provider-icon'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
-import { useTopRowInset } from './window-navigation'
 
 /**
  * The corners of a tab and of the `+`: a quarter rounder than `rounded-lg`,
@@ -678,13 +677,11 @@ export interface PaneEdges {
 /**
  * The tabs of a pane, in a row above it: its sessions' and its files', in
  * the order dragging them sets. A pane at the top of the room has them in
- * the window's top row, whose blank parts drag the window; while the sidebar
- * slides, the left pane's left padding changes in step, keeping its tabs
- * clear of the navigation, and the right one leaves room for the window's
- * buttons on Windows, and for the file panel's button while the panel is
- * hidden (the panel's own part of the row has them while it shows). The tab
- * the pane shows is the current one. A thin line sets off two tabs next to
- * each other when neither is the current one. Right after the last tab
+ * the main area's top row, whose blank parts drag the window; the right one
+ * leaves room there for the file panel's button while the panel is hidden
+ * (the panel's own part of the row has it while it shows). The tab the pane
+ * shows is the current one. A thin line sets off two tabs next to each
+ * other when neither is the current one. Right after the last tab
  * comes a `+`, unless the folder is missing: for a folder, one that opens in
  * this pane what is picked or typed in its panel, another session there, a
  * web page or a file (see `NewTabPanel`); for chats, one that starts a new
@@ -718,7 +715,6 @@ export function PaneTabs({
 }) {
   const t = useMessages()
   const listRef = useRef<HTMLDivElement>(null)
-  const inset = useTopRowInset()
   const missing = useAppStore((state) =>
     folder === null
       ? false
@@ -782,9 +778,7 @@ export function PaneTabs({
       ref={setNodeRef}
       className={cn(
         'flex shrink-0 items-center gap-3 pl-2',
-        edges.top
-          ? 'h-11.5 transition-[padding] duration-200 ease-linear [app-region:drag]'
-          : 'h-9',
+        edges.top ? 'h-11.5 [app-region:drag]' : 'h-9',
         !edges.top || !edges.right
           ? 'pr-0'
           : strip === CHAT_TABS
@@ -793,7 +787,6 @@ export function PaneTabs({
               ? 'pr-0'
               : 'pr-[calc(--spacing(10)+var(--window-controls-width))]',
       )}
-      style={{ paddingLeft: edges.top && edges.left ? inset : undefined }}
       data-testid="pane-tabs"
     >
       <div className="flex h-full min-w-0 flex-1 items-center pe-2">

@@ -7,9 +7,8 @@ import {
 } from '../../shared/remote'
 
 /**
- * A project the sidebar can show beside its column of projects, this
- * computer's or another's, with its root, another computer's as
- * `remotePath` makes it.
+ * A project the sidebar can show, this computer's or another's, with its
+ * root, another computer's as `remotePath` makes it.
  */
 export type SidebarProject =
   | { kind: 'local'; root: string; project: Project }

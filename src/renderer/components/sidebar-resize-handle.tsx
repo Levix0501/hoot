@@ -1,23 +1,16 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import {
-  MAIN_AREA_MIN_WIDTH,
-  PROJECT_RAIL_WIDTH,
-  SIDEBAR_WIDTH,
-  draggedSidebarWidth,
-} from '../../shared/sidebar-width'
+import { MAIN_AREA_MIN_WIDTH, SIDEBAR_WIDTH, draggedSidebarWidth } from '../../shared/sidebar-width'
 import { useMessages } from '../lib/messages'
 import { sidebarSlideEnded } from '../lib/sidebar-slide'
 import { useAppStore } from '../store/app-store'
 
 /**
- * The sidebar's width as the sidebar's wrapper gives it to the sidebar: its
- * column of projects, and beside it `width`, or in a window too narrow for
- * that, as much as leaves the main area its narrowest width, but not less
- * than the sidebar's narrowest width.
+ * The sidebar's width as the sidebar's wrapper gives it to the sidebar:
+ * `width`, or in a window too narrow for that, as much as leaves the main
+ * area its narrowest width, but not less than the sidebar's narrowest width.
  */
 export function sidebarWidthStyle(width: number): string {
-  const beside = `max(${SIDEBAR_WIDTH.min}px, min(${width}px, 100vw - ${MAIN_AREA_MIN_WIDTH + PROJECT_RAIL_WIDTH}px))`
-  return `calc(${PROJECT_RAIL_WIDTH}px + ${beside})`
+  return `max(${SIDEBAR_WIDTH.min}px, min(${width}px, 100vw - ${MAIN_AREA_MIN_WIDTH}px))`
 }
 
 /** Resolves at the next frame, by which the window has taken in what changed before it. */
@@ -43,8 +36,7 @@ function dragSidebarEdge(down: ReactPointerEvent<HTMLElement>): void {
   const { pointerId, clientX: startX } = down
   // The pointer's events keep coming to the edge wherever the pointer goes.
   handle.setPointerCapture(pointerId)
-  // Beside the column of projects, which keeps its width.
-  const startWidth = container.getBoundingClientRect().width - PROJECT_RAIL_WIDTH
+  const startWidth = container.getBoundingClientRect().width
   const store = useAppStore.getState
   const show = (width: number) =>
     wrapper.style.setProperty('--sidebar-width', sidebarWidthStyle(width))
@@ -59,12 +51,7 @@ function dragSidebarEdge(down: ReactPointerEvent<HTMLElement>): void {
 
   const onMove = (event: PointerEvent) => {
     if (event.pointerId !== pointerId) return
-    const next = draggedSidebarWidth(
-      startWidth,
-      startX,
-      event.clientX,
-      window.innerWidth - PROJECT_RAIL_WIDTH,
-    )
+    const next = draggedSidebarWidth(startWidth, startX, event.clientX, window.innerWidth)
     if (next === null) {
       if (phase === 'collapsed') return
       phase = 'collapsed'
@@ -120,9 +107,9 @@ function dragSidebarEdge(down: ReactPointerEvent<HTMLElement>): void {
  * The sidebar's right edge, below the window's top row, which drags the
  * window: dragging it resizes the sidebar (see {@link dragSidebarEdge}), and
  * a double click gives the sidebar its default width back. It reaches 8
- * pixels either side of the sidebar's border, which a line covers while the
- * pointer is on the edge or drags it. Pressing it keeps the keyboard focus
- * where it is, in a terminal, say.
+ * pixels either side of the main area's border there, which a line covers
+ * while the pointer is on the edge or drags it. Pressing it keeps the
+ * keyboard focus where it is, in a terminal, say.
  */
 export function SidebarResizeHandle() {
   const t = useMessages()
@@ -131,7 +118,7 @@ export function SidebarResizeHandle() {
       role="separator"
       aria-orientation="vertical"
       aria-label={t.sidebar.resize}
-      className="group/resize absolute top-11.5 -right-2 bottom-0 w-4 cursor-col-resize touch-none select-none group-data-[state=collapsed]:pointer-events-none"
+      className="group/resize absolute top-[41px] -right-2 bottom-0 w-4 cursor-col-resize touch-none select-none group-data-[state=collapsed]:pointer-events-none"
       onPointerDown={(event) => {
         if (event.button === 0) dragSidebarEdge(event)
       }}

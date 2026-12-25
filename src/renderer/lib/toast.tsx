@@ -138,19 +138,20 @@ function Toast({
 }
 
 /**
- * Where the toasts show: 2px below the window's top row, centered on the
+ * Where the toasts show: 2px below the page's top row, which is below the
+ * projects' tabs (`belowTabs`) or at the window's top, and centered on the
  * window, each as wide as what it says, up to 790px. A newer one comes in
  * over the older ones in 300ms, and they stack behind it until the pointer
  * is on them; each goes after 5 seconds, which wait while the pointer is on
  * them.
  */
-export function Toasts() {
+export function Toasts({ belowTabs }: { belowTabs: boolean }) {
   const t = useMessages()
   return (
     <Toaster
       containerAriaLabel={t.common.notifications}
       position="top-center"
-      offset={{ top: 48 }}
+      offset={{ top: belowTabs ? 89 : 48 }}
       gap={8}
       duration={5000}
       swipeDirections={['right']}

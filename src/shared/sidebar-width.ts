@@ -1,23 +1,15 @@
 /**
- * The width in CSS pixels of the sidebar beside its column of projects, which
- * is what resizes: what it has until it is resized, and how narrow and how
- * wide dragging its edge makes it.
+ * The sidebar's width in CSS pixels: what it has until it is resized, and how
+ * narrow and how wide dragging its edge makes it.
  */
 export const SIDEBAR_WIDTH = { default: 275, min: 240, max: 520 } as const
-
-/**
- * The width in CSS pixels of the column of projects at the sidebar's left,
- * which the sidebar has besides its width, so that the column leaves the
- * rows beside it as wide as they were without it.
- */
-export const PROJECT_RAIL_WIDTH = 52
 
 /** The narrowest the main area gets: in a narrow window, the sidebar narrows to leave it this. */
 export const MAIN_AREA_MIN_WIDTH = 240
 
 /**
  * Half the sidebar's narrowest width: its edge dragged closer than this to the
- * column of projects collapses it, and dragged back past it expands it again.
+ * window's left edge collapses it, and dragged back past it expands it again.
  */
 export const SIDEBAR_COLLAPSE_WIDTH = SIDEBAR_WIDTH.min / 2
 

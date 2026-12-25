@@ -458,7 +458,7 @@ export interface AppState {
   } | null
   /**
    * Where Hoot is with a newer version of itself, which the update button at
-   * the foot of the column of projects offers.
+   * the foot of the sidebar offers.
    */
   update: UpdateState
   /** How Hoot's latest look for a newer version went; `null` until it has been read. */
@@ -474,7 +474,7 @@ export interface AppState {
    * narrow for it to leave the main area its narrowest width shows it narrower.
    */
   sidebarWidth: number
-  /** What the sidebar's column of projects has chosen: a project, or Chats. */
+  /** What the sidebar shows: the project chosen among the tabs, or the chats. */
   sidebarTab: SidebarTab
   /**
    * The root of the project the sidebar shows while `sidebarTab` is Projects,
@@ -1371,8 +1371,7 @@ function withPageShown(
 /**
  * The rows of tabs of folders the main area showed since Hoot started, by
  * their keys, the one shown last first: of a project's, the one it shows
- * again for the project, as once it is chosen in the column of projects (see
- * `projectRow`).
+ * again for the project, as once its tab is chosen (see `projectRow`).
  */
 let shownRows: readonly string[] = []
 

@@ -3,11 +3,9 @@ import { projectInitials } from '../lib/project-badge'
 import { cn } from '../lib/utils'
 
 /**
- * A project's badge, as the sidebar's column of projects shows it: one or
- * two characters of its name (see `projectInitials`) on a color of its own,
- * of `hue` (see `projectHue`), 32px square with rounded corners. `className`
- * adds to it, as the ring of the project chosen in the column, which may go
- * by the same hue (`--hue`).
+ * A project's badge: one or two characters of its name (see
+ * `projectInitials`) on a color of its own, of `hue` (see `projectHue`),
+ * 32px square with rounded corners. `className` adds to it.
  */
 export function ProjectBadge({
   name,

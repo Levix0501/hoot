@@ -67,7 +67,7 @@ function ComputerEnd({ computer }: { computer: RemoteComputer }) {
 
 /**
  * What a computer's menus hold, its `⋯` menu, its title's context menu and
- * its name's in the sidebar's column of projects: Reconnect, or Pair Again…
+ * its name's among the projects' tabs: Reconnect, or Pair Again…
  * once the computer no longer knows this one; and Remove Computer.
  */
 export function ComputerMenuEntries({
@@ -148,8 +148,8 @@ function RemoteProjectEntry({
 }
 
 /**
- * Another computer's project, as the sidebar shows it while it is chosen in
- * the column of projects: under the computer's name, which tells how its
+ * Another computer's project, as the sidebar shows it while it is chosen
+ * among the projects' tabs: under the computer's name, which tells how its
  * connection is going and whose `⋯` menu, also a right click away,
  * reconnects or removes the computer, the project as a project of this
  * computer shows, faded while the computer is not connected.

@@ -1,0 +1,512 @@
+import {
+  AutoScrollActivator,
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  useSensor,
+  useSensors,
+  type Active,
+  type DragEndEvent,
+  type Modifier,
+  type Over,
+} from '@dnd-kit/core'
+import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { ChevronDownIcon, FolderClosedIcon, FolderOpenIcon, PlusIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { createPortal } from 'react-dom'
+import { useShallow } from 'zustand/react/shallow'
+import type { Project } from '../../shared/ipc'
+import { remotePath, type RemoteComputer } from '../../shared/remote'
+import { dragAccessibility } from '../lib/drag-accessibility'
+import { DragSensor } from '../lib/drag-sensor'
+import { useMessages } from '../lib/messages'
+import { projectInitials } from '../lib/project-badge'
+import { sessionsSummary, sessionState } from '../lib/session-state'
+import { formatModShortcut } from '../lib/shortcuts'
+import { cn } from '../lib/utils'
+import { focusAfterOverlay, useAppStore } from '../store/app-store'
+import { ComputerMenuEntries, computerConnectionText } from './computer-group'
+import { contextMenuParts, dropdownMenuParts } from './menu-parts'
+import { BUTTON_CLASS, NavigationButton } from './navigation-button'
+import { ScrollingText } from './scrolling-text'
+import { StateLight } from './state-light'
+import { Button } from './ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip'
+import { useComputers, useSidebarProject } from './use-sidebar-project'
+import { useTopRowInset } from './window-navigation'
+
+/**
+ * The shape of the chosen tab, in the color of the page below, which it runs
+ * into: its upper corners rounded by 10px, its lower ones flaring out by
+ * 12px, over its neighbors, which take the pointer there. The line around
+ * the page goes over it: the shape's foot covers the page's top border, and
+ * the line follows the flares up its sides instead.
+ */
+function ChosenShape() {
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-x-[3px] top-0 -bottom-px">
+      <span className="absolute inset-x-0 top-0 bottom-[13px] rounded-t-[10px] border border-b-0 bg-background" />
+      <span className="absolute inset-x-px bottom-0 h-[13px] bg-background" />
+      {/* Each a square less a quarter of a circle of 12px around its outer upper corner. */}
+      <span className="absolute bottom-0 -left-3 size-[13px] rounded-tl-[12px] border-t border-l bg-background [corner-shape:scoop]" />
+      <span className="absolute -right-3 bottom-0 size-[13px] rounded-tr-[12px] border-t border-r bg-background [corner-shape:scoop]" />
+    </span>
+  )
+}
+
+/** A project, as its tab shows it. */
+interface ProjectTabProps {
+  root: string
+  name: string
+  chosen: boolean
+  faded?: boolean
+}
+
+/**
+ * What a project's tab shows, in its shape while it is chosen, and shaded
+ * under the pointer otherwise: a folder, open while it is chosen, the
+ * project's name, and while sessions are open in it, the light of their most
+ * pressing state. As it narrows, it leaves out the folder first, and then
+ * shows the project's initials in place of the name, as its badge does, with
+ * the light at its upper right. Faded, all but the light, while its computer
+ * is not connected.
+ */
+function TabFace({
+  root,
+  name,
+  chosen,
+  faded = false,
+  shaded = false,
+}: ProjectTabProps & { shaded?: boolean }) {
+  const states = useAppStore(
+    useShallow((state) =>
+      state.sessions
+        .filter((session) => session.chatId === null && session.projectRoot === root)
+        .map((session) => sessionState(session)),
+    ),
+  )
+  const summary = sessionsSummary(states)
+  const Folder = chosen ? FolderOpenIcon : FolderClosedIcon
+  return (
+    <>
+      {chosen ? (
+        <ChosenShape />
+      ) : (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute inset-[3px] rounded-[10px]',
+            shaded ? 'bg-sidebar-accent' : 'group-hover/tab:bg-sidebar-accent',
+          )}
+        />
+      )}
+      <span
+        className={cn(
+          'relative mx-[3px] flex h-full items-center gap-1.5 overflow-hidden px-2 text-[13px] @max-[60px]:px-0',
+          chosen ? 'text-foreground' : 'text-foreground/70',
+        )}
+      >
+        <span
+          className={cn(
+            'flex min-w-0 flex-1 items-center gap-1.5 @max-[60px]:justify-center-safe',
+            faded && 'opacity-50',
+          )}
+        >
+          {/* Dimmed as a whole, so that its strokes do not add up where they cross. */}
+          <Folder
+            className={cn(
+              'size-4 shrink-0 text-foreground @max-[90px]:hidden',
+              !chosen && 'opacity-70',
+            )}
+          />
+          <ScrollingText className="@max-[60px]:sr-only" fade="1rem" data-testid="project-tab-name">
+            {name}
+          </ScrollingText>
+          <span aria-hidden className="hidden text-xs font-semibold @max-[60px]:inline">
+            {projectInitials(name)}
+          </span>
+        </span>
+        {summary && (
+          <>
+            <StateLight
+              state={summary.state}
+              className="@max-[60px]:absolute @max-[60px]:top-0.5 @max-[60px]:right-0.5"
+              testId="project-tab-light"
+            />
+            <span className="sr-only">{summary.description}</span>
+          </>
+        )}
+      </span>
+    </>
+  )
+}
+
+/** Whether a tab is wide enough to show its project's name, which it keeps for screen readers. */
+function showsName(tab: Element | undefined): boolean {
+  const name = tab?.querySelector('[data-testid=project-tab-name]')
+  return name instanceof HTMLElement && name.offsetWidth > 1
+}
+
+/** Whether a thin line sets a tab off from the next one: when neither is the chosen one. */
+function isSeparated(
+  projects: readonly { root: string }[],
+  index: number,
+  chosenRoot: string | null,
+): boolean {
+  const next = projects[index + 1]
+  return next !== undefined && projects[index]!.root !== chosenRoot && next.root !== chosenRoot
+}
+
+/**
+ * A project's tab, which shows it in the sidebar and in the main area. It is
+ * 232px wide, 6px from the next one. In a row too short for them all, the
+ * tabs narrow alike, the chosen one down to 32px and the others on to 8px.
+ * Its tooltip gives the project's name while the tab is too narrow for it.
+ */
+function ProjectTab({
+  root,
+  name,
+  chosen,
+  faded,
+  separated,
+  className,
+  ref,
+  ...props
+}: ProjectTabProps & { separated: boolean } & ComponentProps<'button'>) {
+  const showSidebarProject = useAppStore((state) => state.showSidebarProject)
+  const tabRef = useRef<HTMLButtonElement | null>(null)
+
+  // When the tabs do not fit, the chosen one scrolls into view.
+  useEffect(() => {
+    if (chosen) tabRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [chosen])
+
+  return (
+    <Tooltip
+      onOpenChange={(open, details) => {
+        if (open && showsName(details.trigger)) details.cancel()
+      }}
+    >
+      <TooltipTrigger
+        render={
+          <button
+            {...props}
+            ref={(node) => {
+              tabRef.current = node
+              if (typeof ref === 'function') ref(node)
+              else if (ref) ref.current = node
+            }}
+            type="button"
+            // The 3px at each of its ends are its half of the space between two tabs.
+            className={cn(
+              'group/tab @container relative h-full w-[238px] min-w-[14px] cursor-default text-left outline-hidden [app-region:no-drag]',
+              chosen && 'z-1 min-w-[38px]',
+              className,
+            )}
+            // Pressing it leaves the keyboard focus where it is, as in a terminal.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => showSidebarProject(root)}
+            aria-current={chosen || undefined}
+            data-scroll-scope=""
+            data-testid="project-tab"
+            data-project-root={root}
+            data-chosen={chosen}
+          >
+            <TabFace root={root} name={name} chosen={chosen} faded={faded} />
+            <span className="pointer-events-none absolute inset-[3px] rounded-[10px] ring-sidebar-ring ring-inset group-focus-visible/tab:ring-2" />
+            {separated && (
+              <span
+                aria-hidden
+                className="absolute top-1/2 right-0 h-4 w-px -translate-y-1/2 bg-border group-hover/tab:opacity-0 group-has-[+*:hover]/tab:opacity-0"
+                data-testid="project-tab-separator"
+              />
+            )}
+          </button>
+        }
+      />
+      <TooltipContent side="bottom" sideOffset={2} data-testid="project-tab-tooltip">
+        {name}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * The tab of a project of this computer's, which drags to another place (see
+ * `LocalTabs`). While it is dragged, the one following the pointer stands for
+ * it.
+ */
+function SortableProjectTab(props: ProjectTabProps & { separated: boolean }) {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: props.root,
+  })
+  return (
+    <ProjectTab
+      {...props}
+      {...listeners}
+      ref={setNodeRef}
+      className={cn(isDragging && 'opacity-0')}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    />
+  )
+}
+
+/**
+ * The copy of a tab that follows the pointer while its project is dragged,
+ * as wide as the tab: in its shape while it is chosen, else shaded, on the
+ * sidebar's color, so that it hides what it passes over.
+ */
+function DraggedProjectTab(props: ProjectTabProps) {
+  return (
+    <div
+      className="@container relative size-full cursor-grabbing"
+      data-testid="project-tab-dragged"
+    >
+      {!props.chosen && (
+        <span aria-hidden className="absolute inset-[3px] rounded-[10px] bg-sidebar" />
+      )}
+      <TabFace {...props} shaded />
+    </div>
+  )
+}
+
+/**
+ * This computer's projects' tabs, each of which drags to another place among
+ * them, the others making room. The dragged one follows the pointer along
+ * the row, no further than they reach, and scrolls the row near its ends;
+ * while it is dragged, the pointer shows a grab wherever it is, and no part
+ * of the window drags the window.
+ */
+function LocalTabs({ chosenRoot }: { chosenRoot: string | null }) {
+  const t = useMessages()
+  const projects = useAppStore((state) => state.projects)
+  const moveProject = useAppStore((state) => state.moveProject)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const [draggedRoot, setDraggedRoot] = useState<string | null>(null)
+  // A press that moves the pointer less than 6px is a click.
+  const sensors = useSensors(useSensor(DragSensor, { activationConstraint: { distance: 6 } }))
+  const projectName = ({ id }: Active | Over) =>
+    projects.find((project) => project.root === String(id))?.name
+
+  if (projects.length === 0) return null
+  const dragged = projects.find((project) => project.root === draggedRoot)
+  const propsOf = (project: Project): ProjectTabProps => ({
+    root: project.root,
+    name: project.name,
+    chosen: project.root === chosenRoot,
+  })
+
+  // Left and right only, among these tabs and in sight.
+  const keepAmongTabs: Modifier = ({
+    transform,
+    draggingNodeRect,
+    scrollableAncestorRects: [row],
+  }) => {
+    const first = tabsRef.current?.firstElementChild
+    const last = tabsRef.current?.lastElementChild
+    const list = tabsRef.current?.parentElement
+    if (
+      draggingNodeRect === null ||
+      row === undefined ||
+      !list ||
+      !(first instanceof HTMLElement) ||
+      !(last instanceof HTMLElement)
+    ) {
+      return { ...transform, y: 0 }
+    }
+    // Where they are laid out, whatever room they make for the dragged one.
+    const start = row.left - list.scrollLeft
+    const left = Math.max(start + first.offsetLeft, row.left)
+    const right = Math.min(start + last.offsetLeft + last.offsetWidth, row.right)
+    const x = Math.max(
+      left - draggingNodeRect.left,
+      Math.min(right - draggingNodeRect.right, transform.x),
+    )
+    return { ...transform, x, y: 0 }
+  }
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDraggedRoot(null)
+    if (over !== null) moveProject(String(active.id), String(over.id))
+  }
+
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      modifiers={[keepAmongTabs]}
+      accessibility={dragAccessibility(t, projectName)}
+      // By where the dragged tab is, as the pointer can be far from it, and
+      // slowly enough to stop at a place among many.
+      autoScroll={{ activator: AutoScrollActivator.DraggableRect, acceleration: 3 }}
+      onDragStart={({ active }) => setDraggedRoot(String(active.id))}
+      onDragEnd={onDragEnd}
+      onDragCancel={() => setDraggedRoot(null)}
+    >
+      <SortableContext
+        items={projects.map((project) => project.root)}
+        strategy={horizontalListSortingStrategy}
+      >
+        <div ref={tabsRef} className="contents">
+          {projects.map((project, index) => (
+            <SortableProjectTab
+              key={project.root}
+              {...propsOf(project)}
+              // Not while they make room for one another.
+              separated={draggedRoot === null && isSeparated(projects, index, chosenRoot)}
+            />
+          ))}
+        </div>
+      </SortableContext>
+      {createPortal(
+        <>
+          {draggedRoot !== null && (
+            <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
+          )}
+          <DragOverlay zIndex={999}>
+            {dragged && <DraggedProjectTab {...propsOf(dragged)} />}
+          </DragOverlay>
+        </>,
+        document.body,
+      )}
+    </DndContext>
+  )
+}
+
+/**
+ * Another computer's part of the row: its name, followed, while it is not
+ * connected, by how its connection is going, whose menu, also a right click
+ * away, reconnects or removes the computer; then its projects' tabs, as it
+ * listed them last, faded while it is not connected.
+ */
+function ComputerTabs({
+  computer,
+  chosenRoot,
+}: {
+  computer: RemoteComputer
+  chosenRoot: string | null
+}) {
+  const connection = computerConnectionText(computer)
+  const projects = computer.projects.map((project) => ({
+    root: remotePath(computer.id, project.root),
+    name: project.name,
+  }))
+  return (
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger
+          render={<div className="flex h-full shrink-0 items-center px-1.5 [app-region:no-drag]" />}
+        >
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="flex h-7 max-w-48 cursor-default items-center gap-1.5 rounded-[10px] px-2 text-xs text-muted-foreground outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent"
+                  data-testid="project-tabs-computer"
+                  data-computer-id={computer.id}
+                />
+              }
+            >
+              <span className="truncate font-medium">{computer.name}</span>
+              {connection !== null && <span className="shrink-0">{connection}</span>}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-auto min-w-48 [app-region:no-drag]"
+              finalFocus={focusAfterOverlay}
+            >
+              <ComputerMenuEntries components={dropdownMenuParts} computer={computer} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          className="w-auto min-w-48 [app-region:no-drag]"
+          finalFocus={focusAfterOverlay}
+        >
+          <ComputerMenuEntries components={contextMenuParts} computer={computer} />
+        </ContextMenuContent>
+      </ContextMenu>
+      {projects.map((project, index) => (
+        <ProjectTab
+          key={project.root}
+          {...project}
+          chosen={project.root === chosenRoot}
+          faded={computer.connection !== 'connected'}
+          separated={isSeparated(projects, index, chosenRoot)}
+        />
+      ))}
+    </>
+  )
+}
+
+/**
+ * The window's top row right of the sidebar, on the sidebar's color, whose
+ * blank parts drag the window: a button for a menu, which does nothing yet;
+ * a tab for each of this computer's projects, which drag into another order;
+ * then, after the name of each other computer added, its projects' tabs, in
+ * the order they have there; and the button that adds a project. The chosen
+ * tab, whose project the sidebar shows, runs into the page below; none does
+ * while the sidebar shows the chats. While the sidebar slides, the row's
+ * left padding changes in step, keeping the tabs clear of the navigation; at
+ * its right end, it leaves room for the window's buttons on Windows.
+ */
+export function ProjectTabs() {
+  const t = useMessages()
+  const inset = useTopRowInset()
+  const tab = useAppStore((state) => state.sidebarTab)
+  const addProject = useAppStore((state) => state.addProject)
+  const computers = useComputers()
+  const shown = useSidebarProject()
+  const chosenRoot = tab === 'projects' ? (shown?.root ?? null) : null
+  return (
+    <nav
+      aria-label={t.sidebar.projects}
+      // Over the page's top border, which the foot of the chosen tab covers.
+      className="relative z-1 flex h-[41px] shrink-0 items-center pt-1.5 pr-[calc(--spacing(2)+var(--window-controls-width))] pb-px pl-2 text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
+      style={{ paddingLeft: inset }}
+      data-testid="project-tabs"
+    >
+      <TooltipProvider delay={700} timeout={300}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={cn(BUTTON_CLASS, 'relative z-1 [app-region:no-drag]')}
+          onMouseDown={(event) => event.preventDefault()}
+          aria-label={t.sidebar.projects}
+          data-testid="project-tabs-menu"
+        >
+          <ChevronDownIcon />
+        </Button>
+        {/*
+          The padding at its ends has room for the flares of a chosen tab
+          there, and the one at its foot for what covers the page's border.
+          It reaches 6px over the buttons beside it, and stays out of the
+          area that drags the window, which app-region, being inherited,
+          would give back what the button before it takes out of it.
+        */}
+        <div className="no-scrollbar relative -mx-1.5 -mb-px flex h-[35px] min-w-0 scroll-px-3 overflow-x-auto px-3 pb-px [app-region:initial]">
+          <LocalTabs chosenRoot={chosenRoot} />
+          {computers.map((computer) => (
+            <ComputerTabs key={computer.id} computer={computer} chosenRoot={chosenRoot} />
+          ))}
+        </div>
+        <NavigationButton label={t.projects.add} shortcut={formatModShortcut({ key: 'O' })}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(BUTTON_CLASS, 'relative [app-region:no-drag]')}
+            onClick={() => void addProject()}
+            aria-label={t.projects.add}
+            data-testid="add-project"
+          >
+            <PlusIcon />
+          </Button>
+        </NavigationButton>
+      </TooltipProvider>
+    </nav>
+  )
+}

@@ -1,6 +1,6 @@
 /**
- * What the sidebar shows beside its column of projects, below the rows above
- * it: the rows of the project chosen in the column, or the chats.
+ * What the sidebar shows between its rows above and below: the rows of the
+ * project chosen among the tabs, or the chats.
  */
 export const SIDEBAR_TABS = ['projects', 'chats'] as const
 

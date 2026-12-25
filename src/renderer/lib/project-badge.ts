@@ -1,8 +1,8 @@
 /**
- * What a project's badge in the sidebar's column of projects shows: one or
- * two characters of its name. Whatever is neither a letter nor a digit only
- * parts the name, and the parts that start with a letter count before the
- * others, which are mostly numbers, as a version's. Of two or more of them,
+ * What a project's badge shows: one or two characters of its name. Whatever
+ * is neither a letter nor a digit only parts the name, and the parts that
+ * start with a letter count before the others, which are mostly numbers, as
+ * a version's. Of two or more of them,
  * as in `payments-api` or `hoot-0.1.0-alpha.0`, the first character of each
  * of the first two, in upper case (`PA`, `HA`); of one, its first two
  * characters, the first in upper case (`St` for `storefront`, `Ho` for

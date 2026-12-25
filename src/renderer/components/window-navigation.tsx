@@ -20,7 +20,7 @@ const BUTTON_WIDTH = 28
 const BUTTON_GAP = 4
 /** The width of the navigation: its three buttons. */
 const NAVIGATION_WIDTH = 3 * BUTTON_WIDTH + 2 * BUTTON_GAP
-/** Space between the navigation and the content of the main area's top row. */
+/** Space between the navigation and what the window's top row holds right of it. */
 const HEADER_GAP = 12
 
 /** Where the navigation starts now. */
@@ -32,11 +32,9 @@ function useNavigationStart(): number {
 }
 
 /**
- * How far the main area's part of the top row (a row of tabs, or the Tasks
- * or the Routines page's title row) keeps its content from the main area's
- * left edge:
- * while the sidebar is collapsed, the main area starts at the window's left
- * edge, under the navigation. `undefined` leaves the row's own padding.
+ * How far the projects' tabs keep from the left end of their row: while the
+ * sidebar is collapsed, the row starts at the window's left edge, under the
+ * navigation. `undefined` leaves the row's own padding.
  */
 export function useTopRowInset(): number | undefined {
   const { state } = useSidebar()
@@ -51,8 +49,8 @@ export function useTopRowInset(): number | undefined {
  * back and forward among the pages shown. It stays in place while the sidebar
  * slides in and out. Its blank parts are part of the area that drags the
  * window; its buttons are not.
- * Entering or leaving full screen moves it the way the content of the main
- * area's top row moves then, so that the two never overlap. The settings,
+ * Entering or leaving full screen moves it the way the projects' tabs move
+ * then, so that the two never overlap. The settings,
  * which have Back to app, leave it out. A button's tooltip shows once the
  * pointer has rested on it for 700 ms, and at once when the pointer comes
  * from another button's within 300 ms.

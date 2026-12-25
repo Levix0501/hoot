@@ -37,7 +37,6 @@ import {
 } from '../ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '../ui/empty'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { useTopRowInset } from '../window-navigation'
 import {
   DeleteRoutineDialog,
   RoutineComposerDialog,
@@ -176,7 +175,6 @@ function RoutineCard({
  */
 export function RoutinesPage() {
   const t = useMessages()
-  const inset = useTopRowInset()
   const allProjects = useIssueProjects()
   // Another computer's are named with the computer's name before them.
   const projects = useMemo(
@@ -226,8 +224,7 @@ export function RoutinesPage() {
       data-testid="routines-page"
     >
       <header
-        className="flex h-11.5 shrink-0 items-center gap-2 pr-[calc(--spacing(4)+var(--window-controls-width))] pl-4 text-sm transition-[padding] duration-200 ease-linear [app-region:drag]"
-        style={{ paddingLeft: inset }}
+        className="flex h-11.5 shrink-0 items-center gap-2 pr-[calc(--spacing(4)+var(--window-controls-width))] pl-4 text-sm [app-region:drag]"
         data-testid="routines-top-row"
       >
         <span className="font-medium">{t.sidebar.routines}</span>

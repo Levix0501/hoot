@@ -8,17 +8,19 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 import { useState } from 'react'
-import { chatName } from '../../shared/chats'
+import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { fileManagerName } from '../../shared/file-manager'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
 import { rich, useMessages } from '../lib/messages'
+import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
-  focusAfterOverlay,
+  currentSessionId,
   shownSessionName,
   useAppStore,
   worktreeTitleOf,
+  type UiSession,
 } from '../store/app-store'
 import { showChanges } from '../store/review-store'
 import type { WorktreeRow } from '../store/worktree-rows'
@@ -26,8 +28,14 @@ import { MergeSubmenu } from './merge-menu-entries'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
-import { Chevron, GREY, INSET, LeftLight, LIGHT_LEFT, type Place } from './place-sessions'
+import { GREY, INSET, LeftLight, LIGHT_LEFT } from './place-sessions'
 import { AgentIcon } from './provider-icon'
+import {
+  focusAfterSessionMenu,
+  menuSession,
+  renameSession,
+  SessionMenuEntries,
+} from './session-menus'
 import { LIGHT_UNDER_CLOSE, SessionArchiveButton, SessionCloseButton } from './session-row-actions'
 import {
   BUTTON_TOP,
@@ -39,17 +47,11 @@ import {
 } from './project-item'
 import { TimeAgo } from './time-ago'
 import { Badge } from './ui/badge'
-import { CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
-import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
+import { SidebarMenuAction, SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 import { Spinner } from './ui/spinner'
-import {
-  useReadyWork,
-  WorktreeActions,
-  WorktreeActionsRoom,
-  type ReadyWork,
-} from './worktree-actions'
+import { WorktreeActions, WorktreeActionsRoom, type ReadyWork } from './worktree-actions'
 
 /**
  * What the menus say about a locked worktree, below Delete or Remove, which
@@ -181,7 +183,7 @@ export function WorktreeMenuEntries({
       <Separator />
       <Item variant="destructive" onClick={deleteIt} data-testid={`${testId}-delete`}>
         <Trash2Icon />
-        {t.common.delete}
+        {t.worktrees.delete}
       </Item>
       {worktree.locked && <LockNote worktree={worktree} />}
     </>
@@ -189,192 +191,207 @@ export function WorktreeMenuEntries({
 }
 
 /**
- * A worktree's row in the sidebar, below its project's sessions: a chevron
- * while it has several sessions, open or closed; the name it goes by (see
- * `worktreeTitle`), which scrolls while the pointer is on the row when it
- * is cut off, and whether it is missing or locked; under them, smaller and
- * lighter, its branch, also where that is its name. A click on it
- * expands or collapses the rows of its sessions below it (see
- * `PlaceSessions`), or without any, opens the menu of its `+`. While it is
- * collapsed, it stands for them: left of its chevron, the light of their
- * most pressing state (see `LIGHT_LEFT`), and while one of them is shown,
- * it is highlighted. Pointing at it, or moving the keyboard focus into it,
- * shows its `⋯` button, which opens the same menu as a right click, and
- * right of it, unless the worktree is missing, its `+`, whose menu starts a
- * session in the worktree with the agent chosen, or a Terminal session.
+ * A row of a worktree in the sidebar, which is that of one of its sessions:
+ * the session's agent icon, faded while it is closed, and left of it the
+ * light of an open one's state (see `LIGHT_LEFT`); its name, which scrolls
+ * while the pointer is on the row when it is cut off; and under it, smaller
+ * and lighter, the worktree's branch. At its right end, how long an open
+ * session's agent has been where it is (see `UiSession.stateSince`), but a
+ * Terminal's, or how long ago a closed one was last opened; there, while the
+ * pointer is on the row, the open session's close button shows, or the
+ * closed one's archive button. A click shows the session, or opens it again.
  *
- * With one session, open or closed, it is that session's row too, and
- * nothing expands below it: the session's agent icon stands in the place
- * of the chevron, faded while the session is closed, an open one's light
- * left of it, and a click shows the session, or opens it again. At its
- * right end, how long an open session's agent has been where it is (see
- * `UiSession.stateSince`), but a Terminal's, or how long ago a closed one
- * was last opened; there, while the pointer is on the row, the open
- * session's close button shows, as on the session's own row, or the closed
- * one's archive button.
+ * The session made first (`first`) goes by the worktree's own name, where it
+ * has one, such as the title of its issue (see `worktreeTitle`), beside which
+ * is whether the worktree is missing or locked; and once the agent of that
+ * issue stopped with changes for the user to take over (`ready`), Merge and
+ * Review are on a line of their own under its branch (see
+ * `WorktreeActions`). Any other session goes by its own name, by which a
+ * double click renames it.
  *
- * Once the agent of the worktree's issue stopped with changes for the user
- * to take over, Merge and Review are on a line of their own under its branch
- * (see `WorktreeActions`).
+ * Pointing at the row, or moving the keyboard focus into it, shows its `⋯`
+ * button, which opens the same menu as a right click, of what can be done
+ * with the session and with the worktree (see `SessionMenuEntries` and
+ * `WorktreeMenuEntries`), and right of it, unless the worktree is missing,
+ * its `+`, whose menu starts a session in the worktree with the agent
+ * chosen, or a Terminal session. A worktree without any session, open or
+ * closed, has a row of its own, without an icon, on which a click opens the
+ * menu of its `+`.
  *
- * While the worktree is being deleted, its row stays as it was, grey, but
- * for a spinner in the place of the light and Deleting… at its right end.
+ * While the worktree is being deleted, its rows stay as they were, grey, but
+ * for a spinner in the place of the light and Deleting… at the right end.
  */
 export function WorktreeItem({
   projectRoot,
   worktree,
-  place,
-  expanded,
+  open,
+  closed,
+  first,
+  ready,
   deleting,
 }: {
   projectRoot: string
   worktree: WorktreeRow
-  place: Place
-  /** Whether the rows of its sessions show, which they only can while it has several. */
-  expanded: boolean
+  /** The open session whose row it is; `null` where that is a closed one's, or none's. */
+  open: UiSession | null
+  /** The closed session whose row it is; `null` where that is an open one's, or none's. */
+  closed: SavedSessionInfo | null
+  first: boolean
+  ready: ReadyWork | null
   deleting: boolean
 }) {
   const t = useMessages()
   const [newSessionOpen, setNewSessionOpen] = useState(false)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
+  const openName = useAppStore((state) => (open === null ? null : shownSessionName(state, open)))
+  const current = useAppStore((state) => open !== null && currentSessionId(state) === open.id)
   const selectSession = useAppStore((state) => state.selectSession)
   const openSavedSession = useAppStore((state) => state.openSavedSession)
   const branch = worktree.displayName === '' ? null : worktree.displayName
-  const twoLines = branch !== null
-  const count = place.sessions.length + place.closed.length
-  // Its one session, whose row it is too.
-  const open = count === 1 ? (place.sessions[0] ?? null) : null
-  const closed = count === 1 ? (place.closed[0] ?? null) : null
-  const openName = useAppStore((state) => (open === null ? null : shownSessionName(state, open)))
-  const expandable = count > 1
-  // Expanded, the rows below show the sessions themselves.
-  const summary = expanded ? null : place.summary
+  const sessionName = openName ?? (closed === null ? null : chatName(closed))
+  // Without a name of its own, a worktree goes by its branch, which is under the name.
+  const goesByWorktree = sessionName === null || (first && title !== worktree.displayName)
+  const name = goesByWorktree ? title : sessionName
+  const session =
+    open !== null ? menuSession(open) : closed !== null ? { savedId: closed.id } : null
+  const state = open === null ? null : sessionState(open)
   const since =
     open !== null
       ? open.toolId === 'shell'
         ? null
         : open.stateSince
       : (closed?.lastOpenedAt ?? null)
-  const ready = useReadyWork(worktree)
+  const actions = first ? ready : null
   // Its branch or its line of buttons, or both, under its name.
-  const stacked = twoLines || ready !== null
-  // Its one session's button is at its end.
-  const right = buttonsRight(open !== null || closed !== null)
-  const className = cn(PLACE_ROW, INSET[1], stacked && TWO_LINES, deleting && GREY)
+  const stacked = branch !== null || actions !== null
+  // Its session's button is at its end.
+  const right = buttonsRight(session !== null)
+  const className = cn(PLACE_ROW, INSET, stacked && TWO_LINES, deleting && GREY)
 
-  const content = (
+  const menuEntries = (components: MenuParts, testId: string) => (
     <>
-      <span
-        className={cn(
-          'relative flex size-4 shrink-0 items-center justify-center',
-          stacked && 'mt-0.5',
-          expandable &&
-            'text-muted-foreground group-hover/menu-item:text-sidebar-accent-foreground',
-        )}
-        data-testid="worktree-chevron"
-        data-session-icon={open !== null ? 'open' : closed !== null ? 'closed' : undefined}
-      >
-        {expandable && <Chevron expanded={expanded} />}
-        {open !== null && (
-          <AgentIcon
-            toolId={open.toolId}
-            providerId={open.providerId}
-            className={cn('size-3.5', deleting && 'opacity-50')}
+      {session !== null && (
+        <>
+          <SessionMenuEntries
+            components={components}
+            session={session}
+            renames={!goesByWorktree}
+            testId={`${testId}-session`}
           />
-        )}
-        {closed !== null && (
-          <AgentIcon
-            toolId={closed.toolId}
-            providerId={closed.providerId}
-            className="size-3.5 opacity-50"
-          />
-        )}
-        {deleting ? (
-          <span className={LIGHT_LEFT} aria-hidden>
-            <Spinner className="size-3 scale-[0.8] text-muted-foreground" />
-          </span>
-        ) : (
-          summary && <LeftLight state={summary.state} testId="worktree-light" />
-        )}
-      </span>
-      <PlaceTitle
-        name={title}
-        branch={branch}
-        scrolling
-        below={ready !== null && <WorktreeActionsRoom />}
-        marks={
-          <>
-            {worktree.missing && !deleting && (
-              <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
-                {t.worktrees.missing}
-              </Badge>
-            )}
-            {worktree.locked && (
-              <Badge variant="secondary" className="shrink-0" data-testid="worktree-locked">
-                {t.worktrees.lockedBadge}
-              </Badge>
-            )}
-          </>
-        }
-        testId="worktree"
-      />
-      <ButtonsRoom one={worktree.missing} />
-      {deleting ? (
-        <span className="shrink-0 text-xs leading-5" data-testid="worktree-deleting">
-          {t.worktrees.deleting}
-        </span>
-      ) : since !== null ? (
-        <TimeAgo at={since} className={cn('leading-5', LIGHT_UNDER_CLOSE)} testId="worktree-time" />
-      ) : (
-        // Its one session's button's room.
-        (open !== null || closed !== null) && <span className="size-3 shrink-0" aria-hidden />
+          <components.Separator />
+        </>
       )}
-      {summary && !deleting && <span className="sr-only">{summary.description}</span>}
+      <WorktreeMenuEntries
+        components={components}
+        projectRoot={projectRoot}
+        worktree={worktree}
+        ready={ready}
+        testId={testId}
+      />
     </>
   )
 
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<div />}
-        className="group/menu-item relative"
+        render={<SidebarMenuItem inert={deleting} />}
         data-scroll-scope=""
         data-testid="worktree-item"
         data-project-root={projectRoot}
         data-worktree-path={worktree.path}
+        data-first={first}
         data-missing={worktree.missing}
         data-locked={worktree.locked}
         data-deleting={deleting}
         data-session-id={open?.id}
         data-saved-id={closed?.id}
       >
-        {expandable ? (
-          <CollapsibleTrigger
-            render={
-              <SidebarMenuButton
-                isActive={!expanded && place.current}
-                className={className}
-                data-testid="worktree-row"
+        <SidebarMenuButton
+          render={<button type="button" />}
+          isActive={current}
+          className={className}
+          onClick={() => {
+            if (open !== null) selectSession(open.id)
+            else if (closed !== null) openSavedSession(closed.id)
+            else if (!worktree.missing) setNewSessionOpen(true)
+          }}
+          onDoubleClick={() => {
+            if (session !== null && !goesByWorktree) renameSession(session)
+          }}
+          data-testid="worktree-row"
+        >
+          <span
+            className={cn(
+              'relative flex size-4 shrink-0 items-center justify-center',
+              stacked && 'mt-0.5',
+            )}
+            data-testid="worktree-session-icon"
+            data-session-icon={open !== null ? 'open' : closed !== null ? 'closed' : undefined}
+          >
+            {open !== null && (
+              <AgentIcon
+                toolId={open.toolId}
+                providerId={open.providerId}
+                className={cn('size-3.5', deleting && 'opacity-50')}
               />
+            )}
+            {closed !== null && (
+              <AgentIcon
+                toolId={closed.toolId}
+                providerId={closed.providerId}
+                className="size-3.5 opacity-50"
+              />
+            )}
+            {deleting ? (
+              <span className={LIGHT_LEFT} aria-hidden>
+                <Spinner className="size-3 scale-[0.8] text-muted-foreground" />
+              </span>
+            ) : (
+              state !== null && <LeftLight state={state} testId="worktree-light" />
+            )}
+          </span>
+          <PlaceTitle
+            name={name}
+            branch={branch}
+            scrolling
+            below={actions !== null && <WorktreeActionsRoom />}
+            marks={
+              first && (
+                <>
+                  {worktree.missing && !deleting && (
+                    <Badge variant="outline" className="shrink-0" data-testid="worktree-missing">
+                      {t.worktrees.missing}
+                    </Badge>
+                  )}
+                  {worktree.locked && (
+                    <Badge variant="secondary" className="shrink-0" data-testid="worktree-locked">
+                      {t.worktrees.lockedBadge}
+                    </Badge>
+                  )}
+                </>
+              )
             }
-          >
-            {content}
-          </CollapsibleTrigger>
-        ) : (
-          <SidebarMenuButton
-            render={<button type="button" />}
-            isActive={place.current}
-            className={className}
-            onClick={() => {
-              if (open !== null) selectSession(open.id)
-              else if (closed !== null) openSavedSession(closed.id)
-              else if (!worktree.missing) setNewSessionOpen(true)
-            }}
-            data-testid="worktree-row"
-          >
-            {content}
-          </SidebarMenuButton>
-        )}
+            testId="worktree"
+          />
+          <ButtonsRoom one={worktree.missing} />
+          {deleting ? (
+            <span className="shrink-0 text-xs leading-5" data-testid="worktree-deleting">
+              {t.worktrees.deleting}
+            </span>
+          ) : since !== null ? (
+            <TimeAgo
+              at={since}
+              className={cn('leading-5', LIGHT_UNDER_CLOSE)}
+              testId="worktree-time"
+            />
+          ) : (
+            // Its session's button's room.
+            session !== null && <span className="size-3 shrink-0" aria-hidden />
+          )}
+          {open !== null && state !== null && !deleting && (
+            <span className="sr-only">{stateDescription(state, open.exit)}</span>
+          )}
+        </SidebarMenuButton>
 
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -387,8 +404,8 @@ export function WorktreeItem({
                   BUTTON_TOP,
                   worktree.missing ? right.last : right.first,
                 )}
-                aria-label={t.common.moreActions(title)}
-                // Its label names the worktree.
+                aria-label={t.common.moreActions(name)}
+                // Its label names what the row is of.
                 data-user-text=""
                 data-testid="worktree-actions-button"
               />
@@ -399,15 +416,9 @@ export function WorktreeItem({
           <DropdownMenuContent
             align="start"
             className="w-auto min-w-48"
-            finalFocus={focusAfterOverlay}
+            finalFocus={focusAfterSessionMenu}
           >
-            <WorktreeMenuEntries
-              components={dropdownMenuParts}
-              projectRoot={projectRoot}
-              worktree={worktree}
-              ready={ready}
-              testId="worktree"
-            />
+            {menuEntries(dropdownMenuParts, 'worktree')}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -432,11 +443,10 @@ export function WorktreeItem({
           </NewWorktreeSessionButton>
         )}
 
-        {/* Its one session's own button, as small as the session's row has it. */}
         {open !== null && (
           <SessionCloseButton
             session={open}
-            name={openName ?? title}
+            name={name}
             className="[&>svg]:size-3.5"
             testId="worktree-session-close"
           />
@@ -444,25 +454,19 @@ export function WorktreeItem({
         {closed !== null && (
           <SessionArchiveButton
             id={closed.id}
-            name={chatName(closed)}
+            name={name}
             open={false}
             className="[&>svg]:size-3.5"
             testId="worktree-session-archive"
           />
         )}
-        {ready !== null && (
-          <WorktreeActions work={ready} className={cn(deleting && 'opacity-50')} />
+        {actions !== null && (
+          <WorktreeActions work={actions} className={cn(deleting && 'opacity-50')} />
         )}
       </ContextMenuTrigger>
 
-      <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
-        <WorktreeMenuEntries
-          components={contextMenuParts}
-          projectRoot={projectRoot}
-          worktree={worktree}
-          ready={ready}
-          testId="worktree-context"
-        />
+      <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterSessionMenu}>
+        {menuEntries(contextMenuParts, 'worktree-context')}
       </ContextMenuContent>
     </ContextMenu>
   )

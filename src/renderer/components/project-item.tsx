@@ -1,6 +1,5 @@
 import {
   CopyIcon,
-  FolderClosedIcon,
   FolderOpenIcon,
   GitBranchPlusIcon,
   MoreHorizontalIcon,
@@ -8,26 +7,19 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import { fileManagerName } from '../../shared/file-manager'
 import type { Project } from '../../shared/ipc'
 import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
-import {
-  currentSessionId,
-  focusAfterOverlay,
-  isSessionRunning,
-  orderedSessions,
-  useAppStore,
-} from '../store/app-store'
+import { focusAfterOverlay, isSessionRunning, placeBranch, useAppStore } from '../store/app-store'
+import { projectPage, samePage } from '../store/page-history'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
 import { ScrollingText } from './scrolling-text'
 import { Badge } from './ui/badge'
-import { CollapsibleTrigger } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { SidebarMenuAction, SidebarMenuButton } from './ui/sidebar'
@@ -220,38 +212,22 @@ function ProjectMenuEntries({
  * A project's row in the sidebar, which is also the row of its own folder:
  * its name and whether the folder is missing; under them, smaller and
  * lighter, the branch checked out in the folder, or the abbreviated commit
- * while HEAD is on no branch. A click on it expands or collapses the rows
- * below it, of the sessions in the folder and of its worktrees (see
- * `ProjectRows`). While it is collapsed and one of them is shown, it is
- * highlighted; the light of their most pressing state is on the project's
- * tab (see `ProjectTabs`). Pointing at it, or moving
- * the keyboard focus into it, shows its `⋯` button, which opens the same
- * menu as a right click, and right of it, unless the folder is missing, its
- * `+`, which starts a session in the folder as a worktree's `+` does in the
- * worktree.
+ * while HEAD is on no branch. A click on it shows the project's own page
+ * (see `ProjectPage`), and it is highlighted while that shows; the rows of
+ * the project's sessions and worktrees are below it (see `ProjectRows`).
+ * Pointing at it, or moving the keyboard focus into it, shows its `⋯`
+ * button, which opens the same menu as a right click, and right of it,
+ * unless the folder is missing, its `+`, which starts a session in the
+ * folder as a worktree's `+` does in the worktree.
  */
-export function ProjectItem({
-  project,
-  expanded,
-}: {
-  project: Pick<Project, 'root' | 'name'>
-  expanded: boolean
-}) {
+export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name'> }) {
   const t = useMessages()
-  const folder = useAppStore((state) => state.projectFolders[project.root])
-  const missing = folder?.missing === true
-  // Its open sessions, in its own folder and its worktrees, in the order of the tabs.
-  const sessions = useAppStore(
-    useShallow((state) =>
-      orderedSessions(state).filter((session) => session.projectRoot === project.root),
-    ),
-  )
-  const shown = useAppStore(currentSessionId)
-  const current = !expanded && sessions.some((session) => session.id === shown)
-  const branch = folder === undefined || folder.displayName === '' ? null : folder.displayName
+  const missing = useAppStore((state) => state.projectFolders[project.root]?.missing === true)
+  const branch = useAppStore((state) => placeBranch(state, project.root, null))
+  const current = useAppStore((state) => samePage(state.currentPage, projectPage(project.root)))
+  const showProjectPage = useAppStore((state) => state.showProjectPage)
   const twoLines = branch !== null
   const right = buttonsRight(false)
-  const Folder = expanded ? FolderOpenIcon : FolderClosedIcon
 
   return (
     <ContextMenu>
@@ -262,16 +238,14 @@ export function ProjectItem({
         data-project-root={project.root}
         data-missing={missing}
       >
-        <CollapsibleTrigger
-          render={
-            <SidebarMenuButton
-              isActive={current}
-              className={cn(PLACE_ROW, twoLines && TWO_LINES)}
-              data-testid="project-item-button"
-            />
-          }
+        <SidebarMenuButton
+          render={<button type="button" />}
+          isActive={current}
+          className={cn(PLACE_ROW, twoLines && TWO_LINES)}
+          onClick={() => showProjectPage(project.root)}
+          data-testid="project-item-button"
         >
-          <Folder className={cn(twoLines && 'mt-0.5')} data-testid="project-folder-icon" />
+          <FolderOpenIcon className={cn(twoLines && 'mt-0.5')} />
           <PlaceTitle
             name={project.name}
             branch={branch}
@@ -285,7 +259,7 @@ export function ProjectItem({
             testId="project"
           />
           <ButtonsRoom one={missing} />
-        </CollapsibleTrigger>
+        </SidebarMenuButton>
 
         <DropdownMenu>
           <DropdownMenuTrigger

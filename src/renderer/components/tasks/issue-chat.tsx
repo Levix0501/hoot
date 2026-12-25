@@ -1,14 +1,5 @@
 import { ArrowUpIcon, BotIcon, ChevronDownIcon, SquareIcon, SquarePenIcon } from 'lucide-react'
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { agentTitleText } from '../../../shared/agent-models'
 import { agentsChecking } from '../../../shared/chats'
 import { messages } from '../../../shared/i18n/messages'
@@ -27,6 +18,7 @@ import {
   type ChatEntry,
 } from '../../store/issue-chat-store'
 import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
+import { BUTTON_CLASS } from '../navigation-button'
 import { AgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import {
@@ -365,16 +357,44 @@ function Turn({ entry, cards, last }: { entry: ChatEntry; cards: ChatCard[]; las
 }
 
 /**
- * The Tasks page's chat (see `useIssueChat`), under the page's part of the
- * window's top row: the issue written by hand at the top (see
- * `ManualIssue`), and the agent's box at the foot, with the tray of its
- * project over it. Both show in full until one is used; the other then
+ * What starts a new conversation, once something was said in the one shown:
+ * both ways of writing an issue show in full again, the issue written by hand
+ * back at the top.
+ */
+export function NewConversationButton() {
+  const t = useMessages()
+  const talking = useIssueChat((state) => state.entries.length > 0 || state.work !== null)
+  if (!talking) return null
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn('shrink-0', BUTTON_CLASS)}
+            onClick={() => useIssueChat.getState().newConversation()}
+            aria-label={t.tasks.newConversation}
+            data-testid="chat-new"
+          />
+        }
+      >
+        <SquarePenIcon />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{t.tasks.newConversation}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * The Tasks page's chat (see `useIssueChat`): the issue written by hand at
+ * the top (see `ManualIssue`), and the agent's box at the foot, with the tray
+ * of its project over it. Both show in full until one is used; the other then
  * folds down to its first line (see `useWayInUse`). Once something was said
  * to the agent, the conversation shows in place of the issue written by
- * hand, and the row has the button that starts a new one, which brings the
- * issue back. `top` is what the row holds at its end.
+ * hand, until a new one starts (see `NewConversationButton`).
  */
-export function IssueChat({ top, className }: { top?: ReactNode; className?: string }) {
+export function IssueChat() {
   const t = useMessages()
   const entries = useIssueChat((state) => state.entries)
   const cards = useIssueChat((state) => state.cards)
@@ -422,37 +442,10 @@ export function IssueChat({ top, className }: { top?: ReactNode; className?: str
   }, [writerHarness])
   return (
     <section
-      className={cn('@container/chat flex min-h-0 min-w-0 flex-1 flex-col', className)}
+      className="@container/chat flex min-h-0 min-w-0 flex-1 flex-col"
       aria-label={t.tasks.chat}
       data-testid="issue-chat"
     >
-      <header
-        className="flex h-11.5 shrink-0 items-center gap-2 pr-2.5 pl-4 text-sm [app-region:drag] @max-[860px]/tasks:pr-[calc(--spacing(2.5)+var(--window-controls-width))]"
-        data-testid="tasks-top-row"
-      >
-        <div className="min-w-2 flex-1" />
-        {talking && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0 [app-region:no-drag]"
-                  // Both ways show in full again, the issue written by hand back at the top.
-                  onClick={() => useIssueChat.getState().newConversation()}
-                  aria-label={t.tasks.newConversation}
-                  data-testid="chat-new"
-                />
-              }
-            >
-              <SquarePenIcon />
-            </TooltipTrigger>
-            <TooltipContent side="left">{t.tasks.newConversation}</TooltipContent>
-          </Tooltip>
-        )}
-        {top}
-      </header>
       {talking ? (
         <div
           ref={thread}

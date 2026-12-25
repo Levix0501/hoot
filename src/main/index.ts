@@ -1463,8 +1463,6 @@ function startWithDatabase(database: DatabaseSync): void {
     .then(() => pruneDaemonRuntimes())
     .catch((error: unknown) => console.error('Could not prepare the terminal host:', error))
 
-  // Only projects in the list are kept collapsed, so that a project added later is expanded.
-  sidebar.retainProjects(projects.list().map((project) => project.id))
   const remote = new RemoteService({
     directory: app.getPath('userData'),
     listProjects: () =>
@@ -1474,8 +1472,6 @@ function startWithDatabase(database: DatabaseSync): void {
     isLocal: (id) => sessions.knows(id) || chats.get(id) !== undefined,
   })
   remoteService = remote
-  // And so are other computers' groups.
-  sidebar.retainComputers(remote.getState().computers.map((computer) => computer.id))
   // Markdown files Hoot is asked to open, each in a tab of the window.
   const requests = new FileOpenRequests((request) => {
     const window = getWindow()

@@ -907,8 +907,6 @@ export function registerIpc(deps: IpcDependencies): void {
       }
     }
     deps.projects.remove(root)
-    // Added again, it is expanded in the sidebar.
-    deps.sidebar.retainProjects(deps.projects.list().map((project) => project.id))
     // Its worktrees, their files and branches stay as they are, and so does
     // its own folder; its saved sessions stay for when it is added again.
     deps.worktrees.removeProject(root)
@@ -1094,8 +1092,6 @@ export function registerIpc(deps: IpcDependencies): void {
     sidebarWidth: deps.sidebar.width,
     sidebarProject: deps.sidebar.project,
     hiddenProjects: deps.sidebar.hiddenProjects,
-    collapsedProjects: deps.sidebar.collapsedProjects,
-    collapsedComputers: deps.sidebar.collapsedComputers,
     filePanel: deps.filePanel.layout,
     autoStartLimit: deps.autoStart.limit,
     fullScreen: deps.getWindow()?.isFullScreen() ?? false,
@@ -1128,24 +1124,6 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.setFileTreeWidth, (width) => {
     const parsed = z.number().safeParse(width)
     if (parsed.success) deps.filePanel.setTreeWidth(parsed.data)
-  })
-  on(IpcChannel.setProjectExpanded, (...args) => {
-    const parsed = z.tuple([rowId, z.boolean()]).safeParse(args)
-    if (!parsed.success) return
-    const [id, expanded] = parsed.data
-    // Only a project in the list is kept collapsed.
-    if (!expanded && !deps.projects.list().some((project) => project.id === id)) return
-    deps.sidebar.setProjectCollapsed(id, !expanded)
-  })
-  on(IpcChannel.setComputerExpanded, (...args) => {
-    const parsed = z.tuple([computerId, z.boolean()]).safeParse(args)
-    if (!parsed.success) return
-    const [id, expanded] = parsed.data
-    // Only a computer that was added is kept collapsed.
-    if (!expanded && !deps.remote.getState().computers.some((computer) => computer.id === id)) {
-      return
-    }
-    deps.sidebar.setComputerCollapsed(id, !expanded)
   })
 
   handle(IpcChannel.getAppearance, () => deps.appearance.appearance)
@@ -2936,10 +2914,7 @@ export function registerIpc(deps: IpcDependencies): void {
   )
   on(IpcChannel.removeComputer, (id) => {
     const parsed = computerId.safeParse(id)
-    if (!parsed.success) return
-    deps.remote.removeComputer(parsed.data)
-    // Added again, its group is expanded.
-    deps.sidebar.retainComputers(deps.remote.getState().computers.map((computer) => computer.id))
+    if (parsed.success) deps.remote.removeComputer(parsed.data)
   })
   on(IpcChannel.reconnectComputer, (id) => {
     const parsed = computerId.safeParse(id)

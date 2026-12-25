@@ -9,15 +9,19 @@ import { samePage } from './page-history'
  */
 export const useReview = create<{ issueId: number | null }>()(() => ({ issueId: null }))
 
-/** Shows the changes of the issue `issueId` over the main area, or with `null`, none. */
+/**
+ * Shows the changes of the issue `issueId` over the main area, in place of an
+ * issue's panel there, or with `null`, none.
+ */
 export function showChanges(issueId: number | null): void {
   useReview.setState({ issueId })
+  if (issueId !== null) useAppStore.getState().setWorkPanelIssue(null)
 }
 
-// They are of the page they were opened over: another page shown in its
-// place closes them.
+// They, and an issue's panel, are of the page they were opened over: another
+// page shown in its place closes them.
 useAppStore.subscribe((state, previous) => {
-  if (useReview.getState().issueId !== null && !samePage(state.currentPage, previous.currentPage)) {
-    showChanges(null)
-  }
+  if (samePage(state.currentPage, previous.currentPage)) return
+  if (useReview.getState().issueId !== null) showChanges(null)
+  if (state.workPanelIssueId !== null) state.setWorkPanelIssue(null)
 })

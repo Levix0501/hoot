@@ -1,16 +1,11 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
-import {
-  isBeingDeleted,
-  isWorktreeExpanded,
-  sessionWorktrees,
-  useAppStore,
-} from '../store/app-store'
-import { cn } from '../lib/utils'
-import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
-import { PlaceSessions, SLIDING_ROWS, usePlace } from './place-sessions'
-import { Collapsible, CollapsibleContent } from './ui/collapsible'
+import { isBeingDeleted, placeBranch, sessionWorktrees, useAppStore } from '../store/app-store'
+import { tabKey } from '../store/session-order'
+import { firstMade, listedSessions, worktreeRows, type WorktreeRow } from '../store/worktree-rows'
+import { ClosedSessions, SessionItem, usePlace } from './place-sessions'
+import { useReadyWork } from './worktree-actions'
 import { WorktreeItem } from './worktree-item'
 
 /**
@@ -21,56 +16,45 @@ import { WorktreeItem } from './worktree-item'
 export type ListedProject = Pick<Project, 'root' | 'name'>
 
 /**
- * A worktree in the sidebar: its row, with the rows of its sessions below it
- * while it is expanded (see `isWorktreeExpanded`), which slide open and
- * closed as a project's rows do; with 8px more room above it than rows have
- * between them, but at the top of its project's. With one session, open or
- * closed, its row is the session's too, and it does not expand (see
- * `WorktreeItem`). While it is being deleted, its rows stay as they were,
- * grey, and take nothing from the pointer or the keyboard.
+ * The rows of a worktree in the sidebar: one for each of its open sessions,
+ * in the order of their tabs; without one, that of its session opened last,
+ * the others being among the project's closed ones (see `ClosedSessions`);
+ * and without any session, a row of its own. While it is being deleted, they
+ * stay as they were, grey, and take nothing from the pointer or the keyboard.
  */
 function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
-  const place = usePlace(projectRoot, worktree.path)
-  const expandable = place.sessions.length + place.closed.length > 1
-  const expanded = useAppStore(
-    (state) => expandable && isWorktreeExpanded(state, worktree.path, place.sessions.length),
+  const { sessions, closed } = usePlace(projectRoot, worktree.path)
+  const first = useAppStore(
+    (state) => firstMade(sessions, listedSessions(state).savedSessions)?.id ?? null,
   )
-  const setWorktreeExpanded = useAppStore((state) => state.setWorktreeExpanded)
+  const ready = useReadyWork(worktree)
   const deleting = useAppStore((state) => isBeingDeleted(state, worktree.path))
-  return (
-    <Collapsible
-      render={<li inert={deleting} />}
-      open={expanded}
-      onOpenChange={(open) => setWorktreeExpanded(worktree.path, open)}
-      className="not-first:mt-2"
-      data-testid="worktree"
-    >
-      <WorktreeItem
-        projectRoot={projectRoot}
-        worktree={worktree}
-        place={place}
-        expanded={expanded}
-        deleting={deleting}
-      />
-      <CollapsibleContent
-        render={<ul />}
-        className={cn(SLIDING_ROWS, deleting && 'opacity-50')}
-        data-testid="worktree-rows"
-      >
-        <PlaceSessions place={place} id={worktree.path} depth={2} />
-      </CollapsibleContent>
-    </Collapsible>
-  )
+  const row = { projectRoot, worktree, ready, deleting }
+  if (sessions.length === 0) {
+    const last = closed[0] ?? null
+    return <WorktreeItem key={last?.id ?? ''} {...row} open={null} closed={last} first />
+  }
+  return sessions.map((session) => (
+    <WorktreeItem
+      // The one it stays as the session closes and opens again.
+      key={tabKey(session)}
+      {...row}
+      open={session}
+      closed={null}
+      first={session.id === first}
+    />
+  ))
 }
 
 /**
- * What slides open below a project's row while it is expanded: the rows of
- * the sessions in its own folder, whose row is the project's (see
- * `PlaceSessions`), then its worktrees, newest first by when they were made,
- * each with the rows of its sessions.
+ * The rows below a project's: of the open sessions in its own folder, whose
+ * row is the project's; of its worktrees, newest first by when they were
+ * made; and then of its closed sessions, behind one row (see
+ * `ClosedSessions`).
  */
 export function ProjectRows({ project }: { project: ListedProject }) {
-  const place = usePlace(project.root, null)
+  const { sessions } = usePlace(project.root, null)
+  const branch = useAppStore((state) => placeBranch(state, project.root, null))
   const listed = useAppStore((state) => state.worktrees[project.root])
   const known = useAppStore((state) => state.knownWorktrees)
   const withSessions = useAppStore(
@@ -81,11 +65,14 @@ export function ProjectRows({ project }: { project: ListedProject }) {
     [listed, withSessions, known],
   )
   return (
-    <CollapsibleContent render={<ul />} className={SLIDING_ROWS} data-testid="project-rows">
-      <PlaceSessions place={place} id={project.root} depth={1} />
+    <ul className="mt-2 flex min-w-0 flex-col gap-2 empty:hidden" data-testid="project-rows">
+      {sessions.map((session) => (
+        <SessionItem key={tabKey(session)} session={session} branch={branch} />
+      ))}
       {rows.map((worktree) => (
         <WorktreeEntry key={worktree.path} projectRoot={project.root} worktree={worktree} />
       ))}
-    </CollapsibleContent>
+      <ClosedSessions projectRoot={project.root} />
+    </ul>
   )
 }

@@ -1,7 +1,9 @@
 import { ListVideoIcon } from 'lucide-react'
 import { AUTO_START_LIMITS, AUTO_START_OFF } from '../../../shared/auto-start'
 import { useMessages } from '../../lib/messages'
+import { cn } from '../../lib/utils'
 import { useWorkQueue } from '../../store/work-queue-store'
+import { BUTTON_CLASS } from '../navigation-button'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -34,7 +36,7 @@ export function AutoStartMenu() {
                 <Button
                   variant="ghost"
                   size={on ? 'sm' : 'icon-sm'}
-                  className="shrink-0 [app-region:no-drag]"
+                  className={cn('shrink-0', BUTTON_CLASS)}
                   aria-label={t.tasks.autoStart}
                   data-testid="auto-start"
                   data-limit={limit}

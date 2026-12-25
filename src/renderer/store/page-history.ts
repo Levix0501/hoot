@@ -1,19 +1,27 @@
 /**
- * What the window shows: in its main area a session, an open file or a web
- * page, in the panes of its row of tabs, a project's own page, which stands
- * for the project while no tab is open in it, the Tasks page or the Routines
- * page, or in place of the sidebar and the main area the settings. A file's
- * page names its folder by its key (see `folderKey`), a web page its row of
- * tabs, with its browser tab's id (see `browser-store.ts`), and a project's
- * its root, another computer's as `remotePath` makes it.
+ * The pages a project has of its own: its default page, which also stands
+ * for the project while no tab is open in it, its tasks and its routines.
+ */
+export type ProjectPageKind = 'project' | 'tasks' | 'routines'
+
+/** A project's own page, by the project's root, another computer's as `remotePath` makes it. */
+export interface ProjectPage {
+  kind: ProjectPageKind
+  root: string
+}
+
+/**
+ * What the window shows: in its main area a session, an open file, a web
+ * page or a project's own page, in the panes of its row of tabs, or in place
+ * of the sidebar and the main area the settings. A file's page names its
+ * folder by its key (see `folderKey`), and a web page its row of tabs, with
+ * its browser tab's id (see `browser-store.ts`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
   | { kind: 'file'; folder: string; path: string }
   | { kind: 'browser'; strip: string; id: string }
-  | { kind: 'project'; root: string }
-  | { kind: 'tasks' }
-  | { kind: 'routines' }
+  | ProjectPage
   | { kind: 'settings' }
 
 export function sessionPage(sessionId: string): Page {
@@ -28,22 +36,16 @@ export function browserPage(strip: string, id: string): Page {
   return { kind: 'browser', strip, id }
 }
 
-export function projectPage(root: string): Page {
-  return { kind: 'project', root }
+/** A project's own page: its default page, or the one of `kind`. */
+export function projectPage(root: string, kind: ProjectPageKind = 'project'): ProjectPage {
+  return { kind, root }
 }
-
-export const tasksPage: Page = { kind: 'tasks' }
-
-export const routinesPage: Page = { kind: 'routines' }
 
 export const settingsPage: Page = { kind: 'settings' }
 
-export function isTasksPage(page: Page | null): boolean {
-  return page?.kind === 'tasks'
-}
-
-export function isRoutinesPage(page: Page | null): boolean {
-  return page?.kind === 'routines'
+/** Whether a page is one of a project's own. */
+export function isProjectPage(page: Page): page is ProjectPage {
+  return page.kind === 'project' || page.kind === 'tasks' || page.kind === 'routines'
 }
 
 export function isSettingsPage(page: Page | null): boolean {
@@ -61,11 +63,9 @@ export function samePage(a: Page | null, b: Page | null): boolean {
     case 'browser':
       return b.kind === 'browser' && b.id === a.id
     case 'project':
-      return b.kind === 'project' && b.root === a.root
     case 'tasks':
-      return b.kind === 'tasks'
     case 'routines':
-      return b.kind === 'routines'
+      return b.kind === a.kind && b.root === a.root
     case 'settings':
       return b.kind === 'settings'
   }

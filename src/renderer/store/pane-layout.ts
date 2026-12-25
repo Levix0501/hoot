@@ -1,3 +1,5 @@
+import type { ProjectPageKind } from './page-history'
+
 /**
  * How the tabs of a row (see `tabStrip`) are laid out in panes: a tree whose
  * leaves are panes and whose other nodes, splits, lay their children out side
@@ -10,10 +12,15 @@
 
 /**
  * A tab: a session's, by its tab key (see `tabKey`), a file's, by its path
- * in its folder, or a web page's, by its browser tab's id (see
- * `browser-store.ts`).
+ * in its folder, a web page's, by its browser tab's id (see
+ * `browser-store.ts`), or one of a project's own pages, in the row of the
+ * project's own folder, which is open for as long as it has its tab.
  */
-export type PaneTab = `session:${string}` | `file:${string}` | `browser:${string}`
+export type PaneTab =
+  | `session:${string}`
+  | `file:${string}`
+  | `browser:${string}`
+  | `page:${ProjectPageKind}`
 
 export function sessionTab(key: string): PaneTab {
   return `session:${key}`
@@ -27,15 +34,23 @@ export function browserTab(id: string): PaneTab {
   return `browser:${id}`
 }
 
+export function projectPageTab(page: ProjectPageKind): PaneTab {
+  return `page:${page}`
+}
+
 /** What a tab stands for. */
 export type TabTarget =
   | { kind: 'session'; key: string }
   | { kind: 'file'; path: string }
   | { kind: 'browser'; id: string }
+  | { kind: 'page'; page: ProjectPageKind }
 
 export function tabTarget(tab: PaneTab): TabTarget {
   if (tab.startsWith('session:')) return { kind: 'session', key: tab.slice('session:'.length) }
   if (tab.startsWith('browser:')) return { kind: 'browser', id: tab.slice('browser:'.length) }
+  if (tab.startsWith('page:')) {
+    return { kind: 'page', page: tab.slice('page:'.length) as ProjectPageKind }
+  }
   return { kind: 'file', path: tab.slice('file:'.length) }
 }
 
@@ -621,11 +636,16 @@ export function toggleZoom(layout: PaneLayout): PaneLayout {
   return { ...layout, zoomed: focusedPane(layout) }
 }
 
+/** Whether a layout holds a tab of a project's own page. */
+export function hasProjectPage(layout: PaneLayout): boolean {
+  return layoutTabs(layout).some((tab) => tabTarget(tab).kind === 'page')
+}
+
 /**
- * The layout holding just the tabs `open` holds: without the others, and
- * with those it lacks in its focused pane, after the tabs there; panes
- * without tabs leave it, but `keep`. `null` once it has no tab and nothing
- * to keep.
+ * The layout holding just the tabs `open` holds, and its tabs of a project's
+ * own pages, which are open there alone: without the others, and with those
+ * it lacks in its focused pane, after the tabs there; panes without tabs
+ * leave it, but `keep`. `null` once it has no tab and nothing to keep.
  */
 export function withOpenTabs(
   layout: PaneLayout,
@@ -635,7 +655,7 @@ export function withOpenTabs(
   const wanted = new Set(open)
   let kept = layout
   for (const tab of layoutTabs(layout)) {
-    if (!wanted.has(tab)) kept = removeTab(kept, tab, keep)
+    if (!wanted.has(tab) && tabTarget(tab).kind !== 'page') kept = removeTab(kept, tab, keep)
   }
   for (const [id, pane] of Object.entries(kept.panes)) {
     if (pane.tabs.length === 0 && id !== keep) kept = removePane(kept, id)

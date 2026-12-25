@@ -2,18 +2,14 @@ import { ChevronRightIcon, HistoryIcon } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { useMessages } from '../lib/messages'
-import {
-  sessionsSummary,
-  sessionState,
-  stateDescription,
-  type SessionsSummary,
-  type SessionState,
-} from '../lib/session-state'
+import { sessionState, stateDescription, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
   closedSessionsOf,
   currentSessionId,
+  foldedSessions,
   isSessionRunning,
+  placeBranch,
   shownSessionName,
   useAppStore,
   type AppState,
@@ -22,13 +18,12 @@ import {
 import { layoutTabs, tabTarget } from '../store/pane-layout'
 import { inTabOrder, tabKey } from '../store/session-order'
 import { listedSessions } from '../store/worktree-rows'
+import { PLACE_ROW, PlaceTitle, TWO_LINES } from './project-item'
 import { AgentIcon } from './provider-icon'
-import { ScrollingText } from './scrolling-text'
-import { SavedSessionMenu, SessionMenu } from './session-menus'
+import { menuSession, renameSession, SavedSessionMenu, SessionMenu } from './session-menus'
 import {
   ArchiveButtonRoom,
   LIGHT_UNDER_CLOSE,
-  ROW_WITH_CLOSE,
   SessionArchiveButton,
   SessionCloseButton,
 } from './session-row-actions'
@@ -40,39 +35,26 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
 /*
  * A place is where sessions run in a project: its own folder, whose row is
- * the project's, or one of its worktrees, with a row of its own below the
- * project's sessions. Below a place's row, each of its open sessions has a
- * row, then a row with the number of its closed ones lists them (see
- * `PlaceSessions`); but a worktree with one session, open or closed, has
- * no rows below its own, which is the session's too (see `WorktreeItem`).
+ * the project's, or one of its worktrees. Below the project's row, each open
+ * session of a place has a row of its own, with the place's branch under its
+ * name: one in the project's own folder a `SessionItem`, one in a worktree a
+ * `WorktreeItem`, which leads to what can be done with the worktree too. The
+ * closed ones are behind one row after them all (see `ClosedSessions`).
  */
 
 /**
- * What slides open and closed below a row or a group's title, as the sidebar
- * itself slides, or shows and hides at once when the system reduces motion.
+ * What slides open and closed below the row of a project's closed sessions
+ * as the sidebar itself slides, or shows and hides at once when the system
+ * reduces motion, its rows as far apart as those above.
  * What reaches more than 2px past it is cut off, so that the focus ring of a
  * row, 2px wide, shows whole, also at its top and bottom. (Chromium keeps
  * such a margin only when the sides are cut off too.)
  */
-export const SLIDING =
-  'h-(--collapsible-panel-height) min-w-0 overflow-clip transition-[height] duration-200 ease-linear [overflow-clip-margin:2px] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:duration-0'
+const SLIDING_ROWS =
+  'flex h-(--collapsible-panel-height) min-w-0 flex-col gap-2 overflow-clip transition-[height] duration-200 ease-linear [overflow-clip-margin:2px] data-ending-style:h-0 data-starting-style:h-0 motion-reduce:duration-0 [&>:first-child]:mt-2'
 
-/**
- * The rows below a row, which slide open and closed. Like the projects'
- * rows, they are 1px apart, and 1px below that row.
- */
-export const SLIDING_ROWS = `${SLIDING} flex flex-col gap-px [&>:first-child]:mt-px`
-
-/**
- * How far in a row below a project's starts, by its depth: 1 for the rows of
- * the sessions in the project's own folder and those of its worktrees, where
- * a worktree's chevron is, and 2 for the rows of a worktree's sessions,
- * whose icons line up with the worktree's name.
- */
-export const INSET = { 1: 'pl-[22px]', 2: 'pl-[44px]' } as const
-
-/** The depth of a row below a project's (see `INSET`). */
-export type Depth = keyof typeof INSET
+/** How far in a row below a project's starts, whose icon lines up with the project's name. */
+export const INSET = 'pl-[22px]'
 
 /**
  * A chevron that points at what follows it while what it expands is
@@ -80,7 +62,7 @@ export type Depth = keyof typeof INSET
  * Its box turns rather than the icon itself, which Chromium would turn
  * without the GPU.
  */
-export function Chevron({ expanded, className }: { expanded: boolean; className?: string }) {
+function Chevron({ expanded, className }: { expanded: boolean; className?: string }) {
   return (
     <span
       className={cn(
@@ -116,15 +98,11 @@ function openSessionsOf(
 }
 
 /** A place's sessions, as the rows of the sidebar show them. */
-export interface Place {
+interface Place {
   /** Its open sessions, in the order of their tabs. */
   sessions: UiSession[]
   /** Its saved sessions that are not open, the one opened last first. */
   closed: SavedSessionInfo[]
-  /** The light of its open sessions; `null` without them. */
-  summary: SessionsSummary | null
-  /** Whether the session shown is one of its own. */
-  current: boolean
 }
 
 /** A place's sessions (see `Place`), those of a worktree being deleted as they were (see `listedSessions`). */
@@ -137,13 +115,7 @@ export function usePlace(projectRoot: string, path: string | null): Place {
   const closed = useAppStore(
     useShallow((state) => closedSessionsOf(listedSessions(state), projectRoot, path)),
   )
-  const shown = useAppStore(currentSessionId)
-  return {
-    sessions,
-    closed,
-    summary: sessionsSummary(sessions.map((session) => sessionState(session))),
-    current: sessions.some((session) => session.id === shown),
-  }
+  return { sessions, closed }
 }
 
 /**
@@ -165,25 +137,25 @@ export function LeftLight({ state, testId }: { state: SessionState; testId: stri
 }
 
 /**
- * An open session's row below its place's: the light of its state, as its
- * tab shows it, then the agent's icon (see `LIGHT_LEFT`) and the session's
- * name, both a little smaller than a place's; at the row's right end, how
- * long its agent has been where it is (see `UiSession.stateSince`), which a
- * Terminal session, whose light changes with every command, does not show.
- * While the pointer is on the row, that gives way to its close button,
- * which closes the session as its tab's does, and for a saved session, the
- * archive button shows left of it. Cut off, the name scrolls while the
- * pointer is on the row (see `ScrollingText`). A click shows the session,
- * and a double click renames it; its context menu is the one of its tab.
+ * The row of an open session in a project's own folder: the light of its
+ * state, as its tab shows it, then the agent's icon (see `LIGHT_LEFT`), the
+ * session's name, and under it the branch checked out in the folder; at the
+ * row's right end, how long its agent has been where it is (see
+ * `UiSession.stateSince`), which a Terminal session, whose light changes with
+ * every command, does not show. While the pointer is on the row, that gives
+ * way to its close button, which closes the session as its tab's does, and
+ * for a saved session, the archive button shows left of it. Cut off, the name
+ * scrolls while the pointer is on the row (see `ScrollingText`). A click
+ * shows the session, and a double click renames it; its context menu is the
+ * one of its tab.
  */
-function SessionItem({ session, depth }: { session: UiSession; depth: Depth }) {
+export function SessionItem({ session, branch }: { session: UiSession; branch: string | null }) {
   const current = useAppStore((state) => currentSessionId(state) === session.id)
   const selectSession = useAppStore((state) => state.selectSession)
-  const startRenaming = useAppStore((state) => state.startRenaming)
-  const startRenamingSaved = useAppStore((state) => state.startRenamingSavedSession)
   const name = useAppStore((state) => shownSessionName(state, session))
   const state = sessionState(session)
   const savedId = session.savedSessionId
+  const twoLines = branch !== null
 
   return (
     <ContextMenu>
@@ -200,14 +172,17 @@ function SessionItem({ session, depth }: { session: UiSession; depth: Depth }) {
         <SidebarMenuButton
           render={<button type="button" />}
           isActive={current}
-          className={cn('cursor-default text-[13px]', INSET[depth], ROW_WITH_CLOSE)}
+          className={cn(PLACE_ROW, INSET, twoLines && TWO_LINES)}
           onClick={() => selectSession(session.id)}
-          onDoubleClick={() =>
-            savedId === null ? startRenaming(session.id) : startRenamingSaved(savedId)
-          }
+          onDoubleClick={() => renameSession(menuSession(session))}
           data-testid="session-item-button"
         >
-          <span className="relative flex size-4 shrink-0 items-center justify-center">
+          <span
+            className={cn(
+              'relative flex size-4 shrink-0 items-center justify-center',
+              twoLines && 'mt-0.5',
+            )}
+          >
             <AgentIcon
               toolId={session.toolId}
               providerId={session.providerId}
@@ -215,14 +190,7 @@ function SessionItem({ session, depth }: { session: UiSession; depth: Depth }) {
             />
             <LeftLight state={state} testId="session-light" />
           </span>
-          <ScrollingText
-            className="flex-auto"
-            fade="1.25rem"
-            data-session-name=""
-            data-testid="session-item-name"
-          >
-            {name}
-          </ScrollingText>
+          <PlaceTitle name={name} branch={branch} scrolling testId="session-item" />
           {savedId !== null && <ArchiveButtonRoom open />}
           {session.toolId !== 'shell' && session.stateSince !== null ? (
             <TimeAgo
@@ -271,15 +239,18 @@ export const GREY =
   'text-muted-foreground hover:text-muted-foreground active:text-muted-foreground data-active:text-muted-foreground'
 
 /**
- * A saved session's row in the list of its place's closed sessions, grey:
- * the agent's icon, faded, and the session's name. A click opens it again,
+ * A closed session's row among those of its project, grey: the agent's icon,
+ * faded, the session's name, under it the branch of the folder it ran in, and
+ * at its right end how long ago it was last opened. A click opens it again,
  * where it continues its conversation, and its row joins those of the open
- * sessions. While the pointer is on the row, its archive button shows at
- * its end. Its context menu is the one of its tab.
+ * sessions. While the pointer is on the row, its archive button shows in the
+ * place of the time. Its context menu is the one of its tab.
  */
-function ClosedSessionItem({ saved, depth }: { saved: SavedSessionInfo; depth: Depth }) {
+function ClosedSessionItem({ saved }: { saved: SavedSessionInfo }) {
   const openSavedSession = useAppStore((state) => state.openSavedSession)
+  const branch = useAppStore((state) => placeBranch(state, saved.projectRoot, saved.worktreePath))
   const name = chatName(saved)
+  const twoLines = branch !== null
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -291,24 +262,25 @@ function ClosedSessionItem({ saved, depth }: { saved: SavedSessionInfo; depth: D
       >
         <SidebarMenuButton
           render={<button type="button" />}
-          className={cn('cursor-default text-[13px]', GREY, INSET[depth], ROW_WITH_CLOSE)}
+          className={cn(PLACE_ROW, GREY, INSET, twoLines && TWO_LINES)}
           onClick={() => openSavedSession(saved.id)}
           data-testid="closed-session-item-button"
         >
-          <AgentIcon
-            toolId={saved.toolId}
-            providerId={saved.providerId}
-            className="size-3.5 opacity-50"
-          />
-          <ScrollingText
-            className="flex-auto"
-            fade="1.25rem"
-            data-session-name=""
-            data-testid="closed-session-item-name"
+          <span
+            className={cn('flex size-4 shrink-0 items-center justify-center', twoLines && 'mt-0.5')}
           >
-            {name}
-          </ScrollingText>
-          <ArchiveButtonRoom open={false} />
+            <AgentIcon
+              toolId={saved.toolId}
+              providerId={saved.providerId}
+              className="size-3.5 opacity-50"
+            />
+          </span>
+          <PlaceTitle name={name} branch={branch} scrolling testId="closed-session-item" />
+          <TimeAgo
+            at={saved.lastOpenedAt}
+            className={cn('leading-5', LIGHT_UNDER_CLOSE)}
+            testId="closed-session-time"
+          />
         </SidebarMenuButton>
         {/* Grey as the row, but while the pointer is on it. */}
         <SessionArchiveButton
@@ -325,40 +297,34 @@ function ClosedSessionItem({ saved, depth }: { saved: SavedSessionInfo; depth: D
 }
 
 /**
- * The row after a place's open sessions while it has closed ones, grey: how
- * many there are, which a click lists below it, the one opened last first,
- * or hides again. `place` is the place's key: a worktree's path, or for a
- * project's own folder, the project's root.
+ * The last row of a project while it has closed sessions that no row above
+ * shows (see `foldedSessions`), grey: how many there are, which a click lists
+ * below it, the one opened last first, or hides again.
  */
-function ClosedSessions({
-  place,
-  closed,
-  depth,
-}: {
-  place: string
-  closed: readonly SavedSessionInfo[]
-  depth: Depth
-}) {
+export function ClosedSessions({ projectRoot }: { projectRoot: string }) {
   const t = useMessages()
-  const shown = useAppStore((state) => state.shownClosedSessions.has(place))
+  const closed = useAppStore(useShallow((state) => foldedSessions(state, projectRoot)))
+  const shown = useAppStore((state) => state.shownClosedSessions.has(projectRoot))
   const setShown = useAppStore((state) => state.setClosedSessionsShown)
   if (closed.length === 0) return null
   return (
     <Collapsible
       render={<li />}
       open={shown}
-      onOpenChange={(open) => setShown(place, open)}
+      onOpenChange={(open) => setShown(projectRoot, open)}
       data-testid="closed-sessions"
     >
       <CollapsibleTrigger
         render={
           <SidebarMenuButton
-            className={cn('cursor-default text-xs', GREY, INSET[depth])}
+            className={cn('cursor-default text-xs', GREY, INSET)}
             data-testid="closed-sessions-button"
           />
         }
       >
-        <HistoryIcon className="size-3.5" />
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          <HistoryIcon className="size-3.5" />
+        </span>
         <span className="tabular-nums" data-testid="closed-sessions-count">
           {t.sessions.closed(closed.length)}
         </span>
@@ -366,25 +332,9 @@ function ClosedSessions({
       </CollapsibleTrigger>
       <CollapsibleContent render={<ul />} className={SLIDING_ROWS}>
         {closed.map((saved) => (
-          <ClosedSessionItem key={saved.id} saved={saved} depth={depth} />
+          <ClosedSessionItem key={saved.id} saved={saved} />
         ))}
       </CollapsibleContent>
     </Collapsible>
-  )
-}
-
-/**
- * The rows below a place's row: one for each of its open sessions, in the
- * order of their tabs, then while it has closed ones, the row that lists
- * them (see `ClosedSessions`). `id` is the place's key there.
- */
-export function PlaceSessions({ place, id, depth }: { place: Place; id: string; depth: Depth }) {
-  return (
-    <>
-      {place.sessions.map((session) => (
-        <SessionItem key={session.id} session={session} depth={depth} />
-      ))}
-      <ClosedSessions place={id} closed={place.closed} depth={depth} />
-    </>
   )
 }

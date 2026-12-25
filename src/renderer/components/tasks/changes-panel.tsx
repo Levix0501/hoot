@@ -8,8 +8,8 @@ import { rowOf } from './fly'
 import { ChangesTitle, ChangesView, useItemChanges } from './work-changes'
 import { useWorkItem } from './work-panel'
 
-/** The attribute the changes' panel has, which what happens on the page around it goes by. */
-export const CHANGES_PANEL = 'data-changes-panel'
+/** The attribute the changes' panel has, which tells it from other dialogs. */
+const CHANGES_PANEL = 'data-changes-panel'
 
 /**
  * An issue's changes (see `ChangesView`) over the main area (see

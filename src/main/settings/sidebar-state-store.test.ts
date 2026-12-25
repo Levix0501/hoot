@@ -77,76 +77,6 @@ describe('SidebarStateStore', () => {
   })
 })
 
-describe('SidebarStateStore: collapsed projects', () => {
-  it('has every project expanded when nothing was saved, without writing anything', () => {
-    expect(new SidebarStateStore(directory).collapsedProjects).toEqual([])
-    expect(fs.existsSync(file)).toBe(false)
-  })
-
-  it('saves which projects are collapsed, and keeps them across instances', () => {
-    const first = new SidebarStateStore(directory)
-    first.setProjectCollapsed(3, true)
-    first.setProjectCollapsed(1, true)
-    expect(first.collapsedProjects).toEqual([3, 1])
-    expect(saved()).toEqual({ collapsedProjects: [3, 1] })
-    expect(new SidebarStateStore(directory).collapsedProjects).toEqual([3, 1])
-
-    first.setProjectCollapsed(3, false)
-    expect(saved()).toEqual({ collapsedProjects: [1] })
-    expect(new SidebarStateStore(directory).collapsedProjects).toEqual([1])
-  })
-
-  it('writes nothing when a project is already in the state asked for', () => {
-    const store = new SidebarStateStore(directory)
-    store.setProjectCollapsed(2, false)
-    expect(fs.existsSync(file)).toBe(false)
-    store.setProjectCollapsed(2, true)
-    fs.writeFileSync(file, JSON.stringify({ collapsedProjects: [2], marker: true }))
-    store.setProjectCollapsed(2, true)
-    expect(saved()).toEqual({ collapsedProjects: [2], marker: true })
-  })
-
-  it('forgets the projects that are no longer in the list, so that they are expanded when added again', () => {
-    const store = new SidebarStateStore(directory)
-    for (const id of [1, 2, 3]) store.setProjectCollapsed(id, true)
-    store.retainProjects([1, 3, 4])
-    expect(store.collapsedProjects).toEqual([1, 3])
-    expect(saved()).toEqual({ collapsedProjects: [1, 3] })
-    expect(new SidebarStateStore(directory).collapsedProjects).toEqual([1, 3])
-
-    // Nothing to forget: the file is left as it is.
-    fs.writeFileSync(file, JSON.stringify({ collapsedProjects: [1, 3], marker: true }))
-    store.retainProjects([1, 3])
-    expect(saved()).toEqual({ collapsedProjects: [1, 3], marker: true })
-  })
-
-  it('shares settings.json with the sidebar state and the launch settings', () => {
-    const launch = new LaunchSettingsStore(directory)
-    const sidebar = new SidebarStateStore(directory)
-    launch.setYoloMode(false)
-    sidebar.setProjectCollapsed(5, true)
-    sidebar.setOpen(false)
-    expect(saved()).toMatchObject({
-      launchSettings: { yoloMode: false },
-      collapsedProjects: [5],
-      sidebarCollapsed: true,
-    })
-    const reopened = new SidebarStateStore(directory)
-    expect(reopened.open).toBe(false)
-    expect(reopened.collapsedProjects).toEqual([5])
-  })
-
-  it('leaves out saved values that are not project ids', () => {
-    writeSettings({ collapsedProjects: [1, 'two', 3.5, -4, 0, null, 6] })
-    expect(new SidebarStateStore(directory).collapsedProjects).toEqual([1, 6])
-    writeSettings({ collapsedProjects: 'all' })
-    const store = new SidebarStateStore(directory)
-    expect(store.collapsedProjects).toEqual([])
-    store.setProjectCollapsed(7, true)
-    expect(saved()).toEqual({ collapsedProjects: [7] })
-  })
-})
-
 describe('SidebarStateStore: width', () => {
   it('is 275 pixels wide when nothing was saved, without writing anything', () => {
     expect(new SidebarStateStore(directory).width).toBe(275)
@@ -193,12 +123,10 @@ describe('SidebarStateStore: width', () => {
     const sidebar = new SidebarStateStore(directory)
     sidebar.setOpen(false)
     sidebar.setWidth(400)
-    sidebar.setProjectCollapsed(2, true)
-    expect(saved()).toEqual({ sidebarCollapsed: true, sidebarWidth: 400, collapsedProjects: [2] })
+    expect(saved()).toEqual({ sidebarCollapsed: true, sidebarWidth: 400 })
     const reopened = new SidebarStateStore(directory)
     expect(reopened.open).toBe(false)
     expect(reopened.width).toBe(400)
-    expect(reopened.collapsedProjects).toEqual([2])
   })
 })
 
@@ -208,15 +136,22 @@ describe('SidebarStateStore: shown project', () => {
     expect(fs.existsSync(file)).toBe(false)
   })
 
-  it('saves the project shown, apart from those collapsed, across instances', () => {
+  it('saves the project shown, and keeps it across instances', () => {
     const first = new SidebarStateStore(directory)
-    first.setProjectCollapsed(2, true)
     first.setProject('/Users/dev/storefront')
     expect(first.project).toBe('/Users/dev/storefront')
-    expect(saved()).toEqual({ collapsedProjects: [2], sidebarProject: '/Users/dev/storefront' })
-    const reopened = new SidebarStateStore(directory)
-    expect(reopened.project).toBe('/Users/dev/storefront')
-    expect(reopened.collapsedProjects).toEqual([2])
+    expect(saved()).toEqual({ sidebarProject: '/Users/dev/storefront' })
+    expect(new SidebarStateStore(directory).project).toBe('/Users/dev/storefront')
+  })
+
+  it('leaves alone which projects an earlier version kept collapsed', () => {
+    writeSettings({ collapsedProjects: [2], collapsedComputers: ['ab'.repeat(32)] })
+    new SidebarStateStore(directory).setProject('/Users/dev/storefront')
+    expect(saved()).toEqual({
+      collapsedProjects: [2],
+      collapsedComputers: ['ab'.repeat(32)],
+      sidebarProject: '/Users/dev/storefront',
+    })
   })
 
   it('shows it also where an earlier version left its Chats tab chosen', () => {
@@ -263,40 +198,5 @@ describe('SidebarStateStore: hidden tabs', () => {
     expect(new SidebarStateStore(directory).hiddenProjects).toEqual(['/Users/dev/infra'])
     writeSettings({ hiddenProjects: 'all' })
     expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
-  })
-})
-
-describe("SidebarStateStore: other computers' groups", () => {
-  const macMini = 'ab'.repeat(32)
-  const studioPc = 'cd'.repeat(32)
-
-  it('has every computer expanded when nothing was saved', () => {
-    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([])
-    expect(fs.existsSync(file)).toBe(false)
-  })
-
-  it('saves which computers are collapsed across instances, and forgets removed ones', () => {
-    const first = new SidebarStateStore(directory)
-    first.setComputerCollapsed(macMini, true)
-    first.setComputerCollapsed(studioPc, true)
-    expect(saved()).toEqual({ collapsedComputers: [macMini, studioPc] })
-    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([macMini, studioPc])
-
-    first.setComputerCollapsed(macMini, false)
-    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([studioPc])
-
-    first.retainComputers([macMini])
-    expect(new SidebarStateStore(directory).collapsedComputers).toEqual([])
-  })
-
-  it('leaves out saved values that are not computer ids, and writes nothing needlessly', () => {
-    writeSettings({ collapsedComputers: [macMini, 'Mac mini', 'AB'.repeat(32), 3, null] })
-    const store = new SidebarStateStore(directory)
-    expect(store.collapsedComputers).toEqual([macMini])
-    fs.writeFileSync(file, JSON.stringify({ collapsedComputers: [macMini], marker: true }))
-    store.setComputerCollapsed(macMini, true)
-    store.setComputerCollapsed(studioPc, false)
-    store.retainComputers([macMini, studioPc])
-    expect(saved()).toEqual({ collapsedComputers: [macMini], marker: true })
   })
 })

@@ -124,17 +124,17 @@ import {
   emptyHistory,
   filePage,
   forget,
+  isProjectPage,
   isSettingsPage,
   projectPage,
-  routinesPage,
   samePage,
   sessionPage,
   settingsPage,
   step,
-  tasksPage,
   visit,
   type Page,
   type PageHistory,
+  type ProjectPage,
 } from './page-history'
 import {
   focusEditor,
@@ -153,6 +153,7 @@ import {
   fileTab,
   focusedPane,
   focusPane as focusPaneIn,
+  hasProjectPage,
   layoutTabs,
   movedDivider,
   neighborPane,
@@ -162,7 +163,9 @@ import {
   paneOf,
   placeTab,
   placeTabBeside,
+  projectPageTab,
   removePane,
+  removeTab,
   renameTabs,
   resizeSplit,
   sessionTab,
@@ -485,18 +488,9 @@ export interface AppState {
    * slides out and back in as well.
    */
   sidebarEdgeDragging: boolean
-  /** The projects collapsed in the sidebar, by id; every other project is expanded. */
-  collapsedProjects: ReadonlySet<number>
   /**
-   * Whether each worktree expanded or collapsed in the sidebar since Hoot
-   * opened is expanded, by path; every other worktree is expanded while it
-   * has open sessions (see `isWorktreeExpanded`).
-   */
-  toggledWorktrees: ReadonlyMap<string, boolean>
-  /**
-   * The places whose closed sessions the sidebar lists, by a worktree's path
-   * or, for a project's own folder, the project's root; every other place's
-   * show only as their number.
+   * The projects whose closed sessions the sidebar lists, by their roots;
+   * every other one's show only as their number (see `foldedSessions`).
    */
   shownClosedSessions: ReadonlySet<string>
   /** Whether the window is in full screen. */
@@ -676,7 +670,8 @@ export interface AppState {
   splitWithTab(strip: string, tab: PaneTab, paneId: string, side: Side): void
   /**
    * Closes a tab: its session, as closing the session does, its file once its
-   * edits are saved, its web page, or its issue.
+   * edits are saved, its web page, or its project's own page, where that one
+   * closes (see `pageCloses`).
    */
   closeTab(strip: string, tab: PaneTab): void
   /**
@@ -747,7 +742,7 @@ export interface AppState {
   setPaneResizing(resizing: boolean): void
   /** Notes the session an issue's panel shows on the Tasks page; `null` once it shows none. */
   setWorkPanelSession(id: string | null): void
-  /** Notes the issue whose panel is open on the Tasks page; `null` once none is. */
+  /** Opens the panel of an issue over the Tasks page (see `WorkPanel`); with `null`, closes it. */
   setWorkPanelIssue(issueId: number | null): void
   runShortcut(shortcut: SessionShortcut): void
   runMenuCommand(command: SessionCommand): void
@@ -770,9 +765,9 @@ export interface AppState {
   leaveSettings(): void
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
-  /** Shows the Tasks page. */
+  /** Shows the tasks of the project the sidebar shows, in a tab of the project's. */
   showTasks(): void
-  /** Shows the Routines page. */
+  /** Shows the routines of the project the sidebar shows, in a tab of the project's. */
   showRoutines(): void
   /**
    * Creates an issue from what is given, as the Tasks page queues one;
@@ -800,11 +795,13 @@ export interface AppState {
   /**
    * Shows a project in the sidebar, by its root, and saves it, and in the
    * main area: of the tabs open in the project, the one shown last where it
-   * can, which takes the keyboard focus, or without any, the project's own
+   * can, which takes the keyboard focus, or without any, the project's default
    * page (see `pageOfProject`). A project whose tab is hidden has it back, as
    * whenever one shows.
    */
   showSidebarProject(root: string): void
+  /** Shows a project's default page, by its root, in a tab of the project's. */
+  showProjectPage(root: string): void
   /**
    * Hides the tab of a project, by its root, and saves it; the project's
    * sessions go on. In place of the project shown, another one shows (see
@@ -813,20 +810,8 @@ export interface AppState {
   hideProject(root: string): void
   /** Hides every project's tab but that of the project `root`, which then shows. */
   hideOtherProjects(root: string): void
-  /** Expands or collapses a project in the sidebar, and saves its state. */
-  setProjectExpanded(projectId: number, expanded: boolean): void
-  /**
-   * Expands a project in the sidebar, so that the rows of its sessions and
-   * worktrees show, and for another computer's project, that computer's group.
-   */
-  expandProject(projectRoot: string): void
-  /** Expands or collapses a worktree in the sidebar until Hoot quits. */
-  setWorktreeExpanded(path: string, expanded: boolean): void
-  /**
-   * Lists or hides the closed sessions of a place in the sidebar until Hoot
-   * quits: a worktree, by its path, or a project's own folder, by its root.
-   */
-  setClosedSessionsShown(place: string, shown: boolean): void
+  /** Lists or hides a project's closed sessions in the sidebar until Hoot quits. */
+  setClosedSessionsShown(projectRoot: string, shown: boolean): void
   /** Closes a session, as its × does (see `closeSession`). */
   requestCloseSession(id: string): void
   /**
@@ -1086,24 +1071,25 @@ function disposeTerminal(id: string): void {
 
 /**
  * The session the main area shows, or `null` when it shows a file, a web
- * page, a project's own page, the Tasks or the Routines page or the empty
- * page, or when the window shows the settings.
+ * page, a project's own page or the empty page, or when the window shows the
+ * settings.
  */
 export function currentSessionId(state: Pick<AppState, 'currentPage'>): string | null {
   return state.currentPage?.kind === 'session' ? state.currentPage.sessionId : null
 }
 
 /**
- * The row of tabs and the tab of a page that shows one: a session's page, an
- * open file's or a web page's.
+ * The row of tabs and the tab of a page: any but the settings. A project's
+ * own pages are in the row of the project's own folder.
  */
 export function pageTab(
   state: Pick<AppState, 'sessions'>,
   page: Page | null,
 ): { strip: string; tab: PaneTab } | null {
-  if (page?.kind === 'file') return { strip: page.folder, tab: fileTab(page.path) }
-  if (page?.kind === 'browser') return { strip: page.strip, tab: browserTab(page.id) }
-  if (page?.kind !== 'session') return null
+  if (page === null || page.kind === 'settings') return null
+  if (isProjectPage(page)) return { strip: page.root, tab: projectPageTab(page.kind) }
+  if (page.kind === 'file') return { strip: page.folder, tab: fileTab(page.path) }
+  if (page.kind === 'browser') return { strip: page.strip, tab: browserTab(page.id) }
   const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
   return session === undefined
     ? null
@@ -1128,6 +1114,7 @@ export function tabPage(
   const target = tabTarget(tab)
   if (target.kind === 'file') return filePage(strip, target.path)
   if (target.kind === 'browser') return browserPage(strip, target.id)
+  if (target.kind === 'page') return projectPage(strip, target.page)
   const session = sessionOfTab(state.sessions, strip, target.key)
   return session === undefined ? null : sessionPage(session.id)
 }
@@ -1135,7 +1122,8 @@ export function tabPage(
 /**
  * The tabs open in a row: its sessions', in the order they started, then its
  * open files', in the order they opened, then its web pages' (`browsers`, the
- * ids of its browser tabs), in the order they opened.
+ * ids of its browser tabs), in the order they opened; but for those of a
+ * project's own pages, which only the row's layout has (see `withOpenTabs`).
  */
 export function openTabsOf(
   sessions: readonly UiSession[],
@@ -1152,7 +1140,10 @@ export function openTabsOf(
   ]
 }
 
-/** Whether a tab was opened beside the sessions of its row: a file's, or a web page's. */
+/**
+ * Whether what opens while a tab shows goes in the tab's pane, not beside it:
+ * with a file's, a web page's, or that of a project's own page.
+ */
 function openedBeside(tab: PaneTab): boolean {
   return tabTarget(tab).kind !== 'session'
 }
@@ -1164,8 +1155,9 @@ function sessionFolder(session: UiSession): PanelFolder {
 
 /**
  * The folder whose row of tabs the main area shows: the one of the session,
- * the file or the web page shown; `null` when it shows no folder's row.
- * `files` are the open files of each folder.
+ * the file or the web page shown, or the own folder of the project whose own
+ * page shows; `null` when it shows no folder's row. `files` are the open
+ * files of each folder.
  */
 export function shownFolder(
   state: Pick<AppState, 'currentPage' | 'sessions'>,
@@ -1181,6 +1173,10 @@ export function shownFolder(
       return page.folder === CHAT_TABS ? null : (files[page.folder]?.folder ?? null)
     case 'browser':
       return browserTabOf(page.id)?.folder ?? null
+    case 'project':
+    case 'tasks':
+    case 'routines':
+      return { projectRoot: page.root, worktreePath: null }
     default:
       return null
   }
@@ -1299,10 +1295,24 @@ function withTabInPane(
 }
 
 /**
+ * Whether the tab of a project's own page closes: not its default page's
+ * while that is the only tab of its row, as that page shows without any.
+ */
+export function pageCloses(
+  state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
+  { kind, root }: ProjectPage,
+): boolean {
+  if (kind !== 'project') return true
+  const layout = layoutIn(state, root)
+  return layout !== null && layoutTabs(layout).length > 1
+}
+
+/**
  * The layouts with the tab of `page`, if it has one, shown in its pane,
  * which is focused. A tab just placed in its row's layout shows there, also
  * before what it stands for is open: a file's tab goes in before its file
- * opens (see `openFile`).
+ * opens (see `openFile`). A project's own page opens as it is shown, last in
+ * the focused pane of its row.
  */
 function withPageShown(
   state: Pick<AppState, 'layouts' | 'sessions' | 'pendingPane'>,
@@ -1315,6 +1325,10 @@ function withPageShown(
     return withLayout(state.layouts, shown.strip, activateTab(raw, shown.tab))
   }
   const layout = layoutIn(state, shown.strip)
+  if (page !== null && isProjectPage(page)) {
+    const row = layout ?? newLayout(newPaneId())
+    return withLayout(state.layouts, shown.strip, placeTab(row, shown.tab, focusedPane(row)))
+  }
   return withLayout(
     state.layouts,
     shown.strip,
@@ -1673,6 +1687,24 @@ export function projectWorktreeRows(
 }
 
 /**
+ * The branch of a place of a project, a worktree by its path, or with `path`
+ * `null` the project's own folder: the one checked out there, or while HEAD
+ * is on none, the abbreviated commit; `null` until it is known, and for a
+ * folder that has none.
+ */
+export function placeBranch(
+  state: Pick<AppState, 'projectFolders' | 'worktrees' | 'knownWorktrees' | 'sessions'>,
+  projectRoot: string,
+  path: string | null,
+): string | null {
+  const name =
+    path === null
+      ? state.projectFolders[projectRoot]?.displayName
+      : projectWorktreeRows(state, projectRoot).find((row) => row.path === path)?.displayName
+  return name === undefined || name === '' ? null : name
+}
+
+/**
  * Whether a project has sessions in its own folder, which its row shows:
  * saved ones, whether or not their agents run, or any other session started
  * there.
@@ -1734,16 +1766,21 @@ export function closedProjectSessions(
 }
 
 /**
- * Whether a worktree that has sessions, open or closed, is expanded in the
- * sidebar: as it was expanded or collapsed last since Hoot opened, or else
- * while sessions are open in it.
+ * The closed sessions of a project that no row of the sidebar shows by
+ * itself, the one opened last first: all of them (see
+ * `closedProjectSessions`) but, for each worktree without an open session,
+ * the one opened last, whose row is the worktree's.
  */
-export function isWorktreeExpanded(
-  state: Pick<AppState, 'toggledWorktrees'>,
-  path: string,
-  openSessions: number,
-): boolean {
-  return state.toggledWorktrees.get(path) ?? openSessions > 0
+export function foldedSessions(
+  state: Pick<AppState, 'sessions' | 'savedSessions' | 'worktrees' | 'deletingWorktrees'>,
+  projectRoot: string,
+): SavedSessionInfo[] {
+  const shown = new Set(state.sessions.map((session) => session.worktreePath))
+  return closedProjectSessions(state, projectRoot).filter(({ worktreePath }) => {
+    if (worktreePath === null || shown.has(worktreePath)) return true
+    shown.add(worktreePath)
+    return false
+  })
 }
 
 /**
@@ -1837,21 +1874,23 @@ type PagesState = Pick<
 
 /** The row of tabs the main area shows for a project, by its root (see `projectRow`). */
 function rowOfProject(state: PagesState, root: string): string | null {
+  const own = state.layouts[root]
   return projectRow(
     root,
     orderedSessions(state),
     useFilesStore.getState().folders,
     useBrowserStore.getState().tabs,
     shownRows,
+    own !== undefined && hasProjectPage(own),
   )
 }
 
 /**
  * The page the main area shows for a project, by its root: the tab shown in
  * the focused pane of the project's row of tabs that the main area showed
- * last, or else of its first with tabs open; the project's own page while no
- * tab is open in it. Unless the user chose the project (`chosen`), another
- * computer's shows its own page also while tabs are open in it: a session
+ * last, or else of its first with tabs open; the project's default page while
+ * no tab is open in it. Unless the user chose the project (`chosen`), another
+ * computer's shows its default page also while tabs are open in it: a session
  * there is shown only once opened, as showing it fits its terminal there to
  * this window too.
  */
@@ -2109,39 +2148,16 @@ export const useAppStore = create<AppState>()((set, get) => {
     api.setSidebarProject(root)
   }
 
-  /**
-   * Expands what holds the row of a session in the sidebar: its project, also
-   * another computer's, and the worktree it runs in. A worktree collapsed by
-   * hand then follows its open sessions again, as one never collapsed does,
-   * and collapses once they are all closed (see `isWorktreeExpanded`).
-   */
-  const expandParentsOf = (id: string) => {
-    const session = findSession(id)
-    if (!session) return
-    get().expandProject(session.projectRoot)
-    const path = session.worktreePath
-    const { toggledWorktrees } = get()
-    if (path !== null && toggledWorktrees.get(path) === false) {
-      const toggled = new Map(toggledWorktrees)
-      toggled.delete(path)
-      set({ toggledWorktrees: toggled })
-    }
-  }
-
   /** The root of the project the current page is in; `undefined` for a page of no project. */
-  const currentPageRoot = (): string | undefined => {
-    const page = get().currentPage
-    return page?.kind === 'project'
-      ? page.root
-      : shownFolder(get(), useFilesStore.getState().folders)?.projectRoot
-  }
+  const currentPageRoot = (): string | undefined =>
+    shownFolder(get(), useFilesStore.getState().folders)?.projectRoot
 
   /**
    * Has the rest of the window follow the current page, which has just
    * become so, however it did. The sidebar then shows the project the page is
-   * in, also another computer's, and the row of its session; a page of no
-   * project leaves it as it is. A pane a split just added goes, as its menu
-   * does, once its row is not the one shown.
+   * in, also another computer's; a page of no project leaves it as it is. A
+   * pane a split just added goes, as its menu does, once its row is not the
+   * one shown.
    */
   const followCurrentPage = () => {
     const { currentPage: page, projects, pendingPane } = get()
@@ -2151,7 +2167,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     const root = currentPageRoot()
     if (root === undefined || !isListed(projects, root)) return
     noteSidebarProject(root)
-    if (page?.kind === 'session') expandParentsOf(page.sessionId)
   }
 
   /**
@@ -2187,7 +2202,7 @@ export const useAppStore = create<AppState>()((set, get) => {
    * Hides the tabs of projects, by their roots, and saves it. With the
    * project shown among them, `next` shows in its place: in the sidebar, and
    * in the main area where it shows a page of that project, not one of none,
-   * such as the Tasks page. While a menu is open, the page leaves the
+   * such as a file of no folder. While a menu is open, the page leaves the
    * keyboard focus alone.
    */
   const hideTabs = (roots: readonly string[], next: string) => {
@@ -2216,9 +2231,10 @@ export const useAppStore = create<AppState>()((set, get) => {
   /**
    * Takes the pages of closed sessions out of the window, with the sessions,
    * their terminals and tabs, and the issues of removed projects, and the
-   * projects' own pages once they are no longer listed. When the current page
-   * is among them, another takes its place (see `showingAfterClosing`), or
-   * for a project's own page, the one shown before it.
+   * projects' own pages once they are no longer listed, with their tabs. When
+   * the current page is among them, another takes its place (see
+   * `showingAfterClosing`), or for a project's own page, the one shown before
+   * it.
    */
   const removePages = (
     ids: ReadonlySet<string>,
@@ -2230,7 +2246,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     set((state) => {
       const listed = projects ?? state.projects
       const gone = (page: Page) =>
-        page.kind === 'project' ? !isListed(listed, page.root) : pageIn(page, ids)
+        isProjectPage(page) ? !isListed(listed, page.root) : pageIn(page, ids)
       const goneIssues = new Set(
         state.issues
           .filter((issue) => issue.projectId !== null && projectIds.has(issue.projectId))
@@ -2244,6 +2260,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       let layouts = state.layouts
       for (const strip of new Set(closed.map(tabStrip))) {
         layouts = withLayout(layouts, strip, layoutIn({ ...state, sessions }, strip))
+      }
+      // A project's own pages are in the row its root names.
+      for (const [strip, layout] of Object.entries(layouts)) {
+        if (hasProjectPage(layout) && !isListed(listed, strip)) {
+          layouts = withLayout(layouts, strip, null)
+        }
       }
       const { currentPage } = state
       let shown = { currentPage, history, layouts }
@@ -2292,11 +2314,11 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * The folder in whose row of tabs a file of no project opens, as one from
-   * Finder: the one whose row the main area shows; or while that shows no
-   * row, such as on the Tasks page or a project's own, the folder of the row
-   * of the sidebar's project that it showed last (see `projectRow`), or else
-   * the project's own. It opens in the row of no folder while that shows or
-   * without a project, and in place of another computer's.
+   * Finder: the one whose row the main area shows; or while the settings show
+   * in its place, the folder of the row of the sidebar's project that it
+   * showed last (see `projectRow`), or else the project's own. It opens in the
+   * row of no folder while that shows or without a project, and in place of
+   * another computer's.
    */
   const folderForLooseFile = (): PanelFolder => {
     const state = get()
@@ -2456,22 +2478,14 @@ export const useAppStore = create<AppState>()((set, get) => {
     // Their processes have all ended: a project cannot be removed while one runs.
     if (orphaned.length > 0 || removed.size > 0) removePages(new Set(orphaned), removed, projects)
     else set({ projects })
-    set((current) => {
-      // Forgotten as the main process forgets them.
-      const collapsed = [...current.collapsedProjects].filter((id) => ids.has(id))
-      return {
-        worktrees: Object.fromEntries(
-          Object.entries(current.worktrees).filter(([root]) => !left(root)),
-        ),
-        projectFolders: Object.fromEntries(
-          Object.entries(current.projectFolders).filter(([root]) => !left(root)),
-        ),
-        collapsedProjects:
-          collapsed.length === current.collapsedProjects.size
-            ? current.collapsedProjects
-            : new Set(collapsed),
-      }
-    })
+    set((current) => ({
+      worktrees: Object.fromEntries(
+        Object.entries(current.worktrees).filter(([root]) => !left(root)),
+      ),
+      projectFolders: Object.fromEntries(
+        Object.entries(current.projectFolders).filter(([root]) => !left(root)),
+      ),
+    }))
     showFirstPage()
     if (!issuesRead || projects.some((project) => !known.has(project.id))) loadIssues()
   }
@@ -2890,16 +2904,23 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     })
     if (placed && placement === target) placement = null
-    // Its row shows in the sidebar, also when its project was collapsed; one
-    // that is not shown leaves the sidebar at the project it shows.
+    // One that is not shown leaves the sidebar at the project it shows.
     if (show) followCurrentPage()
-    else expandParentsOf(id)
     return id
+  }
+
+  /** Closes a project's own page, where it closes (see `pageCloses`). */
+  const closeProjectPage = (page: ProjectPage) => {
+    if (!pageCloses(get(), page)) return
+    const folder = { projectRoot: page.root, worktreePath: null }
+    const tab = projectPageTab(page.kind)
+    closeTabs(page.root, folder, (candidate) => samePage(candidate, page), tab)
   }
 
   /**
    * Closes what ⌘W closes: the pane a split just added, while it waits for
-   * a session, or else the current page's file, web page or session.
+   * a session, or else the current page: its file, web page or session, or a
+   * project's own page.
    */
   const closeCurrent = () => {
     const { quitConfirmation, currentPage, pendingPane } = get()
@@ -2917,6 +2938,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       useBrowserStore.getState().close(currentPage.id)
       return
     }
+    if (currentPage !== null && isProjectPage(currentPage)) {
+      closeProjectPage(currentPage)
+      return
+    }
     // Without a session shown, it closes nothing.
     const id = currentSessionId(get())
     if (id !== null) get().requestCloseSession(id)
@@ -2924,13 +2949,24 @@ export const useAppStore = create<AppState>()((set, get) => {
 
   /**
    * Takes the tabs of files or web pages that closed out of their row, that
-   * of `folder`, and their pages (`gone`) out of the window, as `removePages`
-   * does a closed session's.
+   * of `folder`, or `tab`, that of a project's own page, which closes with
+   * it, and their pages (`gone`) out of the window, as `removePages` does a
+   * closed session's.
    */
-  const closeTabs = (strip: string, folder: PanelFolder, gone: (page: Page) => boolean) => {
+  const closeTabs = (
+    strip: string,
+    folder: PanelFolder,
+    gone: (page: Page) => boolean,
+    tab: PaneTab | null = null,
+  ) => {
     let changed = false
     set((state) => {
-      const layouts = withLayout(state.layouts, strip, layoutIn(state, strip))
+      const before = state.layouts[strip]
+      const without =
+        tab === null || before === undefined
+          ? state.layouts
+          : withLayout(state.layouts, strip, removeTab(before, tab, keptPane(state, strip)))
+      const layouts = withLayout(without, strip, layoutIn({ ...state, layouts: without }, strip))
       const history = forget(state.history, gone)
       const { currentPage } = state
       if (currentPage === null || !gone(currentPage)) return { layouts, history }
@@ -2941,7 +2977,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         { ...state, layouts },
         history,
         { strip, folder, tab: closed.tab },
-        state.layouts[strip],
+        before,
       )
     })
     if (!changed) return
@@ -3248,8 +3284,6 @@ export const useAppStore = create<AppState>()((set, get) => {
     hiddenProjects: new Set(),
     sidebarResizing: false,
     sidebarEdgeDragging: false,
-    collapsedProjects: new Set(),
-    toggledWorktrees: new Map(),
     shownClosedSessions: new Set(),
     fullScreen: false,
     windowFocused: false,
@@ -3272,7 +3306,6 @@ export const useAppStore = create<AppState>()((set, get) => {
           sidebarWidth,
           sidebarProject,
           hiddenProjects,
-          collapsedProjects,
           filePanel,
           fullScreen,
           focused,
@@ -3285,7 +3318,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         sidebarWidth,
         sidebarProject,
         hiddenProjects: new Set(hiddenProjects),
-        collapsedProjects: new Set(collapsedProjects),
         fullScreen,
         windowFocused: focused,
         appearance,
@@ -3355,7 +3387,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         // The pages of the projects a computer no longer lists go, as once it
         // is removed, and the first project listed shows its own.
         const { history, projects } = get()
-        const isLeft = (page: Page) => page.kind === 'project' && !isListed(projects, page.root)
+        const isLeft = (page: Page) => isProjectPage(page) && !isListed(projects, page.root)
         if (history.entries.some(isLeft)) removePages(new Set())
         showFirstPage()
         // The sessions of a computer that goes offline go grey and take no
@@ -4176,12 +4208,8 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (latest && status && status !== latest.status) {
           get().updateIssue(latest.id, { status })
         }
-        if (show) {
-          get().expandProject(root)
-          get().openCreatedSession(result.session)
-        } else {
-          startUnseen(result.session)
-        }
+        if (show) get().openCreatedSession(result.session)
+        else startUnseen(result.session)
         return true
       } finally {
         setSending(issueId, false)
@@ -4306,6 +4334,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       if (target.kind === 'browser') {
         useBrowserStore.getState().close(target.id)
+        return
+      }
+      if (target.kind === 'page') {
+        closeProjectPage(projectPage(strip, target.page))
         return
       }
       const page = tabPage(get(), strip, tab)
@@ -4643,11 +4675,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     showTasks() {
-      showPage(tasksPage)
+      const project = shownProject(get())
+      if (project !== null) showPage(projectPage(project.root, 'tasks'))
     },
 
     showRoutines() {
-      showPage(routinesPage)
+      const project = shownProject(get())
+      if (project !== null) showPage(projectPage(project.root, 'routines'))
     },
 
     addIssue(issue) {
@@ -4693,6 +4727,10 @@ export const useAppStore = create<AppState>()((set, get) => {
       showPage(pageOfProject(get(), root, true))
     },
 
+    showProjectPage(root) {
+      showPage(projectPage(root))
+    },
+
     hideProject(root) {
       const next = tabAfterHiding(tabsOfProjects(get()).tabs, root)
       if (next !== null) hideTabs([root], next.root)
@@ -4706,42 +4744,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       )
     },
 
-    setProjectExpanded(projectId, expanded) {
-      const { collapsedProjects } = get()
-      if (collapsedProjects.has(projectId) === !expanded) return
-      const collapsed = new Set(collapsedProjects)
-      if (expanded) collapsed.delete(projectId)
-      else collapsed.add(projectId)
-      set({ collapsedProjects: collapsed })
-      api.setProjectExpanded(projectId, expanded)
-    },
-
-    expandProject(projectRoot) {
-      const remote = parseRemotePath(projectRoot)
-      if (remote !== null) {
-        // Another computer's group, and in it the project.
-        const { setComputerExpanded, setRemoteProjectExpanded } = useRemoteStore.getState()
-        setComputerExpanded(remote.computerId, true)
-        setRemoteProjectExpanded(projectRoot, true)
-        return
-      }
-      const project = get().projects.find((candidate) => candidate.root === projectRoot)
-      if (!project) return
-      get().setProjectExpanded(project.id, true)
-    },
-
-    setWorktreeExpanded(path, expanded) {
-      const { toggledWorktrees } = get()
-      if (toggledWorktrees.get(path) === expanded) return
-      set({ toggledWorktrees: new Map(toggledWorktrees).set(path, expanded) })
-    },
-
-    setClosedSessionsShown(place, shown) {
+    setClosedSessionsShown(projectRoot, shown) {
       const { shownClosedSessions } = get()
-      if (shownClosedSessions.has(place) === shown) return
+      if (shownClosedSessions.has(projectRoot) === shown) return
       const next = new Set(shownClosedSessions)
-      if (shown) next.add(place)
-      else next.delete(place)
+      if (shown) next.add(projectRoot)
+      else next.delete(projectRoot)
       set({ shownClosedSessions: next })
     },
 

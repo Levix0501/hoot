@@ -36,8 +36,8 @@ import {
   useWorkSections,
 } from './work-list'
 
-/** The attribute an issue's panel has, which what happens on the page around it goes by. */
-export const WORK_PANEL = 'data-work-panel'
+/** The attribute an issue's panel has, which tells it from other dialogs. */
+const WORK_PANEL = 'data-work-panel'
 
 /** The issue of the work list with id `issueId`, as the list has it now; `null` once it left. */
 export function useWorkItem(issueId: number): WorkItem | null {
@@ -79,9 +79,9 @@ function IssueSide({ item, onClose }: { item: WorkItem; onClose(): void }) {
   const [dated] = useState(() => isCompleted(issue.status))
   return (
     <div
-      // Where the page shows the list alone, this is over its agent, and starts
-      // at the page's edge, as the list does there, instead of the panel's.
-      className="flex min-h-0 min-w-0 flex-1 flex-col border-l @max-[860px]/tasks:order-first @max-[860px]/tasks:-ml-2 @max-[860px]/tasks:border-b @max-[860px]/tasks:border-l-0"
+      // It starts at the main area's edge, as the list does, not at the
+      // panel's, and is over its agent where the area is narrow.
+      className="-ml-2 flex min-h-0 min-w-0 flex-1 flex-col border-r @max-[860px]/main:border-r-0 @max-[860px]/main:border-b"
       data-testid="work-panel-issue"
     >
       {/*
@@ -107,7 +107,10 @@ function IssueSide({ item, onClose }: { item: WorkItem; onClose(): void }) {
             onEnter={() => description.current?.focus()}
             onEscape={(field) => field.blur()}
             aria-label={t.common.title}
-            className={cn('mr-6 min-w-0 flex-1 py-1.5 text-sm/5 md:text-sm/5', weight)}
+            className={cn(
+              'min-w-0 flex-1 py-1.5 text-sm/5 @max-[860px]/main:mr-6 md:text-sm/5',
+              weight,
+            )}
             data-user-text=""
             data-testid="work-panel-title"
           />
@@ -265,10 +268,11 @@ function AgentSide({
   return (
     <div
       ref={sideRef}
-      className="flex min-h-0 w-1/2 shrink-0 flex-col @max-[860px]/tasks:h-1/2 @max-[860px]/tasks:w-full"
+      className="flex min-h-0 w-1/2 shrink-0 flex-col @max-[860px]/main:h-1/2 @max-[860px]/main:w-full"
       data-testid="work-panel-agent"
     >
-      <div className="flex h-12.5 shrink-0 justify-end pt-5 pr-3">
+      {/* With room for what closes the panel, in its corner, but not where the issue is there. */}
+      <div className="flex h-12.5 shrink-0 justify-end pt-5 pr-11 @max-[860px]/main:pr-3">
         {session !== undefined && (
           <Tooltip>
             <TooltipTrigger
@@ -326,10 +330,10 @@ function AgentSide({
 
 /**
  * An issue's panel, opened at once from its row of the work list, over the
- * Tasks page (see `AreaPanel`): on its right, where the list is, the issue
- * (see `IssueSide`), and on its left its agent (see `AgentSide`), whose
- * session the user views there as on its page. Where the page shows the list
- * alone, the issue is over its agent instead. A press anywhere else closes
+ * main area (see `AreaPanel`): on its left, where the list starts, the issue
+ * (see `IssueSide`), and on its right its agent (see `AgentSide`), whose
+ * session the user views there as on its page. Where the area is narrow, the
+ * issue is over its agent instead. A press anywhere else closes
  * the panel and goes on to what it pressed, but for those in menus and
  * pickers, which lie outside the window's root, as the panel's own do. Esc
  * closes it too, but not from its agent's terminal, where Esc is the agent's,
@@ -372,13 +376,6 @@ export function WorkPanel({ issueId, onClose }: { issueId: number; onClose(): vo
     }
   }, [close])
 
-  // The user may be changing its issue: the queue does not start it by itself meanwhile.
-  const setWorkPanelIssue = useAppStore((state) => state.setWorkPanelIssue)
-  useEffect(() => {
-    setWorkPanelIssue(issueId)
-    return () => setWorkPanelIssue(null)
-  }, [issueId, setWorkPanelIssue])
-
   // The user views its agent's session here as on the session's page.
   const setWorkPanelSession = useAppStore((state) => state.setWorkPanelSession)
   const sessionId = item?.sessionId ?? null
@@ -401,7 +398,7 @@ export function WorkPanel({ issueId, onClose }: { issueId: number; onClose(): vo
   return (
     <AreaPanel
       ref={panelRef}
-      className="@max-[860px]/tasks:flex-col"
+      className="@max-[860px]/main:flex-col"
       aria-label={item?.issue.title}
       {...{ [WORK_PANEL]: issueId }}
       testId="work-panel"
@@ -409,8 +406,8 @@ export function WorkPanel({ issueId, onClose }: { issueId: number; onClose(): vo
     >
       {item !== null && (
         <>
-          <AgentSide item={item} sideRef={sideRef} />
           <IssueSide item={item} onClose={close} />
+          <AgentSide item={item} sideRef={sideRef} />
         </>
       )}
     </AreaPanel>

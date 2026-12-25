@@ -72,8 +72,7 @@ export function flyToRow(from: Element | null, issueId: number, commit: () => vo
     from.style.viewTransitionName = ''
     flushSync(commit)
     const landing = rowOf(issueId)
-    // A row the narrow page keeps out of sight is not there to land in.
-    if (landing === null || landing.getClientRects().length === 0) return
+    if (landing === null) return
     reveal(landing)
     landing.style.viewTransitionName = name
     row = landing

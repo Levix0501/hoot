@@ -256,10 +256,9 @@ function ManualProject({
 /**
  * Add to queue, at the end of the issue's footer: it opens the agents to
  * queue the issue for, as ⌘ Enter in the issue does (`open`). Once one is
- * picked, the issue is queued, its `title` gliding into its row of the
- * queue, and the card starts over empty, with the keyboard in its title;
- * otherwise the keyboard goes back to `returnTo`, where it was as ⌘ Enter
- * opened them, or else to the button.
+ * picked, the issue is queued, its `title` gliding into its row of the list,
+ * which shows in the chat's place; otherwise the keyboard goes back to
+ * `returnTo`, where it was as ⌘ Enter opened them, or else to the button.
  */
 function QueueButton({
   open,
@@ -289,7 +288,7 @@ function QueueButton({
       <DropdownMenuContent
         align="end"
         className="w-auto min-w-52"
-        // Once it is queued the next issue is written; otherwise back to where the keyboard was.
+        // In its title until it is queued; with none picked, back to where the keyboard was.
         finalFocus={() => (picked.current ? (title.current ?? false) : (returnTo.current ?? true))}
       >
         <ChatAgentMenuEntries

@@ -1,16 +1,33 @@
 import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GlobeIcon, PlusIcon, XIcon } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import {
+  FolderOpenIcon,
+  GlobeIcon,
+  ListTodoIcon,
+  PlusIcon,
+  RepeatIcon,
+  XIcon,
+  type LucideIcon,
+} from 'lucide-react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import { shownAddress } from '../../shared/browser'
 import { entryName, type PanelFolder } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { useMessages } from '../lib/messages'
 import { sessionState, type SessionState } from '../lib/session-state'
+import { listedProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import {
+  pageCloses,
   projectWorktreeRows,
   shownSessionName,
   useAppStore,
@@ -18,17 +35,21 @@ import {
 } from '../store/app-store'
 import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/browser-store'
 import { isUnsaved, useFilesStore } from '../store/files-store'
+import { projectPage, type ProjectPageKind } from '../store/page-history'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { NewTabPicker } from './new-tab-panel'
+import { NewRoutineButton } from './routines/routines-page'
 import { ScrollingText } from './scrolling-text'
 import { SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
 import { AgentIcon } from './provider-icon'
+import { TasksButtons } from './tasks/tasks-page'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
+import { useComputers } from './use-sidebar-project'
 
 /**
  * The corners of a tab and of the `+`: a quarter rounder than `rounded-lg`,
@@ -425,15 +446,32 @@ export function PageIcon({ favicon }: { favicon: string | null }) {
 }
 
 /**
- * A pane's tab of a web page: its icon and its title, where its close button
- * shows on the current tab and on another under the pointer. Pressing it
- * shows its page, which takes the keyboard focus, and moving the pointer 6px
- * while pressing drags it; a middle click closes it.
+ * A pane's tab of a page: its icon and its name, where its close button shows
+ * on the current tab and on another under the pointer, where it `closes`.
+ * Pressing it shows its page, which takes the keyboard focus, and moving the
+ * pointer 6px while pressing drags it; a middle click closes it.
  */
-function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & { id: string }) {
+function PageTab({
+  strip,
+  paneId,
+  tab,
+  current,
+  separated,
+  icon,
+  name,
+  title,
+  closes = true,
+  testId,
+  ...props
+}: TabProps & {
+  icon: ReactNode
+  name: string
+  title?: string
+  closes?: boolean
+  testId: string
+  [data: `data-${string}`]: string
+}) {
   const t = useMessages()
-  const page = useBrowserStore((state) => state.tabs.find((candidate) => candidate.id === id))
-  const name = page && browserTabName(page)
   const selectTab = useAppStore((state) => state.selectTab)
   const closeTab = useAppStore((state) => state.closeTab)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
@@ -447,7 +485,6 @@ function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & {
     if (current) nodeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [current])
 
-  if (page === undefined || name === undefined) return null
   return (
     <div
       ref={(node) => {
@@ -459,14 +496,14 @@ function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & {
         isDragging && 'opacity-0',
       )}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      data-testid="browser-tab"
-      data-browser-id={id}
+      data-testid={testId}
       data-current={current}
       data-pane-tab=""
+      {...props}
     >
       <div
         className={TAB}
-        title={page.url || undefined}
+        title={title}
         {...listeners}
         data-scroll-scope=""
         onMouseDown={(event) => {
@@ -486,43 +523,107 @@ function BrowserTab({ strip, paneId, tab, current, separated, id }: TabProps & {
           aria-selected={current}
           className={cn(
             LABEL,
-            current ? 'pe-5 text-foreground' : 'text-foreground/70 group-hover/tab:pe-5',
+            current ? 'text-foreground' : 'text-foreground/70',
+            closes && (current ? 'pe-5' : 'group-hover/tab:pe-5'),
           )}
         >
-          <PageIcon favicon={page.favicon} />
+          {icon}
           <span className="flex min-w-0 flex-1">
-            <ScrollingText data-testid="browser-tab-name">{name}</ScrollingText>
+            <ScrollingText data-testid={`${testId}-name`}>{name}</ScrollingText>
           </span>
         </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={cn(
-            `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
-            !current &&
-              'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
-          )}
-          // Pressing it neither shows nor drags the tab, and leaves the
-          // keyboard focus where it is.
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-          onClick={() => closeTab(strip, tab)}
-          aria-label={t.tabs.closePage}
-          data-testid="browser-tab-close"
-        >
-          <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
-        </Button>
+        {closes && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
+              !current &&
+                'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+            )}
+            // Pressing it neither shows nor drags the tab, and leaves the
+            // keyboard focus where it is.
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={() => closeTab(strip, tab)}
+            aria-label={t.tabs.closePage}
+            data-testid={`${testId}-close`}
+          >
+            <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+          </Button>
+        )}
       </div>
       <TabSeparator shown={separated} />
     </div>
   )
 }
 
-/** A pane's tab: its session's, its file's or its web page's. */
+/** A pane's tab of a web page: its icon and its title. */
+function BrowserTab({ id, ...props }: TabProps & { id: string }) {
+  const page = useBrowserStore((state) => state.tabs.find((candidate) => candidate.id === id))
+  if (page === undefined) return null
+  return (
+    <PageTab
+      {...props}
+      icon={<PageIcon favicon={page.favicon} />}
+      name={browserTabName(page)}
+      title={page.url || undefined}
+      testId="browser-tab"
+      data-browser-id={id}
+    />
+  )
+}
+
+/** The icon of each of a project's own pages, which the sidebar's row that opens it has too. */
+const PROJECT_PAGE_ICONS: Record<ProjectPageKind, LucideIcon> = {
+  project: FolderOpenIcon,
+  tasks: ListTodoIcon,
+  routines: RepeatIcon,
+}
+
+/**
+ * The icon and the name of a project's own page, those of the sidebar's row
+ * that opens it: its default page goes by the project's name.
+ */
+function useProjectPageLabel(
+  root: string,
+  page: ProjectPageKind,
+): { icon: ReactNode; name: string } {
+  const t = useMessages()
+  const projects = useAppStore((state) => state.projects)
+  const computers = useComputers()
+  const Icon = PROJECT_PAGE_ICONS[page]
+  return {
+    icon: <Icon className="size-4 shrink-0 opacity-70" />,
+    name:
+      page === 'project'
+        ? (listedProject(projects, computers, root)?.project.name ?? '')
+        : t.sidebar[page],
+  }
+}
+
+/** A pane's tab of a project's own page; its default page's closes only beside others (see `pageCloses`). */
+function ProjectPageTab({ page, ...props }: TabProps & { page: ProjectPageKind }) {
+  const { strip } = props
+  const { icon, name } = useProjectPageLabel(strip, page)
+  const closes = useAppStore((state) => pageCloses(state, projectPage(strip, page)))
+  return (
+    <PageTab
+      {...props}
+      icon={icon}
+      name={name}
+      closes={closes}
+      testId="page-tab"
+      data-page={page}
+    />
+  )
+}
+
+/** A pane's tab: its session's, its file's, its web page's or its project's own page's. */
 function PaneTabView(props: TabProps) {
   const target = tabTarget(props.tab)
   switch (target.kind) {
@@ -532,12 +633,15 @@ function PaneTabView(props: TabProps) {
       return <FileTab {...props} path={target.path} />
     case 'browser':
       return <BrowserTab {...props} id={target.id} />
+    case 'page':
+      return <ProjectPageTab {...props} page={target.page} />
   }
 }
 
 /** The copy of a tab that follows the pointer while the tab is dragged, shaded. */
 export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
   const target = tabTarget(tab)
+  const own = useProjectPageLabel(strip, target.kind === 'page' ? target.page : 'project')
   const key = target.kind === 'session' ? target.key : ''
   const { session, name } = useTabSession(strip, key)
   const page = useBrowserStore((state) =>
@@ -565,6 +669,11 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
             <>
               <PageIcon favicon={page.favicon} />
               <span className="min-w-0 truncate">{browserTabName(page)}</span>
+            </>
+          ) : target.kind === 'page' ? (
+            <>
+              {own.icon}
+              <span className="min-w-0 truncate">{own.name}</span>
             </>
           ) : (
             <span className="min-w-0 truncate">
@@ -638,7 +747,8 @@ export interface PaneEdges {
  * the `+` stays at the end of the row; they fade out toward an end of the
  * row while more of them lie beyond it. An SVG or Markdown file's tab, when
  * the pane shows it, has a button at the row's right end that switches it
- * between its image or preview and its text.
+ * between its image or preview and its text, and a project's tasks and
+ * routines have theirs there.
  */
 export function PaneTabs({
   strip,
@@ -674,10 +784,10 @@ export function PaneTabs({
   const dropPendingPane = useAppStore((state) => state.dropPendingPane)
   const [menuOpen, setMenuOpen] = useState(pending)
   const { setNodeRef } = useDroppable({ id: `strip:${paneId}`, data: { kind: 'strip', paneId } })
-  const shownFile = active === null ? null : tabTarget(active)
+  const shown = active === null ? null : tabTarget(active)
   const file = useFilesStore((state) =>
-    shownFile?.kind === 'file'
-      ? state.folders[strip]?.tabs.find((candidate) => candidate.path === shownFile.path)
+    shown?.kind === 'file'
+      ? state.folders[strip]?.tabs.find((candidate) => candidate.path === shown.path)
       : undefined,
   )
   const toggle = file === undefined ? null : viewToggle(file)
@@ -795,6 +905,15 @@ export function PaneTabs({
           view={toggle.view}
           formatted={toggle.formatted}
         />
+      )}
+      {shown?.kind === 'page' && shown.page !== 'project' && (
+        <div className="ms-auto flex shrink-0 items-center gap-1 ps-2 [app-region:no-drag]">
+          {shown.page === 'tasks' ? (
+            <TasksButtons root={strip} />
+          ) : (
+            <NewRoutineButton root={strip} />
+          )}
+        </div>
       )}
     </div>
   )

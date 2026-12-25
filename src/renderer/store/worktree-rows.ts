@@ -49,6 +49,21 @@ export function worktreeRows(
   return rows.toSorted(compareWorktrees)
 }
 
+/**
+ * Of the open sessions of a worktree, the one made first, whatever the order
+ * of their tabs, whose row goes by the worktree's name (see `WorktreeItem`);
+ * `undefined` without any. A saved session was made when Hoot first kept it,
+ * however often it was opened since, as `savedSessions` has it.
+ */
+export function firstMade<S extends { savedSessionId: string | null; createdAt: number }>(
+  sessions: readonly S[],
+  savedSessions: readonly { id: string; createdAt: number }[],
+): S | undefined {
+  const madeAt = ({ savedSessionId, createdAt }: S) =>
+    savedSessions.find(({ id }) => id === savedSessionId)?.createdAt ?? createdAt
+  return sessions.toSorted((a, b) => madeAt(a) - madeAt(b))[0]
+}
+
 /** Something in a worktree, or with `null`, in none. */
 interface InWorktree {
   worktreePath: string | null

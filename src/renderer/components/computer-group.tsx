@@ -9,7 +9,6 @@ import { useRemoteStore } from '../store/remote-store'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { ProjectItem } from './project-item'
 import { ProjectRows } from './project-rows'
-import { Collapsible } from './ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
 import {
@@ -120,7 +119,7 @@ export function ComputerMenuEntries({
 /**
  * A project of another computer, as a project of this one shows: its row,
  * which is also its own folder's, with the rows of its sessions and of its
- * worktrees below it while it is expanded.
+ * worktrees below it.
  */
 function RemoteProjectEntry({
   computerId,
@@ -131,19 +130,11 @@ function RemoteProjectEntry({
 }) {
   const root = remotePath(computerId, project.root)
   const listed = useMemo(() => ({ root, name: project.name }), [root, project.name])
-  const expanded = useRemoteStore((state) => !state.collapsedRemoteProjects.has(root))
-  const setRemoteProjectExpanded = useRemoteStore((state) => state.setRemoteProjectExpanded)
   return (
-    <Collapsible
-      render={<li />}
-      open={expanded}
-      onOpenChange={(open) => setRemoteProjectExpanded(root, open)}
-      data-testid="remote-project"
-      data-project-root={root}
-    >
-      <ProjectItem project={listed} expanded={expanded} />
+    <li data-testid="remote-project" data-project-root={root}>
+      <ProjectItem project={listed} />
       <ProjectRows project={listed} />
-    </Collapsible>
+    </li>
   )
 }
 

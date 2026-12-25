@@ -11,32 +11,18 @@ interface StoredSettings {
   sidebarProject?: string
   /** The roots of the projects whose tabs are hidden, made the same way; every other one has its tab. */
   hiddenProjects?: string[]
-  /** The ids of the projects collapsed in the sidebar; every other project is expanded. */
-  collapsedProjects?: number[]
-  /** The ids of the other computers whose groups are collapsed; every other one is expanded. */
-  collapsedComputers?: string[]
 }
 
 function isProjectRoot(value: unknown): value is string {
   return typeof value === 'string' && value !== ''
 }
 
-function isProjectId(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0
-}
-
-/** The SHA-256 fingerprint of another computer's certificate, in hex, which is its id. */
-function isComputerId(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
-}
-
 /**
- * Whether the sidebar is expanded, how wide it is, which project it shows,
- * which projects' tabs are hidden, and which projects and other computers
- * are collapsed in it, kept in `settings.json` in the user data directory,
- * next to the launch settings, so that Hoot opens with them as they were
- * left. Conf reads the file before every change and writes all of it, so the
- * settings do not overwrite each other.
+ * Whether the sidebar is expanded, how wide it is, which project it shows
+ * and which projects' tabs are hidden, kept in `settings.json` in the user
+ * data directory, next to the launch settings, so that Hoot opens with them
+ * as they were left. Conf reads the file before every change and writes all
+ * of it, so the settings do not overwrite each other.
  */
 export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }> {
   private readonly config: Conf<StoredSettings>
@@ -44,8 +30,6 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
   private sidebarWidth: number
   private shownProject: string | null
   private hidden: string[]
-  private collapsed: Set<number>
-  private collapsedComputerIds: Set<string>
 
   constructor(directory: string) {
     super()
@@ -64,14 +48,6 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     // A project has its tab until it is hidden for the first time.
     const storedHidden: unknown = this.config.get('hiddenProjects')
     this.hidden = Array.isArray(storedHidden) ? storedHidden.filter(isProjectRoot) : []
-    // A project is expanded until it is collapsed for the first time.
-    const stored: unknown = this.config.get('collapsedProjects')
-    this.collapsed = new Set(Array.isArray(stored) ? stored.filter(isProjectId) : [])
-    // So is another computer's group.
-    const storedComputers: unknown = this.config.get('collapsedComputers')
-    this.collapsedComputerIds = new Set(
-      Array.isArray(storedComputers) ? storedComputers.filter(isComputerId) : [],
-    )
   }
 
   get open(): boolean {
@@ -139,75 +115,6 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
     } catch (error) {
       // The tabs stay as they are until Hoot quits.
       console.error("Could not save which projects' tabs are hidden:", error)
-    }
-  }
-
-  /** The ids of the projects collapsed in the sidebar. */
-  get collapsedProjects(): number[] {
-    return [...this.collapsed]
-  }
-
-  /** Records whether a project is collapsed in the sidebar and saves it. */
-  setProjectCollapsed(id: number, collapsed: boolean): void {
-    if (this.collapsed.has(id) === collapsed) return
-    if (collapsed) this.collapsed.add(id)
-    else this.collapsed.delete(id)
-    this.saveCollapsedProjects()
-  }
-
-  /**
-   * Forgets whether the projects other than `ids`, the projects in the list,
-   * were collapsed: a project added to the list, also one added again, is
-   * expanded.
-   */
-  retainProjects(ids: Iterable<number>): void {
-    const listed = new Set(ids)
-    const kept = [...this.collapsed].filter((id) => listed.has(id))
-    if (kept.length === this.collapsed.size) return
-    this.collapsed = new Set(kept)
-    this.saveCollapsedProjects()
-  }
-
-  private saveCollapsedProjects(): void {
-    try {
-      this.config.set('collapsedProjects', [...this.collapsed])
-    } catch (error) {
-      // The projects stay as they are until Hoot quits.
-      console.error('Could not save which projects are collapsed:', error)
-    }
-  }
-
-  /** The ids of the other computers whose groups are collapsed in the sidebar. */
-  get collapsedComputers(): string[] {
-    return [...this.collapsedComputerIds]
-  }
-
-  /** Records whether another computer's group is collapsed in the sidebar and saves it. */
-  setComputerCollapsed(id: string, collapsed: boolean): void {
-    if (this.collapsedComputerIds.has(id) === collapsed) return
-    if (collapsed) this.collapsedComputerIds.add(id)
-    else this.collapsedComputerIds.delete(id)
-    this.saveCollapsedComputers()
-  }
-
-  /**
-   * Forgets whether the computers other than `ids`, the ones added, had
-   * their groups collapsed: a computer added again is expanded.
-   */
-  retainComputers(ids: Iterable<string>): void {
-    const added = new Set(ids)
-    const kept = [...this.collapsedComputerIds].filter((id) => added.has(id))
-    if (kept.length === this.collapsedComputerIds.size) return
-    this.collapsedComputerIds = new Set(kept)
-    this.saveCollapsedComputers()
-  }
-
-  private saveCollapsedComputers(): void {
-    try {
-      this.config.set('collapsedComputers', [...this.collapsedComputerIds])
-    } catch (error) {
-      // The groups stay as they are until Hoot quits.
-      console.error('Could not save which computers are collapsed:', error)
     }
   }
 }

@@ -126,7 +126,7 @@ export function App() {
                 <SidebarInset
                   className={cn(
                     // The window's buttons on Windows are beside the tabs, not in its rows.
-                    'min-w-0 overflow-clip border-l short-line transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
+                    '@container/main min-w-0 overflow-clip border-l short-line transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
                     // The line at its left goes out of the window with the sidebar.
                     !sidebarOpen && '-ml-px',
                   )}

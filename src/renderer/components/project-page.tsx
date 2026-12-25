@@ -195,13 +195,14 @@ function ClosedSessionRows({ root, disabled }: { root: string; disabled: boolean
 }
 
 /**
- * A project's own page, by its root, which the main area shows for it while
- * no tab is open in it: its badge and name over the branch checked out in its
- * folder, with the button that makes a new worktree beside them; what can
- * start in the folder (see `StartCards`); and the sessions closed last in it
- * and in its worktrees. Without its folder, only the name, marked as missing.
- * While the computer it is on is not connected, how that goes takes the
- * branch's place, and nothing on the page can be chosen.
+ * A project's default page, by its root, which its row in the sidebar opens
+ * and which shows for it while no tab is open in it: its badge and name over
+ * the branch checked out in its folder, with the button that makes a new
+ * worktree beside them, or under them in a narrow pane; what can start in the
+ * folder (see `StartCards`); and the sessions closed last in it and in its
+ * worktrees. Without its folder, only the name, marked as missing. While the
+ * computer it is on is not connected, how that goes takes the branch's place,
+ * and nothing on the page can be chosen.
  */
 export function ProjectPage({ root }: { root: string }) {
   const t = useMessages()
@@ -221,17 +222,15 @@ export function ProjectPage({ root }: { root: string }) {
       data-testid="project-page"
       data-project-root={root}
     >
-      {/* The main area's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-12">
         <div className="mx-auto mt-[11vh] flex w-full max-w-[38rem] flex-col gap-7">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <ProjectBadge
               name={listed.project.name}
               hue={projectHue(listed.kind === 'local' ? listed.project.id : root)}
               className="size-11 rounded-xl text-base"
             />
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-28 flex-1 flex-col">
               <div className="flex min-w-0 items-center gap-2.5">
                 <h1
                   className="truncate text-xl leading-7 font-semibold tracking-tight"

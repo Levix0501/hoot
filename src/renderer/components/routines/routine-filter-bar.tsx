@@ -1,27 +1,9 @@
-import { FolderIcon, LayersIcon, SearchIcon, XIcon } from 'lucide-react'
-import { useEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
-import type { Project } from '../../../shared/ipc'
-import type { Routine } from '../../../shared/routines'
+import { SearchIcon, XIcon } from 'lucide-react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { useMessages } from '../../lib/messages'
-import {
-  buildRoutineScopeOptions,
-  routineScopeKey,
-  type RoutineScope,
-  type RoutineScopeKind,
-  type RoutineScopeOption,
-} from '../../lib/routine-scopes'
 import { isTypingOrOverlayTarget } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/button'
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxTrigger,
-} from '../ui/combobox'
 import { Kbd } from '../ui/kbd'
 import { Separator } from '../ui/separator'
 import { RoutineAgentFilter } from './routine-pickers'
@@ -29,12 +11,9 @@ import { RoutineAgentFilter } from './routine-pickers'
 export type RoutineAgentFilterValue = string | 'default' | null
 
 export interface RoutineFilterBarProps {
-  /** The projects of every computer, as the scopes name them. */
-  projects: readonly Pick<Project, 'id' | 'name'>[]
-  routines: readonly Routine[]
+  /** How many routines there are, and how many the filters leave. */
+  count: number
   filteredCount: number
-  scope: RoutineScope
-  onScopeChange(scope: RoutineScope): void
   agent: RoutineAgentFilterValue
   onAgentChange(agent: RoutineAgentFilterValue): void
   query: string
@@ -58,111 +37,14 @@ function useSearchFocusShortcut(inputRef: RefObject<HTMLInputElement | null>) {
   }, [inputRef])
 }
 
-function RoutineScopeIcon({ kind, className }: { kind: RoutineScopeKind; className?: string }) {
-  const Icon = kind === 'project' ? FolderIcon : LayersIcon
-  return <Icon aria-hidden className={cn('size-3.5 shrink-0', className)} />
-}
-
-/** Searchable Combobox for filtering routines by scope (`All scopes`, or a project). */
-export function RoutineScopeCombobox({
-  options,
-  value,
-  onChange,
-  showCount = false,
-  variant = 'ghost',
-  size = 'sm',
-  align = 'end',
-  className,
-}: {
-  options: readonly RoutineScopeOption[]
-  value: RoutineScope
-  onChange(scope: RoutineScope): void
-  showCount?: boolean
-  variant?: ComponentProps<typeof Button>['variant']
-  size?: ComponentProps<typeof Button>['size']
-  align?: 'start' | 'end'
-  className?: string
-}) {
-  const t = useMessages()
-  const selected = options.find((option) => option.value === value) ?? null
-
-  return (
-    <Combobox
-      items={options as RoutineScopeOption[]}
-      value={selected}
-      onValueChange={(next: RoutineScopeOption | null) => {
-        if (next !== null && next.value !== value) onChange(next.value)
-      }}
-      isItemEqualToValue={(item: RoutineScopeOption, other: RoutineScopeOption) =>
-        item.value === other.value
-      }
-      itemToStringLabel={(option: RoutineScopeOption) => option.label}
-      autoHighlight
-    >
-      <ComboboxTrigger
-        render={
-          <Button
-            variant={variant}
-            size={size}
-            className={cn(
-              'shrink-0 font-normal [&>svg:last-child]:size-3.5 [&>svg:last-child]:opacity-60',
-              className,
-            )}
-            data-testid="routines-scope-filter"
-          />
-        }
-      >
-        {selected && (
-          <RoutineScopeIcon
-            kind={selected.kind}
-            className={selected.kind === 'all' ? 'text-muted-foreground' : 'opacity-80'}
-          />
-        )}
-        <span className="max-w-36 truncate">{selected?.label ?? t.routines.allScopes}</span>
-        {showCount && selected && selected.kind !== 'all' && selected.count > 0 && (
-          <span className="text-[11px] opacity-60 tabular-nums">{selected.count}</span>
-        )}
-      </ComboboxTrigger>
-      <ComboboxContent align={align} className="w-56 [app-region:no-drag]">
-        <ComboboxInput
-          showTrigger={false}
-          placeholder={t.routines.filterScopes}
-          aria-label={t.routines.scopes}
-        />
-        <ComboboxEmpty>{t.routines.noScopes}</ComboboxEmpty>
-        <ComboboxList>
-          {(option: RoutineScopeOption) => (
-            <ComboboxItem
-              key={routineScopeKey(option.value)}
-              value={option}
-              data-testid={
-                option.kind === 'all'
-                  ? 'routine-scope-option-all'
-                  : `routine-scope-option-project-${option.value}`
-              }
-            >
-              <RoutineScopeIcon kind={option.kind} className="size-4 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
-              <span className="text-xs text-muted-foreground tabular-nums">{option.count}</span>
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  )
-}
-
 /**
  * Unified search-first command bar for the Routines page: aligns with the card
- * deck below and houses search, searchable Scope selection, Agent filtering,
- * and one-click filter reset in a single cohesive bar.
+ * deck below and houses search, Agent filtering, and one-click filter reset
+ * in a single cohesive bar.
  */
 export function RoutineFilterBar({
-  projects,
-  routines,
+  count,
   filteredCount,
-  scope,
-  onScopeChange,
   agent,
   onAgentChange,
   query,
@@ -173,11 +55,6 @@ export function RoutineFilterBar({
   const t = useMessages()
   const inputRef = useRef<HTMLInputElement>(null)
   useSearchFocusShortcut(inputRef)
-
-  const scopeOptions = useMemo(
-    () => buildRoutineScopeOptions(projects, routines, t),
-    [projects, routines, t],
-  )
 
   return (
     <div className="mx-auto w-full max-w-5xl" data-testid="routines-filter-bar">
@@ -230,24 +107,6 @@ export function RoutineFilterBar({
 
         <Separator orientation="vertical" className="my-2.5 bg-border/80" />
 
-        <RoutineScopeCombobox
-          options={scopeOptions}
-          value={scope}
-          onChange={onScopeChange}
-          showCount
-          variant="ghost"
-          size="sm"
-          align="end"
-          className={cn(
-            'mx-1 h-7.5 rounded-lg px-2 text-xs',
-            scope === 'all'
-              ? 'text-muted-foreground hover:text-foreground'
-              : 'bg-muted/85 font-medium text-foreground',
-          )}
-        />
-
-        <Separator orientation="vertical" className="my-2.5 bg-border/80" />
-
         <RoutineAgentFilter
           value={agent}
           onChange={onAgentChange}
@@ -268,7 +127,7 @@ export function RoutineFilterBar({
             <Separator orientation="vertical" className="my-2.5 bg-border/80" />
             <div className="flex shrink-0 items-center gap-1 pr-1.5 pl-2">
               <span className="hidden text-[11px] text-muted-foreground tabular-nums sm:inline">
-                {filteredCount}/{routines.length}
+                {filteredCount}/{count}
               </span>
               <Button
                 variant="ghost"

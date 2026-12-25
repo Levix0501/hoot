@@ -66,8 +66,11 @@ import { tabKey, tabStrip } from '../store/session-order'
 import { BrowserBody } from './browser/browser-pane'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
+import { ProjectPage } from './project-page'
+import { RoutinesPage } from './routines/routines-page'
 import { SessionEnded } from './session-ended'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
+import { TasksPage } from './tasks/tasks-page'
 import { TerminalView } from './terminal-view'
 
 /** A share of the room, as a CSS length. */
@@ -138,10 +141,17 @@ const SessionBody = memo(function SessionBody({
   )
 })
 
-/** What a pane shows of its tab: the tab's session, its file or its web page. */
+/** The pages of a project's own: in the row of its own folder, whose key is its root. */
+const PROJECT_PAGES = { project: ProjectPage, tasks: TasksPage, routines: RoutinesPage }
+
+/** What a pane shows of its tab: the tab's session, its file, its web page or its project's own page. */
 function PaneBody({ strip, tab, focused }: { strip: string; tab: PaneTab; focused: boolean }) {
   const target = tabTarget(tab)
   if (target.kind === 'browser') return <BrowserBody id={target.id} />
+  if (target.kind === 'page') {
+    const Page = PROJECT_PAGES[target.page]
+    return <Page root={strip} />
+  }
   return <FolderBody strip={strip} tab={tab} focused={focused} />
 }
 

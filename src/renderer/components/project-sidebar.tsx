@@ -4,12 +4,11 @@ import type { Project } from '../../shared/ipc'
 import { useMessages } from '../lib/messages'
 import type { SidebarProject } from '../lib/sidebar-project'
 import { useAppStore } from '../store/app-store'
-import { isRoutinesPage, isTasksPage } from '../store/page-history'
+import { useIssueChat } from '../store/issue-chat-store'
 import { RemoteProjectPanel } from './computer-group'
 import { ProjectItem } from './project-item'
 import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
-import { Collapsible } from './ui/collapsible'
 import {
   Sidebar,
   SidebarContent,
@@ -24,23 +23,14 @@ import { useSidebarProject } from './use-sidebar-project'
 
 /**
  * A project in the sidebar: its row, which is also its own folder's, with
- * the rows of its sessions and of its worktrees below it while it is
- * expanded.
+ * the rows of its sessions and of its worktrees below it.
  */
 function ProjectEntry({ project }: { project: Project }) {
-  const expanded = useAppStore((state) => !state.collapsedProjects.has(project.id))
-  const setProjectExpanded = useAppStore((state) => state.setProjectExpanded)
   return (
-    <Collapsible
-      render={<li />}
-      open={expanded}
-      onOpenChange={(open) => setProjectExpanded(project.id, open)}
-      data-testid="project"
-      data-project-root={project.root}
-    >
-      <ProjectItem project={project} expanded={expanded} />
+    <li data-testid="project" data-project-root={project.root}>
+      <ProjectItem project={project} />
       <ProjectRows project={project} />
-    </Collapsible>
+    </li>
   )
 }
 
@@ -104,18 +94,23 @@ function SidebarPanel() {
 }
 
 /**
- * The sidebar's first row: opens the Tasks page, where needs are said and
- * become issues.
+ * The sidebar's first row: opens the list of the project's tasks in a tab of
+ * the project's. Another computer's are not known here.
  */
 function TasksItem() {
   const t = useMessages()
+  const shown = useSidebarProject()
   const showTasks = useAppStore((state) => state.showTasks)
-  const selected = useAppStore((state) => isTasksPage(state.currentPage))
+  const selected = useAppStore((state) => state.currentPage?.kind === 'tasks')
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={selected}
-        onClick={() => showTasks()}
+        disabled={shown?.kind !== 'local'}
+        onClick={() => {
+          useIssueChat.getState().showIn(null)
+          showTasks()
+        }}
         data-testid="sidebar-tasks"
       >
         <ListTodoIcon />
@@ -125,15 +120,17 @@ function TasksItem() {
   )
 }
 
-/** The sidebar's Routines row, below Tasks: opens the repeatable routines page. */
+/** The sidebar's Routines row, below Tasks: opens the project's repeatable routines in a tab of the project's. */
 function RoutinesItem() {
   const t = useMessages()
+  const shown = useSidebarProject()
   const showRoutines = useAppStore((state) => state.showRoutines)
-  const selected = useAppStore((state) => isRoutinesPage(state.currentPage))
+  const selected = useAppStore((state) => state.currentPage?.kind === 'routines')
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={selected}
+        disabled={shown === null}
         onClick={() => showRoutines()}
         data-testid="sidebar-routines"
       >

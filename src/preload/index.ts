@@ -116,10 +116,6 @@ const api: HootApi = {
   setSidebarWidth: (width) => ipcRenderer.send(IpcChannel.setSidebarWidth, width),
   setSidebarProject: (root) => ipcRenderer.send(IpcChannel.setSidebarProject, root),
   setHiddenProjects: (roots) => ipcRenderer.send(IpcChannel.setHiddenProjects, roots),
-  setProjectExpanded: (projectId, expanded) =>
-    ipcRenderer.send(IpcChannel.setProjectExpanded, projectId, expanded),
-  setComputerExpanded: (id, expanded) =>
-    ipcRenderer.send(IpcChannel.setComputerExpanded, id, expanded),
   onToggleSidebarRequested: (listener) => subscribe(IpcChannel.toggleSidebarRequested, listener),
   setFilePanelOpen: (open) => ipcRenderer.send(IpcChannel.setFilePanelOpen, open),
   setFileTreeWidth: (width) => ipcRenderer.send(IpcChannel.setFileTreeWidth, width),

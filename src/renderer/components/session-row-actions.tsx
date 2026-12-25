@@ -5,13 +5,6 @@ import { useAppStore, type UiSession } from '../store/app-store'
 import { SidebarMenuAction } from './ui/sidebar'
 
 /**
- * The class of the button of a session's row in the sidebar: with a button
- * over the row, the light keeps its place at the row's right end, where the
- * buttons show over it.
- */
-export const ROW_WITH_CLOSE = 'group-has-data-[sidebar=menu-action]/menu-item:pr-2'
-
-/**
  * The class of the light of a session's row in the sidebar, which gives way
  * to the row's close button while the pointer is on the row or the keyboard
  * focus in it; it keeps its room meanwhile, where the close button shows.

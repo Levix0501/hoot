@@ -1,5 +1,5 @@
 import { FolderPlusIcon, SquareTerminalIcon } from 'lucide-react'
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo } from 'react'
 import { TERMINAL_MIN_WIDTH } from '../../shared/file-panel'
 import { CHATS_FOLDER } from '../../shared/files'
 import { useMessages } from '../lib/messages'
@@ -18,25 +18,22 @@ import {
 } from './ui/empty'
 
 /**
- * The page of a row of tabs, which a session's page or a file's shows: the
- * row's panes (see `Workspace`), or `children` in their place, and for a
- * folder, also its file panel, right of them while it is shown, and the
- * button that shows and hides it, at the top row's right end. The files open
- * in the row on screen are looked at again as the window gets the focus, and
- * followed on disk, also those of a folder on another computer, which that
- * computer follows.
+ * The page of a row of tabs, which any page but the settings shows: the
+ * row's panes (see `Workspace`), and for a folder, also its file panel, right
+ * of them while it is shown, and the button that shows and hides it, at the
+ * top row's right end. The files open in the row on screen are looked at
+ * again as the window gets the focus, and followed on disk, also those of a
+ * folder on another computer, which that computer follows.
  */
 export function WorkspacePage({
   strip,
   projectRoot,
   worktreePath,
-  children,
 }: {
   strip: string
   /** The folder of the row; `null` for the row of no folder, where only files are. */
   projectRoot: string | null
   worktreePath: string | null
-  children?: ReactNode
 }) {
   const filePanelOpen = useFilesStore((state) => state.layout.open)
   const treeWidth = useFilesStore((state) => state.layout.treeWidth)
@@ -64,9 +61,7 @@ export function WorkspacePage({
         className="flex min-h-0 flex-1 flex-col"
         style={{ minWidth: `min(${TERMINAL_MIN_WIDTH}px, 50%)` }}
       >
-        {children ?? (
-          <Workspace strip={strip} folder={folder} filesShown={folder !== null && filePanelOpen} />
-        )}
+        <Workspace strip={strip} folder={folder} filesShown={folder !== null && filePanelOpen} />
       </div>
       {folder !== null && <FilePanel open={filePanelOpen} {...folder} />}
       {folder !== null && <FilePanelToggle />}

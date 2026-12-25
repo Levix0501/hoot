@@ -438,6 +438,11 @@ export interface IssueChatState extends Kept {
   picking: number | null
   /** How often the issue written by hand was started over; its editor starts over with it. */
   manualRev: number
+  /**
+   * The project, by its root, whose Tasks page shows the chat in place of its
+   * list; `null` while none does. There is one chat, so one page shows it.
+   */
+  shownIn: string | null
 
   setWriter(id: string): void
   setUsing(way: ChatWay | null): void
@@ -471,15 +476,22 @@ export interface IssueChatState extends Kept {
   /**
    * Adds the issue written by hand to the queue for an agent: it becomes an
    * issue of the chat's project, to do, and it starts over empty as `land`
-   * lists it in the queue. `false` where it was not added.
+   * lists it in the queue, the list showing. `false` where it was not added.
    */
   queueManual(agent: QueuedAgent, land?: QueueLanding): Promise<boolean>
   setPicking(id: number | null): void
   /**
+   * Shows the chat on the Tasks page of a project, by its root, or with
+   * `null`, the lists alone. What is written next is about that project,
+   * unless a conversation is under way.
+   */
+  showIn(root: string | null): void
+  /**
    * Adds a confirmed card's issue to the queue for an agent: it becomes an
    * issue of its project, to do, and leaves the conversation as `land`
    * lists it in the queue; a new conversation starts once no other issue
-   * written in it is left there. `false` where it was not added.
+   * written in it is left there, and the list shows. `false` where it was not
+   * added.
    */
   enqueue(id: number, agent: QueuedAgent, land?: QueueLanding): Promise<boolean>
   discard(id: number): void
@@ -740,6 +752,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
     preview: null,
     picking: null,
     manualRev: 0,
+    shownIn: null,
 
     setWriter(id) {
       set({ writer: id })
@@ -803,6 +816,8 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
 
     newConversation() {
       startOver(false)
+      // About the project whose tab shows it again.
+      get().showIn(get().shownIn)
     },
 
     async attach(files) {
@@ -872,6 +887,13 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
       set({ manual: { ...get().manual, ...changes } })
     },
 
+    showIn(root) {
+      const { entries, work } = get()
+      const project = useAppStore.getState().projects.find((candidate) => candidate.root === root)
+      const talking = entries.length > 0 || work !== null
+      set({ shownIn: root, ...(talking || !project ? {} : { projectId: project.id }) })
+    },
+
     async queueManual(agent, land = landAtOnce) {
       if (get().manual.title.trim() === '' || adding.has('manual')) return false
       adding.add('manual')
@@ -892,7 +914,7 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
         if (issue === null) return false
         land(issue.id, () => {
           useWorkQueue.getState().enqueue(issue.id, agent)
-          set({ manual: NO_MANUAL_ISSUE, manualRev: get().manualRev + 1 })
+          set({ manual: NO_MANUAL_ISSUE, manualRev: get().manualRev + 1, shownIn: null })
         })
         return true
       } finally {
@@ -924,6 +946,8 @@ export const useIssueChat = create<IssueChatState>()((set, get) => {
         land(issue.id, () => {
           useWorkQueue.getState().enqueue(issue.id, agent)
           leave(id)
+          // Once the conversation is over, the list shows again.
+          if (get().entries.length === 0) set({ shownIn: null })
         })
         return true
       } finally {

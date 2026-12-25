@@ -5,33 +5,33 @@ import {
   emptyHistory,
   filePage,
   forget,
-  isRoutinesPage,
+  isProjectPage,
   isSettingsPage,
-  isTasksPage,
   projectPage,
-  routinesPage,
   samePage,
   sessionPage,
   settingsPage,
   step,
-  tasksPage,
   visit,
   type Page,
   type PageHistory,
 } from './page-history'
 
-/** Session pages by session id, the Tasks page, pages of files by name, two projects' own, and the settings. */
+/**
+ * Session pages by session id, pages of files by name, a project's own three,
+ * another's default page, and the settings.
+ */
 const page = {
   s1: sessionPage('s1'),
   s2: sessionPage('s2'),
   s3: sessionPage('s3'),
-  tasks: tasksPage,
+  tasks: projectPage('/G', 'tasks'),
   a: filePage('/G', 'a.ts'),
   b: filePage('/G', 'b.ts'),
   c: filePage('/G', 'c.ts'),
   G: projectPage('/G'),
   H: projectPage('/H'),
-  routines: routinesPage,
+  routines: projectPage('/G', 'routines'),
   settings: settingsPage,
 } satisfies Record<string, Page>
 
@@ -53,8 +53,8 @@ const files = (...paths: string[]) => {
   return (gone: Page) => gone.kind === 'file' && closed.has(gone.path)
 }
 
-/** The own page of a project that was removed. */
-const project = (root: string) => (gone: Page) => gone.kind === 'project' && gone.root === root
+/** The own pages of a project that was removed. */
+const project = (root: string) => (gone: Page) => isProjectPage(gone) && gone.root === root
 
 /** Steps back or forward, failing when there is no entry that way. */
 function go(from: PageHistory, offset: -1 | 1): PageHistory {
@@ -67,16 +67,9 @@ describe('samePage', () => {
   it('compares pages by what they show', () => {
     expect(samePage(page.s1, sessionPage('s1'))).toBe(true)
     expect(samePage(page.s1, page.s2)).toBe(false)
-    expect(samePage(page.tasks, { kind: 'tasks' })).toBe(true)
     expect(samePage(page.tasks, page.a)).toBe(false)
     expect(samePage(null, null)).toBe(true)
     expect(samePage(page.s1, null)).toBe(false)
-    expect([page.s1, page.tasks, page.a, null].map(isTasksPage)).toEqual([
-      false,
-      true,
-      false,
-      false,
-    ])
   })
 
   it('takes a file in another folder for another page', () => {
@@ -88,13 +81,24 @@ describe('samePage', () => {
     expect(samePage(filePage('/G', 'a.ts'), page.s1)).toBe(false)
   })
 
-  it('takes the own page of each project for another page', () => {
+  it('takes each own page of each project for another page', () => {
     expect(samePage(page.G, { kind: 'project', root: '/G' })).toBe(true)
     expect(samePage(page.G, page.H)).toBe(false)
     expect(samePage(page.G, page.a)).toBe(false)
+    expect(samePage(page.tasks, { kind: 'tasks', root: '/G' })).toBe(true)
+    expect(samePage(page.tasks, projectPage('/H', 'tasks'))).toBe(false)
+    expect(samePage(page.tasks, page.G)).toBe(false)
+    expect(samePage(page.routines, page.tasks)).toBe(false)
+    expect([page.G, page.tasks, page.routines, page.a, page.settings].map(isProjectPage)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ])
   })
 
-  it('takes the settings for one page, which is neither a session nor the Tasks page', () => {
+  it('takes the settings for one page, which is neither a session nor a project page', () => {
     expect(samePage(page.settings, { kind: 'settings' })).toBe(true)
     expect([page.s1, page.tasks, page.a].map((other) => samePage(page.settings, other))).toEqual([
       false,
@@ -102,16 +106,7 @@ describe('samePage', () => {
       false,
     ])
     expect(samePage(page.s1, page.settings)).toBe(false)
-    expect(isTasksPage(page.settings)).toBe(false)
     expect([page.settings, page.s1, page.tasks, null].map(isSettingsPage)).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ])
-    expect(samePage(page.routines, { kind: 'routines' })).toBe(true)
-    expect(samePage(page.routines, page.tasks)).toBe(false)
-    expect([page.routines, page.tasks, page.s1, null].map(isRoutinesPage)).toEqual([
       true,
       false,
       false,
@@ -134,7 +129,7 @@ describe('visit', () => {
   })
 
   it('adds nothing when the current entry is the page already', () => {
-    expect(visit(history(['s1', 'tasks', 's3'], 1), { kind: 'tasks' })).toEqual(
+    expect(visit(history(['s1', 'tasks', 's3'], 1), projectPage('/G', 'tasks'))).toEqual(
       history(['s1', 'tasks'], 1),
     )
   })
@@ -216,6 +211,9 @@ describe("the projects' own pages among the pages", () => {
   it('go once their projects are removed', () => {
     expect(forget(history(['s1', 'G', 'H'], 1), project('/G'))).toEqual(history(['s1', 'H'], 0))
     expect(forget(history(['G', 'H'], 0), project('/G'))).toEqual(history(['H'], -1))
+    expect(forget(history(['H', 'G', 'tasks', 'routines'], 3), project('/G'))).toEqual(
+      history(['H'], 0),
+    )
   })
 })
 
@@ -281,7 +279,7 @@ describe('going back and forward among pages', () => {
     expect([canStep(shown, -1), canStep(shown, 1)]).toEqual([false, false])
   })
 
-  it('leaves Tasks once when the file shown between two visits of it closes', () => {
+  it("leaves a project's tasks once when the file shown between two visits of them closes", () => {
     let shown = visit(visit(visit(visit(emptyHistory, page.tasks), page.b), page.tasks), {
       kind: 'file',
       folder: '/G',

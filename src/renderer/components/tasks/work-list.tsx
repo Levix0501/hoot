@@ -5,12 +5,13 @@ import {
   FileDiffIcon,
   FolderIcon,
   ListTodoIcon,
-  MessageSquareIcon,
   PlayIcon,
+  PlusIcon,
+  SquarePenIcon,
   Trash2Icon,
   XIcon,
 } from 'lucide-react'
-import { memo, useMemo, useState, type ReactNode } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { isCompleted } from '../../../shared/issues'
 import { dayName, dayOf } from '../../lib/days'
@@ -26,6 +27,7 @@ import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { PriorityIcon } from '../issues/issue-icons'
 import { MergeSubmenu } from '../merge-menu-entries'
 import { contextMenuParts } from '../menu-parts'
+import { BUTTON_CLASS } from '../navigation-button'
 import { ProjectBadge } from '../project-badge'
 import { AgentIcon } from '../provider-icon'
 import { StateLight } from '../state-light'
@@ -43,7 +45,6 @@ import {
 } from '../ui/context-menu'
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { AutoStartMenu } from './auto-start-menu'
 import { queuedAgent } from './chat-parts'
 import { CompactRow } from './compact-row'
 import { WORK_ROW, WORK_SCROLL } from './fly'
@@ -52,12 +53,21 @@ import { COUNT_COLORS, ReviewCounts, useFilesToReview } from './work-changes'
 
 /**
  * The work the list shows, in its parts (see `workItems`), as the window has
- * it now. What comes after the queue waits until the window, as it opens,
- * knows the worktrees and the queue: until then their issues look to do as
- * well, and their rows would push the others down as they come.
+ * it now: that of the project `projectId`, with the issues without a project,
+ * which no other page shows; or without one given, that of them all. What
+ * comes after the queue waits until the window, as it opens, knows the
+ * worktrees and the queue: until then their issues look to do as well, and
+ * their rows would push the others down as they come.
  */
-export function useWorkSections(): WorkSections {
-  const issues = useAppStore((state) => state.issues)
+export function useWorkSections(projectId?: number | null): WorkSections {
+  const allIssues = useAppStore((state) => state.issues)
+  const issues = useMemo(
+    () =>
+      projectId === undefined
+        ? allIssues
+        : allIssues.filter((issue) => issue.projectId === null || issue.projectId === projectId),
+    [allIssues, projectId],
+  )
   const projects = useAppStore((state) => state.projects)
   const worktrees = useAppStore((state) => state.worktrees)
   const worktreesListed = useAppStore((state) => state.worktreesListed)
@@ -445,14 +455,22 @@ function WorkRow({
 }
 
 /**
- * Where the page has room for one side only, what shows the other: from
- * the chat, the work, with how many issues wait on the user; from the work,
- * the chat. Gone where both show.
+ * What shows the other side of a project's Tasks page: from the chat, the
+ * work, with how many issues wait on the user; from the work, the chat, where
+ * an issue is written.
  */
-export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): void }) {
+export function SideToggle({
+  to,
+  projectId,
+  onClick,
+}: {
+  to: 'chat' | 'work'
+  projectId: number | null
+  onClick(): void
+}) {
   const t = useMessages()
-  const waiting = useWorkSections().needsYou.length
-  const label = to === 'work' ? t.tasks.work : t.tasks.chat
+  const waiting = useWorkSections(projectId).needsYou.length
+  const label = to === 'work' ? t.tasks.work : t.tasks.newTask
   const counted = to === 'work' && waiting > 0
   return (
     <Tooltip>
@@ -461,7 +479,7 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
           <Button
             variant="ghost"
             size={counted ? 'sm' : 'icon-sm'}
-            className="shrink-0 [app-region:no-drag] @min-[860px]/tasks:hidden"
+            className={cn('shrink-0', BUTTON_CLASS)}
             onClick={onClick}
             aria-label={label}
             data-testid={`tasks-show-${to}`}
@@ -469,13 +487,13 @@ export function SideToggle({ to, onClick }: { to: 'chat' | 'work'; onClick(): vo
         }
       >
         {to === 'chat' ? (
-          <MessageSquareIcon />
+          <SquarePenIcon />
         ) : (
           <ListTodoIcon data-icon={counted ? 'inline-start' : undefined} />
         )}
         {counted && <span className="tabular-nums">{waiting}</span>}
       </TooltipTrigger>
-      <TooltipContent side="left">{label}</TooltipContent>
+      <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>
   )
 }
@@ -503,28 +521,32 @@ export const DayHeading = memo(function DayHeading({ day }: { day: number }) {
 })
 
 /**
- * The Tasks page's list of the work: all of this computer's issues (see
- * `workItems`). Those handed to an agent lead, by whose move it is: what
+ * The Tasks page's list of the work: the issues of its project (see
+ * `useWorkSections`). Those handed to an agent lead, by whose move it is: what
  * waits on the user, then what agents work on, then the queue. The others
  * follow in rows a size smaller: what is to do, then what was completed, by
  * the day it was. Only the days have a heading; the parts are apart by room
- * alone. The window's top row over the list holds what sets how many issues
- * the queue starts by itself (see `AutoStartMenu`), and then `top`; a click
- * on a row calls `onOpen`, Review on a row or in its menu `onReview`.
+ * alone. A click on a row calls `onOpen`, Review on a row or in its menu
+ * `onReview`. Without any issue, there is a button alone, which writes the
+ * first one (`onWrite`).
  */
 export function WorkList({
-  className,
-  top,
+  projectId,
   onOpen,
   onReview,
+  onWrite,
 }: {
-  className?: string
-  top?: ReactNode
+  projectId: number | null
   onOpen: OpenWork
   onReview: ReviewWork
+  onWrite(): void
 }) {
   const t = useMessages()
-  const sections = useWorkSections()
+  const sections = useWorkSections(projectId)
+  const worktreesListed = useAppStore((state) => state.worktreesListed)
+  const queueListed = useWorkQueue((state) => state.listed)
+  const empty =
+    worktreesListed && queueListed && Object.values(sections).every((items) => items.length === 0)
   const handed = [
     ['needs-you', sections.needsYou],
     ['working', sections.working],
@@ -534,16 +556,22 @@ export function WorkList({
     items.map(({ issue, projectName }) => (
       <CompactRow key={issue.id} issue={issue} projectName={projectName} onOpen={onOpen} />
     ))
+  if (empty) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <Button variant="outline" size="sm" onClick={onWrite} data-testid="tasks-write-first">
+          <PlusIcon />
+          {t.tasks.newTask}
+        </Button>
+      </div>
+    )
+  }
   return (
     <section
-      className={cn('flex min-h-0 min-w-0 flex-col', className)}
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
       aria-label={t.tasks.work}
       data-testid="work-list"
     >
-      <header className="flex h-11.5 shrink-0 items-center justify-end gap-1 pr-[calc(--spacing(2.5)+var(--window-controls-width))] pl-2.5 [app-region:drag]">
-        <AutoStartMenu />
-        {top}
-      </header>
       <div
         className="min-h-0 flex-1 overflow-y-auto"
         {...{ [WORK_SCROLL]: '' }}

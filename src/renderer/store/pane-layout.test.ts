@@ -8,6 +8,7 @@ import {
   fileTab,
   focusedPane,
   focusPane,
+  hasProjectPage,
   layoutTabs,
   movedDivider,
   neighborPane,
@@ -17,6 +18,7 @@ import {
   paneOrder,
   placeTab,
   placeTabBeside,
+  projectPageTab,
   removePane,
   removeTab,
   renameTabs,
@@ -50,9 +52,12 @@ function twoPanes(): PaneLayout {
 }
 
 describe('tabs', () => {
-  it('names sessions and files apart', () => {
+  it("names sessions, files and a project's own pages apart", () => {
     expect(tabTarget(sessionTab('s:1'))).toEqual({ kind: 'session', key: 's:1' })
     expect(tabTarget(fileTab('a/session:b'))).toEqual({ kind: 'file', path: 'a/session:b' })
+    expect(tabTarget(projectPageTab('tasks'))).toEqual({ kind: 'page', page: 'tasks' })
+    expect(hasProjectPage(onePane(a, projectPageTab('tasks')))).toBe(true)
+    expect(hasProjectPage(onePane(a, f))).toBe(false)
   })
 })
 
@@ -371,6 +376,15 @@ describe('withOpenTabs', () => {
     expect(paneOrder(withOpenTabs(pending, [a])!)).toEqual(['p1'])
     expect(withOpenTabs(onePane(a), [])).toBeNull()
     expect(layoutTabs(withOpenTabs(newLayout('p1'), [b, c])!)).toEqual([b, c])
+  })
+
+  it("keeps the tabs of a project's own pages, which are open there alone", () => {
+    const pages = [projectPageTab('project'), projectPageTab('routines')]
+    const layout = onePane(pages[0]!, a, pages[1]!)
+    expect(withOpenTabs(layout, [a])).toBe(layout)
+    expect(layoutTabs(withOpenTabs(layout, [b])!)).toEqual([...pages, b])
+    expect(layoutTabs(withOpenTabs(layout, [])!)).toEqual(pages)
+    expect(withOpenTabs(removeTab(onePane(pages[0]!), pages[0]!), [])).toBeNull()
   })
 })
 

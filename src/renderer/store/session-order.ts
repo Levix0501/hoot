@@ -67,9 +67,10 @@ export function tabStrip(session: { projectRoot: string; worktreePath: string | 
  * the rows that have tabs open in the project's own folder and in its
  * worktrees — those of its sessions, in the order of `sessions`, then those
  * where only files are open, as `files` gives the open files of each folder
- * by key, and those where only web pages are (`browsers`) — the one the main
- * area showed last, as `shown` lists the rows it showed, the one shown last
- * first; else the first of them. `null` while none has tabs open.
+ * by key, those where only web pages are (`browsers`), and the row of the
+ * project's own folder where only the project's own pages are (`pages`) — the
+ * one the main area showed last, as `shown` lists the rows it showed, the one
+ * shown last first; else the first of them. `null` while none has tabs open.
  */
 export function projectRow(
   projectRoot: string,
@@ -77,6 +78,7 @@ export function projectRow(
   files: Readonly<Record<string, { folder: PanelFolder; tabs: readonly unknown[] }>>,
   browsers: readonly { strip: string; folder: PanelFolder }[],
   shown: readonly string[],
+  pages = false,
 ): string | null {
   const rows = [
     ...sessions.flatMap((session) =>
@@ -86,6 +88,7 @@ export function projectRow(
       open.folder.projectRoot === projectRoot && open.tabs.length > 0 ? [key] : [],
     ),
     ...browsers.flatMap((tab) => (tab.folder.projectRoot === projectRoot ? [tab.strip] : [])),
+    ...(pages ? [projectRoot] : []),
   ]
   return shown.find((row) => rows.includes(row)) ?? rows[0] ?? null
 }

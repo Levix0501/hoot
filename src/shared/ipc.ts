@@ -278,10 +278,6 @@ export interface WindowState {
    * another computer's as `remotePath` makes it; the others have theirs.
    */
   hiddenProjects: string[]
-  /** The ids of the projects collapsed in the sidebar, as they were left; the others are expanded. */
-  collapsedProjects: number[]
-  /** The ids of the other computers whose groups are collapsed in the sidebar, as they were left. */
-  collapsedComputers: string[]
   /** Whether the file panel is shown and how wide its parts are, as they were left. */
   filePanel: FilePanelLayout
   /**
@@ -393,8 +389,6 @@ export const IpcChannel = {
   setSidebarWidth: 'window:set-sidebar-width',
   setSidebarProject: 'window:set-sidebar-project',
   setHiddenProjects: 'window:set-hidden-projects',
-  setProjectExpanded: 'window:set-project-expanded',
-  setComputerExpanded: 'window:set-computer-expanded',
   toggleSidebarRequested: 'window:toggle-sidebar-requested',
   setFilePanelOpen: 'window:set-file-panel-open',
   setFileTreeWidth: 'window:set-file-tree-width',
@@ -812,13 +806,6 @@ export interface HootApi {
   setSidebarProject(root: string): void
   /** Saves which projects' tabs are hidden, by their roots, so that Hoot opens with them as they were left. */
   setHiddenProjects(roots: string[]): void
-  /** Saves whether a project is expanded in the sidebar, so that Hoot opens with it as it was left. */
-  setProjectExpanded(projectId: number, expanded: boolean): void
-  /**
-   * Saves whether another computer's group is expanded in the sidebar, so
-   * that Hoot opens with it as it was left.
-   */
-  setComputerExpanded(id: string, expanded: boolean): void
   /** The application menu asked to show or hide the sidebar. */
   onToggleSidebarRequested(listener: () => void): () => void
   /** Saves whether the file panel is shown, so that Hoot opens with it as it was left. */

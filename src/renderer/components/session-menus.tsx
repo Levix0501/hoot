@@ -1,14 +1,31 @@
 import { ArchiveIcon, PencilIcon, XIcon } from 'lucide-react'
 import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore, type UiSession } from '../store/app-store'
+import { contextMenuParts, type MenuParts } from './menu-parts'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 
 /**
- * Where the keyboard focus goes as a session's context menu closes: to the
- * dialog an item opened, which takes it, or else where it goes after a menu.
+ * Where the keyboard focus goes as a menu of a session closes: to the dialog
+ * Rename… opened, which takes it, or else where it goes after a menu.
  */
-function focusAfterSessionMenu(dialogOpened: () => boolean): () => HTMLElement | boolean {
-  return () => (dialogOpened() ? false : focusAfterOverlay())
+export function focusAfterSessionMenu(): HTMLElement | boolean {
+  const { renamingSessionId, renamingSavedSessionId } = useAppStore.getState()
+  return renamingSessionId === null && renamingSavedSessionId === null ? focusAfterOverlay() : false
+}
+
+/** The session a menu is of: a saved one by the id it is saved under, or one Hoot does not keep. */
+export type MenuSession = { savedId: string } | { savedId: null; id: string }
+
+/** An open session as its menus know it. */
+export function menuSession({ id, savedSessionId }: UiSession): MenuSession {
+  return savedSessionId === null ? { savedId: null, id } : { savedId: savedSessionId }
+}
+
+/** Opens the dialog that renames a session: a saved one, or one Hoot does not keep. */
+export function renameSession(session: MenuSession): void {
+  const { startRenaming, startRenamingSavedSession } = useAppStore.getState()
+  if (session.savedId !== null) startRenamingSavedSession(session.savedId)
+  else startRenaming(session.id)
 }
 
 /**
@@ -19,34 +36,59 @@ function focusAfterSessionMenu(dialogOpened: () => boolean): () => HTMLElement |
 const SESSION_MENU_CLASS = 'w-auto min-w-36 [app-region:no-drag]'
 
 /**
+ * What every menu of a session starts with: Rename…, unless `renames` is
+ * false, as on a row that goes by another name than the session's; and for a
+ * saved session, Archive, which takes it to the settings' Archive page.
+ */
+export function SessionMenuEntries({
+  components: { Item },
+  session,
+  renames = true,
+  testId,
+}: {
+  components: MenuParts
+  session: MenuSession
+  renames?: boolean
+  /** The prefix of the items' test ids. */
+  testId: string
+}) {
+  const t = useMessages()
+  const archive = useAppStore((state) => state.archiveSession)
+  const { savedId } = session
+  return (
+    <>
+      {renames && (
+        <Item onClick={() => renameSession(session)} data-testid={`${testId}-rename`}>
+          <PencilIcon />
+          {t.sessions.renameMenu}
+        </Item>
+      )}
+      {savedId !== null && (
+        <Item onClick={() => void archive(savedId)} data-testid={`${testId}-archive`}>
+          <ArchiveIcon />
+          {t.sessions.archive}
+        </Item>
+      )}
+    </>
+  )
+}
+
+/**
  * The context menu of a saved session, the same on its tab, also while it
- * is closed, and on the rows that show it: Rename…; Archive, which takes it
- * to the settings' Archive page; and Close while it is open, as its close
- * button closes it. `testId` is the prefix of the items' test ids.
+ * is closed, and on the rows that show it, but for a worktree's, whose menu
+ * holds more (see `WorktreeItem`): Rename… and Archive (see
+ * `SessionMenuEntries`), and Close while it is open, as its close button
+ * closes it. `testId` is the prefix of the items' test ids.
  */
 export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId: string }) {
   const t = useMessages()
   const open = useAppStore((state) =>
     state.sessions.find((session) => session.savedSessionId === savedId),
   )
-  const startRenaming = useAppStore((state) => state.startRenamingSavedSession)
-  const archive = useAppStore((state) => state.archiveSession)
   const close = useAppStore((state) => state.closeSavedSession)
   return (
-    <ContextMenuContent
-      className={SESSION_MENU_CLASS}
-      finalFocus={focusAfterSessionMenu(
-        () => useAppStore.getState().renamingSavedSessionId === savedId,
-      )}
-    >
-      <ContextMenuItem onClick={() => startRenaming(savedId)} data-testid={`${testId}-rename`}>
-        <PencilIcon />
-        {t.sessions.renameMenu}
-      </ContextMenuItem>
-      <ContextMenuItem onClick={() => void archive(savedId)} data-testid={`${testId}-archive`}>
-        <ArchiveIcon />
-        {t.sessions.archive}
-      </ContextMenuItem>
+    <ContextMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
+      <SessionMenuEntries components={contextMenuParts} session={{ savedId }} testId={testId} />
       {open && (
         <>
           <ContextMenuSeparator />
@@ -71,20 +113,14 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
  */
 export function SessionMenu({ session, testId }: { session: UiSession; testId: string }) {
   const t = useMessages()
-  const startRenaming = useAppStore((state) => state.startRenaming)
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
   return (
-    <ContextMenuContent
-      className={SESSION_MENU_CLASS}
-      // The rename dialog takes the focus; otherwise it returns to the terminal.
-      finalFocus={focusAfterSessionMenu(
-        () => useAppStore.getState().renamingSessionId === session.id,
-      )}
-    >
-      <ContextMenuItem onClick={() => startRenaming(session.id)} data-testid={`${testId}-rename`}>
-        <PencilIcon />
-        {t.sessions.renameMenu}
-      </ContextMenuItem>
+    <ContextMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
+      <SessionMenuEntries
+        components={contextMenuParts}
+        session={menuSession(session)}
+        testId={testId}
+      />
       <ContextMenuSeparator />
       <ContextMenuItem
         variant="destructive"

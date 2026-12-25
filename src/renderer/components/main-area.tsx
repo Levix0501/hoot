@@ -3,15 +3,13 @@ import { pageTab, shownFolder, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { showChanges, useReview } from '../store/review-store'
 import { CHAT_TABS } from '../store/session-order'
-import { ProjectPage } from './project-page'
-import { RoutinesPage } from './routines/routines-page'
 import { NoSession, WorkspacePage } from './session-area'
 import { ChangesPanel } from './tasks/changes-panel'
-import { TasksPage } from './tasks/tasks-page'
+import { WorkPanel } from './tasks/work-panel'
 
 /**
- * The row of tabs of the current page, for a session's page, a file's or a
- * web page's, and the folder it is of; `null` for the row of no folder.
+ * The row of tabs of the current page, and the folder it is of; `null` for
+ * the row of no folder.
  */
 function useShownRow(): {
   strip: string
@@ -48,54 +46,29 @@ function useShownRow(): {
   return { strip: shown.strip, projectRoot: shown.projectRoot, worktreePath: shown.worktreePath }
 }
 
-/** The current page (see `MainArea`). */
+/** The panes of the current page's row of tabs, or the empty page without a page. */
 function ShownPage() {
-  const page = useAppStore((state) => state.currentPage)
   const row = useShownRow()
-  switch (page?.kind) {
-    case 'session':
-    case 'file':
-    case 'browser':
-      return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
-    case 'project':
-      // Keyed as the row of the project's own folder, whose first tab takes
-      // the page's place beside the same file panel.
-      return (
-        <WorkspacePage
-          key={page.root}
-          strip={page.root}
-          projectRoot={page.root}
-          worktreePath={null}
-        >
-          <ProjectPage root={page.root} />
-        </WorkspacePage>
-      )
-    case 'tasks':
-      return <TasksPage />
-    case 'routines':
-      return <RoutinesPage />
-    case 'settings':
-      return null
-    case undefined:
-      return <NoSession />
-  }
+  return row === null ? <NoSession /> : <WorkspacePage key={row.strip} {...row} />
 }
 
+const closeIssue = () => useAppStore.getState().setWorkPanelIssue(null)
 const closeChanges = () => showChanges(null)
 
 /**
  * What the main area shows: the current page, or the empty page without one.
- * A session's page, a file's and a web page's show the panes of their row
- * of tabs, and a project's own page what can start in the project. Over the
- * page, the changes of an issue its Review opened, on the Tasks page or in
- * the sidebar (see `ChangesPanel`). The settings are shown in place of the
- * main area, not in it.
+ * Over the page, the panel of an issue opened on the Tasks page (see
+ * `WorkPanel`), or the changes of one its Review opened, there or in the
+ * sidebar (see `ChangesPanel`). The settings are shown in place of the main
+ * area, not in it.
  */
 export function MainArea() {
+  const issue = useAppStore((state) => state.workPanelIssueId)
   const review = useReview((state) => state.issueId)
   return (
     <>
       <ShownPage />
+      {issue !== null && <WorkPanel key={issue} issueId={issue} onClose={closeIssue} />}
       {review !== null && <ChangesPanel key={review} issueId={review} onClose={closeChanges} />}
     </>
   )

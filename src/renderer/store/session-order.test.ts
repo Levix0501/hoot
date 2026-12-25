@@ -133,6 +133,13 @@ describe('projectRow', () => {
     expect(projectRow('/O', [], files, browsers, [])).toBeNull()
   })
 
+  it("counts the project's own pages in its own row, after all else", () => {
+    const session = own('/G', '/W/G/c-tree')
+    expect(projectRow('/G', [], {}, [], [], true)).toBe('/G')
+    expect(projectRow('/G', [session], {}, [], [], true)).toBe('/W/G/c-tree')
+    expect(projectRow('/G', [session], {}, [], ['/H', '/G'], true)).toBe('/G')
+  })
+
   it('is none while no tab is open in the project', () => {
     expect(projectRow('/O', sessions, {}, [], ['/O'])).toBeNull()
     // Nor in the row of no folder, which no project's page shows.

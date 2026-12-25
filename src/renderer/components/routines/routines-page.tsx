@@ -16,13 +16,14 @@ import {
   sortRoutines,
   type Routine,
 } from '../../../shared/routines'
-import { projectLabel } from '../../lib/issue-projects'
+import { sameComputer } from '../../lib/issue-projects'
 import { useMessages } from '../../lib/messages'
-import { resolveRoutineScope, type RoutineScope } from '../../lib/routine-scopes'
+import { cn } from '../../lib/utils'
 import { useRoutinesStore } from '../../store/routines-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { useIssueProjects } from '../issues/use-issue-projects'
 import { dropdownMenuParts } from '../menu-parts'
+import { BUTTON_CLASS } from '../navigation-button'
 import { RemoteAgentMenuEntries } from '../new-session-menu-entries'
 import { Button } from '../ui/button'
 import {
@@ -37,7 +38,6 @@ import {
 } from '../ui/dropdown-menu'
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '../ui/empty'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
-import { useSidebarProject } from '../use-sidebar-project'
 import {
   DeleteRoutineDialog,
   RoutineComposerDialog,
@@ -170,25 +170,52 @@ function RoutineCard({
   )
 }
 
-/**
- * The Routines page: a scannable card deck for user-defined repeatable agent
- * routines, of the projects of this computer and the others. A new one starts
- * with the project the deck is filtered by, or else the sidebar's.
- */
-export function RoutinesPage() {
+/** The id of the project with the root `root`, also another computer's; `null` once it is gone. */
+function useProjectId(root: string): number | null {
+  return useIssueProjects().find((project) => project.root === root)?.id ?? null
+}
+
+/** What makes a new routine of a project, by its root, at the end of the Routines page's row of tabs. */
+export function NewRoutineButton({ root }: { root: string }) {
   const t = useMessages()
-  const allProjects = useIssueProjects()
-  const sidebarRoot = useSidebarProject()?.root
-  // Another computer's are named with the computer's name before them.
-  const projects = useMemo(
-    () => allProjects.map((project) => ({ id: project.id, name: projectLabel(project) })),
-    [allProjects],
+  const projectId = useProjectId(root)
+  const [editor, setEditor] = useState<RoutineEditorTarget>(null)
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={cn('shrink-0', BUTTON_CLASS)}
+              aria-label={t.routines.new}
+              onClick={() => setEditor({ kind: 'new', projectId })}
+              data-testid="new-routine-button"
+            />
+          }
+        >
+          <SquarePenIcon />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{t.routines.new}</TooltipContent>
+      </Tooltip>
+      <RoutineComposerDialog target={editor} onClose={() => setEditor(null)} />
+    </>
   )
-  const routines = useRoutinesStore((state) => state.routines)
+}
+
+/**
+ * The Routines page of a project, by its root: a scannable card deck for
+ * user-defined repeatable agent routines, those of the project, with the ones
+ * of its computer made without a project, which no other page shows.
+ */
+export function RoutinesPage({ root }: { root: string }) {
+  const t = useMessages()
+  const projectId = useProjectId(root)
+  const allRoutines = useRoutinesStore((state) => state.routines)
   const loaded = useRoutinesStore((state) => state.loaded)
   const loadRoutines = useRoutinesStore((state) => state.loadRoutines)
 
-  const [scope, setScope] = useState<RoutineScope>('all')
   const [agentFilter, setAgentFilter] = useState<RoutineAgentFilterValue>(null)
   const [query, setQuery] = useState('')
   const [editor, setEditor] = useState<RoutineEditorTarget>(null)
@@ -198,26 +225,23 @@ export function RoutinesPage() {
     void loadRoutines()
   }, [loadRoutines])
 
-  const activeScope = resolveRoutineScope(scope, projects)
-
-  const filtered = useMemo(() => {
-    return sortRoutines(
-      filterRoutines(routines, {
-        projects: activeScope === 'all' ? [] : [activeScope],
-        agent: agentFilter,
-        query,
-      }),
-    )
-  }, [routines, activeScope, agentFilter, query])
-
-  const defaultProjectForNew =
-    activeScope === 'all'
-      ? (allProjects.find((project) => project.root === sidebarRoot)?.id ?? null)
-      : activeScope
-  const hasActiveFilters = activeScope !== 'all' || agentFilter !== null || query.trim() !== ''
+  const routines = useMemo(
+    () =>
+      projectId === null
+        ? []
+        : filterRoutines(
+            allRoutines.filter((routine) => sameComputer(routine.id, projectId)),
+            { projects: [projectId, null] },
+          ),
+    [allRoutines, projectId],
+  )
+  const filtered = useMemo(
+    () => sortRoutines(filterRoutines(routines, { agent: agentFilter, query })),
+    [routines, agentFilter, query],
+  )
+  const hasActiveFilters = agentFilter !== null || query.trim() !== ''
 
   const clearFilters = () => {
-    setScope('all')
     setAgentFilter(null)
     setQuery('')
   }
@@ -227,39 +251,10 @@ export function RoutinesPage() {
       className="flex min-h-0 flex-1 flex-col bg-background text-foreground"
       data-testid="routines-page"
     >
-      <header
-        className="flex h-11.5 shrink-0 items-center gap-2 pr-[calc(--spacing(4)+var(--window-controls-width))] pl-4 text-sm [app-region:drag]"
-        data-testid="routines-top-row"
-      >
-        <span className="font-medium">{t.sidebar.routines}</span>
-        <div className="min-w-2 flex-1" />
-
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0 [app-region:no-drag]"
-                aria-label={t.routines.new}
-                onClick={() => setEditor({ kind: 'new', projectId: defaultProjectForNew })}
-                data-testid="new-routine-button"
-              />
-            }
-          >
-            <SquarePenIcon />
-          </TooltipTrigger>
-          <TooltipContent side="left">{t.routines.new}</TooltipContent>
-        </Tooltip>
-      </header>
-
       <div className="shrink-0 px-5 pt-0.5 pb-2.5">
         <RoutineFilterBar
-          projects={projects}
-          routines={routines}
+          count={routines.length}
           filteredCount={filtered.length}
-          scope={activeScope}
-          onScopeChange={setScope}
           agent={agentFilter}
           onAgentChange={setAgentFilter}
           query={query}
@@ -285,7 +280,7 @@ export function RoutinesPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setEditor({ kind: 'new', projectId: defaultProjectForNew })}
+                  onClick={() => setEditor({ kind: 'new', projectId })}
                 >
                   <PlusIcon />
                   {t.routines.new}
@@ -304,7 +299,7 @@ export function RoutinesPage() {
               ))}
               <button
                 type="button"
-                onClick={() => setEditor({ kind: 'new', projectId: defaultProjectForNew })}
+                onClick={() => setEditor({ kind: 'new', projectId })}
                 className="flex min-h-40 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed text-xs font-medium text-muted-foreground transition-colors outline-none hover:border-foreground/25 hover:bg-muted/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                 data-testid="routine-deck-add"
               >

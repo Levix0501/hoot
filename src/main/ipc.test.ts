@@ -336,8 +336,6 @@ const sidebar = {
   setTab: vi.fn<(tab: string) => void>(),
   setProject: vi.fn<(root: string) => void>(),
   setHiddenProjects: vi.fn<(roots: string[]) => void>(),
-  setComputerCollapsed: vi.fn<(id: string, collapsed: boolean) => void>(),
-  retainComputers: vi.fn<(ids: Iterable<string>) => void>(),
 }
 /** The id of the one other computer added. */
 const computerId = 'ab'.repeat(32)
@@ -2662,21 +2660,6 @@ describe('the messages of the sidebar', () => {
     expect(projects.reorder).toHaveBeenCalledOnce()
     expect(remote.projectsChanged).toHaveBeenCalledOnce()
   })
-
-  it('keep whether the group of a computer that was added is collapsed', () => {
-    send(IpcChannel.setComputerExpanded, computerId, false)
-    send(IpcChannel.setComputerExpanded, computerId, true)
-    // One that was not added is not kept collapsed, but is expanded.
-    send(IpcChannel.setComputerExpanded, 'cd'.repeat(32), false)
-    send(IpcChannel.setComputerExpanded, 'cd'.repeat(32), true)
-    send(IpcChannel.setComputerExpanded, 'not an id', false)
-    send(IpcChannel.setComputerExpanded, computerId, 'no')
-    expect(sidebar.setComputerCollapsed.mock.calls).toEqual([
-      [computerId, true],
-      [computerId, false],
-      ['cd'.repeat(32), false],
-    ])
-  })
 })
 
 describe('the messages of other computers', () => {
@@ -2697,8 +2680,6 @@ describe('the messages of other computers', () => {
     expect(remote.removePaired.mock.calls).toEqual([[computerId]])
     expect(remote.reconnectComputer.mock.calls).toEqual([[computerId]])
     expect(remote.removeComputer.mock.calls).toEqual([[computerId]])
-    // A computer removed, then added again, is expanded.
-    expect(sidebar.retainComputers).toHaveBeenCalledWith([computerId])
   })
 
   it('add a computer with an address and a code of six digits', async () => {

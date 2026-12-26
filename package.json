@@ -68,7 +68,7 @@
     "cn": "^0.4.0",
     "commander": "^14.0.3",
     "conf": "^15.1.0",
-    "electron": "^44.7.0",
+    "electron": "^44.13.3",
     "electron-builder": "^26.17.0",
     "electron-updater": "^6.8.10",
     "get-east-asian-width": "^1.7.0",

@@ -158,6 +158,7 @@ export const zhCN: Messages = {
   newTab: {
     title: '新标签页',
     browser: '浏览器',
+    newMarkdown: '新建 Markdown',
     openFile: '打开文件…',
     fileNameOrPath: '文件名或路径',
     noMatches: '没有匹配项',
@@ -446,6 +447,7 @@ export const zhCN: Messages = {
     resizePanel: '调整文件面板宽度',
     newFile: '新建文件…',
     newFolder: '新建文件夹…',
+    untitled: '未命名',
     rename: '重命名…',
     delete: '删除…',
     moveTo: (trash) => `移到${trash}`,

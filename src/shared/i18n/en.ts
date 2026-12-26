@@ -171,6 +171,7 @@ export const en = {
   newTab: {
     title: 'New Tab',
     browser: 'Browser',
+    newMarkdown: 'New Markdown File',
     openFile: 'Open File…',
     fileNameOrPath: 'File name or path',
     noMatches: 'No matches',
@@ -480,6 +481,8 @@ export const en = {
     resizePanel: 'Resize file panel',
     newFile: 'New File…',
     newFolder: 'New Folder…',
+    /** What a new Markdown file is named, before its `.md`. */
+    untitled: 'Untitled',
     rename: 'Rename…',
     delete: 'Delete…',
     moveTo: (trash: string) => `Move to ${trash}`,

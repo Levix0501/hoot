@@ -178,6 +178,22 @@ export function entryExtension(entry: string): string | null {
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : null
 }
 
+/** How many names a new file tries before giving up: `image.png`, `image-1.png`… */
+const FILE_NAME_TRIES = 1000
+
+/**
+ * The names a new file tries in turn, until it finds one that nothing in its
+ * folder has: `name`, then with `-1`, `-2`… before its extension.
+ */
+export function* fileNames(name: string): Generator<string> {
+  yield name
+  const dot = name.lastIndexOf('.')
+  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+  for (let number = 1; number < FILE_NAME_TRIES; number++) {
+    yield `${stem}-${number}${extension}`
+  }
+}
+
 /** Whether an entry is a Markdown file, by its extension: `README.md`, `notes.markdown`. */
 export function isMarkdownPath(entry: string): boolean {
   if (isFolderPath(entry)) return false

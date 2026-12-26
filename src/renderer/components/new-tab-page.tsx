@@ -1,4 +1,4 @@
-import { BotIcon, GlobeIcon, SearchIcon } from 'lucide-react'
+import { BotIcon, FilePlusIcon, GlobeIcon, SearchIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import type { PanelFolder } from '../../shared/files'
 import { isRemotePath, parseRemotePath } from '../../shared/remote'
@@ -8,6 +8,7 @@ import { useProjectAgentChoices, type AgentChoice } from '../lib/agent-choices'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusNewTab, isFolderMissing, useAppStore } from '../store/app-store'
+import { useFilesStore } from '../store/files-store'
 import { lookAtFolder } from '../store/folder-listing'
 import { tabStrip } from '../store/session-order'
 import { computerConnectionText } from './computer-group'
@@ -127,14 +128,28 @@ function useBlocker({ projectRoot, worktreePath }: PanelFolder): string | null {
     : t.worktrees.folderMissingAt(pathThere(worktreePath))
 }
 
+/** Gives a function that does what it is given, unless what it was given before is not done yet. */
+function useOneAtATime(): (what: () => Promise<void>) => Promise<void> {
+  const busy = useRef(false)
+  return async (what) => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      await what()
+    } finally {
+      busy.current = false
+    }
+  }
+}
+
 /**
  * The page of a new tab: a column of pills in the middle of it, one for each
- * agent, titled as in the menus, a Terminal session, a web page and a file of
- * the folder's. What is picked opens in the tab's place, by a click or by the
- * digit on its pill; the arrow keys go from one pill to the next. While the
- * agents are being found, as when Hoot has just started, blank pills hold
- * their places. When nothing can open in the folder, a line under them says
- * why.
+ * agent, titled as in the menus, a Terminal session, a web page, a new
+ * Markdown file and a file of the folder's. What is picked opens in the tab's
+ * place, by a click or by the digit on its pill; the arrow keys go from one
+ * pill to the next. While the agents are being found, as when Hoot has just
+ * started, blank pills hold their places. When nothing can open in the
+ * folder, a line under them says why.
  */
 export function NewTabPage({
   folder,
@@ -159,6 +174,8 @@ export function NewTabPage({
   const newTerminalSession = useAppStore((state) => state.newTerminalSession)
   const openBrowser = useAppStore((state) => state.openBrowser)
   const startInPane = useAppStore((state) => state.startInPane)
+  const createMarkdown = useFilesStore((state) => state.createMarkdown)
+  const openFile = useAppStore((state) => state.openFile)
   const startOpeningFile = useAppStore((state) => state.startOpeningFile)
   const showSettings = useAppStore((state) => state.showSettings)
   const focusPane = useAppStore((state) => state.focusPane)
@@ -170,17 +187,14 @@ export function NewTabPage({
     if (focused) focusNewTab(id)
   }, [focused, id])
 
-  // A session is made before it takes the page's place: a second click
-  // meanwhile starts no other.
-  const starting = useRef(false)
-  const start = async (agentId: string) => {
-    if (starting.current) return
-    starting.current = true
-    try {
-      await startInPane(strip, paneId, () => newWorktreeSession(projectRoot, worktreePath, agentId))
-    } finally {
-      starting.current = false
-    }
+  // A session or a new file is made before it takes the page's place: a
+  // second click meanwhile makes no other.
+  const make = useOneAtATime()
+  const startSession = (agentId: string) =>
+    startInPane(strip, paneId, () => newWorktreeSession(projectRoot, worktreePath, agentId))
+  const newMarkdown = async () => {
+    const path = await createMarkdown(folder)
+    if (path !== null) openFile(folder, path, { focus: true, paneId })
   }
 
   const isRemote = isRemotePath(projectRoot)
@@ -194,7 +208,7 @@ export function NewTabPage({
     ...(agents ?? []).map((agent) => ({
       id: `agent-${agent.id}`,
       label: <AgentLabel agent={agent} />,
-      open: () => void start(agent.id),
+      open: () => void make(() => startSession(agent.id)),
     })),
   ]
   if (agents?.length === 0 && !isRemote) {
@@ -219,6 +233,11 @@ export function NewTabPage({
       id: 'browser',
       label: <OfferLabel icon={<GlobeIcon className="size-4" />} name={t.newTab.browser} />,
       open: () => openBrowser(folder, null, { focus: true }),
+    },
+    {
+      id: 'new-markdown',
+      label: <OfferLabel icon={<FilePlusIcon className="size-4" />} name={t.newTab.newMarkdown} />,
+      open: () => void make(newMarkdown),
     },
     {
       id: 'open-file',

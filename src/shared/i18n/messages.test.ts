@@ -81,6 +81,13 @@ describe.each(LANGUAGES)('the messages in %s', (language) => {
     expect(ALL_MESSAGES[language]).toBe(messages())
   })
 
+  it('name a new file as Windows and macOS both let one be named', async () => {
+    await setLanguage(language)
+    expect(messages().files.untitled).toMatch(
+      /^[^\\/:*?"<>|.\s](?:[^\\/:*?"<>|]*[^\\/:*?"<>|.\s])?$/,
+    )
+  })
+
   it('leave none empty but the gap between sentences', async () => {
     await setLanguage(language)
     const empty = messagesIn(messages()).filter(([, message]) => message === '')

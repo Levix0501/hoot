@@ -167,6 +167,7 @@ export const de: Messages = {
   newTab: {
     title: 'Neuer Tab',
     browser: 'Browser',
+    newMarkdown: 'Neue Markdown-Datei',
     openFile: 'Datei öffnen\u00a0…',
     fileNameOrPath: 'Dateiname oder -pfad',
     noMatches: 'Keine Treffer',
@@ -473,6 +474,7 @@ export const de: Messages = {
     resizePanel: 'Breite der Dateileiste ändern',
     newFile: 'Neue Datei\u00a0…',
     newFolder: 'Neuer Ordner\u00a0…',
+    untitled: 'Unbenannt',
     rename: 'Umbenennen\u00a0…',
     delete: 'Löschen\u00a0…',
     moveTo: (trash) => `In den ${trash} verschieben`,

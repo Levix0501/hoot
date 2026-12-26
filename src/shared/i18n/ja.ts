@@ -162,6 +162,7 @@ export const ja: Messages = {
   newTab: {
     title: '新規タブ',
     browser: 'ブラウザ',
+    newMarkdown: '新規 Markdown ファイル',
     openFile: 'ファイルを開く…',
     fileNameOrPath: 'ファイル名またはパス',
     noMatches: '一致する項目はありません',
@@ -462,6 +463,7 @@ export const ja: Messages = {
     resizePanel: 'ファイルパネルの幅を変更',
     newFile: '新規ファイル…',
     newFolder: '新規フォルダ…',
+    untitled: '無題',
     rename: '名前を変更…',
     delete: '削除…',
     moveTo: (trash) => `${trash}に移動`,

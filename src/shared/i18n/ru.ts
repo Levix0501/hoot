@@ -182,6 +182,7 @@ export const ru: Messages = {
   newTab: {
     title: 'Новая вкладка',
     browser: 'Браузер',
+    newMarkdown: 'Новый файл Markdown',
     openFile: 'Открыть файл…',
     fileNameOrPath: 'Имя файла или путь к нему',
     noMatches: 'Ничего не найдено',
@@ -485,6 +486,7 @@ export const ru: Messages = {
     resizePanel: 'Изменить ширину панели файлов',
     newFile: 'Новый файл…',
     newFolder: 'Новая папка…',
+    untitled: 'Без названия',
     rename: 'Переименовать…',
     delete: 'Удалить…',
     moveTo: (trash) => `Переместить в ${toTrash(trash)}`,

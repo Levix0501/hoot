@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   entryExtension,
   entryReference,
+  fileNames,
   isInEntry,
   isMarkdownPath,
   isOutsidePath,
@@ -10,6 +11,17 @@ import {
   referencedEntry,
   renamedPath,
 } from './files'
+
+const firstOf = (name: string) => [...fileNames(name)].slice(0, 3)
+
+describe('fileNames', () => {
+  it('gives the name, then numbers it before its extension', () => {
+    expect(firstOf('My notes.md')).toEqual(['My notes.md', 'My notes-1.md', 'My notes-2.md'])
+    expect(firstOf('a.tar.gz')).toEqual(['a.tar.gz', 'a.tar-1.gz', 'a.tar-2.gz'])
+    expect(firstOf('README')).toEqual(['README', 'README-1', 'README-2'])
+    expect(firstOf('.env')).toEqual(['.env', '.env-1', '.env-2'])
+  })
+})
 
 describe('isMarkdownPath', () => {
   it('knows Markdown files by their extension', () => {

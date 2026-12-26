@@ -5,6 +5,7 @@ import {
   HIDDEN_ENTRY_NAMES,
   MAX_OPENED_FILE_BYTES,
   entryExtension,
+  fileNames,
   isEntryPath,
   isFolderPath,
   parentPath,
@@ -220,9 +221,6 @@ export async function writeTextFile(
 /** The name an added file gets when the one it came with is not a name a file can have. */
 const ADDED_FILE_NAME = 'image.png'
 
-/** How many names an added file tries before giving up: `image.png`, `image-1.png`… */
-const ADDED_FILE_NAME_TRIES = 1000
-
 /**
  * The name `name` keeps as the name of a file on any system: its last part,
  * without control characters or the ones Windows does not take in names, and
@@ -238,16 +236,6 @@ function fileNameOf(name: string): string {
     .join('')
     .replace(/[. ]+$/, '')
   return kept === '' ? ADDED_FILE_NAME : kept
-}
-
-/** The names `name` tries in turn: itself, then with `-1`, `-2`… before its extension. */
-function* fileNames(name: string): Generator<string> {
-  yield name
-  const dot = name.lastIndexOf('.')
-  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
-  for (let number = 1; number < ADDED_FILE_NAME_TRIES; number++) {
-    yield `${stem}-${number}${extension}`
-  }
 }
 
 /**

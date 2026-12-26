@@ -164,6 +164,7 @@ export const ko: Messages = {
   newTab: {
     title: '새 탭',
     browser: '브라우저',
+    newMarkdown: '새 Markdown 파일',
     openFile: '파일 열기…',
     fileNameOrPath: '파일 이름 또는 경로',
     noMatches: '일치하는 항목 없음',
@@ -452,6 +453,7 @@ export const ko: Messages = {
     resizePanel: '파일 패널 크기 조절',
     newFile: '새 파일…',
     newFolder: '새 폴더…',
+    untitled: '무제',
     rename: '이름 변경…',
     delete: '삭제…',
     moveTo: (trash) => `${trash}으로 이동`,

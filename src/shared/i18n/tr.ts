@@ -177,6 +177,7 @@ export const tr: Messages = {
   newTab: {
     title: 'Yeni Sekme',
     browser: 'Tarayıcı',
+    newMarkdown: 'Yeni Markdown Dosyası',
     openFile: 'Dosya Aç…',
     fileNameOrPath: 'Dosya adı veya yolu',
     noMatches: 'Eşleşme yok',
@@ -475,6 +476,7 @@ export const tr: Messages = {
     resizePanel: 'Dosya panelini yeniden boyutlandır',
     newFile: 'Yeni Dosya…',
     newFolder: 'Yeni Klasör…',
+    untitled: 'Adsız',
     rename: 'Adını Değiştir…',
     delete: 'Sil…',
     moveTo: (trash) => `${toTrash(trash)} Taşı`,

@@ -5,6 +5,7 @@ import { FILE_TREE_WIDTH, fileTreeWidthWithin, type FilePanelLayout } from '../.
 import {
   entryExtension,
   entryName,
+  fileNames,
   folderKey,
   isFolderPath,
   isInEntry,
@@ -187,6 +188,13 @@ export interface FilesState {
    * empty folder for a folder path. Resolves with whether it was created.
    */
   createEntry(folder: PanelFolder, entry: string): Promise<boolean>
+  /**
+   * Creates an empty Markdown file at the top of a folder, named as one that
+   * has no title yet, with a number while another file or an open tab has
+   * that name (see `fileNames`). Resolves with its path, or with `null` when
+   * it could not be created, which a toast says.
+   */
+  createMarkdown(folder: PanelFolder): Promise<string | null>
   /**
    * Renames an entry renamed in the tree, and the tabs of its files with it,
    * which keep their edits. Resolves with whether it was renamed.
@@ -1041,6 +1049,25 @@ export const useFilesStore = create<FilesState>()((set, get) => {
           result.kind === 'exists' ? messages().files.exists(shownPath(entry)) : result.message,
       })
       return false
+    },
+
+    async createMarkdown(folder) {
+      const t = messages().files
+      const name = `${t.untitled}.md`
+      try {
+        for (const path of fileNames(name)) {
+          // The tab of a file that is gone, as one renamed in Finder, keeps its
+          // name and its text.
+          if (findTab(folderKey(folder), path) !== undefined) continue
+          const result = await api.createEntry(folder, path)
+          if (result.kind === 'created') return path
+          if (result.kind === 'error') throw new Error(result.message)
+        }
+        throw new Error(t.tooManyNamed(name))
+      } catch (error) {
+        toast.error(t.couldNotCreateFile, { description: errorMessage(error) })
+        return null
+      }
     },
 
     async renameEntry(folder, from, to) {

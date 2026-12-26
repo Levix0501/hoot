@@ -158,6 +158,7 @@ export const zhTW: Messages = {
   newTab: {
     title: '新分頁',
     browser: '瀏覽器',
+    newMarkdown: '新增 Markdown 檔案',
     openFile: '開啟檔案…',
     fileNameOrPath: '檔案名稱或路徑',
     noMatches: '沒有符合的項目',
@@ -445,6 +446,7 @@ export const zhTW: Messages = {
     resizePanel: '調整檔案面板寬度',
     newFile: '新增檔案…',
     newFolder: '新增資料夾…',
+    untitled: '未命名',
     rename: '重新命名…',
     delete: '刪除…',
     moveTo: (trash) => `移到${trash}`,

@@ -178,6 +178,7 @@ export const ptBR: Messages = {
   newTab: {
     title: 'Nova aba',
     browser: 'Navegador',
+    newMarkdown: 'Novo arquivo Markdown',
     openFile: 'Abrir arquivo…',
     fileNameOrPath: 'Nome ou caminho do arquivo',
     noMatches: 'Nenhum resultado',
@@ -477,6 +478,7 @@ export const ptBR: Messages = {
     resizePanel: 'Redimensionar painel de arquivos',
     newFile: 'Novo arquivo…',
     newFolder: 'Nova pasta…',
+    untitled: 'Sem título',
     rename: 'Renomear…',
     delete: 'Excluir…',
     moveTo: (trash) => `Mover para ${theTrash(trash)}`,

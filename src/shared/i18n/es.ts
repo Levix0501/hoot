@@ -167,6 +167,7 @@ export const es: Messages = {
   newTab: {
     title: 'Nueva pestaña',
     browser: 'Navegador',
+    newMarkdown: 'Nuevo archivo Markdown',
     openFile: 'Abrir archivo…',
     fileNameOrPath: 'Nombre o ruta del archivo',
     noMatches: 'Sin coincidencias',
@@ -463,6 +464,7 @@ export const es: Messages = {
     resizePanel: 'Cambiar ancho del panel de archivos',
     newFile: 'Nuevo archivo…',
     newFolder: 'Nueva carpeta…',
+    untitled: 'Sin título',
     rename: 'Renombrar…',
     delete: 'Eliminar…',
     moveTo: (trash) => `Mover a la ${trash}`,

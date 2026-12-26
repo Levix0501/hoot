@@ -4,8 +4,6 @@ import {
   KEPT_MESSAGES,
   MESSAGE_LENGTH,
   consoleLevel,
-  failedRequestText,
-  failedResponseText,
   messageSource,
 } from './console-log'
 
@@ -125,17 +123,5 @@ describe('what a page logged, as Chrome says it', () => {
     )
     expect(messageSource('http://localhost:5173/', 0)).toBe('http://localhost:5173/')
     expect(messageSource('', 4)).toBeNull()
-  })
-
-  it('says why a resource did not load', () => {
-    expect(failedResponseText(404)).toBe(
-      'Failed to load resource: the server responded with a status of 404 (Not Found)',
-    )
-    expect(failedResponseText(599)).toBe(
-      'Failed to load resource: the server responded with a status of 599',
-    )
-    expect(failedRequestText('net::ERR_CONNECTION_REFUSED')).toBe(
-      'Failed to load resource: net::ERR_CONNECTION_REFUSED',
-    )
   })
 })

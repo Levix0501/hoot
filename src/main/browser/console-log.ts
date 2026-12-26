@@ -1,4 +1,3 @@
-import { STATUS_CODES } from 'node:http'
 import { CONSOLE_LEVELS, type ConsoleLevel, type HootConsoleMessage } from '../../shared/hoot-cli'
 
 /**
@@ -87,18 +86,4 @@ export function consoleLevel(level: unknown): ConsoleLevel | null {
 export function messageSource(script: string, line: number): string | null {
   if (script === '') return null
   return line > 0 ? `${script}:${line}` : script
-}
-
-/** What Chrome's console says of a resource the server answered with an error status. */
-export function failedResponseText(statusCode: number): string {
-  const reason = STATUS_CODES[statusCode]
-  return (
-    `Failed to load resource: the server responded with a status of ${statusCode}` +
-    (reason === undefined ? '' : ` (${reason})`)
-  )
-}
-
-/** What Chrome's console says of a resource that could not load, by Chromium's error, such as `net::ERR_CONNECTION_REFUSED`. */
-export function failedRequestText(error: string): string {
-  return `Failed to load resource: ${error}`
 }

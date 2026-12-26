@@ -1,11 +1,5 @@
-import type { Session, WebContents } from 'electron'
-import {
-  ConsoleLog,
-  consoleLevel,
-  failedRequestText,
-  failedResponseText,
-  messageSource,
-} from './console-log'
+import type { WebContents } from 'electron'
+import { ConsoleLog, consoleLevel, messageSource } from './console-log'
 
 /** Chromium's error for a load that was stopped or replaced by another, which is no failure. */
 const ABORTED = -3
@@ -33,7 +27,8 @@ export function pageWatchOf(contentsId: number): PageWatch | undefined {
 /**
  * Keeps what hoot's browser commands tell of a browser tab's page, `guest`,
  * from when its `<webview>` attaches: whether the page it shows opened, and
- * what it logs, from when it starts loading.
+ * what it logs, and which of its resources could not load, from when it
+ * starts loading.
  */
 export function watchBrowserPage(guest: WebContents): void {
   const { id } = guest
@@ -68,26 +63,38 @@ export function watchBrowserPage(guest: WebContents): void {
       watch.log.add(level, details.message, messageSource(details.sourceId, details.lineNumber))
     }
   })
+  followFailedRequests(guest, watch.log)
   guest.once('destroyed', () => watches.delete(id))
 }
 
+/** An entry of Chromium's log, as its debugger tells of it, of what Hoot reads. */
+interface LogEntry {
+  source: string
+  level: string
+  text: string
+  url?: string
+}
+
+/** Chromium's error for a request that an extension blocked, which is no failure of the page's. */
+const BLOCKED = 'net::ERR_BLOCKED_BY_CLIENT'
+
 /**
- * Logs, for the browser tabs' pages in `browserSession`, the resources each
- * could not load, as Chrome's console does, which Electron does not tell of
- * as it does the page's own messages: those the server answered with an
- * error status, and those that failed, but for those stopped or replaced.
+ * Logs the resources that a page could not load, as Chrome's console does,
+ * which Electron does not tell of as it does the page's own messages. They
+ * come from Chromium's log, through its debugger: the session's `webRequest`
+ * would tell of them too, but any listener of its keeps extensions from
+ * blocking requests.
  */
-export function watchBrowserRequests(browserSession: Session): void {
-  browserSession.webRequest.onCompleted((details) => {
-    if (details.statusCode < 400 || details.webContentsId === undefined) return
-    watches
-      .get(details.webContentsId)
-      ?.log.add('error', failedResponseText(details.statusCode), details.url)
+function followFailedRequests(guest: WebContents, log: ConsoleLog): void {
+  const chromium = guest.debugger
+  chromium.on('message', (_event, method, params: { entry: LogEntry }) => {
+    if (method !== 'Log.entryAdded') return
+    const { source, level, text, url } = params.entry
+    if (source === 'network' && level === 'error' && !text.includes(BLOCKED)) {
+      log.add('error', text, url ?? null)
+    }
   })
-  browserSession.webRequest.onErrorOccurred((details) => {
-    if (details.error === 'net::ERR_ABORTED' || details.webContentsId === undefined) return
-    watches
-      .get(details.webContentsId)
-      ?.log.add('error', failedRequestText(details.error), details.url)
-  })
+  chromium.attach()
+  // The page may be gone meanwhile.
+  chromium.sendCommand('Log.enable').catch(() => undefined)
 }

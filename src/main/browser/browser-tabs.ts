@@ -7,7 +7,7 @@ import { IpcChannel } from '../../shared/ipc'
 import { primaryModifierFor } from '../../shared/shortcuts'
 import { GIVEN_MEDIA_FOLDER } from '../issues/issue-media'
 import { temporaryFolderOf } from '../session/temporary-folder'
-import { watchBrowserPage, watchBrowserRequests } from './page-watches'
+import { watchBrowserPage } from './page-watches'
 
 /** The permissions a browser tab's page is given: writing text a page's copy button copies. */
 const GRANTED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-write'])
@@ -18,14 +18,14 @@ let sessionSetUp = false
  * Sets up the session the browser tabs' pages run in, once: it gives a page
  * no permission it asks for, such as the camera's or notifications', but
  * the one above, and tells sites it is the Chrome it is built on rather than
- * Electron and Hoot, which some sites would take for another browser. The
- * resources each page could not load go in its log (see `watchBrowserRequests`).
+ * Electron and Hoot, which some sites would take for another browser. Nothing
+ * may listen to its requests with `webRequest`: a listener keeps extensions
+ * from blocking them.
  */
 function setUpBrowserSession(): void {
   if (sessionSetUp) return
   sessionSetUp = true
   const browserSession = session.fromPartition(BROWSER_PARTITION)
-  watchBrowserRequests(browserSession)
   browserSession.setPermissionRequestHandler((_contents, permission, callback) =>
     callback(GRANTED_PERMISSIONS.has(permission)),
   )

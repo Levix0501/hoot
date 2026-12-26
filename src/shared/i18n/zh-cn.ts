@@ -449,6 +449,7 @@ export const zhCN: Messages = {
     newFolder: '新建文件夹…',
     untitled: '未命名',
     rename: '重命名…',
+    renameFile: '重命名文件',
     delete: '删除…',
     moveTo: (trash) => `移到${trash}`,
     unsavedChanges: '未保存的更改',

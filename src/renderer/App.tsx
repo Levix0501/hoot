@@ -15,7 +15,11 @@ import { ProjectSidebar } from './components/project-sidebar'
 import { ProjectTabs } from './components/project-tabs'
 import { QuitDialog } from './components/quit-dialog'
 import { RemoveWorktreeDialog } from './components/remove-worktree-dialog'
-import { RenameSavedSessionDialog, RenameSessionDialog } from './components/rename-session-dialog'
+import {
+  RenameFileDialog,
+  RenameSavedSessionDialog,
+  RenameSessionDialog,
+} from './components/rename-dialogs'
 import { SettingsView } from './components/settings/settings-view'
 import { sidebarWidthStyle } from './components/sidebar-resize-handle'
 import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
@@ -150,6 +154,7 @@ export function App() {
       </SidebarProvider>
       <RenameSessionDialog />
       <RenameSavedSessionDialog />
+      <RenameFileDialog />
       <DeleteArchivedSessionDialog />
       <NewWorktreeDialog />
       <OpenFileDialog />

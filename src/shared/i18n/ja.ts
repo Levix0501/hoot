@@ -465,6 +465,7 @@ export const ja: Messages = {
     newFolder: '新規フォルダ…',
     untitled: '無題',
     rename: '名前を変更…',
+    renameFile: 'ファイル名を変更',
     delete: '削除…',
     moveTo: (trash) => `${trash}に移動`,
     unsavedChanges: '未保存の変更',

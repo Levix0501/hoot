@@ -466,6 +466,7 @@ export const es: Messages = {
     newFolder: 'Nueva carpeta…',
     untitled: 'Sin título',
     rename: 'Renombrar…',
+    renameFile: 'Renombrar archivo',
     delete: 'Eliminar…',
     moveTo: (trash) => `Mover a la ${trash}`,
     unsavedChanges: 'Cambios sin guardar',

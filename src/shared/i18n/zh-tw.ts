@@ -448,6 +448,7 @@ export const zhTW: Messages = {
     newFolder: '新增資料夾…',
     untitled: '未命名',
     rename: '重新命名…',
+    renameFile: '重新命名檔案',
     delete: '刪除…',
     moveTo: (trash) => `移到${trash}`,
     unsavedChanges: '未儲存的變更',

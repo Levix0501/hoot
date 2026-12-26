@@ -1,5 +1,5 @@
 import { BotIcon, FilePlusIcon, GlobeIcon, SearchIcon } from 'lucide-react'
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react'
 import type { PanelFolder } from '../../shared/files'
 import { isRemotePath, parseRemotePath } from '../../shared/remote'
 import { digitOf } from '../../shared/session-shortcuts'
@@ -15,6 +15,7 @@ import { computerConnectionText } from './computer-group'
 import { MarkedAgentIcon } from './provider-icon'
 import { ToolIcon } from './tool-icon'
 import { Kbd } from './ui/kbd'
+import { useOneAtATime } from './use-one-at-a-time'
 import { useComputers } from './use-sidebar-project'
 
 const PILL = 'h-9 w-full min-w-0 rounded-full border'
@@ -126,20 +127,6 @@ function useBlocker({ projectRoot, worktreePath }: PanelFolder): string | null {
   return worktreePath === null
     ? t.projects.folderMissing(pathThere(projectRoot))
     : t.worktrees.folderMissingAt(pathThere(worktreePath))
-}
-
-/** Gives a function that does what it is given, unless what it was given before is not done yet. */
-function useOneAtATime(): (what: () => Promise<void>) => Promise<void> {
-  const busy = useRef(false)
-  return async (what) => {
-    if (busy.current) return
-    busy.current = true
-    try {
-      await what()
-    } finally {
-      busy.current = false
-    }
-  }
 }
 
 /**

@@ -21,6 +21,14 @@ document.addEventListener('focusin', (event) => {
   if (!inPopup(event.target)) focusedBefore = null
 })
 
+/** A menu or dialog that is open, as Base UI marks its popup. */
+export const OPEN_OVERLAY = ':is([role="menu"], [role="dialog"], [role="alertdialog"])[data-open]'
+
+/** Whether an open menu or dialog has the keyboard focus, which nothing under it takes meanwhile. */
+export function overlayHasFocus(): boolean {
+  return document.activeElement?.closest(OPEN_OVERLAY) != null
+}
+
 /**
  * Where a menu or dialog moves the keyboard focus when it closes to give it
  * back: to what had it before, or nowhere once that is gone, such as the row

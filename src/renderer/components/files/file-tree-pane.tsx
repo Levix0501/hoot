@@ -212,7 +212,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
           }}
           onFocus={(event) => {
             const field = nameField(event.nativeEvent)
-            if (field !== null) tree.emptyNewEntryField(field)
+            if (field !== null) tree.readyNameField(field)
           }}
           // The keys are taken before the tree gets them: it would take ⌘↓
           // for ↓, and Return for closing the field that Return opens.

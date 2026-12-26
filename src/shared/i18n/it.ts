@@ -473,6 +473,7 @@ export const it: Messages = {
     newFolder: 'Nuova cartella…',
     untitled: 'Senza nome',
     rename: 'Rinomina…',
+    renameFile: 'Rinomina file',
     delete: 'Elimina…',
     moveTo: (trash) => `Sposta nel ${trash}`,
     unsavedChanges: 'Modifiche non salvate',

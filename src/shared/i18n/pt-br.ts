@@ -480,6 +480,7 @@ export const ptBR: Messages = {
     newFolder: 'Nova pasta…',
     untitled: 'Sem título',
     rename: 'Renomear…',
+    renameFile: 'Renomear arquivo',
     delete: 'Excluir…',
     moveTo: (trash) => `Mover para ${theTrash(trash)}`,
     unsavedChanges: 'Alterações não salvas',

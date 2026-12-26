@@ -484,6 +484,7 @@ export const en = {
     /** What a new Markdown file is named, before its `.md`. */
     untitled: 'Untitled',
     rename: 'Rename…',
+    renameFile: 'Rename File',
     delete: 'Delete…',
     moveTo: (trash: string) => `Move to ${trash}`,
     unsavedChanges: 'Unsaved changes',

@@ -178,6 +178,12 @@ export function entryExtension(entry: string): string | null {
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : null
 }
 
+/** An entry's name without its extension: `logo` of `assets/logo.svg`, `.env` of `.env`. */
+export function entryStem(entry: string): string {
+  const name = entryName(entry)
+  return entryExtension(name) === null ? name : name.slice(0, name.lastIndexOf('.'))
+}
+
 /** How many names a new file tries before giving up: `image.png`, `image-1.png`… */
 const FILE_NAME_TRIES = 1000
 
@@ -229,6 +235,28 @@ export function isInEntry(path: string, entry: string): boolean {
 export function renamedPath(path: string, from: string, to: string): string | null {
   if (!isInEntry(path, from)) return null
   return `${to}${path.slice(from.length)}`
+}
+
+/**
+ * What a file is named by where its name is edited on its own: a Markdown
+ * file without its extension, which it keeps, and any other by its whole name.
+ */
+export function editedName(file: string): string {
+  return isMarkdownPath(file) ? entryStem(file) : entryName(file)
+}
+
+/**
+ * The path a file has once `name` is typed in place of its {@link editedName}:
+ * beside where it was, a Markdown file with the extension it had, unless one
+ * of Markdown was typed. `null` for what is not a file's name.
+ */
+export function renamedFile(file: string, name: string): string | null {
+  const typed = name.trim()
+  if (typed === '' || typed.includes('/')) return null
+  const kept = isMarkdownPath(file) && !isMarkdownPath(typed)
+  const extension = kept ? entryName(file).slice(entryStem(file).length) : ''
+  const path = `${parentPath(file)}${typed}${extension}`
+  return isEntryPath(path) ? path : null
 }
 
 /**

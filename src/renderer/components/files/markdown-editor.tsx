@@ -31,10 +31,12 @@ import { CaretAfterMedia } from '../../lib/added-media'
 import { api } from '../../lib/api'
 import { editorDictionary, useEditorLanguage } from '../../lib/editor-language'
 import { useMessages } from '../../lib/messages'
+import { overlayHasFocus } from '../../lib/overlay-focus'
 import {
   editStateKey,
   focusNextEditor,
   keepEditState,
+  pathOfTab,
   registerEditor,
   requestOpenFile,
   useFilesStore,
@@ -165,22 +167,27 @@ function setMismatched(preview: Preview, mismatched: boolean): void {
 }
 
 /**
- * The preview kept under `stateKey`, or a new one of the Markdown file
- * `path`, which holds `text` and refers to files of `top` when it is outside
- * the folder (see `ReadFileResult`). Its editor writes the Markdown of what
- * is not edited as the file has it, and reports each change to the panel. It
- * is let go of once its tab no longer needs it (see `keepEditState`).
+ * The preview the tab `id` keeps under `generation`, or a new one of its
+ * Markdown file `path`, which holds `text` and refers to files of `top` when
+ * it is outside the folder (see `ReadFileResult`). Its editor writes the
+ * Markdown of what is not edited as the file has it, and reports each change
+ * to the panel. It is let go of once its tab no longer needs it (see
+ * `keepEditState`).
  */
 function openPreview(
-  stateKey: string,
+  id: number,
+  generation: number,
   folder: PanelFolder,
   path: string,
   top: string | undefined,
   text: string,
 ): Preview {
+  const stateKey = editStateKey(id, generation)
   const kept = previews.get(stateKey)
   if (kept !== undefined) return kept
   const folderId = folderKey(folder)
+  // The preview goes on as its file is renamed.
+  const pathNow = () => pathOfTab(folderId, id) ?? path
   const pictures = new Map<string, Promise<string>>()
   let preview: Preview | undefined
   let mismatchedAtStart = false
@@ -198,9 +205,9 @@ function openPreview(
             else setMismatched(preview, true)
           },
         },
-        resolveImageUrl: (src) => pictureUrl(pictures, folder, path, top, src),
-        uploadImage: (file) => addPicture(folder, path, file),
-        onLinkClick: (href) => openLink(folder, path, top, href),
+        resolveImageUrl: (src) => pictureUrl(pictures, folder, pathNow(), top, src),
+        uploadImage: (file) => addPicture(folder, pathNow(), file),
+        onLinkClick: (href) => openLink(folder, pathNow(), top, href),
       }),
       NoUnderline,
       CaretAfterMedia,
@@ -208,7 +215,7 @@ function openPreview(
     // The class notra-editor's styles format the document under.
     editorProps: { attributes: { class: 'notra-content' } },
     onUpdate: ({ editor: changed }) =>
-      useFilesStore.getState().editorChanged(folderId, path, changed.getMarkdown()),
+      useFilesStore.getState().editorChanged(folderId, id, changed.getMarkdown()),
   })
   preview = { editor, mismatched: false, pictures, scrollTop: 0, listeners: new Set() }
   if (mismatchedAtStart) setMismatched(preview, true)
@@ -226,6 +233,19 @@ function openPreview(
   return preview
 }
 
+/**
+ * Gives a preview's editor the keyboard focus in the next frame, as Tiptap
+ * has it for React, unless a dialog has taken it by then, as one that renames
+ * the file by a double click on its tab.
+ */
+function takeFocus({ editor }: Preview): void {
+  requestAnimationFrame(() => {
+    // Given it again, the editor would put the caret back to where it knew it last.
+    if (editor.isDestroyed || editor.view.hasFocus() || overlayHasFocus()) return
+    editor.view.focus()
+  })
+}
+
 /** Gives a preview the file's new text, as an edit that cannot be undone. */
 function takeText(preview: Preview, text: string): void {
   preview.editor.commands.updateContent(text, { contentType: 'markdown', addToHistory: false })
@@ -240,16 +260,20 @@ function takeText(preview: Preview, text: string): void {
  * reports each change as the file's new Markdown (the text of what was not
  * edited stays as the file has it). It shows `initialText` once and then
  * keeps its own text. Its editor, with its caret and its undo history, is
- * kept while another tab is shown, and comes back with the tab. The file's
- * new text, when it changed on disk, goes in as an edit.
+ * kept while another tab is shown, and comes back with the tab, and goes on
+ * as the file is renamed. The file's new text, when it changed on disk, goes
+ * in as an edit.
  */
 function MarkdownEditor({
+  id,
   folder,
   path,
   top,
   generation,
   initialText,
 }: {
+  /** The tab's id. */
+  id: number
   folder: PanelFolder
   path: string
   top: string | undefined
@@ -261,9 +285,7 @@ function MarkdownEditor({
   const saveNow = useFilesStore((state) => state.saveNow)
   const setTabView = useFilesStore((state) => state.setTabView)
   // The preview takes its file and text once: they stay as they were.
-  const [preview] = useState(() =>
-    openPreview(editStateKey(folderId, path, generation), folder, path, top, initialText),
-  )
+  const [preview] = useState(() => openPreview(id, generation, folder, path, top, initialText))
   const subscribe = useCallback(
     (listener: () => void) => {
       preview.listeners.add(listener)
@@ -280,7 +302,7 @@ function MarkdownEditor({
       registerEditor(folderId, path, {
         getText: () => preview.editor.getMarkdown(),
         takeText: (text) => takeText(preview, text),
-        focus: () => preview.editor.commands.focus(null, { scrollIntoView: false }),
+        focus: () => takeFocus(preview),
       }),
     [folderId, path, preview],
   )
@@ -334,11 +356,12 @@ function MarkdownEditor({
   )
 }
 
-/** Only the preview's key matters: it shows its first text, then keeps its own. */
+/** Only the preview's key and its file's path matter: it shows its first text, then keeps its own. */
 export default memo(
   MarkdownEditor,
   (before, after) =>
+    before.id === after.id &&
+    before.generation === after.generation &&
     folderKey(before.folder) === folderKey(after.folder) &&
-    before.path === after.path &&
-    before.generation === after.generation,
+    before.path === after.path,
 )

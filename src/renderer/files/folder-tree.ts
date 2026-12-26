@@ -6,6 +6,8 @@ import {
 } from '@pierre/trees'
 import {
   childPath,
+  entryName,
+  entryStem,
   isFolderPath,
   parentPath,
   renamedPath,
@@ -152,15 +154,30 @@ export class FolderTree {
   }
 
   /**
-   * Empties the field of a new entry's row as it takes the keyboard focus,
-   * which the tree gives it with its text selected: the row's blank name
-   * would show as a selected blank rather than a caret.
+   * Readies the field of a row as it takes the keyboard focus, which the tree
+   * gives it with all of its text selected. A new entry's is emptied: the
+   * row's blank name would show as a selected blank rather than a caret. Of a
+   * file's name, only what comes before its extension is selected, so that
+   * what is typed keeps the extension.
    */
-  emptyNewEntryField(field: HTMLInputElement): void {
-    if (this.creating === null || field.value === '' || field.value.trim() !== '') return
-    field.value = ''
-    // The tree takes the field's text from its input events.
-    field.dispatchEvent(new Event('input', { bubbles: true }))
+  readyNameField(field: HTMLInputElement): void {
+    const name = field.value
+    if (name.trim() === '') {
+      if (this.creating === null || name === '') return
+      field.value = ''
+      // The tree takes the field's text from its input events.
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      return
+    }
+    // Not once something was typed, nor for a folder, whose name has no extension.
+    if (this.naming === null || isFolderPath(this.naming) || name !== entryName(this.naming)) return
+    // The tree selects the text right after it gives the field the focus.
+    queueMicrotask(() => field.setSelectionRange(0, entryStem(name).length))
+  }
+
+  /** Moves the row of an entry renamed elsewhere, as on its tab, from `from` to `to`. */
+  follow(from: string, to: string): Promise<void> {
+    return this.change(parentPath(to), async () => this.move(from, to))
   }
 
   dispose(): void {
@@ -195,7 +212,8 @@ export class FolderTree {
     this.noteMoved(from, to)
     void this.change(parentPath(to), async () => {
       const renamed = await this.options.rename(from, to).catch(() => false)
-      if (!renamed) this.moveBack(to, from)
+      // Back to where it was.
+      if (!renamed) this.move(to, from)
     })
   }
 
@@ -241,11 +259,11 @@ export class FolderTree {
     this.noteRemoved(path)
   }
 
-  /** Puts a renamed row back where it was, at `from`, as when renaming it on disk failed. */
-  private moveBack(to: string, from: string): void {
-    const back = this.has(to) && !this.has(from)
-    this.noteMoved(to, from)
-    if (back) this.model.move(to, from)
+  /** Moves the row at `from` to `to`, where its entry is, unless it is there already. */
+  private move(from: string, to: string): void {
+    const moves = this.has(from) && !this.has(to)
+    this.noteMoved(from, to)
+    if (moves) this.model.move(from, to)
   }
 
   /** Notes an entry added to the tree among its folder's entries. */

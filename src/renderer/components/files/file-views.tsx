@@ -85,13 +85,14 @@ function Unavailable({
   )
 }
 
-/** Only the editor's key matters: it shows its first text, then keeps its own. */
+/** Only the editor's key and its file's path matter: it shows its first text, then keeps its own. */
 const MemoTextFileEditor = memo(
   TextFileEditor,
   (before, after) =>
+    before.id === after.id &&
+    before.generation === after.generation &&
     before.folderId === after.folderId &&
-    before.path === after.path &&
-    before.generation === after.generation,
+    before.path === after.path,
 )
 
 /**
@@ -102,11 +103,13 @@ const MemoTextFileEditor = memo(
  * the user picks which to keep.
  */
 function TextTab({
+  id,
   folder,
   path,
   text,
   view,
 }: {
+  id: number
   folder: PanelFolder
   path: string
   text: OpenText
@@ -177,7 +180,8 @@ function TextTab({
       ) : view === 'preview' ? (
         <Suspense fallback={<div className="flex-1" />}>
           <MarkdownEditor
-            key={editStateKey(folderId, path, text.generation)}
+            key={editStateKey(id, text.generation)}
+            id={id}
             folder={folder}
             path={path}
             top={text.top}
@@ -187,7 +191,8 @@ function TextTab({
         </Suspense>
       ) : (
         <MemoTextFileEditor
-          key={editStateKey(folderId, path, text.generation)}
+          key={editStateKey(id, text.generation)}
+          id={id}
           folderId={folderId}
           path={path}
           generation={text.generation}
@@ -256,7 +261,15 @@ export function FileBody({ folder, tab }: { folder: PanelFolder; tab: FileTab })
     case 'loading':
       return <div className="flex-1" />
     case 'text':
-      return <TextTab folder={folder} path={tab.path} text={tab.content.text} view={tab.view} />
+      return (
+        <TextTab
+          id={tab.id}
+          folder={folder}
+          path={tab.path}
+          text={tab.content.text}
+          view={tab.view}
+        />
+      )
     case 'image':
       return <ImageView folder={folder} path={tab.path} src={tab.content.url} />
     case 'not-text':

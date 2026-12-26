@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  editedName,
   entryExtension,
   entryReference,
+  entryStem,
   fileNames,
   isInEntry,
   isMarkdownPath,
@@ -9,6 +11,7 @@ import {
   outermostEntries,
   parentPath,
   referencedEntry,
+  renamedFile,
   renamedPath,
 } from './files'
 
@@ -84,6 +87,48 @@ describe('renamedPath', () => {
   it('leaves other entries alone', () => {
     expect(renamedPath('src-old/a.ts', 'src/', 'lib/')).toBeNull()
     expect(renamedPath('a.tsx', 'a.ts', 'b.ts')).toBeNull()
+  })
+})
+
+describe('editedName', () => {
+  it('names a Markdown file without its extension, and any other whole', () => {
+    expect(editedName('docs/Notes.md')).toBe('Notes')
+    expect(editedName('2026.12.26 Meeting.MARKDOWN')).toBe('2026.12.26 Meeting')
+    expect(editedName('src/app.test.ts')).toBe('app.test.ts')
+    expect(editedName('.env')).toBe('.env')
+  })
+})
+
+describe('renamedFile', () => {
+  it('gives a Markdown file its new path, with the extension it had', () => {
+    expect(renamedFile('Untitled.md', 'Meeting')).toBe('Meeting.md')
+    expect(renamedFile('docs/a.MD', 'b')).toBe('docs/b.MD')
+    expect(renamedFile('a.md', '2026.12.26 Meeting')).toBe('2026.12.26 Meeting.md')
+    expect(renamedFile('a.md', 'notes.txt')).toBe('notes.txt.md')
+  })
+
+  it('takes an extension of Markdown that was typed', () => {
+    expect(renamedFile('a.md', 'b.md')).toBe('b.md')
+    expect(renamedFile('a.md', 'b.markdown')).toBe('b.markdown')
+  })
+
+  it('gives any other file the name typed', () => {
+    expect(renamedFile('src/app.ts', 'main.ts')).toBe('src/main.ts')
+    expect(renamedFile('src/app.ts', 'main')).toBe('src/main')
+    expect(renamedFile('notes.txt', 'notes.md')).toBe('notes.md')
+    expect(renamedFile('.env', '.env.local')).toBe('.env.local')
+  })
+
+  it('leaves out the spaces around the name', () => {
+    expect(renamedFile('a.md', '  My notes ')).toBe('My notes.md')
+  })
+
+  it('gives none for what is not the name of a file', () => {
+    for (const name of ['', '  ', 'a/b', '/a', 'a/', '\0']) {
+      expect(renamedFile('docs/a.md', name)).toBeNull()
+      expect(renamedFile('docs/a.ts', name)).toBeNull()
+    }
+    expect(renamedFile('a.ts', '..')).toBeNull()
   })
 })
 
@@ -193,5 +238,15 @@ describe('entryExtension', () => {
     for (const entry of ['Makefile', '.env', 'src/.png', 'notes.', 'src/', '']) {
       expect(entryExtension(entry)).toBeNull()
     }
+  })
+})
+
+describe('entryStem', () => {
+  it("gives an entry's name without its extension", () => {
+    expect(entryStem('assets/logo.SVG')).toBe('logo')
+    expect(entryStem('archive.tar.gz')).toBe('archive.tar')
+    expect(entryStem('README')).toBe('README')
+    expect(entryStem('.env')).toBe('.env')
+    expect(entryStem('ends with a dot.')).toBe('ends with a dot.')
   })
 })

@@ -478,6 +478,7 @@ export const tr: Messages = {
     newFolder: 'Yeni Klasör…',
     untitled: 'Adsız',
     rename: 'Adını Değiştir…',
+    renameFile: 'Dosyanın Adını Değiştir',
     delete: 'Sil…',
     moveTo: (trash) => `${toTrash(trash)} Taşı`,
     unsavedChanges: 'Kaydedilmemiş değişiklikler',

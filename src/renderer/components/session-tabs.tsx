@@ -271,8 +271,9 @@ function SessionTab({
  * unsaved changes (red while they cannot be saved), where its close button
  * shows on the current tab and on another under the pointer. Pressing it
  * shows its file, whose editor takes the keyboard focus, and moving the
- * pointer 6px while pressing drags it; a middle click closes it. Its context
- * menu leads to where the file is, and closes it too (see `FileTabMenu`).
+ * pointer 6px while pressing drags it; a middle click closes it. A double
+ * click renames the file, unless it is outside the folder. Its context menu
+ * does so too, leads to where the file is, and closes it (see `FileTabMenu`).
  */
 function FileTab({
   strip,
@@ -288,6 +289,7 @@ function FileTab({
   const file = useFilesStore((state) =>
     state.folders[folderId]?.tabs.find((candidate) => candidate.path === path),
   )
+  const startRenaming = useFilesStore((state) => state.startRenaming)
   const selectTab = useAppStore((state) => state.selectTab)
   const closeTab = useAppStore((state) => state.closeTab)
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
@@ -338,6 +340,7 @@ function FileTab({
             event.preventDefault()
             closeTab(strip, tab)
           }}
+          onDoubleClick={() => startRenaming(folder, path)}
         >
           <TabShade shaded={current} />
           <div

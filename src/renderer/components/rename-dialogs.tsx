@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { defaultSessionName, sessionName } from '../../shared/session'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
+import { editedName, entryStem } from '../../shared/files'
 import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
+import { useFilesStore } from '../store/files-store'
 import { Button } from './ui/button'
 import {
   Dialog,
@@ -13,11 +15,13 @@ import {
   DialogTitle,
 } from './ui/dialog'
 import { Input } from './ui/input'
+import { useOneAtATime } from './use-one-at-a-time'
 
 /** The name field and buttons of a rename dialog, which start from the name something has. */
 function RenameForm({
   title,
   name: initialName,
+  selected = initialName.length,
   placeholder,
   ariaLabel,
   testId,
@@ -25,34 +29,40 @@ function RenameForm({
 }: {
   title: string
   name: string
-  placeholder: string
+  /** How much of the name, from its start, what is typed replaces: by default all of it. */
+  selected?: number
+  /** The name an empty one gives it; without it, the name cannot be empty. */
+  placeholder?: string
   ariaLabel: string
   testId: string
-  onRename: (name: string) => void
+  onRename: (name: string) => void | Promise<void>
 }) {
   const t = useMessages()
   const [name, setName] = useState(initialName)
+  const rename = useOneAtATime()
+  const field = useRef<HTMLInputElement>(null)
+  // Only as the dialog opens: a session's name may change while another is typed.
+  const [replaced] = useState(selected)
+  useLayoutEffect(() => field.current?.setSelectionRange(0, replaced), [replaced])
 
   return (
     <form
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        onRename(name)
+        void rename(async () => onRename(name))
       }}
     >
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
       <Input
+        ref={field}
         value={name}
         onChange={(event) => setName(event.target.value)}
-        // All of it, so that what is typed replaces it.
-        onFocus={(event) => event.currentTarget.select()}
         autoFocus
         spellCheck={false}
         autoComplete="off"
-        // The name an empty one gives it.
         placeholder={placeholder}
         aria-label={ariaLabel}
         data-testid={testId}
@@ -61,7 +71,11 @@ function RenameForm({
         <DialogClose render={<Button variant="outline" />} data-testid={`${testId}-cancel`}>
           {t.common.cancel}
         </DialogClose>
-        <Button type="submit" data-testid={`${testId}-confirm`}>
+        <Button
+          type="submit"
+          disabled={placeholder === undefined && name.trim() === ''}
+          data-testid={`${testId}-confirm`}
+        >
           {t.sessions.rename}
         </Button>
       </DialogFooter>
@@ -142,6 +156,49 @@ export function RenameSavedSessionDialog() {
             ariaLabel={t.sessions.sessionName}
             testId="saved-session-rename-input"
             onRename={(name) => finishRenaming(shown.id, name)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * Renames a file from its tab: Rename or Enter gives it the name typed, and
+ * Cancel or Esc keeps its name. A Markdown file is named without its
+ * extension here, and keeps it; of another file's name, what comes before
+ * the extension is selected. The dialog stays open when the file cannot have
+ * the name, which a toast says.
+ */
+export function RenameFileDialog() {
+  const t = useMessages()
+  const renaming = useFilesStore((state) => state.renaming)
+  const finishRenaming = useFilesStore((state) => state.finishRenaming)
+  // Kept while the dialog fades out after it closes.
+  const [shown, setShown] = useState(renaming)
+  if (renaming !== null && renaming !== shown) setShown(renaming)
+
+  return (
+    <Dialog
+      open={renaming !== null}
+      onOpenChange={(open) => {
+        if (!open) void finishRenaming(null)
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        finalFocus={focusAfterOverlay}
+        data-testid="rename-file-dialog"
+      >
+        {shown !== null && (
+          <RenameForm
+            key={shown.path}
+            title={t.files.renameFile}
+            name={editedName(shown.path)}
+            selected={entryStem(shown.path).length}
+            ariaLabel={t.common.name}
+            testId="file-rename-input"
+            onRename={finishRenaming}
           />
         )}
       </DialogContent>

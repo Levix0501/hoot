@@ -488,6 +488,7 @@ export const ru: Messages = {
     newFolder: 'Новая папка…',
     untitled: 'Без названия',
     rename: 'Переименовать…',
+    renameFile: 'Переименовать файл',
     delete: 'Удалить…',
     moveTo: (trash) => `Переместить в ${toTrash(trash)}`,
     unsavedChanges: 'Несохраненные изменения',

@@ -97,7 +97,7 @@ import {
 } from '../lib/session-state'
 import { api } from '../lib/api'
 import { computerOfId } from '../lib/issue-projects'
-import { focusBeforeOverlays } from '../lib/overlay-focus'
+import { focusBeforeOverlays, OPEN_OVERLAY, overlayHasFocus } from '../lib/overlay-focus'
 import {
   listedProject,
   projectTabs,
@@ -2055,8 +2055,7 @@ function shownNewTab(id: string): HTMLElement | null {
 /** Puts the keyboard focus in the page of a new tab, unless something in it, or an open menu or dialog, has it. */
 export function focusNewTab(id: string): void {
   const page = shownNewTab(id)
-  const { activeElement } = document
-  if (page === null || page.contains(activeElement) || activeElement?.closest(OPEN_OVERLAY)) return
+  if (page === null || page.contains(document.activeElement) || overlayHasFocus()) return
   page.focus({ preventScroll: true })
 }
 
@@ -2072,9 +2071,6 @@ export function focusCurrentTerminal(): void {
   else getSessionTerminal(currentSessionId(useAppStore.getState()))?.terminal.focus()
 }
 
-/** A menu or dialog that is open, as Base UI marks its popup. */
-const OPEN_OVERLAY = ':is([role="menu"], [role="dialog"], [role="alertdialog"])[data-open]'
-
 /**
  * Where a menu or dialog moves the keyboard focus when it closes: into the
  * current session's terminal, the current file's editor, the current web page
@@ -2089,7 +2085,7 @@ const OPEN_OVERLAY = ':is([role="menu"], [role="dialog"], [role="alertdialog"])[
 export function focusAfterOverlay(): HTMLElement | boolean {
   // Base UI calls this once the closing one has played its exit animation,
   // by when the other one has taken the focus.
-  if (document.activeElement?.closest(OPEN_OVERLAY)) return false
+  if (overlayHasFocus()) return false
   // By itself, Base UI gives it back to what had it as the closing one opened.
   if (document.querySelector(OPEN_OVERLAY) !== null) return true
   const { currentPage } = useAppStore.getState()

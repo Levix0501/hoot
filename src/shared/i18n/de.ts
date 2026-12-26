@@ -476,6 +476,7 @@ export const de: Messages = {
     newFolder: 'Neuer Ordner\u00a0…',
     untitled: 'Unbenannt',
     rename: 'Umbenennen\u00a0…',
+    renameFile: 'Datei umbenennen',
     delete: 'Löschen\u00a0…',
     moveTo: (trash) => `In den ${trash} verschieben`,
     unsavedChanges: 'Nicht gespeicherte Änderungen',

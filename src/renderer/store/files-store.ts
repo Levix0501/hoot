@@ -1,3 +1,4 @@
+import { getFiletypeFromFileName } from '@pierre/diffs'
 import { EditStateManager } from '@pierre/diffs/edit'
 import { create } from 'zustand'
 import { trashName } from '../../shared/file-manager'
@@ -10,8 +11,10 @@ import {
   isFolderPath,
   isInEntry,
   isMarkdownPath,
+  isOutsidePath,
   outermostEntries,
   parentPath,
+  renamedFile,
   renamedPath,
   type FileVersion,
   type PanelFolder,
@@ -150,6 +153,8 @@ export interface FilesState {
   discarding: { key: string; path: string } | null
   /** Entries that go to the Trash once the user confirms it. */
   deleting: Deletion | null
+  /** A file whose name the user edits, until it has its new one or they keep the one it has. */
+  renaming: { folder: PanelFolder; path: string } | null
   setLayout(layout: FilePanelLayout): void
   setPanelOpen(open: boolean): void
   togglePanel(): void
@@ -175,8 +180,8 @@ export interface FilesState {
   closeFolderFiles(key: string): void
   confirmDiscard(): void
   cancelDiscard(): void
-  /** The editor's text changed: by the user, or as the file's new text went in. */
-  editorChanged(key: string, path: string, text: string): void
+  /** The text of the editor of the tab `id` changed: by the user, or as the file's new text went in. */
+  editorChanged(key: string, id: number, text: string): void
   /** Saves a tab's edits at once, as ⌘S does. */
   saveNow(key: string, path: string): void
   /** Settles a conflict: the user's edits are written over the file, or the file's text is taken. */
@@ -196,12 +201,20 @@ export interface FilesState {
    */
   createMarkdown(folder: PanelFolder): Promise<string | null>
   /**
-   * Renames an entry renamed in the tree, and the tabs of its files with it,
-   * which keep their edits. Resolves with whether it was renamed.
+   * Renames an entry, and the tabs of its files with it, which keep their
+   * edits. Resolves with whether it was renamed; a toast says why not.
    */
   renameEntry(folder: PanelFolder, from: string, to: string): Promise<boolean>
   /** Gives the tabs of files whose paths changed their new paths: `renames` maps old paths to new. */
   renameTabs(key: string, renames: ReadonlyMap<string, string>): void
+  /** Opens the dialog that renames a file; not for one outside the folder, which stays as it is named. */
+  startRenaming(folder: PanelFolder, path: string): void
+  /**
+   * Gives the file being renamed the name typed, which its dialog closes
+   * with (see `renamedFile`); it stays open for another name when the file
+   * cannot have that one. `null` keeps the file's name as it was.
+   */
+  finishRenaming(name: string | null): Promise<void>
   /** Asks the user whether to move entries of a folder, and what is in them, to the Trash. */
   requestDelete(folder: PanelFolder, entries: readonly string[]): void
   /**
@@ -215,9 +228,9 @@ export function isUnsaved(text: OpenText): boolean {
   return text.local !== text.base
 }
 
-/** The key a tab's editor keeps its state under; it changes as the editor starts over. */
-export function editStateKey(key: string, path: string, generation: number): string {
-  return `${key}\0${path}\0${generation}`
+/** The key the editor of the tab `id` keeps its state under; it changes as the editor starts over. */
+export function editStateKey(id: number, generation: number): string {
+  return `${id}\0${generation}`
 }
 
 function tabKey(key: string, path: string): string {
@@ -280,7 +293,7 @@ export interface PanelEditor {
   getText(): string
   /** Takes the file's new text in place of its own, as an edit that keeps the caret where it can. */
   takeText(text: string): void
-  /** Takes the keyboard focus, without scrolling. */
+  /** Takes the keyboard focus, without scrolling, unless an open menu or dialog has it. */
   focus(): void
 }
 
@@ -385,6 +398,14 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * The path of the file that the tab `id` of a folder shows, as it is now:
+ * renaming the file changes it. `undefined` once the tab is closed.
+ */
+export function pathOfTab(key: string, id: number): string | undefined {
+  return useFilesStore.getState().folders[key]?.tabs.find((tab) => tab.id === id)?.path
+}
+
 /** Notes the editor of a tab shown, which takes a file's new text as an edit. */
 export function registerEditor(key: string, path: string, editor: PanelEditor): () => void {
   const at = tabKey(key, path)
@@ -427,9 +448,14 @@ export function keepEditState(stateKey: string, letGo: () => void): void {
   editStateReleases.set(stateKey, letGo)
 }
 
-/** Frees the state an editor kept under `generation`, once it no longer shows. */
-function forgetEditState(key: string, path: string, generation: number): void {
-  const stateKey = editStateKey(key, path, generation)
+/** The language the text editor highlights a file as, by its name. */
+function languageOf(path: string): string {
+  return getFiletypeFromFileName(entryName(path))
+}
+
+/** Frees the state the editor of the tab `id` kept under `generation`, once it no longer shows. */
+function forgetEditState(id: number, generation: number): void {
+  const stateKey = editStateKey(id, generation)
   setTimeout(() => {
     EditStateManager.clear('file', stateKey)
     const letGo = editStateReleases.get(stateKey)
@@ -508,8 +534,11 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         : tab,
     )
 
-  const load = async (folder: PanelFolder, path: string, id: number) => {
+  const load = async (folder: PanelFolder, path: string, id: number): Promise<void> => {
     const result = await api.readFile(folder, path)
+    // Renamed meanwhile, it is read again by its new name.
+    const now = pathOfTab(folderKey(folder), id)
+    if (now !== undefined && now !== path) return load(folder, now, id)
     const tooLong = result.kind === 'text' && result.content.length > MARKDOWN_PREVIEW_MAX_LENGTH
     changeTab(folderKey(folder), path, id, (tab) => ({
       ...tab,
@@ -644,7 +673,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     }
     const tab = findTab(key, path, id)
     if (tab?.content.kind !== 'text') return
-    forgetEditState(key, path, tab.content.text.generation)
+    forgetEditState(id, tab.content.text.generation)
     changeText(key, path, id, (text) => ({
       ...text,
       local: disk.content,
@@ -753,7 +782,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     clearAutosave(key, path)
     checksAfterSave.delete(tabKey(key, path))
     lastEdits.delete(tabKey(key, path))
-    if (removed.content.kind === 'text') forgetEditState(key, path, removed.content.text.generation)
+    if (removed.content.kind === 'text') forgetEditState(id, removed.content.text.generation)
     set((state) => ({ folders: { ...state.folders, [key]: { ...files, tabs } } }))
     release(removed.content)
     followShownEntries()
@@ -827,6 +856,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     folders: {},
     discarding: null,
     deleting: null,
+    renaming: null,
 
     setLayout(layout) {
       set({ layout })
@@ -902,7 +932,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       // the other may have changed.
       const startsOver = tab.view === 'preview' || view === 'preview'
       if (startsOver && tab.content.kind === 'text') {
-        forgetEditState(key, path, tab.content.text.generation)
+        forgetEditState(tab.id, tab.content.text.generation)
       }
       changeTab(key, path, tab.id, (stale) =>
         startsOver && stale.content.kind === 'text'
@@ -953,7 +983,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         clearAutosave(key, tab.path)
         checksAfterSave.delete(tabKey(key, tab.path))
         lastEdits.delete(tabKey(key, tab.path))
-        if (tab.content.kind === 'text') forgetEditState(key, tab.path, tab.content.text.generation)
+        if (tab.content.kind === 'text') forgetEditState(tab.id, tab.content.text.generation)
       }
       set((state) => ({
         folders: { ...state.folders, [key]: { ...files, tabs: [] } },
@@ -975,9 +1005,10 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       set({ discarding: null })
     },
 
-    editorChanged(key, path, text) {
-      const tab = findTab(key, path)
+    editorChanged(key, id, text) {
+      const tab = get().folders[key]?.tabs.find((candidate) => candidate.id === id)
       if (tab?.content.kind !== 'text') return
+      const { path } = tab
       const current = tab.content.text
       if (text === current.local) return
       // Taking the file's new text is no edit: the text then matches the file.
@@ -1008,7 +1039,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       const { id } = tab
       const { conflict, generation } = tab.content.text
       if (keep === 'disk') {
-        forgetEditState(key, path, generation)
+        forgetEditState(id, generation)
         changeText(key, path, id, (text) => ({
           ...text,
           base: conflict.disk,
@@ -1073,6 +1104,13 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     async renameEntry(folder, from, to) {
       const key = folderKey(folder)
       const paths = openPathsIn(key, [from])
+      const renames = new Map(paths.map((path) => [path, renamedPath(path, from, to)!]))
+      // The tab of a file that is gone keeps its name and its text.
+      const taken = [...renames.values()].find((path) => findTab(key, path) !== undefined)
+      if (taken !== undefined) {
+        toast.error(namingFailure('rename', from), { description: messages().files.exists(taken) })
+        return false
+      }
       await hold(key, paths)
       const result = await api
         .renameEntry(folder, from, to)
@@ -1088,12 +1126,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         toast.error(namingFailure('rename', from), { description })
         return false
       }
-      const renames = new Map<string, string>()
-      for (const path of paths) {
-        held.delete(tabKey(key, path))
-        const renamed = renamedPath(path, from, to)
-        if (renamed !== null) renames.set(path, renamed)
-      }
+      for (const path of paths) held.delete(tabKey(key, path))
       if (renames.size > 0) fileTabsRenamer(key, renames)
       unhold(key, [...renames.values()])
       return true
@@ -1115,25 +1148,28 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         lastEdits.delete(before)
         if (edited !== undefined) lastEdits.set(after, edited)
         if (focusPending === before) focusPending = after
-        // Its editor starts over under its new path, with the text it holds.
-        if (tab.content.kind === 'text') forgetEditState(key, from, tab.content.text.generation)
+        const text = tab.content.kind === 'text' ? tab.content.text : null
         // A file that shows otherwise by its new name, as one named `.md` now, shows so.
         let view = formattedView(from) === formattedView(to) ? tab.view : formattedView(to)
         if (
           view === 'preview' &&
-          tab.content.kind === 'text' &&
-          tab.content.text.local.length > MARKDOWN_PREVIEW_MAX_LENGTH
+          text !== null &&
+          text.local.length > MARKDOWN_PREVIEW_MAX_LENGTH
         ) {
           view = null
         }
+        if (text === null) return { ...tab, path: to, view }
+        // Its editor goes on, with its caret and its undo history, unless the
+        // text shows otherwise now or is in another language: a new one then
+        // takes the text.
+        const startsOver = view !== tab.view || languageOf(from) !== languageOf(to)
+        if (startsOver) forgetEditState(tab.id, text.generation)
+        const generation = startsOver ? text.generation + 1 : text.generation
         return {
           ...tab,
           path: to,
           view,
-          content:
-            tab.content.kind === 'text'
-              ? { kind: 'text', text: { ...tab.content.text, deleted: false } }
-              : tab.content,
+          content: { kind: 'text', text: { ...text, deleted: false, generation } },
         }
       })
       if (!changed) return
@@ -1146,6 +1182,30 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         }
       })
       followShownEntries()
+    },
+
+    startRenaming(folder, path) {
+      if (!isOutsidePath(path)) set({ renaming: { folder, path } })
+    },
+
+    async finishRenaming(name) {
+      const { renaming } = get()
+      if (renaming === null) return
+      if (name !== null) {
+        const { folder, path } = renaming
+        const to = renamedFile(path, name)
+        if (to === null) {
+          toast.error(namingFailure('rename', path), {
+            description: messages().files.notFileName(name.trim()),
+          })
+          return
+        }
+        if (to !== path) {
+          if (!(await get().renameEntry(folder, path, to))) return
+          void trees.get(folderKey(folder))?.follow(path, to)
+        }
+      }
+      if (get().renaming === renaming) set({ renaming: null })
     },
 
     requestDelete(folder, entries) {

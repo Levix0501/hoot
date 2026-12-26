@@ -455,6 +455,7 @@ export const ko: Messages = {
     newFolder: '새 폴더…',
     untitled: '무제',
     rename: '이름 변경…',
+    renameFile: '파일 이름 변경',
     delete: '삭제…',
     moveTo: (trash) => `${trash}으로 이동`,
     unsavedChanges: '저장되지 않은 변경 사항',

@@ -1,5 +1,5 @@
 import type { FileContents } from '@pierre/diffs'
-import type { EditorChangeEvent, EditorOptions } from '@pierre/diffs/edit'
+import type { Editor, EditorChangeEvent, EditorOptions } from '@pierre/diffs/edit'
 import {
   File as CodeFile,
   MultiFileDiff,
@@ -7,11 +7,12 @@ import {
   type FileDiffOptions,
   type FileOptions,
 } from '@pierre/diffs/react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { entryName } from '../../../shared/files'
 import { translateDiff, translateFindBar } from '../../lib/code-words'
 import { editorFocusOptions } from '../../lib/editor-focus'
 import { textReplacement } from '../../lib/file-sync'
+import { overlayHasFocus } from '../../lib/overlay-focus'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { editStateKey, registerEditor, useFilesStore } from '../../store/files-store'
 
@@ -80,15 +81,19 @@ export function isSaveShortcut(event: KeyboardEvent): boolean {
  * A text file's editor, which shows `initialText` once and then keeps its
  * own text, reporting each change: the panel keeps a copy, which it saves.
  * Its state, with its carets and its undo history, is kept under its key
- * while another tab is shown, and comes back with the tab. The file's new
- * text, when it changed on disk, goes in as an edit.
+ * while another tab is shown, and comes back with the tab; it goes on as the
+ * file is renamed. The file's new text, when it changed on disk, goes in as
+ * an edit.
  */
 export function TextFileEditor({
+  id,
   folderId,
   path,
   generation,
   initialText,
 }: {
+  /** The tab's id. */
+  id: number
   folderId: string
   path: string
   generation: number
@@ -96,34 +101,30 @@ export function TextFileEditor({
 }) {
   const editorChanged = useFilesStore((state) => state.editorChanged)
   const saveNow = useFilesStore((state) => state.saveNow)
-  const stateKey = editStateKey(folderId, path, generation)
+  const stateKey = editStateKey(id, generation)
   // The editor takes its file and options once: they stay as they were.
   const [file] = useState<FileContents>(() => ({
     name: entryName(path),
     contents: initialText,
     cacheKey: stateKey,
   }))
-  const unregister = useRef<(() => void) | null>(null)
+  const [editor, setEditor] = useState<Editor<'file', undefined, undefined> | null>(null)
   const [editorOptions] = useState<EditorOptions<'file', undefined, undefined>>(() => ({
-    onAttach(editor) {
-      unregister.current?.()
-      unregister.current = registerEditor(folderId, path, {
-        getText: () => editor.getText(),
-        takeText: (text) => {
-          const replacement = textReplacement(editor.getText(), text)
-          if (replacement !== null) editor.applyEdits([replacement], false)
-        },
-        focus: () => editor.focus(editorFocusOptions(editor.getViewState())),
-      })
-    },
+    onAttach: (attached) => setEditor(attached),
   }))
-  useEffect(
-    () => () => {
-      unregister.current?.()
-      unregister.current = null
-    },
-    [],
-  )
+  useEffect(() => {
+    if (editor === null) return
+    return registerEditor(folderId, path, {
+      getText: () => editor.getText(),
+      takeText: (text) => {
+        const replacement = textReplacement(editor.getText(), text)
+        if (replacement !== null) editor.applyEdits([replacement], false)
+      },
+      focus: () => {
+        if (!overlayHasFocus()) editor.focus(editorFocusOptions(editor.getViewState()))
+      },
+    })
+  }, [folderId, path, editor])
 
   return (
     <div
@@ -148,7 +149,7 @@ export function TextFileEditor({
           editorOptions={editorOptions}
           editStateKey={stateKey}
           onEditChange={(event: EditorChangeEvent<'file', undefined, undefined>) =>
-            editorChanged(folderId, path, event.file.contents)
+            editorChanged(folderId, id, event.file.contents)
           }
         />
       </Virtualizer>

@@ -1,5 +1,33 @@
 # hoot
 
+## 0.6.0
+
+### Minor Changes
+
+- [`44d0f52`](https://github.com/Levix0501/hoot/commit/44d0f520f8132371c86ab06b2a5ef8ba82ee8987) - Settings › Browser has a switch that keeps agents from using the browser tabs, those that already run too; it goes with the hoot-browser skill, which new sessions get while it is on.
+
+- [`c2ef174`](https://github.com/Levix0501/hoot/commit/c2ef174fd4541a9e33c2348913d0ecd96c59da4d) - Browser tabs run the extensions you have in Google Chrome, such as Dark Reader, uBlock Origin Lite, Wappalyzer and the React and Vue developer tools: the puzzle piece at the end of their toolbar opens them, and there or in Settings › Browser you turn each on or off.
+
+- [`c7fa681`](https://github.com/Levix0501/hoot/commit/c7fa68182c2913f2737b0ba0532b32a6a3162978) - A right click on a page in a browser tab opens a menu to go back or forward, reload, copy, paste and inspect, and ⌥⌘I, or Ctrl+Shift+I on Windows, opens the page's developer tools.
+
+- [`89f8ac1`](https://github.com/Levix0501/hoot/commit/89f8ac17c13721eccf859cd63ca1c537180eede6) - Merge, Review and Done show in the sidebar for every worktree with something to take over, also for one you made without a task.
+
+- [`89f8ac1`](https://github.com/Levix0501/hoot/commit/89f8ac17c13721eccf859cd63ca1c537180eede6) - Merging a task's worktree no longer makes the task done: once it is merged, Done takes the place of Merge and Review, and a click on it makes the task done and deletes the worktree.
+
+- [`7f155f8`](https://github.com/Levix0501/hoot/commit/7f155f833f93953948eba0fe0e3646b3e3e1a8c6) - Drag files and folders into other folders in the file panel: the links and pictures in your Markdown files keep working, and Undo, or ⌘Z in the panel (Ctrl+Z on Windows and Linux), takes the move back.
+
+- [`f2735af`](https://github.com/Levix0501/hoot/commit/f2735affe936aa406bbb95fbfe4fa993131c9b60) - The file panel has buttons above its files: New File and New Folder make one in the folder you selected or beside the file you selected, and Find File, Reveal Current File and Collapse All Folders get you around a big folder.
+
+- [`f2735af`](https://github.com/Levix0501/hoot/commit/f2735affe936aa406bbb95fbfe4fa993131c9b60) - A new file you name without an extension in the file panel becomes a Markdown file; names that files go by without one, such as `Makefile` and `LICENSE`, stay as you type them.
+
+- [`5b747a2`](https://github.com/Levix0501/hoot/commit/5b747a2c97f50108b5db56c27018169f8b28b03e) - A new tab offers a new Markdown file as well: a click or its number creates one in the folder and opens it in the tab's place, ready to write in.
+
+- [`153656d`](https://github.com/Levix0501/hoot/commit/153656d361594589978fd96672a4a1f87fd52b55) - A double click on a file's tab renames the file, as Rename… in its menu does: a Markdown file is named without its `.md`, which it keeps, and you go on writing where you were.
+
+### Patch Changes
+
+- [`153656d`](https://github.com/Levix0501/hoot/commit/153656d361594589978fd96672a4a1f87fd52b55) - Renaming a file in the file panel selects its name without the extension, so that what you type keeps it.
+
 ## 0.5.0
 
 ### Minor Changes

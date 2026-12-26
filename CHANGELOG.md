@@ -1,5 +1,11 @@
 # hoot
 
+## 0.8.0
+
+### Minor Changes
+
+- [`73c952a`](https://github.com/Levix0501/hoot/commit/73c952a4c826f141cbec4c0d5de21ea6d4266534) - Tasks and Scheduled list the tasks of all your projects, whichever one you are in: each names its project and, once it has an agent, the model that agent runs; completed tasks are listed by the day they were done, and queueing or starting a new task for another project leaves you where you are.
+
 ## 0.7.0
 
 ### Minor Changes

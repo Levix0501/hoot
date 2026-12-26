@@ -2,6 +2,7 @@ import {
   ArchiveIcon,
   ArrowLeftIcon,
   BotIcon,
+  GlobeIcon,
   InfoIcon,
   KeyRoundIcon,
   LibraryIcon,
@@ -28,6 +29,7 @@ import { AboutPage } from './about-page'
 import { AgentsPage } from './agents-page'
 import { AppearancePage } from './appearance-page'
 import { ArchivePage } from './archive-page'
+import { BrowserPage } from './browser-page'
 import { ComputersPage } from './computers-page'
 import { PromptsPage } from './prompts-page'
 import { ProvidersPage } from './providers-page'
@@ -48,6 +50,7 @@ const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
     sections: [
       { id: 'appearance', icon: SunMoonIcon },
       { id: 'computers', icon: MonitorIcon },
+      { id: 'browser', icon: GlobeIcon },
     ],
   },
   {
@@ -198,6 +201,8 @@ export function SettingsView() {
         <PromptsPage />
       ) : section === 'computers' ? (
         <ComputersPage />
+      ) : section === 'browser' ? (
+        <BrowserPage />
       ) : section === 'about' ? (
         <AboutPage />
       ) : section === 'archive' ? (

@@ -88,7 +88,8 @@ the only runtime dependency.
   under its MIT license. Antigravity CLI's, like the providers' marks in
   `src/renderer/assets/provider-icons`, comes from
   [LobeHub's icons](https://github.com/lobehub/lobe-icons), under the license beside them. They
-  are their owners' trademarks.
+  are their owners' trademarks. The puzzle piece of the browser tabs' extensions, in
+  `src/renderer/assets/chromium-icons`, is Chromium's, under the license beside it.
 - **Emoji**, for the icons of projects, are Unicode's, with what each language calls them, in
   `src/renderer/lib/emoji`, under the license beside them. `node scripts/emoji-data.ts` reads them
   again, as when a new version of Unicode is out.

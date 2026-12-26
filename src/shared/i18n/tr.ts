@@ -568,6 +568,16 @@ export const tr: Messages = {
     notReadyForNotes: (session) => `“${session}” oturumuna henüz not gönderilemiyor.`,
     couldNotOpen: 'Sayfa açılamadı.',
     stopped: 'Sayfa çöktü.',
+    extensions: {
+      title: 'Uzantılar',
+      add: 'Chrome’dan ekle',
+      none: 'Chrome’da uzantı yok',
+      gone: 'Artık Chrome’da değil.',
+      needsNewer: (version, own) =>
+        `Chrome ${version} veya daha yeni bir sürüm gerekiyor. Hoot’un tarayıcısı Chrome ${own}.`,
+      couldNotTurnOn: (name) => `“${name}” uzantısı etkinleştirilemedi.`,
+      couldNotTurnOff: (name) => `“${name}” uzantısı devre dışı bırakılamadı.`,
+    },
     page: {
       addNote: 'Not ekleyin',
       deleteNote: 'Notu Sil',
@@ -868,6 +878,7 @@ export const tr: Messages = {
       skills: 'Beceriler',
       prompts: 'İstemler',
       computers: 'Bilgisayarlar',
+      browser: 'Tarayıcı',
       appearance: 'Görünüm',
       archive: 'Arşiv',
       about: 'Hakkında',
@@ -876,6 +887,9 @@ export const tr: Messages = {
       general: 'Genel',
       ai: 'Yapay zekâ',
       other: 'Diğer',
+    },
+    browser: {
+      extensions: 'Chrome uzantıları',
     },
     agents: {
       new: 'Yeni ajan',

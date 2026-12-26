@@ -3,12 +3,11 @@ import { BROWSER_PARTITION } from '../../../shared/browser'
 import { BrowserMessage, type PageNote, type PageWords } from '../../../shared/browser-page'
 import { messages, type Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
-import { answerBrowserTabRequest } from '../../lib/browser-requests'
+import { answerBrowserTabRequest, tabOfContents } from '../../lib/browser-requests'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import {
   browserTabOf,
-  browserTabOfContents,
   focusAddressBar,
   setWebview,
   slotSizes,
@@ -17,6 +16,7 @@ import {
   type BrowserTab,
   type WebviewElement,
 } from '../../store/browser-store'
+import { startExtensions, useExtensionStore } from '../../store/extension-store'
 import { isSettingsPage } from '../../store/page-history'
 import { browserTab } from '../../store/pane-layout'
 import { tabStrip } from '../../store/session-order'
@@ -178,27 +178,43 @@ const PageView = memo(function PageView({
  * where a dragged tab goes. They stay where they are in the page while their
  * tabs move, as moving a `<webview>` in the page would load it again: so
  * they last while their tabs switch, move between panes, and while other
- * rows of tabs, other pages or the settings show. Hoot's keys pressed in a
- * page, the pages a page opens, and what hoot's browser commands ask of the
- * pages beside sessions come here too.
+ * rows of tabs, other pages or the settings show. They load once the
+ * extensions that are on run. Hoot's keys pressed in a page, the pages a page
+ * opens, what extensions do with the tabs, and what hoot's browser commands
+ * ask of the pages beside sessions come here too.
  */
 export function BrowserLayer() {
   const tabs = useBrowserStore((state) => state.tabs)
   const shown = useBrowserStore((state) => state.shown)
   const settings = useAppStore((state) => isSettingsPage(state.currentPage))
+  const ready = useExtensionStore((state) => state.ready)
+  const any = tabs.length > 0
+
+  useEffect(() => {
+    if (any) startExtensions()
+  }, [any])
 
   useEffect(() => {
     const stopOpening = api.onBrowserOpenRequested((contentsId, url, background) => {
-      const id = browserTabOfContents(contentsId)
-      const tab = id === null ? undefined : browserTabOf(id)
-      if (tab === undefined) return
-      useAppStore.getState().openBrowser(tab.folder, url, { focus: !background })
+      const tab = tabOfContents(contentsId)
+      if (tab !== undefined) {
+        useAppStore.getState().openBrowser(tab.folder, url, { focus: !background })
+      }
     })
     const stopKeys = api.onBrowserKey((contentsId, key) => {
-      const id = browserTabOfContents(contentsId)
+      const id = tabOfContents(contentsId)?.id
       if (key.kind === 'shortcut') useAppStore.getState().runShortcut(key.shortcut)
-      else if (id !== null && key.kind === 'reload') webviewOf(id)?.reload()
-      else if (id !== null) focusAddressBar(id)
+      else if (id !== undefined && key.kind === 'reload') webviewOf(id)?.reload()
+      else if (id !== undefined) focusAddressBar(id)
+    })
+    const stopCommands = api.onBrowserTabCommand((contentsId, command) => {
+      const tab = tabOfContents(contentsId)
+      if (tab === undefined) return
+      const { currentPage, selectTab, closeTab } = useAppStore.getState()
+      const strip = tabStrip(tab.folder)
+      if (command === 'close') closeTab(strip, browserTab(tab.id))
+      // The settings stay, where the user may just have turned the extension on.
+      else if (!isSettingsPage(currentPage)) selectTab(strip, browserTab(tab.id))
     })
     const stopRequests = api.onBrowserTabRequested((request) => {
       void answerBrowserTabRequest(request).then(
@@ -215,6 +231,7 @@ export function BrowserLayer() {
     return () => {
       stopOpening()
       stopKeys()
+      stopCommands()
       stopRequests()
     }
   }, [])
@@ -223,6 +240,7 @@ export function BrowserLayer() {
     <div className="pointer-events-none fixed inset-0 z-[5]" data-testid="browser-layer">
       {tabs.map(
         (tab) =>
+          ready &&
           tab.src !== null && (
             <PageView
               key={tab.id}

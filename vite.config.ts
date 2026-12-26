@@ -80,6 +80,23 @@ export default defineConfig({
         },
       },
       {
+        // The preload script of the pages and the service workers of the
+        // extensions that browser tabs run, sandboxed too.
+        onstart({ reload }) {
+          reload()
+        },
+        vite: {
+          build: {
+            outDir: 'dist-electron/extension-preload',
+            minify: false,
+            rolldownOptions: {
+              input: 'src/extension-preload/index.ts',
+              output: { format: 'cjs', entryFileNames: 'index.cjs', codeSplitting: false },
+            },
+          },
+        },
+      },
+      {
         entry: 'src/pty-host/index.ts',
         vite: {
           build: {

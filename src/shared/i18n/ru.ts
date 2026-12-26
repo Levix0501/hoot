@@ -580,6 +580,16 @@ export const ru: Messages = {
     notReadyForNotes: (session) => `Сессия «${session}» пока не готова принять заметки.`,
     couldNotOpen: 'Не удалось открыть страницу.',
     stopped: 'Страница перестала работать.',
+    extensions: {
+      title: 'Расширения',
+      add: 'Добавить из Chrome',
+      none: 'В Chrome нет расширений',
+      gone: 'Его больше нет в Chrome.',
+      needsNewer: (version, own) =>
+        `Ему нужен Chrome ${version} или новее. Браузер Hoot — это Chrome ${own}.`,
+      couldNotTurnOn: (name) => `Не удалось включить расширение «${name}».`,
+      couldNotTurnOff: (name) => `Не удалось отключить расширение «${name}».`,
+    },
     page: {
       addNote: 'Добавить заметку',
       deleteNote: 'Удалить заметку',
@@ -885,6 +895,7 @@ export const ru: Messages = {
       skills: 'Навыки',
       prompts: 'Промпты',
       computers: 'Компьютеры',
+      browser: 'Браузер',
       appearance: 'Оформление',
       archive: 'Архив',
       about: 'О приложении',
@@ -893,6 +904,9 @@ export const ru: Messages = {
       general: 'Общие',
       ai: 'ИИ',
       other: 'Другое',
+    },
+    browser: {
+      extensions: 'Расширения из Chrome',
     },
     agents: {
       new: 'Новый агент',

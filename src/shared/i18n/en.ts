@@ -580,6 +580,18 @@ export const en = {
     notReadyForNotes: (session: string) => `“${session}” is not ready for notes yet.`,
     couldNotOpen: 'The page could not be opened.',
     stopped: 'The page stopped.',
+    /** The extensions browser tabs run, which the user has in Google Chrome. */
+    extensions: {
+      title: 'Extensions',
+      add: 'Add from Chrome',
+      none: 'No extensions in Chrome',
+      /** Why one could not be turned on. */
+      gone: 'It is no longer in Chrome.',
+      needsNewer: (version: string, own: string) =>
+        `It needs Chrome ${version} or newer. Hoot’s browser is Chrome ${own}.`,
+      couldNotTurnOn: (name: string) => `Could not turn on “${name}”.`,
+      couldNotTurnOff: (name: string) => `Could not turn off “${name}”.`,
+    },
     /** What Hoot draws in the page itself. */
     page: {
       addNote: 'Add a note',
@@ -900,6 +912,7 @@ export const en = {
       skills: 'Skills',
       prompts: 'Prompts',
       computers: 'Computers',
+      browser: 'Browser',
       appearance: 'Appearance',
       archive: 'Archive',
       about: 'About',
@@ -909,6 +922,10 @@ export const en = {
       general: 'General',
       ai: 'AI',
       other: 'Other',
+    },
+    /** The Browser page. */
+    browser: {
+      extensions: 'Extensions from Chrome',
     },
     /** The Agents page. */
     agents: {

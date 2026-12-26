@@ -575,6 +575,16 @@ export const fr: Messages = {
       `La session ${quoted(session)} n’est pas encore prête à recevoir des notes.`,
     couldNotOpen: 'Impossible d’ouvrir la page.',
     stopped: 'La page a cessé de fonctionner.',
+    extensions: {
+      title: 'Extensions',
+      add: 'Ajouter depuis Chrome',
+      none: 'Aucune extension dans Chrome',
+      gone: 'Elle n’est plus dans Chrome.',
+      needsNewer: (version, own) =>
+        `Elle nécessite Chrome ${version} ou une version ultérieure. Le navigateur de Hoot est Chrome ${own}.`,
+      couldNotTurnOn: (name) => `Impossible d’activer ${quoted(name)}.`,
+      couldNotTurnOff: (name) => `Impossible de désactiver ${quoted(name)}.`,
+    },
     page: {
       addNote: 'Ajouter une note',
       deleteNote: 'Supprimer la note',
@@ -891,6 +901,7 @@ export const fr: Messages = {
       skills: 'Compétences',
       prompts: 'Prompts',
       computers: 'Ordinateurs',
+      browser: 'Navigateur',
       appearance: 'Apparence',
       archive: 'Archives',
       about: 'À propos',
@@ -899,6 +910,9 @@ export const fr: Messages = {
       general: 'Général',
       ai: 'IA',
       other: 'Autres',
+    },
+    browser: {
+      extensions: 'Extensions de Chrome',
     },
     agents: {
       new: 'Nouvel agent',

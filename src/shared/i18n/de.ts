@@ -571,6 +571,16 @@ export const de: Messages = {
     notReadyForNotes: (session) => `„${session}“ ist noch nicht bereit für Notizen.`,
     couldNotOpen: 'Die Seite konnte nicht geöffnet werden.',
     stopped: 'Die Seite ist abgestürzt.',
+    extensions: {
+      title: 'Erweiterungen',
+      add: 'Aus Chrome hinzufügen',
+      none: 'Keine Erweiterungen in Chrome',
+      gone: 'Sie ist nicht mehr in Chrome installiert.',
+      needsNewer: (version, own) =>
+        `Sie benötigt Chrome ${version} oder neuer. Der Browser von Hoot ist Chrome ${own}.`,
+      couldNotTurnOn: (name) => `„${name}“ konnte nicht aktiviert werden.`,
+      couldNotTurnOff: (name) => `„${name}“ konnte nicht deaktiviert werden.`,
+    },
     page: {
       addNote: 'Notiz hinzufügen',
       deleteNote: 'Notiz löschen',
@@ -891,6 +901,7 @@ export const de: Messages = {
       skills: 'Skills',
       prompts: 'Prompts',
       computers: 'Computer',
+      browser: 'Browser',
       appearance: 'Erscheinungsbild',
       archive: 'Archiv',
       about: 'Info',
@@ -899,6 +910,9 @@ export const de: Messages = {
       general: 'Allgemein',
       ai: 'KI',
       other: 'Sonstiges',
+    },
+    browser: {
+      extensions: 'Erweiterungen aus Chrome',
     },
     agents: {
       new: 'Neuer Agent',

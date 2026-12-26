@@ -14,5 +14,5 @@
     "noUnusedParameters": true,
     "types": ["node"]
   },
-  "include": ["src/browser-preload"]
+  "include": ["src/browser-preload", "src/extension-preload"]
 }

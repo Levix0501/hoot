@@ -291,6 +291,14 @@ const api: HootApi = {
   onBrowserTabRequested: (listener) => subscribe(IpcChannel.browserTabRequested, listener),
   answerBrowserTab: (requestId, answer) =>
     ipcRenderer.send(IpcChannel.answerBrowserTab, requestId, answer),
+  browserReady: () => ipcRenderer.invoke(IpcChannel.browserReady),
+  onBrowserTabCommand: (listener) => subscribe(IpcChannel.browserTabCommand, listener),
+  listBrowserExtensions: () => ipcRenderer.invoke(IpcChannel.listBrowserExtensions),
+  turnBrowserExtension: (id, on) => ipcRenderer.invoke(IpcChannel.turnBrowserExtension, id, on),
+  onExtensionButtonsChanged: (listener) => subscribe(IpcChannel.extensionButtonsChanged, listener),
+  pressExtensionButton: (id, contentsId) =>
+    ipcRenderer.invoke(IpcChannel.pressExtensionButton, id, contentsId),
+  onExtensionPopupRequested: (listener) => subscribe(IpcChannel.extensionPopupRequested, listener),
   getRemoteState: () => ipcRenderer.invoke(IpcChannel.getRemoteState),
   onRemoteStateChanged: (listener) => subscribe(IpcChannel.remoteStateChanged, listener),
   setRemoteSharing: (on) => ipcRenderer.invoke(IpcChannel.setRemoteSharing, on),

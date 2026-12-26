@@ -205,6 +205,7 @@ import { asMade, worktreeRows, type WorktreeRow } from './worktree-rows'
 export type SettingsSection =
   | 'appearance'
   | 'computers'
+  | 'browser'
   | 'agents'
   | 'providers'
   | 'skills'
@@ -702,8 +703,9 @@ export interface AppState {
    * Opens a web page in a browser tab of a folder, beside the focused pane of
    * the folder's row of tabs (see `placeTabBeside`), and shows it; the
    * keyboard focus goes into the page unless `focus` is false. For a `url` of
-   * `null` the tab is blank, and its address bar takes the focus. Gives the
-   * browser tab's id.
+   * `null` the tab is blank, and its address bar takes the focus. While the
+   * settings show, they stay, and the tab waits in the row. Gives the browser
+   * tab's id.
    */
   openBrowser(folder: PanelFolder, url: string | null, options: { focus: boolean }): string
   /**
@@ -4527,6 +4529,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     openBrowser(folder, url, { focus }) {
       const strip = tabStrip(folder)
       const id = useBrowserStore.getState().open(folder, url)
+      // An extension opened it, such as one the user just turned on there.
+      if (isSettingsPage(get().currentPage)) return id
       set((state) => ({
         layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, browserTab(id))),
       }))

@@ -546,6 +546,16 @@ export const ko: Messages = {
     notReadyForNotes: (session) => `‘${session}’ 세션은 아직 메모를 받을 준비가 되지 않았습니다.`,
     couldNotOpen: '페이지를 열 수 없습니다.',
     stopped: '페이지가 중단되었습니다.',
+    extensions: {
+      title: '확장 프로그램',
+      add: 'Chrome에서 추가',
+      none: 'Chrome에 확장 프로그램이 없습니다',
+      gone: '더 이상 Chrome에 없습니다.',
+      needsNewer: (version, own) =>
+        `Chrome ${version} 이상이 필요하지만 Hoot의 브라우저는 Chrome ${own}입니다.`,
+      couldNotTurnOn: (name) => `‘${name}’ 확장 프로그램을 켤 수 없습니다.`,
+      couldNotTurnOff: (name) => `‘${name}’ 확장 프로그램을 끌 수 없습니다.`,
+    },
     page: {
       addNote: '메모 추가',
       deleteNote: '메모 삭제',
@@ -856,6 +866,7 @@ export const ko: Messages = {
       skills: '스킬',
       prompts: '프롬프트',
       computers: '컴퓨터',
+      browser: '브라우저',
       appearance: '모양',
       archive: '보관함',
       about: '정보',
@@ -864,6 +875,9 @@ export const ko: Messages = {
       general: '일반',
       ai: 'AI',
       other: '기타',
+    },
+    browser: {
+      extensions: 'Chrome 확장 프로그램',
     },
     agents: {
       new: '새 에이전트',

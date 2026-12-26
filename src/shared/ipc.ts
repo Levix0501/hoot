@@ -1,6 +1,13 @@
 import type { AgentFollow, AgentOperationSummary, AgentsState, InstallRoute } from './agents'
 import type { AppInfo } from './app-info'
 import type { BrowserKey } from './browser'
+import type {
+  BrowserExtension,
+  BrowserTabCommand,
+  ExtensionButton,
+  PopupRequest,
+  TurnExtensionResult,
+} from './browser-extensions'
 import type { Appearance } from './appearance'
 import type { Builtins, PromptId, SkillText } from './builtins'
 import type { ArchivedSessionInfo, SavedSessionInfo } from './chats'
@@ -482,6 +489,13 @@ export const IpcChannel = {
   browserKey: 'browser:key',
   browserTabRequested: 'browser:tab-requested',
   answerBrowserTab: 'browser:answer-tab',
+  browserReady: 'browser:ready',
+  browserTabCommand: 'browser:tab-command',
+  listBrowserExtensions: 'browser-extensions:list',
+  turnBrowserExtension: 'browser-extensions:turn',
+  extensionButtonsChanged: 'browser-extensions:buttons-changed',
+  pressExtensionButton: 'browser-extensions:press-button',
+  extensionPopupRequested: 'browser-extensions:popup-requested',
   getRemoteState: 'remote:get-state',
   remoteStateChanged: 'remote:changed',
   setRemoteSharing: 'remote:set-sharing',
@@ -1205,6 +1219,29 @@ export interface HootApi {
   onBrowserTabRequested(listener: (request: BrowserTabRequest) => void): () => void
   /** Answers a `BrowserTabRequest`. */
   answerBrowserTab(requestId: string, answer: BrowserTabAnswer): void
+  /**
+   * Settles once the pages of browser tabs can load, as the extensions that
+   * are on run, with the buttons these have.
+   */
+  browserReady(): Promise<ExtensionButton[]>
+  /** An extension shows or closes the browser tab whose page's web contents are `webContentsId`. */
+  onBrowserTabCommand(
+    listener: (webContentsId: number, command: BrowserTabCommand) => void,
+  ): () => void
+  /** The extensions browser tabs can run: those the user has in Google Chrome, and those that are on. */
+  listBrowserExtensions(): Promise<BrowserExtension[]>
+  turnBrowserExtension(id: string, on: boolean): Promise<TurnExtensionResult>
+  onExtensionButtonsChanged(listener: (buttons: ExtensionButton[]) => void): () => void
+  /**
+   * The user pressed an extension's button in the toolbar of the browser tab
+   * whose page's web contents are `webContentsId`: gives the address of the
+   * page to open from it in a `<webview>`, or `null` when none does.
+   */
+  pressExtensionButton(id: string, webContentsId: number): Promise<string | null>
+  /** The page open from an extension's button, whose web contents are `webContentsId`, asks something. */
+  onExtensionPopupRequested(
+    listener: (webContentsId: number, request: PopupRequest) => void,
+  ): () => void
   /** This computer's sharing, the computers that paired with it, and the ones it connects to. */
   getRemoteState(): Promise<RemoteState>
   onRemoteStateChanged(listener: (state: RemoteState) => void): () => void

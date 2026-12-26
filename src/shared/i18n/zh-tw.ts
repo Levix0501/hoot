@@ -536,6 +536,16 @@ export const zhTW: Messages = {
     notReadyForNotes: (session) => `「${session}」還沒準備好接收註解。`,
     couldNotOpen: '無法開啟這個網頁。',
     stopped: '這個網頁已停止運作。',
+    extensions: {
+      title: '擴充功能',
+      add: '從 Chrome 加入',
+      none: 'Chrome 裡沒有擴充功能',
+      gone: '它已不在 Chrome 中。',
+      needsNewer: (version, own) =>
+        `它需要 Chrome ${version} 或更新的版本，而 Hoot 的瀏覽器是 Chrome ${own}。`,
+      couldNotTurnOn: (name) => `無法啟用「${name}」。`,
+      couldNotTurnOff: (name) => `無法停用「${name}」。`,
+    },
     page: {
       addNote: '新增註解',
       deleteNote: '刪除註解',
@@ -830,6 +840,7 @@ export const zhTW: Messages = {
       skills: '技能',
       prompts: '提示詞',
       computers: '電腦',
+      browser: '瀏覽器',
       appearance: '外觀',
       archive: '封存',
       about: '關於',
@@ -838,6 +849,9 @@ export const zhTW: Messages = {
       general: '一般',
       ai: 'AI',
       other: '其他',
+    },
+    browser: {
+      extensions: '來自 Chrome 的擴充功能',
     },
     agents: {
       new: '新增代理程式',

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ZodError } from 'zod'
 import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
+import type { ExtensionButton, TurnExtensionResult } from '../shared/browser-extensions'
 import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
 import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
 import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
@@ -85,6 +86,15 @@ const windowCalls = {
 }
 const window = { isDestroyed: () => false, webContents, ...windowCalls } as unknown as BrowserWindow
 const trusted = { sender: webContents }
+
+const browserExtensions = {
+  ready: vi.fn<() => Promise<void>>(async () => {}),
+  shownButtons: vi.fn<() => ExtensionButton[]>(() => []),
+  turn: vi.fn<(id: string, on: boolean) => Promise<TurnExtensionResult>>(async () => ({
+    ok: true,
+  })),
+  press: vi.fn<(id: string, contentsId: number) => string | null>(() => null),
+}
 
 const fileOpener = {
   open: vi.fn<(file: string) => Promise<void>>(async () => {}),
@@ -838,6 +848,7 @@ beforeEach(() => {
     issueMedia,
     fileOpener,
     fileOpenRequests,
+    browserExtensions: () => browserExtensions,
     issueWriters,
     newProjects,
     isGitInstalled,
@@ -994,6 +1005,31 @@ describe('the prompts and skills Hoot comes with', () => {
     say(IpcChannel.setSkillInstalled, 'hoot-browser', false)
     say(IpcChannel.setSkillInstalled, 'hoot-browser', 'no')
     expect(builtins.setSkillInstalled.mock.calls).toEqual([['hoot-browser', false]])
+  })
+})
+
+describe("the browser tabs' extensions", () => {
+  const reader = 'abcdefghijklmnopabcdefghijklmnop'
+
+  it('run before the window has their buttons, and its pages load', async () => {
+    const running = Promise.withResolvers<void>()
+    browserExtensions.ready.mockReturnValueOnce(running.promise)
+    const ready = Promise.resolve(invoke(IpcChannel.browserReady))
+    await Promise.resolve()
+    expect(browserExtensions.shownButtons).not.toHaveBeenCalled()
+    running.resolve()
+    expect(await ready).toEqual([])
+  })
+
+  it('are turned on and off, and their buttons pressed, by an id as Chrome has them', async () => {
+    expect(await invoke(IpcChannel.turnBrowserExtension, reader, true)).toEqual({ ok: true })
+    for (const id of ['../../other', 'x'.repeat(32), '', null]) {
+      expect(() => invoke(IpcChannel.turnBrowserExtension, id, true)).toThrow(ZodError)
+      expect(invoke(IpcChannel.pressExtensionButton, id, 3)).toBeNull()
+    }
+    expect(browserExtensions.turn.mock.calls).toEqual([[reader, true]])
+    invoke(IpcChannel.pressExtensionButton, reader, 3)
+    expect(browserExtensions.press.mock.calls).toEqual([[reader, 3]])
   })
 })
 

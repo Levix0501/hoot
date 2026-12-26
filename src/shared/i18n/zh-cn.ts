@@ -537,6 +537,16 @@ export const zhCN: Messages = {
     notReadyForNotes: (session) => `“${session}”尚未准备好接收批注。`,
     couldNotOpen: '无法打开此页面。',
     stopped: '此页面已停止运行。',
+    extensions: {
+      title: '扩展',
+      add: '从 Chrome 添加',
+      none: 'Chrome 里没有扩展',
+      gone: '它已不在 Chrome 中。',
+      needsNewer: (version, own) =>
+        `它需要 Chrome ${version} 或更新的版本，而 Hoot 的浏览器是 Chrome ${own}。`,
+      couldNotTurnOn: (name) => `无法启用“${name}”。`,
+      couldNotTurnOff: (name) => `无法停用“${name}”。`,
+    },
     page: {
       addNote: '添加批注',
       deleteNote: '删除批注',
@@ -831,6 +841,7 @@ export const zhCN: Messages = {
       skills: '技能',
       prompts: '提示词',
       computers: '电脑',
+      browser: '浏览器',
       appearance: '外观',
       archive: '归档',
       about: '关于',
@@ -839,6 +850,9 @@ export const zhCN: Messages = {
       general: '通用',
       ai: 'AI',
       other: '其他',
+    },
+    browser: {
+      extensions: '来自 Chrome 的扩展',
     },
     agents: {
       new: '新建智能体',

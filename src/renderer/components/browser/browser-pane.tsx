@@ -28,6 +28,7 @@ import {
   EmptyTitle,
   EmptyDescription,
 } from '../ui/empty'
+import { ExtensionsMenu } from './extensions-menu'
 import { SendNotesButton } from './send-notes-button'
 
 /** The name of the anchor a browser tab's page is placed over (see `BrowserLayer`). */
@@ -96,8 +97,8 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
 /**
  * The row above a browser tab's page: back, forward, and reload, which stops
  * the page while it loads; its address; the button that turns picking
- * elements to note on and off; and once notes are pinned, Send, with how
- * many, which sends them to the session picked from its menu.
+ * elements to note on and off; once notes are pinned, Send, with how many,
+ * which sends them to the session picked from its menu; and the extensions.
  */
 function BrowserToolbar({ tab }: { tab: BrowserTab }) {
   const t = useMessages()
@@ -162,6 +163,8 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         <SquareMousePointerIcon />
       </Button>
       {tab.notes.length > 0 && <SendNotesButton tab={tab} />}
+      {/* It closes as the pane shows another tab. */}
+      <ExtensionsMenu key={tab.id} tab={tab} />
     </div>
   )
 }

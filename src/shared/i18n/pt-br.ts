@@ -573,6 +573,16 @@ export const ptBR: Messages = {
       `A sessão “${session}” ainda não está pronta para receber notas.`,
     couldNotOpen: 'Não foi possível abrir a página.',
     stopped: 'A página parou de funcionar.',
+    extensions: {
+      title: 'Extensões',
+      add: 'Adicionar do Chrome',
+      none: 'Nenhuma extensão no Chrome',
+      gone: 'Ela não está mais no Chrome.',
+      needsNewer: (version, own) =>
+        `Ela requer o Chrome ${version} ou mais recente. O navegador do Hoot é o Chrome ${own}.`,
+      couldNotTurnOn: (name) => `Não foi possível ativar “${name}”.`,
+      couldNotTurnOff: (name) => `Não foi possível desativar “${name}”.`,
+    },
     page: {
       addNote: 'Adicione uma nota',
       deleteNote: 'Excluir nota',
@@ -882,6 +892,7 @@ export const ptBR: Messages = {
       skills: 'Habilidades',
       prompts: 'Prompts',
       computers: 'Computadores',
+      browser: 'Navegador',
       appearance: 'Aparência',
       archive: 'Sessões arquivadas',
       about: 'Sobre',
@@ -890,6 +901,9 @@ export const ptBR: Messages = {
       general: 'Geral',
       ai: 'IA',
       other: 'Outros',
+    },
+    browser: {
+      extensions: 'Extensões do Chrome',
     },
     agents: {
       new: 'Novo agente',

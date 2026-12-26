@@ -21,6 +21,7 @@ import {
   type SavedSessionInfo,
 } from '../shared/chats'
 import { APPEARANCES } from '../shared/appearance'
+import type { ExtensionButton, TurnExtensionResult } from '../shared/browser-extensions'
 import {
   MAX_PROMPT_TEXT_LENGTH,
   MAX_SKILL_DESCRIPTION_LENGTH,
@@ -200,6 +201,7 @@ import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
 import type { SessionStartRequests } from './session/session-starts'
 import type { BrowserPages } from './browser/browser-pages'
+import type { BrowserExtensions } from './browser/extensions/browser-extensions'
 import type { AppearanceStore } from './settings/appearance-store'
 import type { AutoStartStore } from './settings/auto-start-store'
 import type { BuiltinsStore } from './settings/builtins-store'
@@ -287,6 +289,8 @@ export interface IpcDependencies {
   sessionStarts: SessionStartRequests
   /** The pages beside the sessions, whose requests to the window the window answers. */
   browserPages: Pick<BrowserPages, 'answer'>
+  /** Runs the extensions that are on as it is called first. */
+  browserExtensions(): BrowserExtensions
   /** The agents that write issues in the phone's chat, and name those written in the New task form. */
   issueWriters: IssueWriters
   /** The folders of the projects the user creates. */
@@ -471,6 +475,8 @@ const browserTabAnswer = z.union([
   }),
   z.strictObject({ ok: z.literal(false), message: z.string().max(10_000) }),
 ]) satisfies z.ZodType<BrowserTabAnswer>
+/** A browser extension's id, as Chrome gives them. */
+const extensionId = z.string().regex(/^[a-p]{32}$/)
 /** A coding tool, whose program the Agents page installs and updates. */
 const toolId = z.enum(CODING_TOOL_IDS)
 const installRoute = z.enum(['official', 'npm'])
@@ -1561,6 +1567,21 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.answerBrowserTab, (...args) => {
     const parsed = z.tuple([z.string().min(1).max(100), browserTabAnswer]).safeParse(args)
     if (parsed.success) deps.browserPages.answer(...parsed.data)
+  })
+
+  handle(IpcChannel.browserReady, async (): Promise<ExtensionButton[]> => {
+    const extensions = deps.browserExtensions()
+    await extensions.ready()
+    return extensions.shownButtons()
+  })
+  handle(IpcChannel.listBrowserExtensions, () => deps.browserExtensions().list())
+  handle(IpcChannel.turnBrowserExtension, (_event, ...args): Promise<TurnExtensionResult> => {
+    const [id, turnedOn] = z.tuple([extensionId, z.boolean()]).parse(args)
+    return deps.browserExtensions().turn(id, turnedOn)
+  })
+  handle(IpcChannel.pressExtensionButton, (_event, ...args): string | null => {
+    const parsed = z.tuple([extensionId, z.number().int()]).safeParse(args)
+    return parsed.success ? deps.browserExtensions().press(...parsed.data) : null
   })
 
   handle(IpcChannel.closeSession, async (_event, value) => {

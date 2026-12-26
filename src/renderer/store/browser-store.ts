@@ -212,6 +212,15 @@ export interface WebviewElement extends HTMLElement {
   getWebContentsId(): number
 }
 
+/** The id of the web contents of a `<webview>`'s page; `null` until it attached. */
+export function contentsIdIn(webview: WebviewElement): number | null {
+  try {
+    return webview.getWebContentsId()
+  } catch {
+    return null
+  }
+}
+
 /** The `<webview>` of each browser tab whose page is ready, by the tab's id. */
 const webviews = new Map<string, WebviewElement>()
 
@@ -266,12 +275,4 @@ export function focusBrowserTab(id: string): void {
   }
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   focusPending = id
-}
-
-/** The browser tab whose page runs in the web contents `webContentsId`. */
-export function browserTabOfContents(webContentsId: number): string | null {
-  for (const [id, webview] of webviews) {
-    if (webview.getWebContentsId() === webContentsId) return id
-  }
-  return null
 }

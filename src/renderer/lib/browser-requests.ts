@@ -3,9 +3,11 @@ import type { BrowserTabAnswer, BrowserTabRequest } from '../../shared/ipc'
 import { useAppStore } from '../store/app-store'
 import {
   browserTabOf,
+  contentsIdIn,
   lastUsedBrowserTab,
   slotSizes,
   useBrowserStore,
+  type BrowserTab,
   type WebviewElement,
 } from '../store/browser-store'
 
@@ -36,23 +38,15 @@ function webviewOf(id: string): WebviewElement | null {
   return document.querySelector<WebviewElement>(`webview[data-browser-id="${CSS.escape(id)}"]`)
 }
 
-/** The id of the web contents of a browser tab's page, once its `<webview>` attached. */
-function contentsIdOf(id: string): number | null {
+/** The id of the web contents of a browser tab's page, once its `<webview>` attached; `null` before. */
+export function contentsIdOf(id: string): number | null {
   const webview = webviewOf(id)
-  if (webview === null) return null
-  try {
-    return webview.getWebContentsId()
-  } catch {
-    // Not attached yet.
-    return null
-  }
+  return webview === null ? null : contentsIdIn(webview)
 }
 
 /** The browser tab whose page runs in the web contents `contentsId`. */
-function tabOfContents(contentsId: number): string | null {
-  return (
-    useBrowserStore.getState().tabs.find((tab) => contentsIdOf(tab.id) === contentsId)?.id ?? null
-  )
+export function tabOfContents(contentsId: number): BrowserTab | undefined {
+  return useBrowserStore.getState().tabs.find((tab) => contentsIdOf(tab.id) === contentsId)
 }
 
 /** The id of the web contents of a browser tab's page once it attaches; `null` when it does not in time, or the tab closes. */
@@ -156,15 +150,16 @@ export async function answerBrowserTabRequest(
       return pageAnswer(placed.id, placed.opened)
     }
     case 'capture': {
-      const id = tabOfContents(request.contentsId)
-      if (id === null) return { ok: false, message: 'The page beside this session was closed.' }
+      const id = tabOfContents(request.contentsId)?.id
+      if (id === undefined)
+        return { ok: false, message: 'The page beside this session was closed.' }
       capturing(id)
       await drawn()
       return pageAnswer(id, false)
     }
     case 'release': {
-      const id = tabOfContents(request.contentsId)
-      if (id !== null) released(id)
+      const id = tabOfContents(request.contentsId)?.id
+      if (id !== undefined) released(id)
       return null
     }
   }

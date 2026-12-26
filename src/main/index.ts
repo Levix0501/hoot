@@ -52,7 +52,9 @@ import { fetchReleases } from './agents/releases'
 import { readAgentVersion } from './agents/version'
 import { readAppInfo } from './app-info'
 import { buildAppMenu, buildDatabaseErrorMenu } from './app-menu'
-import { setUpBrowserTabs } from './browser/browser-tabs'
+import { browserTabsSession, setUpBrowserTabs } from './browser/browser-tabs'
+import { BrowserExtensions } from './browser/extensions/browser-extensions'
+import { chromeFolder } from './browser/extensions/chrome-library'
 import { ChatManager } from './chats/chat-manager'
 import { localChatConversations } from './chats/conversations'
 import { FileOpener, FileOpenRequests } from './files/file-opener'
@@ -1033,6 +1035,32 @@ async function projectGit(): Promise<{ git: string; env: ReturnType<typeof gitEn
   return { git, env: gitEnvironment((await tools.getLoginEnvironment()).env) }
 }
 
+/** The extensions the browser tabs run, once one of those opened. */
+let extensions: BrowserExtensions | null = null
+
+/** The extensions the browser tabs run, which start as the first tab opens. */
+function browserExtensions(): BrowserExtensions {
+  const send = (channel: string, ...args: unknown[]) =>
+    getWindow()?.webContents.send(channel, ...args)
+  extensions ??= new BrowserExtensions({
+    session: browserTabsSession(),
+    folder: path.join(app.getPath('userData'), 'browser-extensions'),
+    chromeFolder: chromeFolder(process.platform, os.homedir(), process.env.LOCALAPPDATA),
+    preload: path.join(import.meta.dirname, '../extension-preload/index.cjs'),
+    chromeVersion: process.versions.chrome,
+    language: () => language.state.language,
+    tabs: {
+      window: getWindow,
+      open: (beside, url, background) =>
+        send(IpcChannel.browserOpenRequested, beside.id, url, background),
+      show: (page) => send(IpcChannel.browserTabCommand, page.id, 'show'),
+      close: (page) => send(IpcChannel.browserTabCommand, page.id, 'close'),
+    },
+    buttonsChanged: (buttons) => send(IpcChannel.extensionButtonsChanged, buttons),
+  })
+  return extensions
+}
+
 /** Opens the main window; `reveal` shows it once its first paint is ready. */
 function createMainWindow(options: { reveal: boolean }): BrowserWindow {
   const window = new BrowserWindow({
@@ -1064,7 +1092,11 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
       ],
     },
   })
-  setUpBrowserTabs(window, path.join(import.meta.dirname, '../browser-preload/index.cjs'))
+  setUpBrowserTabs(
+    window,
+    path.join(import.meta.dirname, '../browser-preload/index.cjs'),
+    browserExtensions,
+  )
   // A window that is never shown still renders, so unattended runs can use it.
   if (options.reveal) window.once('ready-to-show', () => window.show())
   window.on('close', (event) => quitGuard.intercept(event))
@@ -1089,6 +1121,8 @@ function createMainWindow(options: { reveal: boolean }): BrowserWindow {
   // A session shown while the window is the active one counts as seen.
   window.on('focus', () => window.webContents.send(IpcChannel.windowFocusChanged, true))
   window.on('blur', () => window.webContents.send(IpcChannel.windowFocusChanged, false))
+  window.on('focus', () => extensions?.windowFocused(true))
+  window.on('blur', () => extensions?.windowFocused(false))
   // In full screen macOS hides the traffic lights, and the page moves its
   // navigation into their place.
   window.on('enter-full-screen', () => window.webContents.send(IpcChannel.fullScreenChanged, true))
@@ -1586,6 +1620,7 @@ function startWithDatabase(database: DatabaseSync): void {
     projectFolders: folders,
     sessionStarts,
     browserPages,
+    browserExtensions,
     issueWriters,
     newProjects: folderMaker,
     isGitInstalled: async () => (await gitExecutable()) !== null,

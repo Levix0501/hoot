@@ -555,6 +555,16 @@ export const ja: Messages = {
     notReadyForNotes: (session) => `「${session}」はまだメモを受け取れません。`,
     couldNotOpen: 'ページを開けませんでした。',
     stopped: 'ページが停止しました。',
+    extensions: {
+      title: '拡張機能',
+      add: 'Chrome から追加',
+      none: 'Chrome に拡張機能がありません',
+      gone: 'もう Chrome にはありません。',
+      needsNewer: (version, own) =>
+        `Chrome ${version} 以降が必要ですが、Hoot のブラウザは Chrome ${own} です。`,
+      couldNotTurnOn: (name) => `「${name}」を有効にできませんでした。`,
+      couldNotTurnOff: (name) => `「${name}」を無効にできませんでした。`,
+    },
     page: {
       addNote: 'メモを追加',
       deleteNote: 'メモを削除',
@@ -867,6 +877,7 @@ export const ja: Messages = {
       skills: 'スキル',
       prompts: 'プロンプト',
       computers: 'コンピュータ',
+      browser: 'ブラウザ',
       appearance: '外観',
       archive: 'アーカイブ',
       about: 'Hoot について',
@@ -875,6 +886,9 @@ export const ja: Messages = {
       general: '一般',
       ai: 'AI',
       other: 'その他',
+    },
+    browser: {
+      extensions: 'Chrome の拡張機能',
     },
     agents: {
       new: '新規エージェント',

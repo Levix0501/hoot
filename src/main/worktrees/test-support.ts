@@ -4,8 +4,24 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { type Env, toEnv } from '../env/env'
 import { gitEnvironment } from '../git/git'
 import type { GitContext } from './repositories'
+
+/**
+ * Turns Git's own maintenance off, after what the environment sets already.
+ * Git goes on with it in the background once a commit has returned, and its
+ * lock file comes and goes while a test reads the repository.
+ */
+function withoutMaintenance(env: Env): Env {
+  const index = Number(env.GIT_CONFIG_COUNT ?? 0)
+  return {
+    ...env,
+    GIT_CONFIG_COUNT: String(index + 1),
+    [`GIT_CONFIG_KEY_${index}`]: 'maintenance.auto',
+    [`GIT_CONFIG_VALUE_${index}`]: 'false',
+  }
+}
 
 /**
  * A temporary directory, with a home directory that has no Git configuration.
@@ -25,10 +41,10 @@ export function makeSandbox(prefix: string): { root: string; home: string; conte
     home,
     context: {
       git: 'git',
-      env: {
+      env: withoutMaintenance({
         ...gitEnvironment({ PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home }),
         GIT_CONFIG_NOSYSTEM: '1',
-      },
+      }),
     },
   }
 }
@@ -39,15 +55,15 @@ export function git(cwd: string, ...args: string[]): string {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      ...process.env,
+    env: withoutMaintenance({
+      ...toEnv(process.env),
       GIT_AUTHOR_NAME: 'test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
       GIT_COMMITTER_NAME: 'test',
       GIT_COMMITTER_EMAIL: 'test@example.com',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_CONFIG_GLOBAL: '/dev/null',
-    },
+    }),
   }).trim()
 }
 

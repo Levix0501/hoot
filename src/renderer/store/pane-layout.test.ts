@@ -80,7 +80,7 @@ describe('tabs', () => {
   it('name the project of what is open in the layout alone', () => {
     expect(tabProject('/W/G/x', changesTab('/G'))).toBe('/G')
     expect(tabProject('/W/G/x', n)).toBe('/G')
-    expect(tabProject('/G', projectPageTab('routines'))).toBe('/G')
+    expect(tabProject('/G', projectPageTab('scheduled'))).toBe('/G')
     expect([a, f, browserTab('1')].map((tab) => tabProject('/G', tab))).toEqual([null, null, null])
   })
 })
@@ -455,7 +455,7 @@ describe('withOpenTabs', () => {
   })
 
   it("keeps the tabs of changes, a project's own pages and new ones, open there alone", () => {
-    const pages = [projectPageTab('routines'), changesTab('/G'), n]
+    const pages = [projectPageTab('scheduled'), changesTab('/G'), n]
     const layout = onePane(pages[0]!, a, pages[1]!, pages[2]!)
     expect(withOpenTabs(layout, [a], '/G')).toBe(layout)
     expect(layoutTabs(withOpenTabs(layout, [f], '/G')!)).toEqual([...pages, f])

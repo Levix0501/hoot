@@ -779,6 +779,65 @@ describe('the upgrade to the icons of projects', () => {
   })
 })
 
+describe('the upgrade to scheduled tasks', () => {
+  it('keeps the routines, which run only by hand as before', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 23))
+    db.exec(`
+      INSERT INTO projects (id, root, list_position) VALUES (1, '/work/kilo', 1), (2, '/work/lima', NULL);
+      INSERT INTO routines
+          (id, project_id, name, prompt, target, agent_id, pinned, last_run_at, created_at, updated_at)
+        VALUES
+          (1, 1, 'Release notes', 'Write them.', 'local', NULL, 1, 300, 100, 200),
+          (2, 2, 'Dependencies', 'Check them.', 'worktree', 'a1', 0, NULL, 110, 110),
+          (3, NULL, 'Of no project', 'Do it.', 'local', NULL, 0, NULL, 120, 120),
+          (4, 1, 'Deleted', 'Gone.', 'local', NULL, 0, NULL, 130, 130);
+      DELETE FROM routines WHERE id = 4;
+    `)
+    const before = db.prepare('SELECT * FROM routines ORDER BY id').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    expect(db.prepare('SELECT * FROM scheduled_tasks ORDER BY id').all()).toEqual(
+      before.map((routine) => ({ ...routine, schedule: null, paused: 0, followed_until: 0 })),
+    )
+    // The history of the one that has run starts with its last run.
+    expect(db.prepare('SELECT * FROM scheduled_runs').all()).toEqual([
+      {
+        id: 1,
+        task_id: 1,
+        at: 300,
+        outcome: 'started',
+        session_id: null,
+        message: null,
+        settled: 0,
+      },
+    ])
+    expect(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name LIKE 'scheduled%' AND sql IS NOT NULL ORDER BY name",
+        )
+        .all(),
+    ).toEqual([{ name: 'scheduled_runs_by_task' }, { name: 'scheduled_tasks_by_project' }])
+    // The number of the deleted one is not given again.
+    db.exec(
+      "INSERT INTO scheduled_tasks (name, prompt, created_at, updated_at) VALUES ('Next', 'Go.', 500, 500)",
+    )
+    expect(db.prepare("SELECT id FROM scheduled_tasks WHERE name = 'Next'").get()).toEqual({
+      id: 5,
+    })
+    // A task still belongs to a project there is, and its runs go with it.
+    expect(() => db.exec('UPDATE scheduled_tasks SET project_id = 9 WHERE id = 1')).toThrow(
+      /FOREIGN KEY constraint/,
+    )
+    db.exec("INSERT INTO scheduled_runs (task_id, at, outcome) VALUES (1, 600, 'started')")
+    db.exec('DELETE FROM scheduled_tasks WHERE id = 1')
+    expect(db.prepare('SELECT * FROM scheduled_runs').all()).toEqual([])
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    db.close()
+  })
+})
+
 describe('migrate', () => {
   it('does nothing to a database at the latest version', () => {
     const db = new DatabaseSync(':memory:')

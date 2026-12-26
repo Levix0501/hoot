@@ -7,7 +7,7 @@ import type { HookEventReport } from '../../shared/hoot-cli'
 import { messages } from '../../shared/i18n/messages'
 import type { Issue } from '../../shared/issues'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
-import type { Routine } from '../../shared/routines'
+import type { ScheduledTask } from '../../shared/scheduled-tasks'
 import type { SessionInfo } from '../../shared/session'
 import type { WindowsPty } from '../../shared/windows-pty'
 import type { WorktreeInfo } from '../../shared/worktrees'
@@ -392,7 +392,7 @@ export interface RemoteComputersEvents {
   'issues-changed': [issues: Issue[]]
   /** Issues deleted there, or that no longer show. */
   'issues-deleted': [ids: number[]]
-  'routines-changed': []
+  'scheduled-tasks-changed': []
 }
 
 /**
@@ -433,9 +433,9 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
     return [...this.mirrors.values()].flatMap((mirror) => mirror.listArchived())
   }
 
-  /** The routines of the computers, by their ids in the window (see `remoteId`). */
-  routines(): Routine[] {
-    return [...this.mirrors.values()].flatMap((mirror) => mirror.routines.list())
+  /** The scheduled tasks of the computers, by their ids in the window (see `remoteId`). */
+  scheduledTasks(): ScheduledTask[] {
+    return [...this.mirrors.values()].flatMap((mirror) => mirror.scheduledTasks.list())
   }
 
   /** By the root of each project, as the window knows it. */
@@ -662,7 +662,7 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         },
         issuesChanged: (issues) => this.emit('issues-changed', issues),
         issuesDeleted: (ids) => this.emit('issues-deleted', ids),
-        routinesChanged: () => this.emit('routines-changed'),
+        scheduledTasksChanged: () => this.emit('scheduled-tasks-changed'),
       },
     })
     this.mirrors.set(computer.id, mirror)

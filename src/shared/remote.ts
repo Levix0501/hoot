@@ -172,8 +172,8 @@ export const REMOTE_ID_SCALE = 2 ** 32
 export const MAX_REMOTE_SLOT = 2 ** 21 - 1
 
 /**
- * An id of another computer's issue, routine or project as this one's
- * window knows it: the computer's slot, a number this computer gave it
+ * An id of another computer's issue, scheduled task or project as this
+ * one's window knows it: the computer's slot, a number this computer gave it
  * when it was added and gives no other, times `REMOTE_ID_SCALE`, plus the
  * id it has there. This computer's own ids are below `REMOTE_ID_SCALE`,
  * so that the two never meet, and the window tells the computer and the

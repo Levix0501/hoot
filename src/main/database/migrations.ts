@@ -678,4 +678,45 @@ export const MIGRATIONS: readonly string[] = [
   -- {"kind":"emoji","emoji":"🚀"}; NULL for none, when it shows a plain folder.
   ALTER TABLE projects ADD COLUMN icon TEXT;
   `,
+  // 24: routines as scheduled tasks, which also run by themselves, and their runs.
+  `
+  -- The routines there are have no schedule: they run only as the user has
+  -- them run, as before.
+  ALTER TABLE routines RENAME TO scheduled_tasks;
+  DROP INDEX routines_by_project;
+  CREATE INDEX scheduled_tasks_by_project ON scheduled_tasks (project_id);
+
+  -- When it runs: a cron expression of five fields, in the computer's local
+  -- time; NULL for one that runs only as the user has it run.
+  ALTER TABLE scheduled_tasks ADD COLUMN schedule TEXT CHECK (schedule <> '');
+  -- Whether it does not run on its schedule for now.
+  ALTER TABLE scheduled_tasks ADD COLUMN paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1));
+  -- Up to when its schedule has been followed, in milliseconds since the Unix
+  -- epoch: the times it was to run at until then are over.
+  ALTER TABLE scheduled_tasks ADD COLUMN followed_until INTEGER NOT NULL DEFAULT 0;
+
+  -- The latest runs of each scheduled task, which go with it.
+  CREATE TABLE scheduled_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL REFERENCES scheduled_tasks (id) ON DELETE CASCADE,
+    -- When it started, or would have, in milliseconds since the Unix epoch.
+    at INTEGER NOT NULL,
+    -- Its session started; the one before still went on; or it could not start.
+    outcome TEXT NOT NULL CHECK (outcome IN ('started', 'skipped', 'failed')),
+    -- The saved session it started. Not a reference: that may be deleted.
+    session_id TEXT,
+    -- Why it failed, or what to know of the worktree it started in.
+    message TEXT,
+    -- Whether its session is left as it is once the task runs again: a window
+    -- showed it, or Hoot put it away already.
+    settled INTEGER NOT NULL DEFAULT 0 CHECK (settled IN (0, 1))
+  ) STRICT;
+
+  CREATE INDEX scheduled_runs_by_task ON scheduled_runs (task_id, id);
+
+  -- Of the runs until now, only when each routine's last one was is known.
+  INSERT INTO scheduled_runs (task_id, at, outcome)
+    SELECT id, last_run_at, 'started' FROM scheduled_tasks
+    WHERE last_run_at IS NOT NULL ORDER BY id;
+  `,
 ]

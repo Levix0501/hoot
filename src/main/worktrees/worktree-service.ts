@@ -835,7 +835,7 @@ export class WorktreeService extends EventEmitter<{
    */
   private async defaultWorktreeBases(
     projectRoot: string,
-    wants: 'issue' | 'routine',
+    wants: 'issue' | 'scheduledTask',
   ): Promise<
     | { ok: true; base: string; nested: CreateWorktreeRequest['nested'] }
     | { ok: false; reason: 'invalid' | 'no-base'; message: string }
@@ -887,12 +887,15 @@ export class WorktreeService extends EventEmitter<{
   }
 
   /**
-   * Creates a named worktree for a routine from the branch checked out in the
-   * main worktree (and the default inner repositories), recording the routine's
-   * name so the sidebar row displays it cleanly.
+   * Creates a named worktree for a run of a scheduled task from the branch
+   * checked out in the main worktree (and the default inner repositories),
+   * recording the task's name so the sidebar row displays it cleanly.
    */
-  async createForRoutine(projectRoot: string, name: string): Promise<CreateNamedWorktreeResult> {
-    const bases = await this.defaultWorktreeBases(projectRoot, 'routine')
+  async createForScheduledTask(
+    projectRoot: string,
+    name: string,
+  ): Promise<CreateNamedWorktreeResult> {
+    const bases = await this.defaultWorktreeBases(projectRoot, 'scheduledTask')
     if (!bases.ok) {
       return { ok: false, reason: 'invalid', message: bases.message }
     }

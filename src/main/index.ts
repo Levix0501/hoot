@@ -11,6 +11,7 @@ import {
   nativeTheme,
   net,
   powerMonitor,
+  powerSaveBlocker,
   protocol,
   shell as desktop,
 } from 'electron'
@@ -34,6 +35,7 @@ import {
   providerOfOpenCodeId,
   providerOfPiReport,
 } from '../shared/providers'
+import { scheduledTaskStatus } from '../shared/scheduled-tasks'
 import { startBlockers } from '../shared/start-blockers'
 import { toolStatus } from '../shared/tool-status'
 import { CODING_TOOL_IDS, getCodingTool, getTool, type CodingToolId } from '../shared/tools'
@@ -121,7 +123,9 @@ import {
 } from './pty/daemon-runtime'
 import { PtyHostClient } from './pty/pty-host-client'
 import { QuitGuard } from './quit-guard'
-import { RoutineStore } from './routines/routine-store'
+import { ScheduledTaskStore } from './scheduled/scheduled-task-store'
+import { KeepAwake } from './scheduled/keep-awake'
+import { Scheduler } from './scheduled/scheduler'
 import {
   agentCommandOf,
   noSelfUpdateEnv,
@@ -1029,6 +1033,9 @@ let newProjects: NewProjects | null = null
 /** The skills the user has for the agents of this computer, once the database is open. */
 let skillsService: SkillsService | null = null
 
+/** What runs the scheduled tasks as they come due, once the database is open. */
+let taskScheduler: Scheduler | null = null
+
 /** How to run git for the projects: where it is, and the login shell environment it gets. */
 async function projectGit(): Promise<{ git: string; env: ReturnType<typeof gitEnvironment> }> {
   const git = await gitExecutable()
@@ -1187,6 +1194,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', (event) => {
     if (shutDown) return
     event.preventDefault()
+    taskScheduler?.stop()
     worktrees?.dispose()
     projectFolders?.dispose()
     fileWatcher.dispose()
@@ -1248,7 +1256,7 @@ function startWithDatabase(database: DatabaseSync): void {
   const workQueue = new WorkQueue(database, issues)
   // Tidied once the window has read what it keeps besides issues (see `tidyIssueMedia`).
   const issueMedia = new IssueMediaStore(issueMediaFolder(app.getPath('userData')))
-  const routines = new RoutineStore(database)
+  const scheduledTasks = new ScheduledTaskStore(database)
   const providers = new ProviderService({ store: new ProviderStore(database) })
   providerService = providers
   // Electron's network stack works once the app is ready.
@@ -1525,6 +1533,19 @@ function startWithDatabase(database: DatabaseSync): void {
     .then(() => pruneDaemonRuntimes())
     .catch((error: unknown) => console.error('Could not prepare the terminal host:', error))
 
+  const keepAwake = new KeepAwake(app.getPath('userData'), {
+    power: powerSaveBlocker,
+    needed: () => scheduledTasks.list().some((task) => scheduledTaskStatus(task) === 'active'),
+  })
+  // The scheduled tasks run once the sessions that kept running are taken in,
+  // of which one may be a task's, and the agents there are have been found.
+  const scheduler = new Scheduler({
+    tasks: scheduledTasks,
+    ready: Promise.all([sessionsReady, app.whenReady()]).then(() => tools.settledState()),
+    looked: () => keepAwake.update(),
+  })
+  taskScheduler = scheduler
+
   const remote = new RemoteService({
     directory: app.getPath('userData'),
     listProjects: () =>
@@ -1574,7 +1595,9 @@ function startWithDatabase(database: DatabaseSync): void {
     projects,
     issues,
     workQueue,
-    routines,
+    scheduledTasks,
+    scheduler,
+    keepAwake,
     tools,
     agents,
     launchSettings,

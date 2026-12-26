@@ -172,7 +172,7 @@ export function ProjectOptionIcon({
 }
 
 /**
- * A picker of the project an issue or a routine belongs to: no project, or
+ * A picker of the project an issue or a scheduled task belongs to: no project, or
  * one of `projects`, in their order, as `projectOptions` offers and names
  * them.
  */

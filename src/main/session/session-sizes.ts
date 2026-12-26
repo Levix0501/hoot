@@ -23,6 +23,11 @@ export class SessionSizes {
     return this.sizes.get(id)
   }
 
+  /** Whether a viewer shows the session now. */
+  isShown(id: string): boolean {
+    return this.wanted.has(id)
+  }
+
   /**
    * A viewer shows the session, with room for `size`. Returns the size the
    * session takes now if that changed, otherwise `null`.

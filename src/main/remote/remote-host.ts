@@ -7,7 +7,7 @@ import { createBirpc, type BirpcReturn } from 'birpc'
 import { deserializeRpcMessage, serializeRpcMessage } from '../../pty-host/rpc-errors'
 import { messages } from '../../shared/i18n/messages'
 import type { Issue } from '../../shared/issues'
-import type { Routine } from '../../shared/routines'
+import type { ScheduledTask } from '../../shared/scheduled-tasks'
 import type { QueuedIssue } from '../../shared/work-queue'
 import {
   DEFAULT_REMOTE_PORT,
@@ -121,8 +121,8 @@ export type HostApi = {
   state(): HostState
   /** What the computers show of this one's issues now. */
   issues(): Issue[]
-  /** What the computers show of this one's routines now. */
-  routines(): Routine[]
+  /** What the computers show of this one's scheduled tasks now. */
+  scheduledTasks(): ScheduledTask[]
   /** The Tasks page's queue now. */
   queue(): QueuedIssue[]
 }
@@ -457,8 +457,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
 
   /**
    * Lists the projects again to every connected computer, and the issues
-   * and routines when other projects are listed: those of a project removed
-   * no longer show, and those of one added again do.
+   * and scheduled tasks when other projects are listed: those of a project
+   * removed no longer show, and those of one added again do.
    */
   projectsChanged(): void {
     const before = this.listedProjects
@@ -468,15 +468,15 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       session.rpc.projectsChanged(projects).catch(() => {})
       if (others && this.api !== null) {
         this.listIssues(session.rpc, this.api)
-        this.listRoutines(session.rpc, this.api)
+        this.listScheduledTasks(session.rpc, this.api)
       }
     }
   }
 
-  /** Lists the routines again to every connected computer: one was made, changed, run or deleted. */
-  routinesChanged(): void {
+  /** Lists the scheduled tasks again to every connected computer: one was made, changed, run or deleted. */
+  scheduledTasksChanged(): void {
     if (this.api === null) return
-    for (const session of this.sessions.values()) this.listRoutines(session.rpc, this.api)
+    for (const session of this.sessions.values()) this.listScheduledTasks(session.rpc, this.api)
   }
 
   /** The projects to list, whose ids it keeps. */
@@ -500,7 +500,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     if (rpc.$closed) return
     rpc.listed(api.state()).catch(() => {})
     this.listIssues(rpc, api)
-    this.listRoutines(rpc, api)
+    this.listScheduledTasks(rpc, api)
     this.listQueue(rpc, api)
   }
 
@@ -529,16 +529,16 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     rpc.issuesListed().catch(() => {})
   }
 
-  /** Lists this computer's routines to a computer connected, in parts (see `routinesListing`). */
-  private listRoutines(rpc: BirpcReturn<ClientFunctions, HostFunctions>, api: HostApi): void {
-    let routines: Routine[]
+  /** Lists this computer's scheduled tasks to a computer connected, in parts (see `routinesListing`). */
+  private listScheduledTasks(rpc: BirpcReturn<ClientFunctions, HostFunctions>, api: HostApi): void {
+    let tasks: ScheduledTask[]
     try {
-      routines = api.routines()
+      tasks = api.scheduledTasks()
     } catch (error) {
-      console.error('Could not list this computer’s routines to another:', error)
+      console.error('Could not list this computer’s scheduled tasks to another:', error)
       return
     }
-    for (const part of listingParts(routines)) rpc.routinesListing(part).catch(() => {})
+    for (const part of listingParts(tasks)) rpc.routinesListing(part).catch(() => {})
     rpc.routinesListed().catch(() => {})
   }
 

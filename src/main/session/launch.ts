@@ -689,8 +689,8 @@ export async function agentCommandOf(
  * server of their own; else to its background service. A chat's session also
  * gets the arguments that continue its conversation, and those that send the
  * first message of one it starts with one. The launch tells whether the agent
- * is sent a first message that gives it work, an issue's or a routine's. Either
- * environment also has what hoot needs to run in the session.
+ * is sent a first message that gives it work, an issue's or a scheduled task's.
+ * Either environment also has what hoot needs to run in the session.
  */
 export async function resolveLaunch(
   context: LaunchContext,

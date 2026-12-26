@@ -12,13 +12,14 @@ import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/
 import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
 import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
 import type { InfoBarReport } from '../shared/info-bar'
-import { IpcChannel, type StartSessionRequest } from '../shared/ipc'
+import { IpcChannel, type StartSessionRequest, type ToolsState } from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
 import type { IssueNaming } from '../shared/issue-naming'
 import type { Issue, NewIssue } from '../shared/issues'
 import type { ChosenFolder, CloneFolder, ProjectSource } from '../shared/new-projects'
 import type { QueuedAgent, QueuedIssue } from '../shared/work-queue'
 import type { ArchivedSessionInfo, SavedSessionInfo } from '../shared/chats'
+import type { ProgramState } from '../shared/program-status'
 import type { ProjectFolderInfo } from '../shared/project-folders'
 import type { ProjectIcon } from '../shared/project-icons'
 import { remoteId, remotePath, type AddComputerResult, type RemoteState } from '../shared/remote'
@@ -31,9 +32,14 @@ import {
   type Provider,
   type ProvidersState,
 } from '../shared/providers'
+import type {
+  ScheduledRun,
+  ScheduledTask,
+  ScheduledTaskChanges,
+  ScheduledTaskDraft,
+} from '../shared/scheduled-tasks'
 import type { SessionInfo } from '../shared/session'
 import { MAX_SKILL_SOURCE_LENGTH } from '../shared/skills'
-import type { Routine, RoutineChanges, RoutineDraft } from '../shared/routines'
 import type { UpdateStatus } from '../shared/updates'
 import type { SystemMemory } from '../shared/usage'
 import type { SessionSnapshot } from '../shared/pty-protocol'
@@ -173,35 +179,45 @@ const workQueue = Object.assign(new EventEmitter(), {
   takeKept: vi.fn<(kept: QueuedIssue[]) => void>(),
 })
 
-const routineRecord: Routine = {
+const taskRecord: ScheduledTask = {
   id: 7,
   name: 'Sync upstream mirror',
   prompt: 'Pull upstream/main and push to mirror/main.',
   projectId: 1,
   target: 'local',
   agentId: null,
+  schedule: '0 9 * * *',
+  paused: false,
+  nextRunAt: 90_000,
   pinned: false,
+  runs: [],
   lastRunAt: null,
   createdAt: 1_000,
   updatedAt: 1_000,
 }
-const routines = {
-  list: vi.fn<() => Routine[]>(() => [routineRecord]),
-  get: vi.fn<(id: number) => Routine | null>((id) =>
-    id === routineRecord.id ? routineRecord : null,
+const scheduledTasks = {
+  list: vi.fn<() => ScheduledTask[]>(() => [taskRecord]),
+  get: vi.fn<(id: number) => ScheduledTask | null>((id) =>
+    id === taskRecord.id ? taskRecord : null,
   ),
-  create: vi.fn<(draft: RoutineDraft) => Routine | null>(() => routineRecord),
-  update: vi.fn<(id: number, changes: RoutineChanges) => Routine | null>(() => routineRecord),
-  duplicate: vi.fn<(id: number) => Routine | null>(() => ({
-    ...routineRecord,
+  create: vi.fn<(draft: ScheduledTaskDraft) => ScheduledTask | null>(() => taskRecord),
+  update: vi.fn<(id: number, changes: ScheduledTaskChanges) => ScheduledTask | null>(
+    () => taskRecord,
+  ),
+  duplicate: vi.fn<(id: number) => ScheduledTask | null>(() => ({
+    ...taskRecord,
     id: 8,
-    name: `${routineRecord.name} copy`,
+    name: `${taskRecord.name} copy`,
   })),
-  recordRun: vi.fn<(id: number) => Routine | null>((id) =>
-    id === routineRecord.id ? { ...routineRecord, lastRunAt: 9_000 } : null,
+  recordRun: vi.fn<(id: number, run: Omit<ScheduledRun, 'id' | 'at'>) => ScheduledTask | null>(
+    (id) => (id === taskRecord.id ? { ...taskRecord, lastRunAt: 9_000 } : null),
   ),
-  delete: vi.fn<(id: number) => boolean>((id) => id === routineRecord.id),
+  unsettledRuns: vi.fn<(id: number) => string[]>(() => []),
+  settleRun: vi.fn<(sessionId: string) => void>(),
+  delete: vi.fn<(id: number) => boolean>((id) => id === taskRecord.id),
 }
+const scheduler = { start: vi.fn<(run: (task: ScheduledTask) => Promise<void>) => void>() }
+const keepAwake = { on: true, turn: vi.fn<(on: boolean) => void>() }
 
 const launchSettingsState = { defaultAgent: 'claude', yoloMode: true, agents: {} }
 const launchSettings = Object.assign(new EventEmitter(), {
@@ -347,7 +363,7 @@ const worktrees = Object.assign(emitter(), {
   })),
   createNamed: vi.fn<(request: unknown) => Promise<unknown>>(),
   createForIssue: vi.fn<(root: string, issue: Pick<Issue, 'id' | 'branch'>) => Promise<unknown>>(),
-  createForRoutine: vi.fn<(root: string, name: string) => Promise<unknown>>(),
+  createForScheduledTask: vi.fn<(root: string, name: string) => Promise<unknown>>(),
   removeMissing: vi.fn<
     (root: string, worktreePath: string, closeSessions: () => Promise<void>) => Promise<unknown>
   >(async () => ({ ok: true })),
@@ -411,7 +427,7 @@ const remote = Object.assign(emitter(), {
   removeComputer: vi.fn<(id: string) => void>(),
   reconnectComputer: vi.fn<(id: string) => void>(),
   projectsChanged: vi.fn<() => void>(),
-  routinesChanged: vi.fn<() => void>(),
+  scheduledTasksChanged: vi.fn<() => void>(),
   setHostApi: vi.fn<(api: HostApi) => void>(),
   broadcast: vi.fn<(event: string, ...args: unknown[]) => void>(),
   tell: vi.fn<(viewer: string, event: string, ...args: unknown[]) => void>(),
@@ -421,7 +437,7 @@ const remote = Object.assign(emitter(), {
     sessions: vi.fn<() => SessionInfo[]>(() => []),
     savedSessions: vi.fn<() => SavedSessionInfo[]>(() => []),
     archived: vi.fn<() => ArchivedSessionInfo[]>(() => []),
-    routines: vi.fn<() => Routine[]>(() => []),
+    scheduledTasks: vi.fn<() => ScheduledTask[]>(() => []),
     worktrees: vi.fn<() => Record<string, (typeof worktreeAt)[]>>(() => ({})),
     projectFolders: () => ({}),
     ofSession: vi.fn<(id: string) => typeof mirror | undefined>(() => undefined),
@@ -548,22 +564,18 @@ const mirror = {
     archived: true,
   })),
   unarchiveSession: vi.fn<(id: string) => Promise<unknown>>(async () => ({ ok: true })),
-  /** What the window does with the routines there. */
-  routines: {
-    createRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+  /** What the window does with the scheduled tasks there. */
+  scheduledTasks: {
+    create: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
       ok: false,
       message: 'Not now.',
     })),
-    updateRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    update: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
       ok: false,
       message: 'Not now.',
     })),
-    duplicateRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
-      ok: false,
-      message: 'Not now.',
-    })),
-    deleteRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
-    runRoutine: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    delete: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ ok: true })),
+    run: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
       ok: false,
       message: 'Not now.',
     })),
@@ -690,6 +702,9 @@ const sessionManager = Object.assign(emitter(), {
     return session === undefined ? null : (session.worktreePath ?? session.projectRoot)
   }),
   list: vi.fn<() => SessionInfo[]>(() => [...ownSessions.values()]),
+  savedSessionIdOf: vi.fn<(id: string) => string | null>(
+    (id) => ownSessions.get(id)?.savedSessionId ?? null,
+  ),
   getSnapshot: vi.fn<(id: string, keep?: boolean) => Promise<SessionSnapshot | null>>(
     async () => null,
   ),
@@ -736,6 +751,8 @@ const providersState: ProvidersState = {
   providers: [],
   agents: madeAgents,
 }
+/** The coding tools there are: none, unless a test says otherwise. */
+const toolsState = vi.fn<() => ToolsState>(() => ({ detecting: false, tools: [], error: null }))
 const catalogs = {
   deepseek: [{ id: 'deepseek-flash', context: 1_000_000, output: null, efforts: [] }],
 }
@@ -819,13 +836,12 @@ beforeEach(() => {
   registerIpc({
     issues,
     workQueue,
-    routines,
+    scheduledTasks,
+    scheduler,
     projects,
     getWindow: () => window,
     appInfo,
-    tools: Object.assign(emitter(), {
-      getState: () => ({ detecting: false, tools: [], error: null }),
-    }),
+    tools: Object.assign(emitter(), { getState: toolsState }),
     agents,
     launchSettings,
     providers,
@@ -843,6 +859,7 @@ beforeEach(() => {
     remote,
     filePanel,
     autoStart,
+    keepAwake,
     builtins,
     skills,
     folderAccess,
@@ -3847,24 +3864,24 @@ describe('the pictures and videos of issues', () => {
   })
 })
 
-describe('the routines of other computers', () => {
-  const theirs: Routine = { ...routineRecord, id: remoteId(1, 3), projectId: remoteId(1, 2) }
+describe('the scheduled tasks of other computers', () => {
+  const theirs: ScheduledTask = { ...taskRecord, id: remoteId(1, 3), projectId: remoteId(1, 2) }
 
   afterEach(() => {
     remote.computers.ofId.mockReset()
-    remote.computers.routines.mockReset()
-    remote.computers.routines.mockReturnValue([])
+    remote.computers.scheduledTasks.mockReset()
+    remote.computers.scheduledTasks.mockReturnValue([])
   })
 
   it('show among this computer’s, as they change there', async () => {
-    remote.computers.routines.mockReturnValue([theirs])
-    expect(await invoke(IpcChannel.listRoutines)).toEqual([routineRecord, theirs])
-    remote.computers.emit('routines-changed')
-    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.routinesChanged, [
-      routineRecord,
+    remote.computers.scheduledTasks.mockReturnValue([theirs])
+    expect(await invoke(IpcChannel.listScheduledTasks)).toEqual([taskRecord, theirs])
+    remote.computers.emit('scheduled-tasks-changed')
+    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.scheduledTasksChanged, [
+      taskRecord,
       theirs,
     ])
-    expect(remote.routinesChanged).not.toHaveBeenCalled()
+    expect(remote.scheduledTasksChanged).not.toHaveBeenCalled()
   })
 
   it('are made, changed, deleted and run there, by their ids or their projects’', async () => {
@@ -3875,181 +3892,452 @@ describe('the routines of other computers', () => {
       projectId: theirs.projectId,
       target: 'worktree',
       agentId: null,
-      pinned: false,
+      schedule: '0 9 * * *',
     }
-    await invoke(IpcChannel.createRoutine, draft)
-    expect(mirror.routines.createRoutine).toHaveBeenCalledWith(draft)
-    await invoke(IpcChannel.updateRoutine, theirs.id, { pinned: true })
-    expect(mirror.routines.updateRoutine).toHaveBeenCalledWith(theirs.id, { pinned: true })
-    await invoke(IpcChannel.duplicateRoutine, theirs.id)
-    expect(mirror.routines.duplicateRoutine).toHaveBeenCalledWith(theirs.id)
-    await invoke(IpcChannel.deleteRoutine, theirs.id)
-    expect(mirror.routines.deleteRoutine).toHaveBeenCalledWith(theirs.id)
-    await invoke(IpcChannel.runRoutine, { routineId: theirs.id, agentId: 'agent-2' })
-    expect(mirror.routines.runRoutine).toHaveBeenCalledWith({
-      routineId: theirs.id,
+    await invoke(IpcChannel.createScheduledTask, draft)
+    expect(mirror.scheduledTasks.create).toHaveBeenCalledWith(draft)
+    await invoke(IpcChannel.updateScheduledTask, theirs.id, { paused: true })
+    expect(mirror.scheduledTasks.update).toHaveBeenCalledWith(theirs.id, { paused: true })
+    await invoke(IpcChannel.deleteScheduledTask, theirs.id)
+    expect(mirror.scheduledTasks.delete).toHaveBeenCalledWith(theirs.id)
+    await invoke(IpcChannel.runScheduledTask, { taskId: theirs.id, agentId: 'agent-2' })
+    expect(mirror.scheduledTasks.run).toHaveBeenCalledWith({
+      taskId: theirs.id,
       agentId: 'agent-2',
     })
-    expect(routines.create).not.toHaveBeenCalled()
-    expect(routines.update).not.toHaveBeenCalled()
-    expect(routines.delete).not.toHaveBeenCalled()
-    expect(remote.routinesChanged).not.toHaveBeenCalled()
+    expect(scheduledTasks.create).not.toHaveBeenCalled()
+    expect(scheduledTasks.update).not.toHaveBeenCalled()
+    expect(scheduledTasks.delete).not.toHaveBeenCalled()
+    expect(remote.scheduledTasksChanged).not.toHaveBeenCalled()
     // Of a computer no longer added.
     remote.computers.ofId.mockReturnValue(undefined)
-    expect(await invoke(IpcChannel.deleteRoutine, theirs.id)).toEqual({
+    expect(await invoke(IpcChannel.deleteScheduledTask, theirs.id)).toEqual({
       ok: false,
       message: 'The computer is no longer added.',
     })
   })
 })
 
-/** How many times the window and the computers connected were told the routines changed. */
-const toldOfRoutines = () => ({
-  window: webContents.send.mock.calls.filter(([channel]) => channel === IpcChannel.routinesChanged)
-    .length,
-  computers: remote.routinesChanged.mock.calls.length,
+/** How many times the window and the computers connected were told the scheduled tasks changed. */
+const toldOfTasks = () => ({
+  window: webContents.send.mock.calls.filter(
+    ([channel]) => channel === IpcChannel.scheduledTasksChanged,
+  ).length,
+  computers: remote.scheduledTasksChanged.mock.calls.length,
 })
 
-describe('the messages of routines', () => {
-  it('lists, creates, updates, duplicates, and deletes routines', async () => {
-    expect(await invoke(IpcChannel.listRoutines)).toEqual([routineRecord])
-    expect(
-      await invoke(IpcChannel.createRoutine, {
-        name: routineRecord.name,
-        prompt: routineRecord.prompt,
-        projectId: 1,
-        target: 'local',
-        agentId: null,
-        pinned: false,
-      }),
-    ).toEqual({ ok: true, routine: routineRecord })
-    expect(await invoke(IpcChannel.updateRoutine, 7, { pinned: true })).toEqual({
+/** A run of a task whose session started. */
+const startedRun = (sessionId: string, message: string | null = null) =>
+  ({ outcome: 'started', sessionId, message }) as const
+
+describe('the messages of scheduled tasks', () => {
+  const draft = {
+    name: taskRecord.name,
+    prompt: taskRecord.prompt,
+    projectId: 1,
+    target: 'local',
+    agentId: null,
+    schedule: '0 9 * * *',
+  }
+
+  it('lists, creates, updates, and deletes them', async () => {
+    expect(await invoke(IpcChannel.listScheduledTasks)).toEqual([taskRecord])
+    expect(await invoke(IpcChannel.createScheduledTask, draft)).toEqual({
       ok: true,
-      routine: routineRecord,
+      task: taskRecord,
     })
-    expect(await invoke(IpcChannel.updateRoutine, 999, { pinned: true })).toEqual({
-      ok: false,
-      message: 'The routine no longer exists.',
-    })
-    expect(await invoke(IpcChannel.duplicateRoutine, 7)).toMatchObject({
+    expect(scheduledTasks.create).toHaveBeenLastCalledWith(draft)
+    expect(await invoke(IpcChannel.updateScheduledTask, 7, { paused: true })).toEqual({
       ok: true,
-      routine: { id: 8, name: 'Sync upstream mirror copy' },
+      task: taskRecord,
     })
-    expect(await invoke(IpcChannel.deleteRoutine, 7)).toEqual({ ok: true })
-    expect(await invoke(IpcChannel.deleteRoutine, 999)).toEqual({
+    expect(scheduledTasks.update).toHaveBeenLastCalledWith(7, { paused: true })
+    expect(await invoke(IpcChannel.updateScheduledTask, 999, { name: 'Sync' })).toEqual({
       ok: false,
-      message: 'The routine no longer exists.',
+      message: 'The scheduled task no longer exists.',
+    })
+    expect(await invoke(IpcChannel.deleteScheduledTask, 7)).toEqual({ ok: true })
+    expect(await invoke(IpcChannel.deleteScheduledTask, 999)).toEqual({
+      ok: false,
+      message: 'The scheduled task no longer exists.',
     })
     // Of each change made, not of those refused.
-    expect(toldOfRoutines()).toEqual({ window: 4, computers: 4 })
-    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.routinesChanged, [routineRecord])
+    expect(toldOfTasks()).toEqual({ window: 3, computers: 3 })
+    expect(webContents.send).toHaveBeenLastCalledWith(IpcChannel.scheduledTasksChanged, [
+      taskRecord,
+    ])
+  })
+
+  it('refuses what is none, and says what is wrong with one that cannot be kept', async () => {
+    const refused = { ok: false, message: 'Invalid task.' }
+    const { schedule: _schedule, ...withoutSchedule } = draft
+    for (const value of [withoutSchedule, { ...draft, target: 'elsewhere' }, { ...draft, id: 1 }]) {
+      expect(await invoke(IpcChannel.createScheduledTask, value)).toEqual(refused)
+    }
+    expect(await invoke(IpcChannel.updateScheduledTask, 7, { runs: [] })).toEqual(refused)
+    expect(scheduledTasks.create).not.toHaveBeenCalled()
+
+    scheduledTasks.create.mockImplementationOnce(() => {
+      throw new Error('This is not a cron expression.')
+    })
+    expect(await invoke(IpcChannel.createScheduledTask, { ...draft, schedule: 'daily' })).toEqual({
+      ok: false,
+      message: 'This is not a cron expression.',
+    })
+    expect(toldOfTasks()).toEqual({ window: 0, computers: 0 })
   })
 
   it('tells the window and the computers connected of a run, which is recorded', async () => {
-    await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
-    await invoke(IpcChannel.runRoutine, { routineId: 999, agentId: 'claude' })
-    expect(toldOfRoutines()).toEqual({ window: 1, computers: 1 })
+    await invoke(IpcChannel.runScheduledTask, { taskId: 7, agentId: 'claude' })
+    await invoke(IpcChannel.runScheduledTask, { taskId: 999, agentId: 'claude' })
+    expect(scheduledTasks.recordRun.mock.calls).toEqual([[7, startedRun(local.id)]])
+    expect(toldOfTasks()).toEqual({ window: 1, computers: 1 })
   })
 
   it("lets another computer's window do with them as this one's does, by this computer's ids", async () => {
     const api = hostApi()
-    expect(api.routines()).toEqual([routineRecord])
-    const draft = {
-      name: routineRecord.name,
-      prompt: routineRecord.prompt,
-      projectId: 1,
-      target: 'local',
-      agentId: null,
-      pinned: false,
-    }
-    expect(await api.createRoutine(draft)).toEqual({ ok: true, routine: routineRecord })
-    expect(await api.createRoutine({ ...draft, target: 'elsewhere' })).toEqual({
+    expect(api.scheduledTasks()).toEqual([taskRecord])
+    expect(await api.createRoutine(draft)).toEqual({ ok: true, routine: taskRecord })
+    expect(await api.createRoutine({ ...draft, target: 'elsewhere' } as never)).toEqual({
       ok: false,
-      message: 'Invalid routine.',
+      message: 'Invalid task.',
     })
-    expect(await api.updateRoutine(7, { pinned: true })).toEqual({
-      ok: true,
-      routine: routineRecord,
+    // From a Hoot whose tasks have no schedule, which pins and duplicates them.
+    const { schedule: _schedule, ...withoutSchedule } = { ...draft, pinned: true }
+    await api.createRoutine(withoutSchedule)
+    expect(scheduledTasks.create).toHaveBeenLastCalledWith({
+      ...draft,
+      schedule: null,
+      pinned: true,
     })
+    expect(await api.updateRoutine(7, { pinned: false })).toEqual({ ok: true, routine: taskRecord })
+    expect(scheduledTasks.update).toHaveBeenLastCalledWith(7, { pinned: false })
     expect(await api.duplicateRoutine(7)).toMatchObject({ ok: true, routine: { id: 8 } })
     expect(await api.deleteRoutine(999)).toEqual({
       ok: false,
-      message: 'The routine no longer exists.',
+      message: 'The scheduled task no longer exists.',
     })
-    expect(await api.runRoutine({ routineId: 7, agentId: 'claude' })).toMatchObject({
-      ok: true,
-      kind: 'saved-session',
-      session: local,
-    })
-    expect(await api.runRoutine({ routineId: 7 })).toEqual({
-      ok: false,
-      message: 'Invalid request.',
-    })
-    expect(toldOfRoutines()).toEqual({ window: 4, computers: 4 })
-  })
-
-  it('runs no routine that has no project, for the window or for another computer', async () => {
-    const refused = { ok: false, message: 'A routine needs a project.' }
-    routines.get.mockReturnValueOnce({ ...routineRecord, projectId: null })
-    expect(await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })).toEqual(
-      refused,
-    )
-    routines.get.mockReturnValueOnce({ ...routineRecord, projectId: null })
-    expect(await hostApi().runRoutine({ routineId: 7, agentId: 'claude' })).toEqual(refused)
-    expect(chats.createSavedSession).not.toHaveBeenCalled()
-    expect(routines.recordRun).not.toHaveBeenCalled()
-    expect(toldOfRoutines()).toEqual({ window: 0, computers: 0 })
-  })
-
-  it('runs a local project routine as a saved session in the project folder', async () => {
-    const result = await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
-    expect(chats.createSavedSession).toHaveBeenCalledWith(project.root, null, claudeChatAgent, {
-      name: routineRecord.name,
-      firstMessage: routineRecord.prompt,
-    })
-    expect(result).toEqual({
+    expect(await api.runRoutine({ routineId: 7, agentId: 'claude' })).toEqual({
       ok: true,
       kind: 'saved-session',
       session: local,
       worktreePath: null,
       branch: null,
       warning: null,
-      routine: { ...routineRecord, lastRunAt: 9_000 },
+      routine: { ...taskRecord, lastRunAt: 9_000 },
     })
+    expect(await api.runRoutine({ routineId: 7 } as never)).toEqual({
+      ok: false,
+      message: 'Invalid request.',
+    })
+    expect(toldOfTasks()).toEqual({ window: 5, computers: 5 })
   })
 
-  it('runs a worktree routine by creating a named worktree and saved session inside it', async () => {
-    const worktreeRoutine: Routine = { ...routineRecord, target: 'worktree' }
-    routines.get.mockReturnValueOnce(worktreeRoutine)
-    routines.recordRun.mockReturnValueOnce({ ...worktreeRoutine, lastRunAt: 9_000 })
-    worktrees.createForRoutine.mockResolvedValueOnce({
+  it('runs none that has no project, for the window or for another computer', async () => {
+    const refused = { ok: false, message: 'A scheduled task needs a project.' }
+    scheduledTasks.get.mockReturnValueOnce({ ...taskRecord, projectId: null })
+    expect(await invoke(IpcChannel.runScheduledTask, { taskId: 7, agentId: 'claude' })).toEqual(
+      refused,
+    )
+    scheduledTasks.get.mockReturnValueOnce({ ...taskRecord, projectId: null })
+    expect(await hostApi().runRoutine({ routineId: 7, agentId: 'claude' })).toEqual(refused)
+    expect(chats.createSavedSession).not.toHaveBeenCalled()
+    expect(scheduledTasks.recordRun).not.toHaveBeenCalled()
+    expect(toldOfTasks()).toEqual({ window: 0, computers: 0 })
+  })
+
+  it('runs one in a saved session of the project’s folder, which the window starts', async () => {
+    const result = await invoke(IpcChannel.runScheduledTask, { taskId: 7, agentId: 'claude' })
+    expect(chats.createSavedSession).toHaveBeenCalledWith(project.root, null, claudeChatAgent, {
+      name: taskRecord.name,
+      firstMessage: taskRecord.prompt,
+    })
+    expect(result).toEqual({
+      ok: true,
+      session: local,
+      worktreePath: null,
+      branch: null,
+      warning: null,
+      task: { ...taskRecord, lastRunAt: 9_000 },
+    })
+    expect(sessionManager.start).not.toHaveBeenCalled()
+  })
+
+  it('runs one in a saved session of a worktree made for it, named as the task is', async () => {
+    const task: ScheduledTask = { ...taskRecord, target: 'worktree' }
+    scheduledTasks.get.mockReturnValueOnce(task)
+    scheduledTasks.recordRun.mockReturnValueOnce({ ...task, lastRunAt: 9_000 })
+    worktrees.createForScheduledTask.mockResolvedValueOnce({
       ok: true,
       path: saved.worktreePath,
       branch: 'sync-upstream-mirror',
-      name: worktreeRoutine.name,
-      warning: null,
+      name: task.name,
+      warning: 'No upstream.',
     })
 
-    const result = await invoke(IpcChannel.runRoutine, { routineId: 7, agentId: 'claude' })
-    expect(worktrees.createForRoutine).toHaveBeenCalledWith(project.root, worktreeRoutine.name)
+    const result = await invoke(IpcChannel.runScheduledTask, { taskId: 7, agentId: 'claude' })
+    expect(worktrees.createForScheduledTask).toHaveBeenCalledWith(project.root, task.name)
     expect(chats.createSavedSession).toHaveBeenCalledWith(
       project.root,
       saved.worktreePath,
       claudeChatAgent,
-      {
-        name: worktreeRoutine.name,
-        firstMessage: worktreeRoutine.prompt,
-      },
+      { name: task.name, firstMessage: task.prompt },
     )
+    expect(scheduledTasks.recordRun).toHaveBeenCalledWith(7, startedRun(saved.id, 'No upstream.'))
     expect(result).toEqual({
       ok: true,
-      kind: 'saved-session',
       session: saved,
       worktreePath: saved.worktreePath,
       branch: 'sync-upstream-mirror',
-      warning: null,
-      routine: { ...worktreeRoutine, lastRunAt: 9_000 },
+      warning: 'No upstream.',
+      task: { ...task, lastRunAt: 9_000 },
     })
+  })
+})
+
+/** Has a task run as its schedule does. */
+const runOnSchedule = (task: ScheduledTask = taskRecord) => scheduler.start.mock.lastCall![0](task)
+
+/** The runs of scheduled tasks recorded, and what the window was told of those that failed. */
+const recordedRuns = () => scheduledTasks.recordRun.mock.calls.map(([, run]) => run)
+const failuresTold = () =>
+  webContents.send.mock.calls.filter(([channel]) => channel === IpcChannel.scheduledRunFailed)
+
+/** A run of a task that could not start. */
+const failedRun = (message: string) => ({ outcome: 'failed', sessionId: null, message })
+
+describe('the runs of scheduled tasks', () => {
+  /** Has the agent of a saved session run, which reports `state`, or nothing for `null`. */
+  const running = (record: SavedSessionInfo, state: ProgramState | null) => {
+    const id = `of-${record.id}`
+    ownSessions.set(id, {
+      ...otherSession,
+      id,
+      projectRoot: project.root,
+      worktreePath: record.worktreePath,
+      savedSessionId: record.id,
+      toolId: 'claude',
+    })
+    const records = state === null ? [] : [{ id: null, state }]
+    snapshots.set(id, { ...emptySnapshot, programStatus: { records, shell: null } })
+  }
+  const snapshots = new Map<string, SessionSnapshot>()
+  const emptySnapshot: SessionSnapshot = {
+    snapshot: '',
+    tail: '',
+    seq: 0,
+    cols: 80,
+    rows: 24,
+    title: '',
+    customName: null,
+    createdAt: 0,
+  }
+
+  beforeEach(() => {
+    toolsState.mockReturnValue({
+      detecting: false,
+      tools: [{ id: 'claude', available: true, path: '/bin/claude', version: '2.2.40' }],
+      error: null,
+    })
+    snapshots.clear()
+    sessionManager.getSnapshot.mockImplementation(async (id) => snapshots.get(id) ?? null)
+    sessionManager.runsOf.mockImplementation((id) =>
+      [...ownSessions.values()].some((session) => session.savedSessionId === id),
+    )
+  })
+
+  afterEach(() => {
+    toolsState.mockReset()
+    toolsState.mockReturnValue({ detecting: false, tools: [], error: null })
+    sessionManager.getSnapshot.mockReset()
+    sessionManager.getSnapshot.mockResolvedValue(null)
+    sessionManager.runsOf.mockReset()
+    sessionManager.runsOf.mockReturnValue(false)
+    chats.get.mockReset()
+    chats.get.mockImplementation((id) => [saved, local].find((session) => session.id === id))
+  })
+
+  it('start their session at once, whether or not a window shows it', async () => {
+    await runOnSchedule()
+    expect(chats.createSavedSession).toHaveBeenCalledWith(project.root, null, claudeChatAgent, {
+      name: taskRecord.name,
+      firstMessage: taskRecord.prompt,
+    })
+    expect(sessionManager.start).toHaveBeenCalledTimes(1)
+    expect(sessionManager.start.mock.calls[0]?.[0]).toMatchObject({
+      projectRoot: project.root,
+      worktreePath: null,
+      savedSessionId: local.id,
+      toolId: 'claude',
+      issueId: null,
+    })
+    expect(recordedRuns()).toEqual([startedRun(local.id)])
+    expect(toldOfTasks()).toEqual({ window: 1, computers: 1 })
+    expect(failuresTold()).toEqual([])
+  })
+
+  it('go on in a worktree of their own', async () => {
+    worktrees.createForScheduledTask.mockResolvedValueOnce({
+      ok: true,
+      path: saved.worktreePath,
+      branch: 'sync-upstream-mirror',
+      name: taskRecord.name,
+      warning: null,
+    })
+    await runOnSchedule({ ...taskRecord, target: 'worktree' })
+    expect(sessionManager.start.mock.calls[0]?.[0]).toMatchObject({
+      worktreePath: saved.worktreePath,
+      savedSessionId: saved.id,
+    })
+    expect(recordedRuns()).toEqual([startedRun(saved.id)])
+  })
+
+  it.each(['working', 'blocked'] as const)(
+    'are left out while the agent of an earlier one is %s',
+    async (state) => {
+      running(local, state)
+      const runs = [
+        { id: 3, at: 3, outcome: 'skipped', sessionId: null, message: null },
+        { id: 2, at: 2, ...startedRun('gone') },
+        { id: 1, at: 1, ...startedRun(local.id) },
+      ] satisfies ScheduledRun[]
+      scheduledTasks.unsettledRuns.mockReturnValueOnce([local.id])
+      await runOnSchedule({ ...taskRecord, runs })
+      expect(recordedRuns()).toEqual([{ outcome: 'skipped', sessionId: null, message: null }])
+      expect(toldOfTasks()).toEqual({ window: 1, computers: 1 })
+      expect(chats.createSavedSession).not.toHaveBeenCalled()
+      expect(chats.archive).not.toHaveBeenCalled()
+      expect(failuresTold()).toEqual([])
+    },
+  )
+
+  it.each(['done', 'idle', 'error', null] as const)(
+    'start while the agent of the one before reports %s',
+    async (state) => {
+      running(local, state)
+      await runOnSchedule({ ...taskRecord, runs: [{ id: 1, at: 1, ...startedRun(local.id) }] })
+      expect(recordedRuns()).toEqual([startedRun(local.id)])
+    },
+  )
+
+  it('that could not start tell why', async () => {
+    const noAgent = 'Set up an agent in the Agents page first.'
+    toolsState.mockReturnValueOnce({ detecting: false, tools: [], error: null })
+    await runOnSchedule()
+    expect(recordedRuns()).toEqual([failedRun(noAgent)])
+    expect(failuresTold()).toEqual([[IpcChannel.scheduledRunFailed, taskRecord.name, noAgent]])
+
+    // Not with another agent in its place.
+    await runOnSchedule({ ...taskRecord, agentId: 'gone' })
+    expect(recordedRuns().at(-1)).toMatchObject({ outcome: 'failed' })
+    expect(recordedRuns().at(-1)?.message).toMatch(/^The selected agent is unavailable/)
+
+    await runOnSchedule({ ...taskRecord, projectId: null })
+    expect(recordedRuns().at(-1)).toEqual(failedRun('A scheduled task needs a project.'))
+
+    projectFolders.current.mockResolvedValueOnce({ ...folderThere, missing: true })
+    await runOnSchedule()
+    expect(recordedRuns().at(-1)).toMatchObject({ outcome: 'failed' })
+    expect(chats.createSavedSession).not.toHaveBeenCalled()
+
+    // Nor does what did not start leave a session behind.
+    sessionManager.start.mockRejectedValueOnce(new Error('No terminal.'))
+    await runOnSchedule()
+    expect(recordedRuns().at(-1)).toEqual(failedRun('No terminal.'))
+    expect(chats.delete.mock.calls).toEqual([[local.id]])
+    expect(failuresTold()).toHaveLength(5)
+  })
+
+  it('put away the sessions earlier ones left that no window showed', async () => {
+    // One in the project's folder, and one in a worktree of its own.
+    scheduledTasks.unsettledRuns.mockReturnValueOnce([local.id, saved.id, 'deleted'])
+    running(local, 'done')
+    running(saved, 'idle')
+    await runOnSchedule()
+    expect(recordedRuns()).toEqual([startedRun(local.id)])
+    expect(chats.archive.mock.calls).toEqual([[local.id]])
+    expect(sessionManager.closeOf).toHaveBeenCalledWith(saved.id)
+    expect(scheduledTasks.settleRun.mock.calls).toEqual([[local.id], [saved.id], ['deleted']])
+  })
+
+  it('leave those at work, that wait for the user, or that do not say', async () => {
+    const other: SavedSessionInfo = { ...local, id: 'local-2' }
+    const third: SavedSessionInfo = { ...local, id: 'local-3' }
+    chats.get.mockImplementation((id) =>
+      [saved, local, other, third].find((session) => session.id === id),
+    )
+    scheduledTasks.unsettledRuns.mockReturnValueOnce([other.id, third.id, saved.id])
+    running(other, 'working')
+    running(third, 'blocked')
+    running(saved, null)
+    await runOnSchedule()
+    expect(recordedRuns()).toEqual([startedRun(local.id)])
+    expect(chats.archive).not.toHaveBeenCalled()
+    expect(scheduledTasks.settleRun).not.toHaveBeenCalled()
+  })
+
+  it('leave every session as it is when they do not start', async () => {
+    scheduledTasks.unsettledRuns.mockReturnValueOnce([local.id])
+    await runOnSchedule({ ...taskRecord, projectId: null })
+    expect(chats.archive).not.toHaveBeenCalled()
+    expect(scheduledTasks.settleRun).not.toHaveBeenCalled()
+  })
+
+  it('leave a session that a window showed, of this computer or of another', () => {
+    running(local, 'done')
+    running(saved, 'done')
+    send(IpcChannel.resizeSession, `of-${local.id}`, 120, 40)
+    expect(scheduledTasks.settleRun.mock.calls).toEqual([[local.id]])
+    hostApi().resizeSession('phone:1', `of-${saved.id}`, 60, 30)
+    expect(scheduledTasks.settleRun.mock.calls).toEqual([[local.id], [saved.id]])
+    // Once is enough.
+    send(IpcChannel.resizeSession, `of-${local.id}`, 130, 40)
+    hostApi().resizeSession('phone:1', `of-${local.id}`, 60, 30)
+    expect(scheduledTasks.settleRun).toHaveBeenCalledTimes(2)
+  })
+
+  it('leave sessions that go to the archive with their task, but for those in use or in worktrees', async () => {
+    const [closed, shown, atWork, quiet] = ['closed', 'shown', 'at-work', 'quiet'].map((id) => ({
+      ...local,
+      id,
+    })) as [SavedSessionInfo, SavedSessionInfo, SavedSessionInfo, SavedSessionInfo]
+    const known = [saved, local, closed, shown, atWork, quiet]
+    chats.get.mockImplementation((id) => known.find((session) => session.id === id))
+    running(local, 'done')
+    running(saved, 'done')
+    running(shown, 'done')
+    running(atWork, 'working')
+    running(quiet, null)
+    // Another session shown is none of theirs.
+    send(IpcChannel.resizeSession, `of-${shown.id}`, 120, 40)
+    send(IpcChannel.resizeSession, `of-${local.id}`, 120, 40)
+    send(IpcChannel.leaveSessionView, `of-${local.id}`)
+    const runs = [...known, { id: 'gone' }].map(({ id }, index) => ({
+      id: index + 1,
+      at: index + 1,
+      ...startedRun(id),
+    }))
+    const skipped = { id: 9, at: 9, outcome: 'skipped', sessionId: null, message: null } as const
+    scheduledTasks.get.mockReturnValueOnce({ ...taskRecord, runs: [...runs, skipped] })
+    expect(await invoke(IpcChannel.deleteScheduledTask, 7)).toEqual({ ok: true })
+    await vi.waitFor(() => expect(chats.archive).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(chats.archive.mock.calls).toEqual([[local.id], [closed.id]])
+
+    // Nor is any for a task that is not deleted.
+    scheduledTasks.get.mockReturnValueOnce({ ...taskRecord, id: 999, runs })
+    expect(await invoke(IpcChannel.deleteScheduledTask, 999)).toMatchObject({ ok: false })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(chats.archive).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('keeping this computer awake for its scheduled tasks', () => {
+  it('is told to the window, and turned on and off there', async () => {
+    expect(await invoke(IpcChannel.getWindowState)).toMatchObject({ keepAwake: true })
+    send(IpcChannel.setKeepAwake, false)
+    send(IpcChannel.setKeepAwake, 'yes')
+    expect(keepAwake.turn.mock.calls).toEqual([[false]])
   })
 })
 

@@ -53,14 +53,14 @@ import type { ProjectFolderInfo } from './project-folders'
 import type { ProjectIcon } from './project-icons'
 import type { AddComputerResult, RemoteState } from './remote'
 import type {
-  DeleteRoutineResult,
-  Routine,
-  RoutineChanges,
-  RoutineDraft,
-  RoutineResult,
-  RunRoutineRequest,
-  RunRoutineResult,
-} from './routines'
+  DeleteScheduledTaskResult,
+  RunScheduledTaskRequest,
+  RunScheduledTaskResult,
+  ScheduledTask,
+  ScheduledTaskChanges,
+  ScheduledTaskDraft,
+  ScheduledTaskResult,
+} from './scheduled-tasks'
 import type { SessionHostStatus, SessionSnapshot } from './pty-protocol'
 import type { QuitReason, SessionInfo } from './session'
 import type { FoundSkills, SkillFolder, SkillPlace, SkillRef, SkillsChange } from './skills'
@@ -272,6 +272,8 @@ export interface WindowState {
    * way at once, as the user set it; 0 for none (see shared/auto-start.ts).
    */
   autoStartLimit: number
+  /** Whether this computer stays awake for its scheduled tasks, as the user set it. */
+  keepAwake: boolean
   /** Whether the window is in full screen, where macOS hides the traffic lights. */
   fullScreen: boolean
   /** Whether the window is the system's active window. */
@@ -463,13 +465,14 @@ export const IpcChannel = {
   createIssue: 'issues:create',
   updateIssue: 'issues:update',
   deleteIssue: 'issues:delete',
-  listRoutines: 'routines:list',
-  createRoutine: 'routines:create',
-  updateRoutine: 'routines:update',
-  duplicateRoutine: 'routines:duplicate',
-  deleteRoutine: 'routines:delete',
-  runRoutine: 'routines:run',
-  routinesChanged: 'routines:changed',
+  listScheduledTasks: 'scheduled:list',
+  createScheduledTask: 'scheduled:create',
+  updateScheduledTask: 'scheduled:update',
+  deleteScheduledTask: 'scheduled:delete',
+  runScheduledTask: 'scheduled:run',
+  scheduledTasksChanged: 'scheduled:changed',
+  scheduledRunFailed: 'scheduled:run-failed',
+  setKeepAwake: 'scheduled:set-keep-awake',
   warmIssueNaming: 'issue-naming:warm',
   nameIssue: 'issue-naming:name',
   stopNamingIssue: 'issue-naming:stop',
@@ -1119,26 +1122,34 @@ export interface HootApi {
   /** Deletes an issue for good. */
   deleteIssue(id: number): Promise<{ ok: boolean; message?: string }>
   /**
-   * This computer's routines without a project and those of its listed
+   * This computer's scheduled tasks without a project and those of its listed
    * projects, and the other computers', by their ids in the window (see
    * `remoteId`).
    */
-  listRoutines(): Promise<Routine[]>
-  /** Creates a user-defined routine. */
-  createRoutine(draft: RoutineDraft): Promise<RoutineResult>
-  /** Updates fields of a routine. */
-  updateRoutine(id: number, changes: RoutineChanges): Promise<RoutineResult>
-  /** Duplicates an existing routine. */
-  duplicateRoutine(id: number): Promise<RoutineResult>
-  /** Permanently deletes a routine. */
-  deleteRoutine(id: number): Promise<DeleteRoutineResult>
-  /** Launches a routine as a saved session of its project (local or fresh worktree). */
-  runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult>
+  listScheduledTasks(): Promise<ScheduledTask[]>
+  /** Creates a scheduled task. */
+  createScheduledTask(draft: ScheduledTaskDraft): Promise<ScheduledTaskResult>
+  /** Updates fields of a scheduled task. */
+  updateScheduledTask(id: number, changes: ScheduledTaskChanges): Promise<ScheduledTaskResult>
   /**
-   * The routines changed, this computer's or another's: one was made,
+   * Permanently deletes a scheduled task, and archives the sessions its runs
+   * left in the project's own folder, but for those still in use.
+   */
+  deleteScheduledTask(id: number): Promise<DeleteScheduledTaskResult>
+  /**
+   * Runs a scheduled task now, in a saved session made for it in its project
+   * (local or fresh worktree), which the window then starts.
+   */
+  runScheduledTask(request: RunScheduledTaskRequest): Promise<RunScheduledTaskResult>
+  /**
+   * The scheduled tasks changed, this computer's or another's: one was made,
    * changed, run or deleted, or another computer's show or no longer do.
    */
-  onRoutinesChanged(listener: (routines: Routine[]) => void): () => void
+  onScheduledTasksChanged(listener: (tasks: ScheduledTask[]) => void): () => void
+  /** One of this computer's could not run as its schedule had it, and why. */
+  onScheduledRunFailed(listener: (task: string, message: string) => void): () => void
+  /** Saves whether this computer stays awake for its scheduled tasks. */
+  setKeepAwake(on: boolean): void
   /** Starts the OpenCode its agents name issues on, so that the first one need not wait for it. */
   warmIssueNaming(): void
   /**

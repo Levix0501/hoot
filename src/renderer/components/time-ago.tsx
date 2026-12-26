@@ -33,6 +33,11 @@ export function useToday(): number {
   return useSyncExternalStore(subscribe, () => dayOf(Date.now()))
 }
 
+/** The time now, in milliseconds since the Unix epoch, brought up to date every half minute. */
+export function useNow(): number {
+  return useSyncExternalStore(subscribe, () => now)
+}
+
 /** How long ago `at` was (see `timeAgo`), small and grey, brought up to date every half minute. */
 export function TimeAgo({
   at,
@@ -43,7 +48,7 @@ export function TimeAgo({
   className?: string
   testId?: string
 }) {
-  const current = useSyncExternalStore(subscribe, () => now)
+  const current = useNow()
   return (
     <span
       className={cn('shrink-0 text-xs text-muted-foreground tabular-nums', className)}

@@ -70,7 +70,7 @@ import { BrowserBody } from './browser/browser-pane'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
 import { NewTabPage } from './new-tab-page'
-import { RoutinesPage } from './routines/routines-page'
+import { ScheduledPage } from './scheduled/scheduled-page'
 import { SessionEnded } from './session-ended'
 import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
 import { TasksPage } from './tasks/tasks-page'
@@ -143,7 +143,7 @@ const SessionBody = memo(function SessionBody({
 /** The pages of a project's own: in the row of its own folder, whose key is its root. */
 const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string; focused: boolean }>> = {
   tasks: TasksPage,
-  routines: RoutinesPage,
+  scheduled: ScheduledPage,
 }
 
 /**

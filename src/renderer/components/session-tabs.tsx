@@ -2,11 +2,11 @@ import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
+  ClockIcon,
   FileDiffIcon,
   GlobeIcon,
   ListTodoIcon,
   PlusIcon,
-  RepeatIcon,
   XIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -33,7 +33,6 @@ import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
-import { NewRoutineButton } from './routines/routines-page'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
@@ -553,7 +552,7 @@ function BrowserTab({ id, ...props }: TabProps & { id: string }) {
 /** The icon of each of a project's own pages, that of the sidebar's row that opens it. */
 const PROJECT_PAGE_ICONS: Record<ProjectPageKind, LucideIcon> = {
   tasks: ListTodoIcon,
-  routines: RepeatIcon,
+  scheduled: ClockIcon,
 }
 
 /** The icon and the name of a project's own page, those of the sidebar's row that opens it. */
@@ -706,7 +705,7 @@ export interface PaneEdges {
  * toward an end of the row while more of them lie beyond it. An SVG or
  * Markdown file's tab, when the pane shows it, has a button at the row's right
  * end that switches it between its image or preview and its text, and a
- * project's tasks and routines have theirs there.
+ * project's tasks have theirs there.
  */
 export function PaneTabs({
   strip,
@@ -834,9 +833,9 @@ export function PaneTabs({
           formatted={toggle.formatted}
         />
       )}
-      {shown?.kind === 'page' && (shown.page === 'tasks' || shown.page === 'routines') && (
+      {shown?.kind === 'page' && shown.page === 'tasks' && (
         <div className="ms-auto flex shrink-0 items-center gap-1 ps-2 [app-region:no-drag]">
-          {shown.page === 'tasks' ? <AutoStartMenu /> : <NewRoutineButton root={strip} />}
+          <AutoStartMenu />
         </div>
       )}
     </div>

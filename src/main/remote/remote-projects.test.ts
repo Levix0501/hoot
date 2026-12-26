@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
 import type { MoveEntriesResult } from '../../shared/files'
 import type { HookEventReport } from '../../shared/hoot-cli'
+import { messages } from '../../shared/i18n/messages'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
 import type { ProjectFolderInfo } from '../../shared/project-folders'
@@ -19,7 +20,7 @@ import {
   type RemoteProject,
   type RemoteState,
 } from '../../shared/remote'
-import type { Routine } from '../../shared/routines'
+import type { ScheduledTask } from '../../shared/scheduled-tasks'
 import type { SessionInfo } from '../../shared/session'
 import type { QueuedIssue } from '../../shared/work-queue'
 import type { WorktreeInfo } from '../../shared/worktrees'
@@ -162,13 +163,13 @@ function later<T>(value: T): Promise<T> {
 function fakeApi(
   state: () => HostState,
   issues: () => Issue[] = () => [],
-  routines: () => Routine[] = () => [],
+  scheduledTasks: () => ScheduledTask[] = () => [],
 ) {
   return {
     ready: vi.fn<HostApi['ready']>(async () => {}),
     state: vi.fn<HostApi['state']>(state),
     issues: vi.fn<HostApi['issues']>(issues),
-    routines: vi.fn<HostApi['routines']>(routines),
+    scheduledTasks: vi.fn<HostApi['scheduledTasks']>(scheduledTasks),
     queue: vi.fn<HostApi['queue']>(() => []),
     getSessionSnapshot: vi.fn<HostApi['getSessionSnapshot']>(async () => SNAPSHOT),
     startSession: vi.fn<HostApi['startSession']>(async () => ({ ok: false, message: 'Not now.' })),
@@ -324,7 +325,7 @@ function listen(client: RemoteService): Heard[] {
     'files-changed',
     'issues-changed',
     'issues-deleted',
-    'routines-changed',
+    'scheduled-tasks-changed',
   ] as const
   for (const event of events) {
     client.computers.on(event, (...args: unknown[]) => heard.push([event, ...args] as Heard))
@@ -342,13 +343,13 @@ async function connect(
     isLocal,
     callTimeoutMs,
     issues,
-    routines,
+    scheduledTasks,
     projects = () => PROJECTS,
   }: {
     isLocal?: (id: string) => boolean
     callTimeoutMs?: number
     issues?: () => Issue[]
-    routines?: () => Routine[]
+    scheduledTasks?: () => ScheduledTask[]
     projects?: () => RemoteProject[]
   } = {},
 ) {
@@ -366,7 +367,7 @@ async function connect(
     callTimeoutMs,
   })
   services.push(host, client)
-  const api = fakeApi(state, issues, routines)
+  const api = fakeApi(state, issues, scheduledTasks)
   host.setHostApi(api)
   const heard = listen(client)
   await client.start()
@@ -1394,139 +1395,155 @@ describe('the archive of another computer', () => {
     const offline = { ok: false, message: 'Mac mini is not connected.' }
     expect(await computer.archiveSession(SAVED.id)).toEqual(offline)
     expect(await computer.deleteSavedSession(ARCHIVED.id)).toEqual(offline)
-    expect(await computer.routines.deleteRoutine(there(3))).toEqual(offline)
+    expect(await computer.scheduledTasks.delete(there(3))).toEqual(offline)
   })
 })
 
-const ROUTINE: Routine = {
+const TASK: ScheduledTask = {
   id: 3,
   name: 'Sync upstream mirror',
   prompt: 'Pull upstream/main and push to mirror/main.',
   projectId: 1,
   target: 'worktree',
   agentId: 'agent-2',
+  schedule: '0 9 * * *',
+  paused: false,
+  nextRunAt: 90,
   pinned: false,
-  lastRunAt: null,
+  runs: [
+    { id: 8, at: 21, outcome: 'skipped', sessionId: null, message: null },
+    { id: 7, at: 20, outcome: 'started', sessionId: 'saved-1', message: 'No upstream.' },
+  ],
+  lastRunAt: 20,
   createdAt: 20,
   updatedAt: 20,
 }
 /** One of no project, which does not run. */
-const NEWS: Routine = { ...ROUTINE, id: 4, name: 'Read the news', projectId: null, target: 'local' }
+const NEWS: ScheduledTask = {
+  ...TASK,
+  id: 4,
+  name: 'Read the news',
+  projectId: null,
+  target: 'local',
+}
 
-describe('the routines of another computer', () => {
+describe('the scheduled tasks of another computer', () => {
   it('show by ids of their own in the window, as the host lists them', async () => {
-    let routines = [ROUTINE, NEWS]
-    const { host, client, heard } = await connect(() => STATE, { routines: () => routines })
-    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(2))
-    expect(client.computers.routines()).toEqual([
-      { ...ROUTINE, id: there(3), projectId: there(1) },
+    let tasks = [TASK, NEWS]
+    const { host, client, heard } = await connect(() => STATE, { scheduledTasks: () => tasks })
+    await vi.waitFor(() => expect(client.computers.scheduledTasks()).toHaveLength(2))
+    expect(client.computers.scheduledTasks()).toEqual([
+      { ...TASK, id: there(3), projectId: there(1) },
       { ...NEWS, id: there(4) },
     ])
-    expect(heard.filter(([event]) => event === 'routines-changed')).toHaveLength(1)
+    expect(heard.filter(([event]) => event === 'scheduled-tasks-changed')).toHaveLength(1)
     heard.length = 0
 
     // Listed again as they change there, leaving out one this Hoot cannot read.
-    routines = [
-      { ...ROUTINE, pinned: true },
+    tasks = [
+      { ...TASK, pinned: true },
       { ...NEWS, target: 'elsewhere' as never },
     ]
-    host.routinesChanged()
-    await vi.waitFor(() => expect(heard).toEqual([['routines-changed']]))
-    expect(client.computers.routines()).toEqual([
-      { ...ROUTINE, id: there(3), projectId: there(1), pinned: true },
+    host.scheduledTasksChanged()
+    await vi.waitFor(() => expect(heard).toEqual([['scheduled-tasks-changed']]))
+    expect(client.computers.scheduledTasks()).toEqual([
+      { ...TASK, id: there(3), projectId: there(1), pinned: true },
     ])
     // Not told when nothing changed.
-    host.routinesChanged()
+    host.scheduledTasksChanged()
     host.broadcast('sessionRenamed', SESSION.id, 'Last')
     await vi.waitFor(() => expect(heard.at(-1)?.[0]).toBe('session-renamed'))
-    expect(heard.filter(([event]) => event === 'routines-changed')).toHaveLength(1)
+    expect(heard.filter(([event]) => event === 'scheduled-tasks-changed')).toHaveLength(1)
   })
 
   it('come in parts, so that no line is too long', async () => {
     const long = 'x'.repeat(200_000)
     const many = Array.from({ length: 60 }, (_, index) => ({
-      ...ROUTINE,
+      ...TASK,
       id: index + 1,
       prompt: long,
     }))
-    const { client } = await connect(() => STATE, { routines: () => many })
+    const { client } = await connect(() => STATE, { scheduledTasks: () => many })
     // Megabytes go through TLS and JSON: a slow machine takes more than a second.
-    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(60), {
+    await vi.waitFor(() => expect(client.computers.scheduledTasks()).toHaveLength(60), {
       timeout: 20_000,
     })
   })
 
   it('show again as the host lists them, once it lists other projects', async () => {
     let projects = PROJECTS
-    let routines = [ROUTINE, NEWS]
+    let tasks = [TASK, NEWS]
     const { host, client, api } = await connect(() => STATE, {
-      routines: () => routines,
+      scheduledTasks: () => tasks,
       projects: () => projects,
     })
-    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(2))
+    await vi.waitFor(() => expect(client.computers.scheduledTasks()).toHaveLength(2))
     host.projectsChanged()
-    expect(api.routines).toHaveBeenCalledTimes(1)
+    expect(api.scheduledTasks).toHaveBeenCalledTimes(1)
     projects = []
-    routines = [NEWS]
+    tasks = [NEWS]
     host.projectsChanged()
-    await vi.waitFor(() => expect(client.computers.routines()).toEqual([{ ...NEWS, id: there(4) }]))
+    await vi.waitFor(() =>
+      expect(client.computers.scheduledTasks()).toEqual([{ ...NEWS, id: there(4) }]),
+    )
   })
 
   it('change and run there as the window changes and runs them, by the host’s ids', async () => {
-    let routines = [ROUTINE, NEWS]
-    const { host, client, api, at } = await connect(() => STATE, { routines: () => routines })
-    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(2))
-    const mirror = client.computers.ofId(there(3))!.routines
+    let tasks = [TASK, NEWS]
+    const { host, client, api, at } = await connect(() => STATE, { scheduledTasks: () => tasks })
+    await vi.waitFor(() => expect(client.computers.scheduledTasks()).toHaveLength(2))
+    const mirror = client.computers.ofId(there(3))!.scheduledTasks
     const draft = {
       name: 'Tidy',
       prompt: 'Remove what is unused.',
       projectId: there(1),
       target: 'local' as const,
       agentId: null,
-      pinned: false,
+      schedule: '30 8 * * 1-5',
     }
-    const made: Routine = { ...ROUTINE, ...draft, id: 5, projectId: 1 }
+    const made: ScheduledTask = { ...TASK, ...draft, id: 5, projectId: 1 }
     api.createRoutine.mockImplementationOnce(async () => {
-      routines = [...routines, made]
-      host.routinesChanged()
+      tasks = [...tasks, made]
+      host.scheduledTasksChanged()
       return { ok: true, routine: made }
     })
-    expect(await mirror.createRoutine(draft)).toEqual({
+    expect(await mirror.create(draft)).toEqual({
       ok: true,
-      routine: { ...made, id: there(5), projectId: there(1) },
+      task: { ...made, id: there(5), projectId: there(1) },
     })
-    expect(api.createRoutine).toHaveBeenCalledWith({ ...draft, projectId: 1 })
-    expect(client.computers.routines()).toHaveLength(3)
-    api.updateRoutine.mockResolvedValueOnce({ ok: true, routine: { ...ROUTINE, projectId: null } })
-    expect(await mirror.updateRoutine(there(3), { projectId: null })).toEqual({
+    // A Hoot from before asks whether it is pinned.
+    expect(api.createRoutine).toHaveBeenCalledWith({ ...draft, projectId: 1, pinned: false })
+    expect(client.computers.scheduledTasks()).toHaveLength(3)
+    api.updateRoutine.mockResolvedValueOnce({ ok: true, routine: { ...TASK, projectId: null } })
+    expect(await mirror.update(there(3), { projectId: null })).toEqual({
       ok: true,
-      routine: { ...ROUTINE, id: there(3), projectId: null },
+      task: { ...TASK, id: there(3), projectId: null },
     })
     expect(api.updateRoutine).toHaveBeenCalledWith(3, { projectId: null })
-    await mirror.updateRoutine(there(3), { projectId: there(1), pinned: true })
-    expect(api.updateRoutine).toHaveBeenLastCalledWith(3, { projectId: 1, pinned: true })
-    await mirror.duplicateRoutine(there(3))
-    expect(api.duplicateRoutine).toHaveBeenCalledWith(3)
-    expect(await mirror.deleteRoutine(there(4))).toEqual({ ok: true })
+    await mirror.update(there(3), { projectId: there(1), name: 'Tidy up' })
+    expect(api.updateRoutine).toHaveBeenLastCalledWith(3, { projectId: 1, name: 'Tidy up' })
+    await mirror.update(there(3), { schedule: null, paused: true })
+    expect(api.updateRoutine).toHaveBeenLastCalledWith(3, { schedule: null, paused: true })
+    expect(await mirror.delete(there(4))).toEqual({ ok: true })
     expect(api.deleteRoutine).toHaveBeenCalledWith(4)
 
     // Nothing goes there by the ids of this computer's, or of another computer's; one of no
     // project is made here.
     const invalid = { ok: false, message: 'Invalid request.' }
-    expect(await mirror.createRoutine({ ...draft, projectId: null })).toEqual(invalid)
-    expect(await mirror.createRoutine({ ...draft, projectId: 1 })).toEqual(invalid)
-    expect(await mirror.updateRoutine(3, { pinned: true })).toEqual(invalid)
-    expect(await mirror.updateRoutine(there(3), { projectId: remoteId(2, 1) })).toEqual(invalid)
-    expect(await mirror.runRoutine({ routineId: 3, agentId: 'claude' })).toEqual(invalid)
+    expect(await mirror.create({ ...draft, projectId: null })).toEqual(invalid)
+    expect(await mirror.create({ ...draft, projectId: 1 })).toEqual(invalid)
+    expect(await mirror.update(3, { name: 'Tidy up' })).toEqual(invalid)
+    expect(await mirror.update(there(3), { projectId: remoteId(2, 1) })).toEqual(invalid)
+    expect(await mirror.run({ taskId: 3, agentId: 'claude' })).toEqual(invalid)
     expect(api.createRoutine).toHaveBeenCalledTimes(1)
-    expect(api.updateRoutine).toHaveBeenCalledTimes(2)
+    expect(api.updateRoutine).toHaveBeenCalledTimes(3)
     expect(api.runRoutine).not.toHaveBeenCalled()
 
     // A run there makes a saved session in a new worktree there, listed before the answer
     // comes; making a worktree takes Git as long as it takes.
     const worktree = '/Users/someone/.hoot/worktrees/api-server/sync-upstream-mirror'
     const sent = { ...SAVED, id: 'saved-5', folder: worktree, worktreePath: worktree }
-    const ran = { ...ROUTINE, lastRunAt: 30 }
+    const ran = { ...TASK, lastRunAt: 30 }
     api.runRoutine.mockImplementationOnce(async () => {
       host.broadcast('savedSessionsChanged', [SAVED, sent])
       return later({
@@ -1539,31 +1556,69 @@ describe('the routines of another computer', () => {
         routine: ran,
       })
     })
-    expect(await mirror.runRoutine({ routineId: there(3), agentId: 'agent-2' })).toEqual({
+    expect(await mirror.run({ taskId: there(3), agentId: 'agent-2' })).toEqual({
       ok: true,
-      kind: 'saved-session',
       session: { ...sent, folder: at(worktree), projectRoot: at(ROOT), worktreePath: at(worktree) },
       worktreePath: at(worktree),
       branch: 'sync-upstream-mirror',
       warning: null,
-      routine: { ...ran, id: there(3), projectId: there(1) },
+      task: { ...ran, id: there(3), projectId: there(1) },
     })
     expect(api.runRoutine).toHaveBeenCalledWith({ routineId: 3, agentId: 'agent-2' })
     // One without a project is not even asked for, as an earlier version there would run it as a chat.
-    expect(await mirror.runRoutine({ routineId: there(4), agentId: 'claude' })).toEqual({
+    expect(await mirror.run({ taskId: there(4), agentId: 'claude' })).toEqual({
       ok: false,
-      message: 'A routine needs a project.',
+      message: 'A scheduled task needs a project.',
     })
     expect(api.runRoutine).toHaveBeenCalledTimes(1)
   })
 
+  it('only run by hand on a Hoot there whose tasks have no schedule yet', async () => {
+    const { schedule: _schedule, paused: _paused, nextRunAt: _next, runs: _runs, ...older } = TASK
+    const neverRan = { ...older, id: 5, lastRunAt: null }
+    const { client, api } = await connect(() => STATE, {
+      scheduledTasks: () => [older, neverRan] as ScheduledTask[],
+    })
+    await vi.waitFor(() => expect(client.computers.scheduledTasks()).toHaveLength(2))
+    const [task, other] = client.computers.scheduledTasks()
+    expect(task).toEqual({
+      ...older,
+      id: there(3),
+      projectId: there(1),
+      schedule: null,
+      paused: false,
+      nextRunAt: null,
+      // All it tells of its runs is when the last was.
+      runs: [{ id: 1, at: 20, outcome: 'started', sessionId: null, message: null }],
+    })
+    expect(other).toMatchObject({ id: there(5), runs: [] })
+
+    // What it knows of them is made and changed there, as the form sends it all.
+    const { name, prompt, projectId, target, agentId, schedule, pinned } = task!
+    const draft = { name, prompt, projectId, target, agentId, schedule, pinned }
+    const sent = { name, prompt, projectId: 1, target, agentId, pinned }
+    const mirror = client.computers.ofId(there(3))!.scheduledTasks
+    await mirror.create(draft)
+    expect(api.createRoutine.mock.calls).toEqual([[sent]])
+    await mirror.update(there(3), draft)
+    expect(api.updateRoutine.mock.calls).toEqual([[3, sent]])
+
+    // It refuses a schedule, as something it cannot read.
+    const refused = { ok: false as const, message: 'Invalid routine.' }
+    const updateThere = { ok: false, message: messages().computers.problems.updateThere }
+    api.createRoutine.mockResolvedValueOnce(refused)
+    expect(await mirror.create({ ...draft, schedule: '0 9 * * *' })).toEqual(updateThere)
+    api.updateRoutine.mockResolvedValueOnce(refused)
+    expect(await mirror.update(there(3), { schedule: '0 9 * * *' })).toEqual(updateThere)
+  })
+
   it('go from the window once the computer is removed', async () => {
-    const { client, heard, id } = await connect(() => STATE, { routines: () => [ROUTINE] })
-    await vi.waitFor(() => expect(client.computers.routines()).toHaveLength(1))
+    const { client, heard, id } = await connect(() => STATE, { scheduledTasks: () => [TASK] })
+    await vi.waitFor(() => expect(client.computers.scheduledTasks()).toHaveLength(1))
     heard.length = 0
     client.removeComputer(id)
-    expect(heard.filter(([event]) => event === 'routines-changed')).toHaveLength(1)
-    expect(client.computers.routines()).toEqual([])
+    expect(heard.filter(([event]) => event === 'scheduled-tasks-changed')).toHaveLength(1)
+    expect(client.computers.scheduledTasks()).toEqual([])
   })
 })
 

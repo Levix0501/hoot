@@ -1,4 +1,4 @@
-import { ListTodoIcon, RepeatIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
+import { ClockIcon, ListTodoIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Project } from '../../shared/ipc'
 import { useMessages } from '../lib/messages'
@@ -159,22 +159,22 @@ function TasksItem() {
   )
 }
 
-/** The sidebar's Routines row, below Tasks: opens the project's repeatable routines in a tab of the project's. */
-function RoutinesItem() {
+/** The sidebar's Scheduled row, below Tasks: opens the project's scheduled tasks in a tab of the project's. */
+function ScheduledItem() {
   const t = useMessages()
   const shown = useSidebarProject()
-  const showRoutines = useAppStore((state) => state.showRoutines)
-  const selected = useAppStore((state) => state.currentPage?.kind === 'routines')
+  const showScheduled = useAppStore((state) => state.showScheduled)
+  const selected = useAppStore((state) => state.currentPage?.kind === 'scheduled')
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={selected}
         disabled={shown === null}
-        onClick={() => showRoutines()}
-        data-testid="sidebar-routines"
+        onClick={() => showScheduled()}
+        data-testid="sidebar-scheduled"
       >
-        <RepeatIcon />
-        <span>{t.sidebar.routines}</span>
+        <ClockIcon />
+        <span>{t.sidebar.scheduled}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
@@ -215,7 +215,7 @@ export function ProjectSidebar() {
         <SidebarMenu className="gap-px">
           <NewTaskItem />
           <TasksItem />
-          <RoutinesItem />
+          <ScheduledItem />
         </SidebarMenu>
       </SidebarGroup>
       <SidebarPanel />

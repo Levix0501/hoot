@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_LANGUAGE } from '../../shared/i18n/languages'
 import { setLanguage } from '../../shared/i18n/set-language'
-import { dayName, dayOf } from './days'
+import { dayName, dayOf, dayText } from './days'
 
 const HOUR = 60 * 60_000
 
@@ -48,5 +48,18 @@ describe('dayName', () => {
     await setLanguage('es')
     expect(dayName(today, today)).toBe('Hoy')
     expect(dayName(new Date(2026, 11, 22).getTime(), today)).toBe('Mar, 22 dic')
+  })
+})
+
+describe('dayText', () => {
+  it('says yesterday, today and tomorrow within a sentence, and else the date', () => {
+    const days = [23, 24, 25, 26, 35].map((day) => new Date(2026, 11, day).getTime())
+    expect(days.map((day) => dayText(day, today))).toEqual([
+      'yesterday',
+      'today',
+      'tomorrow',
+      'Sat, Dec 26',
+      'Mon, Jan 4, 2027',
+    ])
   })
 })

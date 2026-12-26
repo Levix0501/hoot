@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -85,18 +86,7 @@ import type { InfoBarReport } from '../shared/info-bar'
 import { browserLink } from '../shared/links'
 import type { ChosenFolder, CreateProjectRequest } from '../shared/new-projects'
 import { messages } from '../shared/i18n/messages'
-import {
-  ROUTINE_NAME_MAX_LENGTH,
-  ROUTINE_PROMPT_MAX_LENGTH,
-  ROUTINE_TARGETS,
-  type DeleteRoutineResult,
-  type Routine,
-  type RoutineChanges,
-  type RoutineDraft,
-  type RoutineResult,
-  type RunRoutineRequest,
-  type RunRoutineResult,
-} from '../shared/routines'
+import { ProgramStatusRecords, type ProgramState } from '../shared/program-status'
 import {
   isRemotePath,
   parseRemoteId,
@@ -104,6 +94,19 @@ import {
   type AddComputerResult,
   type RemoteAgent,
 } from '../shared/remote'
+import {
+  SCHEDULED_TASK_NAME_MAX_LENGTH,
+  SCHEDULED_TASK_PROMPT_MAX_LENGTH,
+  SCHEDULED_TASK_TARGETS,
+  type DeleteScheduledTaskResult,
+  type RunScheduledTaskRequest,
+  type RunScheduledTaskResult,
+  type ScheduledRun,
+  type ScheduledTask,
+  type ScheduledTaskChanges,
+  type ScheduledTaskDraft,
+  type ScheduledTaskResult,
+} from '../shared/scheduled-tasks'
 import type { SessionInfo } from '../shared/session'
 import { MAX_SKILL_SOURCE_LENGTH, type SkillFolder, type SkillRef } from '../shared/skills'
 import {
@@ -189,11 +192,17 @@ import {
   hostAddedFile,
   hostAddedIssueMedia,
   MAX_ISSUE_MEDIA_PART_BYTES,
+  sentRunResult,
   sentSession,
+  sentTaskResult,
   type DeleteIssueResult,
+  type SentRunRequest,
+  type SentTaskDraft,
 } from './remote/remote-protocol'
 import type { RemoteService } from './remote/remote-service'
-import type { RoutineStore } from './routines/routine-store'
+import type { ScheduledTaskStore } from './scheduled/scheduled-task-store'
+import type { KeepAwake } from './scheduled/keep-awake'
+import type { Scheduler } from './scheduled/scheduler'
 import type { ModelsDev } from './providers/models-dev'
 import type { ProviderService } from './providers/provider-service'
 import {
@@ -231,7 +240,11 @@ export interface IpcDependencies {
   workQueue: WorkQueue
   /** The pictures and videos of this computer's issues. */
   issueMedia: IssueMediaStore
-  routines: RoutineStore
+  scheduledTasks: ScheduledTaskStore
+  /** Runs the scheduled tasks as they come due. */
+  scheduler: Pick<Scheduler, 'start'>
+  /** Whether this computer stays awake for them. */
+  keepAwake: Pick<KeepAwake, 'on' | 'turn'>
   tools: ToolService
   agents: AgentService
   launchSettings: LaunchSettingsStore
@@ -385,30 +398,32 @@ const issueChanges = z.strictObject({
   priority: issuePriority.optional(),
   projectId: rowId.nullable().optional(),
 }) satisfies z.ZodType<IssueChanges>
-const routineName = z.string().max(ROUTINE_NAME_MAX_LENGTH * 4)
-const routinePrompt = z.string().max(ROUTINE_PROMPT_MAX_LENGTH)
-const routineTarget = z.enum(ROUTINE_TARGETS)
-const routineAgentId = agentId.nullable()
-const routineDraft = z.strictObject({
-  name: routineName,
-  prompt: routinePrompt,
+const scheduledTaskDraft = z.strictObject({
+  name: z.string().max(SCHEDULED_TASK_NAME_MAX_LENGTH * 4),
+  prompt: z.string().max(SCHEDULED_TASK_PROMPT_MAX_LENGTH),
   projectId: rowId.nullable(),
-  target: routineTarget,
-  agentId: routineAgentId,
-  pinned: z.boolean(),
-}) satisfies z.ZodType<RoutineDraft>
-const routineChanges = z.strictObject({
-  name: routineName.optional(),
-  prompt: routinePrompt.optional(),
-  projectId: rowId.nullable().optional(),
-  target: routineTarget.optional(),
-  agentId: routineAgentId.optional(),
+  target: z.enum(SCHEDULED_TASK_TARGETS),
+  agentId: agentId.nullable(),
+  // Whether it is one, the store tells.
+  schedule: z.string().max(1_000).nullable(),
+  // Only a Hoot from before says so.
   pinned: z.boolean().optional(),
-}) satisfies z.ZodType<RoutineChanges>
-const runRoutineRequest = z.strictObject({
+}) satisfies z.ZodType<ScheduledTaskDraft>
+/** One from another computer's Hoot, which leaves the schedule out if it is from before tasks had one. */
+const sentScheduledTaskDraft = scheduledTaskDraft.extend({
+  schedule: scheduledTaskDraft.shape.schedule.default(null),
+}) satisfies z.ZodType<ScheduledTaskDraft, SentTaskDraft>
+const scheduledTaskChanges = scheduledTaskDraft
+  .extend({ paused: z.boolean() })
+  .partial() satisfies z.ZodType<ScheduledTaskChanges>
+const runScheduledTaskRequest = z.strictObject({
+  taskId: rowId,
+  agentId,
+}) satisfies z.ZodType<RunScheduledTaskRequest>
+const sentRunRequest = z.strictObject({
   routineId: rowId,
   agentId,
-}) satisfies z.ZodType<RunRoutineRequest>
+}) satisfies z.ZodType<SentRunRequest>
 const chatConversation = z.string().min(1).max(100)
 const chatMediaKind = z.enum(['image', 'video', 'file', 'folder'])
 const chatTurn = z.strictObject({
@@ -604,11 +619,24 @@ function changeIssue(change: () => Issue | null, missing: string): IssueResult {
   }
 }
 
-/** Runs a change to a routine, returning an error message instead of throwing. */
-function changeRoutine(change: () => Routine | null, missing: string): RoutineResult {
+/** Whether an agent that reports `status` still has its turn: it works, or waits for the user. */
+function hasItsTurn(status: ProgramState | null): boolean {
+  return status === 'working' || status === 'blocked'
+}
+
+/** How a run of a scheduled task went that could not start. */
+function failedRun(message: string): Omit<ScheduledRun, 'id' | 'at'> {
+  return { outcome: 'failed', sessionId: null, message }
+}
+
+/** Runs a change to a scheduled task, returning an error message instead of throwing. */
+function changeScheduledTask(
+  change: () => ScheduledTask | null,
+  missing: string,
+): ScheduledTaskResult {
   try {
-    const routine = change()
-    return routine ? { ok: true, routine } : { ok: false, message: missing }
+    const task = change()
+    return task ? { ok: true, task } : { ok: false, message: missing }
   } catch (error) {
     return { ok: false, message: errorMessage(error) }
   }
@@ -777,7 +805,7 @@ const noAgent = () => messages().agents.gone
 const notListed = () => messages().projects.notListed
 const notShown = () => ({ kind: 'error', message: messages().files.folderNotInHoot }) as const
 const noIssue = () => messages().issues.gone
-const noRoutine = () => messages().routines.gone
+const noScheduledTask = () => messages().scheduled.gone
 
 export function registerIpc(deps: IpcDependencies): void {
   const { handle, on, send } = trustedIpc(deps.getWindow)
@@ -802,6 +830,10 @@ export function registerIpc(deps: IpcDependencies): void {
    * have room for, which each of them is told, the one with more room too.
    */
   const viewSession = (id: string, viewer: string, cols: number, rows: number) => {
+    // Shown for the first time: if a scheduled task left it, it stays (see `putAwayRuns`).
+    const savedSessionId =
+      sizes.sizeOf(id) === undefined ? deps.sessions.savedSessionIdOf(id) : null
+    if (savedSessionId !== null) deps.scheduledTasks.settleRun(savedSessionId)
     sizes.want(id, viewer, { cols, rows })
     const size = sizes.sizeOf(id)
     if (size === undefined) return
@@ -1094,6 +1126,7 @@ export function registerIpc(deps: IpcDependencies): void {
     sessionTabs: deps.sidebar.sessionTabs,
     filePanel: deps.filePanel.layout,
     autoStartLimit: deps.autoStart.limit,
+    keepAwake: deps.keepAwake.on,
     fullScreen: deps.getWindow()?.isFullScreen() ?? false,
     focused: deps.getWindow()?.isFocused() ?? false,
   }))
@@ -2661,155 +2694,279 @@ export function registerIpc(deps: IpcDependencies): void {
     deps.remote.broadcast('queueChanged', queued)
   })
 
-  /** This computer's routines and the other computers', as the Routines page shows them. */
-  const allRoutines = (): Routine[] => [...deps.routines.list(), ...computers.routines()]
+  /** This computer's scheduled tasks and the other computers', as the Scheduled page shows them. */
+  const allScheduledTasks = (): ScheduledTask[] => [
+    ...deps.scheduledTasks.list(),
+    ...computers.scheduledTasks(),
+  ]
 
-  /** Tells the window, and the computers connected to this one, that this computer's routines changed. */
-  const routinesChanged = () => {
-    send(IpcChannel.routinesChanged, allRoutines())
-    deps.remote.routinesChanged()
+  /** Tells the window, and the computers connected to this one, that this computer's scheduled tasks changed. */
+  const scheduledTasksChanged = () => {
+    send(IpcChannel.scheduledTasksChanged, allScheduledTasks())
+    deps.remote.scheduledTasksChanged()
   }
-  computers.on('routines-changed', () => send(IpcChannel.routinesChanged, allRoutines()))
+  computers.on('scheduled-tasks-changed', () =>
+    send(IpcChannel.scheduledTasksChanged, allScheduledTasks()),
+  )
 
-  /** A result of a change to the routines, once the windows were told of it. */
+  /** A result of a change to the scheduled tasks, once the windows were told of it. */
   const told = <T extends { ok: boolean }>(result: T): T => {
-    if (result.ok) routinesChanged()
+    if (result.ok) scheduledTasksChanged()
     return result
   }
 
-  /** What the window or another computer does with this computer's routines, once checked. */
-  const routineActions = {
-    create: (draft: RoutineDraft): RoutineResult =>
-      told(changeRoutine(() => deps.routines.create(draft), notListed())),
+  /**
+   * What the window or another computer does with this computer's scheduled
+   * tasks, once checked. Only a Hoot from before has one duplicated.
+   */
+  const scheduledTaskActions = {
+    create: (draft: ScheduledTaskDraft): ScheduledTaskResult =>
+      told(changeScheduledTask(() => deps.scheduledTasks.create(draft), notListed())),
 
-    update: (id: number, changes: RoutineChanges): RoutineResult => {
-      if (deps.routines.get(id) === null) return { ok: false, message: noRoutine() }
-      return told(changeRoutine(() => deps.routines.update(id, changes), notListed()))
+    update: (id: number, changes: ScheduledTaskChanges): ScheduledTaskResult => {
+      if (deps.scheduledTasks.get(id) === null) return { ok: false, message: noScheduledTask() }
+      return told(changeScheduledTask(() => deps.scheduledTasks.update(id, changes), notListed()))
     },
 
-    duplicate: (id: number): RoutineResult =>
-      told(changeRoutine(() => deps.routines.duplicate(id), noRoutine())),
+    duplicate: (id: number): ScheduledTaskResult =>
+      told(changeScheduledTask(() => deps.scheduledTasks.duplicate(id), noScheduledTask())),
 
-    delete: (id: number): DeleteRoutineResult => {
+    delete: (id: number): DeleteScheduledTaskResult => {
       try {
-        return deps.routines.delete(id) ? told({ ok: true }) : { ok: false, message: noRoutine() }
+        const task = deps.scheduledTasks.get(id)
+        if (task === null || !deps.scheduledTasks.delete(id)) {
+          return { ok: false, message: noScheduledTask() }
+        }
+        archiveRuns(task.runs).catch((error: unknown) =>
+          console.error('Could not archive the sessions of a deleted task:', error),
+        )
+        return told({ ok: true })
       } catch (error) {
         return { ok: false, message: errorMessage(error) }
       }
     },
 
-    run: async (request: RunRoutineRequest): Promise<RunRoutineResult> =>
-      told(await runRoutine(request)),
+    /** Runs a task now: in a saved session, which the window that asked starts. */
+    run: async (request: RunScheduledTaskRequest): Promise<RunScheduledTaskResult> => {
+      const task = deps.scheduledTasks.get(request.taskId)
+      if (!task) return { ok: false, message: noScheduledTask() }
+      const agent = chatAgentOf(request.agentId)
+      if (agent === null) return { ok: false, message: messages().agents.gone }
+      const made = await makeRunSession(task, agent)
+      if (!made.ok) return made
+      const updated = deps.scheduledTasks.recordRun(task.id, startedRun(made))
+      return told({ ...made, task: updated ?? task })
+    },
   }
 
-  const runRoutine = async (request: RunRoutineRequest): Promise<RunRoutineResult> => {
-    const routine = deps.routines.get(request.routineId)
-    if (!routine) return { ok: false, message: noRoutine() }
-    const agent = chatAgentOf(request.agentId)
-    if (agent === null) return { ok: false, message: messages().agents.gone }
+  /** The session made for a run of a scheduled task, and the worktree it is in, if it has one of its own. */
+  type RunSession = Omit<Extract<RunScheduledTaskResult, { ok: true }>, 'task'>
 
-    if (routine.projectId === null) return { ok: false, message: messages().routines.needsProject }
-    const project = deps.projects.list().find((candidate) => candidate.id === routine.projectId)
+  /** How a run went whose session started. */
+  const startedRun = ({ session, warning }: RunSession): Omit<ScheduledRun, 'id' | 'at'> => ({
+    outcome: 'started',
+    sessionId: session.id,
+    message: warning,
+  })
+
+  /**
+   * Makes the saved session a run of a scheduled task goes on in, with the
+   * task's instructions as its first message: in the project's own folder, or
+   * in a worktree made for it.
+   */
+  const makeRunSession = async (
+    task: ScheduledTask,
+    agent: ChatAgent,
+  ): Promise<RunSession | { ok: false; message: string }> => {
+    if (task.projectId === null) return { ok: false, message: messages().scheduled.needsProject }
+    const project = deps.projects.list().find((candidate) => candidate.id === task.projectId)
     if (!project) return { ok: false, message: notListed() }
-
-    if (routine.target === 'local') {
-      const problem = await projectFolderProblem(project.root)
-      if (problem !== null) return { ok: false, message: problem }
-      try {
-        const session = deps.chats.createSavedSession(project.root, null, agent, {
-          name: routine.name,
-          firstMessage: routine.prompt,
-        })
-        const updated = deps.routines.recordRun(routine.id) ?? routine
-        return {
-          ok: true,
-          kind: 'saved-session',
-          session,
-          worktreePath: null,
-          branch: null,
-          warning: null,
-          routine: updated,
-        }
-      } catch (error) {
-        return { ok: false, message: errorMessage(error) }
-      }
+    const { root } = project
+    let place: Pick<RunSession, 'worktreePath' | 'branch' | 'warning'> = {
+      worktreePath: null,
+      branch: null,
+      warning: null,
     }
-
-    const created = await deps.worktrees.createForRoutine(project.root, routine.name)
-    if (!created.ok) return { ok: false, message: created.message }
-    if (!deps.projects.find(project.root)) return { ok: false, message: notListed() }
+    if (task.target === 'local') {
+      const problem = await projectFolderProblem(root)
+      if (problem !== null) return { ok: false, message: problem }
+    } else {
+      const created = await deps.worktrees.createForScheduledTask(root, task.name)
+      if (!created.ok) return { ok: false, message: created.message }
+      if (!deps.projects.find(root)) return { ok: false, message: notListed() }
+      place = { worktreePath: created.path, branch: created.branch, warning: created.warning }
+    }
     try {
-      const session = deps.chats.createSavedSession(project.root, created.path, agent, {
-        name: routine.name,
-        firstMessage: routine.prompt,
+      const session = deps.chats.createSavedSession(root, place.worktreePath, agent, {
+        name: task.name,
+        firstMessage: task.prompt,
       })
-      const updated = deps.routines.recordRun(routine.id) ?? routine
-      return {
-        ok: true,
-        kind: 'saved-session',
-        session,
-        worktreePath: created.path,
-        branch: created.branch,
-        warning: created.warning,
-        routine: updated,
-      }
+      return { ok: true, session, ...place }
     } catch (error) {
       return { ok: false, message: errorMessage(error) }
     }
   }
 
-  handle(IpcChannel.listRoutines, () => allRoutines())
+  /**
+   * What the agent of a saved session does, as it reports; `null` while it
+   * does not say, or is not running.
+   */
+  const agentStatus = async (savedSessionId: string): Promise<ProgramState | null> => {
+    const session = deps.sessions
+      .list()
+      .find((entry) => entry.savedSessionId === savedSessionId && entry.status === 'running')
+    if (session === undefined) return null
+    // What its hooks reported meanwhile stays for the window.
+    const snapshot = await deps.sessions.getSnapshot(session.id, true)
+    return ProgramStatusRecords.from(snapshot?.programStatus?.records ?? []).status
+  }
+
+  /**
+   * Starts a run of a scheduled task as its schedule has it, without showing
+   * it, and says how that went. It is left out while the agent of an earlier
+   * one still has its turn.
+   */
+  const startOnSchedule = async (task: ScheduledTask): Promise<Omit<ScheduledRun, 'id' | 'at'>> => {
+    for (const { sessionId: earlier } of task.runs) {
+      if (earlier !== null && hasItsTurn(await agentStatus(earlier))) {
+        return { outcome: 'skipped', sessionId: null, message: null }
+      }
+    }
+    const picked = chatAgent(
+      deps.tools.getState(),
+      deps.providers.getState(),
+      deps.launchSettings.all(),
+      task.agentId,
+    )
+    if (picked === null) return failedRun(messages().common.setUpAgentFirst)
+    const agent = chatAgentOf(picked.id)
+    if (agent === null || (task.agentId !== null && picked.id !== task.agentId)) {
+      return failedRun(messages().scheduled.agentUnavailable)
+    }
+    const made = await makeRunSession(task, agent)
+    if (!made.ok) return failedRun(made.message)
+    const { session } = made
+    const started = await startSession({
+      id: randomUUID(),
+      projectRoot: session.projectRoot,
+      worktreePath: session.worktreePath,
+      savedSessionId: session.id,
+      toolId: session.toolId,
+      issueId: null,
+      // Until a window shows it, and has room for more.
+      cols: 80,
+      rows: 24,
+    }).catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
+    if (started.ok) return startedRun(made)
+    await deps.chats.delete(session.id)
+    return failedRun(started.message)
+  }
+
+  /**
+   * Whether a session that a run of a scheduled task left is still in use: a
+   * window shows it, or its agent has its turn, or may have, where it does
+   * not say.
+   */
+  const isRunInUse = async (savedSessionId: string): Promise<boolean> => {
+    if (!deps.sessions.runsOf(savedSessionId)) return false
+    const isShown = deps.sessions
+      .list()
+      .some((entry) => entry.savedSessionId === savedSessionId && sizes.isShown(entry.id))
+    if (isShown) return true
+    const status = await agentStatus(savedSessionId)
+    return status === null || hasItsTurn(status)
+  }
+
+  /**
+   * Archives the sessions that the runs of a scheduled task left in the
+   * project's own folder, as the task is deleted, but for those still in use.
+   * One in a worktree of its own stays with that, whose work is still to take
+   * over.
+   */
+  const archiveRuns = async (runs: readonly ScheduledRun[]) => {
+    for (const { sessionId: id } of runs) {
+      if (id === null || deps.chats.get(id)?.worktreePath !== null) continue
+      if (!(await isRunInUse(id))) await archiveChat(id)
+    }
+  }
+
+  /**
+   * Puts away the sessions that runs of a scheduled task left, now that it
+   * ran again: those no window ever showed, once their agent is at rest, so
+   * that a task that runs often does not leave one after another behind. One
+   * in the project's own folder is archived; one in a worktree of its own
+   * ends, and stays with the worktree, whose work is still to take over.
+   */
+  const putAwayRuns = async (savedSessionIds: readonly string[]) => {
+    for (const id of savedSessionIds) {
+      const saved = deps.chats.get(id)
+      if (saved !== undefined && (await isRunInUse(id))) continue
+      if (saved?.worktreePath === null) await archiveChat(id)
+      else await deps.sessions.closeOf(id)
+      deps.scheduledTasks.settleRun(id)
+    }
+  }
+
+  deps.scheduler.start(async (task) => {
+    const earlier = deps.scheduledTasks.unsettledRuns(task.id)
+    const run = await startOnSchedule(task)
+    deps.scheduledTasks.recordRun(task.id, run)
+    scheduledTasksChanged()
+    if (run.outcome === 'failed') send(IpcChannel.scheduledRunFailed, task.name, run.message)
+    if (run.outcome === 'started') await putAwayRuns(earlier)
+  })
+
+  handle(IpcChannel.listScheduledTasks, () => allScheduledTasks())
+  on(IpcChannel.setKeepAwake, (value) => {
+    const parsed = z.boolean().safeParse(value)
+    if (parsed.success) deps.keepAwake.turn(parsed.data)
+  })
 
   // Another computer's goes there: one of its projects, or by its id.
-  handle(IpcChannel.createRoutine, async (_event, value): Promise<RoutineResult> => {
-    const parsed = routineDraft.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
+  handle(IpcChannel.createScheduledTask, async (_event, value): Promise<ScheduledTaskResult> => {
+    const parsed = scheduledTaskDraft.safeParse(value)
+    if (!parsed.success) return { ok: false, message: 'Invalid task.' }
     const { projectId } = parsed.data
     const there = projectId === null ? null : computerOfId(projectId)
     if (there === undefined) return { ok: false, message: notAdded() }
     return there === null
-      ? routineActions.create(parsed.data)
-      : there.routines.createRoutine(parsed.data)
+      ? scheduledTaskActions.create(parsed.data)
+      : there.scheduledTasks.create(parsed.data)
   })
 
-  handle(IpcChannel.updateRoutine, async (_event, ...args): Promise<RoutineResult> => {
-    const parsed = z.tuple([rowId, routineChanges]).safeParse(args)
-    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
+  handle(IpcChannel.updateScheduledTask, async (_event, ...args): Promise<ScheduledTaskResult> => {
+    const parsed = z.tuple([rowId, scheduledTaskChanges]).safeParse(args)
+    if (!parsed.success) return { ok: false, message: 'Invalid task.' }
     const [id, changes] = parsed.data
     const there = computerOfId(id)
     if (there === undefined) return { ok: false, message: notAdded() }
     return there === null
-      ? routineActions.update(id, changes)
-      : there.routines.updateRoutine(id, changes)
+      ? scheduledTaskActions.update(id, changes)
+      : there.scheduledTasks.update(id, changes)
   })
 
-  handle(IpcChannel.duplicateRoutine, async (_event, value): Promise<RoutineResult> => {
-    const parsed = rowId.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
-    const there = computerOfId(parsed.data)
-    if (there === undefined) return { ok: false, message: notAdded() }
-    return there === null
-      ? routineActions.duplicate(parsed.data)
-      : there.routines.duplicateRoutine(parsed.data)
-  })
-
-  handle(IpcChannel.deleteRoutine, async (_event, value): Promise<DeleteRoutineResult> => {
-    const parsed = rowId.safeParse(value)
-    if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
-    const there = computerOfId(parsed.data)
-    if (there === undefined) return { ok: false, message: notAdded() }
-    return there === null
-      ? routineActions.delete(parsed.data)
-      : there.routines.deleteRoutine(parsed.data)
-  })
+  handle(
+    IpcChannel.deleteScheduledTask,
+    async (_event, value): Promise<DeleteScheduledTaskResult> => {
+      const parsed = rowId.safeParse(value)
+      if (!parsed.success) return { ok: false, message: 'Invalid task.' }
+      const there = computerOfId(parsed.data)
+      if (there === undefined) return { ok: false, message: notAdded() }
+      return there === null
+        ? scheduledTaskActions.delete(parsed.data)
+        : there.scheduledTasks.delete(parsed.data)
+    },
+  )
 
   // Another computer's runs there, with one of its agents.
-  handle(IpcChannel.runRoutine, async (_event, value): Promise<RunRoutineResult> => {
-    const parsed = runRoutineRequest.safeParse(value)
+  handle(IpcChannel.runScheduledTask, async (_event, value): Promise<RunScheduledTaskResult> => {
+    const parsed = runScheduledTaskRequest.safeParse(value)
     if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-    const there = computerOfId(parsed.data.routineId)
+    const there = computerOfId(parsed.data.taskId)
     if (there === undefined) return { ok: false, message: notAdded() }
-    return there === null ? routineActions.run(parsed.data) : there.routines.runRoutine(parsed.data)
+    return there === null
+      ? scheduledTaskActions.run(parsed.data)
+      : there.scheduledTasks.run(parsed.data)
   })
 
   /** A turn of the chat of a phone or a computer connected to this one. */
@@ -2965,7 +3122,7 @@ export function registerIpc(deps: IpcDependencies): void {
   // What the window of a computer connected to this one does here: with the
   // sessions of this computer's projects, with their saved sessions, archived
   // or not, with the files of their folders, with the issues and with the
-  // routines, checked as this window's requests are.
+  // scheduled tasks, checked as this window's requests are.
   deps.remote.setHostApi({
     ready: async () => {
       await deps.sessionHost?.ready
@@ -3260,32 +3417,33 @@ export function registerIpc(deps: IpcDependencies): void {
       if (part === null) return null
       return { base64: Buffer.from(part.bytes).toString('base64'), size: part.size }
     },
-    // Those of this computer alone, as are the issues.
-    routines: () => deps.routines.list(),
+    // Those of this computer alone, as are the issues. They go by the names the protocol has for them.
+    scheduledTasks: () => deps.scheduledTasks.list(),
     createRoutine: async (value) => {
-      const parsed = routineDraft.safeParse(value)
-      if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
-      return routineActions.create(parsed.data)
+      const parsed = sentScheduledTaskDraft.safeParse(value)
+      if (!parsed.success) return { ok: false, message: 'Invalid task.' }
+      return sentTaskResult(scheduledTaskActions.create(parsed.data))
     },
     updateRoutine: async (...args) => {
-      const parsed = z.tuple([rowId, routineChanges]).safeParse(args)
-      if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
-      return routineActions.update(...parsed.data)
+      const parsed = z.tuple([rowId, scheduledTaskChanges]).safeParse(args)
+      if (!parsed.success) return { ok: false, message: 'Invalid task.' }
+      return sentTaskResult(scheduledTaskActions.update(...parsed.data))
     },
     duplicateRoutine: async (value) => {
       const parsed = rowId.safeParse(value)
-      if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
-      return routineActions.duplicate(parsed.data)
+      if (!parsed.success) return { ok: false, message: 'Invalid task.' }
+      return sentTaskResult(scheduledTaskActions.duplicate(parsed.data))
     },
     deleteRoutine: async (value) => {
       const parsed = rowId.safeParse(value)
-      if (!parsed.success) return { ok: false, message: 'Invalid routine.' }
-      return routineActions.delete(parsed.data)
+      if (!parsed.success) return { ok: false, message: 'Invalid task.' }
+      return scheduledTaskActions.delete(parsed.data)
     },
     runRoutine: async (value) => {
-      const parsed = runRoutineRequest.safeParse(value)
+      const parsed = sentRunRequest.safeParse(value)
       if (!parsed.success) return { ok: false, message: 'Invalid request.' }
-      return routineActions.run(parsed.data)
+      const { routineId: taskId, agentId: picked } = parsed.data
+      return sentRunResult(await scheduledTaskActions.run({ taskId, agentId: picked }))
     },
   })
 

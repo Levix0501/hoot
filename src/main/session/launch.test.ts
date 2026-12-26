@@ -578,7 +578,7 @@ describe('resolveLaunch', () => {
         ...(firstMessage === undefined ? {} : { firstMessage }),
       })
     expect((await chat('Fix the bug.')).sendsFirstMessage).toBe(true)
-    // As a routine without a prompt sends.
+    // As a scheduled task without a prompt would send.
     for (const blank of [undefined, '', ' \n\t', '\0']) {
       expect((await chat(blank)).sendsFirstMessage).toBeUndefined()
     }

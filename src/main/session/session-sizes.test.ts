@@ -29,10 +29,12 @@ describe('the sizes of sessions several windows show', () => {
     sizes.want('a', 'window', { cols: 120, rows: 40 })
     sizes.want('a', 'macbook:1', { cols: 90, rows: 30 })
     expect(sizes.leave('a', 'macbook:1')).toEqual({ cols: 120, rows: 40 })
+    expect(sizes.isShown('a')).toBe(true)
     // Not a viewer of it any more, nor ever.
     expect(sizes.leave('a', 'macbook:1')).toBeNull()
     expect(sizes.leave('a', 'mini:2')).toBeNull()
     expect(sizes.leave('a', 'window')).toBeNull()
+    expect(sizes.isShown('a')).toBe(false)
     expect(sizes.sizeOf('a')).toEqual({ cols: 120, rows: 40 })
     // Shown again, as before.
     expect(sizes.want('a', 'macbook:1', { cols: 120, rows: 40 })).toBeNull()

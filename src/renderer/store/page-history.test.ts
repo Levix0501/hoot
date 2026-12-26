@@ -36,7 +36,7 @@ const page = {
   b: filePage(G, 'b.ts'),
   c: filePage(G, 'c.ts'),
   H: projectPage('/H', 'tasks'),
-  routines: projectPage('/G', 'routines'),
+  scheduled: projectPage('/G', 'scheduled'),
   n: newTabPage(G, '1'),
   settings: settingsPage,
 } satisfies Record<string, Page>
@@ -100,9 +100,9 @@ describe('samePage', () => {
     expect(samePage(page.tasks, { kind: 'tasks', root: '/G' })).toBe(true)
     expect(samePage(page.tasks, page.H)).toBe(false)
     expect(samePage(page.tasks, page.a)).toBe(false)
-    expect(samePage(page.routines, page.tasks)).toBe(false)
-    const { tasks, routines, a, n, settings } = page
-    expect([tasks, routines].map(isProjectPage)).toEqual([true, true])
+    expect(samePage(page.scheduled, page.tasks)).toBe(false)
+    const { tasks, scheduled, a, n, settings } = page
+    expect([tasks, scheduled].map(isProjectPage)).toEqual([true, true])
     expect([a, n, settings].map(isProjectPage)).toEqual([false, false, false])
   })
 
@@ -215,7 +215,9 @@ describe("the projects' own pages among the pages", () => {
   it('go once their projects are removed', () => {
     expect(forget(history(['s1', 'tasks', 'H'], 1), project('/G'))).toEqual(history(['s1', 'H'], 0))
     expect(forget(history(['tasks', 'H'], 0), project('/G'))).toEqual(history(['H'], -1))
-    expect(forget(history(['H', 'tasks', 'routines'], 2), project('/G'))).toEqual(history(['H'], 0))
+    expect(forget(history(['H', 'tasks', 'scheduled'], 2), project('/G'))).toEqual(
+      history(['H'], 0),
+    )
   })
 })
 

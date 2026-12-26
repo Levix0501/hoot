@@ -1823,9 +1823,9 @@ describe('WorktreeService', () => {
     expect(deletions).toEqual([])
   })
 
-  it('creates a named worktree for a routine from the current main branch and inner repositories', async () => {
+  it('creates a named worktree for a scheduled task from the current main branch and inner repositories', async () => {
     await start()
-    const created = await service.createForRoutine(project, 'Sync upstream mirror')
+    const created = await service.createForScheduledTask(project, 'Sync upstream mirror')
     expect(created).toMatchObject({
       ok: true,
       name: 'Sync upstream mirror',

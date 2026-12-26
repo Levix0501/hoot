@@ -92,7 +92,7 @@ import {
   type ClientFunctions,
   type HostFunctions,
 } from './remote-protocol'
-import { RoutineMirror, type RoutineMirrorEvents } from './routine-mirror'
+import { ScheduledTaskMirror, type ScheduledTaskMirrorEvents } from './scheduled-task-mirror'
 
 type HostRpc = BirpcReturn<HostFunctions, ClientFunctions>
 
@@ -138,8 +138,8 @@ function creationFailedWith(message: string): { ok: false; reason: 'failed'; mes
   return { ok: false, reason: 'failed', message }
 }
 
-/** What this computer's window hears of another computer, and of its issues and routines. */
-export interface MirrorEvents extends IssueMirrorEvents, RoutineMirrorEvents {
+/** What this computer's window hears of another computer, and of its issues and scheduled tasks. */
+export interface MirrorEvents extends IssueMirrorEvents, ScheduledTaskMirrorEvents {
   sessionData(id: string, data: string, seq: number | undefined): void
   sessionUpdated(session: SessionInfo): void
   sessionHookEvent(id: string, report: HookEventReport): void
@@ -220,8 +220,8 @@ export class ComputerMirror {
   private watching: Watch | null = null
   /** What the window shows of the computer's issues. */
   readonly issues: IssueMirror
-  /** What the window shows of the computer's routines. */
-  readonly routines: RoutineMirror
+  /** What the window shows of the computer's scheduled tasks. */
+  readonly scheduledTasks: ScheduledTaskMirror
 
   constructor(
     readonly computerId: string,
@@ -234,7 +234,7 @@ export class ComputerMirror {
       events: options.events,
       ask: (schema, call, failure) => this.ask(schema, call, failure),
     })
-    this.routines = new RoutineMirror({
+    this.scheduledTasks = new ScheduledTaskMirror({
       slot,
       events: options.events,
       ask: (schema, call, failure) => this.ask(schema, call, failure),
@@ -265,8 +265,8 @@ export class ComputerMirror {
     issuesListed: () => this.issues.functions.issuesListed(),
     issuesChanged: (issues) => this.issues.functions.issuesChanged(issues),
     issuesDeleted: (ids) => this.issues.functions.issuesDeleted(ids),
-    routinesListing: (routines) => this.routines.functions.routinesListing(routines),
-    routinesListed: () => this.routines.functions.routinesListed(),
+    routinesListing: (tasks) => this.scheduledTasks.functions.routinesListing(tasks),
+    routinesListed: () => this.scheduledTasks.functions.routinesListed(),
     // The Tasks page shows this computer's work alone, and its chat writes here.
     queueChanged: () => {},
     issueChatActivity: () => {},
@@ -281,7 +281,7 @@ export class ComputerMirror {
     this.rpc = rpc
     this.kept = new Set(this.sessions.keys())
     this.issues.connected()
-    this.routines.connected()
+    this.scheduledTasks.connected()
     const watch = this.watching
     if (watch === null) return
     rpc.watchFiles(watch.root, watch.worktreePath, watch.entries).catch(() => {})
@@ -315,7 +315,7 @@ export class ComputerMirror {
     this.worktrees.clear()
     this.folders.clear()
     this.issues.forget()
-    this.routines.forget()
+    this.scheduledTasks.forget()
   }
 
   listSessions(): SessionInfo[] {

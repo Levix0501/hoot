@@ -37,16 +37,17 @@ import { PROVIDER_MARKS } from '../../shared/providers'
 import type { SessionSnapshot } from '../../shared/pty-protocol'
 import { REMOTE_ID_SCALE, type RemoteAgent, type RemoteProject } from '../../shared/remote'
 import {
-  ROUTINE_PROMPT_MAX_LENGTH,
-  ROUTINE_TARGETS,
-  type DeleteRoutineResult,
-  type Routine,
-  type RoutineChanges,
-  type RoutineDraft,
-  type RoutineResult,
-  type RunRoutineRequest,
-  type RunRoutineResult,
-} from '../../shared/routines'
+  RUN_OUTCOMES,
+  SCHEDULED_TASK_PROMPT_MAX_LENGTH,
+  SCHEDULED_TASK_TARGETS,
+  type DeleteScheduledTaskResult,
+  type RunScheduledTaskResult,
+  type ScheduledRun,
+  type ScheduledTask,
+  type ScheduledTaskChanges,
+  type ScheduledTaskDraft,
+  type ScheduledTaskResult,
+} from '../../shared/scheduled-tasks'
 import type { SessionExit, SessionInfo } from '../../shared/session'
 import { CODING_TOOL_IDS, TOOL_IDS } from '../../shared/tools'
 import type {
@@ -319,18 +320,23 @@ export interface HostFunctions {
     length: number,
   ): Promise<{ base64: string; size: number } | null>
   /*
-   * What the host's own window does with its routines, by the host's ids:
-   * they are listed again before the answer comes (see `routinesListing`).
+   * What the host's own window does with its scheduled tasks, by the host's
+   * ids: they are listed again before the answer comes (see
+   * `routinesListing`). The protocol has them by the name they had before
+   * they had schedules, routines, as Hoot from then and the phone app do.
    */
-  createRoutine(draft: RoutineDraft): Promise<RoutineResult>
-  updateRoutine(id: number, changes: RoutineChanges): Promise<RoutineResult>
-  duplicateRoutine(id: number): Promise<RoutineResult>
-  deleteRoutine(id: number): Promise<DeleteRoutineResult>
+  /** `draft` without a schedule is of one that only runs by hand. */
+  createRoutine(draft: SentTaskDraft): Promise<SentTaskResult>
+  updateRoutine(id: number, changes: ScheduledTaskChanges): Promise<SentTaskResult>
+  /** Only a Hoot from before calls it: newer ones do not duplicate tasks. */
+  duplicateRoutine(id: number): Promise<SentTaskResult>
+  deleteRoutine(id: number): Promise<DeleteScheduledTaskResult>
   /**
-   * Runs a routine with one of the host's agents: in a saved session of its
-   * project, maybe in a new worktree, listed before the answer comes.
+   * Runs a task now with one of the host's agents: in a saved session of its
+   * project, maybe in a new worktree, listed before the answer comes, which
+   * the client then starts.
    */
-  runRoutine(request: RunRoutineRequest): Promise<RunRoutineResult>
+  runRoutine(request: SentRunRequest): Promise<SentRunResult>
 }
 
 /** The host's functions that answer nothing: what the client sends as events. */
@@ -415,13 +421,13 @@ export interface ClientFunctions {
   issuesChanged(issues: Issue[]): void
   issuesDeleted(ids: number[]): void
   /**
-   * The host's routines, a part at a time so that no line is too long,
-   * which `routinesListed` ends: told as the computer connects, and again
-   * whenever they change, or the host lists other projects, whose routines
-   * then show or no longer do.
+   * The host's scheduled tasks (see `HostFunctions.createRoutine`), a part at
+   * a time so that no line is too long, which `routinesListed` ends: told as
+   * the computer connects, and again whenever they change, or the host lists
+   * other projects, whose tasks then show or no longer do.
    */
-  routinesListing(routines: Routine[]): void
-  /** With the parts before, the routines replace what the client kept. */
+  routinesListing(tasks: ScheduledTask[]): void
+  /** With the parts before, the tasks replace what the client kept. */
   routinesListed(): void
   /**
    * The Tasks page's queue, as it is now: told as the computer connects,
@@ -1001,38 +1007,94 @@ export const hostSendIssueResult = z.union([
 ])
 
 /*
- * The host's routines, as the client takes them, by the host's ids: each
- * one in a listing is checked on its own, as the rest of what the host lists
- * is.
+ * The host's scheduled tasks, as the client takes them, by the host's ids:
+ * each one in a listing is checked on its own, as the rest of what the host
+ * lists is.
  */
 
-export const hostRoutine = z.object({
+const hostScheduledRun = z.object({
   id: rowId,
-  name: z.string().max(1_000),
-  prompt: z.string().max(ROUTINE_PROMPT_MAX_LENGTH),
-  projectId: rowId.nullable(),
-  target: z.enum(ROUTINE_TARGETS),
-  agentId: z.string().max(1_000).nullable(),
-  pinned: z.boolean(),
-  lastRunAt: time.nullable(),
-  createdAt: time,
-  updatedAt: time,
-}) satisfies z.ZodType<Routine>
+  at: time,
+  outcome: z.enum(RUN_OUTCOMES),
+  sessionId: hostSessionId.nullable(),
+  message: text.nullable(),
+}) satisfies z.ZodType<ScheduledRun>
 
-export const hostRoutineResult = z.union([
-  z.object({ ok: z.literal(true), routine: hostRoutine }),
+/** The runs of a task of which it is only known when the last was. */
+function lastRunAlone(at: number | null): ScheduledRun[] {
+  return at === null ? [] : [{ id: 1, at, outcome: 'started', sessionId: null, message: null }]
+}
+
+export const hostScheduledTask = z
+  .object({
+    id: rowId,
+    name: z.string().max(1_000),
+    prompt: z.string().max(SCHEDULED_TASK_PROMPT_MAX_LENGTH),
+    projectId: rowId.nullable(),
+    target: z.enum(SCHEDULED_TASK_TARGETS),
+    agentId: z.string().max(1_000).nullable(),
+    // A Hoot from before tasks had a schedule leaves these out: its tasks only
+    // run by hand, and it tells no more of their runs than `lastRunAt`.
+    schedule: z.string().max(1_000).nullable().default(null),
+    paused: z.boolean().default(false),
+    nextRunAt: time.nullable().default(null),
+    runs: z.array(hostScheduledRun).max(MAX_LISTED).optional(),
+    pinned: z.boolean(),
+    lastRunAt: time.nullable(),
+    createdAt: time,
+    updatedAt: time,
+  })
+  .transform((task) => ({
+    ...task,
+    runs: task.runs ?? lastRunAlone(task.lastRunAt),
+  })) satisfies z.ZodType<ScheduledTask>
+
+/** What a scheduled task is made with there: without `schedule`, it only runs by hand. */
+export type SentTaskDraft = Omit<ScheduledTaskDraft, 'schedule'> &
+  Partial<Pick<ScheduledTaskDraft, 'schedule'>>
+
+/** What a change to a scheduled task came to there: `routine` is the task. */
+export type SentTaskResult =
+  | { ok: true; routine: ScheduledTask }
+  | Exclude<ScheduledTaskResult, { ok: true }>
+
+export function sentTaskResult(result: ScheduledTaskResult): SentTaskResult {
+  return result.ok ? { ok: true, routine: result.task } : result
+}
+
+export const hostTaskResult = z.union([
+  z.object({ ok: z.literal(true), routine: hostScheduledTask }),
   failure,
 ])
 
-export const hostRunRoutineResult = z.union([
+/** A scheduled task to run now, by its id. */
+export interface SentRunRequest {
+  routineId: number
+  agentId: string
+}
+
+/** What running a scheduled task now came to there: `routine` is the task, and every run is of one kind. */
+export type SentRunResult =
+  | (Omit<Extract<RunScheduledTaskResult, { ok: true }>, 'task'> & {
+      kind: 'saved-session'
+      routine: ScheduledTask
+    })
+  | Exclude<RunScheduledTaskResult, { ok: true }>
+
+export function sentRunResult(result: RunScheduledTaskResult): SentRunResult {
+  if (!result.ok) return result
+  const { task, ...run } = result
+  return { ...run, kind: 'saved-session', routine: task }
+}
+
+export const hostRunResult = z.union([
   z.object({
     ok: z.literal(true),
-    kind: z.literal('saved-session'),
     session: hostSavedSession,
     worktreePath: hostPath.nullable(),
     branch: branchName.nullable(),
     warning: text.nullable(),
-    routine: hostRoutine,
+    routine: hostScheduledTask,
   }),
   failure,
 ])

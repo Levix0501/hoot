@@ -189,6 +189,7 @@ import {
   type Side,
   type Size,
 } from './pane-layout'
+import { showScheduledTask } from './scheduled-view-store'
 import {
   CHAT_TABS,
   lastShownFirst,
@@ -600,8 +601,11 @@ export interface AppState {
    * gone once closed; one that cannot start says why and goes.
    */
   newTerminalSession(projectRoot: string, worktreePath: string | null): void
-  /** Opens a saved session the New Worktree dialog made, showing its page. */
-  openCreatedSession(session: SavedSessionInfo): void
+  /**
+   * Opens a saved session the main process just made, as for the New Worktree
+   * dialog, showing its page, or with `show: false`, starting its agent alone.
+   */
+  openCreatedSession(session: SavedSessionInfo, options?: { show?: boolean }): void
   /**
    * Closes a saved session's open session, as its × does. The saved session
    * stays, to continue later.
@@ -620,9 +624,10 @@ export interface AppState {
   archiveSession(id: string): Promise<void>
   /**
    * Brings an archived session back to the sidebar, as the toast's Undo and
-   * the Archive page do; one being archived, once it is.
+   * the Archive page do; one being archived, once it is. Settles with
+   * whether it did, or says why not.
    */
-  unarchiveSession(id: string): Promise<void>
+  unarchiveSession(id: string): Promise<boolean>
   /** Asks for confirmation before an archived session is deleted for good, by its id. */
   requestDeleteArchivedSession(id: string): void
   /**
@@ -787,8 +792,8 @@ export interface AppState {
   showTasks(): void
   /** Shows the tasks of that project with the form a new one is written in beside their list. */
   showNewTask(): void
-  /** Shows the routines of the project the sidebar shows, in a tab of the project's. */
-  showRoutines(): void
+  /** Shows the list of the scheduled tasks of that project, in a tab of the project's. */
+  showScheduled(): void
   /**
    * Shows what a worktree changed, as its Review does, in its row of tabs:
    * in the tab they have there, or in one that opens last in the focused
@@ -1208,7 +1213,7 @@ export function pageFolder(
     case 'new-tab':
       return page.folder
     case 'tasks':
-    case 'routines':
+    case 'scheduled':
       return { projectRoot: page.root, worktreePath: null }
     default:
       return null
@@ -4096,7 +4101,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       })
     },
 
-    openCreatedSession(session) {
+    openCreatedSession(session, { show = true } = {}) {
+      if (!show) {
+        startUnseen(session)
+        return
+      }
       set((state) => ({
         savedSessions: state.savedSessions.some((saved) => saved.id === session.id)
           ? state.savedSessions
@@ -4185,6 +4194,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (!result.ok) {
         toast.error(messages().archive.couldNotUnarchive, { description: result.message })
       }
+      return result.ok
     },
 
     requestDeleteArchivedSession(id) {
@@ -4758,9 +4768,11 @@ export const useAppStore = create<AppState>()((set, get) => {
       showPage(projectPage(project.root, 'tasks'))
     },
 
-    showRoutines() {
+    showScheduled() {
       const project = shownProject(get())
-      if (project !== null) showPage(projectPage(project.root, 'routines'))
+      if (project === null) return
+      showScheduledTask(project.root, undefined)
+      showPage(projectPage(project.root, 'scheduled'))
     },
 
     showChanges(projectRoot, worktreePath) {

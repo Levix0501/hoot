@@ -37,7 +37,7 @@ import {
   renameSession,
   SessionMenuEntries,
 } from './session-menus'
-import { LIGHT_UNDER_CLOSE, SessionArchiveButton, SessionCloseButton } from './session-row-actions'
+import { SessionArchiveButton, SessionCloseButton } from './session-row-actions'
 import {
   BUTTON_TOP,
   ButtonsRoom,
@@ -46,7 +46,6 @@ import {
   PlaceTitle,
   TWO_LINES,
 } from './project-item'
-import { TimeAgo } from './time-ago'
 import { Badge } from './ui/badge'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -209,10 +208,8 @@ export function WorktreeMenuEntries({
  * the session's agent icon, faded while it is closed, and left of it the
  * light of an open one's state (see `LIGHT_LEFT`); its name, which scrolls
  * while the pointer is on the row when it is cut off; and under it, smaller
- * and lighter, the worktree's branch. At its right end, how long an open
- * session's agent has been where it is (see `UiSession.stateSince`), but a
- * Terminal's, or how long ago a closed one was last opened; there, while the
- * pointer is on the row, the open session's close button shows, or the
+ * and lighter, the worktree's branch. While the pointer is on the row, the
+ * open session's close button shows at the end of the name's line, or the
  * closed one's archive button. A click shows the session, or opens it again.
  *
  * The session made first (`first`) goes by the worktree's own name, where it
@@ -269,12 +266,6 @@ export function WorktreeItem({
   const session =
     open !== null ? menuSession(open) : closed !== null ? { savedId: closed.id } : null
   const state = open === null ? null : sessionState(open)
-  const since =
-    open !== null
-      ? open.toolId === 'shell'
-        ? null
-        : open.stateSince
-      : (closed?.lastOpenedAt ?? null)
   const actions = first ? ready : null
   // Its branch or its line of buttons, or both, under its name.
   const stacked = branch !== null || actions !== null
@@ -368,6 +359,7 @@ export function WorktreeItem({
             name={name}
             branch={branch}
             scrolling
+            room={<ButtonsRoom one={worktree.missing} session={session !== null} />}
             below={actions !== null && <WorktreeActionsRoom />}
             marks={
               first && (
@@ -387,20 +379,10 @@ export function WorktreeItem({
             }
             testId="worktree"
           />
-          <ButtonsRoom one={worktree.missing} />
-          {deleting ? (
+          {deleting && (
             <span className="shrink-0 text-xs leading-5" data-testid="worktree-deleting">
               {t.worktrees.deleting}
             </span>
-          ) : since !== null ? (
-            <TimeAgo
-              at={since}
-              className={cn('leading-5', LIGHT_UNDER_CLOSE)}
-              testId="worktree-time"
-            />
-          ) : (
-            // Its session's button's room.
-            session !== null && <span className="size-3 shrink-0" aria-hidden />
           )}
           {open !== null && state !== null && !deleting && (
             <span className="sr-only">{stateDescription(state, open.exit)}</span>

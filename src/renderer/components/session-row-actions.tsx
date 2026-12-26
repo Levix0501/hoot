@@ -5,29 +5,20 @@ import { useAppStore, type UiSession } from '../store/app-store'
 import { SidebarMenuAction } from './ui/sidebar'
 
 /**
- * The class of the light of a session's row in the sidebar, which gives way
- * to the row's close button while the pointer is on the row or the keyboard
- * focus in it; it keeps its room meanwhile, where the close button shows.
+ * Room at the end of a session's name in the sidebar for its row's buttons
+ * while they show: its close or its archive button, or both. It takes back
+ * the gap before it, so that the first of them stands 6px after the name, as
+ * a worktree's do (see `ButtonsRoom`). The rest of the time there is none,
+ * and the name runs on to the row's end.
  */
-export const LIGHT_UNDER_CLOSE =
-  'group-hover/menu-item:invisible group-has-focus-visible/menu-item:invisible'
-
-/**
- * The room a session's row in the sidebar makes for its archive button while
- * the button shows, right after the name, taking back the gap before it: the
- * name ends 8px before the button then, as a worktree's before its buttons,
- * and runs on to the light, or to the row's end, the rest of the time. An
- * open session's archive button shows left of the light, which its close
- * button shows over.
- */
-export function ArchiveButtonRoom({ open }: { open: boolean }) {
+export function SessionButtonsRoom({ both = false }: { both?: boolean }) {
   return (
     <span
       className={cn(
         '-ml-1.5 w-0 shrink-0',
-        open
-          ? 'group-hover/menu-item:w-7.5 group-has-focus-visible/menu-item:w-7.5'
-          : 'group-hover/menu-item:w-6 group-has-focus-visible/menu-item:w-6',
+        both
+          ? 'group-hover/menu-item:w-11.5 group-has-focus-visible/menu-item:w-11.5'
+          : 'group-hover/menu-item:w-5.5 group-has-focus-visible/menu-item:w-5.5',
       )}
       aria-hidden
     />
@@ -35,11 +26,10 @@ export function ArchiveButtonRoom({ open }: { open: boolean }) {
 }
 
 /**
- * The close button of an open session's row in the sidebar, where the row's
- * light is, at its right end: it shows while the pointer is on the row or the
- * keyboard focus in it, and closes the session, its agent with it, where its
- * tab's close button closes the tab alone. `name` is the session's, as its
- * row shows it.
+ * The close button of an open session's row in the sidebar, at its right end:
+ * it shows while the pointer is on the row or the keyboard focus in it, and
+ * closes the session, its agent with it, where its tab's close button closes
+ * the tab alone. `name` is the session's, as its row shows it.
  */
 export function SessionCloseButton({
   session,
@@ -57,9 +47,9 @@ export function SessionCloseButton({
   return (
     <SidebarMenuAction
       showOnHover
-      // The button pointed at stands out on the highlighted row. Centered on
-      // the light, in the middle of the 30px row: 1px higher than shadcn puts
-      // the actions of a row.
+      // The button pointed at stands out on the highlighted row. In the middle
+      // of a row 30px high, which is as high as the name's line with the
+      // padding around it: 1px higher than shadcn puts the actions of a row.
       className={cn(
         'top-1.25 hover:bg-sidebar-foreground/10 peer-data-[size=default]/menu-button:top-1.25',
         className,

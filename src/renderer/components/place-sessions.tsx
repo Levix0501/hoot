@@ -16,14 +16,8 @@ import { asMade, listedSessions } from '../store/worktree-rows'
 import { PLACE_ROW, PlaceTitle, TWO_LINES } from './project-item'
 import { AgentIcon } from './provider-icon'
 import { menuSession, renameSession, SavedSessionMenu, SessionMenu } from './session-menus'
-import {
-  ArchiveButtonRoom,
-  LIGHT_UNDER_CLOSE,
-  SessionArchiveButton,
-  SessionCloseButton,
-} from './session-row-actions'
+import { SessionArchiveButton, SessionButtonsRoom, SessionCloseButton } from './session-row-actions'
 import { StateLight } from './state-light'
-import { TimeAgo } from './time-ago'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
@@ -88,14 +82,12 @@ export function LeftLight({ state, testId }: { state: SessionState; testId: stri
 /**
  * The row of an open session in a project's own folder: the light of its
  * state, then the agent's icon (see `LIGHT_LEFT`), the session's name, and
- * under it the branch checked out in the folder; at the row's right end, how
- * long its agent has been where it is (see `UiSession.stateSince`), which a
- * Terminal session, whose light changes with every command, does not show.
- * While the pointer is on the row, that gives way to its close button, which
- * closes the session, its agent with it, and for a saved session, the archive
- * button shows left of it. Cut off, the name scrolls while the pointer is on
- * the row (see `ScrollingText`). A click shows the session, in a tab of its
- * own, and a double click renames it.
+ * under it the branch checked out in the folder. While the pointer is on the
+ * row, its close button shows at the end of the name's line, which closes the
+ * session, its agent with it, and for a saved session, its archive button
+ * left of that. Cut off, the name scrolls while the pointer is on the row
+ * (see `ScrollingText`). A click shows the session, in a tab of its own, and
+ * a double click renames it.
  */
 export function SessionItem({ session, branch }: { session: UiSession; branch: string | null }) {
   const current = useAppStore((state) => currentSessionId(state) === session.id)
@@ -138,18 +130,13 @@ export function SessionItem({ session, branch }: { session: UiSession; branch: s
             />
             <LeftLight state={state} testId="session-light" />
           </span>
-          <PlaceTitle name={name} branch={branch} scrolling testId="session-item" />
-          {savedId !== null && <ArchiveButtonRoom open />}
-          {session.toolId !== 'shell' && session.stateSince !== null ? (
-            <TimeAgo
-              at={session.stateSince}
-              className={cn('leading-5', LIGHT_UNDER_CLOSE)}
-              testId="session-time"
-            />
-          ) : (
-            // The close button's room.
-            <span className="size-3 shrink-0" aria-hidden />
-          )}
+          <PlaceTitle
+            name={name}
+            branch={branch}
+            scrolling
+            room={<SessionButtonsRoom both={savedId !== null} />}
+            testId="session-item"
+          />
           <span className="sr-only">{stateDescription(state, session.exit)}</span>
         </SidebarMenuButton>
         {/* Their icons as small as the row's. */}
@@ -188,11 +175,10 @@ export const GREY =
 
 /**
  * A closed session's row among those of its project, grey: the agent's icon,
- * faded, the session's name, under it the branch of the folder it ran in, and
- * at its right end how long ago it was last opened. A click opens it again,
- * where it continues its conversation, and its row joins those of the open
- * sessions. While the pointer is on the row, its archive button shows in the
- * place of the time.
+ * faded, the session's name, and under it the branch of the folder it ran in.
+ * A click opens it again, where it continues its conversation, and its row
+ * joins those of the open sessions. While the pointer is on the row, its
+ * archive button shows at the end of the name's line.
  */
 function ClosedSessionItem({ saved }: { saved: SavedSessionInfo }) {
   const openSavedSession = useAppStore((state) => state.openSavedSession)
@@ -223,11 +209,12 @@ function ClosedSessionItem({ saved }: { saved: SavedSessionInfo }) {
               className="size-3.5 opacity-50"
             />
           </span>
-          <PlaceTitle name={name} branch={branch} scrolling testId="closed-session-item" />
-          <TimeAgo
-            at={saved.lastOpenedAt}
-            className={cn('leading-5', LIGHT_UNDER_CLOSE)}
-            testId="closed-session-time"
+          <PlaceTitle
+            name={name}
+            branch={branch}
+            scrolling
+            room={<SessionButtonsRoom />}
+            testId="closed-session-item"
           />
         </SidebarMenuButton>
         {/* Grey as the row, but while the pointer is on it. */}

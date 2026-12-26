@@ -31,8 +31,9 @@ export const BUTTON_TOP = 'top-[5px] peer-data-[size=default]/menu-button:top-[5
 
 /**
  * The class of a place's row, a project's or a worktree's: highlighted also
- * while the pointer is on one of the buttons over it, which leave its light
- * where it is.
+ * while the pointer is on one of the buttons over it. Its padding is the same
+ * with them as without, as it is the name that makes room for them (see
+ * `ButtonsRoom`).
  */
 export const PLACE_ROW =
   'cursor-default group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2'
@@ -41,19 +42,30 @@ export const PLACE_ROW =
 export const TWO_LINES = 'h-auto items-start py-[5px]'
 
 /**
- * Room in a place's row for its buttons while they show, between its name
- * and its light, or the row's end without one: for two of them, or `⋯`
- * alone. It takes back the gap before it, so that the buttons stand 6px
- * after the name and 2px apart (see `buttonsRight`).
+ * Room at the end of a place's name for its row's buttons while they show:
+ * for `⋯` and `+`, or `⋯` alone (`one`), and in a session's row (`session`),
+ * for the session's own after them. It takes back the gap before it, so that
+ * the first of them stands 6px after the name (see `buttonsRight`). The rest
+ * of the time there is none, and the name runs on to the row's end.
  */
-export function ButtonsRoom({ one = false }: { one?: boolean }) {
+export function ButtonsRoom({
+  one = false,
+  session = false,
+}: {
+  one?: boolean
+  session?: boolean
+}) {
   return (
     <span
       className={cn(
-        '-ml-1.5 w-0 shrink-0',
-        one
-          ? 'group-hover/menu-item:w-6.5 group-has-focus-visible/menu-item:w-6.5 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-6.5'
-          : 'group-hover/menu-item:w-12 group-has-focus-visible/menu-item:w-12 group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-12',
+        '-ml-1.5 w-0 shrink-0 group-hover/menu-item:w-(--room) group-has-focus-visible/menu-item:w-(--room) group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:w-(--room)',
+        session
+          ? one
+            ? '[--room:--spacing(11)]'
+            : '[--room:--spacing(16.5)]'
+          : one
+            ? '[--room:--spacing(6.5)]'
+            : '[--room:--spacing(12)]',
       )}
       aria-hidden
     />
@@ -61,25 +73,30 @@ export function ButtonsRoom({ one = false }: { one?: boolean }) {
 }
 
 /**
- * How far from a place's row's right end its buttons stand, in the room the
- * row makes for them (see `ButtonsRoom`): the last one, `+`, or `⋯` alone,
- * 6px before the light while the row shows one, else at the row's padding;
+ * How far from a place's row's right end its buttons stand, in the room its
+ * name makes for them (see `ButtonsRoom`): the last one, `+`, or `⋯` alone,
+ * 2px before the session's own in a session's row, else at the row's padding;
  * the one before it 2px further left.
  */
-export function buttonsRight(lit: boolean): { last: string; first: string } {
-  return lit ? { last: 'right-6.5', first: 'right-12' } : { last: 'right-2', first: 'right-7.5' }
+export function buttonsRight(session: boolean): { last: string; first: string } {
+  return session
+    ? { last: 'right-6.5', first: 'right-12' }
+    : { last: 'right-2', first: 'right-7.5' }
 }
 
 /**
  * A place's name, cut off at the end, or with `scrolling`, scrolling while
  * the pointer is on its row (see `ScrollingText`), and whatever marks it
  * beside it; under them, smaller and lighter, its branch, unless `branch`
- * is `null`; and under that, what `below` holds.
+ * is `null`; and under that, what `below` holds. The row's buttons are on
+ * the name's line alone, where `room` keeps clear of them (see
+ * `ButtonsRoom`): the branch shows as much with them as without.
  */
 export function PlaceTitle({
   name,
   branch,
   marks,
+  room,
   below,
   scrolling = false,
   testId,
@@ -87,6 +104,7 @@ export function PlaceTitle({
   name: string
   branch: string | null
   marks?: ReactNode
+  room?: ReactNode
   below?: ReactNode
   scrolling?: boolean
   /** The prefix of the test ids of its name and branch. */
@@ -105,6 +123,7 @@ export function PlaceTitle({
           </span>
         )}
         {marks}
+        {room}
       </span>
       {branch !== null && (
         <span
@@ -271,9 +290,9 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
                 </Badge>
               )
             }
+            room={<ButtonsRoom one={missing} />}
             testId="project"
           />
-          <ButtonsRoom one={missing} />
         </SidebarMenuButton>
 
         <DropdownMenu>

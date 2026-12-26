@@ -77,6 +77,7 @@ export const UNTIMED_HOST_CALLS = [
   'deleteWorktree',
   'sendIssueToAgent',
   'runRoutine',
+  'moveEntries',
   'addIssueMedia',
   'sendIssueChat',
 ] as const

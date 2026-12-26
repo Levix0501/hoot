@@ -522,6 +522,14 @@ export const ptBR: Messages = {
     couldNotTrash: (name, trash) => `Não foi possível mover “${name}” para ${theTrash(trash)}.`,
     couldNotTrashItems: (count, trash) =>
       `Não foi possível mover ${items(count)} para ${theTrash(trash)}.`,
+    movedTo: (place) => `Movido para “${place}”`,
+    movedToTop: 'Movido para o nível superior',
+    movedBack: 'Movido de volta',
+    linksUpdated: (count) =>
+      `Links atualizados em ${count === 1 ? '1 outro arquivo' : `outros ${count} arquivos`}`,
+    couldNotMove: (name) => `Não foi possível mover “${name}”.`,
+    couldNotMoveItems: (count) => `Não foi possível mover ${items(count)}.`,
+    couldNotUpdateLinks: 'Não foi possível atualizar os links destes arquivos.',
     exists: (path) => `“${path}” já existe.`,
     gone: (path) => `“${path}” não existe mais.`,
     notFolder: (path) => `“${path}” não é uma pasta.`,

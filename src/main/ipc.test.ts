@@ -501,6 +501,12 @@ const mirror = {
   ),
   createEntry: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'created' })),
   renameEntry: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({ kind: 'renamed' })),
+  moveEntries: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
+    kind: 'moved',
+    failed: [],
+    changed: [],
+    unchanged: [],
+  })),
   trashEntries: vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
     kind: 'trashed',
     failed: [],
@@ -1428,12 +1434,20 @@ describe("the file panel's messages", () => {
     ).toEqual({ kind: 'error', message: 'Not a file of the panel.' })
   })
 
-  it('create, rename and delete only in a folder the panel may show', async () => {
+  it('create, rename, move and delete only in a folder the panel may show', async () => {
     const refused = { kind: 'error', message: 'This folder is no longer in Hoot.' }
     expect(await invoke(IpcChannel.createEntry, '/elsewhere', null, 'a.ts')).toEqual(refused)
     expect(await invoke(IpcChannel.renameEntry, '/elsewhere', null, 'a.ts', 'b.ts')).toEqual(
       refused,
     )
+    const moves = [{ from: 'a.ts', to: 'src/a.ts' }]
+    expect(await invoke(IpcChannel.moveEntries, project.root, '/work/other', moves, [])).toEqual(
+      refused,
+    )
+    expect(await invoke(IpcChannel.moveEntries, project.root, null, ['a.ts'], [])).toEqual({
+      kind: 'error',
+      message: 'Not entries of the panel.',
+    })
     expect(await invoke(IpcChannel.trashEntries, project.root, '/work/other', ['a.ts'])).toEqual(
       refused,
     )
@@ -1446,6 +1460,45 @@ describe("the file panel's messages", () => {
       message: 'Not entries of the panel.',
     })
     expect(electron.shell.trashItem).not.toHaveBeenCalled()
+  })
+
+  it('move entries one after another, with the links that lead to them', async () => {
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-')))
+    const read = (entry: string) => fs.readFileSync(path.join(folder, entry), 'utf8')
+    try {
+      for (const directory of ['docs', '2026']) fs.mkdirSync(path.join(folder, directory))
+      for (const [name, text] of [
+        ['a.md', '[b](b.md)'],
+        ['b.md', '[a](a.md)'],
+        ['top.md', '[a](a.md) [b](b.md)'],
+      ] as const) {
+        fs.writeFileSync(path.join(folder, name), text)
+      }
+      const root = saved.projectRoot
+      folderAccess.folder.mockImplementation(async (asked) => (asked === root ? folder : null))
+      worktrees.listing
+        .mockResolvedValueOnce({ files: ['a.md', 'b.md', 'top.md'], changed: [] })
+        .mockResolvedValueOnce({ files: ['docs/a.md', 'b.md', 'top.md'], changed: [] })
+      const move = (from: string, to: string) =>
+        invoke(IpcChannel.moveEntries, root, null, [{ from, to }], [])
+      const results = await Promise.all([move('a.md', 'docs/a.md'), move('b.md', '2026/b.md')])
+      expect(results).toMatchObject([
+        { kind: 'moved', failed: [], unchanged: [] },
+        { kind: 'moved', failed: [], unchanged: [] },
+      ])
+      expect(read('docs/a.md')).toBe('[b](../2026/b.md)')
+      expect(read('2026/b.md')).toBe('[a](../docs/a.md)')
+      expect(read('top.md')).toBe('[a](docs/a.md) [b](2026/b.md)')
+      // One that fails holds up none after it.
+      folderAccess.folder.mockRejectedValueOnce(new Error('The disk is gone.'))
+      const failing = move('docs/a.md', 'a.md')
+      const next = move('2026/b.md', 'b.md')
+      await expect(failing).rejects.toThrow('The disk is gone.')
+      expect(await next).toMatchObject({ kind: 'moved', failed: [] })
+      expect(fs.existsSync(path.join(folder, 'b.md'))).toBe(true)
+    } finally {
+      await removeTestFolder(folder)
+    }
   })
 
   it('move entries to the Trash as the system does', async () => {
@@ -3455,6 +3508,9 @@ describe("the files of the folders of other computers' projects", () => {
     await invoke(IpcChannel.writeFile, root, null, 'a.ts', 'x', version, false)
     await invoke(IpcChannel.createEntry, root, null, 'b.ts')
     await invoke(IpcChannel.renameEntry, root, null, 'b.ts', 'c.ts')
+    const moves = [{ from: 'c.ts', to: 'src/c.ts' }]
+    const earlier = [{ document: 'a.md', addresses: [{ from: 'c.ts', to: 'src/c.ts' }] }]
+    await invoke(IpcChannel.moveEntries, root, null, moves, earlier)
     await invoke(IpcChannel.trashEntries, root, null, ['c.ts'])
     const picture = new Uint8Array([1])
     await invoke(IpcChannel.addFile, root, null, 'a.md', 'a.png', picture, '/Users/here/a.png')
@@ -3463,6 +3519,7 @@ describe("the files of the folders of other computers' projects", () => {
     expect(mirror.writeFile).toHaveBeenCalledWith(root, null, 'a.ts', 'x', version, false)
     expect(mirror.createEntry).toHaveBeenCalledWith(root, null, 'b.ts')
     expect(mirror.renameEntry).toHaveBeenCalledWith(root, null, 'b.ts', 'c.ts')
+    expect(mirror.moveEntries).toHaveBeenCalledWith(root, null, moves, earlier)
     expect(mirror.trashEntries).toHaveBeenCalledWith(root, null, ['c.ts'])
     expect(await invoke(IpcChannel.listFiles, root, null)).toEqual({ files: ['b.ts'], changed: [] })
     const found = { path: 'b.ts', folder: '' }

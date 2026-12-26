@@ -16,11 +16,14 @@ import type { PrimaryModifier } from './shortcuts'
 import type { FilePanelLayout } from './file-panel'
 import type {
   AddFileResult,
+  AddressChanges,
   CreateEntryResult,
+  EntryMove,
   FileVersion,
   FolderListing,
   FoundFile,
   ListFolderResult,
+  MoveEntriesResult,
   PanelFolder,
   ReadFileResult,
   RenameEntryResult,
@@ -449,6 +452,7 @@ export const IpcChannel = {
   copyFilePath: 'files:copy-path',
   createEntry: 'files:create',
   renameEntry: 'files:rename',
+  moveEntries: 'files:move',
   trashEntries: 'files:trash',
   openFiles: 'files:open',
   openNamedFile: 'files:open-named',
@@ -1059,6 +1063,17 @@ export interface HootApi {
   createEntry(folder: PanelFolder, entry: string): Promise<CreateEntryResult>
   /** Renames an entry of a file panel's folder, never over another entry. */
   renameEntry(folder: PanelFolder, from: string, to: string): Promise<RenameEntryResult>
+  /**
+   * Moves entries of a file panel's folder within it, never over another
+   * entry, and changes the folder's Markdown documents so that their links and
+   * pictures lead where they did. `earlier` is what an earlier move changed in
+   * them, for one that takes it back.
+   */
+  moveEntries(
+    folder: PanelFolder,
+    moves: readonly EntryMove[],
+    earlier: readonly AddressChanges[],
+  ): Promise<MoveEntriesResult>
   /** Moves entries of a file panel's folder to the Trash (the Recycle Bin on Windows). */
   trashEntries(folder: PanelFolder, entries: string[]): Promise<TrashEntriesResult>
   /**

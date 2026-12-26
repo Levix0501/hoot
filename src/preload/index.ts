@@ -238,6 +238,14 @@ const api: HootApi = {
     ipcRenderer.invoke(IpcChannel.createEntry, folder.projectRoot, folder.worktreePath, entry),
   renameEntry: (folder, from, to) =>
     ipcRenderer.invoke(IpcChannel.renameEntry, folder.projectRoot, folder.worktreePath, from, to),
+  moveEntries: (folder, moves, earlier) =>
+    ipcRenderer.invoke(
+      IpcChannel.moveEntries,
+      folder.projectRoot,
+      folder.worktreePath,
+      moves,
+      earlier,
+    ),
   trashEntries: (folder, entries) =>
     ipcRenderer.invoke(IpcChannel.trashEntries, folder.projectRoot, folder.worktreePath, entries),
   openFiles: (paths) => ipcRenderer.send(IpcChannel.openFiles, paths),

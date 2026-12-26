@@ -6,11 +6,14 @@ import {
   isFolderPath,
   MAX_OPENED_FILE_BYTES,
   type AddFileResult,
+  type AddressChanges,
   type CreateEntryResult,
+  type EntryMove,
   type FileVersion,
   type FolderListing,
   type FoundFile,
   type ListFolderResult,
+  type MoveEntriesResult,
   type ReadFileResult,
   type RenameEntryResult,
   type TrashEntriesResult,
@@ -220,6 +223,13 @@ export interface HostFunctions {
     from: string,
     to: string,
   ): Promise<RenameEntryResult>
+  /** Moves entries within the folder, with the links and pictures that lead to them and from them. */
+  moveEntries(
+    root: string,
+    worktreePath: string | null,
+    moves: readonly EntryMove[],
+    earlier: readonly AddressChanges[],
+  ): Promise<MoveEntriesResult>
   /** Moves entries to the host's Trash. */
   trashEntries(
     root: string,
@@ -342,7 +352,8 @@ export const HOST_EVENTS = [
  * The host's functions whose answer a call waits for as long as the
  * connection stays up, rather than `CALL_TIMEOUT_MS`: those that run Git
  * there, which may take minutes, as making a worktree does, and which the
- * host's own window waits for without a limit too; and adding a picture or a
+ * host's own window waits for without a limit too; moving entries, which
+ * takes as long as there are documents to read; and adding a picture or a
  * video to an issue there, which takes as long as the file is large; and a
  * turn of the agent that writes issues, which takes as long as it works.
  */
@@ -356,6 +367,7 @@ export const UNTIMED_HOST_CALLS: readonly (keyof HostFunctions)[] = [
   'deleteWorktree',
   'sendIssueToAgent',
   'runRoutine',
+  'moveEntries',
   'addIssueMedia',
   'sendIssueChat',
 ]
@@ -796,6 +808,24 @@ export const hostRenameEntryResult = z.union([
   z.object({ kind: z.literal('missing') }),
   filesFailure,
 ]) satisfies z.ZodType<RenameEntryResult>
+
+/** What moving entries changed in a document: also what a client gives to have it back. */
+export const addressChanges = z.object({
+  document: hostEntryPath,
+  addresses: z
+    .array(z.object({ from: z.string().max(16_384), to: z.string().max(16_384) }))
+    .max(100_000),
+}) satisfies z.ZodType<AddressChanges>
+
+export const hostMoveEntriesResult = z.union([
+  z.object({
+    kind: z.literal('moved'),
+    failed: z.array(z.object({ entry: hostEntryPath, message: text })).max(10_000),
+    changed: z.array(addressChanges).max(100_000),
+    unchanged: z.array(hostEntryPath).max(100_000),
+  }),
+  filesFailure,
+]) satisfies z.ZodType<MoveEntriesResult>
 
 export const hostTrashEntriesResult = z.union([
   z.object({

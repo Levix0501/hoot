@@ -507,6 +507,15 @@ export const es: Messages = {
     couldNotTrash: (name, trash) => `No se pudo mover “${name}” a la ${trash}.`,
     couldNotTrashItems: (count, trash) =>
       `No se ${count === 1 ? 'pudo' : 'pudieron'} mover ${countItems(count)} a la ${trash}.`,
+    movedTo: (place) => `Movido a “${place}”`,
+    movedToTop: 'Movido al nivel superior',
+    movedBack: 'Devuelto a su lugar',
+    linksUpdated: (count) =>
+      `Enlaces actualizados en ${count === 1 ? '1 archivo más' : `${count} archivos más`}`,
+    couldNotMove: (name) => `No se pudo mover “${name}”.`,
+    couldNotMoveItems: (count) =>
+      `No se ${count === 1 ? 'pudo' : 'pudieron'} mover ${countItems(count)}.`,
+    couldNotUpdateLinks: 'No se pudieron actualizar los enlaces de estos archivos.',
     exists: (path) => `“${path}” ya existe.`,
     gone: (path) => `“${path}” ya no existe.`,
     notFolder: (path) => `“${path}” no es una carpeta.`,

@@ -530,6 +530,14 @@ export const ru: Messages = {
     couldNotTrash: (name, trash) => `Не удалось переместить «${name}» в ${toTrash(trash)}.`,
     couldNotTrashItems: (count, trash) =>
       `Не удалось переместить ${items(count)} в ${toTrash(trash)}.`,
+    movedTo: (place) => `Перемещено в «${place}»`,
+    movedToTop: 'Перемещено на верхний уровень',
+    movedBack: 'Возвращено на место',
+    linksUpdated: (count) =>
+      `Ссылки обновлены еще в ${count} ${many(count, 'файле', 'файлах', 'файлах')}`,
+    couldNotMove: (name) => `Не удалось переместить «${name}».`,
+    couldNotMoveItems: (count) => `Не удалось переместить ${items(count)}.`,
+    couldNotUpdateLinks: 'Не удалось обновить ссылки в этих файлах.',
     exists: (path) => `«${path}» уже существует.`,
     gone: (path) => `«${path}» больше не существует.`,
     notFolder: (path) => `«${path}»\u00a0— не папка.`,

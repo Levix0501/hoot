@@ -38,6 +38,14 @@ describe('fileTreeShortcut on macOS', () => {
     expect(press('Delete', 'meta')).toBeNull()
   })
 
+  it('undoes with ⌘Z', () => {
+    expect(press('z', 'meta', { meta: true })).toBe('undo')
+    // With Caps Lock.
+    expect(press('Z', 'meta', { meta: true })).toBe('undo')
+    expect(press('z', 'meta')).toBeNull()
+    expect(press('z', 'meta', { ctrl: true })).toBeNull()
+  })
+
   it('takes Return or ⌘↓ with another modifier for nothing', () => {
     for (const modifiers of [{ meta: true }, { shift: true }, { ctrl: true }, { alt: true }]) {
       expect(press('Enter', 'meta', modifiers)).toBeNull()
@@ -45,12 +53,14 @@ describe('fileTreeShortcut on macOS', () => {
     for (const modifiers of [{ shift: true }, { ctrl: true }, { alt: true }]) {
       expect(press('ArrowDown', 'meta', { meta: true, ...modifiers })).toBeNull()
       expect(press('Backspace', 'meta', { meta: true, ...modifiers })).toBeNull()
+      expect(press('z', 'meta', { meta: true, ...modifiers })).toBeNull()
     }
   })
 
-  it('renames and deletes once for a held key', () => {
+  it('renames, deletes and undoes once for a held key', () => {
     expect(press('Enter', 'meta', {}, { repeat: true })).toBeNull()
     expect(press('Backspace', 'meta', { meta: true }, { repeat: true })).toBeNull()
+    expect(press('z', 'meta', { meta: true }, { repeat: true })).toBeNull()
   })
 })
 
@@ -71,6 +81,15 @@ describe('fileTreeShortcut on Windows and Linux', () => {
     expect(press('Delete', 'ctrl', { shift: true })).toBeNull()
     expect(press('Delete', 'ctrl', {}, { repeat: true })).toBeNull()
     expect(press('Backspace', 'ctrl', { ctrl: true })).toBeNull()
+  })
+
+  it('undoes with Ctrl+Z', () => {
+    expect(press('z', 'ctrl', { ctrl: true })).toBe('undo')
+    expect(press('Z', 'ctrl', { ctrl: true })).toBe('undo')
+    expect(press('z', 'ctrl')).toBeNull()
+    expect(press('z', 'ctrl', { meta: true })).toBeNull()
+    expect(press('Z', 'ctrl', { ctrl: true, shift: true })).toBeNull()
+    expect(press('z', 'ctrl', { ctrl: true }, { repeat: true })).toBeNull()
   })
 })
 

@@ -20,6 +20,13 @@ ignoredBuiltDependencies:
 # app.asar.unpacked already, as the pty host daemon of a packaged Hoot loads it, and the path it
 # gets does not exist, so on macOS no session could start. Only lib/unixTerminal.js, the file
 # that runs, is patched. Remove the patch once a published node-pty has the fix.
+#
+# A fix to @pierre/trees, still missing in 1.5.0: a drag in the tree ended, for the tree, as soon as
+# any row came or went, as the rows of a folder do that opens under the pointer and is read then, so
+# that nothing could be dropped in it. It now goes on for as long as the rows dragged are there.
+# Only dist/model/FileTreeController.js is patched. Remove the patch once a published @pierre/trees
+# has the fix.
 patchedDependencies:
+  '@pierre/trees@1.0.0-beta.6': patches/@pierre__trees@1.0.0-beta.6.patch
   '@xterm/xterm@6.1.0-beta.340': patches/@xterm__xterm@6.1.0-beta.340.patch
   node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch

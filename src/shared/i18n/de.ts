@@ -520,6 +520,15 @@ export const de: Messages = {
     couldNotTrash: (name, trash) => `„${name}“ konnte nicht in den ${trash} verschoben werden.`,
     couldNotTrashItems: (count, trash) =>
       `${count === 1 ? '1 Element konnte' : `${count} Elemente konnten`} nicht in den ${trash} verschoben werden.`,
+    movedTo: (place) => `Nach „${place}“ verschoben`,
+    movedToTop: 'Auf die oberste Ebene verschoben',
+    movedBack: 'Wieder zurückverschoben',
+    linksUpdated: (count) =>
+      `Links in ${count === 1 ? '1 weiteren Datei' : `${count} weiteren Dateien`} aktualisiert`,
+    couldNotMove: (name) => `„${name}“ konnte nicht verschoben werden.`,
+    couldNotMoveItems: (count) =>
+      `${count === 1 ? '1 Element konnte' : `${count} Elemente konnten`} nicht verschoben werden.`,
+    couldNotUpdateLinks: 'Die Links in diesen Dateien konnten nicht aktualisiert werden.',
     exists: (path) => `„${path}“ existiert bereits.`,
     gone: (path) => `„${path}“ ist nicht mehr vorhanden.`,
     notFolder: (path) => `„${path}“ ist kein Ordner.`,

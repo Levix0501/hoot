@@ -4,11 +4,14 @@ import { z } from 'zod'
 import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
 import type {
   AddFileResult,
+  AddressChanges,
   CreateEntryResult,
+  EntryMove,
   FileVersion,
   FolderListing,
   FoundFile,
   ListFolderResult,
+  MoveEntriesResult,
   ReadFileResult,
   RenameEntryResult,
   TrashEntriesResult,
@@ -62,6 +65,7 @@ import {
   hostListedFile,
   hostListFolderResult,
   hostMergeWorktreeResult,
+  hostMoveEntriesResult,
   hostNewWorktreeOptionsResult,
   hostPath,
   hostProjectFolder,
@@ -759,6 +763,18 @@ export class ComputerMirror {
     )
   }
 
+  /** Moves entries of a folder there within it (see `HootApi.moveEntries`). */
+  moveEntries(
+    root: string,
+    worktreePath: string | null,
+    moves: readonly EntryMove[],
+    earlier: readonly AddressChanges[],
+  ): Promise<MoveEntriesResult> {
+    return this.askFiles(root, worktreePath, hostMoveEntriesResult, (rpc, ...folder) =>
+      rpc.moveEntries(...folder, moves, earlier),
+    )
+  }
+
   /** Moves entries of a folder there to the computer's Trash. */
   trashEntries(
     root: string,
@@ -921,7 +937,11 @@ export class ComputerMirror {
   /** What a call that failed says: the connection closed, or the call took too long. */
   private failed(error: unknown): string {
     if (this.rpc === null) return messages().computers.connectionToClosed(this.options.name())
-    return error instanceof Error ? error.message : String(error)
+    const message = error instanceof Error ? error.message : String(error)
+    // An older Hoot does not do all that this one asks for.
+    return /^\[birpc\] function "\w+" not found$/.test(message)
+      ? messages().computers.problems.updateThere
+      : message
   }
 
   /** A path of the computer's as the window knows it. */

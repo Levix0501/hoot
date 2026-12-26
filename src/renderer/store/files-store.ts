@@ -1,5 +1,7 @@
 import { getFiletypeFromFileName } from '@pierre/diffs'
 import { EditStateManager } from '@pierre/diffs/edit'
+import { FolderInputIcon } from 'lucide-react'
+import { createElement } from 'react'
 import { create } from 'zustand'
 import { trashName } from '../../shared/file-manager'
 import { FILE_TREE_WIDTH, fileTreeWidthWithin, type FilePanelLayout } from '../../shared/file-panel'
@@ -16,6 +18,9 @@ import {
   parentPath,
   renamedFile,
   renamedPath,
+  shownPath,
+  type AddressChanges,
+  type EntryMove,
   type FileVersion,
   type PanelFolder,
   type ReadFileResult,
@@ -45,6 +50,9 @@ export const MARKDOWN_PREVIEW_MAX_LENGTH = 500_000
  * milliseconds: not while the user is typing.
  */
 const CONFLICT_TYPING_DELAY_MS = 550
+
+/** How many of the files whose links could not be updated a toast names. */
+const FILES_NAMED = 5
 
 /** An open text file: what the file held, what the editor holds, and how saving goes. */
 export interface OpenText {
@@ -175,7 +183,8 @@ export interface FilesState {
    * Closes the open files of a folder that left Hoot, a worktree Git no
    * longer lists or a removed project's folder, without asking: edits not
    * saved yet are saved first, as they would be a moment later, where the
-   * folder is still there.
+   * folder is still there. No move made in it is taken back after that, as
+   * another worktree may come to its path.
    */
   closeFolderFiles(key: string): void
   confirmDiscard(): void
@@ -215,6 +224,19 @@ export interface FilesState {
    * cannot have that one. `null` keeps the file's name as it was.
    */
   finishRenaming(name: string | null): Promise<void>
+  /**
+   * Moves entries into another of the folder's folders, with the tabs of
+   * their files, which keep their edits; the links and pictures of the
+   * folder's Markdown files go on leading where they did. A toast says so,
+   * with a button that takes it back, and why an entry did not move. Resolves
+   * with those of `moves` that did.
+   */
+  moveEntries(folder: PanelFolder, moves: readonly EntryMove[]): Promise<readonly EntryMove[]>
+  /**
+   * Takes back the last move in a folder, once it is over if it is under way,
+   * unless the folder's entries changed otherwise since.
+   */
+  undoMove(folder: PanelFolder): void
   /** Asks the user whether to move entries of a folder, and what is in them, to the Trash. */
   requestDelete(folder: PanelFolder, entries: readonly string[]): void
   /**
@@ -354,6 +376,13 @@ const lastEdits = new Map<string, number>()
  * nothing saves them, or looks at their file again, meanwhile.
  */
 const held = new Set<string>()
+/**
+ * How to take back the moves made in each folder, by folder key, the last one
+ * last, also one under way: none from before its entries changed otherwise.
+ */
+const undos = new Map<string, (() => void)[]>()
+/** The last move in each folder, or the taking back of one, by folder key: each waits for the one before it. */
+const lastMoves = new Map<string, Promise<unknown>>()
 /** The entries last followed, so that the same ones are not asked for again. */
 let watched = ''
 /** The tab whose editor takes the keyboard focus once it is on screen. */
@@ -368,17 +397,13 @@ export function folderTree(folder: PanelFolder): FolderTree {
       onExpandedChange: () => followShownEntries(),
       create: (entry) => useFilesStore.getState().createEntry(folder, entry),
       rename: (from, to) => useFilesStore.getState().renameEntry(folder, from, to),
+      move: (moves) => useFilesStore.getState().moveEntries(folder, moves),
       refused: (naming, entry, message) =>
         toast.error(namingFailure(naming, entry), { description: message }),
     })
     trees.set(key, tree)
   }
   return tree
-}
-
-/** An entry's path as messages show it: a folder's without its last `/`. */
-function shownPath(entry: string): string {
-  return isFolderPath(entry) ? entry.slice(0, -1) : entry
 }
 
 /** What a toast says when a name typed into the tree could not be taken. */
@@ -462,6 +487,16 @@ function forgetEditState(id: number, generation: number): void {
     editStateReleases.delete(stateKey)
     letGo?.()
   }, 0)
+}
+
+/** Runs a move in a folder, or the taking back of one, once those before it are over. */
+function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const turn = (lastMoves.get(key) ?? Promise.resolve()).then(work)
+  lastMoves.set(
+    key,
+    turn.catch(() => undefined),
+  )
+  return turn
 }
 
 function clearAutosave(key: string, path: string): void {
@@ -811,12 +846,84 @@ export const useFilesStore = create<FilesState>()((set, get) => {
   }
 
   /**
+   * Moves entries of a folder, and gives the tabs of their files their new
+   * paths. The folder's open Markdown files, whose links it may change, are
+   * saved before and show their new text after. `earlier` is what an earlier
+   * move changed in them, for one that takes it back.
+   */
+  const move = async (
+    folder: PanelFolder,
+    moves: readonly EntryMove[],
+    earlier: readonly AddressChanges[],
+  ): Promise<{ moved: EntryMove[]; changed: AddressChanges[] }> => {
+    const key = folderKey(folder)
+    const t = messages()
+    const failed: { entry: string; message: string }[] = []
+    const asked = moves.filter(({ from, to }) => {
+      // The tab of a file that is gone keeps its name and its text.
+      const taken = openPathsIn(key, [from])
+        .map((path) => renamedPath(path, from, to)!)
+        .find((path) => findTab(key, path) !== undefined)
+      if (taken !== undefined) failed.push({ entry: from, message: t.files.exists(taken) })
+      return taken === undefined
+    })
+    const going = openPathsIn(
+      key,
+      asked.map(({ from }) => from),
+    )
+    const documents = (get().folders[key]?.tabs ?? [])
+      .map((tab) => tab.path)
+      .filter((path) => isMarkdownPath(path) && !isOutsidePath(path))
+    const paths = [...new Set([...going, ...documents])]
+    await Promise.all(paths.map((path) => save(key, path)))
+    await hold(key, paths)
+    const result = await api
+      .moveEntries(folder, asked, earlier)
+      .catch((error: unknown) => ({ kind: 'error' as const, message: errorMessage(error) }))
+    failed.push(
+      ...(result.kind === 'error'
+        ? asked.map(({ from }) => ({ entry: from, message: result.message }))
+        : result.failed),
+    )
+    const stayed = new Set(failed.map(({ entry }) => entry))
+    const moved = asked.filter(({ from }) => !stayed.has(from))
+    const renames = new Map<string, string>()
+    for (const path of going) {
+      const to = moved.map((entry) => renamedPath(path, entry.from, entry.to)).find(Boolean)
+      if (to) renames.set(path, to)
+    }
+    for (const path of paths) held.delete(tabKey(key, path))
+    if (renames.size > 0) fileTabsRenamer(key, renames)
+    unhold(
+      key,
+      paths.map((path) => renames.get(path) ?? path),
+    )
+    const [first] = failed
+    if (first !== undefined) {
+      const title =
+        failed.length === 1
+          ? t.files.couldNotMove(entryName(first.entry))
+          : t.files.couldNotMoveItems(failed.length)
+      toast.error(title, { description: first.message })
+    }
+    if (result.kind === 'error') return { moved, changed: [] }
+    if (result.unchanged.length > 0) {
+      const named = result.unchanged.slice(0, FILES_NAMED).join(t.common.listComma)
+      toast.warning(t.files.couldNotUpdateLinks, {
+        description: result.unchanged.length > FILES_NAMED ? `${named}…` : named,
+      })
+    }
+    return { moved, changed: result.changed }
+  }
+
+  /**
    * Moves entries of a folder to the Trash, then closes the tabs of the
    * files that went with them, without saving them; says which entries did
    * not go, whose tabs stay.
    */
   const trash = async (folder: PanelFolder, entries: readonly string[]): Promise<void> => {
     const key = folderKey(folder)
+    undos.delete(key)
     const paths = openPathsIn(key, entries)
     await hold(key, paths)
     const result = await api
@@ -976,6 +1083,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     },
 
     closeFolderFiles(key) {
+      undos.delete(key)
       const files = get().folders[key]
       if (files === undefined || files.tabs.length === 0) return
       for (const tab of files.tabs) {
@@ -1068,6 +1176,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     },
 
     async createEntry(folder, entry) {
+      undos.delete(folderKey(folder))
       const result = await api
         .createEntry(folder, entry)
         .catch((error: unknown) => ({ kind: 'error' as const, message: errorMessage(error) }))
@@ -1103,6 +1212,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
 
     async renameEntry(folder, from, to) {
       const key = folderKey(folder)
+      undos.delete(key)
       const paths = openPathsIn(key, [from])
       const renames = new Map(paths.map((path) => [path, renamedPath(path, from, to)!]))
       // The tab of a file that is gone keeps its name and its text.
@@ -1130,6 +1240,50 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       if (renames.size > 0) fileTabsRenamer(key, renames)
       unhold(key, [...renames.values()])
       return true
+    },
+
+    async moveEntries(folder, moves) {
+      const key = folderKey(folder)
+      const t = messages()
+      const moving = inTurn(key, () => move(folder, moves, []))
+      let shown: string | number | null = null
+      let takenBack = false
+      const forgetUndo = () =>
+        undos.set(key, undos.get(key)?.filter((other) => other !== undo) ?? [])
+      const undo = () => {
+        if (takenBack) return
+        takenBack = true
+        forgetUndo()
+        if (shown !== null) toast.dismiss(shown)
+        void inTurn(key, async () => {
+          const { moved, changed } = await moving
+          const back = moved.map(({ from, to }) => ({ from: to, to: from }))
+          await folderTree(folder).moveEntries(back, async (entries) => {
+            const taken = await move(folder, entries, changed)
+            if (taken.moved.length > 0) toast.info(t.files.movedBack)
+            return taken.moved
+          })
+        })
+      }
+      undos.set(key, [...(undos.get(key) ?? []), undo])
+      const { moved, changed } = await moving
+      const [first] = moved
+      if (first === undefined) forgetUndo()
+      if (first === undefined || takenBack) return moved
+      const into = parentPath(first.to)
+      const others = changed.filter(
+        ({ document }) => !moved.some(({ to }) => isInEntry(document, to)),
+      )
+      shown = toast.info(into === '' ? t.files.movedToTop : t.files.movedTo(shownPath(into)), {
+        icon: createElement(FolderInputIcon),
+        description: others.length > 0 ? t.files.linksUpdated(others.length) : undefined,
+        action: { label: t.common.undo, onClick: undo },
+      })
+      return moved
+    },
+
+    undoMove(folder) {
+      undos.get(folderKey(folder))?.at(-1)?.()
     },
 
     renameTabs(key, renames) {

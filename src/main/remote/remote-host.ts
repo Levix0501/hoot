@@ -686,6 +686,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
         entryLocation: (...args) => api().entryLocation(...args),
         createEntry: (...args) => api().createEntry(...args),
         renameEntry: (...args) => api().renameEntry(...args),
+        moveEntries: (...args) => api().moveEntries(...args),
         trashEntries: (...args) => api().trashEntries(...args),
         newWorktreeOptions: (...args) => api().newWorktreeOptions(...args),
         worktreeSubmodules: (...args) => api().worktreeSubmodules(...args),

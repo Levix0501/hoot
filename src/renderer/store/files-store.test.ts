@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
+  AddressChanges,
   CreateEntryResult,
+  EntryMove,
+  MoveEntriesResult,
   PanelFolder,
   ReadFileResult,
   RenameEntryResult,
+  TrashEntriesResult,
+  WriteFileResult,
 } from '../../shared/files'
 import { setLanguage } from '../../shared/i18n/set-language'
 import type { ToastOptions } from '../lib/toast'
@@ -16,16 +21,42 @@ const { api, toast } = vi.hoisted(() => {
       createEntry: vi.fn<(folder: PanelFolder, entry: string) => Promise<CreateEntryResult>>(),
       renameEntry:
         vi.fn<(folder: PanelFolder, from: string, to: string) => Promise<RenameEntryResult>>(),
+      moveEntries:
+        vi.fn<
+          (
+            folder: PanelFolder,
+            moves: readonly EntryMove[],
+            earlier: readonly AddressChanges[],
+          ) => Promise<MoveEntriesResult>
+        >(),
+      trashEntries:
+        vi.fn<(folder: PanelFolder, entries: string[]) => Promise<TrashEntriesResult>>(),
       readFile: vi.fn<(folder: PanelFolder, path: string) => Promise<ReadFileResult>>(),
+      writeFile:
+        vi.fn<(folder: PanelFolder, path: string, content: string) => Promise<WriteFileResult>>(),
       watchFiles: vi.fn<() => void>(),
       onFilesChanged: vi.fn<() => void>(),
     },
-    toast: { error: vi.fn<(title: string, options?: ToastOptions) => string>() },
+    toast: {
+      error: vi.fn<(title: string, options?: ToastOptions) => string>(),
+      warning: vi.fn<(title: string, options?: ToastOptions) => string>(),
+      info: vi.fn<(title: string, options?: ToastOptions) => string>(),
+      dismiss: vi.fn<(id: string) => void>(),
+    },
   }
 })
 vi.mock('../lib/api', () => ({ api }))
 vi.mock('../lib/toast', () => ({ toast }))
-vi.mock('../files/folder-tree', () => ({ FolderTree: vi.fn<() => void>() }))
+vi.mock('../files/folder-tree', () => ({
+  FolderTree: class {
+    expandedFolders = () => ['']
+    refresh = () => {}
+    refreshExpanded = () => {}
+    follow = async () => {}
+    moveEntries = (moves: EntryMove[], work: (moves: EntryMove[]) => Promise<EntryMove[]>) =>
+      work(moves)
+  },
+}))
 vi.mock('./remote-store', () => ({ useRemoteStore: {} }))
 
 const folder: PanelFolder = { projectRoot: '/work/notes', worktreePath: null }
@@ -48,8 +79,8 @@ const text = (base: string, local = base): OpenText => ({
   deleted: false,
 })
 
-/** Opens tabs of the folder's files, whether or not the files are still there. */
-const openTabs = (paths: string[]) =>
+/** Opens tabs of the folder's files, whether or not the files are still there, whose editors hold `local`. */
+const openTabs = (paths: string[], local = 'text') =>
   useFilesStore.setState({
     folders: {
       [folder.projectRoot]: {
@@ -58,7 +89,7 @@ const openTabs = (paths: string[]) =>
           id,
           path,
           view: formattedView(path),
-          content: { kind: 'text', text: text('text') },
+          content: { kind: 'text', text: text('text', local) },
         })),
       },
     },
@@ -226,5 +257,242 @@ describe('renaming a file from its tab', () => {
     // In another language, or shown in another way.
     expect(await shownAs('a.ts', 'a.css')).toEqual([null, 1])
     expect(await shownAs('a.txt', 'a.md')).toEqual(['preview', 1])
+  })
+})
+
+const move = (...moves: [from: string, to: string][]) =>
+  useFilesStore.getState().moveEntries(
+    folder,
+    moves.map(([from, to]) => ({ from, to })),
+  )
+const undo = () => useFilesStore.getState().undoMove(folder)
+/** The moves made on disk so far. */
+const made = () =>
+  api.moveEntries.mock.calls.map(([, entries]) =>
+    entries.map(({ from, to }) => `${from} > ${to}`).join(', '),
+  )
+/** Waits until all that was asked for is done, by which as many moves as `count` were taken back. */
+const takenBack = async (count: number) => {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(toast.info.mock.calls.filter(([title]) => title === 'Moved back')).toHaveLength(count)
+}
+/** What a move that every entry made says. */
+const moved: MoveEntriesResult = { kind: 'moved', failed: [], changed: [], unchanged: [] }
+const changesIn = (document: string): AddressChanges => ({
+  document,
+  addresses: [{ from: 'a.md', to: 'docs/a.md' }],
+})
+/** What the editors of the tabs hold. */
+const held = () =>
+  tabs().map(({ path, content }) => [path, content.kind === 'text' && content.text.local])
+
+describe('moving entries', () => {
+  beforeEach(() => {
+    // Nothing from before can be taken back.
+    void useFilesStore.getState().createEntry(folder, 'new/')
+    api.moveEntries.mockReset().mockResolvedValue(moved)
+    api.renameEntry.mockReset().mockResolvedValue({ kind: 'renamed' })
+    api.trashEntries.mockReset().mockResolvedValue({ kind: 'trashed', failed: [] })
+    api.writeFile.mockReset().mockResolvedValue({ kind: 'saved', version })
+    api.readFile
+      .mockReset()
+      .mockResolvedValue({ kind: 'text', content: 'text', version, bom: false })
+    toast.info.mockReset().mockImplementation((title) => title)
+    toast.warning.mockReset()
+    toast.dismiss.mockReset()
+  })
+
+  it('takes the tabs of their files along, and says where they went', async () => {
+    openTabs(['a.md', 'src/b.ts', 'c.md', '/home/me/d.md'])
+    const moves = [
+      { from: 'a.md', to: 'docs/deep/a.md' },
+      { from: 'src/', to: 'docs/deep/src/' },
+    ]
+    expect(await useFilesStore.getState().moveEntries(folder, moves)).toEqual(moves)
+    expect(api.moveEntries).toHaveBeenCalledExactlyOnceWith(folder, moves, [])
+    expect(paths()).toEqual(['docs/deep/a.md', 'docs/deep/src/b.ts', 'c.md', '/home/me/d.md'])
+    expect(toast.info.mock.calls).toMatchObject([
+      ['Moved to "docs/deep"', { description: undefined, action: { label: 'Undo' } }],
+    ])
+    await move(['docs/deep/a.md', 'a.md'])
+    expect(toast.info).toHaveBeenLastCalledWith('Moved to the top level', expect.anything())
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('tells in how many other files the links changed', async () => {
+    const changed = ['docs/a.md', 'b.md', 'c.md'].map(changesIn)
+    api.moveEntries.mockResolvedValue({ ...moved, changed })
+    await move(['a.md', 'docs/a.md'])
+    expect(toast.info.mock.lastCall?.[1]?.description).toBe('Links in 2 other files updated')
+    api.moveEntries.mockResolvedValue({ ...moved, changed: changed.slice(0, 1) })
+    await move(['a.md', 'docs/a.md'])
+    expect(toast.info.mock.lastCall?.[1]?.description).toBeUndefined()
+  })
+
+  it('saves what is typed in the Markdown files before, and shows their new text after', async () => {
+    openTabs(['a.md', 'b.md', 'c.ts'], 'typed')
+    const written: string[] = []
+    api.writeFile.mockImplementation(async (_folder, path) => {
+      written.push(path)
+      return { kind: 'saved', version }
+    })
+    api.moveEntries.mockImplementation(async () => {
+      expect(written.toSorted()).toEqual(['a.md', 'b.md'])
+      api.readFile.mockResolvedValue({ kind: 'text', content: 'changed', version, bom: false })
+      return moved
+    })
+    await move(['a.md', 'docs/a.md'])
+    await vi.waitFor(() =>
+      expect(held()).toEqual([
+        ['docs/a.md', 'changed'],
+        ['b.md', 'changed'],
+        ['c.ts', 'typed'],
+      ]),
+    )
+    expect(api.readFile.mock.calls.map(([, path]) => path)).toEqual(['docs/a.md', 'b.md'])
+  })
+
+  it('moves what an earlier move takes along once that one is over', async () => {
+    openTabs(['a.md'])
+    await Promise.all([move(['a.md', 'docs/a.md']), move(['docs/', 'src/docs/'])])
+    expect(made()).toEqual(['a.md > docs/a.md', 'docs/ > src/docs/'])
+    expect(paths()).toEqual(['src/docs/a.md'])
+  })
+
+  it('takes back one move after another, the last one first, and each once', async () => {
+    const changed = [changesIn('b.md')]
+    openTabs(['a.md', 'b.md'])
+    await move(['a.md', 'docs/a.md'])
+    api.moveEntries.mockResolvedValueOnce({ ...moved, changed })
+    await move(['b.md', 'docs/b.md'], ['src/', 'docs/src/'])
+    expect(paths()).toEqual(['docs/a.md', 'docs/b.md'])
+    undo()
+    await takenBack(1)
+    expect(paths()).toEqual(['docs/a.md', 'b.md'])
+    expect(api.moveEntries.mock.lastCall?.[2]).toEqual(changed)
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith('Moved to "docs"')
+    undo()
+    await takenBack(2)
+    expect(paths()).toEqual(['a.md', 'b.md'])
+    undo()
+    await takenBack(2)
+    expect(made().slice(2)).toEqual(['docs/b.md > b.md, docs/src/ > src/', 'docs/a.md > a.md'])
+  })
+
+  it('takes back a move under way once it is over, and those before it after that', async () => {
+    openTabs(['a.md'])
+    await move(['a.md', 'docs/a.md'])
+    const moving = Promise.withResolvers<MoveEntriesResult>()
+    api.moveEntries.mockReturnValueOnce(moving.promise)
+    const last = move(['docs/', 'src/docs/'])
+    undo()
+    undo()
+    await vi.waitFor(() => expect(made()).toHaveLength(2))
+    moving.resolve(moved)
+    await last
+    await takenBack(2)
+    expect(made().slice(1)).toEqual(['docs/ > src/docs/', 'src/docs/ > docs/', 'docs/a.md > a.md'])
+    expect(paths()).toEqual(['a.md'])
+    // The one taken back at once says nothing of where it went.
+    expect(toast.info.mock.calls.map(([title]) => title)).toEqual([
+      'Moved to "docs"',
+      'Moved back',
+      'Moved back',
+    ])
+  })
+
+  it('takes back the move that a toast is about', async () => {
+    await move(['a.md', 'docs/a.md'])
+    const [, first] = toast.info.mock.lastCall!
+    await move(['b.md', 'docs/b.md'])
+    first!.action!.onClick()
+    first!.action!.onClick()
+    undo()
+    undo()
+    await takenBack(2)
+    expect(made().slice(2)).toEqual(['docs/a.md > a.md', 'docs/b.md > b.md'])
+  })
+
+  it('takes back none from before an entry was created, renamed or deleted, or the folder left', async () => {
+    const { createEntry, renameEntry, requestDelete, answerDelete, closeFolderFiles } =
+      useFilesStore.getState()
+    const changes = [
+      () => createEntry(folder, 'c.md'),
+      () => renameEntry(folder, 'c.md', 'd.md'),
+      async () => {
+        requestDelete(folder, ['d.md'])
+        answerDelete(true)
+      },
+      async () => closeFolderFiles(folder.projectRoot),
+    ]
+    for (const [index, change] of changes.entries()) {
+      await move(['a.md', 'docs/a.md'])
+      await change()
+      undo()
+      await move(['b.md', 'docs/b.md'])
+      undo()
+      undo()
+      await takenBack(index + 1)
+      expect(made().slice(3 * index)).toEqual([
+        'a.md > docs/a.md',
+        'b.md > docs/b.md',
+        'docs/b.md > b.md',
+      ])
+    }
+  })
+
+  it('says why entries did not move, and goes on with the others', async () => {
+    openTabs(['a.md', 'b.md'])
+    const message = '"docs/a.md" already exists.'
+    api.moveEntries.mockResolvedValueOnce({ ...moved, failed: [{ entry: 'a.md', message }] })
+    const moves = [
+      { from: 'a.md', to: 'docs/a.md' },
+      { from: 'b.md', to: 'docs/b.md' },
+    ]
+    expect(await useFilesStore.getState().moveEntries(folder, moves)).toEqual([moves[1]])
+    expect(paths()).toEqual(['a.md', 'docs/b.md'])
+    expect(toast.error.mock.calls).toEqual([['Could not move "a.md".', { description: message }]])
+    undo()
+    await takenBack(1)
+    expect(made().slice(1)).toEqual(['docs/b.md > b.md'])
+    expect(paths()).toEqual(['a.md', 'b.md'])
+  })
+
+  it('says how many did not move, and nothing else when none did', async () => {
+    openTabs(['a.md'])
+    api.moveEntries.mockRejectedValueOnce(new Error('not connected'))
+    expect(await move(['a.md', 'docs/a.md'], ['src/', 'docs/src/'])).toEqual([])
+    expect(paths()).toEqual(['a.md'])
+    expect(toast.error.mock.calls).toEqual([
+      ['Could not move 2 items.', { description: 'not connected' }],
+    ])
+    expect(toast.info).not.toHaveBeenCalled()
+    undo()
+    await takenBack(0)
+    expect(made()).toHaveLength(1)
+  })
+
+  it('leaves its name to a tab still open, whose file is gone', async () => {
+    openTabs(['a.md', 'docs/a.md', 'b.md'])
+    await move(['a.md', 'docs/a.md'], ['b.md', 'docs/b.md'])
+    expect(made()).toEqual(['b.md > docs/b.md'])
+    expect(paths()).toEqual(['a.md', 'docs/a.md', 'docs/b.md'])
+    expect(toast.error.mock.calls).toEqual([
+      ['Could not move "a.md".', { description: '"docs/a.md" already exists.' }],
+    ])
+  })
+
+  it('names the files whose links could not be updated, as long as they are few', async () => {
+    const unchanged = ['b.md', 'c/d.md']
+    api.moveEntries.mockResolvedValueOnce({ ...moved, unchanged })
+    await move(['a.md', 'docs/a.md'])
+    const title = 'The links in these files could not be updated.'
+    expect(toast.warning.mock.calls).toEqual([[title, { description: 'b.md, c/d.md' }]])
+    const many = Array.from({ length: 9 }, (_, index) => `${index}.md`)
+    api.moveEntries.mockResolvedValueOnce({ ...moved, unchanged: many })
+    await move(['b.md', 'docs/b.md'])
+    expect(toast.warning).toHaveBeenLastCalledWith(title, {
+      description: '0.md, 1.md, 2.md, 3.md, 4.md…',
+    })
   })
 })

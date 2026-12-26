@@ -9,14 +9,32 @@ import {
   entryName,
   entryStem,
   isFolderPath,
+  isInEntry,
+  movesInto,
   parentPath,
   renamedPath,
+  type EntryMove,
   type PanelFolder,
 } from '../../shared/files'
 import { api } from '../lib/api'
 
 /** The height of a row of the tree in CSS pixels. */
 const ROW_HEIGHT = 28
+
+/** How long a folder is dragged over before it opens, in milliseconds. */
+const DRAG_OPEN_DELAY_MS = 500
+
+/**
+ * While entries are dragged, the rows show no hover: the browser takes the
+ * pointer to be where the drag began, over whichever row gets there as a
+ * folder opens.
+ */
+const TREE_CSS = `
+[role="tree"]:has([data-item-dragging]) [data-type="item"]:hover:not([data-item-selected], [data-item-drag-target]) {
+  background-color: var(--trees-bg);
+  --truncate-marker-background-overlay-color: transparent;
+}
+`
 
 /** What a name typed into the tree is for: a new file, a new folder, or an entry it renames. */
 export type Naming = 'file' | 'folder' | 'rename'
@@ -31,9 +49,14 @@ export interface FolderTreeOptions {
   create(entry: string): Promise<boolean>
   /** Renames the entry `from` to `to`, as it was in the tree. Resolves with whether it did. */
   rename(from: string, to: string): Promise<boolean>
+  /** Moves entries, as they were in the tree. Resolves with those of `moves` that moved. */
+  move(moves: readonly EntryMove[]): Promise<readonly EntryMove[]>
   /** A name the tree did not take, and why: for a new entry, or for the entry `entry`. */
   refused(naming: Naming, entry: string, message: string): void
 }
+
+/** The entries dragged, or dragged last, and the tree they are dragged in: one drag goes on at a time. */
+let dragged: { tree: FolderTree; entries: readonly string[] } | null = null
 
 function isExpanded(item: FileTreeItemHandle | null): boolean {
   return item !== null && item.isDirectory() && 'isExpanded' in item && item.isExpanded()
@@ -47,9 +70,11 @@ function isExpanded(item: FileTreeItemHandle | null): boolean {
  * left when the panel shows the folder again.
  *
  * Its rows also take names: a new file's or folder's, in a row of its own,
- * and an entry's new name, in the entry's row (F2, or Return on macOS). The
- * tree shows the name at once, as the change on disk is made, and puts back
- * what it showed before when that fails.
+ * and an entry's new name, in the entry's row (F2, or Return on macOS). And
+ * they can be dragged, those selected together, into another folder: onto its
+ * row, or that of a file in it, or for the folder itself, onto a file at its
+ * top or below the rows. The tree shows either at once, as the change on disk
+ * is made, and puts back what it showed before when that fails.
  */
 export class FolderTree {
   readonly model: FileTree
@@ -82,6 +107,7 @@ export class FolderTree {
       itemHeight: ROW_HEIGHT,
       stickyFolders: true,
       search: false,
+      unsafeCSS: TREE_CSS,
       renaming: {
         canRename: (item) => {
           this.naming = item.isFolder ? `${item.path}/` : item.path
@@ -89,6 +115,17 @@ export class FolderTree {
         },
         onRename: (event) => this.named(event),
         onError: (message) => this.refused(message),
+      },
+      dragAndDrop: {
+        canDrag: (entries) => {
+          dragged = { tree: this, entries }
+          return true
+        },
+        canDrop: ({ target }) => this.canDropInto(target.directoryPath ?? ''),
+        openOnDropDelay: DRAG_OPEN_DELAY_MS,
+        onDropComplete: ({ target }) => void this.dropInto(target.directoryPath ?? ''),
+        // Another entry has the name of one of them there: the others move.
+        onDropError: (_message, { target }) => void this.dropInto(target.directoryPath ?? ''),
       },
     })
     this.model.subscribe(() => this.followExpansion())
@@ -177,7 +214,52 @@ export class FolderTree {
 
   /** Moves the row of an entry renamed elsewhere, as on its tab, from `from` to `to`. */
   follow(from: string, to: string): Promise<void> {
-    return this.change(parentPath(to), async () => this.move(from, to))
+    return this.change([parentPath(to)], async () => {
+      this.moveRows([{ from, to }])
+    })
+  }
+
+  /**
+   * Whether what is dragged can be dropped in the folder `into`: some of it
+   * is elsewhere, and none of it is that folder, or holds it.
+   */
+  canDropInto(into: string): boolean {
+    const entries = dragged?.tree === this ? dragged.entries : []
+    return movesInto(entries, into).length > 0 && !entries.some((entry) => isInEntry(into, entry))
+  }
+
+  /**
+   * Moves what was dragged into the folder `into`, where the tree may show it
+   * already. A folder not listed yet is listed first: with only the folder
+   * dropped in it, it would show as one row with that one. It is not while
+   * something is dragged over it, as its row would become that of the only
+   * folder in it, and what is dropped would go in there.
+   */
+  async dropInto(into: string): Promise<void> {
+    if (dragged?.tree !== this) return
+    const moves = movesInto(dragged.entries, into)
+    dragged = null
+    if (moves.length === 0) return
+    if (!this.listed.has(into)) await this.list(into).catch(() => {})
+    await this.moveEntries(moves, (entries) => this.options.move(entries))
+  }
+
+  /**
+   * Moves the rows of entries as `moves` say, unless they are there already,
+   * and the entries on disk with `work`, which resolves with the moves it
+   * made: the other rows go back.
+   */
+  moveEntries(
+    moves: readonly EntryMove[],
+    work: (moves: readonly EntryMove[]) => Promise<readonly EntryMove[]>,
+  ): Promise<void> {
+    const folders = moves.flatMap(({ from, to }) => [parentPath(from), parentPath(to)])
+    return this.change(folders, async () => {
+      const shown = this.moveRows(moves)
+      const moved = new Set(await work(moves).catch(() => []))
+      const stayed = shown.filter((move) => !moved.has(move))
+      this.moveRows(stayed.map(({ from, to }) => ({ from: to, to: from })))
+    })
   }
 
   dispose(): void {
@@ -203,17 +285,17 @@ export class FolderTree {
     if (creating !== null && creating.path === from) {
       this.creating = null
       this.noteAdded(to)
-      void this.change(parentPath(to), async () => {
+      void this.change([parentPath(to)], async () => {
         const created = await this.options.create(to).catch(() => false)
         if (!created) this.drop(to)
       })
       return
     }
     this.noteMoved(from, to)
-    void this.change(parentPath(to), async () => {
+    void this.change([parentPath(to)], async () => {
       const renamed = await this.options.rename(from, to).catch(() => false)
       // Back to where it was.
-      if (!renamed) this.move(to, from)
+      if (!renamed) this.moveRows([{ from: to, to: from }])
     })
   }
 
@@ -231,12 +313,12 @@ export class FolderTree {
   }
 
   /**
-   * Runs a change to the entries of the folder `directory`, which the tree
+   * Runs a change to the entries of the folders `directories`, which the tree
    * shows already: listings it overlaps, which may miss what it did, are
-   * done again once the changes under way are over, and the folder is listed
-   * then, as it is on disk.
+   * done again once the changes under way are over, and the folders are listed
+   * then, as they are on disk.
    */
-  private async change(directory: string, work: () => Promise<void>): Promise<void> {
+  private async change(directories: readonly string[], work: () => Promise<void>): Promise<void> {
     this.changes++
     this.changing++
     try {
@@ -244,7 +326,7 @@ export class FolderTree {
     } finally {
       this.changing--
       if (!this.disposed) {
-        this.refresh(directory)
+        for (const directory of new Set(directories)) this.refresh(directory)
         if (this.changing === 0) {
           for (const again of this.afterChanges) void this.list(again)
           this.afterChanges.clear()
@@ -259,11 +341,29 @@ export class FolderTree {
     this.noteRemoved(path)
   }
 
-  /** Moves the row at `from` to `to`, where its entry is, unless it is there already. */
-  private move(from: string, to: string): void {
-    const moves = this.has(from) && !this.has(to)
-    this.noteMoved(from, to)
-    if (moves) this.model.move(from, to)
+  /**
+   * Moves rows as `moves` say, and notes those that the tree moved itself.
+   * One stays that has no row to move, or no folder to go in, and one whose
+   * name another entry has there: listing the folders again shows what is in
+   * them. Returns the moves that were made.
+   */
+  private moveRows(moves: readonly EntryMove[]): EntryMove[] {
+    const made = moves.filter(({ from, to }) => !this.has(from) && this.has(to))
+    const toMake = new Map<string, EntryMove>()
+    for (const move of moves) {
+      const { from, to } = move
+      const folder = parentPath(to)
+      if (!this.has(from) || this.has(to) || (folder !== '' && !this.has(folder))) continue
+      if (!toMake.has(to)) toMake.set(to, move)
+    }
+    made.push(...toMake.values())
+    for (const { from, to } of made) this.noteMoved(from, to)
+    if (toMake.size > 0) {
+      this.model.batch([...toMake.values()].map(({ from, to }) => ({ type: 'move', from, to })))
+    }
+    // A folder that the tree moved itself is at a path that was not expanded.
+    this.followExpansion()
+    return made
   }
 
   /** Notes an entry added to the tree among its folder's entries. */
@@ -293,6 +393,12 @@ export class FolderTree {
     this.listed = new Map(
       [...this.listed].map(([directory, entries]) => [moved(directory), entries.map(moved)]),
     )
+    const [left, entered] = [parentPath(from), parentPath(to)]
+    if (left !== entered) {
+      const others = this.listed.get(left)?.filter((entry) => entry !== to)
+      if (others !== undefined) this.listed.set(left, others)
+      this.noteAdded(to)
+    }
     this.folders = new Set([...this.folders].map(moved))
     const expanded = new Set([...this.expanded].map(moved))
     const followed = [...expanded].some((directory) => !this.expanded.has(directory))

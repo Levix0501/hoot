@@ -527,6 +527,14 @@ export const en = {
     couldNotTrash: (name: string, trash: string) => `Could not move "${name}" to the ${trash}.`,
     couldNotTrashItems: (count: number, trash: string) =>
       `Could not move ${count} items to the ${trash}.`,
+    movedTo: (place: string) => `Moved to "${place}"`,
+    movedToTop: 'Moved to the top level',
+    movedBack: 'Moved back',
+    linksUpdated: (count: number) =>
+      `Links in ${count} other ${count === 1 ? 'file' : 'files'} updated`,
+    couldNotMove: (name: string) => `Could not move "${name}".`,
+    couldNotMoveItems: (count: number) => `Could not move ${count} items.`,
+    couldNotUpdateLinks: 'The links in these files could not be updated.',
     exists: (path: string) => `"${path}" already exists.`,
     gone: (path: string) => `"${path}" is no longer there.`,
     notFolder: (path: string) => `"${path}" is not a folder.`,

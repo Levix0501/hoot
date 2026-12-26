@@ -57,11 +57,14 @@ import {
   isMarkdownPath,
   isOutsidePath,
   type AddFileResult,
+  type AddressChanges,
   type CreateEntryResult,
+  type EntryMove,
   type FileVersion,
   type FolderListing,
   type FoundFile,
   type ListFolderResult,
+  type MoveEntriesResult,
   type ReadFileResult,
   type RenameEntryResult,
   type TrashEntriesResult,
@@ -148,6 +151,7 @@ import {
   trashEntries,
   writeTextFile,
 } from './files/folder-files'
+import { moveEntries } from './files/move-entries'
 import type { OutsideFiles } from './files/outside-files'
 import { namingTurn } from './issue-chat/turns'
 import { writerAgent } from './issue-chat/writer-agent'
@@ -181,6 +185,7 @@ import type { QuitGuard } from './quit-guard'
 import { remoteAddRefusal, type ComputerMirror } from './remote/computer-mirror'
 import { listingParts } from './remote/remote-host'
 import {
+  addressChanges,
   hostAddedFile,
   hostAddedIssueMedia,
   MAX_ISSUE_MEDIA_PART_BYTES,
@@ -2101,6 +2106,8 @@ export function registerIpc(deps: IpcDependencies): void {
   // The file panel reads and writes only in the folder it shows: a project's
   // own folder, or one of the project's worktrees; on another computer, one
   // of that computer's, which checks it as this one does.
+  /** The last move of entries: they go one after another, as two may change the same document. */
+  let entriesMoved: Promise<unknown> = Promise.resolve()
   /**
    * What the file panel does in a folder of this computer's, for its window
    * and for those of the computers connected to it.
@@ -2182,6 +2189,21 @@ export function registerIpc(deps: IpcDependencies): void {
       const folder = await deps.folderAccess.folder(root, worktreePath)
       return folder === null ? notShown() : renameEntry(folder, from, to)
     },
+    moveEntries: (
+      root: string,
+      worktreePath: string | null,
+      moves: readonly EntryMove[],
+      earlier: readonly AddressChanges[],
+    ): Promise<MoveEntriesResult> => {
+      const move = entriesMoved.then(async () => {
+        const folder = await deps.folderAccess.folder(root, worktreePath)
+        if (folder === null) return notShown()
+        const { files: listed } = await files.listFiles(root, worktreePath)
+        return moveEntries(folder, moves, listed, earlier)
+      })
+      entriesMoved = move.catch(() => undefined)
+      return move
+    },
     trashEntries: async (
       root: string,
       worktreePath: string | null,
@@ -2226,6 +2248,11 @@ export function registerIpc(deps: IpcDependencies): void {
     z.boolean(),
   ])
   const renameEntryArguments = z.tuple([...panelFolder, entryPath, entryPath])
+  const moveEntriesArguments = z.tuple([
+    ...panelFolder,
+    z.array(z.object({ from: entryPath, to: entryPath })).max(10_000),
+    z.array(addressChanges).max(100_000),
+  ])
   const trashEntriesArguments = z.tuple([...panelFolder, z.array(entryPath).max(10_000)])
   const watchFilesArguments = z.tuple([
     z.string().min(1).nullable(),
@@ -2369,6 +2396,11 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = renameEntryArguments.safeParse(args)
     if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
     return (await filesOf(parsed.data[0])?.renameEntry(...parsed.data)) ?? notShown()
+  })
+  handle(IpcChannel.moveEntries, async (_event, ...args): Promise<MoveEntriesResult> => {
+    const parsed = moveEntriesArguments.safeParse(args)
+    if (!parsed.success) return { kind: 'error', message: 'Not entries of the panel.' }
+    return (await filesOf(parsed.data[0])?.moveEntries(...parsed.data)) ?? notShown()
   })
   handle(IpcChannel.trashEntries, async (_event, ...args): Promise<TrashEntriesResult> => {
     const parsed = trashEntriesArguments.safeParse(args)
@@ -3096,6 +3128,11 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsed = renameEntryArguments.safeParse(args)
       if (!parsed.success) return { kind: 'error', message: 'Not an entry of the panel.' }
       return files.renameEntry(...parsed.data)
+    },
+    moveEntries: async (...args) => {
+      const parsed = moveEntriesArguments.safeParse(args)
+      if (!parsed.success) return { kind: 'error', message: 'Not entries of the panel.' }
+      return files.moveEntries(...parsed.data)
     },
     trashEntries: async (...args) => {
       const parsed = trashEntriesArguments.safeParse(args)

@@ -7,7 +7,7 @@ import {
   PencilIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/files'
 import { folderName } from '../../../shared/paths'
 import { api } from '../../lib/api'
@@ -88,9 +88,32 @@ function inNameField(event: Event): boolean {
   return nameField(event) !== null
 }
 
-/** The folder a new entry goes in from the menu of `entry`: a folder's own, a file's, or the folder itself for `''`. */
+/**
+ * The folder an entry goes in from the row of `entry`, whether a new one from
+ * its menu or one dropped on it: a folder's own, a file's, or the folder
+ * itself for `''`.
+ */
 function newEntryParent(entry: string): string {
   return entry === '' || isFolderPath(entry) ? entry : parentPath(entry)
+}
+
+/** The type of the entries dragged from the tree, which nothing but the tree takes. */
+const DRAGGED_ENTRIES = 'application/x-hoot-entries'
+
+/** Whether entries of the tree are what is dragged. */
+function carriesEntries({ dataTransfer }: Pick<DragEvent, 'dataTransfer'>): boolean {
+  return dataTransfer?.types.includes(DRAGGED_ENTRIES) === true
+}
+
+/**
+ * The folder that takes what is dragged where the pointer is, or `null` while
+ * the tree scrolls: its rows are not there for the pointer then.
+ */
+function dropFolder(event: DragEvent): string | null {
+  const scrolls = event
+    .composedPath()
+    .some((target) => target instanceof HTMLElement && target.dataset.isScrolling !== undefined)
+  return scrolls ? null : newEntryParent(entryAt(event))
 }
 
 /**
@@ -136,14 +159,19 @@ function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelF
  * unless the folder is on another computer, Copy Path, which gives the path
  * there for one that is, and for an entry Rename (also Return on macOS, or
  * F2) and Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes
- * every selected entry when the entry is one of them. Its keys are those of
- * the platform's file manager (see `fileTreeShortcut`). It is as wide as the
- * page says (`--file-tree-width`).
+ * every selected entry when the entry is one of them. An entry can be dragged
+ * into another folder, with the others selected when it is one of them: onto
+ * the folder's row, which opens after a moment, or that of a file in it, and
+ * for the folder itself onto a file at its top, or below the rows; ⌘Z (Ctrl+Z
+ * on Windows and Linux) takes the last move back. Its keys are those of the
+ * platform's file manager (see `fileTreeShortcut`). It is as wide as the page
+ * says (`--file-tree-width`).
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const t = useMessages()
   const tree = folderTree(folder)
   const requestDelete = useFilesStore((state) => state.requestDelete)
+  const undoMove = useFilesStore((state) => state.undoMove)
   const [menu, setMenu] = useState<{ entry: string; selected: readonly string[] }>({
     entry: '',
     selected: [],
@@ -153,6 +181,24 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
   // alone instead of giving it back to the tree.
   const afterMenu = useRef<(() => void) | null>(null)
   const focusTaken = useRef(false)
+  const pane = useRef<HTMLDivElement>(null)
+  /** Whether what is dragged would go in the folder itself, which has no row to show so. */
+  const [intoTop, setIntoTop] = useState(false)
+
+  // An editor would otherwise show where it takes what is dragged over it.
+  useEffect(() => {
+    const refuse = (event: DragEvent) => {
+      if (!carriesEntries(event) || pane.current?.contains(event.target as Node)) return
+      event.preventDefault()
+      event.stopPropagation()
+      event.dataTransfer!.dropEffect = 'none'
+    }
+    const types = ['dragenter', 'dragover', 'drop'] as const
+    for (const type of types) window.addEventListener(type, refuse, true)
+    return () => {
+      for (const type of types) window.removeEventListener(type, refuse, true)
+    }
+  }, [])
 
   /** Opens a row's field with `start` once the menu has closed. */
   const openField = (start: () => void) => {
@@ -172,6 +218,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
 
   return (
     <div
+      ref={pane}
       className={`relative flex h-full w-(--file-tree-width) shrink-0 flex-col ${SETTLING_WIDTH_CLASS}`}
       data-testid="file-tree-pane"
     >
@@ -192,7 +239,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
         }}
       >
         <ContextMenuTrigger
-          className="min-h-0 flex-1"
+          className="relative min-h-0 flex-1"
           onContextMenu={(event) => {
             // The field of a row that takes a name has no menu.
             if (inNameField(event.nativeEvent)) {
@@ -221,7 +268,9 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             const shortcut = fileTreeShortcut(event.nativeEvent, api.primaryModifier)
             if (shortcut === null) return
             const focused = tree.model.getFocusedPath()
-            if (shortcut === 'delete') {
+            if (shortcut === 'undo') {
+              undoMove(folder)
+            } else if (shortcut === 'delete') {
               const selected = tree.model.getSelectedPaths()
               const entries = selected.length > 0 ? selected : focused === null ? [] : [focused]
               if (entries.length === 0) return
@@ -234,6 +283,32 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             event.preventDefault()
             event.stopPropagation()
           }}
+          onDragStart={(event) => {
+            // Text dragged within the field of a row stays text.
+            if (inNameField(event.nativeEvent)) return
+            // The tree gives the entry's path as text, which an editor or another app would take.
+            event.dataTransfer.clearData()
+            event.dataTransfer.setData(DRAGGED_ENTRIES, 'entries')
+          }}
+          onDragOver={(event) => {
+            if (!carriesEntries(event)) return
+            const into = dropFolder(event.nativeEvent)
+            const takes = into !== null && tree.canDropInto(into)
+            event.preventDefault()
+            event.dataTransfer.dropEffect = takes ? 'move' : 'none'
+            setIntoTop(takes && into === '')
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIntoTop(false)
+          }}
+          onDrop={(event) => {
+            if (!carriesEntries(event)) return
+            event.preventDefault()
+            setIntoTop(false)
+            // What is dropped on a row, the tree has moved by now.
+            if (dropFolder(event.nativeEvent) === '') void tree.dropInto('')
+          }}
+          onDragEnd={() => setIntoTop(false)}
         >
           <FileTree
             model={tree.model}
@@ -241,6 +316,13 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             style={TREE_STYLE}
             data-testid="file-tree"
           />
+          {intoTop && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-2 inset-y-0 rounded-lg bg-foreground/5"
+              data-testid="file-tree-drop"
+            />
+          )}
         </ContextMenuTrigger>
         <ContextMenuContent
           className="w-auto min-w-36"

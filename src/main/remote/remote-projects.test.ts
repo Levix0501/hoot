@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { BirpcReturn } from 'birpc'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ArchivedSessionInfo, SavedSessionInfo } from '../../shared/chats'
+import type { MoveEntriesResult } from '../../shared/files'
 import type { HookEventReport } from '../../shared/hoot-cli'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
@@ -196,6 +197,12 @@ function fakeApi(
     entryLocation: vi.fn<HostApi['entryLocation']>(async () => null),
     createEntry: vi.fn<HostApi['createEntry']>(async () => ({ kind: 'exists' })),
     renameEntry: vi.fn<HostApi['renameEntry']>(async () => ({ kind: 'missing' })),
+    moveEntries: vi.fn<HostApi['moveEntries']>(async () => ({
+      kind: 'moved',
+      failed: [],
+      changed: [],
+      unchanged: [],
+    })),
     trashEntries: vi.fn<HostApi['trashEntries']>(async () => ({ kind: 'trashed', failed: [] })),
     newWorktreeOptions: vi.fn<HostApi['newWorktreeOptions']>(async () => ({
       ok: false,
@@ -786,6 +793,11 @@ describe('the projects of another computer', () => {
     await computer.writeFile(at(ROOT), null, 'a.ts', 'x', version, true)
     await computer.createEntry(at(ROOT), null, 'b.ts')
     await computer.renameEntry(at(ROOT), null, 'b.ts', 'c.ts')
+    const moves = [{ from: 'c.ts', to: 'src/c.ts' }]
+    const changed = [{ document: 'a.md', addresses: [{ from: 'c.ts', to: 'src/c.ts' }] }]
+    const moved: MoveEntriesResult = { kind: 'moved', failed: [], changed, unchanged: [] }
+    api.moveEntries.mockResolvedValueOnce(moved)
+    expect(await computer.moveEntries(at(ROOT), at(WORKTREE), moves, changed)).toEqual(moved)
     expect(await computer.trashEntries(at(ROOT), null, ['c.ts'])).toEqual({
       kind: 'trashed',
       failed: [],
@@ -793,6 +805,7 @@ describe('the projects of another computer', () => {
     expect(api.writeFile).toHaveBeenCalledWith(ROOT, null, 'a.ts', 'x', version, true)
     expect(api.createEntry).toHaveBeenCalledWith(ROOT, null, 'b.ts')
     expect(api.renameEntry).toHaveBeenCalledWith(ROOT, null, 'b.ts', 'c.ts')
+    expect(api.moveEntries).toHaveBeenCalledExactlyOnceWith(ROOT, WORKTREE, moves, changed)
     expect(api.trashEntries).toHaveBeenCalledWith(ROOT, null, ['c.ts'])
     api.entryLocation.mockResolvedValueOnce(`${ROOT}/a.ts`)
     expect(await computer.entryLocation(at(ROOT), null, 'a.ts')).toBe(`${ROOT}/a.ts`)
@@ -808,6 +821,12 @@ describe('the projects of another computer', () => {
     expect(await computer.createEntry(at(ROOT), null, 'd.ts')).toEqual({
       kind: 'error',
       message: 'Mac mini answered in a way this Hoot cannot read.',
+    })
+    // An older Hoot there has none of this.
+    api.moveEntries.mockRejectedValueOnce(new Error('[birpc] function "moveEntries" not found'))
+    expect(await computer.moveEntries(at(ROOT), null, moves, [])).toEqual({
+      kind: 'error',
+      message: 'The other computer runs an older Hoot. Update it first.',
     })
     // A picture too large for a line goes nowhere.
     const large = new Uint8Array(MAX_REMOTE_ADDED_FILE_BYTES + 1)
@@ -1034,6 +1053,9 @@ describe('the projects of another computer', () => {
     const computer = client.computers.ofPath(at(ROOT))!
     api.removeWorktree.mockImplementationOnce(() => later({ ok: true }))
     expect(await computer.removeWorktree(at(ROOT), at(WORKTREE))).toEqual({ ok: true })
+    const moved: MoveEntriesResult = { kind: 'moved', failed: [], changed: [], unchanged: [] }
+    api.moveEntries.mockImplementationOnce(() => later(moved))
+    expect(await computer.moveEntries(at(ROOT), null, [], [])).toEqual(moved)
     api.listFolder.mockImplementationOnce(() => later({ kind: 'missing' }))
     expect(await computer.listFolder(at(ROOT), null, '')).toEqual({
       kind: 'error',

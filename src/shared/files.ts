@@ -108,6 +108,35 @@ export type RenameEntryResult =
   | { kind: 'missing' }
   | { kind: 'error'; message: string }
 
+/** An entry of a folder that moves: where it is, and the path it gets. */
+export interface EntryMove {
+  from: string
+  to: string
+}
+
+/** What changed in a document as entries moved: the addresses of its links and pictures. */
+export interface AddressChanges {
+  /** The document, by its path once the entries moved. */
+  document: string
+  /**
+   * How each address was written, and how it is now, in their order in it:
+   * those that changed, and those that did not but are written as one that did.
+   */
+  addresses: { from: string; to: string }[]
+}
+
+export type MoveEntriesResult =
+  | {
+      kind: 'moved'
+      /** The entries that did not move; every other one did. */
+      failed: { entry: string; message: string }[]
+      /** The documents changed so that their links and pictures lead where they did. */
+      changed: AddressChanges[]
+      /** The documents that could not be changed so, by their paths once the entries moved. */
+      unchanged: string[]
+    }
+  | { kind: 'error'; message: string }
+
 export type TrashEntriesResult =
   /** Every entry but those of `failed` went to the Trash, or was gone already. */
   | { kind: 'trashed'; failed: { entry: string; message: string }[] }
@@ -160,6 +189,11 @@ export function isFolderPath(entry: string): boolean {
  */
 export function isOutsidePath(path: string): boolean {
   return /^(?:\/|[A-Za-z]:\/)/.test(path)
+}
+
+/** An entry's path as messages show it: a folder's without its last `/`. */
+export function shownPath(entry: string): string {
+  return isFolderPath(entry) ? entry.slice(0, -1) : entry
 }
 
 /** The last part of a path: `index.ts` of `src/index.ts`, `src` of `src/`. */
@@ -238,6 +272,18 @@ export function renamedPath(path: string, from: string, to: string): string | nu
 }
 
 /**
+ * How the entries `entries` move into the folder `into` (`''` for the folder
+ * itself), keeping their names: those in another of them go with it. Those
+ * that are in there already stay, and so does a folder that would go into
+ * itself.
+ */
+export function movesInto(entries: readonly string[], into: string): EntryMove[] {
+  return outermostEntries(entries)
+    .filter((entry) => parentPath(entry) !== into && !isInEntry(into, entry))
+    .map((from) => ({ from, to: `${into}${from.slice(parentPath(from).length)}` }))
+}
+
+/**
  * What a file is named by where its name is edited on its own: a Markdown
  * file without its extension, which it keeps, and any other by its whole name.
  */
@@ -264,22 +310,55 @@ export function renamedFile(file: string, name: string): string | null {
  * folder's, without those in it, which go with it.
  */
 export function outermostEntries(entries: readonly string[]): string[] {
-  const unique = [...new Set(entries)]
-  return unique.filter(
-    (entry) => !unique.some((other) => other !== entry && isInEntry(entry, other)),
-  )
+  const unique = new Set(entries)
+  const isHeld = (entry: string): boolean => {
+    const parent = parentPath(entry)
+    return parent !== '' && (unique.has(parent) || isHeld(parent))
+  }
+  return [...unique].filter((entry) => !isHeld(entry))
 }
 
 /** A reference that names its scheme, such as `https://…` or `mailto:…`, or a host (`//…`). */
 const ABSOLUTE_REFERENCE = /^(?:[A-Za-z][A-Za-z\d+.-]*:|\/\/)/
 
 /** A part of a reference with its `%xx` escapes decoded; itself when they are not valid. */
-function decodePart(part: string): string {
+export function decodePart(part: string): string {
   try {
     return decodeURIComponent(part)
   } catch {
     return part
   }
+}
+
+/** The path of a reference, without its query and fragment. */
+export function referencePath(reference: string): string {
+  return reference.replace(/[?#].*$/s, '')
+}
+
+/**
+ * The parts of the path that a link or picture refers to, from those of the
+ * folder its document is in, `from`, as GitHub reads it: from those of `top`
+ * for a reference that starts with `/`, without its query and fragment, and
+ * with its `%20`s and the like decoded. `null` for one with a scheme or a
+ * host, one to a place in the document itself (`#usage`), and one that leads
+ * out of everything.
+ */
+export function followReference(
+  reference: string,
+  from: readonly string[],
+  top: readonly string[],
+): string[] | null {
+  if (ABSOLUTE_REFERENCE.test(reference)) return null
+  const target = referencePath(reference)
+  if (target === '') return null
+  const parts = [...(target.startsWith('/') ? top : from)]
+  for (const step of target.split('/').map(decodePart)) {
+    if (step.includes('/') || step.includes('\0')) return null
+    if (step === '' || step === '.') continue
+    if (step !== '..') parts.push(step)
+    else if (parts.pop() === undefined) return null
+  }
+  return parts
 }
 
 /**
@@ -302,23 +381,9 @@ export function referencedEntry(
     const entry = referencedEntry(document.slice(top.length), reference)
     return entry === null ? null : `${top}${entry}`
   }
-  if (ABSOLUTE_REFERENCE.test(reference)) return null
-  const target = reference.replace(/[?#].*$/s, '')
-  if (target === '') return null
-  const parts = target.startsWith('/') ? [] : parentPath(document).split('/').filter(Boolean)
-  const steps = target.split('/')
-  for (const step of steps.map(decodePart)) {
-    if (step.includes('/') || step.includes('\0')) return null
-    if (step === '' || step === '.') continue
-    if (step === '..') {
-      if (parts.length === 0) return null
-      parts.pop()
-      continue
-    }
-    parts.push(step)
-  }
-  if (parts.length === 0) return null
-  const entry = `${parts.join('/')}${target.endsWith('/') ? '/' : ''}`
+  const parts = followReference(reference, parentPath(document).split('/').filter(Boolean), [])
+  if (parts === null || parts.length === 0) return null
+  const entry = `${parts.join('/')}${referencePath(reference).endsWith('/') ? '/' : ''}`
   return isEntryPath(entry) ? entry : null
 }
 

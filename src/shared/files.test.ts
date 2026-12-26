@@ -8,11 +8,13 @@ import {
   isInEntry,
   isMarkdownPath,
   isOutsidePath,
+  movesInto,
   outermostEntries,
   parentPath,
   referencedEntry,
   renamedFile,
   renamedPath,
+  shownPath,
 } from './files'
 
 const firstOf = (name: string) => [...fileNames(name)].slice(0, 3)
@@ -146,6 +148,35 @@ describe('outermostEntries', () => {
       'docs/',
       'docs-old/',
     ])
+  })
+})
+
+describe('movesInto', () => {
+  it('keeps the names of entries in the folder they go in', () => {
+    expect(movesInto(['a.md', 'docs/b.md', 'docs/deep/'], 'src/')).toEqual([
+      { from: 'a.md', to: 'src/a.md' },
+      { from: 'docs/b.md', to: 'src/b.md' },
+      { from: 'docs/deep/', to: 'src/deep/' },
+    ])
+    expect(movesInto(['docs/b.md', 'docs/deep/'], '')).toEqual([
+      { from: 'docs/b.md', to: 'b.md' },
+      { from: 'docs/deep/', to: 'deep/' },
+    ])
+  })
+
+  it('leaves out those that stay: there already, in another of them, or their own folder', () => {
+    expect(movesInto(['docs/a.md', 'b.md'], 'docs/')).toEqual([{ from: 'b.md', to: 'docs/b.md' }])
+    expect(movesInto(['docs/', 'docs/a.md'], 'src/')).toEqual([{ from: 'docs/', to: 'src/docs/' }])
+    expect(movesInto(['docs/'], 'docs/')).toEqual([])
+    expect(movesInto(['docs/'], 'docs/deep/')).toEqual([])
+    expect(movesInto(['docs/'], 'docs-old/')).toEqual([{ from: 'docs/', to: 'docs-old/docs/' }])
+  })
+})
+
+describe('shownPath', () => {
+  it('shows a folder without its last slash', () => {
+    expect(shownPath('docs/deep/')).toBe('docs/deep')
+    expect(shownPath('docs/a.md')).toBe('docs/a.md')
   })
 })
 

@@ -1,0 +1,13 @@
+diff --git a/dist/model/FileTreeController.js b/dist/model/FileTreeController.js
+index efa8b6a2fd70e0d1f1dec1d90ee87268c72f56c4..2132f194fae24b9ac95e287852155f6218c2ee7b 100644
+--- a/dist/model/FileTreeController.js
++++ b/dist/model/FileTreeController.js
+@@ -1148,7 +1148,7 @@ var FileTreeController = class FileTreeController {
+ 				this.#itemHandles.clear();
+ 				this.#invalidateKnownPathCaches();
+ 			}
+-			if (this.#dragSession != null && isPathMutationEvent(event)) this.#dragSession = null;
++			if (this.#dragSession != null && isPathMutationEvent(event) && !this.#dragSession.draggedPaths.every((path) => this.#store.getPathInfo(path) != null)) this.#dragSession = null;
+ 			const focusPathCandidate = isPathMutationEvent(event) ? this.#applyMutationState(event) : this.#focusedPath;
+ 			const searchFocusCandidate = this.#searchValue != null && this.#searchValue.length > 0 ? this.#refreshActiveSearchState() : this.#searchValue === "" ? this.#focusedPath : focusPathCandidate;
+ 			const shouldBuildFullProjection = this.#searchValue != null || event.operation !== "expand" && event.operation !== "collapse";

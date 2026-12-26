@@ -348,6 +348,7 @@ export const zhCN: Messages = {
   worktrees: {
     merge: '合并',
     review: '审阅',
+    done: '完成',
     discard: '放弃',
     delete: '删除工作树',
     missing: '已丢失',

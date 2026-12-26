@@ -33,6 +33,7 @@ import type {
 } from '../../shared/ipc'
 import {
   isCompleted,
+  isIssueOpen,
   issueIdentifier,
   issueTitle,
   statusOnceStarted,
@@ -82,6 +83,7 @@ import { getTool, normalizeHarnessOrder, type CodingToolId, type ToolId } from '
 import type { UpdateCheck, UpdateState } from '../../shared/updates'
 import {
   issueWorktree,
+  worktreeIssue,
   worktreeTitle,
   type CreateIssueWorktreeResult,
   type WorktreeInfo,
@@ -332,8 +334,12 @@ export interface WorktreeRemoval {
   path: string
 }
 
-/** How the user asked for a worktree to be deleted: with Delete, or with Discard on the Tasks page. */
-export type DeletionVerb = 'delete' | 'discard'
+/**
+ * How the user asked for a worktree to be deleted: with Delete, with Discard
+ * on the Tasks page, or once its work is merged, with Done, which makes its
+ * issue done first.
+ */
+export type DeletionVerb = 'delete' | 'discard' | 'done'
 
 /** A worktree whose deletion would lose work, which the user is asked about. */
 export interface WorktreeDeletion {
@@ -857,12 +863,11 @@ export interface AppState {
    * Merges a worktree into what the project's own folder has checked out, as
    * its Merge does: its own agent is asked to merge it, that of the session
    * in it the user opened last, or with none, the agent `agentId`, in a new
-   * session in it. Once the agent has merged it, the issue it was for is
-   * done (see `WorktreeMerges`); the worktree stays, with its branches and
-   * its sessions, until the user deletes it. The agent's session shows,
-   * started when it does not run, unless `show` is false: the page stays as
-   * it is then. Only a project folder or worktree that is gone stops it,
-   * which Hoot says.
+   * session in it (see `WorktreeMerges`). The worktree stays, with its
+   * branches and its sessions, and so does the issue it is for, until the
+   * user is done with it. The agent's session shows, started when it does
+   * not run, unless `show` is false: the page stays as it is then. Only a
+   * project folder or worktree that is gone stops it, which Hoot says.
    */
   mergeWorktree(
     projectRoot: string,
@@ -872,12 +877,13 @@ export interface AppState {
   ): Promise<void>
   /**
    * Deletes a worktree and the branches it has checked out, as Delete does,
-   * or Discard on the Tasks page (`verb`). When that would lose work, changes
-   * not committed or not merged into what the project folder has checked
-   * out, it asks first (see `worktreeDeletion`). Until the worktree is gone,
-   * it shows as being deleted (see `deletingWorktrees`), and once nothing
-   * stops that, what is open in it leaves the window at once; when it cannot
-   * be deleted, Hoot says why.
+   * Discard on the Tasks page, or Done, which makes the issue it is for done
+   * first (`verb`). When that would lose work, changes not committed or not
+   * merged into what the project folder has checked out, it asks before
+   * either (see `worktreeDeletion`). Until the worktree is gone, it shows as
+   * being deleted (see `deletingWorktrees`), and once nothing stops that,
+   * what is open in it leaves the window at once; when it cannot be deleted,
+   * Hoot says why.
    */
   deleteWorktree(projectRoot: string, worktreePath: string, verb?: DeletionVerb): Promise<void>
   /**
@@ -1730,6 +1736,14 @@ export function warnAboutWorktree(warning: string): void {
       warning,
     ),
     duration: 15_000,
+  })
+}
+
+/** Says that a worktree, by its name, could not be deleted as asked, and why. */
+function failToDeleteWorktree(name: string, verb: DeletionVerb, message: string): void {
+  const { couldNot } = messages().worktrees
+  toast.error(verb === 'discard' ? couldNot.discard(name) : couldNot.delete(name), {
+    description: message,
   })
 }
 
@@ -2768,15 +2782,27 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (ended.length > 0) removeSessions(ended)
   }
 
+  /** Makes the issue a worktree is for done, if it is still open and one of the worktree's project. */
+  const completeIssueOf = (projectRoot: string, path: string) => {
+    const worktree = get().worktrees[projectRoot]?.find((entry) => entry.path === path)
+    const issueId = worktree === undefined ? null : worktreeIssue(worktree)
+    const issue = issueId === null ? undefined : findIssue(issueId)
+    if (issue === undefined || !isIssueOpen(issue)) return
+    if (projectRootOf(get().projects, issue.projectId) !== projectRoot) return
+    get().updateIssue(issue.id, { status: 'done' })
+  }
+
   /**
    * Deletes a worktree, and with it work that would be lost if `discard`;
    * says why when it cannot, and asks when it would lose work after all, as
-   * when an agent wrote in it since it was checked.
+   * when an agent wrote in it since it was checked. Done with it, the issue
+   * it is for is done first.
    */
   const deleteNow = async (deletion: WorktreeDeletion, discard: boolean) => {
     const { projectRoot, path, verb } = deletion
     // Gone from the window as it is deleted.
     const name = worktreeName(projectRoot, path)
+    if (verb === 'done') completeIssueOf(projectRoot, path)
     const result = await api.deleteWorktree(projectRoot, path, discard).catch((error: unknown) => ({
       ok: false as const,
       reason: 'failed' as const,
@@ -2784,7 +2810,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     }))
     if (!result.ok) {
       if (result.reason === 'loses-work') set({ worktreeDeletion: deletion })
-      else toast.error(messages().worktrees.couldNot[verb](name), { description: result.message })
+      else failToDeleteWorktree(name, verb, result.message)
       return
     }
     if (result.warning !== undefined) {
@@ -4055,10 +4081,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           .worktreeLosses(projectRoot, worktreePath)
           .catch((error: unknown) => ({ ok: false as const, message: errorMessage(error) }))
         if (!losses.ok) {
-          toast.error(
-            messages().worktrees.couldNot[verb](worktreeName(projectRoot, worktreePath)),
-            { description: losses.message },
-          )
+          failToDeleteWorktree(worktreeName(projectRoot, worktreePath), verb, losses.message)
           return
         }
         const deletion = { projectRoot, path: worktreePath, verb }

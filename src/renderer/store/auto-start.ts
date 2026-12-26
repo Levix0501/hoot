@@ -10,12 +10,13 @@ import { useWorkQueue, type WorkQueueState } from './work-queue-store'
  * way than the limit, the queue's first issue is started, as its start button
  * would, one after another.
  *
- * An issue is under way from its start until its worktree is gone, merged
- * or discarded: while its agent works, waits on the user, failed or is done,
- * and once its session closed too, whoever started it. So an agent that
- * fails, at once or later, holds its place until the user sees to it, and
- * at most as many issues as the limit can go wrong before nothing more
- * starts; and the next issue starts from the work merged by then.
+ * An issue is under way from its start until it is completed or its
+ * worktree is gone: while its agent works, waits on the user, failed or is
+ * done, and once its session closed or its work is merged too, whoever
+ * started it. So an agent that fails, at once or later, holds its place
+ * until the user sees to it, and at most as many issues as the limit can go
+ * wrong before nothing more starts; and the next issue starts from the work
+ * merged by then.
  */
 
 /**

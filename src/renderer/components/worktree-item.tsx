@@ -1,4 +1,5 @@
 import {
+  CheckIcon,
   CopyIcon,
   FileDiffIcon,
   FolderOpenIcon,
@@ -15,7 +16,6 @@ import { api } from '../lib/api'
 import { rich, useMessages } from '../lib/messages'
 import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
-import type { ChangedFile } from '../lib/worktree-changes'
 import {
   currentSessionId,
   shownSessionName,
@@ -23,6 +23,7 @@ import {
   worktreeTitleOf,
   type UiSession,
 } from '../store/app-store'
+import type { ReadyWork } from '../store/changes-store'
 import type { WorktreeRow } from '../store/worktree-rows'
 import { MergeSubmenu } from './merge-menu-entries'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
@@ -73,9 +74,10 @@ function LockNote({ worktree }: { worktree: WorktreeRow }) {
 
 /**
  * What a worktree's `⋯` menu and its context menu hold, the same in both:
- * while its issue's agent stopped with changes to take over (see
- * `useReadyWork`), first Review, which shows its changes in their tab; the
- * agents to start a session with in the worktree, and Terminal, which starts
+ * while it has something for the user to take over (see `useReadyWork`),
+ * first Review, which shows its changes in their tab, or once they are
+ * merged, Done, as its row's button (see `DoneButton`); the agents to start a
+ * session with in the worktree, and Terminal, which starts
  * a Terminal session in it; New Worktree…, which opens the New Worktree
  * dialog for a worktree made from this one; Merge, which has the agent that
  * worked in it, or in one no agent worked in, the agent chosen, merge it into
@@ -99,7 +101,7 @@ export function WorktreeMenuEntries({
   projectRoot: string
   worktree: WorktreeRow
   /** What it has for the user to take over (see `useReadyWork`). */
-  ready: readonly ChangedFile[] | null
+  ready: ReadyWork | null
   /** The prefix of the items' test ids, which tells the `⋯` menu from the context menu. */
   testId: string
 }) {
@@ -116,6 +118,7 @@ export function WorktreeMenuEntries({
   const copyPath = () => api.copyWorktreePath(projectRoot, worktree.path)
   const remove = () => void removeMissingWorktree(projectRoot, worktree.path)
   const deleteIt = () => void deleteWorktree(projectRoot, worktree.path)
+  const finish = () => void deleteWorktree(projectRoot, worktree.path, 'done')
 
   const newSession = (
     <Sub>
@@ -152,13 +155,20 @@ export function WorktreeMenuEntries({
     <>
       {ready !== null && (
         <>
-          <Item
-            onClick={() => showChanges(projectRoot, worktree.path)}
-            data-testid={`${testId}-review`}
-          >
-            <FileDiffIcon />
-            {t.worktrees.review}
-          </Item>
+          {ready === 'merged' ? (
+            <Item onClick={finish} data-testid={`${testId}-done`}>
+              <CheckIcon />
+              {t.worktrees.done}
+            </Item>
+          ) : (
+            <Item
+              onClick={() => showChanges(projectRoot, worktree.path)}
+              data-testid={`${testId}-review`}
+            >
+              <FileDiffIcon />
+              {t.worktrees.review}
+            </Item>
+          )}
           <Separator />
         </>
       )}
@@ -207,11 +217,10 @@ export function WorktreeMenuEntries({
  *
  * The session made first (`first`) goes by the worktree's own name, where it
  * has one, such as the title of its issue (see `worktreeTitle`), beside which
- * is whether the worktree is missing or locked; and once the agent of that
- * issue stopped with changes for the user to take over (`ready`), Merge and
- * Review are on a line of their own under its branch (see
- * `WorktreeActions`). Any other session goes by its own name, by which a
- * double click renames it.
+ * is whether the worktree is missing or locked; and once the worktree has
+ * something for the user to take over (`ready`), its buttons for that are on
+ * a line of their own under its branch (see `WorktreeActions`). Any other
+ * session goes by its own name, by which a double click renames it.
  *
  * Pointing at the row, or moving the keyboard focus into it, shows its `⋯`
  * button, which opens the same menu as a right click, of what can be done
@@ -241,7 +250,8 @@ export function WorktreeItem({
   /** The closed session whose row it is; `null` where that is an open one's, or none's. */
   closed: SavedSessionInfo | null
   first: boolean
-  ready: readonly ChangedFile[] | null
+  /** What the worktree has for the user to take over (see `useReadyWork`). */
+  ready: ReadyWork | null
   deleting: boolean
 }) {
   const t = useMessages()
@@ -468,7 +478,7 @@ export function WorktreeItem({
           <WorktreeActions
             projectRoot={projectRoot}
             worktreePath={worktree.path}
-            files={actions}
+            ready={actions}
             className={cn(deleting && 'opacity-50')}
           />
         )}

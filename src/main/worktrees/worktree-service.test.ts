@@ -60,6 +60,13 @@ function inFolder(folder: string): string[] {
 /** An issue with that number, with its own branch or none. */
 const forIssue = (id: number, branch: string | null = null) => ({ id, branch })
 
+/** Commits a file in a member of a worktree, or in a repository. */
+function commitIn(directory: string, file: string): void {
+  fs.writeFileSync(path.join(directory, file), `${file}\n`)
+  git(directory, 'add', '.')
+  git(directory, 'commit', '-q', '-m', file)
+}
+
 describe('WorktreeService', () => {
   let root: string
   let home: string
@@ -905,7 +912,7 @@ describe('WorktreeService', () => {
     // A repository made in the project since then, with a worktree in the root, is one too.
     const later = makeRepository(path.join(project, 'later'))
     git(later, 'worktree', 'add', '-q', '-b', 'feat/n', path.join(R, 'later'))
-    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null })
+    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null, merged: false })
     for (const repository of [project, inner, later]) {
       expect(linkedWorktrees(repository)).toEqual([])
       expect(branches(repository)).not.toContain('feat/n')
@@ -974,7 +981,7 @@ describe('WorktreeService', () => {
     expect(await service.currentWorktree(project, R)).toMatchObject({ path: R, missing: false })
 
     // By the paths Git lists its members with, through the link.
-    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null })
+    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null, merged: false })
     expect(linkedWorktrees(project)).toEqual([{ path: after.path, prunable: false }])
     expect(linkedWorktrees(inner)).toEqual([])
     expect(branches(project)).not.toContain('feat/b')
@@ -1024,7 +1031,7 @@ describe('WorktreeService', () => {
     expect(after.path).toBe(path.join(moved, 'feat-a'))
     expect(fs.readdirSync(W)).toEqual(['project'])
     expect((await listed()).map((worktree) => worktree.path)).toEqual([after.path, R])
-    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null })
+    expect(await deleteWorktree(R)).toEqual({ ok: true, issueId: null, merged: false })
     expect(linkedWorktrees(project)).toEqual([{ path: after.path, prunable: false }])
     expect(linkedWorktrees(inner)).toEqual([])
     expect(await deletedAside()).toEqual([null])
@@ -1436,7 +1443,6 @@ describe('WorktreeService', () => {
     const plan = {
       worktreeName: 'Feature X',
       worktreePath: R,
-      issueId: null,
       repositories: [
         { path: project, branch: 'feature-x', into: 'main' },
         { path: inner, branch: 'feature-x', into: 'main' },
@@ -1468,7 +1474,6 @@ describe('WorktreeService', () => {
       plan: {
         worktreeName: 'Feature X',
         worktreePath: R,
-        issueId: null,
         repositories: [
           { path: project, branch: null, into: 'main' },
           { path: inner, branch: 'feature-x', into: null },
@@ -1477,20 +1482,15 @@ describe('WorktreeService', () => {
     })
   })
 
-  it('plans the merge of the worktree of an issue, and deletes it, with the issue: the one it was made for, or the one its branch was named after', async () => {
+  it('tells the issue of a worktree it deletes: the one it was made for, or the one its branch was named after', async () => {
     await start()
     const created = await service.createForIssue(project, forIssue(5, 'fix/login-error'))
     if (!created.ok) throw new Error(created.message)
-    expect(await service.planMerge(project, created.path)).toMatchObject({
-      ok: true,
-      plan: { worktreeName: 'fix/login-error', issueId: 5 },
-    })
-    expect(await deleteWorktree(created.path)).toEqual({ ok: true, issueId: 5 })
+    expect(await deleteWorktree(created.path)).toMatchObject({ ok: true, issueId: 5 })
     // Made by an earlier Hoot, which recorded no issue for it.
     const earlier = path.join(W, 'project', 'issue-7-2')
     git(project, 'worktree', 'add', '-q', '-b', 'issue-7-2', earlier)
-    expect(await service.planMerge(project, earlier)).toMatchObject({ plan: { issueId: 7 } })
-    expect(await deleteWorktree(earlier)).toEqual({ ok: true, issueId: 7 })
+    expect(await deleteWorktree(earlier)).toMatchObject({ ok: true, issueId: 7 })
   })
 
   it("names the worktree of an issue after the issue's title as it is now, in the plan of its merge", async () => {
@@ -1584,6 +1584,59 @@ describe('WorktreeService', () => {
     expect(await losesWork(R)).toBe(true)
   })
 
+  /** Whether the work of the worktree is merged now, as reading its changes tells it. */
+  async function isMerged(worktreePath: string): Promise<boolean> {
+    const changes = await service.changes(project, worktreePath)
+    if (!changes.ok) throw new Error(changes.message)
+    return changes.merged
+  }
+
+  it('tells the work of a worktree merged once what was committed in it is, in each of its repositories, until it has more', async () => {
+    const R = await worktreeToMerge()
+    expect(await isMerged(R)).toBe(false)
+    git(project, 'merge', '-q', '--no-edit', 'feature-x')
+    expect(await isMerged(R)).toBe(false)
+    git(inner, 'merge', '-q', '--no-edit', 'feature-x')
+    expect(await isMerged(R)).toBe(true)
+
+    // More that is not committed, then not merged, then merged as a squash,
+    // after which it still differs from where it parted.
+    fs.writeFileSync(path.join(R, 'inner', 'more.txt'), 'x\n')
+    expect(await isMerged(R)).toBe(false)
+    commitIn(path.join(R, 'inner'), 'more.txt')
+    expect(await isMerged(R)).toBe(false)
+    git(inner, 'merge', '-q', '--squash', 'feature-x')
+    git(inner, 'commit', '-q', '-m', 'squashed')
+    expect(await service.changes(project, R)).toMatchObject({
+      merged: true,
+      files: [{ path: 'inner/more.txt' }],
+    })
+
+    // By what is checked out now, before the worktrees are listed again.
+    git(R, 'checkout', '-q', '-b', 'feature-y')
+    commitIn(R, 'other.txt')
+    expect((await listed())[0]?.branch).toBe('feature-x')
+    expect(await isMerged(R)).toBe(false)
+    git(project, 'merge', '-q', '--no-edit', 'feature-y')
+    expect(await isMerged(R)).toBe(true)
+  })
+
+  it('tells no work merged of a worktree nothing was committed in, also once it caught up with the project folder', async () => {
+    await start()
+    const R = await named('Feature X', [{ relativePath: 'inner', base: 'main' }])
+    expect(await isMerged(R)).toBe(false)
+    fs.writeFileSync(path.join(R, 'new.txt'), 'x\n')
+    expect(await isMerged(R)).toBe(false)
+    fs.rmSync(path.join(R, 'new.txt'))
+    commitIn(project, 'first.txt')
+    git(R, 'merge', '-q', '--ff-only', 'main')
+    commitIn(project, 'second.txt')
+    git(R, 'rebase', '-q', 'main')
+    expect(git(R, 'rev-parse', 'HEAD')).toBe(git(project, 'rev-parse', 'HEAD'))
+    expect(await isMerged(R)).toBe(false)
+    expect(await deleteWorktree(R)).toMatchObject({ ok: true, merged: false })
+  })
+
   it('deletes a worktree that would lose no work, with the branch of each of its repositories', async () => {
     const R = await worktreeToMerge()
     mergeWorktree()
@@ -1592,6 +1645,7 @@ describe('WorktreeService', () => {
     expect(await deleteWorktree(R, { closeSessions: async () => void closed++ })).toEqual({
       ok: true,
       issueId: null,
+      merged: true,
     })
     expect(closed).toBe(1)
     expect(linkedWorktrees(project)).toEqual([])
@@ -1632,6 +1686,7 @@ describe('WorktreeService', () => {
     expect(await deleteWorktree(R, { discard: true, closeSessions })).toEqual({
       ok: true,
       issueId: null,
+      merged: false,
     })
     expect(closed).toBe(1)
     expect(linkedWorktrees(project)).toEqual([])
@@ -1671,7 +1726,7 @@ describe('WorktreeService', () => {
     })
     expect(await deleteWorktree(R, { discard: true })).toEqual({ ok: false, reason: 'busy' })
     closed.resolve()
-    expect(await deleting).toEqual({ ok: true, issueId: null })
+    expect(await deleting).toEqual({ ok: true, issueId: null, merged: false })
     expect(fs.existsSync(R)).toBe(false)
     expect(linkedWorktrees(project)).toEqual([])
     expect(await listed()).toEqual([])
@@ -1715,7 +1770,7 @@ describe('WorktreeService', () => {
     fs.writeFileSync(lock, '')
     const deleted = await deleteWorktree(R)
     fs.rmSync(lock)
-    expect(deleted).toMatchObject({ ok: true, issueId: null })
+    expect(deleted).toMatchObject({ ok: true, issueId: null, merged: true })
     expect(deleted.ok && deleted.warning).toContain(
       'Could not delete the branch feature-x in project: ',
     )

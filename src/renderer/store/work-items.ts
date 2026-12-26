@@ -115,13 +115,40 @@ const AT_WORK = URGENCY.working
 const STOPPED: ReadonlySet<SessionState> = new Set(['done', 'idle', 'ended'])
 
 /**
- * Whether an issue's agent stopped in its worktree, for the user to take
- * over what it changed there, if anything, which the issue's row then offers
- * to merge and review (see `filesToReview`): not while the agent works or
- * waits on the user, nor once it failed.
+ * Whether the agents of a worktree, in this state together (see
+ * `agentsIn`), stopped, for the user to take over what they did there, if
+ * anything (see `readyWork`): not while one works or waits on the user, nor
+ * once one failed.
  */
-export function readyToReview(item: Pick<WorkItem, 'state' | 'worktree'>): boolean {
-  return item.worktree !== null && item.state !== null && STOPPED.has(item.state)
+export function agentsStopped(state: SessionState): boolean {
+  return STOPPED.has(state)
+}
+
+/**
+ * The agents of a worktree by the one that calls for the user soonest: its
+ * open session, and its state. Without an open session of an agent, that is
+ * `null`, and they ended. A Terminal session has no agent.
+ */
+export function agentsIn(
+  sessions: readonly WorkSession[],
+  worktreePath: string,
+): { shown: WorkSession | null; state: SessionState } {
+  let shown: WorkSession | null = null
+  let state: SessionState = 'ended'
+  for (const session of sessions) {
+    if (session.toolId === 'shell') continue
+    if (session.worktreePath !== worktreePath) continue
+    const candidate = sessionState(session)
+    const sooner =
+      shown === null ||
+      URGENCY[candidate] < URGENCY[state] ||
+      (URGENCY[candidate] === URGENCY[state] && session.createdAt > shown.createdAt)
+    if (sooner) {
+      shown = session
+      state = candidate
+    }
+  }
+  return { shown, state }
 }
 
 /** The order of the queue's priorities: urgent first, those without one last. */
@@ -138,21 +165,9 @@ function inWorktree(
   worktree: WorktreeInfo,
   sending: boolean,
 ): WorkItem {
-  let shown: WorkSession | null = null
-  let state: SessionState = sending ? 'starting' : 'ended'
-  for (const session of source.sessions) {
-    if (session.toolId === 'shell') continue
-    if (session.worktreePath !== worktree.path) continue
-    const candidate = sessionState(session)
-    const sooner =
-      shown === null ||
-      URGENCY[candidate] < URGENCY[state] ||
-      (URGENCY[candidate] === URGENCY[state] && session.createdAt > shown.createdAt)
-    if (sooner) {
-      shown = session
-      state = candidate
-    }
-  }
+  const agents = agentsIn(source.sessions, worktree.path)
+  const { shown } = agents
+  const state = shown === null && sending ? 'starting' : agents.state
   const saved =
     shown === null
       ? (source.savedSessions

@@ -395,11 +395,12 @@ export interface WorktreeChange {
 }
 
 /**
- * What a worktree changed (see `WorktreeChange`), or why it cannot be told,
- * as when the worktree is gone.
+ * What a worktree changed (see `WorktreeChange`), and whether its work is
+ * merged: commits were made in it, and deleting it would lose nothing. Or
+ * why that cannot be told, as when the worktree is gone.
  */
 export type WorktreeChangesResult =
-  | { ok: true; files: WorktreeChange[] }
+  | { ok: true; files: WorktreeChange[]; merged: boolean }
   | { ok: false; message: string }
 
 /**

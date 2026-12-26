@@ -12,8 +12,6 @@ import type { WorktreeInfo } from '../../shared/worktrees'
 export interface WorktreeMerge {
   projectRoot: string
   worktreePath: string
-  /** The issue the worktree is for, while it is one of the project's; `null` for none. */
-  issueId: number | null
   /** The saved session in the worktree whose agent merges it. */
   savedSessionId: string
   /**
@@ -81,8 +79,6 @@ export interface WorktreeMergesOptions {
    * told.
    */
   merged(projectRoot: string, worktreePath: string): Promise<boolean>
-  /** Makes an issue done, unless it is done or canceled already, or gone. */
-  completeIssue(issueId: number): void
   /** How long a saved session that is to start may take to start, in milliseconds. */
   startTimeoutMs?: number
   /** How long after pasting the request Enter is pressed, in milliseconds. */
@@ -164,16 +160,17 @@ function mergeKey(projectRoot: string, worktreePath: string): string {
  *   Enter is pressed, unless the agent asks the user something meanwhile,
  *   which Enter would answer: then once it is at rest again.
  * - Each time its agent comes to rest after that, the worktree is checked:
- *   once everything in it is merged, the merge ends, and the issue it was
- *   for is done. Until then, as while a branch is not merged, it is checked
- *   again at the agent's next rest, and Merge chosen again meanwhile, while
- *   the agent is at rest, asks it again (see `askAgain`).
+ *   once everything in it is merged, the merge ends. Until then, as while a
+ *   branch is not merged, it is checked again at the agent's next rest, and
+ *   Merge chosen again meanwhile, while the agent is at rest, asks it again
+ *   (see `askAgain`).
  *
- * Nothing of the worktree is deleted: it stays, with its branches and its
- * sessions, until the user deletes it. A merge also ends as soon as its
- * session closes or ends otherwise, as when the user closes it, or the
- * worktree is gone or being deleted. Merges are kept in memory only: those
- * of a Hoot that restarts while their agents run end with it.
+ * Nothing else comes of it: the worktree stays, with its branches and its
+ * sessions, and the issue it is for stays as it is, until the user is done
+ * with it. A merge also ends as soon as its session closes or ends
+ * otherwise, as when the user closes it, or the worktree is gone or being
+ * deleted. Merges are kept in memory only: those of a Hoot that restarts
+ * while their agents run end with it.
  */
 export class WorktreeMerges {
   /** By `mergeKey`. */
@@ -437,9 +434,8 @@ export class WorktreeMerges {
   }
 
   /**
-   * Makes the issue the worktree is for done once everything in the worktree
-   * is merged, which ends the merge; checked again when asked again
-   * meanwhile, while its agent is at rest.
+   * Ends the merge once everything in the worktree is merged; checked again
+   * when asked again meanwhile, while its agent is at rest.
    */
   private async check(merge: RunningMerge): Promise<void> {
     if (merge.checking) {
@@ -452,9 +448,7 @@ export class WorktreeMerges {
         merge.checkAgain = false
         if (await this.options.merged(merge.projectRoot, merge.worktreePath)) {
           // Being asked again meanwhile, its agent is checked after its next stop.
-          if (!this.runs(merge) || merge.request !== null) return
-          this.end(merge)
-          if (merge.issueId !== null) this.options.completeIssue(merge.issueId)
+          if (merge.request === null) this.end(merge)
           return
         }
         // Not merged yet, or not all committed: checked again after the agent's next stop.

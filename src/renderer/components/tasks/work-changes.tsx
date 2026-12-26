@@ -31,16 +31,16 @@ import {
 import { api } from '../../lib/api'
 import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
-import { sessionState } from '../../lib/session-state'
+import { sessionState, type SessionState } from '../../lib/session-state'
 import { cn } from '../../lib/utils'
 import { hasLines, type ChangedFile } from '../../lib/worktree-changes'
 import { useAppStore } from '../../store/app-store'
 import {
   changesView,
   FILES_WIDTH,
-  filesToReview,
   NEW_VIEW,
   noteAgentAtWork,
+  readyWork,
   setChangesView,
   takeChanges,
   UNREAD,
@@ -48,8 +48,9 @@ import {
   type ChangesView,
   type DiffMode,
   type ReadChanges,
+  type ReadyWork,
 } from '../../store/changes-store'
-import { readyToReview, type WorkItem } from '../../store/work-items'
+import { agentsIn, agentsStopped } from '../../store/work-items'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { TREE_STYLE } from '../files/file-tree-pane'
 import {
@@ -59,66 +60,73 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { DoneButton } from './done-button'
 import { MergeMenu } from './merge-menu'
 
 /**
- * What a worktree changed (see `WorktreeChange`), read as this starts, and
- * again as `light`, the light of its agents, changes, as when one stops, also
- * while the window is in the background, and as the window comes to the
- * front, as after a file changed elsewhere. Nothing is read without a
- * worktree. With `atRest`, its agent is at rest (see `takeChanges`).
+ * What a worktree changed (see `WorktreeChange`), and whether that is
+ * merged, given the `state` of its agents (see `agentsIn`): read as this
+ * starts, and again as the light of a session in it changes, as when an agent
+ * stops, also while the window is in the background, and as the window comes
+ * to the front, as after a file changed elsewhere. While its agents have not
+ * stopped, it is read only with `always`. Nothing is read without a worktree.
  */
 function useReadChanges(
-  projectRoot: string | null,
+  projectRoot: string,
   worktreePath: string | null,
-  light: string | null,
-  atRest: boolean,
+  state: SessionState | null,
+  always = false,
 ): ReadChanges {
+  const stopped = state !== null && agentsStopped(state)
+  const lights = useAppStore(({ sessions }) =>
+    sessions
+      .filter((session) => session.worktreePath === worktreePath)
+      .map(sessionState)
+      .join(),
+  )
   useEffect(() => {
-    if (projectRoot === null || worktreePath === null) return
+    if (worktreePath !== null && !stopped) noteAgentAtWork(worktreePath)
+  }, [worktreePath, stopped])
+
+  const reads = stopped || always
+  useEffect(() => {
+    if (worktreePath === null || !reads) return
     // The read begun last, whose result alone counts.
     let last = 0
     const read = async () => {
       const turn = ++last
       const result = await api.readWorktreeChanges(projectRoot, worktreePath)
-      if (turn === last) takeChanges(worktreePath, result, atRest)
+      if (turn === last) takeChanges(worktreePath, result, stopped)
     }
     void read()
-    const unsubscribe = useAppStore.subscribe((state, previous) => {
-      if (state.windowFocused && !previous.windowFocused) void read()
+    const unsubscribe = useAppStore.subscribe((app, previous) => {
+      if (app.windowFocused && !previous.windowFocused) void read()
     })
     return () => {
       last = -1
       unsubscribe()
     }
-    // The light is not read, but a new one, as when the agent stops, reads the files again.
+    // The lights are not read, but a new one, as when an agent stops, reads the files again.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [projectRoot, worktreePath, light, atRest])
+  }, [projectRoot, worktreePath, lights, reads, stopped])
 
   return useChanges(
-    (state) => (worktreePath === null ? undefined : state.byWorktree[worktreePath]) ?? UNREAD,
+    ({ byWorktree }) => (worktreePath === null ? undefined : byWorktree[worktreePath]) ?? UNREAD,
   )
 }
 
 /**
- * The files an issue's row offers to merge and review once its agent stopped
- * (see `readyToReview`), as soon as they are read then; `null` otherwise, as
- * when its worktree changed nothing (see `filesToReview`).
+ * What a worktree has for the user to take over once its agents stopped, by
+ * their `state` (see `agentsStopped`), as soon as it is read then; `null`
+ * otherwise, as when it changed nothing (see `readyWork`), and without a
+ * worktree.
  */
-export function useFilesToReview(item: WorkItem | null): readonly ChangedFile[] | null {
-  const worktreePath = item?.worktree?.path ?? null
-  const ready = item !== null && readyToReview(item)
-  useEffect(() => {
-    if (worktreePath !== null && !ready) noteAgentAtWork(worktreePath)
-  }, [worktreePath, ready])
-  return filesToReview(
-    useReadChanges(
-      item?.projectRoot ?? null,
-      ready ? worktreePath : null,
-      item?.state ?? null,
-      ready,
-    ),
-  )
+export function useReadyWork(
+  projectRoot: string,
+  worktreePath: string | null,
+  state: SessionState | null,
+): ReadyWork | null {
+  return readyWork(useReadChanges(projectRoot, worktreePath, state))
 }
 
 /** The colors of lines added and removed, as Git's. */
@@ -220,25 +228,40 @@ function IconControl({
   )
 }
 
+/** The look of what goes on from the changes: round, in the primary color. */
+const NEXT =
+  'flex h-8 shrink-0 cursor-default items-center gap-1 rounded-full bg-primary px-3 text-[13px]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 has-[svg]:pe-2 data-popup-open:bg-primary/90'
+
 /**
- * Merge over the changes: round, in the primary color, merging with the agent
- * that worked in the worktree, or opening the agents to merge with (see
- * `MergeMenu`).
+ * What goes on from the changes: Merge, with the agent that worked in the
+ * worktree, or opening the agents to merge with (see `MergeMenu`); and once
+ * they are merged, Done (see `DoneButton`).
  */
-function MergeButton({ projectRoot, worktreePath }: { projectRoot: string; worktreePath: string }) {
+function NextButton({
+  projectRoot,
+  worktreePath,
+  merged,
+}: {
+  projectRoot: string
+  worktreePath: string
+  merged: boolean
+}) {
+  if (merged) {
+    return (
+      <DoneButton
+        projectRoot={projectRoot}
+        worktreePath={worktreePath}
+        trigger={<button type="button" className={NEXT} data-testid="changes-done" />}
+      />
+    )
+  }
   return (
     <MergeMenu
       projectRoot={projectRoot}
       worktreePath={worktreePath}
       align="end"
       testId="changes-merge-agent"
-      trigger={
-        <button
-          type="button"
-          className="flex h-8 shrink-0 cursor-default items-center gap-1 rounded-full bg-primary px-3 text-[13px]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 has-[svg]:pe-2 data-popup-open:bg-primary/90"
-          data-testid="changes-merge"
-        />
-      }
+      trigger={<button type="button" className={NEXT} data-testid="changes-merge" />}
       chevron={<ChevronDownIcon className="size-4" />}
     />
   )
@@ -309,12 +332,12 @@ const NO_FILES: readonly ChangedFile[] = []
 /**
  * The page of what a worktree changed, which its Review opens, on the Tasks
  * page or in the sidebar, in a tab of the worktree's row: a line with the
- * lines added and removed, the diffs' own controls, Merge, and what shows or
- * hides the changed files; under it the diffs, file after file, each under a
- * head that folds it, and beside them the changed files as a tree, where a
- * click scrolls the diffs to a file. Deleted files, and files without lines
- * to show, start folded. It shows as it was left when its tab shows again
- * (see `ChangesView`).
+ * lines added and removed, the diffs' own controls, Merge, or once they are
+ * merged, Done, and what shows or hides the changed files; under it the
+ * diffs, file after file, each under a head that folds it, and beside them
+ * the changed files as a tree, where a click scrolls the diffs to a file.
+ * Deleted files, and files without lines to show, start folded. It shows as
+ * it was left when its tab shows again (see `ChangesView`).
  */
 export function ChangesPage({
   projectRoot,
@@ -324,13 +347,10 @@ export function ChangesPage({
   worktreePath: string
 }) {
   const t = useMessages()
-  const lights = useAppStore((state) =>
-    state.sessions
-      .filter((session) => session.worktreePath === worktreePath)
-      .map(sessionState)
-      .join(),
-  )
-  const { files, failure } = useReadChanges(projectRoot, worktreePath, lights, false)
+  const agents = useAppStore(({ sessions }) => agentsIn(sessions, worktreePath).state)
+  const changes = useReadChanges(projectRoot, worktreePath, agents, true)
+  const { files, failure } = changes
+  const merged = readyWork(changes) === 'merged'
   const list = files ?? NO_FILES
   const view = useChanges((state) => state.views[worktreePath]) ?? NEW_VIEW
   const { wrap, mode, folds, filesWidth } = view
@@ -380,7 +400,9 @@ export function ChangesPage({
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="changes">
         {files !== null ? (
-          <ChangesEmpty />
+          <ChangesEmpty>
+            {merged && <NextButton projectRoot={projectRoot} worktreePath={worktreePath} merged />}
+          </ChangesEmpty>
         ) : (
           failure !== null && (
             <p
@@ -436,7 +458,7 @@ export function ChangesPage({
             <ModeIcon />
           </IconControl>
         </ControlGroup>
-        <MergeButton projectRoot={projectRoot} worktreePath={worktreePath} />
+        <NextButton projectRoot={projectRoot} worktreePath={worktreePath} merged={merged} />
         <ControlGroup>
           <IconControl
             label={filesOpen ? t.tasks.changes.hideFiles : t.tasks.changes.showFiles}
@@ -476,8 +498,8 @@ export function ChangesPage({
   )
 }
 
-/** A worktree without changes, as before its agent makes any, or once they are merged. */
-function ChangesEmpty() {
+/** A worktree without changes, as before its agent makes any, or once they are merged, with what goes on from there. */
+function ChangesEmpty({ children }: { children: ReactNode }) {
   const t = useMessages()
   return (
     <div
@@ -486,6 +508,7 @@ function ChangesEmpty() {
     >
       <FilePlus2Icon className="size-16 text-muted-foreground" strokeWidth={1.1} />
       <p className="text-lg/6 font-medium">{t.tasks.changes.none}</p>
+      {children}
     </div>
   )
 }

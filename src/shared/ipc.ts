@@ -933,11 +933,11 @@ export interface HootApi {
   /**
    * Merges a worktree into the project folder (see `MergeWorktreeResult`):
    * its own agent is asked to merge it, in the session of it that ran last,
-   * or one of `agentId` made in the worktree when it has none. Once the
-   * agent comes to rest with everything in the worktree merged, the issue it
-   * was for is done (see `WorktreeMerges`); the worktree stays, with its
-   * branches and its sessions. A merge under way shows its session, whose
-   * agent is asked again if it stopped with something left to merge.
+   * or one of `agentId` made in the worktree when it has none (see
+   * `WorktreeMerges`). The worktree stays, with its branches and its
+   * sessions, and so does the issue it is for. A merge under way shows its
+   * session, whose agent is asked again if it stopped with something left to
+   * merge.
    */
   mergeWorktree(
     projectRoot: string,
@@ -954,7 +954,8 @@ export interface HootApi {
    * Deletes a worktree and the branches its members have checked out, unless
    * that would lose work and `discard` is not set. Its sessions close, its
    * folder goes at once, and its files are deleted in the background; once
-   * it is gone, the issue it is of is no longer in progress.
+   * it is gone, the issue it is of is done when its work was merged, and no
+   * longer in progress otherwise.
    */
   deleteWorktree(
     projectRoot: string,
@@ -963,8 +964,8 @@ export interface HootApi {
   ): Promise<DeleteWorktreeResult>
   /**
    * What a worktree of a project on this computer changed, against what a
-   * merge would take it into (see `WorktreeChange`), or why it cannot be
-   * told, as once the worktree is gone.
+   * merge would take it into (see `WorktreeChange`), and whether its work is
+   * merged, or why that cannot be told, as once the worktree is gone.
    */
   readWorktreeChanges(projectRoot: string, worktreePath: string): Promise<WorktreeChangesResult>
   revealWorktree(projectRoot: string, worktreePath: string): void

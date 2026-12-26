@@ -375,6 +375,8 @@ export const en = {
   worktrees: {
     merge: 'Merge',
     review: 'Review',
+    /** What a button does once a worktree is merged: its task is done, and the worktree goes. */
+    done: 'Done',
     discard: 'Discard',
     delete: 'Delete Worktree',
     missing: 'Missing',

@@ -365,6 +365,7 @@ export const es: Messages = {
   worktrees: {
     merge: 'Fusionar',
     review: 'Revisar',
+    done: 'Completar',
     discard: 'Descartar',
     delete: 'Eliminar worktree',
     missing: 'No existe',

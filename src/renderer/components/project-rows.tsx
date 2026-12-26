@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Project } from '../../shared/ipc'
+import { isRemotePath } from '../../shared/remote'
 import { isBeingDeleted, placeBranch, sessionWorktrees, useAppStore } from '../store/app-store'
 import { tabKey } from '../store/session-order'
+import { agentsIn } from '../store/work-items'
 import { worktreeRows, type WorktreeRow } from '../store/worktree-rows'
 import { ClosedSessions, SessionItem, usePlace } from './place-sessions'
-import { useReadyWork } from './worktree-actions'
+import { useReadyWork } from './tasks/work-changes'
 import { WorktreeItem } from './worktree-item'
 
 /**
@@ -24,7 +26,10 @@ export type ListedProject = Pick<Project, 'root' | 'name'>
  */
 function WorktreeEntry({ projectRoot, worktree }: { projectRoot: string; worktree: WorktreeRow }) {
   const { sessions, closed } = usePlace(projectRoot, worktree.path)
-  const ready = useReadyWork(worktree)
+  // What one on another computer changed is not read.
+  const readable = !worktree.missing && !isRemotePath(projectRoot)
+  const agents = agentsIn(sessions, worktree.path)
+  const ready = useReadyWork(projectRoot, readable ? worktree.path : null, agents.state)
   const deleting = useAppStore((state) => isBeingDeleted(state, worktree.path))
   const row = { projectRoot, worktree, ready, deleting }
   if (sessions.length === 0) {

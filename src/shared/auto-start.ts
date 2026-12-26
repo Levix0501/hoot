@@ -2,7 +2,7 @@
  * Starting the Tasks page's queue by itself: the most of this computer's
  * issues to have under way at once, which Hoot starts the queue's first
  * issue to reach whenever fewer are, as its start button would. An issue is
- * under way from its start until its worktree is gone, merged or discarded.
+ * under way from its start until it is completed or its worktree is gone.
  */
 
 /** The limits the user can pick, the most issues under way at once. */

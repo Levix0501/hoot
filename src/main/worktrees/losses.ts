@@ -42,6 +42,51 @@ export async function losesWork(
 }
 
 /**
+ * Whether the work of a worktree is merged: commits were made in one of its
+ * members, and deleting it would lose none of its work (see `losesWork`).
+ * Not for one nothing was committed in, as while it is new, nor again while
+ * more is changed or committed in it.
+ */
+export async function isWorkMerged(
+  context: GitContext,
+  members: readonly CheckedMember[],
+): Promise<boolean> {
+  return (await hasCommits(context, members)) && !(await losesWork(context, members))
+}
+
+/**
+ * What Git's log of a worktree's HEAD says of a commit made there: by
+ * `git commit`, `git cherry-pick`, `git revert` or `git am`, or by a merge
+ * that was more than a fast-forward. Checking out a branch and catching up
+ * with one make none.
+ */
+const COMMIT_MADE = '^(commit|cherry-pick|revert|am)( \\(|:)|: Merge made by '
+
+/**
+ * Whether commits were made in any member of a worktree, as Git's log of its
+ * HEAD tells, which goes with the worktree; not when that cannot be told.
+ */
+export async function hasCommits(
+  context: GitContext,
+  members: readonly CheckedMember[],
+): Promise<boolean> {
+  for (const member of members) {
+    const made = await git(context, [
+      '-C',
+      member.path,
+      'rev-list',
+      '--walk-reflogs',
+      '--max-count=1',
+      '--extended-regexp',
+      `--grep-reflog=${COMMIT_MADE}`,
+      'HEAD',
+    ])
+    if (made.code === 0 && made.stdout.trim() !== '') return true
+  }
+  return false
+}
+
+/**
  * The paths of the inner members inside the one at `relativePath`, relative
  * to it: all of them for the outer member, at ''.
  */

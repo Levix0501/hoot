@@ -371,6 +371,7 @@ export const tr: Messages = {
   worktrees: {
     merge: 'Birleştir',
     review: 'İncele',
+    done: 'Tamamla',
     discard: 'Değişiklikleri At',
     delete: 'Çalışma Ağacını Sil',
     missing: 'Kayıp',

@@ -130,7 +130,7 @@ import type {
   WorktreeLossesResult,
 } from '../shared/worktrees'
 import type { AgentService } from './agents/agent-service'
-import { discardIssue } from './issues/worktree-outcomes'
+import { completeIssue, discardIssue } from './issues/worktree-outcomes'
 import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-manager'
 import type { FileOpener, FileOpenRequests } from './files/file-opener'
 import { namedFilePath } from './files/file-places'
@@ -1724,8 +1724,7 @@ export function registerIpc(deps: IpcDependencies): void {
       worktreePath: string,
       id: string | null,
     ): Promise<MergeWorktreeResult> => {
-      const project = deps.projects.find(root)
-      if (!project) return { ok: false, message: messages().projects.notListed }
+      if (!deps.projects.find(root)) return { ok: false, message: messages().projects.notListed }
       // Nothing stops the merge but a project folder or worktree that is
       // gone: what to do about anything in the way, or about nothing being
       // left to merge, is the agent's to judge.
@@ -1748,11 +1747,10 @@ export function registerIpc(deps: IpcDependencies): void {
         const saved = savedIn.find((candidate) => candidate.id === underWay.savedSessionId)
         if (saved !== undefined) return { ok: true, merge: 'start', session: saved }
       }
-      const issueId = projectIssue(deps.issues, project.id, plan.issueId)
       // Its own agent, in the session the user worked with last, is told what
-      // to merge. Hoot follows the merge up (see `WorktreeMerges`): once it is
-      // merged, the issue it was for is done, and the worktree stays until the
-      // user deletes it.
+      // to merge. Hoot follows the merge up (see `WorktreeMerges`); the
+      // worktree stays, and so does the issue it is for, until the user is
+      // done with it.
       const target = mergingSession(savedIn, deps.sessions.list())
       if (target === null) {
         // One of the agent chosen, made in the worktree, has it as its first message.
@@ -1765,7 +1763,6 @@ export function registerIpc(deps: IpcDependencies): void {
         deps.worktreeMerges.start({
           projectRoot: root,
           worktreePath,
-          issueId,
           savedSessionId: session.id,
           runningSessionId: null,
           request: null,
@@ -1775,7 +1772,6 @@ export function registerIpc(deps: IpcDependencies): void {
       deps.worktreeMerges.start({
         projectRoot: root,
         worktreePath,
-        issueId,
         savedSessionId: target.saved.id,
         runningSessionId: target.running?.id ?? null,
         request,
@@ -1809,10 +1805,14 @@ export function registerIpc(deps: IpcDependencies): void {
           ? { ok: false, reason: 'failed', message: messages().worktrees.beingDeleted }
           : deleted
       }
-      // Its work thrown away, the issue it was for is no longer in progress.
+      // The issue it was for is done when its work was merged; its work
+      // thrown away, it is no longer in progress.
       const issueId = projectIssue(deps.issues, project.id, deleted.issueId)
       try {
-        if (issueId !== null) discardIssue(deps.issues, issueId)
+        if (issueId !== null) {
+          if (deleted.merged) completeIssue(deps.issues, issueId)
+          else discardIssue(deps.issues, issueId)
+        }
       } catch (error) {
         console.error('Could not update the issue of the worktree', issueId, error)
       }

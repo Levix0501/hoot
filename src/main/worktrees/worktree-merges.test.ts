@@ -36,7 +36,6 @@ function worktree(path: string, changes: Partial<WorktreeInfo> = {}): WorktreeIn
 const merge: WorktreeMerge = {
   projectRoot: ROOT,
   worktreePath: WORKTREE,
-  issueId: 12,
   savedSessionId: 'saved-1',
   runningSessionId: 'session-1',
   request: REQUEST,
@@ -63,7 +62,7 @@ interface FakeFollower {
   disposed: boolean
 }
 
-/** Merges with fake sessions, issues and worktrees, and the followers made. */
+/** Merges with fake sessions and worktrees, and the followers made. */
 function setUp(snapshot: TerminalSnapshot | null = snapshotAt('idle')) {
   const followers: FakeFollower[] = []
   /** The saved session of each session. */
@@ -99,7 +98,6 @@ function setUp(snapshot: TerminalSnapshot | null = snapshotAt('idle')) {
       }
     }),
     merged: vi.fn<(root: string, worktreePath: string) => Promise<boolean>>(async () => true),
-    completeIssue: vi.fn<(issueId: number) => void>(),
     startTimeoutMs: 1_000,
     enterDelayMs: 0,
     beginTimeoutMs: 0,
@@ -120,7 +118,7 @@ afterEach(() => {
 })
 
 describe('a merge by the agent of a session that runs', () => {
-  it('sends the request to its agent at rest, pasted, then Enter, and makes the issue done once the agent stops after it with the worktree merged', async () => {
+  it('sends the request to its agent at rest, pasted, then Enter, and ends once the agent stops after it with the worktree merged', async () => {
     const { merges, options, followers, report } = setUp()
     merges.start(merge)
     await settled()
@@ -139,7 +137,6 @@ describe('a merge by the agent of a session that runs', () => {
     report('done')
     await settled()
     expect(options.merged).toHaveBeenCalledWith(ROOT, WORKTREE)
-    expect(options.completeIssue).toHaveBeenCalledWith(12)
     expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
     expect(followers[0]?.disposed).toBe(true)
     // Nothing more is sent to its agent.
@@ -189,7 +186,7 @@ describe('a merge by the agent of a session that runs', () => {
     expect(options.write.mock.calls[0]).toEqual(['session-1', REQUEST])
   })
 
-  it('leaves the issue as it is while the worktree is not merged, and makes it done after a later stop of its agent once it is', async () => {
+  it('goes on while the worktree is not merged, and ends after a later stop of its agent once it is', async () => {
     const { merges, options, report } = setUp()
     options.merged.mockResolvedValueOnce(false)
     merges.start(merge)
@@ -198,7 +195,6 @@ describe('a merge by the agent of a session that runs', () => {
     report('done')
     await settled()
     expect(options.merged).toHaveBeenCalledTimes(1)
-    expect(options.completeIssue).not.toHaveBeenCalled()
     expect(merges.underWay(ROOT, WORKTREE)).toEqual({
       savedSessionId: 'saved-1',
       sessionId: 'session-1',
@@ -212,7 +208,6 @@ describe('a merge by the agent of a session that runs', () => {
     report('idle')
     await settled()
     expect(options.merged).toHaveBeenCalledTimes(2)
-    expect(options.completeIssue).toHaveBeenCalledWith(12)
     expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
   })
 
@@ -236,13 +231,12 @@ describe('a merge by the agent of a session that runs', () => {
         ['session-1', '\r'],
       ])
     }
-    expect(options.completeIssue).not.toHaveBeenCalled()
+    expect(merges.underWay(ROOT, WORKTREE)).not.toBeNull()
 
     // Followed as before.
     report('working')
     report('done')
     await settled()
-    expect(options.completeIssue).toHaveBeenCalledWith(12)
     expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
   })
 
@@ -310,14 +304,14 @@ describe('a merge by the agent of a session that runs', () => {
     report('working')
     report('done')
     await settled()
-    expect(options.completeIssue).toHaveBeenCalledExactlyOnceWith(12)
+    expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
   })
 
-  it('checks again at the next rest when the check fails, and ends for a worktree for no issue once it is merged', async () => {
+  it('checks again at the next rest when the check fails', async () => {
     const { merges, options, report } = setUp()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     options.merged.mockRejectedValueOnce(new Error('No.'))
-    merges.start({ ...merge, issueId: null })
+    merges.start(merge)
     await settled()
     report('working')
     report('done')
@@ -329,7 +323,6 @@ describe('a merge by the agent of a session that runs', () => {
     await settled()
     expect(options.merged).toHaveBeenCalledTimes(2)
     expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
-    expect(options.completeIssue).not.toHaveBeenCalled()
     error.mockRestore()
   })
 
@@ -347,7 +340,7 @@ describe('a merge by the agent of a session that runs', () => {
     first.resolve(false)
     await settled()
     expect(options.merged).toHaveBeenCalledTimes(2)
-    expect(options.completeIssue).toHaveBeenCalledWith(12)
+    expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
   })
 
   it('reads the output that came while the snapshot was read after it, without what it holds', async () => {
@@ -396,7 +389,7 @@ describe('a merge by the agent of a session that runs', () => {
     expect(options.write).toHaveBeenCalledTimes(2)
   })
 
-  it('ends when its session closes or ends, or the worktree is gone or being deleted, leaving the issue as it is', async () => {
+  it('ends when its session closes or ends, or the worktree is gone or being deleted', async () => {
     for (const end of [
       (merges: WorktreeMerges) => merges.sessionGone('session-1'),
       (merges: WorktreeMerges) => merges.worktreesChanged(ROOT, []),
@@ -422,7 +415,6 @@ describe('a merge by the agent of a session that runs', () => {
       await settled()
       expect(options.write).not.toHaveBeenCalled()
       expect(options.merged).not.toHaveBeenCalled()
-      expect(options.completeIssue).not.toHaveBeenCalled()
     }
   })
 
@@ -523,12 +515,12 @@ describe('a merge by the agent of a saved session that is to start', () => {
     report('idle')
     await settled()
     expect(options.write).not.toHaveBeenCalled()
-    expect(options.completeIssue).not.toHaveBeenCalled()
+    expect(merges.underWay(ROOT, WORKTREE)).not.toBeNull()
     report('working')
     report('done')
     await settled()
     expect(options.merged).toHaveBeenCalledTimes(2)
-    expect(options.completeIssue).toHaveBeenCalledWith(12)
+    expect(merges.underWay(ROOT, WORKTREE)).toBeNull()
   })
 })
 

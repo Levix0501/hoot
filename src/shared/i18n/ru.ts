@@ -383,6 +383,7 @@ export const ru: Messages = {
   worktrees: {
     merge: 'Слить',
     review: 'Проверить',
+    done: 'Завершить',
     discard: 'Отбросить',
     delete: 'Удалить рабочее дерево',
     missing: 'Нет папки',

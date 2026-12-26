@@ -368,6 +368,7 @@ export const it: Messages = {
   worktrees: {
     merge: 'Unisci',
     review: 'Rivedi',
+    done: 'Completa',
     discard: 'Scarta',
     delete: 'Elimina worktree',
     missing: 'Mancante',

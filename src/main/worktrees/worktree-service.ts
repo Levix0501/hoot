@@ -39,7 +39,7 @@ import { readChanges } from './changes'
 import { deleteFolder, foldersMovedAside, moveAside, moveBack } from './delete-folder'
 import type { WorktreeLayout } from './layout'
 import { readListing } from './listing'
-import { losesWork } from './losses'
+import { hasCommits, isWorkMerged, losesWork } from './losses'
 import { checkedOutBranch, type MergePlan, type MergeRepository } from './merge'
 import {
   branchClash,
@@ -226,11 +226,12 @@ export type MergePlanResult = { ok: true; plan: MergePlan } | { ok: false; messa
 
 /**
  * What came of deleting a worktree (see `WorktreeService.delete`), and once
- * it is deleted, the issue it was for (see `worktreeIssue`); `busy` while it
- * is being deleted already.
+ * it is deleted, the issue it was for (see `worktreeIssue`) and whether its
+ * work was merged (see `isWorkMerged`); `busy` while it is being deleted
+ * already.
  */
 export type WorktreeDeletion =
-  | { ok: true; issueId: number | null; warning?: string }
+  | { ok: true; issueId: number | null; merged: boolean; warning?: string }
   | { ok: false; reason: 'busy' }
   | Exclude<DeleteWorktreeResult, { ok: true }>
 
@@ -991,7 +992,6 @@ export class WorktreeService extends EventEmitter<{
       plan: {
         worktreeName: this.titleOf(projectRoot, worktree),
         worktreePath: worktree.path,
-        issueId: worktreeIssue(worktree),
         repositories,
       },
     }
@@ -999,11 +999,12 @@ export class WorktreeService extends EventEmitter<{
 
   /**
    * What a worktree changed, against what a merge would take it into (see
-   * `readChanges`), in the project's repository and in each inner repository
-   * the worktree has a member of: those found last, looked for first only
-   * when they never were, since a look reads the whole project folder.
-   * Nothing when the project is not in the list, the worktree or its folder
-   * is gone, or Hoot is deleting it.
+   * `readChanges`), and whether its work is merged (see `isWorkMerged`), in
+   * the project's repository and in each inner repository the worktree has a
+   * member of: those found last, looked for first only when they never were,
+   * since a look reads the whole project folder. Nothing when the project is
+   * not in the list, the worktree or its folder is gone, or Hoot is deleting
+   * it.
    */
   async changes(projectRoot: string, worktreePath: string): Promise<WorktreeChangesResult> {
     const state = this.projects.get(projectRoot)
@@ -1016,7 +1017,15 @@ export class WorktreeService extends EventEmitter<{
     }
     const context = await this.options.gitContext()
     const members = await this.memberBranches(context, state, worktree.path, worktree.branch)
-    return { ok: true, files: await readChanges(context, members) }
+    const [files, merged] = await Promise.all([
+      readChanges(context, members),
+      // By what each has checked out now, which the list may not have yet.
+      isWorkMerged(
+        context,
+        members.map((member) => ({ ...member, branch: null })),
+      ),
+    ])
+    return { ok: true, files, merged }
   }
 
   /**
@@ -1108,6 +1117,8 @@ export class WorktreeService extends EventEmitter<{
       if (!discard && (await losesWork(context, members))) {
         return { ok: false, reason: 'loses-work' }
       }
+      // Told before its folder goes, with the log of what was committed in it.
+      const merged = !discard && (await hasCommits(context, members))
       state.deleting.set(worktreePath, { ...worktree, deleting: true })
       state.worktrees = listedAs(state, state.worktrees)
       this.emit('changed', state.root, state.worktrees)
@@ -1135,6 +1146,7 @@ export class WorktreeService extends EventEmitter<{
         return {
           ok: true,
           issueId: worktreeIssue(worktree),
+          merged,
           ...(problems.length > 0 && { warning: problems.join('\n\n') }),
         }
       } finally {

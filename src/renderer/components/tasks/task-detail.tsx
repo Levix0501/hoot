@@ -23,10 +23,11 @@ import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
 import { Spinner } from '../ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { DoneButton } from './done-button'
 import { zoomIntoSession } from './fly'
 import { MergeMenu } from './merge-menu'
 import { queueIssue, QueueMenu } from './queue-menu'
-import { COUNT_COLORS, ReviewCounts, useFilesToReview } from './work-changes'
+import { COUNT_COLORS, ReviewCounts, useReadyWork } from './work-changes'
 
 /** An agent by its icon and its title (see `useAgentTitle`), or, once it is not set up any more, its `name`. */
 function AgentName({ agent, id, name }: { agent: WorkAgent; id: string | null; name: string }) {
@@ -98,16 +99,17 @@ function QueuedActions({ item }: { item: WorkItem }) {
 
 /**
  * What can be done with an issue now, by where it is: add it to the queue,
- * once it has a project, where its agent works; there, start it; and once its
- * agent stopped with changes to take over (see `useFilesToReview`), review
- * them in their tab, and merge them.
+ * once it has a project, where its agent works; there, start it; once its
+ * agent stopped with changes to take over (see `useReadyWork`), review them
+ * in their tab, and merge them; and once they are merged, be done with it
+ * (see `DoneButton`).
  */
 function Actions({ item }: { item: WorkItem }): ReactNode {
   const t = useMessages()
   const box = useRef<HTMLDivElement>(null)
   const showChanges = useAppStore((state) => state.showChanges)
-  const files = useFilesToReview(item)
-  const { issue, projectRoot, stage, worktree } = item
+  const { issue, projectRoot, stage, state, worktree } = item
+  const ready = useReadyWork(projectRoot, worktree?.path ?? null, state)
   return (
     <div ref={box} className="flex min-w-0 items-center gap-2" data-testid="task-actions">
       {stage === 'todo' ? (
@@ -123,7 +125,13 @@ function Actions({ item }: { item: WorkItem }): ReactNode {
         />
       ) : stage === 'queued' ? (
         <QueuedActions item={item} />
-      ) : worktree !== null && files !== null ? (
+      ) : worktree === null || ready === null ? null : ready === 'merged' ? (
+        <DoneButton
+          projectRoot={projectRoot}
+          worktreePath={worktree.path}
+          trigger={<Button size="sm" data-testid="task-done" />}
+        />
+      ) : (
         <>
           <Button
             variant="outline"
@@ -133,7 +141,7 @@ function Actions({ item }: { item: WorkItem }): ReactNode {
             data-testid="task-review"
           >
             {t.worktrees.review}
-            <ReviewCounts files={files} />
+            <ReviewCounts files={ready} />
           </Button>
           <MergeMenu
             projectRoot={projectRoot}
@@ -144,7 +152,7 @@ function Actions({ item }: { item: WorkItem }): ReactNode {
             chevron={<ChevronDownIcon data-icon="inline-end" />}
           />
         </>
-      ) : null}
+      )}
     </div>
   )
 }

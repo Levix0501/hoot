@@ -77,7 +77,6 @@ import {
 import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media-protocol'
 import { IssueStore } from './issues/issue-store'
 import { WorkQueue } from './issues/work-queue'
-import { completeIssue } from './issues/worktree-outcomes'
 import { NewProjects } from './projects/new-projects'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
@@ -1331,8 +1330,8 @@ function startWithDatabase(database: DatabaseSync): void {
   })
   // The merges of worktrees by their own agents, followed up: the agent is
   // sent the request once it is at rest, and each time it comes to rest
-  // after that, the worktree is checked, and once nothing of it is left
-  // unmerged, the issue it was for is done. The worktree stays.
+  // after that, the worktree is checked, until nothing of it is left
+  // unmerged. The worktree stays, and so does the issue it is for.
   const worktreeMerges = new WorktreeMerges({
     savedSessionIdOf: (id) => sessions.savedSessionIdOf(id),
     snapshot: (id) => sessions.getSnapshot(id, true),
@@ -1342,7 +1341,6 @@ function startWithDatabase(database: DatabaseSync): void {
       const losses = await worktreeService.losses(root, worktreePath)
       return losses.ok && !losses.losesWork
     },
-    completeIssue: (issueId) => completeIssue(issues, issueId),
   })
   worktreeService.on('changed', (root, list) => worktreeMerges.worktreesChanged(root, list))
   worktreeService.on('removed', (root, paths) => worktreeMerges.worktreesRemoved(root, paths))

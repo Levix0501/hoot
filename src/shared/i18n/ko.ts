@@ -355,6 +355,7 @@ export const ko: Messages = {
   worktrees: {
     merge: '병합',
     review: '검토',
+    done: '완료',
     discard: '버리기',
     delete: '워크트리 삭제',
     missing: '폴더 없음',

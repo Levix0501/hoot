@@ -7,6 +7,8 @@ import { changedFiles, type ChangedFile } from '../lib/worktree-changes'
 export interface ReadChanges {
   /** The changed files, in a file tree's order; `null` until first read. */
   files: readonly ChangedFile[] | null
+  /** Whether its work was merged as they were read (see `WorktreeChangesResult`). */
+  merged: boolean
   /** Why they could not be read, the last time they could not. */
   failure: string | null
   /** Whether its agent was at rest as they were read, and has not worked since. */
@@ -14,7 +16,7 @@ export interface ReadChanges {
 }
 
 /** Changes not read yet. */
-export const UNREAD: ReadChanges = { files: null, failure: null, atRest: false }
+export const UNREAD: ReadChanges = { files: null, merged: false, failure: null, atRest: false }
 
 /** How a file's lines show: one column, old beside new, or old beside new on a wide enough view. */
 export type DiffMode = 'unified' | 'split' | 'auto'
@@ -64,9 +66,9 @@ function setChanges(worktreePath: string, change: (before: ReadChanges) => ReadC
 
 /**
  * Takes in what reading a worktree's changes came to. With `atRest`, its
- * agent was at rest as that began, so that they are there to review (see
- * `filesToReview`); without, what is known of that stays. Those read before
- * stay when they could not be read again.
+ * agent was at rest as that began, so that they are there to take over (see
+ * `readyWork`); without, what is known of that stays. Those read before stay
+ * when they could not be read again.
  */
 export function takeChanges(
   worktreePath: string,
@@ -76,9 +78,14 @@ export function takeChanges(
   setChanges(worktreePath, (before) => {
     if (!result.ok) return { ...before, failure: result.message }
     const files = changedFiles(before.files, result.files)
+    const { merged } = result
     const rests = before.atRest || atRest
-    const same = files === before.files && before.failure === null && before.atRest === rests
-    return same ? before : { files, failure: null, atRest: rests }
+    const same =
+      files === before.files &&
+      merged === before.merged &&
+      before.failure === null &&
+      before.atRest === rests
+    return same ? before : { files, merged, failure: null, atRest: rests }
   })
 }
 
@@ -87,14 +94,19 @@ export function noteAgentAtWork(worktreePath: string): void {
   setChanges(worktreePath, (before) => (before.atRest ? { ...before, atRest: false } : before))
 }
 
+/** What a worktree has for the user to take over: the files it changed, to merge and review, or that they are merged. */
+export type ReadyWork = readonly ChangedFile[] | 'merged'
+
 /**
- * The files to merge and review in a worktree: those it changed, once read
- * with its agent at rest; `null` before, and when it changed none, which
- * leaves nothing to merge or review.
+ * What a worktree has for the user to take over, once read with its agent at
+ * rest; `null` before, and while it changed nothing. Merged comes first:
+ * merged as commits of its own, as by a squash merge, it still differs from
+ * where it parted.
  */
-export function filesToReview(changes: ReadChanges): readonly ChangedFile[] | null {
-  const { files, atRest } = changes
-  return atRest && files !== null && files.length > 0 ? files : null
+export function readyWork({ files, merged, atRest }: ReadChanges): ReadyWork | null {
+  if (!atRest || files === null) return null
+  if (merged) return 'merged'
+  return files.length > 0 ? files : null
 }
 
 /** How a worktree's changes show in their tab. */

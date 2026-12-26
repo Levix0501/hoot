@@ -37,9 +37,10 @@ import {
 } from '../ui/context-menu'
 import { Spinner } from '../ui/spinner'
 import { rowOf, WORK_ROW } from './fly'
+import { DoneButton } from './done-button'
 import { MergeMenu } from './merge-menu'
 import { queueIssue, QueueMenu, QueueMenuEntries } from './queue-menu'
-import { COUNT_COLORS, ReviewCounts, useFilesToReview } from './work-changes'
+import { COUNT_COLORS, ReviewCounts, useReadyWork } from './work-changes'
 
 /** What a click on an issue's row calls, with the issue's id. */
 export type PickIssue = (issueId: number) => void
@@ -94,18 +95,32 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
  * sidebar (see `MergeSubmenu`), though without the agent's session showing;
  * and Discard, which deletes the worktree and its branches without merging,
  * asking first when that would lose work (see `deleteWorktree`), after which
- * the issue is no longer in progress.
+ * the issue is no longer in progress. Once its work is `merged`, Done alone,
+ * as its row's button (see `DoneButton`).
  */
 function StartedMenuEntries({
   projectRoot,
   worktreePath,
+  merged,
 }: {
   projectRoot: string
   worktreePath: string
+  merged: boolean
 }) {
   const t = useMessages()
   const showChanges = useAppStore((state) => state.showChanges)
   const deleteWorktree = useAppStore((state) => state.deleteWorktree)
+  if (merged) {
+    return (
+      <ContextMenuItem
+        onClick={() => void deleteWorktree(projectRoot, worktreePath, 'done')}
+        data-testid="work-menu-done"
+      >
+        <CheckIcon />
+        {t.worktrees.done}
+      </ContextMenuItem>
+    )
+  }
   return (
     <>
       <ContextMenuItem
@@ -259,12 +274,13 @@ function Row({
  * The row of an issue handed to an agent: its agent's light, or its `place`
  * in the queue, or a spinner while its worktree is being created or deleted;
  * its title; and at its end how many lines its worktree adds and removes,
- * once its agent stopped with changes to take over (see `useFilesToReview`),
- * else how long it has been where it is (see `WorkItem.since`). What can be
- * done with it at once is to merge its worktree, or in the queue, to start
- * it; its context menu has all there is: in the queue, start it, queue it for
- * another agent or take it out; once started, review, merge or discard its
- * work (see `StartedMenuEntries`).
+ * once its agent stopped with changes to take over (see `useReadyWork`), else
+ * how long it has been where it is (see `WorkItem.since`). What can be done
+ * with it at once is to merge its worktree, once that is merged, to be done
+ * with it, or in the queue, to start it; its context menu has all there is:
+ * in the queue, start it, queue it for another agent or take it out; once
+ * started, review, merge or discard its work, or be done with it (see
+ * `StartedMenuEntries`).
  */
 export function HandedRow({
   item,
@@ -281,7 +297,9 @@ export function HandedRow({
   const { issue, projectRoot, stage, state, worktree, since } = item
   const sending = useAppStore((app) => app.sendingIssues.includes(issue.id))
   const deleting = useAppStore((app) => isBeingDeleted(app, worktree?.path ?? null))
-  const files = useFilesToReview(item)
+  const ready = useReadyWork(projectRoot, worktree?.path ?? null, state)
+  const merged = ready === 'merged'
+  const files = merged ? null : ready
   const counted = files?.some((file) => file.added > 0 || file.removed > 0) === true
   return (
     <Row
@@ -313,7 +331,13 @@ export function HandedRow({
         )
       }
       action={
-        worktree !== null && files !== null ? (
+        worktree !== null && merged ? (
+          <DoneButton
+            projectRoot={projectRoot}
+            worktreePath={worktree.path}
+            trigger={<Button size="xs" className="relative px-2.5" data-testid="work-done" />}
+          />
+        ) : worktree !== null && files !== null ? (
           <MergeMenu
             projectRoot={projectRoot}
             worktreePath={worktree.path}
@@ -339,7 +363,11 @@ export function HandedRow({
         worktree === null ? (
           <QueuedMenuEntries item={item} />
         ) : (
-          <StartedMenuEntries projectRoot={projectRoot} worktreePath={worktree.path} />
+          <StartedMenuEntries
+            projectRoot={projectRoot}
+            worktreePath={worktree.path}
+            merged={merged}
+          />
         )
       }
     />

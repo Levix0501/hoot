@@ -376,6 +376,7 @@ export const ptBR: Messages = {
   worktrees: {
     merge: 'Mesclar',
     review: 'Revisar',
+    done: 'Concluir',
     discard: 'Descartar',
     delete: 'Excluir worktree',
     missing: 'Ausente',

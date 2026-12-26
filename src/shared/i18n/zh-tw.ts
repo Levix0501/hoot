@@ -348,6 +348,7 @@ export const zhTW: Messages = {
   worktrees: {
     merge: '合併',
     review: '審查',
+    done: '完成',
     discard: '捨棄',
     delete: '刪除工作樹',
     missing: '已遺失',

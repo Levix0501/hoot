@@ -360,6 +360,7 @@ export const ja: Messages = {
   worktrees: {
     merge: 'マージ',
     review: 'レビュー',
+    done: '完了',
     discard: '破棄',
     delete: 'ワークツリーを削除',
     missing: 'フォルダなし',

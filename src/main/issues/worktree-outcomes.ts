@@ -2,8 +2,8 @@ import { isIssueOpen, statusOnceDiscarded } from '../../shared/issues'
 import type { IssueStore } from './issue-store'
 
 /**
- * Makes the issue of a worktree that was merged done, unless it is done or
- * canceled already, or gone.
+ * Makes the issue of a worktree deleted once its work was merged done,
+ * unless it is done or canceled already, or gone.
  */
 export function completeIssue(issues: Pick<IssueStore, 'get' | 'update'>, issueId: number): void {
   const issue = issues.get(issueId)

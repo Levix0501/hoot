@@ -9,7 +9,6 @@ describe('mergeRequest', () => {
   const plan: MergePlan = {
     worktreeName: 'feature-x',
     worktreePath: '/home/me/.hoot/worktrees/app/feature-x',
-    issueId: null,
     repositories: [
       { path: '/work/app', branch: 'feature-x', into: 'main' },
       { path: '/work/app/inner1', branch: 'feature-x', into: 'develop' },

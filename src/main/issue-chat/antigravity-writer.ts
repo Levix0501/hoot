@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { messages } from '../../shared/i18n/messages'
-import type { ChatActivity, ChatTurnAttachment } from '../../shared/issue-chat'
+import type { ChatActivity, ChatOutcome, ChatTurnAttachment } from '../../shared/issue-chat'
 import { effortArguments, modelArguments } from '../../shared/launch-command'
 import { setEnvVariable, type Env } from '../env/env'
 import {
@@ -41,7 +41,8 @@ import type { SessionWriterAgent } from './writer-agent'
  * still start, though the agent gets none of their tools: nothing keeps them
  * out but moving Antigravity CLI's data, with the user's sign-in. One that is
  * only asked has the same tool, with nothing to read, and its conversation is
- * deleted after it (see `deleteConversation`).
+ * deleted after it (see `deleteConversation`). One that names an issue runs
+ * at the lowest effort level, whatever the agent's own (see `NAMING_EFFORT`).
  */
 
 /** The agent of Hoot's for each job in Antigravity CLI: its name, and what it does. */
@@ -50,6 +51,20 @@ export const ANTIGRAVITY_WRITER_AGENTS: Record<WriterJob, { name: string; descri
   name: { name: 'hoot-issue-namer', description: 'Names the issues the user writes in Hoot.' },
   ask: { name: 'hoot-asked', description: 'Answers what Hoot asks.' },
 }
+
+/**
+ * The effort level an issue is named at, whatever the agent's own, as the
+ * user waits for the names: at its highest one Gemini thinks five to eight
+ * times as much before it writes them, and they are no better for it.
+ */
+const NAMING_EFFORT = 'low'
+
+/**
+ * How Antigravity CLI says that a model does not come in the effort level it
+ * was given, as an orchestrator, which comes in none: at once, before it asks
+ * the model anything.
+ */
+const NOT_IN_THAT_EFFORT = /^invalid model selection /
 
 /**
  * How often in a row a run may try the model again, with nothing to show for
@@ -380,5 +395,27 @@ function antigravityCli(options: AntigravityWriterOptions): WriterCli<SessionWri
 export class AntigravityIssueWriter extends CliIssueWriter<SessionWriterAgent> {
   constructor(options: AntigravityWriterOptions) {
     super(antigravityCli(options), options)
+  }
+
+  /**
+   * Puts a turn to the agent (see `CliIssueWriter.send`): one that names an
+   * issue at `NAMING_EFFORT`, and again at the agent's own level where its
+   * model does not come in that one. Which levels it comes in is not known
+   * before, as an agent without a model runs the one picked in Antigravity
+   * CLI.
+   */
+  override async send(
+    turn: AntigravityWriterTurn,
+    onActivity?: (activity: ChatActivity) => void,
+    onText?: (written: string) => void,
+  ): Promise<ChatOutcome> {
+    if (turn.job !== 'name') return super.send(turn, onActivity, onText)
+    const agent = { ...turn.agent, effort: NAMING_EFFORT }
+    try {
+      return await super.send({ ...turn, agent }, onActivity, onText)
+    } catch (error) {
+      if (!(error instanceof Error) || !NOT_IN_THAT_EFFORT.test(error.message)) throw error
+      return super.send(turn, onActivity, onText)
+    }
   }
 }

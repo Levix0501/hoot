@@ -70,6 +70,13 @@ process.stdin.on('end', () => {
     process.exitCode = 1
     return
   }
+  if (step.kind === 'refused') {
+    const error = 'invalid model selection (--model "' + (flag('--model') ?? '') + '" --effort "' + flag('--effort') + '"): --effort is not supported for the current model'
+    write({ event: 'result', result: { conversation_id: '', status: 'ERROR', response: '', error, duration_seconds: 0, num_turns: 0, finished_reason: 'error' } })
+    process.stderr.write('error: ' + error + '\n')
+    process.exitCode = 1
+    return
+  }
   if (step.kind === 'stderr') {
     process.stderr.write(step.stderr)
     process.exitCode = step.code
@@ -144,6 +151,8 @@ type Step =
   | { kind: 'denied' }
   /** The model fails for good. */
   | { kind: 'fail'; error: string }
+  /** Ends before it starts, as its model does not come in the effort level it was given. */
+  | { kind: 'refused' }
   /** Ends before it starts, saying why on its error output alone. */
   | { kind: 'stderr'; stderr: string; code: number }
   /** Tries the model again without end, as where it answers with nothing. */
@@ -247,6 +256,10 @@ const deleted = (): string[][] => {
     .filter(Boolean)
     .map((line) => JSON.parse(line) as string[])
 }
+
+/** The effort level a run was given; `null` for none. */
+const effortOf = (run: FakeRun) =>
+  run.args.includes('--effort') ? run.args[run.args.indexOf('--effort') + 1] : null
 
 /** The conversation a run went on with; `null` for one it started. */
 const resumedIn = (run: FakeRun) =>
@@ -524,6 +537,36 @@ describe('AntigravityIssueWriter', () => {
     // One that writes an issue goes on in its own.
     await writer.send(turn())
     expect(deleted()).toHaveLength(1)
+  })
+
+  it('names an issue at the lowest effort level, and does the rest at the agent’s own', async () => {
+    plan({ kind: 'answer', reply: NAMES })
+    const agent = { ...ON_ACCOUNT, model: null, effort: 'xhigh' }
+    await expect(writer.send(turn({ ...NAMING, agent }))).resolves.toEqual(NAMED)
+    await writer.send(turn({ agent }))
+    await writer.send(turn({ ...askingTurn('q1', 'Say hello in French.'), agent }))
+    expect(runs().map(effortOf)).toEqual(['low', 'xhigh', 'xhigh'])
+    expect(runs().some((run) => run.args.includes('--model'))).toBe(false)
+  })
+
+  it('names an issue at the agent’s own effort level where its model does not come in the lowest', async () => {
+    for (const effort of ['high', null]) {
+      fs.rmSync(path.join(folder, 'runs.jsonl'), { force: true })
+      plan({ kind: 'refused' }, { kind: 'answer', reply: NAMES })
+      const agent = { ...ON_ACCOUNT, effort }
+      await expect(writer.send(turn({ ...NAMING, agent }))).resolves.toEqual(NAMED)
+      expect(runs().map(effortOf)).toEqual(['low', effort])
+    }
+  })
+
+  it('says that its model does not come in the agent’s own effort level, running no more', async () => {
+    plan({ kind: 'refused' })
+    const refused =
+      'invalid model selection (--model "gemini-3.1-pro" --effort "high"): --effort is not supported for the current model'
+    await expect(writer.send(turn())).rejects.toThrow(refused)
+    expect(runs()).toHaveLength(1)
+    await expect(writer.send(turn(NAMING))).rejects.toThrow(refused)
+    expect(runs().map(effortOf)).toEqual(['high', 'low', 'high'])
   })
 
   it('starts the conversation afresh where Antigravity CLI no longer has it', async () => {

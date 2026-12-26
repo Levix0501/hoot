@@ -6,7 +6,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import type { ElectronOptions } from 'vite-plugin-electron'
-import { version as hootVersion } from '../package.json'
+import app from '../package.json' with { type: 'json' }
 
 const REPOSITORY = path.join(import.meta.dirname, '..')
 
@@ -59,7 +59,7 @@ function extensionFiles(source: string, target: string, scripts: readonly string
         files.set(file.replaceAll(path.sep, '/'), await fs.readFile(built))
       } else if (file !== 'manifest.json') await fs.rm(built)
     }
-    const version = extensionVersion(hootVersion, files)
+    const version = extensionVersion(app.version, files)
     await fs.writeFile(
       path.join(target, 'manifest.json'),
       `${JSON.stringify({ version, ...JSON.parse(String(manifest)) }, null, 2)}\n`,

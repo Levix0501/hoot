@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorktreeInfo } from '../../shared/worktrees'
-import { asMade, listedSessions, worktreeRows } from './worktree-rows'
+import { asMade, listedSessions, projectRows, worktreeRows } from './worktree-rows'
 
 const worktree = (path: string, displayName: string, changes: Partial<WorktreeInfo> = {}) => ({
   path,
@@ -70,6 +70,117 @@ describe('asMade', () => {
     ]
     const sessions = [open('b', 20, 'saved-b'), open('a', 90, 'saved-a'), open('terminal', 15)]
     expect(ids(asMade(sessions, saved))).toEqual(['a', 'terminal', 'b'])
+  })
+})
+
+/** A session Hoot keeps, in a worktree, or with `null`, in the project's own folder. */
+const kept = (id: string, createdAt: number, worktreePath: string | null = null) => ({
+  id,
+  createdAt,
+  worktreePath,
+})
+
+/** A kept session while it is open, since `createdAt`. */
+const opened = (saved: ReturnType<typeof kept>, createdAt = saved.createdAt) => ({
+  ...open(`open-${saved.id}`, createdAt, saved.id),
+  worktreePath: saved.worktreePath,
+})
+
+describe('projectRows', () => {
+  const a = kept('a', 10, '/w/a')
+  const b = kept('b', 20)
+  const c = kept('c', 30, '/w/c')
+  const d = kept('d', 40, '/w/a')
+  const saved = [a, b, c, d]
+  const listed = [
+    worktree('/w/c', 'c-tree', { createdAt: 29 }),
+    worktree('/w/a', 'a-tree', { createdAt: 9 }),
+  ]
+  /** The rows while `sessions` are open. */
+  const rowsWith = (...sessions: ReturnType<typeof opened>[]) =>
+    projectRows(sessions, saved, listed, {})
+
+  it('has a row for each session as they were made, the oldest first, whichever folder it is in', () => {
+    const rows = rowsWith(opened(d), opened(b))
+    expect(rows.map((row) => [row.key, row.worktree?.path, row.open?.id, row.closed?.id])).toEqual([
+      ['a', '/w/a', undefined, 'a'],
+      ['b', undefined, 'open-b', undefined],
+      ['c', '/w/c', undefined, 'c'],
+      ['d', '/w/a', 'open-d', undefined],
+    ])
+  })
+
+  it('leaves each row where it is as sessions close and open again', () => {
+    for (const rows of [
+      rowsWith(opened(a), opened(b), opened(c), opened(d)),
+      rowsWith(opened(b), opened(d)),
+      rowsWith(),
+      rowsWith(opened(d, 90), opened(c, 91), opened(b, 92), opened(a, 93)),
+    ]) {
+      expect(rows.map(({ key }) => key)).toEqual(['a', 'b', 'c', 'd'])
+    }
+  })
+
+  it('leaves those made at the same moment in one order', () => {
+    const [y, x, z] = [kept('y', 10), kept('x', 10), kept('z', 10)]
+    for (const sessions of [[], [opened(z), opened(y)], [opened(x)]]) {
+      const rows = projectRows(sessions, [y, x, z], [], {})
+      expect(rows.map(({ key }) => key)).toEqual(['x', 'y', 'z'])
+    }
+  })
+
+  it('puts a session Hoot does not keep, such as a Terminal session, by when it was started', () => {
+    const rows = rowsWith({ ...open('terminal', 25), worktreePath: '/w/c' })
+    expect(rows.map((row) => [row.key, row.first])).toEqual([
+      ['a', true],
+      ['b', false],
+      ['terminal', true],
+      ['c', false],
+      ['d', false],
+    ])
+  })
+
+  it('has the session of a worktree made first stand for it, open or closed', () => {
+    for (const rows of [
+      rowsWith(opened(a), opened(b), opened(c), opened(d)),
+      rowsWith(opened(d)),
+      rowsWith(),
+    ]) {
+      expect(rows.filter(({ first }) => first).map(({ key }) => key)).toEqual(['a', 'c'])
+    }
+  })
+
+  it('has a row for a worktree without sessions, by when it was made', () => {
+    const empty = worktree('/w/empty', 'empty', { createdAt: 25 })
+    const rows = projectRows([], saved, [...listed, empty], {})
+    expect(rows.map(({ key }) => key)).toEqual(['a', 'b', '/w/empty', 'c', 'd'])
+    expect(rows[2]).toMatchObject({ worktree: empty, first: true, open: null, closed: null })
+  })
+
+  it('has none for the closed sessions of a worktree that is gone, unless one is open in it', () => {
+    const there = listed.filter(({ path }) => path !== '/w/a')
+    const without = projectRows([], saved, there, {})
+    expect(without.map((row) => [row.key, row.worktree?.missing])).toEqual([
+      ['b', undefined],
+      ['c', false],
+    ])
+    const withOne = projectRows([opened(d)], saved, there, {})
+    expect(withOne.map((row) => [row.key, row.worktree?.missing])).toEqual([
+      ['a', true],
+      ['b', undefined],
+      ['c', false],
+      ['d', true],
+    ])
+  })
+
+  it('has one for every session, without its worktree, while the worktrees have not been read', () => {
+    const rows = projectRows([], saved, undefined, {})
+    expect(rows.map((row) => [row.key, row.worktree, row.first])).toEqual([
+      ['a', null, false],
+      ['b', null, false],
+      ['c', null, false],
+      ['d', null, false],
+    ])
   })
 })
 

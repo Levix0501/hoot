@@ -1,18 +1,16 @@
-import { useShallow } from 'zustand/react/shallow'
+import { memo } from 'react'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { sessionState, stateDescription, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
-  closedSessionRows,
-  closedSessionsOf,
   currentSessionId,
+  isBeingDeleted,
   isSessionRunning,
   placeBranch,
   shownSessionName,
   useAppStore,
   type UiSession,
 } from '../store/app-store'
-import { asMade, listedSessions } from '../store/worktree-rows'
 import { PLACE_ROW, PlaceTitle, TWO_LINES } from './project-item'
 import { AgentIcon } from './provider-icon'
 import { menuSession, renameSession, SavedSessionMenu, SessionMenu } from './session-menus'
@@ -23,43 +21,17 @@ import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
 /*
  * A place is where sessions run in a project: its own folder, whose row is
- * the project's, or one of its worktrees. Below the project's row, each open
- * session of a place has a row of its own, with the place's branch under its
- * name: one in the project's own folder a `SessionItem`, one in a worktree a
- * `WorktreeItem`, which leads to what can be done with the worktree too. The
- * closed ones follow them as rows of their own, grey, the one opened last
- * first (see `ClosedSessions`).
+ * the project's, or one of its worktrees. Below the project's row, each
+ * session of a place has a row of its own, open or closed, with the place's
+ * branch under its name (see `projectRows` for their order): an open one in
+ * the project's own folder a `SessionItem`, one in a worktree a
+ * `WorktreeItem`, which leads to what can be done with the worktree too, and
+ * a closed one a `ClosedSessionItem`, grey, but for the first of a worktree,
+ * whose row is the worktree's.
  */
 
 /** How far in a row below a project's starts, whose icon lines up with the project's name. */
 export const INSET = 'pl-[22px]'
-
-/** A place's sessions, as the rows of the sidebar show them. */
-interface Place {
-  /** Its open sessions, in the order they were made (see `asMade`). */
-  sessions: UiSession[]
-  /** Its saved sessions that are not open, the one opened last first. */
-  closed: SavedSessionInfo[]
-}
-
-/** A place's sessions (see `Place`), those of a worktree being deleted as they were (see `listedSessions`). */
-export function usePlace(projectRoot: string, path: string | null): Place {
-  const sessions = useAppStore(
-    useShallow((state) => {
-      const listed = listedSessions(state)
-      return asMade(
-        listed.sessions.filter(
-          (session) => session.projectRoot === projectRoot && session.worktreePath === path,
-        ),
-        listed.savedSessions,
-      )
-    }),
-  )
-  const closed = useAppStore(
-    useShallow((state) => closedSessionsOf(listedSessions(state), projectRoot, path)),
-  )
-  return { sessions, closed }
-}
 
 /**
  * Where the light of a row goes: left of the box of the icon it is put in,
@@ -89,7 +61,13 @@ export function LeftLight({ state, testId }: { state: SessionState; testId: stri
  * (see `ScrollingText`). A click shows the session, in a tab of its own, and
  * a double click renames it.
  */
-export function SessionItem({ session, branch }: { session: UiSession; branch: string | null }) {
+export const SessionItem = memo(function SessionItem({
+  session,
+  branch,
+}: {
+  session: UiSession
+  branch: string | null
+}) {
   const current = useAppStore((state) => currentSessionId(state) === session.id)
   const selectSession = useAppStore((state) => state.selectSession)
   const name = useAppStore((state) => shownSessionName(state, session))
@@ -163,12 +141,11 @@ export function SessionItem({ session, branch }: { session: UiSession; branch: s
       )}
     </ContextMenu>
   )
-}
+})
 
 /**
- * The class of what stays grey on a closed session's row, on the row that
- * lists them, and on that of a worktree being deleted, also while the
- * pointer is on it.
+ * The class of a row that stays grey, a closed session's or that of a
+ * worktree being deleted, also while the pointer is on it.
  */
 export const GREY =
   'text-muted-foreground hover:text-muted-foreground active:text-muted-foreground data-active:text-muted-foreground'
@@ -176,19 +153,25 @@ export const GREY =
 /**
  * A closed session's row among those of its project, grey: the agent's icon,
  * faded, the session's name, and under it the branch of the folder it ran in.
- * A click opens it again, where it continues its conversation, and its row
- * joins those of the open sessions. While the pointer is on the row, its
- * archive button shows at the end of the name's line.
+ * A click opens it again, where it continues its conversation, its row
+ * staying where it is. While the pointer is on the row, its archive button
+ * shows at the end of the name's line. While its worktree is being deleted,
+ * it takes nothing from the pointer or the keyboard.
  */
-function ClosedSessionItem({ saved }: { saved: SavedSessionInfo }) {
+export const ClosedSessionItem = memo(function ClosedSessionItem({
+  saved,
+}: {
+  saved: SavedSessionInfo
+}) {
   const openSavedSession = useAppStore((state) => state.openSavedSession)
+  const deleting = useAppStore((state) => isBeingDeleted(state, saved.worktreePath))
   const branch = useAppStore((state) => placeBranch(state, saved.projectRoot, saved.worktreePath))
   const name = chatName(saved)
   const twoLines = branch !== null
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<SidebarMenuItem />}
+        render={<SidebarMenuItem inert={deleting} />}
         data-scroll-scope=""
         data-testid="closed-session-item"
         data-saved-id={saved.id}
@@ -229,22 +212,4 @@ function ClosedSessionItem({ saved }: { saved: SavedSessionInfo }) {
       <SavedSessionMenu savedId={saved.id} testId="closed-session-context" />
     </ContextMenu>
   )
-}
-
-/**
- * The rows of a project's closed sessions that no row above shows (see
- * `closedSessionRows`), grey, the one opened last first: a click opens one
- * again, where it continues its conversation, and its row joins those of
- * the open sessions.
- */
-export function ClosedSessions({ projectRoot }: { projectRoot: string }) {
-  const closed = useAppStore(useShallow((state) => closedSessionRows(state, projectRoot)))
-  if (closed.length === 0) return null
-  return (
-    <>
-      {closed.map((saved) => (
-        <ClosedSessionItem key={saved.id} saved={saved} />
-      ))}
-    </>
-  )
-}
+})

@@ -2,8 +2,9 @@ import { ClockIcon, ListTodoIcon, SettingsIcon, SquarePenIcon } from 'lucide-rea
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Project } from '../../shared/ipc'
 import { useMessages } from '../lib/messages'
+import { scrollToRow } from '../lib/scroll-to-row'
 import type { SidebarProject } from '../lib/sidebar-project'
-import { useAppStore } from '../store/app-store'
+import { currentSessionId, useAppStore } from '../store/app-store'
 import { useTasksView } from '../store/tasks-view-store'
 import { RemoteProjectPanel } from './computer-group'
 import { NeedsYou } from './needs-you'
@@ -61,7 +62,8 @@ const scrollTops = new Map<string, number>()
  * What the sidebar shows between its rows above and below, which scrolls by
  * itself and comes back scrolled as it was, before the window paints it,
  * when it is chosen again or the sidebar comes back after the settings took
- * its place. Each project has a list of its own (see `SidebarPanel`).
+ * its place. Each project has a list of its own (see `SidebarPanel`). The
+ * session shown comes into view as it starts, as a new one's row is the last.
  */
 function PanelList({ scrollKey, children }: { scrollKey: string; children: ReactNode }) {
   const listRef = useRef<HTMLDivElement>(null)
@@ -74,6 +76,17 @@ function PanelList({ scrollKey, children }: { scrollKey: string; children: React
       scrollTops.set(scrollKey, list.scrollTop)
     }
   }, [scrollKey])
+  const starting = useAppStore((state) => {
+    const id = currentSessionId(state)
+    return state.sessions.some((session) => session.id === id && session.status === 'starting')
+      ? id
+      : null
+  })
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const row = starting === null ? null : list?.querySelector(`[data-session-id="${starting}"]`)
+    if (list && row) scrollToRow(list, row)
+  }, [starting])
   return (
     <SidebarContent ref={listRef} className="min-h-0 flex-1" data-testid="sidebar-panel-projects">
       {children}

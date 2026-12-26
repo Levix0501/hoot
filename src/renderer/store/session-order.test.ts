@@ -31,35 +31,29 @@ describe('sidebarOrder', () => {
       sidebarOrder([project('/H'), project('/G')], sessions).map((session) => session.id),
     ).toEqual(['h1', 'h2', 'g1', 'g2'])
   })
-})
 
-describe('sidebarOrder with worktrees', () => {
-  it('puts the sessions of the main worktree first, then those of each worktree in row order', () => {
+  it('keeps the order of the sessions of a project, whichever of its folders they are in', () => {
     const sessions = [
-      { id: 's1', projectRoot: '/G', worktreePath: null },
+      { id: 's1', projectRoot: '/G', worktreePath: '/W/G/b-tree' },
       { id: 's2', projectRoot: '/G', worktreePath: null },
-      { id: 's3', projectRoot: '/G', worktreePath: '/W/G/b-tree' },
+      { id: 's3', projectRoot: '/O', worktreePath: null },
       { id: 's4', projectRoot: '/G', worktreePath: '/W/G/a-tree' },
-      { id: 's5', projectRoot: '/O', worktreePath: null },
-      { id: 's6', projectRoot: '/G', worktreePath: '/W/G/a-tree' },
+      { id: 's5', projectRoot: '/G', worktreePath: '/W/G/b-tree' },
     ]
-    const rows: Record<string, string[]> = { '/G': ['/W/G/a-tree', '/W/G/b-tree'] }
     expect(
-      sidebarOrder([project('/G'), project('/O')], sessions, (root) => rows[root] ?? []).map(
-        (session) => session.id,
-      ),
-    ).toEqual(['s1', 's2', 's4', 's6', 's3', 's5'])
+      sidebarOrder([project('/G'), project('/O')], sessions).map((session) => session.id),
+    ).toEqual(['s1', 's2', 's4', 's5', 's3'])
   })
 
-  it('keeps sessions of a worktree without a row with their project', () => {
+  it("puts those of other computers' projects, which the list does not have, last", () => {
     const sessions = [
-      { id: 'w1', projectRoot: '/G', worktreePath: '/W/G/gone' },
-      { id: 'm1', projectRoot: '/G', worktreePath: null },
-      { id: 'h1', projectRoot: '/H', worktreePath: null },
+      { id: 'r1', projectRoot: '/R' },
+      { id: 'g1', projectRoot: '/G' },
     ]
-    expect(
-      sidebarOrder([project('/G'), project('/H')], sessions).map((session) => session.id),
-    ).toEqual(['m1', 'w1', 'h1'])
+    expect(sidebarOrder([project('/G')], sessions).map((session) => session.id)).toEqual([
+      'g1',
+      'r1',
+    ])
   })
 })
 

@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom'
+import { scrollToRow } from '../../lib/scroll-to-row'
 import { useAppStore } from '../../store/app-store'
 
 /** The attribute an issue's row in the work list has, with the issue's id. */
@@ -17,17 +18,10 @@ const FLIGHT = 'work-flight'
 /** Whether the system asks for less motion. */
 export const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/**
- * Scrolls the part of the work list `row` is in, and nothing around it, as
- * little as shows the row whole.
- */
+/** Scrolls the part of the work list `row` is in to show it whole (see `scrollToRow`). */
 export function revealRow(row: HTMLElement): void {
-  const scroller = row.closest<HTMLElement>(`[${WORK_SCROLL}]`)
-  if (scroller === null) return
-  const room = scroller.getBoundingClientRect()
-  const at = row.getBoundingClientRect()
-  if (at.top < room.top) scroller.scrollTop -= room.top - at.top
-  else if (at.bottom > room.bottom) scroller.scrollTop += at.bottom - room.bottom
+  const scroller = row.closest(`[${WORK_SCROLL}]`)
+  if (scroller !== null) scrollToRow(scroller, row)
 }
 
 /**

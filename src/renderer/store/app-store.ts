@@ -201,7 +201,7 @@ import {
 } from './session-order'
 import { leaveTaskForm, showBesideTasks } from './tasks-view-store'
 import { startWorkQueue } from './work-queue-store'
-import { asMade, worktreeRows, type WorktreeRow } from './worktree-rows'
+import { asMade, sessionsAsMade, worktreeRows, type WorktreeRow } from './worktree-rows'
 
 /** The pages of the settings, in the order the settings list them. */
 export type SettingsSection =
@@ -1341,7 +1341,7 @@ function withSessionTabs(
 
 /**
  * The rows of tabs of a project, by their keys: that of its own folder and
- * those of its worktrees, in the sidebar's order.
+ * those of its worktrees, newest first.
  */
 function projectStrips(
   state: Pick<AppState, 'worktrees' | 'knownWorktrees' | 'sessions'>,
@@ -1613,8 +1613,9 @@ type NamesState = Pick<
 /**
  * The name of its own that an open session's worktree has, such as the title
  * of its issue (see `worktreeTitle`), where the session goes by it, as the
- * one made first of those open there does; `null` for a session that goes by
- * its own name.
+ * one made first of those there does, open or closed, whose row in the
+ * sidebar is the worktree's first (see `projectRows`); `null` for a session
+ * that goes by its own name.
  */
 export function worktreeNameOf(state: NamesState, session: UiSession): string | null {
   const { projectRoot, worktreePath } = session
@@ -1624,20 +1625,24 @@ export function worktreeNameOf(state: NamesState, session: UiSession): string | 
   const title = worktreeTitleOf(state, projectRoot, worktree)
   // Without a name of its own, a worktree goes by its branch.
   if (title === worktree.displayName) return null
-  const [first] = asMade(openSessionsOf(state, projectRoot, worktreePath), state.savedSessions)
-  return first?.id === session.id ? title : null
+  const isHere = (entry: PanelFolder) =>
+    entry.projectRoot === projectRoot && entry.worktreePath === worktreePath
+  const [first] = sessionsAsMade(state.sessions.filter(isHere), state.savedSessions.filter(isHere))
+  return first?.open?.id === session.id ? title : null
+}
+
+/** An open session's own name, which is its saved session's, when it has one. */
+export function ownSessionName(state: Pick<AppState, 'savedSessions'>, session: UiSession): string {
+  const saved = state.savedSessions.find((candidate) => candidate.id === session.savedSessionId)
+  return saved === undefined ? sessionName(session) : chatName(saved)
 }
 
 /**
  * The name an open session shows in the sidebar and on its tab: its
- * worktree's, where it goes by it (see `worktreeNameOf`), or else its own,
- * which is its saved session's, when it has one.
+ * worktree's, where it goes by it (see `worktreeNameOf`), or else its own.
  */
 export function shownSessionName(state: NamesState, session: UiSession): string {
-  const worktreeName = worktreeNameOf(state, session)
-  if (worktreeName !== null) return worktreeName
-  const saved = state.savedSessions.find((candidate) => candidate.id === session.savedSessionId)
-  return saved === undefined ? sessionName(session) : chatName(saved)
+  return worktreeNameOf(state, session) ?? ownSessionName(state, session)
 }
 
 /**
@@ -1711,9 +1716,8 @@ function fromInfo(
 
 /**
  * The worktree of an issue: among the worktrees of the project it belongs to
- * now, as Hoot last read them, the first on one of its branches whose folder
- * exists, in the sidebar's order; `null` without one, as for an issue
- * without a project.
+ * now, as Hoot last read them, the newest on one of its branches whose folder
+ * exists; `null` without one, as for an issue without a project.
  */
 export function issueWorktreeOf(
   state: Pick<AppState, 'projects' | 'worktrees'>,
@@ -1847,71 +1851,11 @@ export function hasLocalSessions(
 }
 
 /**
- * The saved sessions of a worktree, or with `path` `null` of a project's own
- * folder, that are not open, the one opened last first.
- */
-export function closedSessionsOf(
-  state: Pick<AppState, 'sessions' | 'savedSessions'>,
-  projectRoot: string,
-  path: string | null,
-): SavedSessionInfo[] {
-  return state.savedSessions
-    .filter(
-      (saved) =>
-        saved.projectRoot === projectRoot &&
-        saved.worktreePath === path &&
-        !state.sessions.some((session) => session.savedSessionId === saved.id),
-    )
-    .toSorted((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-}
-
-/**
- * The saved sessions of a project, in its own folder and in its worktrees,
- * that are not open and can be, the one opened last first: not those of a
- * worktree that is missing or being deleted. Until the project's worktrees
- * have been listed, all of them count as there.
- */
-function closedProjectSessions(
-  state: Pick<AppState, 'sessions' | 'savedSessions' | 'worktrees' | 'deletingWorktrees'>,
-  projectRoot: string,
-): SavedSessionInfo[] {
-  const worktrees = state.worktrees[projectRoot]
-  const isThere = (path: string) =>
-    !isBeingDeleted(state, path) &&
-    (worktrees === undefined || worktrees.some((entry) => entry.path === path && !entry.missing))
-  const open = new Set(state.sessions.map((session) => session.savedSessionId))
-  return state.savedSessions
-    .filter(
-      ({ id, projectRoot: root, worktreePath }) =>
-        root === projectRoot && !open.has(id) && (worktreePath === null || isThere(worktreePath)),
-    )
-    .toSorted((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-}
-
-/**
- * The closed sessions of a project that the sidebar lists as rows of their
- * own, the one opened last first: all of them (see `closedProjectSessions`)
- * but, for each worktree without an open session, the one opened last, whose
- * row is the worktree's.
- */
-export function closedSessionRows(
-  state: Pick<AppState, 'sessions' | 'savedSessions' | 'worktrees' | 'deletingWorktrees'>,
-  projectRoot: string,
-): SavedSessionInfo[] {
-  const shown = new Set(state.sessions.map((session) => session.worktreePath))
-  return closedProjectSessions(state, projectRoot).filter(({ worktreePath }) => {
-    if (worktreePath === null || shown.has(worktreePath)) return true
-    shown.add(worktreePath)
-    return false
-  })
-}
-
-/**
  * The worktrees a project's open sessions are in, without duplicates. Saved
  * sessions alone give no row: those of a worktree that is gone go with it
  * as it is cleaned up, so their row would only show as missing for a moment.
  */
-export function sessionWorktrees(sessions: readonly UiSession[], projectRoot: string): string[] {
+function sessionWorktrees(sessions: readonly UiSession[], projectRoot: string): string[] {
   return [
     ...new Set(
       sessions
@@ -1936,13 +1880,11 @@ function ownSessionTabs(layouts: AppState['layouts']): string[] {
   )
 }
 
-/** Every session in switch order, which is the order of their rows in the sidebar. */
+/** Every open session in switch order, which is that of their rows in the sidebar (see `projectRows`). */
 export function orderedSessions(
-  state: Pick<AppState, 'projects' | 'worktrees' | 'knownWorktrees' | 'sessions' | 'savedSessions'>,
+  state: Pick<AppState, 'projects' | 'sessions' | 'savedSessions'>,
 ): UiSession[] {
-  return sidebarOrder(state.projects, asMade(state.sessions, state.savedSessions), (root) =>
-    projectWorktreeRows(state, root).map((row) => row.path),
-  )
+  return sidebarOrder(state.projects, asMade(state.sessions, state.savedSessions))
 }
 
 /**
@@ -2031,8 +1973,7 @@ function anotherNewTab(folder: PanelFolder): NewTabPage {
  * The page the main area shows for a project, by its root: the tab shown in
  * the focused pane of one of its rows of tabs (see `projectStrips`). Of those
  * with a tab, that is the row shown last, or before any was shown, the first
- * one in the sidebar's order. While none has a tab, it is a new one in the
- * project's own folder.
+ * of them. While none has a tab, it is a new one in the project's own folder.
  */
 function pageOfProject(state: PagesState, root: string): Page {
   for (const strip of lastShownFirst(projectStrips(state, root), shownRows)) {

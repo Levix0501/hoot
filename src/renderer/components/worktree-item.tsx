@@ -8,7 +8,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { fileManagerName } from '../../shared/file-manager'
 import { isRemotePath } from '../../shared/remote'
@@ -18,13 +18,15 @@ import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
   currentSessionId,
-  shownSessionName,
+  isBeingDeleted,
+  ownSessionName,
   useAppStore,
   worktreeTitleOf,
   type UiSession,
 } from '../store/app-store'
 import type { ReadyWork } from '../store/changes-store'
-import type { WorktreeRow } from '../store/worktree-rows'
+import { agentsIn } from '../store/work-items'
+import { listedSessions, type WorktreeRow } from '../store/worktree-rows'
 import { MergeSubmenu } from './merge-menu-entries'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
@@ -46,6 +48,7 @@ import {
   PlaceTitle,
   TWO_LINES,
 } from './project-item'
+import { useReadyWork } from './tasks/work-changes'
 import { Badge } from './ui/badge'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -212,12 +215,13 @@ export function WorktreeMenuEntries({
  * open session's close button shows at the end of the name's line, or the
  * closed one's archive button. A click shows the session, or opens it again.
  *
- * The session made first (`first`) goes by the worktree's own name, where it
- * has one, such as the title of its issue (see `worktreeTitle`), beside which
- * is whether the worktree is missing or locked; and once the worktree has
- * something for the user to take over (`ready`), its buttons for that are on
- * a line of their own under its branch (see `WorktreeActions`). Any other
- * session goes by its own name, by which a double click renames it.
+ * The session made first of those there, open or closed (`first`), goes by
+ * the worktree's own name, where it has one, such as the title of its issue
+ * (see `worktreeTitle`), beside which is whether the worktree is missing or
+ * locked; and once the worktree has something for the user to take over (see
+ * `useReadyWork`), its buttons for that are on a line of their own under its
+ * branch (see `WorktreeActions`). Any other session goes by its own name, by
+ * which a double click renames it; a closed one is a `ClosedSessionItem`.
  *
  * Pointing at the row, or moving the keyboard focus into it, shows its `⋯`
  * button, which opens the same menu as a right click, of what can be done
@@ -231,14 +235,12 @@ export function WorktreeMenuEntries({
  * While the worktree is being deleted, its rows stay as they were, grey, but
  * for a spinner in the place of the light and Deleting… at the right end.
  */
-export function WorktreeItem({
+export const WorktreeItem = memo(function WorktreeItem({
   projectRoot,
   worktree,
   open,
   closed,
   first,
-  ready,
-  deleting,
 }: {
   projectRoot: string
   worktree: WorktreeRow
@@ -247,14 +249,18 @@ export function WorktreeItem({
   /** The closed session whose row it is; `null` where that is an open one's, or none's. */
   closed: SavedSessionInfo | null
   first: boolean
-  /** What the worktree has for the user to take over (see `useReadyWork`). */
-  ready: ReadyWork | null
-  deleting: boolean
 }) {
   const t = useMessages()
   const [newSessionOpen, setNewSessionOpen] = useState(false)
+  const deleting = useAppStore((state) => isBeingDeleted(state, worktree.path))
+  const agents = useAppStore(
+    (state) => agentsIn(listedSessions(state).sessions, worktree.path).state,
+  )
+  // The worktree's first row alone reads what it changed, and none does on another computer.
+  const readable = !worktree.missing && !isRemotePath(projectRoot)
+  const ready = useReadyWork(projectRoot, readable ? worktree.path : null, agents, first)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
-  const openName = useAppStore((state) => (open === null ? null : shownSessionName(state, open)))
+  const openName = useAppStore((state) => (open === null ? null : ownSessionName(state, open)))
   const current = useAppStore((state) => open !== null && currentSessionId(state) === open.id)
   const selectSession = useAppStore((state) => state.selectSession)
   const openSavedSession = useAppStore((state) => state.openSavedSession)
@@ -471,4 +477,4 @@ export function WorktreeItem({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})

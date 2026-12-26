@@ -46,7 +46,7 @@ export interface WorktreeInfo {
   innerMembers: string[]
 }
 
-/** The order of worktrees in the sidebar: newest first, by creation time. */
+/** Orders worktrees newest first, by creation time. */
 export function compareWorktrees(a: WorktreeInfo, b: WorktreeInfo): number {
   return b.createdAt - a.createdAt || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
 }
@@ -445,8 +445,8 @@ export function worktreeTitle(
 /**
  * The worktree work on an issue goes on in, among the worktrees of the
  * project the issue belongs to: one whose folder exists, for the issue (see
- * `worktreeIssue`); the first in the sidebar's order when there are several.
- * `null` when there is none.
+ * `worktreeIssue`); the newest when there are several. `null` when there is
+ * none.
  */
 export function issueWorktree(
   worktrees: readonly WorktreeInfo[],

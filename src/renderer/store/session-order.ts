@@ -3,33 +3,18 @@ import type { Project } from '../../shared/ipc'
 
 /**
  * Sessions in sidebar order: grouped by project in the order of the project
- * list. Within a project come first the sessions in its own folder, which
- * its row stands for, then those of each of its worktrees in the order of
- * the worktree rows (`worktreeOrder` gives the roots of a project's worktree
- * rows); each in the order the sessions are given in.
+ * list, those of each in the order the sessions are given in, whichever of
+ * its folders they are in.
  */
-export function sidebarOrder<T extends { projectRoot: string; worktreePath: string | null }>(
+export function sidebarOrder<T extends { projectRoot: string }>(
   projects: readonly Project[],
   sessions: readonly T[],
-  worktreeOrder: (projectRoot: string) => readonly string[] = () => [],
 ): T[] {
   const roots = new Set(projects.map((project) => project.root))
   return [
-    ...projects.flatMap((project) => {
-      const own = sessions.filter((session) => session.projectRoot === project.root)
-      const worktrees = worktreeOrder(project.root)
-      const listed = new Set(worktrees)
-      return [
-        ...own.filter((session) => session.worktreePath === null),
-        ...worktrees.flatMap((path) => own.filter((session) => session.worktreePath === path)),
-        // Not expected: every worktree a session runs in has a row.
-        ...own.filter(
-          (session) => session.worktreePath !== null && !listed.has(session.worktreePath),
-        ),
-      ]
-    }),
-    // Not expected: a session's project leaves the list only after it is closed.
-    ...sessions.filter((session) => !roots.has(session.projectRoot)),
+    ...projects.flatMap(({ root }) => sessions.filter(({ projectRoot }) => projectRoot === root)),
+    // Those of other computers' projects, which the list does not have.
+    ...sessions.filter(({ projectRoot }) => !roots.has(projectRoot)),
   ]
 }
 

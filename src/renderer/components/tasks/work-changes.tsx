@@ -69,13 +69,14 @@ import { MergeMenu } from './merge-menu'
  * starts, and again as the light of a session in it changes, as when an agent
  * stops, also while the window is in the background, and as the window comes
  * to the front, as after a file changed elsewhere. While its agents have not
- * stopped, it is read only with `always`. Nothing is read without a worktree.
+ * stopped, it is read only with `always`; with `never`, it is as read
+ * elsewhere last. Nothing is read without a worktree.
  */
 function useReadChanges(
   projectRoot: string,
   worktreePath: string | null,
   state: SessionState | null,
-  always = false,
+  when: 'stopped' | 'always' | 'never' = 'stopped',
 ): ReadChanges {
   const stopped = state !== null && agentsStopped(state)
   const lights = useAppStore(({ sessions }) =>
@@ -88,7 +89,7 @@ function useReadChanges(
     if (worktreePath !== null && !stopped) noteAgentAtWork(worktreePath)
   }, [worktreePath, stopped])
 
-  const reads = stopped || always
+  const reads = when === 'always' || (when === 'stopped' && stopped)
   useEffect(() => {
     if (worktreePath === null || !reads) return
     // The read begun last, whose result alone counts.
@@ -119,14 +120,16 @@ function useReadChanges(
  * What a worktree has for the user to take over once its agents stopped, by
  * their `state` (see `agentsStopped`), as soon as it is read then; `null`
  * otherwise, as when it changed nothing (see `readyWork`), and without a
- * worktree.
+ * worktree. Where several show it side by side, one of them `reads` it for
+ * all.
  */
 export function useReadyWork(
   projectRoot: string,
   worktreePath: string | null,
   state: SessionState | null,
+  reads = true,
 ): ReadyWork | null {
-  return readyWork(useReadChanges(projectRoot, worktreePath, state))
+  return readyWork(useReadChanges(projectRoot, worktreePath, state, reads ? 'stopped' : 'never'))
 }
 
 /** The colors of lines added and removed, as Git's. */
@@ -348,7 +351,7 @@ export function ChangesPage({
 }) {
   const t = useMessages()
   const agents = useAppStore(({ sessions }) => agentsIn(sessions, worktreePath).state)
-  const changes = useReadChanges(projectRoot, worktreePath, agents, true)
+  const changes = useReadChanges(projectRoot, worktreePath, agents, 'always')
   const { files, failure } = changes
   const merged = readyWork(changes) === 'merged'
   const list = files ?? NO_FILES

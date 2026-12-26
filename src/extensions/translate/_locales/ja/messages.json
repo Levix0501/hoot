@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Hoot 翻訳"
+  },
+  "menu": {
+    "message": "翻訳 / 原文を表示"
+  },
+  "translate": {
+    "message": "このページを翻訳"
+  },
+  "showOriginal": {
+    "message": "原文を表示"
+  },
+  "to": {
+    "message": "翻訳先"
+  },
+  "agent": {
+    "message": "エージェント"
+  },
+  "noAgent": {
+    "message": "なし"
+  },
+  "nothing": {
+    "message": "このページに翻訳するものはありません。"
+  },
+  "failed": {
+    "message": "ページを翻訳できませんでした。"
+  },
+  "tryAgain": {
+    "message": "再試行"
+  },
+  "close": {
+    "message": "閉じる"
+  }
+}

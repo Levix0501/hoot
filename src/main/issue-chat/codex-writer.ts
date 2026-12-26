@@ -23,7 +23,7 @@ import {
   type WriterCli,
 } from './cli-writer'
 import { readableFolders } from './issue-writer'
-import { turnText } from './turns'
+import { turnText, type WriterJob } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -45,7 +45,8 @@ import type { SessionWriterAgent } from './writer-agent'
  * folder of Codex's own, the writer's (see `CodexWriterOptions.homeFolder`);
  * on Codex's own sign-in, into the user's, where that sign-in is, so that
  * the instructions the user gave Codex in that folder's AGENTS.md, which
- * nothing else keeps out, come with each message.
+ * nothing else keeps out, come with each message. One that is only asked has
+ * no tool at all, and Codex keeps nothing of it.
  */
 
 /** The largest picture shown to the model with a message, as Codex reads it in whole. */
@@ -78,6 +79,9 @@ const FEATURES_OFF = [
   // Else Codex runs the user's login shell outside its sandbox as it starts.
   'shell_snapshot',
 ]
+
+/** What one that is only asked goes without too: Codex's tools. */
+const ASKED_FEATURES_OFF = [...FEATURES_OFF, 'shell_tool', 'view_image']
 
 /** The settings of a run, beside its provider, model and profile. */
 const SETTINGS = [
@@ -128,6 +132,7 @@ export function codexWriterFilesystem(platform: NodeJS.Platform): string {
  * goes on with, where it does, and the pictures shown with the message.
  */
 export function codexWriterArguments(run: {
+  job: WriterJob
   /** The arguments that run the provider (see `codexProviderLaunch`). */
   provider: readonly string[]
   /** The file of the catalog of the provider's models; `null` for none. */
@@ -154,7 +159,11 @@ export function codexWriterArguments(run: {
     ...(run.effort === null ? [] : effortArguments('codex', run.effort)),
     '--ignore-user-config',
     '--ignore-rules',
-    ...FEATURES_OFF.flatMap((feature) => ['--disable', feature]),
+    ...(run.job === 'ask' ? ['--ephemeral'] : []),
+    ...(run.job === 'ask' ? ASKED_FEATURES_OFF : FEATURES_OFF).flatMap((feature) => [
+      '--disable',
+      feature,
+    ]),
     ...SETTINGS.flatMap((setting) => ['-c', setting]),
     '-c',
     `model_instructions_file=${tomlString(run.instructions)}`,
@@ -446,6 +455,7 @@ function codexCli(options: CodexWriterOptions, files: RunFiles): WriterCli<Sessi
           const args = [
             ...command.args,
             ...codexWriterArguments({
+              job: turn.job,
               provider: launch.args,
               catalog: catalogFile,
               model,

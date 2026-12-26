@@ -16,6 +16,7 @@ import {
   toolTarget,
   type WriterTurn,
 } from './issue-writer'
+import { askingTurn } from './turns'
 
 const PASSWORD = 'secret'
 
@@ -86,7 +87,10 @@ class FakeOpenCode {
         this.sessions += 1
         return json({ data: { id: `ses_${this.sessions}` } })
       }
-      if (/^\/api\/session\/[^/]+$/.test(route) && request.method === 'PATCH') {
+      if (
+        /^\/api\/session\/[^/]+$/.test(route) &&
+        (request.method === 'PATCH' || request.method === 'DELETE')
+      ) {
         response.statusCode = 204
         response.end()
         return
@@ -132,8 +136,14 @@ const answers =
     { type: 'session.step.started' },
     { type: 'session.tool.input.started', id: 't1', name: 'read' },
     { type: 'session.tool.called', id: 't1', input: { filePath: '/project/src/cart.js' } },
-    { type: 'session.text.started' },
-    { type: 'session.text.ended', assistantMessageID: 'm1', text: reply },
+    { type: 'session.text.started', assistantMessageID: 'm1', ordinal: 0 },
+    ...[reply.slice(0, 4), reply.slice(4)].map((delta) => ({
+      type: 'session.text.delta',
+      assistantMessageID: 'm1',
+      ordinal: 0,
+      delta,
+    })),
+    { type: 'session.text.ended', assistantMessageID: 'm1', ordinal: 0, text: reply },
     { type: 'session.execution.succeeded' },
   ]
 
@@ -384,6 +394,28 @@ describe('IssueWriter', () => {
     })
   })
 
+  it('answers what it is asked with an agent of its own, telling what it has written as it writes, and deletes the conversation after it', async () => {
+    fake.script = answers('Bonjour.')
+    const written: string[] = []
+    await expect(
+      writer.send(turn(askingTurn('q1', 'Say hello in French.')), undefined, (text) =>
+        written.push(text),
+      ),
+    ).resolves.toEqual({ kind: 'reply', text: 'Bonjour.' })
+    expect(written).toEqual(['Bonj', 'Bonjour.'])
+    const created = fake.requests.find((request) => request.route === '/api/session')
+    expect(created?.body).toMatchObject({ agent: 'asked', title: 'Question' })
+    expect(promptTexts()).toEqual(['Say hello in French.'])
+    const deleted = () =>
+      fake.requests.filter(({ method }) => method === 'DELETE').map(({ route }) => route)
+    await expect.poll(deleted).toEqual(['/api/session/ses_1'])
+
+    // One that writes an issue goes on in its own.
+    fake.script = answers(ISSUE)
+    await writer.send(turn())
+    expect(deleted()).toHaveLength(1)
+  })
+
   it('reads the reply from OpenCode when the events carried no text', async () => {
     fake.script = () => [{ type: 'session.execution.succeeded' }]
     fake.lastMessage = ISSUE
@@ -468,15 +500,25 @@ describe('IssueWriter', () => {
 })
 
 describe('issueWriterConfig', () => {
-  it('tells the agent of each job what it is given for it, and lets none do more than look', () => {
-    const config = issueWriterConfig((job) => (job === 'name' ? 'Name it.' : 'Write it my way.'))
+  it('tells the agent of each job what it is given for it, lets none do more than look, and the one that is asked look at nothing', () => {
+    const config = issueWriterConfig(
+      (job) => ({ write: 'Write it my way.', name: 'Name it.', ask: 'Answer it.' })[job],
+    )
     expect(config.default_agent).toBe('issue-writer')
     const agents = config.agents as Record<string, { system: string; permissions: unknown }>
     expect(Object.entries(agents).map(([name, { system }]) => [name, system])).toEqual([
       ['issue-writer', 'Write it my way.'],
       ['issue-namer', 'Name it.'],
+      ['asked', 'Answer it.'],
     ])
     expect(agents['issue-namer']?.permissions).toEqual(agents['issue-writer']?.permissions)
+    // Its tools are offered still, for a name nothing has: a free model of OpenCode's refuses a request without any.
+    expect(agents.asked?.permissions).toEqual([
+      { action: '*', resource: '*', effect: 'deny' },
+      { action: 'read', resource: 'nothing', effect: 'allow' },
+      { action: 'grep', resource: 'nothing', effect: 'allow' },
+      { action: 'glob', resource: 'nothing', effect: 'allow' },
+    ])
   })
 })
 

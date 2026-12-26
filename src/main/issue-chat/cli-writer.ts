@@ -53,6 +53,8 @@ export interface CliEvents {
    * goes on failing without end: the run is ended, and the turn fails.
    */
   take(event: CliEvent): ChatActivity[]
+  /** What the agent has written of its reply so far, where it tells that as it writes. */
+  written?(): string
   /**
    * The conversation the run went on with or started, as the agent named it,
    * where it did; `null` where it named none.
@@ -149,11 +151,13 @@ export class CliIssueWriter<A> {
 
   /**
    * Says what the user said to the agent and resolves with what it made of
-   * it. `onActivity` hears what it does meanwhile.
+   * it. `onActivity` hears what it does meanwhile, and `onText` what it has
+   * written of its reply so far.
    */
   async send(
     turn: CliWriterTurn<A>,
     onActivity: (activity: ChatActivity) => void = () => {},
+    onText: (written: string) => void = () => {},
   ): Promise<ChatOutcome> {
     const { conversation } = turn
     const { label } = this.cli
@@ -163,11 +167,11 @@ export class CliIssueWriter<A> {
     this.running.set(conversation, run)
     try {
       const plan = await this.cli.plan(turn)
-      let said = await this.attempt(run, plan, turn, onActivity)
+      let said = await this.attempt(run, plan, turn, onActivity, onText)
       // The agent no longer has the conversation: it starts afresh, once.
       if (said === 'lost') {
         this.conversations.delete(conversation)
-        said = await this.attempt(run, plan, turn, onActivity)
+        said = await this.attempt(run, plan, turn, onActivity, onText)
       }
       if (said === null) return { kind: 'stopped' }
       // A conversation started afresh is never lost.
@@ -194,6 +198,7 @@ export class CliIssueWriter<A> {
     plan: TurnPlan,
     turn: CliWriterTurn<A>,
     onActivity: (activity: ChatActivity) => void,
+    onText: (written: string) => void,
   ): Promise<string | null | 'lost'> {
     const key = this.cli.agentKey(turn.agent)
     let known = this.conversations.get(turn.conversation)
@@ -210,8 +215,13 @@ export class CliIssueWriter<A> {
       await fs.mkdir(this.options.folder, { recursive: true })
       if (run.stopped) return null
       const { events } = prepared
+      let told = ''
       const { code, stderr } = await this.runCli(run, prepared.run, (event) => {
         for (const activity of events.take(event)) onActivity(activity)
+        const written = events.written?.() ?? ''
+        if (written === '' || written === told) return
+        told = written
+        onText(written)
       })
       const named = events.conversation()
       if (named !== null) conversation.id = named

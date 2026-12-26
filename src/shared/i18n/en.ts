@@ -595,10 +595,10 @@ export const en = {
     notReadyForNotes: (session: string) => `“${session}” is not ready for notes yet.`,
     couldNotOpen: 'The page could not be opened.',
     stopped: 'The page stopped.',
-    /** The extensions browser tabs run, which the user has in Google Chrome. */
+    /** The extensions browser tabs run: those that come with Hoot, and those the user has in Google Chrome. */
     extensions: {
       title: 'Extensions',
-      add: 'Add from Chrome',
+      manage: 'Manage Extensions',
       none: 'No extensions in Chrome',
       /** Why one could not be turned on. */
       gone: 'It is no longer in Chrome.',
@@ -967,7 +967,6 @@ export const en = {
     /** The Browser page. */
     browser: {
       allowAgents: 'Allow agents to use the browser',
-      extensions: 'Extensions from Chrome',
     },
     /** The Agents page. */
     agents: {

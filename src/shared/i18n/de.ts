@@ -588,7 +588,7 @@ export const de: Messages = {
     stopped: 'Die Seite ist abgestürzt.',
     extensions: {
       title: 'Erweiterungen',
-      add: 'Aus Chrome hinzufügen',
+      manage: 'Erweiterungen verwalten',
       none: 'Keine Erweiterungen in Chrome',
       gone: 'Sie ist nicht mehr in Chrome installiert.',
       needsNewer: (version, own) =>
@@ -949,7 +949,6 @@ export const de: Messages = {
     },
     browser: {
       allowAgents: 'Agenten die Nutzung des Browsers erlauben',
-      extensions: 'Erweiterungen aus Chrome',
     },
     agents: {
       new: 'Neuer Agent',

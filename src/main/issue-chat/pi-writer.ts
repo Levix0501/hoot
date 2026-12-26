@@ -28,7 +28,7 @@ import {
   type WriterCli,
 } from './cli-writer'
 import { readableFolders, toolTarget } from './issue-writer'
-import { turnText } from './turns'
+import { turnText, type WriterJob } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -42,7 +42,8 @@ import type { SessionWriterAgent } from './writer-agent'
  * prompt templates, themes, instructions and the settings of the folder it
  * works in, with nothing but its tools that look at files, which the
  * extension Hoot gives Pi keeps to the folder it works in, which holds
- * nothing, and the folders of what is attached (see `toolBlock`).
+ * nothing, and the folders of what is attached (see `toolBlock`). One that
+ * is only asked has no tool at all, and Pi keeps nothing of it.
  */
 
 /** The tools of Pi's the agent has: those that look at files. */
@@ -156,6 +157,7 @@ export function piWriterModel(
  * shown with the message, each attached with `@`.
  */
 export function piWriterArguments(run: {
+  job: WriterJob
   instructions: string
   extension: string
   model: string | null
@@ -176,16 +178,19 @@ export function piWriterArguments(run: {
     '--no-themes',
     '--no-context-files',
     '--no-approve',
-    '--tools',
-    LOOKING_TOOLS,
+    ...(run.job === 'ask' ? ['--no-tools'] : ['--tools', LOOKING_TOOLS]),
     '--system-prompt',
     run.instructions,
     // Without the user's own addition to Pi's instructions.
     '--append-system-prompt',
     '',
-    '--session-dir',
-    run.sessionsFolder,
-    ...(run.resume ? ['--session', run.sessionId] : ['--session-id', run.sessionId]),
+    ...(run.job === 'ask'
+      ? ['--no-session']
+      : [
+          '--session-dir',
+          run.sessionsFolder,
+          ...(run.resume ? ['--session', run.sessionId] : ['--session-id', run.sessionId]),
+        ]),
     ...(run.model === null ? [] : modelArguments('pi', run.model)),
     ...(run.effort === null ? [] : effortArguments('pi', run.effort)),
     ...(run.pictures.length === 0 ? [] : ['--', ...run.pictures.map((file) => `@${file}`)]),
@@ -245,8 +250,14 @@ function piEvents(attachments: readonly ChatTurnAttachment[]): CliEvents {
   let kept = false
   let settled = false
   let last: Record<string, unknown> | null = null
+  let written = ''
   return {
     take(event) {
+      if (event.type === 'turn_start') written = ''
+      if (event.type === 'message_update') {
+        const { type, delta } = objectOf(event.assistantMessageEvent)
+        if (type === 'text_delta') written += textOf(delta)
+      }
       if (event.type === 'message_end') {
         const message = objectOf(event.message)
         if (message.role === 'user') kept = true
@@ -255,6 +266,7 @@ function piEvents(attachments: readonly ChatTurnAttachment[]): CliEvents {
       if (event.type === 'agent_settled') settled = true
       return piEventActivity(event, attachments)
     },
+    written: () => written,
     // Hoot picks its id.
     conversation: () => null,
     kept: () => kept,
@@ -351,6 +363,7 @@ function piCli(options: PiWriterOptions, files: RunFiles): WriterCli<SessionWrit
           const args = [
             ...command.args,
             ...piWriterArguments({
+              job: turn.job,
               instructions: options.instructions(turn.job),
               extension,
               model,

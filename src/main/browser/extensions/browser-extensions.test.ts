@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { ServiceWorkerMain, Session, WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExtensionButton } from '../../../shared/browser-extensions'
+import type { Language } from '../../../shared/i18n/languages'
 import {
   EXTENSION_NAMESPACES,
   ExtensionMessage,
@@ -12,6 +13,7 @@ import {
 } from '../../../shared/extension-apis'
 import { removeTestFolder } from '../../test-support'
 import type { BrowserExtensions as Extensions } from './browser-extensions'
+import type { AgentsToAsk } from './extension-agents'
 import { BLOCKER, FakePage, READER } from './test-support'
 
 /** Tells of new web contents, as Electron's `app` does. */
@@ -29,13 +31,19 @@ vi.mock('electron', () => ({
 
 const { BrowserExtensions } = await import('./browser-extensions')
 
+/** The extension that comes with Hoot. */
+const OWN = 'bcdefghijklmnopabcdefghijklmnopa'
+
 let root: string
 let session: ReturnType<typeof fakeSession>
 let extensions: Extensions
 let buttons: ExtensionButton[]
+let language: Language
+const askAgent = vi.fn<AgentsToAsk['ask']>(async (_agentId, text) => `Answer to: ${text}`)
 
 beforeEach(() => {
   vi.clearAllMocks()
+  language = 'en'
   root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-extensions-')))
   session = fakeSession()
 })
@@ -73,10 +81,12 @@ async function start(): Promise<void> {
   extensions = new BrowserExtensions({
     session: session as unknown as Session,
     folder: path.join(root, 'on'),
+    ownFolder: path.join(root, 'own'),
     chromeFolder: path.join(root, 'chrome'),
     preload: '/preload.cjs',
     chromeVersion: '152.0.7899.12',
-    language: () => 'en',
+    language: () => language,
+    agents: { list: async () => [], ask: askAgent },
     tabs: { window: () => null, open: nothing, show: nothing, close: nothing },
     buttonsChanged: (shown) => {
       buttons = shown
@@ -96,10 +106,38 @@ function install(id: string, name: string, version = '1.0', manifest: object = {
   fs.writeFileSync(path.join(folder, 'script.js'), `${version}`)
 }
 
+/** Has the extension that comes with Hoot be in this version, in English and Chinese. */
+function comeWith(version: string): void {
+  const folder = path.join(root, 'own', OWN)
+  fs.rmSync(folder, { recursive: true, force: true })
+  for (const [locale, name] of [
+    ['en', 'Translate'],
+    ['zh_CN', '翻译'],
+  ] as const) {
+    fs.mkdirSync(path.join(folder, '_locales', locale), { recursive: true })
+    fs.writeFileSync(
+      path.join(folder, '_locales', locale, 'messages.json'),
+      JSON.stringify({ name: { message: name } }),
+    )
+  }
+  fs.writeFileSync(
+    path.join(folder, 'manifest.json'),
+    JSON.stringify({
+      manifest_version: 3,
+      name: '__MSG_name__',
+      default_locale: 'en',
+      version,
+      action: {},
+      permissions: ['hoot'],
+    }),
+  )
+  fs.writeFileSync(path.join(folder, 'script.js'), version)
+}
+
 const copyOf = (id: string) => path.join(root, 'on', id)
 
-/** What the script of the reader's copy says. */
-const script = () => fs.readFileSync(path.join(copyOf(READER), 'script.js'), 'utf8')
+/** What the script of a copy says. */
+const script = (id = READER) => fs.readFileSync(path.join(copyOf(id), 'script.js'), 'utf8')
 
 /** Calls a method as the page at `url` does, in contents of the extensions' session. */
 async function callFrom(url: string, name: string, ...args: unknown[]): Promise<ApiReply> {
@@ -127,8 +165,8 @@ describe('turning extensions on and off', () => {
     await start()
     await extensions.turn(READER, true)
     expect(await extensions.list()).toEqual([
-      { id: BLOCKER, name: 'Blocker', icon: null, on: false },
-      { id: READER, name: 'Reader', icon: null, on: true },
+      { id: BLOCKER, name: 'Blocker', own: false, icon: null, on: false },
+      { id: READER, name: 'Reader', own: false, icon: null, on: true },
     ])
   })
 
@@ -215,6 +253,96 @@ describe('turning extensions on and off', () => {
   })
 })
 
+describe('an extension that comes with Hoot', () => {
+  const page = `chrome-extension://${OWN}/popup.html`
+  const question = { id: 'q1', agentId: 'a1', text: 'Hello' }
+
+  it('is listed before those in Chrome, and off until the user turns it on', async () => {
+    install(BLOCKER, 'Blocker')
+    comeWith('0.6.0.1')
+    await start()
+    expect(await extensions.list()).toEqual([
+      { id: OWN, name: 'Translate', own: true, icon: null, on: false },
+      { id: BLOCKER, name: 'Blocker', own: false, icon: null, on: false },
+    ])
+    expect(session.extensions.loadExtension).not.toHaveBeenCalled()
+    expect(await extensions.turn(OWN, true)).toEqual({ ok: true })
+    expect(session.extensions.loadExtension.mock.calls[0]![0]).toBe(copyOf(OWN))
+    expect((await extensions.list()).map(({ on }) => on)).toEqual([true, false])
+    await extensions.turn(OWN, false)
+    expect(fs.existsSync(copyOf(OWN))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'own', OWN, 'manifest.json'))).toBe(true)
+    expect((await extensions.list()).map(({ on }) => on)).toEqual([false, false])
+  })
+
+  it('is the one of the Hoot that runs, once it was turned on', async () => {
+    comeWith('0.6.0.1')
+    await start()
+    await extensions.turn(OWN, true)
+    comeWith('0.7.0.2')
+    session = fakeSession()
+    await start()
+    expect([...session.running]).toEqual([OWN])
+    expect(script(OWN)).toBe('0.7.0.2')
+    // As it is while it stays in its version, and in a Hoot that comes without it.
+    fs.writeFileSync(path.join(copyOf(OWN), 'script.js'), 'copied')
+    session = fakeSession()
+    await start()
+    expect(script(OWN)).toBe('copied')
+    fs.rmSync(path.join(root, 'own'), { recursive: true })
+    session = fakeSession()
+    await start()
+    expect([...session.running]).toEqual([OWN])
+  })
+
+  it("asks the user's agents, which no other extension does, whatever its manifest says", async () => {
+    comeWith('0.6.0.1')
+    install(READER, 'Reader', '1.0', { permissions: ['hoot'] })
+    await start()
+    await extensions.turn(OWN, true)
+    await extensions.turn(READER, true)
+    expect(await callFrom(page, 'hoot.ask', question)).toEqual({
+      ok: true,
+      value: 'Answer to: Hello',
+    })
+    const theirs = `chrome-extension://${READER}/popup.html`
+    expect(await callFrom(theirs, 'hoot.ask', question)).toEqual(refused('hoot.ask'))
+    expect(await callFrom(theirs, 'permissions.getAll')).toEqual({
+      ok: true,
+      value: { permissions: [], origins: [] },
+    })
+    expect(askAgent).toHaveBeenCalledTimes(1)
+  })
+
+  it('has what it asked stopped as it is turned off', async () => {
+    comeWith('0.6.0.1')
+    await start()
+    await extensions.turn(OWN, true)
+    askAgent.mockImplementationOnce(
+      (_agentId, _text, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('Stopped.')))
+        }),
+    )
+    const answer = callFrom(page, 'hoot.ask', question)
+    await vi.waitFor(() => expect(askAgent).toHaveBeenCalled())
+    await extensions.turn(OWN, false)
+    expect(await answer).toEqual({ ok: false, message: 'Stopped.' })
+  })
+
+  it('goes by the name it has in the language Hoot shows in', async () => {
+    comeWith('0.6.0.1')
+    await start()
+    await extensions.turn(OWN, true)
+    expect(extensions.shownButtons().map(({ name }) => name)).toEqual(['Translate'])
+    language = 'zh-CN'
+    await extensions.languageChanged()
+    expect(extensions.shownButtons().map(({ name }) => name)).toEqual(['翻译'])
+    expect((await extensions.list()).map(({ name }) => name)).toEqual(['翻译'])
+    await vi.waitFor(() => expect(buttons.map(({ name }) => name)).toEqual(['翻译']))
+  })
+})
+
 describe('starting', () => {
   it('runs those that were on, whatever became of them in Chrome', async () => {
     install(READER, 'Reader')
@@ -246,6 +374,12 @@ describe('what extensions call', () => {
   it('is answered, every method there is', async () => {
     const permissions = EXTENSION_NAMESPACES.flatMap((namespace) => namespace.permissions ?? [])
     install(READER, 'Reader', '1.0', { permissions: [...new Set(permissions)] })
+    // One of Hoot's own, as no other has all there is.
+    fs.cpSync(
+      path.join(root, 'chrome', 'Default', 'Extensions', READER, '1.0_0'),
+      path.join(root, 'own', READER),
+      { recursive: true },
+    )
     await start()
     await extensions.turn(READER, true)
     const missing: string[] = []

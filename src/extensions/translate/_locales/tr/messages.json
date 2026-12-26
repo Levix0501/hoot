@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Hoot Çeviri"
+  },
+  "menu": {
+    "message": "Çevir / Orijinali Göster"
+  },
+  "translate": {
+    "message": "Bu sayfayı çevir"
+  },
+  "showOriginal": {
+    "message": "Orijinali göster"
+  },
+  "to": {
+    "message": "Çeviri dili"
+  },
+  "agent": {
+    "message": "Ajan"
+  },
+  "noAgent": {
+    "message": "Yok"
+  },
+  "nothing": {
+    "message": "Bu sayfada çevrilecek bir şey yok."
+  },
+  "failed": {
+    "message": "Sayfa çevrilemedi."
+  },
+  "tryAgain": {
+    "message": "Yeniden Dene"
+  },
+  "close": {
+    "message": "Kapat"
+  }
+}

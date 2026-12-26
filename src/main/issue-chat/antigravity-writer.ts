@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -38,13 +39,16 @@ import type { SessionWriterAgent } from './writer-agent'
  * of Antigravity CLI's own data. It reads the paths of pictures alone, so
  * it is shown none. The user's own hooks still run, and their MCP servers
  * still start, though the agent gets none of their tools: nothing keeps them
- * out but moving Antigravity CLI's data, with the user's sign-in.
+ * out but moving Antigravity CLI's data, with the user's sign-in. One that is
+ * only asked has the same tool, with nothing to read, and its conversation is
+ * deleted after it (see `deleteConversation`).
  */
 
 /** The agent of Hoot's for each job in Antigravity CLI: its name, and what it does. */
 export const ANTIGRAVITY_WRITER_AGENTS: Record<WriterJob, { name: string; description: string }> = {
   write: { name: 'hoot-issue-writer', description: "Writes issues for Hoot's Tasks chat." },
   name: { name: 'hoot-issue-namer', description: 'Names the issues the user writes in Hoot.' },
+  ask: { name: 'hoot-asked', description: 'Answers what Hoot asks.' },
 }
 
 /**
@@ -53,6 +57,9 @@ export const ANTIGRAVITY_WRITER_AGENTS: Record<WriterJob, { name: string; descri
  * the model answers with nothing.
  */
 const MAX_FAILED_TRIES = 20
+
+/** How long deleting a conversation may take. */
+const DELETE_TIMEOUT_MS = 10_000
 
 /**
  * The file that defines the agent of a job, a Markdown file Antigravity CLI
@@ -223,6 +230,7 @@ export function antigravityEvents(attachments: readonly ChatTurnAttachment[]): C
           return []
       }
     },
+    written: () => reply,
     conversation: () => conversation,
     kept: () => conversation !== null,
     end(code, stderr) {
@@ -290,6 +298,27 @@ async function writeAgentFile(folder: string, job: WriterJob, instructions: stri
   }
 }
 
+/**
+ * Deletes a conversation of Antigravity CLI's, which would list it among the
+ * user's own: from its version 1.5.19 on, as earlier ones cannot.
+ */
+function deleteConversation(
+  id: string,
+  command: { file: string; args: readonly string[]; env: Env },
+  log: (message: string) => void,
+): void {
+  const child = execFile(
+    command.file,
+    [...command.args, 'conversations', 'clean', '--yes', id],
+    { env: command.env, timeout: DELETE_TIMEOUT_MS, windowsHide: true },
+    (error) => {
+      if (error !== null) log(`Could not delete a conversation: ${error.message}`)
+    },
+  )
+  // Nothing to read: one that waits for more would wait for good.
+  child.stdin?.end()
+}
+
 /** Antigravity CLI's part in writing issues (see `WriterCli`). */
 function antigravityCli(options: AntigravityWriterOptions): WriterCli<SessionWriterAgent> {
   const log = options.log ?? ((message: string) => console.error(message))
@@ -330,10 +359,16 @@ function antigravityCli(options: AntigravityWriterOptions): WriterCli<SessionWri
               conversation: conversation.resume ? conversation.id : null,
             }),
           ]
+          const events = antigravityEvents(turn.attachments)
           return {
             run: { file: command.file, args, env, input },
-            events: antigravityEvents(turn.attachments),
-            dispose: async () => {},
+            events,
+            dispose: async () => {
+              const id = events.conversation()
+              if (turn.job === 'ask' && id !== null) {
+                deleteConversation(id, { ...command, env }, log)
+              }
+            },
           }
         },
       }

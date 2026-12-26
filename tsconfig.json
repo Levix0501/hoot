@@ -3,7 +3,8 @@
   "references": [
     { "path": "./tsconfig.node.json" },
     { "path": "./tsconfig.web.json" },
-    { "path": "./tsconfig.browser-preload.json" }
+    { "path": "./tsconfig.browser-preload.json" },
+    { "path": "./tsconfig.extensions.json" }
   ],
   "compilerOptions": {
     "paths": {

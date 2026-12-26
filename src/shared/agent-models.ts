@@ -101,6 +101,25 @@ export function effortsOf(
 }
 
 /**
+ * The effort level at which an agent thinks the least, for what is to be
+ * answered soon: the lowest its model is known to take, else the agent's own.
+ */
+export function lowestEffortOf(
+  { harness, model, effort }: Pick<Agent, 'harness' | 'model' | 'effort'>,
+  provider: Provider,
+  state: AgentState | undefined,
+  catalogs: ModelCatalogs,
+): string | null {
+  if (provider.own === null) {
+    const runs = model ?? providerFirstModel(harness, provider, catalogs)
+    const listed = runs === null ? null : catalogModelOf(catalogs, harness, provider, runs)
+    // A model that is not known to take any may refuse one.
+    if (listed === null || listed.efforts.length === 0) return effort
+  }
+  return effortsOf(harness, model, provider, state, catalogs)[0] ?? effort
+}
+
+/**
  * The effort level an agent's sessions start at while it picks none, where
  * Hoot knows it: on a provider of the user's, the one Hoot starts them at,
  * for Claude Code (see `claudeDefaultEffort`), unless the model is one of

@@ -15,6 +15,7 @@ import {
   type ClaudeWriterTurn,
 } from './claude-writer'
 import { ISSUE_WRITER_PROMPT } from './issue-writer-protocol'
+import { askingTurn } from './turns'
 
 /**
  * A stand-in for Claude Code without its terminal interface: it notes how it
@@ -100,6 +101,13 @@ process.stdin.on('end', () => {
   })
   write({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } })
   write(start('text'))
+  const half = Math.floor(step.reply.length / 2)
+  for (const text of [step.reply.slice(0, half), step.reply.slice(half)]) {
+    write({
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+    })
+  }
   write({ type: 'assistant', message: { content: [{ type: 'text', text: step.reply }] } })
   result({ subtype: 'success', is_error: false, result: step.reply })
 })
@@ -260,7 +268,7 @@ const newWriter = (changes: { silenceMs?: number; file?: string } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
-    instructions: (job) => (job === 'name' ? 'Name it.' : instructions),
+    instructions: (job) => ({ write: instructions, name: 'Name it.', ask: 'Answer it.' })[job],
     folder: work,
     settingsFolder,
     catalogs: () => catalogs,
@@ -392,6 +400,22 @@ describe('ClaudeIssueWriter', () => {
       `<project>storefront</project>\n\n<attachments>\n- a.png (picture, shown with this message): ${picture}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
     )
     expect(shown).toMatchObject({ type: 'image' })
+  })
+
+  it('answers what it is asked without any tool, telling what it has written as it writes, and keeps nothing', async () => {
+    plan({ kind: 'answer', reply: 'Bonjour.' })
+    const written: string[] = []
+    await expect(
+      writer.send(turn(askingTurn('q1', 'Say hello in French.')), undefined, (text) =>
+        written.push(text),
+      ),
+    ).resolves.toEqual({ kind: 'reply', text: 'Bonjour.' })
+    expect(written).toEqual(['Bonj', 'Bonjour.'])
+    const [run] = runs()
+    expect(run?.message.message.content).toEqual([{ type: 'text', text: 'Say hello in French.' }])
+    expect(run?.args[run.args.indexOf('--system-prompt') + 1]).toBe('Answer it.')
+    expect(run?.args[run.args.indexOf('--tools') + 1]).toBe('')
+    expect(run?.args).toContain('--no-session-persistence')
   })
 
   it('starts the conversation afresh where Claude Code no longer has it', async () => {
@@ -540,6 +564,7 @@ describe('claudeWriterArguments', () => {
   it('runs Claude Code restricted, with the tools that look at files, its own instructions and settings, and the model and effort level', () => {
     expect(
       claudeWriterArguments({
+        job: 'write',
         instructions: ISSUE_WRITER_PROMPT,
         agent: { model: 'deepseek-pro', effort: 'max' },
         settingsFile: '/settings.json',
@@ -579,6 +604,7 @@ describe('claudeWriterArguments', () => {
     ])
     expect(
       claudeWriterArguments({
+        job: 'write',
         instructions: ISSUE_WRITER_PROMPT,
         agent: { model: null, effort: null },
         settingsFile: '/settings.json',

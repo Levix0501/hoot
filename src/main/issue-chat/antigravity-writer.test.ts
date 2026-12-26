@@ -14,6 +14,7 @@ import {
   type AntigravityWriterTurn,
 } from './antigravity-writer'
 import { ISSUE_WRITER_PROMPT } from './issue-writer-protocol'
+import { askingTurn } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -38,6 +39,10 @@ process.stdin.on('data', (chunk) => {
 })
 process.stdin.on('end', () => {
   const log = process.env.FAKE_LOG
+  if (args[0] === 'conversations') {
+    fs.appendFileSync(process.env.FAKE_DELETED, JSON.stringify(args) + '\n')
+    return
+  }
   const runs = fs.existsSync(log)
     ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length
     : 0
@@ -232,6 +237,17 @@ const runs = (): FakeRun[] =>
     .filter(Boolean)
     .map((line) => JSON.parse(line) as FakeRun)
 
+/** The arguments of each run that deleted a conversation. */
+const deleted = (): string[][] => {
+  const file = path.join(folder, 'deleted.jsonl')
+  if (!fs.existsSync(file)) return []
+  return fs
+    .readFileSync(file, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as string[])
+}
+
 /** The conversation a run went on with; `null` for one it started. */
 const resumedIn = (run: FakeRun) =>
   run.args.find((arg) => arg.startsWith('--conversation='))?.slice('--conversation='.length) ?? null
@@ -245,9 +261,10 @@ const newWriter = (changes: { silenceMs?: number } = {}) =>
         ...process.env,
         FAKE_LOG: path.join(folder, 'runs.jsonl'),
         FAKE_PLAN: path.join(folder, 'plan.json'),
+        FAKE_DELETED: path.join(folder, 'deleted.jsonl'),
       },
     }),
-    instructions: (job) => (job === 'name' ? 'Name it.' : instructions),
+    instructions: (job) => ({ write: instructions, name: 'Name it.', ask: 'Answer it.' })[job],
     folder: work,
     home,
     tempFolder,
@@ -309,6 +326,9 @@ describe('antigravityAgentFile', () => {
     )
     expect(antigravityAgentFilePath('/work', 'write')).toBe(
       path.join('/work', '.agents', 'agents', 'hoot-issue-writer.md'),
+    )
+    expect(antigravityAgentFile('ask', 'Answer it.').startsWith('---\nname: hoot-asked\n')).toBe(
+      true,
     )
   })
 })
@@ -482,6 +502,28 @@ describe('AntigravityIssueWriter', () => {
     expect(run?.message.message.content).toBe(
       `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, not shown): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
     )
+  })
+
+  it('answers what it is asked, telling what it has written as it writes, and deletes the conversation after it', async () => {
+    const reply = 'Bonjour.'
+    plan({ kind: 'answer', reply })
+    const written: string[] = []
+    await expect(
+      writer.send(turn(askingTurn('q1', 'Say hello in French.')), undefined, (text) =>
+        written.push(text),
+      ),
+    ).resolves.toEqual({ kind: 'reply', text: expect.stringContaining(reply) })
+    expect(written.at(-1)).toContain(reply)
+    const [run] = runs()
+    expect(run?.message.message.content).toBe('Say hello in French.')
+    expect(run?.args[run.args.indexOf('--agent') + 1]).toBe('hoot-asked')
+    expect(run?.agentFile).toBe(antigravityAgentFile('ask', 'Answer it.'))
+    expect(run?.settings.permissions.allow).toEqual([])
+    await expect.poll(deleted).toEqual([['conversations', 'clean', '--yes', 'conv-1']])
+
+    // One that writes an issue goes on in its own.
+    await writer.send(turn())
+    expect(deleted()).toHaveLength(1)
   })
 
   it('starts the conversation afresh where Antigravity CLI no longer has it', async () => {

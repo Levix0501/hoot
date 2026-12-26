@@ -592,7 +592,7 @@ export const ptBR: Messages = {
     stopped: 'A página parou de funcionar.',
     extensions: {
       title: 'Extensões',
-      add: 'Adicionar do Chrome',
+      manage: 'Gerenciar extensões',
       none: 'Nenhuma extensão no Chrome',
       gone: 'Ela não está mais no Chrome.',
       needsNewer: (version, own) =>
@@ -942,7 +942,6 @@ export const ptBR: Messages = {
     },
     browser: {
       allowAgents: 'Permitir que os agentes usem o navegador',
-      extensions: 'Extensões do Chrome',
     },
     agents: {
       new: 'Novo agente',

@@ -30,13 +30,16 @@ function AgentsSwitch() {
   )
 }
 
-/** The extensions the user has in Chrome, each with a switch that turns it on or off in browser tabs. */
+/**
+ * The extensions there are, those that come with Hoot and those the user has
+ * in Chrome, each with a switch that turns it on or off in browser tabs.
+ */
 function ExtensionsGroup() {
   const t = useMessages()
   const extensions = useExtensions()
   if (extensions === null) return null
   return (
-    <Group title={t.settings.browser.extensions} testId="browser-extensions-group">
+    <Group title={t.browser.extensions.title} testId="browser-extensions-group">
       {extensions.map((extension) => (
         <label key={extension.id} className={ROW}>
           <ExtensionIcon icon={extension.icon} className="size-5" />
@@ -49,7 +52,7 @@ function ExtensionsGroup() {
           />
         </label>
       ))}
-      {extensions.length === 0 && (
+      {extensions.every(({ own }) => own) && (
         <p className={`${ROW} text-muted-foreground`}>{t.browser.extensions.none}</p>
       )}
     </Group>

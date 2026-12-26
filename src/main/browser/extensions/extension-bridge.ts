@@ -123,9 +123,15 @@ export class ExtensionBridge {
     const caller: ApiCaller = { extension, url: worker.scriptURL, page: null }
     // The same one may start again, with what answered it before.
     for (const channel of Object.values(ExtensionMessage)) worker.ipc.removeHandler(channel)
-    worker.ipc.handle(ExtensionMessage.call, (_event, name: unknown, args: unknown) =>
-      this.answer(caller, name, args),
-    )
+    worker.ipc.handle(ExtensionMessage.call, async (_event, name: unknown, args: unknown) => {
+      // It runs until it is answered, as in Chrome: else it stops after half a minute.
+      const task = worker.startTask()
+      try {
+        return await this.answer(caller, name, args)
+      } finally {
+        if (!worker.isDestroyed()) task.end()
+      }
+    })
     worker.ipc.handle(ExtensionMessage.listen, (_event, name: unknown, listening: unknown) => {
       if (typeof name !== 'string' || !mayUse(caller, name)) return
       const ids = this.workersListening.get(name) ?? new Set()

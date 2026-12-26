@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtvPFGvWWXGh2MlWFx71ZejM3124Vq1WU6Mvd1roXwDdarRTFcIwWniJ34z22LcX+4cIsDDQ1WKrtSA5uwJcGFqtdO8JOYwUNJQlaKiLNOzAujj3LlZx9hrbQrczq8WIsasZWxxKOyVIWMwqUJ8LbihghxenOwvxeYKwwijNUrto7l2fDUTc4dZpymxyppL7qJa5G+rlsDjmhFjRpBFggU5atOgx6vut0iVKe7tAVFAcKPSLenXUMAoTeI4BTY6rpphmPAP10M4UpTLSu8T2YUemSNVXnYxV8FxiH9gIHpQ682QagnDgVruDbN4n24kczqUZSbFGcpKGFuTmyEFQ6AQIDAQAB",
+  "name": "__MSG_name__",
+  "default_locale": "en",
+  "icons": {
+    "32": "icon-32.png",
+    "128": "icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "permissions": ["contextMenus", "hoot", "scripting", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"]
+}

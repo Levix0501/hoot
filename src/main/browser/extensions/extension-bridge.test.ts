@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { ServiceWorkerMain, Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ExtensionMessage } from '../../../shared/extension-apis'
+import type { ApiMethods } from './extension-api'
 import { runningExtension } from './test-support'
 
 vi.mock('electron', () => ({ app: { on: vi.fn<() => void>() } }))
@@ -10,15 +11,27 @@ const { ExtensionBridge } = await import('./extension-bridge')
 
 const extension = runningExtension({ background: { service_worker: 'worker.js' } })
 
+/** What a service worker's calls are answered by, by their channels. */
+type Handlers = Map<string, (event: object, ...args: unknown[]) => unknown>
+
 /** A service worker that hears of the events sent to it, unless it is `deaf`. */
 class FakeWorker {
+  readonly scope = extension.url
+  readonly scriptURL = `${extension.url}worker.js`
   readonly heard: string[] = []
-  readonly ipc = new EventEmitter()
+  readonly handlers: Handlers = new Map()
+  readonly ipc = Object.assign(new EventEmitter(), {
+    handle: (channel: string, handler: never) => this.handlers.set(channel, handler),
+    removeHandler: (channel: string) => this.handlers.delete(channel),
+  })
   readonly end = vi.fn<() => void>()
   deaf = false
+  destroyed = false
 
-  readonly startTask = () => ({ end: this.end })
-  readonly isDestroyed = () => false
+  readonly startTask = vi.fn<() => { end: () => void }>(() => ({ end: this.end }))
+  readonly isDestroyed = () => this.destroyed
+  readonly call = (name: string, ...args: unknown[]) =>
+    this.handlers.get(ExtensionMessage.call)!({}, name, args)
   readonly send = (_channel: string, name: string, _args: unknown[], token: string) => {
     if (this.deaf) return
     this.heard.push(name)
@@ -26,19 +39,23 @@ class FakeWorker {
   }
 }
 
-function setup() {
+function setup(methods: ApiMethods = {}) {
   const worker = new FakeWorker()
   const start = vi.fn<(scope: string) => Promise<ServiceWorkerMain>>(
     async () => worker as unknown as ServiceWorkerMain,
   )
+  const serviceWorkers = Object.assign(new EventEmitter(), {
+    startWorkerForScope: start,
+    getWorkerFromVersionID: () => worker,
+  })
   const session = {
     registerPreloadScript: vi.fn<() => void>(),
-    serviceWorkers: Object.assign(new EventEmitter(), { startWorkerForScope: start }),
+    serviceWorkers,
   } as unknown as Session
-  const bridge = new ExtensionBridge(session, '/preload.cjs', () => ({}))
+  const bridge = new ExtensionBridge(session, '/preload.cjs', () => methods)
   bridge.add(extension)
   const tell = (name: string) => bridge.tellWorker(extension, name, [])
-  return { bridge, worker, start, tell }
+  return { bridge, worker, serviceWorkers, start, tell }
 }
 
 beforeEach(() => {
@@ -95,5 +112,24 @@ describe('telling a service worker', () => {
     bridge.remove(extension.id)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(worker.heard).toEqual(['first'])
+  })
+})
+
+describe('answering a service worker', () => {
+  it('keeps it running until it is answered, as it would stop after half a minute', async () => {
+    const { promise: opened, resolve: open } = Promise.withResolvers<void>()
+    const { worker, serviceWorkers } = setup({ 'runtime.openOptionsPage': () => opened })
+    serviceWorkers.emit('running-status-changed', { versionId: 1, runningStatus: 'starting' })
+    const answer = worker.call('runtime.openOptionsPage')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(worker.startTask).toHaveBeenCalledTimes(1)
+    expect(worker.end).not.toHaveBeenCalled()
+    open()
+    expect(await answer).toEqual({ ok: true, value: undefined })
+    expect(worker.end).toHaveBeenCalledTimes(1)
+    // One that is gone, as its extension was turned off meanwhile, has nothing left to end.
+    worker.destroyed = true
+    await worker.call('runtime.openOptionsPage')
+    expect(worker.end).toHaveBeenCalledTimes(1)
   })
 })

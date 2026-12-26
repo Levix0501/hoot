@@ -551,7 +551,7 @@ export const zhTW: Messages = {
     stopped: '這個網頁已停止運作。',
     extensions: {
       title: '擴充功能',
-      add: '從 Chrome 加入',
+      manage: '管理擴充功能',
       none: 'Chrome 裡沒有擴充功能',
       gone: '它已不在 Chrome 中。',
       needsNewer: (version, own) =>
@@ -886,7 +886,6 @@ export const zhTW: Messages = {
     },
     browser: {
       allowAgents: '允許代理程式使用瀏覽器',
-      extensions: '來自 Chrome 的擴充功能',
     },
     agents: {
       new: '新增代理程式',

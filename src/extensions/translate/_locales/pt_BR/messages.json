@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Tradutor do Hoot"
+  },
+  "menu": {
+    "message": "Traduzir / Mostrar original"
+  },
+  "translate": {
+    "message": "Traduzir esta página"
+  },
+  "showOriginal": {
+    "message": "Mostrar original"
+  },
+  "to": {
+    "message": "Traduzir para"
+  },
+  "agent": {
+    "message": "Agente"
+  },
+  "noAgent": {
+    "message": "Nenhum"
+  },
+  "nothing": {
+    "message": "Não há nada para traduzir nesta página."
+  },
+  "failed": {
+    "message": "Não foi possível traduzir a página."
+  },
+  "tryAgain": {
+    "message": "Tentar de novo"
+  },
+  "close": {
+    "message": "Fechar"
+  }
+}

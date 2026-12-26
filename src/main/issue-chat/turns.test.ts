@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { issueMediaMarkdown } from '../../shared/issue-media'
 import { removeTestFolder } from '../test-support'
-import { namingTurn, turnOutcome, turnText, type JobTurn } from './turns'
+import { askingTurn, namingTurn, turnOutcome, turnText, type JobTurn } from './turns'
 
 const STOREFRONT = { id: 1, root: '/work/storefront', name: 'storefront', icon: null }
 const DOCS = { id: 2, root: '/work/docs', name: 'docs', icon: null }
@@ -99,6 +99,10 @@ describe('turnText', () => {
     expect(text).toContain('<draft>\n<project>docs</project>')
     expect(text).toContain('<request>\nOnly VAT\n</request>')
   })
+
+  it('puts what an agent is asked as it is', () => {
+    expect(turnText(askingTurn('q1', '  <1>Hello</1>\n'), [])).toBe('  <1>Hello</1>\n')
+  })
 })
 
 describe('turnOutcome', () => {
@@ -124,5 +128,13 @@ describe('turnOutcome', () => {
       text: 'What is it about?',
     })
     expect(() => turnOutcome(' ', turn)).toThrow('The model answered with nothing.')
+  })
+
+  it('passes on what one that was asked answers as it is, an issue or not, and fails for nothing', () => {
+    const turn = askingTurn('q1', 'Say it as an issue.')
+    for (const said of ['<issue><title>Fix it</title></issue>', ' Hello.\n']) {
+      expect(turnOutcome(said, turn)).toEqual({ kind: 'reply', text: said })
+    }
+    expect(() => turnOutcome(' \n', turn)).toThrow('The model answered with nothing.')
   })
 })

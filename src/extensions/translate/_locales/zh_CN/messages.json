@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Hoot 翻译"
+  },
+  "menu": {
+    "message": "翻译 / 显示原文"
+  },
+  "translate": {
+    "message": "翻译此页面"
+  },
+  "showOriginal": {
+    "message": "显示原文"
+  },
+  "to": {
+    "message": "译成"
+  },
+  "agent": {
+    "message": "智能体"
+  },
+  "noAgent": {
+    "message": "无"
+  },
+  "nothing": {
+    "message": "此页面没有需要翻译的内容。"
+  },
+  "failed": {
+    "message": "无法翻译此页面。"
+  },
+  "tryAgain": {
+    "message": "重试"
+  },
+  "close": {
+    "message": "关闭"
+  }
+}

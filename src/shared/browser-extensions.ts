@@ -1,11 +1,23 @@
-/** An extension that browser tabs can run: one the user has in Google Chrome, or that is on already. */
+/** An extension that browser tabs can run: one that comes with Hoot, that the user has in Google Chrome, or that is on already. */
 export interface BrowserExtension {
   id: string
   name: string
+  /** Whether it comes with Hoot. */
+  own: boolean
   /** Its icon as a data URL; `null` when it has none to show. */
   icon: string | null
   /** Whether browser tabs run it. */
   on: boolean
+}
+
+/** One of the user's agents, as an extension that comes with Hoot has them pick one. */
+export interface ExtensionAgent {
+  id: string
+  name: string
+  /** The harness it runs in, such as `Claude Code`. */
+  harness: string
+  /** Whether it is the one new sessions start with. */
+  isDefault: boolean
 }
 
 /** What the button of an extension looks like. */

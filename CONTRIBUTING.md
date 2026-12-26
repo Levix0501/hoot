@@ -64,16 +64,17 @@ end of the top row, to check on a Mac what they would cover.
 
 ## Project layout
 
-| Path           | What it holds                                                                                     |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| `src/main`     | The main process: window, menus, database, projects, issues, worktrees, agents and sessions       |
-| `src/pty-host` | The utility process that runs the sessions' terminals, the only place node-pty is loaded          |
-| `src/skills`   | The process that runs the skills program (`npx skills`), which is bundled with Hoot               |
-| `src/preload`  | `window.hoot`, the bridge between the renderer and the main process                               |
-| `src/renderer` | The interface: React 19, zustand, Tailwind CSS 4, shadcn/ui on Base UI, and xterm.js              |
-| `src/shared`   | Types and messages used by more than one process                                                  |
-| `src/cli`      | The `hoot` command, which Hoot's executable runs as Node.js; its launchers are in `resources/bin` |
-| `mobile`       | The phone app (see [Phone app](#phone-app))                                                       |
+| Path             | What it holds                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `src/main`       | The main process: window, menus, database, projects, issues, worktrees, agents and sessions       |
+| `src/pty-host`   | The utility process that runs the sessions' terminals, the only place node-pty is loaded          |
+| `src/skills`     | The process that runs the skills program (`npx skills`), which is bundled with Hoot               |
+| `src/preload`    | `window.hoot`, the bridge between the renderer and the main process                               |
+| `src/extensions` | The browser extensions that come with Hoot, which reach the user's agents through `chrome.hoot`   |
+| `src/renderer`   | The interface: React 19, zustand, Tailwind CSS 4, shadcn/ui on Base UI, and xterm.js              |
+| `src/shared`     | Types and messages used by more than one process                                                  |
+| `src/cli`        | The `hoot` command, which Hoot's executable runs as Node.js; its launchers are in `resources/bin` |
+| `mobile`         | The phone app (see [Phone app](#phone-app))                                                       |
 
 Vite builds the desktop app with `vite-plugin-electron`, bundling every package except node-pty,
 the only runtime dependency.
@@ -99,16 +100,18 @@ the only runtime dependency.
 Hoot comes in English, German, Spanish, French, Italian, Brazilian Portuguese, Russian, Turkish,
 Simplified and Traditional Chinese, Japanese and Korean. It follows the system's language until
 another is picked in **Settings › Appearance**, and the phone app follows the phone's. What the
-interface says is in `src/shared/i18n`, in a file for each language.
+interface says is in `src/shared/i18n`, in a file for each language, and what an extension that comes
+with Hoot says is in its `_locales`.
 
 - **Texts**: add or change one in `en.ts`, then in every other language: `pnpm typecheck` points to
   those that lack it. A text that names or counts something is a function, so that each language can
   put it in its own order. Components read the texts with `useMessages()` and other code with
   `messages()`, when they are shown: one read while a module loads stays in English.
 - **Another language**: name it in `languages.ts`, translate `en.ts` into a file of its own, and
-  add that to `set-language.ts` and `all-messages.ts`. Name it in `scripts/emoji-data.ts` too, and
-  run that. What the system says when it asks for a permission is in `build/lproj` for macOS, and
-  in `mobile/locales` for the phone, which `mobile/app.json` lists.
+  add that to `set-language.ts` and `all-messages.ts`, and the extensions' texts to their `words.ts`.
+  Name it in `scripts/emoji-data.ts` too, and run that. What the system says when it asks for a
+  permission is in `build/lproj` for macOS, and in `mobile/locales` for the phone, which
+  `mobile/app.json` lists.
 - **What stays in English**: the `hoot` command, what Hoot writes for agents, such as its prompts
   and skills, and logs.
 

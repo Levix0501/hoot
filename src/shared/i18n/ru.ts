@@ -596,7 +596,7 @@ export const ru: Messages = {
     stopped: 'Страница перестала работать.',
     extensions: {
       title: 'Расширения',
-      add: 'Добавить из Chrome',
+      manage: 'Управление расширениями',
       none: 'В Chrome нет расширений',
       gone: 'Его больше нет в Chrome.',
       needsNewer: (version, own) =>
@@ -943,7 +943,6 @@ export const ru: Messages = {
     },
     browser: {
       allowAgents: 'Разрешить агентам использовать браузер',
-      extensions: 'Расширения из Chrome',
     },
     agents: {
       new: 'Новый агент',

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   OWN_PROVIDER_IDS,
   ownProvider,
@@ -212,6 +212,18 @@ describe('the agent that writes issues', () => {
     ).toEqual({
       harness: 'antigravity',
       agent: { provider: ownProvider('antigravity'), model: null, effort: null },
+    })
+  })
+
+  it('runs an agent at the effort level it is given in place of its own', () => {
+    const onDeepseek = { providerId: 'p1', model: 'deepseek-pro', effort: 'max' }
+    const effortOf = vi.fn<(own: Agent, provider: Provider) => string>(() => 'high')
+    expect(
+      writerAgent('a1', agentsOf(agent({ ...onDeepseek, harness: 'claude' })), catalogs, effortOf),
+    ).toMatchObject({ agent: { effort: 'high' } })
+    expect(effortOf).toHaveBeenCalledWith(expect.objectContaining(onDeepseek), deepseek)
+    expect(writerAgent('a1', agentsOf(agent(onDeepseek)), catalogs, effortOf)).toMatchObject({
+      model: { variant: 'high' },
     })
   })
 

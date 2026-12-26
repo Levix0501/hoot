@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/browser-extensions'
 import type { Language } from '../../../shared/i18n/languages'
 import { messages } from '../../../shared/i18n/messages'
+import { ExtensionAgents, HOOT_PERMISSION, type AgentsToAsk } from './extension-agents'
 import { method, type ApiMethods, type TellEvent } from './extension-api'
 import { ExtensionBridge } from './extension-bridge'
 import { ExtensionButtons } from './extension-buttons'
@@ -19,7 +20,7 @@ import { ExtensionNavigation } from './extension-navigation'
 import { ExtensionNotifications } from './extension-notifications'
 import { ExtensionSync } from './extension-sync'
 import { ExtensionTabs, type TabsWindow } from './extension-tabs'
-import { copyExtension, extensionsOfChrome } from './chrome-library'
+import { copyExtension, extensionsOfChrome, extensionsOfHoot } from './chrome-library'
 import { extensionPage, iconIn, manifestIn, type ExtensionManifest } from './manifest'
 import { coversPattern } from './match-pattern'
 
@@ -31,6 +32,8 @@ export interface BrowserExtensionsOptions {
   session: Session
   /** Where Hoot keeps its copies of the extensions that are on, and what they keep in it. */
   folder: string
+  /** The folder of the extensions that come with Hoot, each in a folder named by its id. */
+  ownFolder: string
   /** Where Google Chrome keeps its profiles, whose extensions can be turned on. */
   chromeFolder: string
   /** The script that puts what Electron lacks of `chrome` in their pages and service workers. */
@@ -38,6 +41,8 @@ export interface BrowserExtensionsOptions {
   /** The version of Chrome that Electron is built on. */
   chromeVersion: string
   language(): Language
+  /** The agents that the extensions that come with Hoot ask. */
+  agents: AgentsToAsk
   tabs: TabsWindow
   /** The buttons are others now, or look different. */
   buttonsChanged(buttons: ExtensionButton[]): void
@@ -82,10 +87,11 @@ function blocksByRules({ permissions, worker }: ExtensionManifest): boolean {
 
 /**
  * The extensions that Hoot's browser tabs run, which the user turns on from
- * those they have in Google Chrome. One that is on runs from a copy of
- * Hoot's in a folder named by its id: it stays as it is until it is turned
- * off and on again, whatever becomes of Chrome's. What it keeps stays when
- * it is turned off.
+ * those that come with Hoot and those they have in Google Chrome. One that is
+ * on runs from a copy of Hoot's in a folder named by its id: Chrome's stays as
+ * it is until it is turned off and on again, whatever becomes of it there, and
+ * one that comes with Hoot is the one of the Hoot that runs. What it keeps
+ * stays when it is turned off.
  *
  * Electron runs an extension's code, and has what it needs in pages; the rest
  * of what Chrome gives extensions, such as buttons, tabs and menus, Hoot
@@ -98,7 +104,10 @@ export class BrowserExtensions {
   private readonly buttons: ExtensionButtons
   private readonly menus: ExtensionMenus
   private readonly notifications: ExtensionNotifications
+  private readonly agents: ExtensionAgents
   private readonly methods: ApiMethods
+  /** The folders of the extensions that come with Hoot, by their ids. */
+  private own: ReadonlyMap<string, string> = new Map()
   /** The end of what turns extensions on and off, which happens one after the other. */
   private turning: Promise<unknown>
   /** Whether the window is about to be told of the buttons. */
@@ -115,11 +124,13 @@ export class BrowserExtensions {
     this.buttons = new ExtensionButtons(this.tabs, this.data, tell, () => this.buttonsChanged())
     this.menus = new ExtensionMenus(this.tabs, this.data, tell)
     this.notifications = new ExtensionNotifications(tell)
+    this.agents = new ExtensionAgents(options.agents, () => options.language(), tell)
     this.methods = {
       ...this.tabs.methods,
       ...this.buttons.methods,
       ...this.menus.methods,
       ...this.notifications.methods,
+      ...this.agents.methods,
       ...new ExtensionNavigation(this.tabs, tell).methods,
       ...new ExtensionCookies(session, tell, () => this.tabs.ids()).methods,
       ...new ExtensionSync(this.data, tell).methods,
@@ -150,25 +161,48 @@ export class BrowserExtensions {
 
   /** Runs the extensions that are on, as Hoot starts. */
   private async runAll(): Promise<void> {
-    const { folder } = this.options
+    const { folder, ownFolder } = this.options
+    this.own = await extensionsOfHoot(ownFolder)
     const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => [])
     await Promise.all(
       entries
         .filter((entry) => entry.isDirectory())
-        .map(({ name: id }) =>
-          this.run(id).catch((error: unknown) =>
-            console.error(`Could not run the browser extension ${id}:`, error),
-          ),
-        ),
+        .map(async ({ name: id }) => {
+          try {
+            await this.renew(id)
+            await this.run(id)
+          } catch (error) {
+            console.error(`Could not run the browser extension ${id}:`, error)
+          }
+        }),
     )
+  }
+
+  /** Copies an extension that is on again where it came with another Hoot than the one that runs. */
+  private async renew(id: string): Promise<void> {
+    const source = this.own.get(id)
+    if (source === undefined) return
+    const copy = path.join(this.options.folder, id)
+    const [now, before] = await Promise.all([this.manifestOf(source), this.manifestOf(copy)])
+    // One without a manifest was being taken away as Hoot quit.
+    if (now === null || before === null || now.version === before.version) return
+    await copyExtension(source, copy)
+  }
+
+  private manifestOf(folder: string): Promise<ExtensionManifest | null> {
+    return manifestIn(folder, this.options.language())
   }
 
   /** Runs Hoot's copy of an extension, and settles once it does, its rules included. */
   private async run(id: string): Promise<void> {
-    const { session, language } = this.options
+    const { session } = this.options
     const folder = path.join(this.options.folder, id)
-    const manifest = await manifestIn(folder, language())
-    if (manifest === null) throw new Error(`There is no extension in ${folder}.`)
+    const read = await this.manifestOf(folder)
+    if (read === null) throw new Error(`There is no extension in ${folder}.`)
+    const permissions = this.own.has(id)
+      ? read.permissions
+      : read.permissions.filter((permission) => permission !== HOOT_PERMISSION)
+    const manifest = { ...read, permissions }
     const extension = { id, folder, url: `chrome-extension://${id}/`, manifest }
     const { version, worker } = manifest
     const before = this.data.get(id, 'version')
@@ -212,6 +246,7 @@ export class BrowserExtensions {
     this.bridge.remove(id)
     this.buttons.remove(id)
     this.notifications.remove(id)
+    this.agents.remove(id)
     this.buttonsChanged()
   }
 
@@ -235,26 +270,44 @@ export class BrowserExtensions {
     return this.buttons.list()
   }
 
-  /** The extensions there are to run: those that are on, and those the user has in Chrome; by name. */
+  /**
+   * The extensions there are to run, by name: first those that come with
+   * Hoot, then those that are on, and those the user has in Chrome.
+   */
   async list(): Promise<BrowserExtension[]> {
     // Those being turned on or off count as they will be.
     await this.turning
     const folders = await extensionsOfChrome(this.options.chromeFolder)
+    for (const [id, folder] of this.own) folders.set(id, folder)
     for (const { id, folder } of this.bridge.all()) folders.set(id, folder)
     const listed = await Promise.all(
       [...folders].map(async ([id, folder]): Promise<BrowserExtension | null> => {
-        const manifest = await manifestIn(folder, this.options.language())
+        const manifest = await this.manifestOf(folder)
         if (manifest === null) return null
         const icon = await iconIn(folder, manifest.icon)
-        return { id, name: manifest.name, icon, on: this.bridge.has(id) }
+        return { id, name: manifest.name, own: this.own.has(id), icon, on: this.bridge.has(id) }
       }),
     )
     return listed
       .filter((extension) => extension !== null)
-      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .toSorted((a, b) => Number(b.own) - Number(a.own) || a.name.localeCompare(b.name))
   }
 
-  /** Turns an extension on, from a copy of the one in Chrome, or off. */
+  /** Hoot shows in another language now: the names of the extensions that are on do too. */
+  async languageChanged(): Promise<void> {
+    await this.turning
+    await Promise.all(
+      this.bridge.all().map(async (extension) => {
+        const manifest = await this.manifestOf(extension.folder)
+        if (manifest === null) return
+        extension.manifest = { ...extension.manifest, name: manifest.name }
+      }),
+    )
+    this.buttonsChanged()
+    this.agents.languageChanged()
+  }
+
+  /** Turns an extension on, from a copy of Hoot's own or the one in Chrome, or off. */
   turn(id: string, on: boolean): Promise<TurnExtensionResult> {
     const turned = this.turning.then(async (): Promise<TurnExtensionResult> => {
       try {
@@ -269,7 +322,7 @@ export class BrowserExtensions {
   }
 
   private async turnOn(id: string): Promise<void> {
-    const source = (await extensionsOfChrome(this.options.chromeFolder)).get(id)
+    const source = this.own.get(id) ?? (await extensionsOfChrome(this.options.chromeFolder)).get(id)
     if (source === undefined) throw new Error(messages().browser.extensions.gone)
     const copy = path.join(this.options.folder, id)
     try {

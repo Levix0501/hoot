@@ -30,7 +30,7 @@ import {
 } from './cli-writer'
 import { readableFolders, toolTarget } from './issue-writer'
 import type { ShownAttachment } from './issue-writer-protocol'
-import { turnText } from './turns'
+import { turnText, type WriterJob } from './turns'
 
 /**
  * The chat's agent where the user picked a Claude Code one to write issues:
@@ -43,7 +43,8 @@ import { turnText } from './turns'
  * their hooks, plugins, permissions and instructions, without MCP servers,
  * skills and commands, with nothing but its tools that look at files, and in
  * a folder of its own that holds nothing, so that it can look at what is
- * attached alone.
+ * attached alone. One that is only asked has no tool at all, and Claude Code
+ * keeps nothing of it.
  */
 
 /**
@@ -137,6 +138,7 @@ export function claudeWriterSettings(
  * goes on with.
  */
 export function claudeWriterArguments(run: {
+  job: WriterJob
   instructions: string
   agent: Pick<ClaudeWriterAgent, 'model' | 'effort'>
   settingsFile: string
@@ -157,7 +159,8 @@ export function claudeWriterArguments(run: {
     '--strict-mcp-config',
     '--disable-slash-commands',
     '--tools',
-    LOOKING_TOOLS,
+    run.job === 'ask' ? '' : LOOKING_TOOLS,
+    ...(run.job === 'ask' ? ['--no-session-persistence'] : []),
     '--permission-mode',
     'dontAsk',
     '--system-prompt',
@@ -256,11 +259,20 @@ function failure(result: CliEvent | null, stderr: string, code: number | null): 
 /** What the events of a run of Claude Code's tell (see `CliEvents`): its `result` tells how it ended. */
 function claudeEvents(attachments: ClaudeWriterTurn['attachments']): CliEvents {
   let result: CliEvent | null = null
+  let written = ''
   return {
     take(event) {
       if (event.type === 'result') result = event
+      if (event.type === 'stream_event') {
+        const { type, delta } = objectOf(event.event)
+        if (type === 'message_start') written = ''
+        else if (type === 'content_block_delta' && objectOf(delta).type === 'text_delta') {
+          written += textOf(objectOf(delta).text)
+        }
+      }
       return eventActivity(event, attachments)
     },
+    written: () => written,
     // Hoot picks its id.
     conversation: () => null,
     kept: () => result !== null && !lostConversation(result),
@@ -323,6 +335,7 @@ function claudeCli(options: ClaudeWriterOptions, files: RunFiles): WriterCli<Cla
           const args = [
             ...command.args,
             ...claudeWriterArguments({
+              job: turn.job,
               instructions: options.instructions(turn.job),
               agent: turn.agent,
               settingsFile,

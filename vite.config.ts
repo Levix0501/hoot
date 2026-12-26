@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import electron from 'vite-plugin-electron'
 import svgr from 'vite-plugin-svgr'
+import { extensionBuild } from './scripts/extension-build'
+import translate from './src/extensions/translate/manifest.json'
 
 // Hoot's processes take `fs` to be Electron's `original-fs`, as Visual Studio
 // Code does: Electron's own `fs` takes an `.asar` file for a folder, so that,
@@ -144,6 +146,8 @@ export default defineConfig({
           },
         },
       },
+      // The browser extensions that come with Hoot.
+      ...extensionBuild('translate', translate.key, ['worker', 'popup', 'page']),
     ]),
   ],
 })

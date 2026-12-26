@@ -24,12 +24,17 @@ import {
  * only at what is attached: it writes from what it is told and given, and
  * leaves the projects' code to the agent that takes the issue. A Claude Code
  * one writes them the same way in Claude Code (see `ClaudeIssueWriter`). An
- * issue the user wrote is named there as well, by an agent of its own (see
- * `WriterJob`).
+ * issue the user wrote is named there as well, by an agent of its own, and
+ * what is only asked is answered by another, which can look at nothing, in a
+ * conversation that is deleted after it (see `WriterJob`).
  */
 
 /** The name of the agent of each job the chat's server of OpenCode defines (see `issueWriterConfig`). */
-const AGENTS: Record<WriterJob, string> = { write: 'issue-writer', name: 'issue-namer' }
+const AGENTS: Record<WriterJob, string> = {
+  write: 'issue-writer',
+  name: 'issue-namer',
+  ask: 'asked',
+}
 
 /** The user name a server of OpenCode's takes its password with. */
 const SERVER_USER = 'opencode'
@@ -73,6 +78,19 @@ const PERMISSIONS = [
 ]
 
 /**
+ * What the agent that is only asked may do: nothing but answer. The tools to
+ * look with are still offered to its model, each for one name alone, which
+ * nothing in its empty folder has: OpenCode's free models refuse a request
+ * that offers no tool, in the words they have for a limit that is reached.
+ */
+const ASKED_PERMISSIONS = [
+  { action: '*', resource: '*', effect: 'deny' },
+  { action: 'read', resource: 'nothing', effect: 'allow' },
+  { action: 'grep', resource: 'nothing', effect: 'allow' },
+  { action: 'glob', resource: 'nothing', effect: 'allow' },
+]
+
+/**
  * The folders outside its own the agent may read in for what is attached to
  * a turn: each folder attached, and the folder of each copy, also by its real
  * path, which is the one OpenCode checks. None to name an issue, which it
@@ -111,7 +129,7 @@ export function issueWriterConfig(instructions: WriterInstructions): Record<stri
     description,
     mode: 'primary',
     system: instructions(job),
-    permissions: PERMISSIONS,
+    permissions: job === 'ask' ? ASKED_PERMISSIONS : PERMISSIONS,
   })
   return {
     $schema: 'https://opencode.ai/config.json',
@@ -125,6 +143,7 @@ export function issueWriterConfig(instructions: WriterInstructions): Record<stri
     agents: {
       [AGENTS.write]: agent('write', 'Turns what the user says into an issue'),
       [AGENTS.name]: agent('name', 'Names an issue the user wrote'),
+      [AGENTS.ask]: agent('ask', 'Answers what it is asked'),
     },
   }
 }
@@ -509,7 +528,8 @@ export class IssueWriter {
         ...(model.variant === null ? {} : { variant: model.variant }),
       },
       location: { directory: this.options.folder },
-      title: 'Issue',
+      // Else OpenCode has a model make one up.
+      title: job === 'ask' ? 'Question' : 'Issue',
       ...(readable.length > 0 ? { permissions: readingIn(readable) } : {}),
     })
     const data = (created.data ?? {}) as Record<string, unknown>
@@ -524,11 +544,13 @@ export class IssueWriter {
 
   /**
    * Says what the user said to the agent and resolves with what it made of
-   * it. `onActivity` hears what it does meanwhile.
+   * it. `onActivity` hears what it does meanwhile, and `onText` what it has
+   * written of its reply so far.
    */
   async send(
     turn: WriterTurn,
     onActivity: (activity: ChatActivity) => void = () => {},
+    onText: (written: string) => void = () => {},
   ): Promise<ChatOutcome> {
     const { conversation } = turn
     if (this.running.has(conversation)) throw new Error(messages().tasks.writer.stillAtWork)
@@ -538,19 +560,24 @@ export class IssueWriter {
       control.stopped = true
       await control.interrupt()
     })
+    /** Deletes the conversation of OpenCode's of one that was only asked, in which nothing goes on. */
+    let discard: (() => Promise<unknown>) | undefined
     try {
       const stream = await this.ready()
       const { server } = stream
       const sees = await this.takes(server, turn.model)
       const readable = await readableFolders(turn)
       const sessionId = await this.sessionFor(server, turn, readable)
+      if (turn.job === 'ask') {
+        discard = () => this.call(server, 'DELETE', `/api/session/${sessionId}`)
+      }
       if (control.stopped) return { kind: 'stopped' }
       control.interrupt = () =>
         this.call(server, 'POST', `/api/session/${sessionId}/interrupt`).then(
           () => {},
           () => {},
         )
-      const said = await this.run(stream, sessionId, turn, sees, onActivity, control)
+      const said = await this.run(stream, sessionId, turn, sees, onActivity, onText, control)
       if (said === null) return { kind: 'stopped' }
       return turnOutcome(said, turn)
     } catch (error) {
@@ -559,6 +586,9 @@ export class IssueWriter {
       throw error
     } finally {
       this.running.delete(conversation)
+      discard?.().catch((error: unknown) =>
+        this.log(`Could not delete a conversation: ${String(error)}`),
+      )
     }
   }
 
@@ -572,6 +602,7 @@ export class IssueWriter {
     turn: WriterTurn,
     sees: readonly string[],
     onActivity: (activity: ChatActivity) => void,
+    onText: (written: string) => void,
     control: RunControl,
   ): Promise<string | null> {
     const { server } = stream
@@ -584,6 +615,8 @@ export class IssueWriter {
     const texts = new Map<string, string[]>()
     const tools = new Map<string, string>()
     let lastMessage: string | null = null
+    /** The text it writes now, and which it is, by its message and its place in it. */
+    let writing = { key: '', text: '' }
     let silence: ReturnType<typeof setTimeout> | undefined
     let unsubscribe: (() => void) | undefined
     try {
@@ -624,6 +657,13 @@ export class IssueWriter {
             case 'session.text.started':
               onActivity({ kind: 'writing' })
               break
+            case 'session.text.delta': {
+              const key = `${text(data.assistantMessageID)} ${String(data.ordinal)}`
+              const before = writing.key === key ? writing.text : ''
+              writing = { key, text: before + text(data.delta) }
+              onText(writing.text)
+              break
+            }
             case 'session.text.ended': {
               const message = text(data.assistantMessageID)
               const parts = texts.get(message) ?? []

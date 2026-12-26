@@ -16,6 +16,7 @@ import {
   shell as desktop,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { lowestEffortOf } from '../shared/agent-models'
 import { agentsMayBrowse } from '../shared/browser'
 import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
@@ -26,6 +27,7 @@ import type { LanguageState } from '../shared/i18n/languages'
 import { messages, onLanguageChanged, showMessages } from '../shared/i18n/messages'
 import { ISSUE_MEDIA_SCHEME } from '../shared/issue-media'
 import {
+  agentName,
   bareModel,
   catalogModelOf,
   issueAgent,
@@ -34,6 +36,7 @@ import {
   providerFormat,
   providerOfOpenCodeId,
   providerOfPiReport,
+  sessionAgent,
 } from '../shared/providers'
 import { scheduledTaskStatus } from '../shared/scheduled-tasks'
 import { startBlockers } from '../shared/start-blockers'
@@ -58,6 +61,7 @@ import { buildAppMenu, buildDatabaseErrorMenu } from './app-menu'
 import { browserTabsSession, setUpBrowserTabs } from './browser/browser-tabs'
 import { BrowserExtensions } from './browser/extensions/browser-extensions'
 import { chromeFolder } from './browser/extensions/chrome-library'
+import type { AgentsToAsk } from './browser/extensions/extension-agents'
 import { ChatManager } from './chats/chat-manager'
 import { localChatConversations } from './chats/conversations'
 import { FileOpener, FileOpenRequests } from './files/file-opener'
@@ -109,7 +113,8 @@ import {
 import { ISSUE_NAMER_PROMPT, issueNamerInstructions } from './issue-chat/issue-namer-protocol'
 import { ISSUE_WRITER_PROMPT, issueWriterInstructions } from './issue-chat/issue-writer-protocol'
 import { PiIssueWriter } from './issue-chat/pi-writer'
-import type { WriterInstructions } from './issue-chat/turns'
+import { ASKED_INSTRUCTIONS, type WriterInstructions } from './issue-chat/turns'
+import { writerAgent } from './issue-chat/writer-agent'
 import { IssueWriters } from './issue-chat/writers'
 import { ModelsDev } from './providers/models-dev'
 import { ProviderService } from './providers/provider-service'
@@ -119,6 +124,7 @@ import {
   daemonRuntimeKey,
   prepareDaemonRuntime,
   pruneStaleDaemonRuntimes,
+  unpackedDistPath,
   type DaemonRuntime,
 } from './pty/daemon-runtime'
 import { PtyHostClient } from './pty/pty-host-client'
@@ -452,10 +458,16 @@ const openCodeServers = new OpenCodeServers({
 const issueChatFolder = path.join(app.getPath('userData'), 'issue-chat')
 const issueChatHome = path.join(issueChatFolder, 'home')
 /** What the agent of a job is told, whichever harness runs it, as the user has it now. */
-const writerInstructions: WriterInstructions = (job) =>
-  job === 'name'
-    ? issueNamerInstructions(builtins.prompt('issue-namer'))
-    : issueWriterInstructions(builtins.prompt('issue-writer'))
+const writerInstructions: WriterInstructions = (job) => {
+  switch (job) {
+    case 'write':
+      return issueWriterInstructions(builtins.prompt('issue-writer'))
+    case 'name':
+      return issueNamerInstructions(builtins.prompt('issue-namer'))
+    case 'ask':
+      return ASKED_INSTRUCTIONS
+  }
+}
 /**
  * The server of OpenCode's that issues are written and named on with an
  * OpenCode agent, with a home of its own (see `issueWriterEnv`), its agents'
@@ -1043,6 +1055,38 @@ async function projectGit(): Promise<{ git: string; env: ReturnType<typeof gitEn
   return { git, env: gitEnvironment((await tools.getLoginEnvironment()).env) }
 }
 
+/** The user's agents, as the extensions that come with Hoot ask them: those a new session can start with. */
+const agentsToAsk: AgentsToAsk = {
+  list: async () => {
+    const found = await tools.settledState()
+    const state = providerService?.getState()
+    if (state === undefined) return []
+    const usable = usableChatAgents(found, state, launchSettings.all())
+    const first = sessionAgent(usable, launchSettings.all().defaultAgent)
+    return usable.map((agent) => ({
+      id: agent.id,
+      name: agentName(agent, state),
+      harness: getCodingTool(agent.harness).label,
+      isDefault: agent === first,
+    }))
+  },
+  ask: async (agentId, text, signal, onText) => {
+    if (providerService === null) throw new Error('Hoot has not started yet.')
+    const catalogs = modelsDev.catalogs()
+    const states = agents.getState().agents
+    // Somebody waits for the answer.
+    const agent = writerAgent(agentId, providerService, catalogs, (own, provider) =>
+      lowestEffortOf(
+        own,
+        provider,
+        states.find(({ id }) => id === own.harness),
+        catalogs,
+      ),
+    )
+    return issueWriters.ask(agent, text, signal, onText)
+  },
+}
+
 /** The extensions the browser tabs run, once one of those opened. */
 let extensions: BrowserExtensions | null = null
 
@@ -1053,10 +1097,13 @@ function browserExtensions(): BrowserExtensions {
   extensions ??= new BrowserExtensions({
     session: browserTabsSession(),
     folder: path.join(app.getPath('userData'), 'browser-extensions'),
+    // Chromium reads none in app.asar, nor does Hoot copy any from it.
+    ownFolder: unpackedDistPath(import.meta.dirname, '../extensions', app.isPackaged),
     chromeFolder: chromeFolder(process.platform, os.homedir(), process.env.LOCALAPPDATA),
     preload: path.join(import.meta.dirname, '../extension-preload/index.cjs'),
     chromeVersion: process.versions.chrome,
     language: () => language.state.language,
+    agents: agentsToAsk,
     tabs: {
       window: getWindow,
       open: (beside, url, background) =>
@@ -1068,6 +1115,8 @@ function browserExtensions(): BrowserExtensions {
   })
   return extensions
 }
+
+language.on('changed', () => void extensions?.languageChanged())
 
 /** Opens the main window; `reveal` shows it once its first paint is ready. */
 function createMainWindow(options: { reveal: boolean }): BrowserWindow {

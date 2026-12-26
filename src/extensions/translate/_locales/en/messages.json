@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Hoot Translate"
+  },
+  "menu": {
+    "message": "Translate / Show Original"
+  },
+  "translate": {
+    "message": "Translate this page"
+  },
+  "showOriginal": {
+    "message": "Show original"
+  },
+  "to": {
+    "message": "Translate to"
+  },
+  "agent": {
+    "message": "Agent"
+  },
+  "noAgent": {
+    "message": "None"
+  },
+  "nothing": {
+    "message": "There is nothing to translate on this page."
+  },
+  "failed": {
+    "message": "Could not translate this page."
+  },
+  "tryAgain": {
+    "message": "Try Again"
+  },
+  "close": {
+    "message": "Close"
+  }
+}

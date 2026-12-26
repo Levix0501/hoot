@@ -561,7 +561,7 @@ export const ko: Messages = {
     stopped: '페이지가 중단되었습니다.',
     extensions: {
       title: '확장 프로그램',
-      add: 'Chrome에서 추가',
+      manage: '확장 프로그램 관리',
       none: 'Chrome에 확장 프로그램이 없습니다',
       gone: '더 이상 Chrome에 없습니다.',
       needsNewer: (version, own) =>
@@ -912,7 +912,6 @@ export const ko: Messages = {
     },
     browser: {
       allowAgents: '에이전트의 브라우저 사용 허용',
-      extensions: 'Chrome 확장 프로그램',
     },
     agents: {
       new: '새 에이전트',

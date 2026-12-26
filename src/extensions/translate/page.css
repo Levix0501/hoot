@@ -1,0 +1,44 @@
+/* The translations in a page, which look as what they are of. */
+hoot-translation[data-state='shown'] {
+  display: block;
+  margin-block-start: 0.25em;
+  /* The line breaks there are in it are its own. */
+  white-space: pre-wrap;
+}
+
+/* These are not written slanted. */
+hoot-translation[data-state='shown']:is(
+    [lang='zh-Hans'],
+    [lang='zh-Hant'],
+    [lang='ja'],
+    [lang='ko']
+  ),
+hoot-translation[data-state='shown']:is(
+    [lang='zh-Hans'],
+    [lang='zh-Hant'],
+    [lang='ja'],
+    [lang='ko']
+  )
+  :is(em, i, cite, dfn, address) {
+  font-style: normal;
+}
+
+hoot-translation[data-state='waiting']::after {
+  content: '';
+  display: inline-block;
+  box-sizing: border-box;
+  width: 0.75em;
+  height: 0.75em;
+  margin-inline-start: 0.4em;
+  border: max(1px, 0.1em) solid;
+  border-block-start-color: transparent;
+  border-radius: 50%;
+  opacity: 0.5;
+  animation: hoot-translation-turn 0.8s linear infinite;
+}
+
+@keyframes hoot-translation-turn {
+  to {
+    rotate: 1turn;
+  }
+}

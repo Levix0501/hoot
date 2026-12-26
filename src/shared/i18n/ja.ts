@@ -570,7 +570,7 @@ export const ja: Messages = {
     stopped: 'ページが停止しました。',
     extensions: {
       title: '拡張機能',
-      add: 'Chrome から追加',
+      manage: '拡張機能を管理',
       none: 'Chrome に拡張機能がありません',
       gone: 'もう Chrome にはありません。',
       needsNewer: (version, own) =>
@@ -923,7 +923,6 @@ export const ja: Messages = {
     },
     browser: {
       allowAgents: 'エージェントによるブラウザの使用を許可',
-      extensions: 'Chrome の拡張機能',
     },
     agents: {
       new: '新規エージェント',

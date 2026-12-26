@@ -1,0 +1,98 @@
+/* As Hoot's own popovers look (see src/renderer/index.css). */
+:root {
+  color-scheme: light dark;
+  --popover: light-dark(oklch(1 0 0), oklch(0.297 0 0));
+  --foreground: light-dark(oklch(0.226 0.007 258.365), oklch(1 0 0));
+  --muted-foreground: light-dark(oklch(0.226 0.007 258.365 / 49.5%), oklch(1 0 0 / 49.8%));
+  --input: light-dark(oklch(0.226 0.007 258.365 / 11.7%), oklch(1 0 0 / 15.6%));
+  --ring: oklch(0.626 0.188 259.456);
+}
+
+* {
+  box-sizing: border-box;
+  font: inherit;
+}
+
+body {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 12px;
+  width: 288px;
+  margin: 0;
+  padding: 12px;
+  background: var(--popover);
+  color: var(--foreground);
+  font:
+    14px/20px -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+  user-select: none;
+}
+
+label {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+select,
+button {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  outline: none;
+
+  &:focus-visible {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+select {
+  appearance: none;
+  width: 100%;
+  padding: 0 28px 0 10px;
+  border-color: var(--input);
+  background: light-dark(transparent, color-mix(in oklch, var(--input) 30%, transparent));
+  color: inherit;
+  text-overflow: ellipsis;
+}
+
+svg {
+  position: absolute;
+  right: 8px;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+button {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  background: var(--foreground);
+  color: var(--popover);
+  font-weight: 500;
+
+  &:hover {
+    background: color-mix(in oklch, var(--foreground) 80%, transparent);
+  }
+}

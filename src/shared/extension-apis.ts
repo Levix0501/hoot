@@ -42,6 +42,13 @@ function setting(path: string, value: unknown): ExtensionNamespace {
 const NO_BOOKMARKS = 'There are no bookmarks here.'
 
 export const EXTENSION_NAMESPACES: readonly ExtensionNamespace[] = [
+  // Hoot's own, for the extensions that come with it alone (see `ExtensionAgents`).
+  {
+    path: 'hoot',
+    permissions: ['hoot'],
+    methods: ['getAgents', 'ask', 'stopAsking', 'getLanguage'],
+    events: ['onAnswering', 'onLanguageChanged'],
+  },
   { path: 'runtime', methods: ['openOptionsPage'], events: ['onInstalled', 'onStartup'] },
   {
     path: 'tabs',

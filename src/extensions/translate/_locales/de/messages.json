@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Hoot-Übersetzer"
+  },
+  "menu": {
+    "message": "Übersetzen / Original anzeigen"
+  },
+  "translate": {
+    "message": "Diese Seite übersetzen"
+  },
+  "showOriginal": {
+    "message": "Original anzeigen"
+  },
+  "to": {
+    "message": "Übersetzen in"
+  },
+  "agent": {
+    "message": "Agent"
+  },
+  "noAgent": {
+    "message": "Keiner"
+  },
+  "nothing": {
+    "message": "Auf dieser Seite gibt es nichts zu übersetzen."
+  },
+  "failed": {
+    "message": "Die Seite konnte nicht übersetzt werden."
+  },
+  "tryAgain": {
+    "message": "Erneut versuchen"
+  },
+  "close": {
+    "message": "Schließen"
+  }
+}

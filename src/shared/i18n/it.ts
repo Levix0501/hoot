@@ -585,7 +585,7 @@ export const it: Messages = {
     stopped: 'La pagina ha smesso di funzionare.',
     extensions: {
       title: 'Estensioni',
-      add: 'Aggiungi da Chrome',
+      manage: 'Gestisci estensioni',
       none: 'Nessuna estensione in Chrome',
       gone: 'Non è più in Chrome.',
       needsNewer: (version, own) =>
@@ -936,7 +936,6 @@ export const it: Messages = {
     },
     browser: {
       allowAgents: 'Consenti agli agenti di usare il browser',
-      extensions: 'Estensioni di Chrome',
     },
     agents: {
       new: 'Nuovo agente',

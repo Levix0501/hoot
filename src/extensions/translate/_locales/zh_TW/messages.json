@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Hoot 翻譯"
+  },
+  "menu": {
+    "message": "翻譯 / 顯示原文"
+  },
+  "translate": {
+    "message": "翻譯這個網頁"
+  },
+  "showOriginal": {
+    "message": "顯示原文"
+  },
+  "to": {
+    "message": "翻譯成"
+  },
+  "agent": {
+    "message": "代理程式"
+  },
+  "noAgent": {
+    "message": "無"
+  },
+  "nothing": {
+    "message": "這個網頁沒有需要翻譯的內容。"
+  },
+  "failed": {
+    "message": "無法翻譯這個網頁。"
+  },
+  "tryAgain": {
+    "message": "重試"
+  },
+  "close": {
+    "message": "關閉"
+  }
+}

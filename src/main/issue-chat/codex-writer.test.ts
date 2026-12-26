@@ -19,6 +19,7 @@ import {
   type CodexWriterTurn,
 } from './codex-writer'
 import { ISSUE_WRITER_PROMPT } from './issue-writer-protocol'
+import { askingTurn } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -274,7 +275,7 @@ const newWriter = (changes: { silenceMs?: number; platform?: NodeJS.Platform } =
       },
       command: '/usr/local/bin/codex',
     }),
-    instructions: (job) => (job === 'name' ? 'Name it.' : instructions),
+    instructions: (job) => ({ write: instructions, name: 'Name it.', ask: 'Answer it.' })[job],
     catalogSupport,
     userConfig: async () => ({
       model: 'gpt-6.2-sol',
@@ -330,6 +331,7 @@ describe('codexWriterFilesystem', () => {
 
 describe('codexWriterArguments', () => {
   const base = {
+    job: 'write' as const,
     provider: ['-c', 'model_provider="hoot"'],
     catalog: '/hoot/codex-settings/a.codex-models.json',
     model: 'deepseek-pro',
@@ -425,6 +427,17 @@ describe('codexWriterArguments', () => {
     expect(resumed).not.toContain('--model')
     expect(resumed.join(' ')).not.toContain('model_catalog_json')
     expect(resumed.join(' ')).not.toContain('model_reasoning_effort')
+  })
+
+  it('leaves out Codex’s tools too, and its record, for what is only asked', () => {
+    const asked = codexWriterArguments({ ...base, job: 'ask' })
+    const written = codexWriterArguments(base)
+    expect(asked.filter((arg) => !written.includes(arg))).toEqual([
+      '--ephemeral',
+      'shell_tool',
+      'view_image',
+    ])
+    expect(asked[asked.indexOf('view_image') - 1]).toBe('--disable')
   })
 })
 
@@ -675,6 +688,19 @@ describe('CodexIssueWriter', () => {
     expect(run?.message).toBe(
       `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, shown with this message): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
     )
+  })
+
+  it('answers what it is asked without any tool, and keeps nothing', async () => {
+    plan({ kind: 'answer', reply: 'Bonjour.' })
+    await expect(writer.send(turn(askingTurn('q1', 'Say hello in French.')))).resolves.toEqual({
+      kind: 'reply',
+      text: 'Bonjour.',
+    })
+    const [run] = runs()
+    expect(run?.message).toBe('Say hello in French.')
+    expect(run?.instructions?.content).toBe('Answer it.')
+    expect(run?.args).toContain('--ephemeral')
+    expect(values(run, '--disable')).toEqual(expect.arrayContaining(['shell_tool', 'view_image']))
   })
 
   it('starts afresh where Codex no longer has the conversation', async () => {

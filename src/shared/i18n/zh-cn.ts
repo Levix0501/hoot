@@ -552,7 +552,7 @@ export const zhCN: Messages = {
     stopped: '此页面已停止运行。',
     extensions: {
       title: '扩展',
-      add: '从 Chrome 添加',
+      manage: '管理扩展',
       none: 'Chrome 里没有扩展',
       gone: '它已不在 Chrome 中。',
       needsNewer: (version, own) =>
@@ -887,7 +887,6 @@ export const zhCN: Messages = {
     },
     browser: {
       allowAgents: '允许智能体使用浏览器',
-      extensions: '来自 Chrome 的扩展',
     },
     agents: {
       new: '新建智能体',

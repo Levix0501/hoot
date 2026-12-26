@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Переводчик Hoot"
+  },
+  "menu": {
+    "message": "Перевести / Показать оригинал"
+  },
+  "translate": {
+    "message": "Перевести страницу"
+  },
+  "showOriginal": {
+    "message": "Показать оригинал"
+  },
+  "to": {
+    "message": "Перевести на"
+  },
+  "agent": {
+    "message": "Агент"
+  },
+  "noAgent": {
+    "message": "Не выбран"
+  },
+  "nothing": {
+    "message": "На этой странице нечего переводить."
+  },
+  "failed": {
+    "message": "Не удалось перевести страницу."
+  },
+  "tryAgain": {
+    "message": "Повторить"
+  },
+  "close": {
+    "message": "Закрыть"
+  }
+}

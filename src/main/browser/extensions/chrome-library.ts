@@ -71,6 +71,12 @@ export async function extensionsOfChrome(folder: string): Promise<Map<string, st
   return new Map([...newest].map(([id, found]) => [id, found.folder]))
 }
 
+/** The extensions that come with Hoot, in `folder`: the folder each is in, by its id, which names it. */
+export async function extensionsOfHoot(folder: string): Promise<Map<string, string>> {
+  const ids = (await namesIn(folder)).filter((id) => EXTENSION_ID.test(id))
+  return new Map(ids.map((id) => [id, path.join(folder, id)]))
+}
+
 /** Copies the files and folders in a folder, but for those named in `left` and links, which could lead out of it. */
 async function copyFolder(from: string, to: string, left: readonly string[] = []): Promise<void> {
   await fs.mkdir(to, { recursive: true })
@@ -88,9 +94,9 @@ async function copyFolder(from: string, to: string, left: readonly string[] = []
 }
 
 /**
- * Copies an extension from Chrome's folder, which stays as it is, without
- * what Chrome checks its files against, which Electron would delete. Its
- * manifest comes last: a copy that has it is whole.
+ * Copies an extension from Chrome's folder, or Hoot's, which stays as it is,
+ * without what Chrome checks its files against, which Electron would delete.
+ * Its manifest comes last: a copy that has it is whole.
  */
 export async function copyExtension(from: string, to: string): Promise<void> {
   await fs.rm(to, { recursive: true, force: true })

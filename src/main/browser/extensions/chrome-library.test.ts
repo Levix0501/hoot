@@ -3,7 +3,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTestFolder } from '../../test-support'
-import { chromeFolder, copyExtension, extensionsOfChrome, isNewer } from './chrome-library'
+import {
+  chromeFolder,
+  copyExtension,
+  extensionsOfChrome,
+  extensionsOfHoot,
+  isNewer,
+} from './chrome-library'
 
 const READER = 'abcdefghijklmnopabcdefghijklmnop'
 const BLOCKER = 'ponmlkjihgfedcbaponmlkjihgfedcba'
@@ -85,6 +91,15 @@ describe('extensionsOfChrome', () => {
 
   it('finds none without Chrome', async () => {
     expect(await extensionsOfChrome(path.join(folder, 'none'))).toEqual(new Map())
+  })
+})
+
+describe('extensionsOfHoot', () => {
+  it('finds those in folders named by their ids', async () => {
+    write(`${READER}/manifest.json`)
+    write('.DS_Store')
+    expect(await extensionsOfHoot(folder)).toEqual(new Map([[READER, path.join(folder, READER)]]))
+    expect(await extensionsOfHoot(path.join(folder, 'none'))).toEqual(new Map())
   })
 })
 

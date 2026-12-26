@@ -1,0 +1,35 @@
+{
+  "name": {
+    "message": "Hoot 번역"
+  },
+  "menu": {
+    "message": "번역 / 원문 보기"
+  },
+  "translate": {
+    "message": "이 페이지 번역"
+  },
+  "showOriginal": {
+    "message": "원문 보기"
+  },
+  "to": {
+    "message": "번역 언어"
+  },
+  "agent": {
+    "message": "에이전트"
+  },
+  "noAgent": {
+    "message": "없음"
+  },
+  "nothing": {
+    "message": "이 페이지에는 번역할 내용이 없습니다."
+  },
+  "failed": {
+    "message": "페이지를 번역할 수 없습니다."
+  },
+  "tryAgain": {
+    "message": "다시 시도"
+  },
+  "close": {
+    "message": "닫기"
+  }
+}

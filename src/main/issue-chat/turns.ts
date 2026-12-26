@@ -16,12 +16,13 @@ import {
 
 /**
  * What an agent is asked for in the background: to write an issue from what
- * the user says in the chat, or to name one the user wrote, its draft, with
- * a title, a priority and a branch. What it is told goes by it (see
- * `WriterInstructions`), and so does how a turn is put to it and how its
- * reply is read back.
+ * the user says in the chat, to name one the user wrote, its draft, with
+ * a title, a priority and a branch, or to answer a text of its own, as those
+ * of Hoot's browser extensions are (see `askingTurn`). What it is told goes
+ * by it (see `WriterInstructions`), and so does how a turn is put to it and
+ * how its reply is read back.
  */
-export type WriterJob = 'write' | 'name'
+export type WriterJob = 'write' | 'name' | 'ask'
 
 /** What an agent is told for a job, in place of its harness's own instructions, as each run starts. */
 export type WriterInstructions = (job: WriterJob) => string
@@ -81,6 +82,28 @@ export async function namingTurn(
   }
 }
 
+/** What an agent that is asked is told: what it is to do is in the text itself. */
+export const ASKED_INSTRUCTIONS = `You answer one message from a program, which uses your reply as it is.
+
+Do what the message asks, in the form it asks for, and reply with nothing else: no greeting, no explanation, no code fence around it. Use no tool, as none works here, and ask nothing back, as nobody reads it.`
+
+/**
+ * The turn that puts `text` to an agent as it is, in a conversation of its
+ * own, which nothing goes on in: the agent answers without any tool, and its
+ * harness keeps nothing of it where it can.
+ */
+export function askingTurn(conversation: string, text: string): JobTurn {
+  return {
+    job: 'ask',
+    conversation,
+    picked: null,
+    text,
+    draft: null,
+    attachments: [],
+    projects: [],
+  }
+}
+
 /** What a turn is about, as the agent is told of it and its reply is read back. */
 export type TurnContext = Pick<JobTurn, 'job' | 'text' | 'picked' | 'draft' | 'projects'>
 
@@ -89,6 +112,7 @@ export type TurnContext = Pick<JobTurn, 'job' | 'text' | 'picked' | 'draft' | 'p
  * the projects by the names it knows them by (see `projectNames`).
  */
 export function turnText(turn: TurnContext, attachments: readonly ShownAttachment[]): string {
+  if (turn.job === 'ask') return turn.text
   const names = projectNames(turn.projects)
   const nameOf = (projectId: number | null): string | null =>
     projectId === null ? null : (names.get(projectId) ?? null)
@@ -122,10 +146,11 @@ export function turnText(turn: TurnContext, attachments: readonly ShownAttachmen
 /**
  * What the agent's reply to a turn comes to: the issue it wrote, about the
  * project it named (see `issueProject`), or the names it gave one, as an
- * issue without a description; or what it says instead. Throws for a reply
- * of nothing.
+ * issue without a description; or what it says instead, which is all there
+ * is to one that was asked. Throws for a reply of nothing.
  */
 export function turnOutcome(said: string, turn: TurnContext): ChatOutcome {
+  if (turn.job === 'ask' && said.trim() !== '') return { kind: 'reply', text: said }
   const reply = turn.job === 'name' ? parseNames(said) : parseReply(said)
   if (reply.kind === 'empty') throw new Error(messages().tasks.writer.answeredNothing)
   if (reply.kind === 'reply') return { kind: 'reply', text: reply.text }

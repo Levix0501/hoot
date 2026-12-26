@@ -10,7 +10,7 @@ export interface ExtensionState {
   ready: boolean
   /** The buttons of those that are on, by name. */
   buttons: readonly ExtensionButton[]
-  /** Those there are, on or off, by name; `null` until they were read (see `readExtensions`). */
+  /** Those there are, on or off, Hoot's own first; `null` until they were read (see `readExtensions`). */
   extensions: readonly BrowserExtension[] | null
 }
 

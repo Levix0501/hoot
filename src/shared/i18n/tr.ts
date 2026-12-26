@@ -583,7 +583,7 @@ export const tr: Messages = {
     stopped: 'Sayfa çöktü.',
     extensions: {
       title: 'Uzantılar',
-      add: 'Chrome’dan ekle',
+      manage: 'Uzantıları yönet',
       none: 'Chrome’da uzantı yok',
       gone: 'Artık Chrome’da değil.',
       needsNewer: (version, own) =>
@@ -925,7 +925,6 @@ export const tr: Messages = {
     },
     browser: {
       allowAgents: 'Ajanların tarayıcıyı kullanmasına izin ver',
-      extensions: 'Chrome uzantıları',
     },
     agents: {
       new: 'Yeni ajan',

@@ -14,6 +14,7 @@ import {
   piWriterModel,
   type PiWriterTurn,
 } from './pi-writer'
+import { askingTurn } from './turns'
 import type { SessionWriterAgent } from './writer-agent'
 
 /**
@@ -70,14 +71,14 @@ process.stdin.on('end', () => {
   }
   const id = resumed ?? flag('--session-id')
   const dir = flag('--session-dir')
-  write({ type: 'session', version: 3, id, cwd: process.cwd() })
-  if (!fs.readdirSync(dir).some((name) => name.endsWith('_' + id + '.jsonl'))) {
+  write({ type: 'session', version: 3, id: id ?? 'unkept', cwd: process.cwd() })
+  if (dir !== null && !fs.readdirSync(dir).some((name) => name.endsWith('_' + id + '.jsonl'))) {
     process.stderr.write("Warning: No project session found with id '" + id + "'; creating a new session with that id.\n")
   }
   write({ type: 'agent_start' })
   write({ type: 'turn_start' })
   write({ type: 'message_end', message: { role: 'user', content: [{ type: 'text', text: input }] } })
-  fs.writeFileSync(dir + '/2026-12-20T00-00-00-000Z_' + id + '.jsonl', '{}\n')
+  if (dir !== null) fs.writeFileSync(dir + '/2026-12-20T00-00-00-000Z_' + id + '.jsonl', '{}\n')
   if (step.kind === 'hang') {
     write({ type: 'message_update', assistantMessageEvent: { type: 'thinking_start' } })
     setInterval(() => {}, 1000)
@@ -87,13 +88,17 @@ process.stdin.on('end', () => {
     setInterval(() => {}, 1000)
     return
   }
-  const update = (type) => write({ type: 'message_update', assistantMessageEvent: { type } })
+  const update = (type, fields) =>
+    write({ type: 'message_update', assistantMessageEvent: { type, ...fields } })
   const kind = step.kind === 'lost' ? 'answer' : step.kind
   if (kind === 'answer') {
     update('thinking_start')
     write({ type: 'tool_execution_start', toolCallId: 't1', toolName: 'read', args: { path: '/project/src/cart.js' } })
     write({ type: 'turn_start' })
     update('text_start')
+    const half = Math.floor(step.reply.length / 2)
+    update('text_delta', { contentIndex: 1, delta: step.reply.slice(0, half) })
+    update('text_delta', { contentIndex: 1, delta: step.reply.slice(half) })
   }
   if (kind === 'retry') {
     write({ type: 'message_end', message: { role: 'assistant', content: [], stopReason: 'error', errorMessage: '500 boom' } })
@@ -278,7 +283,7 @@ const newWriter = (changes: { silenceMs?: number } = {}) =>
         FAKE_PLAN: path.join(folder, 'plan.json'),
       },
     }),
-    instructions: (job) => (job === 'name' ? 'Name it.' : instructions),
+    instructions: (job) => ({ write: instructions, name: 'Name it.', ask: 'Answer it.' })[job],
     extension: async () => '/hoot/resources/pi-extension/hoot.ts',
     folder: work,
     settingsFolder,
@@ -384,17 +389,19 @@ describe('piWriterModel', () => {
 })
 
 describe('piWriterArguments', () => {
+  const base = {
+    job: 'write' as const,
+    instructions: ISSUE_WRITER_PROMPT,
+    extension: '/hoot/hoot.ts',
+    model: 'hoot-deepseek/deepseek-pro',
+    effort: 'high',
+    sessionsFolder: '/hoot/pi-sessions',
+    sessionId: 'abc',
+    resume: false,
+    pictures: ['/media/a.png'],
+  }
+
   it('runs Pi restricted, with the writer’s instructions alone, in the conversation it starts or goes on with', () => {
-    const base = {
-      instructions: ISSUE_WRITER_PROMPT,
-      extension: '/hoot/hoot.ts',
-      model: 'hoot-deepseek/deepseek-pro',
-      effort: 'high',
-      sessionsFolder: '/hoot/pi-sessions',
-      sessionId: 'abc',
-      resume: false,
-      pictures: ['/media/a.png'],
-    }
     expect(piWriterArguments(base)).toEqual([
       '--mode',
       'json',
@@ -433,6 +440,20 @@ describe('piWriterArguments', () => {
     expect(resumed.slice(-2)).toEqual(['--session', 'abc'])
     expect(resumed).not.toContain('--model')
     expect(resumed).not.toContain('--thinking')
+  })
+
+  it('gives what is only asked no tool, and has Pi keep no session of it', () => {
+    const asked = piWriterArguments({ ...base, job: 'ask' })
+    const written = piWriterArguments(base)
+    expect(asked.filter((arg) => !written.includes(arg))).toEqual(['--no-tools', '--no-session'])
+    expect(written.filter((arg) => !asked.includes(arg))).toEqual([
+      '--tools',
+      'read,grep,find,ls',
+      '--session-dir',
+      '/hoot/pi-sessions',
+      '--session-id',
+      'abc',
+    ])
   })
 })
 
@@ -582,6 +603,22 @@ describe('PiIssueWriter', () => {
     expect(run?.message).toBe(
       `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, shown with this message): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
     )
+  })
+
+  it('answers what it is asked without any tool, telling what it has written as it writes, and keeps nothing', async () => {
+    plan({ kind: 'answer', reply: 'Bonjour.' })
+    const written: string[] = []
+    await expect(
+      writer.send(turn(askingTurn('q1', 'Say hello in French.')), undefined, (text) =>
+        written.push(text),
+      ),
+    ).resolves.toEqual({ kind: 'reply', text: 'Bonjour.' })
+    expect(written).toEqual(['Bonj', 'Bonjour.'])
+    const [run] = runs()
+    expect(run?.message).toBe('Say hello in French.')
+    expect(argument(run, '--system-prompt')).toBe('Answer it.')
+    expect(run?.args).toEqual(expect.arrayContaining(['--no-tools', '--no-session']))
+    expect(fs.readdirSync(sessionsFolder)).toEqual([])
   })
 
   it('starts the conversation afresh where Pi no longer has it', async () => {

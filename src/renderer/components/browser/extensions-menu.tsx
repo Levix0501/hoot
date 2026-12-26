@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, PlusIcon } from 'lucide-react'
+import { ArrowLeftIcon, SettingsIcon } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BROWSER_PARTITION } from '../../../shared/browser'
 import { popupSize, type ExtensionButton, type PopupSize } from '../../../shared/browser-extensions'
@@ -80,7 +80,7 @@ function ExtensionSwitches() {
           />
         </label>
       ))}
-      {extensions?.length === 0 && (
+      {extensions?.every(({ own }) => own) && (
         <p className="px-2 py-2 text-muted-foreground">{t.browser.extensions.none}</p>
       )}
     </div>
@@ -152,13 +152,14 @@ function ExtensionPopup({
  * The puzzle piece in a browser tab's toolbar, and what it opens: the
  * extensions that are on, each of which opens its page in the list's place or
  * does its work at once; and from there, or first when none is on, every
- * extension the user has in Chrome, to turn on.
+ * extension there is, to turn on: those that come with Hoot, and those the
+ * user has in Chrome.
  */
 export function ExtensionsMenu({ tab }: { tab: BrowserTab }) {
   const t = useMessages()
   const buttons = useExtensionStore((state) => state.buttons)
   const [open, setOpen] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [managing, setManaging] = useState(false)
   /** The address of the page that opens from the button pressed, and its size once it has one. */
   const [popup, setPopup] = useState<string | null>(null)
   const [size, setSize] = useState<PopupSize | null>(null)
@@ -180,7 +181,7 @@ export function ExtensionsMenu({ tab }: { tab: BrowserTab }) {
       onOpenChange={(next) => {
         setOpen(next)
         if (!next) return
-        setAdding(buttons.length === 0)
+        setManaging(buttons.length === 0)
         setPopup(null)
         setSize(null)
       }}
@@ -210,27 +211,29 @@ export function ExtensionsMenu({ tab }: { tab: BrowserTab }) {
         {popup !== null && (
           <ExtensionPopup url={popup} size={size} onSize={setSize} onClose={close} />
         )}
-        {size === null && adding && (
+        {size === null && managing && (
           <>
             <div className="shrink-0 border-b p-1">
               {buttons.length === 0 ? (
-                <p className="flex h-9 items-center px-2 font-medium">{t.browser.extensions.add}</p>
+                <p className="flex h-9 items-center px-2 font-medium">
+                  {t.browser.extensions.manage}
+                </p>
               ) : (
                 <button
                   type="button"
                   className={cn(ROW, 'font-medium')}
-                  onClick={() => setAdding(false)}
+                  onClick={() => setManaging(false)}
                   data-testid="extensions-back"
                 >
                   <ArrowLeftIcon className="size-4 text-muted-foreground" />
-                  {t.browser.extensions.add}
+                  {t.browser.extensions.manage}
                 </button>
               )}
             </div>
             <ExtensionSwitches />
           </>
         )}
-        {size === null && !adding && (
+        {size === null && !managing && (
           <>
             <div className="flex max-h-96 min-h-0 flex-col overflow-y-auto p-1">
               {buttons.map((button) => (
@@ -246,11 +249,11 @@ export function ExtensionsMenu({ tab }: { tab: BrowserTab }) {
               <button
                 type="button"
                 className={ROW}
-                onClick={() => setAdding(true)}
-                data-testid="extensions-add"
+                onClick={() => setManaging(true)}
+                data-testid="extensions-manage"
               >
-                <PlusIcon className="size-4 text-muted-foreground" />
-                {t.browser.extensions.add}
+                <SettingsIcon className="size-4 text-muted-foreground" />
+                {t.browser.extensions.manage}
               </button>
             </div>
           </>

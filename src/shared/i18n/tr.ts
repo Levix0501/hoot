@@ -889,6 +889,7 @@ export const tr: Messages = {
       other: 'Diğer',
     },
     browser: {
+      allowAgents: 'Ajanların tarayıcıyı kullanmasına izin ver',
       extensions: 'Chrome uzantıları',
     },
     agents: {

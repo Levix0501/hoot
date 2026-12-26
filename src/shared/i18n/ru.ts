@@ -906,6 +906,7 @@ export const ru: Messages = {
       other: 'Другое',
     },
     browser: {
+      allowAgents: 'Разрешить агентам использовать браузер',
       extensions: 'Расширения из Chrome',
     },
     agents: {

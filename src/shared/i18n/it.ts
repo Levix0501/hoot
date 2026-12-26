@@ -897,6 +897,7 @@ export const it: Messages = {
       other: 'Altro',
     },
     browser: {
+      allowAgents: 'Consenti agli agenti di usare il browser',
       extensions: 'Estensioni di Chrome',
     },
     agents: {

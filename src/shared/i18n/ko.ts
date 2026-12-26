@@ -877,6 +877,7 @@ export const ko: Messages = {
       other: '기타',
     },
     browser: {
+      allowAgents: '에이전트의 브라우저 사용 허용',
       extensions: 'Chrome 확장 프로그램',
     },
     agents: {

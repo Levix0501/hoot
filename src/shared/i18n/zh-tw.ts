@@ -851,6 +851,7 @@ export const zhTW: Messages = {
       other: '其他',
     },
     browser: {
+      allowAgents: '允許代理程式使用瀏覽器',
       extensions: '來自 Chrome 的擴充功能',
     },
     agents: {

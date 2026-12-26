@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  agentsMayBrowse,
   browserKeyOf,
   isBrowserAddress,
   isDevToolsKey,
   isLoopbackLink,
   notesParts,
   BROWSER_COMMANDS_HINT,
+  BROWSER_SKILL,
   pasteSafe,
   shownAddress,
   typedAddress,
@@ -178,6 +180,22 @@ describe('browserKeyOf', () => {
     ]) {
       expect(browserKeyOf(input, 'meta')).toBeNull()
     }
+  })
+})
+
+describe('agentsMayBrowse', () => {
+  const text = { description: 'Looks at pages.', instructions: 'Run it.' }
+  const skill = (name: string, installed: boolean) => ({ name, installed, text, builtIn: text })
+
+  it('is whether the skill of the browser commands is installed', () => {
+    expect(agentsMayBrowse({ skills: [skill(BROWSER_SKILL, true)] })).toBe(true)
+    expect(agentsMayBrowse({ skills: [skill('other', true), skill(BROWSER_SKILL, false)] })).toBe(
+      false,
+    )
+  })
+
+  it('is so where Hoot has no such skill to uninstall', () => {
+    expect(agentsMayBrowse({ skills: [skill('other', false)] })).toBe(true)
   })
 })
 

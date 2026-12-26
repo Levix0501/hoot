@@ -888,6 +888,7 @@ export const ja: Messages = {
       other: 'その他',
     },
     browser: {
+      allowAgents: 'エージェントによるブラウザの使用を許可',
       extensions: 'Chrome の拡張機能',
     },
     agents: {

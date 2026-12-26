@@ -925,6 +925,7 @@ export const en = {
     },
     /** The Browser page. */
     browser: {
+      allowAgents: 'Allow agents to use the browser',
       extensions: 'Extensions from Chrome',
     },
     /** The Agents page. */

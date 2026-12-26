@@ -912,6 +912,7 @@ export const fr: Messages = {
       other: 'Autres',
     },
     browser: {
+      allowAgents: 'Autoriser les agents à utiliser le navigateur',
       extensions: 'Extensions de Chrome',
     },
     agents: {

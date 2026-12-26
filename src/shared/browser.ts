@@ -1,4 +1,5 @@
 import type { PageNote } from './browser-page'
+import type { Builtins } from './builtins'
 import { isLoopbackHost } from './remote'
 import { sessionShortcut, type SessionShortcut } from './session-shortcuts'
 import { hasPrimaryModifier, type PrimaryModifier } from './shortcuts'
@@ -127,6 +128,14 @@ export function notesParts(url: string, notes: readonly PageNote[], hint = false
 
 /** The skill of Hoot's that tells agents of hoot's browser commands (see `agentSkillsFolder`). */
 export const BROWSER_SKILL = 'hoot-browser'
+
+/**
+ * Whether the user lets agents use the browser tabs, with hoot's browser
+ * commands: as long as the skill that tells of these is installed.
+ */
+export function agentsMayBrowse({ skills }: Pick<Builtins, 'skills'>): boolean {
+  return skills.find(({ name }) => name === BROWSER_SKILL)?.installed ?? true
+}
 
 /**
  * What notes sent to an agent end with when Hoot could not tell it of

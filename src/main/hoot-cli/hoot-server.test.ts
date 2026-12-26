@@ -419,6 +419,30 @@ describe('HootServer, for the page beside a session', () => {
     ])
   })
 
+  it('does nothing with it while the user does not let agents, and says so', async () => {
+    hoot.setAgentsMayBrowse(false)
+    for (const [method, url] of [
+      ['GET', '/browser'],
+      ['POST', '/browser/open'],
+      ['POST', '/browser/reload'],
+      ['POST', '/browser/screenshot'],
+      ['GET', '/browser/console'],
+    ] as const) {
+      expect(await request(method, url)).toEqual({
+        status: 403,
+        answer: {
+          ok: false,
+          message:
+            "The user does not let agents use Hoot's browser: it is turned off in Hoot, in Settings › Browser.",
+        },
+      })
+    }
+    expect(hoot.browserCalls).toEqual([])
+    expect((await request('GET', '/issues')).status).toBe(200)
+    hoot.setAgentsMayBrowse(true)
+    expect((await request('GET', '/browser')).status).toBe(200)
+  })
+
   it('answers that what cannot be done now cannot', async () => {
     hoot.setBrowser({ page: async () => ({ ok: false, message: 'No page.' }) })
     expect(await request('GET', '/browser')).toEqual({

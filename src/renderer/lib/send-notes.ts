@@ -1,4 +1,4 @@
-import { BROWSER_SKILL, notesParts, pasteSafe } from '../../shared/browser'
+import { agentsMayBrowse, notesParts, pasteSafe } from '../../shared/browser'
 import { BrowserMessage } from '../../shared/browser-page'
 import { folderKey } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
@@ -50,12 +50,6 @@ function paste(sessionId: string, text: string): void {
   api.writeSession(sessionId, `\u001b[200~${pasteSafe(text).replace(/\n/g, '\r')}\u001b[201~`)
 }
 
-/** Whether the user has the skill of hoot's browser commands installed. */
-function browserSkillInstalled(): boolean {
-  const skills = useBuiltins.getState().builtins?.skills ?? []
-  return skills.some((skill) => skill.name === BROWSER_SKILL && skill.installed)
-}
-
 /**
  * Sends the notes of a browser tab's page to the agent of a session, as
  * though the user typed them into its terminal and pressed Enter: the
@@ -87,8 +81,10 @@ export async function sendNotes(tabId: string, sessionId: string): Promise<void>
   update(tabId, { sending: true })
   try {
     // Codex cannot be given the skill that tells the other agents of hoot's
-    // browser commands, so the notes do, unless the user uninstalled it.
-    const hint = session.toolId === 'codex' && browserSkillInstalled()
+    // browser commands, so the notes do, unless the user does not let agents
+    // use the browser.
+    const { builtins } = useBuiltins.getState()
+    const hint = session.toolId === 'codex' && builtins !== null && agentsMayBrowse(builtins)
     for (const part of notesParts(tab.url, tab.notes, hint)) paste(sessionId, part)
     await wait(ENTER_DELAY_MS)
     const now = sessionOf(sessionId)

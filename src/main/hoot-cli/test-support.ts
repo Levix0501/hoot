@@ -65,7 +65,8 @@ function testBrowser(): HootBrowser {
  * says, by default in the worktree `/worktrees/<project>/iss-<n>`.
  * Descriptions are read and written as they are, unless `setMedia` says
  * otherwise, and the pages beside the sessions are those of `testBrowser`,
- * unless `setBrowser` says otherwise.
+ * unless `setBrowser` says otherwise, which agents may use until
+ * `setAgentsMayBrowse` says they may not.
  */
 export async function startTestHoot() {
   const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-cli-')))
@@ -97,6 +98,7 @@ export async function startTestHoot() {
   /** The events of hooks reported, in order, with the session each came from. */
   const hookEvents: Array<{ sessionId: string } & HookEventReport> = []
   let browser = testBrowser()
+  let agentsMayBrowse = true
   /** What was asked of the pages beside the sessions, in order, with the session each came from. */
   const browserCalls: Array<{ call: keyof HootBrowser; sessionId: string; args: unknown[] }> = []
   const call = (name: keyof HootBrowser, sessionId: string, ...args: unknown[]) =>
@@ -143,6 +145,7 @@ export async function startTestHoot() {
         return browser.console(sessionId, all)
       },
     },
+    agentsMayBrowse: () => agentsMayBrowse,
   })
   await server.start()
   return {
@@ -177,6 +180,10 @@ export async function startTestHoot() {
     /** Sets what the pages beside the sessions answer from now on, in place of the defaults. */
     setBrowser(next: Partial<HootBrowser>) {
       browser = { ...testBrowser(), ...next }
+    },
+    /** Sets whether agents may use those pages from now on. */
+    setAgentsMayBrowse(may: boolean) {
+      agentsMayBrowse = may
     },
     /** Sets the time the issues record from now on, in milliseconds since the Unix epoch. */
     setClock(time: number) {

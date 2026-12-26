@@ -72,6 +72,10 @@ const browserOpenRequest = z.strictObject({
   url: z.string().max(MAX_ADDRESS_LENGTH).refine(isLoopbackLink),
 }) satisfies z.ZodType<BrowserOpenRequest>
 
+/** What hoot's browser commands say while the user does not let agents use the browser. */
+const BROWSER_OFF =
+  "The user does not let agents use Hoot's browser: it is turned off in Hoot, in Settings › Browser."
+
 /** What hoot says to a session Hoot does not run. */
 const NOT_OPEN =
   'This session is not open in Hoot: it has been closed, or Hoot has started again since.'
@@ -149,6 +153,8 @@ export interface HootServerOptions {
   hookEvent(sessionId: string, report: HookEventReport): void
   /** The pages beside the sessions; without it, hoot's browser commands are not known. */
   browser?: HootBrowser
+  /** Whether the user lets agents use those pages; without it, they do. */
+  agentsMayBrowse?(): boolean
 }
 
 type Reply = {
@@ -317,6 +323,7 @@ export class HootServer {
     // The pages beside a session need no project either.
     if (pathname === '/browser' || pathname.startsWith('/browser/')) {
       if (!this.options.hasSession(sessionId)) return failure(404, NOT_OPEN)
+      if (this.options.agentsMayBrowse?.() === false) return failure(403, BROWSER_OFF)
       return this.browserRequest(sessionId, request, pathname, searchParams)
     }
     const found = this.options.sessionProject(sessionId)

@@ -852,6 +852,7 @@ export const zhCN: Messages = {
       other: '其他',
     },
     browser: {
+      allowAgents: '允许智能体使用浏览器',
       extensions: '来自 Chrome 的扩展',
     },
     agents: {

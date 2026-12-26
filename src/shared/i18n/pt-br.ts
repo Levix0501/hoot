@@ -903,6 +903,7 @@ export const ptBR: Messages = {
       other: 'Outros',
     },
     browser: {
+      allowAgents: 'Permitir que os agentes usem o navegador',
       extensions: 'Extensões do Chrome',
     },
     agents: {

@@ -15,6 +15,7 @@ import {
   shell as desktop,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { agentsMayBrowse } from '../shared/browser'
 import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
@@ -1666,6 +1667,7 @@ function startWithDatabase(database: DatabaseSync): void {
     startSession: (issueId, prompt) => sessionStarts.request(issueId, prompt),
     hookEvent: (sessionId, report) => sessions.reportHookEvent(sessionId, report),
     browser: browserPages,
+    agentsMayBrowse: () => agentsMayBrowse(builtins.all()),
   })
   hootServer.start().catch((error: unknown) => {
     console.error(`Could not listen for hoot on ${baseHootCli.socket}:`, error)

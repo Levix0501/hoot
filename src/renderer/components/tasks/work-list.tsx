@@ -22,21 +22,16 @@ import { HandedRow, IssueRow, type PickIssue } from './work-row'
 
 /**
  * The work the list shows, in its parts (see `workItems`), as the window has
- * it now: that of the project `projectId`, with the issues without a project,
- * which no other page shows. `listed` tells whether the window, as it opens,
- * knows all it goes by. Until then what comes after the queue waits: with the
- * worktrees and the queue not known, their issues look to do as well, and
- * their rows would push the others down as they come. While a task is on its
- * way from its form, the issues are those there were before it.
+ * it now. `listed` tells whether the window, as it opens, knows all it goes
+ * by. Until then what comes after the queue waits: with the worktrees and the
+ * queue not known, their issues look to do as well, and their rows would push
+ * the others down as they come. While a task is on its way from its form, the
+ * issues are those there were before it.
  */
-export function useWork(projectId: number | null): { sections: WorkSections; listed: boolean } {
+export function useWork(): { sections: WorkSections; listed: boolean } {
   const issuesNow = useAppStore((state) => state.issues)
   const issuesMeanwhile = useNewTask((state) => state.issuesMeanwhile)
-  const allIssues = issuesMeanwhile ?? issuesNow
-  const issues = useMemo(
-    () => allIssues.filter((issue) => issue.projectId === null || issue.projectId === projectId),
-    [allIssues, projectId],
-  )
+  const issues = issuesMeanwhile ?? issuesNow
   const projects = useAppStore((state) => state.projects)
   const worktrees = useAppStore((state) => state.worktrees)
   const sessions = useAppStore(useShallow((state) => listedSessions(state).sessions))
@@ -62,10 +57,7 @@ export function useWork(projectId: number | null): { sections: WorkSections; lis
   return { sections, listed }
 }
 
-/**
- * A group of the list, which its heading, with the number of its issues,
- * folds and unfolds, for every project's list.
- */
+/** A group of the list, which its heading, with the number of its issues, folds and unfolds. */
 function Group({
   group,
   name,
@@ -103,7 +95,7 @@ function Group({
   )
 }
 
-/** The rows of the completed issues, each with the day it was completed (see `dayName`). */
+/** The rows of the completed issues, under the days they were completed on (see `dayName`). */
 function CompletedRows({
   items,
   shown,
@@ -116,45 +108,46 @@ function CompletedRows({
   // Drawn again in a language picked meanwhile.
   useMessages()
   const today = useToday()
-  const names = new Map<number, string>()
-  const nameOf = (at: number): string => {
-    const day = dayOf(at)
-    const name = names.get(day) ?? dayName(day, today)
-    names.set(day, name)
-    return name
-  }
-  return items.map(({ issue }) => (
-    <IssueRow
-      key={issue.id}
-      issue={issue}
-      day={nameOf(issue.completedAt ?? 0)}
-      shown={issue.id === shown}
-      onPick={onPick}
-    />
+  // One to come, as from before the clock was set back, is today too.
+  const days = Map.groupBy(items, ({ issue }) => Math.min(dayOf(issue.completedAt ?? 0), today))
+  return [...days].map(([day, completed]) => (
+    <div key={day} className="flex flex-col gap-px not-first-of-type:mt-1.5">
+      {/* In line with the titles. */}
+      <h3 className="flex h-6 items-center pl-8 text-xs text-muted-foreground/70">
+        {dayName(day, today)}
+      </h3>
+      {completed.map(({ issue, project }) => (
+        <IssueRow
+          key={issue.id}
+          issue={issue}
+          project={project}
+          shown={issue.id === shown}
+          onPick={onPick}
+        />
+      ))}
+    </div>
   ))
 }
 
-/** How far each project's list was scrolled when it last left the window, by the project's root. */
-const scrollTops = new Map<string, number>()
+/** How far the list was scrolled when it last left the window. */
+let scrollTop = 0
 
 /**
- * The list of a project's work, at the Tasks page's left, or where the page
- * is narrow, at its top: over it, what opens the form a new task is written
- * in (`onWrite`); then the issues in `sections`, a line each (see
- * `HandedRow` and `IssueRow`), in groups that fold. Those handed to an agent
- * lead, by whose move it is: what waits on the user, then what agents work
- * on, then the queue. The others follow: what is to do, then what was
- * completed. What shows beside the list, `shown`, is highlighted, and its row
- * is in sight as it starts to show; a click on a row calls `onPick`.
+ * The list of the work, at the Tasks page's left, or where the page is
+ * narrow, at its top: over it, what opens the form a new task is written in
+ * (`onWrite`); then the issues in `sections`, a row each (see `HandedRow`
+ * and `IssueRow`), in groups that fold. Those handed to an agent lead, by
+ * whose move it is: what waits on the user, then what agents work on, then
+ * the queue. The others follow: what is to do, then what was completed. What
+ * shows beside the list, `shown`, is highlighted, and its row is in sight as
+ * it starts to show; a click on a row calls `onPick`.
  */
 export function WorkList({
-  root,
   sections,
   shown,
   onPick,
   onWrite,
 }: {
-  root: string
   sections: WorkSections
   shown: ShownTask | null
   onPick: PickIssue
@@ -165,12 +158,12 @@ export function WorkList({
   useLayoutEffect(() => {
     const list = scroller.current
     if (list === null) return
-    list.scrollTop = scrollTops.get(root) ?? 0
+    list.scrollTop = scrollTop
     // Read before React takes the list out of the window.
     return () => {
-      scrollTops.set(root, list.scrollTop)
+      scrollTop = list.scrollTop
     }
-  }, [root])
+  }, [])
   useLayoutEffect(() => {
     const row = typeof shown === 'number' ? rowOf(shown) : null
     if (row !== null) revealRow(row)
@@ -195,11 +188,11 @@ export function WorkList({
       'todo',
       t.issues.statuses.todo,
       todo,
-      todo.map(({ issue }) => (
+      todo.map(({ issue, project }) => (
         <IssueRow
           key={issue.id}
           issue={issue}
-          day={null}
+          project={project}
           shown={issue.id === shown}
           onPick={onPick}
         />
@@ -214,7 +207,7 @@ export function WorkList({
   ]
   return (
     <section
-      className="flex w-75 shrink-0 flex-col border-r short-line @max-[48rem]/tasks:max-h-1/3 @max-[48rem]/tasks:w-full @max-[48rem]/tasks:border-r-0 @max-[48rem]/tasks:border-b @max-[48rem]/tasks:[border-image-source:none]"
+      className="flex w-80 shrink-0 flex-col border-r short-line @max-[48rem]/tasks:max-h-1/3 @max-[48rem]/tasks:w-full @max-[48rem]/tasks:border-r-0 @max-[48rem]/tasks:border-b @max-[48rem]/tasks:[border-image-source:none]"
       aria-label={t.tasks.work}
       data-testid="work-list"
     >

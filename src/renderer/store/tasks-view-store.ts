@@ -2,8 +2,9 @@ import { create } from 'zustand'
 import type { WorkSections } from './work-items'
 
 /**
- * How the Tasks pages show the work: what is beside their list, which of its
- * groups are folded, and the issue being written in there.
+ * How the Tasks pages show the work, all of them the same: what is beside
+ * their list, which of its groups are folded, and the issue being written in
+ * there.
  */
 
 /** What a Tasks page shows beside its list: an issue, by its id, or the form a new task is written in. */
@@ -13,11 +14,10 @@ export type ShownTask = number | 'new'
 export type WorkGroup = keyof WorkSections
 
 export interface TasksView {
-  /** What each project's page shows, by the project's root; `undefined` until it showed anything. */
-  shown: Readonly<Record<string, ShownTask | undefined>>
-  /** The issue each project's page showed last, to go back to from the form, by the project's root. */
-  lastIssue: Readonly<Record<string, number | undefined>>
-  /** The groups folded, on every project's page. */
+  /** What shows beside the list; `undefined` until anything did. */
+  shown: ShownTask | undefined
+  /** The issue that showed there last, to go back to from the form; `undefined` for none. */
+  lastIssue: number | undefined
   folded: ReadonlySet<WorkGroup>
   /** The issue whose title or description has the keyboard, which the user may be changing; `null` for none. */
   writtenIn: number | null
@@ -39,24 +39,21 @@ function keptFolds(): ReadonlySet<WorkGroup> {
 }
 
 export const useTasksView = create<TasksView>()(() => ({
-  shown: {},
-  lastIssue: {},
+  shown: undefined,
+  lastIssue: undefined,
   folded: keptFolds(),
   writtenIn: null,
 }))
 
-/** Shows an issue, or the form, beside the list of a project's tasks. */
-export function showBesideTasks(root: string, shown: ShownTask): void {
-  useTasksView.setState((state) => ({
-    shown: { ...state.shown, [root]: shown },
-    lastIssue: shown === 'new' ? state.lastIssue : { ...state.lastIssue, [root]: shown },
-  }))
+/** Shows an issue, or the form, beside the list. */
+export function showBesideTasks(shown: ShownTask): void {
+  useTasksView.setState(shown === 'new' ? { shown } : { shown, lastIssue: shown })
 }
 
-/** Goes back from the form to the issue a project's page showed before it, if any. */
-export function leaveTaskForm(root: string): void {
+/** Goes back from the form to the issue that showed before it, if any. */
+export function leaveTaskForm(): void {
   const { shown, lastIssue } = useTasksView.getState()
-  if (shown[root] === 'new') useTasksView.setState({ shown: { ...shown, [root]: lastIssue[root] } })
+  if (shown === 'new') useTasksView.setState({ shown: lastIssue })
 }
 
 /** Folds a group of the list, or unfolds it, also for the next time Hoot opens. */
@@ -78,10 +75,10 @@ export function noteWrittenIn(issueId: number | null): void {
 }
 
 /**
- * What the page of the project whose work is `sections` shows beside its
- * list: what was `picked`, unless it is an issue that left the list, as for
- * another project; else the list's first issue that is not completed, or
- * without one, the form.
+ * What a page shows beside its list, whose work is `sections`: what was
+ * `picked`, unless it is an issue that left the list, as with its project;
+ * else the list's first issue that is not completed, or without one, the
+ * form.
  */
 export function shownBeside(sections: WorkSections, picked: ShownTask | undefined): ShownTask {
   if (picked === 'new') return picked

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavedSessionInfo } from '../../shared/chats'
+import type { Project } from '../../shared/ipc'
 import type { Issue } from '../../shared/issues'
 import { remoteId } from '../../shared/remote'
 import type { WorktreeInfo } from '../../shared/worktrees'
@@ -61,6 +62,8 @@ function session(issueId: number | null, changes: Partial<WorkSession> = {}): Wo
     id: `session-${nextSession++}`,
     projectRoot: ROOT,
     worktreePath: issueId === null ? null : worktree(issueId).path,
+    savedSessionId: null,
+    agentId: null,
     providerId: null,
     createdAt: nextSession,
     toolId: 'claude',
@@ -105,13 +108,18 @@ function queued(issueId: number, queuedAt: number): QueuedIssue {
   }
 }
 
+const SHOP: Project = { id: 1, root: ROOT, name: 'shop', icon: null }
+const BLOG: Project = {
+  id: 2,
+  root: OTHER_ROOT,
+  name: 'blog',
+  icon: { kind: 'icon', name: 'feather', color: 'blue' },
+}
+
 function source(changes: Partial<WorkSource> = {}): WorkSource {
   return {
     issues: [],
-    projects: [
-      { id: 1, root: ROOT, name: 'shop', icon: null },
-      { id: 2, root: OTHER_ROOT, name: 'blog', icon: null },
-    ],
+    projects: [SHOP, BLOG],
     worktrees: {},
     sessions: [],
     savedSessions: [],
@@ -142,8 +150,8 @@ describe('workItems', () => {
       stage: 'queued',
       state: null,
       worktree: null,
-      projectName: 'shop',
-      agent: { toolId: 'opencode', providerId: 'opencode' },
+      project: SHOP,
+      agent: { id: 'agent-1', toolId: 'opencode', providerId: 'opencode', model: null },
     })
     const started = workItems({ ...work, worktrees: { [ROOT]: [worktree(1)] } })
     expect(started[0]).toMatchObject({ stage: 'needs-you', state: 'ended', queued: null })
@@ -227,7 +235,7 @@ describe('workItems', () => {
     const work = source({ issues: [issue(1), issue(2, { status: 'in_progress' })] })
     expect(stages(work)).toEqual({ 1: 'todo', 2: 'todo' })
     expect(workItems(work)[0]).toMatchObject({
-      projectName: 'shop',
+      project: SHOP,
       state: null,
       sessionId: null,
       savedSessionId: null,
@@ -241,12 +249,30 @@ describe('workItems', () => {
     const work = source({ issues: [issue(1, { projectId: null })], queued: [queued(1, 10)] })
     expect(workItems(work)[0]).toMatchObject({
       stage: 'todo',
+      project: null,
       projectRoot: '',
-      projectName: '',
       agent: null,
       queued: null,
     })
     expect(stages({ ...work, issues: [issue(1)] })).toEqual({ 1: 'queued' })
+  })
+
+  it('lists the issues of every project, each with its own', () => {
+    const work = source({
+      issues: [
+        issue(1),
+        issue(2, { projectId: 2 }),
+        issue(3, { projectId: 2, status: 'done', completedAt: 9 }),
+      ],
+      worktrees: { [OTHER_ROOT]: [worktree(2)] },
+    })
+    const items = workItems(work)
+    expect(items.map(({ issue: { id }, project }) => [id, project])).toEqual([
+      [1, SHOP],
+      [2, BLOG],
+      [3, BLOG],
+    ])
+    expect(items[1]).toMatchObject({ stage: 'needs-you', projectRoot: OTHER_ROOT })
   })
 
   it("leaves out another computer's issues and those of a project not in the list", () => {
@@ -297,14 +323,40 @@ describe('workItems', () => {
     const work = source({
       issues: [issue(1)],
       worktrees: { [ROOT]: [worktree(1)] },
-      savedSessions: [saved(1, 'older', 1), saved(1, 'newer', 2)],
+      savedSessions: [
+        saved(1, 'older', 1),
+        { ...saved(1, 'newer', 2), agentId: 'agent-2', model: 'gpt-5.5-codex' },
+      ],
     })
     expect(workItems(work)[0]).toMatchObject({
       state: 'ended',
       sessionId: null,
       savedSessionId: 'newer',
-      agent: { toolId: 'codex', providerId: 'openai' },
+      agent: { id: 'agent-2', toolId: 'codex', providerId: 'openai', model: 'gpt-5.5-codex' },
     })
+  })
+
+  it('has the agent of the session it shows, with the model kept of it', () => {
+    const work = source({
+      issues: [issue(1), issue(2)],
+      worktrees: { [ROOT]: [worktree(1), worktree(2)] },
+      sessions: [
+        session(1, { savedSessionId: 'kept', toolId: 'codex', providerId: 'openai' }),
+        // As hoot starts one, of which nothing is kept.
+        session(2, { agentId: 'agent-3', providerId: 'claude' }),
+      ],
+      savedSessions: [
+        { ...saved(1, 'kept', 1), agentId: 'agent-2', model: 'gpt-5.5' },
+        saved(1, 'later', 2),
+      ],
+    })
+    expect(workItems(work)).toMatchObject([
+      {
+        savedSessionId: null,
+        agent: { id: 'agent-2', toolId: 'codex', providerId: 'openai', model: 'gpt-5.5' },
+      },
+      { agent: { id: 'agent-3', toolId: 'claude', providerId: 'claude', model: null } },
+    ])
   })
 
   it('keeps an issue where it was while its worktree is being deleted, though its sessions closed', () => {

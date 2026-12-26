@@ -1,6 +1,6 @@
 import { folderKey, type PanelFolder } from '../../shared/files'
 
-/** The pages a project has of its own: its tasks and its scheduled tasks. */
+/** The pages each project has of its own among its tabs: Tasks and Scheduled, which show the same in all of them. */
 export type ProjectPageKind = 'tasks' | 'scheduled'
 
 /** A project's own page, in the row of tabs of one of the project's folders. */

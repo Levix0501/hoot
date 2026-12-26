@@ -3,12 +3,14 @@ import {
   CheckIcon,
   ChevronDownIcon,
   FileDiffIcon,
+  FolderXIcon,
   ListPlusIcon,
   PlayIcon,
   Trash2Icon,
   XIcon,
 } from 'lucide-react'
 import { memo, type ReactNode } from 'react'
+import type { Project } from '../../../shared/ipc'
 import { isCompleted, type Issue } from '../../../shared/issues'
 import { queuedAgent } from '../../lib/agent-choices'
 import { useMessages } from '../../lib/messages'
@@ -21,6 +23,7 @@ import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { StatusIcon } from '../issues/issue-icons'
 import { MergeSubmenu } from '../merge-menu-entries'
 import { contextMenuParts } from '../menu-parts'
+import { ProjectGlyph } from '../project-glyph'
 import { ScrollingText } from '../scrolling-text'
 import { StateLight } from '../state-light'
 import { TimeAgo } from '../time-ago'
@@ -40,6 +43,7 @@ import { rowOf, WORK_ROW } from './fly'
 import { DoneButton } from './done-button'
 import { MergeMenu } from './merge-menu'
 import { queueIssue, QueueMenu, QueueMenuEntries } from './queue-menu'
+import { TaskAgentName } from './task-agent-name'
 import { COUNT_COLORS, ReviewCounts, useReadyWork } from './work-changes'
 
 /** What a click on an issue's row calls, with the issue's id. */
@@ -151,16 +155,36 @@ function StartedMenuEntries({
   )
 }
 
+/** The project of an issue, by its icon and its name, or that it has none. */
+function ProjectTag({ project, className }: { project: Project | null; className?: string }) {
+  const t = useMessages()
+  return (
+    <span
+      className={cn('flex min-w-0 items-center gap-1.5', className)}
+      data-testid="work-row-project"
+    >
+      {project === null ? (
+        <FolderXIcon aria-hidden className="size-3.5 shrink-0" />
+      ) : (
+        <ProjectGlyph icon={project.icon} className="size-3.5" />
+      )}
+      <span className="truncate" data-user-text={project === null ? undefined : ''}>
+        {project?.name ?? t.common.noProject}
+      </span>
+    </span>
+  )
+}
+
 /**
- * An issue's row, on one line: where it is (`lead`), its title, which
- * scrolls, cut off, while the pointer is on the row (see `ScrollingText`),
- * and at its end what there is to tell of it (`end`), in whose place what can
- * be done with it at once (`action`) shows while the row is pointed at, or
- * has the keyboard. `said` is what of all that only shows, for screen
- * readers. A click on the row but that shows the issue beside the list
- * (`onPick`); `menu` is its context menu. While its worktree is being deleted
- * (`deleting`), it is grey, and takes nothing from the pointer or the
- * keyboard.
+ * An issue's row: where it is (`lead`), its title, which scrolls, cut off,
+ * while the pointer is on the row (see `ScrollingText`), and at its end what
+ * there is to tell of it (`end`), in whose place what can be done with it at
+ * once (`action`) shows while the row is pointed at, or has the keyboard; and
+ * on a second line, where it has one, what is `under` its title. `said` is
+ * what of all that only shows, for screen readers. A click on the row but
+ * that shows the issue beside the list (`onPick`); `menu` is its context
+ * menu. While its worktree is being deleted (`deleting`), it is grey, and
+ * takes nothing from the pointer or the keyboard.
  */
 function Row({
   issue,
@@ -171,6 +195,7 @@ function Row({
   said,
   end,
   action,
+  under,
   menu,
   onPick,
   ...data
@@ -185,6 +210,7 @@ function Row({
   said: string
   end: ReactNode
   action: ReactNode
+  under?: ReactNode
   menu: ReactNode
   onPick: PickIssue
   'data-stage': string
@@ -194,8 +220,9 @@ function Row({
   const row = {
     className: cn(
       // Laid out once it comes near the list's view, as a list can have hundreds
-      // of them.
-      'group/row relative flex h-7.5 shrink-0 items-center gap-2 rounded-lg px-2 text-[13px] [content-visibility:auto]',
+      // of them, and as high before that as after.
+      'group/row relative flex shrink-0 gap-2 rounded-lg px-2 text-[13px] [content-visibility:auto]',
+      under === undefined ? 'h-7.5 items-center' : 'h-12.5 py-1.5',
       shown
         ? 'bg-accent'
         : 'hover:bg-muted/60 has-focus-visible:bg-muted data-popup-open:bg-muted has-data-popup-open:bg-muted',
@@ -205,11 +232,8 @@ function Row({
     'data-scroll-scope': '',
     [WORK_ROW]: issue.id,
   }
-  const content = (
+  const line = (
     <>
-      <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
-        {lead}
-      </span>
       <button
         type="button"
         // What it takes a click on is all of the row.
@@ -254,6 +278,24 @@ function Row({
       )}
     </>
   )
+  const content = (
+    <>
+      <span className="flex h-5 w-4 shrink-0 items-center justify-center" aria-hidden>
+        {lead}
+      </span>
+      {under === undefined ? (
+        line
+      ) : (
+        <div className="min-w-0 flex-1">
+          <div className="flex h-5 items-center gap-2">{line}</div>
+          {/* Where its two do not fit, the longer one gives way first, until each has half. */}
+          <div className="mt-0.5 grid h-4 grid-cols-[minmax(0,max-content)_minmax(0,max-content)] items-center justify-between gap-3 text-xs text-muted-foreground">
+            {under}
+          </div>
+        </div>
+      )}
+    </>
+  )
   if (menu === null) return <div {...row}>{content}</div>
   return (
     <ContextMenu>
@@ -273,9 +315,10 @@ function Row({
 /**
  * The row of an issue handed to an agent: its agent's light, or its `place`
  * in the queue, or a spinner while its worktree is being created or deleted;
- * its title; and at its end how many lines its worktree adds and removes,
- * once its agent stopped with changes to take over (see `useReadyWork`), else
- * how long it has been where it is (see `WorkItem.since`). What can be done
+ * its title; at its end how many lines its worktree adds and removes, once
+ * its agent stopped with changes to take over (see `useReadyWork`), else how
+ * long it has been where it is (see `WorkItem.since`); and under that, its
+ * agent (see `TaskAgentName`), and at the end its project. What can be done
  * with it at once is to merge its worktree, once that is merged, to be done
  * with it, or in the queue, to start it; its context menu has all there is:
  * in the queue, start it, queue it for another agent or take it out; once
@@ -294,7 +337,7 @@ export function HandedRow({
   onPick: PickIssue
 }) {
   const t = useMessages()
-  const { issue, projectRoot, stage, state, worktree, since } = item
+  const { issue, project, projectRoot, stage, state, worktree, agent, since } = item
   const sending = useAppStore((app) => app.sendingIssues.includes(issue.id))
   const deleting = useAppStore((app) => isBeingDeleted(app, worktree?.path ?? null))
   const ready = useReadyWork(projectRoot, worktree?.path ?? null, state)
@@ -359,6 +402,16 @@ export function HandedRow({
           </Button>
         ) : null
       }
+      under={
+        <>
+          {agent !== null && (
+            <span className="flex min-w-0 items-center gap-1.5" data-testid="work-row-agent">
+              <TaskAgentName item={item} brief />
+            </span>
+          )}
+          <ProjectTag project={project} className="col-start-2" />
+        </>
+      }
       menu={
         worktree === null ? (
           <QueuedMenuEntries item={item} />
@@ -375,25 +428,24 @@ export function HandedRow({
 }
 
 /**
- * The row of an issue no agent has: its status, its title, and once it is
- * completed, the `day` it was, in words. An issue to do can be added to the
- * queue from its row, unless it has no project, where its agent would work.
+ * The row of an issue no agent has: its status, its title, and its project.
+ * An issue to do can be added to the queue from its row, unless it has no
+ * project, where its agent would work.
  */
 export const IssueRow = memo(function IssueRow({
   issue,
-  day,
+  project,
   shown,
   onPick,
 }: {
   issue: Issue
-  /** `null` for an issue to do. */
-  day: string | null
+  project: Project | null
   shown: boolean
   onPick: PickIssue
 }) {
   const t = useMessages()
   const completed = isCompleted(issue.status)
-  const queueable = !completed && issue.projectId !== null
+  const queueable = !completed && project !== null
   const queue = (agent: QueuedAgent) =>
     queueIssue(issue.id, agent, () => rowOf(issue.id)?.querySelector('button'))
   return (
@@ -413,7 +465,7 @@ export const IssueRow = memo(function IssueRow({
         )
       }
       said={t.issues.statusIs(t.issues.statuses[issue.status])}
-      end={day}
+      end={<ProjectTag project={project} className="max-w-28" />}
       action={
         queueable ? (
           <QueueMenu

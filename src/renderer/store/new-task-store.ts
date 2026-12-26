@@ -43,7 +43,7 @@ export interface NamingRun extends Readonly<Record<keyof DraftNames, boolean>> {
  * What lands an issue added to the queue there: applies `commit`, which
  * empties its form and lists it in the queue, as the window shows that.
  */
-export type QueueLanding = (issue: { id: number; projectRoot: string }, commit: () => void) => void
+export type QueueLanding = (issueId: number, commit: () => void) => void
 
 export interface NewTaskState extends KeptDrafts {
   /** The agents at work, by the ids of the projects whose pages they name the drafts of. */
@@ -84,13 +84,13 @@ export interface NewTaskState extends KeptDrafts {
    */
   queue(pageId: number, land: QueueLanding): Promise<boolean>
   /**
-   * Starts the agent picked on the draft on a page, as an issue of its
-   * project, which takes the place of the form at once, on its project's
-   * page, but not once the user has gone elsewhere. `false` where the agent
-   * was not started, which a toast says why: the issue, once it is one, then
-   * waits in the queue.
+   * Starts the agent picked on the draft on a page, that of the project with
+   * the root `root`, as an issue of its project, which takes the place of the
+   * form at once, but not once the user has gone elsewhere. `false` where the
+   * agent was not started, which a toast says why: the issue, once it is one,
+   * then waits in the queue.
    */
-  start(pageId: number): Promise<boolean>
+  start(pageId: number, root: string): Promise<boolean>
 }
 
 const KEPT_KEY = 'hoot.new-task'
@@ -178,7 +178,7 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
   async function handOn(
     pageId: number,
     failure: string,
-  ): Promise<{ id: number; projectRoot: string; agent: QueuedAgent } | null> {
+  ): Promise<{ id: number; agent: QueuedAgent } | null> {
     const app = useAppStore.getState()
     const draft = draftOn(get(), pageId)
     const project = draftProject(pageId, draft, app.projects)
@@ -203,7 +203,7 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
       return null
     }
     setDraft(pageId, NO_DRAFT)
-    return { id: issue.id, projectRoot: project.root, agent }
+    return { id: issue.id, agent }
   }
 
   return {
@@ -267,29 +267,25 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
     async queue(pageId, land) {
       const issue = await handOn(pageId, messages().tasks.couldNotQueue)
       if (issue === null) return false
-      land(issue, () => {
+      land(issue.id, () => {
         useWorkQueue.getState().enqueue(issue.id, issue.agent)
         startOver(pageId)
       })
       return true
     },
 
-    async start(pageId) {
-      const { projects, sendIssueToAgent, showProjectPage } = useAppStore.getState()
-      const root = projects.find((project) => project.id === pageId)?.root
-      if (root === undefined) return false
+    async start(pageId, root) {
       const issue = await handOn(pageId, messages().common.couldNotStartSession)
       if (issue === null) return false
       // It waits there until the agent has it, and where the agent does not start.
       useWorkQueue.getState().enqueue(issue.id, issue.agent)
-      const { currentPage } = useAppStore.getState()
+      const { currentPage, sendIssueToAgent } = useAppStore.getState()
       if (
         currentPage?.kind === 'tasks' &&
         currentPage.folder.projectRoot === root &&
-        useTasksView.getState().shown[root] === 'new'
+        useTasksView.getState().shown === 'new'
       ) {
-        showBesideTasks(issue.projectRoot, issue.id)
-        showProjectPage(issue.projectRoot, 'tasks')
+        showBesideTasks(issue.id)
       }
       startOver(pageId)
       return sendIssueToAgent(issue.id, issue.agent.id, { show: false })

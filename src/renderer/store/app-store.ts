@@ -788,13 +788,13 @@ export interface AppState {
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
   /**
-   * Shows the tasks of the project the sidebar shows (see `showProjectPage`),
-   * with the one shown there last beside their list.
+   * Shows the Tasks page among the tabs of the project the sidebar shows (see
+   * `showProjectPage`), with the task shown there last beside its list.
    */
   showTasks(): void
-  /** Shows the tasks of that project with the form a new one is written in beside their list. */
+  /** Shows that page with the form a new task is written in beside its list. */
   showNewTask(): void
-  /** Shows the list of the scheduled tasks of that project (see `showProjectPage`). */
+  /** Shows the Scheduled page there likewise, with the list of the scheduled tasks. */
   showScheduled(): void
   /**
    * Shows one of a project's own pages, by the project's root, in the row of
@@ -4731,21 +4731,21 @@ export const useAppStore = create<AppState>()((set, get) => {
     showTasks() {
       const project = shownProject(get())
       if (project === null) return
-      leaveTaskForm(project.root)
+      leaveTaskForm()
       get().showProjectPage(project.root, 'tasks')
     },
 
     showNewTask() {
       const project = shownProject(get())
       if (project === null) return
-      showBesideTasks(project.root, 'new')
+      showBesideTasks('new')
       get().showProjectPage(project.root, 'tasks')
     },
 
     showScheduled() {
       const project = shownProject(get())
       if (project === null) return
-      showScheduledTask(project.root, undefined)
+      showScheduledTask(undefined)
       get().showProjectPage(project.root, 'scheduled')
     },
 

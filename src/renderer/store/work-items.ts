@@ -30,16 +30,24 @@ export interface WorkSession extends StateSource {
   id: string
   projectRoot: string
   worktreePath: string | null
+  /** The saved session whose agent it runs; `null` for every other session. */
+  savedSessionId: string | null
+  /** The agent of a session that is no saved session's, by its id; `null` for every other session. */
+  agentId: string | null
   providerId: string | null
   createdAt: number
   /** Since when its light shows where its agent is; see `UiSession.stateSince`. */
   stateSince: number | null
 }
 
-/** The agent of an issue of the list, as its icon shows it. */
+/** The agent of an issue of the list. */
 export interface WorkAgent {
+  /** Its id on the Agents page, where it may be gone since; `null` where it is not known. */
+  id: string | null
   toolId: ToolId
   providerId: string | null
+  /** The model its session runs; `null` for the one the agent is set to. */
+  model: string | null
 }
 
 /** An issue of the list. */
@@ -55,10 +63,10 @@ export interface WorkItem {
    * worktree, which a click opens again; `null` otherwise.
    */
   savedSessionId: string | null
-  /** Its project's folder; empty for an issue without a project, which no agent can start on. */
+  /** Its project; `null` for an issue without one, which no agent can start on. */
+  project: Project | null
+  /** Its project's folder; empty for an issue without a project. */
   projectRoot: string
-  /** Its project's name; empty for an issue without a project. */
-  projectName: string
   /** The worktree its agents work in; `null` before they start, and once it is completed. */
   worktree: WorktreeInfo | null
   /** The agent it is queued for, or that works on it; `null` while it is to do, and once it is completed. */
@@ -161,28 +169,37 @@ const priorityOrder = (priority: IssuePriority): number => (priority === 0 ? 5 :
  */
 function inWorktree(
   source: WorkSource,
-  base: Pick<WorkItem, 'issue' | 'projectRoot' | 'projectName'>,
+  base: Pick<WorkItem, 'issue' | 'project' | 'projectRoot'>,
   worktree: WorktreeInfo,
   sending: boolean,
 ): WorkItem {
   const agents = agentsIn(source.sessions, worktree.path)
   const { shown } = agents
   const state = shown === null && sending ? 'starting' : agents.state
+  // What is kept of the open session, or without one, the latest kept.
   const saved =
     shown === null
-      ? (source.savedSessions
+      ? source.savedSessions
           .filter((session) => session.worktreePath === worktree.path)
-          .toSorted((a, b) => b.createdAt - a.createdAt)[0] ?? null)
-      : null
+          .toSorted((a, b) => b.createdAt - a.createdAt)[0]
+      : source.savedSessions.find((session) => session.id === shown.savedSessionId)
   const agent = shown ?? saved
   return {
     ...base,
     stage: URGENCY[state] === AT_WORK ? 'working' : 'needs-you',
     state,
     sessionId: shown?.id ?? null,
-    savedSessionId: saved?.id ?? null,
+    savedSessionId: shown === null ? (saved?.id ?? null) : null,
     worktree,
-    agent: agent === null ? null : { toolId: agent.toolId, providerId: agent.providerId },
+    agent:
+      agent === undefined
+        ? null
+        : {
+            id: saved?.agentId ?? shown?.agentId ?? null,
+            toolId: agent.toolId,
+            providerId: agent.providerId,
+            model: saved?.model ?? null,
+          },
     queued: null,
     since: shown !== null ? shown.stateSince : (saved?.lastOpenedAt ?? worktree.createdAt),
   }
@@ -206,7 +223,7 @@ export function workItems(source: WorkSource): WorkItem[] {
     if (parseRemoteId(issue.id) !== null) continue
     const project = source.projects.find((candidate) => candidate.id === issue.projectId)
     if (project === undefined && issue.projectId !== null) continue
-    const base = { issue, projectRoot: project?.root ?? '', projectName: project?.name ?? '' }
+    const base = { issue, project: project ?? null, projectRoot: project?.root ?? '' }
     // With no agent on it.
     const unstarted = {
       ...base,
@@ -237,7 +254,12 @@ export function workItems(source: WorkSource): WorkItem[] {
       items.push({
         ...unstarted,
         stage: 'queued',
-        agent: { toolId: queued.agent.harness, providerId: queued.agent.providerId },
+        agent: {
+          id: queued.agent.id,
+          toolId: queued.agent.harness,
+          providerId: queued.agent.providerId,
+          model: null,
+        },
         queued,
         since: queued.queuedAt,
       })

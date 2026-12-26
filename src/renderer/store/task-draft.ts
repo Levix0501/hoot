@@ -79,7 +79,11 @@ export function canQueue(draft: TaskDraft): boolean {
   return draft.title.trim() !== '' && branchUsable(draft.branch)
 }
 
-/** The project of a draft on the page of the project `pageId`: the one picked, while it is there, else the page's own. */
+/**
+ * The project of a draft on the page of the project `pageId`: the one picked,
+ * while it is there, else the page's own; `null` where that is not one of
+ * `projects`, as another computer's is not.
+ */
 export function draftProject<Project extends { id: number }>(
   pageId: number,
   draft: TaskDraft,

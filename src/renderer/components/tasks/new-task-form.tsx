@@ -13,8 +13,8 @@ import { isSubmitKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { draftOn, useNewTask } from '../../store/new-task-store'
-import { branchUsable, type TaskDraft } from '../../store/task-draft'
-import { foldWorkGroup, showBesideTasks } from '../../store/tasks-view-store'
+import { branchUsable, draftProject, type TaskDraft } from '../../store/task-draft'
+import { foldWorkGroup } from '../../store/tasks-view-store'
 import { DescriptionEditor, type DescriptionEditorHandle } from '../issues/description-editor'
 import { flyToRow } from './fly'
 import { GenerateButton } from './generate-button'
@@ -67,6 +67,7 @@ function TaskSide({
   draft,
   title,
   branch,
+  project,
   onGenerate,
   onDone,
   children,
@@ -76,6 +77,7 @@ function TaskSide({
   draft: TaskDraft
   title: RefObject<HTMLTextAreaElement | null>
   branch: RefObject<HTMLInputElement | null>
+  project: RefObject<HTMLButtonElement | null>
   onGenerate(): void
   onDone(): void
   children: ReactNode
@@ -107,7 +109,7 @@ function TaskSide({
             onTyping={setTyping}
             onEnter={onDone}
           />
-          <ProjectRow pageId={pageId} root={root} draft={draft} />
+          <ProjectRow pageId={pageId} root={root} draft={draft} field={project} />
           <PriorityRow pageId={pageId} draft={draft} />
           <GenerateButton pageId={pageId} onGenerate={onGenerate} />
         </div>
@@ -140,8 +142,8 @@ function TaskSide({
  * their paths. ⌘ Enter (Ctrl+Enter on Windows and Linux) adds the task to the
  * queue, and with ⌥ (Alt), starts its agent, as the buttons do, or puts the
  * keyboard in what keeps it from that. Once queued, its title glides into its
- * row of its project's list, and the form is blank for the next one; started,
- * the task itself takes the form's place.
+ * row of the list, and the form is blank for the next one; started, the task
+ * itself takes the form's place.
  */
 function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
   const t = useMessages()
@@ -160,6 +162,7 @@ function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
   const [takesFocus] = useState(focused)
   const title = useRef<HTMLTextAreaElement>(null)
   const branch = useRef<HTMLInputElement>(null)
+  const project = useRef<HTMLButtonElement>(null)
   const queueButton = useRef<HTMLButtonElement>(null)
   const [dropping, setDropping] = useState(false)
   // Entering a child counts too, and leaving one; the drag left the form once they even out.
@@ -179,23 +182,23 @@ function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
       branch.current?.focus()
       return false
     }
+    if (draftProject(pageId, now, useAppStore.getState().projects) === null) {
+      project.current?.focus()
+      return false
+    }
     return true
   }
   const queueTask = () => {
     if (!ready()) return
-    void queue(pageId, ({ id, projectRoot }, commit) =>
-      flyToRow(title.current, id, () => {
+    void queue(pageId, (issueId, commit) =>
+      flyToRow(title.current, issueId, () => {
         foldWorkGroup('queued', false)
         commit()
-        if (projectRoot === root) return
-        // Where the task went, to go on writing there.
-        showBesideTasks(projectRoot, 'new')
-        useAppStore.getState().showProjectPage(projectRoot, 'tasks')
       }),
     )
   }
   const startTask = () => {
-    if (ready()) void start(pageId)
+    if (ready()) void start(pageId, root)
   }
 
   return (
@@ -292,6 +295,7 @@ function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
           draft={draft}
           title={title}
           branch={branch}
+          project={project}
           onGenerate={() => {
             // With what was typed a moment ago.
             body.current?.flush()
@@ -315,8 +319,8 @@ function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
 }
 
 /**
- * The form a new task is written in, beside the list of a project's tasks:
- * see `TaskForm`. What is written there stays until it is handed on, whatever
+ * The form a new task is written in, beside the list of the tasks: see
+ * `TaskForm`. What is written there stays until it is handed on, whatever
  * shows meanwhile, on each project's page its own; then the form starts over.
  */
 export function NewTaskForm(props: NewTaskFormProps) {

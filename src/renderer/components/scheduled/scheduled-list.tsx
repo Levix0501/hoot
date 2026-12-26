@@ -1,5 +1,6 @@
 import { ClockIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
+import { parseRemoteId } from '../../../shared/remote'
 import {
   filterScheduledTasks,
   sortScheduledTasks,
@@ -44,17 +45,17 @@ function focusCard(card: HTMLElement | undefined): void {
 }
 
 /**
- * The scheduled tasks of a page, each on a card (see `ScheduledCard`), under
- * what searches, filters and sorts them, and what makes a new one. The up and
- * down arrows go from card to card, and up from the first one, as Escape does
- * from any, back to the search.
+ * The scheduled tasks, each on a card (see `ScheduledCard`), under what
+ * searches, filters and sorts them, and what makes a new one; and under them,
+ * where any is this computer's, whether it stays awake for its own. The up
+ * and down arrows go from card to card, and up from the first one, as Escape
+ * does from any, back to the search.
  */
 export function ScheduledList({
   tasks,
   listing,
   onList,
   returnedId,
-  here,
   onNew,
   onOpen,
   onEdit,
@@ -65,8 +66,6 @@ export function ScheduledList({
   onList(listing: ScheduledListing): void
   /** The task whose own page the list comes back from, by its id, where the keyboard goes on. */
   returnedId: number | null
-  /** Whether they are this computer's, which can stay awake for them. */
-  here: boolean
   onNew(): void
   onOpen(task: ScheduledTask): void
   onEdit(task: ScheduledTask): void
@@ -161,7 +160,7 @@ export function ScheduledList({
                 />
               ))}
             </ul>
-            {here && <KeepAwakeSwitch />}
+            {tasks.some(({ id }) => parseRemoteId(id) === null) && <KeepAwakeSwitch />}
           </>
         )}
       </div>

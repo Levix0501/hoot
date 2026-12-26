@@ -12,7 +12,11 @@ import { agentTitleText, type AgentTitleParts } from '../../../shared/agent-mode
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
 import { agentName, type Agent } from '../../../shared/providers'
 import type { RemoteAgent, RemoteComputer } from '../../../shared/remote'
-import { SCHEDULED_TASK_TARGETS, type ScheduledTaskTarget } from '../../../shared/scheduled-tasks'
+import {
+  SCHEDULED_TASK_TARGETS,
+  type ScheduledTask,
+  type ScheduledTaskTarget,
+} from '../../../shared/scheduled-tasks'
 import { useAgentTitle } from '../../lib/agent-title'
 import { computerOfId, projectLabel, type IssueProject } from '../../lib/issue-projects'
 import { useMessages } from '../../lib/messages'
@@ -22,7 +26,7 @@ import { focusAfterOverlay, useAppStore } from '../../store/app-store'
 import { resolveRemoteTaskAgent, resolveTaskAgent } from '../../store/scheduled-store'
 import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
 import { ProjectPicker } from '../issues/property-picker'
-import { useComputers } from '../issues/use-issue-projects'
+import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { ProjectGlyph } from '../project-glyph'
 import { AgentIcon, MarkedAgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
@@ -249,6 +253,28 @@ export function TaskAgentPicker({
 }
 
 /**
+ * What a task's project is called (see `projectLabel`), or that it has none,
+ * on `computer`: this computer for `null`.
+ */
+function useProjectName(
+  project: IssueProject | undefined,
+  computer: RemoteComputer | null,
+): string {
+  const t = useMessages()
+  if (project !== undefined) return projectLabel(project)
+  return computer === null ? t.common.noProject : t.scheduled.noProjectOn(computer.name)
+}
+
+/** The project a scheduled task runs in, `undefined` for none, and what it is called. */
+export function useTaskProject(task: Pick<ScheduledTask, 'id' | 'projectId'>): {
+  project: IssueProject | undefined
+  name: string
+} {
+  const project = useIssueProjects().find(({ id }) => id === task.projectId)
+  return { project, name: useProjectName(project, useTaskComputer(task.id)) }
+}
+
+/**
  * Picks the project a task runs in, of `projects`; another computer's are
  * named with the computer's name before them. Until one is picked, it says
  * that the task has none, on `computer`: this computer for `null`.
@@ -271,11 +297,7 @@ export function TaskProjectPicker({
 }) {
   const t = useMessages()
   const project = value === null ? undefined : projects.find(({ id }) => id === value)
-  const label = project
-    ? projectLabel(project)
-    : computer === null
-      ? t.common.noProject
-      : t.scheduled.noProjectOn(computer.name)
+  const label = useProjectName(project, computer)
   return (
     <ProjectPicker
       projects={projects}

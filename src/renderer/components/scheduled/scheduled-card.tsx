@@ -14,11 +14,12 @@ import {
 import { useMessages } from '../../lib/messages'
 import { scheduleText } from '../../lib/schedule-text'
 import { useScheduledStore } from '../../store/scheduled-store'
+import { ProjectOptionIcon } from '../issues/property-picker'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from '../menu-parts'
 import { Button } from '../ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '../ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
-import { TaskAgentTag } from './scheduled-pickers'
+import { TaskAgentTag, useTaskProject } from './scheduled-pickers'
 import { TaskLight } from './scheduled-runs'
 
 /** What a scheduled task's card can do with it, besides showing its page. */
@@ -70,6 +71,23 @@ function CardMenuEntries({
   )
 }
 
+/** The project a scheduled task runs in, by its icon and its name. */
+function CardProject({ task }: { task: ScheduledTask }) {
+  const t = useMessages()
+  const { project, name } = useTaskProject(task)
+  return (
+    <div
+      className="mb-0.5 flex items-center gap-1.5 pr-8 text-xs text-muted-foreground"
+      data-testid="scheduled-task-card-project"
+    >
+      <ProjectOptionIcon value={project?.id ?? null} className="size-3.5" />
+      <span className="truncate" data-user-text={name === t.common.noProject ? undefined : ''}>
+        {name}
+      </span>
+    </div>
+  )
+}
+
 /** Whether a scheduled task runs by itself, and when; or that a run of it is starting. */
 function CardStatus({ task }: { task: ScheduledTask }) {
   const t = useMessages()
@@ -88,7 +106,7 @@ function CardStatus({ task }: { task: ScheduledTask }) {
 }
 
 /**
- * A scheduled task among the others: its name, the start of its
+ * A scheduled task among the others: its project, its name, the start of its
  * instructions, whether and when it runs by itself, and with which agent. The
  * light of its latest run is at its top right, where the button of its menu
  * shows while it is pointed at, or has the keyboard; a right click opens the
@@ -115,7 +133,8 @@ export function ScheduledCard({
           />
         }
       >
-        <h2 className="truncate pr-8 text-sm font-medium" data-user-text="">
+        <CardProject task={task} />
+        <h2 className="truncate text-sm font-medium" data-user-text="">
           {task.name}
         </h2>
         <p
@@ -124,14 +143,10 @@ export function ScheduledCard({
         >
           {promptPreview(task.prompt)}
         </p>
-        <div className="mt-auto flex items-center justify-between gap-4 pt-3 text-xs text-muted-foreground">
+        {/* Where both do not fit on a line, the agent has the next one. */}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-3 text-xs text-muted-foreground">
           <CardStatus task={task} />
-          <TaskAgentTag
-            taskId={task.id}
-            agentId={task.agentId}
-            // Where both do not fit, it gives way first, down to its icon.
-            className="min-w-3.5 shrink-999"
-          />
+          <TaskAgentTag taskId={task.id} agentId={task.agentId} />
         </div>
         {/* Over all of it but its menu. */}
         <button
@@ -144,7 +159,7 @@ export function ScheduledCard({
         />
         <TaskLight
           task={task}
-          className="pointer-events-none absolute top-5 right-4.5 group-hover/card:opacity-0 group-has-focus-visible/card:opacity-0 group-has-data-popup-open/card:opacity-0"
+          className="pointer-events-none absolute top-4.5 right-4.5 group-hover/card:opacity-0 group-has-focus-visible/card:opacity-0 group-has-data-popup-open/card:opacity-0"
         />
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -152,7 +167,7 @@ export function ScheduledCard({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="absolute top-3 right-3 text-muted-foreground opacity-0 group-hover/card:opacity-100 group-has-focus-visible/card:opacity-100 aria-expanded:opacity-100"
+                className="absolute top-2.5 right-3 text-muted-foreground opacity-0 group-hover/card:opacity-100 group-has-focus-visible/card:opacity-100 aria-expanded:opacity-100"
                 aria-label={t.common.moreActions(task.name)}
                 data-testid="scheduled-task-menu"
               />

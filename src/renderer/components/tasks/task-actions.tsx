@@ -7,7 +7,7 @@ import { MODIFIER_KEYS } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { draftOn, useNewTask } from '../../store/new-task-store'
-import { canQueue } from '../../store/task-draft'
+import { canQueue, draftProject } from '../../store/task-draft'
 import { AgentTitleInline } from '../agent-title'
 import { MarkedAgentIcon } from '../provider-icon'
 import { SubmitKeys } from '../submit-hint'
@@ -63,9 +63,9 @@ export function AssigneeRow() {
 
 /**
  * What hands on the task on the page of the project `pageId`, once it has a
- * title: Start (`onStart`), to its agent at once, and Add to queue
- * (`onQueue`), its button `queueButton`, with the keys that press it, unless
- * the room is short.
+ * title and a project: Start (`onStart`), to its agent at once, and Add to
+ * queue (`onQueue`), its button `queueButton`, with the keys that press it,
+ * unless the room is short.
  */
 export function TaskActions({
   pageId,
@@ -79,7 +79,9 @@ export function TaskActions({
   queueButton: RefObject<HTMLButtonElement | null>
 }) {
   const t = useMessages()
-  const ready = useNewTask((state) => canQueue(draftOn(state, pageId)))
+  const draft = useNewTask((state) => draftOn(state, pageId))
+  const placed = useAppStore((state) => draftProject(pageId, draft, state.projects) !== null)
+  const ready = placed && canQueue(draft)
   const checking = useAgentChoices() === null
   const disabled = !ready || checking
   return (

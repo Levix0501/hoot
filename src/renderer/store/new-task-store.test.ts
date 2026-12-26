@@ -3,9 +3,9 @@ import type { ChatResult } from '../../shared/issue-chat'
 import type { IssueNames, IssueNaming } from '../../shared/issue-naming'
 import type { Issue, NewIssue } from '../../shared/issues'
 import { draftOn, useNewTask, type QueueLanding } from './new-task-store'
-import { projectPage, type Page, type ProjectPageKind } from './page-history'
+import { projectPage, type Page } from './page-history'
 import { NO_DRAFT, type TaskDraft } from './task-draft'
-import { showBesideTasks, useTasksView } from './tasks-view-store'
+import { showBesideTasks, useTasksView, type ShownTask } from './tasks-view-store'
 
 const { kept, api, toast, app, agents, enqueue, setUpAgent } = vi.hoisted(() => {
   const stored = new Map<string, string>()
@@ -32,7 +32,6 @@ const { kept, api, toast, app, agents, enqueue, setUpAgent } = vi.hoisted(() => 
       addIssue: vi.fn<(issue: NewIssue) => Promise<Issue | null>>(),
       sendIssueToAgent:
         vi.fn<(issueId: number, agentId: string, options: { show: boolean }) => Promise<boolean>>(),
-      showProjectPage: vi.fn<(root: string, kind: ProjectPageKind) => void>(),
     },
     agents: { checking: false, usable: [] as { id: string }[], marked: null as string | null },
     enqueue: vi.fn<(issueId: number, agent: unknown) => void>(),
@@ -82,7 +81,10 @@ function asked() {
   return { answer: answer.resolve, done: store().name(1) }
 }
 
-/** What each project's Tasks page shows beside its list. */
+/** Starts the draft of page 1, as its form does. */
+const start = () => store().start(1, HOME)
+
+/** What the Tasks pages show beside their list. */
 const beside = () => useTasksView.getState().shown
 
 /** A project's Tasks page, in the row of its own folder, or in that of a worktree. */
@@ -101,7 +103,7 @@ beforeEach(() => {
     marked: null,
   })
   Object.assign(app, { currentPage: tasksOf(HOME), issues: [] })
-  useTasksView.setState({ shown: { [HOME]: 'new' }, lastIssue: {} })
+  useTasksView.setState({ shown: 'new', lastIssue: undefined })
   useNewTask.setState({
     namer: null,
     assignee: null,
@@ -256,7 +258,7 @@ describe('queueing a task', () => {
         },
       ],
     ])
-    expect(landed.mock.lastCall![0]).toMatchObject({ id: 7, projectRoot: DOCS })
+    expect(landed.mock.lastCall![0]).toBe(7)
     expect(enqueue.mock.calls).toEqual([[7, queued('claude')]])
     expect(store()).toMatchObject({ drafts: {}, leaving: {}, handedOn: { 1: 1 } })
   })
@@ -310,7 +312,7 @@ describe('queueing a task', () => {
       expect(meanwhile()).toBeNull()
       return true
     })
-    expect(await store().start(1)).toBe(true)
+    expect(await start()).toBe(true)
     expect(app.addIssue).toHaveBeenCalledTimes(2)
     // And with what could not be made one.
     app.addIssue.mockResolvedValueOnce(null)
@@ -353,11 +355,7 @@ describe('queueing a task', () => {
 
   it('hands a task on once, however often it is asked to meanwhile', async () => {
     store().edit(1, { title: 'Widen it' })
-    const handed = await Promise.all([
-      store().queue(1, land),
-      store().queue(1, land),
-      store().start(1),
-    ])
+    const handed = await Promise.all([store().queue(1, land), store().queue(1, land), start()])
     expect(handed).toEqual([true, false, false])
     expect(app.addIssue).toHaveBeenCalledTimes(1)
     expect(app.sendIssueToAgent).not.toHaveBeenCalled()
@@ -370,13 +368,12 @@ describe('starting a task', () => {
     store().edit(1, { body: BODY, title: 'Widen it' })
     const sent = Promise.withResolvers<boolean>()
     app.sendIssueToAgent.mockReturnValueOnce(sent.promise)
-    const done = store().start(1)
+    const done = start()
     await vi.waitFor(() => expect(app.sendIssueToAgent).toHaveBeenCalled())
     // In the queue until its agent has it.
     expect(enqueue.mock.calls).toEqual([[7, queued('codex')]])
     expect(app.sendIssueToAgent.mock.calls).toEqual([[7, 'codex', { show: false }]])
-    expect(beside()).toEqual({ [HOME]: 7 })
-    expect(app.showProjectPage.mock.calls).toEqual([[HOME, 'tasks']])
+    expect(beside()).toBe(7)
     expect(store()).toMatchObject({ drafts: {}, leaving: {}, handedOn: { 1: 1 } })
     sent.resolve(true)
     expect(await done).toBe(true)
@@ -385,61 +382,73 @@ describe('starting a task', () => {
   it('has the issue take the place of the form in the row of a worktree too', async () => {
     app.currentPage = tasksOf(HOME, '/worktrees/storefront/x')
     store().edit(1, { title: 'Widen it' })
-    await store().start(1)
-    expect(beside()).toEqual({ [HOME]: 7 })
-    expect(app.showProjectPage.mock.calls).toEqual([[HOME, 'tasks']])
+    await start()
+    expect(beside()).toBe(7)
   })
 
-  it('shows it on the page of its own project, the form staying as it was on the other', async () => {
+  it('has the issue take the place of the form for another project too', async () => {
     store().edit(1, { title: 'Widen it', projectId: 2 })
+    await start()
+    expect(app.addIssue.mock.lastCall![0].projectId).toBe(2)
+    expect(beside()).toBe(7)
+  })
+
+  it("starts one for a project picked on another computer's page, which has none of its own", async () => {
+    const [far, root] = [2 ** 32 + 1, 'hoot-remote://mini/work/api']
+    app.currentPage = tasksOf(root)
+    store().edit(far, { title: 'Widen it' })
+    expect(await store().start(far, root)).toBe(false)
+    expect(app.addIssue).not.toHaveBeenCalled()
+    store().edit(far, { projectId: 2 })
     app.sendIssueToAgent.mockResolvedValueOnce(true)
-    await store().start(1)
-    expect(beside()).toEqual({ [HOME]: 'new', [DOCS]: 7 })
-    expect(app.showProjectPage.mock.calls).toEqual([[DOCS, 'tasks']])
+    expect(await store().start(far, root)).toBe(true)
+    expect(app.addIssue.mock.lastCall![0].projectId).toBe(2)
+    expect(beside()).toBe(7)
+    expect(store().drafts).toEqual({})
   })
 
   it('leaves the user where they went meanwhile, with its agent started', async () => {
-    const elsewhere = [
-      () => (app.currentPage = null),
-      () => (app.currentPage = tasksOf(DOCS)),
-      () => showBesideTasks(HOME, 3),
+    const elsewhere: [() => void, ShownTask][] = [
+      [() => (app.currentPage = null), 'new'],
+      // The form there is that project's.
+      [() => (app.currentPage = tasksOf(DOCS)), 'new'],
+      [() => showBesideTasks(3), 3],
     ]
-    for (const go of elsewhere) {
+    for (const [go, shown] of elsewhere) {
       app.currentPage = tasksOf(HOME)
-      showBesideTasks(HOME, 'new')
+      showBesideTasks('new')
       store().edit(1, { title: 'Widen it' })
-      const done = store().start(1)
+      const done = start()
       go()
       await done
+      expect(beside()).toBe(shown)
     }
     expect(app.sendIssueToAgent).toHaveBeenCalledTimes(3)
-    expect(app.showProjectPage).not.toHaveBeenCalled()
-    expect(beside()).toEqual({ [HOME]: 3 })
   })
 
   it('says whether its agent started, the issue showing in the queue where not', async () => {
     store().edit(1, { title: 'Widen it' })
     app.sendIssueToAgent.mockResolvedValueOnce(false)
-    expect(await store().start(1)).toBe(false)
-    expect(beside()).toEqual({ [HOME]: 7 })
+    expect(await start()).toBe(false)
+    expect(beside()).toBe(7)
     expect(enqueue).toHaveBeenCalledTimes(1)
     expect(store()).toMatchObject({ drafts: {}, leaving: {} })
   })
 
   it('keeps what cannot be started', async () => {
     store().edit(1, { body: BODY })
-    expect(await store().start(1)).toBe(false)
+    expect(await start()).toBe(false)
     store().edit(1, { title: 'Widen it' })
     agents.usable = []
-    expect(await store().start(1)).toBe(false)
+    expect(await start()).toBe(false)
     expect(setUpAgent).toHaveBeenCalledTimes(1)
     agents.usable = [{ id: 'claude' }]
     app.addIssue.mockResolvedValueOnce(null)
-    expect(await store().start(1)).toBe(false)
+    expect(await start()).toBe(false)
     expect(draftOf(1)).toMatchObject({ title: 'Widen it', body: BODY })
     expect(store().leaving).toEqual({})
     expect(app.sendIssueToAgent).not.toHaveBeenCalled()
-    expect(beside()).toEqual({ [HOME]: 'new' })
+    expect(beside()).toBe('new')
   })
 })
 

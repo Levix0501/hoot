@@ -174,10 +174,15 @@ export function BranchRow({
 
 /**
  * The project of the task on the page of the project `pageId`, whose root is
- * `root`: that one, until another is picked. One added from here is picked
- * too, with the page shown again.
+ * `root`: that one, unless it is another computer's, until another is picked.
+ * One added from here is picked too, with the page shown again.
  */
-export function ProjectRow({ pageId, root, draft }: RowProps & { root: string }) {
+export function ProjectRow({
+  pageId,
+  root,
+  draft,
+  field,
+}: RowProps & { root: string; field: RefObject<HTMLButtonElement | null> }) {
   const t = useMessages()
   const project = useAppStore((state) => draftProject(pageId, draft, state.projects))
   const pick = (projectId: number) =>
@@ -191,7 +196,6 @@ export function ProjectRow({ pageId, root, draft }: RowProps & { root: string })
     pick(added.id)
     showProjectPage(root, 'tasks')
   }
-  const name = project?.name ?? t.common.project
   return (
     <ProjectPicker
       projectId={project?.id ?? null}
@@ -199,17 +203,18 @@ export function ProjectRow({ pageId, root, draft }: RowProps & { root: string })
       onAdd={() => void add()}
       trigger={
         <Button
+          ref={field}
           variant="ghost"
-          className={PICKER_ROW}
-          aria-label={t.common.projectIs(name)}
+          className={cn(PICKER_ROW, project === null && 'text-muted-foreground')}
+          aria-label={t.common.projectIs(project?.name ?? t.common.noProject)}
           data-testid="new-task-project"
           data-project={project?.id ?? ''}
         />
       }
     >
       <ProjectGlyph icon={project?.icon ?? null} className="size-4 text-muted-foreground" />
-      <span className="truncate" data-user-text="">
-        {name}
+      <span className="truncate" data-user-text={project === null ? undefined : ''}>
+        {project?.name ?? t.common.project}
       </span>
     </ProjectPicker>
   )

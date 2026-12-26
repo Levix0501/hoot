@@ -704,8 +704,8 @@ export interface PaneEdges {
  * fit, they scroll, and the `+` stays at the end of the row; they fade out
  * toward an end of the row while more of them lie beyond it. An SVG or
  * Markdown file's tab, when the pane shows it, has a button at the row's right
- * end that switches it between its image or preview and its text, and a
- * project's tasks have theirs there.
+ * end that switches it between its image or preview and its text, and the
+ * Tasks page has its own there.
  */
 export function PaneTabs({
   strip,

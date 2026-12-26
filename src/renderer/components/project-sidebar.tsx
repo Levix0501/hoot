@@ -109,21 +109,18 @@ function SidebarPanel() {
 }
 
 /**
- * What the main area shows of a project's tasks: the form a new one is
- * written in, or one of them, each beside their list; `null` for neither.
+ * What the Tasks page shows beside its list while the main area shows it: the
+ * form a new task is written in, or one of the tasks; `null` otherwise.
  */
 function useTasksShown(): 'form' | 'task' | null {
-  const root = useAppStore(({ currentPage }) =>
-    currentPage?.kind === 'tasks' ? currentPage.folder.projectRoot : null,
-  )
-  const writing = useTasksView(({ shown }) => root !== null && shown[root] === 'new')
-  return root === null ? null : writing ? 'form' : 'task'
+  const open = useAppStore(({ currentPage }) => currentPage?.kind === 'tasks')
+  const writing = useTasksView(({ shown }) => shown === 'new')
+  return !open ? null : writing ? 'form' : 'task'
 }
 
 /**
- * The sidebar's first row: opens the form a new task is written in, in the
- * tab of the project's tasks, with the keyboard in it, also where it shows
- * already. Another computer's projects have none here.
+ * The sidebar's first row: opens the form a new task is written in, on the
+ * Tasks page, with the keyboard in it, also where it shows already.
  */
 function NewTaskItem() {
   const t = useMessages()
@@ -134,7 +131,7 @@ function NewTaskItem() {
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={selected}
-        disabled={shown?.kind !== 'local'}
+        disabled={shown === null}
         onClick={() => {
           showNewTask()
           focusNewTask()
@@ -148,10 +145,7 @@ function NewTaskItem() {
   )
 }
 
-/**
- * The sidebar's Tasks row, below New task: opens the tab of the project's
- * tasks, with the one shown there last. Another computer's are not known here.
- */
+/** The sidebar's Tasks row, below New task: opens the Tasks page, with the task shown there last. */
 function TasksItem() {
   const t = useMessages()
   const shown = useSidebarProject()
@@ -161,7 +155,7 @@ function TasksItem() {
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={selected}
-        disabled={shown?.kind !== 'local'}
+        disabled={shown === null}
         onClick={() => showTasks()}
         data-testid="sidebar-tasks"
       >
@@ -172,7 +166,7 @@ function TasksItem() {
   )
 }
 
-/** The sidebar's Scheduled row, below Tasks: opens the tab of the project's scheduled tasks. */
+/** The sidebar's Scheduled row, below Tasks: opens the Scheduled page, with its list. */
 function ScheduledItem() {
   const t = useMessages()
   const shown = useSidebarProject()

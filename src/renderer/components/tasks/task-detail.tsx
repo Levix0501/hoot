@@ -1,16 +1,13 @@
 import { ChevronDownIcon, Maximize2Icon, PlayIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react'
 import { issueTitle } from '../../../shared/issues'
-import { getTool } from '../../../shared/tools'
 import { queuedAgent } from '../../lib/agent-choices'
-import { useAgentTitle } from '../../lib/agent-title'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { isBeingDeleted, isInPane, useAppStore } from '../../store/app-store'
 import { noteWrittenIn } from '../../store/tasks-view-store'
-import type { WorkAgent, WorkItem } from '../../store/work-items'
+import type { WorkItem } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
-import { AgentTitleInline } from '../agent-title'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
 import { DescriptionEditor, type DescriptionEditorHandle } from '../issues/description-editor'
 import { IssueProperties } from '../issues/issue-properties'
@@ -27,32 +24,15 @@ import { DoneButton } from './done-button'
 import { zoomIntoSession } from './fly'
 import { MergeMenu } from './merge-menu'
 import { queueIssue, QueueMenu } from './queue-menu'
+import { TaskAgentName } from './task-agent-name'
 import { COUNT_COLORS, ReviewCounts, useReadyWork } from './work-changes'
-
-/** An agent by its icon and its title (see `useAgentTitle`), or, once it is not set up any more, its `name`. */
-function AgentName({ agent, id, name }: { agent: WorkAgent; id: string | null; name: string }) {
-  const listed = useAppStore((state) => state.providers?.agents.find((each) => each.id === id))
-  const titleOf = useAgentTitle()
-  return (
-    <>
-      <AgentIcon toolId={agent.toolId} providerId={agent.providerId} className="size-3.5" />
-      {listed === undefined ? (
-        <span className="truncate" data-user-text="">
-          {name}
-        </span>
-      ) : (
-        <AgentTitleInline {...titleOf(listed)} fallback={name} />
-      )}
-    </>
-  )
-}
 
 /** For an issue in the queue: the agent it is queued for, which can change, and what starts it. */
 function QueuedActions({ item }: { item: WorkItem }) {
   const t = useMessages()
   const sending = useAppStore((state) => state.sendingIssues.includes(item.issue.id))
-  const { agent, issue, queued } = item
-  if (queued === null || agent === null) return null
+  const { issue, queued } = item
+  if (queued === null) return null
   return (
     <>
       <DropdownMenu>
@@ -67,7 +47,7 @@ function QueuedActions({ item }: { item: WorkItem }) {
             />
           }
         >
-          <AgentName agent={agent} id={queued.agent.id} name={queued.agent.name} />
+          <TaskAgentName item={item} />
           <ChevronDownIcon data-icon="inline-end" className="opacity-50" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-52">
@@ -171,13 +151,8 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
       ? undefined
       : state.sessions.find((entry) => entry.id === item.sessionId),
   )
-  const savedId = session?.savedSessionId ?? item.savedSessionId
-  const agentId = useAppStore(
-    (state) => state.savedSessions.find((entry) => entry.id === savedId)?.agentId ?? null,
-  )
   const { agent, savedSessionId } = item
   if (agent === null) return null
-  const name = <AgentName agent={agent} id={agentId} name={getTool(agent.toolId).label} />
   return (
     <div
       ref={frame}
@@ -187,7 +162,7 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
       {session !== undefined ? (
         <>
           <div className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3.5 text-[13px]">
-            {name}
+            <TaskAgentName item={item} />
             <Tooltip>
               <TooltipTrigger
                 render={

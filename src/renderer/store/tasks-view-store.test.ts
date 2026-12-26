@@ -11,8 +11,6 @@ const kept = vi.hoisted(() => {
   return stored
 })
 
-const ROOT = '/work/shop'
-const OTHER = '/work/docs'
 const KEY = 'hoot.tasks.folded'
 
 /** The store as the window has it when it opens, with what was kept then. */
@@ -43,13 +41,12 @@ function sections(ids: Partial<Record<keyof WorkSections, number[]>>): WorkSecti
 }
 
 describe('what shows beside the list', () => {
-  it("is what was picked, on each project's page its own", () => {
-    view.showBesideTasks(ROOT, 3)
-    view.showBesideTasks(OTHER, 'new')
-    expect(state().shown).toEqual({ [ROOT]: 3, [OTHER]: 'new' })
+  it('is what was picked', () => {
     const work = sections({ needsYou: [1], todo: [3] })
-    expect(view.shownBeside(work, state().shown[ROOT])).toBe(3)
-    expect(view.shownBeside(work, state().shown[OTHER])).toBe('new')
+    view.showBesideTasks(3)
+    expect(view.shownBeside(work, state().shown)).toBe(3)
+    view.showBesideTasks('new')
+    expect(view.shownBeside(work, state().shown)).toBe('new')
   })
 
   it('is the first issue that is not completed until something is picked, else the form', () => {
@@ -69,15 +66,16 @@ describe('what shows beside the list', () => {
   })
 
   it('goes from the form back to the issue before it, and stays with an issue', () => {
-    view.showBesideTasks(ROOT, 3)
-    view.leaveTaskForm(ROOT)
-    expect(state().shown[ROOT]).toBe(3)
-    view.showBesideTasks(ROOT, 'new')
-    view.leaveTaskForm(ROOT)
-    expect(state().shown[ROOT]).toBe(3)
-    view.showBesideTasks(OTHER, 'new')
-    view.leaveTaskForm(OTHER)
-    expect(state().shown[OTHER]).toBeUndefined()
+    // Nothing showed before it.
+    view.showBesideTasks('new')
+    view.leaveTaskForm()
+    expect(state().shown).toBeUndefined()
+    view.showBesideTasks(3)
+    view.leaveTaskForm()
+    expect(state().shown).toBe(3)
+    view.showBesideTasks('new')
+    view.leaveTaskForm()
+    expect(state().shown).toBe(3)
   })
 })
 

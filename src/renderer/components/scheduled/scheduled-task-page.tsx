@@ -9,13 +9,12 @@ import { useMessages } from '../../lib/messages'
 import { scheduleText, whenText } from '../../lib/schedule-text'
 import { useScheduledStore } from '../../store/scheduled-store'
 import { ProjectOptionIcon } from '../issues/property-picker'
-import { useIssueProjects } from '../issues/use-issue-projects'
 import { useToday } from '../time-ago'
 import { Button } from '../ui/button'
 import { Spinner } from '../ui/spinner'
 import { Switch } from '../ui/switch'
 import { IconButton } from './icon-button'
-import { PLACE_ICONS, TaskAgentTag } from './scheduled-pickers'
+import { PLACE_ICONS, TaskAgentTag, useTaskProject } from './scheduled-pickers'
 import { RunHistory } from './scheduled-runs'
 import type { ScheduledTaskField } from './scheduled-task-dialogs'
 
@@ -112,12 +111,12 @@ function Line({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 /** The project a task runs in, and whether in its own folder or in a worktree. */
 function TaskPlace({ task }: { task: ScheduledTask }) {
   const t = useMessages()
-  const project = useIssueProjects().find(({ id }) => id === task.projectId)
+  const { project, name } = useTaskProject(task)
   const Icon = PLACE_ICONS[task.target]
   return (
     <>
       <Line icon={<ProjectOptionIcon value={project?.id ?? null} />}>
-        {project === undefined ? t.common.noProject : <span data-user-text="">{project.name}</span>}
+        <span data-user-text={name === t.common.noProject ? undefined : ''}>{name}</span>
       </Line>
       {project !== undefined && (
         <Line icon={<Icon className="size-4 shrink-0 text-muted-foreground" />}>

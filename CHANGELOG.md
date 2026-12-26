@@ -1,5 +1,27 @@
 # hoot
 
+## 0.7.0
+
+### Minor Changes
+
+- [`92fac1b`](https://github.com/Levix0501/hoot/commit/92fac1b5acaa13e3eb6d8cc1eb597f2fb20f289d) - Hoot comes with an extension for its browser tabs, Hoot Translate: once you turn it on in Settings › Browser, it has the agent you pick translate the page you read into your language, each paragraph below its original, as you scroll.
+
+- [`0b7836a`](https://github.com/Levix0501/hoot/commit/0b7836a442d1690eeca085c6084c4ea59fc845fe) - Routines are now Scheduled: while Hoot is open, a scheduled task starts its agent by itself every hour, every day, on weekdays, once a week or as a cron expression says, catches up on the last run it missed, and has a page with the session of each run, where you pause it or run it now; a switch keeps your computer awake for them, the routines you have stay and run only when you run them until you give them a frequency, and pinning, duplicating and picking another agent for a single run are gone.
+
+- [`6e22807`](https://github.com/Levix0501/hoot/commit/6e2280734f663a9d657d841fe066a9088196ec93) - The sidebar lists a project's sessions in the order they were made, the oldest on top, whether or not they are in a worktree, and a session keeps its place when you close it or open it again.
+
+### Patch Changes
+
+- [`092af1a`](https://github.com/Levix0501/hoot/commit/092af1ac0e0aaf5c93d4e28d35ff8d90446e986a) - An Antigravity CLI agent at a high effort level generates a task's title, priority and branch in seconds, where it could think for a minute or more.
+
+- [`ab24679`](https://github.com/Levix0501/hoot/commit/ab24679b4c58bed026d7a3ef528e70b4dca7395d) - Generating a task's title, priority and branch is faster and takes far fewer tokens, as the agent is told what to do in a few sentences.
+
+- [`281df93`](https://github.com/Levix0501/hoot/commit/281df93c9bdb3e23bf5d8b47bf106981afcc7e5d) - The skill with which agents work with the browser tab beside their session takes less of their context: it lists its commands in a line each, and leaves the rest to `hoot browser --help`.
+
+- [`f1a32ce`](https://github.com/Levix0501/hoot/commit/f1a32ce361ac5458ae20034d4f83124d289a7872) - Sessions in the sidebar show more of their names and branches: their rows no longer say how long ago, and the buttons that show while you point at one take only the room they need, beside its name.
+
+- [`8ca0610`](https://github.com/Levix0501/hoot/commit/8ca061076af7caf3ece2970be165924b383cdebd) - Tasks and Scheduled open among the tabs of the worktree you are in, beside its sessions, instead of always among those of the project's own folder.
+
 ## 0.6.0
 
 ### Minor Changes

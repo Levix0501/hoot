@@ -1181,7 +1181,11 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         .createEntry(folder, entry)
         .catch((error: unknown) => ({ kind: 'error' as const, message: errorMessage(error) }))
       if (result.kind === 'created') {
-        if (!isFolderPath(entry)) requestOpenFile(folder, entry, { focus: true })
+        if (!isFolderPath(entry)) {
+          // The keyboard stays with the name of the next one, which may be typed by now.
+          const focus = trees.get(folderKey(folder))?.isNamingNewEntry !== true
+          requestOpenFile(folder, entry, { focus })
+        }
         return true
       }
       toast.error(namingFailure(isFolderPath(entry) ? 'folder' : 'file', entry), {

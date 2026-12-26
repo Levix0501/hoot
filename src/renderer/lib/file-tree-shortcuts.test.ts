@@ -24,7 +24,6 @@ const press = (
 describe('fileTreeShortcut on macOS', () => {
   it('renames with Return, as in Finder', () => {
     expect(press('Enter', 'meta')).toBe('rename')
-    expect(press('F2', 'meta')).toBeNull()
   })
 
   it('opens with ⌘↓, as in Finder', () => {
@@ -71,10 +70,6 @@ describe('fileTreeShortcut on Windows and Linux', () => {
     expect(press('ArrowDown', 'ctrl', { ctrl: true })).toBeNull()
   })
 
-  it('leaves F2 to the tree', () => {
-    expect(press('F2', 'ctrl')).toBeNull()
-  })
-
   it('deletes with Delete', () => {
     expect(press('Delete', 'ctrl')).toBe('delete')
     expect(press('Delete', 'ctrl', { ctrl: true })).toBeNull()
@@ -91,6 +86,14 @@ describe('fileTreeShortcut on Windows and Linux', () => {
     expect(press('Z', 'ctrl', { ctrl: true, shift: true })).toBeNull()
     expect(press('z', 'ctrl', { ctrl: true }, { repeat: true })).toBeNull()
   })
+})
+
+it('renames with F2 on every platform', () => {
+  for (const primary of ['meta', 'ctrl'] as const) {
+    expect(press('F2', primary)).toBe('rename')
+    expect(press('F2', primary, { shift: true })).toBeNull()
+    expect(press('F2', primary, {}, { repeat: true })).toBeNull()
+  }
 })
 
 it('takes nothing while a key composes text', () => {

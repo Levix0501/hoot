@@ -3,15 +3,16 @@ import { Kbd } from './ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 /**
- * The buttons of a window's top row have half-strength icons that keep their
- * color while pointed at, over a faint highlight.
+ * The buttons of a window's top row, and those above the file panel's tree,
+ * have half-strength icons that keep their color while pointed at, over a
+ * faint highlight.
  */
 export const BUTTON_CLASS =
   'text-foreground/50 hover:bg-foreground/5 hover:text-foreground/50 disabled:opacity-40 dark:hover:bg-foreground/6'
 
 /**
- * A button of a window's top row with a tooltip below it giving its name and
- * its shortcut, if it has one. The tooltip's trigger wraps the button, so
+ * One of those buttons with a tooltip below it giving its name and its
+ * shortcut, if it has one. The tooltip's trigger wraps the button, so
  * that it also shows while the button is disabled, and keeps the keyboard
  * focus where it is (in a terminal, say) when the button is clicked, as the
  * window's own title bar would.

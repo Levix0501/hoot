@@ -5,10 +5,12 @@ import {
   entryReference,
   entryStem,
   fileNames,
+  folderAt,
   isInEntry,
   isMarkdownPath,
   isOutsidePath,
   movesInto,
+  newFileName,
   outermostEntries,
   parentPath,
   referencedEntry,
@@ -39,6 +41,29 @@ describe('isMarkdownPath', () => {
   })
 })
 
+describe('newFileName', () => {
+  it('takes a name without an extension for that of a Markdown file', () => {
+    for (const name of ['周报', 'README', 'v1.2', '2026.12.26 Review', '1. Start', 'Dr. No']) {
+      expect(newFileName(name)).toBe(`${name}.md`)
+    }
+  })
+
+  it('leaves any other name as it was typed', () => {
+    for (const name of [
+      'notes.MD',
+      'node.js',
+      'archive.tar.gz',
+      'main.c++',
+      '.env',
+      'Makefile',
+      'LICENSE',
+      'ends with a dot.',
+    ]) {
+      expect(newFileName(name)).toBe(name)
+    }
+  })
+})
+
 describe('isOutsidePath', () => {
   it('tells full paths, as macOS and Windows have them, from those of entries', () => {
     for (const path of ['/Users/me/notes.md', 'C:/Users/me/notes.md', '//server/share/a.md']) {
@@ -56,6 +81,15 @@ describe('parentPath', () => {
     expect(parentPath('docs/api/')).toBe('docs/')
     expect(parentPath('a.md')).toBe('')
     expect(parentPath('docs/')).toBe('')
+  })
+})
+
+describe('folderAt', () => {
+  it('gives a folder itself, and the folder that a file is in', () => {
+    expect(folderAt('docs/api/')).toBe('docs/api/')
+    expect(folderAt('docs/api/a.md')).toBe('docs/api/')
+    expect(folderAt('a.md')).toBe('')
+    expect(folderAt('')).toBe('')
   })
 })
 

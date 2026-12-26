@@ -479,6 +479,13 @@ export const ptBR: Messages = {
     resizePanel: 'Redimensionar painel de arquivos',
     newFile: 'Novo arquivo…',
     newFolder: 'Nova pasta…',
+    toolbar: {
+      newFile: 'Novo arquivo',
+      newFolder: 'Nova pasta',
+      findFile: 'Buscar arquivo',
+      revealFile: 'Mostrar o arquivo atual',
+      collapseFolders: 'Recolher todas as pastas',
+    },
     untitled: 'Sem título',
     rename: 'Renomear…',
     renameFile: 'Renomear arquivo',

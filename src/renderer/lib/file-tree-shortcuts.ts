@@ -17,14 +17,18 @@ type FileTreeKeyEvent = Pick<
  * that takes a name, as in the platform's file manager and in VS Code. On
  * macOS, as in Finder, Return renames, ⌘↓ opens, ⌘⌫ deletes and ⌘Z undoes. On
  * Windows and Linux, as in File Explorer, Enter opens, Delete deletes and
- * Ctrl+Z undoes. F2, which renames, is the tree's own key, on every platform.
- * A held key renames, deletes or undoes once.
+ * Ctrl+Z undoes. F2 renames on every platform. A held key renames, deletes or
+ * undoes once.
  */
 export function fileTreeShortcut(
   event: FileTreeKeyEvent,
   modifier: PrimaryModifier,
 ): FileTreeShortcut | null {
   if (event.isComposing) return null
+  if (event.key === 'F2') {
+    const isAlone = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+    return isAlone && !event.repeat ? 'rename' : null
+  }
   if (modifier === 'meta') {
     if (event.ctrlKey || event.altKey || event.shiftKey) return null
     if (!event.metaKey) return event.key === 'Enter' && !event.repeat ? 'rename' : null

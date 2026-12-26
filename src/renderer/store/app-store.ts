@@ -403,11 +403,11 @@ export interface AppState {
    */
   layouts: Readonly<Record<string, PaneLayout>>
   /**
-   * What the dialog that opens a file was opened for: the folder of the new
-   * tab it was opened from, and the pane that shows the tab, where the file
-   * opens; `null` while it is closed.
+   * What the dialog that opens a file was opened for: the folder the file is
+   * looked for in, and from a new tab, the pane that shows the tab, where the
+   * file opens; `null` while it is closed.
    */
-  openingFile: { folder: PanelFolder; paneId: string } | null
+  openingFile: { folder: PanelFolder; paneId?: string } | null
   /** Whether a line between panes is being dragged. */
   paneResizing: boolean
   /** Whether the dialog that creates a project is open. */
@@ -695,8 +695,12 @@ export interface AppState {
    * the one of no folder.
    */
   openFile(folder: PanelFolder, path: string, options: { focus: boolean; paneId?: string }): void
-  /** Opens the dialog that opens a file of a folder in the pane `paneId`, whose new tab it takes the place of. */
-  startOpeningFile(folder: PanelFolder, paneId: string): void
+  /**
+   * Opens the dialog that opens a file of a folder: in the pane `paneId`,
+   * whose new tab it takes the place of, or without one, where a file opens
+   * from the folder's tree (see `openFile`).
+   */
+  startOpeningFile(folder: PanelFolder, paneId?: string): void
   /** Closes that dialog, opening the file at `path` there, or `null` for none. */
   finishOpeningFile(path: string | null): void
   /**
@@ -5004,9 +5008,14 @@ useAppStore.subscribe((state, previous) => {
 })
 
 // The dialog that opens a file is of the new tab it was opened from: another
-// page shown in its place closes it.
+// page shown in its place closes it. Opened from the file panel, it closes as
+// the panel's folder goes, and stays as a file just created there opens.
 useAppStore.subscribe((state, previous) => {
-  if (state.openingFile === null || samePage(state.currentPage, previous.currentPage)) return
+  const { openingFile, currentPage } = state
+  if (openingFile === null || samePage(currentPage, previous.currentPage)) return
+  const folder = pageFolder(state, currentPage)
+  const isBesidePanel = openingFile.paneId === undefined && folder !== null
+  if (isBesidePanel && folderKey(folder) === folderKey(openingFile.folder)) return
   state.finishOpeningFile(null)
 })
 

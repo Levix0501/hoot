@@ -487,6 +487,13 @@ export const ru: Messages = {
     resizePanel: 'Изменить ширину панели файлов',
     newFile: 'Новый файл…',
     newFolder: 'Новая папка…',
+    toolbar: {
+      newFile: 'Новый файл',
+      newFolder: 'Новая папка',
+      findFile: 'Найти файл',
+      revealFile: 'Показать текущий файл',
+      collapseFolders: 'Свернуть все папки',
+    },
     untitled: 'Без названия',
     rename: 'Переименовать…',
     renameFile: 'Переименовать файл',

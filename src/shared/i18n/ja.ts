@@ -464,6 +464,13 @@ export const ja: Messages = {
     resizePanel: 'ファイルパネルの幅を変更',
     newFile: '新規ファイル…',
     newFolder: '新規フォルダ…',
+    toolbar: {
+      newFile: '新規ファイル',
+      newFolder: '新規フォルダ',
+      findFile: 'ファイルを検索',
+      revealFile: '現在のファイルの場所を表示',
+      collapseFolders: 'すべてのフォルダを折りたたむ',
+    },
     untitled: '無題',
     rename: '名前を変更…',
     renameFile: 'ファイル名を変更',

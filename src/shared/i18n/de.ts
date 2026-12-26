@@ -475,6 +475,13 @@ export const de: Messages = {
     resizePanel: 'Breite der Dateileiste ändern',
     newFile: 'Neue Datei\u00a0…',
     newFolder: 'Neuer Ordner\u00a0…',
+    toolbar: {
+      newFile: 'Neue Datei',
+      newFolder: 'Neuer Ordner',
+      findFile: 'Datei suchen',
+      revealFile: 'Aktuelle Datei anzeigen',
+      collapseFolders: 'Alle Ordner zuklappen',
+    },
     untitled: 'Unbenannt',
     rename: 'Umbenennen\u00a0…',
     renameFile: 'Datei umbenennen',

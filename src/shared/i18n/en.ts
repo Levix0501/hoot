@@ -483,6 +483,14 @@ export const en = {
     resizePanel: 'Resize file panel',
     newFile: 'New File…',
     newFolder: 'New Folder…',
+    /** The buttons above the file panel's tree, which are icons: their tooltips. */
+    toolbar: {
+      newFile: 'New File',
+      newFolder: 'New Folder',
+      findFile: 'Find File',
+      revealFile: 'Reveal Current File',
+      collapseFolders: 'Collapse All Folders',
+    },
     /** What a new Markdown file is named, before its `.md`. */
     untitled: 'Untitled',
     rename: 'Rename…',

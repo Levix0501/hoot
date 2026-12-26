@@ -169,7 +169,7 @@ function FileFinder({ folder, onPick }: { folder: PanelFolder; onPick: (path: st
   )
 }
 
-/** Opens a file in the place of the new tab it was opened from (see `AppState.openingFile`). */
+/** Opens a file of a folder, in the place of the new tab it was opened from if it was (see `AppState.openingFile`). */
 export function OpenFileDialog() {
   const t = useMessages()
   const opening = useAppStore((state) => state.openingFile)

@@ -12,7 +12,14 @@ import type {
 } from '../../shared/files'
 import { setLanguage } from '../../shared/i18n/set-language'
 import type { ToastOptions } from '../lib/toast'
-import { formattedView, useFilesStore, type FileTab, type OpenText } from './files-store'
+import {
+  folderTree,
+  formattedView,
+  setFileOpener,
+  useFilesStore,
+  type FileTab,
+  type OpenText,
+} from './files-store'
 
 const { api, toast } = vi.hoisted(() => {
   vi.stubGlobal('window', new EventTarget())
@@ -49,6 +56,7 @@ vi.mock('../lib/api', () => ({ api }))
 vi.mock('../lib/toast', () => ({ toast }))
 vi.mock('../files/folder-tree', () => ({
   FolderTree: class {
+    isNamingNewEntry = false
     expandedFolders = () => ['']
     refresh = () => {}
     refreshExpanded = () => {}
@@ -168,6 +176,24 @@ const shownAs = async (from: string, name: string) => {
   const [tab] = tabs()
   return [tab?.view, tab?.content.kind === 'text' ? tab.content.text.generation : null]
 }
+
+describe('a file named in the tree', () => {
+  afterEach(() => setFileOpener((opened, path) => useFilesStore.getState().openFile(opened, path)))
+
+  it('opens with the keyboard in it, unless the next one is being named by then', async () => {
+    const opened = vi.fn<Parameters<typeof setFileOpener>[0]>()
+    setFileOpener(opened)
+    const { createEntry } = useFilesStore.getState()
+    expect(await createEntry(folder, 'a.md')).toBe(true)
+    Object.assign(folderTree(folder), { isNamingNewEntry: true })
+    expect(await createEntry(folder, 'b.md')).toBe(true)
+    expect(await createEntry(folder, 'docs/')).toBe(true)
+    expect(opened.mock.calls).toEqual([
+      [folder, 'a.md', { focus: true }],
+      [folder, 'b.md', { focus: false }],
+    ])
+  })
+})
 
 describe('renaming a file from its tab', () => {
   beforeEach(() => {

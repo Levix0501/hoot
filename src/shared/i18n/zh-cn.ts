@@ -448,6 +448,13 @@ export const zhCN: Messages = {
     resizePanel: '调整文件面板宽度',
     newFile: '新建文件…',
     newFolder: '新建文件夹…',
+    toolbar: {
+      newFile: '新建文件',
+      newFolder: '新建文件夹',
+      findFile: '查找文件',
+      revealFile: '定位当前文件',
+      collapseFolders: '折叠所有文件夹',
+    },
     untitled: '未命名',
     rename: '重命名…',
     renameFile: '重命名文件',

@@ -477,6 +477,13 @@ export const tr: Messages = {
     resizePanel: 'Dosya panelini yeniden boyutlandır',
     newFile: 'Yeni Dosya…',
     newFolder: 'Yeni Klasör…',
+    toolbar: {
+      newFile: 'Yeni Dosya',
+      newFolder: 'Yeni Klasör',
+      findFile: 'Dosya Bul',
+      revealFile: 'Açık Dosyayı Göster',
+      collapseFolders: 'Tüm Klasörleri Daralt',
+    },
     untitled: 'Adsız',
     rename: 'Adını Değiştir…',
     renameFile: 'Dosyanın Adını Değiştir',

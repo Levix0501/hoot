@@ -8,7 +8,7 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { isFolderPath, parentPath, type PanelFolder } from '../../../shared/files'
+import { folderAt, isFolderPath, type PanelFolder } from '../../../shared/files'
 import { folderName } from '../../../shared/paths'
 import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
@@ -27,6 +27,7 @@ import {
 } from '../ui/context-menu'
 import { useComputers } from '../use-sidebar-project'
 import { EntryLocationItems } from './file-menus'
+import { FileTreeToolbar } from './file-tree-toolbar'
 
 /**
  * The tree's colors and type, through the variables it offers for them: the
@@ -88,14 +89,8 @@ function inNameField(event: Event): boolean {
   return nameField(event) !== null
 }
 
-/**
- * The folder an entry goes in from the row of `entry`, whether a new one from
- * its menu or one dropped on it: a folder's own, a file's, or the folder
- * itself for `''`.
- */
-function newEntryParent(entry: string): string {
-  return entry === '' || isFolderPath(entry) ? entry : parentPath(entry)
-}
+/** The keys that say nothing by themselves. */
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(['Meta', 'Control', 'Alt', 'Shift'])
 
 /** The type of the entries dragged from the tree, which nothing but the tree takes. */
 const DRAGGED_ENTRIES = 'application/x-hoot-entries'
@@ -113,7 +108,7 @@ function dropFolder(event: DragEvent): string | null {
   const scrolls = event
     .composedPath()
     .some((target) => target instanceof HTMLElement && target.dataset.isScrolling !== undefined)
-  return scrolls ? null : newEntryParent(entryAt(event))
+  return scrolls ? null : folderAt(entryAt(event))
 }
 
 /**
@@ -137,7 +132,7 @@ function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelF
   const project = listedProject(projects, useComputers(), projectRoot)?.project
   const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
   return (
-    <div className="flex h-14.25 shrink-0 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] pt-[13px] text-sm">
+    <div className="flex h-13.5 shrink-0 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] pt-[13px] text-sm">
       <PlaceTitle
         name={project?.name ?? folderName(projectRoot)}
         branch={branch}
@@ -148,24 +143,26 @@ function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelF
 }
 
 /**
- * The file panel's tree of a folder, with the names of the folder's project
- * and branch above it (see {@link FolderTitle}). A click on a file opens it
- * in a tab of its own in the focused pane, or shows it in the pane it is open
- * in, while the tree keeps the keyboard focus; a double click, or ⌘↓ on the
- * file the arrow keys got to (Enter on Windows and Linux), gives its editor
- * the keyboard focus too. A right click opens the menu of the entry under the
- * pointer, or of the folder itself on no entry: New File and New Folder, in
- * the folder or beside the file, Reveal in Finder (File Explorer on Windows)
- * unless the folder is on another computer, Copy Path, which gives the path
- * there for one that is, and for an entry Rename (also Return on macOS, or
- * F2) and Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes
- * every selected entry when the entry is one of them. An entry can be dragged
- * into another folder, with the others selected when it is one of them: onto
- * the folder's row, which opens after a moment, or that of a file in it, and
- * for the folder itself onto a file at its top, or below the rows; ⌘Z (Ctrl+Z
- * on Windows and Linux) takes the last move back. Its keys are those of the
- * platform's file manager (see `fileTreeShortcut`). It is as wide as the page
- * says (`--file-tree-width`).
+ * The file panel's tree of a folder, with the names of the folder's project and
+ * branch above it (see {@link FolderTitle}), and its buttons (see
+ * {@link FileTreeToolbar}). A click on a file opens it in a tab of its own in
+ * the focused pane, or shows it in the pane it is open in, while the tree keeps
+ * the keyboard focus; a double click, or ⌘↓ on the file the arrow keys got to
+ * (Enter on Windows and Linux), gives its editor the keyboard focus too. A
+ * click on no entry leaves none selected. A right click opens the menu of the
+ * entry under the pointer, or of the folder itself on no entry: New File and
+ * New Folder, in the folder or beside the file, Reveal in Finder (File Explorer
+ * on Windows) unless the folder is on another computer, Copy Path, which gives
+ * the path there for one that is, and for an entry Rename (also Return on
+ * macOS, or F2) and Delete (also ⌘⌫, or Delete on Windows and Linux), which
+ * deletes every selected entry when the entry is one of them. An entry can be
+ * dragged into another folder, with the others selected when it is one of them:
+ * onto the folder's row, which opens after a moment, or that of a file in it,
+ * and for the folder itself onto a file at its top, or below the rows; ⌘Z
+ * (Ctrl+Z on Windows and Linux) takes the last move back. Its keys are those of
+ * the platform's file manager (see `fileTreeShortcut`). It is as wide as the
+ * page says (`--file-tree-width`), or as the panel, in a page too narrow for
+ * that.
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const t = useMessages()
@@ -182,6 +179,9 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const afterMenu = useRef<(() => void) | null>(null)
   const focusTaken = useRef(false)
   const pane = useRef<HTMLDivElement>(null)
+  // Whether the pointer was used last, so that the row with the keyboard
+  // focus has no ring: unless it is selected, no key acts on it then.
+  const pointed = useRef(false)
   /** Whether what is dragged would go in the folder itself, which has no row to show so. */
   const [intoTop, setIntoTop] = useState(false)
 
@@ -219,12 +219,13 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
   return (
     <div
       ref={pane}
-      className={`relative flex h-full w-(--file-tree-width) shrink-0 flex-col ${SETTLING_WIDTH_CLASS}`}
+      className={`relative flex h-full w-(--file-tree-width) min-w-0 flex-col ${SETTLING_WIDTH_CLASS}`}
       data-testid="file-tree-pane"
     >
       {/* The panel's part of the window's top row, which drags the window. */}
       <div className="absolute inset-x-0 top-0 h-11.5 [app-region:drag]" />
       <FolderTitle folder={folder} />
+      <FileTreeToolbar folder={folder} />
       <ContextMenu
         onOpenChange={(menuOpen) => {
           if (!menuOpen) return
@@ -248,11 +249,16 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             }
             setMenu({ entry: entryAt(event.nativeEvent), selected: tree.model.getSelectedPaths() })
           }}
+          onPointerDownCapture={() => {
+            pointed.current = true
+          }}
           onClick={(event) => {
             // A click that adds to the selection or makes a range of it opens nothing.
             if (event.metaKey || event.ctrlKey || event.shiftKey) return
             if (inNameField(event.nativeEvent)) return
-            open(entryAt(event.nativeEvent), false)
+            const entry = entryAt(event.nativeEvent)
+            if (entry === '') tree.select(null)
+            else open(entry, false)
           }}
           onDoubleClick={(event) => {
             if (!inNameField(event.nativeEvent)) open(entryAt(event.nativeEvent), true)
@@ -260,23 +266,28 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
           onFocus={(event) => {
             const field = nameField(event.nativeEvent)
             if (field !== null) tree.readyNameField(field)
+            // As when Escape closed a menu, which gives a row the focus back, ring and all.
+            const [taker] = event.nativeEvent.composedPath()
+            if (taker instanceof Element && taker.matches(':focus-visible')) pointed.current = false
           }}
           // The keys are taken before the tree gets them: it would take ⌘↓
           // for ↓, and Return for closing the field that Return opens.
           onKeyDownCapture={(event) => {
             if (inNameField(event.nativeEvent)) return
             const shortcut = fileTreeShortcut(event.nativeEvent, api.primaryModifier)
-            if (shortcut === null) return
-            const focused = tree.model.getFocusedPath()
+            if (shortcut === null) {
+              if (!MODIFIER_KEYS.has(event.key)) pointed.current = false
+              return
+            }
+            const selected = tree.model.getSelectedPaths()
+            const focused =
+              pointed.current && selected.length === 0 ? null : tree.model.getFocusedPath()
             if (shortcut === 'undo') {
               undoMove(folder)
             } else if (shortcut === 'delete') {
-              const selected = tree.model.getSelectedPaths()
               const entries = selected.length > 0 ? selected : focused === null ? [] : [focused]
-              if (entries.length === 0) return
-              requestDelete(folder, entries)
-            } else {
-              if (focused === null) return
+              if (entries.length > 0) requestDelete(folder, entries)
+            } else if (focused !== null) {
               if (shortcut === 'open') open(focused, true)
               else tree.startRenaming(focused)
             }
@@ -330,18 +341,14 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
           finalFocus={() => !focusTaken.current}
         >
           <ContextMenuItem
-            onClick={() =>
-              openField(() => void tree.startCreating(newEntryParent(menu.entry), 'file'))
-            }
+            onClick={() => openField(() => void tree.startCreating('file', folderAt(menu.entry)))}
             data-testid="file-tree-new-file"
           >
             <FilePlusIcon />
             {t.files.newFile}
           </ContextMenuItem>
           <ContextMenuItem
-            onClick={() =>
-              openField(() => void tree.startCreating(newEntryParent(menu.entry), 'folder'))
-            }
+            onClick={() => openField(() => void tree.startCreating('folder', folderAt(menu.entry)))}
             data-testid="file-tree-new-folder"
           >
             <FolderPlusIcon />

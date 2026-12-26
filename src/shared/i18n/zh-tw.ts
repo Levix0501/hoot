@@ -447,6 +447,13 @@ export const zhTW: Messages = {
     resizePanel: '調整檔案面板寬度',
     newFile: '新增檔案…',
     newFolder: '新增資料夾…',
+    toolbar: {
+      newFile: '新增檔案',
+      newFolder: '新增資料夾',
+      findFile: '尋找檔案',
+      revealFile: '定位目前的檔案',
+      collapseFolders: '摺疊所有資料夾',
+    },
     untitled: '未命名',
     rename: '重新命名…',
     renameFile: '重新命名檔案',

@@ -465,6 +465,13 @@ export const es: Messages = {
     resizePanel: 'Cambiar ancho del panel de archivos',
     newFile: 'Nuevo archivo…',
     newFolder: 'Nueva carpeta…',
+    toolbar: {
+      newFile: 'Nuevo archivo',
+      newFolder: 'Nueva carpeta',
+      findFile: 'Buscar archivo',
+      revealFile: 'Mostrar el archivo actual',
+      collapseFolders: 'Contraer todas las carpetas',
+    },
     untitled: 'Sin título',
     rename: 'Renombrar…',
     renameFile: 'Renombrar archivo',

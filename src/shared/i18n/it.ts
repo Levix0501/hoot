@@ -472,6 +472,13 @@ export const it: Messages = {
     resizePanel: 'Ridimensiona pannello file',
     newFile: 'Nuovo file…',
     newFolder: 'Nuova cartella…',
+    toolbar: {
+      newFile: 'Nuovo file',
+      newFolder: 'Nuova cartella',
+      findFile: 'Cerca file',
+      revealFile: 'Mostra il file attuale',
+      collapseFolders: 'Contrai tutte le cartelle',
+    },
     untitled: 'Senza nome',
     rename: 'Rinomina…',
     renameFile: 'Rinomina file',

@@ -454,6 +454,13 @@ export const ko: Messages = {
     resizePanel: '파일 패널 크기 조절',
     newFile: '새 파일…',
     newFolder: '새 폴더…',
+    toolbar: {
+      newFile: '새 파일',
+      newFolder: '새 폴더',
+      findFile: '파일 찾기',
+      revealFile: '현재 파일 위치 보기',
+      collapseFolders: '모든 폴더 접기',
+    },
     untitled: '무제',
     rename: '이름 변경…',
     renameFile: '파일 이름 변경',

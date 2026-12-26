@@ -480,6 +480,13 @@ export const fr: Messages = {
     resizePanel: 'Redimensionner le panneau des fichiers',
     newFile: 'Nouveau fichier…',
     newFolder: 'Nouveau dossier…',
+    toolbar: {
+      newFile: 'Nouveau fichier',
+      newFolder: 'Nouveau dossier',
+      findFile: 'Rechercher un fichier',
+      revealFile: 'Afficher le fichier actuel',
+      collapseFolders: 'Réduire tous les dossiers',
+    },
     untitled: 'Sans titre',
     rename: 'Renommer…',
     renameFile: 'Renommer le fichier',

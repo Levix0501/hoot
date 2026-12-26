@@ -76,6 +76,48 @@ const drag = (...entries: string[]) => {
   expect(typeof dragAndDrop === 'object' && dragAndDrop.canDrag?.(entries)).toBe(true)
 }
 
+/** Opens the folders `folders` of the tree, which are listed then. */
+const open = async (tree: FolderTree, ...folders: string[]) => {
+  for (const directory of folders) {
+    const row = tree.model.getItem(directory)
+    if (row !== null && 'expand' in row) row.expand()
+    await settled()
+  }
+}
+/** The row that takes the name of a new entry, which is selected. */
+const rowOf = (tree: FolderTree): string => {
+  const selected = tree.model.getSelectedPaths()
+  expect(selected).toHaveLength(1)
+  return selected[0]!
+}
+/** Takes that row away, as the tree does on Escape. */
+const cancel = (tree: FolderTree) => {
+  const row = rowOf(tree)
+  tree.model.remove(row, { recursive: isFolderPath(row) })
+}
+/** Takes the name typed into it, as the tree does. */
+const name = (tree: FolderTree, typed: string) => {
+  const row = rowOf(tree)
+  const isFolder = isFolderPath(row)
+  const to = `${parentPath(row)}${typed}`
+  const { renaming } = trees.options!
+  if (typeof renaming === 'object')
+    renaming.onRename?.({ sourcePath: row.replace(/\/$/, ''), destinationPath: to, isFolder })
+  tree.model.move(row, isFolder ? `${to}/` : to)
+}
+
+/** The field of a new entry's row, which takes the keyboard focus, and what the tree takes from it. */
+const readyField = (tree: FolderTree) => {
+  const field = Object.assign(new EventTarget(), { value: ' ' }) as HTMLInputElement
+  const taken: string[] = []
+  field.addEventListener('input', () => taken.push(field.value))
+  tree.readyNameField(field)
+  expect(taken).toEqual([''])
+  return { field, taken }
+}
+const enter = ({ isComposing = false } = {}) =>
+  Object.assign(new Event('keydown'), { key: 'Enter', isComposing })
+
 beforeEach(() => {
   api.listFolder.mockReset().mockImplementation(async (_folder, directory) => ({
     kind: 'listed',
@@ -87,6 +129,10 @@ beforeEach(() => {
       })),
   }))
   options.onExpandedChange.mockReset()
+  options.create.mockReset().mockImplementation(async (entry) => {
+    disk.add(entry)
+    return true
+  })
   options.move.mockReset().mockImplementation(async (moves) => moves.filter(moveOnDisk))
 })
 
@@ -110,6 +156,17 @@ describe('moving entries', () => {
     expect(shown(tree, ['a.md', 'b.md', 'docs/a.md', 'docs/b.md'])).toEqual(['b.md', 'docs/a.md'])
     await settled()
     expect(shown(tree, ['a.md', 'b.md', 'docs/a.md', 'docs/b.md'])).toEqual(['b.md', 'docs/a.md'])
+  })
+
+  it('leaves those that go out of sight selected no more', async () => {
+    const tree = await treeOf(['a.md', 'b.md', 'docs/', 'docs/c.md', 'src/', 'src/d.md'], ['src/'])
+    for (const path of ['a.md', 'b.md']) tree.model.getItem(path)?.select()
+    const moves = [
+      { from: 'a.md', to: 'docs/a.md' },
+      { from: 'b.md', to: 'src/b.md' },
+    ]
+    await tree.moveEntries(moves, options.move)
+    expect(tree.model.getSelectedPaths()).toEqual(['src/b.md'])
   })
 
   it('goes on with a folder that is open where it is then', async () => {
@@ -204,5 +261,191 @@ describe('dragging entries', () => {
     drag('a/')
     await tree.dropInto('docs/')
     expect(seen).toEqual([['docs/a/', 'docs/b.md']])
+  })
+})
+
+describe('a new entry', () => {
+  const entries = ['a.md', 'docs/', 'docs/b.md', 'docs/deep/', 'docs/deep/c.md', 'src/']
+
+  it('goes in the folder selected, beside the file selected, or at the top', async () => {
+    const tree = await treeOf(entries, ['docs/'])
+    for (const [selected, into] of [
+      ['docs/', 'docs/'],
+      ['docs/b.md', 'docs/'],
+      ['docs/deep/', 'docs/deep/'],
+      ['a.md', ''],
+      [null, ''],
+    ] as const) {
+      tree.select(selected)
+      await tree.startCreating('file')
+      expect(parentPath(rowOf(tree))).toBe(into)
+      expect(tree.isNamingNewEntry).toBe(true)
+      cancel(tree)
+      expect(tree.isNamingNewEntry).toBe(false)
+    }
+  })
+
+  it('goes in the folder of the one that has the keyboard focus among several', async () => {
+    const tree = await treeOf(entries, ['docs/'])
+    for (const path of ['a.md', 'docs/b.md']) tree.model.getItem(path)?.select()
+    tree.model.focusPath('docs/b.md')
+    await tree.startCreating('file')
+    expect(parentPath(rowOf(tree))).toBe('docs/')
+  })
+
+  it('leaves selected what was when it is not made after all', async () => {
+    const tree = await treeOf(entries, ['docs/'])
+    tree.select('docs/b.md')
+    await tree.startCreating('folder')
+    cancel(tree)
+    expect(tree.model.getSelectedPaths()).toEqual(['docs/b.md'])
+    options.create.mockResolvedValueOnce(false)
+    await tree.startCreating('file')
+    name(tree, 'new.md')
+    expect(tree.model.getSelectedPaths()).toEqual(['docs/new.md'])
+    await settled()
+    expect(shown(tree, ['docs/b.md', 'docs/new.md'])).toEqual(['docs/b.md'])
+    expect(tree.model.getSelectedPaths()).toEqual(['docs/b.md'])
+  })
+
+  it('is selected once it is made', async () => {
+    const tree = await treeOf(entries)
+    await tree.startCreating('file', 'docs/')
+    name(tree, 'new.md')
+    await settled()
+    expect(options.create).toHaveBeenCalledExactlyOnceWith('docs/new.md')
+    expect(shown(tree, ['docs/b.md', 'docs/new.md'])).toEqual(['docs/b.md', 'docs/new.md'])
+    expect(tree.model.getSelectedPaths()).toEqual(['docs/new.md'])
+  })
+
+  it('has one row at a time, for the last one asked for, once its folder is read', async () => {
+    const tree = await treeOf(entries)
+    const file = tree.startCreating('file', 'docs/')
+    await Promise.all([file, tree.startCreating('folder', 'src/')])
+    expect(shown(tree, ['docs/b.md', 'docs/ ', 'src/ /'])).toEqual(['docs/b.md', 'src/ /'])
+  })
+
+  it('has a row that the one before it, closed just now, had not', async () => {
+    const tree = await treeOf(entries)
+    await tree.startCreating('file')
+    const first = rowOf(tree)
+    cancel(tree)
+    await tree.startCreating('file')
+    expect(rowOf(tree)).not.toBe(first)
+    expect(rowOf(tree).trim()).toBe('')
+  })
+
+  it('has the name typed completed before the tree takes it', async () => {
+    const tree = await treeOf(entries)
+    await tree.startCreating('file')
+    const typed = readyField(tree)
+    typed.field.value = '周报 '
+    typed.field.dispatchEvent(enter({ isComposing: true }))
+    expect(typed.taken).toEqual([''])
+    typed.field.dispatchEvent(enter())
+    expect(typed.taken).toEqual(['', '周报.md'])
+    const left = readyField(tree)
+    left.field.dispatchEvent(new Event('blur'))
+    expect(left.taken).toEqual([''])
+    left.field.value = 'todo'
+    left.field.dispatchEvent(new Event('blur'))
+    expect(left.taken).toEqual(['', 'todo.md'])
+
+    cancel(tree)
+    await tree.startCreating('folder')
+    // The tree may use a field again.
+    for (const { field } of [readyField(tree), left]) {
+      field.value = '周报'
+      field.dispatchEvent(enter())
+      expect(field.value).toBe('周报')
+    }
+  })
+})
+
+describe('collapsing folders', () => {
+  it('leaves what is in them selected no more', async () => {
+    const entries = ['a.md', 'docs/', 'docs/b.md', 'e/', 'e/f/', 'e/f/g.md']
+    const tree = await treeOf(entries, ['docs/', 'e/'])
+    const selected = ['a.md', 'docs/', 'docs/b.md', 'e/f/']
+    for (const path of selected) tree.model.getItem(path)?.select()
+    expect(tree.model.getSelectedPaths().toSorted()).toEqual(selected)
+    const row = tree.model.getItem('docs/')
+    if (row !== null && 'collapse' in row) row.collapse()
+    // Two folders of which one holds only the other show as one row.
+    expect(tree.model.getSelectedPaths().toSorted()).toEqual(['a.md', 'docs/', 'e/f/'])
+  })
+
+  it('collapses those in a collapsed folder too, all at once', async () => {
+    const tree = await treeOf(['a/', 'a/b/', 'a/b/c.md', 'd/', 'd/e.md'], ['a/', 'a/b/', 'd/'])
+    options.onExpandedChange.mockClear()
+    tree.collapseAll()
+    expect(options.onExpandedChange).toHaveBeenCalledOnce()
+    expect(tree.expandedFolders()).toEqual([''])
+    await open(tree, 'a/')
+    expect(tree.expandedFolders()).toEqual(['', 'a/'])
+  })
+})
+
+describe('showing where a file is', () => {
+  const entries = ['a.md', 'docs/', 'docs/b.md', 'docs/deep/', 'docs/deep/c.md', 'src/', 'src/d.md']
+
+  it('opens the folders it is in, and selects it', async () => {
+    const tree = await treeOf(entries, ['src/'])
+    tree.select('a.md')
+    await tree.reveal('docs/deep/c.md')
+    expect(tree.expandedFolders().toSorted()).toEqual(['', 'docs/', 'docs/deep/', 'src/'])
+    expect(tree.model.getSelectedPaths()).toEqual(['docs/deep/c.md'])
+    expect(tree.model.getFocusedPath()).toBe('docs/deep/c.md')
+  })
+
+  it('finds it by a path that writes its names another way', async () => {
+    const tree = await treeOf(['Cafe\u0301/', 'Cafe\u0301/Menu.md', 'Cafe\u0301/menu.md'])
+    await tree.reveal('caf\u00e9/menu.md')
+    expect(tree.model.getSelectedPaths()).toEqual(['Cafe\u0301/menu.md'])
+    await tree.reveal('caf\u00e9/MENU.MD')
+    expect(tree.model.getSelectedPaths()).toEqual(['Cafe\u0301/Menu.md'])
+  })
+
+  it('finds one that came into a folder while that was collapsed', async () => {
+    const tree = await treeOf(entries, ['docs/'])
+    tree.collapseAll()
+    disk.add('docs/new.md')
+    await tree.reveal('docs/new.md')
+    expect(tree.model.getSelectedPaths()).toEqual(['docs/new.md'])
+  })
+
+  it('changes nothing when it is not there', async () => {
+    const tree = await treeOf(entries)
+    tree.select('a.md')
+    for (const path of ['docs/deep/gone.md', 'gone/c.md', 'docs/deep', 'a.md/b.md']) {
+      await tree.reveal(path)
+    }
+    expect(tree.expandedFolders()).toEqual([''])
+    expect(tree.model.getSelectedPaths()).toEqual(['a.md'])
+  })
+
+  it('waits for a folder that is being read, and gives way to one asked for since', async () => {
+    const tree = await treeOf(entries)
+    const list = api.listFolder.getMockImplementation()!
+    let reading = Promise.withResolvers<void>()
+    api.listFolder.mockImplementation(async (of, directory) => {
+      if (directory === 'docs/' || directory === 'src/') await reading.promise
+      return list(of, directory)
+    })
+    await open(tree, 'docs/')
+    const revealing = tree.reveal('docs/b.md')
+    await settled()
+    expect(tree.model.getSelectedPaths()).toEqual([])
+    reading.resolve()
+    await revealing
+    expect(tree.model.getSelectedPaths()).toEqual(['docs/b.md'])
+
+    reading = Promise.withResolvers<void>()
+    const late = tree.reveal('src/d.md')
+    await tree.reveal('a.md')
+    reading.resolve()
+    await late
+    expect(tree.model.getSelectedPaths()).toEqual(['a.md'])
+    expect(tree.expandedFolders().toSorted()).toEqual(['', 'docs/'])
   })
 })

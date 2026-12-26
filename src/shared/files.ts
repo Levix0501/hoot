@@ -241,6 +241,55 @@ export function isMarkdownPath(entry: string): boolean {
   return extension !== null && MARKDOWN_EXTENSIONS.has(extension)
 }
 
+/** The names files go by without an extension, such as those that tools and code hosts look for. */
+const NAMES_WITHOUT_EXTENSION: ReadonlySet<string> = new Set([
+  'Appfile',
+  'AUTHORS',
+  'Brewfile',
+  'BUILD',
+  'Caddyfile',
+  'CNAME',
+  'CODEOWNERS',
+  'Containerfile',
+  'COPYING',
+  'Dockerfile',
+  'Earthfile',
+  'Fastfile',
+  'Gemfile',
+  'GNUmakefile',
+  'Jenkinsfile',
+  'Justfile',
+  'justfile',
+  'LICENCE',
+  'LICENSE',
+  'Makefile',
+  'makefile',
+  'NOTICE',
+  'OWNERS',
+  'Pipfile',
+  'Podfile',
+  'Procfile',
+  'Rakefile',
+  'Tiltfile',
+  'Vagrantfile',
+  'VERSION',
+  'WORKSPACE',
+])
+
+/**
+ * The name a new file gets for the one typed: a Markdown file's when that has
+ * no extension, unless files go by it without one, as by `Makefile`, or it
+ * starts with a dot, as `.gitignore`. What follows a dot is an extension only
+ * when it can be one: `v1.2`, `2026.12.26 Review` and `1. Start` have none.
+ */
+export function newFileName(typed: string): string {
+  const isWhole =
+    typed.startsWith('.') ||
+    /\.(?:[a-z][\w+~-]*)?$/i.test(typed) ||
+    NAMES_WITHOUT_EXTENSION.has(typed)
+  return isWhole ? typed : `${typed}.md`
+}
+
 /** The path of an entry of the folder `parent` (`''` for the folder itself). */
 export function childPath(parent: string, entry: FolderEntry): string {
   return `${parent}${entry.name}${entry.directory ? '/' : ''}`
@@ -251,6 +300,15 @@ export function parentPath(entry: string): string {
   const trimmed = isFolderPath(entry) ? entry.slice(0, -1) : entry
   const slash = trimmed.lastIndexOf('/')
   return slash === -1 ? '' : trimmed.slice(0, slash + 1)
+}
+
+/**
+ * The folder that takes what is put at the entry `entry`, such as a new file:
+ * itself for a folder, and the one it is in for a file; `''` is the folder
+ * itself.
+ */
+export function folderAt(entry: string): string {
+  return entry === '' || isFolderPath(entry) ? entry : parentPath(entry)
 }
 
 /**

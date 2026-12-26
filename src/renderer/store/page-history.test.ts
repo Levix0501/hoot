@@ -31,12 +31,12 @@ const page = {
   s1: sessionPage('s1'),
   s2: sessionPage('s2'),
   s3: sessionPage('s3'),
-  tasks: projectPage('/G', 'tasks'),
+  tasks: projectPage(G, 'tasks'),
   a: filePage(G, 'a.ts'),
   b: filePage(G, 'b.ts'),
   c: filePage(G, 'c.ts'),
-  H: projectPage('/H', 'tasks'),
-  scheduled: projectPage('/G', 'scheduled'),
+  H: projectPage({ projectRoot: '/H', worktreePath: null }, 'tasks'),
+  scheduled: projectPage(G, 'scheduled'),
   n: newTabPage(G, '1'),
   settings: settingsPage,
 } satisfies Record<string, Page>
@@ -63,7 +63,8 @@ const files = (...paths: string[]) => {
 const newTabs = (gone: Page) => gone.kind === 'new-tab'
 
 /** The own pages of a project that was removed. */
-const project = (root: string) => (gone: Page) => isProjectPage(gone) && gone.root === root
+const project = (root: string) => (gone: Page) =>
+  isProjectPage(gone) && gone.folder.projectRoot === root
 
 /** Steps back or forward, failing when there is no entry that way. */
 function go(from: PageHistory, offset: -1 | 1): PageHistory {
@@ -96,9 +97,10 @@ describe('samePage', () => {
     expect(isProjectPage(changes)).toBe(false)
   })
 
-  it('takes each own page of each project for another page', () => {
-    expect(samePage(page.tasks, { kind: 'tasks', root: '/G' })).toBe(true)
+  it('takes each own page of each project for another page, and in the row of each folder', () => {
+    expect(samePage(page.tasks, { kind: 'tasks', folder: { ...G } })).toBe(true)
     expect(samePage(page.tasks, page.H)).toBe(false)
+    expect(samePage(page.tasks, projectPage(worktree, 'tasks'))).toBe(false)
     expect(samePage(page.tasks, page.a)).toBe(false)
     expect(samePage(page.scheduled, page.tasks)).toBe(false)
     const { tasks, scheduled, a, n, settings } = page
@@ -143,7 +145,7 @@ describe('visit', () => {
   })
 
   it('adds nothing when the current entry is the page already', () => {
-    expect(visit(history(['s1', 'tasks', 's3'], 1), projectPage('/G', 'tasks'))).toEqual(
+    expect(visit(history(['s1', 'tasks', 's3'], 1), projectPage(G, 'tasks'))).toEqual(
       history(['s1', 'tasks'], 1),
     )
   })

@@ -6,7 +6,7 @@ import { queuedAgent } from '../../lib/agent-choices'
 import { useAgentTitle } from '../../lib/agent-title'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
-import { isBeingDeleted, useAppStore } from '../../store/app-store'
+import { isBeingDeleted, isInPane, useAppStore } from '../../store/app-store'
 import { noteWrittenIn } from '../../store/tasks-view-store'
 import type { WorkAgent, WorkItem } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
@@ -239,8 +239,10 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
  * `Actions`); and past a line its description, which scrolls by itself, the
  * rest staying in view. Once its agent started, the agent has more than half
  * of the height under that (see `TaskAgent`), and the user views its session
- * there as on the session's page. While its worktree is being deleted,
- * neither its agent nor what can be done with it shows.
+ * there as on the session's page; but while another pane shows the session in
+ * its own tab, it is there alone, as its terminal is in one place at a time.
+ * While its worktree is being deleted, neither its agent nor what can be done
+ * with it shows.
  */
 export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean }) {
   const t = useMessages()
@@ -252,10 +254,12 @@ export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean
   // What is typed while the title has the focus; `null` shows the saved title.
   const [typed, setTyped] = useState<string | null>(null)
   const description = useRef<DescriptionEditorHandle>(null)
-  const started = !deleting && (item.sessionId !== null || item.savedSessionId !== null)
+  const inPane = useAppStore((state) => isInPane(state, item.sessionId))
+  const started = item.sessionId !== null || item.savedSessionId !== null
+  const agentShown = started && !inPane && !deleting
 
   const setTaskSession = useAppStore((state) => state.setTaskSession)
-  const sessionId = started ? item.sessionId : null
+  const sessionId = deleting ? null : item.sessionId
   useEffect(() => {
     setTaskSession(sessionId)
     return () => setTaskSession(null)
@@ -312,7 +316,7 @@ export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean
       <div
         className={cn(
           'min-h-0 overflow-y-auto px-10 @max-[40rem]/task:px-6',
-          started ? 'pt-4 pb-5' : 'flex-1 cursor-text pt-6 pb-12',
+          agentShown ? 'pt-4 pb-5' : 'flex-1 cursor-text pt-6 pb-12',
         )}
         // A press under what is written writes at its end.
         onMouseDown={(event) => {
@@ -327,13 +331,13 @@ export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean
           markdown={issue.description}
           onChange={(markdown) => updateIssue(issue.id, { description: markdown })}
           escapeBlurs
-          large={!started}
+          large={!agentShown}
           mediaPlaceId={issue.id}
           className="max-w-184"
           testId="task-description"
         />
       </div>
-      {started && <TaskAgent item={item} focused={focused} />}
+      {agentShown && <TaskAgent item={item} focused={focused} />}
     </article>
   )
 }

@@ -13,7 +13,6 @@ import { isSubmitKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { draftOn, useNewTask } from '../../store/new-task-store'
-import { projectPageTab } from '../../store/pane-layout'
 import { branchUsable, type TaskDraft } from '../../store/task-draft'
 import { foldWorkGroup, showBesideTasks } from '../../store/tasks-view-store'
 import { DescriptionEditor, type DescriptionEditorHandle } from '../issues/description-editor'
@@ -191,7 +190,7 @@ function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
         if (projectRoot === root) return
         // Where the task went, to go on writing there.
         showBesideTasks(projectRoot, 'new')
-        useAppStore.getState().selectTab(projectRoot, projectPageTab('tasks'), false)
+        useAppStore.getState().showProjectPage(projectRoot, 'tasks')
       }),
     )
   }

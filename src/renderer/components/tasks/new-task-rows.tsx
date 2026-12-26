@@ -5,7 +5,6 @@ import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { useNewTask } from '../../store/new-task-store'
-import { projectPageTab } from '../../store/pane-layout'
 import { draftProject, type TaskDraft } from '../../store/task-draft'
 import { PriorityIcon } from '../issues/issue-icons'
 import { PriorityPicker } from '../issues/property-picker'
@@ -185,12 +184,12 @@ export function ProjectRow({ pageId, root, draft }: RowProps & { root: string })
     useNewTask.getState().edit(pageId, { projectId: projectId === pageId ? null : projectId })
   const add = async () => {
     await useAppStore.getState().addProject()
-    const { projects, sidebarProject, selectTab } = useAppStore.getState()
+    const { projects, sidebarProject, showProjectPage } = useAppStore.getState()
     // The window has gone to the project added, or to the one that was there already.
     const added = projects.find((candidate) => candidate.root === sidebarProject)
     if (added === undefined || added.id === pageId) return
     pick(added.id)
-    selectTab(root, projectPageTab('tasks'))
+    showProjectPage(root, 'tasks')
   }
   const name = project?.name ?? t.common.project
   return (

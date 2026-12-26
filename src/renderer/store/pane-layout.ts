@@ -14,16 +14,16 @@ import type { ProjectPageKind } from './page-history'
  * A tab: a session's, by its tab key (see `tabKey`), a file's, by the key of
  * its folder (see `folderKey`) and its path there, a web page's, by its
  * browser tab's id (see `browser-store.ts`), that of what the row's worktree
- * changed, by the root of the worktree's project, one of a project's own
- * pages, or a new tab's, by its page's id and the root of the row's project.
- * The last three are open for as long as they have their tab.
+ * changed, one of its project's own pages, or a new tab's, by its page's id.
+ * The last three also name the root of the row's project, and are open for as
+ * long as they have their tab.
  */
 export type PaneTab =
   | `session:${string}`
   | `file:${string}`
   | `browser:${string}`
   | `changes:${string}`
-  | `page:${ProjectPageKind}`
+  | `page:${ProjectPageKind}\0${string}`
   | `new-tab:${string}`
 
 export function sessionTab(key: string): PaneTab {
@@ -42,8 +42,8 @@ export function changesTab(projectRoot: string): PaneTab {
   return `changes:${projectRoot}`
 }
 
-export function projectPageTab(page: ProjectPageKind): PaneTab {
-  return `page:${page}`
+export function projectPageTab(page: ProjectPageKind, projectRoot: string): PaneTab {
+  return `page:${page}\0${projectRoot}`
 }
 
 export function newTabTab(id: string, projectRoot: string): PaneTab {
@@ -56,7 +56,7 @@ export type TabTarget =
   | { kind: 'file'; folder: string; path: string }
   | { kind: 'browser'; id: string }
   | { kind: 'changes'; projectRoot: string }
-  | { kind: 'page'; page: ProjectPageKind }
+  | { kind: 'page'; page: ProjectPageKind; projectRoot: string }
   | { kind: 'new-tab'; id: string; projectRoot: string }
 
 export function tabTarget(tab: PaneTab): TabTarget {
@@ -66,7 +66,8 @@ export function tabTarget(tab: PaneTab): TabTarget {
     return { kind: 'changes', projectRoot: tab.slice('changes:'.length) }
   }
   if (tab.startsWith('page:')) {
-    return { kind: 'page', page: tab.slice('page:'.length) as ProjectPageKind }
+    const [page, projectRoot] = tab.slice('page:'.length).split('\0') as [ProjectPageKind, string]
+    return { kind: 'page', page, projectRoot }
   }
   if (tab.startsWith('new-tab:')) {
     const [id, projectRoot] = tab.slice('new-tab:'.length).split('\0') as [string, string]
@@ -682,33 +683,28 @@ export function toggleZoom(layout: PaneLayout): PaneLayout {
 }
 
 /**
- * The root of the project that a tab of the row `strip` names, which only
- * those have that are open in the row's layout alone, for as long as they
- * have their tab: a worktree's changes, a project's own pages and a new tab.
- * `null` for the others.
+ * The root of the project that a tab names, which only those have that are
+ * open in their row's layout alone, for as long as they have their tab: a
+ * worktree's changes, a project's own pages and a new tab. `null` for the
+ * others.
  */
-export function tabProject(strip: string, tab: PaneTab): string | null {
+export function tabProject(tab: PaneTab): string | null {
   const target = tabTarget(tab)
-  if (target.kind === 'changes' || target.kind === 'new-tab') return target.projectRoot
-  return target.kind === 'page' ? strip : null
+  return 'projectRoot' in target ? target.projectRoot : null
 }
 
 /**
- * The layout of the row `strip` holding just the tabs `open` holds, and
- * those that are open there alone (see `tabProject`): without the others,
- * and with those it lacks in its focused pane, after the tabs there, but for
- * the sessions', which have tabs only once they are shown; panes without
- * tabs leave it. `null` once it has no tab.
+ * The layout of a row holding just the tabs `open` holds, and those that are
+ * open there alone (see `tabProject`): without the others, and with those it
+ * lacks in its focused pane, after the tabs there, but for the sessions',
+ * which have tabs only once they are shown; panes without tabs leave it.
+ * `null` once it has no tab.
  */
-export function withOpenTabs(
-  layout: PaneLayout,
-  open: readonly PaneTab[],
-  strip: string,
-): PaneLayout | null {
+export function withOpenTabs(layout: PaneLayout, open: readonly PaneTab[]): PaneLayout | null {
   const wanted = new Set(open)
   let kept = layout
   for (const tab of layoutTabs(layout)) {
-    if (!wanted.has(tab) && tabProject(strip, tab) === null) kept = removeTab(kept, tab)
+    if (!wanted.has(tab) && tabProject(tab) === null) kept = removeTab(kept, tab)
   }
   for (const [id, pane] of Object.entries(kept.panes)) {
     if (pane.tabs.length === 0) kept = removePane(kept, id)

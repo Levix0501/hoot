@@ -9,8 +9,6 @@ import { queuedAgent, setUpAgent } from '../lib/agent-choices'
 import { api } from '../lib/api'
 import { toast } from '../lib/toast'
 import { useAppStore } from './app-store'
-import { projectPage, samePage } from './page-history'
-import { projectPageTab } from './pane-layout'
 import {
   canName,
   canQueue,
@@ -277,7 +275,7 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
     },
 
     async start(pageId) {
-      const { projects, sendIssueToAgent, selectTab } = useAppStore.getState()
+      const { projects, sendIssueToAgent, showProjectPage } = useAppStore.getState()
       const root = projects.find((project) => project.id === pageId)?.root
       if (root === undefined) return false
       const issue = await handOn(pageId, messages().common.couldNotStartSession)
@@ -286,11 +284,12 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
       useWorkQueue.getState().enqueue(issue.id, issue.agent)
       const { currentPage } = useAppStore.getState()
       if (
-        samePage(currentPage, projectPage(root, 'tasks')) &&
+        currentPage?.kind === 'tasks' &&
+        currentPage.folder.projectRoot === root &&
         useTasksView.getState().shown[root] === 'new'
       ) {
         showBesideTasks(issue.projectRoot, issue.id)
-        selectTab(issue.projectRoot, projectPageTab('tasks'), false)
+        showProjectPage(issue.projectRoot, 'tasks')
       }
       startOver(pageId)
       return sendIssueToAgent(issue.id, issue.agent.id, { show: false })

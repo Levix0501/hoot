@@ -101,7 +101,7 @@ function SidebarPanel() {
  */
 function useTasksShown(): 'form' | 'task' | null {
   const root = useAppStore(({ currentPage }) =>
-    currentPage?.kind === 'tasks' ? currentPage.root : null,
+    currentPage?.kind === 'tasks' ? currentPage.folder.projectRoot : null,
   )
   const writing = useTasksView(({ shown }) => root !== null && shown[root] === 'new')
   return root === null ? null : writing ? 'form' : 'task'
@@ -159,7 +159,7 @@ function TasksItem() {
   )
 }
 
-/** The sidebar's Scheduled row, below Tasks: opens the project's scheduled tasks in a tab of the project's. */
+/** The sidebar's Scheduled row, below Tasks: opens the tab of the project's scheduled tasks. */
 function ScheduledItem() {
   const t = useMessages()
   const shown = useSidebarProject()

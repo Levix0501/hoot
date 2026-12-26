@@ -3,10 +3,10 @@ import { folderKey, type PanelFolder } from '../../shared/files'
 /** The pages a project has of its own: its tasks and its scheduled tasks. */
 export type ProjectPageKind = 'tasks' | 'scheduled'
 
-/** A project's own page, by the project's root, another computer's as `remotePath` makes it. */
+/** A project's own page, in the row of tabs of one of the project's folders. */
 export interface ProjectPage {
   kind: ProjectPageKind
-  root: string
+  folder: PanelFolder
 }
 
 /** What a worktree changed, by its root and its project's. */
@@ -58,8 +58,8 @@ export function changesPage(projectRoot: string, worktreePath: string): ChangesP
   return { kind: 'changes', projectRoot, worktreePath }
 }
 
-export function projectPage(root: string, kind: ProjectPageKind): ProjectPage {
-  return { kind, root }
+export function projectPage(folder: PanelFolder, kind: ProjectPageKind): ProjectPage {
+  return { kind, folder }
 }
 
 export function newTabPage(folder: PanelFolder, id: string): NewTabPage {
@@ -99,7 +99,7 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'new-tab' && b.id === a.id
     case 'tasks':
     case 'scheduled':
-      return b.kind === a.kind && b.root === a.root
+      return b.kind === a.kind && folderKey(b.folder) === folderKey(a.folder)
     case 'settings':
       return b.kind === 'settings'
   }

@@ -3,8 +3,7 @@ import type { ChatResult } from '../../shared/issue-chat'
 import type { IssueNames, IssueNaming } from '../../shared/issue-naming'
 import type { Issue, NewIssue } from '../../shared/issues'
 import { draftOn, useNewTask, type QueueLanding } from './new-task-store'
-import { projectPage, type Page } from './page-history'
-import { projectPageTab } from './pane-layout'
+import { projectPage, type Page, type ProjectPageKind } from './page-history'
 import { NO_DRAFT, type TaskDraft } from './task-draft'
 import { showBesideTasks, useTasksView } from './tasks-view-store'
 
@@ -33,7 +32,7 @@ const { kept, api, toast, app, agents, enqueue, setUpAgent } = vi.hoisted(() => 
       addIssue: vi.fn<(issue: NewIssue) => Promise<Issue | null>>(),
       sendIssueToAgent:
         vi.fn<(issueId: number, agentId: string, options: { show: boolean }) => Promise<boolean>>(),
-      selectTab: vi.fn<(strip: string, tab: string, focus: boolean) => void>(),
+      showProjectPage: vi.fn<(root: string, kind: ProjectPageKind) => void>(),
     },
     agents: { checking: false, usable: [] as { id: string }[], marked: null as string | null },
     enqueue: vi.fn<(issueId: number, agent: unknown) => void>(),
@@ -86,6 +85,10 @@ function asked() {
 /** What each project's Tasks page shows beside its list. */
 const beside = () => useTasksView.getState().shown
 
+/** A project's Tasks page, in the row of its own folder, or in that of a worktree. */
+const tasksOf = (projectRoot: string, worktreePath: string | null = null): Page =>
+  projectPage({ projectRoot, worktreePath }, 'tasks')
+
 /** Lands a task in the queue at once, as where motion is reduced. */
 const land: QueueLanding = (_issue, commit) => commit()
 
@@ -97,7 +100,7 @@ beforeEach(() => {
     usable: [{ id: 'claude' }, { id: 'codex' }],
     marked: null,
   })
-  Object.assign(app, { currentPage: projectPage(HOME, 'tasks'), issues: [] })
+  Object.assign(app, { currentPage: tasksOf(HOME), issues: [] })
   useTasksView.setState({ shown: { [HOME]: 'new' }, lastIssue: {} })
   useNewTask.setState({
     namer: null,
@@ -373,10 +376,18 @@ describe('starting a task', () => {
     expect(enqueue.mock.calls).toEqual([[7, queued('codex')]])
     expect(app.sendIssueToAgent.mock.calls).toEqual([[7, 'codex', { show: false }]])
     expect(beside()).toEqual({ [HOME]: 7 })
-    expect(app.selectTab.mock.calls).toEqual([[HOME, projectPageTab('tasks'), false]])
+    expect(app.showProjectPage.mock.calls).toEqual([[HOME, 'tasks']])
     expect(store()).toMatchObject({ drafts: {}, leaving: {}, handedOn: { 1: 1 } })
     sent.resolve(true)
     expect(await done).toBe(true)
+  })
+
+  it('has the issue take the place of the form in the row of a worktree too', async () => {
+    app.currentPage = tasksOf(HOME, '/worktrees/storefront/x')
+    store().edit(1, { title: 'Widen it' })
+    await store().start(1)
+    expect(beside()).toEqual({ [HOME]: 7 })
+    expect(app.showProjectPage.mock.calls).toEqual([[HOME, 'tasks']])
   })
 
   it('shows it on the page of its own project, the form staying as it was on the other', async () => {
@@ -384,17 +395,17 @@ describe('starting a task', () => {
     app.sendIssueToAgent.mockResolvedValueOnce(true)
     await store().start(1)
     expect(beside()).toEqual({ [HOME]: 'new', [DOCS]: 7 })
-    expect(app.selectTab.mock.calls).toEqual([[DOCS, projectPageTab('tasks'), false]])
+    expect(app.showProjectPage.mock.calls).toEqual([[DOCS, 'tasks']])
   })
 
   it('leaves the user where they went meanwhile, with its agent started', async () => {
     const elsewhere = [
       () => (app.currentPage = null),
-      () => (app.currentPage = projectPage(DOCS, 'tasks')),
+      () => (app.currentPage = tasksOf(DOCS)),
       () => showBesideTasks(HOME, 3),
     ]
     for (const go of elsewhere) {
-      app.currentPage = projectPage(HOME, 'tasks')
+      app.currentPage = tasksOf(HOME)
       showBesideTasks(HOME, 'new')
       store().edit(1, { title: 'Widen it' })
       const done = store().start(1)
@@ -402,7 +413,7 @@ describe('starting a task', () => {
       await done
     }
     expect(app.sendIssueToAgent).toHaveBeenCalledTimes(3)
-    expect(app.selectTab).not.toHaveBeenCalled()
+    expect(app.showProjectPage).not.toHaveBeenCalled()
     expect(beside()).toEqual({ [HOME]: 3 })
   })
 

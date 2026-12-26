@@ -105,8 +105,8 @@ function useShownLayout(strip: string): PaneLayout | null {
     useShallow((state) => browserTabIds(state.tabs, strip).map(browserTab)),
   )
   return useMemo(
-    () => shownLayout(raw, [...sessions, ...files, ...browsers], strip),
-    [raw, sessions, files, browsers, strip],
+    () => shownLayout(raw, [...sessions, ...files, ...browsers]),
+    [raw, sessions, files, browsers],
   )
 }
 
@@ -140,7 +140,7 @@ const SessionBody = memo(function SessionBody({
   )
 })
 
-/** The pages of a project's own: in the row of its own folder, whose key is its root. */
+/** The pages of a project's own, by the project's root. */
 const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string; focused: boolean }>> = {
   tasks: TasksPage,
   scheduled: ScheduledPage,
@@ -166,7 +166,7 @@ function PaneBody({
   if (target.kind === 'browser') return <BrowserBody id={target.id} />
   if (target.kind === 'page') {
     const Page = PROJECT_PAGES[target.page]
-    return <Page root={strip} focused={focused} />
+    return <Page root={target.projectRoot} focused={focused} />
   }
   if (target.kind === 'changes') {
     // The row is the worktree's, whose key is its path.

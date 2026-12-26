@@ -68,20 +68,24 @@ describe('tabs', () => {
       path: 'a/session:b',
     })
     expect(tabTarget(changesTab('C:\\G'))).toEqual({ kind: 'changes', projectRoot: 'C:\\G' })
-    expect(tabTarget(projectPageTab('tasks'))).toEqual({ kind: 'page', page: 'tasks' })
+    expect(tabTarget(projectPageTab('tasks', 'C:\\G'))).toEqual({
+      kind: 'page',
+      page: 'tasks',
+      projectRoot: 'C:\\G',
+    })
     expect(tabTarget(newTabTab('7', 'C:\\G'))).toEqual({
       kind: 'new-tab',
       id: '7',
       projectRoot: 'C:\\G',
     })
-    expect([a, f, projectPageTab('tasks'), n].map(isNewTab)).toEqual([false, false, false, true])
+    const tasks = projectPageTab('tasks', '/G')
+    expect([a, f, tasks, n].map(isNewTab)).toEqual([false, false, false, true])
   })
 
   it('name the project of what is open in the layout alone', () => {
-    expect(tabProject('/W/G/x', changesTab('/G'))).toBe('/G')
-    expect(tabProject('/W/G/x', n)).toBe('/G')
-    expect(tabProject('/G', projectPageTab('scheduled'))).toBe('/G')
-    expect([a, f, browserTab('1')].map((tab) => tabProject('/G', tab))).toEqual([null, null, null])
+    const own = [changesTab('/G'), projectPageTab('scheduled', '/G'), n]
+    expect(own.map(tabProject)).toEqual(['/G', '/G', '/G'])
+    expect([a, f, browserTab('1')].map(tabProject)).toEqual([null, null, null])
   })
 })
 
@@ -437,30 +441,30 @@ describe('focus', () => {
 
 describe('withOpenTabs', () => {
   it('drops tabs that closed and adds the ones missing to the focused pane', () => {
-    const layout = withOpenTabs(twoPanes(), [a, f], '/G')!
+    const layout = withOpenTabs(twoPanes(), [a, f])!
     expect(paneOrder(layout)).toEqual(['p1'])
     expect(layout.panes.p1).toEqual({ tabs: [a, f], active: a })
   })
 
   it('drops panes without tabs, and gives up once nothing is left', () => {
     const empty = splitPane(onePane(a), 'p1', 'right', 'p2')
-    expect(paneOrder(withOpenTabs(empty, [a], '/G')!)).toEqual(['p1'])
-    expect(withOpenTabs(onePane(a), [], '/G')).toBeNull()
+    expect(paneOrder(withOpenTabs(empty, [a])!)).toEqual(['p1'])
+    expect(withOpenTabs(onePane(a), [])).toBeNull()
   })
 
   it('adds no tab for a session, which has one only once it was shown', () => {
-    expect(withOpenTabs(newLayout('p1'), [b, c], '/G')).toBeNull()
+    expect(withOpenTabs(newLayout('p1'), [b, c])).toBeNull()
     const layout = onePane(a)
-    expect(withOpenTabs(layout, [a, b], '/G')).toBe(layout)
+    expect(withOpenTabs(layout, [a, b])).toBe(layout)
   })
 
   it("keeps the tabs of changes, a project's own pages and new ones, open there alone", () => {
-    const pages = [projectPageTab('scheduled'), changesTab('/G'), n]
+    const pages = [projectPageTab('scheduled', '/G'), changesTab('/G'), n]
     const layout = onePane(pages[0]!, a, pages[1]!, pages[2]!)
-    expect(withOpenTabs(layout, [a], '/G')).toBe(layout)
-    expect(layoutTabs(withOpenTabs(layout, [f], '/G')!)).toEqual([...pages, f])
-    expect(layoutTabs(withOpenTabs(layout, [], '/G')!)).toEqual(pages)
-    expect(withOpenTabs(removeTab(onePane(n), n), [], '/G')).toBeNull()
+    expect(withOpenTabs(layout, [a])).toBe(layout)
+    expect(layoutTabs(withOpenTabs(layout, [f])!)).toEqual([...pages, f])
+    expect(layoutTabs(withOpenTabs(layout, [])!)).toEqual(pages)
+    expect(withOpenTabs(removeTab(onePane(n), n), [])).toBeNull()
   })
 })
 

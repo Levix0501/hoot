@@ -6,17 +6,12 @@ import {
   NAMED_TEXT_LENGTH,
   parseNames,
 } from './issue-namer-protocol'
-import { ISSUE_WRITER_PROMPT } from './issue-writer-protocol'
 
 /** The names a reply gives, as `parseNames` reads them. */
 const names = (title: string, priority: number, branch: string | null) => ({
   kind: 'issue',
   issue: { title, project: null, priority, branch, description: '' },
 })
-
-/** How a prompt has an agent judge a priority and name a branch, a line a rule. */
-const rules = (prompt: string): string[] =>
-  prompt.split('\n').filter((line) => /^ {2}- |^- branch:/.test(line))
 
 /** The branch read from a reply that names `written`. */
 const branchOf = (written: string): string | null => {
@@ -26,26 +21,22 @@ const branchOf = (written: string): string | null => {
 }
 
 describe('issueNamerInstructions', () => {
-  const FORM = /<issue>\n[\s\S]*?\n<\/issue>/
+  it('are the prompt, Hoot’s own or the user’s, and the form Hoot reads the names from', () => {
+    for (const prompt of [ISSUE_NAMER_PROMPT, 'Short titles.']) {
+      const instructions = issueNamerInstructions(prompt)
+      expect(instructions.startsWith(`${prompt}\n\n`)).toBe(true)
+      const reply = instructions
+        .slice(prompt.length)
+        .replace(/(?<=<title>).*(?=<\/title>)/, 'Widen the coupon field')
+        .replace(/(?<=<priority>).*(?=<\/priority>)/, 'medium')
+        .replace(/(?<=<branch>).*(?=<\/branch>)/, 'fix/coupon-field')
+      expect(parseNames(reply)).toEqual(names('Widen the coupon field', 3, 'fix/coupon-field'))
+    }
+  })
 
-  it('are the prompt as it is, where it names the form Hoot reads the names from', () => {
-    expect(issueNamerInstructions(ISSUE_NAMER_PROMPT)).toBe(ISSUE_NAMER_PROMPT)
+  it('are a prompt of the user’s as it is, where it names the form itself', () => {
     const own = 'Short titles.\n\n<title>...</title>'
     expect(issueNamerInstructions(own)).toBe(own)
-  })
-
-  it('name the same form after a prompt of the user’s that names none', () => {
-    const instructions = issueNamerInstructions('Short titles.')
-    expect(instructions.startsWith('Short titles.\n\n')).toBe(true)
-    expect(FORM.exec(instructions)?.[0]).toBe(FORM.exec(ISSUE_NAMER_PROMPT)?.[0])
-  })
-
-  it('judge a priority and name a branch as the agent that writes issues does', () => {
-    const writer = rules(ISSUE_WRITER_PROMPT)
-    expect(rules(ISSUE_NAMER_PROMPT)).toHaveLength(5)
-    for (const rule of rules(ISSUE_NAMER_PROMPT)) {
-      expect(writer.some((line) => line.startsWith(rule))).toBe(true)
-    }
   })
 })
 
@@ -54,7 +45,7 @@ const given = (description: string): string =>
   composeNaming({ project: null, title: '', description, attachments: [] })
 
 describe('composeNaming', () => {
-  it('puts the description alone where nothing else is known', () => {
+  it('asks for the names of the description alone where nothing else is known', () => {
     expect(
       composeNaming({
         project: null,
@@ -62,7 +53,7 @@ describe('composeNaming', () => {
         description: '\nThe coupon field is too narrow.\n\n',
         attachments: [],
       }),
-    ).toBe('<description>\nThe coupon field is too narrow.\n</description>')
+    ).toBe('<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.')
   })
 
   it('names the project, what the description shows and the title the user gave it, then the description', () => {
@@ -91,6 +82,8 @@ describe('composeNaming', () => {
         '<description>',
         'It cuts long codes off.',
         '</description>',
+        '',
+        'Name this task.',
       ].join('\n'),
     )
   })
@@ -99,14 +92,14 @@ describe('composeNaming', () => {
     const log = 'x'.repeat(NAMED_TEXT_LENGTH)
     const text = given(`Start${log}Middle${log}End`)
     expect(text).toMatch(
-      /^<description>\nStartx+\n\n\[The middle [^\]]+\]\n\nx+End\n<\/description>$/,
+      /^<description>\nStartx+\n\n\[The middle [^\]]+\]\n\nx+End\n<\/description>\n\nName this task\.$/,
     )
-    expect(text.length).toBeLessThan(NAMED_TEXT_LENGTH + 100)
+    expect(text.length).toBeLessThan(NAMED_TEXT_LENGTH + 200)
   })
 
   it('gives a description whole up to that length', () => {
     const whole = 'x'.repeat(NAMED_TEXT_LENGTH)
-    expect(given(`\n${whole}\n`)).toBe(`<description>\n${whole}\n</description>`)
+    expect(given(`\n${whole}\n`)).toBe(`<description>\n${whole}\n</description>\n\nName this task.`)
   })
 
   it('leaves no half of a character where it cuts a long description', () => {

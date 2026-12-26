@@ -45,8 +45,9 @@ import type { SessionWriterAgent } from './writer-agent'
  * folder of Codex's own, the writer's (see `CodexWriterOptions.homeFolder`);
  * on Codex's own sign-in, into the user's, where that sign-in is, so that
  * the instructions the user gave Codex in that folder's AGENTS.md, which
- * nothing else keeps out, come with each message. One that is only asked has
- * no tool at all, and Codex keeps nothing of it.
+ * nothing else keeps out, come with each message. One that names an issue or
+ * is only asked has no tool at all, and Codex keeps nothing of what is only
+ * asked.
  */
 
 /** The largest picture shown to the model with a message, as Codex reads it in whole. */
@@ -80,8 +81,8 @@ const FEATURES_OFF = [
   'shell_snapshot',
 ]
 
-/** What one that is only asked goes without too: Codex's tools. */
-const ASKED_FEATURES_OFF = [...FEATURES_OFF, 'shell_tool', 'view_image']
+/** What one that writes no issue goes without: those, and Codex's tools. */
+const TOOLS_OFF_TOO = [...FEATURES_OFF, 'shell_tool', 'view_image']
 
 /** The settings of a run, beside its provider, model and profile. */
 const SETTINGS = [
@@ -160,7 +161,7 @@ export function codexWriterArguments(run: {
     '--ignore-user-config',
     '--ignore-rules',
     ...(run.job === 'ask' ? ['--ephemeral'] : []),
-    ...(run.job === 'ask' ? ASKED_FEATURES_OFF : FEATURES_OFF).flatMap((feature) => [
+    ...(run.job === 'write' ? FEATURES_OFF : TOOLS_OFF_TOO).flatMap((feature) => [
       '--disable',
       feature,
     ]),

@@ -389,7 +389,7 @@ describe('IssueWriter', () => {
     expect(created?.body).not.toHaveProperty('permissions')
     const prompt = fake.requests.find((request) => request.route.endsWith('/prompt'))
     expect(prompt?.body).toEqual({
-      text: `<project>storefront</project>\n\n<attachments>\n- a.png (picture, shown with this message): ${picture}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+      text: `<project>storefront</project>\n\n<attachments>\n- a.png (picture, shown with this message): ${picture}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.`,
       files: [{ uri: pathToFileURL(picture).href, name: 'a.png' }],
     })
   })

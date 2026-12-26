@@ -43,8 +43,8 @@ import { turnText, type WriterJob } from './turns'
  * their hooks, plugins, permissions and instructions, without MCP servers,
  * skills and commands, with nothing but its tools that look at files, and in
  * a folder of its own that holds nothing, so that it can look at what is
- * attached alone. One that is only asked has no tool at all, and Claude Code
- * keeps nothing of it.
+ * attached alone. One that names an issue or is only asked has no tool at
+ * all, and Claude Code keeps nothing of what is only asked.
  */
 
 /**
@@ -54,7 +54,7 @@ import { turnText, type WriterJob } from './turns'
  */
 const REQUEST_TRIES = 3
 
-/** The tools of Claude Code's the agent has: those that look at files. */
+/** The tools of Claude Code's the agent has to write an issue: those that look at files. */
 const LOOKING_TOOLS = 'Read,Grep,Glob'
 
 /** The largest picture shown to the model with a message, as Claude Code reads it in whole. */
@@ -159,7 +159,7 @@ export function claudeWriterArguments(run: {
     '--strict-mcp-config',
     '--disable-slash-commands',
     '--tools',
-    run.job === 'ask' ? '' : LOOKING_TOOLS,
+    run.job === 'write' ? LOOKING_TOOLS : '',
     ...(run.job === 'ask' ? ['--no-session-persistence'] : []),
     '--permission-mode',
     'dontAsk',

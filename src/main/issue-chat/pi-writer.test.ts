@@ -442,9 +442,12 @@ describe('piWriterArguments', () => {
     expect(resumed).not.toContain('--thinking')
   })
 
-  it('gives what is only asked no tool, and has Pi keep no session of it', () => {
+  it('gives what is named or only asked no tool, and has Pi keep no session of the latter', () => {
+    const named = piWriterArguments({ ...base, job: 'name' })
     const asked = piWriterArguments({ ...base, job: 'ask' })
     const written = piWriterArguments(base)
+    expect(named.filter((arg) => !written.includes(arg))).toEqual(['--no-tools'])
+    expect(written.filter((arg) => !named.includes(arg))).toEqual(['--tools', 'read,grep,find,ls'])
     expect(asked.filter((arg) => !written.includes(arg))).toEqual(['--no-tools', '--no-session'])
     expect(written.filter((arg) => !asked.includes(arg))).toEqual([
       '--tools',
@@ -601,7 +604,7 @@ describe('PiIssueWriter', () => {
     expect(JSON.parse(run?.readable ?? '[]')).toEqual([work])
     expect(run?.args.slice(run.args.indexOf('--'))).toEqual(['--', `@${shot}`])
     expect(run?.message).toBe(
-      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, shown with this message): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, shown with this message): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.`,
     )
   })
 

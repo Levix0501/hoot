@@ -16,16 +16,16 @@ const PRIORITY_WORDS = ['none', 'urgent', 'high', 'medium', 'low'] as const
 /** The longest title an agent is asked for. */
 export const TITLE_LENGTH = 70
 
-/** How an agent is asked to judge an issue's priority, whether it writes the issue or names it. */
-export const PRIORITY_RULE = `- priority: how soon the work should be done: urgent, high, medium or low. When the user says how urgent or important it is, take that. Otherwise judge it yourself from what the issue is:
+/** How the agent is asked to judge an issue's priority. */
+const PRIORITY_RULE = `- priority: how soon the work should be done: urgent, high, medium or low. When the user says how urgent or important it is, take that. Otherwise judge it yourself from what the issue is:
   - urgent: the project or one of its main uses stops working, or data is lost, corrupted or exposed, as in "the app crashes when it starts".
   - high: something people rely on is broken or wrong, as in "the cart adds tax twice".
   - medium: something smaller is broken, or something is to be added or changed, as in "add a dark mode to the settings page".
   - low: polish, such as how something looks or reads, tidying up or a small convenience, as in "the toolbar icons are not lined up".
   It is none only when the user asks for no priority.`
 
-/** How an agent is asked to name an issue's branch, whether it writes the issue or names it. */
-export const BRANCH_RULE = `- branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name.`
+/** How the agent is asked to name an issue's branch. */
+const BRANCH_RULE = `- branch: the Git branch the work goes on: its type, a slash, and two to five lowercase English words joined by hyphens that name the work, as \`fix/coupon-field-width\`. The type is feat for something new, fix for something broken, else docs, style, refactor, perf, test, build, ci or chore. Always in English, whatever language the user writes in. When the user names the branch, take their name.`
 
 /** The instructions of the agent that writes issues, unless the user wrote their own (see `issueWriterInstructions`). */
 export const ISSUE_WRITER_PROMPT = `You are the issue writer of Hoot, a desktop app that hands issues to coding agents. The user tells you what they need in one of their projects. You write it down as one issue, for a coding agent to take.

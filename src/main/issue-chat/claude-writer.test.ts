@@ -384,7 +384,7 @@ describe('ClaudeIssueWriter', () => {
     ])
   })
 
-  it('names an issue the user wrote, told so instead, with its pictures shown and no folder to look in', async () => {
+  it('names an issue the user wrote, told so instead, with its pictures shown and no tool or folder to look in', async () => {
     plan({ kind: 'answer', reply: NAMES })
     const picture = path.join(folder, 'a.png')
     fs.writeFileSync(picture, 'picture')
@@ -394,10 +394,11 @@ describe('ClaudeIssueWriter', () => {
     ).resolves.toEqual(NAMED)
     const [run] = runs()
     expect(run?.args[run.args.indexOf('--system-prompt') + 1]).toBe('Name it.')
+    expect(run?.args[run.args.indexOf('--tools') + 1]).toBe('')
     expect(addedFolders(run!)).toEqual([])
     const [said, shown] = run!.message.message.content
     expect(said?.text).toBe(
-      `<project>storefront</project>\n\n<attachments>\n- a.png (picture, shown with this message): ${picture}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+      `<project>storefront</project>\n\n<attachments>\n- a.png (picture, shown with this message): ${picture}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.`,
     )
     expect(shown).toMatchObject({ type: 'image' })
   })

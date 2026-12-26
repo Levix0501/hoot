@@ -500,7 +500,7 @@ describe('AntigravityIssueWriter', () => {
     expect(run?.agentFile).toBe(antigravityAgentFile('name', 'Name it.'))
     expect(run?.settings.permissions.allow).toEqual([])
     expect(run?.message.message.content).toBe(
-      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, not shown): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, not shown): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.`,
     )
   })
 

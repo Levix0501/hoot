@@ -429,15 +429,14 @@ describe('codexWriterArguments', () => {
     expect(resumed.join(' ')).not.toContain('model_reasoning_effort')
   })
 
-  it('leaves out Codex’s tools too, and its record, for what is only asked', () => {
-    const asked = codexWriterArguments({ ...base, job: 'ask' })
+  it('leaves out Codex’s tools too for what is named or only asked, and its record for the latter', () => {
     const written = codexWriterArguments(base)
-    expect(asked.filter((arg) => !written.includes(arg))).toEqual([
-      '--ephemeral',
-      'shell_tool',
-      'view_image',
-    ])
-    expect(asked[asked.indexOf('view_image') - 1]).toBe('--disable')
+    const added = (job: 'name' | 'ask') =>
+      codexWriterArguments({ ...base, job }).filter((arg) => !written.includes(arg))
+    expect(added('name')).toEqual(['shell_tool', 'view_image'])
+    expect(added('ask')).toEqual(['--ephemeral', 'shell_tool', 'view_image'])
+    const named = codexWriterArguments({ ...base, job: 'name' })
+    expect(named[named.indexOf('view_image') - 1]).toBe('--disable')
   })
 })
 
@@ -686,7 +685,7 @@ describe('CodexIssueWriter', () => {
     expect(values(run, '--add-dir')).toEqual([])
     expect(values(run, '-i')).toEqual([shot])
     expect(run?.message).toBe(
-      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, shown with this message): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>`,
+      `<project>storefront</project>\n\n<attachments>\n- shot.png (picture, shown with this message): ${shot}\n</attachments>\n\n<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.`,
     )
   })
 

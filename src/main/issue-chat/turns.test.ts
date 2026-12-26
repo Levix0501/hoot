@@ -77,10 +77,10 @@ describe('turnText', () => {
   it('puts an issue to be named by its project and what the user wrote, without the other projects', async () => {
     const turn = await naming({ title: 'Widen it' })
     expect(turnText(turn, [])).toBe(
-      '<project>storefront</project>\n\n<title>Widen it</title>\n\n<description>\nThe coupon field is too narrow.\n</description>',
+      '<project>storefront</project>\n\n<title>Widen it</title>\n\n<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.',
     )
     expect(turnText(await naming({ projectId: null }), [])).toBe(
-      '<description>\nThe coupon field is too narrow.\n</description>',
+      '<description>\nThe coupon field is too narrow.\n</description>\n\nName this task.',
     )
   })
 

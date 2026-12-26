@@ -43,10 +43,11 @@ import type { SessionWriterAgent } from './writer-agent'
  * works in, with nothing but its tools that look at files, which the
  * extension Hoot gives Pi keeps to the folder it works in, which holds
  * nothing, and the folders of what is attached (see `toolBlock`). One that
- * is only asked has no tool at all, and Pi keeps nothing of it.
+ * names an issue or is only asked has no tool at all, and Pi keeps nothing
+ * of what is only asked.
  */
 
-/** The tools of Pi's the agent has: those that look at files. */
+/** The tools of Pi's the agent has to write an issue: those that look at files. */
 const LOOKING_TOOLS = 'read,grep,find,ls'
 
 /** The largest picture shown to the model with a message, as Pi reads it in whole. */
@@ -178,7 +179,7 @@ export function piWriterArguments(run: {
     '--no-themes',
     '--no-context-files',
     '--no-approve',
-    ...(run.job === 'ask' ? ['--no-tools'] : ['--tools', LOOKING_TOOLS]),
+    ...(run.job === 'write' ? ['--tools', LOOKING_TOOLS] : ['--no-tools']),
     '--system-prompt',
     run.instructions,
     // Without the user's own addition to Pi's instructions.

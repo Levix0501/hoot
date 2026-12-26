@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   browserKeyOf,
   isBrowserAddress,
+  isDevToolsKey,
   isLoopbackLink,
   notesParts,
   BROWSER_COMMANDS_HINT,
@@ -177,5 +178,18 @@ describe('browserKeyOf', () => {
     ]) {
       expect(browserKeyOf(input, 'meta')).toBeNull()
     }
+  })
+})
+
+describe('isDevToolsKey', () => {
+  it("is Chrome's key for them on each system", () => {
+    const mac = press('ˆ', 'KeyI', { meta: true, alt: true })
+    const windows = press('I', 'KeyI', { control: true, shift: true })
+    expect(isDevToolsKey(mac, 'meta')).toBe(true)
+    expect(isDevToolsKey(windows, 'ctrl')).toBe(true)
+    expect(isDevToolsKey(windows, 'meta')).toBe(false)
+    expect(isDevToolsKey(mac, 'ctrl')).toBe(false)
+    expect(isDevToolsKey(press('i', 'KeyI', { meta: true }), 'meta')).toBe(false)
+    expect(isDevToolsKey(press('ç', 'KeyC', { meta: true, alt: true }), 'meta')).toBe(false)
   })
 })

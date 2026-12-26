@@ -529,6 +529,7 @@ export const zhTW: Messages = {
     reload: '重新載入',
     stop: '停止',
     annotate: '加註解',
+    inspect: '檢查',
     send: '傳送',
     showSession: '顯示',
     answerFirst: (session) => `請先回應「${session}」`,

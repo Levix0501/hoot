@@ -1,12 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { session, type BrowserWindow, type NativeImage } from 'electron'
-import { BROWSER_PARTITION, browserKeyOf, isBrowserAddress } from '../../shared/browser'
+import { Menu, session, type BrowserWindow, type NativeImage } from 'electron'
+import {
+  BROWSER_PARTITION,
+  browserKeyOf,
+  isBrowserAddress,
+  isDevToolsKey,
+} from '../../shared/browser'
 import { IpcChannel } from '../../shared/ipc'
 import { primaryModifierFor } from '../../shared/shortcuts'
 import { GIVEN_MEDIA_FOLDER } from '../issues/issue-media'
 import { temporaryFolderOf } from '../session/temporary-folder'
+import { pageMenu } from './page-menu'
 import { watchBrowserPage } from './page-watches'
 
 /** The permissions a browser tab's page is given: writing text a page's copy button copies. */
@@ -45,8 +51,9 @@ function setUpBrowserSession(): void {
  * http and https addresses, and a page it opens, as a link with a target or
  * with ⌘ held does, opens in a browser tab of its own. Hoot's session
  * shortcuts, ⌘R and ⌘L pressed while a page has the keyboard focus go to the
- * window instead (see `browserKeyOf`). What hoot's browser commands tell of
- * each page is kept from when it attaches (see `watchBrowserPage`).
+ * window instead (see `browserKeyOf`), and a page has a menu of its own (see
+ * `pageMenu`). What hoot's browser commands tell of each page is kept from
+ * when it attaches (see `watchBrowserPage`).
  */
 export function setUpBrowserTabs(window: BrowserWindow, preload: string): void {
   setUpBrowserSession()
@@ -73,7 +80,7 @@ export function setUpBrowserTabs(window: BrowserWindow, preload: string): void {
     })
   })
   const modifier = primaryModifierFor(process.platform)
-  host.on('did-attach-webview', (_event, guest) => {
+  host.on('did-attach-webview', (_attached, guest) => {
     watchBrowserPage(guest)
     guest.setWindowOpenHandler(({ url, disposition }) => {
       if (isBrowserAddress(url) && !host.isDestroyed()) {
@@ -87,10 +94,15 @@ export function setUpBrowserTabs(window: BrowserWindow, preload: string): void {
     guest.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return
       const key = browserKeyOf(input, modifier)
-      if (key === null || host.isDestroyed()) return
+      if (host.isDestroyed()) return
+      if (key !== null) host.send(IpcChannel.browserKey, guest.id, key)
+      else if (isDevToolsKey(input, modifier)) guest.toggleDevTools()
+      else return
       event.preventDefault()
-      host.send(IpcChannel.browserKey, guest.id, key)
     })
+    guest.on('context-menu', (_event, target) =>
+      Menu.buildFromTemplate(pageMenu(guest, target)).popup({ window }),
+    )
   })
 }
 

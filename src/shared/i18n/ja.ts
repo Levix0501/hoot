@@ -548,6 +548,7 @@ export const ja: Messages = {
     reload: '再読み込み',
     stop: '停止',
     annotate: 'メモを付ける',
+    inspect: '検証',
     send: '送信',
     showSession: '表示',
     answerFirst: (session) => `先に「${session}」に回答してください`,

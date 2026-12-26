@@ -539,6 +539,7 @@ export const ko: Messages = {
     reload: '새로 고침',
     stop: '중지',
     annotate: '메모 달기',
+    inspect: '검사',
     send: '보내기',
     showSession: '보기',
     answerFirst: (session) => `먼저 ‘${session}’에 응답하세요`,

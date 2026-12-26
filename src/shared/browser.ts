@@ -159,6 +159,16 @@ export interface BrowserKeyInput {
   shift: boolean
 }
 
+/**
+ * Whether a key press shows or hides the developer tools of a browser tab's
+ * page, as in a browser: ⌥⌘I, or Ctrl+Shift+I on Windows.
+ */
+export function isDevToolsKey(input: BrowserKeyInput, modifier: PrimaryModifier): boolean {
+  const { code, meta, control, alt, shift } = input
+  if (code !== 'KeyI') return false
+  return modifier === 'meta' ? meta && alt && !control && !shift : control && shift && !alt && !meta
+}
+
 /** What Hoot does for a key pressed in a browser tab's page; `null` for a key the page takes. */
 export function browserKeyOf(input: BrowserKeyInput, modifier: PrimaryModifier): BrowserKey | null {
   const event = {

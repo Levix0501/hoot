@@ -550,6 +550,7 @@ export const es: Messages = {
     reload: 'Recargar',
     stop: 'Detener',
     annotate: 'Anotar',
+    inspect: 'Inspeccionar',
     send: 'Enviar',
     showSession: 'Ver sesión',
     answerFirst: (session) => `Responde primero a “${session}”`,

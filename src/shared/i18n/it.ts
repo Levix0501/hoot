@@ -558,6 +558,7 @@ export const it: Messages = {
     reload: 'Ricarica',
     stop: 'Interrompi',
     annotate: 'Annota',
+    inspect: 'Ispeziona',
     send: 'Invia',
     showSession: 'Mostra',
     answerFirst: (session) => `Rispondi prima a “${session}”`,

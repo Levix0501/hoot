@@ -573,6 +573,7 @@ export const ru: Messages = {
     reload: 'Перезагрузить',
     stop: 'Остановить',
     annotate: 'Заметки',
+    inspect: 'Просмотреть код',
     send: 'Отправить',
     showSession: 'Показать',
     answerFirst: (session) => `Сначала ответьте в сессии «${session}»`,

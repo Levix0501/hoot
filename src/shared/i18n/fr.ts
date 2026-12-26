@@ -567,6 +567,7 @@ export const fr: Messages = {
     reload: 'Recharger',
     stop: 'Arrêter',
     annotate: 'Annoter',
+    inspect: 'Inspecter',
     send: 'Envoyer',
     showSession: 'Afficher',
     answerFirst: (session) => `Répondez d’abord à ${quoted(session)}`,

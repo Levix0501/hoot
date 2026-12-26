@@ -565,6 +565,7 @@ export const ptBR: Messages = {
     reload: 'Recarregar',
     stop: 'Parar',
     annotate: 'Anotar',
+    inspect: 'Inspecionar',
     send: 'Enviar',
     showSession: 'Mostrar',
     answerFirst: (session) => `Responda primeiro à sessão “${session}”`,

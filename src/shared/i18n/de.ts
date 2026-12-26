@@ -564,6 +564,7 @@ export const de: Messages = {
     reload: 'Neu laden',
     stop: 'Laden stoppen',
     annotate: 'Annotieren',
+    inspect: 'Untersuchen',
     send: 'Senden',
     showSession: 'Anzeigen',
     answerFirst: (session) => `Zuerst in „${session}“ antworten`,

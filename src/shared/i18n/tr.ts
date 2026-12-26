@@ -561,6 +561,7 @@ export const tr: Messages = {
     reload: 'Yeniden Yükle',
     stop: 'Durdur',
     annotate: 'Not ekle',
+    inspect: 'İncele',
     send: 'Gönder',
     showSession: 'Göster',
     answerFirst: (session) => `Önce “${session}” oturumunu yanıtlayın`,

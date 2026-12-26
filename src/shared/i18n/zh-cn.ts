@@ -530,6 +530,7 @@ export const zhCN: Messages = {
     reload: '重新加载',
     stop: '停止',
     annotate: '批注',
+    inspect: '检查',
     send: '发送',
     showSession: '显示',
     answerFirst: (session) => `请先回答“${session}”`,

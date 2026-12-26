@@ -573,6 +573,7 @@ export const en = {
     reload: 'Reload',
     stop: 'Stop',
     annotate: 'Annotate',
+    inspect: 'Inspect',
     send: 'Send',
     showSession: 'Show',
     answerFirst: (session: string) => `Answer “${session}” first`,

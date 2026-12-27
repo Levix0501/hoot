@@ -51,7 +51,7 @@ import {
 import type { Identity, RemoteStore, StoredComputer } from './remote-store'
 
 /** How long to wait before each try to connect again, the last over and over. */
-const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000]
+export const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000]
 
 /** How long connecting, through the TLS handshake, may take. */
 const CONNECT_TIMEOUT_MS = 10_000
@@ -104,14 +104,21 @@ async function awaitAnswer(name: string, answer: Promise<unknown>, timeoutMs: nu
 /**
  * Opens a TLS connection of `protocol` to an address, and gives the
  * fingerprint of the certificate the other end showed, which the caller
- * checks: no one signed it.
+ * checks: no one signed it. `servername` says who is asked for there, when
+ * the address is a relay's (see `src/shared/relay.ts`).
  */
-function open(address: RemoteAddress, identity: Identity, protocol: string): Promise<Opened> {
+export function open(
+  address: RemoteAddress,
+  identity: Identity,
+  protocol: string,
+  servername?: string,
+): Promise<Opened> {
   return new Promise((resolve) => {
     let settled = false
     const socket = tls.connect({
       host: address.host,
       port: address.port,
+      servername,
       key: identity.key,
       cert: identity.cert,
       minVersion: 'TLSv1.3',

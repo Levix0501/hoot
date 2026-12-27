@@ -12,11 +12,13 @@ import type { QueuedIssue } from '../../shared/work-queue'
 import {
   DEFAULT_REMOTE_PORT,
   formatAddress,
+  formatRelayAddress,
   PAIRING_CODE_LENGTH,
   PAIRING_CODE_LIFETIME_MS,
   pairingLink,
   REMOTE_PROTOCOL_VERSION,
   type PairedComputer,
+  type RemoteAddress,
   type RemoteProject,
   type SharingState,
 } from '../../shared/remote'
@@ -24,6 +26,7 @@ import { windowsPtyFor, type WindowsPty } from '../../shared/windows-pty'
 import { fingerprintOf } from './certificate'
 import { readLines, writeLine } from './lines'
 import { pairAsHost, PAIRING_PROTOCOL } from './pairing'
+import { RelayLink } from './relay-link'
 import {
   CALL_TIMEOUT_MS,
   CLIENT_EVENTS,
@@ -53,8 +56,11 @@ const HANDSHAKE_TIMEOUT_MS = 10_000
 /** How many codes may be tried while pairing is open, before it stops. */
 export const MAX_PAIRING_GUESSES = 5
 
-/** How many connections may be open at once, from any computers, and from one address. */
-const MAX_CONNECTIONS = 64
+/**
+ * How many connections may be open at once, from any computers, and from one
+ * address: so many over the network, and as many through the relay.
+ */
+export const MAX_CONNECTIONS = 64
 export const MAX_CONNECTIONS_PER_ADDRESS = 8
 
 /** What a paired computer's window does as a viewer of the host's sessions and files. */
@@ -158,6 +164,8 @@ interface Session {
 /** The code shown while pairing, and how many times it was tried. */
 interface Pairing {
   code: string
+  /** What the link holds to pair through the relay with, instead of the code. */
+  secret: string
   expiresAt: number
   guesses: number
   timer: NodeJS.Timeout
@@ -165,6 +173,37 @@ interface Pairing {
 
 function newCode(): string {
   return String(crypto.randomInt(0, 10 ** PAIRING_CODE_LENGTH)).padStart(PAIRING_CODE_LENGTH, '0')
+}
+
+/**
+ * The connections that came one way, over the network or through the relay,
+ * from before their handshakes. Each way has its own, so that those who come
+ * through the relay, as anyone may, take no place of those on the network.
+ */
+class Connections {
+  private readonly open = new Set<Socket>()
+  /** How many of them each address has. */
+  private readonly perAddress = new Map<string, number>()
+
+  /** Takes a connection in from `address`, unless there are too many. Says whether it did. */
+  add(socket: Socket, address: string): boolean {
+    const others = this.perAddress.get(address) ?? 0
+    if (this.open.size >= MAX_CONNECTIONS || others >= MAX_CONNECTIONS_PER_ADDRESS) return false
+    this.open.add(socket)
+    this.perAddress.set(address, others + 1)
+    socket.once('close', () => {
+      this.open.delete(socket)
+      const left = (this.perAddress.get(address) ?? 1) - 1
+      if (left > 0) this.perAddress.set(address, left)
+      else this.perAddress.delete(address)
+    })
+    return true
+  }
+
+  /** Ends them all, also those whose handshakes go on. */
+  end(): void {
+    for (const socket of this.open) socket.destroy()
+  }
 }
 
 /** What `listenOnFirstFree` needs of a server. */
@@ -211,8 +250,12 @@ export async function listenOnFirstFree(server: Listening, ports: number[]): Pro
 
 /**
  * This computer as a host of the others: while sharing is on, it listens
- * for them on the local network; it pairs one that has the code it shows,
- * and lists its projects to the ones that paired.
+ * for them on the local network, and takes those that come from elsewhere
+ * through its relay, if it has one; it pairs one that has the code it
+ * shows, and lists its projects to the ones that paired.
+ *
+ * Through the relay, the code pairs no one: anyone may try there, and it is
+ * short enough to be guessed. The secret in the link does, which is not.
  */
 export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: string] }> {
   private server: tls.Server | null = null
@@ -221,10 +264,10 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   private port: number | null = null
   private pairing: Pairing | null = null
   private locked = false
-  /** The connections that came from where they may, from before their handshakes. */
-  private readonly connections = new Set<Socket>()
-  /** How many of those each address has open. */
-  private readonly perAddress = new Map<string, number>()
+  /** This computer's place at its relay, while it shares and has one. */
+  private relay: RelayLink | null = null
+  private readonly local = new Connections()
+  private readonly relayed = new Connections()
   /** Those whose handshakes ended, as TLS sockets. */
   private readonly sockets = new Set<TLSSocket>()
   private readonly sessions = new Map<TLSSocket, Session>()
@@ -290,52 +333,50 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     }
   }
 
+  /**
+   * Makes a TLS server that shows this computer's certificate, for the
+   * connections that come through the relay, or for those that do not.
+   */
+  private makeServer(relayed: boolean): tls.Server {
+    const identity = this.options.store.identity()
+    const server = tls.createServer({
+      key: identity.key,
+      cert: identity.cert,
+      minVersion: 'TLSv1.3',
+      requestCert: true,
+      // Neither end has a certificate anyone signed: each checks the other's fingerprint.
+      rejectUnauthorized: false,
+      ALPNProtocols: [SESSION_PROTOCOL, PAIRING_PROTOCOL],
+      handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
+    })
+    server.on('secureConnection', (socket) => this.accept(socket, relayed))
+    // A handshake that failed or timed out: the socket is gone already.
+    server.on('tlsClientError', () => {})
+    return server
+  }
+
   /** Starts listening, unless it already does; says why it could not, if it could not. */
   async start(): Promise<void> {
     if (this.server !== null) return
     let server: tls.Server
     try {
-      const identity = this.options.store.identity()
-      server = tls.createServer({
-        key: identity.key,
-        cert: identity.cert,
-        minVersion: 'TLSv1.3',
-        requestCert: true,
-        // Neither end has a certificate anyone signed: each checks the other's fingerprint.
-        rejectUnauthorized: false,
-        ALPNProtocols: [SESSION_PROTOCOL, PAIRING_PROTOCOL],
-        handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
-      })
+      server = this.makeServer(false)
     } catch (error) {
       this.fail(error)
       return
     }
     const allowSource = this.options.allowSource ?? isLocalSource
-    server.maxConnections = MAX_CONNECTIONS
     server.on('connection', (socket: Socket) => {
       const address = socket.remoteAddress
       // Before the handshake: one from elsewhere learns nothing, not even the certificate.
       if (
         address === undefined ||
         !allowSource(address, socket.localAddress) ||
-        (this.perAddress.get(address) ?? 0) >= MAX_CONNECTIONS_PER_ADDRESS
+        !this.local.add(socket, address)
       ) {
         socket.destroy()
-        return
       }
-      // Ended when sharing stops, also while its handshake goes on.
-      this.connections.add(socket)
-      this.perAddress.set(address, (this.perAddress.get(address) ?? 0) + 1)
-      socket.once('close', () => {
-        this.connections.delete(socket)
-        const left = (this.perAddress.get(address) ?? 1) - 1
-        if (left > 0) this.perAddress.set(address, left)
-        else this.perAddress.delete(address)
-      })
     })
-    server.on('secureConnection', (socket) => this.accept(socket))
-    // A handshake that failed or timed out: the socket is gone already.
-    server.on('tlsClientError', () => {})
     this.server = server
     // The port it listened on last first, where the other computers look for it.
     const kept = this.options.store.port
@@ -353,6 +394,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       this.port = port
       this.options.store.setPort(port)
       server.on('error', (error) => console.error('Sharing with other computers failed:', error))
+      this.joinRelay()
       this.emit('changed')
     } catch (error) {
       if (this.server !== server) return
@@ -371,11 +413,49 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     this.port = null
     this.endPairing()
     this.locked = false
+    this.leaveRelay()
     for (const socket of this.sockets) socket.destroy()
-    for (const socket of this.connections) socket.destroy()
+    this.local.end()
     this.emit('changed')
     if (server === null) return
     await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+
+  /** Leaves the relay for another, or for none. */
+  setRelay(address: RemoteAddress | null): void {
+    this.leaveRelay()
+    this.options.store.setRelay(address)
+    this.joinRelay()
+    this.emit('changed')
+  }
+
+  /** Takes this computer's place at its relay anew, if it has one: after sleep, say. */
+  reconnectRelay(): void {
+    this.relay?.start()
+  }
+
+  private joinRelay(): void {
+    const address = this.options.store.relay
+    if (address === null || this.status !== 'listening') return
+    // Listens on no port: it is given the connections that come through the relay.
+    const server = this.makeServer(true)
+    this.relay = new RelayLink({
+      address,
+      identity: () => this.options.store.identity(),
+      changed: () => this.emit('changed'),
+      called: (socket, from) => {
+        if (this.relayed.add(socket, from)) server.emit('connection', socket)
+        // Once the answer is sent, so that the relay ends the call at once.
+        else socket.destroySoon()
+      },
+    })
+    this.relay.start()
+  }
+
+  private leaveRelay(): void {
+    this.relay?.stop()
+    this.relay = null
+    this.relayed.end()
   }
 
   /** The addresses on the network this computer can be reached at, without the port. */
@@ -393,12 +473,17 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     const listening = this.status === 'listening' && this.port !== null
     const port = this.port ?? DEFAULT_REMOTE_PORT
     const hosts = listening ? this.addresses() : []
+    const { relay } = this.options.store
     const { pairing } = this
     return {
       on: this.options.store.sharing,
       status: this.status,
       error: this.error,
       addresses: hosts.map((host) => formatAddress({ host, port })),
+      relay: relay && {
+        address: formatRelayAddress(relay),
+        connection: this.relay?.connection ?? 'offline',
+      },
       pairing:
         pairing !== null
           ? {
@@ -411,6 +496,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
                       port,
                       code: pairing.code,
                       fingerprint: this.options.store.identity().fingerprint,
+                      ...(relay && { relay: { ...relay, secret: pairing.secret } }),
                     })
                   : null,
             }
@@ -550,7 +636,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       this.emit('changed')
     }, PAIRING_CODE_LIFETIME_MS)
     timer.unref()
-    this.pairing = { code: newCode(), expiresAt, guesses, timer }
+    const secret = crypto.randomBytes(16).toString('base64url')
+    this.pairing = { code: newCode(), secret, expiresAt, guesses, timer }
   }
 
   private endPairing(): void {
@@ -558,7 +645,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     this.pairing = null
   }
 
-  private accept(socket: TLSSocket): void {
+  private accept(socket: TLSSocket, relayed: boolean): void {
     const certificate = socket.getPeerCertificate(true)
     const raw = (certificate as { raw?: Buffer } | null)?.raw
     if (this.server === null || !raw) {
@@ -571,23 +658,25 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     socket.once('close', () => this.sockets.delete(socket))
     socket.setTimeout(IDLE_TIMEOUT_MS, () => socket.destroy())
     if (fingerprint === this.options.store.identity().fingerprint) socket.destroy()
-    else if (socket.alpnProtocol === PAIRING_PROTOCOL) void this.pair(socket, fingerprint)
+    else if (socket.alpnProtocol === PAIRING_PROTOCOL) void this.pair(socket, fingerprint, relayed)
     else if (socket.alpnProtocol === SESSION_PROTOCOL) this.serve(socket, fingerprint)
     else socket.destroy()
   }
 
-  private async pair(socket: TLSSocket, fingerprint: string): Promise<void> {
+  private async pair(socket: TLSSocket, fingerprint: string, relayed: boolean): Promise<void> {
     const outcome = await pairAsHost(socket, {
       guess: () => {
         const pairing = this.pairing
         if (pairing === null) return { failure: this.locked ? 'locked' : 'expired' }
+        // No one guesses it, so tries are not counted, with which anyone could end pairing.
+        if (relayed) return { code: pairing.secret }
         // The others being tried took the last guesses.
         if (pairing.guesses >= MAX_PAIRING_GUESSES) return { failure: 'locked' }
         pairing.guesses++
         return { code: pairing.code }
       },
       use: (code) => {
-        if (this.pairing?.code !== code) return false
+        if (code !== (relayed ? this.pairing?.secret : this.pairing?.code)) return false
         this.endPairing()
         return true
       },
@@ -601,7 +690,7 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       this.options.store.addPaired({ id: fingerprint, name: outcome.name, pairedAt: Date.now() })
       this.emit('paired', outcome.name)
       this.emit('changed')
-    } else if (this.pairing !== null && this.pairing.guesses >= MAX_PAIRING_GUESSES) {
+    } else if (!relayed && this.pairing !== null && this.pairing.guesses >= MAX_PAIRING_GUESSES) {
       this.endPairing()
       this.locked = true
       this.emit('changed')
@@ -643,11 +732,13 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
       if (hello.data.name !== paired.name) {
         this.options.store.addPaired({ ...paired, name: hello.data.name })
       }
+      const { relay } = this.options.store
       writeLine(socket, {
         type: 'welcome',
         protocol: REMOTE_PROTOCOL_VERSION,
         name: this.options.name(),
         addresses: this.addresses(),
+        relay: relay && formatRelayAddress(relay),
         platform: this.options.platform ?? process.platform,
         windowsPty:
           this.options.windowsPty !== undefined

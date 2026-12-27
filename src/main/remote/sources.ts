@@ -4,11 +4,12 @@ import os from 'node:os'
 type Interfaces = NodeJS.Dict<os.NetworkInterfaceInfo[]>
 
 /**
- * Where connections to this computer may come from: the local network only,
- * for now. Pairing and pinned certificates keep out computers that did not
- * pair, wherever they are; this keeps a computer that is open to the
- * internet, by a forwarded port or a public address, from taking guesses at
- * a pairing code from there.
+ * Where connections to this computer's port may come from: the local
+ * network only. Those from elsewhere come through its relay, if it has one,
+ * where no code pairs (see `RemoteHost`). Pairing and pinned certificates
+ * keep out computers that did not pair, wherever they are; this keeps a
+ * computer that is open to the internet, by a forwarded port or a public
+ * address, from taking guesses at a pairing code from there.
  */
 
 /** An IPv4 address as a number, or `null` for anything else. */

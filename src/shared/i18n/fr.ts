@@ -808,6 +808,7 @@ export const fr: Messages = {
     pairComputer: 'Associer un ordinateur…',
     addComputer: 'Ajouter un ordinateur',
     address: 'Adresse',
+    relay: 'Serveur relais',
     pairingCode: 'Code d’association',
     connect: 'Se connecter',
     connecting: 'Connexion…',

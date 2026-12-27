@@ -3046,6 +3046,10 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = z.boolean().safeParse(value)
     if (parsed.success) await deps.remote.setSharing(parsed.data)
   })
+  handle(IpcChannel.setRelay, (_event, address): boolean => {
+    const parsed = z.string().max(1_000).safeParse(address)
+    return parsed.success && deps.remote.setRelay(parsed.data)
+  })
   on(IpcChannel.startPairing, () => deps.remote.startPairing())
   on(IpcChannel.stopPairing, () => deps.remote.stopPairing())
   on(IpcChannel.removePairedComputer, (id) => {

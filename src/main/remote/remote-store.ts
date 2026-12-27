@@ -4,7 +4,13 @@ import path from 'node:path'
 import Conf from 'conf'
 import { z } from 'zod'
 import { messages } from '../../shared/i18n/messages'
-import { MAX_REMOTE_SLOT, type RemoteProject } from '../../shared/remote'
+import {
+  formatRelayAddress,
+  MAX_REMOTE_SLOT,
+  parseRelayAddress,
+  type RemoteAddress,
+  type RemoteProject,
+} from '../../shared/remote'
 import { certificateDer, fingerprintOf, makeCertificate, type Certificate } from './certificate'
 import { remoteProjects } from './remote-protocol'
 
@@ -39,6 +45,8 @@ interface StoredSettings {
   remoteSharing?: boolean
   /** The port this computer last listened on for them. */
   remotePort?: number
+  /** The relay it is reached through from other networks (see `formatRelayAddress`). */
+  remoteRelay?: string
   remotePaired?: StoredPaired[]
   remoteComputers?: StoredComputer[]
   /** The lowest slot no computer added here had (see `StoredComputer.slot`). */
@@ -89,9 +97,10 @@ function lacksSlot(entry: unknown): boolean {
 /**
  * What this computer keeps about its other computers: in `settings.json` in
  * the user data directory, beside the other settings, whether others may
- * connect, the port it listens on, the computers that paired with it and
- * the ones it connects to; and in a file of its own, readable only by the
- * user, its certificate and key, made the first time they are needed.
+ * connect, the port it listens on, its relay, the computers that paired
+ * with it and the ones it connects to; and in a file of its own, readable
+ * only by the user, its certificate and key, made the first time they are
+ * needed.
  */
 export class RemoteStore {
   private readonly config: Conf<StoredSettings>
@@ -123,6 +132,18 @@ export class RemoteStore {
 
   setPort(port: number): void {
     if (port !== this.port) this.save(() => this.config.set('remotePort', port))
+  }
+
+  get relay(): RemoteAddress | null {
+    const relay = this.config.get('remoteRelay')
+    return typeof relay === 'string' ? parseRelayAddress(relay) : null
+  }
+
+  setRelay(relay: RemoteAddress | null): void {
+    this.save(() => {
+      if (relay === null) this.config.delete('remoteRelay')
+      else this.config.set('remoteRelay', formatRelayAddress(relay))
+    })
   }
 
   paired(): StoredPaired[] {

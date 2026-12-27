@@ -810,6 +810,7 @@ export const ptBR: Messages = {
     pairComputer: 'Parear um computador…',
     addComputer: 'Adicionar computador',
     address: 'Endereço',
+    relay: 'Servidor de retransmissão',
     pairingCode: 'Código de pareamento',
     connect: 'Conectar',
     connecting: 'Conectando…',

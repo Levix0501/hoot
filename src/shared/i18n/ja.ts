@@ -787,6 +787,7 @@ export const ja: Messages = {
     pairComputer: 'コンピュータとペアリング…',
     addComputer: 'コンピュータを追加',
     address: 'アドレス',
+    relay: '中継サーバー',
     pairingCode: 'ペアリングコード',
     connect: '接続',
     connecting: '接続中…',

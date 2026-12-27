@@ -1,5 +1,6 @@
 import type { ProjectIcon } from './project-icons'
 import type { ProviderMark } from './providers'
+import { DEFAULT_RELAY_PORT } from './relay'
 import type { CodingToolId } from './tools'
 import type { WindowsPty } from './windows-pty'
 
@@ -30,6 +31,14 @@ export const PAIRING_CODE_LIFETIME_MS = 5 * 60_000
 /** How many digits a pairing code has. */
 export const PAIRING_CODE_LENGTH = 6
 
+/** The relay through which this computer is reached from other networks (see `relay.ts`). */
+export interface RelayState {
+  /** Its address, with the port when it is not a relay's usual one. */
+  address: string
+  /** This computer's own connection to it: `offline` while sharing is off, too. */
+  connection: 'connecting' | 'connected' | 'offline'
+}
+
 /**
  * Whether other computers may connect to this one, where they find it, and
  * the code that pairs one, while it is shown.
@@ -46,6 +55,8 @@ export interface SharingState {
    * at, with the port when it is not the usual one; none while not listening.
    */
   addresses: string[]
+  /** The relay it can be reached through besides, once the user typed one. */
+  relay: RelayState | null
   /**
    * The code to type on the other computer, while pairing, with the link a
    * phone scans instead (see `pairingLink`), `null` while this computer has
@@ -247,9 +258,9 @@ function parsePort(text: string): number | null {
 /**
  * Reads an address as the user types it: a host name or IPv4 address, with
  * `:port` or without; an IPv6 address, in brackets with `:port` or without,
- * or bare. Without a port, it is Hoot's usual one.
+ * or bare. Without a port, it is `usualPort`, by default Hoot's.
  */
-export function parseAddress(text: string): RemoteAddress | null {
+export function parseAddress(text: string, usualPort = DEFAULT_REMOTE_PORT): RemoteAddress | null {
   const trimmed = text.trim()
   if (trimmed === '' || /\s/.test(trimmed)) return null
   if (trimmed.startsWith('[')) {
@@ -258,26 +269,40 @@ export function parseAddress(text: string): RemoteAddress | null {
     const host = trimmed.slice(1, end)
     if (!host.includes(':')) return null
     const rest = trimmed.slice(end + 1)
-    if (rest === '') return { host, port: DEFAULT_REMOTE_PORT }
+    if (rest === '') return { host, port: usualPort }
     if (!rest.startsWith(':')) return null
     const value = parsePort(rest.slice(1))
     return value === null ? null : { host, port: value }
   }
   const colons = trimmed.split(':').length - 1
   // A bare IPv6 address, which can have no port.
-  if (colons > 1) return { host: trimmed, port: DEFAULT_REMOTE_PORT }
+  if (colons > 1) return { host: trimmed, port: usualPort }
   if (colons === 1) {
     const [host, portText] = trimmed.split(':') as [string, string]
     const value = parsePort(portText)
     return host === '' || value === null ? null : { host, port: value }
   }
-  return { host: trimmed, port: DEFAULT_REMOTE_PORT }
+  return { host: trimmed, port: usualPort }
 }
 
-/** An address as Hoot shows it: without the port when it is the usual one. */
-export function formatAddress({ host, port }: RemoteAddress): string {
+/** An address as Hoot shows it: without the port when it is `usualPort`, by default Hoot's. */
+export function formatAddress(
+  { host, port }: RemoteAddress,
+  usualPort = DEFAULT_REMOTE_PORT,
+): string {
   const shown = host.includes(':') ? `[${host}]` : host
-  return port === DEFAULT_REMOTE_PORT ? shown : `${shown}:${port}`
+  return port === usualPort ? shown : `${shown}:${port}`
+}
+
+/** Reads the address of a relay as `parseAddress` does; without a port, it is a relay's usual one. */
+export function parseRelayAddress(text: string): RemoteAddress | null {
+  const address = parseAddress(text, DEFAULT_RELAY_PORT)
+  return address !== null && isBareHost(address.host) ? address : null
+}
+
+/** The address of a relay as Hoot shows it: without the port when it is a relay's usual one. */
+export function formatRelayAddress(address: RemoteAddress): string {
+  return formatAddress(address, DEFAULT_RELAY_PORT)
 }
 
 /**
@@ -336,6 +361,12 @@ export interface PairingTarget {
   code: string
   /** The SHA-256 fingerprint of the computer's certificate, in hex. */
   fingerprint: string
+  /**
+   * The relay the computer is reached through from other networks, if it
+   * has one, and the secret that pairs there in the place of the code: a
+   * relay is reached from anywhere, where six digits could be guessed.
+   */
+  relay?: RemoteAddress & { secret: string }
 }
 
 /** The most addresses a pairing link holds: more would make its QR code hard to read. */
@@ -355,19 +386,25 @@ export function isBareHost(text: string): boolean {
 
 const FINGERPRINT = /^[0-9a-f]{64}$/
 
+const SECRET = /^[\w-]{16,64}$/
+
 /**
  * The link a computer's QR code holds for pairing:
  * `hoot://pair?h=192.168.1.20&h=100.101.102.103&c=482913&f=…`, with an `h`
- * for each address, and a `p` for the port when it is not the usual one.
+ * for each address, and a `p` for the port when it is not the usual one;
+ * with a relay, `r` is its address and `s` the secret that pairs there.
  * The phone app opens `hoot:` links, so that the phone's own camera takes
  * one to it too.
  */
-export function pairingLink({ hosts, port, code, fingerprint }: PairingTarget): string {
+export function pairingLink({ hosts, port, code, fingerprint, relay }: PairingTarget): string {
   const query = hosts
     .slice(0, MAX_PAIRING_LINK_HOSTS)
     .map((host) => `h=${encodeURIComponent(host)}`)
   if (port !== DEFAULT_REMOTE_PORT) query.push(`p=${port}`)
   query.push(`c=${code}`, `f=${fingerprint}`)
+  if (relay !== undefined) {
+    query.push(`r=${encodeURIComponent(formatRelayAddress(relay))}`, `s=${relay.secret}`)
+  }
   return PAIRING_LINK_START + query.join('&')
 }
 
@@ -391,7 +428,17 @@ export function pairingTarget(query: ReadonlyMap<string, readonly string[]>): Pa
   const fingerprint = only('f')
   if (port === null || code === null || !isPairingCode(code)) return null
   if (fingerprint === null || !FINGERPRINT.test(fingerprint)) return null
-  return { hosts, port, code, fingerprint }
+  // Without its relay when it cannot be read, as a later Hoot may write it: the addresses do.
+  const relay = parseRelayAddress(only('r') ?? '')
+  const secret = only('s')
+  const relayed = relay !== null && secret !== null && SECRET.test(secret)
+  return {
+    hosts,
+    port,
+    code,
+    fingerprint,
+    ...(relayed && { relay: { ...relay, secret } }),
+  }
 }
 
 /** Reads a pairing link: `null` for any other text, as other QR codes hold. */

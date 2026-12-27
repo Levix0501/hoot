@@ -1,12 +1,13 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { thisComputerName } from '../../../shared/file-manager'
 import { messages } from '../../../shared/i18n/messages'
-import type { RemoteComputer, RemoteState } from '../../../shared/remote'
+import type { RelayState, RemoteComputer, RemoteState } from '../../../shared/remote'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useRemoteStore } from '../../store/remote-store'
 import { Button } from '../ui/button'
+import { Input } from '../ui/input'
 import { Spinner } from '../ui/spinner'
 import { Switch } from '../ui/switch'
 import { Group } from './group'
@@ -52,8 +53,58 @@ function ConnectionText({ connection }: { connection: RemoteComputer['connection
 }
 
 /**
+ * The relay this computer is reached through from other networks. What is
+ * typed is kept with Enter, or as the field is left, unless it is no
+ * address; Esc puts back what was there.
+ */
+function RelayRow({ relay }: { relay: RelayState | null }) {
+  const t = useMessages()
+  const setRelay = useRemoteStore((state) => state.setRelay)
+  const inputId = useId()
+  const kept = relay?.address ?? ''
+  /** What is typed and not kept, if anything. */
+  const [typed, setTyped] = useState<string | null>(null)
+  const [invalid, setInvalid] = useState(false)
+  const type = (text: string | null) => {
+    setTyped(text)
+    setInvalid(false)
+  }
+  const keep = async () => {
+    if (typed === null) return
+    if (typed.trim() === kept || (await setRelay(typed))) type(null)
+    else setInvalid(true)
+  }
+  return (
+    <Row testId="relay">
+      <label htmlFor={inputId} className="break-keep">
+        {t.computers.relay}
+      </label>
+      {relay !== null && <ConnectionText connection={relay.connection} />}
+      <Input
+        id={inputId}
+        value={typed ?? kept}
+        onChange={(event) => type(event.target.value)}
+        onBlur={() => void keep()}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter') void keep()
+          if (event.key === 'Escape') type(null)
+        }}
+        aria-invalid={invalid || undefined}
+        spellCheck={false}
+        autoComplete="off"
+        placeholder="relay.example.com"
+        className="ml-auto w-56 font-mono text-sm"
+        data-testid="relay-address"
+      />
+    </Row>
+  )
+}
+
+/**
  * This computer as a host: whether other computers may connect, the
- * addresses they reach it at, and the button that shows a code to pair one.
+ * addresses they reach it at, its relay, and the button that shows a code to
+ * pair one.
  */
 function ThisComputerGroup({ remote }: { remote: RemoteState }) {
   const t = useMessages()
@@ -89,6 +140,7 @@ function ThisComputerGroup({ remote }: { remote: RemoteState }) {
               ))}
             </span>
           </Row>
+          <RelayRow relay={sharing.relay} />
           <Row
             action={
               <Button

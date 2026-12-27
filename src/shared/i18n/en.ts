@@ -827,6 +827,7 @@ export const en = {
     pairComputer: 'Pair a Computer…',
     addComputer: 'Add computer',
     address: 'Address',
+    relay: 'Relay server',
     pairingCode: 'Pairing code',
     connect: 'Connect',
     connecting: 'Connecting…',

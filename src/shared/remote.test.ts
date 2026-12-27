@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_RELAY_PORT } from './relay'
 import {
   DEFAULT_REMOTE_PORT,
   formatAddress,
+  formatRelayAddress,
   isLoopbackHost,
   isPairingCode,
   olderHoot,
@@ -9,6 +11,7 @@ import {
   pairingLink,
   pairingTarget,
   parseAddress,
+  parseRelayAddress,
   readPairingLink,
   REMOTE_PROTOCOL_VERSION,
   remoteLinkTarget,
@@ -78,7 +81,37 @@ describe('isPairingCode', () => {
   })
 })
 
+describe('parseRelayAddress', () => {
+  it('reads an address, with the port of a relay when it has none', () => {
+    expect(parseRelayAddress(' relay.example.com ')).toEqual({
+      host: 'relay.example.com',
+      port: DEFAULT_RELAY_PORT,
+    })
+    expect(parseRelayAddress('203.0.113.7:443')).toEqual({ host: '203.0.113.7', port: 443 })
+    expect(parseRelayAddress('2001:db8::1')).toEqual({
+      host: '2001:db8::1',
+      port: DEFAULT_RELAY_PORT,
+    })
+  })
+
+  it('takes nothing else', () => {
+    for (const text of ['', ' ', 'https://relay.example.com', 'relay.example.com/', 'a b', 'a:0']) {
+      expect(parseRelayAddress(text)).toBeNull()
+    }
+  })
+
+  it('reads back what formatRelayAddress writes', () => {
+    for (const text of ['relay.example.com', 'relay.example.com:4668', '[2001:db8::1]:443']) {
+      expect(formatRelayAddress(parseRelayAddress(text)!)).toBe(text)
+    }
+    expect(formatRelayAddress({ host: 'relay.example.com', port: DEFAULT_RELAY_PORT })).toBe(
+      'relay.example.com',
+    )
+  })
+})
+
 const FINGERPRINT = 'ab'.repeat(32)
+const SECRET = 'Zm9vYmFyLWJhel9xdXV4LQ'
 
 describe('pairingLink', () => {
   it('holds every address, the code and the fingerprint, and the port only when it is not the usual one', () => {
@@ -92,6 +125,10 @@ describe('pairingLink', () => {
       `hoot://pair?h=192.168.1.20&h=100.101.102.103&c=482913&f=${FINGERPRINT}`,
     )
     expect(pairingLink({ ...target, port: 4670 })).toContain('&p=4670&')
+    const relay = { host: 'relay.example.com', port: DEFAULT_RELAY_PORT, secret: SECRET }
+    expect(pairingLink({ ...target, relay })).toBe(
+      `${pairingLink(target)}&r=relay.example.com&s=${SECRET}`,
+    )
   })
 
   it('reads back as it was made', () => {
@@ -107,6 +144,7 @@ describe('pairingLink', () => {
         port: 4670,
         code: '482913',
         fingerprint: FINGERPRINT,
+        relay: { host: '2001:db8::1', port: 443, secret: SECRET },
       },
     ]) {
       expect(readPairingLink(pairingLink(target))).toEqual(target)
@@ -133,6 +171,25 @@ describe('readPairingLink', () => {
 
   it('passes over values it does not know, as a later Hoot may add', () => {
     expect(readPairingLink(`${link}&n=Mac%20mini`)?.hosts).toEqual(['192.168.1.20'])
+  })
+
+  it('takes a relay only with its secret, and the rest without them', () => {
+    const whole = `${link}&r=relay.example.com%3A443&s=${SECRET}`
+    expect(readPairingLink(whole)?.relay).toEqual({
+      host: 'relay.example.com',
+      port: 443,
+      secret: SECRET,
+    })
+    for (const text of [
+      whole.replace(`&s=${SECRET}`, ''),
+      whole.replace('&r=relay.example.com%3A443', ''),
+      whole.replace(SECRET, 'short'),
+      whole.replace(SECRET, `${SECRET}%20`),
+      whole.replace('relay.example.com', 'https%3A%2F%2Frelay.example.com'),
+      `${whole}&r=other.example.com`,
+    ]) {
+      expect(readPairingLink(text)).toEqual(readPairingLink(link))
+    }
   })
 
   it('takes each address once', () => {

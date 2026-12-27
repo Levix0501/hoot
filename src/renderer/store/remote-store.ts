@@ -21,6 +21,8 @@ interface RemoteStoreState {
    */
   initialize(): Promise<void>
   setSharing(on: boolean): Promise<void>
+  /** Sets this computer's relay by its address, `''` for none. Says whether it is one. */
+  setRelay(address: string): Promise<boolean>
   /** Opens the dialog showing a code to pair a computer with. */
   openPairing(): void
   /** Closes it: the code it showed no longer pairs. */
@@ -57,6 +59,10 @@ export const useRemoteStore = create<RemoteStoreState>((set, get) => ({
 
   async setSharing(on) {
     await api.setRemoteSharing(on)
+  },
+
+  setRelay(address) {
+    return api.setRelay(address)
   },
 
   openPairing() {

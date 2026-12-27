@@ -3,19 +3,35 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { startRelay, type Relay } from '../../../relay/relay'
+import {
+  computerServerName,
+  RELAY_PING_INTERVAL_MS,
+  RELAY_PROTOCOL,
+  type RelayMessage,
+} from '../../shared/relay'
 import {
   readPairingLink,
   REMOTE_PROTOCOL_VERSION,
+  type PairingTarget,
   type RemoteProject,
   type RemoteState,
 } from '../../shared/remote'
 import type { WindowsPty } from '../../shared/windows-pty'
 import { freePort, removeTestFolder } from '../test-support'
 import { certificateDer, fingerprintOf, makeCertificate } from './certificate'
+import { cpaceStart } from './cpace'
 import { readLines } from './lines'
-import { MAX_NAME_LENGTH, PAIRING_PROTOCOL } from './pairing'
-import { MAX_CONNECTIONS_PER_ADDRESS, MAX_PAIRING_GUESSES } from './remote-host'
+import {
+  channelBinding,
+  MAX_NAME_LENGTH,
+  pairAsClient,
+  PAIRING_PROTOCOL,
+  type ClientPairing,
+} from './pairing'
+import { MAX_CONNECTIONS, MAX_CONNECTIONS_PER_ADDRESS, MAX_PAIRING_GUESSES } from './remote-host'
 import { SESSION_PROTOCOL } from './remote-protocol'
 import { RemoteService } from './remote-service'
 
@@ -23,6 +39,8 @@ let folder: string
 /** Free ports for the Hoots that share in a test, which are two at most. */
 let ports: number[]
 const services: RemoteService[] = []
+/** What else to end after a test. */
+const cleanups: (() => unknown)[] = []
 
 beforeEach(async () => {
   folder = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-remote-'))
@@ -30,7 +48,9 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   await Promise.all(services.splice(0).map((running) => running.stop()))
+  for (const cleanup of cleanups.splice(0)) await cleanup()
   await removeTestFolder(folder)
 })
 
@@ -121,18 +141,21 @@ function identityOf(directory: string): { key: string; cert: string } {
 /**
  * A TLS connection of `protocol` to the host at `address`, from a computer
  * that never paired, or from one with `identity`, which keeps its end open
- * until the host closes its own.
+ * until the host closes its own. At a relay's address, `servername` asks
+ * for the host.
  */
 async function stranger(
   address: string,
   protocol: string,
   identity: { key: string; cert: string } = makeCertificate(),
+  servername?: string,
 ): Promise<tls.TLSSocket> {
   const [host, port] = address.split(':') as [string, string]
   const { key, cert } = identity
   const options: tls.ConnectionOptions & { allowHalfOpen: boolean } = {
     host,
     port: Number(port),
+    servername,
     key,
     cert,
     ALPNProtocols: [protocol],
@@ -603,6 +626,7 @@ describe('RemoteService', () => {
     expect(await welcome).toMatchObject({
       type: 'welcome',
       addresses: ['192.168.1.20', '100.101.102.103'],
+      relay: null,
     })
     socket.destroy()
   })
@@ -664,5 +688,426 @@ describe('RemoteService', () => {
     await share(host)
     const file = path.join(folder, 'host', 'remote-identity.json')
     expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+  })
+})
+
+/** What the QR code of a host that shows a code holds. */
+function linkOf(host: RemoteService): PairingTarget {
+  const { pairing } = host.getState().sharing
+  if (pairing === null || pairing === 'locked') throw new Error('No code shown.')
+  return readPairingLink(pairing.link ?? '')!
+}
+
+const atRelay = (connection: string) => (state: RemoteState) =>
+  state.sharing.relay?.connection === connection
+
+/** The server name that asks a relay for the computer kept in the folder `directory`. */
+const serverNameOf = (directory: string) =>
+  computerServerName(fingerprintOf(certificateDer(identityOf(directory).cert)))
+
+/** Says something to a computer as a relay does. */
+const say = (socket: tls.TLSSocket, message: RelayMessage | Record<string, unknown>) =>
+  socket.write(`${JSON.stringify(message)}\n`)
+
+/** Longer than a computer waits to try a relay again at first, and shorter than it tries for. */
+const A_WHILE = 5_000
+
+/** How many connections there are a moment after there were `count`. */
+async function settled(connections: net.Socket[], count: number): Promise<number> {
+  await expect.poll(() => connections.length).toBe(count)
+  await sleep(100)
+  return connections.length
+}
+
+/** A relay on this computer, on a free port or on `port`, and its address. */
+async function openRelay(port?: number): Promise<Relay & { address: string }> {
+  const relay = await startRelay({ port: port ?? (await freePort()) })
+  cleanups.push(() => relay.close())
+  return { ...relay, address: `127.0.0.1:${relay.port}` }
+}
+
+/**
+ * Something at an address that a computer takes for a relay. It says
+ * nothing by itself on `registering`, the connection the computer
+ * registers on, and leaves the later ones as they come until it is told to
+ * `take` one.
+ */
+async function fakeRelay() {
+  const greeter = tls.createServer({
+    ...makeCertificate(),
+    minVersion: 'TLSv1.3',
+    ALPNProtocols: [RELAY_PROTOCOL],
+    requestCert: true,
+    rejectUnauthorized: false,
+  })
+  const take = (connection: net.Socket) =>
+    new Promise<tls.TLSSocket>((resolve) => {
+      greeter.once('secureConnection', (socket) => {
+        socket.on('error', () => {})
+        socket.resume()
+        resolve(socket)
+      })
+      greeter.emit('connection', connection)
+    })
+  const connections: net.Socket[] = []
+  const registering = Promise.withResolvers<tls.TLSSocket>()
+  const server = net.createServer((connection) => {
+    connection.on('error', () => {})
+    if (connections.push(connection) === 1) registering.resolve(take(connection))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  cleanups.push(() => {
+    server.close()
+    for (const connection of connections) connection.destroy()
+  })
+  const { port } = server.address() as net.AddressInfo
+  return {
+    address: `127.0.0.1:${port}`,
+    connections,
+    registering: registering.promise,
+    take,
+  }
+}
+
+/** A host that shows a code, once it is at the relay at `relay`, and what its QR code holds. */
+async function shareThrough(relay: string) {
+  const host = service('host', { addresses: () => ['192.168.1.20'] })
+  const shared = await share(host)
+  expect(host.setRelay(relay)).toBe(true)
+  await until(host, atRelay('connected'))
+  return { host, ...shared, link: linkOf(host) }
+}
+
+/** Whether a device that asks the relay at `relay` for the host, with TLS up to `maxVersion`, gets it. */
+function reachable(relay: string, maxVersion?: tls.SecureVersion): Promise<boolean> {
+  const [host, port] = relay.split(':') as [string, string]
+  const socket = tls.connect({
+    host,
+    port: Number(port),
+    servername: serverNameOf('host'),
+    ...makeCertificate(),
+    maxVersion,
+    ALPNProtocols: [SESSION_PROTOCOL],
+    rejectUnauthorized: false,
+  })
+  socket.on('error', () => {})
+  return new Promise((resolve) => {
+    socket.once('secureConnect', () => {
+      resolve(true)
+      socket.destroy()
+    })
+    socket.once('close', () => resolve(false))
+  })
+}
+
+/** Pairs a device with the host by `code`, through the relay at `relay`. */
+async function pairThrough(
+  relay: string,
+  code: string,
+  device = makeCertificate(),
+): Promise<ClientPairing> {
+  const socket = await stranger(relay, PAIRING_PROTOCOL, device, serverNameOf('host'))
+  const paired = await pairAsClient(socket, {
+    code,
+    name: 'Phone',
+    fingerprint: fingerprintOf(certificateDer(device.cert)),
+    hostFingerprint: fingerprintOf(socket.getPeerX509Certificate()!.raw),
+  })
+  socket.destroy()
+  return paired
+}
+
+/** A paired device's connection to the host through the relay at `relay`, and its welcome. */
+async function sessionThrough(relay: string, device: { key: string; cert: string }) {
+  const socket = await stranger(relay, SESSION_PROTOCOL, device, serverNameOf('host'))
+  cleanups.push(() => socket.destroy())
+  const welcome = new Promise((resolve) => readLines(socket, 1_000_000, resolve))
+  const hello = { type: 'hello', protocol: REMOTE_PROTOCOL_VERSION, name: 'Phone' }
+  socket.write(`${JSON.stringify(hello)}\n`)
+  return { socket, welcome: await welcome }
+}
+
+describe('RemoteService with a relay', () => {
+  it('is reached through the relay, by a device that pairs with the secret in the link', async () => {
+    const relay = await openRelay()
+    const { host, code, link } = await shareThrough(relay.address)
+    expect(link).toMatchObject({
+      hosts: ['192.168.1.20'],
+      code,
+      relay: { host: '127.0.0.1', port: relay.port, secret: expect.stringMatching(/^[\w-]{22}$/) },
+    })
+
+    const phone = makeCertificate()
+    expect(await pairThrough(relay.address, link.relay!.secret, phone)).toEqual({
+      ok: true,
+      hostName: 'host',
+    })
+    await until(host, ({ paired }) => paired[0]?.name === 'Phone')
+    // The secret paired one device, as a code does.
+    expect(host.getState().sharing.pairing).toBeNull()
+    host.startPairing()
+    expect(linkOf(host).relay!.secret).not.toBe(link.relay!.secret)
+
+    // It connects, and learns the relay, as one that paired before there was one does.
+    const { socket, welcome } = await sessionThrough(relay.address, phone)
+    expect(welcome).toMatchObject({ type: 'welcome', name: 'host', relay: relay.address })
+    await until(host, ({ paired }) => paired[0]?.connected === true)
+    socket.destroy()
+    await until(host, ({ paired }) => paired[0]?.connected === false)
+  })
+
+  it('pairs no one with the code through the relay, and lets no one there end pairing', async () => {
+    const relay = await openRelay()
+    const { host, address, code, link } = await shareThrough(relay.address)
+    for (let guess = 0; guess <= MAX_PAIRING_GUESSES; guess++) {
+      expect(await pairThrough(relay.address, code)).toEqual({ ok: false, error: 'wrong-code' })
+    }
+    expect(host.getState().paired).toEqual([])
+
+    // Nor with the secret on the network, where a guess is taken for it.
+    const client = service('client')
+    await client.start()
+    expect(await client.addComputer(address, link.relay!.secret)).toMatchObject({
+      error: 'wrong-code',
+    })
+    expect(await client.addComputer(address, code)).toMatchObject({ ok: true })
+  })
+
+  it('lets no one at the relay end pairing while the last guess of the network is tried', async () => {
+    const relay = await openRelay()
+    const { host, address, code } = await shareThrough(relay.address)
+    const client = service('client')
+    await client.start()
+    for (let guess = 1; guess < MAX_PAIRING_GUESSES; guess++) {
+      expect(await client.addComputer(address, wrong(code))).toMatchObject({ error: 'wrong-code' })
+    }
+    const last = await stranger(address, PAIRING_PROTOCOL)
+    const answered = new Promise((resolve) => readLines(last, 4_096, resolve))
+    const party = cpaceStart(Buffer.from(code), channelBinding(last))
+    const pair = {
+      type: 'pair',
+      protocol: REMOTE_PROTOCOL_VERSION,
+      name: 'Last',
+      share: party.share.toString('base64'),
+    }
+    last.write(`${JSON.stringify(pair)}\n`)
+    expect(await answered).toMatchObject({ type: 'pair-reply' })
+
+    expect(await pairThrough(relay.address, code)).toMatchObject({ ok: false })
+    // Time enough for the host to learn that the device gave up.
+    await sleep(100)
+    expect(host.getState().sharing.pairing).toMatchObject({ code })
+    last.destroy()
+    await until(host, ({ sharing }) => sharing.pairing === 'locked')
+  })
+
+  it('takes its place again once the relay is back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const relay = await openRelay()
+    const { host } = await shareThrough(relay.address)
+    await relay.close()
+    await until(host, atRelay('offline'))
+    // It has the relay in its link all the same: a device that pairs now uses it later.
+    expect(linkOf(host).relay).toMatchObject({ port: relay.port })
+
+    await openRelay(relay.port)
+    vi.advanceTimersByTime(A_WHILE)
+    await until(host, atRelay('connected'))
+    expect(await reachable(relay.address)).toBe(true)
+  })
+
+  it('leaves the relay for another, for none, and when it stops sharing', async () => {
+    const [relay, other] = [await openRelay(), await openRelay()]
+    const { host, link } = await shareThrough(relay.address)
+    const phone = makeCertificate()
+    await pairThrough(relay.address, link.relay!.secret, phone)
+    const { socket } = await sessionThrough(relay.address, phone)
+    const ended = new Promise((resolve) => socket.once('end', resolve))
+
+    // Those who came through the relay it left go with it.
+    host.setRelay(other.address)
+    await ended
+    await until(host, atRelay('connected'))
+    expect(await reachable(relay.address)).toBe(false)
+    expect(await reachable(other.address)).toBe(true)
+
+    await host.setSharing(false)
+    expect(host.getState().sharing.relay).toEqual({ address: other.address, connection: 'offline' })
+    await expect.poll(() => reachable(other.address)).toBe(false)
+    await host.setSharing(true)
+    await until(host, atRelay('connected'))
+    expect(await reachable(other.address)).toBe(true)
+
+    host.setRelay('')
+    expect(host.getState().sharing.relay).toBeNull()
+    host.startPairing()
+    expect(linkOf(host)).not.toHaveProperty('relay')
+    await expect.poll(() => reachable(other.address)).toBe(false)
+  })
+
+  it('keeps the relay as typed for the next start, and takes nothing that is no address', async () => {
+    const host = service('host')
+    expect(host.getState().sharing.relay).toBeNull()
+    expect(host.setRelay(' relay.example.com:4678 ')).toBe(true)
+    for (const text of [
+      'relay example',
+      'https://relay.example.com',
+      'relay.example.com/x',
+      ':1',
+    ]) {
+      expect(host.setRelay(text)).toBe(false)
+    }
+    // Without the port, which is a relay's usual one, and offline while it does not share.
+    const relay = { address: 'relay.example.com', connection: 'offline' }
+    expect(host.getState().sharing.relay).toEqual(relay)
+    expect(service('host').getState().sharing.relay).toEqual(relay)
+  })
+
+  it('takes no place at a relay it left before it was there', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const relay = await fakeRelay()
+    const host = service('host')
+    await share(host)
+    host.setRelay(relay.address)
+    host.setRelay('')
+    // The connection that was on its way ends, and no other comes.
+    await expect.poll(() => relay.connections[0]?.closed).toBe(true)
+    vi.advanceTimersByTime(A_WHILE)
+    expect(await settled(relay.connections, 1)).toBe(1)
+  })
+
+  it('answers no call once it left the relay', async () => {
+    const relay = await fakeRelay()
+    const host = service('host')
+    await share(host)
+    host.setRelay(relay.address)
+    say(await relay.registering, { type: 'call', call: 'one', address: '203.0.113.7' })
+    await expect.poll(() => relay.connections.length).toBe(2)
+    host.setRelay('')
+    // The connection for the answer was on its way, and ends.
+    void relay.take(relay.connections[1]!)
+    await expect.poll(() => relay.connections[1]?.closed).toBe(true)
+  })
+
+  it('leaves its place to a Hoot with the same certificate, as one copied from it has', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const relay = await openRelay()
+    const { host } = await shareThrough(relay.address)
+    fs.cpSync(path.join(folder, 'host'), path.join(folder, 'copy'), { recursive: true })
+    const copy = service('copy')
+    await copy.start()
+    await until(copy, atRelay('connected'))
+    await until(host, atRelay('offline'))
+    // It does not take it back, as it would its place at a relay that was gone.
+    vi.advanceTimersByTime(A_WHILE)
+    await sleep(100)
+    expect(host.getState().sharing.relay?.connection).toBe('offline')
+    expect(copy.getState().sharing.relay?.connection).toBe('connected')
+  })
+
+  it('takes its place anew after sleep, while those who came through it stay', async () => {
+    const relay = await openRelay()
+    const { host, link } = await shareThrough(relay.address)
+    const phone = makeCertificate()
+    await pairThrough(relay.address, link.relay!.secret, phone)
+    const { socket } = await sessionThrough(relay.address, phone)
+
+    host.reconnectOffline()
+    expect(host.getState().sharing.relay?.connection).toBe('connecting')
+    await until(host, atRelay('connected'))
+    expect(await reachable(relay.address)).toBe(true)
+    expect(host.getState().paired).toMatchObject([{ connected: true }])
+    expect(socket.readableEnded).toBe(false)
+  })
+
+  it('takes so many connections from one address through the relay, apart from the network’s', async () => {
+    const relay = await openRelay()
+    const { address } = await shareThrough(relay.address)
+    // Those whose handshakes fail, as the host takes no such old TLS, leave nothing behind.
+    for (let index = 0; index <= MAX_CONNECTIONS_PER_ADDRESS; index++) {
+      expect(await reachable(relay.address, 'TLSv1.2')).toBe(false)
+    }
+    const open: tls.TLSSocket[] = []
+    for (let index = 0; index < MAX_CONNECTIONS_PER_ADDRESS; index++) {
+      open.push(
+        await stranger(relay.address, SESSION_PROTOCOL, makeCertificate(), serverNameOf('host')),
+      )
+    }
+    expect(await reachable(relay.address)).toBe(false)
+    const local = await stranger(address, SESSION_PROTOCOL)
+    // One that leaves makes room for another.
+    open[0]!.destroy()
+    await expect.poll(() => reachable(relay.address)).toBe(true)
+    for (const socket of [...open, local]) socket.destroy()
+  })
+
+  it('leaves a relay that no longer answers, and stays at one that does', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const relay = await openRelay()
+    const host = service('host')
+    await share(host)
+    host.setRelay(relay.address)
+    await until(host, atRelay('connected'))
+    for (let pings = 0; pings < 3; pings++) {
+      vi.advanceTimersByTime(RELAY_PING_INTERVAL_MS)
+      // Time enough for the answer.
+      expect(await reachable(relay.address)).toBe(true)
+    }
+    expect(host.getState().sharing.relay?.connection).toBe('connected')
+
+    const silent = await fakeRelay()
+    host.setRelay(silent.address)
+    say(await silent.registering, { type: 'registered', version: 1 })
+    await until(host, atRelay('connected'))
+    vi.advanceTimersByTime(RELAY_PING_INTERVAL_MS)
+    expect(host.getState().sharing.relay?.connection).toBe('connected')
+    vi.advanceTimersByTime(RELAY_PING_INTERVAL_MS)
+    await until(host, atRelay('offline'))
+    // It says no more on the connections it left.
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('passes over what it does not know of a relay, and answers only so many calls at once', async () => {
+    const relay = await fakeRelay()
+    const host = service('host')
+    await share(host)
+    host.setRelay(relay.address)
+    const socket = await relay.registering
+    say(socket, { type: 'news', text: 'Later relays may say more.' })
+    say(socket, { type: 'registered', version: 2, region: 'eu' })
+    await until(host, atRelay('connected'))
+    for (let call = 0; call < 40; call++) {
+      say(socket, { type: 'call', call: String(call), address: '203.0.113.7' })
+    }
+    // The connection it registered on, and those it opened to answer.
+    expect(await settled(relay.connections, 17)).toBe(17)
+  })
+
+  it('takes so many connections in all through the relay', async () => {
+    const relay = await fakeRelay()
+    const host = service('host')
+    await share(host)
+    host.setRelay(relay.address)
+    const socket = await relay.registering
+    const answers: tls.TLSSocket[] = []
+    for (let call = 0; call < MAX_CONNECTIONS + 5; call++) {
+      say(socket, { type: 'call', call: String(call), address: `203.0.113.${call}` })
+      await expect.poll(() => relay.connections.length, { interval: 1 }).toBe(call + 2)
+      answers.push(await relay.take(relay.connections[call + 1]!))
+    }
+    await expect.poll(() => answers.filter((answer) => answer.closed).length).toBe(5)
+    // Those that came first stay.
+    expect(answers.slice(0, MAX_CONNECTIONS).some((answer) => answer.closed)).toBe(false)
+  })
+
+  it('is offline while no relay answers at the address', async () => {
+    const host = service('host')
+    await share(host)
+    const other = net.createServer((socket) => socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'))
+    cleanups.push(() => other.close())
+    await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve))
+    host.setRelay(`127.0.0.1:${(other.address() as net.AddressInfo).port}`)
+    expect(host.getState().sharing.relay?.connection).toBe('connecting')
+    await until(host, atRelay('offline'))
   })
 })

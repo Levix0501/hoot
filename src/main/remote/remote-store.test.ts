@@ -37,6 +37,19 @@ describe('RemoteStore', () => {
     expect(fs.existsSync(path.join(directory, 'settings.json'))).toBe(false)
   })
 
+  it('keeps the relay until it is taken away, and none that is no address', () => {
+    const store = new RemoteStore(directory)
+    expect(store.relay).toBeNull()
+    store.setRelay({ host: 'relay.example.com', port: 443 })
+    expect(new RemoteStore(directory).relay).toEqual({ host: 'relay.example.com', port: 443 })
+    store.setRelay(null)
+    expect(settings()).toEqual({})
+    for (const remoteRelay of ['https://relay.example.com', 443]) {
+      fs.writeFileSync(path.join(directory, 'settings.json'), JSON.stringify({ remoteRelay }))
+      expect(new RemoteStore(directory).relay).toBeNull()
+    }
+  })
+
   it('keeps the computers in their order, one in the place of another it replaces', () => {
     const store = new RemoteStore(directory)
     store.saveComputer(macMini)

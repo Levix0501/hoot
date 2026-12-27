@@ -507,6 +507,7 @@ export const IpcChannel = {
   getRemoteState: 'remote:get-state',
   remoteStateChanged: 'remote:changed',
   setRemoteSharing: 'remote:set-sharing',
+  setRelay: 'remote:set-relay',
   startPairing: 'remote:start-pairing',
   stopPairing: 'remote:stop-pairing',
   computerPaired: 'remote:paired',
@@ -1276,6 +1277,11 @@ export interface HootApi {
   onRemoteStateChanged(listener: (state: RemoteState) => void): () => void
   /** Lets other computers connect to this one, or no longer. */
   setRemoteSharing(on: boolean): Promise<void>
+  /**
+   * Sets the relay this computer is reached through from other networks, by
+   * its address as the user typed it; `''` for none. Says whether it is one.
+   */
+  setRelay(address: string): Promise<boolean>
   /** Shows a code to pair a computer with, a new one each time the last runs out. */
   startPairing(): void
   stopPairing(): void

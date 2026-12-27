@@ -763,6 +763,7 @@ export const zhTW: Messages = {
     pairComputer: '配對電腦…',
     addComputer: '新增電腦',
     address: '位址',
+    relay: '中繼伺服器',
     pairingCode: '配對碼',
     connect: '連線',
     connecting: '正在連線…',

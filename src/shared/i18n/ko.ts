@@ -779,6 +779,7 @@ export const ko: Messages = {
     pairComputer: '컴퓨터 페어링…',
     addComputer: '컴퓨터 추가',
     address: '주소',
+    relay: '중계 서버',
     pairingCode: '페어링 코드',
     connect: '연결',
     connecting: '연결 중…',

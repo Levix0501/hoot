@@ -513,6 +513,12 @@ export const welcomeMessage = welcomeVersion.extend({
    * Hoot before it said them.
    */
   addresses: z.array(z.string().max(253)).max(32).optional(),
+  /**
+   * The relay it is reached through from other networks now (see
+   * `formatRelayAddress`), which a phone keeps too: `null` when it has none,
+   * and nothing from a Hoot before it said so.
+   */
+  relay: z.string().max(300).nullable().optional(),
   /** The computer's system, as a `process.platform` value. */
   platform: z.string().max(32),
   /** The pseudo terminal sessions run in on the computer, if it is Windows. */

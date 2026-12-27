@@ -405,7 +405,7 @@ const sidebar = {
 /** The id of the one other computer added. */
 const computerId = 'ab'.repeat(32)
 const remoteState: RemoteState = {
-  sharing: { on: false, status: 'off', error: null, addresses: [], pairing: null },
+  sharing: { on: false, status: 'off', error: null, addresses: [], relay: null, pairing: null },
   paired: [],
   computers: [
     {
@@ -424,6 +424,7 @@ const remoteState: RemoteState = {
 const remote = Object.assign(emitter(), {
   getState: vi.fn<() => RemoteState>(() => remoteState),
   setSharing: vi.fn<(on: boolean) => Promise<void>>(async () => {}),
+  setRelay: vi.fn<(address: string) => boolean>(() => true),
   startPairing: vi.fn<() => void>(),
   stopPairing: vi.fn<() => void>(),
   removePaired: vi.fn<(id: string) => void>(),
@@ -2996,6 +2997,9 @@ describe('the messages of other computers', () => {
     await invoke(IpcChannel.setRemoteSharing, true)
     await invoke(IpcChannel.setRemoteSharing, 'yes')
     expect(remote.setSharing.mock.calls).toEqual([[true]])
+    expect(await invoke(IpcChannel.setRelay, 'relay.example.com')).toBe(true)
+    expect(await invoke(IpcChannel.setRelay, 4678)).toBe(false)
+    expect(remote.setRelay.mock.calls).toEqual([['relay.example.com']])
     send(IpcChannel.startPairing)
     send(IpcChannel.stopPairing)
     expect(remote.startPairing).toHaveBeenCalledTimes(1)

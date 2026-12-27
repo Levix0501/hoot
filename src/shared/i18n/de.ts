@@ -810,6 +810,7 @@ export const de: Messages = {
     pairComputer: 'Computer koppeln\u00a0…',
     addComputer: 'Computer hinzufügen',
     address: 'Adresse',
+    relay: 'Relay-Server',
     pairingCode: 'Kopplungscode',
     connect: 'Verbinden',
     connecting: 'Wird verbunden\u00a0…',

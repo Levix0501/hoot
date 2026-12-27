@@ -797,6 +797,7 @@ export const tr: Messages = {
     pairComputer: 'Bilgisayar Eşleştir…',
     addComputer: 'Bilgisayar ekle',
     address: 'Adres',
+    relay: 'Aktarma sunucusu',
     pairingCode: 'Eşleştirme kodu',
     connect: 'Bağlan',
     connecting: 'Bağlanıyor…',

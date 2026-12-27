@@ -793,6 +793,7 @@ export const es: Messages = {
     pairComputer: 'Vincular un equipo…',
     addComputer: 'Añadir equipo',
     address: 'Dirección',
+    relay: 'Servidor de retransmisión',
     pairingCode: 'Código de vinculación',
     connect: 'Conectar',
     connecting: 'Conectando…',

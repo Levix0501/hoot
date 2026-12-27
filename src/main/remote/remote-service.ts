@@ -2,7 +2,12 @@ import { execFile } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import os from 'node:os'
 import { promisify } from 'node:util'
-import type { AddComputerResult, RemoteProject, RemoteState } from '../../shared/remote'
+import {
+  parseRelayAddress,
+  type AddComputerResult,
+  type RemoteProject,
+  type RemoteState,
+} from '../../shared/remote'
 import { cleanName } from './pairing'
 import { RemoteComputers } from './remote-computers'
 import { RemoteHost, type HostApi, type RemoteHostOptions } from './remote-host'
@@ -106,6 +111,17 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
     else await this.host.stop()
   }
 
+  /**
+   * Sets the relay this computer is reached through from other networks, by
+   * its address as the user typed it; `''` for none. Says whether it is one.
+   */
+  setRelay(text: string): boolean {
+    const address = parseRelayAddress(text)
+    if (address === null && text.trim() !== '') return false
+    this.host.setRelay(address)
+    return true
+  }
+
   startPairing(): void {
     this.host.startPairing()
   }
@@ -130,9 +146,13 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
     this.computers.reconnect(id)
   }
 
-  /** Tries again now to reach the computers that are offline: after sleep, say. */
+  /**
+   * Tries again now to reach the computers that are offline, and connects to
+   * the relay anew: after sleep, say.
+   */
   reconnectOffline(): void {
     this.computers.reconnectOffline()
+    this.host.reconnectRelay()
   }
 
   /** Lists this computer's projects again to the computers connected to it. */

@@ -313,6 +313,7 @@ const api: HootApi = {
   getRemoteState: () => ipcRenderer.invoke(IpcChannel.getRemoteState),
   onRemoteStateChanged: (listener) => subscribe(IpcChannel.remoteStateChanged, listener),
   setRemoteSharing: (on) => ipcRenderer.invoke(IpcChannel.setRemoteSharing, on),
+  setRelay: (address) => ipcRenderer.invoke(IpcChannel.setRelay, address),
   startPairing: () => ipcRenderer.send(IpcChannel.startPairing),
   stopPairing: () => ipcRenderer.send(IpcChannel.stopPairing),
   onComputerPaired: (listener) => subscribe(IpcChannel.computerPaired, listener),

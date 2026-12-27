@@ -804,6 +804,7 @@ export const it: Messages = {
     pairComputer: 'Abbina un computer…',
     addComputer: 'Aggiungi computer',
     address: 'Indirizzo',
+    relay: 'Server relay',
     pairingCode: 'Codice di abbinamento',
     connect: 'Connetti',
     connecting: 'Connessione…',

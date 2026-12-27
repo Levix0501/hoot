@@ -764,6 +764,7 @@ export const zhCN: Messages = {
     pairComputer: '配对电脑…',
     addComputer: '添加电脑',
     address: '地址',
+    relay: '中继服务器',
     pairingCode: '配对码',
     connect: '连接',
     connecting: '正在连接…',

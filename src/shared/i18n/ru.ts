@@ -812,6 +812,7 @@ export const ru: Messages = {
     pairComputer: 'Связать компьютер…',
     addComputer: 'Добавить компьютер',
     address: 'Адрес',
+    relay: 'Сервер-ретранслятор',
     pairingCode: 'Код подключения',
     connect: 'Подключиться',
     connecting: 'Подключение…',

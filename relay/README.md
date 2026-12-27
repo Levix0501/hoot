@@ -23,6 +23,9 @@ node relay/main.ts
 
 It listens on port 4678, or on another one given after `main.ts`.
 
+Then open **Settings › Computers** in Hoot on the computer to reach, allow other computers to
+connect, and type the relay's address in **Relay server**, with the port if it is another one.
+
 ## What it can see
 
 The devices encrypt what they send each other, and each checks who the other is. So a relay sees

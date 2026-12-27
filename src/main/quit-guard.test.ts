@@ -464,10 +464,40 @@ describe('QuitGuard telling that sessions keep running in the background', () =>
   it('does not tell it as Hoot restarts into an update, or ends its sessions', async () => {
     const { window, send } = fakeWindow()
     const { guard } = setup({ running: 1, window, noticeShown: false })
-    const install = vi.fn<() => void>()
+    // Installing closes the window, and then quits Hoot.
+    const closing = quitEvent()
+    const install = vi.fn<() => void>(() => guard.intercept(closing.event))
     guard.restartToUpdate(install)
     expect(install).toHaveBeenCalled()
+    expect(closing.preventDefault).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
     guard.quitAndEndSessions()
     expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 1, 'quit', [])
+  })
+
+  it('tells it the next time Hoot quits when restarting into an update failed', async () => {
+    const { window, send } = fakeWindow()
+    const { guard } = setup({ running: 1, window, noticeShown: false })
+    guard.restartToUpdate(() => {})
+    guard.updateFailed()
+    const { event, preventDefault } = quitEvent()
+    guard.intercept(event)
+    expect(preventDefault).toHaveBeenCalled()
+    expect(send).toHaveBeenCalledWith(IpcChannel.confirmQuit, 1, 'background', [])
+  })
+
+  it('does not tell it as Hoot restarts once the user agreed to stop what is being installed', async () => {
+    const { window, send } = fakeWindow()
+    const { guard } = setup({
+      running: 1,
+      window,
+      operations: [updating],
+      noticeShown: false,
+    })
+    const closing = quitEvent()
+    guard.restartToUpdate(() => guard.intercept(closing.event))
+    await guard.answer(true)
+    expect(closing.preventDefault).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledTimes(1)
   })
 })

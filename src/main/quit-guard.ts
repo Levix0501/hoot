@@ -61,6 +61,11 @@ export class QuitGuard {
    * stop, which can take as long as npm needs to finish the step under way.
    */
   private stopping = false
+  /**
+   * Set while Hoot restarts into an update, whose quit asks nothing: the user
+   * asked for it, and Hoot opens again with its sessions.
+   */
+  private restarting = false
   /** Installs the update that the open question asks to restart into. */
   private install: (() => void) | null = null
   /** Whether the pending quit explicitly ends background sessions before exiting. */
@@ -77,7 +82,7 @@ export class QuitGuard {
 
   /** Call from the window `close` and app `before-quit` events. */
   intercept(event: Electron.Event): void {
-    if (this.allowQuit) return
+    if (this.allowQuit || this.restarting) return
     // Hoot quits or restarts once the command it stopped has ended. Quitting
     // before would leave that command running without Hoot, which would not
     // wait for it.
@@ -126,6 +131,7 @@ export class QuitGuard {
   restartToUpdate(install: () => void): void {
     if (this.stopping) return
     if (!this.needsAnswer(false)) {
+      this.restarting = true
       install()
       return
     }
@@ -158,6 +164,7 @@ export class QuitGuard {
       this.stopping = false
     }
     if (install) {
+      this.restarting = true
       install()
       return
     }
@@ -172,6 +179,7 @@ export class QuitGuard {
    * they can run again; not while it quits, or waits to.
    */
   updateFailed(): void {
+    this.restarting = false
     if (this.allowQuit || this.stopping) return
     this.options.resumeAgentOperations()
   }

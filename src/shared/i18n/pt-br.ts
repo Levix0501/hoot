@@ -88,6 +88,7 @@ export const ptBR: Messages = {
 
   menu: {
     about: 'Sobre o Hoot',
+    checkForUpdates: 'Buscar atualizações…',
     settings: 'Configurações…',
     services: 'Serviços',
     hide: 'Ocultar Hoot',

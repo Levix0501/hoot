@@ -7,13 +7,19 @@ vi.mock('electron', () => ({ Menu: { buildFromTemplate: vi.fn<() => void>() } })
 const { appMenuTemplate, databaseErrorMenuTemplate } = await import('./app-menu')
 
 function setup(
-  options: { sidebarOpen?: boolean; filePanelOpen?: boolean; platform?: NodeJS.Platform } = {},
+  options: {
+    sidebarOpen?: boolean
+    filePanelOpen?: boolean
+    updates?: boolean
+    platform?: NodeJS.Platform
+  } = {},
 ) {
   const calls: string[] = []
   const template = appMenuTemplate(
     {
       includeDeveloperItems: false,
       showAbout: () => calls.push('showAbout'),
+      ...(options.updates ? { checkForUpdates: () => calls.push('checkForUpdates') } : {}),
       showSettings: () => calls.push('showSettings'),
       addProject: () => calls.push('addProject'),
       newTab: () => calls.push('newTab'),
@@ -86,6 +92,16 @@ describe('appMenuTemplate', () => {
     expect(about?.accelerator).toBeUndefined()
     click(about)
     expect(calls).toEqual(['showAbout'])
+  })
+
+  it('has Check for Updates… below About Hoot in a Hoot that updates itself', () => {
+    const { template, calls } = setup({ updates: true })
+    const [about, check, separator] = submenu(template[0])
+    expect(about?.label).toBe('About Hoot')
+    expect(check?.label).toBe('Check for Updates…')
+    expect(separator?.type).toBe('separator')
+    click(check)
+    expect(calls).toEqual(['checkForUpdates'])
   })
 
   it('has New Tab, the splits and Close Tab in place of Close Window in the File menu', () => {

@@ -74,6 +74,7 @@ export const en = {
   /** The menu bar. */
   menu: {
     about: 'About Hoot',
+    checkForUpdates: 'Check for Updates…',
     settings: 'Settings…',
     services: 'Services',
     hide: 'Hide Hoot',

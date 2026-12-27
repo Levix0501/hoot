@@ -69,6 +69,7 @@ export const ja: Messages = {
 
   menu: {
     about: 'Hoot について',
+    checkForUpdates: 'アップデートを確認…',
     settings: '設定…',
     services: 'サービス',
     hide: 'Hoot を非表示',

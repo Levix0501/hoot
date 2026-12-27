@@ -77,6 +77,7 @@ export const es: Messages = {
 
   menu: {
     about: 'Acerca de Hoot',
+    checkForUpdates: 'Buscar actualizaciones…',
     settings: 'Configuración…',
     services: 'Servicios',
     hide: 'Ocultar Hoot',

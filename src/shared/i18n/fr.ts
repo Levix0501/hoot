@@ -83,6 +83,7 @@ export const fr: Messages = {
 
   menu: {
     about: 'À propos de Hoot',
+    checkForUpdates: 'Rechercher des mises à jour…',
     settings: 'Paramètres…',
     services: 'Services',
     hide: 'Masquer Hoot',

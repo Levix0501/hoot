@@ -84,6 +84,7 @@ export const tr: Messages = {
 
   menu: {
     about: 'Hoot Hakkında',
+    checkForUpdates: 'Güncellemeleri Denetle…',
     settings: 'Ayarlar…',
     services: 'Servisler',
     hide: 'Hoot’u Gizle',

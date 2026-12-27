@@ -65,6 +65,7 @@ export const zhTW: Messages = {
 
   menu: {
     about: '關於 Hoot',
+    checkForUpdates: '檢查更新…',
     settings: '設定…',
     services: '服務',
     hide: '隱藏 Hoot',

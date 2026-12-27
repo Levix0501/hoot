@@ -71,6 +71,7 @@ export const ko: Messages = {
 
   menu: {
     about: 'Hoot에 관하여',
+    checkForUpdates: '업데이트 확인…',
     settings: '설정…',
     services: '서비스',
     hide: 'Hoot 가리기',

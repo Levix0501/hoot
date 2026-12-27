@@ -65,6 +65,7 @@ export const zhCN: Messages = {
 
   menu: {
     about: '关于 Hoot',
+    checkForUpdates: '检查更新…',
     settings: '设置…',
     services: '服务',
     hide: '隐藏 Hoot',

@@ -22,6 +22,8 @@ export type SplitCommand = Extract<
 export interface AppMenuActions {
   /** Shows the settings' About page in the window. */
   showAbout(): void
+  /** Looks for a newer version of Hoot; absent from a Hoot that does not update itself. */
+  checkForUpdates?: () => void
   /** Shows the settings in the window. */
   showSettings(): void
   addProject(): void
@@ -141,6 +143,9 @@ export function appMenuTemplate(
       role: 'appMenu',
       submenu: [
         { label: menu.about, click: () => actions.showAbout() },
+        ...(actions.checkForUpdates
+          ? [{ label: menu.checkForUpdates, click: () => actions.checkForUpdates?.() }]
+          : []),
         { type: 'separator' },
         { label: menu.settings, accelerator: 'CmdOrCtrl+,', click: () => actions.showSettings() },
         { type: 'separator' },

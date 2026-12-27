@@ -1753,6 +1753,8 @@ function startWithDatabase(database: DatabaseSync): void {
   const sendSessionCommand = (command: SessionCommand) =>
     getWindow()?.webContents.send(IpcChannel.sessionCommand, command)
 
+  const showAbout = () => getWindow()?.webContents.send(IpcChannel.showAboutRequested)
+
   /**
    * Sets the menu bar, again whenever the sidebar or the file panel is shown
    * or hidden: their items' labels say which.
@@ -1761,7 +1763,16 @@ function startWithDatabase(database: DatabaseSync): void {
     Menu.setApplicationMenu(
       buildAppMenu({
         includeDeveloperItems: Boolean(devServerUrl),
-        showAbout: () => getWindow()?.webContents.send(IpcChannel.showAboutRequested),
+        showAbout,
+        ...(updates.status.check.kind === 'unsupported'
+          ? {}
+          : {
+              // The About page says how it goes.
+              checkForUpdates: () => {
+                showAbout()
+                void updates.check()
+              },
+            }),
         showSettings: () => getWindow()?.webContents.send(IpcChannel.showSettingsRequested),
         addProject: () => getWindow()?.webContents.send(IpcChannel.addProjectRequested),
         newTab: () => sendSessionCommand('new-tab'),

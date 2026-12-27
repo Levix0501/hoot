@@ -89,6 +89,7 @@ export const ru: Messages = {
 
   menu: {
     about: 'О приложении Hoot',
+    checkForUpdates: 'Проверить обновления…',
     settings: 'Настройки…',
     services: 'Службы',
     hide: 'Скрыть Hoot',

@@ -120,10 +120,11 @@ with Hoot says is in its `_locales`.
 ## Phone app
 
 `mobile/` holds Hoot for iOS and Android, an Expo app that shows and runs the sessions of Hoot on a
-computer of the same local network. It pairs with that computer as another computer does, through
-a TLS module of its own in `mobile/modules/hoot-tls`, so it runs as a development build, which
-needs [Expo's local build tools](https://docs.expo.dev/get-started/set-up-your-environment/):
-Android Studio for Android, Xcode for iOS.
+computer, on the same local network or through a [relay](relay/README.md). It pairs with that
+computer as another computer does, through a TLS module of its own in `mobile/modules/hoot-tls`, so
+it runs as a development build, which needs
+[Expo's local build tools](https://docs.expo.dev/get-started/set-up-your-environment/): Android
+Studio for Android, Xcode for iOS.
 
 ```sh
 cd mobile

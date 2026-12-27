@@ -81,7 +81,8 @@ on your computer, except for what your agents send to their model providers, and
 configuration files stay as they are. Hoot goes online to update itself and your agents, to download
 the skills you add and their updates, and to read the list of models from
 [models.dev](https://models.dev). A phone or another computer reaches it only once you pair the two,
-over an encrypted connection straight from one to the other.
+over a connection encrypted from one to the other, straight or through a [relay](relay/README.md)
+that you run yourself.
 
 ## Contributing
 

@@ -4,18 +4,22 @@ import { keptHosts, MAX_HOSTS, readComputers } from '../src/state/paired'
 const ID = 'ab'.repeat(32)
 
 describe('readComputers', () => {
-  it('reads computers with all of their addresses', () => {
+  it('reads computers with all of their addresses, and their relays', () => {
+    const computer = { id: ID, name: 'Mac mini', hosts: ['192.168.1.20', '100.101.102.103'] }
     const computers = [
-      { id: ID, name: 'Mac mini', hosts: ['192.168.1.20', '100.101.102.103'], port: 4668 },
+      { ...computer, port: 4668, relay: { host: 'relay.example.com', port: 4678 } },
+      { ...computer, port: 4668, relay: null },
     ]
     expect(readComputers(JSON.stringify(computers))).toEqual(computers)
   })
 
-  it('reads a computer as an earlier app kept it, with the address it was paired at', () => {
-    const kept = [{ id: ID, name: 'Mac mini', host: '192.168.1.20', port: 4668 }]
-    expect(readComputers(JSON.stringify(kept))).toEqual([
+  it('reads a computer as an earlier app kept it, with the address it was paired at, or without a relay', () => {
+    const kept = [
+      { id: ID, name: 'Mac mini', host: '192.168.1.20', port: 4668 },
       { id: ID, name: 'Mac mini', hosts: ['192.168.1.20'], port: 4668 },
-    ])
+    ]
+    const computer = { id: ID, name: 'Mac mini', hosts: ['192.168.1.20'], port: 4668, relay: null }
+    expect(readComputers(JSON.stringify(kept))).toEqual([computer, computer])
   })
 
   it('passes over what it cannot read', () => {
@@ -45,6 +49,15 @@ describe('keptHosts', () => {
 
   it('keeps an address it was reached at that it did not tell, as one typed', () => {
     expect(keptHosts(['fd00::5'], ['192.168.1.20'], 'fd00::5')).toEqual(['fd00::5', '192.168.1.20'])
+  })
+
+  it('keeps those it told, and names typed before, when it was reached through its relay', () => {
+    expect(keptHosts(['192.168.0.5', 'mac-mini.local'], ['10.1.2.3'], null)).toEqual([
+      '10.1.2.3',
+      'mac-mini.local',
+    ])
+    // A computer without an address other computers reach it at tells none.
+    expect(keptHosts(['192.168.0.5'], [], null)).toEqual(['192.168.0.5'])
   })
 
   it('keeps so many', () => {

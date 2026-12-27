@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
@@ -141,7 +142,9 @@ internal class Connection(
      * Opens a TLS 1.3 connection of the ALPN protocol `alpn` with the
      * phone's identity. With `expected`, the computer must show the
      * certificate of that fingerprint, or the handshake ends before the
-     * phone shows its own. Blocks until it is open or failed.
+     * phone shows its own. With `serverName`, that is asked for rather than
+     * the host, as a relay takes the name of the computer it is to reach.
+     * Blocks until it is open or failed.
      */
     fun open(
       id: String,
@@ -149,6 +152,7 @@ internal class Connection(
       port: Int,
       alpn: String,
       expected: String?,
+      serverName: String?,
       key: PrivateKey,
       certificate: X509Certificate,
       events: ConnectionEvents,
@@ -177,6 +181,7 @@ internal class Connection(
         val parameters = socket.sslParameters
         parameters.protocols = arrayOf("TLSv1.3")
         parameters.applicationProtocols = arrayOf(alpn)
+        if (serverName != null) parameters.serverNames = listOf(SNIHostName(serverName))
         socket.sslParameters = parameters
         socket.soTimeout = CONNECT_TIMEOUT_MS
         socket.startHandshake()

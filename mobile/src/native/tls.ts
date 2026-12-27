@@ -111,7 +111,7 @@ class NativeChannel implements Channel {
 }
 
 export const nativeTransport: Transport = {
-  async open({ host, port, protocol, fingerprint }) {
+  async open({ host, port, protocol, fingerprint, serverName }) {
     listen()
     let opened
     try {
@@ -120,6 +120,7 @@ export const nativeTransport: Transport = {
         port,
         alpn: protocol,
         fingerprint: fingerprint ?? null,
+        serverName: serverName ?? null,
       })
     } catch {
       return { ok: false, error: 'unreachable' }

@@ -3,9 +3,10 @@ import { z } from 'zod'
 import { messages } from '../../../src/shared/i18n/messages'
 import type { ChatOutcome, ChatResult, ChatTurn } from '../../../src/shared/issue-chat'
 import type { Issue, NewIssue } from '../../../src/shared/issues'
+import type { RemoteAddress } from '../../../src/shared/remote'
 import type { QueueResult } from '../../../src/shared/work-queue'
-import type { Transport } from '../remote/channel'
-import { ComputerLink, type HostRpc, type Whereabouts } from '../remote/computer-link'
+import type { Transport, Whereabouts } from '../remote/channel'
+import { ComputerLink, type HostRpc } from '../remote/computer-link'
 import {
   byRoot,
   hostAgent,
@@ -149,8 +150,13 @@ export class ComputerClient {
       where(): Whereabouts
       /** The computer welcomed the phone under this name. */
       named(name: string): void
-      /** The computer told the addresses it has now, welcoming the phone at `reached`. */
-      located(told: string[], reached: string): void
+      /**
+       * The computer told the addresses it has now, welcoming the phone at
+       * `reached`, or through its relay when that is `null`.
+       */
+      located(told: string[], reached: string | null): void
+      /** The computer told the relay it has now, if it has one. */
+      relayed(relay: RemoteAddress | null): void
     },
   ) {
     this.link = new ComputerLink({
@@ -193,7 +199,7 @@ export class ComputerClient {
     return useHoot.getState().views[this.id]?.sessions ?? {}
   }
 
-  private connected(rpc: HostRpc, welcome: Welcome, host: string): void {
+  private connected(rpc: HostRpc, welcome: Welcome, host: string | null): void {
     this.rpc = rpc
     updateView(this.id, () => ({
       name: welcome.name,
@@ -202,6 +208,7 @@ export class ComputerClient {
     }))
     if (welcome.name !== this.computer.name) this.kept.named(welcome.name)
     if (welcome.addresses !== undefined) this.kept.located(welcome.addresses, host)
+    if (welcome.relay !== undefined) this.kept.relayed(welcome.relay)
     if (this.attachment !== null) void this.hydrate(this.attachment)
   }
 

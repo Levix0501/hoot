@@ -52,13 +52,15 @@ declare class HootTlsModule extends NativeModule<HootTlsEvents> {
   /**
    * Opens a connection of the ALPN protocol `alpn`, with the phone's
    * certificate; with `fingerprint`, the computer must show the certificate
-   * of it. Nothing is read until `startReading`.
+   * of it; with `serverName`, that is the server name asked for, rather than
+   * the host's. Nothing is read until `startReading`.
    */
   connect(options: {
     host: string
     port: number
     alpn: string
     fingerprint: string | null
+    serverName: string | null
   }): Promise<NativeOpened>
   /** Starts giving the lines that come, once the listener for them is set. */
   startReading(id: string): void

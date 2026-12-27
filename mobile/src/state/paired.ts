@@ -14,15 +14,17 @@ const name = z.string().max(1_000)
 /** As the user typed it, which may be any name: what the computer says is checked on its own. */
 const host = z.string().min(1).max(1_000)
 const port = z.number().int().min(1).max(65_535)
+/** None as the app kept a computer before it knew of relays. */
+const relay = z.object({ host, port }).nullable().catch(null)
 
 /**
  * A computer as the file keeps it: with all of its addresses, or, as the
  * app kept it before it knew more than one, with the one it was paired at.
  */
 const keptComputer = z.union([
-  z.object({ id, name, hosts: z.array(host).min(1).max(MAX_HOSTS), port }),
+  z.object({ id, name, hosts: z.array(host).min(1).max(MAX_HOSTS), port, relay }),
   z
-    .object({ id, name, host, port })
+    .object({ id, name, host, port, relay })
     .transform(({ host: only, ...computer }) => ({ ...computer, hosts: [only] })),
 ])
 
@@ -48,15 +50,17 @@ function isAddress(text: string): boolean {
 
 /**
  * The addresses to keep for a computer once it told those it has now,
- * `told`: the one the phone reached it at, then those, then any names the
- * user typed, which the computer cannot know of itself. Addresses it no
- * longer has are let go, as a network may give them to other computers.
+ * `told`: the one the phone reached it at, unless that is `null` for its
+ * relay, then those, then any names the user typed, which the computer
+ * cannot know of itself. Addresses it no longer has are let go, as a
+ * network may give them to other computers, unless none would be left.
  */
 export function keptHosts(
   kept: readonly string[],
   told: readonly string[],
-  reached: string,
+  reached: string | null,
 ): string[] {
   const names = kept.filter((known) => !isAddress(known))
-  return [...new Set([reached, ...told, ...names])].slice(0, MAX_HOSTS)
+  const hosts = [...new Set([...(reached === null ? [] : [reached]), ...told, ...names])]
+  return (hosts.length > 0 ? hosts : [...kept]).slice(0, MAX_HOSTS)
 }

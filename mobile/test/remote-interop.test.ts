@@ -2,13 +2,15 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { startRelay, type Relay } from '../../relay/relay'
 import type { HostApi } from '../../src/main/remote/remote-host'
 import { RemoteService } from '../../src/main/remote/remote-service'
 import { freePort, removeTestFolder } from '../../src/main/test-support'
 import type { ChatOutcome, ChatResult, ChatTurn } from '../../src/shared/issue-chat'
 import type { Issue } from '../../src/shared/issues'
+import { readPairingLink } from '../../src/shared/remote'
 import type { QueuedIssue, QueueResult } from '../../src/shared/work-queue'
-import type { Channel } from '../src/remote/channel'
+import type { Channel, Whereabouts } from '../src/remote/channel'
 import { ComputerLink, type HostRpc, type LinkState } from '../src/remote/computer-link'
 import type { ClientFunctions, Welcome } from '../src/remote/host'
 import { pairAsClient, pairAt } from '../src/remote/pairing'
@@ -23,6 +25,7 @@ import { nodeTransport, phoneIdentity, type PhoneIdentity } from './node-transpo
 let folder: string
 const services: RemoteService[] = []
 const links: ComputerLink[] = []
+const relays: Relay[] = []
 
 beforeEach(() => {
   folder = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-phone-'))
@@ -31,6 +34,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const link of links.splice(0)) link.stop()
   await Promise.all(services.splice(0).map((running) => running.stop()))
+  await Promise.all(relays.splice(0).map((running) => running.close()))
   await removeTestFolder(folder)
 })
 
@@ -93,16 +97,50 @@ async function pair(phone: PhoneIdentity, port: number, code: string) {
 /** An address where nothing answers: names under `.invalid` never resolve. */
 const NOWHERE = 'nowhere.invalid'
 
+/** Has a computer reached through a relay, on this computer too; gives the relay's address. */
+async function throughRelay({ service }: { service: RemoteService }) {
+  const relay = await startRelay({ port: await freePort() })
+  relays.push(relay)
+  expect(service.setRelay(`127.0.0.1:${relay.port}`)).toBe(true)
+  await vi.waitFor(() => expect(service.getState().sharing.relay?.connection).toBe('connected'))
+  return { host: '127.0.0.1', port: relay.port }
+}
+
+/** Pairs by the link in the QR code a computer shows, as if its addresses were `hosts`. */
+async function scan(
+  phone: PhoneIdentity,
+  { service }: { service: RemoteService },
+  hosts: string[],
+) {
+  const { pairing } = service.getState().sharing
+  const link = readPairingLink((pairing as { link: string }).link)!
+  const outcome = await pairAt(
+    nodeTransport(phone),
+    { ...link, hosts },
+    {
+      code: link.code,
+      name: 'Levi’s iPhone',
+      fingerprint: phone.fingerprint,
+      random: (length) => crypto.getRandomValues(new Uint8Array(length)),
+    },
+  )
+  return { link, outcome }
+}
+
 /**
  * What the phone hears from a computer it connects to, at the first of
- * `hosts` that answers; its calls wait `callTimeoutMs` for an answer.
+ * `hosts` that answers, or through `relay`; its calls wait `callTimeoutMs`
+ * for an answer.
  */
 function connect(
   phone: PhoneIdentity,
   computerId: string,
   port: number,
-  hosts: string[] = ['127.0.0.1'],
-  callTimeoutMs?: number,
+  {
+    hosts = ['127.0.0.1'],
+    relay,
+    callTimeoutMs,
+  }: Partial<Whereabouts> & { callTimeoutMs?: number } = {},
 ) {
   const heard: { event: string; args: unknown[] }[] = []
   const functions = new Proxy({} as ClientFunctions, {
@@ -122,7 +160,7 @@ function connect(
   const link = new ComputerLink({
     transport: nodeTransport(phone),
     id: computerId,
-    where: () => ({ hosts, port }),
+    where: () => ({ hosts, port, relay }),
     name: () => 'Levi’s iPhone',
     functions,
     changed: (state) => states.push(state),
@@ -251,7 +289,9 @@ describe('the connection', () => {
     const phone = await phoneIdentity()
     const host = await computer()
     await pair(phone, host.port, host.code)
-    const connection = connect(phone, host.fingerprint, host.port, [NOWHERE, '127.0.0.1'])
+    const connection = connect(phone, host.fingerprint, host.port, {
+      hosts: [NOWHERE, '127.0.0.1'],
+    })
     await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
     expect(connection.reached()).toBe('127.0.0.1')
     expect(connection.welcome()).toMatchObject({ addresses: ADDRESSES })
@@ -261,7 +301,7 @@ describe('the connection', () => {
     const phone = await phoneIdentity()
     const host = await computer()
     await pair(phone, host.port, host.code)
-    const connection = connect(phone, host.fingerprint, host.port, [NOWHERE])
+    const connection = connect(phone, host.fingerprint, host.port, { hosts: [NOWHERE] })
     await vi.waitFor(() => expect(connection.link.state).toBe('offline'))
   })
 
@@ -343,6 +383,63 @@ describe('the connection', () => {
     await vi.waitFor(() => expect(left).toHaveLength(1))
     connection.link.resume()
     await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+  })
+})
+
+describe('through the computer’s relay', () => {
+  it('pairs by a QR code’s link, and connects, while no address of the computer answers', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await throughRelay(host)
+    const { link, outcome } = await scan(phone, host, [NOWHERE])
+    expect(outcome).toEqual({
+      ok: true,
+      hostName: 'Mac mini',
+      fingerprint: host.fingerprint,
+      host: null,
+    })
+
+    const connection = connect(phone, host.fingerprint, host.port, {
+      hosts: [NOWHERE],
+      relay: link.relay,
+    })
+    await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
+    expect(connection.reached()).toBeNull()
+    await vi.waitFor(() =>
+      expect(connection.heard).toContainEqual({ event: 'projectsChanged', args: [PROJECTS] }),
+    )
+  })
+
+  it('pairs by the same link where an address of the computer answers', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await throughRelay(host)
+    const { outcome } = await scan(phone, host, ['127.0.0.1'])
+    expect(outcome).toMatchObject({ ok: true, host: '127.0.0.1' })
+  })
+
+  it('connects once it heard of the relay at home, and while the computer is there', async () => {
+    const phone = await phoneIdentity()
+    const host = await computer()
+    await pair(phone, host.port, host.code)
+    const relay = await throughRelay(host)
+    const home = connect(phone, host.fingerprint, host.port)
+    await vi.waitFor(() => expect(home.link.state).toBe('connected'))
+    expect(home.reached()).toBe('127.0.0.1')
+    expect(home.welcome()?.relay).toEqual(relay)
+
+    const away = connect(phone, host.fingerprint, host.port, { hosts: [NOWHERE], relay })
+    await vi.waitFor(() => expect(away.link.state).toBe('connected'))
+    await host.service.setSharing(false)
+    await vi.waitFor(() => expect(away.link.state).toBe('offline'))
+    await host.service.setSharing(true)
+    await vi.waitFor(() => expect(away.link.state).toBe('connected'), { timeout: 10_000 })
+
+    // Once it has none, it says so.
+    host.service.setRelay('')
+    home.link.pause()
+    home.link.resume()
+    await vi.waitFor(() => expect(home.welcome()?.relay).toBeNull(), { timeout: 5_000 })
   })
 })
 
@@ -458,7 +555,7 @@ describe('the queue and the agent that writes issues', () => {
     })
     tell = host.service.tellComputer
     await pair(phone, host.port, host.code)
-    const connection = connect(phone, host.fingerprint, host.port, ['127.0.0.1'], 200)
+    const connection = connect(phone, host.fingerprint, host.port, { callTimeoutMs: 200 })
     await vi.waitFor(() => expect(connection.link.state).toBe('connected'))
     const rpc = connection.rpc()!
     const turn: ChatTurn = {

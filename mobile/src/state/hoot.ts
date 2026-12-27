@@ -70,6 +70,7 @@ function connect(computer: PairedComputer): void {
         ...kept,
         hosts: keptHosts(kept.hosts, told, reached),
       })),
+    relayed: (relay) => changeComputer(computer.id, (kept) => ({ ...kept, relay })),
   })
   clients.set(computer.id, client)
   client.start()
@@ -106,7 +107,7 @@ export type PairResult = { ok: true; computer: PairedComputer } | { ok: false; e
 /**
  * Pairs with the computer at `place` with the code it shows, and connects
  * to it: a computer paired before is paired anew, in its place. The phone
- * keeps every address it was given, as a QR code gives them.
+ * keeps every address it was given, and its relay, as a QR code gives them.
  */
 export async function pair(place: PairingPlace, code: string): Promise<PairResult> {
   const fingerprint = await phoneFingerprint()
@@ -120,8 +121,9 @@ export async function pair(place: PairingPlace, code: string): Promise<PairResul
   const computer: PairedComputer = {
     id: outcome.fingerprint,
     name: outcome.hostName,
-    hosts: [...new Set([outcome.host, ...place.hosts])],
+    hosts: [...new Set([...(outcome.host === null ? [] : [outcome.host]), ...place.hosts])],
     port: place.port,
+    relay: place.relay ? { host: place.relay.host, port: place.relay.port } : null,
   }
   const others = useHoot.getState().computers.filter((candidate) => candidate.id !== computer.id)
   // The computer just paired with is the one whose tasks show.

@@ -1,8 +1,16 @@
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { z } from 'zod'
+import type { RemoteAddress } from '../../../src/shared/remote'
 import { fromBase64, hexToBytes, sameBytes, toBase64, utf8ToBytes } from './bytes'
-import { messageQueue, openFirst, type Channel, type OpenError, type Transport } from './channel'
+import {
+  messageQueue,
+  openFirst,
+  type Channel,
+  type OpenError,
+  type Transport,
+  type Whereabouts,
+} from './channel'
 import { cpaceKey, cpaceStart, lvCat } from './cpace'
 import {
   cleanName,
@@ -74,7 +82,7 @@ function failureOf({ reason, protocol }: z.infer<typeof failedMessage>): Pairing
 export type ClientPairing = { ok: true; hostName: string } | { ok: false; error: PairingFailure }
 
 export interface PairingOptions {
-  /** The code the computer shows. */
+  /** The code the computer shows, or what pairs in its place. */
   code: string
   /** The phone's name, as the computer lists it. */
   name: string
@@ -137,20 +145,21 @@ export async function pairAsClient(
   }
 }
 
-/** Where to pair: a computer's addresses, its port, and its fingerprint, when a link gave it. */
-export interface PairingPlace {
-  hosts: readonly string[]
-  port: number
+/** Where to pair: where a computer is, with what only the link in the QR code it shows gives. */
+export interface PairingPlace extends Whereabouts {
   /**
-   * The fingerprint of the computer's certificate, from the QR code it
-   * shows: no other computer that answers at one of the addresses is paired
-   * with, nor even told the phone's certificate.
+   * The fingerprint of the computer's certificate: no other computer that
+   * answers at one of the addresses is paired with, nor even told the
+   * phone's certificate.
    */
   fingerprint?: string
+  /** Its relay, with the secret that pairs there in the place of the code. */
+  relay?: RemoteAddress & { secret: string }
 }
 
 export type PairedAt =
-  | { ok: true; hostName: string; fingerprint: string; host: string }
+  /** `host` is the address it paired at, `null` for the computer's relay. */
+  | { ok: true; hostName: string; fingerprint: string; host: string | null }
   | { ok: false; error: PairingFailure | OpenError }
 
 /**
@@ -163,15 +172,15 @@ export async function pairAt(
   place: PairingPlace,
   options: PairingOptions,
 ): Promise<PairedAt> {
-  const reached = await openFirst(transport, place.hosts, {
-    port: place.port,
+  const reached = await openFirst(transport, place, {
     protocol: PAIRING_PROTOCOL,
     ...(place.fingerprint !== undefined && { fingerprint: place.fingerprint }),
   })
   if (!reached.ok) return reached
   const { channel, host } = reached
+  const code = host === null && place.relay ? place.relay.secret : options.code
   try {
-    const outcome = await pairAsClient(channel, options)
+    const outcome = await pairAsClient(channel, { ...options, code })
     if (!outcome.ok) return outcome
     return { ok: true, hostName: outcome.hostName, fingerprint: channel.fingerprint, host }
   } finally {

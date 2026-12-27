@@ -141,6 +141,8 @@ final class Connection {
    * Opens a TLS 1.3 connection of the ALPN protocol `alpn` with the phone's
    * identity. With `expected`, the computer must show the certificate of
    * that fingerprint, or the handshake ends before the phone shows its own.
+   * With `serverName`, that is asked for rather than the host, as a relay
+   * takes the name of the computer it is to reach.
    */
   static func open(
     id: String,
@@ -148,6 +150,7 @@ final class Connection {
     port: Int,
     alpn: String,
     expected: String?,
+    serverName: String?,
     identity: SecIdentity,
     events: ConnectionEvents,
     completion: @escaping (Opened) -> Void
@@ -166,6 +169,7 @@ final class Connection {
     sec_protocol_options_set_min_tls_protocol_version(options, .TLSv13)
     sec_protocol_options_set_max_tls_protocol_version(options, .TLSv13)
     sec_protocol_options_add_tls_application_protocol(options, alpn)
+    if let serverName { sec_protocol_options_set_tls_server_name(options, serverName) }
     // No session to resume: a resumed connection shows no certificates to check.
     sec_protocol_options_set_tls_resumption_enabled(options, false)
     sec_protocol_options_set_tls_tickets_enabled(options, false)

@@ -116,11 +116,12 @@ export function nodeTransport(identity: PhoneIdentity): Transport {
   const cert = pem(identity.certificate)
   const key = identity.key.export({ type: 'pkcs8', format: 'pem' })
   return {
-    open({ host, port, protocol, fingerprint }) {
+    open({ host, port, protocol, fingerprint, serverName }) {
       return new Promise<Opened>((resolve) => {
         const socket = tls.connect({
           host,
           port,
+          servername: serverName,
           key,
           cert,
           minVersion: 'TLSv1.3',

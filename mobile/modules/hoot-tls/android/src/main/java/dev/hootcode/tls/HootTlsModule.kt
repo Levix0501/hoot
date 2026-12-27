@@ -19,6 +19,8 @@ class ConnectOptions : Record {
   @Field val alpn: String = ""
 
   @Field val fingerprint: String? = null
+
+  @Field val serverName: String? = null
 }
 
 /** The phone's TLS for the protocol between Hoots; see `index.ts`. */
@@ -75,6 +77,7 @@ class HootTlsModule : Module() {
                 options.port,
                 options.alpn,
                 options.fingerprint,
+                options.serverName,
                 key,
                 certificate,
                 events,

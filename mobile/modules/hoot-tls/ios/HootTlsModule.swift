@@ -6,6 +6,7 @@ struct ConnectOptions: Record {
   @Field var port: Int = 0
   @Field var alpn: String = ""
   @Field var fingerprint: String? = nil
+  @Field var serverName: String? = nil
 }
 
 /** The connections open, by id, from any thread. */
@@ -81,7 +82,8 @@ public final class HootTlsModule: Module {
         })
       Connection.open(
         id: id, host: options.host, port: options.port, alpn: options.alpn,
-        expected: options.fingerprint, identity: identity, events: events
+        expected: options.fingerprint, serverName: options.serverName, identity: identity,
+        events: events
       ) { [weak self] opened in
         switch opened {
         case .success(let connection, let fingerprint, let binding):

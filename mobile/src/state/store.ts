@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Issue } from '../../../src/shared/issues'
+import type { RemoteAddress } from '../../../src/shared/remote'
 import type { WindowsPty } from '../../../src/shared/windows-pty'
 import type { QueuedIssue } from '../../../src/shared/work-queue'
 import type { LinkState } from '../remote/computer-link'
@@ -23,6 +24,8 @@ export interface PairedComputer {
    */
   hosts: string[]
   port: number
+  /** The relay it is reached through from other networks, if it has one. */
+  relay: RemoteAddress | null
 }
 
 /** A session that runs on a computer, or ended there and is kept for reading. */

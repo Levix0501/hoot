@@ -1,7 +1,7 @@
 import { createBirpc, type BirpcReturn } from 'birpc'
 import { z } from 'zod'
 import { messages } from '../../../src/shared/i18n/messages'
-import { openFirst, type Channel, type Reached, type Transport } from './channel'
+import { openFirst, type Channel, type Reached, type Transport, type Whereabouts } from './channel'
 import {
   refusedMessage,
   welcomeMessage,
@@ -90,12 +90,6 @@ const rpcMessage = z.union([
   }),
 ])
 
-/** Where a computer is: each of its addresses, without the port, and the port. */
-export interface Whereabouts {
-  hosts: readonly string[]
-  port: number
-}
-
 export interface LinkOptions {
   transport: Transport
   /** The computer: the fingerprint of its certificate. */
@@ -108,8 +102,11 @@ export interface LinkOptions {
   functions: ClientFunctions
   /** The connection's state changed. */
   changed(state: LinkState): void
-  /** The computer welcomed the phone, at the address `host`: calls go to it from now on. */
-  connected(rpc: HostRpc, welcome: Welcome, host: string): void
+  /**
+   * The computer welcomed the phone, at the address `host`, or through its
+   * relay when that is `null`: calls go to it from now on.
+   */
+  connected(rpc: HostRpc, welcome: Welcome, host: string | null): void
   /** The connection the computer welcomed went down. */
   disconnected(rpc: HostRpc): void
   /** How long a call waits for the computer's answer; `CALL_TIMEOUT_MS` by default. */
@@ -196,9 +193,7 @@ export class ComputerLink {
 
   private async connect(): Promise<void> {
     this.trying = true
-    const { hosts, port } = this.options.where()
-    const opened: Reached = await openFirst(this.options.transport, hosts, {
-      port,
+    const opened: Reached = await openFirst(this.options.transport, this.options.where(), {
       protocol: SESSION_PROTOCOL,
       fingerprint: this.options.id,
     })
@@ -220,7 +215,7 @@ export class ComputerLink {
     this.greet(opened.channel, opened.host)
   }
 
-  private greet(channel: Channel, host: string): void {
+  private greet(channel: Channel, host: string | null): void {
     let refusal: 'unpaired' | OlderHoot | null = null
     let rpc: HostRpc | null = null
     let pinger: ReturnType<typeof setInterval> | null = null

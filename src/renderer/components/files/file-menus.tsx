@@ -77,6 +77,9 @@ export function FileTabMenu({
       // takes the pointer there too.
       className="w-auto min-w-36 [app-region:no-drag]"
       finalFocus={focusAfterFileMenu}
+      // Its pane, which hears of the presses in it, takes them for ones on the
+      // tab: like the tab's close button, it does not focus the pane.
+      data-pane-tab=""
     >
       {!isOutsidePath(path) && (
         <ContextMenuItem

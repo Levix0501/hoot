@@ -149,7 +149,13 @@ export function SessionTabMenu({
 }) {
   const t = useMessages()
   return (
-    <ContextMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
+    <ContextMenuContent
+      className={SESSION_MENU_CLASS}
+      finalFocus={focusAfterSessionMenu}
+      // Its pane, which hears of the presses in it, takes them for ones on the
+      // tab: like the tab's close button, it does not focus the pane.
+      data-pane-tab=""
+    >
       {(renames || session.savedSessionId !== null) && (
         <>
           <SessionMenuEntries

@@ -36,6 +36,7 @@ import { FileViewToggle, viewToggle } from './files/file-views'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
+import { TabMenu } from './tab-menus'
 import { AutoStartMenu } from './tasks/auto-start-menu'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
@@ -258,7 +259,7 @@ function SessionTab({
             <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
           </Button>
         </ContextMenuTrigger>
-        <SessionTabMenu session={session} renames={renames} onClose={() => closeTab(strip, tab)} />
+        <SessionTabMenu session={session} renames={renames} strip={strip} tab={tab} />
       </ContextMenu>
       <TabSeparator shown={separated} />
     </div>
@@ -272,7 +273,8 @@ function SessionTab({
  * shows its file, whose editor takes the keyboard focus, and moving the
  * pointer 6px while pressing drags it; a middle click closes it. A double
  * click renames the file, unless it is outside the folder. Its context menu
- * does so too, leads to where the file is, and closes it (see `FileTabMenu`).
+ * does so too, leads to where the file is, and closes tabs (see
+ * `FileTabMenu`).
  */
 function FileTab({
   strip,
@@ -386,7 +388,7 @@ function FileTab({
             <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
           </Button>
         </ContextMenuTrigger>
-        <FileTabMenu folder={folder} path={path} onClose={() => closeTab(strip, tab)} />
+        <FileTabMenu folder={folder} path={path} strip={strip} tab={tab} />
       </ContextMenu>
       <TabSeparator shown={separated} />
     </div>
@@ -420,7 +422,8 @@ export function PageIcon({ favicon }: { favicon: string | null }) {
  * A pane's tab of a page: its icon and its name, where its close button shows
  * on the current tab and on another under the pointer, where it `closes`.
  * Pressing it shows its page, which takes the keyboard focus, and moving the
- * pointer 6px while pressing drags it; a middle click closes it.
+ * pointer 6px while pressing drags it; a middle click closes it. Its context
+ * menu closes tabs (see `TabMenu`).
  */
 function PageTab({
   strip,
@@ -472,62 +475,65 @@ function PageTab({
       data-pane-tab=""
       {...props}
     >
-      <div
-        className={TAB}
-        title={title}
-        {...listeners}
-        data-scroll-scope=""
-        onMouseDown={(event) => {
-          if (event.button !== 0 && event.button !== 1) return
-          event.preventDefault()
-          if (event.button === 0) selectTab(strip, tab)
-        }}
-        onAuxClick={(event) => {
-          if (event.button !== 1) return
-          event.preventDefault()
-          closeTab(strip, tab)
-        }}
-      >
-        <TabShade shaded={current} />
-        <div
-          role="tab"
-          aria-selected={current}
-          className={cn(
-            LABEL,
-            current ? 'text-foreground' : 'text-foreground/70',
-            closes && (current ? 'pe-5' : 'group-hover/tab:pe-5'),
-          )}
+      <ContextMenu>
+        <ContextMenuTrigger
+          className={TAB}
+          title={title}
+          {...listeners}
+          data-scroll-scope=""
+          onMouseDown={(event) => {
+            if (event.button !== 0 && event.button !== 1) return
+            event.preventDefault()
+            if (event.button === 0) selectTab(strip, tab)
+          }}
+          onAuxClick={(event) => {
+            if (event.button !== 1) return
+            event.preventDefault()
+            closeTab(strip, tab)
+          }}
         >
-          {icon}
-          <span className="flex min-w-0 flex-1">
-            <ScrollingText data-testid={`${testId}-name`}>{name}</ScrollingText>
-          </span>
-        </div>
-        {closes && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
+          <TabShade shaded={current} />
+          <div
+            role="tab"
+            aria-selected={current}
             className={cn(
-              `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
-              !current &&
-                'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+              LABEL,
+              current ? 'text-foreground' : 'text-foreground/70',
+              closes && (current ? 'pe-5' : 'group-hover/tab:pe-5'),
             )}
-            // Pressing it neither shows nor drags the tab, and leaves the
-            // keyboard focus where it is.
-            onPointerDown={(event) => event.stopPropagation()}
-            onMouseDown={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-            }}
-            onDoubleClick={(event) => event.stopPropagation()}
-            onClick={() => closeTab(strip, tab)}
-            aria-label={t.tabs.closePage}
-            data-testid={`${testId}-close`}
           >
-            <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
-          </Button>
-        )}
-      </div>
+            {icon}
+            <span className="flex min-w-0 flex-1">
+              <ScrollingText data-testid={`${testId}-name`}>{name}</ScrollingText>
+            </span>
+          </div>
+          {closes && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={cn(
+                `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
+                !current &&
+                  'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+              )}
+              // Pressing it neither shows nor drags the tab, and leaves the
+              // keyboard focus where it is.
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+              onDoubleClick={(event) => event.stopPropagation()}
+              onClick={() => closeTab(strip, tab)}
+              aria-label={t.tabs.closePage}
+              data-testid={`${testId}-close`}
+            >
+              <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+            </Button>
+          )}
+        </ContextMenuTrigger>
+        <TabMenu strip={strip} tab={tab} closes={closes} testId={`${testId}-context`} />
+      </ContextMenu>
       <TabSeparator shown={separated} />
     </div>
   )

@@ -32,6 +32,7 @@ import {
   splitPane,
   tabProject,
   tabShownAfter,
+  tabsInRange,
   tabTarget,
   toggleZoom,
   withOpenTabs,
@@ -225,6 +226,34 @@ describe('removeTab', () => {
     expect(paneOrder(removeTab(twoPanes(), b))).toEqual(['p1'])
     expect(paneOrder(removeTab(twoPanes(), b, 'p2'))).toEqual(['p1', 'p2'])
     expect(removeTab(onePane(a), a).panes.p1).toEqual({ tabs: [], active: null })
+  })
+})
+
+describe('tabsInRange', () => {
+  it('names the other tabs of the pane, those right of one, or all of them', () => {
+    const layout = onePane(a, b, c, f)
+    expect(tabsInRange(layout, b, 'others')).toEqual([c, f, a])
+    expect(tabsInRange(layout, b, 'right')).toEqual([c, f])
+    expect(tabsInRange(layout, b, 'all')).toEqual([b, c, f, a])
+  })
+
+  it('names the tab the pane shows last, wherever it is', () => {
+    const layout = activateTab(onePane(a, b, c, f), c)
+    expect(tabsInRange(layout, a, 'others')).toEqual([b, f, c])
+    expect(tabsInRange(layout, a, 'right')).toEqual([b, f, c])
+    expect(tabsInRange(layout, c, 'all')).toEqual([a, b, f, c])
+  })
+
+  it('names none beside the only tab, and none right of the last one', () => {
+    expect(tabsInRange(onePane(a), a, 'others')).toEqual([])
+    expect(tabsInRange(onePane(a, b), b, 'right')).toEqual([])
+  })
+
+  it("leaves other panes' tabs alone, and names none for a tab no pane holds", () => {
+    const layout = placeTab(twoPanes(), c, 'p2')
+    expect(tabsInRange(layout, a, 'others')).toEqual([])
+    expect(tabsInRange(layout, b, 'all')).toEqual([b, c])
+    expect(tabsInRange(layout, f, 'all')).toEqual([])
   })
 })
 

@@ -161,6 +161,9 @@ export const es: Messages = {
   tabs: {
     label: 'Pestañas',
     resizePanes: 'Cambiar tamaño de los paneles',
+    closeOthers: 'Cerrar las demás pestañas',
+    closeToTheRight: 'Cerrar pestañas a la derecha',
+    closeAll: 'Cerrar todas las pestañas',
     closeFile: 'Cerrar archivo',
     newPage: 'Nueva página',
     closePage: 'Cerrar página',

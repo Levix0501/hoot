@@ -177,7 +177,10 @@ export interface FilesState {
   openFile(folder: PanelFolder, path: string): void
   /** Shows the image of an SVG file's tab, or its text. */
   setTabView(key: string, path: string, view: FileView): void
-  /** Closes a tab once its edits are saved, or once the user confirms losing them. */
+  /**
+   * Closes a tab once its edits are saved, or once the user confirms losing
+   * them, which they are asked about one tab at a time (see `askNextDiscard`).
+   */
   closeTab(key: string, path: string): Promise<void>
   /**
    * Closes the open files of a folder that left Hoot, a worktree Git no
@@ -188,7 +191,10 @@ export interface FilesState {
    */
   closeFolderFiles(key: string): void
   confirmDiscard(): void
+  /** Keeps the tab, and those the user was to be asked about after it. */
   cancelDiscard(): void
+  /** Goes on, once a question was answered, with the next tab whose edits could not be saved. */
+  askNextDiscard(): Promise<void>
   /** The text of the editor of the tab `id` changed: by the user, or as the file's new text went in. */
   editorChanged(key: string, id: number, text: string): void
   /** Saves a tab's edits at once, as ⌘S does. */
@@ -538,6 +544,9 @@ function followShownEntries(): void {
 }
 
 export const useFilesStore = create<FilesState>()((set, get) => {
+  /** The tabs that wait for the answer about another one (see `discarding`), by folder key and id. */
+  const toAskAbout: { key: string; id: number }[] = []
+
   /** The tab of `path` in the folder, if it is still the one with `id`. */
   const findTab = (key: string, path: string, id?: number): FileTab | undefined => {
     const tab = get().folders[key]?.tabs.find((candidate) => candidate.path === path)
@@ -1075,7 +1084,8 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         }
         if (after === undefined) return
         if (after.content.kind === 'text' && isUnsaved(after.content.text)) {
-          set({ discarding: { key, path } })
+          if (get().discarding === null) set({ discarding: { key, path } })
+          else toAskAbout.push({ key, id })
           return
         }
       }
@@ -1110,7 +1120,16 @@ export const useFilesStore = create<FilesState>()((set, get) => {
     },
 
     cancelDiscard() {
+      toAskAbout.length = 0
       set({ discarding: null })
+    },
+
+    async askNextDiscard() {
+      while (get().discarding === null && toAskAbout.length > 0) {
+        const { key, id } = toAskAbout.shift()!
+        const path = pathOfTab(key, id)
+        if (path !== undefined) await get().closeTab(key, path)
+      }
     },
 
     editorChanged(key, id, text) {

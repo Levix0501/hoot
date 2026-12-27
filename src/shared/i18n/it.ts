@@ -167,6 +167,9 @@ export const it: Messages = {
   tabs: {
     label: 'Schede',
     resizePanes: 'Ridimensiona riquadri',
+    closeOthers: 'Chiudi altre schede',
+    closeToTheRight: 'Chiudi schede a destra',
+    closeAll: 'Chiudi tutte le schede',
     closeFile: 'Chiudi file',
     newPage: 'Nuova pagina',
     closePage: 'Chiudi pagina',

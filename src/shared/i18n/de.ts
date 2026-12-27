@@ -158,6 +158,9 @@ export const de: Messages = {
   tabs: {
     label: 'Tabs',
     resizePanes: 'Größe der Bereiche ändern',
+    closeOthers: 'Andere Tabs schließen',
+    closeToTheRight: 'Tabs rechts schließen',
+    closeAll: 'Alle Tabs schließen',
     closeFile: 'Datei schließen',
     newPage: 'Neue Seite',
     closePage: 'Seite schließen',

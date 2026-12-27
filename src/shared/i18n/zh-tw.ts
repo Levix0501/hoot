@@ -149,6 +149,9 @@ export const zhTW: Messages = {
   tabs: {
     label: '分頁',
     resizePanes: '調整窗格大小',
+    closeOthers: '關閉其他分頁',
+    closeToTheRight: '關閉右側分頁',
+    closeAll: '關閉所有分頁',
     closeFile: '關閉檔案',
     newPage: '新網頁',
     closePage: '關閉網頁',

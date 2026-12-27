@@ -180,6 +180,7 @@ import {
   splitPane,
   tabProject,
   tabShownAfter,
+  tabsInRange,
   tabTarget,
   toggleZoom,
   withOpenTabs,
@@ -189,6 +190,7 @@ import {
   type PaneTab,
   type Side,
   type Size,
+  type TabRange,
 } from './pane-layout'
 import { showScheduledTask } from './scheduled-view-store'
 import {
@@ -692,6 +694,11 @@ export interface AppState {
    * where it can (see `newTabCloses`).
    */
   closeTab(strip: string, tab: PaneTab): void
+  /**
+   * Closes the tabs that `range` names in the pane of `tab` (see
+   * `tabsInRange`), each as `closeTab` does.
+   */
+  closeTabRange(strip: string, tab: PaneTab, range: TabRange): void
   /**
    * Opens a file of a folder in a tab of its own, beside the focused pane of
    * the folder's row of tabs (see `placeTabBeside`), or shows it in the pane
@@ -4397,6 +4404,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       const page = tabPage(get(), strip, tab)
       if (page?.kind === 'new-tab' && !newTabCloses(get(), page)) return
       closePageTab(strip, tab)
+    },
+
+    closeTabRange(strip, tab, range) {
+      const layout = layoutIn(get(), strip)
+      if (layout === null) return
+      for (const closing of tabsInRange(layout, tab, range)) get().closeTab(strip, closing)
     },
 
     renameFileTabs(key, renames) {

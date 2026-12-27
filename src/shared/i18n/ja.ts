@@ -153,6 +153,9 @@ export const ja: Messages = {
   tabs: {
     label: 'タブ',
     resizePanes: 'ペインのサイズを変更',
+    closeOthers: 'ほかのタブを閉じる',
+    closeToTheRight: '右側のタブを閉じる',
+    closeAll: 'すべてのタブを閉じる',
     closeFile: 'ファイルを閉じる',
     newPage: '新規ページ',
     closePage: 'ページを閉じる',

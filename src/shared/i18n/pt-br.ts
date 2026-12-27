@@ -172,6 +172,9 @@ export const ptBR: Messages = {
   tabs: {
     label: 'Abas',
     resizePanes: 'Redimensionar painéis',
+    closeOthers: 'Fechar outras abas',
+    closeToTheRight: 'Fechar abas à direita',
+    closeAll: 'Fechar todas as abas',
     closeFile: 'Fechar arquivo',
     newPage: 'Nova página',
     closePage: 'Fechar página',

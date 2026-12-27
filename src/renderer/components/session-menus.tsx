@@ -1,7 +1,9 @@
 import { ArchiveIcon, PencilIcon, XIcon } from 'lucide-react'
 import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore, type UiSession } from '../store/app-store'
+import type { PaneTab } from '../store/pane-layout'
 import { contextMenuParts, type MenuParts } from './menu-parts'
+import { TabMenu } from './tab-menus'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 
 /**
@@ -29,9 +31,9 @@ export function renameSession(session: MenuSession): void {
 }
 
 /**
- * The class of the menus of a session's tab and of its rows in the sidebar.
- * Opened on a tab, such a menu lies partly over the window's top row, which
- * drags the window, and takes the pointer there too.
+ * The class of the menus of a session's rows in the sidebar, which take the
+ * pointer also where they lie over the window's top row, which drags the
+ * window.
  */
 const SESSION_MENU_CLASS = 'w-auto min-w-36 [app-region:no-drag]'
 
@@ -134,43 +136,32 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
 
 /**
  * The context menu of an open session's tab: what every menu of a session
- * starts with (see `SessionMenuEntries`), and Close Tab, which closes the tab
- * as its close button does.
+ * starts with (see `SessionMenuEntries`), and what closes tabs (see
+ * `TabMenu`).
  */
 export function SessionTabMenu({
   session,
   renames,
-  onClose,
+  strip,
+  tab,
 }: {
   session: UiSession
   /** Whether it has Rename…: not where the tab goes by another name than the session's. */
   renames: boolean
-  onClose: () => void
+  strip: string
+  tab: PaneTab
 }) {
-  const t = useMessages()
+  const testId = 'session-tab-context'
   return (
-    <ContextMenuContent
-      className={SESSION_MENU_CLASS}
-      finalFocus={focusAfterSessionMenu}
-      // Its pane, which hears of the presses in it, takes them for ones on the
-      // tab: like the tab's close button, it does not focus the pane.
-      data-pane-tab=""
-    >
+    <TabMenu strip={strip} tab={tab} testId={testId} finalFocus={focusAfterSessionMenu}>
       {(renames || session.savedSessionId !== null) && (
-        <>
-          <SessionMenuEntries
-            components={contextMenuParts}
-            session={menuSession(session)}
-            renames={renames}
-            testId="session-tab-context"
-          />
-          <ContextMenuSeparator />
-        </>
+        <SessionMenuEntries
+          components={contextMenuParts}
+          session={menuSession(session)}
+          renames={renames}
+          testId={testId}
+        />
       )}
-      <ContextMenuItem onClick={onClose} data-testid="session-tab-context-close">
-        <XIcon />
-        {t.menu.closeTab}
-      </ContextMenuItem>
-    </ContextMenuContent>
+    </TabMenu>
   )
 }

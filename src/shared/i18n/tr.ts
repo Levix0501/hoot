@@ -168,6 +168,9 @@ export const tr: Messages = {
   tabs: {
     label: 'Sekmeler',
     resizePanes: 'Bölmeleri yeniden boyutlandır',
+    closeOthers: 'Diğer Sekmeleri Kapat',
+    closeToTheRight: 'Sağdaki Sekmeleri Kapat',
+    closeAll: 'Tüm Sekmeleri Kapat',
     closeFile: 'Dosyayı Kapat',
     newPage: 'Yeni Sayfa',
     closePage: 'Sayfayı Kapat',

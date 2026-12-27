@@ -213,6 +213,25 @@ export function removeTab(
   return tabs.length === 0 && paneId !== keep ? removePane(changed, paneId) : changed
 }
 
+/** The tabs of a pane that close together from one of them: the others, those right of it, or all. */
+export type TabRange = 'others' | 'right' | 'all'
+
+/**
+ * The tabs of the pane of `tab` that `range` names, in the order they close:
+ * the one the pane shows comes last, so that none of the others shows for a
+ * moment in its place.
+ */
+export function tabsInRange(layout: PaneLayout, tab: PaneTab, range: TabRange): PaneTab[] {
+  const paneId = paneOf(layout, tab)
+  if (paneId === null) return []
+  const { tabs, active } = layout.panes[paneId]!
+  const named = tabs.filter(
+    (candidate, index) =>
+      range === 'all' || (range === 'others' ? candidate !== tab : index > tabs.indexOf(tab)),
+  )
+  return named.toSorted((one, other) => Number(one === active) - Number(other === active))
+}
+
 /**
  * Gives tabs other names where they are, as a file's once it is renamed:
  * `renamed` gives a tab's new name, or the tab itself to keep it. The same

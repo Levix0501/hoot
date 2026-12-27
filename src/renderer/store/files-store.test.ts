@@ -522,3 +522,68 @@ describe('moving entries', () => {
     })
   })
 })
+
+/** The file whose changes the user is asked whether to discard. */
+const askedAbout = () => useFilesStore.getState().discarding?.path
+
+describe('closing files', () => {
+  const { closeTab, confirmDiscard, cancelDiscard, askNextDiscard } = useFilesStore.getState()
+  const close = (...closing: string[]) =>
+    Promise.all(closing.map((path) => closeTab(folder.projectRoot, path)))
+
+  beforeEach(() => {
+    cancelDiscard()
+    openTabs(['a.ts', 'b.ts', 'c.ts'], 'edited')
+    api.writeFile.mockReset().mockResolvedValue({ kind: 'error', message: 'Read-only' })
+  })
+
+  it('saves their edits first, and asks nothing', async () => {
+    api.writeFile.mockResolvedValue({ kind: 'saved', version })
+    await close('a.ts', 'c.ts')
+    expect(api.writeFile.mock.calls.map(([, path, content]) => [path, content])).toEqual([
+      ['a.ts', 'edited'],
+      ['c.ts', 'edited'],
+    ])
+    expect(paths()).toEqual(['b.ts'])
+    expect(askedAbout()).toBeUndefined()
+  })
+
+  it('asks about one after another whose edits cannot be saved', async () => {
+    await close('a.ts', 'b.ts', 'c.ts')
+    expect(askedAbout()).toBe('a.ts')
+    confirmDiscard()
+    // The next question comes once this one no longer shows.
+    expect(askedAbout()).toBeUndefined()
+    expect(paths()).toEqual(['b.ts', 'c.ts'])
+    await askNextDiscard()
+    expect(askedAbout()).toBe('b.ts')
+    confirmDiscard()
+    await askNextDiscard()
+    expect(askedAbout()).toBe('c.ts')
+    confirmDiscard()
+    await askNextDiscard()
+    expect(paths()).toEqual([])
+    expect(askedAbout()).toBeUndefined()
+  })
+
+  it('keeps those not asked about yet once the user keeps one', async () => {
+    await close('a.ts', 'b.ts', 'c.ts')
+    confirmDiscard()
+    await askNextDiscard()
+    cancelDiscard()
+    await askNextDiscard()
+    expect(askedAbout()).toBeUndefined()
+    expect(paths()).toEqual(['b.ts', 'c.ts'])
+  })
+
+  it('asks nothing about one that can be saved by then, or has closed', async () => {
+    await close('a.ts', 'b.ts', 'c.ts')
+    openTabs(['a.ts', 'b.ts'], 'edited')
+    api.writeFile.mockResolvedValue({ kind: 'saved', version })
+    confirmDiscard()
+    await askNextDiscard()
+    expect(askedAbout()).toBeUndefined()
+    expect(paths()).toEqual([])
+    expect(api.writeFile).toHaveBeenLastCalledWith(folder, 'b.ts', 'edited', version, false)
+  })
+})

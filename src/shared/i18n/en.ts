@@ -161,6 +161,9 @@ export const en = {
   tabs: {
     label: 'Tabs',
     resizePanes: 'Resize panes',
+    closeOthers: 'Close Other Tabs',
+    closeToTheRight: 'Close Tabs to the Right',
+    closeAll: 'Close All Tabs',
     closeFile: 'Close File',
     newPage: 'New Page',
     closePage: 'Close Page',

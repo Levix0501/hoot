@@ -155,6 +155,9 @@ export const ko: Messages = {
   tabs: {
     label: '탭',
     resizePanes: '분할 창 크기 조절',
+    closeOthers: '다른 탭 닫기',
+    closeToTheRight: '오른쪽 탭 닫기',
+    closeAll: '모든 탭 닫기',
     closeFile: '파일 닫기',
     newPage: '새 페이지',
     closePage: '페이지 닫기',

@@ -24,6 +24,7 @@ export function DiscardChangesDialog({
   const discarding = useFilesStore((state) => state.discarding)
   const confirmDiscard = useFilesStore((state) => state.confirmDiscard)
   const cancelDiscard = useFilesStore((state) => state.cancelDiscard)
+  const askNextDiscard = useFilesStore((state) => state.askNextDiscard)
   // Kept while the dialog fades out after the answer.
   const [name, setName] = useState('')
   if (discarding !== null && entryName(discarding.path) !== name) {
@@ -34,6 +35,11 @@ export function DiscardChangesDialog({
       open={discarding !== null}
       onOpenChange={(open) => {
         if (!open) cancelDiscard()
+      }}
+      // It opens for the next tab only once it has faded out, so that a double
+      // click on its button discards the changes of one.
+      onOpenChangeComplete={(open) => {
+        if (!open) void askNextDiscard()
       }}
     >
       <AlertDialogContent finalFocus={finalFocus} data-testid="discard-file-dialog">

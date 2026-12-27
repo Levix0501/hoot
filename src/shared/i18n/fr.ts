@@ -167,6 +167,9 @@ export const fr: Messages = {
   tabs: {
     label: 'Onglets',
     resizePanes: 'Redimensionner les volets',
+    closeOthers: 'Fermer les autres onglets',
+    closeToTheRight: 'Fermer les onglets à droite',
+    closeAll: 'Fermer tous les onglets',
     closeFile: 'Fermer le fichier',
     newPage: 'Nouvelle page',
     closePage: 'Fermer la page',

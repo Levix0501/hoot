@@ -1,5 +1,39 @@
 # hoot
 
+## 0.9.0
+
+### Minor Changes
+
+- [`a943d47`](https://github.com/Levix0501/hoot/commit/a943d47a104377659988fc8100a569c95e3d83d8) - On macOS, the Hoot menu has Check for Updates…, which looks for a new version and shows what it found in Settings › About.
+
+- [`773a487`](https://github.com/Levix0501/hoot/commit/773a487c22b15e8f14ad884289164a630bb0ed84) - Right-clicking any tab, those of web pages, Tasks and Scheduled included, offers to close it, the other tabs beside it, those to its right, or all of them.
+
+- [`86b618f`](https://github.com/Levix0501/hoot/commit/86b618f2fa7bfdc0d719f58efbeedfefb3763d92) - The phone app reaches your computer from any network, without a VPN, through a relay server that you run yourself and whose address you type in Settings › Computers.
+
+- [`656dca2`](https://github.com/Levix0501/hoot/commit/656dca2a7f73fb1bbc7e3146b66a04a690edca8d) - Hoot Translate also translates what you select in a page: a button appears beside a word or a passage in another language, and a press on it shows the translation there.
+
+- [`3a0159d`](https://github.com/Levix0501/hoot/commit/3a0159da6c8ea86dba9897d034825aa386663c50) - Hoot downloads new versions of itself in the background, and the update button shows once it only takes a restart, which quitting Hoot does as well; Download updates automatically in Settings › About turns this off.
+
+### Patch Changes
+
+- [`a3be7df`](https://github.com/Levix0501/hoot/commit/a3be7df64eef1007dececb33c4f8be1054d24e19) - The file panel's head shows the project's icon, name and branch on one line, cut off at the end with an ellipsis when they do not fit.
+
+- [`55b7597`](https://github.com/Levix0501/hoot/commit/55b7597c2527b00984a724bd2812775b36af6010) - In split panes, the keyboard and the focused pane stay together: a right click in another pane, or files dropped on a session there, focus it, and typing no longer goes into a file in another pane once you go to Tasks or a picture.
+
+- [`7a2af7e`](https://github.com/Levix0501/hoot/commit/7a2af7eb2bd9cb0889be1adfe726ea7eeb2d7dda) - On Android, the phone app connects to your computer at once when you come back to it, instead of showing it offline for a second first.
+
+- [`a9cb4bf`](https://github.com/Levix0501/hoot/commit/a9cb4bf853b5e6ced7691c697e6993dd40e7e441) - On Android, the phone app no longer loses the computers it paired with when two of the things it keeps about one, such as its name and its addresses, change at once.
+
+- [`558df5d`](https://github.com/Levix0501/hoot/commit/558df5d4d93c9d2220add004888ac1872003008a) - In the phone app, each task shows the project it belongs to again.
+
+- [`3366df8`](https://github.com/Levix0501/hoot/commit/3366df8d8d6d8a243e7775a13cdf8991e5e413b3) - Restarting Hoot to update it no longer stops to ask, the first time you do so with sessions running, whether to quit Hoot.
+
+- [`09b4605`](https://github.com/Levix0501/hoot/commit/09b4605a5ba1aa0e51b457070de0b581e0d7b816) - When tabs are split into panes, you can tell the focused pane by its tabs: its current tab has a stronger shade, and the tabs of the other panes are paler.
+
+- [`ac22044`](https://github.com/Levix0501/hoot/commit/ac220449d06d9e3097087479e8fab3b209416ebd) - Using the menu of a tab in another pane leaves the keyboard where it is, as the tab's close button does.
+
+- [`3a0159d`](https://github.com/Levix0501/hoot/commit/3a0159da6c8ea86dba9897d034825aa386663c50) - Updating Hoot takes you to the newest version at once, also when it came out after Hoot had found or downloaded an earlier one.
+
 ## 0.8.0
 
 ### Minor Changes

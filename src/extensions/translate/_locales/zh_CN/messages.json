@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "无"
   },
+  "selection": {
+    "message": "划词翻译"
+  },
   "nothing": {
     "message": "此页面没有需要翻译的内容。"
   },
   "failed": {
     "message": "无法翻译此页面。"
   },
+  "selectionFailed": {
+    "message": "无法翻译所选文字。"
+  },
   "tryAgain": {
     "message": "重试"
+  },
+  "copy": {
+    "message": "复制"
   },
   "close": {
     "message": "关闭"

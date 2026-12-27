@@ -147,7 +147,7 @@ export default defineConfig({
         },
       },
       // The browser extensions that come with Hoot.
-      ...extensionBuild('translate', translate.key, ['worker', 'popup', 'page']),
+      ...extensionBuild('translate', translate.key, ['worker', 'popup', 'page', 'selection']),
     ]),
   ],
 })

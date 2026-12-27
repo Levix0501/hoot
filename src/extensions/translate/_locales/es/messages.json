@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "Ninguno"
   },
+  "selection": {
+    "message": "Traducir el texto seleccionado"
+  },
   "nothing": {
     "message": "No hay nada que traducir en esta página."
   },
   "failed": {
     "message": "No se pudo traducir la página."
   },
+  "selectionFailed": {
+    "message": "No se pudo traducir el texto seleccionado."
+  },
   "tryAgain": {
     "message": "Reintentar"
+  },
+  "copy": {
+    "message": "Copiar"
   },
   "close": {
     "message": "Cerrar"

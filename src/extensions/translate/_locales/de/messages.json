@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "Keiner"
   },
+  "selection": {
+    "message": "Markierten Text übersetzen"
+  },
   "nothing": {
     "message": "Auf dieser Seite gibt es nichts zu übersetzen."
   },
   "failed": {
     "message": "Die Seite konnte nicht übersetzt werden."
   },
+  "selectionFailed": {
+    "message": "Der markierte Text konnte nicht übersetzt werden."
+  },
   "tryAgain": {
     "message": "Erneut versuchen"
+  },
+  "copy": {
+    "message": "Kopieren"
   },
   "close": {
     "message": "Schließen"

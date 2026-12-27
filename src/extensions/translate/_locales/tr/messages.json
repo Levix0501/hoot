@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "Yok"
   },
+  "selection": {
+    "message": "Seçili metni çevir"
+  },
   "nothing": {
     "message": "Bu sayfada çevrilecek bir şey yok."
   },
   "failed": {
     "message": "Sayfa çevrilemedi."
   },
+  "selectionFailed": {
+    "message": "Seçili metin çevrilemedi."
+  },
   "tryAgain": {
     "message": "Yeniden Dene"
+  },
+  "copy": {
+    "message": "Kopyala"
   },
   "close": {
     "message": "Kapat"

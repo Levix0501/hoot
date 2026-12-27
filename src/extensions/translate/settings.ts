@@ -7,16 +7,19 @@ export interface Settings {
   target: Target
   /** The agent that translates them; `null` until one is picked. */
   agentId: string | null
+  /** Whether a button shows beside what the user selects in a page, which translates it. */
+  selection: boolean
 }
 
 export async function getSettings(): Promise<Settings> {
-  const [{ target, agentId }, language] = await Promise.all([
-    chrome.storage.local.get<Record<keyof Settings, unknown>>(['target', 'agentId']),
+  const [{ target, agentId, selection }, language] = await Promise.all([
+    chrome.storage.local.get<Record<keyof Settings, unknown>>(['target', 'agentId', 'selection']),
     chrome.hoot.getLanguage(),
   ])
   return {
     target: isTarget(target) ? target : targetFor(language),
     agentId: typeof agentId === 'string' ? agentId : null,
+    selection: selection !== false,
   }
 }
 

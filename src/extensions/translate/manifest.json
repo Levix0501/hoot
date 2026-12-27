@@ -13,6 +13,13 @@
   "background": {
     "service_worker": "worker.js"
   },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["selection.js"],
+      "all_frames": true
+    }
+  ],
   "permissions": ["contextMenus", "hoot", "scripting", "storage"],
   "host_permissions": ["http://*/*", "https://*/*"]
 }

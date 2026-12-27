@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "なし"
   },
+  "selection": {
+    "message": "選択したテキストを翻訳"
+  },
   "nothing": {
     "message": "このページに翻訳するものはありません。"
   },
   "failed": {
     "message": "ページを翻訳できませんでした。"
   },
+  "selectionFailed": {
+    "message": "選択したテキストを翻訳できませんでした。"
+  },
   "tryAgain": {
     "message": "再試行"
+  },
+  "copy": {
+    "message": "コピー"
   },
   "close": {
     "message": "閉じる"

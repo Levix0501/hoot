@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "Не выбран"
   },
+  "selection": {
+    "message": "Перевод выделенного текста"
+  },
   "nothing": {
     "message": "На этой странице нечего переводить."
   },
   "failed": {
     "message": "Не удалось перевести страницу."
   },
+  "selectionFailed": {
+    "message": "Не удалось перевести выделенный текст."
+  },
   "tryAgain": {
     "message": "Повторить"
+  },
+  "copy": {
+    "message": "Скопировать"
   },
   "close": {
     "message": "Закрыть"

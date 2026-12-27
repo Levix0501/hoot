@@ -72,6 +72,54 @@ select {
   text-overflow: ellipsis;
 }
 
+/* As Hoot's own switches look. */
+.switch {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+
+input {
+  appearance: none;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  outline: none;
+  background: light-dark(var(--input), color-mix(in oklch, var(--input) 80%, transparent));
+
+  &::before {
+    content: '';
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: light-dark(var(--popover), var(--foreground));
+  }
+
+  /* Only once it is pressed, rather than as it is first shown. */
+  &:focus::before {
+    transition: translate 0.15s;
+  }
+
+  &:checked {
+    background: var(--foreground);
+
+    &::before {
+      translate: 14px;
+      background: var(--popover);
+    }
+  }
+
+  &:focus-visible {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
+  }
+}
+
 svg {
   position: absolute;
   right: 8px;

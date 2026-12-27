@@ -1,7 +1,7 @@
 /**
  * The page that opens from the translating extension's button: the language
- * pages are translated into, the agent that does it, and the button that
- * translates the page of the tab, or puts it back.
+ * pages are translated into, the agent that does it, whether what is selected
+ * is too, and the button that translates the page of the tab, or puts it back.
  */
 import type { ExtensionAgent } from '../../shared/browser-extensions'
 import { ownName, TARGETS, type Target } from './languages'
@@ -13,6 +13,7 @@ const element = <T extends HTMLElement>(id: string): T => document.getElementByI
 
 const target = element<HTMLSelectElement>('target')
 const agent = element<HTMLSelectElement>('agent')
+const selection = element<HTMLInputElement>('selection')
 const turn = element<HTMLButtonElement>('turn')
 
 function fill(select: HTMLSelectElement, options: Array<[value: string, label: string]>): void {
@@ -34,6 +35,11 @@ async function start(): Promise<void> {
   document.documentElement.lang = language
   element('to').textContent = words.to
   element('by').textContent = words.agent
+  element('selecting').textContent = words.selection
+  selection.checked = settings.selection
+  selection.addEventListener('change', () => {
+    void changeSettings({ selection: selection.checked })
+  })
   fill(
     target,
     TARGETS.map((one) => [one, ownName(one)]),
@@ -48,7 +54,7 @@ async function start(): Promise<void> {
 
   const turnPage = async (next: boolean): Promise<void> => {
     if (tabId !== undefined) {
-      await chrome.runtime.sendMessage<TurnRequest>({ tabId, on: next })
+      await chrome.runtime.sendMessage<TurnRequest>({ kind: 'turn', tabId, on: next })
     }
   }
   turn.addEventListener('click', () => {

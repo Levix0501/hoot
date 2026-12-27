@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "없음"
   },
+  "selection": {
+    "message": "선택한 텍스트 번역"
+  },
   "nothing": {
     "message": "이 페이지에는 번역할 내용이 없습니다."
   },
   "failed": {
     "message": "페이지를 번역할 수 없습니다."
   },
+  "selectionFailed": {
+    "message": "선택한 텍스트를 번역할 수 없습니다."
+  },
   "tryAgain": {
     "message": "다시 시도"
+  },
+  "copy": {
+    "message": "복사"
   },
   "close": {
     "message": "닫기"

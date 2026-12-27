@@ -4,8 +4,9 @@
  * as it is otherwise.
  */
 import { batches } from './batches'
-import { isIn } from './languages'
+import { isIn, languageOf } from './languages'
 import {
+  isExtensionOn,
   TRANSLATIONS,
   type PageAnswer,
   type PageQuestion,
@@ -55,11 +56,6 @@ interface Entry {
   place: HTMLElement | null
   /** Whether it has its translation, or needs none. */
   done: boolean
-}
-
-async function languageOf(text: string): Promise<string | null> {
-  const { isReliable, languages } = await chrome.i18n.detectLanguage(text)
-  return isReliable ? (languages[0]?.language ?? null) : null
 }
 
 const same = (a: string, b: string): boolean => a.replace(/\s+/g, '') === b.replace(/\s+/g, '')
@@ -466,7 +462,7 @@ class Translation {
 
   /** Ends it once the extension was turned off, which leaves its scripts in the pages. */
   private isOrphan(): boolean {
-    if (chrome.runtime?.id !== undefined) return false
+    if (isExtensionOn()) return false
     this.end()
     return true
   }

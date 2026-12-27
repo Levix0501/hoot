@@ -1,9 +1,12 @@
-import type { Paragraphs } from './question'
+import type { Paragraphs, SelectedText } from './question'
 import type { Settings } from './settings'
 import type { Words } from './words'
 
-/** What the popup asks of the service worker: a tab's page translated, or as it was. */
+/** What the service worker is asked: by the popup, a tab's page translated or as it was; by a page, what it is translated with. */
+export type WorkerRequest = TurnRequest | { kind: 'settings' }
+
 export interface TurnRequest {
+  kind: 'turn'
   tabId: number
   on: boolean
 }
@@ -36,6 +39,20 @@ export interface PageQuestion extends Paragraphs {
 export type PageAnswer =
   | { id: number; translations: Array<[place: number, translation: string]>; done: boolean }
   | { id: number; failed: string }
+
+/** The name of the connection a page asks for the translation of what is selected through, which ends with it. */
+export const SELECTION = 'selection'
+
+/** What is selected in a page, asked for once through such a connection. */
+export interface SelectionQuestion extends SelectedText {
+  agentId: string | null
+}
+
+/** What a page hears of it: its translation, as much of it as there is until it is done, or why there is none. */
+export type SelectionAnswer = { translation: string; done: boolean } | { failed: string }
+
+/** Whether the extension is on, for its scripts in pages, which stay there and are not told of it. */
+export const isExtensionOn = (): boolean => chrome.runtime?.id !== undefined
 
 /** Whether the page of a tab is translated; `null` for one that was not yet, which has no script for it. */
 export async function pageState(tabId: number): Promise<boolean | null> {

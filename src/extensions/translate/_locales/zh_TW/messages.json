@@ -20,14 +20,23 @@
   "noAgent": {
     "message": "無"
   },
+  "selection": {
+    "message": "翻譯選取的文字"
+  },
   "nothing": {
     "message": "這個網頁沒有需要翻譯的內容。"
   },
   "failed": {
     "message": "無法翻譯這個網頁。"
   },
+  "selectionFailed": {
+    "message": "無法翻譯選取的文字。"
+  },
   "tryAgain": {
     "message": "重試"
+  },
+  "copy": {
+    "message": "複製"
   },
   "close": {
     "message": "關閉"

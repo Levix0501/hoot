@@ -1,3 +1,5 @@
+import { CONTENTS, icon, styledRoot, SURFACE } from './look'
+
 /** What a notice says, and what can be done about it. */
 export interface NoticeContent {
   text: string
@@ -13,8 +15,8 @@ export interface NoticeContent {
   lastsMs?: number
 }
 
-/** As Hoot's own popovers look (see src/renderer/index.css), in the colors of the system rather than of the page. */
 const STYLE = `
+  ${CONTENTS}
   :host {
     all: initial;
     position: fixed;
@@ -27,12 +29,7 @@ const STYLE = `
     max-width: min(480px, calc(100vw - 32px));
     margin: 0 auto;
     padding: 8px 8px 8px 16px;
-    border-radius: 12px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 18%), 0 0 0 1px light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 12%));
-    background: light-dark(oklch(1 0 0), oklch(0.297 0 0));
-    color: light-dark(oklch(0.226 0.007 258.365), oklch(1 0 0));
-    color-scheme: light dark;
-    font: 14px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    ${SURFACE}
   }
   p {
     flex: 1;
@@ -40,42 +37,9 @@ const STYLE = `
     margin: 4px 0;
     overflow-wrap: anywhere;
   }
-  small {
-    display: block;
-    opacity: 0.6;
-    font-size: 13px;
-  }
-  button {
-    display: flex;
-    align-items: center;
-    flex: none;
-    height: 28px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 8px;
-    outline: none;
-    background: light-dark(oklch(0.226 0.007 258.365 / 7%), oklch(1 0 0 / 10%));
-    color: inherit;
-    font: inherit;
-    font-weight: 500;
-  }
-  button:hover {
-    background: light-dark(oklch(0.226 0.007 258.365 / 12%), oklch(1 0 0 / 16%));
-  }
-  button:focus-visible {
-    box-shadow: 0 0 0 3px oklch(0.626 0.188 259.456 / 50%);
-  }
   button.close {
     padding: 0 6px;
     background: none;
-  }
-  svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
   }
 `
 
@@ -94,10 +58,7 @@ export class Notice {
     // Over everything else in the page, whatever is on top there.
     host.popover = 'manual'
     host.role = 'status'
-    const root = host.attachShadow({ mode: 'closed' })
-    const style = new CSSStyleSheet()
-    style.replaceSync(STYLE)
-    root.adoptedStyleSheets = [style]
+    const root = styledRoot(host, STYLE)
 
     const said = document.createElement('p')
     said.textContent = text
@@ -124,12 +85,7 @@ export class Notice {
     const end = button(() => onClose?.())
     end.className = 'close'
     end.ariaLabel = close
-    const cross = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-    cross.setAttribute('viewBox', '0 0 24 24')
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-    path.setAttribute('d', 'M18 6 6 18M6 6l12 12')
-    cross.append(path)
-    end.append(cross)
+    end.append(icon('cross'))
     root.append(end)
 
     // Beside the body, whose changes are followed.

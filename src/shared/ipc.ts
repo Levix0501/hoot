@@ -513,6 +513,7 @@ export const IpcChannel = {
   computerPaired: 'remote:paired',
   removePairedComputer: 'remote:remove-paired',
   addComputer: 'remote:add-computer',
+  addComputerByLink: 'remote:add-computer-by-link',
   removeComputer: 'remote:remove-computer',
   reconnectComputer: 'remote:reconnect-computer',
   openLocalNetworkSettings: 'remote:open-local-network-settings',
@@ -1284,7 +1285,8 @@ export interface HootApi {
   setRelay(address: string): Promise<boolean>
   /** Shows a code to pair a computer with, a new one each time the last runs out. */
   startPairing(): void
-  stopPairing(): void
+  /** Shows no more codes; the last one ends at once, unless its link was copied: then as it runs out. */
+  stopPairing(linkCopied: boolean): void
   /** A computer paired with this one, with the code it showed. */
   onComputerPaired(listener: (name: string) => void): () => void
   /** Forgets a computer that paired with this one, which can no longer connect. */
@@ -1295,6 +1297,8 @@ export interface HootApi {
    * given, which paired again.
    */
   addComputer(address: string, code: string, replacing?: string): Promise<AddComputerResult>
+  /** Pairs with a computer by the link it gives beside the code, and adds it, as `addComputer` does. */
+  addComputerByLink(link: string, replacing?: string): Promise<AddComputerResult>
   removeComputer(id: string): void
   /** Tries again now to connect to a computer. */
   reconnectComputer(id: string): void

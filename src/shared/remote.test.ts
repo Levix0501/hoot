@@ -8,6 +8,7 @@ import {
   isPairingCode,
   olderHoot,
   MAX_PAIRING_LINK_HOSTS,
+  pairingAddress,
   pairingLink,
   pairingTarget,
   parseAddress,
@@ -163,6 +164,14 @@ describe('pairingLink', () => {
       fingerprint: FINGERPRINT,
     })
     expect(readPairingLink(link)?.hosts).toEqual(hosts.slice(0, MAX_PAIRING_LINK_HOSTS))
+  })
+})
+
+describe('pairingAddress', () => {
+  it('is the first address, with the port when it is not the usual one', () => {
+    const target = { hosts: ['192.168.1.20', '100.101.102.103'], code: '482913', fingerprint: '' }
+    expect(pairingAddress({ ...target, port: DEFAULT_REMOTE_PORT })).toBe('192.168.1.20')
+    expect(pairingAddress({ ...target, port: 50_000 })).toBe('192.168.1.20:50000')
   })
 })
 

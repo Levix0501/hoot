@@ -426,11 +426,14 @@ const remote = Object.assign(emitter(), {
   setSharing: vi.fn<(on: boolean) => Promise<void>>(async () => {}),
   setRelay: vi.fn<(address: string) => boolean>(() => true),
   startPairing: vi.fn<() => void>(),
-  stopPairing: vi.fn<() => void>(),
+  stopPairing: vi.fn<(linkCopied?: boolean) => void>(),
   removePaired: vi.fn<(id: string) => void>(),
   addComputer: vi.fn<
     (address: string, code: string, replacing?: string) => Promise<AddComputerResult>
   >(async () => ({ ok: false, error: 'unreachable' })),
+  addComputerByLink: vi.fn<(link: string, replacing?: string) => Promise<AddComputerResult>>(
+    async () => ({ ok: false, error: 'unreachable' }),
+  ),
   removeComputer: vi.fn<(id: string) => void>(),
   reconnectComputer: vi.fn<(id: string) => void>(),
   projectsChanged: vi.fn<() => void>(),
@@ -3001,9 +3004,11 @@ describe('the messages of other computers', () => {
     expect(await invoke(IpcChannel.setRelay, 4678)).toBe(false)
     expect(remote.setRelay.mock.calls).toEqual([['relay.example.com']])
     send(IpcChannel.startPairing)
-    send(IpcChannel.stopPairing)
+    for (const linkCopied of [false, true, undefined, 'yes']) {
+      send(IpcChannel.stopPairing, linkCopied)
+    }
     expect(remote.startPairing).toHaveBeenCalledTimes(1)
-    expect(remote.stopPairing).toHaveBeenCalledTimes(1)
+    expect(remote.stopPairing.mock.calls).toEqual([[false], [true], [false], [false]])
     for (const id of [computerId, 'ABC', 7]) {
       send(IpcChannel.removePairedComputer, id)
       send(IpcChannel.reconnectComputer, id)
@@ -3037,6 +3042,28 @@ describe('the messages of other computers', () => {
       invoke(IpcChannel.addComputer, '192.168.1.20', '482913', 'ABC'),
     ).rejects.toThrow('Not the id of a computer.')
     expect(remote.addComputer).toHaveBeenCalledTimes(2)
+  })
+
+  it('add a computer by the link it gives', async () => {
+    expect(await invoke(IpcChannel.addComputerByLink, 'hoot://pair?h=10.0.0.2')).toEqual({
+      ok: false,
+      error: 'unreachable',
+    })
+    await invoke(IpcChannel.addComputerByLink, 'hoot://pair?h=10.0.0.2', computerId)
+    expect(remote.addComputerByLink.mock.calls).toEqual([
+      ['hoot://pair?h=10.0.0.2', undefined],
+      ['hoot://pair?h=10.0.0.2', computerId],
+    ])
+    for (const link of [42, 'h'.repeat(10_000)]) {
+      expect(await invoke(IpcChannel.addComputerByLink, link)).toEqual({
+        ok: false,
+        error: 'invalid-link',
+      })
+    }
+    await expect(async () =>
+      invoke(IpcChannel.addComputerByLink, 'hoot://pair?h=10.0.0.2', 'ABC'),
+    ).rejects.toThrow('Not the id of a computer.')
+    expect(remote.addComputerByLink).toHaveBeenCalledTimes(2)
   })
 
   it('tell the window when the state changes, or a computer paired', () => {

@@ -263,6 +263,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   private error: string | null = null
   private port: number | null = null
   private pairing: Pairing | null = null
+  /** Whether codes are shown: a new one each time the last runs out. */
+  private showing = false
   private locked = false
   /** This computer's place at its relay, while it shares and has one. */
   private relay: RelayLink | null = null
@@ -520,14 +522,21 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
   startPairing(): void {
     if (this.server === null) return
     this.endPairing()
+    this.showing = true
     this.locked = false
     this.nextCode(0)
     this.emit('changed')
   }
 
-  stopPairing(): void {
+  /**
+   * Shows no more codes. The one shown pairs no one from then on, unless
+   * its link was copied, and may still be on its way to the other device:
+   * then it does until it runs out.
+   */
+  stopPairing(linkCopied = false): void {
     if (this.pairing === null && !this.locked) return
-    this.endPairing()
+    if (!linkCopied) this.endPairing()
+    this.showing = false
     this.locked = false
     this.emit('changed')
   }
@@ -632,7 +641,8 @@ export class RemoteHost extends EventEmitter<{ changed: []; paired: [name: strin
     const expiresAt = Date.now() + PAIRING_CODE_LIFETIME_MS
     const timer = setTimeout(() => {
       // Guesses carry over: a new code does not give more of them.
-      this.nextCode(this.pairing?.guesses ?? 0)
+      if (this.showing) this.nextCode(this.pairing?.guesses ?? 0)
+      else this.endPairing()
       this.emit('changed')
     }, PAIRING_CODE_LIFETIME_MS)
     timer.unref()

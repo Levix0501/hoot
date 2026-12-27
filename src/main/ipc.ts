@@ -3051,7 +3051,7 @@ export function registerIpc(deps: IpcDependencies): void {
     return parsed.success && deps.remote.setRelay(parsed.data)
   })
   on(IpcChannel.startPairing, () => deps.remote.startPairing())
-  on(IpcChannel.stopPairing, () => deps.remote.stopPairing())
+  on(IpcChannel.stopPairing, (linkCopied) => deps.remote.stopPairing(linkCopied === true))
   on(IpcChannel.removePairedComputer, (id) => {
     const parsed = computerId.safeParse(id)
     if (parsed.success) deps.remote.removePaired(parsed.data)
@@ -3070,6 +3070,16 @@ export function registerIpc(deps: IpcDependencies): void {
       const parsedReplacing = computerId.optional().safeParse(replacing ?? undefined)
       if (!parsedReplacing.success) throw new Error('Not the id of a computer.')
       return deps.remote.addComputer(parsedAddress.data, parsedCode.data, parsedReplacing.data)
+    },
+  )
+  handle(
+    IpcChannel.addComputerByLink,
+    (_event, link, replacing): Promise<AddComputerResult> | AddComputerResult => {
+      const parsedLink = z.string().max(4_000).safeParse(link)
+      if (!parsedLink.success) return { ok: false, error: 'invalid-link' }
+      const parsedReplacing = computerId.optional().safeParse(replacing ?? undefined)
+      if (!parsedReplacing.success) throw new Error('Not the id of a computer.')
+      return deps.remote.addComputerByLink(parsedLink.data, parsedReplacing.data)
     },
   )
   on(IpcChannel.removeComputer, (id) => {

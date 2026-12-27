@@ -23,12 +23,12 @@ node relay/main.ts
 
 It listens on port 4678, or on another one given after `main.ts`.
 
-Then open **Settings › Computers** in Hoot on the computer to reach, allow other computers to
-connect, and type the relay's address in **Relay server**, with the port if it is another one.
+Then open **Settings › Computers** in Hoot on the computer to reach, allow other devices to connect,
+and type the relay's address in **Relay server**, with the port if it is another one.
 
-Pair the phone app with the QR code that **Pair a Computer…** shows there. From then on it uses the
-relay whenever it does not find the computer on its own network. A phone that was paired before gets
-to know the relay the next time the two are on the same network. Hoot on other computers does not
+Pair the phone app with the code that **Show QR Code** shows there. From then on it uses the relay
+whenever it does not find the computer on its own network. A phone that was paired before gets to
+know the relay the next time the two are on the same network. Hoot on other computers does not
 connect through a relay yet.
 
 ### With a domain

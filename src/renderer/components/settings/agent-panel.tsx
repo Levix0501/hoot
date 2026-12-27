@@ -1,6 +1,7 @@
 import { CheckIcon, CircleAlertIcon, CopyIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
 import { cn } from 'cn'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCopied } from '../../lib/copied'
 import { toast } from '../../lib/toast'
 import type { AgentState } from '../../../shared/agents'
 import { chatAgent } from '../../../shared/chats'
@@ -68,17 +69,6 @@ const ADD_PROVIDER = '\u0000add-provider'
 /** A picker of the panel: no frame until pointed at, as wide as the panel. */
 const GHOST =
   'h-8 w-full min-w-0 justify-start border-transparent px-2 hover:bg-muted dark:bg-transparent dark:hover:bg-muted/60'
-
-/** Whether something was copied a moment ago, and a way to say that it just was. */
-export function useCopied(): [copied: boolean, markCopied: () => void] {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = window.setTimeout(() => setCopied(false), 1200)
-    return () => window.clearTimeout(timer)
-  }, [copied])
-  return [copied, () => setCopied(true)]
-}
 
 /**
  * The providers an agent of a harness can be given: the user's it can run.

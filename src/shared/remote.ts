@@ -58,10 +58,10 @@ export interface SharingState {
   /** The relay it can be reached through besides, once the user typed one. */
   relay: RelayState | null
   /**
-   * The code to type on the other computer, while pairing, with the link a
-   * phone scans instead (see `pairingLink`), `null` while this computer has
-   * no address to put in it; `locked` once too many wrong codes were typed,
-   * until pairing starts again; `null` otherwise.
+   * The code to type on the other device, while pairing, with the link it
+   * scans or is given instead (see `pairingLink`), `null` while this computer
+   * has no address to put in it; `locked` once too many wrong codes were
+   * typed, until pairing starts again; `null` otherwise.
    */
   pairing: { code: string; expiresAt: number; link: string | null } | 'locked' | null
 }
@@ -211,6 +211,8 @@ export interface RemoteState {
 export type AddComputerError =
   /** The address could not be read. */
   | 'invalid-address'
+  /** The text is not a link a computer gives to pair with it. */
+  | 'invalid-link'
   /** Nothing could be reached at the address. */
   | 'unreachable'
   /** The computer is there, but nothing listens on the port: sharing is off. */
@@ -348,10 +350,10 @@ export function isPairingCode(text: string): boolean {
 }
 
 /**
- * What a phone pairs with a computer by when it scans the QR code shown
+ * What a device pairs with a computer by when it is given the link shown
  * beside the pairing code: every address the computer has, so that the
- * phone finds it on whichever network the two share, the code, and the
- * fingerprint of the computer's certificate, so that the phone pairs with
+ * device finds it on whichever network the two share, the code, and the
+ * fingerprint of the computer's certificate, so that the device pairs with
  * no other computer that answers at one of the addresses.
  */
 export interface PairingTarget {
@@ -389,7 +391,7 @@ const FINGERPRINT = /^[0-9a-f]{64}$/
 const SECRET = /^[\w-]{16,64}$/
 
 /**
- * The link a computer's QR code holds for pairing:
+ * The link that pairs with a computer, copied or held by its QR code:
  * `hoot://pair?h=192.168.1.20&h=100.101.102.103&c=482913&f=…`, with an `h`
  * for each address, and a `p` for the port when it is not the usual one;
  * with a relay, `r` is its address and `s` the secret that pairs there.
@@ -439,6 +441,11 @@ export function pairingTarget(query: ReadonlyMap<string, readonly string[]>): Pa
     fingerprint,
     ...(relayed && { relay: { ...relay, secret } }),
   }
+}
+
+/** The first address of a pairing link, as the user knows the computer by it. */
+export function pairingAddress({ hosts, port }: PairingTarget): string {
+  return formatAddress({ host: hosts[0]!, port })
 }
 
 /** Reads a pairing link: `null` for any other text, as other QR codes hold. */

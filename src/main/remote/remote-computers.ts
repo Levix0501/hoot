@@ -17,6 +17,7 @@ import {
   parseAddress,
   parseRemoteId,
   parseRemotePath,
+  readPairingLink,
   REMOTE_PROTOCOL_VERSION,
   type AddComputerError,
   type AddComputerResult,
@@ -73,9 +74,19 @@ const UNREACHABLE = new Set([
   'EAI_NONAME',
 ])
 
-type Opened =
-  | { ok: true; socket: TLSSocket; fingerprint: string }
-  | { ok: false; error: AddComputerError; localNetwork?: boolean }
+type NotOpened = { ok: false; error: AddComputerError; localNetwork?: boolean }
+
+type Opened = { ok: true; socket: TLSSocket; fingerprint: string } | NotOpened
+
+/** Where to pair with a computer, and the code it shows. */
+interface PairingPlace {
+  /** Its addresses, without the port: one that was typed, or each that a pairing link gives. */
+  hosts: readonly string[]
+  port: number
+  code: string
+  /** The fingerprint of its certificate, as a pairing link gives it: no other computer is paired with. */
+  fingerprint?: string
+}
 
 /**
  * Waits for the answer `answer` brings to a call of the computer's function
@@ -148,6 +159,44 @@ export function open(
       const raw = (socket.getPeerCertificate(true) as { raw?: Buffer } | null)?.raw
       if (socket.alpnProtocol !== protocol || !raw) finish({ ok: false, error: 'not-hoot' })
       else finish({ ok: true, socket, fingerprint: fingerprintOf(raw) })
+    })
+  })
+}
+
+/** How little a failure to connect says of what to do, of those at a computer's addresses. */
+function vagueness({ error, localNetwork }: NotOpened): number {
+  if (error === 'not-sharing') return 0
+  if (error === 'not-hoot') return 1
+  return localNetwork === true ? 2 : 3
+}
+
+/**
+ * Opens a connection to pair at whichever of a computer's addresses answers
+ * first: all are tried at once, as nothing says which network the two share.
+ * One that opens later is closed, which takes none of the guesses the
+ * computer allows. When none opens, the failure told is the one that says
+ * most.
+ */
+function openToPair(
+  { hosts, port, fingerprint }: PairingPlace,
+  identity: Identity,
+): Promise<(Extract<Opened, { ok: true }> & { host: string }) | NotOpened> {
+  return new Promise((resolve) => {
+    let reached = false
+    const attempt = async (host: string): Promise<NotOpened> => {
+      const opened = await open({ host, port }, identity, PAIRING_PROTOCOL)
+      if (!opened.ok) return opened
+      // On this network, the address may be another computer's.
+      const wanted = fingerprint === undefined || opened.fingerprint === fingerprint
+      if (wanted && !reached) {
+        reached = true
+        resolve({ ...opened, host })
+      } else opened.socket.destroy()
+      return { ok: false, error: 'unreachable' }
+    }
+    void Promise.all(hosts.map(attempt)).then((failures) => {
+      // Not heard once one was reached.
+      resolve(failures.toSorted((a, b) => vagueness(a) - vagueness(b))[0]!)
     })
   })
 }
@@ -549,15 +598,28 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
   async add(text: string, code: string, replacing?: string): Promise<AddComputerResult> {
     const address = parseAddress(text)
     if (address === null) return { ok: false, error: 'invalid-address' }
+    return this.pair({ hosts: [address.host], port: address.port, code }, replacing)
+  }
+
+  /** The same, by the link the computer gives beside the code (see `pairingLink`). */
+  async addByLink(text: string, replacing?: string): Promise<AddComputerResult> {
+    const target = readPairingLink(text.trim())
+    if (target === null) return { ok: false, error: 'invalid-link' }
+    const result = await this.pair(target, replacing)
+    // The computer shows a newer code by now: no one mistyped the link's.
+    return !result.ok && result.error === 'wrong-code' ? { ok: false, error: 'expired' } : result
+  }
+
+  private async pair(place: PairingPlace, replacing?: string): Promise<AddComputerResult> {
     const { store } = this.options
     const identity = store.identity()
-    const opened = await open(address, identity, PAIRING_PROTOCOL)
+    const opened = await openToPair(place, identity)
     if (!opened.ok) return opened
-    const { socket, fingerprint } = opened
+    const { socket, fingerprint, host } = opened
     try {
       if (fingerprint === identity.fingerprint) return { ok: false, error: 'self' }
       const outcome = await pairAsClient(socket, {
-        code,
+        code: place.code,
         name: this.options.name(),
         fingerprint: identity.fingerprint,
         hostFingerprint: fingerprint,
@@ -570,8 +632,8 @@ export class RemoteComputers extends EventEmitter<RemoteComputersEvents> {
         // one: it may be Hoot set up again there, with other things under the same numbers.
         slot: previous?.slot ?? store.newSlot(),
         name: outcome.hostName,
-        host: address.host,
-        port: address.port,
+        host,
+        port: place.port,
         addedAt: previous?.addedAt ?? Date.now(),
         projects: previous?.projects ?? [],
       }

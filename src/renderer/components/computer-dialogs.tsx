@@ -1,13 +1,17 @@
-import { XIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, XIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react'
 import { messages } from '../../shared/i18n/messages'
 import {
   PAIRING_CODE_LENGTH,
+  pairingAddress,
+  readPairingLink,
   type AddComputerError,
   type AddComputerResult,
+  type SharingState,
 } from '../../shared/remote'
 import { api } from '../lib/api'
+import { useCopied } from '../lib/copied'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay } from '../store/app-store'
@@ -41,9 +45,8 @@ function useSecondsUntil(at: number): number {
 function DialogHeader({ title }: { title: string }) {
   const t = useMessages()
   return (
-    <div className="flex items-center gap-1.5 px-4 pt-3">
-      <DialogTitle className="text-sm font-normal">{title}</DialogTitle>
-      <div className="flex-1" />
+    <div className="flex items-center justify-between gap-1.5 px-4 pt-3">
+      <DialogTitle className="text-sm">{title}</DialogTitle>
       <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label={t.common.close} />}>
         <XIcon />
       </DialogClose>
@@ -51,107 +54,150 @@ function DialogHeader({ title }: { title: string }) {
   )
 }
 
-/** How wide the QR code shows, in pixels. */
-const QR_SIZE = 176
-
-/**
- * The QR code a phone scans instead of typing the address and the code:
- * dark on light in either appearance, as cameras read best.
- */
-function PairingQr({ link }: { link: string }) {
-  return (
-    <div className="mb-4 overflow-hidden rounded-lg" data-testid="pairing-qr">
-      <QRCodeSVG
-        value={link}
-        size={QR_SIZE}
-        level="M"
-        marginSize={4}
-        bgColor="#ffffff"
-        fgColor="#000000"
-      />
-    </div>
-  )
-}
-
-/**
- * The code shown while pairing, with the addresses to type with it on the
- * other computer, and the time it can still be used: a new one shows when
- * it runs out. Too many wrong codes typed stop pairing, until a new code is
- * asked for. Above them, the QR code a phone scans instead.
- */
-function PairingCode() {
-  const t = useMessages()
-  const sharing = useRemoteStore((state) => state.remote?.sharing)
-  const openPairing = useRemoteStore((state) => state.openPairing)
-  const pairing = sharing?.pairing ?? null
-  if (pairing === 'locked') {
-    return (
-      <div className="flex flex-col items-center gap-3 px-4 pt-6 pb-6" role="alert">
-        <span className="text-sm text-muted-foreground">
-          {t.computers.pairing.tooManyWrongCodes}
-        </span>
-        <Button size="sm" onClick={openPairing} data-testid="pairing-new-code">
-          {t.computers.pairing.newCode}
-        </Button>
-      </div>
-    )
-  }
-  return (
-    <div className="flex flex-col items-center gap-1 px-4 pt-6 pb-6">
-      {pairing === null ? (
-        // As high while the code is on its way.
-        <div className="mb-4" style={{ width: QR_SIZE, height: QR_SIZE }} />
-      ) : (
-        pairing.link !== null && <PairingQr link={pairing.link} />
-      )}
-      <span
-        className={cn(
-          'font-mono text-4xl font-semibold tracking-[0.12em] tabular-nums select-text',
-          // As high while the code is on its way.
-          pairing === null && 'invisible',
-        )}
-        data-testid="pairing-code"
-      >
-        {spacedCode(pairing?.code ?? '000000')}
-      </span>
-      {sharing?.addresses.map((address) => (
-        <span key={address} className="font-mono text-sm text-muted-foreground select-text">
-          {address}
-        </span>
-      ))}
-      {pairing !== null && <Countdown expiresAt={pairing.expiresAt} />}
-    </div>
-  )
-}
-
 function Countdown({ expiresAt }: { expiresAt: number }) {
-  const left = useSecondsUntil(expiresAt)
   return (
-    <span className="mt-3 text-xs text-muted-foreground tabular-nums">
-      {minutesAndSeconds(left)}
+    <span className="mr-auto text-xs text-muted-foreground tabular-nums">
+      {minutesAndSeconds(useSecondsUntil(expiresAt))}
     </span>
   )
 }
 
-/** The dialog showing the code that pairs a computer with this one, while it is open. */
+/** Copies the link, and says so for a moment, at the width it has either way. */
+function CopyLink() {
+  const t = useMessages()
+  const copyPairingLink = useRemoteStore((state) => state.copyPairingLink)
+  const [copied, markCopied] = useCopied()
+  const label = 'col-start-1 row-start-1 flex items-center justify-center gap-1'
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="grid"
+      onClick={() => {
+        copyPairingLink()
+        markCopied()
+      }}
+      data-testid="pairing-copy-link"
+    >
+      <span className={cn(label, copied && 'invisible')}>
+        <CopyIcon />
+        {t.computers.pairing.copyLink}
+      </span>
+      <span className={cn(label, !copied && 'invisible')}>
+        <CheckIcon />
+        {t.computers.pairing.copied}
+      </span>
+    </Button>
+  )
+}
+
+/** Why no code shows, if there is a reason; `null` as well while one is on its way. */
+function pairingProblem({ status, error, pairing }: SharingState): string | null {
+  const t = messages().computers.pairing
+  if (status === 'failed') return error
+  if (pairing === 'locked') return t.tooManyWrongCodes
+  return pairing !== null && pairing.link === null ? t.noNetwork : null
+}
+
+/** Puts a new code in the place of the one shown, or of the reason why none is. */
+function NewCode({ variant }: { variant: 'ghost' | 'outline' }) {
+  const t = useMessages()
+  const openPairing = useRemoteStore((state) => state.openPairing)
+  return (
+    <Button
+      variant={variant}
+      size="sm"
+      onClick={() => void openPairing()}
+      data-testid="pairing-new-code"
+    >
+      {t.computers.pairing.newCode}
+    </Button>
+  )
+}
+
+/**
+ * What pairs a device with this computer: the QR code a phone scans, the
+ * code and the addresses to type instead, and the link to copy, for as long
+ * as the time says; a new code shows when it runs out. In a low window, the
+ * QR code gives way, as far as a camera still reads it well.
+ */
+function PairingCode({ sharing }: { sharing: SharingState }) {
+  const problem = pairingProblem(sharing)
+  const pairing = sharing.pairing === 'locked' ? null : sharing.pairing
+  return (
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-3 pb-4">
+      <div className="[container-type:size] flex aspect-square min-h-48 items-center justify-center rounded-lg bg-muted/50 p-6">
+        {problem !== null ? (
+          <div className="flex flex-col items-center gap-3 text-center" role="alert">
+            <span className="text-sm text-muted-foreground">{problem}</span>
+            <NewCode variant="outline" />
+          </div>
+        ) : (
+          pairing?.link != null && (
+            <QRCodeSVG
+              value={pairing.link}
+              level="M"
+              marginSize={4}
+              // Dark on light in either appearance, as cameras read best.
+              bgColor="#ffffff"
+              fgColor="#000000"
+              className="size-[min(100cqw,100cqh)] rounded-md"
+              data-testid="pairing-qr"
+            />
+          )
+        )}
+      </div>
+      {problem === null && (
+        // In its place already while the code is on its way.
+        <div className={cn('flex flex-col gap-4', pairing === null && 'invisible')}>
+          <div className="flex items-center justify-between gap-4 font-mono select-text">
+            <span
+              className="text-2xl font-semibold tracking-[0.08em] tabular-nums"
+              data-testid="pairing-code"
+            >
+              {spacedCode(pairing?.code ?? '000000')}
+            </span>
+            <span
+              className="flex flex-col items-end text-sm text-muted-foreground"
+              data-testid="pairing-addresses"
+            >
+              {sharing.addresses.map((address) => (
+                <span key={address}>{address}</span>
+              ))}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {/* Anew for each code: the seconds count from when it shows, and its link is not copied yet. */}
+            {pairing !== null && (
+              <Countdown key={pairing.expiresAt} expiresAt={pairing.expiresAt} />
+            )}
+            <NewCode variant="ghost" />
+            <CopyLink key={pairing?.code} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The dialog showing what pairs a device with this computer, while it is open. */
 export function PairingCodeDialog() {
   const t = useMessages()
   const open = useRemoteStore((state) => state.pairingOpen)
-  const listening = useRemoteStore((state) => state.remote?.sharing.status === 'listening')
+  const sharing = useRemoteStore((state) => state.remote?.sharing)
   const closePairing = useRemoteStore((state) => state.closePairing)
-  // Sharing went off: there is nothing to pair with.
-  useEffect(() => {
-    if (open && !listening) closePairing()
-  }, [open, listening, closePairing])
+  // The code ends as the dialog closes, which shows it until it has faded out.
+  const [shown, setShown] = useState(sharing)
+  if (open && sharing !== shown) setShown(sharing)
   return (
     <Dialog open={open} onOpenChange={(next) => !next && closePairing()}>
       <DialogContent
         showCloseButton={false}
-        className="gap-0 p-0 sm:max-w-sm"
+        className="flex max-h-[calc(100%-2rem)] flex-col gap-0 p-0"
         data-testid="pairing-dialog"
       >
         <DialogHeader title={t.computers.pairing.title} />
-        {open && <PairingCode />}
+        {shown !== undefined && <PairingCode sharing={shown} />}
       </DialogContent>
     </Dialog>
   )
@@ -249,6 +295,8 @@ function problemText({ error, address, localNetwork }: Problem): string {
   switch (error) {
     case 'invalid-address':
       return t.invalidAddress
+    case 'invalid-link':
+      return t.invalidLink
     case 'unreachable':
       return localNetwork ? t.needsLocalNetwork : t.unreachable(address)
     case 'not-sharing':
@@ -279,7 +327,7 @@ function ProblemNote({ problem }: { problem: Problem }) {
   return (
     <div
       role="alert"
-      className="flex min-h-9 items-center gap-3 rounded-md bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
+      className="-mt-2 flex items-center gap-3 text-xs text-destructive"
       data-testid="add-computer-problem"
       data-error={problem.error}
     >
@@ -298,21 +346,38 @@ function ProblemNote({ problem }: { problem: Problem }) {
   )
 }
 
-/** The Add Computer dialog's form: the address and the code, and Connect. */
+/** The address of a pairing link, as a failure names it. */
+function addressOf(link: string): string {
+  const target = readPairingLink(link.trim())
+  return target === null ? '' : pairingAddress(target)
+}
+
+/**
+ * The Add Computer dialog's form: the link a computer gives to pair with
+ * it, or its address and the code it shows; and Connect.
+ */
 function AddComputerForm({ initialAddress }: { initialAddress: string }) {
   const t = useMessages()
   const addComputer = useRemoteStore((state) => state.addComputer)
+  const addComputerByLink = useRemoteStore((state) => state.addComputerByLink)
+  // The address of a computer paired again is known already.
+  const [byLink, setByLink] = useState(initialAddress === '')
+  const [link, setLink] = useState('')
   const [address, setAddress] = useState(initialAddress)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const codeRef = useRef<HTMLInputElement>(null)
+  const linkId = useId()
   const addressId = useId()
   const codeId = useId()
+  const ready = byLink
+    ? link.trim() !== ''
+    : address.trim() !== '' && code.length === PAIRING_CODE_LENGTH
 
   const connect = async (typed = code) => {
-    if (busy || address.trim() === '') return
-    if (typed.length < PAIRING_CODE_LENGTH) {
+    if (busy || (byLink ? link : address).trim() === '') return
+    if (!byLink && typed.length < PAIRING_CODE_LENGTH) {
       codeRef.current?.focus()
       return
     }
@@ -320,7 +385,7 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
     setProblem(null)
     let result: AddComputerResult
     try {
-      result = await addComputer(address.trim(), typed)
+      result = await (byLink ? addComputerByLink(link) : addComputer(address.trim(), typed))
     } catch {
       result = { ok: false, error: 'unreachable' }
     }
@@ -328,7 +393,7 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
     if (result.ok) return
     setProblem({
       error: result.error,
-      address: address.trim(),
+      address: byLink ? addressOf(link) : address.trim(),
       localNetwork: result.localNetwork === true,
     })
     if (isCodeError(result.error)) setCode('')
@@ -345,49 +410,92 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
         void connect()
       }}
     >
-      <div className="grid gap-4 px-4 pt-4 pb-4">
-        <div className="grid gap-2">
-          <Label htmlFor={addressId}>{t.computers.address}</Label>
-          <Input
-            id={addressId}
-            value={address}
-            onChange={(event) => {
-              setAddress(event.target.value)
-              setProblem(null)
-            }}
-            readOnly={busy}
-            autoFocus={initialAddress === ''}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="192.168.1.20"
-            className="font-mono"
-            data-testid="add-computer-address"
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={codeId}>{t.computers.pairingCode}</Label>
-          <CodeBoxes
-            id={codeId}
-            inputRef={codeRef}
-            value={code}
-            onChange={(value) => {
-              setCode(value)
-              if (isCodeError(problem?.error)) setProblem(null)
-            }}
-            onComplete={(value) => void connect(value)}
-            invalid={isCodeError(problem?.error)}
-            busy={busy}
-            // The address of a computer paired again is known already.
-            autoFocus={initialAddress !== ''}
-          />
-        </div>
+      <div className="grid gap-4 px-4 pt-4 pb-3">
+        {byLink ? (
+          <div className="grid gap-2">
+            <Label htmlFor={linkId}>{t.computers.pairingLink}</Label>
+            <Input
+              id={linkId}
+              value={link}
+              onChange={(event) => {
+                setLink(event.target.value)
+                setProblem(null)
+              }}
+              readOnly={busy}
+              autoFocus
+              aria-invalid={problem !== null || undefined}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="hoot://pair?…"
+              className="font-mono"
+              data-testid="add-computer-link"
+            />
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-2">
+              <Label htmlFor={addressId}>{t.computers.address}</Label>
+              <Input
+                id={addressId}
+                value={address}
+                onChange={(event) => {
+                  setAddress(event.target.value)
+                  setProblem(null)
+                }}
+                readOnly={busy}
+                autoFocus={address === ''}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="192.168.1.20"
+                className="font-mono"
+                data-testid="add-computer-address"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor={codeId}>{t.computers.pairingCode}</Label>
+              <CodeBoxes
+                id={codeId}
+                inputRef={codeRef}
+                value={code}
+                onChange={(value) => {
+                  setCode(value)
+                  if (isCodeError(problem?.error)) setProblem(null)
+                }}
+                onComplete={(value) => void connect(value)}
+                invalid={isCodeError(problem?.error)}
+                busy={busy}
+                autoFocus={address !== ''}
+              />
+            </div>
+          </>
+        )}
         {problem !== null && <ProblemNote problem={problem} />}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="-mt-2 -ml-2.5 justify-self-start text-muted-foreground"
+          disabled={busy}
+          onClick={() => {
+            setByLink(!byLink)
+            setProblem(null)
+          }}
+          data-testid="add-computer-other-way"
+        >
+          {byLink ? t.computers.usePairingCode : t.computers.usePairingLink}
+        </Button>
       </div>
-      <DialogFooter className="m-0 flex-row items-center justify-end gap-3 px-4 py-3 sm:flex-row">
+      <DialogFooter className="m-0 flex-row items-center justify-end px-4 py-3 sm:flex-row">
+        <DialogClose
+          render={<Button type="button" variant="outline" size="sm" />}
+          data-testid="add-computer-cancel"
+        >
+          {t.common.cancel}
+        </DialogClose>
         <Button
           type="submit"
           size="sm"
-          disabled={busy || address.trim() === '' || code.length < PAIRING_CODE_LENGTH}
+          disabled={busy || !ready}
           data-testid="add-computer-connect"
         >
           {busy && <Spinner />}
@@ -399,9 +507,10 @@ function AddComputerForm({ initialAddress }: { initialAddress: string }) {
 }
 
 /**
- * The Add Computer dialog: the address of a computer sharing, and the code
- * it shows, pair this one with it and add it. For a computer that no longer
- * knows this one, it pairs that one again, at the address it had.
+ * The Add Computer dialog: the link of a computer sharing, or its address
+ * and the code it shows, pairs this one with it and adds it. For a computer
+ * that no longer knows this one, it pairs that one again, at the address it
+ * had.
  */
 export function AddComputerDialog() {
   const t = useMessages()

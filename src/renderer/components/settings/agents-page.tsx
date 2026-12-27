@@ -54,6 +54,7 @@ import {
 } from '../../../shared/tools'
 import { api } from '../../lib/api'
 import { agentRowStatus, updateAllIncludes, type AgentRowStatus } from '../../lib/agent-status'
+import { useCopied } from '../../lib/copied'
 import { dragAccessibility } from '../../lib/drag-accessibility'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
@@ -84,7 +85,6 @@ import {
   DraggedHarnessAgents,
   HarnessAgents,
 } from './agent-items'
-import { useCopied } from './agent-panel'
 import { Spinner } from '../ui/spinner'
 import { Switch } from '../ui/switch'
 import { VersionMenu, type UninstallAsk } from './version-menu'

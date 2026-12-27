@@ -315,11 +315,13 @@ const api: HootApi = {
   setRemoteSharing: (on) => ipcRenderer.invoke(IpcChannel.setRemoteSharing, on),
   setRelay: (address) => ipcRenderer.invoke(IpcChannel.setRelay, address),
   startPairing: () => ipcRenderer.send(IpcChannel.startPairing),
-  stopPairing: () => ipcRenderer.send(IpcChannel.stopPairing),
+  stopPairing: (linkCopied) => ipcRenderer.send(IpcChannel.stopPairing, linkCopied),
   onComputerPaired: (listener) => subscribe(IpcChannel.computerPaired, listener),
   removePairedComputer: (id) => ipcRenderer.send(IpcChannel.removePairedComputer, id),
   addComputer: (address, code, replacing) =>
     ipcRenderer.invoke(IpcChannel.addComputer, address, code, replacing),
+  addComputerByLink: (link, replacing) =>
+    ipcRenderer.invoke(IpcChannel.addComputerByLink, link, replacing),
   removeComputer: (id) => ipcRenderer.send(IpcChannel.removeComputer, id),
   reconnectComputer: (id) => ipcRenderer.send(IpcChannel.reconnectComputer, id),
   openLocalNetworkSettings: () => ipcRenderer.send(IpcChannel.openLocalNetworkSettings),

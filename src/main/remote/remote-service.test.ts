@@ -14,6 +14,7 @@ import {
   relayServerName,
 } from '../../shared/relay'
 import {
+  PAIRING_CODE_LIFETIME_MS,
   readPairingLink,
   REMOTE_PROTOCOL_VERSION,
   type PairingTarget,
@@ -131,6 +132,18 @@ async function share(host: RemoteService): Promise<{ address: string; code: stri
     fs.readFileSync(path.join(folder, 'host', 'settings.json'), 'utf8'),
   ) as { remotePort: number }
   return { address: `127.0.0.1:${settings.remotePort}`, code: sharing.pairing.code }
+}
+
+/** An address where nothing is, which no name server is asked for, as it is no name. */
+const NOWHERE = 'a..b'
+
+/** The pairing link a Hoot shows now. */
+function shownLink(host: RemoteService): string {
+  const { pairing } = host.getState().sharing
+  if (pairing === null || pairing === 'locked' || pairing.link === null) {
+    throw new Error('No link shown.')
+  }
+  return pairing.link
 }
 
 /** The certificate and key a Hoot kept in the folder `directory`. */
@@ -362,6 +375,89 @@ describe('RemoteService', () => {
       ok: false,
       error: 'self',
     })
+  })
+
+  it('pairs by the link the host gives, at whichever address in it answers', async () => {
+    const host = service('host', { addresses: () => [NOWHERE, '::1', '127.0.0.1'] })
+    const client = service('client')
+    await client.start()
+    await share(host)
+
+    // Another computer answers at the addresses: it is not paired with.
+    const link = shownLink(host)
+    const others = link.replace(/f=[0-9a-f]{64}/, `f=${'ab'.repeat(32)}`)
+    expect(await client.addComputerByLink(others)).toEqual({ ok: false, error: 'unreachable' })
+
+    // Nor with one of an older code: each try takes one guess, however many addresses answered.
+    const older = link.replace(/c=(\d{6})/, (_, code: string) => `c=${wrong(code)}`)
+    for (let guess = 1; guess < MAX_PAIRING_GUESSES; guess++) {
+      expect(await client.addComputerByLink(older)).toEqual({ ok: false, error: 'expired' })
+    }
+    // As it is copied from a message, say.
+    expect(await client.addComputerByLink(` ${link}\n`)).toMatchObject({
+      ok: true,
+      computer: { name: 'host' },
+    })
+    const { computers } = await until(
+      client,
+      (state) => state.computers[0]?.connection === 'connected',
+    )
+    expect(host.getState().paired).toEqual([expect.objectContaining({ name: 'client' })])
+
+    // And again, once the host forgot it.
+    host.removePaired(host.getState().paired[0]!.id)
+    await until(client, (state) => state.computers[0]?.connection === 'unpaired')
+    host.startPairing()
+    expect(await client.addComputerByLink(shownLink(host), computers[0]!.id)).toMatchObject({
+      ok: true,
+      computer: { id: computers[0]!.id, slot: 1 },
+    })
+  })
+
+  it('shows a new code as the last runs out, but none after one whose link was copied', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const host = service('host', { addresses: () => ['127.0.0.1'] })
+    const client = service('client')
+    await client.start()
+    await share(host)
+    const first = shownLink(host)
+    vi.advanceTimersByTime(PAIRING_CODE_LIFETIME_MS)
+    const second = shownLink(host)
+    expect(second).not.toBe(first)
+
+    // It still pairs once no more codes show, if it was copied.
+    host.stopPairing(true)
+    expect(shownLink(host)).toBe(second)
+    expect(await client.addComputerByLink(second)).toMatchObject({ ok: true })
+    expect(host.getState().sharing.pairing).toBeNull()
+
+    host.startPairing()
+    host.stopPairing(true)
+    vi.advanceTimersByTime(PAIRING_CODE_LIFETIME_MS)
+    expect(host.getState().sharing.pairing).toBeNull()
+    // Else it ends at once.
+    host.startPairing()
+    host.stopPairing()
+    expect(host.getState().sharing.pairing).toBeNull()
+  })
+
+  it('says why a link did not pair', async () => {
+    const host = service('host', { addresses: () => [NOWHERE, '127.0.0.1'] })
+    const client = service('client')
+    await client.start()
+    await share(host)
+    const link = shownLink(host)
+
+    expect(await host.addComputerByLink(link)).toEqual({ ok: false, error: 'self' })
+    expect(await client.addComputerByLink('https://example.com')).toEqual({
+      ok: false,
+      error: 'invalid-link',
+    })
+    host.stopPairing()
+    expect(await client.addComputerByLink(link)).toEqual({ ok: false, error: 'expired' })
+    await host.setSharing(false)
+    // Of its two addresses, the one where nothing is says less.
+    expect(await client.addComputerByLink(link)).toEqual({ ok: false, error: 'not-sharing' })
   })
 
   it('takes no connection from outside the local network', async () => {
@@ -694,9 +790,7 @@ describe('RemoteService', () => {
 
 /** What the QR code of a host that shows a code holds. */
 function linkOf(host: RemoteService): PairingTarget {
-  const { pairing } = host.getState().sharing
-  if (pairing === null || pairing === 'locked') throw new Error('No code shown.')
-  return readPairingLink(pairing.link ?? '')!
+  return readPairingLink(shownLink(host))!
 }
 
 const atRelay = (connection: string) => (state: RemoteState) =>

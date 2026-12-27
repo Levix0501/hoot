@@ -126,8 +126,8 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
     this.host.startPairing()
   }
 
-  stopPairing(): void {
-    this.host.stopPairing()
+  stopPairing(linkCopied?: boolean): void {
+    this.host.stopPairing(linkCopied)
   }
 
   removePaired(id: string): void {
@@ -136,6 +136,10 @@ export class RemoteService extends EventEmitter<{ changed: []; paired: [name: st
 
   addComputer(address: string, code: string, replacing?: string): Promise<AddComputerResult> {
     return this.computers.add(address, code, replacing)
+  }
+
+  addComputerByLink(link: string, replacing?: string): Promise<AddComputerResult> {
+    return this.computers.addByLink(link, replacing)
   }
 
   removeComputer(id: string): void {

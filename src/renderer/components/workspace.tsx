@@ -232,6 +232,7 @@ function PaneView({
   tabs,
   active,
   focused,
+  split,
   folder,
   filesShown,
   drop,
@@ -242,6 +243,8 @@ function PaneView({
   tabs: readonly PaneTab[]
   active: PaneTab | null
   focused: boolean
+  /** Whether other panes show beside it. */
+  split: boolean
   folder: PanelFolder | null
   filesShown: boolean
   drop: Side | null
@@ -281,6 +284,7 @@ function PaneView({
         paneId={paneId}
         tabs={tabs}
         active={active}
+        focused={split ? focused : null}
         folder={folder}
         edges={edges}
         filesShown={filesShown}
@@ -540,6 +544,7 @@ export function Workspace({
 
   if (layout === null) return <div ref={roomRef} className="relative min-h-0 flex-1" />
   const boxes = paneBoxes(layout)
+  const split = boxes.size > 1
   const focused = focusedPane(layout)
   const tabsOf = (paneId: string) => drag?.items[paneId] ?? layout.panes[paneId]?.tabs ?? []
 
@@ -697,6 +702,7 @@ export function Workspace({
                 tabs={tabsOf(paneId)}
                 active={pane.active}
                 focused={paneId === focused}
+                split={split}
                 folder={folder}
                 filesShown={filesShown}
                 drop={zone?.paneId === paneId ? zone.side : null}
@@ -719,7 +725,7 @@ export function Workspace({
               <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
             )}
             <DragOverlay zIndex={999} dropAnimation={dropInRow ? defaultDropAnimation : null}>
-              {drag === null ? null : <DraggedTab strip={strip} tab={drag.tab} />}
+              {drag === null ? null : <DraggedTab strip={strip} tab={drag.tab} split={split} />}
             </DragOverlay>
           </>,
           document.body,

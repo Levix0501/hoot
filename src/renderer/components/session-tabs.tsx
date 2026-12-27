@@ -53,14 +53,15 @@ export const TAB = `group/tab relative flex h-7 w-full min-w-0 items-center bg-b
 /**
  * A tab's icon and name, in a row, which ends early to leave room for the
  * tab's close button while that shows; the name is 13px, with the line height
- * of `text-sm`.
+ * of `text-sm`. Both are paler in a pane beside the focused one.
  */
 export const LABEL =
-  'relative flex min-w-0 flex-1 items-center gap-2 text-[13px]/[calc(1.25/0.875)]'
+  'relative flex min-w-0 flex-1 items-center gap-2 text-[13px]/[calc(1.25/0.875)] group-data-[focused=false]/tabs:opacity-70'
 
 /**
  * The shade of the current tab and of the tab being dragged, and of another
- * under the pointer or while its context menu is open.
+ * under the pointer or while its context menu is open. Beside other panes, the
+ * current tab of the focused one has a stronger shade.
  */
 export function TabShade({ shaded }: { shaded: boolean }) {
   return (
@@ -69,7 +70,7 @@ export function TabShade({ shaded }: { shaded: boolean }) {
         'pointer-events-none absolute inset-0',
         CORNERS,
         shaded
-          ? 'bg-secondary'
+          ? 'bg-secondary group-data-[focused=true]/tabs:bg-foreground/15'
           : 'group-hover/tab:bg-secondary group-data-popup-open/tab:bg-secondary',
       )}
     />
@@ -617,8 +618,20 @@ function PaneTabView(props: TabProps) {
   }
 }
 
-/** The copy of a tab that follows the pointer while the tab is dragged, shaded. */
-export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
+/**
+ * The copy of a tab that follows the pointer while the tab is dragged, shaded
+ * as the focused pane's current tab, which it became as it was pressed.
+ */
+export function DraggedTab({
+  strip,
+  tab,
+  split,
+}: {
+  strip: string
+  tab: PaneTab
+  /** Whether several panes show. */
+  split: boolean
+}) {
   const t = useMessages()
   const target = tabTarget(tab)
   const own = target.kind === 'page' ? projectPageLabel(t, target.page) : null
@@ -632,8 +645,12 @@ export function DraggedTab({ strip, tab }: { strip: string; tab: PaneTab }) {
   if (target.kind === 'session' && session === undefined) return null
   return (
     <div
-      className={cn('flex h-full items-center pe-1', target.kind === 'file' ? 'w-36' : 'w-40')}
+      className={cn(
+        'group/tabs flex h-full items-center pe-1',
+        target.kind === 'file' ? 'w-36' : 'w-40',
+      )}
       data-testid="session-tab-dragged"
+      data-focused={split || undefined}
     >
       <div className={TAB}>
         <TabShade shaded />
@@ -704,6 +721,8 @@ export interface PaneEdges {
  * panel's button while the panel is hidden (the panel's own part of the row
  * has it while it shows). The tab the pane shows is the current one. A thin
  * line sets off two tabs next to each other when neither is the current one.
+ * While several panes show, the focused one's tabs tell it from the others: its
+ * current tab has a stronger shade, and the tabs of the others are paler.
  * Right after the last tab of a folder's row comes a `+`, unless the folder
  * is missing: it opens a new tab, whose page offers another session in the
  * folder, a web page or a file of it (see `NewTabPage`). While the tabs do not
@@ -718,6 +737,7 @@ export function PaneTabs({
   paneId,
   tabs,
   active,
+  focused,
   folder,
   edges,
   filesShown,
@@ -726,6 +746,8 @@ export function PaneTabs({
   paneId: string
   tabs: readonly PaneTab[]
   active: PaneTab | null
+  /** Whether the pane is the focused one; `null` while no other shows beside it. */
+  focused: boolean | null
   /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
   edges: PaneEdges
@@ -796,8 +818,9 @@ export function PaneTabs({
               ref={listRef}
               role="tablist"
               aria-label={t.tabs.label}
-              className="peer/tabs flex h-full min-w-0 scroll-px-1 items-center gap-[3px] overflow-x-auto select-none [scrollbar-width:none]"
+              className="group/tabs peer/tabs flex h-full min-w-0 scroll-px-1 items-center gap-[3px] overflow-x-auto select-none [scrollbar-width:none]"
               data-testid="session-tabs"
+              data-focused={focused ?? undefined}
             >
               {tabs.map((tab, index) => (
                 <PaneTabView

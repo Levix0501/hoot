@@ -102,10 +102,11 @@ class NativeChannel implements Channel {
     channels.delete(this.id)
     const listeners = [...this.closeListeners]
     this.closeListeners.clear()
-    // After what runs now, as a socket's close comes.
-    setTimeout(() => {
+    // After what runs now, as a socket's close comes; by no timer, as Android
+    // holds those back while the app is in the background.
+    queueMicrotask(() => {
       for (const listener of listeners) listener()
-    }, 0)
+    })
   }
 }
 

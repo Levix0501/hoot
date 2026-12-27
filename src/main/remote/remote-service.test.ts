@@ -11,7 +11,7 @@ import {
   type RemoteState,
 } from '../../shared/remote'
 import type { WindowsPty } from '../../shared/windows-pty'
-import { removeTestFolder } from '../test-support'
+import { freePort, removeTestFolder } from '../test-support'
 import { certificateDer, fingerprintOf, makeCertificate } from './certificate'
 import { readLines } from './lines'
 import { MAX_NAME_LENGTH, PAIRING_PROTOCOL } from './pairing'
@@ -20,10 +20,13 @@ import { SESSION_PROTOCOL } from './remote-protocol'
 import { RemoteService } from './remote-service'
 
 let folder: string
+/** Free ports for the Hoots that share in a test, which are two at most. */
+let ports: number[]
 const services: RemoteService[] = []
 
-beforeEach(() => {
+beforeEach(async () => {
   folder = fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-remote-'))
+  ports = [await freePort(), await freePort()]
 })
 
 afterEach(async () => {
@@ -61,7 +64,7 @@ function service(
     name,
     isLocal,
     host: {
-      ports: () => [0],
+      ports: () => ports,
       ...(allowSource && { allowSource }),
       ...(addresses && { addresses }),
       ...(platform !== undefined && { platform }),

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostApi } from '../../src/main/remote/remote-host'
 import { RemoteService } from '../../src/main/remote/remote-service'
-import { removeTestFolder } from '../../src/main/test-support'
+import { freePort, removeTestFolder } from '../../src/main/test-support'
 import type { ChatOutcome, ChatResult, ChatTurn } from '../../src/shared/issue-chat'
 import type { Issue } from '../../src/shared/issues'
 import type { QueuedIssue, QueueResult } from '../../src/shared/work-queue'
@@ -41,11 +41,12 @@ const ADDRESSES = ['192.168.1.20', '100.101.102.103']
 
 /** A computer that shares, named Mac mini, with the code it shows. */
 async function computer(api?: Partial<HostApi>) {
+  const port = await freePort()
   const service = new RemoteService({
     directory: path.join(folder, 'host'),
     listProjects: () => PROJECTS,
     name: 'Mac mini',
-    host: { ports: () => [0], addresses: () => ADDRESSES },
+    host: { ports: () => [port], addresses: () => ADDRESSES },
   })
   services.push(service)
   await service.start()
@@ -54,16 +55,13 @@ async function computer(api?: Partial<HostApi>) {
   service.startPairing()
   const { sharing } = service.getState()
   if (sharing.pairing === null || sharing.pairing === 'locked') throw new Error('No code shown.')
-  const settings = JSON.parse(
-    fs.readFileSync(path.join(folder, 'host', 'settings.json'), 'utf8'),
-  ) as { remotePort: number }
   const identity = JSON.parse(
     fs.readFileSync(path.join(folder, 'host', 'remote-identity.json'), 'utf8'),
   ) as { cert: string }
   const { fingerprintOf, certificateDer } = await import('../../src/main/remote/certificate')
   return {
     service,
-    port: settings.remotePort,
+    port,
     code: sharing.pairing.code,
     fingerprint: fingerprintOf(certificateDer(identity.cert)),
   }

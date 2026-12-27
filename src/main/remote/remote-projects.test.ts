@@ -24,7 +24,7 @@ import type { ScheduledTask } from '../../shared/scheduled-tasks'
 import type { SessionInfo } from '../../shared/session'
 import type { QueuedIssue } from '../../shared/work-queue'
 import type { WorktreeInfo } from '../../shared/worktrees'
-import { removeTestFolder } from '../test-support'
+import { freePort, removeTestFolder } from '../test-support'
 import type { RemoteComputersEvents } from './remote-computers'
 import { listenOnFirstFree, listingParts, type HostApi } from './remote-host'
 import {
@@ -353,11 +353,12 @@ async function connect(
     projects?: () => RemoteProject[]
   } = {},
 ) {
+  const port = await freePort()
   const host = new RemoteService({
     directory: path.join(folder, 'host'),
     listProjects: projects,
     name: 'Mac mini',
-    host: { ports: () => [0] },
+    host: { ports: () => [port] },
   })
   const client = new RemoteService({
     directory: path.join(folder, 'client'),
@@ -376,10 +377,7 @@ async function connect(
   host.startPairing()
   const { sharing } = host.getState()
   if (sharing.pairing === null || sharing.pairing === 'locked') throw new Error('No code shown.')
-  const settings = JSON.parse(
-    fs.readFileSync(path.join(folder, 'host', 'settings.json'), 'utf8'),
-  ) as { remotePort: number }
-  const result = await client.addComputer(`127.0.0.1:${settings.remotePort}`, sharing.pairing.code)
+  const result = await client.addComputer(`127.0.0.1:${port}`, sharing.pairing.code)
   if (!result.ok) throw new Error(`Not paired: ${result.error}`)
   const id = result.computer.id
   await until(client, ({ computers }) => computers[0]?.agents !== null)

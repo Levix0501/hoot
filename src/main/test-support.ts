@@ -1,7 +1,35 @@
 // Helpers for the unit tests of every part of the main process.
 import { execFile } from 'node:child_process'
+import { once } from 'node:events'
 import fs from 'node:fs'
+import net, { type AddressInfo } from 'node:net'
 import path from 'node:path'
+
+/** Listens on a port at `host`, or at every address, for a moment, and gives the port. */
+async function listenBriefly(port: number, host?: string): Promise<number> {
+  const server = net.createServer()
+  await once(server.listen(port, host), 'listening')
+  const { port: had } = server.address() as AddressInfo
+  await once(server.close(), 'close')
+  return had
+}
+
+/**
+ * A port to listen on at every address that is free at 127.0.0.1 too, where
+ * tests connect. Asked for any free port at every address, macOS also gives
+ * one that another program has at 127.0.0.1 alone, and that program then
+ * gets what connects there.
+ */
+export async function freePort(): Promise<number> {
+  const port = await listenBriefly(0, '127.0.0.1')
+  try {
+    return await listenBriefly(port)
+  } catch (error) {
+    // Another program has it at every address, which macOS does not mind here either.
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+    return freePort()
+  }
+}
 
 /**
  * What removing a file or folder fails with on Windows while something has

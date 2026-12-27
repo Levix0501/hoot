@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { environmentEntries, environmentText, type AppInfo } from '../../../shared/app-info'
 import { HOOT_NEW_ISSUE_URL, HOOT_REPOSITORY_URL, releaseNotesUrl } from '../../../shared/links'
 import type { SessionHostStatus } from '../../../shared/pty-protocol'
-import { firstLine, type UpdateCheck, type UpdateState } from '../../../shared/updates'
+import { firstLine, type UpdateStatus } from '../../../shared/updates'
 import hootOwl from '../../assets/hoot-owl.png'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
@@ -22,6 +22,7 @@ import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Progress } from '../ui/progress'
 import { Spinner } from '../ui/spinner'
+import { Switch } from '../ui/switch'
 import { Group } from './group'
 import { openInBrowser, TextLink } from './text-link'
 
@@ -169,17 +170,55 @@ function FailedRow({ message }: { message: string }) {
   )
 }
 
-/** The Updates group's one row, by what comes first of what Hoot knows. */
-function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck | null }) {
+/** Tells what a newer version changes, beside its name. */
+function ReleaseNotesLink({ version }: { version: string }) {
+  const t = useMessages()
+  return (
+    <TextLink href={releaseNotesUrl(version)} testId="about-update-release-notes">
+      {t.settings.about.releaseNotes}
+    </TextLink>
+  )
+}
+
+/** Hoot is looking for a newer version. */
+function CheckingRow() {
+  const t = useMessages()
+  return (
+    <UpdateRow testId="about-update-checking" action={<CheckForUpdatesButton disabled />}>
+      <Spinner className="size-4 text-muted-foreground" aria-hidden />
+      {t.settings.about.checking}
+    </UpdateRow>
+  )
+}
+
+/** The newer version that is out, or else how the latest look for one went. */
+function UpdatesRow({ updates }: { updates: UpdateStatus | null }) {
   const t = useMessages()
   const installUpdate = useAppStore((state) => state.installUpdate)
   // Not read yet: the row stays empty, which is as high as the rows are.
-  if (check === null) return <UpdateRow testId="about-update-unknown">{null}</UpdateRow>
+  if (updates === null) return <UpdateRow testId="about-update-unknown">{null}</UpdateRow>
+  const { state: update, check, asked } = updates
   if (check.kind === 'unsupported') {
     return <UpdateRow testId="about-update-source">{t.settings.about.builtFromSource}</UpdateRow>
   }
 
   switch (update.kind) {
+    case 'available':
+      // Asked for, the newest version is looked for first.
+      if (asked) return <CheckingRow />
+      return (
+        <UpdateRow
+          testId="about-update-available"
+          action={
+            <Button size="sm" onClick={installUpdate} data-testid="about-update">
+              {t.settings.about.updateTo(update.version)}
+            </Button>
+          }
+        >
+          {t.settings.about.available(update.version)}
+          <ReleaseNotesLink version={update.version} />
+        </UpdateRow>
+      )
     case 'downloading':
       return (
         <div
@@ -197,6 +236,7 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
         </div>
       )
     case 'downloaded':
+      if (asked) return <CheckingRow />
       return (
         <UpdateRow
           testId="about-update-downloaded"
@@ -207,6 +247,7 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
           }
         >
           {t.settings.about.downloaded(update.version)}
+          <ReleaseNotesLink version={update.version} />
         </UpdateRow>
       )
     case 'restarting':
@@ -217,41 +258,33 @@ function UpdatesRow({ update, check }: { update: UpdateState; check: UpdateCheck
         </UpdateRow>
       )
     case 'none':
-    case 'available':
       break
   }
 
   // Before the first look, one is on its way: showing the page starts it.
-  if (check.kind === 'checking' || check.kind === 'idle') {
-    return (
-      <UpdateRow testId="about-update-checking" action={<CheckForUpdatesButton disabled />}>
-        <Spinner className="size-4 text-muted-foreground" aria-hidden />
-        {t.settings.about.checking}
-      </UpdateRow>
-    )
-  }
-  if (update.kind === 'available') {
-    return (
-      <UpdateRow
-        testId="about-update-available"
-        action={
-          <Button size="sm" onClick={installUpdate} data-testid="about-update">
-            {t.settings.about.updateTo(update.version)}
-          </Button>
-        }
-      >
-        {t.settings.about.available(update.version)}
-        <TextLink href={releaseNotesUrl(update.version)} testId="about-update-release-notes">
-          {t.settings.about.releaseNotes}
-        </TextLink>
-      </UpdateRow>
-    )
-  }
+  if (check.kind === 'checking' || check.kind === 'idle') return <CheckingRow />
   if (check.kind === 'failed') return <FailedRow message={check.message} />
   return (
     <UpdateRow testId="about-update-up-to-date" action={<CheckForUpdatesButton />}>
       {t.settings.about.upToDate}
     </UpdateRow>
+  )
+}
+
+/** Whether newer versions download by themselves; absent from a Hoot that does not update itself. */
+function AutomaticUpdatesRow({ updates }: { updates: UpdateStatus | null }) {
+  const t = useMessages()
+  const setAutomaticUpdates = useAppStore((state) => state.setAutomaticUpdates)
+  if (updates === null || updates.check.kind === 'unsupported') return null
+  return (
+    <label className="flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm">
+      <span className="min-w-0 flex-1">{t.settings.about.downloadAutomatically}</span>
+      <Switch
+        checked={updates.automatic}
+        onCheckedChange={setAutomaticUpdates}
+        data-testid="about-automatic-updates"
+      />
+    </label>
   )
 }
 
@@ -392,14 +425,14 @@ function SessionHostRow({ host }: { host: SessionHostStatus | null }) {
 /**
  * The settings' About page: Hoot's name and version with links to what
  * changed in it, to its code and to reporting an issue; whether a newer
- * version is out, which showing the page looks for, and downloading it; and
- * what Hoot runs on, which Copy puts on the clipboard.
+ * version is out, which showing the page looks for, restarting into it, and
+ * whether newer versions download by themselves; and what Hoot runs on, which
+ * Copy puts on the clipboard.
  */
 export function AboutPage() {
   const t = useMessages()
   const info = useAppStore((state) => state.appInfo)
-  const update = useAppStore((state) => state.update)
-  const check = useAppStore((state) => state.updateCheck)
+  const updates = useAppStore((state) => state.updates)
   const sessionHost = useAppStore((state) => state.sessionHost)
   const checkForUpdates = useAppStore((state) => state.checkForUpdates)
   useEffect(() => {
@@ -417,7 +450,8 @@ export function AboutPage() {
             <>
               <HootGroup info={info} />
               <Group title={t.settings.about.updates} testId="about-updates">
-                <UpdatesRow update={update} check={check} />
+                <UpdatesRow updates={updates} />
+                <AutomaticUpdatesRow updates={updates} />
               </Group>
               <Group title={t.settings.about.sessions} testId="about-session-host">
                 <SessionHostRow host={sessionHost} />

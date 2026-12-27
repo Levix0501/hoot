@@ -80,7 +80,7 @@ import {
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockerText } from '../../shared/start-blockers'
 import { getTool, normalizeHarnessOrder, type CodingToolId, type ToolId } from '../../shared/tools'
-import type { UpdateCheck, UpdateState } from '../../shared/updates'
+import type { UpdateStatus } from '../../shared/updates'
 import {
   issueWorktree,
   worktreeIssue,
@@ -460,11 +460,10 @@ export interface AppState {
   } | null
   /**
    * Where Hoot is with a newer version of itself, which the update button at
-   * the foot of the sidebar offers.
+   * the foot of the sidebar offers, and with looking for one; `null` until it
+   * has been read.
    */
-  update: UpdateState
-  /** How Hoot's latest look for a newer version went; `null` until it has been read. */
-  updateCheck: UpdateCheck | null
+  updates: UpdateStatus | null
   /** What the About page tells of Hoot and of what it runs on; `null` until it has been read. */
   appInfo: AppInfo | null
   /** Status of the detached background session host; `null` until it has been read. */
@@ -869,10 +868,12 @@ export interface AppState {
   /** Ends renaming; `null` keeps the name as it was. */
   finishRenaming(id: string, name: string | null): void
   answerQuit(confirmed: boolean): void
-  /** Downloads the newer version, unless it is downloaded already, then restarts Hoot into it. */
+  /** Restarts Hoot into the newest version, once it is looked for and, unless it is already, downloaded. */
   installUpdate(): void
   /** Looks for a newer version, unless one is being downloaded or installed. */
   checkForUpdates(): void
+  /** Has newer versions download by themselves, or only once the user asks for them. */
+  setAutomaticUpdates(on: boolean): void
   /**
    * Opens the New Worktree dialog for a project, for a new worktree made
    * `from` one of its worktrees if given.
@@ -3315,8 +3316,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     archivedSessions: [],
     sessionDeletion: null,
     quitConfirmation: null,
-    update: { kind: 'none' },
-    updateCheck: null,
+    updates: null,
     appInfo: null,
     sessionHost: null,
     sidebarOpen: true,
@@ -3694,15 +3694,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       api.onConfirmQuit((runningSessions, reason, agentOperations) =>
         set({ quitConfirmation: { runningSessions, reason, agentOperations } }),
       )
-      api.onUpdateStatusChanged(({ state, check }) => set({ update: state, updateCheck: check }))
+      api.onUpdateStatusChanged((updates) => set({ updates }))
       api.onUpdateFailed((message) => {
         toast.error(messages().updates.couldNotUpdate, { description: message })
       })
       // Set as soon as it arrives, not with the reads below: a change
       // reported after it is newer, and must not be overwritten by it.
-      void api
-        .getUpdateStatus()
-        .then(({ state, check }) => set({ update: state, updateCheck: check }))
+      void api.getUpdateStatus().then((updates) => set({ updates }))
       void api.getAppInfo().then((appInfo) => set({ appInfo }))
       api.onSessionHostStatusChanged((sessionHost) => set({ sessionHost }))
       void api
@@ -4871,17 +4869,17 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     checkForUpdates() {
-      const { update, updateCheck } = get()
+      const { updates } = get()
       // The look starts at once, as the page asking for it shows: the main
       // process says so a moment later, or that it did not start one.
-      if (
-        updateCheck !== null &&
-        updateCheck.kind !== 'unsupported' &&
-        (update.kind === 'none' || update.kind === 'available')
-      ) {
-        set({ updateCheck: { kind: 'checking' } })
+      if (updates !== null && updates.check.kind !== 'unsupported') {
+        set({ updates: { ...updates, check: { kind: 'checking' } } })
       }
       api.checkForUpdates()
+    },
+
+    setAutomaticUpdates(on) {
+      api.setAutomaticUpdates(on)
     },
 
     openNewWorktreeDialog(projectRoot, from = null) {

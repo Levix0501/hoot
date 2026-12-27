@@ -1154,6 +1154,7 @@ export const tr: Messages = {
       restarting: 'Yeniden başlatılıyor…',
       couldNotCheck: 'Güncellemeler denetlenemedi.',
       builtFromSource: 'Bu Hoot kaynak koddan derlendiğinden kendini güncellemez.',
+      downloadAutomatically: 'Güncellemeleri otomatik olarak indir',
       sessions: 'Arka plan oturumları',
       activeSessions: (count) => (count === 0 ? 'Etkin oturum yok' : `${count} etkin oturum`),
       runningInBackground: (active) => `Arka planda çalışıyor · ${active}`,

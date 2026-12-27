@@ -1163,6 +1163,7 @@ export const it: Messages = {
       couldNotCheck: 'Impossibile verificare gli aggiornamenti.',
       builtFromSource:
         'Questa versione di Hoot è stata compilata dai sorgenti, quindi non si aggiorna da sola.',
+      downloadAutomatically: 'Scarica automaticamente gli aggiornamenti',
       sessions: 'Sessioni in background',
       activeSessions: (count) =>
         count === 0 ? 'Nessuna sessione attiva' : sessions(count, 'attiva', 'attive'),

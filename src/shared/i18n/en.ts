@@ -1202,6 +1202,7 @@ export const en = {
       restarting: 'Restarting…',
       couldNotCheck: "Couldn't check for updates.",
       builtFromSource: "This Hoot was built from source, so it doesn't update itself.",
+      downloadAutomatically: 'Download updates automatically',
       sessions: 'Background sessions',
       activeSessions: (count: number) =>
         count === 0

@@ -1,4 +1,5 @@
 import { ArrowDownIcon, RotateCwIcon } from 'lucide-react'
+import { updateButtonState } from '../../shared/updates'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
@@ -46,32 +47,32 @@ function DownloadRing({ percent }: { percent: number }) {
 }
 
 /**
- * While a newer version of Hoot is out, its button right of Settings: an
- * arrow in a blue circle, which downloads the version and then restarts Hoot
- * into it. While the version downloads, an arc along the circle's edge shows
- * how much has arrived; should Hoot not restart once it has (the user kept it
- * running while agents were being installed or updated), the arrow turns
- * into a restart one, which restarts it; while Hoot restarts, a spinner.
- * Neither downloading nor restarting can be clicked. Its tooltip names what a
- * click does, or how far the download is.
+ * Once Hoot can restart into a newer version of itself, its button right of
+ * Settings: a restart arrow in a blue circle, which restarts it. While a
+ * newer version is out that did not download by itself, a down arrow, which
+ * downloads it first. A click begins with a look for the newest version, as
+ * another can have come out meanwhile. A spinner shows that look, and Hoot
+ * restarting; while a version downloads, an arc along the circle's edge shows
+ * how much has arrived. None of the three can be clicked. The button's
+ * tooltip names what a click does, or what Hoot is doing.
  */
 export function UpdateButton() {
   const t = useMessages()
-  const update = useAppStore((state) => state.update)
+  const updates = useAppStore((state) => state.updates)
   const installUpdate = useAppStore((state) => state.installUpdate)
-  if (update.kind === 'none') return null
-  const busy = update.kind === 'downloading' || update.kind === 'restarting'
-  const [label, description] =
-    update.kind === 'available'
-      ? [t.updates.update, t.updates.updateToHoot(update.version)]
-      : update.kind === 'downloading'
-        ? [
-            t.updates.downloading(update.percent),
-            t.updates.downloadingHoot(update.version, update.percent),
-          ]
-        : update.kind === 'downloaded'
-          ? [t.updates.restartToUpdate, t.updates.restartInto(update.version)]
-          : [t.updates.restarting, t.updates.restartingInto(update.version)]
+  if (updates === null || updates.state.kind === 'none') return null
+  const button = updateButtonState(updates)
+  if (button === null) return null
+  const { version } = updates.state
+  const percent = updates.state.kind === 'downloading' ? updates.state.percent : 0
+  const busy = button !== 'update' && button !== 'restart'
+  const [label, description] = {
+    update: [t.updates.update, t.updates.updateToHoot(version)],
+    restart: [t.updates.restartToUpdate, t.updates.restartInto(version)],
+    checking: [t.settings.about.checking, t.settings.about.checking],
+    downloading: [t.updates.downloading(percent), t.updates.downloadingHoot(version, percent)],
+    restarting: [t.updates.restarting, t.updates.restartingInto(version)],
+  }[button]
   return (
     <Tooltip>
       <TooltipTrigger
@@ -88,19 +89,19 @@ export function UpdateButton() {
             }}
             aria-disabled={busy || undefined}
             data-testid="update-button"
-            data-state={update.kind}
+            data-state={button}
           />
         }
       >
-        {update.kind === 'downloading' && <DownloadRing percent={update.percent} />}
-        {update.kind === 'restarting' ? (
+        {button === 'downloading' && <DownloadRing percent={percent} />}
+        {button === 'checking' || button === 'restarting' ? (
           <Spinner className="size-3.5" />
-        ) : update.kind === 'downloaded' ? (
+        ) : button === 'restart' ? (
           <RotateCwIcon className="size-3.5" strokeWidth={2.25} />
         ) : (
           // Smaller inside the ring.
           <ArrowDownIcon
-            className={update.kind === 'downloading' ? 'size-3' : 'size-3.5'}
+            className={button === 'downloading' ? 'size-3' : 'size-3.5'}
             strokeWidth={2.25}
           />
         )}

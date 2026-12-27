@@ -1703,6 +1703,10 @@ export function registerIpc(deps: IpcDependencies): void {
     send(IpcChannel.updateStatusChanged, deps.updates.status)
   })
   on(IpcChannel.installUpdate, () => void deps.updates.install())
+  on(IpcChannel.setAutomaticUpdates, (value) => {
+    const parsed = z.boolean().safeParse(value)
+    if (parsed.success) void deps.updates.setAutomatic(parsed.data)
+  })
   deps.updates.on('changed', (status) => send(IpcChannel.updateStatusChanged, status))
   deps.updates.on('failed', (message) => send(IpcChannel.updateFailed, message))
 

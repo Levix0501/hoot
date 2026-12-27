@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { DatabaseSync } from 'node:sqlite'
 import {
   app,
+  autoUpdater as nativeUpdater,
   BrowserWindow,
   Menu,
   nativeTheme,
@@ -158,6 +159,7 @@ import { AgentFollowStore } from './settings/agent-follow-store'
 import { AppearanceStore } from './settings/appearance-store'
 import { BackgroundNoticeStore } from './settings/background-notice-store'
 import { AutoStartStore } from './settings/auto-start-store'
+import { AutomaticUpdatesStore } from './settings/automatic-updates-store'
 import { BuiltinsStore } from './settings/builtins-store'
 import { FilePanelStore } from './settings/file-panel-store'
 import { LanguageStore } from './settings/language-store'
@@ -168,6 +170,7 @@ import { commandProgram } from './tools/command-program'
 import { defaultShell } from './tools/default-shell'
 import { ToolService } from './tools/tool-service'
 import { UpdateService } from './updates/update-service'
+import { releaseUpdater } from './updates/updater'
 import { systemMemory } from './usage/system-memory'
 import { windowBackground } from './window-colors'
 import { deleteFolderApart } from './worktrees/deleter-process'
@@ -306,6 +309,7 @@ const agentFollows = new AgentFollowStore(app.getPath('userData'))
 const sidebar = new SidebarStateStore(app.getPath('userData'))
 const filePanel = new FilePanelStore(app.getPath('userData'))
 const autoStart = new AutoStartStore(app.getPath('userData'))
+const automaticUpdates = new AutomaticUpdatesStore(app.getPath('userData'))
 /** The prompts and skills Hoot comes with, as the user has them. */
 const builtins = new BuiltinsStore(app.getPath('userData'), {
   prompts: {
@@ -990,8 +994,9 @@ const quitGuard = new QuitGuard({
 const updates = new UpdateService({
   updater:
     app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))
-      ? autoUpdater
+      ? releaseUpdater(autoUpdater, process.platform === 'darwin' ? nativeUpdater : null)
       : null,
+  automatic: automaticUpdates,
   restart: (install) => quitGuard.restartToUpdate(install),
 })
 // Should restarting into the update fail, Hoot keeps running, and installs

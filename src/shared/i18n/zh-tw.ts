@@ -1108,6 +1108,7 @@ export const zhTW: Messages = {
       restarting: '正在重新啟動…',
       couldNotCheck: '無法檢查更新。',
       builtFromSource: '這個版本的 Hoot 是從原始碼建置的，不會自動更新。',
+      downloadAutomatically: '自動下載更新',
       sessions: '背景工作階段',
       activeSessions: (count) =>
         count === 0 ? '沒有進行中的工作階段' : `${count} 個進行中的工作階段`,

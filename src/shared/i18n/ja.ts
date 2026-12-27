@@ -1148,6 +1148,7 @@ export const ja: Messages = {
       couldNotCheck: 'アップデートを確認できませんでした。',
       builtFromSource:
         'この Hoot はソースからビルドされているため、自動ではアップデートされません。',
+      downloadAutomatically: 'アップデートを自動的にダウンロード',
       sessions: 'バックグラウンドセッション',
       activeSessions: (count) =>
         count === 0 ? 'アクティブなセッションなし' : `アクティブなセッション ${count} 件`,

@@ -420,6 +420,7 @@ export const IpcChannel = {
   updateStatusChanged: 'updates:status-changed',
   checkForUpdates: 'updates:check',
   installUpdate: 'updates:install',
+  setAutomaticUpdates: 'updates:set-automatic',
   updateFailed: 'updates:failed',
   getSystemMemory: 'usage:system-memory',
   getInfoBarReport: 'session:info-bar',
@@ -891,7 +892,7 @@ export interface HootApi {
     ) => void,
   ): () => void
   respondToQuit(confirmed: boolean): void
-  /** Where Hoot is with a newer version of itself, and how its latest look for one went. */
+  /** Where Hoot is with a newer version of itself, and with looking for one. */
   getUpdateStatus(): Promise<UpdateStatus>
   onUpdateStatusChanged(listener: (status: UpdateStatus) => void): () => void
   /**
@@ -900,9 +901,11 @@ export interface HootApi {
    * says how it goes.
    */
   checkForUpdates(): void
-  /** Downloads the newer version, unless it is downloaded already, then restarts Hoot into it. */
+  /** Restarts Hoot into the newest version, once it is looked for and, unless it is already, downloaded. */
   installUpdate(): void
-  /** Downloading or installing the newer version failed, for this reason. */
+  /** Has newer versions download by themselves, or only once the user asks for them. */
+  setAutomaticUpdates(on: boolean): void
+  /** The update the user asked for could not be downloaded or installed, for this reason. */
   onUpdateFailed(listener: (message: string) => void): () => void
   /** The computer's memory: all of it, and how much is in use. */
   getSystemMemory(): Promise<SystemMemory>

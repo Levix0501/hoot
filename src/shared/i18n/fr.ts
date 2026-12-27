@@ -1177,6 +1177,7 @@ export const fr: Messages = {
       couldNotCheck: 'Impossible de rechercher des mises à jour.',
       builtFromSource:
         'Cette version de Hoot a été compilée à partir des sources\u00a0: elle ne se met pas à jour automatiquement.',
+      downloadAutomatically: 'Télécharger automatiquement les mises à jour',
       sessions: 'Sessions en arrière-plan',
       activeSessions: (count) =>
         count === 0 ? 'Aucune session active' : `${sessions(count)} active${s(count)}`,

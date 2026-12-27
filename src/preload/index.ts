@@ -160,6 +160,7 @@ const api: HootApi = {
   onUpdateStatusChanged: (listener) => subscribe(IpcChannel.updateStatusChanged, listener),
   checkForUpdates: () => ipcRenderer.send(IpcChannel.checkForUpdates),
   installUpdate: () => ipcRenderer.send(IpcChannel.installUpdate),
+  setAutomaticUpdates: (on) => ipcRenderer.send(IpcChannel.setAutomaticUpdates, on),
   onUpdateFailed: (listener) => subscribe(IpcChannel.updateFailed, listener),
   getSystemMemory: () => ipcRenderer.invoke(IpcChannel.getSystemMemory),
   getInfoBarReport: (sessionId) => ipcRenderer.invoke(IpcChannel.getInfoBarReport, sessionId),

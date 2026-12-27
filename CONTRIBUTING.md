@@ -172,7 +172,7 @@ and the Release workflow, `.github/workflows/release.yml`.
    installers ship a copy of models.dev read for the build; `node scripts/models-dev-snapshot.ts`
    refreshes the one in the repository, which they ship when models.dev cannot be read.
 3. Check the draft on the Releases page and publish it. The workflow never publishes a release.
-   Once one is published, earlier versions of Hoot offer it as an update.
+   Once one is published, earlier versions of Hoot update to it.
 
 To try a build without releasing anything, run the workflow from the Actions page (**Release** ›
 **Run workflow**) on any branch: it checks and builds the installers, keeps them as the run's

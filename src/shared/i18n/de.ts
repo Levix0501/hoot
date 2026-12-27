@@ -1177,6 +1177,7 @@ export const de: Messages = {
       couldNotCheck: 'Die Suche nach Updates ist fehlgeschlagen.',
       builtFromSource:
         'Diese Version von Hoot wurde aus dem Quellcode gebaut und aktualisiert sich nicht selbst.',
+      downloadAutomatically: 'Updates automatisch herunterladen',
       sessions: 'Sitzungen im Hintergrund',
       activeSessions: (count) =>
         count === 0

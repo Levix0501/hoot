@@ -189,9 +189,9 @@ function ScheduledItem() {
 
 /**
  * The sidebar's Settings row, its last: opens the settings, which take the
- * place of the sidebar, the main area and the navigation. While a newer
- * version of Hoot is out, the update button is at its right, as far from the
- * row's right end as from its top and bottom.
+ * place of the sidebar, the main area and the navigation. The update button,
+ * while there is one, is at its right, as far from the row's right end as
+ * from its top and bottom.
  */
 function SettingsItem() {
   const t = useMessages()

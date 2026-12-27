@@ -1109,6 +1109,7 @@ export const zhCN: Messages = {
       restarting: '正在重启…',
       couldNotCheck: '无法检查更新。',
       builtFromSource: '此 Hoot 由源代码构建，不会自行更新。',
+      downloadAutomatically: '自动下载更新',
       sessions: '后台会话',
       activeSessions: (count) => (count === 0 ? '没有活动会话' : `${count} 个活动会话`),
       runningInBackground: (active) => `正在后台运行 · ${active}`,

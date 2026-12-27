@@ -1169,6 +1169,7 @@ export const ptBR: Messages = {
       couldNotCheck: 'Não foi possível buscar atualizações.',
       builtFromSource:
         'Esta cópia do Hoot foi compilada a partir do código-fonte, então não se atualiza sozinha.',
+      downloadAutomatically: 'Baixar atualizações automaticamente',
       sessions: 'Sessões em segundo plano',
       activeSessions: (count) =>
         count === 0 ? 'Nenhuma sessão ativa' : counted(count, 'sessão ativa', 'sessões ativas'),

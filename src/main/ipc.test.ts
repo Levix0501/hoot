@@ -142,11 +142,17 @@ const appInfo: AppInfo = {
   chromium: '152.0.7977.130',
   node: '24.21.0',
 }
-const updateStatus: UpdateStatus = { state: { kind: 'none' }, check: { kind: 'finished' } }
+const updateStatus: UpdateStatus = {
+  state: { kind: 'none' },
+  check: { kind: 'finished' },
+  asked: false,
+  automatic: true,
+}
 const updates = Object.assign(new EventEmitter(), {
   status: updateStatus,
   check: vi.fn<() => Promise<void>>(async () => {}),
   install: vi.fn<() => Promise<void>>(async () => {}),
+  setAutomatic: vi.fn<(on: boolean) => Promise<void>>(async () => {}),
 })
 
 const created: Issue = {
@@ -2873,6 +2879,7 @@ describe('the messages of the About page', () => {
   it('give where Hoot is with updates, and pass on every change', async () => {
     expect(await electron.handlers.get(IpcChannel.getUpdateStatus)?.(trusted)).toBe(updateStatus)
     const changed: UpdateStatus = {
+      ...updateStatus,
       state: { kind: 'available', version: '0.1.0-alpha.3' },
       check: { kind: 'checking' },
     }
@@ -2880,13 +2887,20 @@ describe('the messages of the About page', () => {
     expect(webContents.send).toHaveBeenCalledWith(IpcChannel.updateStatusChanged, changed)
   })
 
-  it('look for a newer version when asked, and download one only when asked to', () => {
+  it('look for a newer version when asked, and restart into it only when asked to', () => {
     send(IpcChannel.checkForUpdates)
     expect(updates.check).toHaveBeenCalledOnce()
     expect(updates.install).not.toHaveBeenCalled()
     send(IpcChannel.installUpdate)
     expect(updates.install).toHaveBeenCalledOnce()
     expect(updates.check).toHaveBeenCalledOnce()
+  })
+
+  it('have newer versions download by themselves, or not, and take nothing else for either', () => {
+    send(IpcChannel.setAutomaticUpdates, false)
+    send(IpcChannel.setAutomaticUpdates, true)
+    send(IpcChannel.setAutomaticUpdates, 'false')
+    expect(updates.setAutomatic.mock.calls).toEqual([[false], [true]])
   })
 
   it('answer a request for a look with where updates stand, whether or not it began one', () => {

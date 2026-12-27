@@ -44,7 +44,7 @@ them from another computer or your phone.
 ## Download
 
 Get the latest version from [Releases](https://github.com/Levix0501/hoot/releases/latest). From
-then on Hoot tells you when a new one is out, and updates itself when you say so.
+then on Hoot downloads new ones by itself, and restarts into them when you say so.
 
 | Platform                   | File                       |
 | -------------------------- | -------------------------- |

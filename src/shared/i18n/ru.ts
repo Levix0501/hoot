@@ -1170,6 +1170,7 @@ export const ru: Messages = {
       restarting: 'Перезапуск…',
       couldNotCheck: 'Не удалось проверить обновления.',
       builtFromSource: 'Этот Hoot собран из исходного кода, поэтому сам не обновляется.',
+      downloadAutomatically: 'Загружать обновления автоматически',
       sessions: 'Фоновые сессии',
       activeSessions: (count) =>
         count === 0

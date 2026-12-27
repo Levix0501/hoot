@@ -1134,6 +1134,7 @@ export const ko: Messages = {
       restarting: '다시 시작하는 중…',
       couldNotCheck: '업데이트를 확인할 수 없습니다.',
       builtFromSource: '소스에서 직접 빌드한 Hoot는 자동으로 업데이트되지 않습니다.',
+      downloadAutomatically: '업데이트 자동 다운로드',
       sessions: '백그라운드 세션',
       activeSessions: (count) => (count === 0 ? '활성 세션 없음' : `활성 ${sessions(count)}`),
       runningInBackground: (active) => `백그라운드에서 실행 중 · ${active}`,

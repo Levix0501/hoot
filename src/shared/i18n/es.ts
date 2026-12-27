@@ -1150,6 +1150,7 @@ export const es: Messages = {
       couldNotCheck: 'No se pudieron buscar actualizaciones.',
       builtFromSource:
         'Esta versión de Hoot se compiló desde el código fuente, así que no se actualiza sola.',
+      downloadAutomatically: 'Descargar actualizaciones automáticamente',
       sessions: 'Sesiones en segundo plano',
       activeSessions: (count) =>
         count === 0

@@ -58,9 +58,8 @@ function ToolbarButton({
  * or beside the file selected, and at the top while nothing is. At their end,
  * one finds a file by its name, in the dialog that a new tab opens too, one
  * shows where in the tree the file of the focused pane is, and one collapses
- * every folder. The first icon stands under the start of the project's name,
- * over those of the tree's rows, and the last under that of the button that
- * hides the panel.
+ * every folder. The first icon stands under the project's icon, over those of
+ * the tree's rows, and the last under that of the button that hides the panel.
  */
 export function FileTreeToolbar({ folder }: { folder: PanelFolder }) {
   const t = useMessages()

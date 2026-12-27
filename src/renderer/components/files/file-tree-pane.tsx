@@ -16,7 +16,7 @@ import { useMessages } from '../../lib/messages'
 import { listedProject } from '../../lib/sidebar-project'
 import { placeBranch, useAppStore } from '../../store/app-store'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
-import { PlaceTitle } from '../project-item'
+import { ProjectGlyph } from '../project-glyph'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -121,48 +121,58 @@ export const SETTLING_WIDTH_CLASS =
   'in-data-[file-panel-settling]:transition-[width] in-data-[file-panel-settling]:duration-200 in-data-[file-panel-settling]:ease-linear'
 
 /**
- * What the file panel's tree is of, above it: the name of the folder's
- * project, on the line of the window's tabs, over the branch checked out in
- * the folder, as the project's row in the sidebar shows its own. It lines up
- * with the icons below. The branch's room stays empty while there is none to
- * tell.
+ * What the file panel's tree is of, above it: the icon of the folder's
+ * project, its name and the branch checked out in the folder, all on one
+ * line, cut off at the end when they do not fit, with the branch smaller and
+ * lighter as in the project's row in the sidebar. The icon and the name line
+ * up with the icons and the names of the tree's rows. The branch is left out
+ * when there is none to tell.
  */
 function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelFolder }) {
   const projects = useAppStore((state) => state.projects)
   const project = listedProject(projects, useComputers(), projectRoot)?.project
   const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
   return (
-    <div className="flex h-13.5 shrink-0 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] pt-[13px] text-sm">
-      <PlaceTitle
-        name={project?.name ?? folderName(projectRoot)}
-        branch={branch}
-        testId="file-tree"
-      />
+    <div className="flex h-11.5 shrink-0 items-center gap-1.5 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] text-sm">
+      <ProjectGlyph icon={project?.icon ?? null} />
+      <span className="min-w-0 truncate">
+        <span data-user-text="" data-testid="file-tree-name">
+          {project?.name ?? folderName(projectRoot)}
+        </span>
+        {branch !== null && (
+          <span
+            className="ms-1.5 text-xs text-muted-foreground"
+            data-user-text=""
+            data-testid="file-tree-branch"
+          >
+            {branch}
+          </span>
+        )}
+      </span>
     </div>
   )
 }
 
 /**
- * The file panel's tree of a folder, with the names of the folder's project and
- * branch above it (see {@link FolderTitle}), and its buttons (see
- * {@link FileTreeToolbar}). A click on a file opens it in a tab of its own in
- * the focused pane, or shows it in the pane it is open in, while the tree keeps
- * the keyboard focus; a double click, or ⌘↓ on the file the arrow keys got to
- * (Enter on Windows and Linux), gives its editor the keyboard focus too. A
+ * The file panel's tree of a folder, with the icon of the folder's project, its
+ * name and branch on one line above it (see {@link FolderTitle}), and its buttons
+ * (see {@link FileTreeToolbar}). A click on a file opens it in a tab of its own
+ * in the focused pane, or shows it in the pane it is open in, while the tree
+ * keeps the keyboard focus; a double click, or ⌘↓ on the file the arrow keys got
+ * to (Enter on Windows and Linux), gives its editor the keyboard focus too. A
  * click on no entry leaves none selected. A right click opens the menu of the
- * entry under the pointer, or of the folder itself on no entry: New File and
- * New Folder, in the folder or beside the file, Reveal in Finder (File Explorer
- * on Windows) unless the folder is on another computer, Copy Path, which gives
- * the path there for one that is, and for an entry Rename (also Return on
- * macOS, or F2) and Delete (also ⌘⌫, or Delete on Windows and Linux), which
- * deletes every selected entry when the entry is one of them. An entry can be
- * dragged into another folder, with the others selected when it is one of them:
- * onto the folder's row, which opens after a moment, or that of a file in it,
- * and for the folder itself onto a file at its top, or below the rows; ⌘Z
- * (Ctrl+Z on Windows and Linux) takes the last move back. Its keys are those of
- * the platform's file manager (see `fileTreeShortcut`). It is as wide as the
- * page says (`--file-tree-width`), or as the panel, in a page too narrow for
- * that.
+ * entry under the pointer, or of the folder itself on no entry: New File and New
+ * Folder, in the folder or beside the file, Reveal in Finder (File Explorer on
+ * Windows) unless the folder is on another computer, Copy Path, which gives the
+ * path there for one that is, and for an entry Rename (also Return on macOS, or
+ * F2) and Delete (also ⌘⌫, or Delete on Windows and Linux), which deletes every
+ * selected entry when the entry is one of them. An entry can be dragged into
+ * another folder, with the others selected when it is one of them: onto the
+ * folder's row, which opens after a moment, or that of a file in it, and for the
+ * folder itself onto a file at its top, or below the rows; ⌘Z (Ctrl+Z on Windows
+ * and Linux) takes the last move back. Its keys are those of the platform's file
+ * manager (see `fileTreeShortcut`). It is as wide as the page says
+ * (`--file-tree-width`), or as the panel, in a page too narrow for that.
  */
 export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const t = useMessages()

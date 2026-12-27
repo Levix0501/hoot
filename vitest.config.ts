@@ -22,6 +22,10 @@ export default defineConfig({
         tsconfig: 'tsconfig.node.json',
         test: { name: 'mobile', include: ['mobile/test/**/*.test.ts'] },
       },
+      {
+        extends: true,
+        test: { name: 'relay', include: ['relay/test/**/*.test.ts'] },
+      },
     ],
   },
 })

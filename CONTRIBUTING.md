@@ -76,6 +76,7 @@ end of the top row, to check on a Mac what they would cover.
 | `src/shared`     | Types and messages used by more than one process                                                  |
 | `src/cli`        | The `hoot` command, which Hoot's executable runs as Node.js; its launchers are in `resources/bin` |
 | `mobile`         | The phone app (see [Phone app](#phone-app))                                                       |
+| `relay`          | The server that joins devices that cannot reach each other (see [its README](relay/README.md))    |
 
 Vite builds the desktop app with `vite-plugin-electron`, bundling every package except node-pty,
 the only runtime dependency.

@@ -25,7 +25,9 @@ function phoneName(): string {
 
 function save(computers: PairedComputer[]): void {
   try {
-    file().write(JSON.stringify(computers))
+    // Not `write`, which is asynchronous: of two changes saved together, Android
+    // would leave either in the file, or a mix of both.
+    file().writeSync(JSON.stringify(computers))
   } catch {
     // Kept until the app quits: the next change saves them again.
   }

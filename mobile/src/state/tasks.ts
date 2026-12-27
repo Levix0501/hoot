@@ -6,8 +6,9 @@ import {
   type WorkSections,
   type WorkSource,
 } from '../../../src/renderer/store/work-items'
+import type { Project } from '../../../src/shared/ipc'
 import { worktreeIssue, type WorktreeInfo } from '../../../src/shared/worktrees'
-import type { Worktree } from '../remote/host'
+import type { RemoteProject, Worktree } from '../remote/host'
 import { useHoot, type ComputerView } from './store'
 
 /**
@@ -15,6 +16,11 @@ import { useHoot, type ComputerView } from './store'
  * `work-items.ts`): its issues, those handed to an agent by whose move it is,
  * from what it listed.
  */
+
+/** A project as the desktop's lists take it, with what the phone is not told of it. */
+function projectInfo(project: RemoteProject): Project {
+  return { ...project, icon: null }
+}
 
 /** A worktree as the desktop's lists take it, with what the phone is not told of it. */
 function worktreeInfo(worktree: Worktree): WorktreeInfo {
@@ -25,7 +31,7 @@ function workSource(view: ComputerView): WorkSource {
   const offline = view.link !== 'connected'
   return {
     issues: view.issues ?? [],
-    projects: view.projects ?? [],
+    projects: (view.projects ?? []).map(projectInfo),
     worktrees: Object.fromEntries(
       Object.entries(view.worktrees).map(([root, worktrees]) => [
         root,
@@ -37,8 +43,11 @@ function workSource(view: ComputerView): WorkSource {
       id: session.info.id,
       projectRoot: session.info.projectRoot,
       worktreePath: session.info.worktreePath,
+      savedSessionId: session.info.savedSessionId,
+      agentId: null,
       providerId: session.info.providerId,
       createdAt: session.createdAt,
+      stateSince: null,
       toolId: session.info.toolId,
       status: session.info.status,
       exit: session.info.exit,

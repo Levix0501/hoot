@@ -142,7 +142,7 @@ export function TaskRow({
             <PriorityIcon priority={item.issue.priority} size={12} colors={colors} />
           )}
           <Text numberOfLines={1} style={[styles.line, { color: colors.muted }]}>
-            {item.projectName}
+            {item.project?.name}
           </Text>
         </View>
       </View>

@@ -2121,6 +2121,18 @@ function blurBeforeSettings(): void {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
+/**
+ * Before another page is shown, what has the keyboard focus in a pane gives it
+ * up: a file's editor, say, goes on showing when that page is in another pane.
+ */
+function blurPanes(): void {
+  const focused = document.activeElement
+  // A web page is shown over its pane, not in it.
+  if (focused instanceof HTMLElement && focused.closest('[data-pane-id], webview') !== null) {
+    focused.blur()
+  }
+}
+
 export const useAppStore = create<AppState>()((set, get) => {
   const findSession = (id: string) => get().sessions.find((session) => session.id === id)
   const findIssue = (id: number) => get().issues.find((issue) => issue.id === id)
@@ -2285,7 +2297,8 @@ export const useAppStore = create<AppState>()((set, get) => {
    * focused. Showing the current page again only puts the keyboard focus in
    * it. Unless `focus` is false, the keyboard focus goes into the page: a
    * session's terminal and a new tab's page take it once they are shown, a
-   * file's editor and a web page here.
+   * file's editor and a web page here; other panes give it up even when the
+   * page takes none, as a picture does.
    */
   const showPage = (page: Page, focus = true) => {
     const { currentPage } = get()
@@ -2295,7 +2308,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (focus && !isProjectPage(page) && page.kind !== 'changes') focusCurrentTerminal()
       return
     }
-    getSessionTerminal(currentSessionId(get()))?.terminal.blur()
+    if (focus) blurPanes()
+    else getSessionTerminal(currentSessionId(get()))?.terminal.blur()
     set((state) => showing(state, visit(state.history, page)))
     followCurrentPage()
     if (focus && page.kind === 'file') focusEditor(folderKey(page.folder), page.path)
@@ -2859,8 +2873,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     const stepped = step(history, offset)
     const page = stepped && currentEntry(stepped)
     if (!stepped || page === null) return
-    getSessionTerminal(currentSessionId(get()))?.terminal.blur()
     if (isSettingsPage(page)) blurBeforeSettings()
+    else blurPanes()
     // The terminal view of a session takes the focus once it is shown.
     set((state) => showing(state, stepped))
     if (page.kind === 'file') focusEditor(folderKey(page.folder), page.path)

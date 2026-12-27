@@ -219,9 +219,11 @@ const DROP_BOXES: Record<Side, CSSProperties> = {
 
 /**
  * A pane: its tabs above, and the tab it shows below them. Pressing anywhere
- * in a pane that is not the focused one focuses it. While a tab is dragged
- * over its body, a box shows the half of it a new pane would take, fading in
- * and moving from one half to another as VS Code's does.
+ * in a pane that is not the focused one focuses it, and so does the keyboard
+ * focus going into what it shows in another way, as by a right click, the Tab
+ * key or files dropped on a terminal. While a tab is dragged over its body, a
+ * box shows the half of it a new pane would take, fading in and moving from
+ * one half to another as VS Code's does.
  */
 function PaneView({
   strip,
@@ -245,6 +247,7 @@ function PaneView({
   drop: Side | null
 }) {
   const focusPane = useAppStore((state) => state.focusPane)
+  const selectTab = useAppStore((state) => state.selectTab)
   const { setNodeRef } = useDroppable({ id: `body:${paneId}`, data: { kind: 'body', paneId } })
   const edges: PaneEdges = {
     top: near(box.y, 0),
@@ -285,6 +288,11 @@ function PaneView({
       <div
         ref={setNodeRef}
         className="relative flex min-h-0 flex-1 flex-col"
+        onFocus={(event) => {
+          if (focused || active === null) return
+          // Not in a menu or dialog of what it shows, which is elsewhere in the page.
+          if (event.currentTarget.contains(event.target)) selectTab(strip, active, false)
+        }}
         data-testid="pane-body"
       >
         {active !== null && (

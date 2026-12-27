@@ -165,7 +165,6 @@ export function NewTabPage({
   const openFile = useAppStore((state) => state.openFile)
   const startOpeningFile = useAppStore((state) => state.startOpeningFile)
   const showSettings = useAppStore((state) => state.showSettings)
-  const focusPane = useAppStore((state) => state.focusPane)
   const blocker = useBlocker(folder)
   const { projectRoot, worktreePath } = folder
   const strip = tabStrip(folder)
@@ -258,11 +257,6 @@ export function NewTabPage({
       aria-label={t.newTab.title}
       tabIndex={-1}
       className="min-h-0 flex-1 overflow-y-auto bg-background text-foreground outline-none"
-      // What is picked opens in the focused pane, which this one is then, also
-      // when the Tab key brought the keyboard focus here.
-      onFocus={() => {
-        if (!focused) focusPane(strip, paneId)
-      }}
       onKeyDown={onKeyDown}
       data-new-tab={id}
       data-testid="new-tab-page"

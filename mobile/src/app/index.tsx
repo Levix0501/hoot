@@ -10,7 +10,8 @@ import { useHoot, type PairedComputer } from '../state/store'
 import { removeFromQueue } from '../state/task-actions'
 import { useTaskSections } from '../state/tasks'
 import { choose } from '../ui/choose'
-import { addComputer, HomeTitle, NewIssueButton, ProjectsButton } from '../ui/header-buttons'
+import { Connect } from '../ui/connect'
+import { HomeTitle, NewIssueButton, ProjectsButton } from '../ui/header-buttons'
 import { useMessages } from '../ui/messages'
 import { ComposerLauncher, TaskList } from '../ui/tasks'
 import { linkText } from '../ui/texts'
@@ -25,7 +26,7 @@ function LinkBanner({ computer }: { computer: PairedComputer }) {
   // Paired anew, at the first address it has.
   const repair = () =>
     router.push({
-      pathname: '/pair',
+      pathname: '/connect',
       params: { address: formatAddress({ host: computer.hosts[0]!, port: computer.port }) },
     })
   return (
@@ -45,7 +46,7 @@ function LinkBanner({ computer }: { computer: PairedComputer }) {
 /**
  * The header over a computer's tasks: its name, which switches computers,
  * its projects, and an issue written by hand. Without a computer, it has
- * no buttons, as an empty one would still show its background on iOS.
+ * nothing: an empty button would still show its background on iOS.
  */
 const tasksHeader = {
   headerTitle: () => <HomeTitle />,
@@ -53,7 +54,7 @@ const tasksHeader = {
   headerRight: () => <NewIssueButton />,
 }
 const emptyHeader = {
-  title: 'Hoot',
+  title: '',
   headerTitle: undefined,
   headerLeft: undefined,
   headerRight: undefined,
@@ -114,29 +115,16 @@ function Tasks({ computer }: { computer: PairedComputer }) {
   )
 }
 
-/** The phone's home: the tasks of the computer chosen last, or, before it paired with any, Add Computer. */
+/** The phone's home: the tasks of the computer chosen last, or, before it paired with any, how to. */
 export default function Home() {
-  const t = useMessages()
-  const colors = useColors()
   const loaded = useHoot((state) => state.loaded)
   const computer = useHoot((state) => state.computers[0])
   if (computer !== undefined) return <Tasks computer={computer} />
-  if (!loaded) return <Stack.Screen options={emptyHeader} />
   return (
-    <View style={styles.empty}>
+    <>
       <Stack.Screen options={emptyHeader} />
-      <Pressable
-        onPress={addComputer}
-        style={({ pressed }) => [
-          styles.primary,
-          { backgroundColor: colors.foreground, opacity: pressed ? 0.8 : 1 },
-        ]}
-      >
-        <Text style={[styles.primaryText, { color: colors.background }]}>
-          {t.computers.addComputerButton}
-        </Text>
-      </Pressable>
-    </View>
+      {loaded && <Connect />}
+    </>
   )
 }
 
@@ -157,7 +145,4 @@ const styles = StyleSheet.create({
   },
   bannerText: { fontSize: 14 },
   bannerAction: { fontSize: 14, fontWeight: '600' },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  primary: { paddingHorizontal: 20, height: 44, borderRadius: 10, justifyContent: 'center' },
-  primaryText: { fontSize: 15, fontWeight: '600' },
 })

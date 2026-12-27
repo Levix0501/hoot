@@ -34,7 +34,7 @@ export function HeaderButton({
 }
 
 export function addComputer(): void {
-  router.push('/pair')
+  router.push('/connect')
 }
 
 function confirmRemove(computer: PairedComputer, name: string) {

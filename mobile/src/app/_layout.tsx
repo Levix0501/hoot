@@ -1,5 +1,4 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { startHoot } from '../state/hoot'
 import { SessionButtons } from '../ui/header-buttons'
@@ -41,9 +40,10 @@ export default function Layout() {
   }
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style={colors.scheme === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
+          // On every screen, as Android takes a screen without one to be dark.
+          statusBarStyle: colors.scheme === 'dark' ? 'light' : 'dark',
           // A bar of its own color: on iOS 26 the system bar is otherwise see-through, with
           // screens under it, and a terminal's top rows would be hidden.
           headerStyle: { backgroundColor: colors.background },
@@ -56,6 +56,15 @@ export default function Layout() {
       >
         <Stack.Screen name="index" options={{ title: '' }} />
         <Stack.Screen name="[computer]/[session]" options={sessionOptions} />
+        <Stack.Screen name="connect" options={{ title: '' }} />
+        <Stack.Screen
+          name="scan"
+          options={{
+            presentation: 'fullScreenModal',
+            headerShown: false,
+            statusBarStyle: 'light',
+          }}
+        />
         <Stack.Screen
           name="pair"
           options={{ presentation: 'modal', title: t.computers.addComputerButton }}

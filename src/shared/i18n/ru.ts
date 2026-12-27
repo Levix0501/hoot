@@ -1408,8 +1408,9 @@ export const ru: Messages = {
 
   phone: {
     name: 'Телефон',
+    whereToPair: 'На компьютере откройте Hoot\nи перейдите в раздел «Настройки › Компьютеры».',
     scanQrCode: 'Отсканировать QR-код',
-    enterManually: 'Ввести вручную',
+    otherWays: 'Другие способы подключения',
     needsLocalNetwork: 'Нужен доступ к локальной сети',
     removeMenu: (computer) => `Убрать «${computer}»…`,
     removeTitle: (computer) => `Убрать «${computer}»?`,

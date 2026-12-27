@@ -1386,8 +1386,9 @@ export const ja: Messages = {
 
   phone: {
     name: 'スマートフォン',
+    whereToPair: 'コンピュータで Hoot を開き、\n「設定 › コンピュータ」に進んでください。',
     scanQrCode: 'QR コードをスキャン',
-    enterManually: '手動で入力',
+    otherWays: 'ほかの方法で接続',
     needsLocalNetwork: '「ローカルネットワーク」へのアクセス権が必要です',
     removeMenu: (computer) => `「${computer}」を削除…`,
     removeTitle: (computer) => `「${computer}」を削除しますか？`,

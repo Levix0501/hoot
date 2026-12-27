@@ -1420,8 +1420,9 @@ export const fr: Messages = {
 
   phone: {
     name: 'Téléphone',
+    whereToPair: 'Sur votre ordinateur, ouvrez Hoot\net accédez à Paramètres › Ordinateurs.',
     scanQrCode: 'Scanner le code QR',
-    enterManually: 'Saisir manuellement',
+    otherWays: 'Autres façons de se connecter',
     needsLocalNetwork: 'Accès au réseau local requis',
     removeMenu: (computer) => `Retirer ${quoted(computer)}…`,
     removeTitle: (computer) => `Retirer ${quoted(computer)}\u00a0?`,

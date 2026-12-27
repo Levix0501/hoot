@@ -11,6 +11,8 @@ export function pairErrorText(
   switch (error) {
     case 'invalid-address':
       return problems.invalidAddress
+    case 'invalid-link':
+      return problems.invalidLink
     case 'unreachable':
       return problems.unreachable(address)
     case 'local-network':

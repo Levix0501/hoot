@@ -1394,8 +1394,9 @@ export const tr: Messages = {
 
   phone: {
     name: 'Telefon',
+    whereToPair: 'Bilgisayarınızda Hoot’u açın\nve Ayarlar › Bilgisayarlar sayfasına gidin.',
     scanQrCode: 'QR Kodunu Tara',
-    enterManually: 'Elle Gir',
+    otherWays: 'Diğer Bağlanma Yolları',
     needsLocalNetwork: 'Yerel Ağ erişimi gerekiyor',
     removeMenu: (computer) => `“${computer}” Bilgisayarını Kaldır…`,
     removeTitle: (computer) => `“${computer}” kaldırılsın mı?`,

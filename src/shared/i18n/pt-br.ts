@@ -1413,8 +1413,9 @@ export const ptBR: Messages = {
 
   phone: {
     name: 'Celular',
+    whereToPair: 'No computador, abra o Hoot\ne acesse Configurações › Computadores.',
     scanQrCode: 'Escanear QR Code',
-    enterManually: 'Digitar manualmente',
+    otherWays: 'Outras formas de conectar',
     needsLocalNetwork: 'Precisa de acesso à Rede Local',
     removeMenu: (computer) => `Remover “${computer}”…`,
     removeTitle: (computer) => `Remover “${computer}”?`,

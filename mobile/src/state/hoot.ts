@@ -2,6 +2,7 @@ import * as Device from 'expo-device'
 import { File, Paths } from 'expo-file-system'
 import { AppState } from 'react-native'
 import { messages } from '../../../src/shared/i18n/messages'
+import type { PairingTarget } from '../../../src/shared/remote'
 import { nativeTransport, phoneFingerprint, randomBytes } from '../native/tls'
 import type { OpenError } from '../remote/channel'
 import { pairAt, type PairingFailure, type PairingPlace } from '../remote/pairing'
@@ -100,7 +101,7 @@ export function clientOf(computerId: string): ComputerClient | undefined {
 }
 
 /** Why pairing failed. */
-export type PairError = PairingFailure | OpenError | 'invalid-address'
+export type PairError = PairingFailure | OpenError | 'invalid-address' | 'invalid-link'
 
 export type PairResult = { ok: true; computer: PairedComputer } | { ok: false; error: PairError }
 
@@ -130,6 +131,15 @@ export async function pair(place: PairingPlace, code: string): Promise<PairResul
   setComputers([computer, ...others])
   connect(computer)
   return { ok: true, computer }
+}
+
+/**
+ * Pairs with the computer whose link `target` was read from, as its QR code
+ * holds it. A code that is wrong by now ran out: no one mistyped the link's.
+ */
+export async function pairByLink(target: PairingTarget): Promise<PairResult> {
+  const result = await pair(target, target.code)
+  return !result.ok && result.error === 'wrong-code' ? { ok: false, error: 'expired' } : result
 }
 
 /**

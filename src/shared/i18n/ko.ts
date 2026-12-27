@@ -1368,8 +1368,9 @@ export const ko: Messages = {
 
   phone: {
     name: '휴대폰',
+    whereToPair: '컴퓨터에서 Hoot를 열고\n설정 › 컴퓨터로 이동하세요.',
     scanQrCode: 'QR 코드 스캔',
-    enterManually: '직접 입력',
+    otherWays: '다른 방법으로 연결',
     needsLocalNetwork: '로컬 네트워크 접근 권한 필요',
     removeMenu: (computer) => `‘${computer}’ 제거…`,
     removeTitle: (computer) => `‘${computer}’ 컴퓨터를 제거하시겠습니까?`,

@@ -133,9 +133,9 @@ pnpm android  # or pnpm ios
 ```
 
 On the computer, click **Show QR Code** in **Settings › Computers**, and scan the code with the phone.
-The Android emulator and the iOS Simulator have no camera for it: tap **Enter Manually** and type the
-code with the address of the Mac they run on, `10.0.2.2` from the emulator and `127.0.0.1` from the
-Simulator.
+The Android emulator and the iOS Simulator have no camera for it: tap **Other Ways to Connect**, then
+**Use Pairing Code**, and type the code with the address of the Mac they run on, `10.0.2.2` from the
+emulator and `127.0.0.1` from the Simulator.
 
 `pnpm typecheck` in `mobile/` checks the app. Run it after a change in the desktop's code too, as the
 app uses `src/shared` and some of `src/renderer`. The repository's `pnpm check` runs the app's

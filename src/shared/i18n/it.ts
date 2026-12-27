@@ -1407,8 +1407,9 @@ export const it: Messages = {
 
   phone: {
     name: 'Telefono',
+    whereToPair: 'Sul computer, apri Hoot\ne vai su Impostazioni › Computer.',
     scanQrCode: 'Scansiona codice QR',
-    enterManually: 'Inserisci manualmente',
+    otherWays: 'Altri modi per connettersi',
     needsLocalNetwork: 'Serve l’accesso alla rete locale',
     removeMenu: (computer) => `Rimuovi “${computer}”…`,
     removeTitle: (computer) => `Rimuovere “${computer}”?`,

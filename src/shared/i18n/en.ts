@@ -1459,8 +1459,9 @@ export const en = {
   /** What only the phone app says. */
   phone: {
     name: 'Phone',
+    whereToPair: 'On your computer, open Hoot\nand go to Settings › Computers.',
     scanQrCode: 'Scan QR Code',
-    enterManually: 'Enter Manually',
+    otherWays: 'Other Ways to Connect',
     needsLocalNetwork: 'Needs Local Network access',
     removeMenu: (computer: string) => `Remove ${computer}…`,
     removeTitle: (computer: string) => `Remove ${computer}?`,

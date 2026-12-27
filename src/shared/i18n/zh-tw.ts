@@ -1343,8 +1343,9 @@ export const zhTW: Messages = {
 
   phone: {
     name: '手機',
+    whereToPair: '在電腦上開啟 Hoot，\n前往「設定 › 電腦」。',
     scanQrCode: '掃描 QR Code',
-    enterManually: '手動輸入',
+    otherWays: '其他連線方式',
     needsLocalNetwork: '需要「區域網路」權限',
     removeMenu: (computer) => `移除「${computer}」…`,
     removeTitle: (computer) => `要移除「${computer}」嗎？`,

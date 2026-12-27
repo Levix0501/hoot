@@ -1342,8 +1342,9 @@ export const zhCN: Messages = {
 
   phone: {
     name: '手机',
+    whereToPair: '在电脑上打开 Hoot，\n进入“设置 › 电脑”。',
     scanQrCode: '扫描二维码',
-    enterManually: '手动输入',
+    otherWays: '其他连接方式',
     needsLocalNetwork: '需要“本地网络”权限',
     removeMenu: (computer) => `移除“${computer}”…`,
     removeTitle: (computer) => `移除“${computer}”？`,

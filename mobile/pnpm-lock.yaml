@@ -53,9 +53,6 @@ importers:
       expo-splash-screen:
         specifier: ~58.0.15
         version: 58.0.15(expo@58.1.3)(typescript@6.0.3)
-      expo-status-bar:
-        specifier: ~58.0.6
-        version: 58.0.6(expo@58.1.3)(react-native@0.88.2(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
       expo-system-ui:
         specifier: ~58.0.7
         version: 58.0.7(expo@58.1.3)(react-native@0.88.2(@types/react@19.3.4)(react@19.3.0))

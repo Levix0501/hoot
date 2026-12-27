@@ -1,5 +1,13 @@
 # hoot
 
+## 0.10.0
+
+### Minor Changes
+
+- [`eff813f`](https://github.com/Levix0501/hoot/commit/eff813f35eac95d13c7f4644e72e1cc1d5a6fdc1) - Show QR Code in Settings › Computers pairs a device without turning anything on first, and Copy Link beside the code gives a link that pairs one too: paste it into the phone app, or into Add Computer on another computer.
+
+- [`4a655c5`](https://github.com/Levix0501/hoot/commit/4a655c5bf0018df23092eec35b9130389b5455ec) - The phone app opens on how to connect it to your computer, scans the QR code with the camera all over the screen, and connects by a pasted link as well as by an address and a code.
+
 ## 0.9.0
 
 ### Minor Changes

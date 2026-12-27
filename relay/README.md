@@ -31,6 +31,13 @@ relay whenever it does not find the computer on its own network. A phone that wa
 to know the relay the next time the two are on the same network. Hoot on other computers does not
 connect through a relay yet.
 
+### With a domain
+
+The address can be a name instead of an IP address, such as `relay.example.com`. Each connection then
+asks for a name under it, `….relay.example.com`, which needs no DNS record or certificate. That is of
+use where a firewall or the server's provider only lets domains through that it knows, or where a
+proxy in front of the relay tells by the name what is for it.
+
 ## What it can see
 
 The devices encrypt what they send each other, and each checks who the other is. So a relay sees

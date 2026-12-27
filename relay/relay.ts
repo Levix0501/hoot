@@ -3,11 +3,11 @@ import net, { type AddressInfo, type Socket } from 'node:net'
 import tls, { type TLSSocket } from 'node:tls'
 import { fingerprintOf, makeCertificate } from '../src/main/remote/certificate.ts'
 import {
-  computerServerName,
+  computerName,
   MAX_RELAY_LINE,
+  RELAY_NAME,
   RELAY_PROTOCOL,
   RELAY_PROTOCOL_VERSION,
-  RELAY_SERVER_NAME,
   RELAY_SILENCE_MS,
   type RelayMessage,
 } from '../src/shared/relay.ts'
@@ -67,8 +67,8 @@ interface Computer {
 /** A call that a computer was told of and has not answered. */
 interface Call {
   caller: Socket
-  /** The server name of the computer it is for, which alone may answer it. */
-  serverName: string
+  /** The name of the computer it is for, which alone may answer it. */
+  name: string
   timer: NodeJS.Timeout
 }
 
@@ -158,13 +158,13 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   const times = { ...TIMES, ...options.times }
   const connections = new Set<Socket>()
   const connectionsBySource = new Map<string, number>()
-  /** The computers that registered, by the server names that ask for them. */
+  /** The computers that registered, by the names that ask for them. */
   const computers = new Map<string, Computer>()
   const calls = new Map<string, Call>()
 
   /** A device asks for a computer. */
-  function call(caller: Socket, serverName: string): void {
-    const computer = computers.get(serverName)
+  function call(caller: Socket, name: string): void {
+    const computer = computers.get(name)
     if (computer === undefined) {
       refuse(caller)
       return
@@ -180,7 +180,7 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       calls.delete(id)
       refuse(caller)
     }, times.answer)
-    calls.set(id, { caller, serverName, timer })
+    calls.set(id, { caller, name, timer })
     computer.callers.set(caller, source)
     caller.once('close', () => {
       clearTimeout(timer)
@@ -191,10 +191,10 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   }
 
   /** A computer answers a call, on a connection it opened for it. */
-  function answer(socket: TLSSocket, serverName: string, id: unknown): void {
+  function answer(socket: TLSSocket, name: string, id: unknown): void {
     const answered = typeof id === 'string' ? calls.get(id) : undefined
     // The caller left or was refused by now, or it called another computer.
-    if (answered === undefined || answered.serverName !== serverName) {
+    if (answered === undefined || answered.name !== name) {
       socket.destroy()
       return
     }
@@ -224,13 +224,13 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
   }
 
   /** A computer wants to be told of its calls, on this connection from now on. */
-  function register(socket: TLSSocket, serverName: string): void {
-    const earlier = computers.get(serverName)
+  function register(socket: TLSSocket, name: string): void {
+    const earlier = computers.get(name)
     const computer: Computer = { socket, callers: new Map() }
-    computers.set(serverName, computer)
+    computers.set(name, computer)
     socket.once('end', () => socket.destroy())
     socket.once('close', () => {
-      if (computers.get(serverName) === computer) computers.delete(serverName)
+      if (computers.get(name) === computer) computers.delete(name)
     })
     if (earlier !== undefined) {
       send(earlier.socket, { type: 'replaced' })
@@ -259,12 +259,12 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
       socket.destroy()
       return
     }
-    const serverName = computerServerName(fingerprintOf(certificate.raw))
+    const name = computerName(fingerprintOf(certificate.raw))
     const first = await nextMessage(socket, times.greeting)
     if (first.type === 'answer') {
-      answer(socket, serverName, first.call)
+      answer(socket, name, first.call)
     } else if (first.type === 'register') {
-      register(socket, serverName)
+      register(socket, name)
       while (!socket.destroyed) {
         const message = await nextMessage(socket, times.silence)
         if (message.type === 'ping') send(socket, { type: 'pong' })
@@ -309,8 +309,9 @@ export async function startRelay(options: RelayOptions): Promise<Relay> {
         socket.pause()
         // For whoever takes the connection from here, who reads it from its start.
         socket.unshift(start)
-        if (serverName === RELAY_SERVER_NAME) greeter.emit('connection', socket)
-        else call(socket, serverName)
+        const name = serverName.split('.', 1)[0]!
+        if (name === RELAY_NAME) greeter.emit('connection', socket)
+        else call(socket, name)
       }
       socket.on('data', onData)
     },

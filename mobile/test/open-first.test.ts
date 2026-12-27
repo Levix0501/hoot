@@ -145,7 +145,8 @@ describe('openFirst with a relay', () => {
     expect(away.asked).toEqual([{ ...REQUEST, host: '192.168.1.20', port }])
     await vi.advanceTimersByTimeAsync(101)
     expect(await opened).toEqual({ ok: true, channel: relayed, host: null })
-    expect(away.asked[1]).toEqual({ ...REQUEST, ...relay, serverName: `${'ab'.repeat(16)}.hoot` })
+    const serverName = `${'ab'.repeat(16)}.relay.example.com`
+    expect(away.asked[1]).toEqual({ ...REQUEST, ...relay, serverName })
   })
 
   it('does not wait for the relay’s turn once none can answer', async () => {

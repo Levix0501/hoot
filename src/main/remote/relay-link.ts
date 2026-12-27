@@ -2,10 +2,11 @@ import type { TLSSocket } from 'node:tls'
 import { z } from 'zod'
 import {
   MAX_RELAY_LINE,
+  RELAY_NAME,
   RELAY_PING_INTERVAL_MS,
   RELAY_PROTOCOL,
   RELAY_PROTOCOL_VERSION,
-  RELAY_SERVER_NAME,
+  relayServerName,
   type ComputerMessage,
 } from '../../shared/relay'
 import type { RelayState, RemoteAddress } from '../../shared/remote'
@@ -87,7 +88,8 @@ export class RelayLink {
   private async dial(): Promise<TLSSocket | null> {
     const { tries } = this
     const { address, identity } = this.options
-    const opened = await open(address, identity(), RELAY_PROTOCOL, RELAY_SERVER_NAME)
+    const itself = relayServerName(RELAY_NAME, address.host)
+    const opened = await open(address, identity(), RELAY_PROTOCOL, itself)
     if (!opened.ok) return null
     if (tries === this.tries) return opened.socket
     opened.socket.destroy()

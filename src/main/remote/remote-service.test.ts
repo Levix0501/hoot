@@ -7,10 +7,11 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startRelay, type Relay } from '../../../relay/relay'
 import {
-  computerServerName,
+  computerName,
   RELAY_PING_INTERVAL_MS,
   RELAY_PROTOCOL,
   type RelayMessage,
+  relayServerName,
 } from '../../shared/relay'
 import {
   readPairingLink,
@@ -703,7 +704,10 @@ const atRelay = (connection: string) => (state: RemoteState) =>
 
 /** The server name that asks a relay for the computer kept in the folder `directory`. */
 const serverNameOf = (directory: string) =>
-  computerServerName(fingerprintOf(certificateDer(identityOf(directory).cert)))
+  relayServerName(
+    computerName(fingerprintOf(certificateDer(identityOf(directory).cert))),
+    '127.0.0.1',
+  )
 
 /** Says something to a computer as a relay does. */
 const say = (socket: tls.TLSSocket, message: RelayMessage | Record<string, unknown>) =>
@@ -961,6 +965,18 @@ describe('RemoteService with a relay', () => {
     const relay = { address: 'relay.example.com', connection: 'offline' }
     expect(host.getState().sharing.relay).toEqual(relay)
     expect(service('host').getState().sharing.relay).toEqual(relay)
+  })
+
+  it('asks for a relay that has a name under that name', async () => {
+    const relay = await fakeRelay()
+    const host = service('host')
+    await share(host)
+    host.setRelay(relay.address.replace('127.0.0.1', 'localhost'))
+    const socket = await relay.registering
+    expect(socket.servername).toBe('relay.localhost')
+    say(socket, { type: 'call', call: 'one', address: '203.0.113.7' })
+    await expect.poll(() => relay.connections.length).toBe(2)
+    expect((await relay.take(relay.connections[1]!)).servername).toBe('relay.localhost')
   })
 
   it('takes no place at a relay it left before it was there', async () => {

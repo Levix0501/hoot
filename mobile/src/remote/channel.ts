@@ -1,5 +1,5 @@
 import { messages } from '../../../src/shared/i18n/messages'
-import { computerServerName } from '../../../src/shared/relay'
+import { computerName, relayServerName } from '../../../src/shared/relay'
 import type { RemoteAddress } from '../../../src/shared/remote'
 
 /**
@@ -53,7 +53,7 @@ export interface OpenRequest {
   port: number
   protocol: string
   fingerprint?: string
-  /** The computer asked for, at a relay's address (see `computerServerName`). */
+  /** The computer asked for, at a relay's address (see `relayServerName`). */
   serverName?: string
 }
 
@@ -148,7 +148,7 @@ export function openFirst(
     const run = async () => {
       const own = Promise.all(hosts.map((host) => attempt(host, { host, port })))
       if (relay && request.fingerprint !== undefined) {
-        const serverName = computerServerName(request.fingerprint)
+        const serverName = relayServerName(computerName(request.fingerprint), relay.host)
         void own.then(() => (waiting = false))
         /** Whether nothing opened yet, once the computer's own addresses had `ms` more to answer. */
         const silentFor = async (ms: number) => {

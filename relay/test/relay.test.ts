@@ -14,11 +14,12 @@ import {
 } from '../../src/main/remote/certificate.ts'
 import {
   type ComputerMessage,
-  computerServerName,
+  computerName,
   MAX_RELAY_LINE,
+  RELAY_NAME,
   RELAY_PROTOCOL,
-  RELAY_SERVER_NAME,
   type RelayMessage,
+  relayServerName,
 } from '../../src/shared/relay.ts'
 import { freePort } from '../../src/main/test-support.ts'
 import { type RelayOptions, sourceOf, startRelay } from '../relay.ts'
@@ -80,7 +81,7 @@ async function toRelay(
     tls.connect({
       host: '127.0.0.1',
       port,
-      servername: RELAY_SERVER_NAME,
+      servername: relayServerName(RELAY_NAME, '127.0.0.1'),
       ALPNProtocols: [RELAY_PROTOCOL],
       key: computer.key,
       cert: computer.cert,
@@ -97,8 +98,8 @@ function say(socket: TLSSocket, message: ComputerMessage): void {
 }
 
 /** A connection on which a computer registered, and what the relay said on it. */
-async function register(port: number, computer: Identity) {
-  const socket = await toRelay(port, computer)
+async function register(port: number, computer: Identity, options?: ConnectionOptions) {
+  const socket = await toRelay(port, computer, options)
   const messages: RelayMessage[] = []
   let waiting = ''
   socket.on('data', (chunk: Buffer) => {
@@ -140,6 +141,7 @@ async function openHost(
   port: number,
   computer: Identity,
   onDevice: (device: TLSSocket) => void = () => {},
+  options?: ConnectionOptions,
 ) {
   const server = tls.createServer(
     {
@@ -152,9 +154,9 @@ async function openHost(
     },
     (device) => onDevice(tracked(device)),
   )
-  const registration = await register(port, computer)
+  const registration = await register(port, computer, options)
   registration.socket.on('call', ({ call }: CallMessage) => {
-    void answer(port, computer, call).then((socket) => server.emit('connection', socket))
+    void answer(port, computer, call, options).then((socket) => server.emit('connection', socket))
   })
   return registration
 }
@@ -165,7 +167,7 @@ function toComputer(port: number, computer: Identity, options?: ConnectionOption
     tls.connect({
       host: '127.0.0.1',
       port,
-      servername: computerServerName(computer.fingerprint),
+      servername: relayServerName(computerName(computer.fingerprint), '127.0.0.1'),
       ALPNProtocols: ['hoot'],
       rejectUnauthorized: false,
       ...options,
@@ -223,6 +225,19 @@ describe('a call', () => {
       { type: 'registered', version: 1 },
       { type: 'call', call: expect.any(String), address: '127.0.0.1' },
     ])
+  })
+
+  it('reaches the computer whatever name each of the two has for the relay', async () => {
+    const port = await openRelay()
+    const computer = identity()
+    await openHost(port, computer, (device) => device.end('hello'), {
+      servername: relayServerName(RELAY_NAME, 'relay.example.com'),
+    })
+    const name = computerName(computer.fingerprint)
+    for (const host of ['relay.example.com', 'nas', '127.0.0.1']) {
+      const device = toComputer(port, computer, { servername: relayServerName(name, host) })
+      expect((await received(device)).toString()).toBe('hello')
+    }
   })
 
   it('passes on much at once, both ways', async () => {
@@ -454,7 +469,7 @@ describe('a connection', () => {
 
   it('has only so long to say what it is for', async () => {
     const port = await openRelay({ times: { greeting: 500 } })
-    const toItself = await clientHello(RELAY_SERVER_NAME)
+    const toItself = await clientHello(relayServerName(RELAY_NAME, '127.0.0.1'))
     const greeted = toPort(port)
     greeted.write(toItself)
     const started = Date.now()

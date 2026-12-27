@@ -10,6 +10,7 @@
     "start": "pnpm terminal && expo start --dev-client",
     "ios": "pnpm terminal && expo run:ios",
     "android": "pnpm terminal && expo run:android",
+    "testflight": "sh scripts/testflight.sh",
     "typecheck": "pnpm terminal && tsc --noEmit"
   },
   "dependencies": {

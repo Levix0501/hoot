@@ -218,3 +218,21 @@ profile `hoot-notary` (or the one `APPLE_KEYCHAIN_PROFILE` names):
 ```sh
 xcrun notarytool store-credentials hoot-notary --key AuthKey_<Key ID>.p8 --key-id "<Key ID>" --issuer "<Issuer ID>"
 ```
+
+### The phone app
+
+TestFlight brings the iOS app to its testers. In `mobile/`, on a clean checkout of `main`,
+
+```sh
+APPLE_TEAM_ID="<Team ID>" pnpm testflight
+```
+
+builds the app and uploads it to App Store Connect under the next free build number. It needs an app
+there with the bundle ID that `app.json` names, and Xcode signed in to that team, under **Settings ›
+Apple Accounts**. An App Store Connect API key with the Admin role does as well:
+
+```sh
+APPLE_TEAM_ID="<Team ID>" pnpm testflight -authenticationKeyPath /path/to/AuthKey_<Key ID>.p8 -authenticationKeyID "<Key ID>" -authenticationKeyIssuerID "<Issuer ID>"
+```
+
+A build no longer opens 90 days after its upload, so upload one before then even if nothing changed.

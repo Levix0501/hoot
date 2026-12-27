@@ -1,12 +1,12 @@
 # Releases Hoot.
 #
-# On a push to main, once `pnpm check` passes: while there are changesets that
-# no version has taken yet, Changesets opens the Version PR, or updates it.
-# Once it is merged, the version in package.json has no tag yet: Changesets
-# tags it, and the same run builds the installers and drafts a release for the
-# tag with them, marked as a pre-release for a prerelease version. The
-# maintainer checks the draft and publishes it on GitHub: nothing here
-# publishes a release.
+# On a push to main, once `pnpm check` and the phone app's type check pass:
+# while there are changesets that no version has taken yet, Changesets opens
+# the Version PR, or updates it. Once it is merged, the version in package.json
+# has no tag yet: Changesets tags it, and the same run builds the installers
+# and drafts a release for the tag with them, marked as a pre-release for a
+# prerelease version. The maintainer checks the draft and publishes it on
+# GitHub: nothing here publishes a release.
 #
 # Run by hand from the Actions page, on any branch, it only checks and builds
 # the installers, which it keeps as the run's artifacts.
@@ -45,8 +45,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
 
+  # The phone app is made of the desktop's code in part, so a change there can
+  # break it, which `pnpm check` does not see: it goes without the app's packages.
+  phone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      # The repository's packages too: they build the app's terminal page.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+        working-directory: mobile
+      - run: pnpm typecheck
+        working-directory: mobile
+
   version:
-    needs: check
+    needs: [check, phone]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -80,10 +101,10 @@ jobs:
           github-token: ${{ github.token }}
 
   build:
-    needs: [check, version]
+    needs: [check, phone, version]
     # By hand, on any branch; on a push, once the version is tagged.
     if: >-
-      !cancelled() && needs.check.result == 'success' &&
+      !cancelled() && needs.check.result == 'success' && needs.phone.result == 'success' &&
       (github.event_name == 'workflow_dispatch' || needs.version.outputs.published == 'true')
     # Xcode 26 compiles the Mac icon.
     runs-on: macos-26

@@ -54,7 +54,8 @@ pnpm check         # all of the above
 
 CI runs `pnpm check` on macOS and on Windows, where the tests of what Hoot does only on macOS are
 skipped. On Windows the tests need Git for Windows and permission to create symbolic links, which
-Developer Mode or an administrator's shell gives.
+Developer Mode or an administrator's shell gives. CI also checks the types of the
+[phone app](#phone-app), which `pnpm check` leaves out.
 
 To check a change in the running app, drive the built app with Playwright's Electron support
 (`_electron.launch`), with a temporary `--user-data-dir` so that it keeps its own data, and
@@ -132,8 +133,11 @@ pnpm android  # or pnpm ios
 On the computer, turn on **Allow other computers to connect** in **Settings › Computers**, click
 **Pair a Computer…** and scan the QR code it shows with the phone. The Android emulator and the iOS
 Simulator have no camera for it: tap **Enter Manually** and type the code with the address of the Mac
-they run on, `10.0.2.2` from the emulator and `127.0.0.1` from the Simulator. `pnpm typecheck` in
-`mobile/` checks the app; the repository's `pnpm check` runs its protocol code against the desktop's.
+they run on, `10.0.2.2` from the emulator and `127.0.0.1` from the Simulator.
+
+`pnpm typecheck` in `mobile/` checks the app. Run it after a change in the desktop's code too, as the
+app uses `src/shared` and some of `src/renderer`. The repository's `pnpm check` runs the app's
+protocol code against the desktop's.
 
 ## Commits and changesets
 
@@ -164,7 +168,7 @@ again, then restart Hoot. Restarting ends the running sessions.
 This part is for maintainers. Releases are made with [Changesets](https://github.com/changesets/changesets)
 and the Release workflow, `.github/workflows/release.yml`.
 
-1. Push to `main`. Once `pnpm check` passes, the workflow opens the pull request
+1. Push to `main`. Once the checks pass, the workflow opens the pull request
    "chore(release): version packages", or updates it, with the next version in `package.json` and
    its section in `CHANGELOG.md`.
 2. Merge that pull request. The workflow tags the merge `v<version>`, builds the installers, signed

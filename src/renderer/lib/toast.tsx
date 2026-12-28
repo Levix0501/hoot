@@ -10,6 +10,7 @@ import { Icon } from '../components/icon'
 import { Button } from '../components/ui/button'
 import { Toaster } from '../components/ui/sonner'
 import { useMessages } from './messages'
+import { TEXT_COLORS } from './text-colors'
 import { cn } from './utils'
 
 /** How a toast reads: neutral, or tinted for something that went well, a warning or a failure. */
@@ -43,15 +44,15 @@ const LEVELS: Record<ToastLevel, { card: string; icon: ReactNode }> = {
     icon: <Icon icon={InformationCircleIcon} />,
   },
   success: {
-    card: 'border-success/25 bg-[color-mix(in_srgb,var(--success)_8%,var(--popover))] text-success-strong',
+    card: `border-emerald-500/25 bg-[color-mix(in_srgb,var(--color-emerald-500)_8%,var(--popover))] ${TEXT_COLORS.emerald}`,
     icon: <Icon icon={CheckmarkCircle02Icon} />,
   },
   warning: {
-    card: 'border-warning/25 bg-[color-mix(in_srgb,var(--warning)_8%,var(--popover))] text-warning-strong',
+    card: `border-amber-500/25 bg-[color-mix(in_srgb,var(--color-amber-500)_8%,var(--popover))] ${TEXT_COLORS.amber}`,
     icon: <Icon icon={AlertCircleIcon} />,
   },
   error: {
-    card: 'border-destructive/25 bg-[color-mix(in_srgb,var(--destructive)_8%,var(--popover))] text-destructive-strong',
+    card: `border-destructive/25 bg-[color-mix(in_srgb,var(--destructive)_8%,var(--popover))] ${TEXT_COLORS.destructive}`,
     icon: <Icon icon={AlertCircleIcon} />,
   },
 }

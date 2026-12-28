@@ -12,6 +12,7 @@ import { BrowserMessage } from '../../../shared/browser-page'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { pastedFilePath } from '../../lib/pasted-file'
+import { TEXT_COLORS } from '../../lib/text-colors'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
@@ -171,7 +172,10 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         aria-pressed={tab.annotating}
         disabled={tab.src === null || tab.failure !== null}
         className={cn(
-          tab.annotating && 'bg-info/12 text-info-strong hover:bg-info/18 dark:hover:bg-info/18',
+          tab.annotating && [
+            'bg-blue-500/12 hover:bg-blue-500/18 dark:hover:bg-blue-500/18',
+            TEXT_COLORS.blue,
+          ],
         )}
         onClick={toggleAnnotating}
         data-testid="browser-annotate"

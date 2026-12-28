@@ -33,6 +33,7 @@ import { api } from '../../lib/api'
 import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
 import { sessionState, type SessionState } from '../../lib/session-state'
+import { TEXT_COLORS } from '../../lib/text-colors'
 import { cn } from '../../lib/utils'
 import { hasLines, type ChangedFile } from '../../lib/worktree-changes'
 import { useAppStore } from '../../store/app-store'
@@ -134,9 +135,9 @@ export function useReadyWork(
   return readyWork(useReadChanges(projectRoot, worktreePath, state, reads ? 'stopped' : 'never'))
 }
 
-/** The colors of lines added and removed, as Git's. */
+/** The colors of lines added and removed, as Git's: the green and the red of `TEXT_COLORS`. */
 export const COUNT_COLORS =
-  '[--changes-added:--theme(--color-success-strong)] [--changes-removed:--theme(--color-destructive-strong)]'
+  '[--changes-added:color-mix(in_srgb,var(--color-emerald-500)_65%,contrast-color(var(--background)))] [--changes-removed:color-mix(in_srgb,var(--destructive)_75%,contrast-color(var(--background)))]'
 
 /** The lines added and removed: +n green, -n red, either left out at none. */
 export function LineCounts({
@@ -174,9 +175,9 @@ export function ReviewCounts({ files }: { files: readonly ChangedFile[] }) {
 /** A file's icon, in its language's color. */
 function LanguageIcon({ path }: { path: string }) {
   const color = /\.(tsx?|jsx?|mjs|cjs)$/.test(path)
-    ? 'text-info-strong'
+    ? TEXT_COLORS.blue
     : /\.mdx?$/.test(path)
-      ? 'text-success-strong'
+      ? TEXT_COLORS.emerald
       : 'text-muted-foreground'
   return <Icon icon={FileCodeIcon} className={cn('size-4 shrink-0', color)} />
 }
@@ -219,8 +220,10 @@ function IconControl({
             onClick={onClick}
             className={cn(
               'flex h-7 cursor-default items-center justify-center rounded-full px-1 text-muted-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring/50 [&_svg]:size-4',
-              pressed &&
-                'bg-info/10 text-info-strong ring-1 ring-info/20 ring-inset hover:bg-info/15',
+              pressed && [
+                'bg-blue-500/10 ring-1 ring-blue-500/20 ring-inset hover:bg-blue-500/15',
+                TEXT_COLORS.blue,
+              ],
             )}
             data-testid={testId}
           />
@@ -296,7 +299,7 @@ pre {
   --diffs-dark-bg: var(--background) !important;
   --diffs-addition-color-override: var(--changes-added);
   --diffs-deletion-color-override: var(--changes-removed);
-  --diffs-bg-separator-override: color-mix(in lab, var(--background) 94%, var(--info));
+  --diffs-bg-separator-override: color-mix(in lab, var(--background) 94%, var(--color-blue-500));
   --diffs-fg-number-override: color-mix(in oklab, var(--foreground) 65%, var(--background));
 }
 [data-indicators=bars] [data-line-type=change-deletion][data-column-number]::before {

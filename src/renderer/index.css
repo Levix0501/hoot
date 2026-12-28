@@ -45,18 +45,6 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --color-info: var(--info);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  /* Text in one of these colors: darker on a light background, lighter on a dark one. */
-  --color-info-strong: color-mix(in srgb, var(--info) 70%, contrast-color(var(--background)));
-  --color-success-strong: color-mix(in srgb, var(--success) 65%, contrast-color(var(--background)));
-  --color-warning-strong: color-mix(in srgb, var(--warning) 65%, contrast-color(var(--background)));
-  --color-destructive-strong: color-mix(
-    in srgb,
-    var(--destructive) 75%,
-    contrast-color(var(--background))
-  );
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -67,14 +55,16 @@
 }
 
 /*
- * The palette's light colors, and its dark ones below, in shadcn's fields.
- * The interface takes its colors from these fields alone, so that another
- * palette made for shadcn can take this one's place. The window takes the
- * dark ones with the `dark` class on its root, which follows the appearance
- * in effect. Under the `light` or `dark` class, an element and what it holds
- * take those colors whatever the window's appearance: the settings' theme
- * previews. What is drawn on web pages, out of these fields' reach, has copies
- * of some of them (src/browser-preload/index.ts, src/extensions/translate).
+ * The palette's light colors, and its dark ones below: shadcn's fields, and no
+ * others, so that another palette made for shadcn can take this one's place
+ * with its values alone. What shadcn has no field for, such as the blue, green
+ * and amber of lights, is in Tailwind's own colors, the same under every
+ * palette. The window takes the dark ones with the `dark` class on its root,
+ * which follows the appearance in effect. Under the `light` or `dark` class, an
+ * element and what it holds take those colors whatever the window's
+ * appearance: the settings' theme previews. What is drawn on web pages, out of
+ * these fields' reach, has copies of some of them
+ * (src/browser-preload/index.ts, src/extensions/translate).
  */
 :root,
 .light {
@@ -144,13 +134,6 @@
   --sidebar-accent-foreground: var(--color-neutral-100);
   --sidebar-border: --alpha(var(--color-white) / 5%);
   --sidebar-ring: var(--color-neutral-400);
-}
-
-/* Three colors shadcn has no fields for, which every palette has. */
-:root {
-  --info: var(--color-blue-500);
-  --success: var(--color-emerald-500);
-  --warning: var(--color-amber-500);
 }
 
 /*

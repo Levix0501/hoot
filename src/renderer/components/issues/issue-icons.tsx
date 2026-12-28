@@ -15,8 +15,8 @@ import { Icon } from '../icon'
 const STATUS_ICONS: Record<IssueStatus, { icon: IconSvgElement; look: string }> = {
   todo: { icon: CircleIcon, look: 'text-muted-foreground' },
   // Its half disc is only filled: a line around it as well would reach the ring.
-  in_progress: { icon: Progress03Icon, look: 'text-warning [&>path]:stroke-none' },
-  done: { icon: CheckmarkCircle02Icon, look: 'text-info' },
+  in_progress: { icon: Progress03Icon, look: 'text-amber-500 [&>path]:stroke-none' },
+  done: { icon: CheckmarkCircle02Icon, look: 'text-blue-500' },
   canceled: { icon: CancelCircleIcon, look: 'text-muted-foreground' },
 }
 
@@ -29,7 +29,7 @@ const BARS = 'text-foreground/80'
  */
 const PRIORITY_ICONS: Record<IssuePriority, { icon: IconSvgElement; look: string }> = {
   0: { icon: EllipsisIcon, look: 'text-muted-foreground' },
-  1: { icon: AlertSquareIcon, look: 'text-warning' },
+  1: { icon: AlertSquareIcon, look: 'text-amber-500' },
   2: { icon: FullSignalIcon, look: BARS },
   3: { icon: FullSignalIcon, look: `${BARS} [&>:first-child]:opacity-30` },
   4: { icon: FullSignalIcon, look: `${BARS} [&>:nth-child(-n+2)]:opacity-30` },

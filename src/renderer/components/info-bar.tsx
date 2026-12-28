@@ -89,7 +89,7 @@ function useSystemMemory(): SystemMemory | null {
 /** The color of a ring's arc at each level. */
 const ARC_COLORS: Record<MeterLevel, string> = {
   normal: 'stroke-foreground/45',
-  high: 'stroke-warning',
+  high: 'stroke-amber-500',
   full: 'stroke-destructive',
 }
 

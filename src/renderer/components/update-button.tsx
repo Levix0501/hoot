@@ -1,6 +1,7 @@
 import { ArrowDown02Icon, Refresh01Icon } from '@hugeicons/core-free-icons'
 import { updateButtonState } from '../../shared/updates'
 import { useMessages } from '../lib/messages'
+import { TEXT_COLORS } from '../lib/text-colors'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
 import { Icon } from './icon'
@@ -8,7 +9,7 @@ import { Spinner } from './ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 /** The update button's circle: a faint blue behind an icon of the same blue. */
-const UPDATE_CIRCLE = 'bg-info/14 text-info-strong dark:bg-info/24'
+const UPDATE_CIRCLE = `bg-blue-500/14 dark:bg-blue-500/24 ${TEXT_COLORS.blue}`
 
 /**
  * The radius of the ring along the update button's circle, which is 28
@@ -79,7 +80,7 @@ export function UpdateButton() {
             className={cn(
               'relative grid size-7 shrink-0 cursor-default place-items-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring',
               UPDATE_CIRCLE,
-              !busy && 'hover:bg-info/22 dark:hover:bg-info/34',
+              !busy && 'hover:bg-blue-500/22 dark:hover:bg-blue-500/34',
             )}
             onClick={() => {
               if (!busy) installUpdate()

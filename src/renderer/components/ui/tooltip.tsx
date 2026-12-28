@@ -7,8 +7,18 @@ function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Prop
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />
 }
 
-function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+/**
+ * As tooltips show at once, one is often in the way to what lies under it: it
+ * closes as the pointer leaves its trigger, and the pointer goes through it.
+ */
+function Tooltip({ disableHoverablePopup = true, ...props }: TooltipPrimitive.Root.Props) {
+  return (
+    <TooltipPrimitive.Root
+      data-slot="tooltip"
+      disableHoverablePopup={disableHoverablePopup}
+      {...props}
+    />
+  )
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
@@ -16,9 +26,8 @@ function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
 }
 
 /**
- * A pill tooltip with a faint border, white in the light appearance and, in
- * the dark one, the popover color mixed with 13% white. It has no arrow, and
- * shows and hides at once.
+ * A tooltip with the surface of the menus, without an arrow. It fades in as
+ * they do, but not right after another one, whose place it takes at once.
  */
 function TooltipContent({
   className,
@@ -42,7 +51,7 @@ function TooltipContent({
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className={cn(
-            'z-50 inline-flex w-fit max-w-xs items-center gap-2 rounded-2xl border border-foreground/8 bg-popover px-2 py-1.5 text-[13px]/[18px] text-popover-foreground dark:bg-[color-mix(in_srgb,var(--popover),white_13%)]',
+            'z-50 inline-flex w-fit max-w-xs origin-(--transform-origin) items-center gap-3 rounded-lg bg-popover px-2.5 py-1 text-[13px]/5 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-instant:animate-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
             className,
           )}
           {...props}

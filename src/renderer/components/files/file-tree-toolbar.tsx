@@ -14,7 +14,6 @@ import { lookAtFolder } from '../../store/folder-listing'
 import { Icon } from '../icon'
 import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { Button } from '../ui/button'
-import { TooltipProvider } from '../ui/tooltip'
 
 /** The file of a folder that the focused pane shows, by its path; `null` while it shows none of them. */
 function useShownFile(folder: PanelFolder): string | null {
@@ -68,49 +67,47 @@ export function FileTreeToolbar({ folder }: { folder: PanelFolder }) {
   const shownFile = useShownFile(folder)
   const startOpeningFile = useAppStore((state) => state.startOpeningFile)
   return (
-    <TooltipProvider delay={700} timeout={300}>
-      <div className="flex shrink-0 items-center gap-0.5 ps-2.5 pe-2 pb-1">
-        <ToolbarButton
-          label={t.files.toolbar.newFile}
-          testId="file-toolbar-new-file"
-          onClick={() => void tree.startCreating('file')}
-        >
-          <Icon icon={FilePlusIcon} />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t.files.toolbar.newFolder}
-          testId="file-toolbar-new-folder"
-          onClick={() => void tree.startCreating('folder')}
-        >
-          <Icon icon={FolderPlusIcon} />
-        </ToolbarButton>
-        <div className="flex-1" />
-        <ToolbarButton
-          label={t.files.toolbar.findFile}
-          testId="file-toolbar-find"
-          onPointerEnter={() => lookAtFolder(folder)}
-          onClick={() => startOpeningFile(folder)}
-        >
-          <Icon icon={SearchIcon} />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t.files.toolbar.revealFile}
-          testId="file-toolbar-reveal"
-          disabled={shownFile === null}
-          onClick={() => {
-            if (shownFile !== null) void tree.reveal(shownFile)
-          }}
-        >
-          <Icon icon={LocateFixedIcon} />
-        </ToolbarButton>
-        <ToolbarButton
-          label={t.files.toolbar.collapseFolders}
-          testId="file-toolbar-collapse"
-          onClick={() => tree.collapseAll()}
-        >
-          <Icon icon={ListChevronsDownUpIcon} />
-        </ToolbarButton>
-      </div>
-    </TooltipProvider>
+    <div className="flex shrink-0 items-center gap-0.5 ps-2.5 pe-2 pb-1">
+      <ToolbarButton
+        label={t.files.toolbar.newFile}
+        testId="file-toolbar-new-file"
+        onClick={() => void tree.startCreating('file')}
+      >
+        <Icon icon={FilePlusIcon} />
+      </ToolbarButton>
+      <ToolbarButton
+        label={t.files.toolbar.newFolder}
+        testId="file-toolbar-new-folder"
+        onClick={() => void tree.startCreating('folder')}
+      >
+        <Icon icon={FolderPlusIcon} />
+      </ToolbarButton>
+      <div className="flex-1" />
+      <ToolbarButton
+        label={t.files.toolbar.findFile}
+        testId="file-toolbar-find"
+        onPointerEnter={() => lookAtFolder(folder)}
+        onClick={() => startOpeningFile(folder)}
+      >
+        <Icon icon={SearchIcon} />
+      </ToolbarButton>
+      <ToolbarButton
+        label={t.files.toolbar.revealFile}
+        testId="file-toolbar-reveal"
+        disabled={shownFile === null}
+        onClick={() => {
+          if (shownFile !== null) void tree.reveal(shownFile)
+        }}
+      >
+        <Icon icon={LocateFixedIcon} />
+      </ToolbarButton>
+      <ToolbarButton
+        label={t.files.toolbar.collapseFolders}
+        testId="file-toolbar-collapse"
+        onClick={() => tree.collapseAll()}
+      >
+        <Icon icon={ListChevronsDownUpIcon} />
+      </ToolbarButton>
+    </div>
   )
 }

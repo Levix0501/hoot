@@ -21,7 +21,6 @@ import {
 } from '../../store/files-store'
 import { Icon } from '../icon'
 import { Button } from '../ui/button'
-import { TooltipProvider } from '../ui/tooltip'
 import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { ConflictDiff, TextFileEditor } from './code-views'
 import { Notice } from './notice'
@@ -318,7 +317,7 @@ export function viewToggle(tab: FileTab): { view: FileView; formatted: FileView 
  * The button right of a pane's tabs that shows the text of an SVG or
  * Markdown file in place of its image or preview (`formatted`), giving its
  * editor the keyboard focus, or its image or preview in place of its text (a
- * preview takes the focus too). Its tooltip shows as the navigation's do.
+ * preview takes the focus too).
  */
 export function FileViewToggle({
   folderId: key,
@@ -336,24 +335,22 @@ export function FileViewToggle({
   const next = view === 'text' ? formatted : 'text'
   return (
     <div className="ms-auto flex shrink-0 items-center ps-2 [app-region:no-drag]">
-      <TooltipProvider delay={700} timeout={300}>
-        <NavigationButton label={t.files.show[next]}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={BUTTON_CLASS}
-            onClick={() => {
-              if (next !== 'image') focusNextEditor(key, path)
-              setTabView(key, path, next)
-            }}
-            aria-label={t.files.show[next]}
-            data-testid="file-view-toggle"
-            data-view={view}
-          >
-            {VIEW_ICONS[next]}
-          </Button>
-        </NavigationButton>
-      </TooltipProvider>
+      <NavigationButton label={t.files.show[next]}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={BUTTON_CLASS}
+          onClick={() => {
+            if (next !== 'image') focusNextEditor(key, path)
+            setTabView(key, path, next)
+          }}
+          aria-label={t.files.show[next]}
+          data-testid="file-view-toggle"
+          data-view={view}
+        >
+          {VIEW_ICONS[next]}
+        </Button>
+      </NavigationButton>
     </div>
   )
 }

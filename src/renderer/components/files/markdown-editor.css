@@ -42,25 +42,30 @@
 }
 
 /*
- * notra-editor's toolbar tooltips in Hoot's pill style: a faint border, white
- * in the light appearance and the popover color mixed with 13% white in the
- * dark one, without an arrow or animation, and shortcuts in a faint tint of
- * the text color.
+ * notra-editor's tooltips, those of the toolbars over selected text and
+ * tables, as Hoot's own are (ui/tooltip.tsx, and ui/kbd.tsx for shortcuts):
+ * with the surface of the menus and no arrow, faded in, but not right after
+ * another one, and nothing in the pointer's way.
  */
 .notra-scope [data-slot='tooltip-content'] {
-  gap: 0.5rem;
-  border-radius: var(--radius-2xl);
-  border: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+  gap: 0.75rem;
+  border-radius: var(--radius);
   background-color: var(--popover);
-  padding: 0.375rem 0.5rem;
+  padding: 0.25rem 0.625rem;
   font-size: 13px;
-  line-height: 18px;
+  font-weight: var(--font-weight-normal);
+  line-height: 1.25rem;
   color: var(--popover-foreground);
-  animation: none;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 4px 6px -1px rgb(0 0 0 / 10%),
+    0 2px 4px -2px rgb(0 0 0 / 10%);
+  pointer-events: none;
+  animation-duration: 100ms;
 }
 
-.dark .notra-scope [data-slot='tooltip-content'] {
-  background-color: color-mix(in srgb, var(--popover), white 13%);
+.notra-scope [data-slot='tooltip-content'][data-instant] {
+  animation: none;
 }
 
 .notra-scope [data-slot='tooltip-content'] > [data-side] {
@@ -68,10 +73,11 @@
 }
 
 .notra-scope [data-slot='tooltip-content'] [data-slot='kbd'] {
-  height: 1rem;
-  border-radius: var(--radius-md);
-  background-color: color-mix(in oklab, currentColor 10%, transparent);
-  padding-inline: 0.375rem;
+  min-width: 0;
+  height: auto;
+  background-color: transparent;
+  padding-inline: 0;
   font-weight: var(--font-weight-normal);
-  color: currentColor;
+  letter-spacing: 0.1em;
+  color: var(--muted-foreground);
 }

@@ -1,0 +1,13 @@
+diff --git a/dist/index.js b/dist/index.js
+index 5fbd09746383dc96d9dd8943d44c950dfc93a9d5..d9c8f55394203679bd721c3c6d6299aea9bd83ac 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -7560,7 +7560,7 @@ function NotraEditorView({ editor: editorProp, theme, className, blockHandle = t
+ 		children: /* @__PURE__ */ jsx(NotraPortalContext, {
+ 			value: portalValue,
+ 			children: /* @__PURE__ */ jsx(TooltipProvider, {
+-				delay: 500,
++				delay: 0,
+ 				children: /* @__PURE__ */ jsxs("div", {
+ 					ref: rootRef,
+ 					"data-notra-editor": "",

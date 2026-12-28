@@ -41,7 +41,7 @@ export function NavigationButton({
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={2}>
+      <TooltipContent side="bottom">
         {label}
         {shortcut !== undefined && <Kbd>{shortcut}</Kbd>}
       </TooltipContent>

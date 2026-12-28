@@ -8,7 +8,6 @@ import { FRAME_BUTTON_CLASS, NavigationButton } from './navigation-button'
 import { ProjectPickerButton } from './project-picker'
 import { Button } from './ui/button'
 import { SidebarTrigger } from './ui/sidebar'
-import { TooltipProvider } from './ui/tooltip'
 
 /**
  * Where the navigation starts, in CSS pixels from the window's left edge: past
@@ -25,8 +24,7 @@ const NAVIGATION_START = { pastTrafficLights: 84, nearEdge: 8 }
  * sidebar is closed, the project it would show, which opens the list of all of
  * them. The rest of the row is free; at its right end, it leaves room for the
  * window's buttons on Windows. The settings, which have Back to app, leave it
- * out. A button's tooltip shows once the pointer has rested on it for 700 ms,
- * and at once when the pointer comes from another button's within 300 ms.
+ * out.
  */
 export function WindowNavigation() {
   const t = useMessages()
@@ -49,37 +47,35 @@ export function WindowNavigation() {
       data-testid="window-navigation"
       data-full-screen={fullScreen}
     >
-      <TooltipProvider delay={700} timeout={300}>
-        <NavigationButton label={t.window.toggleSidebar} shortcut="⌘B">
-          <SidebarTrigger className={FRAME_BUTTON_CLASS} data-testid="toggle-sidebar" />
-        </NavigationButton>
-        <NavigationButton label={t.window.back} shortcut="⌘[">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={FRAME_BUTTON_CLASS}
-            disabled={!canGoBack}
-            onClick={goBack}
-            aria-label={t.window.back}
-            data-testid="go-back"
-          >
-            <Icon icon={ArrowLeft02Icon} />
-          </Button>
-        </NavigationButton>
-        <NavigationButton label={t.window.forward} shortcut="⌘]">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={FRAME_BUTTON_CLASS}
-            disabled={!canGoForward}
-            onClick={goForward}
-            aria-label={t.window.forward}
-            data-testid="go-forward"
-          >
-            <Icon icon={ArrowRight02Icon} />
-          </Button>
-        </NavigationButton>
-      </TooltipProvider>
+      <NavigationButton label={t.window.toggleSidebar} shortcut="⌘B">
+        <SidebarTrigger className={FRAME_BUTTON_CLASS} data-testid="toggle-sidebar" />
+      </NavigationButton>
+      <NavigationButton label={t.window.back} shortcut="⌘[">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={FRAME_BUTTON_CLASS}
+          disabled={!canGoBack}
+          onClick={goBack}
+          aria-label={t.window.back}
+          data-testid="go-back"
+        >
+          <Icon icon={ArrowLeft02Icon} />
+        </Button>
+      </NavigationButton>
+      <NavigationButton label={t.window.forward} shortcut="⌘]">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={FRAME_BUTTON_CLASS}
+          disabled={!canGoForward}
+          onClick={goForward}
+          aria-label={t.window.forward}
+          data-testid="go-forward"
+        >
+          <Icon icon={ArrowRight02Icon} />
+        </Button>
+      </NavigationButton>
       {!sidebarOpen && <ProjectPickerButton />}
     </nav>
   )

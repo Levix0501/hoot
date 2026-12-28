@@ -29,7 +29,6 @@ import {
   AlertDialogTitle,
 } from '../ui/alert-dialog'
 import { Button } from '../ui/button'
-import { TooltipProvider } from '../ui/tooltip'
 import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { FileTreePane, SETTLING_WIDTH_CLASS } from './file-tree-pane'
 
@@ -277,8 +276,8 @@ function FilePanelContent({
 
 /**
  * The button at the window's top right that shows and hides the file panel,
- * with ⌘⇧E as its shortcut; it stays in place either way. Its tooltip shows
- * as the navigation's do, and pressing it leaves the keyboard focus where it is.
+ * with ⌘⇧E as its shortcut; it stays in place either way. Pressing it leaves
+ * the keyboard focus where it is.
  */
 export function FilePanelToggle() {
   const t = useMessages()
@@ -286,21 +285,19 @@ export function FilePanelToggle() {
   const togglePanel = useFilesStore((state) => state.togglePanel)
   return (
     <div className="absolute top-0 right-[calc(var(--window-controls-width)+--spacing(2))] z-20 flex h-11.5 items-center [app-region:no-drag]">
-      <TooltipProvider delay={700} timeout={300}>
-        <NavigationButton label={t.files.togglePanel} shortcut="⌘⇧E">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={BUTTON_CLASS}
-            onClick={togglePanel}
-            aria-label={t.files.togglePanel}
-            aria-pressed={open}
-            data-testid="toggle-file-panel"
-          >
-            <Icon icon={SidebarRightIcon} />
-          </Button>
-        </NavigationButton>
-      </TooltipProvider>
+      <NavigationButton label={t.files.togglePanel} shortcut="⌘⇧E">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={BUTTON_CLASS}
+          onClick={togglePanel}
+          aria-label={t.files.togglePanel}
+          aria-pressed={open}
+          data-testid="toggle-file-panel"
+        >
+          <Icon icon={SidebarRightIcon} />
+        </Button>
+      </NavigationButton>
     </div>
   )
 }

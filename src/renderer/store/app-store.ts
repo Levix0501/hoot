@@ -129,12 +129,14 @@ import {
   samePage,
   sessionPage,
   settingsPage,
+  startPage,
   step,
   visit,
   type NewTabPage,
   type Page,
   type PageHistory,
   type ProjectPageKind,
+  type StartPage,
 } from './page-history'
 import {
   focusEditor,
@@ -155,8 +157,8 @@ import {
   fileTab,
   focusedPane,
   focusPane as focusPaneIn,
-  isNewTab,
   layoutTabs,
+  leastWidth,
   movedDivider,
   neighborPane,
   newLayout,
@@ -166,7 +168,6 @@ import {
   paneBoxes,
   paneOf,
   placeTab,
-  placeTabBeside,
   projectPageTab,
   removeTab,
   renameTabs,
@@ -174,6 +175,7 @@ import {
   sessionTab,
   shownTab,
   splitPane,
+  stopZoom,
   tabProject,
   tabShownAfter,
   tabsInRange,
@@ -188,6 +190,16 @@ import {
   type Size,
   type TabRange,
 } from './pane-layout'
+import { moveRightEdge, setRightShare } from './right-side-store'
+import {
+  PANES_MIN_WIDTH,
+  PANES_SHARE,
+  shownSides,
+  withSides,
+  type RightFits,
+  type RowSides,
+  type ShownSides,
+} from './row-sides'
 import { showScheduledTask } from './scheduled-view-store'
 import {
   CHAT_TABS,
@@ -393,22 +405,30 @@ export interface AppState {
    */
   savedSessions: SavedSessionInfo[]
   /**
-   * How each row of tabs, by its key (see `tabStrip`), is split into panes,
-   * and which tab each pane shows (see `pane-layout.ts`). A row's tabs are
-   * those of its sessions that were shown, its open files', its web pages',
-   * its new tabs', those of its project's own pages opened there, and in the
-   * row of a worktree, that of what the worktree changed; a tab that closes
-   * leaves it, so that it comes last when it opens again. A row without tabs
-   * has none.
+   * How each row of tabs, by its key (see `tabStrip`), is split into the panes
+   * of the main area's right side, and which tab each pane shows (see
+   * `pane-layout.ts`). A row's tabs are those of its Terminal sessions that
+   * were shown, its open files', its web pages', its new tabs', those of its
+   * project's own pages opened there, and in the row of a worktree, that of
+   * what the worktree changed; a tab that closes leaves it, so that it comes
+   * last when it opens again. A row without tabs has none.
    */
   layouts: Readonly<Record<string, PaneLayout>>
+  /**
+   * What is kept of the main area's two sides for each row, by its key: which
+   * session is on the left, and whether the right side shows (see
+   * `row-sides.ts`).
+   */
+  rowSides: Readonly<Record<string, RowSides>>
+  /** What of a row's right side the main area has room for beside the left one. */
+  rightFits: RightFits
   /**
    * What the dialog that opens a file was opened for: the folder the file is
    * looked for in, and from a new tab, the pane that shows the tab, where the
    * file opens; `null` while it is closed.
    */
   openingFile: { folder: PanelFolder; paneId?: string } | null
-  /** Whether a line between panes is being dragged. */
+  /** Whether a handle between two cards of the main area is held. */
   paneResizing: boolean
   /** Whether the dialog that creates a project is open. */
   creatingProject: boolean
@@ -424,11 +444,14 @@ export interface AppState {
    * for the sessions still open from before.
    */
   opened: boolean
-  /** What the window shows; `null` for the empty page, while there is no project. */
+  /**
+   * What the window shows and the user is in, which has the keyboard; `null`
+   * for the empty page, while there is no project.
+   */
   currentPage: Page | null
   /**
    * The session of the issue the Tasks page shows beside its list, which the
-   * user views there as on its own page, or in its own tab in another pane;
+   * user views there as on its own page, or in its own place in the main area;
    * `null` for none.
    */
   taskSessionId: string | null
@@ -593,9 +616,9 @@ export interface AppState {
   ): Promise<void>
   /**
    * Starts a Terminal session in a worktree, or with `null` for the worktree,
-   * in the project's own folder, and shows it: the user's default shell, with
-   * a tab there as an agent's session has. Hoot does not keep it, so it is
-   * gone once closed; one that cannot start says why and goes.
+   * in the project's own folder, and shows it: the user's default shell, in a
+   * tab there on the right. Hoot does not keep it, so it is gone once closed;
+   * one that cannot start says why and goes.
    */
   newTerminalSession(projectRoot: string, worktreePath: string | null): void
   /**
@@ -664,8 +687,30 @@ export interface AppState {
   ): Promise<boolean>
   /** Starts a session's process; settles with whether it started, and why not. */
   launchSession(id: string, cols: number, rows: number): Promise<LaunchResult>
-  /** Shows a session and puts the keyboard focus in its terminal. */
+  /**
+   * Shows a session, an agent's on the left and a Terminal's in its tab on the
+   * right, and puts the keyboard focus in its terminal.
+   */
   selectSession(id: string): void
+  /**
+   * Shows a session in its place beside the current page, which stays so and
+   * keeps the keyboard, where the main area shows the session's row.
+   */
+  showBeside(id: string): void
+  /**
+   * Makes what the left side shows the current page; the keyboard focus goes
+   * into it unless `focus` is false.
+   */
+  focusLeft(focus?: boolean): void
+  /**
+   * Closes the right side of the row shown, with its file tree, or shows it
+   * again as it was; with nothing in it, with a new tab.
+   */
+  toggleRightSide(): void
+  /** Shows the file tree on the right of the row shown, or hides it where it shows. */
+  toggleFileTree(): void
+  /** Notes what of a row's right side the main area has room for beside the left one. */
+  setRightFits(fits: RightFits): void
   /**
    * Shows a tab of a row: its session's page or its file's, in its pane,
    * which is focused; the keyboard focus goes into it unless `focus` is false.
@@ -684,8 +729,7 @@ export interface AppState {
   /**
    * Closes a tab: its session goes on without it, and has one again once it
    * is shown; its file closes once its edits are saved; its web page, its
-   * worktree's changes or its project's own page with it. A new tab closes
-   * where it can (see `newTabCloses`).
+   * worktree's changes or its project's own page with it.
    */
   closeTab(strip: string, tab: PaneTab): void
   /**
@@ -694,12 +738,11 @@ export interface AppState {
    */
   closeTabRange(strip: string, tab: PaneTab, range: TabRange): void
   /**
-   * Opens a file of a folder in a tab of its own, beside the focused pane of
-   * the folder's row of tabs (see `placeTabBeside`), or shows it in the pane
-   * it is open in; its editor takes the keyboard focus with `focus`. With
-   * `paneId`, as from the new tab that pane shows, it opens there instead,
-   * from another pane too (see `openTab`). For `CHATS_FOLDER`, that row is
-   * the one of no folder.
+   * Opens a file of a folder in a tab of its own, in the focused pane of the
+   * folder's row of tabs (see `openTab`), or shows it in the pane it is open
+   * in; its editor takes the keyboard focus with `focus`. With `paneId`, as
+   * from the new tab that pane shows, it opens there instead, from another
+   * pane too. For `CHATS_FOLDER`, that row is the one of no folder.
    */
   openFile(folder: PanelFolder, path: string, options: { focus: boolean; paneId?: string }): void
   /**
@@ -711,27 +754,27 @@ export interface AppState {
   /** Closes that dialog, opening the file at `path` there, or `null` for none. */
   finishOpeningFile(path: string | null): void
   /**
-   * Opens a web page in a browser tab of a folder, beside the focused pane of
-   * the folder's row of tabs (see `placeTabBeside`), and shows it; the
-   * keyboard focus goes into the page unless `focus` is false. For a `url` of
-   * `null` the tab is blank, and its address bar takes the focus. While the
-   * settings show, they stay, and the tab waits in the row. Gives the browser
-   * tab's id.
+   * Opens a web page in a browser tab of a folder, in the focused pane of the
+   * folder's row of tabs, and shows it; the keyboard focus goes into the page
+   * unless `focus` is false. For a `url` of `null` the tab is blank, and its
+   * address bar takes the focus. While the settings show, they stay, and the
+   * tab waits in the row. Gives the browser tab's id.
    */
   openBrowser(folder: PanelFolder, url: string | null, options: { focus: boolean }): string
   /**
    * Shows a web page of a folder, as a link to it clicked in a session there
    * opens it: the folder's browser tab at that address, when there is one, or
-   * else a new one beside the focused pane (see `openBrowser`).
+   * else a new one (see `openBrowser`).
    */
   openPage(folder: PanelFolder, url: string): void
   /**
-   * Opens a web page beside a session for hoot, without showing it: in a tab
-   * of the pane right of the session's, else left of it, else in its own; or
-   * finds the browser tab of the session's folder at that address. Either is
-   * the page hoot's browser commands work with then (see `lastUsedBrowserTab`).
-   * Gives the tab's id, whether it opened it, and the pane it went in;
-   * `null` when the window has no such session.
+   * Opens a web page beside a session for hoot, in a tab of the focused pane
+   * of the session's row; or finds the browser tab of the session's folder at
+   * that address. What the user looks at stays: the page shows where nothing
+   * was open there, unless the user closed the right side. Either is the page
+   * hoot's browser commands work with then (see `lastUsedBrowserTab`). Gives
+   * the tab's id, whether it opened it, and the pane it went in; `null` when
+   * the window has no such session.
    */
   openBesideSession(
     sessionId: string,
@@ -751,14 +794,10 @@ export interface AppState {
   openNewTab(folder: PanelFolder, paneId?: string): void
   /**
    * Splits the focused pane of the row shown: a new pane, on `side` of it,
-   * shows a new tab.
+   * shows a new tab. Where the right side does not show, it does then instead
+   * (see `toggleRightSide`).
    */
   splitFocusedPane(side: 'right' | 'bottom'): void
-  /**
-   * Runs `start`, which starts a session in the row of pane `paneId`: the
-   * session opens in that pane.
-   */
-  startInPane(strip: string, paneId: string, start: () => Promise<void>): Promise<void>
   /** Shares the room of the split at `path` of a row's panes by `sizes`. */
   resizePanes(strip: string, path: NodePath, sizes: readonly number[]): void
   /** Shares the room of the split at `path` of a row's panes evenly; every split's without `path`. */
@@ -788,7 +827,7 @@ export interface AppState {
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
   /**
-   * Shows the Tasks page among the tabs of the project the sidebar shows (see
+   * Shows the Tasks page on the right for the project the sidebar shows (see
    * `showProjectPage`), with the task shown there last beside its list.
    */
   showTasks(): void
@@ -797,10 +836,11 @@ export interface AppState {
   /** Shows the Scheduled page there likewise, with the list of the scheduled tasks. */
   showScheduled(): void
   /**
-   * Shows one of a project's own pages, by the project's root, in the row of
-   * tabs the main area shows, or where that is not one of the project's, in
-   * the one it goes back to for the project (see `pageOfProject`): in the tab
-   * the page has there, or in one that opens last in the focused pane.
+   * Shows one of a project's own pages, by the project's root, on the right of
+   * the row the main area shows, or where that is not one of the project's,
+   * of the one it goes back to for the project (see `pageOfProject`): in the
+   * tab the page has there, or in one that opens last in the focused pane. The
+   * left side stays as it is.
    */
   showProjectPage(root: string, kind: ProjectPageKind): void
   /**
@@ -834,16 +874,16 @@ export interface AppState {
   setSidebarEdgeDragging(dragging: boolean): void
   /**
    * Shows a project in the sidebar, by its root, and saves it, and in the
-   * main area: of the tabs open in the project, the one shown last where it
-   * can, which takes the keyboard focus, or without any, a new tab (see
-   * `pageOfProject`).
+   * main area: the row of the project shown last, as it was left, whose page
+   * takes the keyboard focus, or without any, the page a session is started
+   * from (see `pageOfProject`).
    */
   showSidebarProject(root: string): void
   /**
-   * Shows a new tab in the row of a project's own folder, by the project's
-   * root: the one open there already, or else another.
+   * Shows the page a session is started from on the left of the row of a
+   * project's own folder, by the project's root.
    */
-  showNewTab(root: string): void
+  showStart(root: string): void
   /** Closes a session, as its × does (see `closeSession`). */
   requestCloseSession(id: string): void
   /**
@@ -1086,38 +1126,76 @@ function disposeTerminal(id: string): void {
 }
 
 /**
- * The session the main area shows, or `null` when it shows a file, a web
- * page, a worktree's changes, a project's own page, a new tab or the empty
- * page, or when the window shows the settings.
+ * The session the user is in, or `null` when they are in a file, a web page, a
+ * worktree's changes, a project's own page, a new tab, the page a session is
+ * started from or the empty page, or when the window shows the settings.
  */
 export function currentSessionId(state: Pick<AppState, 'currentPage'>): string | null {
   return state.currentPage?.kind === 'session' ? state.currentPage.sessionId : null
 }
 
-/** The row of tabs and the tab of a page: any but the settings. */
+/**
+ * Whether a session is a Terminal's, which has a tab on the right of its row;
+ * an agent's shows on the left.
+ */
+function isTerminal(session: Pick<UiSession, 'toolId'>): boolean {
+  return session.toolId === 'shell'
+}
+
+/** The row of tabs of a page, by its key: of any but the settings. */
+function pageStrip(state: Pick<AppState, 'sessions'>, page: Page | null): string | null {
+  if (page === null) return null
+  switch (page.kind) {
+    case 'settings':
+      return null
+    case 'browser':
+      return page.strip
+    case 'changes':
+      return tabStrip(page)
+    case 'session': {
+      const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
+      return session === undefined ? null : tabStrip(session)
+    }
+    default:
+      return tabStrip(page.folder)
+  }
+}
+
+/**
+ * The tab of a page on the right of its row; `null` for one on the left, an
+ * agent's session or the page one is started from, and for the settings.
+ */
 export function pageTab(
   state: Pick<AppState, 'sessions'>,
   page: Page | null,
 ): { strip: string; tab: PaneTab } | null {
-  if (page === null || page.kind === 'settings') return null
-  if (isProjectPage(page)) {
-    return {
-      strip: tabStrip(page.folder),
-      tab: projectPageTab(page.kind, page.folder.projectRoot),
+  const strip = pageStrip(state, page)
+  const tab = strip === null || page === null ? null : tabOf(state, page)
+  return strip === null || tab === null ? null : { strip, tab }
+}
+
+/** The tab a page has, whose row is open; `null` for one without. */
+function tabOf(state: Pick<AppState, 'sessions'>, page: Page): PaneTab | null {
+  switch (page.kind) {
+    case 'settings':
+    case 'start':
+      return null
+    case 'file':
+      return fileTab(folderKey(page.folder), page.path)
+    case 'browser':
+      return browserTab(page.id)
+    case 'changes':
+      return changesTab(page.projectRoot)
+    case 'new-tab':
+      return newTabTab(page.id, page.folder.projectRoot)
+    case 'tasks':
+    case 'scheduled':
+      return projectPageTab(page.kind, page.folder.projectRoot)
+    case 'session': {
+      const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
+      return session === undefined || !isTerminal(session) ? null : sessionTab(tabKey(session))
     }
   }
-  if (page.kind === 'file') {
-    return { strip: tabStrip(page.folder), tab: fileTab(folderKey(page.folder), page.path) }
-  }
-  if (page.kind === 'browser') return { strip: page.strip, tab: browserTab(page.id) }
-  if (page.kind === 'changes') return { strip: tabStrip(page), tab: changesTab(page.projectRoot) }
-  if (page.kind === 'new-tab') {
-    return { strip: tabStrip(page.folder), tab: newTabTab(page.id, page.folder.projectRoot) }
-  }
-  const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
-  return session === undefined
-    ? null
-    : { strip: tabStrip(session), tab: sessionTab(tabKey(session)) }
 }
 
 /** The session open in a row of tabs whose tab is `key`. */
@@ -1161,27 +1239,24 @@ export function fileTabs(folders: Readonly<Record<string, FolderFiles>>, strip: 
   return (folders[strip]?.tabs ?? []).map((tab) => fileTab(strip, tab.path))
 }
 
-/**
- * The tabs of what is open in a row: its sessions, each of which has its tab
- * only once it is shown (see `withOpenTabs`), its files and its web pages;
- * but for those that only the row's layout has (see `tabProject`).
- */
-function openTabsOf(sessions: readonly UiSession[], strip: string): PaneTab[] {
-  return [
-    ...sessions
-      .filter((session) => tabStrip(session) === strip)
-      .map((session) => sessionTab(tabKey(session))),
-    ...fileTabs(useFilesStore.getState().folders, strip),
-    ...browserTabIds(useBrowserStore.getState().tabs, strip).map(browserTab),
-  ]
+/** The tabs of the Terminal sessions open in a row. */
+export function terminalTabs(sessions: readonly UiSession[], strip: string): PaneTab[] {
+  return sessions
+    .filter((session) => isTerminal(session) && tabStrip(session) === strip)
+    .map((session) => sessionTab(tabKey(session)))
 }
 
 /**
- * Whether what opens while a tab shows goes in the tab's pane, not beside it:
- * with any but a session's.
+ * The tabs of what is open in a row: its Terminal sessions, each of which has
+ * its tab only once it is shown (see `withOpenTabs`), its files and its web
+ * pages; but for those that only the row's layout has (see `tabProject`).
  */
-function openedBeside(tab: PaneTab): boolean {
-  return tabTarget(tab).kind !== 'session'
+function openTabsOf(sessions: readonly UiSession[], strip: string): PaneTab[] {
+  return [
+    ...terminalTabs(sessions, strip),
+    ...fileTabs(useFilesStore.getState().folders, strip),
+    ...browserTabIds(useBrowserStore.getState().tabs, strip).map(browserTab),
+  ]
 }
 
 /** The browser tab of a folder at the address `url`, if there is one. */
@@ -1200,13 +1275,10 @@ function sessionFolder(session: UiSession): PanelFolder {
 
 /**
  * The folder a page is of: its session's, its file's, its web page's or its
- * changes', or for a project's own page and a new tab's, that of the row it
- * is in; `null` for a page of none.
+ * changes', or for a project's own page, a new tab's and the one a session is
+ * started from, that of the row it is in; `null` for a page of none.
  */
-export function pageFolder(
-  state: Pick<AppState, 'sessions'>,
-  page: Page | null,
-): PanelFolder | null {
+function pageFolder(state: Pick<AppState, 'sessions'>, page: Page | null): PanelFolder | null {
   switch (page?.kind) {
     case 'session': {
       const session = state.sessions.find((candidate) => candidate.id === page.sessionId)
@@ -1218,6 +1290,7 @@ export function pageFolder(
       return browserTabOf(page.id)?.folder ?? null
     case 'changes':
       return { projectRoot: page.projectRoot, worktreePath: page.worktreePath }
+    case 'start':
     case 'new-tab':
     case 'tasks':
     case 'scheduled':
@@ -1225,6 +1298,32 @@ export function pageFolder(
     default:
       return null
   }
+}
+
+/** The agents' sessions open in a row, in the order they were started. */
+function agentSessions(sessions: readonly UiSession[], strip: string): UiSession[] {
+  return sessions.filter((session) => !isTerminal(session) && tabStrip(session) === strip)
+}
+
+/**
+ * The agent's session on the left of a row: the one picked last, or while none
+ * was, the first one open there; `null` without one, and while the page that
+ * one is started from is there.
+ */
+export function leftSession(
+  state: Pick<AppState, 'sessions' | 'rowSides'>,
+  strip: string,
+): UiSession | null {
+  const key = state.rowSides[strip]?.left
+  if (key === null) return null
+  const open = agentSessions(state.sessions, strip)
+  return open.find((session) => tabKey(session) === key) ?? open[0] ?? null
+}
+
+/** The page on the left of the row of a folder: its session's, or the one that is started from. */
+function leftPage(state: Pick<AppState, 'sessions' | 'rowSides'>, folder: PanelFolder): Page {
+  const session = leftSession(state, tabStrip(folder))
+  return session === null ? startPage(folder) : sessionPage(session.id)
 }
 
 /** The id of the one pane of a row's layout that the window made up, with no layout kept for it. */
@@ -1242,7 +1341,7 @@ export function shownLayout(
   return withOpenTabs(layout ?? newLayout(FIRST_PANE), open)
 }
 
-/** A layout's room, which the window's panes take: the main area's, as it was last laid out. */
+/** A layout's room, which the window's panes take, as it was last laid out. */
 let workspaceRoom: Size = { width: 0, height: 0 }
 
 /** Notes the room the panes of the row shown take, which moving a divider with the keyboard needs. */
@@ -1250,8 +1349,21 @@ export function setWorkspaceRoom(room: Size): void {
   workspaceRoom = room
 }
 
-/** How small a pane can get: room for a few tabs and a few lines of a terminal. */
-export const PANE_MIN_SIZE: Size = { width: 240, height: 120 }
+/** The room the panes of the row shown took as the window was drawn last. */
+export function lastWorkspaceRoom(): Size {
+  return workspaceRoom
+}
+
+/**
+ * How small a pane can get, half the gaps beside it included: room for a few
+ * tabs and a few lines of a terminal.
+ */
+export const PANE_MIN_SIZE: Size = { width: 240, height: 160 }
+
+/** How narrow the panes of a layout can get together, beside the left side, in CSS pixels. */
+export function panesLeast(layout: PaneLayout): number {
+  return Math.max(PANES_MIN_WIDTH, leastWidth(layout, PANE_MIN_SIZE))
+}
 
 /** How far ⌘⌃ and an arrow key move a divider, in CSS pixels. */
 const DIVIDER_STEP = 10
@@ -1265,22 +1377,18 @@ function newPaneId(): string {
 }
 
 /**
- * The layout of a row of `state` with `tab`, whether or not the row holds it
- * already, opened beside its focused pane (see `placeTabBeside`); in a pane
- * of its own when the row holds no other tab.
+ * The layout of a row of `state` with `tab`, whether or not what it stands for
+ * is open already, opened in its focused pane (see `openTab`); in a pane of
+ * its own when the row holds no other tab.
  */
-function withTabBeside(
+function withTabOpen(
   state: Pick<AppState, 'layouts' | 'sessions'>,
   strip: string,
   tab: PaneTab,
 ): PaneLayout {
   const others = openTabsOf(state.sessions, strip).filter((candidate) => candidate !== tab)
-  const layout = shownLayout(state.layouts[strip], others)
-  if (layout === null) {
-    const paneId = newPaneId()
-    return placeTab(newLayout(paneId), tab, paneId)
-  }
-  return placeTabBeside(layout, tab, newPaneId(), openedBeside)
+  const layout = shownLayout(state.layouts[strip], others) ?? newLayout(newPaneId())
+  return openTab(layout, tab, focusedPane(layout))
 }
 
 /**
@@ -1308,29 +1416,59 @@ function withLayout(
 }
 
 /**
- * The layouts with the tabs that `keys` names of the sessions `sessions`, in
- * its order, each last in the focused pane of its row, without being shown
- * for it.
+ * The rows with the sessions that `keys` names of `sessions`, in its order: an
+ * agent's on the left of its row, where none was picked, and a Terminal's in a
+ * tab, last in the focused pane of its row, without being shown for it.
  */
-function withSessionTabs(
-  layouts: AppState['layouts'],
+function withSessionsIn(
+  { layouts, rowSides }: Pick<AppState, 'layouts' | 'rowSides'>,
   sessions: readonly UiSession[],
   keys: readonly string[],
-): AppState['layouts'] {
-  let changed = layouts
+): Pick<AppState, 'layouts' | 'rowSides'> {
   for (const key of keys) {
     const session = sessions.find((candidate) => tabKey(candidate) === key)
     if (session === undefined) continue
     const strip = tabStrip(session)
-    const row = changed[strip] ?? newLayout(newPaneId())
+    if (!isTerminal(session)) {
+      if (rowSides[strip]?.left === undefined) rowSides = withSides(rowSides, strip, { left: key })
+      continue
+    }
+    const row = layouts[strip] ?? newLayout(newPaneId())
     if (paneOf(row, sessionTab(key)) !== null) continue
-    changed = withLayout(
-      changed,
+    layouts = withLayout(
+      layouts,
       strip,
       placeTab(row, sessionTab(key), focusedPane(row), undefined, false),
     )
   }
-  return changed
+  return { layouts, rowSides }
+}
+
+/** What tells which of a row's sides are on screen, with the file tree. */
+type SidesState = Pick<AppState, 'layouts' | 'sessions' | 'rowSides' | 'rightFits'>
+
+/** Which of a row's two sides are on screen while the main area shows the row (see `shownSides`). */
+function sidesOf(state: SidesState, strip: string): ShownSides {
+  const layout = layoutIn(state, strip)
+  const row = {
+    folder: strip !== CHAT_TABS,
+    panes: layout !== null,
+    tree: useFilesStore.getState().layout.open,
+    zoomed: layout !== null && layout.zoomed !== null,
+  }
+  return shownSides(state.rowSides[strip], row, state.rightFits)
+}
+
+/**
+ * The row the main area shows, that of the current page, and its folder, which
+ * is `null` for the row of none.
+ */
+export function shownRow(
+  state: Pick<AppState, 'currentPage' | 'sessions'>,
+): { strip: string; folder: PanelFolder | null } | null {
+  const strip = pageStrip(state, state.currentPage)
+  const folder = pageFolder(state, state.currentPage)
+  return strip === null || (folder === null && strip !== CHAT_TABS) ? null : { strip, folder }
 }
 
 /**
@@ -1344,71 +1482,97 @@ function projectStrips(
   return [root, ...projectWorktreeRows(state, root).map((row) => row.path)]
 }
 
+/** The rows of tabs of the main area, with what is on the two sides of each. */
+type Rows = Pick<AppState, 'layouts' | 'rowSides'>
+
 /**
- * Whether a new tab closes: not that of a project's own folder while no other
- * tab is open in the project, as another one would show in its place (see
- * `pageOfProject`).
+ * The layouts with a tab shown in its pane, which is focused. A tab just
+ * placed in its row's layout shows there, also before what it stands for is
+ * open: a file's tab goes in before its file opens (see `openFile`). A session
+ * without a tab and the pages that only their tabs keep (see `tabProject`)
+ * have theirs as they are shown, in the focused pane of their row (see
+ * `openTab`).
  */
-export function newTabCloses(
-  state: Pick<AppState, 'layouts' | 'sessions' | 'worktrees' | 'knownWorktrees'>,
-  { folder: { projectRoot, worktreePath }, id }: NewTabPage,
-): boolean {
-  if (worktreePath !== null) return true
-  const own = newTabTab(id, projectRoot)
-  return projectStrips(state, projectRoot).some((strip) => {
-    const layout = layoutIn(state, strip)
-    return layout !== null && layoutTabs(layout).some((tab) => tab !== own)
-  })
+function withTabShown(
+  state: Pick<AppState, 'layouts' | 'sessions'>,
+  { strip, tab }: { strip: string; tab: PaneTab },
+): AppState['layouts'] {
+  const raw = state.layouts[strip]
+  if (raw !== undefined && paneOf(raw, tab) !== null) {
+    return withLayout(state.layouts, strip, activateTab(raw, tab))
+  }
+  const layout = layoutIn(state, strip)
+  if (tabTarget(tab).kind === 'session' || tabProject(tab) !== null) {
+    const row = layout ?? newLayout(newPaneId())
+    return withLayout(state.layouts, strip, openTab(row, tab, focusedPane(row)))
+  }
+  return withLayout(state.layouts, strip, layout === null ? null : activateTab(layout, tab))
 }
 
 /**
- * The layouts with the tab of `page`, if it has one, shown in its pane,
- * which is focused. A tab just placed in its row's layout shows there, also
- * before what it stands for is open: a file's tab goes in before its file
- * opens (see `openFile`). A session without a tab and the pages that only
- * their tabs keep (see `tabProject`) have theirs as they are shown, in the
- * focused pane of their row (see `openTab`).
+ * The rows with `page` shown on its side of its row, where the user is then:
+ * on the right in its tab (see `withTabShown`), on the left in the place of
+ * what was there, beside panes of which none is zoomed.
  */
 function withPageShown(
-  state: Pick<AppState, 'layouts' | 'sessions'>,
+  state: Pick<AppState, 'layouts' | 'rowSides' | 'sessions'>,
   page: Page | null,
-): AppState['layouts'] {
+): Rows {
+  const { layouts, rowSides } = state
+  const strip = pageStrip(state, page)
+  if (page === null || strip === null) return { layouts, rowSides }
   const shown = pageTab(state, page)
-  if (shown === null) return state.layouts
-  const raw = state.layouts[shown.strip]
-  if (raw !== undefined && paneOf(raw, shown.tab) !== null) {
-    return withLayout(state.layouts, shown.strip, activateTab(raw, shown.tab))
+  if (shown !== null) {
+    return {
+      layouts: withTabShown(state, shown),
+      rowSides: withSides(rowSides, strip, { closed: false, onRight: true }),
+    }
   }
-  const layout = layoutIn(state, shown.strip)
-  if (page?.kind === 'session' || tabProject(shown.tab) !== null) {
-    const row = layout ?? newLayout(newPaneId())
-    return withLayout(state.layouts, shown.strip, openTab(row, shown.tab, focusedPane(row)))
+  const session = state.sessions.find(({ id }) => page.kind === 'session' && id === page.sessionId)
+  const layout = layouts[strip]
+  return {
+    layouts: layout === undefined ? layouts : withLayout(layouts, strip, stopZoom(layout)),
+    rowSides: withSides(rowSides, strip, {
+      left: session === undefined ? null : tabKey(session),
+      onRight: false,
+    }),
   }
-  return withLayout(
-    state.layouts,
-    shown.strip,
-    layout === null ? null : activateTab(layout, shown.tab),
-  )
 }
 
+/** What the window shows: the page the user is in, what they saw before, and the rows. */
+type Shown = Pick<AppState, 'currentPage' | 'history'> & Rows
+
 /**
- * The window showing the page of a history's current entry in its tab (see
+ * The window showing the page of a history's current entry on its side (see
  * `withPageShown`). The history forgets the new tabs whose places other tabs
  * took, so that going back leads to none of them.
  */
 function showing(
-  state: Pick<AppState, 'layouts' | 'sessions'>,
+  state: Pick<AppState, 'layouts' | 'rowSides' | 'sessions'>,
   history: PageHistory,
-): Pick<AppState, 'currentPage' | 'history' | 'layouts'> {
+): Shown {
   const currentPage = currentEntry(history)
-  const layouts = withPageShown(state, currentPage)
+  const { layouts, rowSides } = withPageShown(state, currentPage)
   const isReplaced = (page: Page) => {
     const own = page.kind === 'new-tab' ? pageTab(state, page) : null
     if (own === null) return false
     const layout = layouts[own.strip]
     return layout === undefined || paneOf(layout, own.tab) === null
   }
-  return { currentPage, history: forget(history, isReplaced), layouts }
+  return { currentPage, history: forget(history, isReplaced), layouts, rowSides }
+}
+
+/** Whether a page is on screen, whichever is the current one. */
+function isOnScreen(state: SidesState & Pick<AppState, 'currentPage'>, page: Page): boolean {
+  const row = shownRow(state)
+  if (row === null || pageStrip(state, page) !== row.strip) return false
+  const sides = sidesOf(state, row.strip)
+  const own = pageTab(state, page)
+  if (own === null) {
+    return sides.left && row.folder !== null && samePage(leftPage(state, row.folder), page)
+  }
+  const layout = layoutIn(state, row.strip)
+  return sides.right && layout !== null && shownTabs(layout).some(([, tab]) => tab === own.tab)
 }
 
 /**
@@ -1429,43 +1593,101 @@ function shownTabs(layout: PaneLayout): Array<[string, PaneTab]> {
   })
 }
 
-/** The sessions that the panes of the row shown show in their own tabs. */
-function sessionsInPanes(
-  state: Pick<AppState, 'currentPage' | 'sessions' | 'layouts'>,
-): UiSession[] {
-  const shown = pageTab(state, state.currentPage)
-  const layout = shown === null ? undefined : state.layouts[shown.strip]
-  if (shown === null || layout === undefined) return []
-  return shownTabs(layout).flatMap(([, tab]) => {
-    const target = tabTarget(tab)
-    if (target.kind !== 'session') return []
-    return sessionOfTab(state.sessions, shown.strip, target.key) ?? []
-  })
+/**
+ * The sessions that the main area shows in their own places: on the left of
+ * the row shown, and in the panes on its right.
+ */
+function sessionsShown(state: SidesState & Pick<AppState, 'currentPage'>): UiSession[] {
+  const strip = pageStrip(state, state.currentPage)
+  if (strip === null) return []
+  const sides = sidesOf(state, strip)
+  const left = sides.left ? leftSession(state, strip) : null
+  const layout = sides.right ? state.layouts[strip] : undefined
+  const tabs = layout === undefined ? [] : shownTabs(layout)
+  return [
+    ...(left === null ? [] : [left]),
+    ...tabs.flatMap(([, tab]) => {
+      const target = tabTarget(tab)
+      if (target.kind !== 'session') return []
+      return sessionOfTab(state.sessions, strip, target.key) ?? []
+    }),
+  ]
 }
 
-/** Whether a pane of the row shown shows a session in its own tab. */
-export function isInPane(
-  state: Pick<AppState, 'currentPage' | 'sessions' | 'layouts'>,
+/** Whether the main area shows a session in its own place. */
+export function isSessionShown(
+  state: SidesState & Pick<AppState, 'currentPage'>,
   sessionId: string | null,
 ): boolean {
-  return sessionsInPanes(state).some((session) => session.id === sessionId)
+  return sessionId !== null && sessionsShown(state).some((session) => session.id === sessionId)
 }
 
 /**
  * The sessions the user is viewing, while the window is the system's active
- * window: the one the main area shows, and those the other panes of its row
- * show beside it, the one of the issue the Tasks page shows among them.
+ * window: those the main area shows, and the one of the issue the Tasks page
+ * shows.
  */
 export function viewedSessionIds(
-  state: Pick<AppState, 'currentPage' | 'windowFocused' | 'sessions' | 'layouts' | 'taskSessionId'>,
+  state: SidesState & Pick<AppState, 'currentPage' | 'windowFocused' | 'taskSessionId'>,
 ): ReadonlySet<string> {
   const viewed = new Set<string>()
   if (!state.windowFocused) return viewed
   const current = currentSessionId(state)
   if (current !== null) viewed.add(current)
   if (state.taskSessionId !== null) viewed.add(state.taskSessionId)
-  for (const session of sessionsInPanes(state)) viewed.add(session.id)
+  for (const session of sessionsShown(state)) viewed.add(session.id)
   return viewed
+}
+
+/**
+ * The sessions the user has open: the one they are in, the one on the left
+ * while it shows, and that of the task shown on the Tasks page.
+ */
+export function openSessionIds(
+  state: SidesState & Pick<AppState, 'currentPage' | 'taskSessionId'>,
+): ReadonlySet<string> {
+  const strip = pageStrip(state, state.currentPage)
+  const left =
+    strip === null || !sidesOf(state, strip).left ? null : (leftSession(state, strip)?.id ?? null)
+  const ids = [currentSessionId(state), left, state.taskSessionId]
+  return new Set(ids.filter((id) => id !== null))
+}
+
+/**
+ * The session the user is in, or on any other page of a row, the one on the
+ * row's left; `null` without one there.
+ */
+function sessionHere(
+  state: Pick<AppState, 'currentPage' | 'sessions' | 'rowSides'>,
+): string | null {
+  if (state.currentPage?.kind === 'session') return state.currentPage.sessionId
+  const strip = pageStrip(state, state.currentPage)
+  return strip === null ? null : (leftSession(state, strip)?.id ?? null)
+}
+
+/**
+ * The session whose row in the sidebar tells where the user is (see
+ * `sessionHere`): none on a project's own page, which has a row itself.
+ */
+export function markedSessionId(
+  state: Pick<AppState, 'currentPage' | 'sessions' | 'rowSides'>,
+): string | null {
+  const { currentPage } = state
+  return currentPage !== null && isProjectPage(currentPage) ? null : sessionHere(state)
+}
+
+/**
+ * The row of tabs, by its key, whose left side has the page a session is
+ * started from, while the user is there or on the right beside it, but for on
+ * a project's own page; `null` for any other.
+ */
+export function markedStart(
+  state: Pick<AppState, 'currentPage' | 'sessions' | 'rowSides'>,
+): string | null {
+  const { currentPage: page } = state
+  if (page === null || page.kind === 'session' || isProjectPage(page)) return null
+  const strip = pageStrip(state, page)
+  return strip === null || leftSession(state, strip) !== null ? null : strip
 }
 
 /** Whether a page shows a session among `sessionIds`. */
@@ -1859,19 +2081,30 @@ function sessionWorktrees(sessions: readonly UiSession[], projectRoot: string): 
   ]
 }
 
+/** Whether a row, given with its key, is of a folder on this computer. */
+function isOwnRow([strip]: readonly [string, unknown]): boolean {
+  return !isRemotePath(strip)
+}
+
 /**
- * The keys of the tabs of this computer's sessions, those of each row in the
- * order of the tabs (see `layoutTabs`).
+ * The keys of the tabs of this computer's sessions (see `tabKey`): of those on
+ * the left of their rows, then of the Terminal ones with a tab on the right,
+ * those of each row in the order of the tabs (see `layoutTabs`).
  */
-function ownSessionTabs(layouts: AppState['layouts']): string[] {
-  return Object.entries(layouts).flatMap(([strip, layout]) =>
-    isRemotePath(strip)
-      ? []
-      : layoutTabs(layout).flatMap((tab) => {
+function ownSessionTabs({ layouts, rowSides }: Rows): string[] {
+  return [
+    ...Object.entries(rowSides)
+      .filter(isOwnRow)
+      .flatMap(([, { left }]) => left ?? []),
+    ...Object.entries(layouts)
+      .filter(isOwnRow)
+      .flatMap(([, layout]) =>
+        layoutTabs(layout).flatMap((tab) => {
           const target = tabTarget(tab)
           return target.kind === 'session' ? [target.key] : []
         }),
-  )
+      ),
+  ]
 }
 
 /** Every open session in switch order, which is that of their rows in the sidebar (see `projectRows`). */
@@ -1883,7 +2116,7 @@ export function orderedSessions(
 
 /**
  * The tabs of this computer's sessions (see `ownSessionTabs`), as Hoot keeps
- * them for when it starts again and those that still run have theirs back;
+ * them for when it starts again and those that still run are where they were;
  * `null` before it kept any, when every one had its tab.
  */
 let keptSessionTabs: readonly string[] | null = null
@@ -1917,25 +2150,46 @@ function isListed(projects: readonly Project[], root: string): boolean {
 }
 
 /**
- * Whether a tab that only its row's layout has (see `tabProject`) is of a
- * project that is not listed any more.
+ * The root of the project that a page names, which only those do that the
+ * window alone has: the page a session is started from, and those that only
+ * their tabs keep (see `tabProject`). `null` for the others.
  */
-function hasLeft(projects: readonly Project[], tab: PaneTab): boolean {
-  const root = tabProject(tab)
+function pageProject(page: Page): string | null {
+  switch (page.kind) {
+    case 'changes':
+      return page.projectRoot
+    case 'start':
+    case 'new-tab':
+    case 'tasks':
+    case 'scheduled':
+      return page.folder.projectRoot
+    default:
+      return null
+  }
+}
+
+/** Whether a page or a tab names the project `root`, which is not listed any more. */
+function hasLeft(projects: readonly Project[], root: string | null): boolean {
   return root !== null && !isListed(projects, root)
 }
 
-/** The rows with such tabs, by their keys. */
+/** The rows with tabs of projects that are not listed any more, by their keys. */
 function rowsLeft(state: Pick<AppState, 'projects' | 'layouts'>): string[] {
   return Object.keys(state.layouts).filter((strip) =>
-    layoutTabs(state.layouts[strip]!).some((tab) => hasLeft(state.projects, tab)),
+    layoutTabs(state.layouts[strip]!).some((tab) => hasLeft(state.projects, tabProject(tab))),
   )
 }
 
 /** What the pages below are found from, besides the files and web pages open. */
 type PagesState = Pick<
   AppState,
-  'projects' | 'worktrees' | 'knownWorktrees' | 'sessions' | 'layouts' | 'sidebarProject'
+  | 'projects'
+  | 'worktrees'
+  | 'knownWorktrees'
+  | 'sessions'
+  | 'layouts'
+  | 'rowSides'
+  | 'sidebarProject'
 >
 
 /**
@@ -1951,19 +2205,31 @@ function anotherNewTab(folder: PanelFolder): NewTabPage {
 }
 
 /**
- * The page the main area shows for a project, by its root: the tab shown in
- * the focused pane of one of its rows of tabs (see `projectStrips`). Of those
- * with a tab, that is the row shown last, or before any was shown, the first
- * of them. While none has a tab, it is a new one in the project's own folder.
+ * The page the user was in as they left the row of a folder: that of the tab
+ * its focused pane shows, or of its left side. `null` for a row in which
+ * nothing was picked for the left and no tab is open.
+ */
+function pageOfRow(state: PagesState, folder: PanelFolder): Page | null {
+  const strip = tabStrip(folder)
+  const sides = state.rowSides[strip]
+  const layout = layoutIn(state, strip)
+  if (sides?.left === undefined && layout === null) return null
+  const tab = layout === null || !sides?.onRight || sides.closed ? null : shownTab(layout)
+  return (tab === null ? null : tabPage(state, strip, tab)) ?? leftPage(state, folder)
+}
+
+/**
+ * The page the main area shows for a project, by its root: the one the user
+ * was in in one of its rows (see `pageOfRow`), the row shown last, or before
+ * any was shown, the first of those with one. While none has any, it is the
+ * page a session is started from, in the project's own folder.
  */
 function pageOfProject(state: PagesState, root: string): Page {
   for (const strip of lastShownFirst(projectStrips(state, root), shownRows)) {
-    const layout = layoutIn(state, strip)
-    const tab = layout === null ? null : shownTab(layout)
-    const page = tab === null ? null : tabPage(state, strip, tab)
+    const page = pageOfRow(state, rowFolder(strip, root))
     if (page !== null) return page
   }
-  return anotherNewTab(rowFolder(root, root))
+  return startPage(rowFolder(root, root))
 }
 
 /**
@@ -1980,10 +2246,7 @@ function pageOfSidebar(state: PagesState): Page | null {
  * when Hoot starts, the page of the project the sidebar shows, which the
  * history then records.
  */
-function showingEntry(
-  state: PagesState,
-  history: PageHistory,
-): Pick<AppState, 'currentPage' | 'history' | 'layouts'> {
+function showingEntry(state: PagesState, history: PageHistory): Shown {
   const first = currentEntry(history) === null ? pageOfSidebar(state) : null
   return showing(state, first === null ? history : visit(history, first))
 }
@@ -1991,25 +2254,67 @@ function showingEntry(
 /**
  * The window once the tab `tab` of the current page closed, which was in the
  * row of `folder`, laid out as `before`. The tab its pane shows next is shown
- * (see `tabShownAfter`); once the row has none left, what its project shows
- * then (see `pageOfProject`), so that closing what is open in a project never
- * leads to another one; and where the row was of no project, or of one no
- * longer listed, the page shown before. `state` and `history` are without the
- * tab and its page.
+ * (see `tabShownAfter`), or once the row has none left, what is on its left;
+ * where the row was of no project, or of one no longer listed, the page shown
+ * before. `state` and `history` are without the tab and its page.
  */
 function showingAfterClosing(
   state: PagesState,
   history: PageHistory,
   { folder, tab: closed }: { folder: PanelFolder; tab: PaneTab },
   before: PaneLayout | undefined,
-): Pick<AppState, 'currentPage' | 'history' | 'layouts'> {
+): Shown {
   const strip = tabStrip(folder)
-  const { projectRoot } = folder
   const tab = tabShownAfter(before, state.layouts[strip], closed)
   const next =
     (tab === null ? null : tabPage(state, strip, tab)) ??
-    (isListed(state.projects, projectRoot) ? pageOfProject(state, projectRoot) : null)
+    (isListed(state.projects, folder.projectRoot) ? leftPage(state, folder) : null)
   return showingEntry(state, next === null ? history : visit(history, next))
+}
+
+/**
+ * The window once the agent's session of the current page, in the row of
+ * `folder`, closed. Another one open there takes its place on the left, or
+ * while tabs are open on the right, the page one is started from; once the
+ * row has nothing left, what its project shows then is shown (see
+ * `pageOfProject`), so that closing what is open in a project never leads to
+ * another one. `state` and `history` are without the session and its page.
+ */
+function showingAfterLeft(state: PagesState, history: PageHistory, folder: PanelFolder): Shown {
+  const strip = tabStrip(folder)
+  const isUsed = leftSession(state, strip) !== null || layoutIn(state, strip) !== null
+  const next = isUsed ? leftPage(state, folder) : pageOfProject(state, folder.projectRoot)
+  return showingEntry(
+    state,
+    isListed(state.projects, folder.projectRoot) ? visit(history, next) : history,
+  )
+}
+
+/**
+ * The rows once the sessions `closed` are no longer among `sessions`: where
+ * one of them was picked for the left of its row, the one of the row shown
+ * last that is still open is, by `history`, or none.
+ */
+function withoutLeft(
+  rowSides: AppState['rowSides'],
+  closed: readonly UiSession[],
+  sessions: readonly UiSession[],
+  history: PageHistory,
+): AppState['rowSides'] {
+  let changed = rowSides
+  for (const session of closed) {
+    const strip = tabStrip(session)
+    if (changed[strip]?.left !== tabKey(session)) continue
+    const open = agentSessions(sessions, strip)
+    const last = history.entries
+      .slice(0, history.index + 1)
+      .flatMap(
+        (page) => open.find(({ id }) => page.kind === 'session' && id === page.sessionId) ?? [],
+      )
+      .at(-1)
+    changed = withSides(changed, strip, { left: last === undefined ? undefined : tabKey(last) })
+  }
+  return changed
 }
 
 function updateSession(
@@ -2029,35 +2334,48 @@ function sessionField(id: string | null): HTMLElement | null {
   return chat ?? getSessionTerminal(id)?.terminal.textarea ?? null
 }
 
-/** The page of a new tab, by the tab's id, while a pane shows it. */
-function shownNewTab(id: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-new-tab="${id}"]`)
+/**
+ * What a page of offers goes by in the window's document: a new tab's page by
+ * the tab's id, and the one a session is started from by its row.
+ */
+export function offersId(page: NewTabPage | StartPage): string {
+  return page.kind === 'new-tab' ? page.id : `start:${tabStrip(page.folder)}`
 }
 
-/** Puts the keyboard focus in the page of a new tab, unless something in it, or an open menu or dialog, has it. */
-export function focusNewTab(id: string): void {
-  const page = shownNewTab(id)
-  if (page === null || page.contains(document.activeElement) || overlayHasFocus()) return
-  page.focus({ preventScroll: true })
+/** The page of offers that goes by `id` (see `offersId`), while it is shown. */
+function shownOffers(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-offers="${CSS.escape(id)}"]`)
+}
+
+/** Puts the keyboard focus in such a page, unless something in it, or an open menu or dialog, has it. */
+export function focusOffers(id: string): void {
+  const shown = shownOffers(id)
+  if (shown === null || shown.contains(document.activeElement) || overlayHasFocus()) return
+  shown.focus({ preventScroll: true })
+}
+
+/** Whether a page offers what can open: a new tab's, or the one a session is started from. */
+function hasOffers(page: Page | null): page is NewTabPage | StartPage {
+  return page?.kind === 'new-tab' || page?.kind === 'start'
 }
 
 /**
  * Puts the keyboard focus in what the current page shows: its session's
- * terminal or chat, its file's editor, its web page or its new tab's page.
+ * terminal or chat, its file's editor, its web page or what it offers.
  */
 export function focusCurrentTerminal(): void {
   const { currentPage } = useAppStore.getState()
   if (currentPage?.kind === 'file') focusEditor(folderKey(currentPage.folder), currentPage.path)
   else if (currentPage?.kind === 'browser') focusBrowserTab(currentPage.id)
-  else if (currentPage?.kind === 'new-tab') focusNewTab(currentPage.id)
+  else if (hasOffers(currentPage)) focusOffers(offersId(currentPage))
   else sessionField(currentSessionId(useAppStore.getState()))?.focus({ preventScroll: true })
 }
 
 /**
  * Where a menu or dialog moves the keyboard focus when it closes: into the
  * current session's terminal or chat, the current file's editor, the current
- * web page or the page of the current new tab, or when the main area shows
- * none of them, back to what had it before.
+ * web page or the current page of offers, or when the user is in none of
+ * them, back to what had it before.
  * One closed while another menu or dialog took the focus leaves the focus
  * there: the dialog that one of its items opened, say, or the menu of
  * another row that was right-clicked. (Base UI leaves such focus alone by
@@ -2079,8 +2397,8 @@ export function focusAfterOverlay(): HTMLElement | boolean {
     focusBrowserTab(currentPage.id)
     return false
   }
-  if (currentPage?.kind === 'new-tab') {
-    const page = shownNewTab(currentPage.id)
+  if (hasOffers(currentPage)) {
+    const page = shownOffers(offersId(currentPage))
     const before = focusBeforeOverlays()
     // The pill that opened it, if one did.
     if (before !== false && before !== page && page?.contains(before)) return before
@@ -2104,13 +2422,17 @@ function blurBeforeSettings(): void {
 }
 
 /**
- * Before another page is shown, what has the keyboard focus in a pane gives it
- * up: a file's editor, say, goes on showing when that page is in another pane.
+ * Before another page is shown, what has the keyboard focus on the left or in
+ * a pane gives it up: a file's editor, say, goes on showing when that page is
+ * elsewhere.
  */
 function blurPanes(): void {
   const focused = document.activeElement
   // A web page is shown over its pane, not in it.
-  if (focused instanceof HTMLElement && focused.closest('[data-pane-id], webview') !== null) {
+  if (
+    focused instanceof HTMLElement &&
+    focused.closest('[data-left-side], [data-pane-id], webview') !== null
+  ) {
     focused.blur()
   }
 }
@@ -2120,16 +2442,14 @@ export const useAppStore = create<AppState>()((set, get) => {
   const findIssue = (id: number) => get().issues.find((issue) => issue.id === id)
 
   /**
-   * Makes a session the one that the focused pane of its row of tabs shows,
-   * so that what a link clicked in it leads to opens beside it (see
-   * `withTabBeside`): shown on the Tasks page, it may have no tab yet.
+   * Puts a session in its place in its row, so that what a link clicked in it
+   * leads to opens beside it: shown on the Tasks page, it may have none yet.
    */
-  const focusInRow = (id: string) =>
-    set((state) => ({ layouts: withPageShown(state, sessionPage(id)) }))
+  const placeInRow = (id: string) => set((state) => withPageShown(state, sessionPage(id)))
 
   /**
    * Opens a Markdown file that a session's terminal names, by its full path,
-   * beside the session (see `HootApi.openNamedFile`).
+   * on the right of the session's row (see `HootApi.openNamedFile`).
    */
   const openNamedFile = async (id: string, file: string) => {
     const session = findSession(id)
@@ -2137,7 +2457,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     const folder = sessionFolder(session)
     const path = await api.openNamedFile(folder, file)
     if (path === null) return
-    focusInRow(id)
+    placeInRow(id)
     get().openFile(folder, path, { focus: true })
   }
 
@@ -2183,7 +2503,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         openInHoot: (link: string, address: string) => {
           const session = findSession(id)
           if (session === undefined || !isLoopbackLink(link)) return false
-          focusInRow(id)
+          placeInRow(id)
           get().openPage(sessionFolder(session), address)
           return true
         },
@@ -2252,21 +2572,21 @@ export const useAppStore = create<AppState>()((set, get) => {
   const followCurrentPage = () => {
     const { currentPage: page, projects, settingsSection } = get()
     if (settingsSection !== null && !isSettingsPage(page)) set({ settingsSection: null })
-    const strip = pageTab(get(), page)?.strip
-    if (strip !== undefined) shownRows = [strip, ...shownRows.filter((row) => row !== strip)]
+    const strip = pageStrip(get(), page)
+    if (strip !== null) shownRows = [strip, ...shownRows.filter((row) => row !== strip)]
     const root = currentPageRoot()
     if (root === undefined || !isListed(projects, root)) return
     noteSidebarProject(root)
   }
 
   /**
-   * Shows a page other than by going back or forward, recording it in the
-   * history; a session's, a file's or a web page's in its pane, which is
-   * focused. Showing the current page again only puts the keyboard focus in
-   * it. Unless `focus` is false, the keyboard focus goes into the page: a
-   * session's terminal and a new tab's page take it once they are shown, a
-   * file's editor and a web page here; other panes give it up even when the
-   * page takes none, as a picture does.
+   * Shows a page other than by going back or forward, on its side of its row
+   * (see `withPageShown`), recording it in the history. Showing the current
+   * page again only puts the keyboard focus in it. Unless `focus` is false,
+   * the keyboard focus goes into the page: a session's terminal and a page of
+   * offers take it once they are shown, a file's editor and a web page here;
+   * the rest of the main area gives it up even when the page takes none, as a
+   * picture does.
    */
   const showPage = (page: Page, focus = true) => {
     const { currentPage } = get()
@@ -2298,10 +2618,11 @@ export const useAppStore = create<AppState>()((set, get) => {
   /**
    * Takes the pages of closed sessions out of the window, with the sessions,
    * their terminals and tabs, and the issues of removed projects, and the
-   * pages that only their tabs keep (see `tabProject`) once their project is
+   * pages that only the window has (see `pageProject`) once their project is
    * no longer listed, with their rows. When the current page is among them,
-   * another takes its place (see `showingAfterClosing`), or for one that only
-   * its tab keeps, the one shown before it.
+   * another takes its place (see `showingAfterLeft` and
+   * `showingAfterClosing`), or for one that only the window has, the one shown
+   * before it.
    */
   const removePages = (
     ids: ReadonlySet<string>,
@@ -2312,10 +2633,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     const keep = (id: string | null) => (id !== null && ids.has(id) ? null : id)
     set((state) => {
       const listed = projects ?? state.projects
-      const gone = (page: Page) => {
-        const shownIn = pageTab(state, page)
-        return pageIn(page, ids) || (shownIn !== null && hasLeft(listed, shownIn.tab))
-      }
+      const gone = (page: Page) => pageIn(page, ids) || hasLeft(listed, pageProject(page))
       const goneIssues = new Set(
         state.issues
           .filter((issue) => issue.projectId !== null && projectIds.has(issue.projectId))
@@ -2325,7 +2643,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const history = forget(state.history, gone)
       const closed = state.sessions.filter((session) => ids.has(session.id))
       const sessions = state.sessions.filter((session) => !ids.has(session.id))
-      // The rows of the closed sessions lose their tabs.
+      // The rows of the closed sessions lose them.
       let layouts = state.layouts
       for (const strip of new Set(closed.map(tabStrip))) {
         layouts = withLayout(layouts, strip, layoutIn({ ...state, sessions }, strip))
@@ -2333,13 +2651,16 @@ export const useAppStore = create<AppState>()((set, get) => {
       for (const strip of rowsLeft({ projects: listed, layouts })) {
         layouts = withLayout(layouts, strip, null)
       }
+      const rowSides = withoutLeft(state.rowSides, closed, sessions, history)
       const { currentPage } = state
-      let shown = { currentPage, history, layouts }
+      let shown: Shown = { currentPage, history, layouts, rowSides }
       if (currentPage !== null && gone(currentPage)) {
-        const after = { ...state, projects: listed, sessions, layouts }
+        const after = { ...state, projects: listed, sessions, layouts, rowSides }
         const session = closed.find(({ id }) => id === currentSessionId(state))
         if (session === undefined) shown = showingEntry(after, history)
-        else {
+        else if (!isTerminal(session)) {
+          shown = showingAfterLeft(after, history, sessionFolder(session))
+        } else {
           shown = showingAfterClosing(
             after,
             history,
@@ -2612,7 +2933,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     // the worktrees Git no longer lists, close, leaving their rows of tabs and
     // the history; a missing one's stay while it is listed. Those of one that
     // is being deleted from now on do too, and its sessions with them, whose
-    // processes the main process ends before it goes.
+    // processes the main process ends before it goes. With nothing open in
+    // it, the row goes.
     const left = new Set([
       ...began,
       ...before.map(({ path }) => path).filter((path) => !listed.has(path)),
@@ -2624,6 +2946,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
     const closing = began.flatMap((path) => openSessionsOf(get(), projectRoot, path))
     if (closing.length > 0) removeSessions(closing.map((session) => session.id))
+    for (const path of left) {
+      if (openSessionsOf(get(), projectRoot, path).length === 0) leaveRow(projectRoot, path)
+    }
     for (const path of wereDeleting) if (!areDeleting.has(path)) endDeleting(path)
     set((state) => ({
       worktrees: { ...state.worktrees, [projectRoot]: worktrees },
@@ -2801,14 +3126,19 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   const selectRelative = (offset: 1 | -1) => {
-    const id = relativeSession(switchOrder(), currentSessionId(get()), offset)
+    const id = relativeSession(switchOrder(), sessionHere(get()), offset)
     if (id !== null) get().selectSession(id)
   }
 
-  /** Goes back (-1) or forward (1) among the pages shown. */
+  /**
+   * Goes back (-1) or forward (1) among the pages shown: to the nearest one
+   * that way that is not on screen beside the current one, or where all of
+   * them are, to the nearest one.
+   */
   const stepHistory = (offset: -1 | 1) => {
     const { history } = get()
-    const stepped = step(history, offset)
+    const stepped =
+      step(history, offset, (page) => isOnScreen(get(), page)) ?? step(history, offset)
     const page = stepped && currentEntry(stepped)
     if (!stepped || page === null) return
     if (isSettingsPage(page)) blurBeforeSettings()
@@ -2820,17 +3150,13 @@ export const useAppStore = create<AppState>()((set, get) => {
     followCurrentPage()
   }
 
-  /** The pane a session opens in, while it starts (see `startInPane`). */
-  let placement: { strip: string; paneId: string } | null = null
-
   /**
    * Adds a session, which is shown at once unless `show` is false; its
    * terminal view starts the process with the size the terminal has on
-   * screen, once it is shown. It opens in the focused pane of its row, or in
-   * the pane it is to start in (see `startInPane` and `openTab`); one that is
-   * not shown has no tab until it is. A session that continues another, whose
-   * tab key it has, takes the place of its tab, and `createdAt` is then the
-   * other's. Returns its id.
+   * screen, once it is shown. An agent's shows on the left of its row, a
+   * Terminal's in a tab of the row's focused pane (see `openTab`). One that
+   * continues another, whose tab key it has, is where that was, and
+   * `createdAt` is then the other's. Returns its id.
    */
   const addSession = (
     projectRoot: string,
@@ -2844,9 +3170,7 @@ export const useAppStore = create<AppState>()((set, get) => {
   ): string => {
     const id = crypto.randomUUID()
     openTerminal(id, projectRoot)
-    if (show) sessionField(currentSessionId(get()))?.blur()
-    const target = placement
-    let placed = false
+    if (show) blurPanes()
     set((state) => {
       const session: UiSession = {
         id,
@@ -2874,33 +3198,16 @@ export const useAppStore = create<AppState>()((set, get) => {
         createdAt,
       }
       const sessions = [...state.sessions, session]
-      const strip = tabStrip(session)
-      const tab = sessionTab(tabKey(session))
-      const raw = state.layouts[strip]
-      // The tab of the session it continues keeps its place.
-      const continues = raw !== undefined && paneOf(raw, tab) !== null
-      if (!show && !continues) return { sessions }
-      let layout = layoutIn({ ...state, sessions }, strip) ?? newLayout(newPaneId())
-      if (!continues) {
-        const paneId =
-          target?.strip === strip && layout.panes[target.paneId] !== undefined
-            ? target.paneId
-            : focusedPane(layout)
-        placed = paneId === target?.paneId
-        layout = openTab(layout, tab, paneId)
-      }
-      const layouts = withLayout(state.layouts, strip, layout)
-      if (!show) return { sessions, layouts }
+      if (!show) return { sessions }
       const history = visit(state.history, sessionPage(id))
-      return { sessions, ...showing({ sessions, layouts }, history) }
+      return { sessions, ...showing({ ...state, sessions }, history) }
     })
-    if (placed && placement === target) placement = null
     // One that is not shown leaves the sidebar at the project it shows.
     if (show) followCurrentPage()
     return id
   }
 
-  /** Closes what ⌘W closes: the tab of the current page (see `closeTab`). */
+  /** Closes what ⌘W closes: the tab of the current page (see `closeTab`), which one on the left has not. */
   const closeCurrent = () => {
     const { quitConfirmation, currentPage } = get()
     // While Hoot asks whether to quit, ⌘W closes nothing.
@@ -2988,6 +3295,26 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
   }
 
+  /**
+   * Takes the row of a worktree that left the window, with nothing open in it,
+   * out of the window too, with the page a session is started from there: the
+   * project's own shows in its place (see `pageOfProject`).
+   */
+  const leaveRow = (projectRoot: string, strip: string) => {
+    const gone = (page: Page) => page.kind === 'start' && tabStrip(page.folder) === strip
+    let changed = false
+    set((state) => {
+      const rowSides = withSides(state.rowSides, strip, null)
+      const history = forget(state.history, gone)
+      const { currentPage } = state
+      if (currentPage === null || !gone(currentPage)) return { rowSides, history }
+      changed = true
+      const after = { ...state, rowSides }
+      return showing(after, visit(history, pageOfProject(after, projectRoot)))
+    })
+    if (changed) followCurrentPage()
+  }
+
   // A file whose tab closed leaves its row of tabs.
   useFilesStore.subscribe((files, previous) => {
     if (files.folders === previous.folders) return
@@ -3012,12 +3339,42 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
   })
 
-  /** The row the current page's tab is in, with its layout as it shows. */
-  const currentRow = (): { strip: string; layout: PaneLayout } | null => {
+  /**
+   * The row shown, with the layout its right side shows, `null` while that
+   * shows none, and whether the user is on that side.
+   */
+  const currentRow = (): {
+    strip: string
+    folder: PanelFolder | null
+    layout: PaneLayout | null
+    onRight: boolean
+  } | null => {
     const state = get()
-    const shown = pageTab(state, state.currentPage)
-    const layout = shown === null ? null : layoutIn(state, shown.strip)
-    return shown === null || layout === null ? null : { strip: shown.strip, layout }
+    const row = shownRow(state)
+    if (row === null) return null
+    return {
+      ...row,
+      layout: sidesOf(state, row.strip).right ? layoutIn(state, row.strip) : null,
+      onRight: pageTab(state, state.currentPage) !== null,
+    }
+  }
+
+  /** Changes what is kept of the two sides of a row. */
+  const setSides = (strip: string, changes: RowSides) =>
+    set((state) => ({ rowSides: withSides(state.rowSides, strip, changes) }))
+
+  /**
+   * Shows the right side of the row shown again, as it was. Beside the left
+   * one, the user stays where they are; where it does not fit there, they go
+   * to it.
+   */
+  const openRightSide = (strip: string) => {
+    setSides(strip, { closed: false })
+    if (!sidesOf(get(), strip).right) setSides(strip, { onRight: true })
+    if (sidesOf(get(), strip).left) return
+    const layout = layoutIn(get(), strip)
+    const tab = layout === null ? null : shownTab(layout)
+    if (tab !== null) get().selectTab(strip, tab)
   }
 
   /** Opens a new tab in the focused pane of the row shown; in that of no folder, none. */
@@ -3026,43 +3383,72 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (folder !== null) get().openNewTab(folder)
   }
 
-  /** Focuses the pane next to the focused one toward `direction`, if there is one. */
+  /**
+   * Focuses the pane next to the focused one toward `direction`, if there is
+   * one; left of the panes is the left side, whose neighbor is the pane
+   * focused last. Where one of the two sides shows alone, the other does then
+   * instead, unless the user closed it.
+   */
   const focusNeighbor = (direction: Direction) => {
-    const row = currentRow()
-    if (row === null) return
-    const neighbor = neighborPane(row.layout, focusedPane(row.layout), direction)
-    if (neighbor !== null) get().focusPane(row.strip, neighbor)
+    const row = shownRow(get())
+    const layout = row === null ? null : layoutIn(get(), row.strip)
+    if (row === null || layout === null) return
+    const { strip } = row
+    if (pageTab(get(), get().currentPage) === null) {
+      const isClosed = get().rowSides[strip]?.closed === true
+      if (direction === 'right' && !isClosed) get().focusPane(strip, focusedPane(layout))
+      return
+    }
+    const neighbor = neighborPane(layout, focusedPane(layout), direction)
+    if (neighbor !== null) get().focusPane(strip, neighbor)
+    else if (direction === 'left') get().focusLeft()
   }
 
-  /** Shows the current session as a chat, or its terminal again (see `toggleChat`). */
+  /** Shows the session on the left as a chat, or its terminal again (see `toggleChat`). */
   const toggleShownChat = () => {
-    const id = currentSessionId(get())
-    if (id !== null) toggleChat(id)
+    const strip = pageStrip(get(), get().currentPage)
+    const session = strip === null ? null : leftSession(get(), strip)
+    if (strip !== null && session !== null && sidesOf(get(), strip).left) toggleChat(session.id)
   }
 
-  /** Zooms the focused pane of the row shown, or stops its zoom. */
+  /**
+   * Zooms the focused pane of the row shown, or stops its zoom; on the left,
+   * closes the right side, or shows it again.
+   */
   const toggleZoomShown = () => {
     const row = currentRow()
     if (row === null) return
-    set((state) => ({ layouts: withLayout(state.layouts, row.strip, toggleZoom(row.layout)) }))
+    const { strip, layout } = row
+    if (!row.onRight || layout === null) get().toggleRightSide()
+    else set((state) => ({ layouts: withLayout(state.layouts, strip, toggleZoom(layout)) }))
   }
 
-  /** Shares the room of every split of the row shown evenly. */
+  /** Shares the room of every split of the row shown evenly, its two sides as they are at first. */
   const equalizeShown = () => {
     const row = currentRow()
-    if (row !== null) get().equalizePanes(row.strip)
+    if (row === null) return
+    get().equalizePanes(row.strip)
+    setRightShare(PANES_SHARE)
   }
 
-  /** Moves the divider of the focused pane toward `direction` (see `dividerToMove`). */
+  /**
+   * Moves the divider of the focused pane toward `direction` (see
+   * `dividerToMove`), or where there is none that way, and on the left, the
+   * edge between the two sides.
+   */
   const moveDivider = (direction: Direction) => {
     const row = currentRow()
-    if (row === null) return
-    const divider = dividerToMove(row.layout, focusedPane(row.layout), direction)
-    const split = divider === null ? null : nodeAt(row.layout.root, divider.path)
-    if (divider === null || split?.kind !== 'split') return
+    if (row === null || row.layout === null) return
+    const { strip, layout } = row
     const delta = direction === 'left' || direction === 'up' ? -DIVIDER_STEP : DIVIDER_STEP
+    const divider = row.onRight ? dividerToMove(layout, focusedPane(layout), direction) : null
+    const split = divider === null ? null : nodeAt(layout.root, divider.path)
+    if (divider === null || split?.kind !== 'split') {
+      if (direction === 'left' || direction === 'right') moveRightEdge(delta, panesLeast(layout))
+      return
+    }
     const sizes = movedDivider(
-      row.layout,
+      layout,
       divider.path,
       divider.index,
       split.sizes,
@@ -3070,7 +3456,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       workspaceRoom,
       PANE_MIN_SIZE,
     )
-    if (sizes !== null) get().resizePanes(row.strip, divider.path, sizes)
+    if (sizes !== null) get().resizePanes(strip, divider.path, sizes)
   }
 
   /** Changes to issues not sent to the main process yet, by issue id. */
@@ -3266,6 +3652,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     sessions: [],
     savedSessions: [],
     layouts: {},
+    rowSides: {},
+    rightFits: { tree: true, panes: true, both: true },
     openingFile: null,
     paneResizing: false,
     creatingProject: false,
@@ -3296,7 +3684,7 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     async initializeWindow() {
       api.onToggleSidebarRequested(() => get().setSidebarOpen(!get().sidebarOpen))
-      api.onToggleFilePanelRequested(() => useFilesStore.getState().togglePanel())
+      api.onToggleFilePanelRequested(() => get().toggleFileTree())
       api.onFullScreenChanged((fullScreen) => set({ fullScreen }))
       api.onWindowFocusChanged((windowFocused) => {
         set({ windowFocused })
@@ -3376,7 +3764,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (remote === previous.remote) return
         // The pages of the projects a computer no longer lists go, as once it
         // is removed, and the first project listed shows its own.
-        if (rowsLeft(get()).length > 0) removePages(new Set())
+        const { projects, history } = get()
+        const isLeft = (page: Page) => hasLeft(projects, pageProject(page))
+        if (rowsLeft(get()).length > 0 || history.entries.some(isLeft)) removePages(new Set())
         showFirstPage()
         // The sessions of a computer that goes offline go grey and take no
         // input until it is back.
@@ -3497,7 +3887,7 @@ export const useAppStore = create<AppState>()((set, get) => {
        * Each terminal reads what the host kept of its screen, then what
        * arrived for it since, each once. None of them is shown until it is
        * picked, but the one the window opens with (see `pageOfSidebar`); those
-       * of this computer that had tabs as Hoot quit have them again.
+       * of this computer that were in their rows as Hoot quit are there again.
        */
       const restoreSessions = async (infos: readonly SessionInfo[]) => {
         const fresh = infos.filter(
@@ -3536,7 +3926,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           const own = asMade(taken.filter(isOwnSession), state.savedSessions)
           return {
             sessions: [...state.sessions, ...taken],
-            layouts: withSessionTabs(state.layouts, own, keptSessionTabs ?? own.map(tabKey)),
+            ...withSessionsIn(state, own, keptSessionTabs ?? own.map(tabKey)),
           }
         })
         for (const info of open) hydrate(info, snapshots.get(info.id) ?? null)
@@ -4293,6 +4683,59 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (findSession(id)) showPage(sessionPage(id))
     },
 
+    showBeside(id) {
+      const session = findSession(id)
+      const row = shownRow(get())
+      if (session === undefined || row?.strip !== tabStrip(session)) return
+      if (isTerminal(session)) {
+        set((state) => ({
+          layouts: withTabShown(state, { strip: row.strip, tab: sessionTab(tabKey(session)) }),
+        }))
+      } else setSides(row.strip, { left: tabKey(session) })
+    },
+
+    focusLeft(focus = true) {
+      const folder = shownRow(get())?.folder
+      if (folder != null) showPage(leftPage(get(), folder), focus)
+    },
+
+    toggleRightSide() {
+      const row = shownRow(get())
+      if (row === null || row.folder === null) return
+      const { strip, folder } = row
+      if (sidesOf(get(), strip).right) {
+        if (pageTab(get(), get().currentPage) !== null) get().focusLeft()
+        setSides(strip, { closed: true, onRight: false })
+        return
+      }
+      const isEmpty = layoutIn(get(), strip) === null && !useFilesStore.getState().layout.open
+      if (isEmpty) get().openNewTab(folder)
+      else openRightSide(strip)
+    },
+
+    toggleFileTree() {
+      const files = useFilesStore.getState()
+      const row = shownRow(get())
+      // Where it is out of sight, as while the settings show, it is as it will be.
+      if (row === null || row.folder === null) {
+        files.togglePanel()
+        return
+      }
+      const isShown = files.layout.open && sidesOf(get(), row.strip).right
+      files.setPanelOpen(!isShown)
+      if (!isShown) openRightSide(row.strip)
+      // Alone there, it leaves the right side with nothing in it.
+      else if (layoutIn(get(), row.strip) === null) setSides(row.strip, { onRight: false })
+    },
+
+    setRightFits(fits) {
+      const before = get().rightFits
+      if (fits.tree === before.tree && fits.panes === before.panes && fits.both === before.both) {
+        return
+      }
+      set({ rightFits: fits })
+    },
+
     selectTab(strip, tab, focus = true) {
       const page = tabPage(get(), strip, tab)
       if (page !== null) showPage(page, focus)
@@ -4342,8 +4785,6 @@ export const useAppStore = create<AppState>()((set, get) => {
         useBrowserStore.getState().close(target.id)
         return
       }
-      const page = tabPage(get(), strip, tab)
-      if (page?.kind === 'new-tab' && !newTabCloses(get(), page)) return
       closePageTab(strip, tab)
     },
 
@@ -4401,7 +4842,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         }
         // A file open in a pane shows there.
         if (layout !== null && from !== null) return activateTab(layout, tab)
-        return withTabBeside(state, strip, tab)
+        return withTabOpen(state, strip, tab)
       }
       set((state) => ({ layouts: withLayout(state.layouts, strip, rowWith(state)) }))
       showPage(filePage(folder, path), focus)
@@ -4440,29 +4881,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         return { id: open.id, opened: false, paneId: null }
       }
       const id = browser.open(sessionFolder(session), url)
-      const tab = browserTab(id)
-      let paneId: string | null = null
-      set((state) => {
-        const layout = layoutIn(state, strip)
-        if (layout === null) {
-          paneId = newPaneId()
-          return {
-            layouts: withLayout(state.layouts, strip, placeTab(newLayout(paneId), tab, paneId)),
-          }
-        }
-        const own = paneOf(layout, sessionTab(tabKey(session)))
-        paneId =
-          own === null
-            ? focusedPane(layout)
-            : (neighborPane(layout, own, 'right') ?? neighborPane(layout, own, 'left') ?? own)
-        return {
-          layouts: withLayout(
-            state.layouts,
-            strip,
-            placeTab(layout, tab, paneId, undefined, false),
-          ),
-        }
-      })
+      const row = layoutIn(get(), strip) ?? newLayout(newPaneId())
+      const paneId = focusedPane(row)
+      const layout = placeTab(row, browserTab(id), paneId, undefined, false)
+      set((state) => ({ layouts: withLayout(state.layouts, strip, layout) }))
       return { id, opened: true, paneId }
     },
 
@@ -4472,7 +4894,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       // An extension opened it, such as one the user just turned on there.
       if (isSettingsPage(get().currentPage)) return id
       set((state) => ({
-        layouts: withLayout(state.layouts, strip, withTabBeside(state, strip, browserTab(id))),
+        layouts: withLayout(state.layouts, strip, withTabOpen(state, strip, browserTab(id))),
       }))
       showPage(browserPage(strip, id), focus)
       return id
@@ -4493,26 +4915,20 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     splitFocusedPane(side) {
       const row = currentRow()
-      const folder = pageFolder(get(), get().currentPage)
       // In the row of no folder, nothing opens but files, from outside.
-      if (row === null || folder === null) return
-      const { strip, layout } = row
+      if (row === null || row.folder === null) return
+      const { strip, folder, layout } = row
+      if (layout === null) {
+        if (layoutIn(get(), strip) === null) get().openNewTab(folder)
+        else openRightSide(strip)
+        return
+      }
       const paneId = newPaneId()
       const page = anotherNewTab(folder)
       const tab = newTabTab(page.id, folder.projectRoot)
       const split = openTab(splitPane(layout, focusedPane(layout), side, paneId), tab, paneId)
       set((state) => ({ layouts: withLayout(state.layouts, strip, split) }))
       showPage(page)
-    },
-
-    async startInPane(strip, paneId, start) {
-      const target = { strip, paneId }
-      placement = target
-      try {
-        await start()
-      } finally {
-        if (placement === target) placement = null
-      }
     },
 
     resizePanes(strip, path, sizes) {
@@ -4561,7 +4977,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           get().showSettings()
           break
         case 'files':
-          useFilesStore.getState().togglePanel()
+          get().toggleFileTree()
           break
         case 'chat':
           toggleShownChat()
@@ -4760,13 +5176,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       showPage(pageOfProject(get(), root))
     },
 
-    showNewTab(root) {
-      const layout = layoutIn(get(), root)
-      const shown = layout === null ? null : shownTab(layout)
-      const open = layout === null ? [] : layoutTabs(layout).filter(isNewTab)
-      const tab = open.find((candidate) => candidate === shown) ?? open.at(-1)
-      if (tab === undefined) get().openNewTab(rowFolder(root, root))
-      else get().selectTab(root, tab)
+    showStart(root) {
+      showPage(startPage(rowFolder(root, root)))
     },
 
     requestCloseSession(id) {
@@ -4933,11 +5344,12 @@ useAppStore.subscribe((state, previous) => {
   }
 })
 
-// Which of this computer's sessions have tabs is kept for when Hoot starts
-// again, from when the window has those that were kept last.
+// Which of this computer's sessions are in their rows is kept for when Hoot
+// starts again, from when the window has those that were kept last.
 useAppStore.subscribe((state, previous) => {
-  if (!state.opened || (previous.opened && state.layouts === previous.layouts)) return
-  const tabs = ownSessionTabs(state.layouts)
+  const isSame = state.layouts === previous.layouts && state.rowSides === previous.rowSides
+  if (!state.opened || (previous.opened && isSame)) return
+  const tabs = ownSessionTabs(state)
   if (JSON.stringify(tabs) === JSON.stringify(keptSessionTabs)) return
   keptSessionTabs = tabs
   api.setSessionTabs(tabs)

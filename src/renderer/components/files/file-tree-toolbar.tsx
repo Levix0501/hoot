@@ -8,21 +8,24 @@ import {
 import type { ComponentProps, ReactNode } from 'react'
 import { folderKey, isOutsidePath, type PanelFolder } from '../../../shared/files'
 import { useMessages } from '../../lib/messages'
-import { useAppStore } from '../../store/app-store'
+import { layoutIn, useAppStore } from '../../store/app-store'
 import { folderTree } from '../../store/files-store'
 import { lookAtFolder } from '../../store/folder-listing'
+import { shownTab, tabTarget } from '../../store/pane-layout'
+import { tabStrip } from '../../store/session-order'
 import { Icon } from '../icon'
 import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { Button } from '../ui/button'
 
 /** The file of a folder that the focused pane shows, by its path; `null` while it shows none of them. */
 function useShownFile(folder: PanelFolder): string | null {
-  const key = folderKey(folder)
-  return useAppStore(({ currentPage: page }) =>
-    page?.kind === 'file' && folderKey(page.folder) === key && !isOutsidePath(page.path)
-      ? page.path
-      : null,
-  )
+  return useAppStore((state) => {
+    const layout = layoutIn(state, tabStrip(folder))
+    const tab = layout === null ? null : shownTab(layout)
+    const target = tab === null ? null : tabTarget(tab)
+    if (target?.kind !== 'file' || target.folder !== folderKey(folder)) return null
+    return isOutsidePath(target.path) ? null : target.path
+  })
 }
 
 /** A button of the toolbar: an icon, named by the tooltip below it. */
@@ -59,7 +62,7 @@ function ToolbarButton({
  * one finds a file by its name, in the dialog that a new tab opens too, one
  * shows where in the tree the file of the focused pane is, and one collapses
  * every folder. The first icon stands under the project's icon, over those of
- * the tree's rows, and the last under that of the button that hides the panel.
+ * the tree's rows.
  */
 export function FileTreeToolbar({ folder }: { folder: PanelFolder }) {
   const t = useMessages()

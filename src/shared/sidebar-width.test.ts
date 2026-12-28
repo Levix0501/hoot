@@ -14,8 +14,8 @@ describe('sidebarWidthWithin', () => {
     expect(sidebarWidthWithin(900)).toBe(520)
   })
 
-  it('leaves the main area 240 pixels of a narrow window, but never goes below 240', () => {
-    expect(sidebarWidthWithin(520, 720)).toBe(480)
+  it('leaves the main area 360 pixels of a narrow window, but never goes below 240', () => {
+    expect(sidebarWidthWithin(520, 720)).toBe(360)
     expect(sidebarWidthWithin(300, 720)).toBe(300)
     expect(sidebarWidthWithin(520, 1200)).toBe(520)
     expect(sidebarWidthWithin(300, 400)).toBe(240)
@@ -37,7 +37,7 @@ describe('draggedSidebarWidth', () => {
   it('stops at the limits', () => {
     expect(draggedSidebarWidth(275, 275, 200, 1200)).toBe(240)
     expect(draggedSidebarWidth(275, 275, 700, 1200)).toBe(520)
-    expect(draggedSidebarWidth(275, 275, 700, 720)).toBe(480)
+    expect(draggedSidebarWidth(275, 275, 700, 720)).toBe(360)
   })
 
   it('collapses the sidebar narrower than 120, half its narrowest width, and not at 120', () => {

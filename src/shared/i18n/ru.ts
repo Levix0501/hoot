@@ -157,6 +157,8 @@ export const ru: Messages = {
     maximize: 'Развернуть',
     navigation: 'Навигация',
     toggleSidebar: 'Боковая панель',
+    toggleRightPanel: 'Правая панель',
+    resizeRightPanel: 'Изменить ширину правой панели',
     back: 'Назад',
     forward: 'Вперед',
   },

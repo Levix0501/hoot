@@ -6,9 +6,14 @@ export function sidebarSlide(): Animation[] {
   return document.querySelector('[data-slot="sidebar-gap"]')?.getAnimations() ?? []
 }
 
-/** The slide of the file panel, which runs while it slides in or out at the window's right edge. */
-export function filePanelSlide(): Animation[] {
-  return document.querySelector('[data-file-panel]')?.getAnimations() ?? []
+/**
+ * The slides of the main area's right side, which run while it or its file
+ * tree slides in or out at the window's right edge, or goes to a new width.
+ */
+export function rightSideSlide(): Animation[] {
+  const side = document.querySelector('[data-right-side]')
+  const cards = side?.querySelectorAll('[data-right-panes], [data-file-tree], [data-file-panel]')
+  return [side, ...(cards ?? [])].flatMap((card) => card?.getAnimations() ?? [])
 }
 
 /** Resolves once `slide` runs no more, also when it turned back half way. */
@@ -23,7 +28,7 @@ export function sidebarSlideEnded(): Promise<void> {
   return slideEnded(sidebarSlide)
 }
 
-/** Resolves once the file panel has stopped sliding, also when it turned back half way. */
-export function filePanelSlideEnded(): Promise<void> {
-  return slideEnded(filePanelSlide)
+/** Resolves once the main area's right side has stopped sliding, also when it turned back half way. */
+export function rightSideSlideEnded(): Promise<void> {
+  return slideEnded(rightSideSlide)
 }

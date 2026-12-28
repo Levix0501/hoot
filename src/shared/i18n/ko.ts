@@ -139,6 +139,8 @@ export const ko: Messages = {
     maximize: '최대화',
     navigation: '탐색',
     toggleSidebar: '사이드바 보기/가리기',
+    toggleRightPanel: '오른쪽 패널 보기/가리기',
+    resizeRightPanel: '오른쪽 패널 크기 조절',
     back: '뒤로',
     forward: '앞으로',
   },

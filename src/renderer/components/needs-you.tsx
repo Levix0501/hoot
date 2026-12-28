@@ -6,13 +6,7 @@ import { useMessages } from '../lib/messages'
 import { sessionsCalling, slidingRows, type SlidingRow } from '../lib/needs-you'
 import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
-import {
-  currentSessionId,
-  shownSessionName,
-  useAppStore,
-  type AppState,
-  type UiSession,
-} from '../store/app-store'
+import { openSessionIds, shownSessionName, useAppStore, type UiSession } from '../store/app-store'
 import { useIssueProjects } from './issues/use-issue-projects'
 import { PLACE_ROW, TWO_LINES } from './project-item'
 import { ScrollingText } from './scrolling-text'
@@ -75,15 +69,10 @@ interface Caller {
   project: string
 }
 
-/** The session the user has open: the one the main area shows, or on the Tasks page, the one of the task shown there. */
-function openSessionId(state: AppState): string | null {
-  return state.currentPage?.kind === 'tasks' ? state.taskSessionId : currentSessionId(state)
-}
-
 /** The sessions of every project that call for the user, in the order they are listed. */
 function useCallers(): Caller[] {
   const sessions = useAppStore(
-    useShallow((state) => sessionsCalling(state.sessions, openSessionId(state))),
+    useShallow((state) => sessionsCalling(state.sessions, openSessionIds(state))),
   )
   const names = useAppStore(
     useShallow((state) => sessions.map((session) => shownSessionName(state, session))),
@@ -109,7 +98,7 @@ function useCallers(): Caller[] {
  * you does not show; none while no session calls.
  */
 export function NeedsYouLight() {
-  const session = useAppStore((state) => sessionsCalling(state.sessions, openSessionId(state))[0])
+  const session = useAppStore((state) => sessionsCalling(state.sessions, openSessionIds(state))[0])
   if (session === undefined) return null
   const state = sessionState(session)
   return (
@@ -194,8 +183,8 @@ function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Call
 
 /**
  * The sidebar's Needs you, at the foot of what it shows of a project, under
- * a line: the sessions that call for the user, of every project, but the one
- * the user has open (see `sessionsCalling`). It takes no more than two fifths
+ * a line: the sessions that call for the user, of every project, but those the
+ * user has open (see `openSessionIds`). It takes no more than two fifths
  * of the sidebar, in which its rows scroll, and is gone while no session calls.
  */
 export function NeedsYou() {

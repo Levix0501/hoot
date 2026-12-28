@@ -152,8 +152,6 @@ export interface Deletion {
 export interface FilesState {
   /** Whether the panel of the folder's tree is shown, and how wide it is. */
   layout: FilePanelLayout
-  /** Whether an edge of the panel is being dragged. */
-  resizing: boolean
   /** The key of the folder whose panel is on screen; `null` while none is. */
   shown: string | null
   /** What each folder's panel has open, by folder key (see `folderKey`). */
@@ -169,7 +167,6 @@ export interface FilesState {
   togglePanel(): void
   /** Sets the tree's width, and saves it. */
   setTreeWidth(width: number): void
-  setResizing(resizing: boolean): void
   /** Notes the folder whose files are on screen, or `null` once none is, and looks at its files again. */
   showFolder(folder: PanelFolder | null): void
   /** Looks at the files of the folder on screen again, as when the window gets the focus. */
@@ -968,7 +965,6 @@ export const useFilesStore = create<FilesState>()((set, get) => {
 
   return {
     layout: { open: false, treeWidth: FILE_TREE_WIDTH.default },
-    resizing: false,
     shown: null,
     folders: {},
     discarding: null,
@@ -994,10 +990,6 @@ export const useFilesStore = create<FilesState>()((set, get) => {
       if (within === get().layout.treeWidth) return
       set((state) => ({ layout: { ...state.layout, treeWidth: within } }))
       api.setFileTreeWidth(within)
-    },
-
-    setResizing(resizing) {
-      set({ resizing })
     },
 
     showFolder(folder) {

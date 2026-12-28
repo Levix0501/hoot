@@ -4,15 +4,12 @@ import { folderKey } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
 import {
   getSessionTerminal,
-  layoutIn,
   shownSessionName,
   useAppStore,
   type UiSession,
 } from '../store/app-store'
 import { browserTabOf, useBrowserStore, webviewOf } from '../store/browser-store'
 import { useBuiltins } from '../store/builtins-store'
-import { browserTab, neighborPane, paneOf, sessionTab } from '../store/pane-layout'
-import { tabKey, tabStrip } from '../store/session-order'
 import { api } from './api'
 import { sessionState } from './session-state'
 import { toast } from './toast'
@@ -58,8 +55,7 @@ function paste(sessionId: string, text: string): void {
  * agent that works takes them up as it does a message typed then (Claude
  * Code adds them to its turn). Nothing is sent to a session waiting for the
  * user's answer, which Enter would give, and the notes stay. Once sent,
- * they leave the page, and the session shows beside the page when it is in
- * another pane.
+ * they leave the page, and the session shows beside it.
  */
 export async function sendNotes(tabId: string, sessionId: string): Promise<void> {
   const tab = browserTabOf(tabId)
@@ -97,22 +93,10 @@ export async function sendNotes(tabId: string, sessionId: string): Promise<void>
     api.writeSession(sessionId, '\r')
     void webview.send(BrowserMessage.clearNotes).catch(() => undefined)
     update(tabId, { notes: [], annotating: false })
-    showSent(tabId, now)
+    useAppStore.getState().showBeside(sessionId)
   } finally {
     useBrowserStore.getState().update(tabId, { sending: false })
   }
-}
-
-/** Shows a session that was sent notes beside the page, when it has its tab in another pane. */
-function showSent(tabId: string, session: UiSession): void {
-  const tab = browserTabOf(tabId)
-  if (tab === undefined) return
-  const state = useAppStore.getState()
-  const strip = tabStrip(tab.folder)
-  const layout = layoutIn(state, strip)
-  const own = layout === null ? null : paneOf(layout, sessionTab(tabKey(session)))
-  const page = layout === null ? null : paneOf(layout, browserTab(tabId))
-  if (own !== null && own !== page) state.selectTab(strip, sessionTab(tabKey(session)), false)
 }
 
 /** Waits until a new session's agent is ready to be sent text: started, taking pastes, at rest. */
@@ -141,24 +125,14 @@ function whenReady(sessionId: string): Promise<boolean> {
 
 /**
  * Starts a session of an agent, by its id, in the folder of a browser tab,
- * and sends it the tab's notes once it is ready: beside the page, in the pane
- * next to the page's, or in a new one split off its left side.
+ * beside the page, and sends it the tab's notes once it is ready.
  */
 export async function sendNotesToNewSession(tabId: string, agentId: string): Promise<void> {
   const tab = browserTabOf(tabId)
   if (tab === undefined || tab.notes.length === 0) return
   const app = useAppStore.getState()
   const before = new Set(app.sessions.map((session) => session.id))
-  const strip = tabStrip(tab.folder)
-  const layout = layoutIn(app, strip)
-  const page = layout === null ? null : paneOf(layout, browserTab(tabId))
-  const beside =
-    layout === null || page === null
-      ? null
-      : (neighborPane(layout, page, 'left') ?? neighborPane(layout, page, 'right'))
-  const start = () =>
-    app.newWorktreeSession(tab.folder.projectRoot, tab.folder.worktreePath, agentId)
-  await (beside === null ? start() : app.startInPane(strip, beside, start))
+  await app.newWorktreeSession(tab.folder.projectRoot, tab.folder.worktreePath, agentId)
   const found = () =>
     useAppStore
       .getState()
@@ -175,9 +149,6 @@ export async function sendNotesToNewSession(tabId: string, agentId: string): Pro
     look()
   })
   if (added === undefined) return
-  if (beside === null && page !== null) {
-    useAppStore.getState().splitWithTab(strip, sessionTab(tabKey(added)), page, 'left')
-  }
   if (await whenReady(added.id)) await sendNotes(tabId, added.id)
   else if (sessionOf(added.id)?.status !== 'exited') {
     toast.error(messages().browser.notReadyForNotes(nameOf(added)))

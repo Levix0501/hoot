@@ -1,18 +1,18 @@
 import type { ProjectPageKind } from './page-history'
 
 /**
- * How the tabs of a row (see `tabStrip`) are laid out in panes: a tree whose
- * leaves are panes and whose other nodes, splits, lay their children out side
- * by side (`row`) or one above the other (`column`), each child taking its
- * share of the split's room. A pane holds tabs, sessions' and files' alike,
- * and shows one of them. The functions here return a new layout and leave
- * the one they are given as it is; they return the same layout when nothing
- * changes.
+ * How the tabs of a row (see `tabStrip`) are laid out in the panes of the main
+ * area's right side: a tree whose leaves are panes and whose other nodes,
+ * splits, lay their children out side by side (`row`) or one above the other
+ * (`column`), each child taking its share of the split's room. A pane holds
+ * tabs, Terminal sessions' and files' alike, and shows one of them. The
+ * functions here return a new layout and leave the one they are given as it
+ * is; they return the same layout when nothing changes.
  */
 
 /**
- * A tab: a session's, by its tab key (see `tabKey`), a file's, by the key of
- * its folder (see `folderKey`) and its path there, a web page's, by its
+ * A tab: a Terminal session's, by its tab key (see `tabKey`), a file's, by the
+ * key of its folder (see `folderKey`) and its path there, a web page's, by its
  * browser tab's id (see `browser-store.ts`), that of what the row's worktree
  * changed, one of its project's own pages, or a new tab's, by its page's id.
  * The last three also name the root of the row's project, and are open for as
@@ -525,6 +525,11 @@ function minLength(node: LayoutNode, axis: SplitAxis, min: Size): number {
     : Math.max(0, ...lengths)
 }
 
+/** How narrow the panes shown can get together, in CSS pixels, with each at least `min` wide. */
+export function leastWidth(layout: PaneLayout, min: Size): number {
+  return layout.zoomed === null ? minLength(layout.root, 'row', min) : min.width
+}
+
 /**
  * The sizes of the split at `path` once the divider after its child `index`
  * moved `delta` CSS pixels from where it was with `sizes`, in a room `room`
@@ -647,29 +652,6 @@ export function neighborPane(
 }
 
 /**
- * The layout with `tab` opened beside the focused pane, as VS Code's Open to
- * the Side opens an editor: last in the pane right of it (see
- * `neighborPane`), or without one, in a new pane `newId` split off its right
- * side. While the focused pane shows a tab that `besideTab` says was opened
- * so, the tab goes in that pane instead, so that opening one after another
- * does not split off pane after pane. The tab is shown, and its pane focused
- * (see `openTab`). `tab` is not in the layout.
- */
-export function placeTabBeside(
-  layout: PaneLayout,
-  tab: PaneTab,
-  newId: string,
-  besideTab: (shown: PaneTab) => boolean = () => false,
-): PaneLayout {
-  const focused = focusedPane(layout)
-  const shown = layout.panes[focused]?.active ?? null
-  if (shown !== null && besideTab(shown)) return openTab(layout, tab, focused)
-  const neighbor = neighborPane(layout, focused, 'right')
-  if (neighbor !== null) return openTab(layout, tab, neighbor)
-  return placeTab(splitPane(layout, focused, 'right', newId), tab, newId)
-}
-
-/**
  * The divider that the key moving one toward `direction` moves for pane
  * `paneId`: in the nearest split around the pane that lays its children out
  * along that direction's axis, the divider after the child holding the pane,
@@ -694,11 +676,17 @@ export function dividerToMove(
   return null
 }
 
-/** Zooms the focused pane, or stops the zoom; nothing to zoom with only one pane. */
+/**
+ * Zooms the focused pane, or stops the zoom. The only pane can be zoomed too,
+ * over what is beside the panes.
+ */
 export function toggleZoom(layout: PaneLayout): PaneLayout {
-  if (layout.zoomed !== null) return { ...layout, zoomed: null }
-  if (layout.root.kind === 'pane') return layout
-  return { ...layout, zoomed: focusedPane(layout) }
+  return layout.zoomed === null ? { ...layout, zoomed: focusedPane(layout) } : stopZoom(layout)
+}
+
+/** The layout with no pane zoomed. */
+export function stopZoom(layout: PaneLayout): PaneLayout {
+  return layout.zoomed === null ? layout : { ...layout, zoomed: null }
 }
 
 /**

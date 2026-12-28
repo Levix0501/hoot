@@ -9,7 +9,7 @@ import { EditProjectDialog } from './components/edit-project-dialog'
 import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
 import { DeleteEntriesDialog } from './components/files/file-panel'
 import { MainArea } from './components/main-area'
-import { MAIN_CARD_TOP, MainCard } from './components/main-card'
+import { MAIN_CARD_TOP } from './components/main-card'
 import { NewWorktreeDialog } from './components/new-worktree-dialog'
 import { OpenFileDialog } from './components/open-file-dialog'
 import { ProjectSidebar } from './components/project-sidebar'
@@ -120,9 +120,9 @@ export function App() {
           <>
             {/*
               The window's top row, and below it the sidebar, both on the
-              window's frame, and the main area, a card on it. Clipped rather
-              than hidden: what lies past its edges, such as the file panel
-              while it slides in, cannot scroll it into view, as a file's tab
+              window's frame, and the main area, cards on it. Clipped rather
+              than hidden: what lies past its edges, such as the main area's
+              right side while it slides in, cannot scroll it into view, as a tab
               scrolling itself into view would. The sidebar gets its width
               through these two, which have to ask for it (see
               `--sidebar-width` in index.css).
@@ -131,9 +131,7 @@ export function App() {
               <WindowNavigation />
               <div className="flex min-h-0 flex-1 [--sidebar-width:inherit]">
                 <ProjectSidebar />
-                <MainCard>
-                  <MainArea />
-                </MainCard>
+                <MainArea />
               </div>
             </div>
           </>
@@ -160,7 +158,7 @@ export function App() {
       <DiscardChangesDialog finalFocus={focusAfterOverlay} />
       <DeleteEntriesDialog />
       <QuitDialog />
-      <Toasts cardTop={settingsShown ? SETTINGS_CARD_TOP : MAIN_CARD_TOP} />
+      <Toasts top={settingsShown ? SETTINGS_CARD_TOP + 49 : MAIN_CARD_TOP + 55} />
     </TooltipProvider>
   )
 }

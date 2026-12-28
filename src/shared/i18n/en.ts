@@ -143,6 +143,8 @@ export const en = {
     maximize: 'Maximize',
     navigation: 'Navigation',
     toggleSidebar: 'Toggle sidebar',
+    toggleRightPanel: 'Toggle right panel',
+    resizeRightPanel: 'Resize right panel',
     back: 'Back',
     forward: 'Forward',
   },

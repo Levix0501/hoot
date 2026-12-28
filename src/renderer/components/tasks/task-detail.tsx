@@ -4,7 +4,7 @@ import { issueTitle } from '../../../shared/issues'
 import { queuedAgent } from '../../lib/agent-choices'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
-import { isBeingDeleted, isInPane, useAppStore } from '../../store/app-store'
+import { isBeingDeleted, isSessionShown, useAppStore } from '../../store/app-store'
 import { noteWrittenIn } from '../../store/tasks-view-store'
 import type { WorkItem } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
@@ -219,8 +219,8 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
  * `Actions`); and past a line its description, which scrolls by itself, the
  * rest staying in view. Once its agent started, the agent has more than half
  * of the height under that (see `TaskAgent`), and the user views its session
- * there as on the session's page; but while another pane shows the session in
- * its own tab, it is there alone, as its terminal is in one place at a time.
+ * there as on the session's page; but while the main area shows the session in
+ * its own place, it is there alone, as its terminal is in one place at a time.
  * While its worktree is being deleted, neither its agent nor what can be done
  * with it shows.
  */
@@ -234,9 +234,9 @@ export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean
   // What is typed while the title has the focus; `null` shows the saved title.
   const [typed, setTyped] = useState<string | null>(null)
   const description = useRef<DescriptionEditorHandle>(null)
-  const inPane = useAppStore((state) => isInPane(state, item.sessionId))
+  const elsewhere = useAppStore((state) => isSessionShown(state, item.sessionId))
   const started = item.sessionId !== null || item.savedSessionId !== null
-  const agentShown = started && !inPane && !deleting
+  const agentShown = started && !elsewhere && !deleting
 
   const setTaskSession = useAppStore((state) => state.setTaskSession)
   const sessionId = deleting ? null : item.sessionId

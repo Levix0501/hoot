@@ -13,6 +13,7 @@ import {
   samePage,
   sessionPage,
   settingsPage,
+  startPage,
   step,
   visit,
   type Page,
@@ -114,6 +115,17 @@ describe('samePage', () => {
     expect(samePage(page.n, page.tasks)).toBe(false)
   })
 
+  it('takes the page a session is started from for one in each folder', () => {
+    expect(samePage(startPage(G), startPage({ ...G }))).toBe(true)
+    expect(samePage(startPage(G), startPage(worktree))).toBe(false)
+    expect([page.s1, page.n, page.tasks].map((other) => samePage(startPage(G), other))).toEqual([
+      false,
+      false,
+      false,
+    ])
+    expect(isProjectPage(startPage(G))).toBe(false)
+  })
+
   it('takes the settings for one page, which is neither a session nor a project page', () => {
     expect(samePage(page.settings, { kind: 'settings' })).toBe(true)
     expect([page.s1, page.tasks, page.a].map((other) => samePage(page.settings, other))).toEqual([
@@ -171,6 +183,16 @@ describe('step', () => {
     expect(canStep(history(['s1', 's2'], 0), 1)).toBe(true)
     expect(canStep(history(['s1', 's2'], 0), -1)).toBe(false)
     expect(currentEntry(emptyHistory)).toBeNull()
+  })
+
+  it('passes over the pages it is told to, such as those on screen already', () => {
+    // From b, with s1 beside it, which was gone to after a: back to a, and to b again.
+    const beside = sessions('s1')
+    const shown = history(['s1', 'a', 's1', 'b'], 3)
+    const back = step(shown, -1, beside)
+    expect(back).toEqual(history(['s1', 'a', 's1', 'b'], 1))
+    expect(step(back!, 1, beside)).toEqual(shown)
+    expect(step(back!, -1, beside)).toBeNull()
   })
 })
 

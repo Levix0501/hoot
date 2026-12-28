@@ -87,7 +87,7 @@ export function zoomIntoSession(sessionId: string, from: HTMLElement | null): vo
     from.style.viewTransitionName = ''
     flushSync(show)
     to = document.querySelector<HTMLElement>(
-      `[data-testid=session][data-session-id="${CSS.escape(sessionId)}"] > [data-testid=terminal-area]`,
+      `[data-testid=session][data-session-id="${CSS.escape(sessionId)}"] [data-testid=terminal-area]`,
     )
     if (to !== null) to.style.viewTransitionName = ZOOM
   })

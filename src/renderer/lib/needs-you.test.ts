@@ -20,6 +20,8 @@ const session = (id: string, changes: Partial<CallingSession> = {}): CallingSess
 
 const ids = (sessions: readonly CallingSession[]) => sessions.map(({ id }) => id)
 
+const NONE_OPEN: ReadonlySet<string> = new Set()
+
 describe('sessionsCalling', () => {
   it('lists those waiting for an answer, then those that failed, then those done', () => {
     const ended = { code: null, signal: null, abnormal: true }
@@ -32,7 +34,7 @@ describe('sessionsCalling', () => {
             session('cut-off', { status: 'exited', exit: ended, stateSince: 2 }),
             session('waiting', { programStatus: 'blocked', stateSince: 4 }),
           ],
-          null,
+          NONE_OPEN,
         ),
       ),
     ).toEqual(['waiting', 'cut-off', 'error', 'done'])
@@ -50,7 +52,7 @@ describe('sessionsCalling', () => {
           session('ended', { status: 'exited', exit: ended }),
           session('offline', { programStatus: 'blocked', offline: true }),
         ],
-        null,
+        NONE_OPEN,
       ),
     ).toEqual([])
   })
@@ -64,18 +66,21 @@ describe('sessionsCalling', () => {
             session('second', { programStatus: 'blocked', stateSince: null, createdAt: 20 }),
             session('first', { programStatus: 'blocked', stateSince: 10, createdAt: 40 }),
           ],
-          null,
+          NONE_OPEN,
         ),
       ),
     ).toEqual(['first', 'second', 'last'])
   })
 
-  it('leaves out the one the user has open', () => {
+  it('leaves out those the user has open', () => {
     const sessions = [
-      session('open', { programStatus: 'blocked' }),
+      session('on-the-left', { programStatus: 'blocked' }),
       session('other', { programStatus: 'blocked' }),
+      session('of-the-task', { programStatus: 'error' }),
     ]
-    expect(ids(sessionsCalling(sessions, 'open'))).toEqual(['other'])
+    expect(ids(sessionsCalling(sessions, new Set(['on-the-left', 'of-the-task'])))).toEqual([
+      'other',
+    ])
   })
 })
 

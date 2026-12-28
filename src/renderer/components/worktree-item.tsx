@@ -17,8 +17,8 @@ import { rich, useMessages } from '../lib/messages'
 import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
-  currentSessionId,
   isBeingDeleted,
+  markedSessionId,
   ownSessionName,
   useAppStore,
   worktreeTitleOf,
@@ -262,7 +262,7 @@ export const WorktreeItem = memo(function WorktreeItem({
   const ready = useReadyWork(projectRoot, readable ? worktree.path : null, agents, first)
   const title = useAppStore((state) => worktreeTitleOf(state, projectRoot, worktree))
   const openName = useAppStore((state) => (open === null ? null : ownSessionName(state, open)))
-  const current = useAppStore((state) => open !== null && currentSessionId(state) === open.id)
+  const current = useAppStore((state) => open !== null && markedSessionId(state) === open.id)
   const selectSession = useAppStore((state) => state.selectSession)
   const openSavedSession = useAppStore((state) => state.openSavedSession)
   const branch = worktree.displayName === '' ? null : worktree.displayName

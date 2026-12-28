@@ -3,9 +3,9 @@ import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { sessionState, stateDescription, type SessionState } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
-  currentSessionId,
   isBeingDeleted,
   isSessionRunning,
+  markedSessionId,
   placeBranch,
   shownSessionName,
   useAppStore,
@@ -58,8 +58,8 @@ export function LeftLight({ state, testId }: { state: SessionState; testId: stri
  * row, its close button shows at the end of the name's line, which closes the
  * session, its agent with it, and for a saved session, its archive button
  * left of that. Cut off, the name scrolls while the pointer is on the row
- * (see `ScrollingText`). A click shows the session, in a tab of its own, and
- * a double click renames it.
+ * (see `ScrollingText`). A click shows the session, and a double click renames
+ * it.
  */
 export const SessionItem = memo(function SessionItem({
   session,
@@ -68,7 +68,7 @@ export const SessionItem = memo(function SessionItem({
   session: UiSession
   branch: string | null
 }) {
-  const current = useAppStore((state) => currentSessionId(state) === session.id)
+  const current = useAppStore((state) => markedSessionId(state) === session.id)
   const selectSession = useAppStore((state) => state.selectSession)
   const name = useAppStore((state) => shownSessionName(state, session))
   const state = sessionState(session)

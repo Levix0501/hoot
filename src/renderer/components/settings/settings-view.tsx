@@ -226,7 +226,7 @@ export function SettingsView() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* The frame above the card, which drags the window. */}
         <div className="shrink-0 [app-region:drag]" style={{ height: SETTINGS_CARD_TOP }} />
-        <div className={cn(CARD_CLASS, 'flex min-h-0 flex-1')}>
+        <div className={cn(CARD_CLASS, 'mr-2 mb-2 flex min-h-0 flex-1')}>
           <SettingsPage />
         </div>
       </div>

@@ -47,11 +47,13 @@ export function digitOf({ code, key }: Pick<KeyboardEvent, 'code' | 'key'>): num
  * back and forward among the pages shown (sessions, files, web pages, the
  * projects' own, new tabs and the settings), ⌘T opens a new tab, ⌘W closes
  * the current one, ⌘, shows the settings, ⌘⇧E shows or hides the file
- * panel, and ⌘⇧J shows the current session as a chat or its terminal again.
+ * panel, and ⌘⇧J shows the agent's session as a chat or its terminal again.
  * The panes take the keys of Ghostty's splits:
  * ⌘D splits the focused pane to the right and ⌘⇧D downward, ⌘⌥ and an arrow
  * focus the pane next to it that way, ⌘⌃ and an arrow move its divider that
- * way, ⌘⌃= shares the room evenly, and ⌘⇧↩ zooms it.
+ * way, ⌘⌃= shares the room evenly, and ⌘⇧↩ zooms it. The agent's session,
+ * left of the panes, is one more of them to those with an arrow, and on it
+ * ⌘⇧↩ shows or hides what is on its right.
  * Digits are matched by the key's position on the number row, the other keys
  * by the character they type.
  */

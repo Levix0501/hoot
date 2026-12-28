@@ -27,14 +27,26 @@ export interface NewTabPage {
 }
 
 /**
- * What the window shows: in its main area a session, an open file, a web
- * page, what a worktree changed, a project's own page or that of a new tab,
- * in the panes of its row of tabs, or in place of the sidebar and the main
- * area the settings. A web page names its row of tabs (see `tabStrip`), with
- * its browser tab's id (see `browser-store.ts`).
+ * What the left side of a folder's row shows without a session: it offers
+ * the agents that a session can be started with there.
+ */
+export interface StartPage {
+  kind: 'start'
+  folder: PanelFolder
+}
+
+/**
+ * What the window shows and the user is in: in its main area, on the left
+ * the session of an agent or the page that one is started from, and on the
+ * right, in the panes of the row of tabs, a Terminal session, an open file, a
+ * web page, what a worktree changed, a project's own page or that of a new
+ * tab; or in place of the sidebar and the main area, the settings. A web page
+ * names its row of tabs (see `tabStrip`), with its browser tab's id (see
+ * `browser-store.ts`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
+  | StartPage
   | { kind: 'file'; folder: PanelFolder; path: string }
   | { kind: 'browser'; strip: string; id: string }
   | ChangesPage
@@ -64,6 +76,10 @@ export function projectPage(folder: PanelFolder, kind: ProjectPageKind): Project
 
 export function newTabPage(folder: PanelFolder, id: string): NewTabPage {
   return { kind: 'new-tab', folder, id }
+}
+
+export function startPage(folder: PanelFolder): StartPage {
+  return { kind: 'start', folder }
 }
 
 export const settingsPage: Page = { kind: 'settings' }
@@ -97,6 +113,7 @@ export function samePage(a: Page | null, b: Page | null): boolean {
       return b.kind === 'changes' && b.worktreePath === a.worktreePath
     case 'new-tab':
       return b.kind === 'new-tab' && b.id === a.id
+    case 'start':
     case 'tasks':
     case 'scheduled':
       return b.kind === a.kind && folderKey(b.folder) === folderKey(a.folder)
@@ -147,13 +164,20 @@ export function forget(history: PageHistory, gone: (page: Page) => boolean): Pag
 }
 
 /**
- * The history after going back (`-1`) or forward (`1`) one entry, or `null`
- * when there is no entry that way.
+ * The history after going back (`-1`) or forward (`1`) to the nearest entry
+ * that way whose page `passes` does not pass over, or `null` when there is
+ * none.
  */
-export function step(history: PageHistory, offset: -1 | 1): PageHistory | null {
+export function step(
+  history: PageHistory,
+  offset: -1 | 1,
+  passes: (page: Page) => boolean = () => false,
+): PageHistory | null {
+  const { entries } = history
   if (history.index === -1) return null
-  const index = history.index + offset
-  return index >= 0 && index < history.entries.length ? { ...history, index } : null
+  let index = history.index + offset
+  while (entries[index] !== undefined && passes(entries[index]!)) index += offset
+  return entries[index] === undefined ? null : { entries, index }
 }
 
 export function canStep(history: PageHistory, offset: -1 | 1): boolean {

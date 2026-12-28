@@ -145,6 +145,8 @@ export const es: Messages = {
     maximize: 'Maximizar',
     navigation: 'Navegación',
     toggleSidebar: 'Mostrar u ocultar barra lateral',
+    toggleRightPanel: 'Mostrar u ocultar panel derecho',
+    resizeRightPanel: 'Cambiar ancho del panel derecho',
     back: 'Atrás',
     forward: 'Adelante',
   },

@@ -20,14 +20,12 @@ import {
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import {
-  memo,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ComponentType,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
@@ -40,14 +38,14 @@ import { cn } from '../lib/utils'
 import {
   fileTabs,
   PANE_MIN_SIZE,
+  pageTab,
   rowFolder,
   setWorkspaceRoom,
   shownLayout,
+  terminalTabs,
   useAppStore,
-  type UiSession,
 } from '../store/app-store'
 import { browserTabIds, useBrowserStore } from '../store/browser-store'
-import { showsChat, useChatViews } from '../store/chat-view-store'
 import { useFilesStore } from '../store/files-store'
 import type { ProjectPageKind } from '../store/page-history'
 import {
@@ -58,7 +56,6 @@ import {
   movedDivider,
   nodeAt,
   paneBoxes,
-  sessionTab,
   tabTarget,
   type Box,
   type Divider,
@@ -66,18 +63,18 @@ import {
   type PaneTab,
   type Side,
 } from '../store/pane-layout'
+import { CARD_GAP } from '../store/row-sides'
 import { tabKey, tabStrip } from '../store/session-order'
 import { BrowserBody } from './browser/browser-pane'
-import { ChatView } from './chat-view/chat-view'
 import { FileBody, FileEditProvider } from './files/file-views'
-import { InfoBar } from './info-bar'
+import { CARD_CLASS } from './main-card'
 import { NewTabPage } from './new-tab-page'
+import { ResizeHandle, type Hold } from './resize-handle'
 import { ScheduledPage } from './scheduled/scheduled-page'
-import { SessionEnded } from './session-ended'
-import { DraggedTab, PaneTabs, type PaneEdges } from './session-tabs'
+import { SessionBody } from './session-body'
+import { DraggedTab, PaneTabs } from './session-tabs'
 import { TasksPage } from './tasks/tasks-page'
 import { ChangesPage } from './tasks/work-changes'
-import { TerminalView } from './terminal-view'
 
 /** A share of the room, as a CSS length. */
 function share(value: number): string {
@@ -89,19 +86,29 @@ function near(a: number, b: number): boolean {
   return Math.abs(a - b) < 1e-6
 }
 
+/** What each of two panes keeps from the line they share, which makes the gap between their cards. */
+const HALF_GAP = CARD_GAP / 2
+
+/**
+ * A stretch of the room, from the share `start` of it and `length` long, in
+ * CSS: less half a gap at each end that is not the room's own.
+ */
+function stretch(start: number, length: number): { start: string; length: string } {
+  const before = near(start, 0) ? 0 : HALF_GAP
+  const after = near(start + length, 1) ? 0 : HALF_GAP
+  return {
+    start: `calc(${share(start)} + ${before}px)`,
+    length: `calc(${share(length)} - ${before + after}px)`,
+  }
+}
+
 /**
  * The layout of a row of tabs as it shows: the one the store keeps for it,
  * holding just the tabs open there (see `shownLayout`).
  */
-function useShownLayout(strip: string): PaneLayout | null {
+export function useShownLayout(strip: string): PaneLayout | null {
   const raw = useAppStore((state) => state.layouts[strip])
-  const sessions = useAppStore(
-    useShallow((state) =>
-      state.sessions
-        .filter((session) => tabStrip(session) === strip)
-        .map((session) => sessionTab(tabKey(session))),
-    ),
-  )
+  const sessions = useAppStore(useShallow((state) => terminalTabs(state.sessions, strip)))
   const files = useFilesStore(useShallow((state) => fileTabs(state.folders, strip)))
   const browsers = useBrowserStore(
     useShallow((state) => browserTabIds(state.tabs, strip).map(browserTab)),
@@ -111,47 +118,6 @@ function useShownLayout(strip: string): PaneLayout | null {
     [raw, sessions, files, browsers],
   )
 }
-
-/**
- * A session shown in a pane: its terminal, or over it, where the user picked
- * that, the session as a chat (see `ChatView`), with the info bar under it
- * for a Claude Code session while it runs, and once it ended, why, with a
- * button that resumes it or closes it (see `SessionEnded`). The terminal, or
- * the chat, takes the keyboard focus while the pane is the focused one
- * (`focused`).
- */
-const SessionBody = memo(function SessionBody({
-  session,
-  focused,
-}: {
-  session: UiSession
-  focused: boolean
-}) {
-  const chat = useChatViews((state) => showsChat(state, session.id))
-  return (
-    <div
-      className="flex min-h-0 flex-1 flex-col"
-      data-testid="session"
-      data-session-id={session.id}
-      data-status={session.status}
-      data-tool={session.toolId}
-    >
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <TerminalView
-          key={session.id}
-          sessionId={session.id}
-          focused={focused && !chat}
-          covered={chat}
-        />
-        {chat && <ChatView key={`chat:${session.id}`} session={session} focused={focused} />}
-      </div>
-      {session.toolId === 'claude' && session.status !== 'exited' && (
-        <InfoBar key={`info-bar:${session.id}`} sessionId={session.id} />
-      )}
-      <SessionEnded session={session} />
-    </div>
-  )
-})
 
 /** The pages of a project's own, by the project's root. */
 const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string; focused: boolean }>> = {
@@ -231,12 +197,12 @@ const DROP_BOXES: Record<Side, CSSProperties> = {
 }
 
 /**
- * A pane: its tabs above, and the tab it shows below them. Pressing anywhere
- * in a pane that is not the focused one focuses it, and so does the keyboard
- * focus going into what it shows in another way, as by a right click, the Tab
- * key or files dropped on a terminal. While a tab is dragged over its body, a
- * box shows the half of it a new pane would take, fading in and moving from
- * one half to another as VS Code's does.
+ * A pane, in a card of its own: its tabs above, and the tab it shows below
+ * them. Pressing anywhere in a pane the user is not in focuses it, and so does
+ * the keyboard focus going into what it shows in another way, as by a right
+ * click, the Tab key or files dropped on a terminal. While a tab is dragged
+ * over its body, a box shows the half of it a new pane would take, fading in
+ * and moving from one half to another as VS Code's does.
  */
 function PaneView({
   strip,
@@ -245,9 +211,9 @@ function PaneView({
   tabs,
   active,
   focused,
-  split,
+  alone,
   folder,
-  filesShown,
+  buttons,
   drop,
 }: {
   strip: string
@@ -255,39 +221,31 @@ function PaneView({
   box: Box
   tabs: readonly PaneTab[]
   active: PaneTab | null
+  /** Whether the user is in it. */
   focused: boolean
-  /** Whether other panes show beside it. */
-  split: boolean
+  /** Whether nothing else shows beside it that the user can be in. */
+  alone: boolean
   folder: PanelFolder | null
-  filesShown: boolean
+  /** How many buttons lie over the top right end of the room. */
+  buttons: 0 | 1 | 2
   drop: Side | null
 }) {
   const focusPane = useAppStore((state) => state.focusPane)
   const selectTab = useAppStore((state) => state.selectTab)
   const { setNodeRef } = useDroppable({ id: `body:${paneId}`, data: { kind: 'body', paneId } })
-  const edges: PaneEdges = {
-    top: near(box.y, 0),
-    left: near(box.x, 0),
-    right: near(box.x + box.width, 1),
-  }
+  const atTop = near(box.y, 0)
+  const across = stretch(box.x, box.width)
+  const down = stretch(box.y, box.height)
   return (
     <div
-      className={cn(
-        'absolute flex min-h-0 min-w-0 flex-col bg-background',
-        !edges.left && 'border-l',
-        !edges.top && 'border-t',
-      )}
-      style={{
-        left: share(box.x),
-        top: share(box.y),
-        width: share(box.width),
-        height: share(box.height),
-      }}
+      className={cn(CARD_CLASS, 'absolute flex min-h-0 flex-col')}
+      style={{ left: across.start, width: across.length, top: down.start, height: down.length }}
       onPointerDownCapture={(event) => {
         if (focused || event.button !== 0) return
         if (event.target instanceof Element && event.target.closest('[data-pane-tab]')) return
         focusPane(strip, paneId)
       }}
+      data-card=""
       data-testid="pane"
       data-pane-id={paneId}
       data-focused={focused}
@@ -297,10 +255,10 @@ function PaneView({
         paneId={paneId}
         tabs={tabs}
         active={active}
-        focused={split ? focused : null}
+        focused={alone ? null : focused}
         folder={folder}
-        edges={edges}
-        filesShown={filesShown}
+        atTop={atTop}
+        buttons={atTop && near(box.x + box.width, 1) ? buttons : 0}
       />
       <div
         ref={setNodeRef}
@@ -335,12 +293,9 @@ function PaneView({
 }
 
 /**
- * A line between two neighbors in a split, 6px wide to the pointer. Dragging
- * it resizes them, each keeping at least room for a few tabs and a few lines;
- * a double click shares the split's room evenly. While the pointer is on it,
- * or it is held, a line shows over it; while it is held, the resize cursor
- * shows wherever the pointer is, and the terminals keep their size until it
- * is let go of.
+ * The handle in the gap between two neighbors in a split (see `ResizeHandle`):
+ * it resizes them, each keeping at least room for a few tabs and a few lines,
+ * and at first they share the split's room evenly.
  */
 function DividerHandle({
   strip,
@@ -356,101 +311,49 @@ function DividerHandle({
   const t = useMessages()
   const resizePanes = useAppStore((state) => state.resizePanes)
   const equalizePanes = useAppStore((state) => state.equalizePanes)
-  const setPaneResizing = useAppStore((state) => state.setPaneResizing)
-  const [held, setHeld] = useState(false)
-  const across = divider.axis === 'row'
-  const { box, position } = divider
+  const { path, index, axis, box, position } = divider
+  const across = axis === 'row'
+  const along = across ? stretch(box.y, box.height) : stretch(box.x, box.width)
+  const start = `calc(${share(position)} - ${HALF_GAP}px)`
 
-  const onPointerDown = (down: ReactPointerEvent<HTMLElement>) => {
-    if (down.button !== 0) return
-    const split = nodeAt(layout.root, divider.path)
+  const hold = (): Hold | null => {
+    const split = nodeAt(layout.root, path)
     const room = roomRef.current?.getBoundingClientRect()
-    if (split?.kind !== 'split' || room === undefined) return
-    down.preventDefault()
-    const handle = down.currentTarget
-    const { pointerId } = down
-    handle.setPointerCapture(pointerId)
-    const start = across ? down.clientX : down.clientY
-    const sizes = split.sizes
-    const size = { width: room.width, height: room.height }
-    const onMove = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) return
-      const delta = (across ? event.clientX : event.clientY) - start
-      const next = movedDivider(
-        layout,
-        divider.path,
-        divider.index,
-        sizes,
-        delta,
-        size,
-        PANE_MIN_SIZE,
-      )
-      if (next !== null) resizePanes(strip, divider.path, next)
+    if (split?.kind !== 'split' || room === undefined) return null
+    const { width, height } = room
+    return {
+      move(delta) {
+        const { sizes } = split
+        const next = movedDivider(
+          layout,
+          path,
+          index,
+          sizes,
+          delta,
+          { width, height },
+          PANE_MIN_SIZE,
+        )
+        if (next !== null) resizePanes(strip, path, next)
+      },
+      end() {},
     }
-    const onUp = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) return
-      handle.removeEventListener('pointermove', onMove)
-      handle.removeEventListener('pointerup', onUp)
-      handle.removeEventListener('pointercancel', onUp)
-      setHeld(false)
-      setPaneResizing(false)
-    }
-    handle.addEventListener('pointermove', onMove)
-    handle.addEventListener('pointerup', onUp)
-    handle.addEventListener('pointercancel', onUp)
-    setHeld(true)
-    setPaneResizing(true)
   }
 
   return (
-    <>
-      <div
-        role="separator"
-        aria-orientation={across ? 'vertical' : 'horizontal'}
-        aria-label={t.tabs.resizePanes}
-        className={cn(
-          'group/divider absolute z-30 touch-none select-none [app-region:no-drag]',
-          across ? 'cursor-col-resize' : 'cursor-row-resize',
-        )}
-        style={
-          across
-            ? {
-                left: `calc(${share(position)} - 3px)`,
-                top: share(box.y),
-                width: 6,
-                height: share(box.height),
-              }
-            : {
-                top: `calc(${share(position)} - 3px)`,
-                left: share(box.x),
-                height: 6,
-                width: share(box.width),
-              }
-        }
-        onPointerDown={onPointerDown}
-        onDoubleClick={() => equalizePanes(strip, divider.path)}
-        data-testid="pane-divider"
-        data-axis={divider.axis}
-      >
-        <div
-          className={cn(
-            'pointer-events-none absolute bg-foreground/25 opacity-0 transition-opacity duration-150 group-hover/divider:opacity-100',
-            held && 'opacity-100',
-            across ? 'inset-y-0 left-[3px] w-px' : 'inset-x-0 top-[3px] h-px',
-          )}
-        />
-      </div>
-      {held &&
-        createPortal(
-          <div
-            className={cn(
-              'fixed inset-0 z-[998] [app-region:no-drag]',
-              across ? 'cursor-col-resize' : 'cursor-row-resize',
-            )}
-          />,
-          document.body,
-        )}
-    </>
+    <ResizeHandle
+      axis={axis}
+      label={t.tabs.resizePanes}
+      value={position * 100}
+      hold={hold}
+      reset={() => equalizePanes(strip, path)}
+      className="absolute"
+      style={
+        across
+          ? { left: start, top: along.start, height: along.length }
+          : { top: start, left: along.start, width: along.length }
+      }
+      testId="pane-divider"
+    />
   )
 }
 
@@ -510,11 +413,12 @@ function tabName({ data }: Active | Over): string | undefined {
 }
 
 /**
- * The panes of a row of tabs, in the room the main area leaves beside the
- * file panel: each where its layout puts it, with 1px lines between them
- * that drag to resize them. A pane keeps its place in the page as panes are
- * split off it or removed, so the terminal it shows stays as it is. While a
- * pane is zoomed, it alone shows. A tab dragged within a row of tabs moves
+ * The panes of a row of tabs, on the main area's right side: each where its
+ * layout puts it, with a handle in the gap between two of them that resizes
+ * them. A pane keeps its place in the page as panes are split off it or
+ * removed, so the terminal it shows stays as it is. While a pane is zoomed, it
+ * alone shows. Without a layout, as while the side slides out once its last
+ * tab closed, there is one blank card. A tab dragged within a row of tabs moves
  * there, the others making room; dragged to another pane's row, it moves
  * there; dropped anywhere on a pane's body, it goes into a new pane split
  * off the side nearest to the pointer, as in Ghostty (see `dropSide`). The
@@ -524,15 +428,22 @@ function tabName({ data }: Active | Over): string | undefined {
 export function Workspace({
   strip,
   folder,
-  filesShown,
+  layout,
+  besideLeft,
+  buttons,
 }: {
   strip: string
   /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
-  filesShown: boolean
+  layout: PaneLayout | null
+  /** Whether the main area's left side shows too. */
+  besideLeft: boolean
+  /** How many buttons lie over its top right end. */
+  buttons: 0 | 1 | 2
 }) {
   const t = useMessages()
-  const layout = useShownLayout(strip)
+  // Whether the user is on this side.
+  const here = useAppStore((state) => pageTab(state, state.currentPage) !== null)
   const moveTab = useAppStore((state) => state.moveTab)
   const splitWithTab = useAppStore((state) => state.splitWithTab)
   const roomRef = useRef<HTMLDivElement>(null)
@@ -555,9 +466,10 @@ export function Workspace({
     return () => observer.disconnect()
   }, [])
 
-  if (layout === null) return <div ref={roomRef} className="relative min-h-0 flex-1" />
+  if (layout === null)
+    return <div ref={roomRef} className={cn(CARD_CLASS, 'flex-1')} data-card="" />
   const boxes = paneBoxes(layout)
-  const split = boxes.size > 1
+  const alone = boxes.size === 1 && !besideLeft
   const focused = focusedPane(layout)
   const tabsOf = (paneId: string) => drag?.items[paneId] ?? layout.panes[paneId]?.tabs ?? []
 
@@ -696,12 +608,7 @@ export function Workspace({
           setZone(null)
         }}
       >
-        {/* Clipped rather than hidden, so that nothing scrolls it. */}
-        <div
-          ref={roomRef}
-          className="relative min-h-0 flex-1 overflow-clip"
-          data-testid="workspace"
-        >
+        <div ref={roomRef} className="relative min-h-0 flex-1" data-testid="workspace">
           {/* In the order the panes were made, so that none moves in the page as others come and go. */}
           {Object.entries(layout.panes).map(([paneId, pane]) => {
             const box = boxes.get(paneId)
@@ -714,10 +621,10 @@ export function Workspace({
                 box={box}
                 tabs={tabsOf(paneId)}
                 active={pane.active}
-                focused={paneId === focused}
-                split={split}
+                focused={here && paneId === focused}
+                alone={alone}
                 folder={folder}
-                filesShown={filesShown}
+                buttons={buttons}
                 drop={zone?.paneId === paneId ? zone.side : null}
               />
             )
@@ -738,7 +645,7 @@ export function Workspace({
               <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
             )}
             <DragOverlay zIndex={999} dropAnimation={dropInRow ? defaultDropAnimation : null}>
-              {drag === null ? null : <DraggedTab strip={strip} tab={drag.tab} split={split} />}
+              {drag === null ? null : <DraggedTab strip={strip} tab={drag.tab} alone={alone} />}
             </DragOverlay>
           </>,
           document.body,

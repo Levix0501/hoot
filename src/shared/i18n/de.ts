@@ -142,6 +142,8 @@ export const de: Messages = {
     maximize: 'Maximieren',
     navigation: 'Navigation',
     toggleSidebar: 'Seitenleiste ein-/ausblenden',
+    toggleRightPanel: 'Rechten Bereich ein-/ausblenden',
+    resizeRightPanel: 'Breite des rechten Bereichs ändern',
     back: 'Zurück',
     forward: 'Vorwärts',
   },

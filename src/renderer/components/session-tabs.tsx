@@ -19,8 +19,6 @@ import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import {
   isFolderMissing,
-  newTabCloses,
-  rowFolder,
   shownSessionName,
   useAppStore,
   worktreeNameOf,
@@ -28,12 +26,13 @@ import {
 } from '../store/app-store'
 import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/browser-store'
 import { isUnsaved, useFilesStore } from '../store/files-store'
-import { newTabPage, type ProjectPageKind } from '../store/page-history'
+import type { ProjectPageKind } from '../store/page-history'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
-import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
+import { tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { Icon } from './icon'
+import { BUTTONS_ROOM_CLASS, CARD_HEADER_CLASS } from './main-card'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
@@ -54,15 +53,15 @@ export const TAB = `group/tab relative flex h-7 w-full min-w-0 items-center bg-b
 /**
  * A tab's icon and name, in a row, which ends early to leave room for the
  * tab's close button while that shows; the name is 13px, with the line height
- * of `text-sm`. Both are paler in a pane beside the focused one.
+ * of `text-sm`. Both are paler in a pane beside where the user is.
  */
 export const LABEL =
   'relative flex min-w-0 flex-1 items-center gap-2 text-[13px]/[calc(1.25/0.875)] group-data-[focused=false]/tabs:opacity-70'
 
 /**
  * The shade of the current tab and of the tab being dragged, and of another
- * under the pointer or while its context menu is open. Beside other panes, the
- * current tab of the focused one has a stronger shade.
+ * under the pointer or while its context menu is open. With something else
+ * beside it, the pane the user is in has a stronger one for its current tab.
  */
 export function TabShade({ shaded }: { shaded: boolean }) {
   return (
@@ -422,10 +421,10 @@ export function PageIcon({ favicon }: { favicon: string | null }) {
 
 /**
  * A pane's tab of a page: its icon and its name, where its close button shows
- * on the current tab and on another under the pointer, where it `closes`.
- * Pressing it shows its page, which takes the keyboard focus, and moving the
- * pointer 6px while pressing drags it; a middle click closes it. Its context
- * menu closes tabs (see `TabMenu`).
+ * on the current tab and on another under the pointer. Pressing it shows its
+ * page, which takes the keyboard focus, and moving the pointer 6px while
+ * pressing drags it; a middle click closes it. Its context menu closes tabs
+ * (see `TabMenu`).
  */
 function PageTab({
   strip,
@@ -436,14 +435,12 @@ function PageTab({
   icon,
   name,
   title,
-  closes = true,
   testId,
   ...props
 }: TabProps & {
   icon: ReactNode
   name: string
   title?: string
-  closes?: boolean
   testId: string
   [data: `data-${string}`]: string
 }) {
@@ -500,8 +497,7 @@ function PageTab({
             aria-selected={current}
             className={cn(
               LABEL,
-              current ? 'text-foreground' : 'text-foreground/70',
-              closes && (current ? 'pe-5' : 'group-hover/tab:pe-5'),
+              current ? 'pe-5 text-foreground' : 'text-foreground/70 group-hover/tab:pe-5',
             )}
           >
             {icon}
@@ -509,32 +505,30 @@ function PageTab({
               <ScrollingText data-testid={`${testId}-name`}>{name}</ScrollingText>
             </span>
           </div>
-          {closes && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className={cn(
-                `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
-                !current &&
-                  'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
-              )}
-              // Pressing it neither shows nor drags the tab, and leaves the
-              // keyboard focus where it is.
-              onPointerDown={(event) => event.stopPropagation()}
-              onMouseDown={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-              }}
-              onDoubleClick={(event) => event.stopPropagation()}
-              onClick={() => closeTab(strip, tab)}
-              aria-label={t.tabs.closePage}
-              data-testid={`${testId}-close`}
-            >
-              <Icon icon={Cancel01Icon} className="size-[10.86px] opacity-50" strokeWidth={2.06} />
-            </Button>
-          )}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              `absolute inset-y-0 end-1 my-auto size-5 rounded-[10px] bg-clip-border text-foreground transition-none hover:bg-accent dark:hover:bg-accent ${CORNERS}`,
+              !current &&
+                'pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100',
+            )}
+            // Pressing it neither shows nor drags the tab, and leaves the
+            // keyboard focus where it is.
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onClick={() => closeTab(strip, tab)}
+            aria-label={t.tabs.closePage}
+            data-testid={`${testId}-close`}
+          >
+            <Icon icon={Cancel01Icon} className="size-[10.86px] opacity-50" strokeWidth={2.06} />
+          </Button>
         </ContextMenuTrigger>
-        <TabMenu strip={strip} tab={tab} closes={closes} testId={`${testId}-context`} />
+        <TabMenu strip={strip} tab={tab} testId={`${testId}-context`} />
       </ContextMenu>
       <TabSeparator shown={separated} />
     </div>
@@ -588,12 +582,9 @@ function ChangesTab(props: TabProps) {
 }
 
 /** A pane's new tab, which has no icon until something opens in its place (see `NewTabPage`). */
-function NewTab({ id, projectRoot, ...props }: TabProps & { id: string; projectRoot: string }) {
+function NewTab(props: TabProps) {
   const t = useMessages()
-  const closes = useAppStore((state) =>
-    newTabCloses(state, newTabPage(rowFolder(props.strip, projectRoot), id)),
-  )
-  return <PageTab {...props} icon={null} name={t.newTab.title} closes={closes} testId="new-tab" />
+  return <PageTab {...props} icon={null} name={t.newTab.title} testId="new-tab-tab" />
 }
 
 /**
@@ -614,7 +605,7 @@ function PaneTabView(props: TabProps) {
     case 'changes':
       return <ChangesTab {...props} />
     case 'new-tab':
-      return <NewTab {...props} id={target.id} projectRoot={target.projectRoot} />
+      return <NewTab {...props} />
   }
 }
 
@@ -625,12 +616,12 @@ function PaneTabView(props: TabProps) {
 export function DraggedTab({
   strip,
   tab,
-  split,
+  alone,
 }: {
   strip: string
   tab: PaneTab
-  /** Whether several panes show. */
-  split: boolean
+  /** Whether its pane shows alone. */
+  alone: boolean
 }) {
   const t = useMessages()
   const target = tabTarget(tab)
@@ -650,7 +641,7 @@ export function DraggedTab({
         target.kind === 'file' ? 'w-36' : 'w-40',
       )}
       data-testid="session-tab-dragged"
-      data-focused={split || undefined}
+      data-focused={!alone || undefined}
     >
       <div className={TAB}>
         <TabShade shaded />
@@ -707,25 +698,16 @@ function NewTabButton({ folder, paneId }: { folder: PanelFolder; paneId: string 
   )
 }
 
-/** Where a pane lies in the room of its row's panes: whether it reaches its top, left and right edges. */
-export interface PaneEdges {
-  top: boolean
-  left: boolean
-  right: boolean
-}
-
 /**
- * The tabs of a pane, in a row above it, in the order dragging them sets. A
- * pane at the top of the room has them in the main area's top row, whose
- * blank parts drag the window; the right one leaves room there for the file
- * panel's button while the panel is hidden (the panel's own part of the row
- * has it while it shows). The tab the pane shows is the current one. A thin
- * line sets off two tabs next to each other when neither is the current one.
- * While several panes show, the focused one's tabs tell it from the others: its
+ * The tabs of a pane, in the row at the top of its card, in the order dragging
+ * them sets. The blank parts of that row drag the window in a pane at the top
+ * of the main area. The tab the pane shows is the current one. A thin line
+ * sets off two tabs next to each other when neither is the current one. With
+ * something else beside it, the tabs of the pane the user is in tell so: its
  * current tab has a stronger shade, and the tabs of the others are paler.
  * Right after the last tab of a folder's row comes a `+`, unless the folder
- * is missing: it opens a new tab, whose page offers another session in the
- * folder, a web page or a file of it (see `NewTabPage`). While the tabs do not
+ * is missing: it opens a new tab, whose page offers a Terminal session, a web
+ * page or a file of the folder (see `NewTabPage`). While the tabs do not
  * fit, they scroll, and the `+` stays at the end of the row; they fade out
  * toward an end of the row while more of them lie beyond it. An SVG or
  * Markdown file's tab, when the pane shows it, has a button at the row's right
@@ -739,19 +721,21 @@ export function PaneTabs({
   active,
   focused,
   folder,
-  edges,
-  filesShown,
+  atTop,
+  buttons,
 }: {
   strip: string
   paneId: string
   tabs: readonly PaneTab[]
   active: PaneTab | null
-  /** Whether the pane is the focused one; `null` while no other shows beside it. */
+  /** Whether the user is in the pane; `null` while nothing else shows beside it. */
   focused: boolean | null
   /** The folder of the row; `null` for the row of no folder. */
   folder: PanelFolder | null
-  edges: PaneEdges
-  filesShown: boolean
+  /** Whether the pane is at the top of the main area. */
+  atTop: boolean
+  /** How many buttons lie over the right end of its top row. */
+  buttons: 0 | 1 | 2
 }) {
   const t = useMessages()
   const listRef = useRef<HTMLDivElement>(null)
@@ -787,8 +771,16 @@ export function PaneTabs({
     observeTabs()
     const changes = new MutationObserver(observeTabs)
     changes.observe(list, { childList: true })
+    // The current tab stays in view as the row gets narrower, as it does also
+    // for the button of the file shown, once that is read.
+    const narrows = new ResizeObserver(() => {
+      const current = list.querySelector('[data-pane-tab]:has([aria-selected=true])')
+      current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    narrows.observe(list)
     list.addEventListener('scroll', update, { passive: true })
     return () => {
+      narrows.disconnect()
       resizes.disconnect()
       changes.disconnect()
       list.removeEventListener('scroll', update)
@@ -799,19 +791,14 @@ export function PaneTabs({
     <div
       ref={setNodeRef}
       className={cn(
-        'flex shrink-0 items-center gap-3 pl-2',
-        edges.top ? 'h-11.5 [app-region:drag]' : 'h-9',
-        !edges.top || !edges.right
-          ? 'pr-0'
-          : strip === CHAT_TABS
-            ? 'pr-[calc(--spacing(2)+var(--window-controls-width))]'
-            : filesShown
-              ? 'pr-0'
-              : 'pr-[calc(--spacing(10)+var(--window-controls-width))]',
+        CARD_HEADER_CLASS,
+        'gap-3 ps-2',
+        BUTTONS_ROOM_CLASS[buttons],
+        atTop && '[app-region:drag]',
       )}
       data-testid="pane-tabs"
     >
-      <div className="flex h-full min-w-0 flex-1 items-center pe-2">
+      <div className="flex h-full min-w-0 flex-1 items-center">
         <div className="relative flex h-full min-w-0 items-center">
           <SortableContext items={tabs as PaneTab[]} strategy={horizontalListSortingStrategy}>
             <div

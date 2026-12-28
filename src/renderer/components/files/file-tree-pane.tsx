@@ -14,9 +14,11 @@ import { api } from '../../lib/api'
 import { fileTreeShortcut } from '../../lib/file-tree-shortcuts'
 import { useMessages } from '../../lib/messages'
 import { listedProject } from '../../lib/sidebar-project'
+import { cn } from '../../lib/utils'
 import { placeBranch, useAppStore } from '../../store/app-store'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
 import { Icon } from '../icon'
+import { BUTTONS_ROOM_CLASS, CARD_HEADER_CLASS } from '../main-card'
 import { ProjectGlyph } from '../project-glyph'
 import {
   ContextMenu,
@@ -113,15 +115,6 @@ function dropFolder(event: DragEvent): string | null {
 }
 
 /**
- * While the file panel takes a new width that does not follow the pointer,
- * as when a double click on its edge gives it its default width back, it
- * slides to it as the sidebar does: in 200 ms, at an even pace. The page
- * says when (`data-file-panel-settling`).
- */
-export const SETTLING_WIDTH_CLASS =
-  'in-data-[file-panel-settling]:transition-[width] in-data-[file-panel-settling]:duration-200 in-data-[file-panel-settling]:ease-linear'
-
-/**
  * What the file panel's tree is of, above it: the icon of the folder's
  * project, its name and the branch checked out in the folder, all on one
  * line, cut off at the end when they do not fit, with the branch smaller and
@@ -129,12 +122,24 @@ export const SETTLING_WIDTH_CLASS =
  * up with the icons and the names of the tree's rows. The branch is left out
  * when there is none to tell.
  */
-function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelFolder }) {
+function FolderTitle({
+  folder: { projectRoot, worktreePath },
+  buttons,
+}: {
+  folder: PanelFolder
+  buttons: 1 | 2
+}) {
   const projects = useAppStore((state) => state.projects)
   const project = listedProject(projects, useComputers(), projectRoot)?.project
   const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
   return (
-    <div className="flex h-11.5 shrink-0 items-center gap-1.5 ps-4 pe-[calc(--spacing(12)+var(--window-controls-width))] text-sm">
+    <div
+      className={cn(
+        CARD_HEADER_CLASS,
+        'gap-1.5 ps-4 text-sm [app-region:drag]',
+        BUTTONS_ROOM_CLASS[buttons],
+      )}
+    >
       <ProjectGlyph icon={project?.icon ?? null} />
       <span className="min-w-0 truncate">
         <span data-user-text="" data-testid="file-tree-name">
@@ -172,10 +177,16 @@ function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelF
  * folder's row, which opens after a moment, or that of a file in it, and for the
  * folder itself onto a file at its top, or below the rows; ⌘Z (Ctrl+Z on Windows
  * and Linux) takes the last move back. Its keys are those of the platform's file
- * manager (see `fileTreeShortcut`). It is as wide as the page says
- * (`--file-tree-width`), or as the panel, in a page too narrow for that.
+ * manager (see `fileTreeShortcut`).
  */
-export function FileTreePane({ folder }: { folder: PanelFolder }) {
+export function FileTreePane({
+  folder,
+  buttons,
+}: {
+  folder: PanelFolder
+  /** How many buttons lie over the right end of its top row. */
+  buttons: 1 | 2
+}) {
   const t = useMessages()
   const tree = folderTree(folder)
   const requestDelete = useFilesStore((state) => state.requestDelete)
@@ -228,14 +239,8 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
     menu.selected.length > 1 && menu.selected.includes(menu.entry) ? menu.selected : [menu.entry]
 
   return (
-    <div
-      ref={pane}
-      className={`relative flex h-full w-(--file-tree-width) min-w-0 flex-col [--file-tree-width:inherit] ${SETTLING_WIDTH_CLASS}`}
-      data-testid="file-tree-pane"
-    >
-      {/* The panel's part of the window's top row, which drags the window. */}
-      <div className="absolute inset-x-0 top-0 h-11.5 [app-region:drag]" />
-      <FolderTitle folder={folder} />
+    <div ref={pane} className="flex min-w-0 flex-1 flex-col" data-testid="file-tree-pane">
+      <FolderTitle folder={folder} buttons={buttons} />
       <FileTreeToolbar folder={folder} />
       <ContextMenu
         onOpenChange={(menuOpen) => {

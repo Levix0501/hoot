@@ -133,6 +133,8 @@ export const zhCN: Messages = {
     maximize: '最大化',
     navigation: '导航',
     toggleSidebar: '切换侧边栏',
+    toggleRightPanel: '切换右侧面板',
+    resizeRightPanel: '调整右侧面板宽度',
     back: '后退',
     forward: '前进',
   },

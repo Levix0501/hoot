@@ -187,9 +187,11 @@ const CONTROL =
   'bg-background/95 shadow-[0_0_0_1px_var(--border),0_4px_16px_rgb(0_0_0/0.05)] backdrop-blur-xl dark:bg-popover'
 
 /** Round icon buttons side by side, as one control. */
-function ControlGroup({ children }: { children: ReactNode }) {
+function ControlGroup({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn('flex shrink-0 items-center gap-0.5 rounded-full p-0.5', CONTROL)}>
+    <div
+      className={cn('flex shrink-0 items-center gap-0.5 rounded-full p-0.5', CONTROL, className)}
+    >
       {children}
     </div>
   )
@@ -344,8 +346,9 @@ const NO_FILES: readonly ChangedFile[] = []
  * merged, Done, and what shows or hides the changed files; under it the
  * diffs, file after file, each under a head that folds it, and beside them
  * the changed files as a tree, where a click scrolls the diffs to a file.
- * Deleted files, and files without lines to show, start folded. It shows as
- * it was left when its tab shows again (see `ChangesView`).
+ * Deleted files, and files without lines to show, start folded. In a page
+ * narrower than 560px, the diffs have the tree's room. It shows as it was left
+ * when its tab shows again (see `ChangesView`).
  */
 export function ChangesPage({
   projectRoot,
@@ -466,7 +469,7 @@ export function ChangesPage({
           </IconControl>
         </ControlGroup>
         <NextButton projectRoot={projectRoot} worktreePath={worktreePath} merged={merged} />
-        <ControlGroup>
+        <ControlGroup className="@max-[560px]/changes:hidden">
           <IconControl
             label={filesOpen ? t.tasks.changes.hideFiles : t.tasks.changes.showFiles}
             pressed={filesOpen}
@@ -871,7 +874,7 @@ function ChangedFilesTree({
   return (
     <div
       ref={pane}
-      className="relative flex h-full max-w-3/5 shrink-0 border-l"
+      className="relative flex h-full max-w-3/5 shrink-0 border-l @max-[560px]/changes:hidden"
       style={{ width }}
       data-testid="changes-tree"
     >

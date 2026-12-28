@@ -149,20 +149,20 @@ function Toast({
 }
 
 /**
- * Where the toasts show: 2px below the first row of the page, 46px high,
- * inside the line of its card, which starts `cardTop` below the window's top;
- * and centered on the window, each as wide as what it says, up to 790px. A
+ * Where the toasts show: `top` below the window's top, which is 2px below the
+ * first row of the page, inside the line of its card; and centered on the
+ * window, each as wide as what it says, up to 790px. A
  * newer one comes in over the older ones in 300ms, and they stack behind it
  * until the pointer is on them; each goes after 5 seconds, which wait while
  * the pointer is on them.
  */
-export function Toasts({ cardTop }: { cardTop: number }) {
+export function Toasts({ top }: { top: number }) {
   const t = useMessages()
   return (
     <Toaster
       containerAriaLabel={t.common.notifications}
       position="top-center"
-      offset={{ top: cardTop + 49 }}
+      offset={{ top }}
       gap={8}
       duration={5000}
       swipeDirections={['right']}

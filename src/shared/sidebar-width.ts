@@ -4,8 +4,12 @@
  */
 export const SIDEBAR_WIDTH = { default: 275, min: 240, max: 520 } as const
 
-/** The narrowest the main area gets: in a narrow window, the sidebar narrows to leave it this. */
-export const MAIN_AREA_MIN_WIDTH = 240
+/**
+ * The narrowest the main area gets, the gap right of it included: in a narrow
+ * window, the sidebar narrows to leave it this, which the session on its left
+ * needs (see `LEFT_MIN_WIDTH`).
+ */
+export const MAIN_AREA_MIN_WIDTH = 360
 
 /**
  * Half the sidebar's narrowest width: its edge dragged closer than this to the

@@ -151,6 +151,8 @@ export const fr: Messages = {
     maximize: 'Agrandir',
     navigation: 'Navigation',
     toggleSidebar: 'Afficher ou masquer la barre latérale',
+    toggleRightPanel: 'Afficher ou masquer le panneau de droite',
+    resizeRightPanel: 'Redimensionner le panneau de droite',
     back: 'Précédent',
     forward: 'Suivant',
   },

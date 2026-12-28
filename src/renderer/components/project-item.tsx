@@ -15,8 +15,13 @@ import { isRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
-import { focusAfterOverlay, isSessionRunning, placeBranch, useAppStore } from '../store/app-store'
-import { tabStrip } from '../store/session-order'
+import {
+  focusAfterOverlay,
+  isSessionRunning,
+  markedStart,
+  placeBranch,
+  useAppStore,
+} from '../store/app-store'
 import { Icon } from './icon'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
@@ -247,10 +252,10 @@ export function ProjectMenuEntries({
  * The row of a project's own folder in the sidebar, whose first row names the
  * project: the branch checked out in the folder, or the abbreviated commit
  * while HEAD is on no branch; or where neither can be told, the project's icon
- * and name, and whether the folder is missing. A click on it shows a new tab in
- * the folder (see `NewTabPage`), and it is highlighted while one shows; the
- * rows of the project's sessions and worktrees are below it (see
- * `ProjectRows`). Pointing at it, or moving the keyboard focus into it, shows
+ * and name, and whether the folder is missing. A click on it shows the page a
+ * session in the folder is started from (see `StartPage`), and it is
+ * highlighted while that shows; the rows of the project's sessions and
+ * worktrees are below it (see `ProjectRows`). Pointing at it, or moving the keyboard focus into it, shows
  * its `⋯` button, which opens the same menu as a right click, and right of it,
  * unless the folder is missing, its `+`, which starts a session in the folder
  * as a worktree's `+` does in the worktree.
@@ -259,10 +264,8 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
   const t = useMessages()
   const missing = useAppStore((state) => state.projectFolders[project.root]?.missing === true)
   const branch = useAppStore((state) => placeBranch(state, project.root, null))
-  const current = useAppStore(
-    ({ currentPage: page }) => page?.kind === 'new-tab' && tabStrip(page.folder) === project.root,
-  )
-  const showNewTab = useAppStore((state) => state.showNewTab)
+  const current = useAppStore((state) => markedStart(state) === project.root)
+  const showStart = useAppStore((state) => state.showStart)
   const right = buttonsRight(false)
 
   return (
@@ -278,7 +281,7 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
           render={<button type="button" />}
           isActive={current}
           className={PLACE_ROW}
-          onClick={() => showNewTab(project.root)}
+          onClick={() => showStart(project.root)}
           data-testid="project-item-button"
         >
           {branch === null ? (

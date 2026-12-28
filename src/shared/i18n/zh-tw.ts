@@ -133,6 +133,8 @@ export const zhTW: Messages = {
     maximize: '最大化',
     navigation: '導覽',
     toggleSidebar: '顯示或隱藏側邊欄',
+    toggleRightPanel: '顯示或隱藏右側面板',
+    resizeRightPanel: '調整右側面板寬度',
     back: '上一頁',
     forward: '下一頁',
   },

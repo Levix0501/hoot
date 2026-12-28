@@ -182,20 +182,14 @@
 }
 
 /*
- * The widths of the sidebar, which its wrapper holds, and of the file panel,
- * which the page holds. Each changes at every move of the pointer while its
- * edge is dragged. A variable is handed down to everything inside its holder,
- * all of which would be styled again at each move: too slow beside a long
- * document. So these two are handed down only where that is asked for: by the
- * sidebar (below), by the file panel and its tree, and by what lies between
- * the sidebar and its wrapper (see `App`).
+ * The width of the sidebar, which its wrapper holds. It changes at every move
+ * of the pointer while the sidebar's edge is dragged. A variable is handed down
+ * to everything inside its holder, all of which would be styled again at each
+ * move: too slow beside a long document. So this one is handed down only where
+ * that is asked for: by the sidebar (below), and by what lies between the
+ * sidebar and its wrapper (see `App`).
  */
 @property --sidebar-width {
-  syntax: '*';
-  inherits: false;
-}
-
-@property --file-tree-width {
   syntax: '*';
   inherits: false;
 }
@@ -255,15 +249,6 @@
   body {
     overflow: hidden;
   }
-}
-
-/*
- * While an edge of the file panel is held, the pointer shows the resize
- * cursor wherever it is, and no text is selected.
- */
-:root[data-file-panel-resizing] * {
-  cursor: col-resize !important;
-  user-select: none;
 }
 
 /* The terminal's own scrollbar: a thin slider with round ends. */

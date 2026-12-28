@@ -7,44 +7,23 @@ const WIDTH = 160
 const HEIGHT = 100
 /** The radius of the window's corners. */
 const RADIUS = 6
-/** The main area's card on the window's frame, and the first tab, chosen, which runs into it. */
-const CARD = { left: 52, top: 15, right: 155, bottom: 95, radius: 7 }
-const TAB = { top: 5, right: 86, radius: 4 }
+/** Where the main area's cards are down the window's frame, and how tall the header of each is. */
+const CARD = { top: 12, bottom: 95, radius: 6, header: 13 }
 
-/** The line around the tab and the card, in one, from the tab's upper left corner clockwise. */
-const OUTLINE = [
-  `M${CARD.left} ${TAB.top + TAB.radius}`,
-  `a${TAB.radius} ${TAB.radius} 0 0 1 ${TAB.radius} ${-TAB.radius}`,
-  `H${TAB.right - TAB.radius}`,
-  `a${TAB.radius} ${TAB.radius} 0 0 1 ${TAB.radius} ${TAB.radius}`,
-  `V${CARD.top - TAB.radius}`,
-  `a${TAB.radius} ${TAB.radius} 0 0 0 ${TAB.radius} ${TAB.radius}`,
-  `H${CARD.right - CARD.radius}`,
-  `a${CARD.radius} ${CARD.radius} 0 0 1 ${CARD.radius} ${CARD.radius}`,
-  `V${CARD.bottom - CARD.radius}`,
-  `a${CARD.radius} ${CARD.radius} 0 0 1 ${-CARD.radius} ${CARD.radius}`,
-  `H${CARD.left + CARD.radius}`,
-  `a${CARD.radius} ${CARD.radius} 0 0 1 ${-CARD.radius} ${-CARD.radius}`,
-  'Z',
-].join('')
-
-/** Bars standing for the other tabs' names: where each starts along the row, and its length. */
-const TABS = [
-  [94, 16],
-  [118, 12],
-] as const
 /** Bars standing for the sidebar's rows: where each starts down the sidebar, and its length. */
 const SIDEBAR_ROWS = [
-  [20, 34],
-  [30, 24],
-  [40, 30],
-  [50, 20],
+  [20, 32],
+  [30, 23],
+  [40, 28],
+  [50, 19],
 ] as const
-/** Bars standing for the terminal's lines. */
-const TERMINAL_LINES = [
-  [26, 74],
-  [35, 52],
-  [44, 61],
+/**
+ * The main area's cards, the session's and the one beside it, with the
+ * lengths of the bars standing for the lines of their terminals.
+ */
+const CARDS = [
+  { left: 48, right: 109, lines: [44, 29, 37] },
+  { left: 112, right: 155, lines: [24, 30, 17] },
 ] as const
 
 /**
@@ -68,29 +47,37 @@ function WindowDrawing({ scheme, clipPath }: { scheme: ColorScheme; clipPath?: s
           className="fill-sidebar-foreground/30"
         />
       ))}
-      {TABS.map(([x, width]) => (
-        <rect
-          key={x}
-          x={x}
-          y={8}
-          width={width}
-          height={3}
-          rx={1.5}
-          className="fill-sidebar-foreground/25"
-        />
-      ))}
-      <path d={OUTLINE} strokeWidth={1} className="fill-background stroke-border" />
-      <rect x={58} y={8.5} width={18} height={3} rx={1.5} className="fill-foreground/50" />
-      {TERMINAL_LINES.map(([y, width]) => (
-        <rect
-          key={y}
-          x={CARD.left + 8}
-          y={y}
-          width={width}
-          height={3.5}
-          rx={1.75}
-          fill={terminal.brightBlack}
-        />
+      {CARDS.map(({ left, right, lines }) => (
+        <g key={left} strokeWidth={1}>
+          <rect
+            x={left}
+            y={CARD.top}
+            width={right - left}
+            height={CARD.bottom - CARD.top}
+            rx={CARD.radius}
+            className="fill-background stroke-border"
+          />
+          <path d={`M${left} ${CARD.top + CARD.header}H${right}`} className="stroke-border" />
+          <rect
+            x={left + 7}
+            y={CARD.top + 5}
+            width={18}
+            height={3}
+            rx={1.5}
+            className="fill-foreground/50"
+          />
+          {lines.map((width, index) => (
+            <rect
+              key={width}
+              x={left + 7}
+              y={CARD.top + CARD.header + 8 + index * 9}
+              width={width}
+              height={3.5}
+              rx={1.75}
+              fill={terminal.brightBlack}
+            />
+          ))}
+        </g>
       ))}
       <rect
         x={0.5}

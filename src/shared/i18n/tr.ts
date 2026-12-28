@@ -152,6 +152,8 @@ export const tr: Messages = {
     maximize: 'Ekranı Kapla',
     navigation: 'Gezinme',
     toggleSidebar: 'Kenar çubuğunu göster/gizle',
+    toggleRightPanel: 'Sağ paneli göster/gizle',
+    resizeRightPanel: 'Sağ paneli yeniden boyutlandır',
     back: 'Geri',
     forward: 'İleri',
   },

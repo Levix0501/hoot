@@ -7,10 +7,10 @@ import { getTool } from '../../shared/tools'
 import { useProjectAgentChoices, type AgentChoice } from '../lib/agent-choices'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
-import { focusNewTab, isFolderMissing, useAppStore } from '../store/app-store'
+import { focusOffers, isFolderMissing, offersId, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { lookAtFolder } from '../store/folder-listing'
-import { tabStrip } from '../store/session-order'
+import { newTabPage, startPage } from '../store/page-history'
 import { computerConnectionText } from './computer-group'
 import { Icon } from './icon'
 import { MarkedAgentIcon } from './provider-icon'
@@ -21,12 +21,12 @@ import { useComputers } from './use-sidebar-project'
 
 const PILL = 'h-9 w-full min-w-0 rounded-full border'
 
-/** What a new tab can become: an agent's session, a Terminal session, a web page or a file. */
+/** What can open in a page's place: an agent's session, a Terminal session, a web page or a file. */
 interface Offer {
   /** Its test id's end. */
   id: string
   label: ReactNode
-  /** Opens it in the tab's place; `null` for an agent still being checked for. */
+  /** Opens it; `null` for an agent still being checked for. */
   open: (() => void) | null
   /** Called as the pointer comes to it. */
   prepare?: () => void
@@ -74,30 +74,29 @@ function AgentLabel({ agent: { harness, mark, model, name, effort } }: { agent: 
 function Pill({
   offer: { id, label, open, prepare },
   digit,
-  apart,
   disabled,
+  testId,
 }: {
   offer: Offer
   digit: number
-  /** Whether it is set off from the one before it. */
-  apart: boolean
   disabled: boolean
+  /** The start of its test id. */
+  testId: string
 }) {
-  if (open === null) return <div className={PILL} data-testid="new-tab-agent-place" />
+  if (open === null) return <div className={PILL} data-testid={`${testId}-place`} />
   const key = digit <= 9 ? String(digit) : undefined
   return (
     <button
       type="button"
       className={cn(
         PILL,
-        apart && 'mt-2.5',
         'flex cursor-default items-center gap-2.5 ps-3.5 pe-1.5 text-left text-sm transition-colors outline-none select-none hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0',
       )}
       disabled={disabled}
       onClick={open}
       onPointerEnter={prepare}
       aria-keyshortcuts={key}
-      data-testid={`new-tab-${id}`}
+      data-testid={`${testId}-${id}`}
     >
       {label}
       {key !== undefined && (
@@ -131,62 +130,105 @@ function useBlocker({ projectRoot, worktreePath }: PanelFolder): string | null {
 }
 
 /**
- * The page of a new tab: a column of pills in the middle of it, one for each
- * agent, titled as in the menus, a Terminal session, a web page, a new
- * Markdown file and a file of the folder's. What is picked opens in the tab's
- * place, by a click or by the digit on its pill; the arrow keys go from one
- * pill to the next. While the agents are being found, as when Hoot has just
- * started, blank pills hold their places. When nothing can open in the
- * folder, a line under them says why.
+ * A page that offers what can open in a folder: a column of pills in the
+ * middle of it. One is picked by a click or by the digit on it; the arrow keys
+ * go from one to the next. While nothing can open in the folder, a line under
+ * them says why. The page takes the keyboard focus while the user is there.
  */
-export function NewTabPage({
-  folder,
+function OffersPage({
   id,
-  paneId,
+  folder,
+  title,
+  offers,
   focused,
+  testId,
 }: {
-  folder: PanelFolder
-  /** The tab's, by which the page is found to give it the keyboard focus. */
+  /** What the page is found by, to give it the keyboard focus (see `offersId`). */
   id: string
-  /** The pane that shows it. */
-  paneId: string
-  /** Whether that is the focused pane, whose page takes the keyboard focus. */
+  folder: PanelFolder
+  title: string
+  offers: readonly Offer[]
   focused: boolean
+  testId: string
 }) {
+  const blocker = useBlocker(folder)
+
+  useLayoutEffect(() => {
+    if (focused) focusOffers(id)
+  }, [focused, id])
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
+    const digit = digitOf(event)
+    if (digit !== null) {
+      event.preventDefault()
+      if (blocker === null) offers[digit - 1]?.open?.()
+      return
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const pills = [...event.currentTarget.querySelectorAll<HTMLElement>('button:enabled')]
+    const at = pills.findIndex((pill) => pill === document.activeElement)
+    const down = event.key === 'ArrowDown'
+    const next = at === -1 ? (down ? 0 : -1) : (at + (down ? 1 : -1)) % pills.length
+    pills.at(next)?.focus()
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label={title}
+      tabIndex={-1}
+      className="min-h-0 flex-1 overflow-y-auto bg-background text-foreground outline-none"
+      onKeyDown={onKeyDown}
+      data-offers={id}
+      data-testid={testId}
+    >
+      <div className="flex min-h-full items-center justify-center px-4 py-6">
+        <div className="flex w-80 max-w-full flex-col gap-2">
+          {offers.map((offer, index) => (
+            <Pill
+              key={offer.id}
+              offer={offer}
+              digit={index + 1}
+              disabled={blocker !== null}
+              testId={testId}
+            />
+          ))}
+          {blocker !== null && (
+            <p
+              className="pt-2 text-center text-[13px] text-pretty wrap-anywhere text-muted-foreground"
+              data-testid={`${testId}-blocker`}
+            >
+              {blocker}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The page an agent's session is started from, on the main area's left side:
+ * it offers the agents, titled as in the menus. While they are being found, as
+ * when Hoot has just started, blank pills hold their places.
+ */
+export function StartPage({ folder, focused }: { folder: PanelFolder; focused: boolean }) {
   const t = useMessages()
   const agents = useProjectAgentChoices(folder.projectRoot)
   const enabled = useAppStore(
     (state) => state.providers?.agents.filter((agent) => agent.enabled).length ?? 0,
   )
   const newWorktreeSession = useAppStore((state) => state.newWorktreeSession)
-  const newTerminalSession = useAppStore((state) => state.newTerminalSession)
-  const openBrowser = useAppStore((state) => state.openBrowser)
-  const startInPane = useAppStore((state) => state.startInPane)
-  const createMarkdown = useFilesStore((state) => state.createMarkdown)
-  const openFile = useAppStore((state) => state.openFile)
-  const startOpeningFile = useAppStore((state) => state.startOpeningFile)
   const showSettings = useAppStore((state) => state.showSettings)
-  const blocker = useBlocker(folder)
-  const { projectRoot, worktreePath } = folder
-  const strip = tabStrip(folder)
-
-  useLayoutEffect(() => {
-    if (focused) focusNewTab(id)
-  }, [focused, id])
-
-  // A session or a new file is made before it takes the page's place: a
-  // second click meanwhile makes no other.
+  // A session is made before it takes the page's place: a second click
+  // meanwhile makes no other.
   const make = useOneAtATime()
-  const startSession = (agentId: string) =>
-    startInPane(strip, paneId, () => newWorktreeSession(projectRoot, worktreePath, agentId))
-  const newMarkdown = async () => {
-    const path = await createMarkdown(folder)
-    if (path !== null) openFile(folder, path, { focus: true, paneId })
-  }
 
-  const isRemote = isRemotePath(projectRoot)
+  const isRemote = isRemotePath(folder.projectRoot)
   const places = agents === null && !isRemote ? Math.max(1, enabled) : 0
-  const sessions: Offer[] = [
+  const offers: Offer[] = [
     ...Array.from({ length: places }, (_, place) => ({
       id: `place-${place}`,
       label: null,
@@ -195,11 +237,12 @@ export function NewTabPage({
     ...(agents ?? []).map((agent) => ({
       id: `agent-${agent.id}`,
       label: <AgentLabel agent={agent} />,
-      open: () => void make(() => startSession(agent.id)),
+      open: () =>
+        void make(() => newWorktreeSession(folder.projectRoot, folder.worktreePath, agent.id)),
     })),
   ]
   if (agents?.length === 0 && !isRemote) {
-    sessions.push({
+    offers.push({
       id: 'set-up',
       label: (
         <OfferLabel icon={<Icon icon={BotIcon} className="size-4" />} name={t.common.setUpAgent} />
@@ -207,7 +250,50 @@ export function NewTabPage({
       open: () => showSettings('agents'),
     })
   }
-  const others: Offer[] = [
+  return (
+    <OffersPage
+      id={offersId(startPage(folder))}
+      folder={folder}
+      title={t.common.newSession}
+      offers={offers}
+      focused={focused}
+      testId="start-page"
+    />
+  )
+}
+
+/**
+ * The page of a new tab: it offers a Terminal session, a web page, a new
+ * Markdown file and a file of the folder's, which open in the tab's place.
+ */
+export function NewTabPage({
+  folder,
+  id,
+  paneId,
+  focused,
+}: {
+  folder: PanelFolder
+  /** The tab's. */
+  id: string
+  /** The pane that shows it. */
+  paneId: string
+  focused: boolean
+}) {
+  const t = useMessages()
+  const newTerminalSession = useAppStore((state) => state.newTerminalSession)
+  const openBrowser = useAppStore((state) => state.openBrowser)
+  const createMarkdown = useFilesStore((state) => state.createMarkdown)
+  const openFile = useAppStore((state) => state.openFile)
+  const startOpeningFile = useAppStore((state) => state.startOpeningFile)
+  // A new file is made before it takes the page's place: a second click
+  // meanwhile makes no other.
+  const make = useOneAtATime()
+  const newMarkdown = async () => {
+    const path = await createMarkdown(folder)
+    if (path !== null) openFile(folder, path, { focus: true, paneId })
+  }
+
+  const offers: Offer[] = [
     {
       id: 'terminal',
       label: (
@@ -216,7 +302,7 @@ export function NewTabPage({
           name={getTool('shell').label}
         />
       ),
-      open: () => newTerminalSession(projectRoot, worktreePath),
+      open: () => newTerminalSession(folder.projectRoot, folder.worktreePath),
     },
     {
       id: 'browser',
@@ -247,56 +333,14 @@ export function NewTabPage({
       prepare: () => lookAtFolder(folder),
     },
   ]
-  const offers = [...sessions, ...others]
-
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
-    const digit = digitOf(event)
-    if (digit !== null) {
-      event.preventDefault()
-      if (blocker === null) offers[digit - 1]?.open?.()
-      return
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    const pills = [...event.currentTarget.querySelectorAll<HTMLElement>('button:enabled')]
-    const at = pills.findIndex((pill) => pill === document.activeElement)
-    const down = event.key === 'ArrowDown'
-    const next = at === -1 ? (down ? 0 : -1) : (at + (down ? 1 : -1)) % pills.length
-    pills.at(next)?.focus()
-  }
-
   return (
-    <div
-      role="group"
-      aria-label={t.newTab.title}
-      tabIndex={-1}
-      className="min-h-0 flex-1 overflow-y-auto bg-background text-foreground outline-none"
-      onKeyDown={onKeyDown}
-      data-new-tab={id}
-      data-testid="new-tab-page"
-    >
-      <div className="flex min-h-full items-center justify-center px-4 py-6">
-        <div className="flex w-80 max-w-full flex-col gap-2">
-          {offers.map((offer, index) => (
-            <Pill
-              key={offer.id}
-              offer={offer}
-              digit={index + 1}
-              apart={index > 0 && index === sessions.length}
-              disabled={blocker !== null}
-            />
-          ))}
-          {blocker !== null && (
-            <p
-              className="pt-2 text-center text-[13px] text-pretty wrap-anywhere text-muted-foreground"
-              data-testid="new-tab-blocker"
-            >
-              {blocker}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
+    <OffersPage
+      id={offersId(newTabPage(folder, id))}
+      folder={folder}
+      title={t.newTab.title}
+      offers={offers}
+      focused={focused}
+      testId="new-tab"
+    />
   )
 }

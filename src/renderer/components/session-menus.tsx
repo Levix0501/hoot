@@ -164,10 +164,48 @@ function ChatEntry({ sessionId, testId }: { sessionId: string; testId: string })
 }
 
 /**
- * The context menu of an open session's tab: what shows the session as a
- * chat, or its terminal again (see `ChatEntry`), what every menu of a session
- * starts with (see `SessionMenuEntries`), and what closes tabs (see
- * `TabMenu`).
+ * The context menu of the title of the session on the main area's left side:
+ * what shows the session as a chat, or its terminal again (see `ChatEntry`),
+ * what every menu of a session starts with (see `SessionMenuEntries`), and
+ * Close, which takes it away.
+ */
+export function SessionTitleMenu({
+  session,
+  renames,
+}: {
+  session: UiSession
+  /** Whether it has Rename…: not where the title is another name than the session's. */
+  renames: boolean
+}) {
+  const t = useMessages()
+  const requestCloseSession = useAppStore((state) => state.requestCloseSession)
+  const chat = useChatViews((state) => hasChat(state, session.id))
+  const testId = 'session-title-context'
+  return (
+    <ContextMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
+      <ChatEntry sessionId={session.id} testId={testId} />
+      <SessionMenuEntries
+        components={contextMenuParts}
+        session={menuSession(session)}
+        renames={renames}
+        testId={testId}
+      />
+      {(renames || session.savedSessionId !== null || chat) && <ContextMenuSeparator />}
+      <ContextMenuItem
+        variant="destructive"
+        onClick={() => requestCloseSession(session.id)}
+        data-testid={`${testId}-close`}
+      >
+        <Icon icon={Cancel01Icon} />
+        {t.common.close}
+      </ContextMenuItem>
+    </ContextMenuContent>
+  )
+}
+
+/**
+ * The context menu of the tab of an open Terminal session: Rename…, and what
+ * closes tabs (see `TabMenu`).
  */
 export function SessionTabMenu({
   session,

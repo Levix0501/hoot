@@ -12,6 +12,7 @@ import {
   focusPane,
   isNewTab,
   layoutTabs,
+  leastWidth,
   movedDivider,
   neighborPane,
   newLayout,
@@ -21,7 +22,6 @@ import {
   paneOf,
   paneOrder,
   placeTab,
-  placeTabBeside,
   projectPageTab,
   removePane,
   removeTab,
@@ -30,6 +30,7 @@ import {
   sessionTab,
   shownTab,
   splitPane,
+  stopZoom,
   tabProject,
   tabShownAfter,
   tabsInRange,
@@ -124,67 +125,6 @@ describe('openTab', () => {
     expect(focusedPane(layout)).toBe('p1')
     expect(layout.panes.p1).toEqual({ tabs: [a, c], active: c })
     expect(openTab(layout, f, 'p3')).toBe(layout)
-  })
-})
-
-describe('placeTabBeside', () => {
-  const t = fileTab('/G', 'docs/beside.md')
-
-  it('splits a pane off the right of the only pane, and shows the tab there', () => {
-    const layout = placeTabBeside(onePane(a, b), t, 'p2')
-    expect(paneOrder(layout)).toEqual(['p1', 'p2'])
-    expect(layout.root).toMatchObject({ kind: 'split', axis: 'row', sizes: [0.5, 0.5] })
-    expect(layout.panes.p1).toEqual({ tabs: [a, b], active: a })
-    expect(layout.panes.p2).toEqual({ tabs: [t], active: t })
-    expect(focusedPane(layout)).toBe('p2')
-  })
-
-  it('puts the tab last in the pane right of the focused one', () => {
-    const layout = placeTabBeside(focusPane(twoPanes(), 'p1'), t, 'p3')
-    expect(paneOrder(layout)).toEqual(['p1', 'p2'])
-    expect(layout.panes.p2).toEqual({ tabs: [b, t], active: t })
-    expect(focusedPane(layout)).toBe('p2')
-  })
-
-  it('splits a pane off the right of the focused pane when none is right of it', () => {
-    // [p1 | p2], p2 focused: a third pane right of it.
-    const layout = placeTabBeside(twoPanes(), t, 'p3')
-    expect(paneOrder(layout)).toEqual(['p1', 'p2', 'p3'])
-    expect(layout.panes.p3).toEqual({ tabs: [t], active: t })
-  })
-
-  it('takes the neighbor sharing most of the right edge', () => {
-    // [p1 | [p2 / p3]], the right column split 0.3 / 0.7: p3 is beside most of p1.
-    const column = placeTab(splitPane(focusPane(twoPanes(), 'p2'), 'p2', 'bottom', 'p3'), c, 'p3')
-    const sized = resizeSplit(column, [1], [0.3, 0.7])
-    const layout = placeTabBeside(focusPane(sized, 'p1'), t, 'p4')
-    expect(layout.panes.p3).toEqual({ tabs: [c, t], active: t })
-    expect(layout.panes.p4).toBeUndefined()
-  })
-
-  it('puts the tab in the focused pane while it shows a tab opened beside', () => {
-    const opened = placeTabBeside(onePane(a), b, 'p2', () => false)
-    const layout = placeTabBeside(opened, t, 'p3', (tab) => tab === b)
-    expect(paneOrder(layout)).toEqual(['p1', 'p2'])
-    expect(layout.panes.p2).toEqual({ tabs: [b, t], active: t })
-  })
-
-  it('takes the place of a new tab that shows where the tab goes', () => {
-    // [p1 | p2], p2 showing a new tab: from p1 and, as one opened beside before, from p2.
-    const beside = placeTab(twoPanes(), n, 'p2')
-    const opened = placeTabBeside(focusPane(beside, 'p1'), t, 'p3')
-    expect(opened.panes.p2).toEqual({ tabs: [b, t], active: t })
-    expect(placeTabBeside(beside, t, 'p3', (tab) => tab === n).panes.p2).toEqual({
-      tabs: [b, t],
-      active: t,
-    })
-  })
-
-  it('opens beside a zoomed pane, which no longer is', () => {
-    const zoomed = toggleZoom(focusPane(twoPanes(), 'p1'))
-    const layout = placeTabBeside(zoomed, t, 'p3')
-    expect(layout.zoomed).toBeNull()
-    expect(layout.panes.p2!.active).toBe(t)
   })
 })
 
@@ -364,7 +304,14 @@ describe('boxes and dividers', () => {
     expect([...paneBoxes(zoomed).keys()]).toEqual(['p2'])
     expect(dividers(zoomed)).toEqual([])
     expect(toggleZoom(zoomed).zoomed).toBeNull()
-    expect(toggleZoom(onePane(a)).zoomed).toBeNull()
+  })
+
+  it('zooms the only pane too, over what is beside the panes', () => {
+    const zoomed = toggleZoom(onePane(a))
+    expect(zoomed.zoomed).toBe('p1')
+    expect(stopZoom(zoomed)).toEqual(onePane(a))
+    const layout = twoPanes()
+    expect(stopZoom(layout)).toBe(layout)
   })
 })
 
@@ -395,6 +342,23 @@ describe('movedDivider', () => {
       movedDivider(twoPanes(), [], 0, [0.5, 0.5], 50, { width: 300, height: 600 }, min),
     ).toEqual([0.5, 0.5])
     expect(movedDivider(twoPanes(), [0], 0, [0.5, 0.5], 50, room, min)).toBeNull()
+  })
+})
+
+describe('leastWidth', () => {
+  const min = { width: 240, height: 160 }
+
+  it('adds up panes side by side, and takes the widest of those one above the other', () => {
+    expect(leastWidth(onePane(a), min)).toBe(240)
+    expect(leastWidth(twoPanes(), min)).toBe(480)
+    // [p1 | [p2 / p3]]
+    const column = placeTab(splitPane(twoPanes(), 'p2', 'bottom', 'p3'), c, 'p3')
+    expect(leastWidth(column, min)).toBe(480)
+    expect(leastWidth(placeTab(splitPane(column, 'p3', 'right', 'p4'), f, 'p4'), min)).toBe(720)
+  })
+
+  it('is that of the zoomed pane, which shows alone', () => {
+    expect(leastWidth(toggleZoom(twoPanes()), min)).toBe(240)
   })
 })
 

@@ -10,8 +10,6 @@ import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/
 interface MenuTab {
   strip: string
   tab: PaneTab
-  /** Whether it closes, as all but some new tabs do (see `newTabCloses`). */
-  closes?: boolean
   /** The prefix of the items' test ids. */
   testId: string
 }
@@ -21,7 +19,7 @@ interface MenuTab {
  * tab as its close button does, and the same for the other tabs of its pane,
  * for those right of it, and for all of them. What closes none is dimmed.
  */
-function CloseTabItems({ strip, tab, closes = true, testId }: MenuTab) {
+function CloseTabItems({ strip, tab, testId }: MenuTab) {
   const t = useMessages()
   const closeTab = useAppStore((state) => state.closeTab)
   const closeTabRange = useAppStore((state) => state.closeTabRange)
@@ -30,15 +28,11 @@ function CloseTabItems({ strip, tab, closes = true, testId }: MenuTab) {
   const [can] = useState(() => {
     const layout = layoutIn(useAppStore.getState(), strip)
     const has = (range: TabRange) => layout !== null && tabsInRange(layout, tab, range).length > 0
-    return { closeTab: closes, closeOthers: has('others'), closeToTheRight: has('right') }
+    return { closeOthers: has('others'), closeToTheRight: has('right') }
   })
   return (
     <>
-      <ContextMenuItem
-        disabled={!can.closeTab}
-        onClick={() => closeTab(strip, tab)}
-        data-testid={`${testId}-close`}
-      >
+      <ContextMenuItem onClick={() => closeTab(strip, tab)} data-testid={`${testId}-close`}>
         <Icon icon={Cancel01Icon} />
         {t.menu.closeTab}
       </ContextMenuItem>
@@ -60,7 +54,6 @@ function CloseTabItems({ strip, tab, closes = true, testId }: MenuTab) {
       </ContextMenuItem>
       <ContextMenuItem
         inset
-        disabled={!can.closeTab}
         onClick={() => closeTabRange(strip, tab, 'all')}
         data-testid={`${testId}-close-all`}
       >

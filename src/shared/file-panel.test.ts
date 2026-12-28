@@ -1,28 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { draggedPanelEdge, fileTreeWidthWithin } from './file-panel'
+import { draggedTreeWidth, fileTreeWidthWithin } from './file-panel'
 
-// In a page 1000 pixels wide, the panes keep 360 of them, which leaves the
-// tree up to 639 beside its line: more than its widest, 480.
-
-describe('draggedPanelEdge', () => {
-  it('follows the pointer within the tree limits', () => {
-    expect(draggedPanelEdge(250, 500, 450, 1000)).toBe(300)
-    expect(draggedPanelEdge(250, 500, 530, 1000)).toBe(220)
-    expect(draggedPanelEdge(250, 500, 0, 4000)).toBe(480)
-    expect(draggedPanelEdge(250, 500, 600, 1000)).toBe(200)
+describe('draggedTreeWidth', () => {
+  it('follows the edge within the limits', () => {
+    expect(draggedTreeWidth(300, 1000)).toBe(300)
+    expect(draggedTreeWidth(300.4, 1000)).toBe(300)
+    expect(draggedTreeWidth(900, 1000)).toBe(480)
+    expect(draggedTreeWidth(150, 1000)).toBe(200)
   })
 
-  it('leaves the panes their narrowest width', () => {
-    // 700 wide: the panes keep 350, the tree gets up to 349.
-    expect(draggedPanelEdge(250, 500, 300, 700)).toBe(349)
+  it('leaves what is beside the tree its room, but never goes below 200', () => {
+    expect(draggedTreeWidth(450, 349)).toBe(349)
+    expect(draggedTreeWidth(450, 120)).toBe(200)
   })
 
-  it('hides the panel once dragged narrower than half the narrowest tree', () => {
-    expect(draggedPanelEdge(250, 500, 650, 1000)).toBe(200)
-    expect(draggedPanelEdge(250, 500, 651, 1000)).toBeNull()
-    // A tree squeezed below its narrowest width counts from that width.
-    expect(draggedPanelEdge(150, 500, 600, 1000)).toBe(200)
-    expect(draggedPanelEdge(150, 500, 601, 1000)).toBeNull()
+  it('hides the tree once dragged narrower than half its narrowest width', () => {
+    expect(draggedTreeWidth(100, 1000)).toBe(200)
+    expect(draggedTreeWidth(99, 1000)).toBeNull()
+    expect(draggedTreeWidth(-40, 1000)).toBeNull()
   })
 })
 

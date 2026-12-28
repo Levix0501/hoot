@@ -156,6 +156,8 @@ export const ptBR: Messages = {
     maximize: 'Maximizar',
     navigation: 'Navegação',
     toggleSidebar: 'Mostrar/ocultar barra lateral',
+    toggleRightPanel: 'Mostrar/ocultar painel direito',
+    resizeRightPanel: 'Redimensionar painel direito',
     back: 'Voltar',
     forward: 'Avançar',
   },

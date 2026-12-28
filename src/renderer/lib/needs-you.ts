@@ -19,19 +19,19 @@ export interface CallingSession extends StampedSession {
 }
 
 /**
- * The sessions of `sessions` that call for the user (see `CALLING`), but the
- * one with the id `openId`, which the user has open: those that call soonest
+ * The sessions of `sessions` that call for the user (see `CALLING`), but
+ * those that the user has open, by their ids (`open`): those that call soonest
  * first, and of those that call as soon, the one that has for longest.
  */
 export function sessionsCalling<Session extends CallingSession>(
   sessions: readonly Session[],
-  openId: string | null,
+  open: ReadonlySet<string>,
 ): Session[] {
   const since = (session: Session) => session.stateSince ?? session.createdAt
   return sessions
     .flatMap((session) => {
       const soon = CALLING[sessionState(session)]
-      return soon === undefined || session.id === openId ? [] : [{ session, soon }]
+      return soon === undefined || open.has(session.id) ? [] : [{ session, soon }]
     })
     .toSorted((a, b) => a.soon - b.soon || since(a.session) - since(b.session))
     .map(({ session }) => session)

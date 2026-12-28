@@ -137,6 +137,8 @@ export const ja: Messages = {
     maximize: '最大化',
     navigation: 'ナビゲーション',
     toggleSidebar: 'サイドバーの表示/非表示',
+    toggleRightPanel: '右パネルの表示/非表示',
+    resizeRightPanel: '右パネルの幅を変更',
     back: '戻る',
     forward: '進む',
   },

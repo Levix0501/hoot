@@ -3,8 +3,8 @@ import { isRemotePath, parseRemotePath } from '../../shared/remote'
 import { api } from '../lib/api'
 import { rich, useMessages } from '../lib/messages'
 import {
-  filePanelSlide,
-  filePanelSlideEnded,
+  rightSideSlide,
+  rightSideSlideEnded,
   sidebarSlide,
   sidebarSlideEnded,
 } from '../lib/sidebar-slide'
@@ -14,7 +14,6 @@ import {
   leaveShownTerminal,
   useAppStore,
 } from '../store/app-store'
-import { useFilesStore } from '../store/files-store'
 import { useRemoteStore } from '../store/remote-store'
 import { droppedPathsText } from '../terminal/dropped-paths'
 import { drawWithWebgl } from '../terminal/webgl-renderer'
@@ -22,37 +21,25 @@ import { drawWithWebgl } from '../terminal/webgl-renderer'
 /** Sessions whose process start has been requested, so it is requested only once. */
 const launchedSessions = new Set<string>()
 
+/** Whether the sidebar's edge, or a handle between the main area's cards, is held. */
+function edgeHeld(): boolean {
+  const { sidebarResizing, paneResizing } = useAppStore.getState()
+  return sidebarResizing || paneResizing
+}
+
 /**
- * Whether the terminal's size is changing: while the sidebar's edge is
- * dragged, while the sidebar slides, while the file panel's edge is dragged,
- * while the file panel slides, and while a line between panes is dragged.
+ * Whether the terminal's size is changing: while an edge is held (see
+ * `edgeHeld`), and while the sidebar or the main area's right side slides.
  */
 function sidebarMoving(): boolean {
-  return (
-    useAppStore.getState().sidebarResizing ||
-    sidebarSlide().length > 0 ||
-    useFilesStore.getState().resizing ||
-    filePanelSlide().length > 0 ||
-    useAppStore.getState().paneResizing
-  )
+  return edgeHeld() || sidebarSlide().length > 0 || rightSideSlide().length > 0
 }
 
-/** Resolves once the file panel's edge is let go of. */
-function filePanelResizeEnded(): Promise<void> {
+/** Resolves once the edge held is let go of. */
+function edgeReleased(): Promise<void> {
   return new Promise((resolve) => {
-    const unsubscribe = useFilesStore.subscribe((state) => {
-      if (state.resizing) return
-      unsubscribe()
-      resolve()
-    })
-  })
-}
-
-/** Resolves once the sidebar's edge, or the line between panes held, is let go of. */
-function appResizeEnded(): Promise<void> {
-  return new Promise((resolve) => {
-    const unsubscribe = useAppStore.subscribe((state) => {
-      if (state.sidebarResizing || state.paneResizing) return
+    const unsubscribe = useAppStore.subscribe(() => {
+      if (edgeHeld()) return
       unsubscribe()
       resolve()
     })
@@ -62,11 +49,9 @@ function appResizeEnded(): Promise<void> {
 /** Resolves once the terminal's size has stopped changing. */
 async function sidebarSettled(): Promise<void> {
   while (sidebarMoving()) {
-    const { sidebarResizing, paneResizing } = useAppStore.getState()
-    if (sidebarResizing || paneResizing) await appResizeEnded()
-    else if (useFilesStore.getState().resizing) await filePanelResizeEnded()
+    if (edgeHeld()) await edgeReleased()
     else if (sidebarSlide().length > 0) await sidebarSlideEnded()
-    else await filePanelSlideEnded()
+    else await rightSideSlideEnded()
   }
 }
 
@@ -162,10 +147,10 @@ export const TerminalView = memo(function TerminalView({
     // Fill the area, which may have changed size while the session was not
     // shown; the session's computer counts this pane from now on.
     fit()
-    // While the sidebar or the file panel slides in or out, or an edge of
-    // either is dragged, the area changes width on every frame: the grid
-    // keeps its size until they are in place, then takes the area's new size
-    // at once, so that its program redraws once.
+    // While the sidebar or the main area's right side slides in or out, or an
+    // edge is dragged, the area changes size on every frame: the grid keeps
+    // its size until they are in place, then takes the area's new size at
+    // once, so that its program redraws once.
     let shown = true
     let waiting = false
     const observer = new ResizeObserver(() => {

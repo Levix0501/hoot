@@ -33,6 +33,7 @@ function setup(
       toggleSidebar: () => calls.push('toggleSidebar'),
       filePanelOpen: options.filePanelOpen ?? false,
       toggleFilePanel: () => calls.push('toggleFilePanel'),
+      toggleChat: () => calls.push('toggleChat'),
     },
     options.platform,
   )
@@ -211,6 +212,15 @@ describe('appMenuTemplate', () => {
     }
   })
 
+  it('shows a session as a chat, or its terminal again, from the View menu, with Cmd+Shift+J', () => {
+    const { template, calls } = setup()
+    const view = submenu(template.find((item) => item.label === 'View'))
+    const item = view.find((entry) => entry.accelerator === 'CmdOrCtrl+Shift+J')
+    expect(item?.label).toBe('Toggle Chat')
+    click(item)
+    expect(calls).toEqual(['toggleChat'])
+  })
+
   it('has no Agents menu on any platform', () => {
     const { template } = setup()
     expect(template.map((item) => item.label ?? item.role)).not.toContain('Agents')
@@ -263,6 +273,7 @@ describe('appMenuTemplate', () => {
           toggleSidebar: () => {},
           filePanelOpen: false,
           toggleFilePanel: () => {},
+          toggleChat: () => {},
           quitAndEndSessions: () => calls.push('quitAndEndSessions'),
         },
         platform,

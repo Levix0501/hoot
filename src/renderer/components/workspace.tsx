@@ -47,6 +47,7 @@ import {
   type UiSession,
 } from '../store/app-store'
 import { browserTabIds, useBrowserStore } from '../store/browser-store'
+import { showsChat, useChatViews } from '../store/chat-view-store'
 import { useFilesStore } from '../store/files-store'
 import type { ProjectPageKind } from '../store/page-history'
 import {
@@ -67,6 +68,7 @@ import {
 } from '../store/pane-layout'
 import { tabKey, tabStrip } from '../store/session-order'
 import { BrowserBody } from './browser/browser-pane'
+import { ChatView } from './chat-view/chat-view'
 import { FileBody, FileEditProvider } from './files/file-views'
 import { InfoBar } from './info-bar'
 import { NewTabPage } from './new-tab-page'
@@ -111,10 +113,12 @@ function useShownLayout(strip: string): PaneLayout | null {
 }
 
 /**
- * A session shown in a pane: its terminal, with the info bar under it for a
- * Claude Code session while it runs, and once it ended, why, with a button
- * that resumes it or closes it (see `SessionEnded`). The terminal takes the
- * keyboard focus while the pane is the focused one (`focused`).
+ * A session shown in a pane: its terminal, or over it, where the user picked
+ * that, the session as a chat (see `ChatView`), with the info bar under it
+ * for a Claude Code session while it runs, and once it ended, why, with a
+ * button that resumes it or closes it (see `SessionEnded`). The terminal, or
+ * the chat, takes the keyboard focus while the pane is the focused one
+ * (`focused`).
  */
 const SessionBody = memo(function SessionBody({
   session,
@@ -123,6 +127,7 @@ const SessionBody = memo(function SessionBody({
   session: UiSession
   focused: boolean
 }) {
+  const chat = useChatViews((state) => showsChat(state, session.id))
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
@@ -131,7 +136,15 @@ const SessionBody = memo(function SessionBody({
       data-status={session.status}
       data-tool={session.toolId}
     >
-      <TerminalView key={session.id} sessionId={session.id} focused={focused} />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <TerminalView
+          key={session.id}
+          sessionId={session.id}
+          focused={focused && !chat}
+          covered={chat}
+        />
+        {chat && <ChatView key={`chat:${session.id}`} session={session} focused={focused} />}
+      </div>
       {session.toolId === 'claude' && session.status !== 'exited' && (
         <InfoBar key={`info-bar:${session.id}`} sessionId={session.id} />
       )}

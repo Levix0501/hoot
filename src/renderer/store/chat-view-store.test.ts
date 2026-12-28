@@ -1,0 +1,275 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChatViewEvent, ChatViewRow, ChatViewSendResult } from '../../shared/chat-view'
+import type { ChatViewState } from '../../shared/ipc'
+
+/** The input box of the session's agent, and what it does with what is sent. */
+const box = { text: '' as string | null, takes: true, sends: 'sent' as ChatViewSendResult }
+let tell: (sessionId: string, events: ChatViewEvent[]) => void = () => {}
+let listed: Promise<Record<string, ChatViewState>> = Promise.resolve({})
+
+/** Where the files dropped on the chat or pasted there are; one pasted is in none. */
+const paths: Record<string, string> = { 'shot.png': '/me/a shot.png', 'app.ts': '/me/app.ts' }
+
+const api = {
+  droppedPathQuoting: 'posix',
+  pathForFile: (file: File) => paths[file.name] ?? '',
+  addChatViewPicture: vi.fn<
+    (sessionId: string, type: string, bytes: Uint8Array) => Promise<string>
+  >(async () => '/work/.hoot/tmp/media/pasted-1.png'),
+  listChatViews: () => listed,
+  onChatViewEvents: (listener: typeof tell) => {
+    tell = listener
+  },
+  openChatView: vi.fn<(sessionId: string, rows: number) => void>(),
+  closeChatView: vi.fn<(sessionId: string) => void>(),
+  getChatViewDraft: async () => box.text,
+  setChatViewDraft: async (_sessionId: string, text: string) => {
+    if (box.takes) box.text = text
+    return box.takes
+  },
+  sendChatViewMessage: vi.fn<(sessionId: string, text: string) => Promise<ChatViewSendResult>>(
+    async () => box.sends,
+  ),
+}
+const toast = { error: vi.fn<(title: string, options: object) => void>() }
+
+vi.mock('../lib/api', () => ({ api }))
+vi.mock('../lib/toast', () => ({ toast }))
+
+const execCommand = vi.fn<(command: string, showUi: boolean, value: string) => void>()
+vi.stubGlobal('document', { querySelector: () => null, execCommand })
+
+const {
+  addChatFiles,
+  forgetChat,
+  hasEarlier,
+  keptChats,
+  sendChatMessage,
+  setChatDraft,
+  showChat,
+  showEarlier,
+  showsChat,
+  startChatViews,
+  toggleChat,
+  useChatViews,
+} = await import('./chat-view-store')
+
+const ID = 'session-1'
+const row = (text: string, role: ChatViewRow['role'] = 'user'): ChatViewRow => ({
+  id: text,
+  role,
+  text,
+})
+const rows = (...given: ChatViewRow[]): ChatViewEvent => ({
+  type: 'rows',
+  rows: given,
+  reset: false,
+  earlier: false,
+})
+const available = (is: boolean): ChatViewEvent => ({ type: 'available', available: is })
+const view = () => useChatViews.getState().views[ID]!
+const draft = () => useChatViews.getState().drafts[ID]
+const shows = () => showsChat(useChatViews.getState(), ID)
+const sending = () => view().sending.map(({ text }) => text)
+/** Lets what was begun with the agent's input box come to its end. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  Object.assign(box, { text: '', takes: true, sends: 'sent' })
+  listed = Promise.resolve({})
+  useChatViews.setState({ views: {}, shown: [], drafts: {} })
+  startChatViews()
+})
+
+/** The session, as one that can be shown as a chat, and is. */
+async function shownAsChat(): Promise<void> {
+  await settled()
+  tell(ID, [available(true)])
+  showChat(ID, true)
+  await settled()
+}
+
+it('takes from what was kept what it can tell', () => {
+  expect(keptChats({ shown: ['a', 3], drafts: { a: 'half', b: null } })).toEqual({
+    shown: ['a'],
+    drafts: { a: 'half' },
+  })
+  for (const kept of [null, 'x', 3, [], { shown: 'a', drafts: 'b' }]) {
+    expect(keptChats(kept)).toEqual({ shown: [], drafts: {} })
+  }
+})
+
+describe('the chats there are', () => {
+  it('are those listed as the window starts, with what was told since', async () => {
+    const state: ChatViewState = { status: 'busy', waitingFor: null, turn: 't1', asks: [] }
+    listed = Promise.resolve({ [ID]: state })
+    startChatViews()
+    tell(ID, [{ type: 'state', status: 'idle', waitingFor: null, turn: null }])
+    expect(useChatViews.getState().views).toEqual({})
+    await settled()
+    expect(view()).toMatchObject({ available: true, content: { status: 'idle', turn: null } })
+  })
+
+  it('show as chats again whose agents connect only now, where the user picked that', async () => {
+    useChatViews.setState({ shown: [ID] })
+    await settled()
+    expect(shows()).toBe(false)
+    tell(ID, [available(true)])
+    expect(shows()).toBe(true)
+    expect(api.openChatView).toHaveBeenCalledExactlyOnceWith(ID, 400)
+  })
+
+  it('are only switched to where there is one', async () => {
+    await settled()
+    toggleChat(ID)
+    expect(shows()).toBe(false)
+    tell(ID, [available(true)])
+    toggleChat(ID)
+    expect(shows()).toBe(true)
+    toggleChat(ID)
+    expect(shows()).toBe(false)
+    expect(api.closeChatView).toHaveBeenCalledExactlyOnceWith(ID)
+  })
+
+  it('leave nothing behind once their session is gone', async () => {
+    await shownAsChat()
+    setChatDraft(ID, 'half')
+    forgetChat(ID)
+    expect(useChatViews.getState()).toEqual({ views: {}, shown: [], drafts: {} })
+  })
+
+  it('show more from further back, up to a limit', async () => {
+    await shownAsChat()
+    tell(ID, [{ type: 'rows', rows: [row('a')], reset: true, earlier: true }])
+    expect(hasEarlier(view())).toBe(true)
+    showEarlier(ID)
+    expect(api.openChatView).toHaveBeenLastCalledWith(ID, 800)
+    for (let more = 0; more < 20; more += 1) showEarlier(ID)
+    expect(api.openChatView).toHaveBeenLastCalledWith(ID, 4_000)
+    expect(hasEarlier(view())).toBe(false)
+  })
+})
+
+describe('what the user is writing', () => {
+  it('goes along from the terminal into the chat and back', async () => {
+    box.text = 'half a thought'
+    await shownAsChat()
+    expect(draft()).toBe('half a thought')
+    expect(box.text).toBe('')
+    setChatDraft(ID, 'half a thought, and more')
+    showChat(ID, false)
+    await settled()
+    expect(box.text).toBe('half a thought, and more')
+    expect(draft()).toBeUndefined()
+  })
+
+  it('stays in the chat where the terminal takes no text', async () => {
+    await shownAsChat()
+    setChatDraft(ID, 'half')
+    box.takes = false
+    showChat(ID, false)
+    await settled()
+    expect(draft()).toBe('half')
+  })
+
+  it('is left in the terminal too where it names a picture pasted there, which goes with it', async () => {
+    box.text = '[Image #1] look'
+    await shownAsChat()
+    expect([draft(), box.text]).toEqual(['[Image #1] look', '[Image #1] look'])
+    // Taken out in the chat, it is out of the terminal as well.
+    setChatDraft(ID, '')
+    showChat(ID, false)
+    await settled()
+    expect(box.text).toBe('')
+  })
+
+  it('stays where it is as the user goes back at once', async () => {
+    await shownAsChat()
+    setChatDraft(ID, 'half')
+    showChat(ID, false)
+    showChat(ID, true)
+    await settled()
+    expect([draft(), box.text]).toEqual(['half', ''])
+  })
+})
+
+describe('files', () => {
+  it('go with the message: pictures as such, the path of any other where the caret is', async () => {
+    await shownAsChat()
+    setChatDraft(ID, 'Look')
+    const pasted = new File(['png'], 'image.png', { type: 'image/png' })
+    await addChatFiles(ID, [new File([], 'shot.png'), new File([], 'app.ts'), pasted])
+    expect(draft()).toBe('Look @"/me/a shot.png" @/work/.hoot/tmp/media/pasted-1.png')
+    expect(execCommand).toHaveBeenCalledExactlyOnceWith('insertText', false, '/me/app.ts ')
+    expect(api.addChatViewPicture).toHaveBeenCalledExactlyOnceWith(
+      ID,
+      'image/png',
+      new Uint8Array([112, 110, 103]),
+    )
+    // The same one again.
+    await addChatFiles(ID, [new File([], 'shot.png')])
+    expect(draft()).toBe('Look @"/me/a shot.png" @/work/.hoot/tmp/media/pasted-1.png')
+  })
+
+  it('that cannot be saved are said not to be added', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    api.addChatViewPicture.mockRejectedValueOnce(new Error('No space left.'))
+    await shownAsChat()
+    await addChatFiles(ID, [new File(['png'], 'image.png', { type: 'image/png' })])
+    expect(draft()).toBeUndefined()
+    expect(toast.error).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a message sent', () => {
+  it('shows at once, until it is in the conversation', async () => {
+    await shownAsChat()
+    setChatDraft(ID, 'First\n')
+    sendChatMessage(ID)
+    setChatDraft(ID, 'Second')
+    sendChatMessage(ID)
+    expect(sending()).toEqual(['First', 'Second'])
+    expect(draft()).toBeUndefined()
+    await settled()
+    expect(api.sendChatViewMessage.mock.calls).toEqual([
+      [ID, 'First'],
+      [ID, 'Second'],
+    ])
+    tell(ID, [rows(row('First'))])
+    expect(sending()).toEqual(['Second'])
+    // An answer is no message.
+    tell(ID, [rows(row('Yes', 'assistant'))])
+    expect(sending()).toEqual(['Second'])
+    tell(ID, [{ type: 'queued', texts: ['Second'] }])
+    expect(sending()).toEqual([])
+  })
+
+  it('is not one of spaces alone', async () => {
+    await shownAsChat()
+    setChatDraft(ID, ' \n')
+    sendChatMessage(ID)
+    await settled()
+    expect(api.sendChatViewMessage).not.toHaveBeenCalled()
+  })
+
+  it('goes back where it was written if the agent does not take it, before what was written since', async () => {
+    await shownAsChat()
+    for (const result of ['refused', 'unsent'] as const) {
+      box.sends = result
+      setChatDraft(ID, 'First')
+      sendChatMessage(ID)
+      setChatDraft(ID, 'Second')
+      await settled()
+      expect(sending()).toEqual([])
+      expect(draft()).toBe('First\nSecond')
+    }
+    expect(toast.error).toHaveBeenCalledTimes(2)
+    // Its pictures stay after all of the text.
+    setChatDraft(ID, 'First @/me/a.png')
+    sendChatMessage(ID)
+    setChatDraft(ID, 'Second @/me/b.png')
+    await settled()
+    expect(draft()).toBe('First\nSecond @/me/a.png @/me/b.png')
+  })
+})

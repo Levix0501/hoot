@@ -14,6 +14,8 @@ import {
 } from '../lib/info-bar'
 import { useMessages } from '../lib/messages'
 import { formatGigabytes, formatPercent } from '../lib/usage'
+import { hasChat, showChat, showsChat, useChatViews } from '../store/chat-view-store'
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 /** How often the bar reads its session's report again. */
@@ -184,24 +186,54 @@ function Contents({ contents }: { contents: InfoBarContents }) {
   )
 }
 
+/** What shows a session as its terminal or as a chat; nothing for one that has no chat. */
+function ViewSwitch({ sessionId }: { sessionId: string }) {
+  const t = useMessages()
+  const available = useChatViews((state) => hasChat(state, sessionId))
+  const chat = useChatViews((state) => showsChat(state, sessionId))
+  if (!available) return null
+  return (
+    <Tabs
+      className="shrink-0"
+      value={chat ? 'chat' : 'terminal'}
+      onValueChange={(value) => showChat(sessionId, value === 'chat')}
+      data-testid="view-switch"
+    >
+      <TabsList className="h-7! rounded-md p-0.5">
+        <TabsTrigger value="terminal" className="rounded-sm px-2 text-xs">
+          {t.sessions.terminal}
+        </TabsTrigger>
+        <TabsTrigger value="chat" className="rounded-sm px-2 text-xs">
+          {t.chatView.chat}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  )
+}
+
 /**
- * The bar under a Claude Code session's terminal: the model the session runs
- * and its effort level, and how full its context window is, as the plugin
- * Hoot gives Claude Code reports them (see `InfoBarReport`), then how much of
- * the computer's memory is in use. All of it shows at once, once all of it is
- * known (see `infoBarContents`), lined up with the terminal's text. It is as
- * high as the sidebar's footer, so that at the window's bottom it lines up
- * with Settings. Shown for one session only: a bar for another session is
- * another bar, keyed by it.
+ * The bar under a Claude Code session's terminal, or its chat: the model the
+ * session runs and its effort level, and how full its context window is, as
+ * the plugin Hoot gives Claude Code reports them (see `InfoBarReport`), then
+ * how much of the computer's memory is in use. All of it shows at once, once
+ * all of it is known (see `infoBarContents`), lined up with the terminal's
+ * text; at the bar's end is what switches between the two (see
+ * `ViewSwitch`). It is as high as the sidebar's footer, so that at the
+ * window's bottom it lines up with Settings. Shown for one session only: a
+ * bar for another session is another bar, keyed by it.
  */
 export function InfoBar({ sessionId }: { sessionId: string }) {
   const contents = infoBarContents(useInfoBarReport(sessionId), useSystemMemory())
   return (
     <div
-      className="flex h-11.5 shrink-0 items-center gap-4 bg-background px-3.5 text-[13px] text-muted-foreground"
+      className="flex h-11.5 shrink-0 items-center gap-4 bg-background pr-2 pl-3.5 text-[13px] text-muted-foreground"
       data-testid="info-bar"
     >
-      {contents !== null && <Contents contents={contents} />}
+      {/* One line high: what has no room on it goes to the next, out of sight, so none is cut. */}
+      <div className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-4 overflow-hidden">
+        {contents !== null && <Contents contents={contents} />}
+      </div>
+      <ViewSwitch sessionId={sessionId} />
     </div>
   )
 }

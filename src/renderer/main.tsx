@@ -12,6 +12,7 @@ import { api } from './lib/api'
 import { useAppStore } from './store/app-store'
 import { startAutoStart } from './store/auto-start'
 import { useBuiltins } from './store/builtins-store'
+import { startChatViews } from './store/chat-view-store'
 import { useLanguageStore } from './store/language-store'
 import { useRemoteStore } from './store/remote-store'
 import { loadTerminalFont } from './terminal/terminal-font'
@@ -53,6 +54,7 @@ async function start(): Promise<void> {
   ])
   render(<App />)
   startAutoStart()
+  startChatViews()
   useBuiltins
     .getState()
     .initialize()

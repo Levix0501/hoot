@@ -2,7 +2,8 @@ import { rmSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { quote } from 'shell-quote'
-import { agentLaunchArguments } from '../../shared/launch-command'
+import { claudeHasChatView } from '../../shared/chat-view'
+import { agentLaunchArguments, skipsPermissions } from '../../shared/launch-command'
 import type { AgentLaunchSettings } from '../../shared/launch-settings'
 import { HOOK_EVENTS, HOOT_ENV, MODEL_SWITCH_EVENT } from '../../shared/hoot-cli'
 import { issueFirstMessage, type Issue } from '../../shared/issues'
@@ -126,6 +127,8 @@ export interface LaunchContext {
    * managed settings forbid it (see `forbidsPluginFolders`).
    */
   claudeCodePlugin(env: Env): Promise<string | null>
+  /** The folder it loads the plugin of the chat view from, as above. */
+  claudeCodeChatPlugin(env: Env): Promise<string | null>
   /** The folder of the plugin Hoot gives OpenCode (see `openCodePluginFolder`). */
   openCodePlugin: string
   /** The file of the extension Hoot gives Pi (see `piExtensionFile`). */
@@ -241,6 +244,9 @@ export interface ClaudeSessionNote {
   effortLevel: string | null
 }
 
+/** How long the user may take to answer in the chat view, in seconds: a day. */
+const ASK_TIMEOUT_S = 24 * 60 * 60
+
 /**
  * The settings Hoot adds to every Claude Code session it starts, with
  * `--settings`, on top of the user's own: a hook for each of `HOOK_EVENTS`,
@@ -254,17 +260,33 @@ export interface ClaudeSessionNote {
  * `claudeSessionEnv`), which takes precedence over the user's and the
  * project's settings, and the model and effort level it starts with (see
  * `ClaudeSessionNote`), in place of any those settings save: a model or an
- * effort level the session's command picks takes precedence over these.
+ * effort level the session's command picks takes precedence over these. In a
+ * session with a chat view (`chat`), also a hook that waits for the user's
+ * answer there to what Claude Code asks, while the terminal asks it too.
  */
 export function claudeCodeSettings(
   hoot: string,
   env: Record<string, string> | null = null,
   note: ClaudeSessionNote = { model: '', effortLevel: null },
+  chat: { skips: boolean } | null = null,
 ): Record<string, unknown> {
   const hook = { type: 'command', command: quote([hoot, 'hook']), async: true }
+  const asks =
+    chat === null
+      ? []
+      : [
+          {
+            type: 'command',
+            command: quote([hoot, 'ask', ...(chat.skips ? ['--skips'] : [])]),
+            timeout: ASK_TIMEOUT_S,
+          },
+        ]
   return {
     hooks: Object.fromEntries(
-      [...HOOK_EVENTS, MODEL_SWITCH_EVENT].map((event) => [event, [{ hooks: [hook] }]]),
+      [...HOOK_EVENTS, MODEL_SWITCH_EVENT].map((event) => [
+        event,
+        [{ hooks: event === 'PermissionRequest' ? [hook, ...asks] : [hook] }],
+      ]),
     ),
     ...(env === null
       ? {}
@@ -355,6 +377,7 @@ async function writeClaudeSettings(
   cwd: string,
   agent: AgentLaunchSettings,
   note: ClaudeSessionNote,
+  chat: { skips: boolean } | null,
 ): Promise<string> {
   const provider = context.provider
   const env =
@@ -366,7 +389,7 @@ async function writeClaudeSettings(
           await context.claudeUserVariables(cwd),
           (id) => catalogModelOf(context.catalogs(), 'claude', provider, id),
         )
-  const settings = claudeCodeSettings(path.join(context.hoot.binDirectory, 'hoot'), env, note)
+  const settings = claudeCodeSettings(path.join(context.hoot.binDirectory, 'hoot'), env, note, chat)
   const file = claudeSettingsFilePath(context.settingsFolder, context.hoot.sessionId)
   try {
     await fs.mkdir(context.settingsFolder, { recursive: true, mode: 0o700 })
@@ -677,9 +700,11 @@ export async function agentCommandOf(
  * Hoot gives it, where it may load one (see `LaunchContext.claudeCodePlugin`),
  * which writes what the session's info bar shows to a file its environment
  * names, as it does the effort level the session starts at where Hoot picks
- * one (see `claudeStartEffort`); the cleanup removes that file too. Codex also
- * runs without its shared background server, and on a provider of the user's,
- * with a catalog of the provider's models (see `codexSessionCatalog`).
+ * one (see `claudeStartEffort`); the cleanup removes that file too; and one
+ * that is new enough, the plugin of the chat view (see `claudeHasChatView`).
+ * Codex also runs without its shared background server, and on a provider of
+ * the user's, with a catalog of the provider's models (see
+ * `codexSessionCatalog`).
  * Antigravity CLI gets the folder of Hoot's hooks (see `antigravityArguments`).
  * Pi gets Hoot's extension, and on a provider of the user's the file of that
  * provider, which the cleanup removes (see `PiSessionProvider`). OpenCode gets
@@ -773,8 +798,24 @@ export async function resolveLaunch(
   let infoBarFile: string | null = null
   if (tool.id === 'claude') {
     const plugin = await context.claudeCodePlugin(login.env)
+    const chatPlugin =
+      plugin !== null && claudeHasChatView(await context.agentVersion(tool.id, found, login.env))
+        ? await context.claudeCodeChatPlugin(login.env)
+        : null
+    const own = agentLaunchArguments({
+      tool: tool.id,
+      yoloMode: launch.yoloMode,
+      settings: agent,
+      hookArguments: [],
+    })
     const note = claudeSessionNote(context, agent)
-    settingsFile = await writeClaudeSettings(context, cwd, agent, note)
+    settingsFile = await writeClaudeSettings(
+      context,
+      cwd,
+      agent,
+      note,
+      chatPlugin === null ? null : { skips: skipsPermissions(own) },
+    )
     hookArguments = ['--settings', settingsFile]
     // Not ones inherited from another session's, as by a Hoot run from it.
     delete env[HOOT_ENV.infoBarFile]
@@ -782,6 +823,7 @@ export async function resolveLaunch(
     if (plugin !== null) {
       infoBarFile = infoBarFilePath(context.settingsFolder, context.hoot.sessionId)
       hookArguments = [...hookArguments, '--plugin-dir', plugin]
+      if (chatPlugin !== null) hookArguments = [...hookArguments, '--plugin-dir', chatPlugin]
       env[HOOT_ENV.infoBarFile] = infoBarFile
       const effort = claudeStartEffort(agent, note)
       if (effort !== null) env[HOOT_ENV.infoBarEffort] = effort

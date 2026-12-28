@@ -656,6 +656,55 @@ const stopInput = (tasks: unknown[]) =>
 const withTasks = (name: string, tasks: unknown) =>
   hookEventOf(Buffer.from(JSON.stringify({ hook_event_name: name, background_tasks: tasks })))
 
+/** What the session's chat view asks the user now. */
+const asks = () => hoot.chatViews.list()['gamma-session']?.asks ?? []
+
+/** Connects the plugin of the session's chat view, as it does itself. */
+const connect = () =>
+  hoot.chatViews.next(
+    'gamma-session',
+    { connection: null, view: null },
+    new AbortController().signal,
+  )
+
+describe('hoot ask', () => {
+  const stdin = JSON.stringify({
+    hook_event_name: 'PermissionRequest',
+    tool_name: 'Bash',
+    tool_input: { command: 'ls' },
+  })
+  it("prints the decision the user gives in the session's chat view", async () => {
+    await connect()
+    const asked = run(['ask', '--skips'], { stdin })
+    await expect.poll(() => asks().length).toBe(1)
+    expect(asks()[0]).toMatchObject({ tool: 'Bash', input: { command: 'ls' } })
+    hoot.chatViews.answer('gamma-session', asks()[0]!.id, { allow: true })
+    const { code, stdout, stderr } = await asked
+    expect({ code, stderr }).toEqual({ code: 0, stderr: '' })
+    expect(JSON.parse(stdout)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PermissionRequest',
+        decision: { behavior: 'allow' },
+      },
+    })
+  })
+
+  it('prints nothing where the terminal is to ask alone', async () => {
+    const nothing = { code: 0, stdout: '', stderr: '' }
+    // A session without a chat view.
+    expect(await run(['ask'], { stdin })).toEqual(nothing)
+    expect(await run(['ask'], { stdin: 'not JSON' })).toEqual(nothing)
+    // Answered in the terminal.
+    await connect()
+    const asked = run(['ask'], { stdin })
+    await expect.poll(() => asks().length).toBe(1)
+    hoot.chatViews.forget('gamma-session')
+    expect(await asked).toEqual(nothing)
+    await hoot.server.stop()
+    expect(await run(['ask'], { stdin })).toEqual(nothing)
+  })
+})
+
 describe('hoot hook', () => {
   it("reports to Hoot each event Hoot takes, from the hook's input, with when hoot started, and prints nothing", async () => {
     for (const event of [

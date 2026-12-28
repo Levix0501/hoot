@@ -24,6 +24,12 @@ import {
 import { APPEARANCES } from '../shared/appearance'
 import type { ExtensionButton, TurnExtensionResult } from '../shared/browser-extensions'
 import {
+  MAX_CHAT_VIEW_ROWS,
+  type ChatViewAnswer,
+  type ChatViewCommand,
+  type ChatViewSendResult,
+} from '../shared/chat-view'
+import {
   MAX_PROMPT_TEXT_LENGTH,
   MAX_SKILL_DESCRIPTION_LENGTH,
   MAX_SKILL_INSTRUCTIONS_LENGTH,
@@ -169,6 +175,7 @@ import {
 import { givenIssueMedia, type IssueMediaStore } from './issues/issue-media'
 import {
   ISSUE_MEDIA_SCHEME,
+  issueMediaExtension,
   issueMediaNameOf,
   issueMediaNames,
   issueMediaPaths,
@@ -211,6 +218,8 @@ import {
   type AgentLaunch,
   type SentIssue,
 } from './session/launch'
+import type { ChatViews } from './session/chat-views'
+import { saveGivenPicture } from './session/given-picture'
 import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
 import type { SessionStartRequests } from './session/session-starts'
@@ -298,6 +307,8 @@ export interface IpcDependencies {
    * its info bar (see `InfoBarReport`); `null` before it reported anything.
    */
   readInfoBar(sessionId: string): Promise<InfoBarReport | null>
+  /** The chat views of this computer's sessions. */
+  chatViews: ChatViews
   worktrees: WorktreeService
   /** The merges of worktrees by their own agents, which Hoot follows up. */
   worktreeMerges: WorktreeMerges
@@ -382,6 +393,15 @@ const submoduleArguments = z.tuple([
   z.array(z.object({ relativePath: z.string(), base: z.string().min(1) })).max(1_000),
 ])
 const writeArguments = z.tuple([sessionId, z.string(), z.boolean().optional()])
+const chatViewText = z.tuple([sessionId, z.string().max(MAX_PROMPT_LENGTH)])
+const chatViewAnswer = z.union([
+  z.strictObject({ allow: z.literal(false) }),
+  z.strictObject({
+    allow: z.literal(true),
+    always: z.boolean().optional(),
+    answers: z.record(z.string(), z.string()).optional(),
+  }),
+]) satisfies z.ZodType<ChatViewAnswer>
 const resizeArguments = z.tuple([sessionId, terminalDimension, terminalDimension])
 const newIssue = z.object({
   projectId: rowId.nullable(),
@@ -1722,6 +1742,47 @@ export function registerIpc(deps: IpcDependencies): void {
       return null
     }
     return deps.readInfoBar(parsed.data)
+  })
+
+  handle(IpcChannel.listChatViews, () => deps.chatViews.list())
+  on(IpcChannel.openChatView, (...args) => {
+    const parsed = z
+      .tuple([sessionId, z.number().int().positive().max(MAX_CHAT_VIEW_ROWS)])
+      .safeParse(args)
+    if (parsed.success) deps.chatViews.open(...parsed.data)
+  })
+  on(IpcChannel.closeChatView, (value) => {
+    const parsed = sessionId.safeParse(value)
+    if (parsed.success) deps.chatViews.close(parsed.data)
+  })
+  handle(IpcChannel.getChatViewDraft, async (_event, value): Promise<string | null> => {
+    const parsed = sessionId.safeParse(value)
+    return parsed.success ? deps.chatViews.draft(parsed.data) : null
+  })
+  handle(IpcChannel.setChatViewDraft, (_event, ...args): Promise<boolean> =>
+    deps.chatViews.setDraft(...chatViewText.parse(args)),
+  )
+  handle(IpcChannel.sendChatViewMessage, (_event, ...args): Promise<ChatViewSendResult> =>
+    deps.chatViews.send(...chatViewText.parse(args)),
+  )
+  handle(IpcChannel.addChatViewPicture, async (_event, ...args): Promise<string> => {
+    const [id, type, bytes] = z.tuple([sessionId, z.string().max(255), addedFile]).parse(args)
+    const folder = deps.sessions.folderOf(id)
+    const extension = issueMediaExtension(type)
+    if (folder === null || extension === null) throw new Error('Invalid picture.')
+    return saveGivenPicture(folder, 'pasted', extension, bytes)
+  })
+  on(IpcChannel.stopChatView, (value) => {
+    const parsed = sessionId.safeParse(value)
+    if (parsed.success) void deps.chatViews.stop(parsed.data)
+  })
+  on(IpcChannel.answerChatView, (...args) => {
+    const parsed = z.tuple([sessionId, z.number().int(), chatViewAnswer]).safeParse(args)
+    if (parsed.success) deps.chatViews.answer(...parsed.data)
+  })
+  handle(IpcChannel.listChatViewCommands, async (_event, value): Promise<ChatViewCommand[]> => {
+    const parsed = sessionId.safeParse(value)
+    return parsed.success ? deps.chatViews.commands(parsed.data) : []
   })
 
   handle(IpcChannel.listWorktrees, async () => ({

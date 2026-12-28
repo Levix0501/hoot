@@ -1,0 +1,368 @@
+import { create } from 'zustand'
+import {
+  CHAT_VIEW_ROWS,
+  EMPTY_CHAT_VIEW,
+  MAX_CHAT_VIEW_ROWS,
+  withChatViewEvent,
+  type ChatViewAnswer,
+  type ChatViewContent,
+  type ChatViewEvent,
+} from '../../shared/chat-view'
+import {
+  claudeItems,
+  isClaudePicture,
+  namesPastedPicture,
+  picturesOf,
+  withPictures,
+} from '../../shared/claude-conversation'
+import { messages } from '../../shared/i18n/messages'
+import { api } from '../lib/api'
+import { toast } from '../lib/toast'
+import { droppedPathsText } from '../terminal/dropped-paths'
+
+/** A message on its way from the chat into the conversation. */
+export interface SendingMessage {
+  id: number
+  text: string
+}
+
+/** What the window has of a session's chat (see `ChatViews` in the main process). */
+export interface ChatView {
+  /** Whether the session can be shown as a chat now. */
+  available: boolean
+  content: ChatViewContent
+  /** How many of the conversation's last rows it was asked for. */
+  rows: number
+  /** The messages sent that are not in the conversation yet, the first first. */
+  sending: readonly SendingMessage[]
+}
+
+/** What is kept of the chats while Hoot is closed, as their sessions go on. */
+interface KeptChats {
+  /** The sessions the user shows as a chat, by their ids, the one picked last first. */
+  shown: readonly string[]
+  /** What the user is writing in each. */
+  drafts: Readonly<Record<string, string>>
+}
+
+export interface ChatViewsState extends KeptChats {
+  views: Readonly<Record<string, ChatView | undefined>>
+}
+
+const KEPT_KEY = 'hoot.chat-view'
+/** How many sessions are kept: those that ended while Hoot was closed are not told apart. */
+const MAX_KEPT = 200
+
+/** How long a message that was sent shows as such, where nothing of it comes into the conversation. */
+const ARRIVAL_MS = 1_500
+
+const NEW_VIEW: ChatView = {
+  available: false,
+  content: EMPTY_CHAT_VIEW,
+  rows: CHAT_VIEW_ROWS,
+  sending: [],
+}
+
+/** What was kept, as far as it can be told. */
+export function keptChats(kept: unknown): KeptChats {
+  const { shown, drafts } = (typeof kept === 'object' && kept !== null ? kept : {}) as {
+    shown?: unknown
+    drafts?: unknown
+  }
+  return {
+    shown: Array.isArray(shown) ? shown.filter((id) => typeof id === 'string') : [],
+    drafts: Object.fromEntries(
+      Object.entries(typeof drafts === 'object' && drafts !== null ? drafts : {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    ),
+  }
+}
+
+function readKept(): KeptChats {
+  try {
+    return keptChats(JSON.parse(localStorage.getItem(KEPT_KEY) ?? 'null'))
+  } catch {
+    return keptChats(null)
+  }
+}
+
+export const useChatViews = create<ChatViewsState>()(() => ({ views: {}, ...readKept() }))
+
+/** Whether a session can be shown as a chat now. */
+export function hasChat({ views }: ChatViewsState, sessionId: string): boolean {
+  return views[sessionId]?.available === true
+}
+
+/** Whether a session shows as a chat, over its terminal: where it can, as long as the user picked that. */
+export function showsChat(state: ChatViewsState, sessionId: string): boolean {
+  return hasChat(state, sessionId) && state.shown.includes(sessionId)
+}
+
+/** Changes what is kept of the chats. */
+function keep(change: (kept: KeptChats) => KeptChats): void {
+  const before = useChatViews.getState()
+  const { shown, drafts } = change(before)
+  useChatViews.setState({ shown, drafts })
+  try {
+    const kept: KeptChats = { shown: shown.slice(0, MAX_KEPT), drafts }
+    localStorage.setItem(KEPT_KEY, JSON.stringify(kept))
+  } catch {
+    // Keeping it is a convenience.
+  }
+}
+
+function changeView(sessionId: string, change: (view: ChatView) => ChatView): void {
+  useChatViews.setState(({ views }) => ({
+    views: { ...views, [sessionId]: change(views[sessionId] ?? NEW_VIEW) },
+  }))
+}
+
+/** How many messages of the user's, sent from the chat or the terminal, `event` tells of. */
+function messagesTold(content: ChatViewContent, event: ChatViewEvent): number {
+  if (event.type === 'queued') return Math.max(0, event.texts.length - content.queued.length)
+  if (event.type !== 'rows') return 0
+  return claudeItems(event.rows, false).filter(({ kind }) => kind === 'message').length
+}
+
+/** What the window has of a chat once `event` is told. */
+export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
+  if (event.type === 'available')
+    return { ...NEW_VIEW, available: event.available, rows: view.rows }
+  return {
+    ...view,
+    content: withChatViewEvent(view.content, event),
+    sending: view.sending.slice(messagesTold(view.content, event)),
+  }
+}
+
+/** Takes in what the main process tells of a session's chat. */
+function takeEvents(sessionId: string, events: readonly ChatViewEvent[]): void {
+  changeView(sessionId, (view) => events.reduce(withEvent, view))
+  // One the user shows as a chat, whose agent only connects now.
+  const state = useChatViews.getState()
+  const connected = events.some((event) => event.type === 'available' && event.available)
+  if (connected && showsChat(state, sessionId)) openChat(sessionId)
+}
+
+/** Has the main process tell of a session's conversation. */
+function openChat(sessionId: string): void {
+  api.openChatView(sessionId, useChatViews.getState().views[sessionId]?.rows ?? CHAT_VIEW_ROWS)
+}
+
+/** Follows the chats of the sessions, starting with those there are. */
+export function startChatViews(): void {
+  // What is told before the first list is newer than it, or in it already.
+  let held: [string, ChatViewEvent[]][] | null = []
+  api.onChatViewEvents((sessionId, events) => {
+    if (held === null) takeEvents(sessionId, events)
+    else held.push([sessionId, events])
+  })
+  void api
+    .listChatViews()
+    .then((views) => {
+      for (const [sessionId, { status, waitingFor, turn, asks }] of Object.entries(views)) {
+        takeEvents(sessionId, [
+          { type: 'available', available: true },
+          { type: 'state', status, waitingFor, turn },
+          { type: 'asks', asks },
+        ])
+      }
+    })
+    .catch((error: unknown) => console.error('Could not list the chats of the sessions:', error))
+    .finally(() => {
+      for (const [sessionId, events] of held ?? []) takeEvents(sessionId, events)
+      held = null
+    })
+}
+
+/** What was begun with the input box of each session's agent last, which the next waits for. */
+const boxes = new Map<string, Promise<void>>()
+
+/** Does something with the input box of a session's agent, after what was begun with it before. */
+function withBox(sessionId: string, act: () => Promise<void>): void {
+  const turn = (boxes.get(sessionId) ?? Promise.resolve())
+    .then(act)
+    .catch((error: unknown) => console.error("Could not reach the agent's input box:", error))
+    .then(() => {
+      if (boxes.get(sessionId) === turn) boxes.delete(sessionId)
+    })
+  boxes.set(sessionId, turn)
+}
+
+/** Two pieces of a message as one, with the pictures of both after its text (see `withPictures`). */
+function joined(first: string, second: string, between = ''): string {
+  const [one, other] = [picturesOf(first), picturesOf(second)]
+  const text = [one.text, other.text].filter((part) => part !== '').join(between)
+  return withPictures(text, [...new Set([...one.pictures, ...other.pictures])])
+}
+
+/** The sessions whose agent's input box still has the text the user went on writing in the chat. */
+const leftInBox = new Set<string>()
+
+/** Sets what the user is writing in a session's chat. */
+export function setChatDraft(sessionId: string, text: string): void {
+  keep(({ shown, drafts: { [sessionId]: _before, ...others } }) => ({
+    shown,
+    drafts: text === '' ? others : { ...others, [sessionId]: text },
+  }))
+}
+
+/**
+ * Shows a session as a chat, over its terminal, or its terminal again. What
+ * the user was writing goes along, from the one into the other: what is in
+ * the agent's input box is nowhere else, so that a message Hoot sends there
+ * meanwhile does not take it along, but for a text with a picture pasted
+ * there, which goes with it. A box that takes no text, as while the agent
+ * asks something in its terminal, leaves it in the chat.
+ */
+export function showChat(sessionId: string, chat: boolean): void {
+  if (chat === showsChat(useChatViews.getState(), sessionId)) return
+  keep(({ shown, drafts }) => {
+    const others = shown.filter((id) => id !== sessionId)
+    return { shown: chat ? [sessionId, ...others] : others, drafts }
+  })
+  if (chat) openChat(sessionId)
+  else {
+    api.closeChatView(sessionId)
+    changeView(sessionId, (view) => ({
+      ...view,
+      content: { ...view.content, rows: null, answer: null, queued: [] },
+      sending: [],
+    }))
+  }
+  withBox(sessionId, async () => {
+    // Not once the user has gone back.
+    const state = useChatViews.getState()
+    if (showsChat(state, sessionId) !== chat) return
+    const draft = state.drafts[sessionId] ?? ''
+    if (!chat) {
+      if (draft === '' && !leftInBox.has(sessionId)) return
+      if (!(await api.setChatViewDraft(sessionId, draft))) return
+      leftInBox.delete(sessionId)
+      // What was written there meanwhile, with the chat shown again, stays.
+      if (useChatViews.getState().drafts[sessionId] === draft) setChatDraft(sessionId, '')
+      return
+    }
+    const box = await api.getChatViewDraft(sessionId)
+    if (box === null || box === '' || !showsChat(useChatViews.getState(), sessionId)) return
+    setChatDraft(sessionId, joined(box, useChatViews.getState().drafts[sessionId] ?? ''))
+    if (namesPastedPicture(box)) leftInBox.add(sessionId)
+    else await api.setChatViewDraft(sessionId, '')
+  })
+}
+
+/** Shows a session as a chat, or a chat as its terminal; a session without a chat stays as it is. */
+export function toggleChat(sessionId: string): void {
+  const state = useChatViews.getState()
+  if (hasChat(state, sessionId)) showChat(sessionId, !showsChat(state, sessionId))
+}
+
+/**
+ * Adds files dropped on a session's chat, or pasted there, to the message the
+ * user is writing: a picture as one the agent looks at, and the path of any
+ * other where the caret is, as a terminal pastes it.
+ */
+export async function addChatFiles(sessionId: string, files: readonly File[]): Promise<void> {
+  const paths: string[] = []
+  for (const file of files) {
+    const path = api.pathForFile(file)
+    if (path !== '') {
+      paths.push(path)
+      continue
+    }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      paths.push(await api.addChatViewPicture(sessionId, file.type, bytes))
+    } catch (error) {
+      console.error('Could not save a pasted picture:', error)
+      toast.error(messages().issues.couldNotAddPicture)
+    }
+  }
+  chatField(sessionId)?.focus()
+  const others = paths.filter((path) => !isClaudePicture(path))
+  const text = droppedPathsText(others, api.droppedPathQuoting)
+  // As typed there, so that it can be undone.
+  if (text !== '') document.execCommand('insertText', false, text)
+  const draft = useChatViews.getState().drafts[sessionId] ?? ''
+  setChatDraft(sessionId, joined(draft, withPictures('', paths.filter(isClaudePicture))))
+}
+
+let lastMessage = 0
+
+/**
+ * Sends what the user wrote in a session's chat, which shows in the
+ * conversation at once. One the agent does not take goes back where it was
+ * written, which a toast says.
+ */
+export function sendChatMessage(sessionId: string): void {
+  const text = (useChatViews.getState().drafts[sessionId] ?? '').trimEnd()
+  if (text === '') return
+  const id = (lastMessage += 1)
+  setChatDraft(sessionId, '')
+  changeView(sessionId, (view) => ({ ...view, sending: [...view.sending, { id, text }] }))
+  const arrived = () =>
+    changeView(sessionId, (view) => ({
+      ...view,
+      sending: view.sending.filter((message) => message.id !== id),
+    }))
+  withBox(sessionId, async () => {
+    const result = await api.sendChatViewMessage(sessionId, text).catch(() => 'refused' as const)
+    if (result === 'sent') {
+      setTimeout(arrived, ARRIVAL_MS)
+      return
+    }
+    arrived()
+    setChatDraft(sessionId, joined(text, useChatViews.getState().drafts[sessionId] ?? '', '\n'))
+    const { couldNotSend, showTerminal } = messages().chatView
+    toast.error(couldNotSend, {
+      action: { label: showTerminal, onClick: () => showChat(sessionId, false) },
+    })
+  })
+}
+
+/** Stops the turn a session's agent is in. */
+export function stopChatTurn(sessionId: string): void {
+  api.stopChatView(sessionId)
+}
+
+/** Answers what a session's agent asks, by its id. */
+export function answerChat(sessionId: string, askId: number, answer: ChatViewAnswer): void {
+  api.answerChatView(sessionId, askId, answer)
+}
+
+/** Whether earlier rows of a conversation can be shown than those it has. */
+export function hasEarlier({ content, rows }: ChatView): boolean {
+  return content.earlier && rows < MAX_CHAT_VIEW_ROWS
+}
+
+/** Shows more of a session's conversation, further back. */
+export function showEarlier(sessionId: string): void {
+  changeView(sessionId, (view) => ({
+    ...view,
+    rows: Math.min(MAX_CHAT_VIEW_ROWS, view.rows + CHAT_VIEW_ROWS),
+  }))
+  openChat(sessionId)
+}
+
+/** Forgets the chat of a session that is gone from the window. */
+export function forgetChat(sessionId: string): void {
+  leftInBox.delete(sessionId)
+  const { views, shown, drafts } = useChatViews.getState()
+  if (views[sessionId] !== undefined) {
+    const { [sessionId]: _gone, ...others } = views
+    useChatViews.setState({ views: others })
+  }
+  if (shown.includes(sessionId) || drafts[sessionId] !== undefined) {
+    setChatDraft(sessionId, '')
+    keep((kept) => ({ ...kept, shown: kept.shown.filter((id) => id !== sessionId) }))
+  }
+}
+
+/**
+ * What takes the keyboard in a session's chat, while a pane shows it: where a
+ * message is written, or what the agent asks.
+ */
+export function chatField(sessionId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-chat-view="${sessionId}"] [data-chat-field]`)
+}

@@ -29,6 +29,15 @@ export function claudeCodePluginFolder(options: ClaudeCodePluginFolderOptions): 
 }
 
 /**
+ * The folder of the plugin of the sessions' chat view (see `ChatViews`),
+ * beside that of the plugin above: one of its own, as only a new enough
+ * Claude Code can load it (see `claudeHasChatView`).
+ */
+export function claudeCodeChatPluginFolder(options: ClaudeCodePluginFolderOptions): string {
+  return claudeCodePluginFolder(options).replace(/claude-code-plugin$/, 'claude-code-chat-plugin')
+}
+
+/**
  * The folder of the copies of the plugin Claude Code sessions load it from,
  * in `folder`, the folder of the sessions' files. Claude Code writes files of
  * its own into the folder of a plugin it loads, which inside the signed app
@@ -220,6 +229,8 @@ export class ClaudeCodePlugin {
     private readonly options: {
       /** The plugin's folder (see `claudeCodePluginFolder`). */
       source: string
+      /** That of the chat view's (see `claudeCodeChatPluginFolder`). */
+      chatSource: string
       /** The folder of the sessions' files, which the copies go in. */
       folder: string
       /** Where to look for managed settings, for a session with the environment `env`. */
@@ -235,10 +246,25 @@ export class ClaudeCodePlugin {
   async folderFor(env: Env, skills: readonly string[]): Promise<string | null> {
     if (await forbidsPluginFolders(this.options.managedSettings(env))) return null
     const key = createHash('sha256').update(skills.join('\0')).digest('hex').slice(0, 16)
-    return this.copied(path.join(claudeCodePluginCopies(this.options.folder), key), skills)
+    return this.copied(this.options.source, key, skills)
   }
 
-  private async copied(target: string, skills: readonly string[]): Promise<string | null> {
+  /**
+   * The folder a session with the environment `env` loads the chat view's
+   * plugin from; `null` for one that starts without it.
+   */
+  async chatFolderFor(env: Env): Promise<string | null> {
+    if (await forbidsPluginFolders(this.options.managedSettings(env))) return null
+    return this.copied(this.options.chatSource, 'chat', [])
+  }
+
+  /** The copy named `name` of the plugin in `source`, with `skills`, made where it is not there. */
+  private async copied(
+    source: string,
+    name: string,
+    skills: readonly string[],
+  ): Promise<string | null> {
+    const target = path.join(claudeCodePluginCopies(this.options.folder), name)
     const pending = this.copies.get(target)
     if (pending !== undefined) {
       const made = await pending
@@ -247,16 +273,20 @@ export class ClaudeCodePlugin {
       }
       if (this.copies.get(target) === pending) this.copies.delete(target)
     }
-    const making = this.copies.get(target) ?? this.make(target, skills)
+    const making = this.copies.get(target) ?? this.make(source, target, skills)
     this.copies.set(target, making)
     return making
   }
 
-  private async make(target: string, skills: readonly string[]): Promise<string | null> {
+  private async make(
+    source: string,
+    target: string,
+    skills: readonly string[],
+  ): Promise<string | null> {
     try {
       await fs.mkdir(this.options.folder, { recursive: true, mode: 0o700 })
       await fs.rm(target, { recursive: true, force: true })
-      await fs.cp(this.options.source, target, { recursive: true })
+      await fs.cp(source, target, { recursive: true })
       for (const skill of skills) {
         await fs.cp(skill, path.join(target, 'skills', path.basename(skill)), { recursive: true })
       }

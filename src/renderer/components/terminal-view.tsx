@@ -107,14 +107,17 @@ function useOfflineComputer(sessionId: string): string | null {
  * its pane becomes the focused one, while `focused`. While the other
  * computer a session runs on is offline, the terminal is dimmed under that
  * computer's name and sends the session nothing, though its text can still
- * be scrolled and selected.
+ * be scrolled and selected. While something lies over it (`covered`), it goes
+ * on, but takes neither the keyboard nor the pointer.
  */
 export const TerminalView = memo(function TerminalView({
   sessionId,
   focused,
+  covered = false,
 }: {
   sessionId: string
   focused: boolean
+  covered?: boolean
 }) {
   const t = useMessages()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -205,6 +208,7 @@ export const TerminalView = memo(function TerminalView({
     // scrollbar takes the right side, so less is left there.
     <div
       className="relative min-h-0 flex-1 bg-background pt-3 pr-1.5 pb-3 pl-3.5"
+      inert={covered}
       data-testid="terminal-area"
       onDragEnter={allowDrop}
       onDragOver={allowDrop}

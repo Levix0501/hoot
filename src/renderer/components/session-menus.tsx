@@ -1,6 +1,8 @@
-import { ArchiveIcon, PencilIcon, XIcon } from 'lucide-react'
+import { ArchiveIcon, MessageSquareIcon, PencilIcon, SquareTerminalIcon, XIcon } from 'lucide-react'
+import { useState } from 'react'
 import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore, type UiSession } from '../store/app-store'
+import { hasChat, showChat, showsChat, useChatViews } from '../store/chat-view-store'
 import type { PaneTab } from '../store/pane-layout'
 import { contextMenuParts, type MenuParts } from './menu-parts'
 import { TabMenu } from './tab-menus'
@@ -135,7 +137,28 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
 }
 
 /**
- * The context menu of an open session's tab: what every menu of a session
+ * What shows a session as a chat, or its terminal again; nothing for one that
+ * has no chat. It is what it was as the menu opened, also while that fades
+ * out after a click.
+ */
+function ChatEntry({ sessionId, testId }: { sessionId: string; testId: string }) {
+  const { chatView } = useMessages()
+  const [{ has, chat }] = useState(() => {
+    const state = useChatViews.getState()
+    return { has: hasChat(state, sessionId), chat: showsChat(state, sessionId) }
+  })
+  if (!has) return null
+  return (
+    <ContextMenuItem onClick={() => showChat(sessionId, !chat)} data-testid={`${testId}-chat`}>
+      {chat ? <SquareTerminalIcon /> : <MessageSquareIcon />}
+      {chat ? chatView.showTerminal : chatView.showChat}
+    </ContextMenuItem>
+  )
+}
+
+/**
+ * The context menu of an open session's tab: what shows the session as a
+ * chat, or its terminal again (see `ChatEntry`), what every menu of a session
  * starts with (see `SessionMenuEntries`), and what closes tabs (see
  * `TabMenu`).
  */
@@ -152,15 +175,21 @@ export function SessionTabMenu({
   tab: PaneTab
 }) {
   const testId = 'session-tab-context'
+  const chat = useChatViews((state) => hasChat(state, session.id))
   return (
     <TabMenu strip={strip} tab={tab} testId={testId} finalFocus={focusAfterSessionMenu}>
-      {(renames || session.savedSessionId !== null) && (
-        <SessionMenuEntries
-          components={contextMenuParts}
-          session={menuSession(session)}
-          renames={renames}
-          testId={testId}
-        />
+      {(renames || session.savedSessionId !== null || chat) && (
+        <>
+          <ChatEntry sessionId={session.id} testId={testId} />
+          {(renames || session.savedSessionId !== null) && (
+            <SessionMenuEntries
+              components={contextMenuParts}
+              session={menuSession(session)}
+              renames={renames}
+              testId={testId}
+            />
+          )}
+        </>
       )}
     </TabMenu>
   )

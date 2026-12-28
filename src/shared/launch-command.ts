@@ -156,6 +156,14 @@ export function agentLaunchArguments(input: AgentLaunchArgumentsInput): string[]
   return args
 }
 
+/**
+ * Whether a Claude Code session with these arguments starts to skip
+ * permissions, as it does while YOLO mode is on.
+ */
+export function skipsPermissions(args: readonly string[]): boolean {
+  return args.includes('--dangerously-skip-permissions')
+}
+
 /** A part of a command as the Agents page shows it. */
 export type CommandSegmentKind = 'program' | 'permission' | 'model' | 'effort' | 'argument'
 

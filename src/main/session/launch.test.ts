@@ -101,6 +101,11 @@ function claudeCodePlugin(): string {
   return path.join(settingsFolder(), 'claude-code-plugin')
 }
 
+/** The folder those new enough for a chat view load its plugin from. */
+function claudeCodeChatPlugin(): string {
+  return path.join(settingsFolder(), 'claude-code-plugin', 'chat')
+}
+
 /** The folder of the hooks Hoot gives Antigravity CLI, as a packaged Hoot has it. */
 const antigravityHooks = path.join(
   path.sep,
@@ -158,6 +163,7 @@ function context(
     settingsFolder: settingsFolder(),
     hoot,
     claudeCodePlugin: async () => claudeCodePlugin(),
+    claudeCodeChatPlugin: async () => claudeCodeChatPlugin(),
     openCodePlugin,
     piExtension,
     antigravityHooks,
@@ -815,6 +821,54 @@ describe('resolveLaunch', () => {
       expect(other.args).not.toContain('--plugin-dir')
       expect(other.env.HOOT_INFO_BAR_FILE).toBeUndefined()
       other.cleanup?.()
+    }
+  })
+
+  it("gives a Claude Code new enough the chat view's plugin, and a hook that waits for the answers given there", async () => {
+    const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+    const start = async (version: string | null, yoloMode: boolean, plugin = true) => {
+      const launch = await resolveLaunch(
+        {
+          ...context(loginEnv, {}, yoloMode),
+          agentVersion: async () => version,
+          ...(plugin ? {} : { claudeCodePlugin: async () => null }),
+        },
+        'claude',
+        project,
+      )
+      const { hooks } = writtenSettings() as { hooks: Record<string, [{ hooks: unknown[] }]> }
+      launch.cleanup?.()
+      return { args: launch.args, hooks }
+    }
+    const command = '/Applications/Hoot.app/Contents/Resources/bin/hoot'
+    const report = { type: 'command', command: `${command} hook`, async: true }
+
+    const yolo = await start('2.1.339', true)
+    expect(yolo.args.slice(-4)).toEqual([
+      '--plugin-dir',
+      claudeCodePlugin(),
+      '--plugin-dir',
+      claudeCodeChatPlugin(),
+    ])
+    expect(yolo.hooks.PermissionRequest).toEqual([
+      { hooks: [report, { type: 'command', command: `${command} ask --skips`, timeout: 86_400 }] },
+    ])
+    expect(yolo.hooks.Stop).toEqual([{ hooks: [report] }])
+    const asking = await start('2.1.400', false)
+    expect(asking.hooks.PermissionRequest![0].hooks).toContainEqual({
+      type: 'command',
+      command: `${command} ask`,
+      timeout: 86_400,
+    })
+
+    // An older one says in the session what the plugin has that it lacks.
+    for (const without of [
+      await start('2.1.338', true),
+      await start(null, true),
+      await start('2.1.339', true, false),
+    ]) {
+      expect(without.args).not.toContain(claudeCodeChatPlugin())
+      expect(without.hooks.PermissionRequest).toEqual([{ hooks: [report] }])
     }
   })
 

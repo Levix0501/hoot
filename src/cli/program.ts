@@ -568,6 +568,27 @@ export function hootProgram(io: CliIo): Command {
       }
     })
 
+  // Not for people either: the command of the hook Hoot adds to its Claude
+  // Code sessions that have a chat view.
+  program
+    .command('ask', { hidden: true })
+    .description(
+      "Ask the user, in the session's chat view in Hoot, what Claude Code asks in its " +
+        "terminal, from the PermissionRequest hook's input on standard input, and print the " +
+        'decision. It prints nothing, and so decides nothing, where the user answers in the ' +
+        'terminal, and always succeeds.',
+    )
+    .option('--skips', 'the session was started to skip permissions')
+    .action(async (options: { skips?: boolean }) => {
+      try {
+        const input: unknown = JSON.parse(new TextDecoder().decode(await io.readStdin()))
+        const answer = await connect().askInChatView({ input, skips: options.skips === true })
+        if (answer.ok && answer.decision !== null) io.write(JSON.stringify(answer.decision))
+      } catch {
+        // The terminal asks alone.
+      }
+    })
+
   return program
 }
 

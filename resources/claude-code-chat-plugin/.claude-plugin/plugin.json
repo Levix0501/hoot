@@ -1,0 +1,6 @@
+{
+  "name": "hoot-chat",
+  "version": "1.0.0",
+  "description": "Shows this session as a chat in Hoot",
+  "engines": { "claude-code": ">=2.1.339" }
+}

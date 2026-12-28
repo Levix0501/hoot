@@ -31,6 +31,8 @@ extraResources:
     to: bin
   - from: resources/claude-code-plugin
     to: claude-code-plugin
+  - from: resources/claude-code-chat-plugin
+    to: claude-code-chat-plugin
   - from: resources/opencode-plugin
     to: opencode-plugin
   - from: resources/pi-extension

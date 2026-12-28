@@ -1,15 +1,4 @@
-import { randomBytes } from 'node:crypto'
-import fs from 'node:fs/promises'
-import path from 'node:path'
-import {
-  app,
-  Menu,
-  session,
-  type BrowserWindow,
-  type NativeImage,
-  type Session,
-  type WebContents,
-} from 'electron'
+import { app, Menu, session, type BrowserWindow, type Session, type WebContents } from 'electron'
 import {
   BROWSER_PARTITION,
   browserKeyOf,
@@ -21,8 +10,6 @@ import {
 import type { PopupRequest } from '../../shared/browser-extensions'
 import { IpcChannel } from '../../shared/ipc'
 import { primaryModifierFor } from '../../shared/shortcuts'
-import { GIVEN_MEDIA_FOLDER } from '../issues/issue-media'
-import { temporaryFolderOf } from '../session/temporary-folder'
 import type { BrowserExtensions } from './extensions/browser-extensions'
 import type { FilePages } from './file-pages'
 import { pageMenu } from './page-menu'
@@ -182,17 +169,4 @@ export function setUpBrowserTabs(
       }),
     )
   })
-}
-
-/**
- * Saves a picture of a browser tab's page as a PNG file in `.hoot/tmp/media`
- * of `folder`, a session's working folder, where its agent is given it, and
- * gives the file's path.
- */
-export async function savePagePicture(image: NativeImage, folder: string): Promise<string> {
-  const media = path.join(await temporaryFolderOf(folder), GIVEN_MEDIA_FOLDER)
-  await fs.mkdir(media, { recursive: true })
-  const file = path.join(media, `browser-${Date.now()}-${randomBytes(3).toString('hex')}.png`)
-  await fs.writeFile(file, image.toPNG())
-  return file
 }

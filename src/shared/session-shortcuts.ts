@@ -11,6 +11,7 @@ export type SessionShortcut =
   | { kind: 'close' }
   | { kind: 'settings' }
   | { kind: 'files' }
+  | { kind: 'chat' }
   | { kind: 'new-tab' }
   | { kind: 'split'; side: 'right' | 'bottom' }
   | { kind: 'focus-pane'; direction: Direction }
@@ -45,8 +46,9 @@ export function digitOf({ code, key }: Pick<KeyboardEvent, 'code' | 'key'>): num
  * in the sidebar, ⌘⇧] and ⌘⇧[ the next and previous session, ⌘[ and ⌘] go
  * back and forward among the pages shown (sessions, files, web pages, the
  * projects' own, new tabs and the settings), ⌘T opens a new tab, ⌘W closes
- * the current one, ⌘, shows the settings, and ⌘⇧E shows or hides the file
- * panel. The panes take the keys of Ghostty's splits:
+ * the current one, ⌘, shows the settings, ⌘⇧E shows or hides the file
+ * panel, and ⌘⇧J shows the current session as a chat or its terminal again.
+ * The panes take the keys of Ghostty's splits:
  * ⌘D splits the focused pane to the right and ⌘⇧D downward, ⌘⌥ and an arrow
  * focus the pane next to it that way, ⌘⌃ and an arrow move its divider that
  * way, ⌘⌃= shares the room evenly, and ⌘⇧↩ zooms it.
@@ -73,6 +75,7 @@ export function sessionShortcut(event: ShortcutKeyEvent): SessionShortcut | null
     if (key === ']' || key === '}') return { kind: 'next' }
     if (key === '[' || key === '{') return { kind: 'previous' }
     if (key === 'e') return { kind: 'files' }
+    if (key === 'j') return { kind: 'chat' }
     if (key === 'd') return { kind: 'split', side: 'bottom' }
     if (key === 'enter') return { kind: 'zoom-pane' }
     return null

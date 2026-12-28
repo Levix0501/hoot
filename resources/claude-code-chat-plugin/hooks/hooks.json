@@ -1,0 +1,4 @@
+{
+  "description": "The chat view of a session of Hoot's",
+  "modules": ["./chat-view.ts"]
+}

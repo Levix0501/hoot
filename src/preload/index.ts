@@ -164,6 +164,22 @@ const api: HootApi = {
   onUpdateFailed: (listener) => subscribe(IpcChannel.updateFailed, listener),
   getSystemMemory: () => ipcRenderer.invoke(IpcChannel.getSystemMemory),
   getInfoBarReport: (sessionId) => ipcRenderer.invoke(IpcChannel.getInfoBarReport, sessionId),
+  listChatViews: () => ipcRenderer.invoke(IpcChannel.listChatViews),
+  onChatViewEvents: (listener) => subscribe(IpcChannel.chatViewEvents, listener),
+  openChatView: (sessionId, rows) => ipcRenderer.send(IpcChannel.openChatView, sessionId, rows),
+  closeChatView: (sessionId) => ipcRenderer.send(IpcChannel.closeChatView, sessionId),
+  getChatViewDraft: (sessionId) => ipcRenderer.invoke(IpcChannel.getChatViewDraft, sessionId),
+  setChatViewDraft: (sessionId, text) =>
+    ipcRenderer.invoke(IpcChannel.setChatViewDraft, sessionId, text),
+  sendChatViewMessage: (sessionId, text) =>
+    ipcRenderer.invoke(IpcChannel.sendChatViewMessage, sessionId, text),
+  addChatViewPicture: (sessionId, type, bytes) =>
+    ipcRenderer.invoke(IpcChannel.addChatViewPicture, sessionId, type, bytes),
+  stopChatView: (sessionId) => ipcRenderer.send(IpcChannel.stopChatView, sessionId),
+  answerChatView: (sessionId, askId, answer) =>
+    ipcRenderer.send(IpcChannel.answerChatView, sessionId, askId, answer),
+  listChatViewCommands: (sessionId) =>
+    ipcRenderer.invoke(IpcChannel.listChatViewCommands, sessionId),
   listWorktrees: () => ipcRenderer.invoke(IpcChannel.listWorktrees),
   onWorktreesChanged: (listener) => subscribe(IpcChannel.worktreesChanged, listener),
   onWorktreesRemoved: (listener) => subscribe(IpcChannel.worktreesRemoved, listener),

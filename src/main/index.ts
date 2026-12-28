@@ -142,8 +142,10 @@ import {
   type ChatLaunch,
 } from './session/launch'
 import { agentSkillsFolder, antigravityHooksFolder } from './session/antigravity-hooks'
+import { ChatViews } from './session/chat-views'
 import {
   ClaudeCodePlugin,
+  claudeCodeChatPluginFolder,
   claudeCodePluginCopies,
   claudeCodePluginFolder,
   infoBarFilePath,
@@ -412,6 +414,11 @@ const claudeCodePlugin = new ClaudeCodePlugin({
     resourcesPath: process.resourcesPath,
     appPath: app.getAppPath(),
   }),
+  chatSource: claudeCodeChatPluginFolder({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+  }),
   folder: sessionSettingsFolder,
   managedSettings: (env) => ({
     platform: process.platform,
@@ -641,6 +648,7 @@ const sessions: SessionManager = new SessionManager({
         settingsFolder: sessionSettingsFolder,
         hoot: { ...resources.hootCli, sessionId },
         claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env, resources.skills),
+        claudeCodeChatPlugin: (env) => claudeCodePlugin.chatFolderFor(env),
         openCodePlugin: resources.openCodePlugin,
         piExtension: resources.piExtension,
         antigravityHooks: resources.antigravityHooks,
@@ -1543,6 +1551,19 @@ function startWithDatabase(database: DatabaseSync): void {
     if (chatId !== null) chats.typed(chatId, id, data)
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
+  // The sessions shown as a chat, by the plugin in each and the window.
+  const chatViews = new ChatViews({
+    write: (id, data) => sessions.write(id, data, false),
+    typed: (id, text) => {
+      const chatId = sessions.savedSessionIdOf(id)
+      if (chatId !== null) chats.typed(chatId, id, text)
+    },
+    tell: (id, events) => getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events),
+  })
+  sessions.on('updated', (session) => {
+    if (session.status === 'exited') chatViews.forget(session.id)
+  })
+  sessions.on('closed', (session) => chatViews.forget(session.id))
 
   const currentHostStatus = () => ptyHost.getStatus(sessions.runningCount(), sessions.totalCount())
   const hostStatusListeners = new Set<(status: ReturnType<typeof currentHostStatus>) => void>()
@@ -1706,6 +1727,7 @@ function startWithDatabase(database: DatabaseSync): void {
     updates,
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
+    chatViews,
     worktrees: worktreeService,
     worktreeMerges,
     projectFolders: folders,
@@ -1758,6 +1780,7 @@ function startWithDatabase(database: DatabaseSync): void {
     hookEvent: (sessionId, report) => sessions.reportHookEvent(sessionId, report),
     browser: browserPages,
     agentsMayBrowse: () => agentsMayBrowse(builtins.all()),
+    chatViews,
   })
   hootServer.start().catch((error: unknown) => {
     console.error(`Could not listen for hoot on ${baseHootCli.socket}:`, error)
@@ -1795,6 +1818,7 @@ function startWithDatabase(database: DatabaseSync): void {
         goBack: () => sendSessionCommand('back'),
         goForward: () => sendSessionCommand('forward'),
         splitCommand: (command) => sendSessionCommand(command),
+        toggleChat: () => sendSessionCommand('toggle-chat'),
         sidebarOpen: sidebar.open,
         toggleSidebar: () => getWindow()?.webContents.send(IpcChannel.toggleSidebarRequested),
         filePanelOpen: filePanel.layout.open,

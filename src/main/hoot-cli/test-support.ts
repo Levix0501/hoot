@@ -12,6 +12,7 @@ import { databaseFile } from '../database/database'
 import { openTestDatabase } from '../database/test-support'
 import { IssueStore } from '../issues/issue-store'
 import { ProjectStore } from '../projects/project-store'
+import { ChatViews } from '../session/chat-views'
 import { removeTestFolder } from '../test-support'
 import {
   HootServer,
@@ -66,7 +67,8 @@ function testBrowser(): HootBrowser {
  * Descriptions are read and written as they are, unless `setMedia` says
  * otherwise, and the pages beside the sessions are those of `testBrowser`,
  * unless `setBrowser` says otherwise, which agents may use until
- * `setAgentsMayBrowse` says they may not.
+ * `setAgentsMayBrowse` says they may not. Its chat views are Hoot's own, with
+ * no terminals and no window.
  */
 export async function startTestHoot() {
   const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-cli-')))
@@ -103,6 +105,7 @@ export async function startTestHoot() {
   const browserCalls: Array<{ call: keyof HootBrowser; sessionId: string; args: unknown[] }> = []
   const call = (name: keyof HootBrowser, sessionId: string, ...args: unknown[]) =>
     browserCalls.push({ call: name, sessionId, args })
+  const chatViews = new ChatViews({ write: () => {}, typed: () => {}, tell: () => {} })
   const socket = socketIn(directory, 'hoot.sock')
   const server = new HootServer({
     address: socket,
@@ -146,6 +149,7 @@ export async function startTestHoot() {
       },
     },
     agentsMayBrowse: () => agentsMayBrowse,
+    chatViews,
   })
   await server.start()
   return {
@@ -157,6 +161,7 @@ export async function startTestHoot() {
     gamma,
     hotel,
     sessions,
+    chatViews,
     /** The sessions hoot asked for, in order. */
     startedSessions,
     /** Sets what Hoot knows of the tools from now on. */
@@ -190,6 +195,7 @@ export async function startTestHoot() {
       clock = time
     },
     async stop() {
+      for (const sessionId of sessions.keys()) chatViews.forget(sessionId)
       await server.stop()
       db.close()
       await removeTestFolder(directory)

@@ -1,0 +1,687 @@
+// Hoot's plugin for the chat view of a Claude Code session: the page Hoot can
+// lay over the session's terminal, which shows the same conversation and
+// sends what the user writes there. Hoot gives it to each Claude Code session
+// it starts that is new enough (see `CHAT_VIEW_CLAUDE_VERSION`), with
+// --plugin-dir, and Claude Code runs it in the session's own process, as a
+// mod. It asks Hoot over and over what to do, through the socket HOOT_SOCKET
+// names, and Hoot answers once there is something: which view to feed, or
+// something to do with the input box. While the view is open it tells Hoot of
+// the conversation as it goes on; while it is not, only of what the session
+// waits for. It shows nothing and changes nothing in Claude Code by itself,
+// and in a Claude Code Hoot did not start it does nothing at all. It hooks no
+// tool call: Claude Code turns off some of what it does for the tools a mod
+// watches.
+
+/** What the plugin asks Hoot, each time it is done with what Hoot said last. */
+export interface NextRequest {
+  /** The number Hoot gave the plugin as it connected; `null` as it connects. */
+  connection: number | null
+  /** The view the plugin feeds; `null` while it feeds none. */
+  view: number | null
+  /** What came of the command Hoot gave last. */
+  reply?: { id: number; value: unknown }
+}
+
+/** Something Hoot has the plugin do, whose outcome comes with the next request. */
+export type ViewCommand = { id: number } & (
+  | { do: 'fill'; text: string; cursor?: number }
+  | { do: 'read' }
+  | { do: 'abort'; turn: string }
+  | { do: 'commands' }
+)
+
+/** What Hoot answers. */
+export interface NextAnswer {
+  connection: number
+  /** The view to feed, with how many of the conversation's last rows it starts with; `null` for none. */
+  view: { id: number; rows: number } | null
+  command?: ViewCommand
+  /** Set for a plugin another took the place of, as when Claude Code loaded it again. */
+  stop?: true
+}
+
+/** A tool call the model asked for. */
+export interface ToolUse {
+  id: string
+  name: string
+  input: unknown
+}
+
+/** What came of a tool call. */
+export interface ToolResult {
+  id: string
+  text: string
+  isError: boolean
+  /** What the tool recorded of the call, where it is not too long. */
+  result?: unknown
+}
+
+/** A row of the conversation, as Claude Code keeps it. */
+export interface Row {
+  id: string
+  /** A notice is Claude Code's own word to the user, as that there is no such command. */
+  role: 'user' | 'assistant' | 'notice'
+  text: string
+  uses?: ToolUse[]
+  results?: ToolResult[]
+}
+
+/** What the plugin tells Hoot of the session. */
+export type ViewEvent =
+  /** What it does, what it waits for, and the turn of its own agent, rather than of a subagent, that runs. */
+  | { type: 'state'; status: string; waitingFor: string | null; turn: string | null }
+  /** The rows since the last told; with `reset`, in place of all told before: the answer and the messages that wait are told anew too. */
+  | { type: 'rows'; rows: Row[]; reset: boolean; earlier: boolean }
+  /** The answer being written, from `from` on, and `null` once its row was told. */
+  | { type: 'answer'; id: number | null; from: number; text: string }
+  /** The messages sent during the turn that it has not read yet. */
+  | { type: 'queued'; texts: string[] }
+
+/** The longest message told, in UTF-16 code units; a longer one is cut. */
+const MAX_MESSAGE = 200_000
+/** The longest text told of a tool's input, output or record. */
+const MAX_TEXT = 20_000
+/** The most entries told of a list in a tool's input or record. */
+const MAX_ITEMS = 1_000
+/** The longest input or record of a tool call told, as JSON. */
+const MAX_VALUE = 200_000
+/** About how much JSON one request holds. */
+const MAX_BATCH = 1_000_000
+/** How long to wait between two pieces of an answer being written. */
+const ANSWER_PAUSE_MS = 40
+
+/** What Claude Code lists of a row of the conversation. */
+interface SessionMessage {
+  uuid?: string
+  role: 'user' | 'assistant'
+  text: string
+  toolUses?: ReadonlyArray<{ tool_use_id: string; tool: string; input?: unknown }>
+  toolResults?: ReadonlyArray<{
+    tool_use_id: string
+    text?: string
+    isError?: boolean
+    result?: unknown
+  }>
+}
+
+/** The part of Claude Code's mods API the plugin calls. */
+interface Api {
+  env: { get(name: string): Promise<string | undefined> | string | undefined }
+  clock: { sleep(ms: number): Promise<unknown> }
+  http: {
+    fetch(
+      url: string,
+      init: {
+        method: string
+        headers: Record<string, string>
+        body: string
+        socketPath: string
+        timeoutMs?: number
+      },
+    ): Promise<{ ok: boolean; text: string }>
+  }
+  session: {
+    messages(
+      args: { last: number } | { after: string },
+    ): Promise<readonly SessionMessage[] | { deny: string }>
+  }
+  prompt: {
+    read(): Promise<object>
+    fill(args: { text: string; mode: 'replace'; cursor?: number }): Promise<object>
+  }
+  turn: { abort(args: { turnId: string }): Promise<unknown> }
+  command: { list(): Promise<unknown> }
+}
+
+type Next<E, R> = (event: E) => R
+type Hook<E> = ($: Api, event: E, next: Next<E, Promise<unknown>>) => Promise<unknown>
+
+interface StateEvent {
+  status: string
+  waitingFor?: string
+}
+
+interface AppendEvent {
+  uuid: string
+  /** Where the row is from. */
+  door: string
+  message: { type: string; name?: string; isMeta?: boolean; content?: unknown }
+  /** Set for a row of a subagent's conversation. */
+  agentId?: string
+}
+
+interface SubmitEvent {
+  text: string
+  /** The turn that ran as the message was sent. */
+  turnId?: string
+  origin?: { kind?: string }
+}
+
+interface TurnEvent {
+  turnId: string
+  agentId?: string
+}
+
+/** A piece of the model's response, as far as the plugin reads it. */
+interface Chunk {
+  kind: string
+  index?: number
+  text?: string
+}
+
+interface On {
+  (event: 'session.start', hook: Hook<unknown>): void
+  (event: 'session.state', hook: Hook<StateEvent>): void
+  (event: 'session.append', hook: Hook<AppendEvent>): void
+  (event: 'prompt.submit', hook: Hook<SubmitEvent>): void
+  (event: 'turn.start', hook: Hook<TurnEvent>): void
+  (event: 'turn.complete', hook: Hook<TurnEvent>): void
+  (
+    event: 'turn.step',
+    hook: (
+      $: Api,
+      event: TurnEvent,
+      next: Next<TurnEvent, AsyncIterable<unknown>>,
+    ) => AsyncGenerator<unknown, unknown, unknown>,
+  ): void
+}
+
+/** What a view was told of the conversation. */
+interface Feed {
+  view: number
+  /** How many rows it starts with. */
+  rows: number
+  /** The last row told; `null` before any. */
+  last: string | null
+  /** Whether there may be rows it was not told of. */
+  behind: boolean
+  /** The rows told that Claude Code lists nowhere. */
+  unlisted: Set<string>
+  /** The answer told, and how much of it. */
+  answer: { id: number; length: number } | null
+  queued: string
+}
+
+/** What a connection to Hoot was told of the session itself. */
+interface Connection {
+  id: number
+  state: string
+}
+
+// What the plugin knows of the session it runs in. Claude Code takes `$` only
+// in a hook, or in a function declared at the top of the file that a hook
+// passes it to, so these are the module's own. What is asked for with the `$`
+// of a turn's hook is called off as the user stops that turn, so all that is
+// sent goes by the one of the session's start (see `run` and `tell`).
+let socket = ''
+let session = ''
+let running = false
+let connection: Connection | null = null
+let feed: Feed | null = null
+/** Whether there may be something Hoot was not told of since `tell` looked. */
+let untold = false
+/** Has `tell` look again, where it waits. */
+let wake = () => {}
+let state: StateEvent = { status: 'idle' }
+/** The turn of the session's own agent that runs. */
+let turn: string | null = null
+/** The last row of the conversation Claude Code lists. */
+let lastListed: string | null = null
+/** The text the model writes now, by a number of its own; with the row it became. */
+let answer: { id: number; text: string; row: string | null } | null = null
+let answers = 0
+/** How many messages were sent from the input box; its commands are not told of. */
+let submitted = 0
+/** The messages sent during the turn, until it reads them, and whether the queue has them. */
+let queued: Array<{ text: string; kept: boolean }> = []
+/**
+ * The rows Claude Code shows in the conversation but does not list, each with
+ * the listed one it came after: the messages a turn read as it ran, what
+ * commands printed, and notices.
+ */
+let unlisted: Array<{ row: Row; after: string | null }> = []
+
+/** A text cut to `most`. */
+function cut(text: string, most: number): string {
+  return text.length <= most ? text : `${text.slice(0, most)}\n…`
+}
+
+/** A tool's input or record, with its long texts and lists cut, and without the file an edit was made to. */
+function cutValue(value: unknown): unknown {
+  if (typeof value === 'string') return cut(value, MAX_TEXT)
+  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map(cutValue)
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== 'originalFile')
+      .map(([key, entry]) => [key, cutValue(entry)]),
+  )
+}
+
+/** `value` cut, or `undefined` where even so it is too long. */
+function shortValue(value: unknown): unknown {
+  const short = cutValue(value)
+  return (JSON.stringify(short) ?? '').length <= MAX_VALUE ? short : undefined
+}
+
+/** A row Claude Code lists, as it is told. */
+export function rowOf(message: SessionMessage): Row {
+  const uses = message.toolUses ?? []
+  const results = message.toolResults ?? []
+  return {
+    id: message.uuid ?? '',
+    role: message.role,
+    text: cut(message.text, MAX_MESSAGE),
+    ...(uses.length === 0
+      ? {}
+      : {
+          uses: uses.map((use) => ({
+            id: use.tool_use_id,
+            name: use.tool,
+            input: shortValue(use.input) ?? {},
+          })),
+        }),
+    ...(results.length === 0
+      ? {}
+      : {
+          results: results.map((result) => ({
+            id: result.tool_use_id,
+            text: cut(result.text ?? '', MAX_TEXT),
+            isError: result.isError === true,
+            // An error's record is its text again.
+            result: typeof result.result === 'string' ? undefined : shortValue(result.result),
+          })),
+        }),
+  }
+}
+
+/** `rows` in parts of about `MAX_BATCH` of JSON each; one part, without rows, for none. */
+export function inBatches(rows: readonly Row[]): Row[][] {
+  const batches: Row[][] = [[]]
+  let size = 0
+  for (const row of rows) {
+    const length = JSON.stringify(row).length
+    if (size > 0 && size + length > MAX_BATCH) {
+      batches.push([])
+      size = 0
+    }
+    batches.at(-1)!.push(row)
+    size += length
+  }
+  return batches
+}
+
+/** The text of a row being appended. */
+function textOf(event: AppendEvent): string {
+  const content = event.message.content
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((block: { type?: string; text?: string }) => (block.type === 'text' ? block.text : ''))
+    .join('')
+}
+
+/** Asks Hoot, and gives what it answers; rejects where it does not. */
+async function ask($: Api, path: string, body: unknown, timeoutMs: number): Promise<unknown> {
+  const response = await $.http.fetch(`http://hoot/chat-view/${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'hoot-session-id': session },
+    body: JSON.stringify(body),
+    socketPath: socket,
+    timeoutMs,
+  })
+  if (!response.ok) throw new Error(response.text)
+  return JSON.parse(response.text)
+}
+
+/** The rows `to` was not told of yet, and whether they take the place of those it was. */
+async function newRows(
+  $: Api,
+  to: Feed,
+): Promise<{ rows: Row[]; reset: boolean; earlier: boolean }> {
+  let listed: readonly SessionMessage[] | { deny: string } | null = null
+  if (to.last !== null) listed = await $.session.messages({ after: to.last })
+  // The last row told is gone, as after /clear, a rewind or a compaction.
+  const reset = !Array.isArray(listed)
+  if (reset) listed = await $.session.messages({ last: to.rows + 1 })
+  const found = Array.isArray(listed) ? (listed as readonly SessionMessage[]) : []
+  const earlier = reset && found.length > to.rows
+  const rows: Row[] = []
+  if (reset) to.unlisted = new Set()
+  const add = (after: string | null) => {
+    for (const { row, after: before } of unlisted) {
+      if (before !== after || to.unlisted.has(row.id)) continue
+      to.unlisted.add(row.id)
+      rows.push(row)
+    }
+  }
+  if (!reset) add(to.last)
+  else if (!earlier) add(null)
+  for (const message of earlier ? found.slice(1) : found) {
+    rows.push(rowOf(message))
+    add(message.uuid ?? null)
+  }
+  to.last = found.at(-1)?.uuid ?? (reset ? null : to.last)
+  return { rows, reset, earlier }
+}
+
+/** What Hoot was not told of yet, in requests to send one after the other. */
+async function news($: Api, to: Connection, view: Feed | null): Promise<ViewEvent[][]> {
+  const requests: ViewEvent[][] = []
+  const events: ViewEvent[] = []
+  if (view !== null) {
+    // Again where a row came meanwhile, so that an answer goes as its row comes.
+    while (view.behind) {
+      view.behind = false
+      const { rows, reset, earlier } = await newRows($, view)
+      if (!reset && rows.length === 0) continue
+      if (reset) Object.assign(view, { answer: null, queued: '[]' })
+      inBatches(rows).forEach((batch, index) => {
+        const first = index === 0
+        requests.push([
+          { type: 'rows', rows: batch, reset: reset && first, earlier: earlier && first },
+        ])
+      })
+      if (answer !== null && rows.some((row) => row.id === answer?.row)) answer = null
+    }
+    // Nothing from here on waits, so that it all is from one moment.
+    if (answer === null) {
+      if (view.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
+      view.answer = null
+    } else if (view.answer?.id !== answer.id || view.answer.length !== answer.text.length) {
+      const from = view.answer?.id === answer.id ? view.answer.length : 0
+      events.push({ type: 'answer', id: answer.id, from, text: answer.text.slice(from) })
+      view.answer = { id: answer.id, length: answer.text.length }
+    }
+    const texts = queued.map((message) => cut(message.text, MAX_MESSAGE))
+    const told = JSON.stringify(texts)
+    if (view.queued !== told) events.push({ type: 'queued', texts })
+    view.queued = told
+  }
+  const now: ViewEvent = {
+    type: 'state',
+    status: state.status,
+    waitingFor: state.waitingFor ?? null,
+    turn,
+  }
+  if (to.state !== JSON.stringify(now)) events.push(now)
+  to.state = JSON.stringify(now)
+  // What is not a long run of rows goes with the last of them.
+  if (events.length > 0) {
+    const last = requests.at(-1)
+    if (last === undefined) requests.push(events)
+    else last.push(...events)
+  }
+  return requests
+}
+
+/** How long to wait before Hoot is asked or told again, once it did not answer so many times. */
+function pauseAfter(failures: number): number {
+  return failures < 10 ? 500 : 5_000
+}
+
+/** Hoot may not have been told of something. */
+function look(): void {
+  untold = true
+  wake()
+}
+
+/**
+ * Tells Hoot what it was not told yet, for as long as the session runs: one
+ * request after the other, so that what happens during one goes with the
+ * next.
+ */
+async function tell($: Api): Promise<void> {
+  let failures = 0
+  for (;;) {
+    const to = connection
+    if (to === null || !untold) {
+      await new Promise<void>((resolve) => {
+        wake = resolve
+      })
+      continue
+    }
+    untold = false
+    const view = feed
+    try {
+      const requests = await news($, to, view)
+      for (const events of requests) {
+        await ask($, 'events', { connection: to.id, view: view?.view ?? null, events }, 30_000)
+      }
+      if (requests.at(-1)?.every((event) => event.type === 'answer') === true) {
+        await $.clock.sleep(ANSWER_PAUSE_MS)
+      }
+      failures = 0
+    } catch {
+      // All of it anew, unless Hoot has quit (see `run`).
+      to.state = ''
+      if (view !== null) Object.assign(view, { last: null, behind: true })
+      untold = true
+      failures += 1
+      await $.clock.sleep(pauseAfter(failures))
+    }
+  }
+}
+
+/** Does what Hoot asked for, and gives what came of it; `null` where it could not be done. */
+async function act($: Api, command: ViewCommand): Promise<unknown> {
+  try {
+    switch (command.do) {
+      case 'fill':
+        return {
+          ...(await $.prompt.fill(
+            command.cursor === undefined
+              ? { text: command.text, mode: 'replace' }
+              : { text: command.text, mode: 'replace', cursor: command.cursor },
+          )),
+          submitted,
+        }
+      case 'read':
+        return { ...(await $.prompt.read()), submitted }
+      case 'abort':
+        // Another can have begun meanwhile, as of a message that waited for this one's end.
+        return turn === command.turn ? await $.turn.abort({ turnId: turn }) : null
+      case 'commands':
+        return await $.command.list()
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Asks Hoot what to do, over and over, for as long as the session runs. */
+async function run($: Api): Promise<void> {
+  let reached = false
+  let failures = 0
+  let reply: NextRequest['reply']
+  for (;;) {
+    let next: NextAnswer
+    try {
+      const request: NextRequest = {
+        connection: connection?.id ?? null,
+        view: feed?.view ?? null,
+        ...(reply === undefined ? {} : { reply }),
+      }
+      next = (await ask($, 'next', request, 60_000)) as NextAnswer
+    } catch {
+      // Hoot has quit or starts again, and knows nothing of the view then. One
+      // that never answers cannot be reached from here.
+      connection = null
+      feed = null
+      reply = undefined
+      failures += 1
+      if (!reached && failures >= 20) return
+      await $.clock.sleep(pauseAfter(failures))
+      continue
+    }
+    reached = true
+    failures = 0
+    reply = undefined
+    if (next.stop === true) {
+      connection = null
+      return
+    }
+    if (connection?.id !== next.connection) connection = { id: next.connection, state: '' }
+    if ((next.view?.id ?? null) !== (feed?.view ?? null)) {
+      feed =
+        next.view === null
+          ? null
+          : {
+              view: next.view.id,
+              rows: next.view.rows,
+              last: null,
+              behind: true,
+              unlisted: new Set(),
+              answer: null,
+              queued: '[]',
+            }
+    }
+    look()
+    if (next.command !== undefined) {
+      reply = { id: next.command.id, value: (await act($, next.command)) ?? null }
+    }
+  }
+}
+
+/** The socket and the session Hoot started this Claude Code with; false for one it did not. */
+async function startedByHoot($: Api): Promise<boolean> {
+  socket = (await $.env.get('HOOT_SOCKET')) ?? ''
+  session = (await $.env.get('HOOT_SESSION_ID')) ?? ''
+  return socket !== '' && session !== ''
+}
+
+/** A row Claude Code shows but does not list, as it is told; `null` for one it does not show, or that says nothing. */
+function unlistedRow({ door, uuid, message }: AppendEvent, text: string): Row | null {
+  if (door === 'delivery' && message.name === 'queued_command') {
+    const sent = queued.find((entry) => text.includes(entry.text))
+    return sent === undefined ? null : { id: uuid, role: 'user', text: cut(sent.text, MAX_MESSAGE) }
+  }
+  if (text === '') return null
+  if (message.name === 'local_command') {
+    return { id: uuid, role: 'user', text: cut(text, MAX_TEXT) }
+  }
+  // Of the others some are for Claude Code itself.
+  if (message.name === 'informational') {
+    return { id: uuid, role: 'notice', text: cut(text, MAX_TEXT) }
+  }
+  return null
+}
+
+/** A row is about to join the conversation. */
+function appending(event: AppendEvent): void {
+  if (event.agentId !== undefined) return
+  const { door, uuid, message } = event
+  const text = textOf(event)
+  if (door === 'queue') {
+    // The queue says the text of a message as it takes it, and again as it lets go of it.
+    const sent = queued.find((entry) => entry.text === text)
+    if (sent?.kept === true) queued = queued.filter((entry) => entry !== sent)
+    else if (sent !== undefined) sent.kept = true
+    return
+  }
+  if (door === 'response' && answer !== null && text !== '') answer.row = uuid
+  if (['user', 'assistant'].includes(message.type)) {
+    if (message.isMeta === true) return
+    lastListed = uuid
+    // What came before is gone.
+    if (text.startsWith('<command-name>/clear<')) unlisted = []
+    return
+  }
+  const row = unlistedRow(event, text)
+  if (row !== null) unlisted.push({ row, after: lastListed })
+}
+
+/** The conversation may have rows Hoot was not told of. */
+function changed(): void {
+  if (feed !== null) feed.behind = true
+  look()
+}
+
+export function register(on: On): void {
+  on('session.start', async ($, event, next) => {
+    const done = await next(event)
+    if (!running && (await startedByHoot($))) {
+      running = true
+      void run($)
+      void tell($)
+    }
+    return done
+  })
+
+  on('session.state', async (_$, event, next) => {
+    state = { status: event.status, waitingFor: event.waitingFor }
+    if (event.status === 'idle') {
+      // Nothing waits for a turn that is not there.
+      queued = []
+      turn = null
+    }
+    look()
+    return next(event)
+  })
+
+  on('session.append', async (_$, event, next) => {
+    appending(event)
+    const done = await next(event)
+    if (event.agentId === undefined) changed()
+    return done
+  })
+
+  on('prompt.submit', async (_$, event, next) => {
+    if (event.origin?.kind === 'composer') {
+      submitted += 1
+      if (event.turnId !== undefined) {
+        queued.push({ text: event.text, kept: false })
+        look()
+      }
+    }
+    return next(event)
+  })
+
+  on('turn.start', async (_$, event, next) => {
+    if (event.agentId === undefined) {
+      turn = event.turnId
+      look()
+    }
+    return next(event)
+  })
+
+  on('turn.complete', async (_$, event, next) => {
+    if (event.agentId === undefined && turn === event.turnId) {
+      turn = null
+      look()
+    }
+    return next(event)
+  })
+
+  on('turn.step', async function* (_$, event, next) {
+    const step = next(event) as AsyncGenerator<unknown, unknown>
+    if (event.agentId !== undefined) return yield* step
+    let result: unknown
+    const pieces = (async function* () {
+      result = yield* step
+    })()
+    let block: number | undefined
+    let own: number | null = null
+    try {
+      for await (const piece of pieces) {
+        const chunk = piece as Chunk
+        if (chunk.kind === 'text' && typeof chunk.text === 'string') {
+          if (own === null || chunk.index !== block) {
+            block = chunk.index
+            answers += 1
+            own = answers
+            answer = { id: own, text: '', row: null }
+          }
+          if (answer?.id === own) answer.text += chunk.text
+          look()
+        }
+        yield piece
+      }
+      return result
+    } finally {
+      // Its row was told, or follows; one that has none, as of a request that failed, is gone.
+      if (answer !== null && answer.id === own) answer = null
+      changed()
+    }
+  })
+}

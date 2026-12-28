@@ -477,3 +477,60 @@ describe('HootServer, for the page beside a session', () => {
     expect(hoot.browserCalls).toEqual([])
   })
 })
+
+/** Sends what the plugin of a session's chat view, or its hook, sends. */
+const post = (url: string, body: unknown, session?: string) =>
+  request('POST', `/chat-view/${url}`, { body: JSON.stringify(body), session })
+
+describe('HootServer for the chat views of the sessions', () => {
+  const idle = { type: 'state', status: 'idle', waitingFor: null, turn: null }
+
+  it('connects the plugin of one, and takes what it tells', async () => {
+    const { status, answer } = await post('next', { connection: null, view: null })
+    expect({ status, answer }).toEqual({
+      status: 200,
+      answer: { ok: true, connection: expect.any(Number), view: null },
+    })
+    const { connection } = answer as { connection: number }
+    const events = [{ ...idle, status: 'busy', turn: 't1' }]
+    expect(await post('events', { connection, view: null, events })).toEqual({
+      status: 200,
+      answer: { ok: true },
+    })
+    expect(hoot.chatViews.list()).toEqual({
+      'gamma-session': { status: 'busy', waitingFor: null, turn: 't1', asks: [] },
+    })
+    // Not one that is not connected.
+    const late = await post('events', { connection: connection + 1, view: null, events: [idle] })
+    expect(late.status).toBe(409)
+    expect(hoot.chatViews.list()).toMatchObject({ 'gamma-session': { status: 'busy' } })
+  })
+
+  it('takes back what it asked the user as the one who asked goes', async () => {
+    await post('next', { connection: null, view: null })
+    const asks = () => hoot.chatViews.list()['gamma-session']!.asks
+    const sent = http.request({
+      socketPath: hoot.socket,
+      method: 'POST',
+      path: '/chat-view/asks',
+      agent: false,
+      headers: { [SESSION_HEADER]: 'gamma-session' },
+    })
+    sent.on('error', () => {})
+    sent.end(JSON.stringify({ skips: false, input: { tool_name: 'Bash' } }))
+    await expect.poll(() => asks().length).toBe(1)
+    sent.destroy()
+    await expect.poll(() => asks().length).toBe(0)
+  })
+
+  it('answers only for a session it knows, and only what it knows', async () => {
+    const next = { connection: null, view: null }
+    expect((await post('next', next, 'closed-session')).status).toBe(404)
+    expect((await post('next', { view: null })).status).toBe(400)
+    expect((await post('events', { connection: 1, view: null, events: [{}] })).status).toBe(400)
+    expect((await post('asks', { skips: false, input: {} })).status).toBe(400)
+    expect((await post('rows', {})).status).toBe(404)
+    expect((await request('GET', '/chat-view/next')).status).toBe(404)
+    expect(hoot.chatViews.list()).toEqual({})
+  })
+})

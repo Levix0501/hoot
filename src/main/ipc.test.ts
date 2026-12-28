@@ -795,6 +795,18 @@ const claudeLaunch = {
   modelMap: {},
   leavesRoles: false,
 }
+/** The sessions shown as a chat. */
+const chatViews = {
+  list: vi.fn<() => unknown>(() => ({ s1: {} })),
+  open: vi.fn<(id: string, rows: number) => void>(),
+  close: vi.fn<(id: string) => void>(),
+  draft: vi.fn<(id: string) => Promise<string | null>>(async () => 'half'),
+  setDraft: vi.fn<(id: string, text: string) => Promise<boolean>>(async () => true),
+  send: vi.fn<(id: string, text: string) => Promise<string>>(async () => 'sent'),
+  stop: vi.fn<(id: string) => Promise<void>>(async () => {}),
+  answer: vi.fn<(id: string, askId: number, answer: unknown) => void>(),
+  commands: vi.fn<(id: string) => Promise<unknown[]>>(async () => [{ name: 'compact' }]),
+}
 /** The agents that write and name issues, answering a turn with a reply that names the harness of the agent. */
 const issueWriters = {
   send: vi.fn<
@@ -878,6 +890,7 @@ beforeEach(() => {
     fileWatcher,
     newFileWatcher,
     readInfoBar,
+    chatViews,
     systemMemory,
     issueMedia,
     fileOpener,
@@ -1416,6 +1429,62 @@ describe("a Claude Code session's info bar", () => {
     expect(await invoke(IpcChannel.getSystemMemory)).toEqual({ total: 24 * GB, used: 20.6 * GB })
     systemMemory.mockReturnValueOnce({ total: 24 * GB, used: 21 * GB })
     expect(await invoke(IpcChannel.getSystemMemory)).toEqual({ total: 24 * GB, used: 21 * GB })
+  })
+})
+
+describe('the sessions shown as a chat', () => {
+  it('are shown, written to and answered by their ids', async () => {
+    expect(await invoke(IpcChannel.listChatViews)).toEqual({ s1: {} })
+    say(IpcChannel.openChatView, 's1', 400)
+    say(IpcChannel.closeChatView, 's1')
+    expect(await invoke(IpcChannel.getChatViewDraft, 's1')).toBe('half')
+    expect(await invoke(IpcChannel.setChatViewDraft, 's1', 'more')).toBe(true)
+    expect(await invoke(IpcChannel.sendChatViewMessage, 's1', 'Hello')).toBe('sent')
+    say(IpcChannel.stopChatView, 's1')
+    say(IpcChannel.answerChatView, 's1', 3, { allow: true, answers: { 'Which?': 'This' } })
+    expect(await invoke(IpcChannel.listChatViewCommands, 's1')).toEqual([{ name: 'compact' }])
+    expect(chatViews.open).toHaveBeenCalledExactlyOnceWith('s1', 400)
+    expect(chatViews.close).toHaveBeenCalledExactlyOnceWith('s1')
+    expect(chatViews.setDraft).toHaveBeenCalledExactlyOnceWith('s1', 'more')
+    expect(chatViews.send).toHaveBeenCalledExactlyOnceWith('s1', 'Hello')
+    expect(chatViews.stop).toHaveBeenCalledExactlyOnceWith('s1')
+    expect(chatViews.answer).toHaveBeenCalledExactlyOnceWith('s1', 3, {
+      allow: true,
+      answers: { 'Which?': 'This' },
+    })
+  })
+
+  it('take nothing else', async () => {
+    say(IpcChannel.openChatView, 's1', 1_000_000)
+    say(IpcChannel.answerChatView, 's1', 3, { allow: true, rule: 'Bash' })
+    expect(await invoke(IpcChannel.getChatViewDraft, 7)).toBeNull()
+    expect(() => invoke(IpcChannel.sendChatViewMessage, 's1', 7)).toThrow('expected string')
+    expect(chatViews.open).not.toHaveBeenCalled()
+    expect(chatViews.answer).not.toHaveBeenCalled()
+    expect(chatViews.send).not.toHaveBeenCalled()
+  })
+
+  it('are given a pasted picture as a file in their folder, which Git ignores', async () => {
+    const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-')))
+    try {
+      sessionManager.folderOf.mockReturnValueOnce(folder)
+      const bytes = new Uint8Array([1, 2, 3])
+      const file = await invoke(IpcChannel.addChatViewPicture, 's1', 'image/png', bytes)
+      expect(path.dirname(String(file))).toBe(path.join(folder, '.hoot', 'tmp', 'media'))
+      expect(path.basename(String(file))).toMatch(/^pasted-\d+-[0-9a-f]{6}\.png$/)
+      expect(fs.readFileSync(String(file))).toEqual(Buffer.from(bytes))
+      expect(fs.existsSync(path.join(folder, '.hoot', 'tmp', '.gitignore'))).toBe(true)
+      // Of a type no agent looks at, and for a session that is gone.
+      sessionManager.folderOf.mockReturnValueOnce(folder)
+      await expect(invoke(IpcChannel.addChatViewPicture, 's1', 'text/html', bytes)).rejects.toThrow(
+        'Invalid picture.',
+      )
+      await expect(
+        invoke(IpcChannel.addChatViewPicture, 'gone', 'image/png', bytes),
+      ).rejects.toThrow('Invalid picture.')
+    } finally {
+      await removeTestFolder(folder)
+    }
   })
 })
 

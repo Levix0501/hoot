@@ -45,6 +45,8 @@ export interface AppMenuActions {
   /** Whether the file panel is shown: the View menu offers to hide it, or else to show it. */
   filePanelOpen: boolean
   toggleFilePanel(): void
+  /** Shows the session shown in the window as a chat, or its terminal again. */
+  toggleChat(): void
   /** Ends all background sessions and quits Hoot. */
   quitAndEndSessions?: () => void
   includeDeveloperItems: boolean
@@ -190,6 +192,11 @@ export function appMenuTemplate(
           label: actions.filePanelOpen ? menu.hideFiles : menu.showFiles,
           accelerator: 'CmdOrCtrl+Shift+E',
           click: () => actions.toggleFilePanel(),
+        },
+        {
+          label: menu.toggleChat,
+          accelerator: 'CmdOrCtrl+Shift+J',
+          click: () => actions.toggleChat(),
         },
         { type: 'separator' },
         { role: 'togglefullscreen', label: menu.toggleFullScreen },

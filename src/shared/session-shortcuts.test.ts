@@ -64,6 +64,11 @@ describe('sessionShortcut', () => {
     expect(press('e', 'KeyE')).toBeNull()
   })
 
+  it('shows a session as a chat, or its terminal again, with Shift and J', () => {
+    expect(press('J', 'KeyJ', { shift: true })).toEqual({ kind: 'chat' })
+    expect(press('j', 'KeyJ')).toBeNull()
+  })
+
   it('shows the settings with the comma', () => {
     expect(press(',', 'Comma')).toEqual({ kind: 'settings' })
     expect(press('<', 'Comma', { shift: true })).toBeNull()

@@ -5,6 +5,8 @@ import {
   type BrowserConsoleAnswer,
   type BrowserPageAnswer,
   type BrowserScreenshotAnswer,
+  type ChatViewAskAnswer,
+  type ChatViewAskReport,
   type CreatedIssueAnswer,
   type HookEventAnswer,
   type HookEventReport,
@@ -133,6 +135,15 @@ export class HootClient {
   }
 
   /**
+   * What the user answers in the session's chat view to what its Claude Code
+   * asks: waits for as long as they take, or until they answer in the
+   * terminal.
+   */
+  askInChatView(report: ChatViewAskReport): Promise<ChatViewAskAnswer> {
+    return this.ask('POST', '/chat-view/asks', report, 0)
+  }
+
+  /**
    * Reports an event of a hook that Hoot added to the session's Claude Code
    * or Codex, or of the plugin Hoot gave its OpenCode. Falls back to the
    * detached pty host daemon when the event did not reach Hoot, as while Hoot
@@ -220,7 +231,8 @@ export class HootClient {
   /**
    * Sends a request, and settles with Hoot's answer and its HTTP status;
    * rejects with a `CliError` when there is none, a `HootUnreachable` when
-   * the request never reached Hoot.
+   * the request never reached Hoot. With no timeout, 0, it waits for as long
+   * as Hoot runs.
    */
   private request<T extends { ok: boolean }>(
     method: string,

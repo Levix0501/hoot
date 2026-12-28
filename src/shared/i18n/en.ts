@@ -112,6 +112,7 @@ export const en = {
     showSidebar: 'Show Sidebar',
     hideFiles: 'Hide Files',
     showFiles: 'Show Files',
+    toggleChat: 'Toggle Chat',
     toggleFullScreen: 'Toggle Full Screen',
     window: 'Window',
     minimize: 'Minimize',
@@ -250,6 +251,41 @@ export const en = {
       signal: (signal: string) => `Process terminated by signal ${signal}.`,
       code: (code: number | null) => `Process exited with code ${code ?? 'unknown'}.`,
     },
+  },
+
+  /** A session shown as a chat, over its terminal. */
+  chatView: {
+    chat: 'Chat',
+    showChat: 'Show Chat',
+    showTerminal: 'Show Terminal',
+    /** Where a message is written. */
+    message: 'Message',
+    /** What a message that starts with a slash can become. */
+    commands: 'Commands',
+    send: 'Send',
+    stop: 'Stop',
+    couldNotSend: 'Could not send the message.',
+    waitsInTerminal: (agent: string) => `${agent} is waiting for you in the terminal.`,
+    showEarlier: 'Show earlier messages',
+    earlierCalls: (count: number) => `${count} earlier tool calls`,
+    toLatest: 'Scroll to the end',
+    queued: 'Queued',
+    failed: 'Failed',
+    /** The user stopped the agent. */
+    stopped: 'Interrupted',
+    /** The agent summed up what came before, to go on from. */
+    compacted: 'Conversation compacted',
+    showAll: 'Show all',
+    allow: 'Allow',
+    allowAlways: <T>(these: T) => parts`Always allow ${these}`,
+    allowInSession: <T>(these: T) => parts`Allow ${these} in this session`,
+    allowEdits: 'Allow all edits in this session',
+    deny: 'Deny',
+    /** An answer of the user's own, beside those the agent offers. */
+    ownAnswer: 'Other…',
+    submit: 'Submit',
+    approvePlan: 'Approve',
+    keepPlanning: 'Keep planning',
   },
 
   /** The archived sessions. */

@@ -13,6 +13,13 @@
  *   session's Claude Code, Codex or Antigravity CLI, or a message the plugin
  *   Hoot gives the session's OpenCode, or the extension it gives its Pi,
  *   tells of, from a `HookEventReport`.
+ * - `POST /chat-view/next`: what the plugin of the session's chat view is to
+ *   do next, which Hoot answers once there is something (see `ChatViews`).
+ * - `POST /chat-view/events`: what that plugin tells of the conversation.
+ * - `POST /chat-view/asks`: the user's answer to what the session's Claude
+ *   Code asks to be allowed, given in the chat view, from a
+ *   `ChatViewAskReport`; Hoot answers once there is one, or it was given in
+ *   the terminal.
  * - `GET /browser`: the page beside the session (see `HootBrowserPage`).
  * - `POST /browser/open`: opens a page beside the session, from a
  *   `BrowserOpenRequest`, without showing it, and answers once it has loaded.
@@ -259,6 +266,19 @@ export type CreatedIssueAnswer = HootAnswer<{ issue: Issue }>
 export type SessionAnswer = HootAnswer<{ worktreePath: string }>
 /** Hoot took the event, or why it could not; the answer names no project. */
 export type HookEventAnswer = { ok: true } | { ok: false; message: string }
+
+/**
+ * What a hook of Claude Code's `PermissionRequest` hands Hoot, for the
+ * session's chat view to ask the user as the terminal does.
+ */
+export interface ChatViewAskReport {
+  /** The hook's input, as Claude Code gives it. */
+  input: unknown
+  /** Whether the session was started to skip permissions, as an approved plan then does again. */
+  skips: boolean
+}
+/** What the hook prints, by which Claude Code goes on; `null` for nothing, which leaves it to the terminal. */
+export type ChatViewAskAnswer = { ok: true; decision: unknown } | { ok: false; message: string }
 
 /**
  * The page beside a session, which hoot's browser commands work with: of the

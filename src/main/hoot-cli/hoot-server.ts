@@ -10,6 +10,7 @@ import {
   type BrowserOpenRequest,
   type BrowserPageAnswer,
   type BrowserScreenshotAnswer,
+  type ChatViewAskAnswer,
   type CreatedIssueAnswer,
   type HookEventAnswer,
   type HookEventReport,
@@ -28,6 +29,12 @@ import { issueIdentifier, oneLineTitle, type Issue } from '../../shared/issues'
 import { startBlockerText, type StartBlocker } from '../../shared/start-blockers'
 import { issueDescription, issuePriority, issueStatus, issueTitle } from '../issues/issue-schemas'
 import type { IssueStore } from '../issues/issue-store'
+import {
+  chatViewAskRequest,
+  chatViewNextRequest,
+  chatViewReport,
+  type ChatViews,
+} from '../session/chat-views'
 
 /**
  * The most a request may send: a new issue at the longest Hoot saves, even
@@ -159,11 +166,13 @@ export interface HootServerOptions {
   browser?: HootBrowser
   /** Whether the user lets agents use those pages; without it, they do. */
   agentsMayBrowse?(): boolean
+  /** The chat views of the sessions; without it, none has one. */
+  chatViews?: Pick<ChatViews, 'next' | 'report' | 'ask'>
 }
 
 type Reply = {
   status: number
-  answer: HootAnswer<object> | HookEventAnswer | BrowserAnswer<object>
+  answer: HootAnswer<object> | HookEventAnswer | BrowserAnswer<object> | ChatViewAskAnswer
 }
 
 class RequestError extends Error {
@@ -292,9 +301,11 @@ export class HootServer {
   }
 
   private async respond(request: http.IncomingMessage, response: http.ServerResponse) {
+    const closed = new AbortController()
+    response.on('close', () => closed.abort())
     let reply: Reply
     try {
-      reply = await this.handle(request)
+      reply = await this.handle(request, closed.signal)
     } catch (error) {
       if (error instanceof RequestError) reply = failure(error.status, error.message)
       else reply = failure(500, errorMessage(error))
@@ -307,7 +318,8 @@ export class HootServer {
     response.end(body)
   }
 
-  private async handle(request: http.IncomingMessage): Promise<Reply> {
+  /** What a request is answered; `closed` tells that nobody waits for it any more. */
+  private async handle(request: http.IncomingMessage, closed: AbortSignal): Promise<Reply> {
     await this.options.ready?.catch(() => {})
     const sessionId = request.headers[SESSION_HEADER]
     if (typeof sessionId !== 'string' || sessionId === '') {
@@ -329,6 +341,10 @@ export class HootServer {
       if (!this.options.hasSession(sessionId)) return failure(404, NOT_OPEN)
       if (this.options.agentsMayBrowse?.() === false) return failure(403, BROWSER_OFF)
       return this.browserRequest(sessionId, request, pathname, searchParams)
+    }
+    if (pathname.startsWith('/chat-view/') && request.method === 'POST') {
+      if (!this.options.hasSession(sessionId)) return failure(404, NOT_OPEN)
+      return this.chatViewRequest(sessionId, pathname, await readJson(request), closed)
     }
     const found = this.options.sessionProject(sessionId)
     if (!found.ok) return failure(404, found.message)
@@ -377,6 +393,39 @@ export class HootServer {
     }
 
     return failure(404, 'Hoot does not know this request.')
+  }
+
+  /** Takes what the plugin of a session's chat view, and its hook that asks the user, tell and ask. */
+  private async chatViewRequest(
+    sessionId: string,
+    pathname: string,
+    body: unknown,
+    closed: AbortSignal,
+  ): Promise<Reply> {
+    const { chatViews } = this.options
+    if (chatViews === undefined) return failure(404, 'Hoot does not know this request.')
+    switch (pathname) {
+      case '/chat-view/next': {
+        const parsed = chatViewNextRequest.safeParse(body)
+        if (!parsed.success) return failure(400, 'Invalid request.')
+        const next = await chatViews.next(sessionId, parsed.data, closed)
+        return { status: 200, answer: { ok: true, ...next } }
+      }
+      case '/chat-view/events': {
+        const parsed = chatViewReport.safeParse(body)
+        if (!parsed.success) return failure(400, 'Invalid events.')
+        if (!chatViews.report(sessionId, parsed.data)) return failure(409, 'Not connected.')
+        return { status: 200, answer: { ok: true } }
+      }
+      case '/chat-view/asks': {
+        const parsed = chatViewAskRequest.safeParse(body)
+        if (!parsed.success) return failure(400, 'Invalid request.')
+        const decision = await chatViews.ask(sessionId, parsed.data, closed)
+        return { status: 200, answer: { ok: true, decision } }
+      }
+      default:
+        return failure(404, 'Hoot does not know this request.')
+    }
   }
 
   /** Does what hoot's browser commands ask of the page beside a session. */

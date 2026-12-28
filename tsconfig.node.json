@@ -17,6 +17,7 @@
     "types": ["node"]
   },
   "include": [
+    "resources/claude-code-chat-plugin",
     "resources/claude-code-plugin",
     "resources/opencode-plugin",
     "resources/pi-extension",

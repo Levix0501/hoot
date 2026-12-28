@@ -10,7 +10,7 @@ import type {
 import { pageFailureText } from '../../shared/hoot-cli'
 import type { BrowserTabAnswer, BrowserTabRequest } from '../../shared/ipc'
 import type { HootBrowser } from '../hoot-cli/hoot-server'
-import { savePagePicture } from './browser-tabs'
+import { saveGivenPicture } from '../session/given-picture'
 import { pageWatchOf, type PageWatch } from './page-watches'
 
 /** How long a page is waited for to load: after it, hoot is told it still loads. */
@@ -231,7 +231,7 @@ export class BrowserPages implements HootBrowser {
         width > 0 && height > 0 && image.getSize().width > width
           ? image.resize({ width, height, quality: 'best' })
           : image
-      return { ok: true, path: await savePagePicture(sized, folder) }
+      return { ok: true, path: await saveGivenPicture(folder, 'browser', 'png', sized.toPNG()) }
     } finally {
       this.options.send({ requestId: randomUUID(), kind: 'release', contentsId: contents.id })
     }

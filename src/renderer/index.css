@@ -188,7 +188,8 @@
     line-break: strict;
     word-break: auto-phrase;
   }
-  .notra-content {
+  .notra-content,
+  .chat-prose {
     word-break: normal;
   }
   html,

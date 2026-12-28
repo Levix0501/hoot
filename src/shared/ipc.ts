@@ -10,6 +10,14 @@ import type {
 } from './browser-extensions'
 import type { Appearance } from './appearance'
 import type { Builtins, PromptId, SkillText } from './builtins'
+import type {
+  ChatViewAnswer,
+  ChatViewAsk,
+  ChatViewCommand,
+  ChatViewEvent,
+  ChatViewSendResult,
+  ChatViewStatus,
+} from './chat-view'
 import type { ArchivedSessionInfo, SavedSessionInfo } from './chats'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
 import type { PrimaryModifier } from './shortcuts'
@@ -424,6 +432,17 @@ export const IpcChannel = {
   updateFailed: 'updates:failed',
   getSystemMemory: 'usage:system-memory',
   getInfoBarReport: 'session:info-bar',
+  listChatViews: 'chat-view:list',
+  chatViewEvents: 'chat-view:events',
+  openChatView: 'chat-view:open',
+  closeChatView: 'chat-view:close',
+  getChatViewDraft: 'chat-view:draft',
+  setChatViewDraft: 'chat-view:set-draft',
+  sendChatViewMessage: 'chat-view:send',
+  addChatViewPicture: 'chat-view:add-picture',
+  stopChatView: 'chat-view:stop',
+  answerChatView: 'chat-view:answer',
+  listChatViewCommands: 'chat-view:commands',
   listWorktrees: 'worktrees:list',
   worktreesChanged: 'worktrees:changed',
   worktreesRemoved: 'worktrees:removed',
@@ -525,7 +544,8 @@ export const IpcChannel = {
  * the page shown before or after the current one: a session, the Tasks page or
  * the settings. The `split` commands act on the panes of the row of tabs
  * shown: splitting the focused one, focusing a neighbor, moving a divider,
- * sharing the room evenly, or zooming the focused one.
+ * sharing the room evenly, or zooming the focused one. `toggle-chat` shows the
+ * current session as a chat, or its terminal again.
  */
 export type SessionCommand =
   | 'new-tab'
@@ -546,6 +566,15 @@ export type SessionCommand =
   | 'move-divider-down'
   | 'equalize-splits'
   | 'toggle-split-zoom'
+  | 'toggle-chat'
+
+/** What a session that can be shown as a chat does, and asks, as a window that starts takes it in. */
+export interface ChatViewState {
+  status: ChatViewStatus
+  waitingFor: string | null
+  turn: string | null
+  asks: ChatViewAsk[]
+}
 
 /** API exposed to the renderer by the preload script as `window.hoot`. */
 export interface HootApi {
@@ -918,6 +947,36 @@ export interface HootApi {
    * and for any other session.
    */
   getInfoBarReport(sessionId: string): Promise<InfoBarReport | null>
+  /**
+   * The sessions on this computer that can be shown as a chat now (see
+   * `ChatViews`), with what each does; `onChatViewEvents` tells of the next.
+   */
+  listChatViews(): Promise<Record<string, ChatViewState>>
+  /** Follows the chat views; what happened to one at once comes in one go. */
+  onChatViewEvents(listener: (sessionId: string, events: ChatViewEvent[]) => void): () => void
+  /**
+   * Shows a session as a chat, from its last `rows` rows on, at most
+   * `MAX_CHAT_VIEW_ROWS`, which `onChatViewEvents` tells, and those that follow.
+   */
+  openChatView(sessionId: string, rows: number): void
+  closeChatView(sessionId: string): void
+  /** The text in the input box of the session's agent; `null` where it cannot be read. */
+  getChatViewDraft(sessionId: string): Promise<string | null>
+  /** Puts a text there in place of what it has, and tells whether the agent took it. */
+  setChatViewDraft(sessionId: string, text: string): Promise<boolean>
+  sendChatViewMessage(sessionId: string, text: string): Promise<ChatViewSendResult>
+  /**
+   * Saves a picture of this type that is in no file, as one pasted from the
+   * clipboard, where the session's agent can look at it, and gives its path;
+   * rejects where it cannot.
+   */
+  addChatViewPicture(sessionId: string, type: string, bytes: Uint8Array): Promise<string>
+  /** Stops the turn the session's agent is in. */
+  stopChatView(sessionId: string): void
+  /** Answers what the session's agent asks (see `ChatViewAsk`), by its id. */
+  answerChatView(sessionId: string, askId: number, answer: ChatViewAnswer): void
+  /** The commands the session's agent takes as messages that start with a slash. */
+  listChatViewCommands(sessionId: string): Promise<ChatViewCommand[]>
   /** The worktrees of every project in the list, by project root. */
   listWorktrees(): Promise<Record<string, WorktreeInfo[]>>
   onWorktreesChanged(listener: (projectRoot: string, worktrees: WorktreeInfo[]) => void): () => void

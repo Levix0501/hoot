@@ -1,0 +1,158 @@
+import { ArrowUpIcon, SquareIcon } from 'lucide-react'
+import { useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { matchingCommands, type ChatViewCommand } from '../../../shared/chat-view'
+import { picturesOf, withPictures } from '../../../shared/claude-conversation'
+import { useMessages } from '../../lib/messages'
+import { cn } from '../../lib/utils'
+import {
+  chatField,
+  sendChatMessage,
+  setChatDraft,
+  stopChatTurn,
+  useChatViews,
+} from '../../store/chat-view-store'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from '../ui/input-group'
+import { CommandMenu, commandRowId, useCommands } from './command-menu'
+import { DraftPictures } from './pictures'
+
+/** Whether a key press is part of writing with an input method, as the Enter that takes a word is, also in Chromium's last event of it. */
+export function composes(event: KeyboardEvent): boolean {
+  return event.nativeEvent.isComposing || event.keyCode === 229
+}
+
+/**
+ * Where a message is written: Enter sends it, also while the agent works,
+ * which reads it as soon as it can, and Shift+Enter starts a new line. While
+ * a turn runs and nothing is written, the button stops it. Over a message
+ * that starts with a slash are the commands it can become, which the arrow
+ * keys go through and Enter or Tab takes.
+ */
+export function Composer({ sessionId, working }: { sessionId: string; working: boolean }) {
+  const { chatView } = useMessages()
+  const draft = useChatViews((state) => state.drafts[sessionId] ?? '')
+  const { text, pictures } = useMemo(() => picturesOf(draft), [draft])
+  const empty = draft.trim() === ''
+
+  const menuId = useId()
+  const typed = /^\/(\S*)$/.exec(text)?.[1] ?? null
+  const commands = useCommands(sessionId, typed !== null)
+  const matches = useMemo(
+    () => (typed === null ? [] : matchingCommands(commands, typed)),
+    [commands, typed],
+  )
+  const [chosen, setChosen] = useState(0)
+  const active = Math.min(chosen, matches.length - 1)
+  // While it has the keyboard, until Escape closes it.
+  const [closed, setClosed] = useState(true)
+  const open = !closed && matches.length > 0
+
+  const write = (written: string) => setChatDraft(sessionId, withPictures(written, pictures))
+  const pick = ({ name }: ChatViewCommand) => write(`/${name} `)
+
+  const onMenuKey = (event: KeyboardEvent) => {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    const command = matches[active]!
+    if (step !== 0) setChosen((active + step + matches.length) % matches.length)
+    else if (event.key === 'Escape') setClosed(true)
+    // A name written whole is sent.
+    else if (event.key === 'Tab' || (event.key === 'Enter' && command.name !== typed)) pick(command)
+    else return
+    event.preventDefault()
+    // Escape stops the turn elsewhere.
+    event.stopPropagation()
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (composes(event)) return
+    if (open && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      onMenuKey(event)
+      if (event.isDefaultPrevented()) return
+    }
+    if (event.key !== 'Enter' || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    sendChatMessage(sessionId)
+  }
+
+  return (
+    <div className="relative">
+      {open && (
+        <CommandMenu
+          id={menuId}
+          commands={matches}
+          active={active}
+          onActive={setChosen}
+          onPick={pick}
+        />
+      )}
+      <InputGroup
+        className={cn(
+          'flex-wrap items-end rounded-xl shadow-sm has-disabled:bg-transparent has-disabled:opacity-100 dark:has-disabled:bg-input/30',
+          // It has the keyboard nearly all the time, which a ring around it would make too much of.
+          'has-[[data-slot=input-group-control]:focus-visible]:border-foreground/25 has-[[data-slot=input-group-control]:focus-visible]:ring-0',
+        )}
+      >
+        {pictures.length > 0 && (
+          <DraftPictures
+            paths={pictures}
+            onChange={(paths) => {
+              setChatDraft(sessionId, withPictures(text, paths))
+              // The button that had the keyboard is gone.
+              chatField(sessionId)?.focus()
+            }}
+          />
+        )}
+        <InputGroupTextarea
+          rows={1}
+          className="max-h-[40vh] min-h-11 px-3.5 py-3 leading-5"
+          placeholder={chatView.message}
+          aria-label={chatView.message}
+          aria-autocomplete="list"
+          aria-controls={open ? menuId : undefined}
+          aria-activedescendant={open ? commandRowId(menuId, active) : undefined}
+          value={text}
+          onChange={(event) => {
+            setChosen(0)
+            setClosed(false)
+            write(event.target.value)
+          }}
+          onKeyDown={onKeyDown}
+          onFocus={() => setClosed(false)}
+          onBlur={() => setClosed(true)}
+          data-chat-field=""
+          data-testid="chat-composer"
+        />
+        <InputGroupAddon align="inline-end" className="py-1.5 pr-1.5 has-[>button]:mr-0">
+          {working && empty ? (
+            <InputGroupButton
+              variant="secondary"
+              size="icon-sm"
+              className="rounded-lg"
+              aria-label={chatView.stop}
+              onClick={() => stopChatTurn(sessionId)}
+              data-testid="chat-stop"
+            >
+              <SquareIcon className="size-3 fill-current" />
+            </InputGroupButton>
+          ) : (
+            <InputGroupButton
+              variant="default"
+              size="icon-sm"
+              className="rounded-lg"
+              aria-label={chatView.send}
+              disabled={empty}
+              onClick={() => sendChatMessage(sessionId)}
+              data-testid="chat-send"
+            >
+              <ArrowUpIcon />
+            </InputGroupButton>
+          )}
+        </InputGroupAddon>
+      </InputGroup>
+    </div>
+  )
+}

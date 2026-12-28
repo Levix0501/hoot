@@ -109,6 +109,7 @@ import {
 } from '../lib/sidebar-project'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
+import { chatField, forgetChat, toggleChat } from './chat-view-store'
 import { useRemoteStore } from './remote-store'
 import { ProgramStatusRecords, type ProgramState } from '../../shared/program-status'
 import {
@@ -1090,10 +1091,11 @@ export function leaveShownTerminal(id: string): void {
   api.leaveSessionView(id)
 }
 
-/** Disposes of a session's terminal, once the window no longer shows the session. */
+/** Disposes of a session's terminal, and its chat, once the window no longer shows the session. */
 function disposeTerminal(id: string): void {
   terminals.get(id)?.terminal.dispose()
   terminals.delete(id)
+  forgetChat(id)
   arrivals.delete(id)
   givenSizes.delete(id)
   toldRooms.delete(id)
@@ -2047,6 +2049,15 @@ function updateSession(
   return sessions.map((session) => (session.id === id ? { ...session, ...changes } : session))
 }
 
+/**
+ * What takes the keyboard of a session: the field of its chat (see
+ * `chatField`) while that shows over its terminal, or the terminal's.
+ */
+function sessionField(id: string | null): HTMLElement | null {
+  const chat = id === null ? null : chatField(id)
+  return chat ?? getSessionTerminal(id)?.terminal.textarea ?? null
+}
+
 /** The page of a new tab, by the tab's id, while a pane shows it. */
 function shownNewTab(id: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-new-tab="${id}"]`)
@@ -2061,21 +2072,21 @@ export function focusNewTab(id: string): void {
 
 /**
  * Puts the keyboard focus in what the current page shows: its session's
- * terminal, its file's editor, its web page or its new tab's page.
+ * terminal or chat, its file's editor, its web page or its new tab's page.
  */
 export function focusCurrentTerminal(): void {
   const { currentPage } = useAppStore.getState()
   if (currentPage?.kind === 'file') focusEditor(folderKey(currentPage.folder), currentPage.path)
   else if (currentPage?.kind === 'browser') focusBrowserTab(currentPage.id)
   else if (currentPage?.kind === 'new-tab') focusNewTab(currentPage.id)
-  else getSessionTerminal(currentSessionId(useAppStore.getState()))?.terminal.focus()
+  else sessionField(currentSessionId(useAppStore.getState()))?.focus({ preventScroll: true })
 }
 
 /**
  * Where a menu or dialog moves the keyboard focus when it closes: into the
- * current session's terminal, the current file's editor, the current web page
- * or the page of the current new tab, or when the main area shows none of
- * them, back to what had it before.
+ * current session's terminal or chat, the current file's editor, the current
+ * web page or the page of the current new tab, or when the main area shows
+ * none of them, back to what had it before.
  * One closed while another menu or dialog took the focus leaves the focus
  * there: the dialog that one of its items opened, say, or the menu of
  * another row that was right-clicked. (Base UI leaves such focus alone by
@@ -2109,7 +2120,7 @@ export function focusAfterOverlay(): HTMLElement | boolean {
   const id = currentSessionId(useAppStore.getState())
   if (id === null) return focusBeforeOverlays()
   // A terminal that is not on screen yet takes the focus once it is.
-  return getSessionTerminal(id)?.terminal.textarea ?? false
+  return sessionField(id) ?? false
 }
 
 /**
@@ -2309,7 +2320,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       return
     }
     if (focus) blurPanes()
-    else getSessionTerminal(currentSessionId(get()))?.terminal.blur()
+    else sessionField(currentSessionId(get()))?.blur()
     set((state) => showing(state, visit(state.history, page)))
     followCurrentPage()
     if (focus && page.kind === 'file') focusEditor(folderKey(page.folder), page.path)
@@ -2906,7 +2917,7 @@ export const useAppStore = create<AppState>()((set, get) => {
   ): string => {
     const id = crypto.randomUUID()
     openTerminal(id, projectRoot)
-    if (show) getSessionTerminal(currentSessionId(get()))?.terminal.blur()
+    if (show) sessionField(currentSessionId(get()))?.blur()
     const target = placement
     let placed = false
     set((state) => {
@@ -3094,6 +3105,12 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (row === null) return
     const neighbor = neighborPane(row.layout, focusedPane(row.layout), direction)
     if (neighbor !== null) get().focusPane(row.strip, neighbor)
+  }
+
+  /** Shows the current session as a chat, or its terminal again (see `toggleChat`). */
+  const toggleShownChat = () => {
+    const id = currentSessionId(get())
+    if (id !== null) toggleChat(id)
   }
 
   /** Zooms the focused pane of the row shown, or stops its zoom. */
@@ -4636,6 +4653,9 @@ export const useAppStore = create<AppState>()((set, get) => {
         case 'files':
           useFilesStore.getState().togglePanel()
           break
+        case 'chat':
+          toggleShownChat()
+          break
         case 'new-tab':
           openNewTabHere()
           break
@@ -4712,6 +4732,9 @@ export const useAppStore = create<AppState>()((set, get) => {
           break
         case 'toggle-split-zoom':
           toggleZoomShown()
+          break
+        case 'toggle-chat':
+          toggleShownChat()
           break
       }
     },

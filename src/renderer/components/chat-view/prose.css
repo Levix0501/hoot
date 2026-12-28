@@ -1,0 +1,187 @@
+/*
+ * What an agent writes in a chat, as micromark makes it of its Markdown (see
+ * `markdownHtml`): in the size of the interface's text but lighter, as there
+ * is a lot of it and Chinese has no other way to tell what is bold in it,
+ * its code in the terminal's font and the colors of the editor (see
+ * `colorCode`).
+ */
+.chat-prose {
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-prose > :first-child {
+  margin-top: 0;
+}
+
+.chat-prose :where(p, ul, ol, blockquote, pre, table) {
+  margin-top: 0.75rem;
+}
+
+/* The lines of a paragraph are as the agent broke them, as in its terminal. */
+.chat-prose p {
+  white-space: pre-line;
+}
+
+.chat-prose p br {
+  display: none;
+}
+
+.chat-prose :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.25rem;
+  font-weight: 600;
+}
+
+.chat-prose h1 {
+  font-size: 1.125rem;
+}
+
+.chat-prose h2 {
+  font-size: 1rem;
+}
+
+.chat-prose :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0.5rem;
+}
+
+.chat-prose :is(strong, th) {
+  font-weight: 600;
+}
+
+.chat-prose em {
+  font-style: italic;
+}
+
+.chat-prose a[href] {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.chat-prose a[href]:hover {
+  text-decoration-color: currentColor;
+}
+
+.chat-prose :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+
+.chat-prose ul {
+  list-style: disc;
+}
+
+.chat-prose ol {
+  list-style: decimal;
+}
+
+.chat-prose li::marker {
+  color: var(--muted-foreground);
+}
+
+.chat-prose li {
+  margin-top: 0.25rem;
+}
+
+.chat-prose li > :is(ul, ol) {
+  margin-top: 0;
+}
+
+.chat-prose li > :first-child {
+  margin-top: 0;
+}
+
+/* A task, whose box takes the place of its dot. */
+.chat-prose li:has(> input, > p > input) {
+  list-style: none;
+}
+
+.chat-prose li input {
+  margin-right: 0.5rem;
+  margin-left: -1.35rem;
+  vertical-align: -1px;
+}
+
+.chat-prose blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.chat-prose hr {
+  margin-block: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.chat-prose code {
+  font-family: var(--chat-code-font);
+  font-size: 0.8125rem;
+}
+
+.chat-prose :not(pre) > code {
+  border-radius: 0.3125rem;
+  background-color: var(--muted);
+  padding: 0.125rem 0.3125rem;
+}
+
+.chat-prose table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+.chat-prose :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  padding: 0.375rem 1.25rem 0.375rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.chat-prose :is(th, td)[align='right'] {
+  text-align: right;
+}
+
+.chat-prose :is(th, td)[align='center'] {
+  text-align: center;
+}
+
+/* Code on lines of its own, in what an agent writes, and what its tools are given and print. */
+.chat-code,
+.chat-prose pre {
+  overflow: auto;
+  border-radius: 0.5rem;
+  background-color: var(--muted);
+  padding: 0.625rem 0.875rem;
+  font-family: var(--chat-code-font);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  tab-size: 2;
+}
+
+/* It scrolls sideways where it is wider than the chat. */
+.chat-prose pre {
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+/* All of it is in sight, as what the agent asks to be allowed has to be. */
+.chat-code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-prose pre code {
+  font-size: inherit;
+}
+
+:is(.chat-code, .chat-prose) span[style] {
+  color: var(--code-light);
+}
+
+.dark :is(.chat-code, .chat-prose) span[style] {
+  color: var(--code-dark);
+}

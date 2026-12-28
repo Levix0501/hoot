@@ -6,6 +6,7 @@ import type { Env } from '../env/env'
 import { removeTestFolder } from '../test-support'
 import {
   ClaudeCodePlugin,
+  claudeCodeChatPluginFolder,
   claudeCodePluginCopies,
   claudeCodePluginFolder,
   forbidsPluginFolders,
@@ -46,6 +47,16 @@ function sources(overrides: Partial<ManagedSettingsSources> = {}): ManagedSettin
 }
 
 describe('claudeCodePluginFolder', () => {
+  it("has the chat view's plugin beside it", () => {
+    const options = {
+      packaged: true,
+      resourcesPath: 'C:\\Hoot\\resources',
+      appPath: 'C:\\Hoot\\resources\\app.asar',
+      platform: 'win32',
+    } as const
+    expect(claudeCodeChatPluginFolder(options)).toBe('C:\\Hoot\\resources\\claude-code-chat-plugin')
+  })
+
   it('is in the packaged app’s resources, or in the repository', () => {
     expect(
       claudeCodePluginFolder({
@@ -164,6 +175,14 @@ function source(): string {
   return made
 }
 
+/** The chat view's plugin, as it is packed with Hoot. */
+function chatSource(): string {
+  const made = folder()
+  write(path.join(made, '.claude-plugin', 'plugin.json'), '{"name":"hoot-chat"}')
+  write(path.join(made, 'hooks', 'chat-view.ts'), 'export function register() {}')
+  return made
+}
+
 /** The file of the skill in a copy of the plugin. */
 const skillIn = (copy: string | null) =>
   fs.readFileSync(path.join(copy!, 'skills', 'hoot-browser', 'SKILL.md'), 'utf8')
@@ -175,6 +194,7 @@ describe('ClaudeCodePlugin', () => {
     write(path.join(skills, 'uninstalled', 'SKILL.md'), '---\nname: uninstalled\n---\n')
     const plugin = new ClaudeCodePlugin({
       source: source(),
+      chatSource: chatSource(),
       folder: path.join(folder(), 'session-settings'),
       managedSettings: () => sources(),
     })
@@ -192,6 +212,7 @@ describe('ClaudeCodePlugin', () => {
     }
     const plugin = new ClaudeCodePlugin({
       source: source(),
+      chatSource: chatSource(),
       folder: path.join(folder(), 'session-settings'),
       managedSettings: () => sources(),
     })
@@ -209,6 +230,7 @@ describe('ClaudeCodePlugin', () => {
     const sessions = path.join(folder(), 'session-settings')
     const plugin = new ClaudeCodePlugin({
       source: source(),
+      chatSource: chatSource(),
       folder: sessions,
       managedSettings: () => sources(),
     })
@@ -232,6 +254,7 @@ describe('ClaudeCodePlugin', () => {
     const sessions = path.join(folder(), 'session-settings')
     const plugin = new ClaudeCodePlugin({
       source: source(),
+      chatSource: chatSource(),
       folder: sessions,
       managedSettings: () => forbidden,
     })
@@ -242,6 +265,7 @@ describe('ClaudeCodePlugin', () => {
     const missing = path.join(folder(), 'missing')
     const broken = new ClaudeCodePlugin({
       source: missing,
+      chatSource: chatSource(),
       folder: path.join(folder(), 'session-settings'),
       managedSettings: () => sources(),
     })
@@ -253,9 +277,32 @@ describe('ClaudeCodePlugin', () => {
     expect(await broken.folderFor({}, [])).not.toBeNull()
   })
 
+  it("gives the chat view's plugin a copy of its own, once for the sessions", async () => {
+    const forbidden = sources()
+    write(forbidden.managedSettingsFile, '{"disableSideloadFlags":true}')
+    const options = {
+      source: source(),
+      chatSource: chatSource(),
+      folder: path.join(folder(), 'session-settings'),
+    }
+    const plugin = new ClaudeCodePlugin({ ...options, managedSettings: () => sources() })
+    const copy = await plugin.chatFolderFor({})
+    expect(path.dirname(copy!)).toBe(claudeCodePluginCopies(options.folder))
+    expect(copy).not.toBe(await plugin.folderFor({}, []))
+    expect(fs.existsSync(path.join(copy!, 'hooks', 'chat-view.ts'))).toBe(true)
+    expect(await plugin.chatFolderFor({})).toBe(copy)
+    const none = new ClaudeCodePlugin({ ...options, managedSettings: () => forbidden })
+    expect(await none.chatFolderFor({})).toBeNull()
+  })
+
   it('passes the session’s environment on, for where Claude Code keeps its settings', async () => {
     const managedSettings = vi.fn<(env: Env) => ManagedSettingsSources>(() => sources())
-    const plugin = new ClaudeCodePlugin({ source: source(), folder: folder(), managedSettings })
+    const plugin = new ClaudeCodePlugin({
+      source: source(),
+      chatSource: chatSource(),
+      folder: folder(),
+      managedSettings,
+    })
     await plugin.folderFor({ CLAUDE_CONFIG_DIR: '/elsewhere' }, [])
     expect(managedSettings).toHaveBeenCalledWith({ CLAUDE_CONFIG_DIR: '/elsewhere' })
   })

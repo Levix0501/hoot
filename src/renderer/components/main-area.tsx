@@ -1,13 +1,12 @@
 import { ComputerTerminal01Icon, FolderPlusIcon } from '@hugeicons/core-free-icons'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { FILE_TREE_WIDTH } from '../../shared/file-panel'
 import { CHATS_FOLDER } from '../../shared/files'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
-import { shownRow, useAppStore } from '../store/app-store'
+import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
-import { rightFits, shownSides } from '../store/row-sides'
+import { rightFits } from '../store/row-sides'
 import { Icon } from './icon'
 import { LeftSide } from './left-side'
 import { CARD_CLASS, MainFrame } from './main-card'
@@ -21,14 +20,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from './ui/empty'
-import { useShownLayout } from './workspace'
-
-/** The row the main area shows, by its key and its folder, which is `null` for the row of no folder. */
-interface Row {
-  strip: string
-  projectRoot: string | null
-  worktreePath: string | null
-}
+import { useMainRow, useShownRow, type MainRow } from './use-main-row'
 
 /**
  * The two sides of a row of tabs: for a folder, the session of an agent there
@@ -38,30 +30,19 @@ interface Row {
  * focus, and followed on disk, also those of a folder on another computer,
  * which that computer follows.
  */
-function RowSidesPage({ strip, projectRoot, worktreePath }: Row) {
-  const layout = useShownLayout(strip)
-  const treeOpen = useFilesStore((state) => state.layout.open)
+function RowSidesPage({ strip, folder }: MainRow) {
+  const { layout, shown } = useShownRow({ strip, folder })
   const showFolder = useFilesStore((state) => state.showFolder)
-  const kept = useAppStore((state) => state.rowSides[strip])
-  const fits = useAppStore((state) => state.rightFits)
-  const folder = useMemo(
-    () => (projectRoot === null ? null : { projectRoot, worktreePath }),
-    [projectRoot, worktreePath],
-  )
 
   useEffect(() => {
     showFolder(folder ?? CHATS_FOLDER)
     return () => showFolder(null)
   }, [folder, showFolder])
 
-  const panes = layout !== null
-  const tree = folder !== null && treeOpen
-  const zoomed = layout !== null && layout.zoomed !== null
-  const shown = shownSides(kept, { folder: folder !== null, panes, tree, zoomed }, fits)
   return (
     <>
-      {folder !== null && shown.left && <LeftSide folder={folder} beside={shown.right} />}
-      <RightSide strip={strip} folder={folder} layout={layout} shown={{ ...shown, panes, tree }} />
+      {folder !== null && shown.left && <LeftSide folder={folder} />}
+      <RightSide strip={strip} folder={folder} layout={layout} shown={shown} />
     </>
   )
 }
@@ -105,18 +86,7 @@ function NoSession() {
 export function MainArea() {
   const frame = useRef<HTMLElement>(null)
   const setRightFits = useAppStore((state) => state.setRightFits)
-  const row = useAppStore(
-    useShallow((state): Row | null => {
-      const shown = shownRow(state)
-      if (shown === null) return null
-      const { strip, folder } = shown
-      return {
-        strip,
-        projectRoot: folder?.projectRoot ?? null,
-        worktreePath: folder?.worktreePath ?? null,
-      }
-    }),
-  )
+  const row = useMainRow()
 
   // Before the window is drawn, so that no side shows for a moment without room for it.
   useLayoutEffect(() => {

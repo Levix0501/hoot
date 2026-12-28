@@ -7,13 +7,14 @@ import {
 } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { useMessages } from '../lib/messages'
-import { focusAfterOverlay, useAppStore, type UiSession } from '../store/app-store'
+import { focusAfterOverlay, useAppStore, worktreeNameOf, type UiSession } from '../store/app-store'
 import { hasChat, showChat, showsChat, useChatViews } from '../store/chat-view-store'
 import type { PaneTab } from '../store/pane-layout'
 import { Icon } from './icon'
-import { contextMenuParts, type MenuParts } from './menu-parts'
+import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { TabMenu } from './tab-menus'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from './ui/dropdown-menu'
 
 /**
  * Where the keyboard focus goes as a menu of a session closes: to the dialog
@@ -148,7 +149,15 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
  * has no chat. It is what it was as the menu opened, also while that fades
  * out after a click.
  */
-function ChatEntry({ sessionId, testId }: { sessionId: string; testId: string }) {
+function ChatEntry({
+  components: { Item },
+  sessionId,
+  testId,
+}: {
+  components: MenuParts
+  sessionId: string
+  testId: string
+}) {
   const { chatView } = useMessages()
   const [{ has, chat }] = useState(() => {
     const state = useChatViews.getState()
@@ -156,50 +165,45 @@ function ChatEntry({ sessionId, testId }: { sessionId: string; testId: string })
   })
   if (!has) return null
   return (
-    <ContextMenuItem onClick={() => showChat(sessionId, !chat)} data-testid={`${testId}-chat`}>
+    <Item onClick={() => showChat(sessionId, !chat)} data-testid={`${testId}-chat`}>
       <Icon icon={chat ? ComputerTerminal01Icon : MessageSquareIcon} />
       {chat ? chatView.showTerminal : chatView.showChat}
-    </ContextMenuItem>
+    </Item>
   )
 }
 
 /**
- * The context menu of the title of the session on the main area's left side:
- * what shows the session as a chat, or its terminal again (see `ChatEntry`),
- * what every menu of a session starts with (see `SessionMenuEntries`), and
- * Close, which takes it away.
+ * The menu of the title of the session on the main area's left side: what
+ * shows the session as a chat, or its terminal again (see `ChatEntry`), what
+ * every menu of a session starts with (see `SessionMenuEntries`), without
+ * Rename… where the title is another name than the session's (see
+ * `worktreeNameOf`), and Close, which takes it away.
  */
-export function SessionTitleMenu({
-  session,
-  renames,
-}: {
-  session: UiSession
-  /** Whether it has Rename…: not where the title is another name than the session's. */
-  renames: boolean
-}) {
+export function SessionTitleMenu({ session }: { session: UiSession }) {
   const t = useMessages()
+  const renames = useAppStore((state) => worktreeNameOf(state, session) === null)
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
   const chat = useChatViews((state) => hasChat(state, session.id))
-  const testId = 'session-title-context'
+  const testId = 'session-title-menu'
   return (
-    <ContextMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
-      <ChatEntry sessionId={session.id} testId={testId} />
+    <DropdownMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
+      <ChatEntry components={dropdownMenuParts} sessionId={session.id} testId={testId} />
       <SessionMenuEntries
-        components={contextMenuParts}
+        components={dropdownMenuParts}
         session={menuSession(session)}
         renames={renames}
         testId={testId}
       />
-      {(renames || session.savedSessionId !== null || chat) && <ContextMenuSeparator />}
-      <ContextMenuItem
+      {(renames || session.savedSessionId !== null || chat) && <DropdownMenuSeparator />}
+      <DropdownMenuItem
         variant="destructive"
         onClick={() => requestCloseSession(session.id)}
         data-testid={`${testId}-close`}
       >
         <Icon icon={Cancel01Icon} />
         {t.common.close}
-      </ContextMenuItem>
-    </ContextMenuContent>
+      </DropdownMenuItem>
+    </DropdownMenuContent>
   )
 }
 
@@ -225,7 +229,7 @@ export function SessionTabMenu({
     <TabMenu strip={strip} tab={tab} testId={testId} finalFocus={focusAfterSessionMenu}>
       {(renames || session.savedSessionId !== null || chat) && (
         <>
-          <ChatEntry sessionId={session.id} testId={testId} />
+          <ChatEntry components={contextMenuParts} sessionId={session.id} testId={testId} />
           {(renames || session.savedSessionId !== null) && (
             <SessionMenuEntries
               components={contextMenuParts}

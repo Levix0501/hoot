@@ -32,13 +32,10 @@ import { FileTreePane } from './file-tree-pane'
 export function FilePanel({
   folder: { projectRoot, worktreePath },
   width,
-  buttons,
   children,
 }: {
   folder: PanelFolder
   width: string | undefined
-  /** How many buttons lie over the right end of its top row. */
-  buttons: 1 | 2
   children: ReactNode
 }) {
   const folder = useMemo(() => ({ projectRoot, worktreePath }), [projectRoot, worktreePath])
@@ -50,7 +47,7 @@ export function FilePanel({
       data-file-panel=""
       data-testid="file-panel"
     >
-      <FileTreePane key={folderKey(folder)} folder={folder} buttons={buttons} />
+      <FileTreePane key={folderKey(folder)} folder={folder} />
       {children}
     </div>
   )

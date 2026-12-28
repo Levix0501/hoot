@@ -18,7 +18,7 @@ import { cn } from '../../lib/utils'
 import { placeBranch, useAppStore } from '../../store/app-store'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
 import { Icon } from '../icon'
-import { BUTTONS_ROOM_CLASS, CARD_HEADER_CLASS } from '../main-card'
+import { BUTTON_ROOM_CLASS, CARD_HEADER_CLASS } from '../main-card'
 import { ProjectGlyph } from '../project-glyph'
 import {
   ContextMenu,
@@ -122,23 +122,13 @@ function dropFolder(event: DragEvent): string | null {
  * up with the icons and the names of the tree's rows. The branch is left out
  * when there is none to tell.
  */
-function FolderTitle({
-  folder: { projectRoot, worktreePath },
-  buttons,
-}: {
-  folder: PanelFolder
-  buttons: 1 | 2
-}) {
+function FolderTitle({ folder: { projectRoot, worktreePath } }: { folder: PanelFolder }) {
   const projects = useAppStore((state) => state.projects)
   const project = listedProject(projects, useComputers(), projectRoot)?.project
   const branch = useAppStore((state) => placeBranch(state, projectRoot, worktreePath))
   return (
     <div
-      className={cn(
-        CARD_HEADER_CLASS,
-        'gap-1.5 ps-4 text-sm [app-region:drag]',
-        BUTTONS_ROOM_CLASS[buttons],
-      )}
+      className={cn(CARD_HEADER_CLASS, 'gap-1.5 ps-4 text-sm [app-region:drag]', BUTTON_ROOM_CLASS)}
     >
       <ProjectGlyph icon={project?.icon ?? null} />
       <span className="min-w-0 truncate">
@@ -179,14 +169,7 @@ function FolderTitle({
  * and Linux) takes the last move back. Its keys are those of the platform's file
  * manager (see `fileTreeShortcut`).
  */
-export function FileTreePane({
-  folder,
-  buttons,
-}: {
-  folder: PanelFolder
-  /** How many buttons lie over the right end of its top row. */
-  buttons: 1 | 2
-}) {
+export function FileTreePane({ folder }: { folder: PanelFolder }) {
   const t = useMessages()
   const tree = folderTree(folder)
   const requestDelete = useFilesStore((state) => state.requestDelete)
@@ -240,7 +223,7 @@ export function FileTreePane({
 
   return (
     <div ref={pane} className="flex min-w-0 flex-1 flex-col" data-testid="file-tree-pane">
-      <FolderTitle folder={folder} buttons={buttons} />
+      <FolderTitle folder={folder} />
       <FileTreeToolbar folder={folder} />
       <ContextMenu
         onOpenChange={(menuOpen) => {

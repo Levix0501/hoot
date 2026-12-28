@@ -32,7 +32,7 @@ import { tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
 import { Icon } from './icon'
-import { BUTTONS_ROOM_CLASS, CARD_HEADER_CLASS } from './main-card'
+import { BUTTON_ROOM_CLASS, CARD_HEADER_CLASS } from './main-card'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
@@ -722,7 +722,7 @@ export function PaneTabs({
   focused,
   folder,
   atTop,
-  buttons,
+  button,
 }: {
   strip: string
   paneId: string
@@ -734,8 +734,8 @@ export function PaneTabs({
   folder: PanelFolder | null
   /** Whether the pane is at the top of the main area. */
   atTop: boolean
-  /** How many buttons lie over the right end of its top row. */
-  buttons: 0 | 1 | 2
+  /** Whether a button lies over the right end of its top row. */
+  button: boolean
 }) {
   const t = useMessages()
   const listRef = useRef<HTMLDivElement>(null)
@@ -793,7 +793,7 @@ export function PaneTabs({
       className={cn(
         CARD_HEADER_CLASS,
         'gap-3 ps-2',
-        BUTTONS_ROOM_CLASS[buttons],
+        button ? BUTTON_ROOM_CLASS : 'pe-2',
         atTop && '[app-region:drag]',
       )}
       data-testid="pane-tabs"

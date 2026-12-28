@@ -460,7 +460,7 @@ export function ProjectPickerButton() {
           variant="ghost"
           className={cn(
             FRAME_BUTTON_CLASS,
-            'h-7 max-w-52 gap-1.5 px-1.5 text-[13px] text-accent-foreground aria-expanded:text-accent-foreground',
+            'h-7 max-w-52 min-w-0 shrink gap-1.5 px-1.5 text-[13px] text-accent-foreground aria-expanded:text-accent-foreground',
           )}
         />
       }

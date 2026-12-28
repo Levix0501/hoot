@@ -22,26 +22,18 @@ import {
   widthWithin,
 } from '../store/row-sides'
 import { FilePanel, FilePanelToggle } from './files/file-panel'
-import { RightSideToggle } from './left-side'
 import { ResizeHandle, WidthBubble, type Hold } from './resize-handle'
 import { reducedMotion } from './tasks/fly'
+import type { ShownRow } from './use-main-row'
 import { Workspace } from './workspace'
 
-/** What of the main area is on screen: its left side, its right one, and what is in that. */
-interface Shown {
-  left: boolean
-  right: boolean
-  panes: boolean
-  tree: boolean
-}
-
 /** Whether the right side slides in or out beside the left one as `before` gives way to `now`. */
-function sideSlides(before: Shown, now: Shown): boolean {
+function sideSlides(before: ShownRow, now: ShownRow): boolean {
   return before.left && now.left && before.right !== now.right
 }
 
 /** Whether the file tree does beside the panes. */
-function treeSlides(before: Shown, now: Shown): boolean {
+function treeSlides(before: ShownRow, now: ShownRow): boolean {
   return (
     before.left === now.left &&
     before.right &&
@@ -98,8 +90,8 @@ function changeWidth(card: HTMLElement | null, from: number): void {
  * drawn in, for that and for how they come in. Only a change slides them: a
  * row shows as it is at once.
  */
-function useSlides(now: Shown): {
-  drawn: Shown
+function useSlides(now: ShownRow): {
+  drawn: ShownRow
   side: RefObject<HTMLDivElement | null>
   panes: RefObject<HTMLDivElement | null>
   tree: RefObject<HTMLDivElement | null>
@@ -107,7 +99,7 @@ function useSlides(now: Shown): {
   const side = useRef<HTMLDivElement>(null)
   const panes = useRef<HTMLDivElement>(null)
   const tree = useRef<HTMLDivElement>(null)
-  const [{ last, leaving }, setView] = useState<{ last: Shown; leaving: Shown | null }>({
+  const [{ last, leaving }, setView] = useState<{ last: ShownRow; leaving: ShownRow | null }>({
     last: now,
     leaving: null,
   })
@@ -152,7 +144,7 @@ function say(bubble: RefObject<HTMLSpanElement | null>, width: number): void {
 }
 
 /** How wide the file tree is, in CSS: as it was resized, or as much as what is beside it leaves it. */
-function treeWidthStyle(width: number, { left, panes }: Shown): string {
+function treeWidthStyle(width: number, { left, panes }: ShownRow): string {
   const beside = (left ? LEFT_MIN_WIDTH + CARD_GAP : 0) + (panes ? PANES_MIN_WIDTH + CARD_GAP : 0)
   return `min(${width}px, max(min(${FILE_TREE_WIDTH.min}px, 50cqw), 100cqw - ${beside}px))`
 }
@@ -172,8 +164,8 @@ function panesWidthStyle(share: number, least: number, tree: string | null): str
  * alone it has all the room. Opened, it slides in from the window's right
  * edge, as the file tree does beside the panes, and closed, back out, while
  * the terminals keep their size. The button that shows the file tree is at its
- * top right, and while the left side does not show, so is the one that closes
- * all of it.
+ * top right; the one that closes all of it is above it, in the window's top row
+ * (see `MainHeader`).
  */
 export function RightSide({
   strip,
@@ -185,7 +177,7 @@ export function RightSide({
   /** The folder of the row; `null` for the row of no folder, whose right side is all there is. */
   folder: PanelFolder | null
   layout: PaneLayout | null
-  shown: Shown
+  shown: ShownRow
 }) {
   const t = useMessages()
   const share = useRightSideStore((state) => state.share)
@@ -343,7 +335,7 @@ export function RightSide({
             folder={folder}
             layout={layout}
             besideLeft={drawn.left}
-            buttons={folder === null || drawn.tree ? 0 : drawn.left ? 1 : 2}
+            button={folder !== null && !drawn.tree}
           />
           <WidthBubble ref={panesBubble} shown={held === 'panes'} />
         </div>
@@ -364,18 +356,13 @@ export function RightSide({
               testId="file-panel-resize"
             />
           )}
-          <FilePanel
-            folder={folder}
-            width={drawn.left || drawn.panes ? treeStyle : undefined}
-            buttons={drawn.left ? 1 : 2}
-          >
+          <FilePanel folder={folder} width={drawn.left || drawn.panes ? treeStyle : undefined}>
             <WidthBubble ref={treeBubble} shown={held === 'tree'} />
           </FilePanel>
         </div>
       )}
       {folder !== null && (
-        <div className="absolute top-0 right-3 z-20 flex h-13 items-center gap-1 [app-region:no-drag]">
-          {!drawn.left && <RightSideToggle shown />}
+        <div className="absolute top-0 right-3 z-20 flex h-13 items-center [app-region:no-drag]">
           <FilePanelToggle />
         </div>
       )}

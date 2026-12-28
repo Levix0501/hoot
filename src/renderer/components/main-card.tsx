@@ -21,8 +21,8 @@ export const MAIN_CARD_TOP = 40
  */
 export const CARD_HEADER_CLASS = 'flex h-13 shrink-0 items-center border-b'
 
-/** The room that row leaves at its right end for the buttons that lie over it, by how many do. */
-export const BUTTONS_ROOM_CLASS = ['pe-2', 'pe-11', 'pe-19'] as const
+/** The room that row leaves at its right end for a button that lies over it. */
+export const BUTTON_ROOM_CLASS = 'pe-11'
 
 /** The lower corners of a card that something in it reaches. */
 export interface CardCorners {

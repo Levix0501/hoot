@@ -213,7 +213,7 @@ function PaneView({
   focused,
   alone,
   folder,
-  buttons,
+  button,
   drop,
 }: {
   strip: string
@@ -226,8 +226,8 @@ function PaneView({
   /** Whether nothing else shows beside it that the user can be in. */
   alone: boolean
   folder: PanelFolder | null
-  /** How many buttons lie over the top right end of the room. */
-  buttons: 0 | 1 | 2
+  /** Whether a button lies over the top right end of the room. */
+  button: boolean
   drop: Side | null
 }) {
   const focusPane = useAppStore((state) => state.focusPane)
@@ -258,7 +258,7 @@ function PaneView({
         focused={alone ? null : focused}
         folder={folder}
         atTop={atTop}
-        buttons={atTop && near(box.x + box.width, 1) ? buttons : 0}
+        button={button && atTop && near(box.x + box.width, 1)}
       />
       <div
         ref={setNodeRef}
@@ -430,7 +430,7 @@ export function Workspace({
   folder,
   layout,
   besideLeft,
-  buttons,
+  button,
 }: {
   strip: string
   /** The folder of the row; `null` for the row of no folder. */
@@ -438,8 +438,8 @@ export function Workspace({
   layout: PaneLayout | null
   /** Whether the main area's left side shows too. */
   besideLeft: boolean
-  /** How many buttons lie over its top right end. */
-  buttons: 0 | 1 | 2
+  /** Whether a button lies over its top right end. */
+  button: boolean
 }) {
   const t = useMessages()
   // Whether the user is on this side.
@@ -624,7 +624,7 @@ export function Workspace({
                 focused={here && paneId === focused}
                 alone={alone}
                 folder={folder}
-                buttons={buttons}
+                button={button}
                 drop={zone?.paneId === paneId ? zone.side : null}
               />
             )

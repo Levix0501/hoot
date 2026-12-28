@@ -1,5 +1,7 @@
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
-import { isLoopbackLink, pasteSafe, typedAddress } from '../shared/browser'
+import { isHtmlFileLink, isLoopbackLink, pasteSafe, typedAddress } from '../shared/browser'
 import {
   MODEL_EVENT,
   MODEL_SWITCH_EVENT,
@@ -92,6 +94,19 @@ function answered<T extends { ok: true } | { ok: false; message: string }>(
 ): Extract<T, { ok: true }> {
   if (!answer.ok) throw new CliError(answer.message)
   return answer as Extract<T, { ok: true }>
+}
+
+/**
+ * The address of a page given to open: a web address as it is typed (see
+ * `typedAddress`), or that of an HTML file, given by it or by its path from
+ * the folder hoot runs in, which a name such as `report.html` is rather than
+ * a site. `null` for anything else.
+ */
+function givenPage(text: string): string | null {
+  const url = typedAddress(text)
+  if (url !== null && isLoopbackLink(url)) return url
+  const file = text.includes('://') ? text : pathToFileURL(path.resolve(text)).href
+  return isHtmlFileLink(file) ? file : url
 }
 
 /** A page beside the session that opened, or a `CliError` with why it could not be opened. */
@@ -467,24 +482,27 @@ export function hootProgram(io: CliIo): Command {
   browserCommand
     .command('open')
     .description(
-      'Open a page served on this computer, as by a dev server, in a browser tab beside this ' +
-        'session, without showing it, and print its address and title once it has loaded. A ' +
-        "tab of the session's row at that address is used instead, and loaded again if it " +
-        'could not be opened. Either is the page the other commands work with then',
+      'Open a page served on this computer, as by a dev server, or an HTML file, in a browser ' +
+        'tab beside this session, without showing it, and print its address and title once it ' +
+        "has loaded. A tab of the session's row at that address is used instead, and loaded " +
+        'again if it could not be opened. Either is the page the other commands work with then',
     )
     .argument(
       '<url>',
-      'an http or https address of this computer, such as http://localhost:5173 or localhost:5173',
+      'an http or https address of this computer, such as http://localhost:5173 or ' +
+        'localhost:5173, or the path of an HTML file',
     )
     .action(async (text: string) => {
-      const url = typedAddress(text)
+      const url = givenPage(text)
       if (url === null) {
-        throw new CliError(`"${text}" is not a web address, such as http://localhost:5173.`)
+        throw new CliError(
+          `"${text}" is neither a web address, such as http://localhost:5173, nor an HTML file.`,
+        )
       }
-      if (!isLoopbackLink(url)) {
+      if (!isLoopbackLink(url) && !isHtmlFileLink(url)) {
         throw new CliError(
           `${pasteSafe(url)} is not on this computer: hoot opens only pages served on it, such ` +
-            'as http://localhost:5173.',
+            'as http://localhost:5173, and HTML files.',
         )
       }
       io.write(browserPageText(openedPage(answered(await connect().openBrowserPage(url)))))

@@ -269,7 +269,11 @@ export interface HootBrowserPage {
   /** Its title; empty while it has none. */
   title: string
   loading: boolean
-  /** Why it could not be opened, as Chromium says, such as `ERR_CONNECTION_REFUSED`; `null` once it opened. */
+  /**
+   * Why it could not be opened: as Chromium says, such as
+   * `ERR_CONNECTION_REFUSED`, or that there is no such file; `null` once it
+   * opened.
+   */
   failure: string | null
   /** The HTTP status the server answered it with, such as `404 Not Found`, when that is an error; `null` otherwise. */
   status: string | null
@@ -283,7 +287,8 @@ export function pageFailureText(page: Pick<HootBrowserPage, 'url' | 'failure'>):
 /**
  * A page to open beside the session: an http or https address of this
  * computer (see `isLoopbackLink`), as a link ⌘-clicked in a session opens in
- * Hoot; an agent opens no other site, which it could send what it read to.
+ * Hoot, or that of an HTML file (see `isHtmlFileLink`); an agent opens no
+ * other site, which it could send what it read to.
  */
 export interface BrowserOpenRequest {
   url: string

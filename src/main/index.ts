@@ -60,6 +60,7 @@ import { readAgentVersion } from './agents/version'
 import { readAppInfo } from './app-info'
 import { buildAppMenu, buildDatabaseErrorMenu } from './app-menu'
 import { browserTabsSession, setUpBrowserTabs } from './browser/browser-tabs'
+import { FILE_PAGE_PRIVILEGES, FilePages } from './browser/file-pages'
 import { BrowserExtensions } from './browser/extensions/browser-extensions'
 import { chromeFolder } from './browser/extensions/chrome-library'
 import type { AgentsToAsk } from './browser/extensions/extension-agents'
@@ -192,8 +193,9 @@ if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride))
 // Runs from the repository keep their own data, apart from an installed Hoot,
 // so that both can run at the same time.
 else if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Hoot-dev'))
-// Before the app is ready, as Electron asks: the pictures and videos of issues.
-protocol.registerSchemesAsPrivileged([ISSUE_MEDIA_PRIVILEGES])
+// Before the app is ready, as Electron asks: the pictures and videos of
+// issues, and the files browser tabs show.
+protocol.registerSchemesAsPrivileged([ISSUE_MEDIA_PRIVILEGES, FILE_PAGE_PRIVILEGES])
 const daemonSocket = ptyHostSocketPath(app.getPath('userData'))
 const daemonState = ptyHostStatePath(app.getPath('userData'))
 const daemonRuntimeOptions = {
@@ -1092,6 +1094,16 @@ const agentsToAsk: AgentsToAsk = {
   },
 }
 
+/** The project's folder or the worktree a file is in, once Hoot knows its projects (see `startWithDatabase`). */
+let folderOfFile: FileOpener['folderOf'] = async () => null
+
+/** The files browser tabs show. */
+const filePages = new FilePages({
+  home: os.homedir(),
+  folderOf: (file) => folderOfFile(file),
+  read: (address, part) => net.fetch(address, part === null ? {} : { headers: { Range: part } }),
+})
+
 /** The extensions the browser tabs run, once one of those opened. */
 let extensions: BrowserExtensions | null = null
 
@@ -1100,7 +1112,7 @@ function browserExtensions(): BrowserExtensions {
   const send = (channel: string, ...args: unknown[]) =>
     getWindow()?.webContents.send(channel, ...args)
   extensions ??= new BrowserExtensions({
-    session: browserTabsSession(),
+    session: browserTabsSession(filePages),
     folder: path.join(app.getPath('userData'), 'browser-extensions'),
     // Chromium reads none in app.asar, nor does Hoot copy any from it.
     ownFolder: unpackedDistPath(import.meta.dirname, '../extensions', app.isPackaged),
@@ -1634,6 +1646,7 @@ function startWithDatabase(database: DatabaseSync): void {
       showMainWindow()
     },
   })
+  folderOfFile = (file) => fileOpener.folderOf(file)
   registerIpc({
     getWindow,
     fileOpener,

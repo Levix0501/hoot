@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import { z } from 'zod'
-import { isLoopbackLink } from '../../shared/browser'
+import { isHtmlFileLink, isLoopbackLink } from '../../shared/browser'
 import {
   REPORTED_EVENTS,
   SESSION_HEADER,
@@ -69,7 +69,10 @@ const hookEventReport = z.strictObject({
 const MAX_ADDRESS_LENGTH = 100_000
 
 const browserOpenRequest = z.strictObject({
-  url: z.string().max(MAX_ADDRESS_LENGTH).refine(isLoopbackLink),
+  url: z
+    .string()
+    .max(MAX_ADDRESS_LENGTH)
+    .refine((url) => isLoopbackLink(url) || isHtmlFileLink(url)),
 }) satisfies z.ZodType<BrowserOpenRequest>
 
 /** What hoot's browser commands say while the user does not let agents use the browser. */
@@ -93,8 +96,9 @@ export type StartedSession = { ok: true; worktreePath: string } | { ok: false; m
 export interface HootBrowser {
   page(sessionId: string): Promise<BrowserPageAnswer>
   /**
-   * Opens `url`, an http or https address of this computer, beside the
-   * session without showing it, and settles once it has loaded, or could not.
+   * Opens `url`, an http or https address of this computer or that of an
+   * HTML file, beside the session without showing it, and settles once it has
+   * loaded, or could not.
    */
   open(sessionId: string, url: string): Promise<BrowserPageAnswer>
   /** Reloads the page, and settles once it has loaded, or could not. */

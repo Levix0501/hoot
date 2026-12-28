@@ -493,6 +493,7 @@ export const IpcChannel = {
   answerSessionStart: 'session:answer-start',
   writeClipboardText: 'clipboard:write-text',
   openExternalLink: 'links:open-external',
+  typedFileAddress: 'browser:typed-file-address',
   browserOpenRequested: 'browser:open-requested',
   browserKey: 'browser:key',
   browserTabRequested: 'browser:tab-requested',
@@ -1236,6 +1237,12 @@ export interface HootApi {
   writeClipboardText(text: string): void
   /** Opens an http or https address in the default browser; other addresses are ignored. */
   openExternalLink(url: string): void
+  /**
+   * The address of the file that a text typed or pasted in a browser tab's
+   * address bar names, `null` when it names none (see `typedFileAddress` in
+   * the main process).
+   */
+  typedFileAddress(text: string): Promise<string | null>
   /**
    * The page of a browser tab, whose web contents are `webContentsId`, opens
    * `url`, as a link with a target or with ⌘ held does: in a tab of its own,

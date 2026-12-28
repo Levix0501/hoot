@@ -9,7 +9,9 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { shownAddress, typedAddress } from '../../../shared/browser'
 import { BrowserMessage } from '../../../shared/browser-page'
+import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
+import { pastedFilePath } from '../../lib/pasted-file'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
@@ -38,9 +40,12 @@ export function pageAnchor(id: string): string {
 
 /**
  * A browser tab's address: what it shows of the page's, which it selects as
- * it takes the keyboard focus, and goes to what is typed in it on Enter
- * (see `typedAddress`); Escape gives the page the focus back as it was. That
- * of a blank tab takes the focus as the tab shows, and keeps it on Escape.
+ * it takes the keyboard focus, and goes to what is typed in it on Enter: a
+ * web address (see `typedAddress`), or a file on this computer (see
+ * `HootApi.typedFileAddress`), which is pasted by its path when it was copied
+ * in Finder or File Explorer; Escape gives the page the focus back as it was.
+ * That of a blank tab takes the focus as the tab shows, and keeps it on
+ * Escape.
  */
 function AddressBar({ tab }: { tab: BrowserTab }) {
   const t = useMessages()
@@ -61,6 +66,12 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
     setTyped(null)
     focusBrowserTab(id)
   }
+  const goTo = async (text: string) => {
+    const url = typedAddress(text) ?? (await api.typedFileAddress(text))
+    if (url === null) return
+    navigate(id, url)
+    leave()
+  }
   return (
     <input
       ref={ref}
@@ -75,6 +86,12 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
       }}
       onBlur={() => setTyped(null)}
       onChange={(event) => setTyped(event.target.value)}
+      onPaste={(event) => {
+        const file = pastedFilePath(event)
+        if (file === '') return
+        event.preventDefault()
+        setTyped(file)
+      }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Escape') {
@@ -82,10 +99,7 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
           leave()
         } else if (event.key === 'Enter') {
           event.preventDefault()
-          const url = typedAddress(typed ?? '')
-          if (url === null) return
-          navigate(id, url)
-          leave()
+          void goTo(typed ?? '')
         }
       }}
       data-browser-address={id}

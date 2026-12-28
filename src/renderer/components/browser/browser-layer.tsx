@@ -1,5 +1,10 @@
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
-import { BROWSER_PARTITION, pageTitle } from '../../../shared/browser'
+import {
+  BROWSER_PARTITION,
+  isMissingFile,
+  pageTitle,
+  withFileAddresses,
+} from '../../../shared/browser'
 import { BrowserMessage, type PageNote, type PageWords } from '../../../shared/browser-page'
 import { messages, type Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
@@ -28,6 +33,7 @@ const FIRST_SIZE = { width: 800, height: 600 }
 /** What Electron's `<webview>` events carry, of what Hoot reads. */
 interface WebviewEvent extends Event {
   url?: string
+  httpResponseCode?: number
   isMainFrame?: boolean
   title?: string
   favicons?: string[]
@@ -81,7 +87,7 @@ const PageView = memo(function PageView({
       changes: Parameters<ReturnType<typeof useBrowserStore.getState>['update']>[1],
     ) => useBrowserStore.getState().update(id, changes)
     const history = () => ({
-      url: webview.getURL(),
+      url: withFileAddresses(webview.getURL()),
       canGoBack: webview.canGoBack(),
       canGoForward: webview.canGoForward(),
     })
@@ -94,8 +100,10 @@ const PageView = memo(function PageView({
       },
       'did-start-loading': () => update({ loading: true }),
       'did-stop-loading': () => update({ loading: false, ...history() }),
-      'did-frame-navigate': (event) => {
-        if (event.isMainFrame === true) update({ failure: null })
+      'did-frame-navigate': ({ isMainFrame, url = '', httpResponseCode }) => {
+        if (isMainFrame !== true) return
+        const missing = isMissingFile(url, httpResponseCode)
+        update({ failure: missing ? messages().newTab.noSuchFile : null })
       },
       'did-navigate': () => update({ ...history(), favicon: null, notes: [], annotating: false }),
       'did-navigate-in-page': (event) => {

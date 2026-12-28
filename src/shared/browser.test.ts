@@ -4,7 +4,10 @@ import {
   browserKeyOf,
   isBrowserAddress,
   isDevToolsKey,
+  isFileAddress,
+  isHtmlFileLink,
   isLoopbackLink,
+  isMissingFile,
   notesParts,
   BROWSER_COMMANDS_HINT,
   BROWSER_SKILL,
@@ -12,6 +15,7 @@ import {
   pasteSafe,
   shownAddress,
   typedAddress,
+  withFileAddresses,
 } from './browser'
 import type { PageNote } from './browser-page'
 
@@ -25,6 +29,56 @@ describe('isBrowserAddress', () => {
   })
 })
 
+/** Where the page of a file runs, whose folder's site has this name. */
+const SITE = `hoot-file://${'0123456789abcdef'.repeat(2)}`
+
+describe('the addresses of files', () => {
+  it('are told from others', () => {
+    for (const file of ['file:///Users/me/a.html', `${SITE}/Users/me/a.html`]) {
+      expect(isFileAddress(file)).toBe(true)
+    }
+    for (const other of ['http://localhost/file:///a.html', 'hoot-media://local/a.png', '', 'a']) {
+      expect(isFileAddress(other)).toBe(false)
+    }
+  })
+
+  it('are shown and told by where the file is, wherever its page runs', () => {
+    expect(withFileAddresses(`${SITE}/Users/me/My%20Page.html?a=1#b`)).toBe(
+      'file:///Users/me/My%20Page.html?a=1#b',
+    )
+    expect(withFileAddresses(`${SITE}/C:/Users/me/a.html`)).toBe('file:///C:/Users/me/a.html')
+    expect(withFileAddresses(`Uncaught at ${SITE}/a/x.js:3 and ${SITE}/a/y.js:9`)).toBe(
+      'Uncaught at file:///a/x.js:3 and file:///a/y.js:9',
+    )
+    for (const other of ['http://localhost:5173/', 'file:///a.html', 'hoot-file://a/b', '']) {
+      expect(withFileAddresses(other)).toBe(other)
+    }
+  })
+
+  it('say that there is no such file, unlike a server', () => {
+    expect(isMissingFile(`${SITE}/a.html`, 404)).toBe(true)
+    expect(isMissingFile(`${SITE}/a.html`, 200)).toBe(false)
+    expect(isMissingFile('http://localhost/a.html', 404)).toBe(false)
+  })
+
+  it('are links to HTML files by their names', () => {
+    for (const link of ['file:///a/b.html', 'file:///a/b.HTM', 'file:///C:/a/b.xhtml?c#d']) {
+      expect(isHtmlFileLink(link)).toBe(true)
+    }
+    for (const link of [
+      'file:///etc/hosts',
+      'file:///a/b.html/c',
+      'file:///a/notes.txt?b.html',
+      'http://localhost/a.html',
+      '/a/b.html',
+      `${SITE}/a/b.html`,
+      '',
+    ]) {
+      expect(isHtmlFileLink(link)).toBe(false)
+    }
+  })
+})
+
 describe('shownAddress', () => {
   it('leaves out the scheme, and the slash at the end', () => {
     expect(shownAddress('http://localhost:5173/')).toBe('localhost:5173')
@@ -32,11 +86,17 @@ describe('shownAddress', () => {
     expect(shownAddress('https://example.com/a?b=/c')).toBe('example.com/a?b=/c')
     expect(shownAddress('')).toBe('')
   })
+
+  it('names a file', () => {
+    expect(shownAddress('file:///Users/me/My%20Page.html?a=1#b')).toBe('My Page.html')
+    expect(shownAddress('file:///Users/me/%E6%8A%A5%E5%91%8A.html')).toBe('报告.html')
+    expect(shownAddress('file:///Users/me/100%.html')).toBe('100%.html')
+  })
 })
 
 describe('pageTitle', () => {
   it('is none for the address Chromium gives a page without one', () => {
-    for (const url of ['http://localhost:5173/', 'https://example.com/a']) {
+    for (const url of ['http://localhost:5173/', 'https://example.com/a', `${SITE}/a/b.html`]) {
       expect(pageTitle(url, url)).toBe('')
       expect(pageTitle(url.replace(/^.*?:\/\//, ''), url)).toBe('')
       expect(pageTitle('Gamma', url)).toBe('Gamma')

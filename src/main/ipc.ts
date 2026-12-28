@@ -142,7 +142,7 @@ import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-m
 import type { FileOpener, FileOpenRequests } from './files/file-opener'
 import { namedFilePath } from './files/file-places'
 import type { FileWatcher } from './files/file-watcher'
-import { findFile } from './files/find-file'
+import { findFile, typedFileAddress } from './files/find-file'
 import type { FolderAccess } from './files/folder-access'
 import {
   addFileNextTo,
@@ -1602,6 +1602,10 @@ export function registerIpc(deps: IpcDependencies): void {
     if (parsed.success) deps.sessionStarts.answer(...parsed.data)
   })
 
+  handle(IpcChannel.typedFileAddress, async (_event, value): Promise<string | null> => {
+    const parsed = z.string().max(4_096).safeParse(value)
+    return parsed.success ? typedFileAddress(parsed.data, os.homedir()) : null
+  })
   on(IpcChannel.answerBrowserTab, (...args) => {
     const parsed = z.tuple([z.string().min(1).max(100), browserTabAnswer]).safeParse(args)
     if (parsed.success) deps.browserPages.answer(...parsed.data)

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { webContents, type NativeImage, type WebContents } from 'electron'
-import { pageTitle } from '../../shared/browser'
+import { pageTitle, withFileAddresses } from '../../shared/browser'
 import type {
   BrowserConsoleAnswer,
   BrowserPageAnswer,
@@ -59,7 +59,7 @@ export interface BrowserPagesOptions {
 function pageOf(contents: WebContents, watch: PageWatch): HootBrowserPage {
   const url = contents.getURL()
   return {
-    url,
+    url: withFileAddresses(url),
     // Not that of the page Chromium shows in its place, which names the host.
     title: watch.failure === null ? pageTitle(contents.getTitle(), url) : '',
     loading: contents.isLoading(),

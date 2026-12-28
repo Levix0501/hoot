@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Issue, IssuePriority, IssueStatus } from '../shared/issues'
 import { leaveSocket, startTestHoot, TEST_PAGE, type TestHoot } from '../main/hoot-cli/test-support'
@@ -1060,12 +1061,37 @@ describe('hoot browser', () => {
     ])
   })
 
-  it('opens nothing at what is no web address', async () => {
-    for (const given of ['ftp://example.com', 'two words', 'file:///etc/hosts', '']) {
+  it('opens an HTML file, by its path from the folder it runs in or by its address', async () => {
+    const report = pathToFileURL(path.resolve('report.html')).href
+    for (const [given, url] of [
+      ['report.html', report],
+      ['./report.html', report],
+      [path.resolve('report.html'), report],
+      [`${report}?tab=1`, `${report}?tab=1`],
+      ['docs/My Page.HTM', pathToFileURL(path.resolve('docs', 'My Page.HTM')).href],
+    ]) {
+      expect(await run(['browser', 'open', given!])).toEqual({
+        code: 0,
+        stdout: `${url}\nGamma\n`,
+        stderr: '',
+      })
+    }
+  })
+
+  it('opens nothing at what is neither a web address nor an HTML file', async () => {
+    for (const given of [
+      'ftp://example.com',
+      'two words',
+      'file:///etc/hosts',
+      './notes.txt',
+      'ftp://example.com/a.html',
+      '',
+    ]) {
       const { code, stderr } = await run(['browser', 'open', given])
       expect(code).toBe(1)
       expect(stderr).toBe(
-        `error: "${given}" is not a web address, such as http://localhost:5173.\n`,
+        `error: "${given}" is neither a web address, such as http://localhost:5173, nor an HTML ` +
+          'file.\n',
       )
     }
     expect(hoot.browserCalls).toEqual([])
@@ -1074,13 +1100,14 @@ describe('hoot browser', () => {
   it('opens no page of another computer', async () => {
     for (const [given, url] of [
       ['https://example.com', 'https://example.com/'],
+      ['https://example.com/a.html', 'https://example.com/a.html'],
       ['192.168.1.20:5173', 'http://192.168.1.20:5173/'],
     ]) {
       const { code, stderr } = await run(['browser', 'open', given!])
       expect(code).toBe(1)
       expect(stderr).toBe(
         `error: ${url} is not on this computer: hoot opens only pages served on it, such as ` +
-          'http://localhost:5173.\n',
+          'http://localhost:5173, and HTML files.\n',
       )
     }
     expect(hoot.browserCalls).toEqual([])

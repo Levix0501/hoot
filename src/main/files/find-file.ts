@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import nodePath from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parentPath, type FoundFile } from '../../shared/files'
 import { displayPath } from '../../shared/paths'
 import { entryIn, namedFilePath } from './file-places'
@@ -71,4 +71,26 @@ export async function findFile(
     }
   }
   return null
+}
+
+/**
+ * The address of the file that a text typed or pasted in a browser tab's
+ * address bar names: a `file://` address, or a full path or one from the
+ * home folder `home`, as it was copied (see `namedPaths`): of those it may
+ * be, the first that a file is at, or else the first. `null` for any other
+ * text.
+ */
+export async function typedFileAddress(text: string, home: string): Promise<string | null> {
+  const typed = text.trim()
+  // With what it says after the file's path.
+  if (/^file:\/\//i.test(typed)) return URL.parse(typed)?.href ?? null
+  const files = namedPaths(typed)
+    .filter((named) => named.startsWith('~') || nodePath.isAbsolute(named))
+    .map((named) => namedFilePath(named, home, home))
+    .filter((file) => file !== null)
+  for (const file of files) {
+    const stats = await fs.stat(file).catch(() => null)
+    if (stats?.isFile() === true) return pathToFileURL(file).href
+  }
+  return files[0] === undefined ? null : pathToFileURL(files[0]).href
 }

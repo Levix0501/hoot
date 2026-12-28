@@ -13,8 +13,10 @@ import {
 import {
   BROWSER_PARTITION,
   browserKeyOf,
+  FILE_PAGE_SCHEME,
   isBrowserAddress,
   isDevToolsKey,
+  isFileAddress,
 } from '../../shared/browser'
 import type { PopupRequest } from '../../shared/browser-extensions'
 import { IpcChannel } from '../../shared/ipc'
@@ -22,6 +24,7 @@ import { primaryModifierFor } from '../../shared/shortcuts'
 import { GIVEN_MEDIA_FOLDER } from '../issues/issue-media'
 import { temporaryFolderOf } from '../session/temporary-folder'
 import type { BrowserExtensions } from './extensions/browser-extensions'
+import type { FilePages } from './file-pages'
 import { pageMenu } from './page-menu'
 import { watchBrowserPage } from './page-watches'
 
@@ -34,11 +37,11 @@ let browserSession: Session | null = null
  * The session the browser tabs' pages run in, set up once: it gives a page
  * no permission it asks for, such as the camera's or notifications', but
  * the one above, and tells sites it is the Chrome it is built on rather than
- * Electron and Hoot, which some sites would take for another browser. Nothing
- * may listen to its requests with `webRequest`: a listener keeps the user's
- * extensions from blocking them.
+ * Electron and Hoot, which some sites would take for another browser. The
+ * files it shows are `filePages`. Nothing may listen to its requests with
+ * `webRequest`: a listener keeps the user's extensions from blocking them.
  */
-export function browserTabsSession(): Session {
+export function browserTabsSession(filePages: FilePages): Session {
   if (browserSession !== null) return browserSession
   browserSession = session.fromPartition(BROWSER_PARTITION)
   browserSession.setPermissionRequestHandler((_contents, permission, callback) =>
@@ -51,7 +54,14 @@ export function browserTabsSession(): Session {
   browserSession.setUserAgent(userAgent)
   // The service workers of sites and extensions have the app's, whatever their session's is.
   app.userAgentFallback = userAgent
+  browserSession.protocol.handle('file', (request) => filePages.open(request))
+  browserSession.protocol.handle(FILE_PAGE_SCHEME, (request) => filePages.serve(request))
   return browserSession
+}
+
+/** Whether the page at `from` may lead to `to` as a file's page: as one of its own site (see `FilePages`). */
+function isOfItsFiles(from: string, to: string): boolean {
+  return [from, to].every(isFileAddress) && new URL(from).host === new URL(to).host
 }
 
 /** A `<webview>` as it attaches. */
@@ -67,12 +77,13 @@ interface Attaching {
  * in the browser tabs' session, each with `preload`, Hoot's script that
  * draws notes on the page, and nothing else a page of Hoot's could ask for
  * (a `<webview>` it asks for otherwise does not attach). A page shows only
- * http and https addresses, and those of the extensions that are on; and a
- * page it opens, as a link with a target or with ⌘ held does, opens in a
- * browser tab of its own. Hoot's session shortcuts, ⌘R and ⌘L pressed while a
- * page has the keyboard focus go to the window instead (see `browserKeyOf`).
- * What hoot's browser commands tell of each page is kept from when it
- * attaches (see `watchBrowserPage`).
+ * http and https addresses, files of this computer, which no web page leads
+ * to, and the pages of the extensions that are on; and a page it opens, as a
+ * link with a target or with ⌘ held does, opens in a browser tab of its own.
+ * Hoot's session shortcuts, ⌘R and ⌘L pressed while a page has the keyboard
+ * focus go to the window instead (see `browserKeyOf`). What hoot's browser
+ * commands tell of each page is kept from when it attaches (see
+ * `watchBrowserPage`).
  *
  * The page that opens from the button of an extension in a tab's toolbar is
  * a `<webview>` too, which stays on the extension's pages, tells the window
@@ -92,7 +103,8 @@ export function setUpBrowserTabs(
     const extensions = browserExtensions()
     const url = params.src ?? ''
     const popupOf = extensions.popupOpens(url)
-    if (params.partition !== BROWSER_PARTITION || !(isBrowserAddress(url) || extensions.has(url))) {
+    const shows = isBrowserAddress(url) || isFileAddress(url) || extensions.has(url)
+    if (params.partition !== BROWSER_PARTITION || !shows) {
       event.preventDefault()
       return
     }
@@ -121,17 +133,29 @@ export function setUpBrowserTabs(
     const { url: address, popupOf } = attaching
     const tabId = (popupOf ?? guest).id
     guest.setWindowOpenHandler(({ url, disposition }) => {
-      if (isBrowserAddress(url) || extensions.isOfOne(guest.getURL(), url)) {
+      const from = guest.getURL()
+      if (isBrowserAddress(url) || isOfItsFiles(from, url) || extensions.isOfOne(from, url)) {
         send(IpcChannel.browserOpenRequested, tabId, url, disposition === 'background-tab')
       }
       return { action: 'deny' }
     })
     guest.on('will-navigate', (event) => {
+      const from = guest.getURL()
       const stays =
         popupOf === null
-          ? isBrowserAddress(event.url) || extensions.has(event.url)
-          : extensions.isOfOne(guest.getURL(), event.url)
+          ? isBrowserAddress(event.url) ||
+            isOfItsFiles(from, event.url) ||
+            extensions.has(event.url)
+          : extensions.isOfOne(from, event.url)
       if (!stays) event.preventDefault()
+    })
+    // Nor does a site's redirect lead to a file, which Chromium sees to only for `file://` ones.
+    let goesTo = address
+    guest.on('did-start-navigation', ({ url, isMainFrame }) => {
+      if (isMainFrame) goesTo = url
+    })
+    guest.on('will-redirect', (event) => {
+      if (isFileAddress(event.url) && !isFileAddress(goesTo)) event.preventDefault()
     })
     guest.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return

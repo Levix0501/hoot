@@ -4,7 +4,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTestFolder } from '../test-support'
-import { findFile, namedPaths } from './find-file'
+import { findFile, namedPaths, typedFileAddress } from './find-file'
 
 /** The paths a text names on macOS. */
 const named = (text: string) => namedPaths(text, path.posix)
@@ -133,5 +133,51 @@ describe('findFile', () => {
     const notes = write('elsewhere', 'notes.md')
     fs.symlinkSync(notes, path.join(folder, 'notes.md'))
     expect(await findFile(folder, 'notes.md', home)).toEqual({ path: 'notes.md', folder: '' })
+  })
+})
+
+describe('typedFileAddress', () => {
+  let home: string
+
+  const write = (name: string) => {
+    const file = path.join(home, name)
+    fs.writeFileSync(file, '')
+    return file
+  }
+  beforeEach(() => {
+    home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-typed-file-')))
+  })
+  afterEach(async () => {
+    await removeTestFolder(home)
+  })
+
+  it('gives the address of a file by its full path, or its path from the home folder', async () => {
+    const file = write('100% 报告 #1.html')
+    const address = pathToFileURL(file).href
+    expect(address).toMatch(/\/100%25%20%E6%8A%A5%E5%91%8A%20%231\.html$/)
+    for (const text of [file, ` ${file}\n`, `"${file}"`, '~/100% 报告 #1.html']) {
+      expect(await typedFileAddress(text, home)).toBe(address)
+    }
+  })
+
+  it('takes the first of the files a text may name that is there', async () => {
+    const file = write('a.html')
+    expect(await typedFileAddress(`${file}:12`, home)).toBe(pathToFileURL(file).href)
+    expect(await typedFileAddress(path.join(home, 'none.html'), home)).toBe(
+      pathToFileURL(path.join(home, 'none.html')).href,
+    )
+  })
+
+  it('keeps an address as it is, with what comes after the path', async () => {
+    expect(await typedFileAddress(' file:///tmp/a b.html?tab=1#top ', home)).toBe(
+      'file:///tmp/a%20b.html?tab=1#top',
+    )
+  })
+
+  it('takes no other text', async () => {
+    write('a.html')
+    for (const text of ['', '  ', 'a.html', './a.html', '~', 'two words', '~other/a.html']) {
+      expect(await typedFileAddress(text, home)).toBeNull()
+    }
   })
 })

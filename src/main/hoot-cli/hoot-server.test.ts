@@ -393,15 +393,15 @@ describe('HootServer, for the page beside a session', () => {
     ])
   })
 
-  it('opens a page only at an http or https address of this computer, as a URL gives it', async () => {
-    expect(
-      await request('POST', '/browser/open', {
-        body: JSON.stringify({ url: 'http://LOCALHOST:5173' }),
-      }),
-    ).toEqual({
-      status: 200,
-      answer: { ok: true, page: { ...TEST_PAGE, url: 'http://localhost:5173/' } },
-    })
+  it('opens only pages and HTML files of this computer, at the address a URL gives', async () => {
+    for (const [given, url] of [
+      ['http://LOCALHOST:5173', 'http://localhost:5173/'],
+      ['file:///work/My Page.html', 'file:///work/My%20Page.html'],
+    ]) {
+      expect(
+        await request('POST', '/browser/open', { body: JSON.stringify({ url: given }) }),
+      ).toEqual({ status: 200, answer: { ok: true, page: { ...TEST_PAGE, url } } })
+    }
     for (const body of [
       '',
       '{"url":"file:///etc/hosts"}',
@@ -416,6 +416,7 @@ describe('HootServer, for the page beside a session', () => {
     }
     expect(hoot.browserCalls).toEqual([
       { call: 'open', sessionId: 'gamma-session', args: ['http://localhost:5173/'] },
+      { call: 'open', sessionId: 'gamma-session', args: ['file:///work/My%20Page.html'] },
     ])
   })
 

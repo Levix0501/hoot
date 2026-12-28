@@ -297,6 +297,7 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.answerSessionStart, requestId, answer),
   writeClipboardText: (text) => ipcRenderer.send(IpcChannel.writeClipboardText, text),
   openExternalLink: (url) => ipcRenderer.send(IpcChannel.openExternalLink, url),
+  typedFileAddress: (text) => ipcRenderer.invoke(IpcChannel.typedFileAddress, text),
   onBrowserOpenRequested: (listener) => subscribe(IpcChannel.browserOpenRequested, listener),
   onBrowserKey: (listener) => subscribe(IpcChannel.browserKey, listener),
   onBrowserTabRequested: (listener) => subscribe(IpcChannel.browserTabRequested, listener),

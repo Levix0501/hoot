@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { withFileAddresses } from '../../shared/browser'
 import type { PageNote } from '../../shared/browser-page'
 import { folderKey, type PanelFolder } from '../../shared/files'
 import { tabStrip } from './session-order'
@@ -23,7 +24,7 @@ export interface BrowserTab {
    * for a tab opened blank, which has no page until an address is typed in it.
    */
   src: string | null
-  /** The page's address now; empty while it has none. */
+  /** The page's address now, that of a file by `file://` (see `withFileAddresses`); empty while it has none. */
   url: string
   /** The page's title; empty until it has one. */
   title: string
@@ -111,7 +112,7 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
           id,
           folder,
           src: url,
-          url: url ?? '',
+          url: withFileAddresses(url ?? ''),
           title: '',
           favicon: null,
           loading: url !== null,

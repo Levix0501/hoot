@@ -12,6 +12,7 @@ import { entryName, type FoundFile, type PanelFolder } from '../../shared/files'
 import { api } from '../lib/api'
 import { fileIndex, listedFiles, readTyped } from '../lib/file-search'
 import { useMessages } from '../lib/messages'
+import { pastedFilePath } from '../lib/pasted-file'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { lookAtFolder, useFolderListing } from '../store/folder-listing'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
@@ -83,9 +84,7 @@ function FileFinder({ folder, onPick }: { folder: PanelFolder; onPick: (path: st
       })
   }
   const onPaste = (event: ClipboardEvent) => {
-    // A file copied in Finder or File Explorer, by its path.
-    const [copied] = event.clipboardData.files
-    const path = copied === undefined ? '' : api.pathForFile(copied)
+    const path = pastedFilePath(event)
     if (path === '') return
     event.preventDefault()
     type(path)

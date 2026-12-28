@@ -1,5 +1,6 @@
 import type { PageNote } from './browser-page'
 import type { Builtins } from './builtins'
+import { decodePart } from './files'
 import { isLoopbackHost } from './remote'
 import { sessionShortcut, type SessionShortcut } from './session-shortcuts'
 import { hasPrimaryModifier, type PrimaryModifier } from './shortcuts'
@@ -11,7 +12,7 @@ import { hasPrimaryModifier, type PrimaryModifier } from './shortcuts'
  */
 export const BROWSER_PARTITION = 'persist:hoot-browser'
 
-/** Whether a browser tab may show `url`: an http or https address. */
+/** Whether `url` is the address of a web page: an http or https one. */
 export function isBrowserAddress(url: string): boolean {
   try {
     const { protocol } = new URL(url)
@@ -21,8 +22,35 @@ export function isBrowserAddress(url: string): boolean {
   }
 }
 
-/** An address as Hoot shows it: without its scheme and the slash it ends with. */
+/**
+ * The scheme of the addresses that the pages of files on this computer run
+ * at, `hoot-file://<site><path>`, rather than at their `file://<path>` ones
+ * (see `FilePages`).
+ */
+export const FILE_PAGE_SCHEME = 'hoot-file'
+
+/** Whether `url` is the address of a file on this computer, or the one its page runs at. */
+export function isFileAddress(url: string): boolean {
+  return url.startsWith('file://') || url.startsWith(`${FILE_PAGE_SCHEME}://`)
+}
+
+/**
+ * An address, or a text with some, such as a message of a page's, as it is
+ * shown and told: files by their `file://` addresses rather than by those
+ * their pages run at.
+ */
+export function withFileAddresses(text: string): string {
+  return text.replace(/hoot-file:\/\/[\da-f]{32}(?=\/)/g, 'file://')
+}
+
+/** Whether the page at `url` was answered with `status` because there is no such file (see `FilePages`). */
+export function isMissingFile(url: string, status: number | undefined): boolean {
+  return isFileAddress(url) && status === 404
+}
+
+/** An address as Hoot shows it: without its scheme and the slash it ends with; a file's by its name. */
 export function shownAddress(url: string): string {
+  if (isFileAddress(url)) return decodePart(new URL(url).pathname.split('/').at(-1)!)
   return url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 }
 
@@ -42,6 +70,16 @@ export function pageTitle(title: string, url: string): string {
  */
 export function isLoopbackLink(link: string): boolean {
   return isBrowserAddress(link) && isLoopbackHost(new URL(link).hostname)
+}
+
+/** Whether `link` is the address of an HTML file on this computer: `file:///Users/me/report.html`. */
+export function isHtmlFileLink(link: string): boolean {
+  return link.startsWith('file://') && URL.canParse(link) && isHtmlPath(new URL(link).pathname)
+}
+
+/** Whether a path is that of an HTML file, by its name. */
+export function isHtmlPath(path: string): boolean {
+  return /\.x?html?$/i.test(path)
 }
 
 /** A host as it is typed: a name or an IPv4 address, with or without a port. */

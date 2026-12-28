@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ZodError } from 'zod'
@@ -1063,6 +1064,18 @@ describe("the browser tabs' extensions", () => {
     expect(browserExtensions.turn.mock.calls).toEqual([[reader, true]])
     invoke(IpcChannel.pressExtensionButton, reader, 3)
     expect(browserExtensions.press.mock.calls).toEqual([[reader, 3]])
+  })
+})
+
+describe('the address bar of the browser tabs', () => {
+  it('asks for the address of a file named in it', async () => {
+    const file = path.join(os.homedir(), 'none', 'My Page.html')
+    const address = pathToFileURL(file).href
+    expect(await invoke(IpcChannel.typedFileAddress, '~/none/My Page.html')).toBe(address)
+    expect(await invoke(IpcChannel.typedFileAddress, file)).toBe(address)
+    for (const other of ['two words', '', null, 'x'.repeat(5_000)]) {
+      expect(await invoke(IpcChannel.typedFileAddress, other)).toBeNull()
+    }
   })
 })
 

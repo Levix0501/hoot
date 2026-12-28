@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { isMissingFile, withFileAddresses } from '../../shared/browser'
 import { ConsoleLog, consoleLevel, messageSource } from './console-log'
 
 /** Chromium's error for a load that was stopped or replaced by another, which is no failure. */
@@ -8,7 +9,7 @@ const ABORTED = -3
 export interface PageWatch {
   /** Whether it started loading a page, as it does once its `<webview>` attaches. */
   started: boolean
-  /** Why the page it shows could not be opened, as Chromium says; `null` once it opened. */
+  /** Why the page it shows could not be opened, as Chromium says, or that there is no such file; `null` once it opened. */
   failure: string | null
   /** The HTTP status the server answered the page with, such as `404 Not Found`, when that is an error. */
   status: string | null
@@ -49,8 +50,9 @@ export function watchBrowserPage(guest: WebContents): void {
     watch.status = null
     watch.log.clear()
   })
-  guest.on('did-navigate', (_event, _url, code, text) => {
-    watch.status = code >= 400 ? `${code} ${text}`.trim() : null
+  guest.on('did-navigate', (_event, url, code, text) => {
+    if (isMissingFile(url, code)) watch.failure = 'No such file'
+    else watch.status = code >= 400 ? `${code} ${text}`.trim() : null
   })
   guest.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
     if (isMainFrame && code !== ABORTED) {
@@ -60,7 +62,8 @@ export function watchBrowserPage(guest: WebContents): void {
   guest.on('console-message', (details) => {
     const level = consoleLevel(details.level)
     if (level !== null) {
-      watch.log.add(level, details.message, messageSource(details.sourceId, details.lineNumber))
+      const source = messageSource(withFileAddresses(details.sourceId), details.lineNumber)
+      watch.log.add(level, withFileAddresses(details.message), source)
     }
   })
   followFailedRequests(guest, watch.log)
@@ -91,7 +94,7 @@ function followFailedRequests(guest: WebContents, log: ConsoleLog): void {
     if (method !== 'Log.entryAdded') return
     const { source, level, text, url } = params.entry
     if (source === 'network' && level === 'error' && !text.includes(BLOCKED)) {
-      log.add('error', text, url ?? null)
+      log.add('error', withFileAddresses(text), url === undefined ? null : withFileAddresses(url))
     }
   })
   chromium.attach()

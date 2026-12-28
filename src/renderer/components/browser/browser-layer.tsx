@@ -93,7 +93,9 @@ const PageView = memo(function PageView({
       },
       'did-start-loading': () => update({ loading: true }),
       'did-stop-loading': () => update({ loading: false, ...history() }),
-      'did-finish-load': () => update({ failure: null }),
+      'did-frame-navigate': (event) => {
+        if (event.isMainFrame === true) update({ failure: null })
+      },
       'did-navigate': () => update({ ...history(), favicon: null, notes: [], annotating: false }),
       'did-navigate-in-page': (event) => {
         if (event.isMainFrame === true) update(history())

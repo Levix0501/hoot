@@ -18,11 +18,9 @@ import {
 } from '../ui/dropdown-menu'
 
 /**
- * The right side of the Skills page: `top` in its part of the window's top
- * row, which drags the window, what scrolls below it, and `bottom`, which
- * stays below that. They are in one column, whose right end in the top row
- * is level with the window's own buttons, and stays clear of them where
- * these are in the window.
+ * The right side of the Skills page: `top` in its part of the top row, which
+ * drags the window, what scrolls below it, and `bottom`, which stays below
+ * that, all in one column.
  */
 export function SkillsPane({
   top,
@@ -37,8 +35,8 @@ export function SkillsPane({
 }) {
   return (
     <div className="@container/pane flex min-w-0 flex-1 flex-col" data-testid={testId}>
-      <div className="h-11.5 shrink-0 pb-1.5 [app-region:drag]">
-        <div className="mx-auto flex h-full max-w-3xl items-center gap-1.5 pr-[max(var(--side),calc(var(--window-controls-width)+--spacing(2)-max(0px,(100cqw-48rem)/2)))] pl-(--side) [--side:--spacing(4)] @md/pane:[--side:--spacing(7)] [&>:is(button,div)]:[app-region:no-drag]">
+      <div className="h-11.5 shrink-0 [app-region:drag]">
+        <div className="mx-auto flex h-full max-w-3xl items-center gap-1.5 px-4 @md/pane:px-7 [&>:is(button,div)]:[app-region:no-drag]">
           {top}
         </div>
       </div>

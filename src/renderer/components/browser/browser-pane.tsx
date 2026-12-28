@@ -15,12 +15,14 @@ import { pastedFilePath } from '../../lib/pasted-file'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
+  browserTabOf,
   focusBrowserTab,
   slotSizes,
   useBrowserStore,
   webviewOf,
   type BrowserTab,
 } from '../../store/browser-store'
+import { cardCorners } from '../main-card'
 import { Button } from '../ui/button'
 import {
   Empty,
@@ -168,8 +170,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         aria-pressed={tab.annotating}
         disabled={tab.src === null || tab.failure !== null}
         className={cn(
-          tab.annotating &&
-            'bg-blue-500/12 text-blue-600 hover:bg-blue-500/18 dark:text-blue-400 dark:hover:bg-blue-500/18',
+          tab.annotating && 'bg-info/12 text-info-strong hover:bg-info/18 dark:hover:bg-info/18',
         )}
         onClick={toggleAnnotating}
         data-testid="browser-annotate"
@@ -192,6 +193,7 @@ function PageSlot({ tab }: { tab: BrowserTab }) {
   const t = useMessages()
   const ref = useRef<HTMLDivElement>(null)
   const setShown = useBrowserStore((state) => state.setShown)
+  const update = useBrowserStore((state) => state.update)
   const { id } = tab
 
   useLayoutEffect(() => {
@@ -200,6 +202,9 @@ function PageSlot({ tab }: { tab: BrowserTab }) {
     const keep = () => {
       const { width, height } = slot.getBoundingClientRect()
       if (width > 0 && height > 0) slotSizes.set(id, { width, height })
+      const corners = cardCorners(slot)
+      const before = browserTabOf(id)?.corners
+      if (corners.left !== before?.left || corners.right !== before.right) update(id, { corners })
     }
     keep()
     setShown(id, true)
@@ -209,7 +214,7 @@ function PageSlot({ tab }: { tab: BrowserTab }) {
       observer.disconnect()
       setShown(id, false)
     }
-  }, [id, setShown])
+  }, [id, setShown, update])
 
   return (
     <div

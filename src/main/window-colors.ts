@@ -1,11 +1,11 @@
 /**
- * The page's background in each appearance, as src/renderer/index.css sets
- * it. The window takes the background, so that nothing else shows before the
- * page paints.
+ * The color of the window's frame in each appearance, the sidebar's in
+ * src/renderer/index.css. It is the window's background, so that nothing else
+ * shows before the page paints.
  */
 const COLORS = {
-  light: { background: '#ffffff' },
-  dark: { background: '#181818' },
+  light: { background: '#fafafa' },
+  dark: { background: '#111111' },
 }
 
 /** The window's background in the dark appearance or the light one. */

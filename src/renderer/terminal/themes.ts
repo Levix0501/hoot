@@ -1,4 +1,5 @@
 import type { ITheme } from '@xterm/xterm'
+import { paletteColor } from './palette-color'
 
 export type ColorScheme = 'light' | 'dark'
 
@@ -68,11 +69,7 @@ function withOpacity(color: string, opacity: number): string {
   return `${color}${alpha.toString(16).padStart(2, '0')}`
 }
 
-/**
- * A theme whose default background and foreground are the interface's
- * `--background` and `--foreground` colors, so that the terminal blends into
- * the main area.
- */
+/** A theme with these default colors, and these 16. */
 function theme(background: string, foreground: string, ansi: readonly string[]): ITheme {
   return {
     background,
@@ -94,9 +91,15 @@ function theme(background: string, foreground: string, ansi: readonly string[]):
   }
 }
 
-export const lightTheme: ITheme = theme('#ffffff', '#1a1c1f', LIGHT_ANSI_COLORS)
-export const darkTheme: ITheme = theme('#181818', '#ffffff', DARK_ANSI_COLORS)
-
+/**
+ * The terminals' theme in an appearance. Its default background and
+ * foreground are the interface's `--background` and `--foreground`, whichever
+ * palette they are of, so that the terminal blends into the main area.
+ */
 export function terminalTheme(scheme: ColorScheme): ITheme {
-  return scheme === 'dark' ? darkTheme : lightTheme
+  return theme(
+    paletteColor('background', scheme),
+    paletteColor('foreground', scheme),
+    scheme === 'dark' ? DARK_ANSI_COLORS : LIGHT_ANSI_COLORS,
+  )
 }

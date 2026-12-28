@@ -7,21 +7,44 @@ const WIDTH = 160
 const HEIGHT = 100
 /** The radius of the window's corners. */
 const RADIUS = 6
-/** Where the sidebar ends and the terminal begins. */
-const SIDEBAR_WIDTH = 52
+/** The main area's card on the window's frame, and the first tab, chosen, which runs into it. */
+const CARD = { left: 52, top: 15, right: 155, bottom: 95, radius: 7 }
+const TAB = { top: 5, right: 86, radius: 4 }
 
+/** The line around the tab and the card, in one, from the tab's upper left corner clockwise. */
+const OUTLINE = [
+  `M${CARD.left} ${TAB.top + TAB.radius}`,
+  `a${TAB.radius} ${TAB.radius} 0 0 1 ${TAB.radius} ${-TAB.radius}`,
+  `H${TAB.right - TAB.radius}`,
+  `a${TAB.radius} ${TAB.radius} 0 0 1 ${TAB.radius} ${TAB.radius}`,
+  `V${CARD.top - TAB.radius}`,
+  `a${TAB.radius} ${TAB.radius} 0 0 0 ${TAB.radius} ${TAB.radius}`,
+  `H${CARD.right - CARD.radius}`,
+  `a${CARD.radius} ${CARD.radius} 0 0 1 ${CARD.radius} ${CARD.radius}`,
+  `V${CARD.bottom - CARD.radius}`,
+  `a${CARD.radius} ${CARD.radius} 0 0 1 ${-CARD.radius} ${CARD.radius}`,
+  `H${CARD.left + CARD.radius}`,
+  `a${CARD.radius} ${CARD.radius} 0 0 1 ${-CARD.radius} ${-CARD.radius}`,
+  'Z',
+].join('')
+
+/** Bars standing for the other tabs' names: where each starts along the row, and its length. */
+const TABS = [
+  [94, 16],
+  [118, 12],
+] as const
 /** Bars standing for the sidebar's rows: where each starts down the sidebar, and its length. */
 const SIDEBAR_ROWS = [
-  [14, 34],
-  [24, 24],
-  [34, 30],
-  [44, 20],
+  [20, 34],
+  [30, 24],
+  [40, 30],
+  [50, 20],
 ] as const
-/** Bars standing for the terminal's lines, the first level with the sidebar's first row. */
+/** Bars standing for the terminal's lines. */
 const TERMINAL_LINES = [
-  [14, 80],
-  [23, 56],
-  [32, 66],
+  [26, 74],
+  [35, 52],
+  [44, 61],
 ] as const
 
 /**
@@ -33,13 +56,7 @@ function WindowDrawing({ scheme, clipPath }: { scheme: ColorScheme; clipPath?: s
   const terminal = terminalTheme(scheme)
   return (
     <g className={scheme} clipPath={clipPath} data-scheme={scheme}>
-      {/*
-        A ground under the parts: where their edges meet, it shows through
-        instead of what lies under the drawing, which changes with the
-        window's appearance.
-      */}
-      <rect width={WIDTH} height={HEIGHT} fill={terminal.background} />
-      <rect width={SIDEBAR_WIDTH} height={HEIGHT} className="fill-sidebar" data-part="sidebar" />
+      <rect width={WIDTH} height={HEIGHT} className="fill-sidebar" />
       {SIDEBAR_ROWS.map(([y, width]) => (
         <rect
           key={y}
@@ -48,34 +65,31 @@ function WindowDrawing({ scheme, clipPath }: { scheme: ColorScheme; clipPath?: s
           width={width}
           height={4}
           rx={2}
-          className="fill-sidebar-foreground/25"
-          data-part="bar"
+          className="fill-sidebar-foreground/30"
         />
       ))}
-      <rect
-        x={SIDEBAR_WIDTH}
-        width={WIDTH - SIDEBAR_WIDTH}
-        height={HEIGHT}
-        fill={terminal.background}
-        data-part="terminal"
-      />
-      <line
-        x1={SIDEBAR_WIDTH - 0.5}
-        x2={SIDEBAR_WIDTH - 0.5}
-        y2={HEIGHT}
-        strokeWidth={1}
-        className="stroke-sidebar-border"
-      />
+      {TABS.map(([x, width]) => (
+        <rect
+          key={x}
+          x={x}
+          y={8}
+          width={width}
+          height={3}
+          rx={1.5}
+          className="fill-sidebar-foreground/25"
+        />
+      ))}
+      <path d={OUTLINE} strokeWidth={1} className="fill-background stroke-border" />
+      <rect x={58} y={8.5} width={18} height={3} rx={1.5} className="fill-foreground/50" />
       {TERMINAL_LINES.map(([y, width]) => (
         <rect
           key={y}
-          x={SIDEBAR_WIDTH + 8}
+          x={CARD.left + 8}
           y={y}
           width={width}
           height={3.5}
           rx={1.75}
           fill={terminal.brightBlack}
-          data-part="bar"
         />
       ))}
       <rect

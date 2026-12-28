@@ -210,13 +210,14 @@ function SettingsItem() {
 export function ProjectSidebar() {
   const t = useMessages()
   return (
-    // Below the window's top row. Slides out of the window when collapsed, and
-    // back in when expanded. In each of its rows, the icon, the name and what
-    // follows are 6px apart. The line at its right is the main area's (see
-    // `App`).
+    // On the window's frame, below its top row, and down to where what the main
+    // area's card holds ends, so that the last rows of the two are level.
+    // Slides out of the window when collapsed, and back in when expanded. In
+    // each of its rows, the icon, the name and what follows are 6px apart. The
+    // line at its right is the card's (see `MainCard`).
     <Sidebar
       aria-label={t.sidebar.label}
-      className="top-10 h-auto group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
+      className="top-10 bottom-[9px] h-auto sidebar-colors group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
     >
       <SidebarGroup className="shrink-0">
         <SidebarMenu className="gap-px">

@@ -7,8 +7,8 @@
 export const SURFACE = `
   border-radius: 12px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 18%), 0 0 0 1px light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 12%));
-  background: light-dark(oklch(1 0 0), oklch(0.297 0 0));
-  color: light-dark(oklch(0.226 0.007 258.365), oklch(1 0 0));
+  background: light-dark(oklch(1 0 0), oklch(0.222 0 0));
+  color: light-dark(oklch(0.269 0 0), oklch(0.97 0 0));
   color-scheme: light dark;
   font: 14px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 `
@@ -29,16 +29,16 @@ export const CONTENTS = `
     border: 0;
     border-radius: 8px;
     outline: none;
-    background: light-dark(oklch(0.226 0.007 258.365 / 7%), oklch(1 0 0 / 10%));
+    background: light-dark(oklch(0.269 0 0 / 7%), oklch(0.97 0 0 / 10%));
     color: inherit;
     font: inherit;
     font-weight: 500;
   }
   button:hover {
-    background: light-dark(oklch(0.226 0.007 258.365 / 12%), oklch(1 0 0 / 16%));
+    background: light-dark(oklch(0.269 0 0 / 12%), oklch(0.97 0 0 / 16%));
   }
   button:focus-visible {
-    box-shadow: 0 0 0 3px oklch(0.626 0.188 259.456 / 50%);
+    box-shadow: 0 0 0 3px light-dark(oklch(0.708 0 0 / 50%), oklch(0.556 0 0 / 50%));
   }
   svg {
     width: 16px;

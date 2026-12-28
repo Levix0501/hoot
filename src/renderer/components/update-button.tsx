@@ -6,12 +6,8 @@ import { useAppStore } from '../store/app-store'
 import { Spinner } from './ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
-/**
- * The update button's circle: Hoot's blue, faint behind an icon of the same
- * blue, which is darker on the light sidebar and lighter on the dark one.
- */
-const UPDATE_CIRCLE =
-  'bg-chart-1/14 text-[oklch(0.56_0.19_259)] dark:bg-chart-1/24 dark:text-[oklch(0.76_0.13_259)]'
+/** The update button's circle: a faint blue behind an icon of the same blue. */
+const UPDATE_CIRCLE = 'bg-info/14 text-info-strong dark:bg-info/24'
 
 /**
  * The radius of the ring along the update button's circle, which is 28
@@ -82,7 +78,7 @@ export function UpdateButton() {
             className={cn(
               'relative grid size-7 shrink-0 cursor-default place-items-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring',
               UPDATE_CIRCLE,
-              !busy && 'hover:bg-chart-1/22 dark:hover:bg-chart-1/34',
+              !busy && 'hover:bg-info/22 dark:hover:bg-info/34',
             )}
             onClick={() => {
               if (!busy) installUpdate()

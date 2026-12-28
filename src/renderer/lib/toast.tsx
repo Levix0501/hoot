@@ -34,15 +34,15 @@ export interface ToastOptions {
 const LEVELS: Record<ToastLevel, { card: string; icon: ReactNode }> = {
   info: { card: 'border-border bg-popover text-popover-foreground', icon: <InfoIcon /> },
   success: {
-    card: 'border-[#00a240]/20 bg-[#edfaf2] text-[#00a240] dark:border-[#40c977]/20 dark:bg-[#011c0b] dark:text-[#40c977]',
+    card: 'border-success/25 bg-[color-mix(in_srgb,var(--success)_8%,var(--popover))] text-success-strong',
     icon: <CircleCheckIcon />,
   },
   warning: {
-    card: 'border-[#e25507]/15 bg-[#fff5f0] text-[#e25507] dark:border-[#ff8549]/40 dark:bg-[#281105] dark:text-[#ff8549]',
+    card: 'border-warning/25 bg-[color-mix(in_srgb,var(--warning)_8%,var(--popover))] text-warning-strong',
     icon: <CircleAlertIcon />,
   },
   error: {
-    card: 'border-[#e02e2a]/15 bg-[#fff0f0] text-[#e02e2a] dark:border-[#fa423e]/40 dark:bg-[#280b0a] dark:text-[#ff6764]',
+    card: 'border-destructive/25 bg-[color-mix(in_srgb,var(--destructive)_8%,var(--popover))] text-destructive-strong',
     icon: <CircleAlertIcon />,
   },
 }
@@ -138,20 +138,20 @@ function Toast({
 }
 
 /**
- * Where the toasts show: 2px below the page's top row, which is below the
- * projects' tabs (`belowTabs`) or at the window's top, and centered on the
- * window, each as wide as what it says, up to 790px. A newer one comes in
- * over the older ones in 300ms, and they stack behind it until the pointer
- * is on them; each goes after 5 seconds, which wait while the pointer is on
- * them.
+ * Where the toasts show: 2px below the first row of the page, 46px high,
+ * inside the line of its card, which starts `cardTop` below the window's top;
+ * and centered on the window, each as wide as what it says, up to 790px. A
+ * newer one comes in over the older ones in 300ms, and they stack behind it
+ * until the pointer is on them; each goes after 5 seconds, which wait while
+ * the pointer is on them.
  */
-export function Toasts({ belowTabs }: { belowTabs: boolean }) {
+export function Toasts({ cardTop }: { cardTop: number }) {
   const t = useMessages()
   return (
     <Toaster
       containerAriaLabel={t.common.notifications}
       position="top-center"
-      offset={{ top: belowTabs ? 88 : 48 }}
+      offset={{ top: cardTop + 49 }}
       gap={8}
       duration={5000}
       swipeDirections={['right']}

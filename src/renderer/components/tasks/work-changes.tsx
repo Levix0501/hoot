@@ -134,7 +134,7 @@ export function useReadyWork(
 
 /** The colors of lines added and removed, as Git's. */
 export const COUNT_COLORS =
-  '[--changes-added:#00a240] [--changes-removed:#ba2623] dark:[--changes-added:#40c977] dark:[--changes-removed:#fa423e]'
+  '[--changes-added:--theme(--color-success-strong)] [--changes-removed:--theme(--color-destructive-strong)]'
 
 /** The lines added and removed: +n green, -n red, either left out at none. */
 export function LineCounts({
@@ -172,10 +172,10 @@ export function ReviewCounts({ files }: { files: readonly ChangedFile[] }) {
 /** A file's icon, in its language's color. */
 function LanguageIcon({ path }: { path: string }) {
   const color = /\.(tsx?|jsx?|mjs|cjs)$/.test(path)
-    ? 'text-[#1a85d4] dark:text-[#69b1ff]'
+    ? 'text-info-strong'
     : /\.mdx?$/.test(path)
-      ? 'text-[#199f43] dark:text-[#5ecc71]'
-      : 'text-[#84848a] dark:text-[#adadb1]'
+      ? 'text-success-strong'
+      : 'text-muted-foreground'
   return <FileCodeIcon className={cn('size-4 shrink-0', color)} />
 }
 
@@ -192,7 +192,7 @@ function ControlGroup({ children }: { children: ReactNode }) {
   )
 }
 
-/** An icon button of a control group, named by its tooltip; shaded in the accent color while `pressed`. */
+/** An icon button of a control group, named by its tooltip; tinted while `pressed`. */
 function IconControl({
   label,
   pressed,
@@ -218,7 +218,7 @@ function IconControl({
             className={cn(
               'flex h-7 cursor-default items-center justify-center rounded-full px-1 text-muted-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring/50 [&_svg]:size-4',
               pressed &&
-                'bg-[color-mix(in_oklab,var(--background)_90%,var(--ring))] text-ring ring-1 ring-ring/20 ring-inset hover:bg-[color-mix(in_oklab,var(--background)_85%,var(--ring))]',
+                'bg-info/10 text-info-strong ring-1 ring-info/20 ring-inset hover:bg-info/15',
             )}
             data-testid={testId}
           />
@@ -294,7 +294,7 @@ pre {
   --diffs-dark-bg: var(--background) !important;
   --diffs-addition-color-override: var(--changes-added);
   --diffs-deletion-color-override: var(--changes-removed);
-  --diffs-bg-separator-override: color-mix(in lab, var(--background) 94%, var(--ring));
+  --diffs-bg-separator-override: color-mix(in lab, var(--background) 94%, var(--info));
   --diffs-fg-number-override: color-mix(in oklab, var(--foreground) 65%, var(--background));
 }
 [data-indicators=bars] [data-line-type=change-deletion][data-column-number]::before {

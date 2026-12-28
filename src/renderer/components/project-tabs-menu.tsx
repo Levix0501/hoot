@@ -16,7 +16,7 @@ import { sessionsSummary } from '../lib/session-state'
 import type { ProjectTabs, SidebarProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
-import { BUTTON_CLASS } from './navigation-button'
+import { FRAME_BUTTON_CLASS } from './navigation-button'
 import { ProjectGlyph } from './project-glyph'
 import { StateLight } from './state-light'
 import { Button } from './ui/button'
@@ -63,8 +63,8 @@ function MenuButton({
       variant="ghost"
       size="icon-sm"
       className={cn(
-        BUTTON_CLASS,
-        'relative z-1 [app-region:no-drag] data-popup-open:bg-foreground/5 dark:data-popup-open:bg-foreground/6',
+        FRAME_BUTTON_CLASS,
+        'relative z-1 [app-region:no-drag] aria-expanded:text-accent-foreground',
       )}
       aria-label={
         summary === null
@@ -75,7 +75,7 @@ function MenuButton({
     >
       <ChevronDownIcon ref={chevronRef} />
       {summary !== null && (
-        <span className="absolute -top-px -right-px grid size-3.5 place-items-center rounded-full bg-tab-bar">
+        <span className="absolute -top-px -right-px grid size-3.5 place-items-center rounded-full bg-sidebar">
           <StateLight state={summary.state} className="scale-90" testId="project-tabs-menu-light" />
         </span>
       )}

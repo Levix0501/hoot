@@ -4,7 +4,7 @@ import { cn } from 'cn'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { Button } from './ui/button'
-import { BUTTON_CLASS } from './navigation-button'
+import { FRAME_BUTTON_CLASS } from './navigation-button'
 
 /**
  * The minimize, maximize and close buttons of the window on Windows, which
@@ -73,7 +73,7 @@ function WindowsControls() {
 /**
  * One of the navigation's buttons, with an icon instead of a name. The close
  * one, which Windows marks out too, takes the destructive color on a faint
- * red while pointed at, rather than the faint foreground of the others.
+ * red while pointed at, rather than the shade of the others.
  */
 function WindowControlButton({
   label,
@@ -94,7 +94,7 @@ function WindowControlButton({
       variant="ghost"
       size="icon-sm"
       className={cn(
-        BUTTON_CLASS,
+        FRAME_BUTTON_CLASS,
         close && 'hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20',
       )}
       aria-label={label}

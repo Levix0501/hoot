@@ -49,6 +49,11 @@ export interface BrowserTab {
   usedAt: number
   /** Whether its page draws while no pane shows it, though no one sees it, for a picture of it. */
   capturing: boolean
+  /**
+   * The lower corners of the main area's card that its page was at when a pane
+   * showed it last: it lies over the card, which does not cut it off there.
+   */
+  corners: { left: boolean; right: boolean }
 }
 
 export interface BrowserState {
@@ -124,6 +129,7 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
           sending: false,
           usedAt: uses,
           capturing: false,
+          corners: { left: false, right: false },
         },
       ],
     }))

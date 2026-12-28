@@ -13,8 +13,8 @@ import { cn } from '../../lib/utils'
 
 const STATUS_ICONS: Record<IssueStatus, { Icon: LucideIcon; color: string }> = {
   todo: { Icon: CircleIcon, color: 'text-muted-foreground' },
-  in_progress: { Icon: ContrastIcon, color: 'text-amber-500' },
-  done: { Icon: CircleCheckIcon, color: 'text-indigo-500 dark:text-indigo-400' },
+  in_progress: { Icon: ContrastIcon, color: 'text-warning' },
+  done: { Icon: CircleCheckIcon, color: 'text-info' },
   canceled: { Icon: CircleXIcon, color: 'text-muted-foreground' },
 }
 
@@ -27,7 +27,7 @@ const BARS = 'stroke-3 text-foreground/80'
  */
 const PRIORITY_ICONS: Record<IssuePriority, { Icon: LucideIcon; look: string }> = {
   0: { Icon: EllipsisIcon, look: 'text-muted-foreground' },
-  1: { Icon: SquareExclamationPointIcon, look: 'text-orange-500' },
+  1: { Icon: SquareExclamationPointIcon, look: 'text-warning' },
   2: { Icon: SignalHighIcon, look: BARS },
   3: { Icon: SignalHighIcon, look: `${BARS} [&>:nth-child(n+4)]:opacity-30` },
   4: { Icon: SignalHighIcon, look: `${BARS} [&>:nth-child(n+3)]:opacity-30` },

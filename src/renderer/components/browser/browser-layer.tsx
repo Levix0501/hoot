@@ -10,6 +10,7 @@ import { messages, type Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { answerBrowserTabRequest, tabOfContents } from '../../lib/browser-requests'
 import { useMessages } from '../../lib/messages'
+import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import {
   browserTabOf,
@@ -25,6 +26,7 @@ import { startExtensions, useExtensionStore } from '../../store/extension-store'
 import { isSettingsPage } from '../../store/page-history'
 import { browserTab } from '../../store/pane-layout'
 import { tabStrip } from '../../store/session-order'
+import { CARD_CORNER_CLASS } from '../main-card'
 import { pageAnchor } from './browser-pane'
 
 /** The size a page takes before a pane has shown it. */
@@ -55,9 +57,10 @@ function pageWords({ browser: { page } }: Messages): PageWords {
 /**
  * A browser tab's page: a `<webview>` that lasts as long as the tab, from
  * when the tab has an address (`src`), over the tab's place in its pane
- * while a pane shows it (see `PageSlot`), and otherwise hidden, at the size
- * it had there. Hidden, it draws nothing, so no picture of it can be taken:
- * while one is (`capturing`), it draws without being seen instead.
+ * while a pane shows it (see `PageSlot`), as round as the main area's card
+ * where it is at its corners, and otherwise hidden, at the size it had there.
+ * Hidden, it draws nothing, so no picture of it can be taken: while one is
+ * (`capturing`), it draws without being seen instead.
  */
 const PageView = memo(function PageView({
   tab,
@@ -174,7 +177,12 @@ const PageView = memo(function PageView({
       partition={BROWSER_PARTITION}
       // Present, so that what the page opens reaches Hoot, which opens it in a tab.
       {...({ allowpopups: '' } as unknown as { allowpopups?: boolean })}
-      className={visible ? 'pointer-events-auto fixed' : 'pointer-events-none fixed'}
+      className={cn(
+        'fixed',
+        visible ? 'pointer-events-auto overflow-clip' : 'pointer-events-none',
+        visible && tab.corners.left && CARD_CORNER_CLASS.left,
+        visible && tab.corners.right && CARD_CORNER_CLASS.right,
+      )}
       style={style}
       data-testid="browser-webview"
       data-browser-id={id}

@@ -14,7 +14,9 @@ import { useEffect, useId, type ComponentType } from 'react'
 import type { Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
+import { cn } from '../../lib/utils'
 import { useAppStore, type SettingsSection } from '../../store/app-store'
+import { CARD_CLASS } from '../main-card'
 import {
   Sidebar,
   SidebarContent,
@@ -120,7 +122,7 @@ function useEscapeLeavesSettings(): void {
   }, [leaveSettings])
 }
 
-/** The list of the settings' pages, in the sidebar's place and as wide. */
+/** The list of the settings' pages, on the window's frame, in the sidebar's place and as wide. */
 function SettingsNavigation() {
   const t = useMessages()
   const leaveSettings = useAppStore((state) => state.leaveSettings)
@@ -131,15 +133,11 @@ function SettingsNavigation() {
     <Sidebar
       collapsible="none"
       aria-label={t.sidebar.settings}
-      className="border-r short-line"
+      className="sidebar-colors"
       data-testid="settings-navigation"
     >
-      {/*
-        Its part of the window's top row, which drags the window. The traffic
-        lights sit on it. It reaches over the right border, so that the line
-        drags the window too.
-      */}
-      <SidebarHeader className="-mr-px h-11.5 shrink-0 [app-region:drag]" />
+      {/* Its part of the window's top row, which drags the window. The traffic lights sit on it. */}
+      <SidebarHeader className="h-11.5 shrink-0 [app-region:drag]" />
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>
@@ -182,36 +180,54 @@ function SettingsNavigation() {
   )
 }
 
+/** The page of the settings to show. */
+function SettingsPage() {
+  switch (useShownSection()) {
+    case 'providers':
+      return <ProvidersPage />
+    case 'skills':
+      return <SkillsPage />
+    case 'prompts':
+      return <PromptsPage />
+    case 'computers':
+      return <ComputersPage />
+    case 'browser':
+      return <BrowserPage />
+    case 'about':
+      return <AboutPage />
+    case 'archive':
+      return <ArchivePage />
+    case 'agents':
+      return api.manageAgents ? <AgentsPage /> : <AppearancePage />
+    default:
+      return <AppearancePage />
+  }
+}
+
+/**
+ * Where the card of the page shown starts, in CSS pixels from the window's
+ * top: as far as it is from the window's other edges, or on Windows below the
+ * window's buttons.
+ */
+export const SETTINGS_CARD_TOP = api.windowControls === 'traffic-lights' ? 8 : 40
+
 /**
  * What the window shows in place of the sidebar and the main area while the
- * settings are the current page: the list of their pages, and one of these,
- * each time they are entered the first.
+ * settings are the current page: the list of their pages, and one of these, on
+ * a card as the main area's, each time they are entered the first.
  */
 export function SettingsView() {
   useEscapeLeavesSettings()
-  const section = useShownSection()
   return (
     <>
       <SettingsNavigation />
-      {section === 'providers' ? (
-        <ProvidersPage />
-      ) : section === 'skills' ? (
-        <SkillsPage />
-      ) : section === 'prompts' ? (
-        <PromptsPage />
-      ) : section === 'computers' ? (
-        <ComputersPage />
-      ) : section === 'browser' ? (
-        <BrowserPage />
-      ) : section === 'about' ? (
-        <AboutPage />
-      ) : section === 'archive' ? (
-        <ArchivePage />
-      ) : section === 'agents' && api.manageAgents ? (
-        <AgentsPage />
-      ) : (
-        <AppearancePage />
-      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* The frame above the card, which drags the window. */}
+        <div className="shrink-0 [app-region:drag]" style={{ height: SETTINGS_CARD_TOP }} />
+        <div className={cn(CARD_CLASS, 'flex min-h-0 flex-1')}>
+          <SettingsPage />
+        </div>
+      </div>
     </>
   )
 }

@@ -3,7 +3,7 @@ import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { canStep } from '../store/page-history'
-import { BUTTON_CLASS, NavigationButton } from './navigation-button'
+import { FRAME_BUTTON_CLASS, NavigationButton } from './navigation-button'
 import { Button } from './ui/button'
 import { SidebarTrigger } from './ui/sidebar'
 import { TooltipProvider } from './ui/tooltip'
@@ -67,13 +67,13 @@ export function WindowNavigation() {
     >
       <TooltipProvider delay={700} timeout={300}>
         <NavigationButton label={t.window.toggleSidebar} shortcut="⌘B">
-          <SidebarTrigger className={BUTTON_CLASS} data-testid="toggle-sidebar" />
+          <SidebarTrigger className={FRAME_BUTTON_CLASS} data-testid="toggle-sidebar" />
         </NavigationButton>
         <NavigationButton label={t.window.back} shortcut="⌘[">
           <Button
             variant="ghost"
             size="icon-sm"
-            className={BUTTON_CLASS}
+            className={FRAME_BUTTON_CLASS}
             disabled={!canGoBack}
             onClick={goBack}
             aria-label={t.window.back}
@@ -86,7 +86,7 @@ export function WindowNavigation() {
           <Button
             variant="ghost"
             size="icon-sm"
-            className={BUTTON_CLASS}
+            className={FRAME_BUTTON_CLASS}
             disabled={!canGoForward}
             onClick={goForward}
             aria-label={t.window.forward}

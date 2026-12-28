@@ -3,12 +3,19 @@ import { Kbd } from './ui/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 /**
- * The buttons of a window's top row, and those above the file panel's tree,
+ * The buttons of the page's top row, and those above the file panel's tree,
  * have half-strength icons that keep their color while pointed at, over a
  * faint highlight.
  */
 export const BUTTON_CLASS =
   'text-foreground/50 hover:bg-foreground/5 hover:text-foreground/50 disabled:opacity-40 dark:hover:bg-foreground/6'
+
+/**
+ * Those that lie on the window's frame have the sidebar's colors instead:
+ * they are fainter than its text, and while pointed at, shaded as its rows.
+ */
+export const FRAME_BUTTON_CLASS =
+  'sidebar-colors text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40 dark:hover:bg-accent'
 
 /**
  * One of those buttons with a tooltip below it giving its name and its

@@ -9,6 +9,7 @@ import { EditProjectDialog } from './components/edit-project-dialog'
 import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
 import { DeleteEntriesDialog } from './components/files/file-panel'
 import { MainArea } from './components/main-area'
+import { MAIN_CARD_TOP, MainCard } from './components/main-card'
 import { NewWorktreeDialog } from './components/new-worktree-dialog'
 import { OpenFileDialog } from './components/open-file-dialog'
 import { ProjectSidebar } from './components/project-sidebar'
@@ -20,9 +21,9 @@ import {
   RenameSavedSessionDialog,
   RenameSessionDialog,
 } from './components/rename-dialogs'
-import { SettingsView } from './components/settings/settings-view'
+import { SETTINGS_CARD_TOP, SettingsView } from './components/settings/settings-view'
 import { sidebarWidthStyle } from './components/sidebar-resize-handle'
-import { SidebarInset, SidebarProvider } from './components/ui/sidebar'
+import { SidebarProvider } from './components/ui/sidebar'
 import { TooltipProvider } from './components/ui/tooltip'
 import { WindowNavigation } from './components/window-navigation'
 import { useMarkdownDrops } from './lib/markdown-drops'
@@ -119,26 +120,19 @@ export function App() {
         ) : (
           <>
             {/*
-              The projects' tabs, across the window, and below them the sidebar
-              and the main area, in one color, with a line between the two.
-              Clipped rather than hidden: what lies past its edges, such as the
-              file panel while it slides in, cannot scroll it into view, as a
-              file's tab scrolling itself into view would.
+              The projects' tabs, across the window, and below them the
+              sidebar, both on the window's frame, and the main area, a card on
+              it. Clipped rather than hidden: what lies past its edges, such as
+              the file panel while it slides in, cannot scroll it into view, as
+              a file's tab scrolling itself into view would.
             */}
             <div className="flex min-w-0 flex-1 flex-col overflow-clip">
               <ProjectTabs />
               <div className="flex min-h-0 flex-1">
                 <ProjectSidebar />
-                <SidebarInset
-                  className={cn(
-                    // The window's buttons on Windows are beside the tabs, not in its rows.
-                    '@container/main min-w-0 overflow-clip border-l short-line transition-[margin] duration-200 ease-linear [--window-controls-width:0px]',
-                    // The line at its left goes out of the window with the sidebar.
-                    !sidebarOpen && '-ml-px',
-                  )}
-                >
+                <MainCard>
                   <MainArea />
-                </SidebarInset>
+                </MainCard>
               </div>
             </div>
             {/* Last, so that its buttons are cut out of the drag area of what lies under them. */}
@@ -167,7 +161,7 @@ export function App() {
       <DiscardChangesDialog finalFocus={focusAfterOverlay} />
       <DeleteEntriesDialog />
       <QuitDialog />
-      <Toasts belowTabs={!settingsShown} />
+      <Toasts cardTop={settingsShown ? SETTINGS_CARD_TOP : MAIN_CARD_TOP} />
     </TooltipProvider>
   )
 }

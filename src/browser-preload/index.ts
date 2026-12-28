@@ -53,20 +53,20 @@ const STYLE = `
 .noted { box-shadow: 0 0 0 1.5px rgb(59 130 246 / 70%); }
 .marker { position: fixed; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 18px; height: 18px; border: none; border-radius: 9px; padding: 0; margin: 0; background: rgb(59 130 246); color: white; font: 600 11px/1 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px white, 0 1px 3px rgb(0 0 0 / 25%); cursor: pointer; pointer-events: auto; }
 .marker:hover { background: rgb(37 99 235); }
-.bubble { position: fixed; box-sizing: border-box; width: ${BUBBLE_WIDTH}px; display: flex; align-items: flex-start; gap: 8px; padding: 8px 6px 8px 10px; border-radius: 12px; background: white; color: oklch(0.226 0.007 258.365); box-shadow: 0 0 0 1px oklch(0.226 0.007 258.365 / 10%), 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%); pointer-events: auto; }
+.bubble { position: fixed; box-sizing: border-box; width: ${BUBBLE_WIDTH}px; display: flex; align-items: flex-start; gap: 8px; padding: 8px 6px 8px 10px; border-radius: 12px; background: white; color: oklch(0.269 0 0); box-shadow: 0 0 0 1px oklch(0.269 0 0 / 10%), 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%); pointer-events: auto; }
 .bubble .marker { position: static; flex: none; margin-top: 1px; box-shadow: none; cursor: default; }
 .bubble .marker:hover { background: rgb(59 130 246); }
 textarea { flex: 1; min-width: 0; min-height: 20px; max-height: 160px; margin: 0; padding: 0; border: none; outline: none; resize: none; background: transparent; color: inherit; font: 14px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; field-sizing: content; }
-textarea::placeholder { color: oklch(0.226 0.007 258.365 / 49.5%); }
+textarea::placeholder { color: oklch(0.516 0 0); }
 .delete { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -2px 0; padding: 0; border: none; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
-.delete:hover { background: oklch(0.226 0.007 258.365 / 5.3%); }
+.delete:hover { background: oklch(0 0 0 / 4%); }
 .delete svg { width: 16px; height: 16px; }
 @media (prefers-color-scheme: dark) {
   .layer { color-scheme: dark; }
-  .bubble { background: oklch(0.297 0 0); color: white; box-shadow: 0 0 0 1px oklch(1 0 0 / 10%), 0 10px 15px -3px rgb(0 0 0 / 30%), 0 4px 6px -4px rgb(0 0 0 / 30%); }
-  textarea::placeholder { color: oklch(1 0 0 / 49.8%); }
-  .delete:hover { background: oklch(1 0 0 / 7.8%); }
-  .marker { box-shadow: 0 0 0 2px oklch(0.209 0 0), 0 1px 3px rgb(0 0 0 / 40%); }
+  .bubble { background: oklch(0.222 0 0); color: oklch(0.97 0 0); box-shadow: 0 0 0 1px oklch(0.97 0 0 / 10%), 0 10px 15px -3px rgb(0 0 0 / 30%), 0 4px 6px -4px rgb(0 0 0 / 30%); }
+  textarea::placeholder { color: oklch(0.65 0 0); }
+  .delete:hover { background: oklch(1 0 0 / 4%); }
+  .marker { box-shadow: 0 0 0 2px oklch(0.2 0 0), 0 1px 3px rgb(0 0 0 / 40%); }
 }
 `
 

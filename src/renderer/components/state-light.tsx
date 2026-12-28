@@ -12,16 +12,16 @@ function Dot({ className }: { className: string }) {
 const PULSE_MS = 1_000
 
 /**
- * The amber dot of a session waiting for the user, which dims and lights up
- * again in step with every other one, to catch the eye; it stays lit when the
- * system reduces motion.
+ * The dot of a session waiting for the user, in the color of a warning, which
+ * dims and lights up again in step with every other one, to catch the eye; it
+ * stays lit when the system reduces motion.
  */
 function WaitingDot() {
   // As far into its pulse as every waiting light is, whenever it starts.
   const [delay] = useState(() => -(performance.now() % PULSE_MS))
   return (
     <span
-      className="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none"
+      className="size-2 animate-pulse rounded-full bg-warning motion-reduce:animate-none"
       style={{ animationDuration: `${PULSE_MS}ms`, animationDelay: `${delay}ms` }}
     />
   )
@@ -38,13 +38,13 @@ function Shape({ state }: { state: SessionState }) {
     case 'waiting':
       return <WaitingDot />
     case 'done':
-      return <Dot className="bg-[#339cff]" />
+      return <Dot className="bg-info" />
     case 'idle':
     case 'running':
-      return <Dot className="bg-emerald-500" />
+      return <Dot className="bg-success" />
     case 'error':
     case 'ended-unexpectedly':
-      return <Dot className="bg-red-500" />
+      return <Dot className="bg-destructive" />
     case 'ended':
       return <span className="size-2 rounded-full border-[1.5px] border-muted-foreground" />
     case 'offline':

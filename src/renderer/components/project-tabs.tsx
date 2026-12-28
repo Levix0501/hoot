@@ -10,7 +10,12 @@ import {
   type Modifier,
   type Over,
 } from '@dnd-kit/core'
-import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
+import {
+  arrayMove,
+  horizontalListSortingStrategy,
+  SortableContext,
+  useSortable,
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { PlusIcon, XIcon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
@@ -28,7 +33,7 @@ import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { ComputerMenuEntries, computerConnectionText } from './computer-group'
 import { contextMenuParts, dropdownMenuParts } from './menu-parts'
-import { BUTTON_CLASS, NavigationButton } from './navigation-button'
+import { FRAME_BUTTON_CLASS, NavigationButton } from './navigation-button'
 import { ProjectGlyph } from './project-glyph'
 import { ProjectTabsMenu } from './project-tabs-menu'
 import { ScrollingText } from './scrolling-text'
@@ -47,20 +52,41 @@ import { useComputers, useProjectTabs, useSessionStates } from './use-sidebar-pr
 import { useTopRowInset } from './window-navigation'
 
 /**
- * The shape of the chosen tab, in the color of the page below, which it runs
- * into: its upper corners rounded by 10px, its lower ones flaring out by
- * 12px, over its neighbors, which take the pointer there.
+ * The shape of the chosen tab, in the color of the main area's card, which it
+ * runs into, and within the same line: its upper corners rounded by 10px, its
+ * lower ones flaring out by 12px, over its neighbors, which take the pointer
+ * there. At the card's corner (`atCorner`), its left side goes straight on as
+ * the card's.
  */
-function ChosenShape() {
+function ChosenShape({ atCorner }: { atCorner: boolean }) {
   return (
     <span aria-hidden className="pointer-events-none absolute inset-x-[3px] inset-y-0">
-      <span className="absolute inset-0 rounded-t-[10px] bg-background" />
+      <span className="absolute inset-0 rounded-t-[10px] border border-b-0 bg-background" />
       {/*
         Each a square less a quarter of a circle of 12px around its outer
-        upper corner, and 1px more under the shape, so that no seam shows.
+        upper corner, reaching 1px over the line at the shape's side.
       */}
-      <span className="absolute bottom-0 -left-3 h-3 w-[13px] rounded-tl-[12px] bg-background [corner-shape:scoop]" />
-      <span className="absolute -right-3 bottom-0 h-3 w-[13px] rounded-tr-[12px] bg-background [corner-shape:scoop]" />
+      {!atCorner && (
+        <span className="absolute bottom-0 -left-3 size-[13px] rounded-tl-[12px] border-t border-l bg-background [corner-shape:scoop]" />
+      )}
+      <span className="absolute -right-3 bottom-0 size-[13px] rounded-tr-[12px] border-t border-r bg-background [corner-shape:scoop]" />
+    </span>
+  )
+}
+
+/**
+ * What a tab is as wide as: its project's name, and 71px for what is beside
+ * it, the icon, the light and the space around them. That has the room of a
+ * light also while none shows, as the × takes it under the pointer. Short
+ * names leave it wide enough to show the icon, and long ones 238px wide.
+ */
+function TabWidth({ name }: { name: string }) {
+  return (
+    <span
+      aria-hidden
+      className="invisible block max-w-[238px] overflow-hidden indent-[71px] text-[13px] whitespace-nowrap after:block after:w-[91px]"
+    >
+      {name}
     </span>
   )
 }
@@ -85,6 +111,8 @@ interface ProjectTabProps {
   name: string
   icon: ProjectIcon | null
   chosen: boolean
+  /** Whether it is at the main area's card's corner, whose left side its own is. */
+  atCorner?: boolean
   faded?: boolean
 }
 
@@ -103,6 +131,7 @@ function TabFace({
   name,
   icon,
   chosen,
+  atCorner = false,
   faded = false,
   shaded = false,
   closable = false,
@@ -112,7 +141,7 @@ function TabFace({
   return (
     <>
       {chosen ? (
-        <ChosenShape />
+        <ChosenShape atCorner={atCorner} />
       ) : (
         <span
           aria-hidden
@@ -127,7 +156,11 @@ function TabFace({
       <span
         className={cn(
           'absolute inset-x-[3px] top-0 flex h-7 items-center gap-2 overflow-hidden px-2 text-[13px] @max-[60px]:px-0',
-          chosen ? 'text-foreground' : 'text-foreground/70',
+          chosen
+            ? 'text-foreground'
+            : shaded
+              ? 'text-sidebar-accent-foreground'
+              : 'text-sidebar-foreground group-hover/tab:text-sidebar-accent-foreground group-data-popup-open/tab:text-sidebar-accent-foreground',
         )}
       >
         <span
@@ -136,11 +169,7 @@ function TabFace({
             faded && 'opacity-50',
           )}
         >
-          {/* Dimmed as a whole, so that its strokes do not add up where they cross. */}
-          <ProjectGlyph
-            icon={icon}
-            className={cn('text-foreground @max-[90px]:hidden', !chosen && 'opacity-70')}
-          />
+          <ProjectGlyph icon={icon} className="@max-[90px]:hidden" />
           <ScrollingText className="@max-[60px]:sr-only" fade="1rem" data-testid="project-tab-name">
             {name}
           </ScrollingText>
@@ -207,9 +236,11 @@ interface RowTabProps extends ProjectTabProps {
 
 /**
  * A project's tab, which shows it in the sidebar and in the main area. It is
- * 232px wide, 6px from the next one. In a row too short for them all, the
- * tabs narrow alike, the chosen one down to 32px and the others on to 8px.
- * Its tooltip gives the project's name while the tab is too narrow for it.
+ * as wide as its contents (see `TabWidth`), up to 232px, 6px from the next
+ * one. In a row too short for them all, the widest give way first, so that
+ * short names stay whole for longest, the chosen one down to 32px and the
+ * others on to 8px. Its tooltip gives the project's name while the tab is too
+ * narrow for it.
  *
  * Its × hides it, as a middle click and its context menu do: it takes the
  * light's place under the pointer, and on the chosen tab, once that is too
@@ -224,6 +255,7 @@ function ProjectTab({
   name,
   icon,
   chosen,
+  atCorner,
   faded,
   hidden,
   closable,
@@ -256,9 +288,9 @@ function ProjectTab({
         inert={hidden}
         // The 3px at each of its ends are its half of the space between two tabs.
         className={cn(
-          'group/tab @container relative h-full w-[238px] min-w-[14px] [transition:var(--width-transition)] [--width-transition:width_150ms_var(--ease-out)] [app-region:no-drag] motion-reduce:[--width-transition:width_0s]',
-          chosen && 'z-1 min-w-[38px]',
-          hidden && 'w-0 min-w-0',
+          'group/tab relative h-full max-w-max min-w-[14px] flex-1 [transition:var(--width-transition)] [--width-transition:max-width_150ms_var(--ease-out)] [app-region:no-drag] [interpolate-size:allow-keywords] motion-reduce:[--width-transition:max-width_0s]',
+          chosen ? 'z-1 min-w-[38px]' : 'sidebar-colors',
+          hidden && 'max-w-0 min-w-0',
           className,
         )}
         // Pressing it leaves the keyboard focus where it is, as in a terminal.
@@ -270,75 +302,84 @@ function ProjectTab({
         data-testid="project-tab"
         data-project-root={root}
         data-chosen={chosen}
+        // The card has no round corner there then (see `MainCard`).
+        data-at-corner={(chosen && atCorner) || undefined}
         data-hidden={hidden || undefined}
       >
-        <Tooltip
-          onOpenChange={(open, details) => {
-            if (open && showsName(details.trigger)) details.cancel()
-          }}
-        >
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                className={cn(
-                  'group/face absolute inset-0 cursor-default text-left outline-hidden transition-opacity duration-150 ease-out motion-reduce:transition-none',
-                  hidden && 'opacity-0',
-                )}
-                onClick={() => showSidebarProject(root)}
-                aria-current={chosen || undefined}
-              >
-                <TabFace
-                  root={root}
-                  name={name}
-                  icon={icon}
-                  chosen={chosen}
-                  faded={faded}
-                  closable={closable}
-                />
-                <span
+        <TabWidth name={name} />
+        {/* What the tab shows goes by its width, and gives it none. */}
+        <span className="@container absolute inset-0">
+          <Tooltip
+            onOpenChange={(open, details) => {
+              if (open && showsName(details.trigger)) details.cancel()
+            }}
+          >
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
                   className={cn(
-                    BODY_CLASS,
-                    'pointer-events-none ring-sidebar-ring ring-inset group-focus-visible/face:ring-2',
+                    'group/face absolute inset-0 cursor-default text-left outline-hidden transition-opacity duration-150 ease-out motion-reduce:transition-none',
+                    hidden && 'opacity-0',
                   )}
-                />
-              </button>
-            }
-          />
-          <TooltipContent side="bottom" sideOffset={2} data-testid="project-tab-tooltip">
-            {name}
-          </TooltipContent>
-        </Tooltip>
-        {/* Under the pointer, over the line that sets the tab before it off. */}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute top-1.5 -left-px hidden h-4 w-px bg-tab-bar group-hover/tab:block"
-        />
-        {separated && (
+                  onClick={() => showSidebarProject(root)}
+                  aria-current={chosen || undefined}
+                >
+                  <TabFace
+                    root={root}
+                    name={name}
+                    icon={icon}
+                    chosen={chosen}
+                    atCorner={atCorner}
+                    faded={faded}
+                    closable={closable}
+                  />
+                  <span
+                    className={cn(
+                      BODY_CLASS,
+                      'pointer-events-none ring-sidebar-ring ring-inset group-focus-visible/face:ring-2',
+                    )}
+                  />
+                </button>
+              }
+            />
+            <TooltipContent side="bottom" sideOffset={2} data-testid="project-tab-tooltip">
+              {name}
+            </TooltipContent>
+          </Tooltip>
+          {/* Under the pointer, over the line that sets the tab before it off. */}
           <span
             aria-hidden
-            className="pointer-events-none absolute top-1.5 right-0 h-4 w-px bg-border group-hover/tab:opacity-0"
-            data-testid="project-tab-separator"
+            className="pointer-events-none absolute top-1.5 -left-px hidden h-4 w-px bg-sidebar group-hover/tab:block"
           />
-        )}
-        {closable && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            // Centered where the light is, whose place it takes.
-            className={cn(
-              'pointer-events-none absolute top-1 right-2 size-5 rounded-[10px] bg-clip-border text-foreground opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-has-focus-visible/tab:pointer-events-auto group-has-focus-visible/tab:opacity-100 hover:bg-accent dark:hover:bg-accent',
-              chosen ? '@max-[60px]:inset-x-0 @max-[60px]:mx-auto' : '@max-[60px]:hidden',
-            )}
-            // Pressing it does not drag the tab.
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => hideProject(root)}
-            aria-label={t.projects.hideTab}
-            data-testid="project-tab-hide"
-          >
-            <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
-          </Button>
-        )}
+          {separated && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-1.5 right-0 h-4 w-px bg-border group-hover/tab:opacity-0"
+              data-testid="project-tab-separator"
+            />
+          )}
+          {closable && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              // Centered where the light is, whose place it takes.
+              className={cn(
+                'pointer-events-none absolute top-1 right-2 size-5 rounded-[10px] bg-clip-border opacity-0 transition-none [corner-shape:superellipse(1.5)] group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-has-focus-visible/tab:pointer-events-auto group-has-focus-visible/tab:opacity-100 hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent',
+                chosen
+                  ? 'text-foreground @max-[60px]:inset-x-0 @max-[60px]:mx-auto'
+                  : 'text-accent-foreground @max-[60px]:hidden',
+              )}
+              // Pressing it does not drag the tab.
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => hideProject(root)}
+              aria-label={t.projects.hideTab}
+              data-testid="project-tab-hide"
+            >
+              <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+            </Button>
+          )}
+        </span>
       </ContextMenuTrigger>
       <ContextMenuContent
         className="w-auto min-w-40 [app-region:no-drag]"
@@ -402,15 +443,18 @@ function SortableProjectTab(props: RowTabProps) {
 /**
  * The copy of a tab that follows the pointer while its project is dragged,
  * as wide as the tab: in its shape while it is chosen, else shaded, on the
- * tab bar's color, so that it hides what it passes over.
+ * frame's color, so that it hides what it passes over.
  */
 function DraggedProjectTab(props: ProjectTabProps) {
   return (
     <div
-      className="@container relative size-full cursor-grabbing"
+      className={cn(
+        '@container relative size-full cursor-grabbing',
+        !props.chosen && 'sidebar-colors',
+      )}
       data-testid="project-tab-dragged"
     >
-      {!props.chosen && <span aria-hidden className={cn(BODY_CLASS, 'bg-tab-bar')} />}
+      {!props.chosen && <span aria-hidden className={cn(BODY_CLASS, 'bg-sidebar')} />}
       <TabFace {...props} shaded />
     </div>
   )
@@ -430,14 +474,17 @@ interface TabRowProps {
  * them, the others making room. The dragged one follows the pointer along
  * the row, no further than they reach, and scrolls the row near its ends;
  * while it is dragged, the pointer shows a grab wherever it is, and no part
- * of the window drags the window.
+ * of the window drags the window. While the sidebar is open, the first of
+ * them is at the corner of the main area's card.
  */
 function LocalTabs({ chosenRoot, hiddenRoots, closable }: TabRowProps) {
   const t = useMessages()
   const projects = useAppStore((state) => state.projects)
   const moveProject = useAppStore((state) => state.moveProject)
+  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const tabsRef = useRef<HTMLDivElement>(null)
-  const [draggedRoot, setDraggedRoot] = useState<string | null>(null)
+  // The tab dragged, and the one whose place it is over, by their projects' roots.
+  const [drag, setDrag] = useState<{ root: string; place: string } | null>(null)
   // A press that moves the pointer less than 6px is a click.
   const sensors = useSensors(useSensor(DragSensor, { activationConstraint: { distance: 6 } }))
   const projectName = ({ id }: Active | Over) =>
@@ -445,12 +492,17 @@ function LocalTabs({ chosenRoot, hiddenRoots, closable }: TabRowProps) {
 
   if (projects.length === 0) return null
   const tabs = projects.filter((project) => !hiddenRoots.has(project.root))
-  const dragged = projects.find((project) => project.root === draggedRoot)
+  const dragged = projects.find((project) => project.root === drag?.root)
+  // In the order they lie in now.
+  const roots = tabs.map((project) => project.root)
+  const [firstRoot] =
+    drag === null ? roots : arrayMove(roots, roots.indexOf(drag.root), roots.indexOf(drag.place))
   const propsOf = (project: Project): ProjectTabProps => ({
     root: project.root,
     name: project.name,
     icon: project.icon,
     chosen: project.root === chosenRoot,
+    atCorner: sidebarOpen && project.root === firstRoot,
   })
 
   // Left and right only, among these tabs and in sight.
@@ -483,7 +535,7 @@ function LocalTabs({ chosenRoot, hiddenRoots, closable }: TabRowProps) {
   }
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    setDraggedRoot(null)
+    setDrag(null)
     if (over !== null) moveProject(String(active.id), String(over.id))
   }
 
@@ -496,14 +548,14 @@ function LocalTabs({ chosenRoot, hiddenRoots, closable }: TabRowProps) {
       // By where the dragged tab is, as the pointer can be far from it, and
       // slowly enough to stop at a place among many.
       autoScroll={{ activator: AutoScrollActivator.DraggableRect, acceleration: 3 }}
-      onDragStart={({ active }) => setDraggedRoot(String(active.id))}
+      onDragStart={({ active }) => setDrag({ root: String(active.id), place: String(active.id) })}
+      onDragOver={({ active, over }) =>
+        setDrag({ root: String(active.id), place: String((over ?? active).id) })
+      }
       onDragEnd={onDragEnd}
-      onDragCancel={() => setDraggedRoot(null)}
+      onDragCancel={() => setDrag(null)}
     >
-      <SortableContext
-        items={tabs.map((project) => project.root)}
-        strategy={horizontalListSortingStrategy}
-      >
+      <SortableContext items={roots} strategy={horizontalListSortingStrategy}>
         <div ref={tabsRef} className="contents">
           {projects.map((project) => (
             <SortableProjectTab
@@ -512,14 +564,14 @@ function LocalTabs({ chosenRoot, hiddenRoots, closable }: TabRowProps) {
               hidden={hiddenRoots.has(project.root)}
               closable={closable}
               // Not while they make room for one another.
-              separated={draggedRoot === null && isSeparated(tabs, project.root, chosenRoot)}
+              separated={drag === null && isSeparated(tabs, project.root, chosenRoot)}
             />
           ))}
         </div>
       </SortableContext>
       {createPortal(
         <>
-          {draggedRoot !== null && (
+          {drag !== null && (
             <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
           )}
           <DragOverlay zIndex={999}>
@@ -549,7 +601,7 @@ function ComputerName({ computer }: { computer: RemoteComputer }) {
             render={
               <button
                 type="button"
-                className="flex h-7 max-w-48 cursor-default items-center gap-1.5 rounded-[10px] px-2 text-xs text-muted-foreground ring-inset outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent"
+                className="flex h-7 max-w-48 cursor-default items-center gap-1.5 rounded-[10px] px-2 text-xs text-muted-foreground ring-inset sidebar-colors outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
                 data-testid="project-tabs-computer"
                 data-computer-id={computer.id}
               />
@@ -613,14 +665,15 @@ function ComputerTabs({
 }
 
 /**
- * The window's top row, on the tab bar's color, whose blank parts drag the
- * window. Right of the navigation, which lies over it, it holds the button of
- * the menu that hidden tabs go into; a tab for each of this computer's
- * projects, which drag into another order; then, after the name of each other
- * computer added, its projects' tabs, in the order they have there; and the
- * button that adds a project. The chosen tab, whose project the sidebar
- * shows, runs into the sidebar and the page below. At its right end, the row
- * leaves room for the window's buttons on Windows.
+ * The window's top row, on its frame, whose blank parts drag the window.
+ * Right of the navigation, which lies over it, it holds the button of the
+ * menu that hidden tabs go into; a tab for each of this computer's projects,
+ * which drag into another order; then, after the name of each other computer
+ * added, its projects' tabs, in the order they have there; and the button
+ * that adds a project. The chosen tab, whose project the sidebar shows, runs
+ * into the main area's card below. The tabs start at that card's left side
+ * while the sidebar is open, and else next to the menu's button. At its right
+ * end, the row leaves room for the window's buttons on Windows.
  */
 export function ProjectTabs() {
   const t = useMessages()
@@ -629,6 +682,7 @@ export function ProjectTabs() {
   const computers = useComputers()
   const projects = useProjectTabs()
   const { shown, tabs, hidden } = projects
+  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
   const row: TabRowProps = {
     chosenRoot: shown?.root ?? null,
     hiddenRoots: useMemo(() => new Set(hidden.map(({ root }) => root)), [hidden]),
@@ -637,7 +691,8 @@ export function ProjectTabs() {
   return (
     <nav
       aria-label={t.sidebar.projects}
-      className="flex h-10 shrink-0 items-center bg-tab-bar pr-[calc(--spacing(2)+var(--window-controls-width))] text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
+      // Over the main area's card, whose upper line the chosen tab covers.
+      className="relative z-1 flex h-10 shrink-0 items-center pr-[calc(--spacing(2)+var(--window-controls-width))] text-sidebar-foreground transition-[padding] duration-200 ease-linear [app-region:drag]"
       style={{ paddingLeft: inset }}
       data-testid="project-tabs"
     >
@@ -645,12 +700,16 @@ export function ProjectTabs() {
         <ProjectTabsMenu {...projects} />
         {/*
           The padding at its ends has room for the flares of a chosen tab
-          there. It reaches 6px over the buttons beside it, which are thus
-          6px from the tabs, as another tab would be, and stays out of the
-          area that drags the window, which app-region, being inherited,
-          would give back what the button before it takes out of it.
+          there. It reaches 6px over a button beside it, which is thus 6px
+          from the tabs, as another tab would be, and stays out of the area
+          that drags the window, which app-region, being inherited, would
+          give back what the button before it takes out of it.
         */}
-        <div className="no-scrollbar relative -mx-1.5 flex h-[34px] min-w-0 self-end scroll-px-[9px] overflow-x-auto px-[9px] [app-region:initial]">
+        <div
+          className="no-scrollbar relative -mr-1.5 flex h-[34px] min-w-0 self-end scroll-px-[9px] overflow-x-auto px-[9px] transition-[margin] duration-200 ease-linear [app-region:initial] group-data-resizing/sidebar-wrapper:transition-none"
+          // After the button's 28px, and 12px before the first tab's side.
+          style={{ marginLeft: sidebarOpen ? `calc(var(--sidebar-width) - ${inset + 40}px)` : -6 }}
+        >
           <LocalTabs {...row} />
           {computers.map((computer) => (
             <ComputerTabs key={computer.id} computer={computer} {...row} />
@@ -660,7 +719,7 @@ export function ProjectTabs() {
           <Button
             variant="ghost"
             size="icon-sm"
-            className={cn(BUTTON_CLASS, 'relative [app-region:no-drag]')}
+            className={cn(FRAME_BUTTON_CLASS, 'relative [app-region:no-drag]')}
             onClick={() => void addProject()}
             aria-label={t.projects.add}
             data-testid="add-project"

@@ -8,6 +8,7 @@ import {
   notesParts,
   BROWSER_COMMANDS_HINT,
   BROWSER_SKILL,
+  pageTitle,
   pasteSafe,
   shownAddress,
   typedAddress,
@@ -30,6 +31,17 @@ describe('shownAddress', () => {
     expect(shownAddress('https://example.com/docs/')).toBe('example.com/docs')
     expect(shownAddress('https://example.com/a?b=/c')).toBe('example.com/a?b=/c')
     expect(shownAddress('')).toBe('')
+  })
+})
+
+describe('pageTitle', () => {
+  it('is none for the address Chromium gives a page without one', () => {
+    for (const url of ['http://localhost:5173/', 'https://example.com/a']) {
+      expect(pageTitle(url, url)).toBe('')
+      expect(pageTitle(url.replace(/^.*?:\/\//, ''), url)).toBe('')
+      expect(pageTitle('Gamma', url)).toBe('Gamma')
+    }
+    expect(pageTitle('localhost:5173', 'http://localhost:5173/')).toBe('')
   })
 })
 

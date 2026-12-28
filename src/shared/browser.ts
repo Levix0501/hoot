@@ -27,6 +27,15 @@ export function shownAddress(url: string): string {
 }
 
 /**
+ * The title of the page at `url`: none when it has none, for which Chromium
+ * gives its address, with or without the scheme and the slash after the host.
+ */
+export function pageTitle(title: string, url: string): string {
+  const bare = url.replace(/^[a-z-]+:\/\//, '')
+  return title === url || title === bare || title === bare.replace(/\/$/, '') ? '' : title
+}
+
+/**
  * Whether a link leads to this computer, as one a program prints for a
  * server it started does: an http or https address of a loopback host (see
  * `isLoopbackHost`).

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
-import { BROWSER_PARTITION } from '../../../shared/browser'
+import { BROWSER_PARTITION, pageTitle } from '../../../shared/browser'
 import { BrowserMessage, type PageNote, type PageWords } from '../../../shared/browser-page'
 import { messages, type Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
@@ -88,7 +88,8 @@ const PageView = memo(function PageView({
     const listeners: Record<string, (event: WebviewEvent) => void> = {
       'dom-ready': () => {
         setWebview(id, webview)
-        update(history())
+        // No event tells of a page without a title, which must not keep that of the one before it.
+        update({ ...history(), title: pageTitle(webview.getTitle(), webview.getURL()) })
         void webview.send(BrowserMessage.words, pageWords(messages())).catch(() => undefined)
       },
       'did-start-loading': () => update({ loading: true }),
@@ -100,7 +101,8 @@ const PageView = memo(function PageView({
       'did-navigate-in-page': (event) => {
         if (event.isMainFrame === true) update(history())
       },
-      'page-title-updated': (event) => update({ title: event.title ?? '' }),
+      'page-title-updated': (event) =>
+        update({ title: pageTitle(event.title ?? '', webview.getURL()) }),
       'page-favicon-updated': (event) => update({ favicon: event.favicons?.[0] ?? null }),
       'did-fail-load': (event) => {
         if (event.isMainFrame !== true || event.errorCode === ABORTED) return

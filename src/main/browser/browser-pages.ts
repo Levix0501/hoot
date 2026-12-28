@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { webContents, type NativeImage, type WebContents } from 'electron'
+import { pageTitle } from '../../shared/browser'
 import type {
   BrowserConsoleAnswer,
   BrowserPageAnswer,
@@ -53,16 +54,6 @@ export interface BrowserPagesOptions {
   send(request: BrowserTabRequest): boolean
   /** The working folder of a session, where pictures of its pages go; `null` when Hoot runs no such session. */
   folderOf(sessionId: string): string | null
-}
-
-/**
- * A page's title as hoot gives it: none when it has none, for which
- * Chromium gives its address, with or without the scheme and the slash
- * after the host.
- */
-export function pageTitle(title: string, url: string): string {
-  const bare = url.replace(/^https?:\/\//, '')
-  return title === url || title === bare || title === bare.replace(/\/$/, '') ? '' : title
 }
 
 function pageOf(contents: WebContents, watch: PageWatch): HootBrowserPage {

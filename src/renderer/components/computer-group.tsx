@@ -21,14 +21,15 @@ import {
 import { Spinner } from './ui/spinner'
 
 /**
- * The class of the `⋯` button of a computer's title, which shows only while
- * the pointer is on the title's row or the keyboard focus is in it, with an
- * icon smaller than a row's. The row marks itself `group/title`.
+ * The class of the `⋯` button of a computer's title, centered on its text,
+ * which shows only while the pointer is on the title's row or the keyboard
+ * focus is in it, with an icon smaller than a row's. The row marks itself
+ * `group/title`.
  */
-const GROUP_ACTION =
-  'opacity-0 group-hover/title:opacity-100 group-has-focus-visible/title:opacity-100 [&>svg]:size-3.5'
+const TITLE_ACTION =
+  'top-1.5 right-1.5 opacity-0 group-hover/title:opacity-100 group-has-focus-visible/title:opacity-100 data-popup-open:opacity-100 [&>svg]:size-3.5'
 
-/** Hidden while the group's button shows in its place, or its menu is open. */
+/** Hidden while the title's button shows in its place, or its menu is open. */
 const HIDDEN_UNDER_ACTION =
   'group-hover/title:hidden group-has-focus-visible/title:hidden group-has-[[data-popup-open]]/title:hidden'
 
@@ -65,11 +66,11 @@ function ComputerEnd({ computer }: { computer: RemoteComputer }) {
 }
 
 /**
- * What a computer's menus hold, its `⋯` menu, its title's context menu and
- * its name's among the projects' tabs: Reconnect, or Pair Again…
- * once the computer no longer knows this one; and Remove Computer.
+ * What a computer's menus hold, its title's `⋯` menu and context menu:
+ * Reconnect, or Pair Again… once the computer no longer knows this one; and
+ * Remove Computer.
  */
-export function ComputerMenuEntries({
+function ComputerMenuEntries({
   components,
   computer,
 }: {
@@ -117,6 +118,63 @@ export function ComputerMenuEntries({
 }
 
 /**
+ * The title over the projects of another computer: its name, and unless it is
+ * connected, how its connection is going. Its `⋯` menu, also a right click
+ * away, reconnects or removes the computer; `finalFocus` is where the keyboard
+ * focus goes as it closes.
+ */
+export function ComputerTitle({
+  computer,
+  finalFocus = focusAfterOverlay,
+  className,
+}: {
+  computer: RemoteComputer
+  finalFocus?: () => HTMLElement | boolean | null
+  className?: string
+}) {
+  const t = useMessages()
+  return (
+    <div className="group/title relative shrink-0">
+      <ContextMenu>
+        <ContextMenuTrigger
+          render={
+            <SidebarGroupLabel
+              className={cn('gap-1.5', className)}
+              data-testid="computer-label"
+              data-computer-id={computer.id}
+            />
+          }
+        >
+          <span className="min-w-0 truncate" data-user-text="">
+            {computer.name}
+          </span>
+          <ComputerEnd computer={computer} />
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-auto min-w-48" finalFocus={finalFocus}>
+          <ComputerMenuEntries components={contextMenuParts} computer={computer} />
+        </ContextMenuContent>
+      </ContextMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <SidebarGroupAction
+              className={TITLE_ACTION}
+              aria-label={t.common.moreActions(computer.name)}
+              data-testid="computer-actions-button"
+            />
+          }
+        >
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-auto min-w-48" finalFocus={finalFocus}>
+          <ComputerMenuEntries components={dropdownMenuParts} computer={computer} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+}
+
+/**
  * A project of another computer, as a project of this one shows: its row,
  * which is also its own folder's, with the rows of its sessions and of its
  * worktrees below it.
@@ -139,11 +197,9 @@ function RemoteProjectEntry({
 }
 
 /**
- * Another computer's project, as the sidebar shows it while it is chosen
- * among the projects' tabs: under the computer's name, which tells how its
- * connection is going and whose `⋯` menu, also a right click away,
- * reconnects or removes the computer, the project as a project of this
- * computer shows, faded while the computer is not connected.
+ * Another computer's project, as the sidebar shows it while it is the one
+ * chosen: under the computer's title, as a project of this computer shows,
+ * faded while the computer is not connected.
  */
 export function RemoteProjectPanel({
   computer,
@@ -152,42 +208,9 @@ export function RemoteProjectPanel({
   computer: RemoteComputer
   project: RemoteProject
 }) {
-  const t = useMessages()
   return (
     <SidebarGroup data-testid="computer-group">
-      <div className="group/title relative">
-        <ContextMenu>
-          <ContextMenuTrigger
-            render={<SidebarGroupLabel className="gap-1.5" data-testid="computer-label" />}
-          >
-            <span className="min-w-0 truncate">{computer.name}</span>
-            <ComputerEnd computer={computer} />
-          </ContextMenuTrigger>
-          <ContextMenuContent className="w-auto min-w-48" finalFocus={focusAfterOverlay}>
-            <ComputerMenuEntries components={contextMenuParts} computer={computer} />
-          </ContextMenuContent>
-        </ContextMenu>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <SidebarGroupAction
-                className={cn(GROUP_ACTION, 'data-popup-open:opacity-100')}
-                aria-label={t.common.moreActions(computer.name)}
-                data-testid="computer-actions-button"
-              />
-            }
-          >
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="w-auto min-w-48"
-            finalFocus={focusAfterOverlay}
-          >
-            <ComputerMenuEntries components={dropdownMenuParts} computer={computer} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <ComputerTitle computer={computer} />
       <SidebarGroupContent
         className={cn(computer.connection !== 'connected' && 'opacity-50')}
         data-testid="computer-projects"

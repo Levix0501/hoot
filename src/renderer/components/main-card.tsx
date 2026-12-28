@@ -11,8 +11,8 @@ import { SidebarInset } from './ui/sidebar'
 export const CARD_CLASS =
   'mr-2 mb-2 min-w-0 overflow-clip rounded-2xl border bg-background shadow-xs/5 [--window-controls-width:0px]'
 
-/** Where the main area's card starts, in CSS pixels from the window's top: its upper line is the last of the row of tabs. */
-export const MAIN_CARD_TOP = 39
+/** Where the main area's card starts, in CSS pixels from the window's top: right below its top row. */
+export const MAIN_CARD_TOP = 40
 
 /** The lower corners of the main area's card that something in it reaches. */
 export interface CardCorners {
@@ -39,10 +39,7 @@ export const CARD_CORNER_CLASS: Record<keyof CardCorners, string> = {
 
 /**
  * The main area's card, beside the sidebar, or while that is closed, as far
- * from the window's left edge as from the right one. Its upper line goes on
- * around the chosen tab, which runs into it. While that tab is at its corner,
- * its left side goes straight on as the tab's, without a round corner between
- * the two.
+ * from the window's left edge as from the right one.
  */
 export function MainCard({ children }: { children: ReactNode }) {
   const sidebarOpen = useAppStore((state) => state.sidebarOpen)
@@ -50,7 +47,7 @@ export function MainCard({ children }: { children: ReactNode }) {
     <SidebarInset
       className={cn(
         CARD_CLASS,
-        '@container/main -mt-px transition-[margin] duration-200 ease-linear group-has-data-at-corner/sidebar-wrapper:rounded-tl-none',
+        '@container/main transition-[margin] duration-200 ease-linear',
         !sidebarOpen && 'ml-2',
       )}
     >

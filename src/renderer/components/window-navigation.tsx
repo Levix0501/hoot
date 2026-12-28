@@ -4,6 +4,7 @@ import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { canStep } from '../store/page-history'
 import { FRAME_BUTTON_CLASS, NavigationButton } from './navigation-button'
+import { ProjectPickerButton } from './project-picker'
 import { Button } from './ui/button'
 import { SidebarTrigger } from './ui/sidebar'
 import { TooltipProvider } from './ui/tooltip'
@@ -15,43 +16,25 @@ import { TooltipProvider } from './ui/tooltip'
  * macOS hides them, and on Windows, whose buttons are at the other end.
  */
 const NAVIGATION_START = { pastTrafficLights: 84, nearEdge: 8 }
-/** The width of an `icon-sm` button, and the space between two buttons (`gap-1`). */
-const BUTTON_WIDTH = 28
-const BUTTON_GAP = 4
-/** The width of the navigation: its three buttons. */
-const NAVIGATION_WIDTH = 3 * BUTTON_WIDTH + 2 * BUTTON_GAP
-/** Space between the navigation and what the window's top row holds right of it. */
-const HEADER_GAP = 12
-
-/** Where the navigation starts now. */
-function useNavigationStart(): number {
-  const fullScreen = useAppStore((store) => store.fullScreen)
-  return fullScreen || api.windowControls === 'custom'
-    ? NAVIGATION_START.nearEdge
-    : NAVIGATION_START.pastTrafficLights
-}
-
-/** How far the projects' tabs keep from the left end of the window's top row, which the navigation lies over. */
-export function useTopRowInset(): number {
-  return useNavigationStart() + NAVIGATION_WIDTH + HEADER_GAP
-}
 
 /**
- * The window's navigation, in its top row right of the traffic lights (on
- * Windows, at the row's left end): the sidebar's trigger, and buttons that go
- * back and forward among the pages shown. It stays in place while the sidebar
- * slides in and out. Its blank parts are part of the area that drags the
- * window; its buttons are not.
- * Entering or leaving full screen moves it the way the projects' tabs move
- * then, so that the two never overlap. The settings,
- * which have Back to app, leave it out. A button's tooltip shows once the
- * pointer has rested on it for 700 ms, and at once when the pointer comes
- * from another button's within 300 ms.
+ * The window's top row, on its frame, whose blank parts drag the window: right
+ * of the traffic lights (on Windows, at its left end), the sidebar's trigger,
+ * and buttons that go back and forward among the pages shown; and while the
+ * sidebar is closed, the project it would show, which opens the list of all of
+ * them. The rest of the row is free; at its right end, it leaves room for the
+ * window's buttons on Windows. The settings, which have Back to app, leave it
+ * out. A button's tooltip shows once the pointer has rested on it for 700 ms,
+ * and at once when the pointer comes from another button's within 300 ms.
  */
 export function WindowNavigation() {
   const t = useMessages()
   const fullScreen = useAppStore((state) => state.fullScreen)
-  const start = useNavigationStart()
+  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const start =
+    fullScreen || api.windowControls === 'custom'
+      ? NAVIGATION_START.nearEdge
+      : NAVIGATION_START.pastTrafficLights
   const canGoBack = useAppStore((state) => canStep(state.history, -1))
   const canGoForward = useAppStore((state) => canStep(state.history, 1))
   const goBack = useAppStore((state) => state.goBack)
@@ -60,7 +43,7 @@ export function WindowNavigation() {
   return (
     <nav
       aria-label={t.window.navigation}
-      className="fixed top-0 left-0 z-20 flex h-10 items-center gap-1 transition-[padding] duration-200 ease-linear [app-region:drag] *:[app-region:no-drag]"
+      className="flex h-10 shrink-0 items-center gap-1 pr-[calc(--spacing(2)+var(--window-controls-width))] transition-[padding] duration-200 ease-linear [app-region:drag] *:[app-region:no-drag]"
       style={{ paddingLeft: start }}
       data-testid="window-navigation"
       data-full-screen={fullScreen}
@@ -96,6 +79,7 @@ export function WindowNavigation() {
           </Button>
         </NavigationButton>
       </TooltipProvider>
+      {!sidebarOpen && <ProjectPickerButton />}
     </nav>
   )
 }

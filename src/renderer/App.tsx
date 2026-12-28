@@ -13,7 +13,6 @@ import { MAIN_CARD_TOP, MainCard } from './components/main-card'
 import { NewWorktreeDialog } from './components/new-worktree-dialog'
 import { OpenFileDialog } from './components/open-file-dialog'
 import { ProjectSidebar } from './components/project-sidebar'
-import { ProjectTabs } from './components/project-tabs'
 import { QuitDialog } from './components/quit-dialog'
 import { RemoveWorktreeDialog } from './components/remove-worktree-dialog'
 import {
@@ -120,14 +119,14 @@ export function App() {
         ) : (
           <>
             {/*
-              The projects' tabs, across the window, and below them the
-              sidebar, both on the window's frame, and the main area, a card on
-              it. Clipped rather than hidden: what lies past its edges, such as
-              the file panel while it slides in, cannot scroll it into view, as
-              a file's tab scrolling itself into view would.
+              The window's top row, and below it the sidebar, both on the
+              window's frame, and the main area, a card on it. Clipped rather
+              than hidden: what lies past its edges, such as the file panel
+              while it slides in, cannot scroll it into view, as a file's tab
+              scrolling itself into view would.
             */}
             <div className="flex min-w-0 flex-1 flex-col overflow-clip">
-              <ProjectTabs />
+              <WindowNavigation />
               <div className="flex min-h-0 flex-1">
                 <ProjectSidebar />
                 <MainCard>
@@ -135,8 +134,6 @@ export function App() {
                 </MainCard>
               </div>
             </div>
-            {/* Last, so that its buttons are cut out of the drag area of what lies under them. */}
-            <WindowNavigation />
           </>
         )}
         {/*

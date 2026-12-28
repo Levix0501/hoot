@@ -144,14 +144,15 @@ describe('SidebarStateStore: shown project', () => {
     expect(new SidebarStateStore(directory).project).toBe('/Users/dev/storefront')
   })
 
-  it('leaves alone which projects an earlier version kept collapsed', () => {
-    writeSettings({ collapsedProjects: [2], collapsedComputers: ['ab'.repeat(32)] })
-    new SidebarStateStore(directory).setProject('/Users/dev/storefront')
-    expect(saved()).toEqual({
+  it('leaves alone which projects earlier versions kept collapsed or hid', () => {
+    const before = {
       collapsedProjects: [2],
       collapsedComputers: ['ab'.repeat(32)],
-      sidebarProject: '/Users/dev/storefront',
-    })
+      hiddenProjects: ['/Users/dev/infra'],
+    }
+    writeSettings(before)
+    new SidebarStateStore(directory).setProject('/Users/dev/storefront')
+    expect(saved()).toEqual({ ...before, sidebarProject: '/Users/dev/storefront' })
   })
 
   it('shows it also where an earlier version left its Chats tab chosen', () => {
@@ -168,36 +169,6 @@ describe('SidebarStateStore: shown project', () => {
     const store = new SidebarStateStore(directory)
     store.setProject('/Users/dev/infra')
     expect(saved()).toEqual({ sidebarProject: '/Users/dev/infra', marker: true })
-  })
-})
-
-describe('SidebarStateStore: hidden tabs', () => {
-  it('has every project’s tab shown when nothing was saved, without writing anything', () => {
-    expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
-    expect(fs.existsSync(file)).toBe(false)
-  })
-
-  it('saves which projects’ tabs are hidden, apart from the one shown, across instances', () => {
-    const first = new SidebarStateStore(directory)
-    first.setProject('/Users/dev/storefront')
-    first.setHiddenProjects(['/Users/dev/infra', '/Users/dev/docs'])
-    expect(first.hiddenProjects).toEqual(['/Users/dev/infra', '/Users/dev/docs'])
-    expect(saved()).toEqual({
-      sidebarProject: '/Users/dev/storefront',
-      hiddenProjects: ['/Users/dev/infra', '/Users/dev/docs'],
-    })
-    const reopened = new SidebarStateStore(directory)
-    expect(reopened.hiddenProjects).toEqual(['/Users/dev/infra', '/Users/dev/docs'])
-
-    reopened.setHiddenProjects([])
-    expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
-  })
-
-  it('leaves out saved values that are not roots', () => {
-    writeSettings({ hiddenProjects: ['/Users/dev/infra', '', 3, null] })
-    expect(new SidebarStateStore(directory).hiddenProjects).toEqual(['/Users/dev/infra'])
-    writeSettings({ hiddenProjects: 'all' })
-    expect(new SidebarStateStore(directory).hiddenProjects).toEqual([])
   })
 })
 

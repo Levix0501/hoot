@@ -80,7 +80,7 @@ export function TabShade({ shaded }: { shaded: boolean }) {
 /**
  * The agent icon of a session's tab, and its name, which fades out where it is
  * cut off and scrolls while the pointer is on the tab (see `ScrollingText`).
- * How the session is doing, its row in the sidebar and its project's tab show.
+ * How the session is doing, its row in the sidebar shows.
  */
 function TabLabel({
   toolId,

@@ -124,7 +124,7 @@ export const SETTLING_WIDTH_CLASS =
  * What the file panel's tree is of, above it: the icon of the folder's
  * project, its name and the branch checked out in the folder, all on one
  * line, cut off at the end when they do not fit, with the branch smaller and
- * lighter as in the project's row in the sidebar. The icon and the name line
+ * lighter as in the sessions' rows in the sidebar. The icon and the name line
  * up with the icons and the names of the tree's rows. The branch is left out
  * when there is none to tell.
  */

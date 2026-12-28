@@ -388,12 +388,6 @@ export const en = {
       },
     },
     removeFromList: 'Remove from list',
-    /** On a project's tab in the window's top row. */
-    hideTab: 'Hide Tab',
-    hideOtherTabs: 'Hide Other Tabs',
-    /** Over the projects in the menu before those tabs: whose tabs are hidden, and which have one. */
-    hiddenTabs: 'Hidden',
-    shownTabs: 'In the tab bar',
     missing: 'Missing',
     duplicate: 'This project is already in the list.',
     bare: 'Bare repositories are not supported yet.',

@@ -1142,7 +1142,6 @@ export function registerIpc(deps: IpcDependencies): void {
     sidebarOpen: deps.sidebar.open,
     sidebarWidth: deps.sidebar.width,
     sidebarProject: deps.sidebar.project,
-    hiddenProjects: deps.sidebar.hiddenProjects,
     sessionTabs: deps.sidebar.sessionTabs,
     filePanel: deps.filePanel.layout,
     autoStartLimit: deps.autoStart.limit,
@@ -1165,10 +1164,6 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.setSidebarProject, (root) => {
     const parsed = projectRoot.safeParse(root)
     if (parsed.success) deps.sidebar.setProject(parsed.data)
-  })
-  on(IpcChannel.setHiddenProjects, (roots) => {
-    const parsed = z.array(projectRoot).safeParse(roots)
-    if (parsed.success) deps.sidebar.setHiddenProjects(parsed.data)
   })
   on(IpcChannel.setSessionTabs, (keys) => {
     const parsed = z.array(z.string().min(1)).safeParse(keys)

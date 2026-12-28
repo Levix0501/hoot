@@ -105,11 +105,26 @@ function useCallers(): Caller[] {
 }
 
 /**
+ * The light of the session that calls for the user soonest, for where Needs
+ * you does not show; none while no session calls.
+ */
+export function NeedsYouLight() {
+  const session = useAppStore((state) => sessionsCalling(state.sessions, openSessionId(state))[0])
+  if (session === undefined) return null
+  const state = sessionState(session)
+  return (
+    <>
+      <StateLight state={state} testId="needs-you-light" />
+      <span className="sr-only">{stateDescription(state, session.exit)}</span>
+    </>
+  )
+}
+
+/**
  * The row of a session that calls for the user: its light and its name, which
  * scrolls, cut off, while the pointer is on the row (see `ScrollingText`),
  * and under it its project, and how long the session has called. A click
- * shows the session, in its project's tab; its context menu is that of its
- * other rows.
+ * shows the session; its context menu is that of its other rows.
  */
 function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Caller>['motion'] }) {
   const selectSession = useAppStore((state) => state.selectSession)
@@ -179,10 +194,9 @@ function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Call
 
 /**
  * The sidebar's Needs you, at the foot of what it shows of a project, under
- * a line: the sessions that call for the user, of every project, whether its
- * tab shows or not, but the one the user has open (see `sessionsCalling`).
- * It takes no more than two fifths of the sidebar, in which its rows scroll,
- * and is gone while no session calls.
+ * a line: the sessions that call for the user, of every project, but the one
+ * the user has open (see `sessionsCalling`). It takes no more than two fifths
+ * of the sidebar, in which its rows scroll, and is gone while no session calls.
  */
 export function NeedsYou() {
   const t = useMessages()

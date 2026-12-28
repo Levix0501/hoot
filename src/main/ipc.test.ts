@@ -400,7 +400,6 @@ const worktrees = Object.assign(emitter(), {
 const sidebar = {
   setTab: vi.fn<(tab: string) => void>(),
   setProject: vi.fn<(root: string) => void>(),
-  setHiddenProjects: vi.fn<(roots: string[]) => void>(),
   setSessionTabs: vi.fn<(keys: string[]) => void>(),
 }
 /** The id of the one other computer added. */
@@ -3016,18 +3015,6 @@ describe('the messages of the sidebar', () => {
     send(IpcChannel.setSidebarProject, 3)
     send(IpcChannel.setSidebarProject, null)
     expect(sidebar.setProject.mock.calls).toEqual([['/Users/dev/storefront']])
-  })
-
-  it('keep which projects’ tabs are hidden, by their roots, and nothing else', () => {
-    send(IpcChannel.setHiddenProjects, ['/Users/dev/infra', '/Users/dev/docs'])
-    send(IpcChannel.setHiddenProjects, [])
-    for (const roots of [undefined, '/Users/dev/infra', [''], [3], ['/Users/dev/infra', null]]) {
-      send(IpcChannel.setHiddenProjects, roots)
-    }
-    expect(sidebar.setHiddenProjects.mock.calls).toEqual([
-      [['/Users/dev/infra', '/Users/dev/docs']],
-      [[]],
-    ])
   })
 
   it('keep which sessions have tabs, by the keys of the tabs, and nothing else', () => {

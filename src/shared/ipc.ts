@@ -263,11 +263,6 @@ export interface WindowState {
    */
   sidebarProject: string | null
   /**
-   * The roots of the projects whose tabs are hidden, as they were left,
-   * another computer's as `remotePath` makes it; the others have theirs.
-   */
-  hiddenProjects: string[]
-  /**
    * Which of this computer's sessions had tabs, in the order of the tabs, by
    * their tab keys (see `tabKey`); `null` before Hoot kept them, when every
    * session had its tab.
@@ -392,7 +387,6 @@ export const IpcChannel = {
   setSidebarOpen: 'window:set-sidebar-open',
   setSidebarWidth: 'window:set-sidebar-width',
   setSidebarProject: 'window:set-sidebar-project',
-  setHiddenProjects: 'window:set-hidden-projects',
   setSessionTabs: 'window:set-session-tabs',
   toggleSidebarRequested: 'window:toggle-sidebar-requested',
   setFilePanelOpen: 'window:set-file-panel-open',
@@ -847,8 +841,6 @@ export interface HootApi {
   setSidebarWidth(width: number): void
   /** Saves which project the sidebar shows, by its root, so that Hoot opens with it as it was left. */
   setSidebarProject(root: string): void
-  /** Saves which projects' tabs are hidden, by their roots, so that Hoot opens with them as they were left. */
-  setHiddenProjects(roots: string[]): void
   /** Saves which sessions have tabs, by their tab keys, so that they have them when Hoot opens again. */
   setSessionTabs(keys: string[]): void
   /** The application menu asked to show or hide the sidebar. */

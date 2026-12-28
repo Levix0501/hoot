@@ -1,6 +1,7 @@
 import {
   CopyIcon,
   FolderOpenIcon,
+  GitBranchIcon,
   GitBranchPlusIcon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -140,8 +141,9 @@ export function PlaceTitle({
 }
 
 /**
- * What a project's `⋯` menu and its context menu hold, the same in both: the
- * agents to start a session with in the project's own folder, and Terminal,
+ * What a project's menus hold, the `⋯` menu and the context menu of its row,
+ * and those of its name at the top of the sidebar and in the list of projects:
+ * the agents to start a session with in the project's own folder, and Terminal,
  * as a worktree's New Session ▸ lists them; New Worktree…, which opens the
  * New Worktree dialog; Edit Project…, which opens the dialog that gives it
  * another name and icon; Reveal in Finder (File Explorer on Windows), but for
@@ -150,7 +152,7 @@ export function PlaceTitle({
  * the project's sessions runs, in its folder or any of its worktrees.
  * Another computer's project is neither edited nor removed from here.
  */
-function ProjectMenuEntries({
+export function ProjectMenuEntries({
   components,
   project,
   testId,
@@ -241,16 +243,16 @@ function ProjectMenuEntries({
 }
 
 /**
- * A project's row in the sidebar, which is also the row of its own folder:
- * its icon, its name and whether the folder is missing; under them, smaller and
- * lighter, the branch checked out in the folder, or the abbreviated commit
- * while HEAD is on no branch. A click on it shows a new tab in the folder
- * (see `NewTabPage`), and it is highlighted while one shows; the rows of the
- * project's sessions and worktrees are below it (see `ProjectRows`).
- * Pointing at it, or moving the keyboard focus into it, shows its `⋯`
- * button, which opens the same menu as a right click, and right of it,
- * unless the folder is missing, its `+`, which starts a session in the
- * folder as a worktree's `+` does in the worktree.
+ * The row of a project's own folder in the sidebar, whose first row names the
+ * project: the branch checked out in the folder, or the abbreviated commit
+ * while HEAD is on no branch; or where neither can be told, the project's icon
+ * and name, and whether the folder is missing. A click on it shows a new tab in
+ * the folder (see `NewTabPage`), and it is highlighted while one shows; the
+ * rows of the project's sessions and worktrees are below it (see
+ * `ProjectRows`). Pointing at it, or moving the keyboard focus into it, shows
+ * its `⋯` button, which opens the same menu as a right click, and right of it,
+ * unless the folder is missing, its `+`, which starts a session in the folder
+ * as a worktree's `+` does in the worktree.
  */
 export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name' | 'icon'> }) {
   const t = useMessages()
@@ -260,7 +262,6 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
     ({ currentPage: page }) => page?.kind === 'new-tab' && tabStrip(page.folder) === project.root,
   )
   const showNewTab = useAppStore((state) => state.showNewTab)
-  const twoLines = branch !== null
   const right = buttonsRight(false)
 
   return (
@@ -275,14 +276,14 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
         <SidebarMenuButton
           render={<button type="button" />}
           isActive={current}
-          className={cn(PLACE_ROW, twoLines && TWO_LINES)}
+          className={PLACE_ROW}
           onClick={() => showNewTab(project.root)}
           data-testid="project-item-button"
         >
-          <ProjectGlyph icon={project.icon} className={cn(twoLines && 'mt-0.5')} />
+          {branch === null ? <ProjectGlyph icon={project.icon} /> : <GitBranchIcon />}
           <PlaceTitle
-            name={project.name}
-            branch={branch}
+            name={branch ?? project.name}
+            branch={null}
             marks={
               missing && (
                 <Badge variant="outline" className="shrink-0" data-testid="project-missing">

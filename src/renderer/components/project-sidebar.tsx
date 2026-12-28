@@ -9,6 +9,7 @@ import { useTasksView } from '../store/tasks-view-store'
 import { RemoteProjectPanel } from './computer-group'
 import { NeedsYou } from './needs-you'
 import { ProjectItem } from './project-item'
+import { ProjectPickerRow } from './project-picker'
 import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
 import { focusNewTask } from './tasks/new-task-form'
@@ -25,8 +26,8 @@ import { UpdateButton } from './update-button'
 import { useSidebarProject } from './use-sidebar-project'
 
 /**
- * A project in the sidebar: its row, which is also its own folder's, with
- * the rows of its sessions and of its worktrees below it.
+ * A project in the sidebar: the row of its own folder, with the rows of its
+ * sessions and of its worktrees below it.
  */
 function ProjectEntry({ project }: { project: Project }) {
   return (
@@ -37,7 +38,7 @@ function ProjectEntry({ project }: { project: Project }) {
   )
 }
 
-/** The project chosen among the tabs, this computer's or another's, with its rows. */
+/** The project the sidebar shows, this computer's or another's, with its rows. */
 function ProjectPanel({ shown }: { shown: SidebarProject | null }) {
   if (shown === null) return null
   if (shown.kind === 'remote') {
@@ -94,10 +95,7 @@ function PanelList({ scrollKey, children }: { scrollKey: string; children: React
   )
 }
 
-/**
- * What the sidebar shows, taking the rest of its height: the project chosen
- * among the tabs, with its rows.
- */
+/** The sidebar's rows of the project it shows, which take the rest of its height. */
 function SidebarPanel() {
   const shown = useSidebarProject()
   const key = shown?.root ?? ''
@@ -119,8 +117,9 @@ function useTasksShown(): 'form' | 'task' | null {
 }
 
 /**
- * The sidebar's first row: opens the form a new task is written in, on the
- * Tasks page, with the keyboard in it, also where it shows already.
+ * The sidebar's New task row, below its project: opens the form a new task is
+ * written in, on the Tasks page, with the keyboard in it, also where it shows
+ * already.
  */
 function NewTaskItem() {
   const t = useMessages()
@@ -219,6 +218,7 @@ export function ProjectSidebar() {
       aria-label={t.sidebar.label}
       className="top-10 bottom-[9px] h-auto sidebar-colors group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
     >
+      <ProjectPickerRow />
       <SidebarGroup className="shrink-0">
         <SidebarMenu className="gap-px">
           <NewTaskItem />

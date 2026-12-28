@@ -5,6 +5,8 @@ import {
   type RemoteComputer,
   type RemoteProject,
 } from '../../shared/remote'
+import { searchable } from '../../shared/search'
+import { projectLabel } from './issue-projects'
 
 /**
  * A project the sidebar can show, this computer's or another's, with its
@@ -13,16 +15,6 @@ import {
 export type SidebarProject =
   | { kind: 'local'; root: string; project: Project }
   | { kind: 'remote'; root: string; computer: RemoteComputer; project: RemoteProject }
-
-/** The projects, by whether their tabs show in the window's top row. */
-export interface ProjectTabs {
-  /** The project the sidebar shows, whose tab is the chosen one; `null` without any project. */
-  shown: SidebarProject | null
-  /** The projects with a tab, the one shown among them, in the order of the tabs. */
-  tabs: SidebarProject[]
-  /** Those whose tabs are hidden, in the same order. */
-  hidden: SidebarProject[]
-}
 
 /** Another computer's project, as the sidebar can show it. */
 function remoteProject(computer: RemoteComputer, project: RemoteProject): SidebarProject {
@@ -46,47 +38,55 @@ export function listedProject(
   return computer && project ? remoteProject(computer, project) : null
 }
 
-/**
- * Which of `projects` and the projects `computers` listed last have a tab:
- * all but those with their roots in `hiddenRoots`, this computer's before
- * the others'. The sidebar shows the one chosen, by its root, while it is
- * listed; otherwise the first one with a tab, or with every tab hidden, the
- * first of them all. Whichever it shows has its tab.
- */
-export function projectTabs(
-  projects: readonly Project[],
-  computers: readonly RemoteComputer[],
-  chosen: string | null,
-  hiddenRoots: ReadonlySet<string>,
-): ProjectTabs {
-  const listed: SidebarProject[] = [
-    ...projects.map((project) => ({ kind: 'local' as const, root: project.root, project })),
-    ...computers.flatMap((computer) =>
-      computer.projects.map((project) => remoteProject(computer, project)),
-    ),
-  ]
-  const shown =
-    listed.find(({ root }) => root === chosen) ??
-    listed.find(({ root }) => !hiddenRoots.has(root)) ??
-    listed[0] ??
-    null
-  const isHidden = ({ root }: SidebarProject) => hiddenRoots.has(root) && root !== shown?.root
-  return {
-    shown,
-    tabs: listed.filter((project) => !isHidden(project)),
-    hidden: listed.filter(isHidden),
-  }
+/** The projects of a computer, `null` for this one, in their order there. */
+export interface ProjectGroup {
+  computer: RemoteComputer | null
+  projects: SidebarProject[]
 }
 
 /**
- * The project whose tab takes the place of that of the project `root` once
- * it is hidden: the next one, or that before the last; `null` for the only
- * one, which has none to give way to.
+ * The projects listed for what is typed to find one, `text`: those whose
+ * names, or whose computers' names, hold it, of `projects`, this computer's,
+ * and then of those each of `computers` listed last. Without anything typed,
+ * they are all listed, and so is a computer that has none.
  */
-export function tabAfterHiding(
-  tabs: readonly SidebarProject[],
-  root: string,
+export function projectGroups(
+  projects: readonly Project[],
+  computers: readonly RemoteComputer[],
+  text = '',
+): ProjectGroup[] {
+  const typed = searchable(text.trim())
+  const found = (computer: RemoteComputer | null, listed: SidebarProject[]) =>
+    listed.filter(({ project: { name } }) =>
+      searchable(projectLabel({ name, computer })).includes(typed),
+    )
+  const own = projects.map((project): SidebarProject => ({
+    kind: 'local',
+    root: project.root,
+    project,
+  }))
+  return [
+    { computer: null, projects: found(null, own) },
+    ...computers.map((computer) => ({
+      computer,
+      projects: found(
+        computer,
+        computer.projects.map((project) => remoteProject(computer, project)),
+      ),
+    })),
+  ].filter((group) => group.projects.length > 0 || (typed === '' && group.computer !== null))
+}
+
+/**
+ * The project the sidebar shows, of `projects` and the projects `computers`
+ * listed last: the one chosen, by its root, while it is listed, and else the
+ * first of them all; `null` without any.
+ */
+export function projectShown(
+  projects: readonly Project[],
+  computers: readonly RemoteComputer[],
+  chosen: string | null,
 ): SidebarProject | null {
-  const at = tabs.findIndex((tab) => tab.root === root)
-  return at === -1 ? null : (tabs[at + 1] ?? tabs[at - 1] ?? null)
+  const listed = chosen === null ? null : listedProject(projects, computers, chosen)
+  return listed ?? projectGroups(projects, computers).flatMap((group) => group.projects)[0] ?? null
 }

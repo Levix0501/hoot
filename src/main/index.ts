@@ -14,6 +14,7 @@ import {
   powerMonitor,
   powerSaveBlocker,
   protocol,
+  screen,
   shell as desktop,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
@@ -176,6 +177,7 @@ import { UpdateService } from './updates/update-service'
 import { releaseUpdater } from './updates/updater'
 import { systemMemory } from './usage/system-memory'
 import { windowBackground } from './window-colors'
+import { windowSize } from './window-size'
 import { deleteFolderApart } from './worktrees/deleter-process'
 import { WorktreeLayout } from './worktrees/layout'
 import { MERGE_PROMPT } from './worktrees/merge'
@@ -1146,10 +1148,7 @@ language.on('changed', () => void extensions?.languageChanged())
 /** Opens the main window; `reveal` shows it once its first paint is ready. */
 function createMainWindow(options: { reveal: boolean }): BrowserWindow {
   const window = new BrowserWindow({
-    width: 1200,
-    height: 780,
-    minWidth: 720,
-    minHeight: 480,
+    ...windowSize(process.platform, screen.getPrimaryDisplay().workArea),
     title: 'Hoot',
     // No title bar: the page takes the whole window. The traffic lights
     // (x 15–75, y 13–27) sit in the middle of the page's 40px top row, which

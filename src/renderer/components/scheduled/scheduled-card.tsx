@@ -1,11 +1,11 @@
 import {
-  CirclePauseIcon,
-  CirclePlayIcon,
+  Delete02Icon,
+  Edit03Icon,
   EllipsisIcon,
-  PencilIcon,
+  PauseCircleIcon,
+  PlayCircleIcon,
   PlayIcon,
-  Trash2Icon,
-} from 'lucide-react'
+} from '@hugeicons/core-free-icons'
 import {
   promptPreview,
   scheduledTaskStatus,
@@ -14,6 +14,7 @@ import {
 import { useMessages } from '../../lib/messages'
 import { scheduleText } from '../../lib/schedule-text'
 import { useScheduledStore } from '../../store/scheduled-store'
+import { Icon } from '../icon'
 import { ProjectOptionIcon } from '../issues/property-picker'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from '../menu-parts'
 import { Button } from '../ui/button'
@@ -46,7 +47,7 @@ function CardMenuEntries({
         onClick={() => void runTask(task.id)}
         data-testid="scheduled-task-menu-run"
       >
-        <PlayIcon />
+        <Icon icon={PlayIcon} />
         {t.scheduled.runNow}
       </Item>
       {scheduledTaskStatus(task) !== 'manual' && (
@@ -54,17 +55,17 @@ function CardMenuEntries({
           onClick={() => void updateTask(task.id, { paused: !task.paused })}
           data-testid="scheduled-task-menu-pause"
         >
-          {task.paused ? <CirclePlayIcon /> : <CirclePauseIcon />}
+          <Icon icon={task.paused ? PlayCircleIcon : PauseCircleIcon} />
           {task.paused ? t.scheduled.resume : t.scheduled.pause}
         </Item>
       )}
       <Item onClick={onEdit} data-testid="scheduled-task-menu-edit">
-        <PencilIcon />
+        <Icon icon={Edit03Icon} />
         {t.scheduled.editMenu}
       </Item>
       <Separator />
       <Item variant="destructive" onClick={onDelete} data-testid="scheduled-task-menu-delete">
-        <Trash2Icon />
+        <Icon icon={Delete02Icon} />
         {t.scheduled.deleteMenu}
       </Item>
     </>
@@ -173,7 +174,7 @@ export function ScheduledCard({
               />
             }
           >
-            <EllipsisIcon />
+            <Icon icon={EllipsisIcon} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto min-w-40 [app-region:no-drag]">
             <CardMenuEntries components={dropdownMenuParts} task={task} {...actions} />

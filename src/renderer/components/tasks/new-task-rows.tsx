@@ -1,4 +1,4 @@
-import { GitBranchIcon } from 'lucide-react'
+import { WorkflowCircle05Icon } from '@hugeicons/core-free-icons'
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { ISSUE_BRANCH_MAX_LENGTH, typedIssueBranch } from '../../../shared/issue-worktrees'
 import { useMessages } from '../../lib/messages'
@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { useNewTask } from '../../store/new-task-store'
 import { draftProject, type TaskDraft } from '../../store/task-draft'
+import { Icon } from '../icon'
 import { PriorityIcon } from '../issues/issue-icons'
 import { PriorityPicker } from '../issues/property-picker'
 import { TitleField } from '../issues/title-field'
@@ -138,7 +139,7 @@ export function BranchRow({
   useReveal(field, draft.named.branch)
   return (
     <label className="flex h-8 cursor-text items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted dark:hover:bg-muted/50">
-      <GitBranchIcon aria-hidden className="size-4 shrink-0" />
+      <Icon icon={WorkflowCircle05Icon} aria-hidden className="size-4 shrink-0" />
       <NameField pending={pending} blank={draft.branch === ''} bars={['w-2/5']}>
         <input
           ref={field}

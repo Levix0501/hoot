@@ -1,4 +1,10 @@
-import { ArrowUpRightIcon, EyeIcon, EyeOffIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import {
+  ArrowUpRight01Icon,
+  PlusSignIcon,
+  SearchIcon,
+  ViewIcon,
+  ViewOffSlashIcon,
+} from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -14,6 +20,7 @@ import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { addressesOf, draftCatalog, withPlan, type FormDraft } from '../../lib/provider-draft'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { Checkbox } from '../ui/checkbox'
 import { Input } from '../ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../ui/input-group'
@@ -86,7 +93,7 @@ function KeyField({
               />
             }
           >
-            {shown ? <EyeOffIcon /> : <EyeIcon />}
+            <Icon icon={shown ? ViewOffSlashIcon : ViewIcon} />
           </TooltipTrigger>
           <TooltipContent>
             {shown ? t.settings.providers.hideKey : t.settings.providers.showKey}
@@ -103,7 +110,7 @@ function KeyField({
                 />
               }
             >
-              <ArrowUpRightIcon />
+              <Icon icon={ArrowUpRight01Icon} />
             </TooltipTrigger>
             <TooltipContent>{t.settings.providers.getKey}</TooltipContent>
           </Tooltip>
@@ -218,7 +225,7 @@ function ModelPicker({
           </Tooltip>
         )}
         {/* The search's own mark, which sets it apart from a row, ticked or not. */}
-        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <Icon icon={SearchIcon} className="size-3.5 shrink-0 text-muted-foreground" />
         <input
           value={query}
           onChange={(event) => search(event.target.value)}
@@ -286,7 +293,7 @@ function ModelPicker({
               className={ROW}
               data-testid="provider-model-add"
             >
-              <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+              <Icon icon={PlusSignIcon} className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{t.settings.providers.add(wanted)}</span>
             </div>
           )}

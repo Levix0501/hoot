@@ -1,4 +1,4 @@
-import { CheckIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { Delete02Icon, EllipsisIcon, PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useState } from 'react'
 import type { AgentState } from '../../../shared/agents'
@@ -9,6 +9,7 @@ import { useAgentTitle } from '../../lib/agent-title'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
+import { Icon } from '../icon'
 import { AgentIcon } from '../provider-icon'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -61,14 +62,14 @@ function AgentMenu({ agent, dormant = false }: { agent: Agent; dormant?: boolean
           />
         }
       >
-        <MoreHorizontalIcon />
+        <Icon icon={EllipsisIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-40">
         <DropdownMenuItem
           disabled={dormant || isDefault || !agent.enabled}
           onClick={() => setDefaultAgent(agent.id)}
         >
-          <CheckIcon />
+          <Icon icon={Tick02Icon} />
           {t.settings.agents.makeDefault}
         </DropdownMenuItem>
         {deletable && (
@@ -79,7 +80,7 @@ function AgentMenu({ agent, dormant = false }: { agent: Agent; dormant?: boolean
               onClick={() => deleteAgent(agent.id)}
               data-testid={`agent-delete-${agent.id}`}
             >
-              <Trash2Icon />
+              <Icon icon={Delete02Icon} />
               {t.common.delete}
             </DropdownMenuItem>
           </>
@@ -240,7 +241,7 @@ export function HarnessAgents({
           )}
           data-testid={`new-agent-${harness}`}
         >
-          <PlusIcon className="size-4" />
+          <Icon icon={PlusSignIcon} className="size-4" />
           {t.settings.agents.new}
         </button>
       )}
@@ -281,7 +282,7 @@ function DraggedAgentItem({ agent, state }: { agent: Agent; state: AgentState | 
         </span>
       )}
       <span className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-        <MoreHorizontalIcon className="size-3" />
+        <Icon icon={EllipsisIcon} className="size-3" />
       </span>
       <Switch checked={agent.enabled} tabIndex={-1} aria-hidden />
     </div>
@@ -308,7 +309,7 @@ export function DraggedHarnessAgents({
       ))}
       {offersNew && (
         <div className="flex h-10 items-center gap-3 pr-4 pl-4 text-sm text-muted-foreground sm:pl-16">
-          <PlusIcon className="size-4" />
+          <Icon icon={PlusSignIcon} className="size-4" />
           {t.settings.agents.new}
         </div>
       )}

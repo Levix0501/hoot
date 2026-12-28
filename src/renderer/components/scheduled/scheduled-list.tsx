@@ -1,4 +1,4 @@
-import { ClockIcon } from 'lucide-react'
+import { Clock01Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import { parseRemoteId } from '../../../shared/remote'
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../../shared/scheduled-tasks'
 import { useMessages } from '../../lib/messages'
 import { useScheduledStore } from '../../store/scheduled-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '../ui/empty'
 import { Switch } from '../ui/switch'
@@ -114,7 +115,7 @@ export function ScheduledList({
           <Empty className="py-24">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <ClockIcon />
+                <Icon icon={Clock01Icon} />
               </EmptyMedia>
               <EmptyTitle>{t.scheduled.none}</EmptyTitle>
             </EmptyHeader>

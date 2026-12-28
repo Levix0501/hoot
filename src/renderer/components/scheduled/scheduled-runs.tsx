@@ -1,4 +1,4 @@
-import { BanIcon, HistoryIcon } from 'lucide-react'
+import { HistoryIcon, UnavailableIcon } from '@hugeicons/core-free-icons'
 import type { ScheduledRun, ScheduledTask } from '../../../shared/scheduled-tasks'
 import { capitalized } from '../../lib/days'
 import { useMessages } from '../../lib/messages'
@@ -7,6 +7,7 @@ import { sessionState, stateDescription, type SessionState } from '../../lib/ses
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
 import { openRun, useScheduledStore } from '../../store/scheduled-store'
+import { Icon } from '../icon'
 import { StateLight } from '../state-light'
 import { useToday } from '../time-ago'
 import { Button } from '../ui/button'
@@ -74,7 +75,11 @@ function RunRow({ run }: { run: ScheduledRun }) {
         )}
       </span>
       {skipped ? (
-        <BanIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+        <Icon
+          icon={UnavailableIcon}
+          className="size-3 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
       ) : (
         <StateLight state={light?.state ?? 'ended'} testId="scheduled-run-light" />
       )}
@@ -114,7 +119,7 @@ export function RunHistory({ task }: { task: ScheduledTask }) {
       <Empty className="py-10">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <HistoryIcon />
+            <Icon icon={HistoryIcon} />
           </EmptyMedia>
           <EmptyTitle>{t.scheduled.noRuns}</EmptyTitle>
         </EmptyHeader>

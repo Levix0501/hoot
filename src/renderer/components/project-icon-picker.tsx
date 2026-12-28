@@ -1,15 +1,15 @@
 import {
-  AppleIcon,
-  CarIcon,
-  FlagIcon,
+  Apple01Icon,
+  BulbIcon,
+  Car03Icon,
+  Flag02Icon,
   HandIcon,
   HashIcon,
-  LightbulbIcon,
   PawPrintIcon,
   SmileIcon,
   VolleyballIcon,
-  type LucideIcon,
-} from 'lucide-react'
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -29,6 +29,7 @@ import {
 } from '../lib/icon-choices'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
+import { Icon } from './icon'
 import { GLYPH_COLORS, ProjectGlyph } from './project-glyph'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -48,16 +49,16 @@ const COLUMNS = 8
 const NAME_HEIGHT = 28
 const ROW_HEIGHT = 36
 
-const GROUP_ICONS: Record<EmojiGroup, LucideIcon> = {
+const GROUP_ICONS: Record<EmojiGroup, IconSvgElement> = {
   smileys: SmileIcon,
   people: HandIcon,
   nature: PawPrintIcon,
-  food: AppleIcon,
-  travel: CarIcon,
+  food: Apple01Icon,
+  travel: Car03Icon,
   activities: VolleyballIcon,
-  objects: LightbulbIcon,
+  objects: BulbIcon,
   symbols: HashIcon,
-  flags: FlagIcon,
+  flags: Flag02Icon,
 }
 
 /** A round button that is lit while it is the one chosen. */
@@ -248,21 +249,18 @@ export function ProjectIconPicker({
         </div>
       ) : (
         <div className="flex shrink-0 justify-between px-1" data-testid="project-icon-groups">
-          {EMOJI_GROUPS.map((name) => {
-            const Icon = GROUP_ICONS[name]
-            return (
-              <button
-                key={name}
-                type="button"
-                className={cn(ROUND, 'text-muted-foreground hover:text-foreground')}
-                aria-label={said.groups[name]}
-                onClick={() => showGroup(name)}
-                data-show-group={name}
-              >
-                <Icon className="size-4" />
-              </button>
-            )
-          })}
+          {EMOJI_GROUPS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className={cn(ROUND, 'text-muted-foreground hover:text-foreground')}
+              aria-label={said.groups[name]}
+              onClick={() => showGroup(name)}
+              data-show-group={name}
+            >
+              <Icon icon={GROUP_ICONS[name]} className="size-4" />
+            </button>
+          ))}
         </div>
       )}
 

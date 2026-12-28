@@ -1,8 +1,9 @@
-import { ChevronDownIcon } from 'lucide-react'
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
 import type { ReadyWork } from '../store/changes-store'
+import { Icon } from './icon'
 import { DoneButton } from './tasks/done-button'
 import { MergeMenu } from './tasks/merge-menu'
 import { COUNT_COLORS, ReviewCounts } from './tasks/work-changes'
@@ -57,7 +58,7 @@ export function WorktreeActions({
             align="start"
             testId="worktree-row-merge-agent"
             trigger={<Button className={SMALL} data-testid="worktree-row-merge" />}
-            chevron={<ChevronDownIcon data-icon="inline-end" />}
+            chevron={<Icon icon={ArrowDown01Icon} data-icon="inline-end" />}
           />
           <Button
             variant="outline"

@@ -1,108 +1,89 @@
-import Svg, { Path } from 'react-native-svg'
+// One file an icon: an import from the package itself would put all of its icons into the app.
+import AlertSquareIcon from '@hugeicons/core-free-icons/AlertSquareIcon'
+import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon'
+import ArrowDown02Icon from '@hugeicons/core-free-icons/ArrowDown02Icon'
+import ArrowLeft02Icon from '@hugeicons/core-free-icons/ArrowLeft02Icon'
+import ArrowRight02Icon from '@hugeicons/core-free-icons/ArrowRight02Icon'
+import ArrowUp02Icon from '@hugeicons/core-free-icons/ArrowUp02Icon'
+import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon'
+import CancelCircleIcon from '@hugeicons/core-free-icons/CancelCircleIcon'
+import CaptionsIcon from '@hugeicons/core-free-icons/CaptionsIcon'
+import CaptionsOffIcon from '@hugeicons/core-free-icons/CaptionsOffIcon'
+import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon'
+import CircleIcon from '@hugeicons/core-free-icons/CircleIcon'
+import ComputerTerminal01Icon from '@hugeicons/core-free-icons/ComputerTerminal01Icon'
+import EllipsisIcon from '@hugeicons/core-free-icons/EllipsisIcon'
+import FileTextIcon from '@hugeicons/core-free-icons/FileTextIcon'
+import Folder01Icon from '@hugeicons/core-free-icons/Folder01Icon'
+import FullSignalIcon from '@hugeicons/core-free-icons/FullSignalIcon'
+import LoaderCircleIcon from '@hugeicons/core-free-icons/LoaderCircleIcon'
+import PlayIcon from '@hugeicons/core-free-icons/PlayIcon'
+import PlusSignIcon from '@hugeicons/core-free-icons/PlusSignIcon'
+import Progress03Icon from '@hugeicons/core-free-icons/Progress03Icon'
+import QrCodeScanIcon from '@hugeicons/core-free-icons/QrCodeScanIcon'
+import SquarePenIcon from '@hugeicons/core-free-icons/SquarePenIcon'
+import StopIcon from '@hugeicons/core-free-icons/StopIcon'
+import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon'
+import UndoIcon from '@hugeicons/core-free-icons/UndoIcon'
+import WorkflowCircle05Icon from '@hugeicons/core-free-icons/WorkflowCircle05Icon'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react-native'
 
-/** Lucide's icons, as the desktop uses them (ISC license). */
-const PATHS = {
-  plus: ['M5 12h14', 'M12 5v14'],
-  'chevron-right': ['m9 18 6-6-6-6'],
-  'arrow-up': ['m5 12 7-7 7 7', 'M12 19V5'],
-  'arrow-down': ['M12 5v14', 'm19 12-7 7-7-7'],
-  'arrow-left': ['m12 19-7-7 7-7', 'M19 12H5'],
-  'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],
-  x: ['M18 6 6 18', 'm6 6 12 12'],
-  'git-branch': [
-    'M15 6a9 9 0 0 0-9 9V3',
-    'M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-    'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-  ],
-  folder: [
-    'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
-  ],
-  'square-terminal': [
-    'm7 11 2-2-2-2',
-    'M11 13h4',
-    'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
-  ],
-  'loader-circle': ['M21 12a9 9 0 1 1-6.219-8.56'],
-  keyboard: [
-    'M10 8h.01',
-    'M12 12h.01',
-    'M14 8h.01',
-    'M16 12h.01',
-    'M18 8h.01',
-    'M6 8h.01',
-    'M7 16h10',
-    'M8 12h.01',
-    'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
-  ],
-  'keyboard-off': [
-    'M 20 4 A2 2 0 0 1 22 6',
-    'M 22 6 L 22 16.41',
-    'M 7 16 L 16 16',
-    'M 9.69 4 L 20 4',
-    'M14 8h.01',
-    'M18 8h.01',
-    'm2 2 20 20',
-    'M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',
-    'M6 8h.01',
-    'M8 12h.01',
-  ],
-  monitor: [
-    'M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
-    'M8 21h8',
-    'M12 17v4',
-  ],
-  'scan-qr-code': [
-    'M17 12v4a1 1 0 0 1-1 1h-4',
-    'M17 3h2a2 2 0 0 1 2 2v2',
-    'M17 8V7',
-    'M21 17v2a2 2 0 0 1-2 2h-2',
-    'M3 7V5a2 2 0 0 1 2-2h2',
-    'M7 17h.01',
-    'M7 21H5a2 2 0 0 1-2-2v-2',
-    'M8 7h3a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z',
-  ],
-  play: ['M6 3l14 9-14 9V3z'],
-  square: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'],
-  check: ['M20 6 9 17l-5-5'],
-  'chevron-down': ['m6 9 6 6 6-6'],
-  'square-pen': [
-    'M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7',
-    'M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z',
-  ],
-  'file-text': [
-    'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z',
-    'M14 2v4a2 2 0 0 0 2 2h4',
-    'M10 9H8',
-    'M16 13H8',
-    'M16 17H8',
-  ],
-  'rotate-ccw': ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5'],
-  'signal-high': ['M2 20h.01', 'M7 20v-4', 'M12 20v-8', 'M17 20V8'],
-  'signal-medium': ['M2 20h.01', 'M7 20v-4', 'M12 20v-8'],
-  'signal-low': ['M2 20h.01', 'M7 20v-4'],
-  'square-alert': [
-    'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
-    'M12 8v4',
-    'M12 16h.01',
-  ],
-  ellipsis: [
-    'M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z',
-    'M19 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z',
-    'M5 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2z',
-  ],
-  circle: ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z'],
-  'circle-check': ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', 'm9 12 2 2 4-4'],
-  'circle-x': ['M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20z', 'm15 9-6 6', 'm9 9 6 6'],
-} as const
+/**
+ * The bars of a priority, which the icon has from the tallest to the shortest.
+ * Those it lacks are faint, so that a level reads without its label.
+ */
+const bars = (lacking: number): IconSvgElement =>
+  FullSignalIcon.map(([tag, shape], index) => [
+    tag,
+    index < lacking ? { ...shape, opacity: 0.3 } : shape,
+  ])
 
-export type IconName = keyof typeof PATHS
+/** Hugeicons' free icons, those the desktop has for the same things. */
+const ICONS = {
+  plus: PlusSignIcon,
+  'arrow-up': ArrowUp02Icon,
+  'arrow-down': ArrowDown02Icon,
+  'arrow-left': ArrowLeft02Icon,
+  'arrow-right': ArrowRight02Icon,
+  x: Cancel01Icon,
+  'git-branch': WorkflowCircle05Icon,
+  folder: Folder01Icon,
+  'square-terminal': ComputerTerminal01Icon,
+  'loader-circle': LoaderCircleIcon,
+  // Their own keyboard has a cable, and looks like a robot's face at this size.
+  keyboard: CaptionsIcon,
+  'keyboard-off': CaptionsOffIcon,
+  'scan-qr-code': QrCodeScanIcon,
+  play: PlayIcon,
+  square: StopIcon,
+  check: Tick02Icon,
+  'chevron-down': ArrowDown01Icon,
+  'square-pen': SquarePenIcon,
+  'file-text': FileTextIcon,
+  'rotate-ccw': UndoIcon,
+  'signal-high': bars(0),
+  'signal-medium': bars(1),
+  'signal-low': bars(2),
+  'square-alert': AlertSquareIcon,
+  ellipsis: EllipsisIcon,
+  circle: CircleIcon,
+  // Its half disc is only filled: a line around it as well would reach the ring.
+  'circle-half': Progress03Icon.map(([tag, shape]) => [
+    tag,
+    'stroke' in shape ? shape : { ...shape, strokeOpacity: 0 },
+  ]),
+  'circle-check': CheckmarkCircle02Icon,
+  'circle-x': CancelCircleIcon,
+} satisfies Record<string, IconSvgElement>
+
+export type IconName = keyof typeof ICONS
 
 export function Icon({
   name,
   size = 18,
   color,
   strokeWidth = 2,
-  fill,
+  fill = 'none',
 }: {
   name: IconName
   size?: number
@@ -112,19 +93,12 @@ export function Icon({
   fill?: string
 }) {
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke={color}
+    <HugeiconsIcon
+      icon={ICONS[name]}
+      size={size}
+      color={color}
       strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {PATHS[name].map((d) => (
-        <Path key={d} d={d} fill={fill ?? 'none'} />
-      ))}
-    </Svg>
+      fill={fill}
+    />
   )
 }

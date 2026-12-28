@@ -1,7 +1,8 @@
-import { PlayIcon, XIcon } from 'lucide-react'
+import { Cancel01Icon, PlayIcon } from '@hugeicons/core-free-icons'
 import { describeExit, isNormalExit } from '../../shared/session'
 import { useMessages } from '../lib/messages'
 import { useAppStore, type UiSession } from '../store/app-store'
+import { Icon } from './icon'
 import { Button } from './ui/button'
 
 /**
@@ -55,7 +56,7 @@ export function SessionEnded({
         }}
         data-testid={resumable ? 'session-ended-resume' : 'session-ended-close'}
       >
-        {resumable ? <PlayIcon /> : <XIcon />}
+        <Icon icon={resumable ? PlayIcon : Cancel01Icon} />
         {resumable ? t.sessions.resume : t.common.close}
       </Button>
     </div>

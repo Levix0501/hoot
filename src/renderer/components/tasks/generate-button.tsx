@@ -1,4 +1,4 @@
-import { BotIcon, ChevronDownIcon, SquareIcon } from 'lucide-react'
+import { ArrowDown01Icon, BotIcon, StopIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef } from 'react'
 import { agentTitleText } from '../../../shared/agent-models'
 import { usePickedAgent } from '../../lib/agent-choices'
@@ -7,6 +7,7 @@ import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { draftOn, useNewTask } from '../../store/new-task-store'
 import { canName } from '../../store/task-draft'
+import { Icon } from '../icon'
 import { MarkedAgentIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import { AgentMenu } from './agent-menu'
@@ -41,11 +42,11 @@ export function GenerateButton({ pageId, onGenerate }: { pageId: number; onGener
       >
         {naming ? (
           // In the room of the agent's icon, so that nothing in the row moves.
-          <SquareIcon className="size-4 fill-current p-0.5" />
+          <Icon icon={StopIcon} className="size-4 fill-current p-0.5" />
         ) : agent ? (
           <MarkedAgentIcon harness={agent.harness} mark={agent.mark} className="size-4" />
         ) : (
-          <BotIcon />
+          <Icon icon={BotIcon} />
         )}
         <span className="truncate">{naming ? t.tasks.stop : t.tasks.generate}</span>
       </Button>
@@ -68,7 +69,7 @@ export function GenerateButton({ pageId, onGenerate }: { pageId: number; onGener
         }
         testId="new-task-agent"
       >
-        <ChevronDownIcon className="size-3.5 text-muted-foreground opacity-50" />
+        <Icon icon={ArrowDown01Icon} className="size-3.5 text-muted-foreground opacity-50" />
       </AgentMenu>
     </div>
   )

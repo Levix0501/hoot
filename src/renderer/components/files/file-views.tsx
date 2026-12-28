@@ -1,6 +1,6 @@
+import { CodeXmlIcon, FolderOpenIcon, Image01Icon, ViewIcon } from '@hugeicons/core-free-icons'
 import { Editor, type EditorFactory } from '@pierre/diffs/edit'
 import { EditProvider } from '@pierre/diffs/react'
-import { CodeXmlIcon, EyeIcon, FolderOpenIcon, ImageIcon } from 'lucide-react'
 import { lazy, memo, Suspense, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { fileManagerName } from '../../../shared/file-manager'
 import { entryName, folderKey, type PanelFolder } from '../../../shared/files'
@@ -19,6 +19,7 @@ import {
   type FileView,
   type OpenText,
 } from '../../store/files-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { TooltipProvider } from '../ui/tooltip'
 import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
@@ -77,7 +78,7 @@ function Unavailable({
       <p className="max-w-80">{message}</p>
       {!isRemotePath(folder.projectRoot) && (
         <Button variant="outline" size="sm" onClick={() => api.revealFile(folder, path)}>
-          <FolderOpenIcon />
+          <Icon icon={FolderOpenIcon} />
           {t.common.revealIn(fileManagerName(api.platform))}
         </Button>
       )}
@@ -297,9 +298,9 @@ export function FileBody({ folder, tab }: { folder: PanelFolder; tab: FileTab })
 
 /** The icon of the button right of the tabs, by the view it switches to. */
 const VIEW_ICONS: Record<FileView, ReactElement> = {
-  text: <CodeXmlIcon />,
-  image: <ImageIcon />,
-  preview: <EyeIcon />,
+  text: <Icon icon={CodeXmlIcon} />,
+  image: <Icon icon={Image01Icon} />,
+  preview: <Icon icon={ViewIcon} />,
 }
 
 /**

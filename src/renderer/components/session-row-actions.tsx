@@ -1,7 +1,8 @@
-import { ArchiveIcon, XIcon } from 'lucide-react'
+import { ArchiveIcon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { useAppStore, type UiSession } from '../store/app-store'
+import { Icon } from './icon'
 import { SidebarMenuAction } from './ui/sidebar'
 
 /**
@@ -62,7 +63,7 @@ export function SessionCloseButton({
       data-user-text=""
       data-testid={testId}
     >
-      <XIcon />
+      <Icon icon={Cancel01Icon} />
     </SidebarMenuAction>
   )
 }
@@ -104,7 +105,7 @@ export function SessionArchiveButton({
       data-user-text=""
       data-testid={testId}
     >
-      <ArchiveIcon />
+      <Icon icon={ArchiveIcon} />
     </SidebarMenuAction>
   )
 }

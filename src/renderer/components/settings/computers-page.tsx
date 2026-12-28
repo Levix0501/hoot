@@ -1,4 +1,4 @@
-import { EllipsisIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { Delete02Icon, EllipsisIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useId, useState, type ReactNode } from 'react'
 import { thisComputerName } from '../../../shared/file-manager'
 import { messages } from '../../../shared/i18n/messages'
@@ -8,6 +8,7 @@ import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { focusAfterOverlay } from '../../store/app-store'
 import { useRemoteStore } from '../../store/remote-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -77,11 +78,11 @@ function RowMenu({ name, onRemove }: { name: string; onRemove: () => void }) {
         }
         data-testid="row-menu"
       >
-        <EllipsisIcon />
+        <Icon icon={EllipsisIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-40" finalFocus={focusAfterOverlay}>
         <DropdownMenuItem variant="destructive" onClick={onRemove} data-testid="row-remove">
-          <Trash2Icon />
+          <Icon icon={Delete02Icon} />
           {t.common.remove}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -269,7 +270,7 @@ function OtherComputersGroup({ remote }: { remote: RemoteState }) {
           onClick={() => openAddComputer()}
           data-testid="add-computer"
         >
-          <PlusIcon />
+          <Icon icon={PlusSignIcon} />
           {t.computers.addComputerButton}
         </Button>
       }

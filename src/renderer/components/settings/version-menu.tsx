@@ -1,16 +1,17 @@
 import {
-  ChevronDownIcon,
-  CircleArrowUpIcon,
+  ArrowDown01Icon,
+  CircleArrowUp02Icon,
+  Delete02Icon,
   HistoryIcon,
-  LockIcon,
   ShieldCheckIcon,
-  Trash2Icon,
-} from 'lucide-react'
+  SquareLock01Icon,
+} from '@hugeicons/core-free-icons'
 import { belowMinimumVersion, type AgentFollow, type AgentState } from '../../../shared/agents'
 import { getCodingTool } from '../../../shared/tools'
 import { currentLanguage } from '../../../shared/i18n/messages'
 import { rich, useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { DESTRUCTIVE_SUB_TRIGGER } from '../menu-parts'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -113,10 +114,9 @@ const MUTED_ICON = 'text-muted-foreground'
 /** A channel's row: its icon, its name, and the version it is on now. */
 function ChannelText({ stable, version }: { stable: boolean; version: string | null }) {
   const t = useMessages()
-  const Icon = stable ? ShieldCheckIcon : CircleArrowUpIcon
   return (
     <>
-      <Icon className={MUTED_ICON} />
+      <Icon icon={stable ? ShieldCheckIcon : CircleArrowUp02Icon} className={MUTED_ICON} />
       <span className="flex-1">{stable ? t.settings.agents.stable : t.settings.agents.latest}</span>
       {version !== null && (
         <span className="text-xs text-muted-foreground tabular-nums">{version}</span>
@@ -151,7 +151,7 @@ function UninstallEntry({
         }
         data-testid={`agent-uninstall-${id}`}
       >
-        <Trash2Icon />
+        <Icon icon={Delete02Icon} />
         {t.settings.agents.uninstall}
       </DropdownMenuItem>
     )
@@ -180,7 +180,7 @@ function UninstallEntry({
         className={DESTRUCTIVE_SUB_TRIGGER}
         data-testid={`agent-uninstall-${id}`}
       >
-        <Trash2Icon />
+        <Icon icon={Delete02Icon} />
         {t.settings.agents.uninstall}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
@@ -271,10 +271,10 @@ export function VersionMenu({
         }
       >
         {agent.follow.kind === 'stay' && (
-          <LockIcon className="size-3" data-testid={`agent-lock-${id}`} />
+          <Icon icon={SquareLock01Icon} className="size-3" data-testid={`agent-lock-${id}`} />
         )}
         {installation.version}
-        <ChevronDownIcon className="size-3" />
+        <Icon icon={ArrowDown01Icon} className="size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56" data-testid={`agent-version-menu-${id}`}>
         {follows && (
@@ -304,7 +304,7 @@ export function VersionMenu({
                 disabled={pending}
                 data-testid={`agent-follow-stay-${id}`}
               >
-                <LockIcon className={MUTED_ICON} />
+                <Icon icon={SquareLock01Icon} className={MUTED_ICON} />
                 <span className="flex-1">
                   {rich(t.settings.agents.stayOn(<span className="tabular-nums">{stayOn}</span>))}
                 </span>
@@ -317,7 +317,7 @@ export function VersionMenu({
             <DropdownMenuSeparator />
             <DropdownMenuSub>
               <DropdownMenuSubTrigger disabled={pending} data-testid={`agent-other-versions-${id}`}>
-                <HistoryIcon className={MUTED_ICON} />
+                <Icon icon={HistoryIcon} className={MUTED_ICON} />
                 {t.settings.agents.otherVersions}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent

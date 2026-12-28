@@ -1,4 +1,4 @@
-import { PlusIcon, SearchIcon } from 'lucide-react'
+import { PlusSignIcon, SearchIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useState, type ReactNode } from 'react'
 import { presetHarnesses, PROVIDER_PRESETS, type ProviderPreset } from '../../../shared/providers'
@@ -7,6 +7,7 @@ import { getTool, normalizeHarnessOrder, type CodingToolId } from '../../../shar
 import { useMessages } from '../../lib/messages'
 import { customMatches, presetMatches } from '../../lib/provider-draft'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { ProviderMarkIcon } from '../provider-icon'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group'
 import { SheetTitle } from '../ui/sheet'
@@ -71,7 +72,7 @@ function PresetTile({
       data-testid={`provider-preset-${preset?.id ?? 'custom'}`}
     >
       {preset === null ? (
-        <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={PlusSignIcon} className="size-4 shrink-0 text-muted-foreground" />
       ) : (
         <ProviderMarkIcon
           mark={preset.mark}
@@ -103,7 +104,7 @@ export function ProviderCatalog({ onPick }: { onPick: (presetId: string | null) 
         <h2 className="text-sm font-medium">{t.settings.providers.addTitle}</h2>
         <InputGroup className="w-56">
           <InputGroupAddon>
-            <SearchIcon />
+            <Icon icon={SearchIcon} />
           </InputGroupAddon>
           <InputGroupInput
             id={CATALOG_SEARCH}
@@ -166,7 +167,7 @@ export function PresetPicker({
     <div className="flex h-full flex-col" data-testid="add-provider-picker">
       <SheetTitle className="sr-only">{t.settings.providers.addProvider}</SheetTitle>
       <div className="flex items-center gap-2.5 border-b px-5 pt-5 pb-4">
-        <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={SearchIcon} className="size-4 shrink-0 text-muted-foreground" />
         <input
           autoFocus
           value={query}

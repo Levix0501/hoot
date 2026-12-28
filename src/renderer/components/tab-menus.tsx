@@ -1,8 +1,9 @@
-import { XIcon } from 'lucide-react'
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, layoutIn, useAppStore } from '../store/app-store'
 import { tabsInRange, type PaneTab, type TabRange } from '../store/pane-layout'
+import { Icon } from './icon'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
 
 /** The tab a menu is of. */
@@ -38,7 +39,7 @@ function CloseTabItems({ strip, tab, closes = true, testId }: MenuTab) {
         onClick={() => closeTab(strip, tab)}
         data-testid={`${testId}-close`}
       >
-        <XIcon />
+        <Icon icon={Cancel01Icon} />
         {t.menu.closeTab}
       </ContextMenuItem>
       <ContextMenuItem

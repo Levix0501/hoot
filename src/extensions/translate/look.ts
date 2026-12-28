@@ -2,6 +2,7 @@
  * How what is shown over a page looks: as Hoot's own popovers do (see src/renderer/index.css), in
  * the colors of the system rather than of the page.
  */
+import { Cancel01Icon, Copy01Icon, LanguagesIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 
 /** The styles of what it is on. */
 export const SURFACE = `
@@ -51,20 +52,22 @@ export const CONTENTS = `
   }
 `
 
-/** Icons of Lucide's, by the path that draws each in a square of 24 pixels. */
+/** The icons, each of paths in a square of 24 pixels. */
 export const ICONS = {
-  check: 'M20 6 9 17l-5-5',
-  copy: 'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2',
-  cross: 'M18 6 6 18M6 6l12 12',
-  languages: 'm5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6',
+  check: Tick02Icon,
+  copy: Copy01Icon,
+  cross: Cancel01Icon,
+  languages: LanguagesIcon,
 }
 
 export function icon(name: keyof typeof ICONS): SVGElement {
   const drawn = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   drawn.setAttribute('viewBox', '0 0 24 24')
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', ICONS[name])
-  drawn.append(path)
+  for (const [, { d }] of ICONS[name]) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', String(d))
+    drawn.append(path)
+  }
   return drawn
 }
 

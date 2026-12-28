@@ -1,4 +1,4 @@
-import { FolderPlusIcon, SquareTerminalIcon } from 'lucide-react'
+import { ComputerTerminal01Icon, FolderPlusIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useMemo } from 'react'
 import { TERMINAL_MIN_WIDTH } from '../../shared/file-panel'
 import { CHATS_FOLDER } from '../../shared/files'
@@ -6,6 +6,7 @@ import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import { FilePanel, FilePanelToggle } from './files/file-panel'
+import { Icon } from './icon'
 import { Button } from './ui/button'
 import { Workspace } from './workspace'
 import {
@@ -85,14 +86,14 @@ export function NoSession() {
         <Empty className="flex-1" data-testid="no-session">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <SquareTerminalIcon />
+              <Icon icon={ComputerTerminal01Icon} />
             </EmptyMedia>
             <EmptyTitle>{t.sessions.none}</EmptyTitle>
             <EmptyDescription>{t.sessions.addProjectFirst}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button onClick={() => void addProject()}>
-              <FolderPlusIcon />
+              <Icon icon={FolderPlusIcon} />
               {t.projects.add}
             </Button>
           </EmptyContent>

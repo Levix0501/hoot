@@ -1,20 +1,20 @@
-import { getFiletypeFromFileName, type FileContents } from '@pierre/diffs'
-import { MultiFileDiff, PatchDiff, type FileDiffOptions } from '@pierre/diffs/react'
 import {
+  AlertCircleIcon,
+  ArrowRight01Icon,
   BotIcon,
-  ChevronRightIcon,
-  CircleAlertIcon,
+  ComputerTerminal01Icon,
+  Edit03Icon,
   FileTextIcon,
-  GlobeIcon,
+  InternetIcon,
   ListTodoIcon,
   MessageCircleQuestionMarkIcon,
-  PencilIcon,
   SearchIcon,
   SparklesIcon,
-  SquareTerminalIcon,
-  WrenchIcon,
-  type LucideIcon,
-} from 'lucide-react'
+  Wrench01Icon,
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
+import { getFiletypeFromFileName, type FileContents } from '@pierre/diffs'
+import { MultiFileDiff, PatchDiff, type FileDiffOptions } from '@pierre/diffs/react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ToolCall, ToolPart } from '../../../shared/chat-view'
 import { colorCode } from '../../lib/code-colors'
@@ -22,23 +22,24 @@ import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
+import { Icon } from '../icon'
 import { LineCounts } from '../tasks/work-changes'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Prose } from './prose'
 
 /** The icons of the tools; the wrench for the others. */
-const ICONS: Readonly<Record<string, LucideIcon | undefined>> = {
-  Bash: SquareTerminalIcon,
-  PowerShell: SquareTerminalIcon,
+const ICONS: Readonly<Record<string, IconSvgElement | undefined>> = {
+  Bash: ComputerTerminal01Icon,
+  PowerShell: ComputerTerminal01Icon,
   Read: FileTextIcon,
-  Edit: PencilIcon,
-  MultiEdit: PencilIcon,
-  Write: PencilIcon,
-  NotebookEdit: PencilIcon,
+  Edit: Edit03Icon,
+  MultiEdit: Edit03Icon,
+  Write: Edit03Icon,
+  NotebookEdit: Edit03Icon,
   Glob: SearchIcon,
   Grep: SearchIcon,
   WebSearch: SearchIcon,
-  WebFetch: GlobeIcon,
+  WebFetch: InternetIcon,
   Agent: BotIcon,
   Task: BotIcon,
   Skill: SparklesIcon,
@@ -51,8 +52,13 @@ const ICONS: Readonly<Record<string, LucideIcon | undefined>> = {
 
 /** The icon of a tool, by its name. */
 export function ToolIcon({ name, className }: { name: string; className?: string }) {
-  const Icon = ICONS[name] ?? WrenchIcon
-  return <Icon className={cn('size-4 shrink-0', className)} aria-hidden />
+  return (
+    <Icon
+      icon={ICONS[name] ?? Wrench01Icon}
+      className={cn('size-4 shrink-0', className)}
+      aria-hidden
+    />
+  )
 }
 
 /** What a call is for on one line: what it says, or its file, from the session's folder on where it is in it. */
@@ -207,7 +213,8 @@ function CallRow({ call, folder }: { call: ToolCall; folder: string }) {
       </span>
       {call.lines !== null && <LineCounts {...call.lines} className="text-xs" />}
       {call.status === 'failed' && (
-        <CircleAlertIcon
+        <Icon
+          icon={AlertCircleIcon}
           className="size-3.5 shrink-0 text-destructive"
           aria-label={t.chatView.failed}
         />
@@ -230,7 +237,8 @@ function CallRow({ call, folder }: { call: ToolCall; folder: string }) {
         )}
       >
         {line}
-        <ChevronRightIcon
+        <Icon
+          icon={ArrowRight01Icon}
           className="size-3.5 shrink-0 opacity-0 transition-[rotate,opacity] group-hover/call:opacity-100 group-focus-visible/call:opacity-100 group-data-panel-open/call:rotate-90 group-data-panel-open/call:opacity-100"
           aria-hidden
         />
@@ -264,7 +272,7 @@ export function ToolCalls({ calls, folder }: { calls: readonly ToolCall[]; folde
           data-testid="chat-earlier-calls"
         >
           <span className="flex size-4 shrink-0 items-center justify-center">
-            <ChevronRightIcon className="size-3.5" aria-hidden />
+            <Icon icon={ArrowRight01Icon} className="size-3.5" aria-hidden />
           </span>
           {t.chatView.earlierCalls(folded)}
         </button>

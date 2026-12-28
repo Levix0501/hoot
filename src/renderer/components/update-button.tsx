@@ -1,8 +1,9 @@
-import { ArrowDownIcon, RotateCwIcon } from 'lucide-react'
+import { ArrowDown02Icon, Refresh01Icon } from '@hugeicons/core-free-icons'
 import { updateButtonState } from '../../shared/updates'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
+import { Icon } from './icon'
 import { Spinner } from './ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
@@ -93,10 +94,11 @@ export function UpdateButton() {
         {button === 'checking' || button === 'restarting' ? (
           <Spinner className="size-3.5" />
         ) : button === 'restart' ? (
-          <RotateCwIcon className="size-3.5" strokeWidth={2.25} />
+          <Icon icon={Refresh01Icon} className="size-3.5" strokeWidth={2.25} />
         ) : (
           // Smaller inside the ring.
-          <ArrowDownIcon
+          <Icon
+            icon={ArrowDown02Icon}
             className={button === 'downloading' ? 'size-3' : 'size-3.5'}
             strokeWidth={2.25}
           />

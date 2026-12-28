@@ -1,13 +1,13 @@
 import {
-  CheckIcon,
-  CopyIcon,
+  Copy01Icon,
+  Delete02Icon,
+  EllipsisIcon,
   FileDiffIcon,
   FolderOpenIcon,
   GitBranchPlusIcon,
-  MoreHorizontalIcon,
-  PlusIcon,
-  Trash2Icon,
-} from 'lucide-react'
+  PlusSignIcon,
+  Tick02Icon,
+} from '@hugeicons/core-free-icons'
 import { memo, useState } from 'react'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
 import { fileManagerName } from '../../shared/file-manager'
@@ -27,6 +27,7 @@ import {
 import type { ReadyWork } from '../store/changes-store'
 import { agentsIn } from '../store/work-items'
 import { listedSessions, type WorktreeRow } from '../store/worktree-rows'
+import { Icon } from './icon'
 import { MergeSubmenu } from './merge-menu-entries'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
@@ -125,7 +126,7 @@ export function WorktreeMenuEntries({
   const newSession = (
     <Sub>
       <SubTrigger data-testid={`${testId}-new-session`}>
-        <PlusIcon />
+        <Icon icon={PlusSignIcon} />
         {t.common.newSession}
       </SubTrigger>
       <SubContent className="w-auto min-w-56">
@@ -145,7 +146,7 @@ export function WorktreeMenuEntries({
     return (
       <>
         <Item variant="destructive" onClick={remove} data-testid={`${testId}-remove`}>
-          <Trash2Icon />
+          <Icon icon={Delete02Icon} />
           {t.common.remove}
         </Item>
         {worktree.locked && <LockNote worktree={worktree} />}
@@ -159,7 +160,7 @@ export function WorktreeMenuEntries({
         <>
           {ready === 'merged' ? (
             <Item onClick={finish} data-testid={`${testId}-done`}>
-              <CheckIcon />
+              <Icon icon={Tick02Icon} />
               {t.worktrees.done}
             </Item>
           ) : (
@@ -167,7 +168,7 @@ export function WorktreeMenuEntries({
               onClick={() => showChanges(projectRoot, worktree.path)}
               data-testid={`${testId}-review`}
             >
-              <FileDiffIcon />
+              <Icon icon={FileDiffIcon} />
               {t.worktrees.review}
             </Item>
           )}
@@ -176,7 +177,7 @@ export function WorktreeMenuEntries({
       )}
       {newSession}
       <Item onClick={newWorktree} data-testid={`${testId}-new-worktree`}>
-        <GitBranchPlusIcon />
+        <Icon icon={GitBranchPlusIcon} />
         {t.common.newWorktree}
       </Item>
       <MergeSubmenu
@@ -188,17 +189,17 @@ export function WorktreeMenuEntries({
       />
       {!isRemotePath(projectRoot) && (
         <Item onClick={reveal} data-testid={`${testId}-reveal`}>
-          <FolderOpenIcon />
+          <Icon icon={FolderOpenIcon} />
           {t.common.revealIn(fileManagerName(api.platform))}
         </Item>
       )}
       <Item onClick={copyPath} data-testid={`${testId}-copy-path`}>
-        <CopyIcon />
+        <Icon icon={Copy01Icon} />
         {t.common.copyPath}
       </Item>
       <Separator />
       <Item variant="destructive" onClick={deleteIt} data-testid={`${testId}-delete`}>
-        <Trash2Icon />
+        <Icon icon={Delete02Icon} />
         {t.worktrees.delete}
       </Item>
       {worktree.locked && <LockNote worktree={worktree} />}
@@ -413,7 +414,7 @@ export const WorktreeItem = memo(function WorktreeItem({
               />
             }
           >
-            <MoreHorizontalIcon />
+            <Icon icon={EllipsisIcon} />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
@@ -441,7 +442,7 @@ export const WorktreeItem = memo(function WorktreeItem({
               />
             }
           >
-            <PlusIcon />
+            <Icon icon={PlusSignIcon} />
           </NewWorktreeSessionButton>
         )}
 

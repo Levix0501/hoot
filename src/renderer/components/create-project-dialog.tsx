@@ -1,4 +1,10 @@
-import { FolderIcon, FolderPlusIcon, GitBranchIcon, LinkIcon, XIcon } from 'lucide-react'
+import {
+  Cancel01Icon,
+  Folder01Icon,
+  FolderPlusIcon,
+  Link04Icon,
+  WorkflowCircle05Icon,
+} from '@hugeicons/core-free-icons'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { CreateProjectResult } from '../../shared/ipc'
 import type { ChosenFolder, CloneFolder } from '../../shared/new-projects'
@@ -6,6 +12,7 @@ import type { ProjectIcon } from '../../shared/project-icons'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { errorMessage, focusAfterOverlay, useAppStore } from '../store/app-store'
+import { Icon } from './icon'
 import { ProjectNameField } from './project-name-field'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from './ui/dialog'
@@ -147,7 +154,7 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
       onClick={() => chooseSource(null)}
       data-testid="project-source-clear"
     >
-      <XIcon />
+      <Icon icon={Cancel01Icon} />
     </Button>
   )
 
@@ -165,7 +172,7 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
           onClick={() => (cloning ? api.cancelCreateProject() : close())}
           data-testid="create-project-close"
         >
-          <XIcon />
+          <Icon icon={Cancel01Icon} />
         </Button>
       </div>
 
@@ -194,7 +201,7 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
                   onClick={() => void chooseFolder()}
                   data-testid="project-source-folder"
                 >
-                  <FolderPlusIcon />
+                  <Icon icon={FolderPlusIcon} />
                   {t.projects.new.localFolder}
                 </Button>
                 <Button
@@ -205,14 +212,14 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
                   onClick={() => chooseSource({ kind: 'repository' })}
                   data-testid="project-source-repository"
                 >
-                  <GitBranchIcon />
+                  <Icon icon={WorkflowCircle05Icon} />
                   {t.projects.new.remoteRepository}
                 </Button>
               </div>
             )}
             {source?.kind === 'folder' && (
               <div className={ROW}>
-                <FolderIcon />
+                <Icon icon={Folder01Icon} />
                 <FolderPath parent={source.folder.shownParent} name={source.folder.name} />
                 {clearButton}
               </div>
@@ -220,7 +227,7 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
             {source?.kind === 'repository' && (
               <>
                 <div className={ROW}>
-                  <LinkIcon />
+                  <Icon icon={Link04Icon} />
                   <input
                     value={address}
                     onChange={(event) => {
@@ -239,7 +246,7 @@ function CreateProjectForm({ onBusyChange }: { onBusyChange: (busy: boolean) => 
                   {clearButton}
                 </div>
                 <div className={ROW}>
-                  <FolderIcon />
+                  <Icon icon={Folder01Icon} />
                   <FolderPath parent={clone?.shownParent ?? ''} name={clone?.name ?? null} />
                   <Button
                     type="button"

@@ -1,14 +1,14 @@
 import {
+  ArrowDown01Icon,
   BotIcon,
-  CheckIcon,
-  ChevronDownIcon,
+  Cancel01Icon,
+  Delete02Icon,
   FileDiffIcon,
   FolderXIcon,
   ListPlusIcon,
   PlayIcon,
-  Trash2Icon,
-  XIcon,
-} from 'lucide-react'
+  Tick02Icon,
+} from '@hugeicons/core-free-icons'
 import { memo, type ReactNode } from 'react'
 import type { Project } from '../../../shared/ipc'
 import { isCompleted, type Issue } from '../../../shared/issues'
@@ -20,6 +20,7 @@ import { focusAfterOverlay, isBeingDeleted, useAppStore } from '../../store/app-
 import type { WorkItem } from '../../store/work-items'
 import { useWorkQueue, type QueuedAgent } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
+import { Icon } from '../icon'
 import { StatusIcon } from '../issues/issue-icons'
 import { MergeSubmenu } from '../merge-menu-entries'
 import { contextMenuParts } from '../menu-parts'
@@ -61,12 +62,12 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
   return (
     <>
       <ContextMenuItem onClick={() => start(item)} data-testid="work-menu-start">
-        <PlayIcon />
+        <Icon icon={PlayIcon} />
         {t.tasks.start}
       </ContextMenuItem>
       <ContextMenuSub>
         <ContextMenuSubTrigger data-testid="work-menu-agent">
-          <BotIcon />
+          <Icon icon={BotIcon} />
           {t.common.agent}
         </ContextMenuSubTrigger>
         <ContextMenuSubContent className="w-auto min-w-56">
@@ -86,7 +87,7 @@ function QueuedMenuEntries({ item }: { item: WorkItem }) {
         onClick={() => useWorkQueue.getState().dequeue(item.issue.id)}
         data-testid="work-menu-dequeue"
       >
-        <XIcon />
+        <Icon icon={Cancel01Icon} />
         {t.tasks.removeFromQueue}
       </ContextMenuItem>
     </>
@@ -120,7 +121,7 @@ function StartedMenuEntries({
         onClick={() => void deleteWorktree(projectRoot, worktreePath, 'done')}
         data-testid="work-menu-done"
       >
-        <CheckIcon />
+        <Icon icon={Tick02Icon} />
         {t.worktrees.done}
       </ContextMenuItem>
     )
@@ -131,7 +132,7 @@ function StartedMenuEntries({
         onClick={() => showChanges(projectRoot, worktreePath)}
         data-testid="work-menu-review"
       >
-        <FileDiffIcon />
+        <Icon icon={FileDiffIcon} />
         {t.worktrees.review}
       </ContextMenuItem>
       <MergeSubmenu
@@ -148,7 +149,7 @@ function StartedMenuEntries({
         onClick={() => void deleteWorktree(projectRoot, worktreePath, 'discard')}
         data-testid="work-menu-discard"
       >
-        <Trash2Icon />
+        <Icon icon={Delete02Icon} />
         {t.worktrees.discard}
       </ContextMenuItem>
     </>
@@ -164,7 +165,7 @@ function ProjectTag({ project, className }: { project: Project | null; className
       data-testid="work-row-project"
     >
       {project === null ? (
-        <FolderXIcon aria-hidden className="size-3.5 shrink-0" />
+        <Icon icon={FolderXIcon} aria-hidden className="size-3.5 shrink-0" />
       ) : (
         <ProjectGlyph icon={project.icon} className="size-3.5" />
       )}
@@ -387,7 +388,7 @@ export function HandedRow({
             align="end"
             testId="work-merge-agent"
             trigger={<Button size="xs" className="relative px-2.5" data-testid="work-merge" />}
-            chevron={<ChevronDownIcon data-icon="inline-end" />}
+            chevron={<Icon icon={ArrowDown01Icon} data-icon="inline-end" />}
           />
         ) : stage === 'queued' && !sending ? (
           <Button
@@ -397,7 +398,7 @@ export function HandedRow({
             onClick={() => start(item)}
             data-testid="work-start"
           >
-            <PlayIcon data-icon="inline-start" className="size-2.5 fill-current" />
+            <Icon icon={PlayIcon} data-icon="inline-start" className="size-2.5 fill-current" />
             {t.tasks.start}
           </Button>
         ) : null
@@ -457,9 +458,9 @@ export const IssueRow = memo(function IssueRow({
       data-stage={completed ? issue.status : 'todo'}
       lead={
         issue.status === 'done' ? (
-          <CheckIcon className="size-3.5 text-muted-foreground/70" />
+          <Icon icon={Tick02Icon} className="size-3.5 text-muted-foreground/70" />
         ) : issue.status === 'canceled' ? (
-          <XIcon className="size-3.5 text-muted-foreground/70" />
+          <Icon icon={Cancel01Icon} className="size-3.5 text-muted-foreground/70" />
         ) : (
           <StatusIcon status={issue.status} className="size-3.5 opacity-70" />
         )
@@ -481,7 +482,7 @@ export const IssueRow = memo(function IssueRow({
         queueable ? (
           <ContextMenuSub>
             <ContextMenuSubTrigger data-testid="work-menu-queue">
-              <ListPlusIcon />
+              <Icon icon={ListPlusIcon} />
               {t.tasks.addToQueue}
             </ContextMenuSubTrigger>
             <ContextMenuSubContent className="w-auto min-w-56">

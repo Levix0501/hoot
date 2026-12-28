@@ -1,8 +1,9 @@
-import { XIcon } from 'lucide-react'
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { issueMediaUrl } from '../../../shared/issue-media'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
+import { Icon } from '../icon'
 
 /** The name of the file at `path`, a path of this computer. */
 function fileName(path: string): string {
@@ -61,7 +62,7 @@ export function DraftPictures({
             aria-label={t.common.remove}
             onClick={() => onChange(paths.filter((other) => other !== path))}
           >
-            <XIcon className="size-3" />
+            <Icon icon={Cancel01Icon} className="size-3" />
           </button>
         </div>
       ))}

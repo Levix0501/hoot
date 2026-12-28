@@ -1,4 +1,4 @@
-import { ArchiveIcon } from 'lucide-react'
+import { ArchiveIcon } from '@hugeicons/core-free-icons'
 import { createElement } from 'react'
 import { create } from 'zustand'
 import {
@@ -88,6 +88,7 @@ import {
   type CreateIssueWorktreeResult,
   type WorktreeInfo,
 } from '../../shared/worktrees'
+import { Icon } from '../components/icon'
 import {
   afterHookEvent,
   afterStarted,
@@ -2404,7 +2405,7 @@ export const useAppStore = create<AppState>()((set, get) => {
   /** Says that a saved session was archived, with a button that brings it back. */
   const toastArchived = (id: string) =>
     toast.info(messages().archive.archivedSession, {
-      icon: createElement(ArchiveIcon),
+      icon: createElement(Icon, { icon: ArchiveIcon }),
       action: {
         label: messages().common.undo,
         onClick: () => void get().unarchiveSession(id),

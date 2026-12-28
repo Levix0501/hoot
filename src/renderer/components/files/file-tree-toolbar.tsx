@@ -4,13 +4,14 @@ import {
   ListChevronsDownUpIcon,
   LocateFixedIcon,
   SearchIcon,
-} from 'lucide-react'
+} from '@hugeicons/core-free-icons'
 import type { ComponentProps, ReactNode } from 'react'
 import { folderKey, isOutsidePath, type PanelFolder } from '../../../shared/files'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
 import { folderTree } from '../../store/files-store'
 import { lookAtFolder } from '../../store/folder-listing'
+import { Icon } from '../icon'
 import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { Button } from '../ui/button'
 import { TooltipProvider } from '../ui/tooltip'
@@ -74,14 +75,14 @@ export function FileTreeToolbar({ folder }: { folder: PanelFolder }) {
           testId="file-toolbar-new-file"
           onClick={() => void tree.startCreating('file')}
         >
-          <FilePlusIcon />
+          <Icon icon={FilePlusIcon} />
         </ToolbarButton>
         <ToolbarButton
           label={t.files.toolbar.newFolder}
           testId="file-toolbar-new-folder"
           onClick={() => void tree.startCreating('folder')}
         >
-          <FolderPlusIcon />
+          <Icon icon={FolderPlusIcon} />
         </ToolbarButton>
         <div className="flex-1" />
         <ToolbarButton
@@ -90,7 +91,7 @@ export function FileTreeToolbar({ folder }: { folder: PanelFolder }) {
           onPointerEnter={() => lookAtFolder(folder)}
           onClick={() => startOpeningFile(folder)}
         >
-          <SearchIcon />
+          <Icon icon={SearchIcon} />
         </ToolbarButton>
         <ToolbarButton
           label={t.files.toolbar.revealFile}
@@ -100,14 +101,14 @@ export function FileTreeToolbar({ folder }: { folder: PanelFolder }) {
             if (shownFile !== null) void tree.reveal(shownFile)
           }}
         >
-          <LocateFixedIcon />
+          <Icon icon={LocateFixedIcon} />
         </ToolbarButton>
         <ToolbarButton
           label={t.files.toolbar.collapseFolders}
           testId="file-toolbar-collapse"
           onClick={() => tree.collapseAll()}
         >
-          <ListChevronsDownUpIcon />
+          <Icon icon={ListChevronsDownUpIcon} />
         </ToolbarButton>
       </div>
     </TooltipProvider>

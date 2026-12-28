@@ -1,4 +1,4 @@
-import { CheckIcon, CopyIcon, XIcon } from 'lucide-react'
+import { Cancel01Icon, Copy01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { QRCodeSVG } from 'qrcode.react'
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Ref } from 'react'
 import { messages } from '../../shared/i18n/messages'
@@ -16,6 +16,7 @@ import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
+import { Icon } from './icon'
 import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
@@ -48,7 +49,7 @@ function DialogHeader({ title }: { title: string }) {
     <div className="flex items-center justify-between gap-1.5 px-4 pt-3">
       <DialogTitle className="text-sm">{title}</DialogTitle>
       <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label={t.common.close} />}>
-        <XIcon />
+        <Icon icon={Cancel01Icon} />
       </DialogClose>
     </div>
   )
@@ -80,11 +81,11 @@ function CopyLink() {
       data-testid="pairing-copy-link"
     >
       <span className={cn(label, copied && 'invisible')}>
-        <CopyIcon />
+        <Icon icon={Copy01Icon} />
         {t.computers.pairing.copyLink}
       </span>
       <span className={cn(label, !copied && 'invisible')}>
-        <CheckIcon />
+        <Icon icon={Tick02Icon} />
         {t.computers.pairing.copied}
       </span>
     </Button>

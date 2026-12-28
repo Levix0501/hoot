@@ -1,4 +1,11 @@
-import { CheckIcon, CircleAlertIcon, CopyIcon, PlusIcon, Trash2Icon, XIcon } from 'lucide-react'
+import {
+  AlertCircleIcon,
+  Cancel01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  PlusSignIcon,
+  Tick02Icon,
+} from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useCopied } from '../../lib/copied'
@@ -45,6 +52,7 @@ import {
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { AgentIcon, ProviderMarkIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import {
@@ -193,7 +201,7 @@ function ProviderSelect({
           )}
           <SelectItem value={ADD_PROVIDER} data-testid="agent-provider-add">
             <span className="flex items-center gap-2 text-muted-foreground">
-              <PlusIcon className="size-4" />
+              <Icon icon={PlusSignIcon} className="size-4" />
               {t.settings.agent.addProvider}
             </span>
           </SelectItem>
@@ -323,7 +331,7 @@ function ModelSelect({
           <span className="text-foreground">{t.settings.agent.notSignedIn}</span>
         ) : current !== null ? (
           <>
-            {missing && <CircleAlertIcon className="size-3.5" />}
+            {missing && <Icon icon={AlertCircleIcon} className="size-3.5" />}
             <span className="truncate font-mono text-xs">{current}</span>
           </>
         ) : (
@@ -465,7 +473,7 @@ function RoleSelect({
         className={cn(GHOST, missing && 'text-destructive')}
         data-testid={`agent-panel-role-${role}`}
       >
-        {missing && <CircleAlertIcon className="size-3.5" />}
+        {missing && <Icon icon={AlertCircleIcon} className="size-3.5" />}
         {shown === null && leaves ? (
           <span className="truncate font-mono text-xs text-muted-foreground">
             {CLAUDE_ROLE_DEFAULTS[role]}
@@ -519,7 +527,7 @@ function ArgsField({ args, onChange }: { args: string[]; onChange: (args: string
             className="flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
             onClick={() => onChange(args.filter((_, at) => at !== index))}
           >
-            <XIcon className="size-3" />
+            <Icon icon={Cancel01Icon} className="size-3" />
           </button>
         </span>
       ))}
@@ -567,7 +575,7 @@ function CopyCommandButton({ command }: { command: string }) {
           />
         }
       >
-        {copied ? <CheckIcon /> : <CopyIcon />}
+        <Icon icon={copied ? Tick02Icon : Copy01Icon} />
       </TooltipTrigger>
       <TooltipContent>
         {copied ? t.settings.agent.copied : t.settings.agent.copyCommand}
@@ -834,7 +842,7 @@ function EditPanel({
             }}
             data-testid="agent-panel-delete"
           >
-            <Trash2Icon />
+            <Icon icon={Delete02Icon} />
             {t.common.delete}
           </Button>
         </div>

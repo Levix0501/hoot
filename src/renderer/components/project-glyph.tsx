@@ -1,71 +1,72 @@
 import {
-  BookIcon,
-  BrainIcon,
+  Airplane01Icon,
+  Book03Icon,
+  Brain03Icon,
   ChartColumnIcon,
-  CircleDollarSignIcon,
   CodeXmlIcon,
+  ComputerTerminal01Icon,
   CrossIcon,
-  DumbbellIcon,
+  DollarCircleIcon,
+  Dumbbell01Icon,
   EarthIcon,
+  Edit03Icon,
+  FavouriteIcon,
   FeatherIcon,
   FlaskConicalIcon,
-  Flower2Icon,
-  FolderIcon,
-  GlobeIcon,
+  Flower01Icon,
+  Folder01Icon,
   GraduationCapIcon,
-  HeartIcon,
-  LuggageIcon,
-  MusicIcon,
+  InternetIcon,
+  Luggage02Icon,
+  Music3Icon,
   NotebookTextIcon,
   PaletteIcon,
   PawPrintIcon,
-  PencilIcon,
   PencilRulerIcon,
-  PlaneIcon,
+  Plant03Icon,
   PopcornIcon,
   ScaleIcon,
-  SproutIcon,
-  SquareTerminalIcon,
-  StethoscopeIcon,
+  Stethoscope02Icon,
   WeightIcon,
-  WrenchIcon,
-  type LucideIcon,
-} from 'lucide-react'
+  Wrench01Icon,
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import type { ProjectIcon, ProjectIconColor, ProjectIconName } from '../../shared/project-icons'
 import { EMOJI_FONT } from '../lib/icon-choices'
 import { cn } from '../lib/utils'
+import { Icon } from './icon'
 
-const ICONS: Record<ProjectIconName, LucideIcon> = {
-  folder: FolderIcon,
-  dollar: CircleDollarSignIcon,
-  book: BookIcon,
+const ICONS: Record<ProjectIconName, IconSvgElement> = {
+  folder: Folder01Icon,
+  dollar: DollarCircleIcon,
+  book: Book03Icon,
   graduation: GraduationCapIcon,
-  pencil: PencilIcon,
+  pencil: Edit03Icon,
   feather: FeatherIcon,
   code: CodeXmlIcon,
-  terminal: SquareTerminalIcon,
-  music: MusicIcon,
+  terminal: ComputerTerminal01Icon,
+  music: Music3Icon,
   popcorn: PopcornIcon,
   design: PencilRulerIcon,
   palette: PaletteIcon,
-  stethoscope: StethoscopeIcon,
+  stethoscope: Stethoscope02Icon,
   medical: CrossIcon,
-  flower: Flower2Icon,
-  luggage: LuggageIcon,
+  flower: Flower01Icon,
+  luggage: Luggage02Icon,
   chart: ChartColumnIcon,
   weight: WeightIcon,
-  dumbbell: DumbbellIcon,
+  dumbbell: Dumbbell01Icon,
   notebook: NotebookTextIcon,
   scale: ScaleIcon,
   earth: EarthIcon,
-  plane: PlaneIcon,
-  globe: GlobeIcon,
-  wrench: WrenchIcon,
+  plane: Airplane01Icon,
+  globe: InternetIcon,
+  wrench: Wrench01Icon,
   paw: PawPrintIcon,
   flask: FlaskConicalIcon,
-  brain: BrainIcon,
-  heart: HeartIcon,
-  sprout: SproutIcon,
+  brain: Brain03Icon,
+  heart: FavouriteIcon,
+  sprout: Plant03Icon,
 }
 
 /**
@@ -141,9 +142,9 @@ export function ProjectGlyph({
     )
   }
   const { name, color } = icon ?? { name: 'folder', color: 'default' }
-  const Icon = ICONS[name]
   return (
     <Icon
+      icon={ICONS[name]}
       aria-hidden
       className={cn(
         'size-4 shrink-0',

@@ -1,10 +1,11 @@
-import { ChevronRightIcon, PlusIcon } from 'lucide-react'
+import { ArrowRight01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useState } from 'react'
 import { canRun, maskKey, providerMark, type Provider } from '../../../shared/providers'
 import { getCodingTool } from '../../../shared/tools'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { ProviderMarkIcon } from '../provider-icon'
 import { ToolIcon } from '../tool-icon'
 import { Button } from '../ui/button'
@@ -83,7 +84,7 @@ function ProviderRow({
       <span className="w-24 shrink-0 text-right font-mono text-xs text-muted-foreground">
         {maskKey(provider.apiKey)}
       </span>
-      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+      <Icon icon={ArrowRight01Icon} className="size-4 shrink-0 text-muted-foreground" />
     </div>
   )
 }
@@ -118,7 +119,7 @@ export function ProvidersPage() {
               }}
               data-testid="add-provider"
             >
-              <PlusIcon />
+              <Icon icon={PlusSignIcon} />
               {t.settings.providers.addProvider}
             </Button>
           </div>

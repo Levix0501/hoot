@@ -20,16 +20,16 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
+  AlertCircleIcon,
+  ArrowDown01Icon,
   ArrowDownToLineIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  CircleAlertIcon,
-  CopyIcon,
-  GripVerticalIcon,
-  LockIcon,
-  RefreshCwIcon,
-} from 'lucide-react'
+  ArrowRight01Icon,
+  Copy01Icon,
+  DragDropVerticalIcon,
+  ReloadIcon,
+  SquareLock01Icon,
+  Tick02Icon,
+} from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -58,6 +58,7 @@ import { useCopied } from '../../lib/copied'
 import { dragAccessibility } from '../../lib/drag-accessibility'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { ToolIcon } from '../tool-icon'
 import {
   AlertDialog,
@@ -118,7 +119,8 @@ function joined(parts: ReactNode[]): ReactNode[] {
 /** A chevron that points down while what it opens is open. */
 function Chevron({ open, className }: { open: boolean; className?: string }) {
   return (
-    <ChevronRightIcon
+    <Icon
+      icon={ArrowRight01Icon}
       className={cn(
         'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
         open && 'rotate-90',
@@ -273,7 +275,7 @@ function FailureDialog({
             }}
             data-testid="agent-failure-copy"
           >
-            {copied ? <CheckIcon /> : <CopyIcon />}
+            <Icon icon={copied ? Tick02Icon : Copy01Icon} />
             {copied ? t.settings.agents.copied : t.settings.agents.copyDetails}
           </Button>
           {failed?.kind === 'install' &&
@@ -300,7 +302,7 @@ function FailureDialog({
               }}
               data-testid="agent-failure-retry"
             >
-              <RefreshCwIcon />
+              <Icon icon={ReloadIcon} />
               {t.settings.agents.tryAgain}
             </Button>
           )}
@@ -328,9 +330,9 @@ function FailureButton({
       onClick={onClick}
       data-testid={testId}
     >
-      <CircleAlertIcon />
+      <Icon icon={AlertCircleIcon} />
       {children}
-      <ChevronRightIcon className="-ml-0.5 opacity-60" />
+      <Icon icon={ArrowRight01Icon} className="-ml-0.5 opacity-60" />
     </Button>
   )
 }
@@ -579,7 +581,8 @@ function AgentRow({
           data-testid={showHandle ? `agent-drag-${id}` : undefined}
         >
           {showHandle && (
-            <GripVerticalIcon
+            <Icon
+              icon={DragDropVerticalIcon}
               aria-hidden
               className={cn(
                 'mr-1 size-4 shrink-0 text-muted-foreground/45 transition-colors',
@@ -662,7 +665,8 @@ function SortableHarnessGroup({
           data-status="checking"
         >
           {showHandle && (
-            <GripVerticalIcon
+            <Icon
+              icon={DragDropVerticalIcon}
               aria-hidden
               className="mr-1 size-4 shrink-0 text-muted-foreground/45"
             />
@@ -712,15 +716,19 @@ function DraggedHarness({
       <div className="flex flex-col gap-2.5 py-3 pr-4 pl-3">
         <div className="flex min-h-7 items-center gap-3">
           <div className="flex min-h-7 min-w-0 flex-1 items-center">
-            <GripVerticalIcon aria-hidden className="mr-1 size-4 shrink-0 text-muted-foreground" />
+            <Icon
+              icon={DragDropVerticalIcon}
+              aria-hidden
+              className="mr-1 size-4 shrink-0 text-muted-foreground"
+            />
             <ToolIcon toolId={tool.id} className="mr-3 size-5 shrink-0" />
             <span className="truncate text-sm font-medium">{tool.label}</span>
           </div>
           {version !== null && (
             <span className="inline-flex h-6 shrink-0 items-center gap-1 px-2 text-xs text-muted-foreground tabular-nums">
-              {agent.follow.kind === 'stay' && <LockIcon className="size-3" />}
+              {agent.follow.kind === 'stay' && <Icon icon={SquareLock01Icon} className="size-3" />}
               {version}
-              {(follows || uninstallable) && <ChevronDownIcon className="size-3" />}
+              {(follows || uninstallable) && <Icon icon={ArrowDown01Icon} className="size-3" />}
             </span>
           )}
         </div>
@@ -980,7 +988,7 @@ export function AgentsPage() {
       }}
       data-testid="agents-update-all"
     >
-      {updating ? <Spinner /> : <ArrowDownToLineIcon />}
+      {updating ? <Spinner /> : <Icon icon={ArrowDownToLineIcon} />}
       {updating ? t.settings.agents.updatingAll : t.settings.agents.updateAll}
     </Button>
   )
@@ -1002,7 +1010,7 @@ export function AgentsPage() {
                 onClick={detectAgents}
                 data-testid="agents-redetect"
               >
-                {detecting ? <Spinner /> : <RefreshCwIcon />}
+                {detecting ? <Spinner /> : <Icon icon={ReloadIcon} />}
               </Button>
             </div>
           </div>

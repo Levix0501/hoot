@@ -1,4 +1,4 @@
-import { MoreHorizontalIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
+import { Delete02Icon, EllipsisIcon, ReloadIcon } from '@hugeicons/core-free-icons'
 import { useMemo } from 'react'
 import { messages } from '../../shared/i18n/messages'
 import { remotePath, type RemoteComputer, type RemoteProject } from '../../shared/remote'
@@ -6,6 +6,7 @@ import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
+import { Icon } from './icon'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { ProjectItem } from './project-item'
 import { ProjectRows } from './project-rows'
@@ -86,7 +87,7 @@ function ComputerMenuEntries({
     <>
       {computer.connection === 'unpaired' ? (
         <Item onClick={() => openAddComputer(computer)} data-testid="computer-pair-again">
-          <RefreshCwIcon />
+          <Icon icon={ReloadIcon} />
           {t.computers.pairAgainMenu}
         </Item>
       ) : (
@@ -100,7 +101,7 @@ function ComputerMenuEntries({
           onClick={() => reconnectComputer(computer.id)}
           data-testid="computer-reconnect"
         >
-          <RefreshCwIcon />
+          <Icon icon={ReloadIcon} />
           {t.computers.reconnect}
         </Item>
       )}
@@ -110,7 +111,7 @@ function ComputerMenuEntries({
         onClick={() => removeComputer(computer.id)}
         data-testid="computer-remove"
       >
-        <Trash2Icon />
+        <Icon icon={Delete02Icon} />
         {t.computers.removeComputer}
       </Item>
     </>
@@ -164,7 +165,7 @@ export function ComputerTitle({
             />
           }
         >
-          <MoreHorizontalIcon />
+          <Icon icon={EllipsisIcon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-auto min-w-48" finalFocus={finalFocus}>
           <ComputerMenuEntries components={dropdownMenuParts} computer={computer} />

@@ -1,6 +1,6 @@
+import { FolderInputIcon } from '@hugeicons/core-free-icons'
 import { getFiletypeFromFileName } from '@pierre/diffs'
 import { EditStateManager } from '@pierre/diffs/edit'
-import { FolderInputIcon } from 'lucide-react'
 import { createElement } from 'react'
 import { create } from 'zustand'
 import { trashName } from '../../shared/file-manager'
@@ -27,6 +27,7 @@ import {
 } from '../../shared/files'
 import { messages } from '../../shared/i18n/messages'
 import { parseRemotePath } from '../../shared/remote'
+import { Icon } from '../components/icon'
 import { FolderTree, type Naming } from '../files/folder-tree'
 import { api } from '../lib/api'
 import { diskChange } from '../lib/file-sync'
@@ -1298,7 +1299,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         ({ document }) => !moved.some(({ to }) => isInEntry(document, to)),
       )
       shown = toast.info(into === '' ? t.files.movedToTop : t.files.movedTo(shownPath(into)), {
-        icon: createElement(FolderInputIcon),
+        icon: createElement(Icon, { icon: FolderInputIcon }),
         description: others.length > 0 ? t.files.linksUpdated(others.length) : undefined,
         action: { label: t.common.undo, onClick: undo },
       })

@@ -1,11 +1,11 @@
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  GlobeIcon,
-  RotateCwIcon,
+  ArrowLeft02Icon,
+  ArrowRight02Icon,
+  Cancel01Icon,
+  InternetIcon,
+  Refresh01Icon,
   SquareMousePointerIcon,
-  XIcon,
-} from 'lucide-react'
+} from '@hugeicons/core-free-icons'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { shownAddress, typedAddress } from '../../../shared/browser'
 import { BrowserMessage } from '../../../shared/browser-page'
@@ -22,6 +22,7 @@ import {
   webviewOf,
   type BrowserTab,
 } from '../../store/browser-store'
+import { Icon } from '../icon'
 import { cardCorners } from '../main-card'
 import { Button } from '../ui/button'
 import {
@@ -140,7 +141,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         onClick={() => webview()?.goBack()}
         data-testid="browser-back"
       >
-        <ArrowLeftIcon />
+        <Icon icon={ArrowLeft02Icon} />
       </Button>
       <Button
         variant="ghost"
@@ -150,7 +151,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         onClick={() => webview()?.goForward()}
         data-testid="browser-forward"
       >
-        <ArrowRightIcon />
+        <Icon icon={ArrowRight02Icon} />
       </Button>
       <Button
         variant="ghost"
@@ -160,7 +161,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         onClick={() => (tab.loading ? webview()?.stop() : webview()?.reload())}
         data-testid="browser-reload"
       >
-        {tab.loading ? <XIcon /> : <RotateCwIcon />}
+        <Icon icon={tab.loading ? Cancel01Icon : Refresh01Icon} />
       </Button>
       <AddressBar tab={tab} />
       <Button
@@ -175,7 +176,7 @@ function BrowserToolbar({ tab }: { tab: BrowserTab }) {
         onClick={toggleAnnotating}
         data-testid="browser-annotate"
       >
-        <SquareMousePointerIcon />
+        <Icon icon={SquareMousePointerIcon} />
       </Button>
       {tab.notes.length > 0 && <SendNotesButton tab={tab} />}
       {/* It closes as the pane shows another tab. */}
@@ -228,14 +229,14 @@ function PageSlot({ tab }: { tab: BrowserTab }) {
         <Empty data-testid="browser-failure">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <GlobeIcon />
+              <Icon icon={InternetIcon} />
             </EmptyMedia>
             <EmptyTitle>{shownAddress(tab.url)}</EmptyTitle>
             <EmptyDescription>{tab.failure}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button variant="outline" size="sm" onClick={() => webviewOf(id)?.reload()}>
-              <RotateCwIcon />
+              <Icon icon={Refresh01Icon} />
               {t.browser.reload}
             </Button>
           </EmptyContent>

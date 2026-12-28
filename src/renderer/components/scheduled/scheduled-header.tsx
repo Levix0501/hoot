@@ -1,4 +1,10 @@
-import { ArrowUpDownIcon, ListFilterIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import {
+  ArrowUpDownIcon,
+  Cancel01Icon,
+  ListFilterIcon,
+  PlusSignIcon,
+  SearchIcon,
+} from '@hugeicons/core-free-icons'
 import { useEffect, useEffectEvent, useState, type ReactNode, type RefObject } from 'react'
 import {
   SCHEDULED_TASK_ORDERS,
@@ -7,6 +13,7 @@ import {
 } from '../../../shared/scheduled-tasks'
 import { useMessages } from '../../lib/messages'
 import { isTypingOrOverlayTarget } from '../../lib/shortcuts'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -71,14 +78,14 @@ function Search({
         onClick={() => setState('open')}
         data-testid="scheduled-search-open"
       >
-        <SearchIcon />
+        <Icon icon={SearchIcon} />
       </IconButton>
     )
   }
   return (
     <InputGroup className="mr-1 w-60 min-w-0 shrink" role="search">
       <InputGroupAddon>
-        <SearchIcon />
+        <Icon icon={SearchIcon} />
       </InputGroupAddon>
       <InputGroupInput
         ref={fieldRef}
@@ -113,7 +120,7 @@ function Search({
           onClick={close}
           data-testid="scheduled-search-close"
         >
-          <XIcon />
+          <Icon icon={Cancel01Icon} />
         </InputGroupButton>
       </InputGroupAddon>
     </InputGroup>
@@ -208,7 +215,7 @@ export function ScheduledHeader({
         />
         <ChoiceMenu
           label={t.scheduled.filter}
-          icon={<ListFilterIcon />}
+          icon={<Icon icon={ListFilterIcon} />}
           on={status !== null}
           value={status ?? 'all'}
           options={STATUSES.map((each) => ({ value: each, label: t.scheduled.filters[each] }))}
@@ -217,7 +224,7 @@ export function ScheduledHeader({
         />
         <ChoiceMenu
           label={t.scheduled.sort}
-          icon={<ArrowUpDownIcon />}
+          icon={<Icon icon={ArrowUpDownIcon} />}
           value={order}
           options={SCHEDULED_TASK_ORDERS.map((each) => ({
             value: each,
@@ -227,7 +234,7 @@ export function ScheduledHeader({
           testId="scheduled-sort"
         />
         <Button className="ml-2" onClick={onNew} data-testid="new-scheduled-task">
-          <PlusIcon data-icon="inline-start" />
+          <Icon icon={PlusSignIcon} data-icon="inline-start" />
           {t.scheduled.new}
         </Button>
       </div>

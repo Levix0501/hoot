@@ -18,7 +18,8 @@ import {
 } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { PanelLeftIcon } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { useMessages } from '../../lib/messages'
 
 const SIDEBAR_COOKIE_NAME = 'sidebar_state'
@@ -266,7 +267,7 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       }}
       {...props}
     >
-      <PanelLeftIcon />
+      <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} />
       {/* Hoot: in the language the page shows in. */}
       <span className="sr-only">{t.window.toggleSidebar}</span>
     </Button>

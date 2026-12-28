@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon, CheckIcon, CopyIcon } from 'lucide-react'
+import { ArrowUpRight01Icon, Copy01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { environmentEntries, environmentText, type AppInfo } from '../../../shared/app-info'
 import { HOOT_NEW_ISSUE_URL, HOOT_REPOSITORY_URL, releaseNotesUrl } from '../../../shared/links'
@@ -8,6 +8,7 @@ import hootOwl from '../../assets/hoot-owl.png'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,7 +37,7 @@ function LinkRow({ href, label, testId }: { href: string; label: string; testId:
       data-testid={testId}
     >
       <span className="min-w-0">{label}</span>
-      <ArrowUpRightIcon className="size-4 text-muted-foreground" aria-hidden />
+      <Icon icon={ArrowUpRight01Icon} className="size-4 text-muted-foreground" aria-hidden />
     </a>
   )
 }
@@ -306,7 +307,7 @@ function CopyEnvironmentButton({ info }: { info: AppInfo }) {
       }}
       data-testid="about-copy"
     >
-      {copied ? <CheckIcon /> : <CopyIcon />}
+      <Icon icon={copied ? Tick02Icon : Copy01Icon} />
       {t.settings.about.copy}
     </Button>
   )

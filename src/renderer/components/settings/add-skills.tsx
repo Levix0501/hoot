@@ -1,4 +1,9 @@
-import { ChevronRightIcon, CornerDownLeftIcon, SearchIcon, XIcon } from 'lucide-react'
+import {
+  ArrowRight01Icon,
+  Cancel01Icon,
+  CornerDownLeftIcon,
+  SearchIcon,
+} from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Skill } from '../../../shared/builtins'
 import { searchable } from '../../../shared/search'
@@ -17,6 +22,7 @@ import { rich, useMessages } from '../../lib/messages'
 import { placeInProject } from '../../lib/skill-list'
 import { useBuiltins } from '../../store/builtins-store'
 import { useSkills } from '../../store/skills-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '../ui/input-group'
 import { useSidebarProject } from '../use-sidebar-project'
@@ -164,7 +170,7 @@ function SourceRow({ source, onLook }: { source: SkillSource; onLook: () => void
       <SourceMark {...source} />
       <span className="font-medium">{source.name}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{source.source}</span>
-      <ChevronRightIcon className="size-4 text-muted-foreground" />
+      <Icon icon={ArrowRight01Icon} className="size-4 text-muted-foreground" />
     </button>
   )
 }
@@ -288,7 +294,7 @@ export function AddSkills({
         top={
           <InputGroup>
             <InputGroupAddon>
-              <SearchIcon />
+              <Icon icon={SearchIcon} />
             </InputGroupAddon>
             <InputGroupInput
               ref={input}
@@ -320,7 +326,7 @@ export function AddSkills({
                   onClick={goBack}
                   data-testid="add-skills-clear"
                 >
-                  <XIcon />
+                  <Icon icon={Cancel01Icon} />
                 </InputGroupButton>
               </InputGroupAddon>
             )}
@@ -369,7 +375,7 @@ export function AddSkills({
               <span className="min-w-0 flex-1 truncate">
                 {rich(t.lookIn(<span className="font-medium">{text.trim()}</span>))}
               </span>
-              <CornerDownLeftIcon className="size-4 text-muted-foreground" />
+              <Icon icon={CornerDownLeftIcon} className="size-4 text-muted-foreground" />
             </button>
           ) : opened !== null ? (
             <Found

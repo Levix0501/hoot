@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, Trash2Icon } from 'lucide-react'
+import { ArrowLeft01Icon, Delete02Icon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { messages } from '../../../shared/i18n/messages'
@@ -25,6 +25,7 @@ import {
   type FormDraft,
 } from '../../lib/provider-draft'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { AgentIcon, ProviderMarkIcon } from '../provider-icon'
 import { Button } from '../ui/button'
 import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
@@ -94,7 +95,7 @@ function DeleteProviderButton({
       }
       data-testid="provider-delete"
     >
-      <Trash2Icon />
+      <Icon icon={Delete02Icon} />
       {t.common.delete}
     </Button>
   )
@@ -132,7 +133,7 @@ function Header({
           onClick={onBack}
           data-testid="add-provider-back"
         >
-          <ChevronLeftIcon />
+          <Icon icon={ArrowLeft01Icon} />
         </Button>
       )}
       <ProviderMarkIcon mark={mark} className="size-5 shrink-0" />

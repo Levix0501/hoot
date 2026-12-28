@@ -1,4 +1,4 @@
-import { ChevronDownIcon, Maximize2Icon, PlayIcon } from 'lucide-react'
+import { ArrowDown01Icon, ArrowExpand01Icon, PlayIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react'
 import { issueTitle } from '../../../shared/issues'
 import { queuedAgent } from '../../lib/agent-choices'
@@ -9,6 +9,7 @@ import { noteWrittenIn } from '../../store/tasks-view-store'
 import type { WorkItem } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries } from '../chat-agent-menu'
+import { Icon } from '../icon'
 import { DescriptionEditor, type DescriptionEditorHandle } from '../issues/description-editor'
 import { IssueProperties } from '../issues/issue-properties'
 import { TitleField } from '../issues/title-field'
@@ -48,7 +49,7 @@ function QueuedActions({ item }: { item: WorkItem }) {
           }
         >
           <TaskAgentName item={item} />
-          <ChevronDownIcon data-icon="inline-end" className="opacity-50" />
+          <Icon icon={ArrowDown01Icon} data-icon="inline-end" className="opacity-50" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-52">
           <ChatAgentMenuEntries
@@ -70,7 +71,11 @@ function QueuedActions({ item }: { item: WorkItem }) {
         }
         data-testid="task-start"
       >
-        {sending ? <Spinner className="size-3.5" /> : <PlayIcon className="fill-current" />}
+        {sending ? (
+          <Spinner className="size-3.5" />
+        ) : (
+          <Icon icon={PlayIcon} className="fill-current" />
+        )}
         {t.tasks.start}
       </Button>
     </>
@@ -129,7 +134,7 @@ function Actions({ item }: { item: WorkItem }): ReactNode {
             align="end"
             testId="task-merge-agent"
             trigger={<Button size="sm" data-testid="task-merge" />}
-            chevron={<ChevronDownIcon data-icon="inline-end" />}
+            chevron={<Icon icon={ArrowDown01Icon} data-icon="inline-end" />}
           />
         </>
       )}
@@ -182,7 +187,7 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
                   />
                 }
               >
-                <Maximize2Icon />
+                <Icon icon={ArrowExpand01Icon} />
               </TooltipTrigger>
               <TooltipContent side="bottom">{t.tasks.expand}</TooltipContent>
             </Tooltip>

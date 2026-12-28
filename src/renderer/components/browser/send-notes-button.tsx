@@ -1,4 +1,4 @@
-import { PlusIcon } from 'lucide-react'
+import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useShallow } from 'zustand/react/shallow'
 import { folderKey } from '../../../shared/files'
 import { CODING_TOOL_IDS } from '../../../shared/tools'
@@ -12,6 +12,7 @@ import {
   useAppStore,
 } from '../../store/app-store'
 import type { BrowserTab } from '../../store/browser-store'
+import { Icon } from '../icon'
 import { dropdownMenuParts } from '../menu-parts'
 import { ProjectAgentMenuEntries } from '../new-session-menu-entries'
 import { AgentIcon } from '../provider-icon'
@@ -76,7 +77,7 @@ export function SendNotesButton({ tab }: { tab: BrowserTab }) {
         {sessions.length > 0 && <DropdownMenuSeparator />}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger data-testid="browser-send-new">
-            <PlusIcon />
+            <Icon icon={PlusSignIcon} />
             {t.common.newSession}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-auto min-w-48">

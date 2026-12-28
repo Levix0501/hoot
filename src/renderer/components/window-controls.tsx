@@ -1,19 +1,20 @@
-import { CopyIcon, MinusIcon, SquareIcon, XIcon } from 'lucide-react'
+import { Cancel01Icon, Copy01Icon, MinusSignIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
+import { Icon } from './icon'
 import { Button } from './ui/button'
 import { FRAME_BUTTON_CLASS } from './navigation-button'
 
 /**
  * The minimize, maximize and close buttons of the window on Windows, which
  * the page draws at the right end of its top row instead of Windows drawing
- * them over the page. They are the navigation's buttons, with the icons of
- * lucide closest to Windows's, and, on the page, a side panel that opens
- * there, such as a provider's or an agent's, covers them rather than lying
- * under them. They are left out in full screen, where the window has no top
- * row, and on macOS, whose traffic lights are its own.
+ * them over the page. They are the navigation's buttons, with the icons
+ * closest to Windows's, and, on the page, a side panel that opens there, such
+ * as a provider's or an agent's, covers them rather than lying under them.
+ * They are left out in full screen, where the window has no top row, and on
+ * macOS, whose traffic lights are its own.
  */
 export function WindowControls() {
   if (api.windowControls !== 'custom') return null
@@ -49,14 +50,14 @@ function WindowsControls() {
         testId="window-control-minimize"
         onClick={() => api.minimizeWindow()}
       >
-        <MinusIcon />
+        <Icon icon={MinusSignIcon} />
       </WindowControlButton>
       <WindowControlButton
         label={maximized ? t.window.restore : t.window.maximize}
         testId="window-control-maximize"
         onClick={() => api.toggleMaximizeWindow()}
       >
-        {maximized ? <CopyIcon /> : <SquareIcon />}
+        <Icon icon={maximized ? Copy01Icon : SquareIcon} />
       </WindowControlButton>
       <WindowControlButton
         label={t.common.close}
@@ -64,7 +65,7 @@ function WindowsControls() {
         close
         onClick={() => api.closeWindow()}
       >
-        <XIcon />
+        <Icon icon={Cancel01Icon} />
       </WindowControlButton>
     </div>
   )

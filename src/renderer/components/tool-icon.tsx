@@ -1,4 +1,4 @@
-import { SquareTerminalIcon } from 'lucide-react'
+import { ComputerTerminal01Icon } from '@hugeicons/core-free-icons'
 import type { ToolId } from '../../shared/tools'
 import antigravityMark from '../assets/provider-icons/antigravity-color.svg'
 import ClaudeCodeIcon from '../assets/brand-icons/claude-code.svg?react'
@@ -7,6 +7,7 @@ import OpenCodeOnDarkIcon from '../assets/brand-icons/opencode-on-dark.svg?react
 import OpenCodeOnLightIcon from '../assets/brand-icons/opencode-on-light.svg?react'
 import PiIcon from '../assets/brand-icons/pi.svg?react'
 import { cn } from '../lib/utils'
+import { Icon } from './icon'
 
 export function ToolIcon({ toolId, className }: { toolId: ToolId; className?: string }) {
   const props = { className, 'data-tool-icon': toolId }
@@ -38,6 +39,6 @@ export function ToolIcon({ toolId, className }: { toolId: ToolId; className?: st
       // Pi's mark in its own colors, which show on either background.
       return <PiIcon {...props} aria-hidden />
     case 'shell':
-      return <SquareTerminalIcon {...props} />
+      return <Icon icon={ComputerTerminal01Icon} {...props} />
   }
 }

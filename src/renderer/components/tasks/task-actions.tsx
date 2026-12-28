@@ -1,4 +1,4 @@
-import { BotIcon, ChevronDownIcon, PlayIcon } from 'lucide-react'
+import { ArrowDown01Icon, BotIcon, PlayIcon } from '@hugeicons/core-free-icons'
 import type { RefObject } from 'react'
 import { agentTitleText } from '../../../shared/agent-models'
 import { useAgentChoices, usePickedAgent } from '../../lib/agent-choices'
@@ -9,6 +9,7 @@ import { useAppStore } from '../../store/app-store'
 import { draftOn, useNewTask } from '../../store/new-task-store'
 import { canQueue, draftProject } from '../../store/task-draft'
 import { AgentTitleInline } from '../agent-title'
+import { Icon } from '../icon'
 import { MarkedAgentIcon } from '../provider-icon'
 import { SubmitKeys } from '../submit-hint'
 import { Button } from '../ui/button'
@@ -32,7 +33,7 @@ export function AssigneeRow() {
         onClick={() => showSettings('agents')}
         data-testid="new-task-assignee-setup"
       >
-        <BotIcon />
+        <Icon icon={BotIcon} />
         <span className="truncate">
           {agent === undefined ? t.common.checking : t.common.setUpAgent}
         </span>
@@ -56,7 +57,7 @@ export function AssigneeRow() {
     >
       <MarkedAgentIcon harness={agent.harness} mark={agent.mark} className="size-4" />
       <AgentTitleInline model={agent.model} effort={agent.effort} fallback={agent.name} />
-      <ChevronDownIcon className="ml-auto size-3.5 text-muted-foreground opacity-50" />
+      <Icon icon={ArrowDown01Icon} className="ml-auto size-3.5 text-muted-foreground opacity-50" />
     </AgentMenu>
   )
 }
@@ -95,7 +96,7 @@ export function TaskActions({
         onClick={onStart}
         data-testid="new-task-start"
       >
-        <PlayIcon className="size-3 fill-current" />
+        <Icon icon={PlayIcon} className="size-3 fill-current" />
         {t.tasks.start}
       </Button>
       <Button

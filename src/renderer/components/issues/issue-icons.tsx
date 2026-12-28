@@ -1,45 +1,48 @@
 import {
-  CircleCheckIcon,
+  AlertSquareIcon,
+  CancelCircleIcon,
+  CheckmarkCircle02Icon,
   CircleIcon,
-  CircleXIcon,
-  ContrastIcon,
   EllipsisIcon,
-  SignalHighIcon,
-  SquareExclamationPointIcon,
-  type LucideIcon,
-} from 'lucide-react'
+  FullSignalIcon,
+  Progress03Icon,
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import type { IssuePriority, IssueStatus } from '../../../shared/issues'
 import { cn } from '../../lib/utils'
+import { Icon } from '../icon'
 
-const STATUS_ICONS: Record<IssueStatus, { Icon: LucideIcon; color: string }> = {
-  todo: { Icon: CircleIcon, color: 'text-muted-foreground' },
-  in_progress: { Icon: ContrastIcon, color: 'text-warning' },
-  done: { Icon: CircleCheckIcon, color: 'text-info' },
-  canceled: { Icon: CircleXIcon, color: 'text-muted-foreground' },
+const STATUS_ICONS: Record<IssueStatus, { icon: IconSvgElement; look: string }> = {
+  todo: { icon: CircleIcon, look: 'text-muted-foreground' },
+  // Its half disc is only filled: a line around it as well would reach the ring.
+  in_progress: { icon: Progress03Icon, look: 'text-warning [&>path]:stroke-none' },
+  done: { icon: CheckmarkCircle02Icon, look: 'text-info' },
+  canceled: { icon: CancelCircleIcon, look: 'text-muted-foreground' },
 }
 
-/** The bars of low to high, thick enough to count at the size of a row's icons. */
-const BARS = 'stroke-3 text-foreground/80'
+/** The bars of low to high, which the icon has from the tallest to the shortest. */
+const BARS = 'text-foreground/80'
 
 /**
  * The icon of each priority. Low and medium also show the bars they lack,
  * faint, so that a level reads without its label, as on a task's row.
  */
-const PRIORITY_ICONS: Record<IssuePriority, { Icon: LucideIcon; look: string }> = {
-  0: { Icon: EllipsisIcon, look: 'text-muted-foreground' },
-  1: { Icon: SquareExclamationPointIcon, look: 'text-warning' },
-  2: { Icon: SignalHighIcon, look: BARS },
-  3: { Icon: SignalHighIcon, look: `${BARS} [&>:nth-child(n+4)]:opacity-30` },
-  4: { Icon: SignalHighIcon, look: `${BARS} [&>:nth-child(n+3)]:opacity-30` },
+const PRIORITY_ICONS: Record<IssuePriority, { icon: IconSvgElement; look: string }> = {
+  0: { icon: EllipsisIcon, look: 'text-muted-foreground' },
+  1: { icon: AlertSquareIcon, look: 'text-warning' },
+  2: { icon: FullSignalIcon, look: BARS },
+  3: { icon: FullSignalIcon, look: `${BARS} [&>:first-child]:opacity-30` },
+  4: { icon: FullSignalIcon, look: `${BARS} [&>:nth-child(-n+2)]:opacity-30` },
 }
 
 /** The icon of a status, in its color, as Linear draws them. */
 export function StatusIcon({ status, className }: { status: IssueStatus; className?: string }) {
-  const { Icon, color } = STATUS_ICONS[status]
+  const { icon, look } = STATUS_ICONS[status]
   return (
     <Icon
+      icon={icon}
       aria-hidden
-      className={cn('size-4 shrink-0', color, className)}
+      className={cn('size-4 shrink-0', look, className)}
       data-slot="status-icon"
       data-status={status}
     />
@@ -54,9 +57,10 @@ export function PriorityIcon({
   priority: IssuePriority
   className?: string
 }) {
-  const { Icon, look } = PRIORITY_ICONS[priority]
+  const { icon, look } = PRIORITY_ICONS[priority]
   return (
     <Icon
+      icon={icon}
       aria-hidden
       className={cn('size-4 shrink-0', look, className)}
       data-slot="priority-icon"

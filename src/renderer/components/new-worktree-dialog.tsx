@@ -1,10 +1,10 @@
 import {
-  ChevronRightIcon,
-  GitBranchIcon,
+  ArrowRight01Icon,
+  Cancel01Icon,
   ShuffleIcon,
   SlidersHorizontalIcon,
-  XIcon,
-} from 'lucide-react'
+  WorkflowCircle05Icon,
+} from '@hugeicons/core-free-icons'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { chatAgent, usableChatAgents, type SavedSessionInfo } from '../../shared/chats'
 import { agentTitleText } from '../../shared/agent-models'
@@ -35,6 +35,7 @@ import {
   type NewWorktreeRequest,
 } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
+import { Icon } from './icon'
 import { Spinner } from './ui/spinner'
 import { AgentTitleColumns, AgentTitleInline } from './agent-title'
 import { ProjectGlyph } from './project-glyph'
@@ -87,14 +88,14 @@ function BranchHint({ name }: { name: string }) {
     >
       {branch !== null ? (
         <>
-          <GitBranchIcon className="size-3.5 shrink-0" />
+          <Icon icon={WorkflowCircle05Icon} className="size-3.5 shrink-0" />
           <span className="truncate font-mono text-foreground/80" data-user-text="">
             {branch}
           </span>
         </>
       ) : (
         <>
-          <ShuffleIcon className="size-3.5 shrink-0" />
+          <Icon icon={ShuffleIcon} className="size-3.5 shrink-0" />
           <span className="truncate">
             {reason === 'non-ascii'
               ? t.worktrees.new.cannotSpell
@@ -776,7 +777,7 @@ function NewWorktreeForm({
           aria-expanded={advancedOpen}
           data-testid="worktree-advanced-button"
         >
-          <SlidersHorizontalIcon className="size-3.5" />
+          <Icon icon={SlidersHorizontalIcon} className="size-3.5" />
           <span className="min-w-0 truncate">
             {advancedOpen || summary === null ? t.worktrees.new.advanced : summary}
           </span>
@@ -976,7 +977,7 @@ function NewWorktreeContent({
     <>
       <div className="flex items-center gap-1.5 px-4 pt-3">
         <ProjectPicker projects={projects} value={project} onChange={setChosen} disabled={busy} />
-        <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+        <Icon icon={ArrowRight01Icon} className="size-3.5 text-muted-foreground" />
         <DialogTitle className="text-sm font-normal" data-testid="new-worktree-title">
           {t.worktrees.new.title}
         </DialogTitle>
@@ -992,7 +993,7 @@ function NewWorktreeContent({
             />
           }
         >
-          <XIcon />
+          <Icon icon={Cancel01Icon} />
         </DialogClose>
       </div>
       {problem === null ? (

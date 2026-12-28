@@ -10,7 +10,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CheckIcon, ChevronsUpDownIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import { PlusSignIcon, SearchIcon, Tick02Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import {
   useId,
   useLayoutEffect,
@@ -30,6 +30,7 @@ import { projectGroups, type SidebarProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { ComputerTitle } from './computer-group'
+import { Icon } from './icon'
 import { contextMenuParts } from './menu-parts'
 import { FRAME_BUTTON_CLASS } from './navigation-button'
 import { NeedsYouLight } from './needs-you'
@@ -108,7 +109,7 @@ function ProjectLine({ entry, shown, onClose, ...props }: ProjectLineProps) {
         </span>
         <span className="grid size-4 shrink-0 place-items-center">
           {shown ? (
-            <CheckIcon className="size-3.5" />
+            <Icon icon={Tick02Icon} className="size-3.5" />
           ) : (
             summary && (
               <>
@@ -283,7 +284,7 @@ function ProjectList({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
-        <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <Icon icon={SearchIcon} className="size-3.5 shrink-0 text-muted-foreground" />
         <input
           ref={field}
           value={text}
@@ -342,7 +343,7 @@ function ProjectList({ onClose }: { onClose: () => void }) {
         </div>
         <div className="shrink-0 border-t p-1">
           <Line {...lineProps(null)} data-testid="add-project">
-            <PlusIcon className="size-4 shrink-0 opacity-70" />
+            <Icon icon={PlusSignIcon} className="size-4 shrink-0 opacity-70" />
             <span className="min-w-0 flex-1 truncate">{t.projects.add}</span>
             <span className="text-xs text-muted-foreground">{formatModShortcut({ key: 'O' })}</span>
           </Line>
@@ -392,7 +393,7 @@ function ProjectPicker({
                   {shown?.project.name ?? t.sidebar.projects}
                 </span>
                 {light}
-                <ChevronsUpDownIcon className="size-3.5! text-muted-foreground" />
+                <Icon icon={UnfoldMoreIcon} className="size-3.5! text-muted-foreground" />
               </>
             )}
           </PopoverTrigger>

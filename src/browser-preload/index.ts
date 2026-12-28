@@ -10,6 +10,7 @@
  * the page's styles do not reach it nor its styles the page. It tells the
  * window the notes as they change (see `BrowserMessage`).
  */
+import { Delete02Icon } from '@hugeicons/core-free-icons'
 import { ipcRenderer } from 'electron'
 import {
   BrowserMessage,
@@ -70,9 +71,8 @@ textarea::placeholder { color: oklch(0.516 0 0); }
 }
 `
 
-/** Lucide's trash icon. */
-const TRASH_ICON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
+/** The trash icon, of paths in a square of 24 pixels. */
+const TRASH_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Delete02Icon.map(([, { d }]) => `<path d="${d}"/>`).join('')}</svg>`
 
 /** The element the layer is in, which the page sees, and the layer, in its closed shadow root. */
 const host = document.createElement('hoot-notes')

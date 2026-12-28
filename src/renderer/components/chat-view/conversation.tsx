@@ -1,10 +1,11 @@
-import { ArrowDownIcon, ClockIcon } from 'lucide-react'
+import { ArrowDown02Icon, Clock01Icon } from '@hugeicons/core-free-icons'
 import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChatViewItem } from '../../../shared/chat-view'
 import { claudeItems, picturesOf } from '../../../shared/claude-conversation'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { hasEarlier, showEarlier, type ChatView } from '../../store/chat-view-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Spinner } from '../ui/spinner'
@@ -30,7 +31,8 @@ function Message({ text: message, state }: { text: string; state?: 'sending' | '
       data-state={state}
     >
       {state === 'queued' && (
-        <ClockIcon
+        <Icon
+          icon={Clock01Icon}
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-label={chatView.queued}
         />
@@ -220,7 +222,7 @@ export function Conversation({
           onClick={() => end.current?.toEnd()}
           data-testid="chat-to-latest"
         >
-          <ArrowDownIcon />
+          <Icon icon={ArrowDown02Icon} />
         </Button>
       )}
     </div>

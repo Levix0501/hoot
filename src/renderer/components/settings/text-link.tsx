@@ -1,6 +1,7 @@
-import { ArrowUpRightIcon } from 'lucide-react'
+import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
 import type { MouseEvent, ReactNode } from 'react'
 import { api } from '../../lib/api'
+import { Icon } from '../icon'
 
 /** Opens the link in the default browser: the window itself never leaves its page. */
 export function openInBrowser(event: MouseEvent<HTMLAnchorElement>): void {
@@ -26,7 +27,7 @@ export function TextLink({
       data-testid={testId}
     >
       {children}
-      <ArrowUpRightIcon className="size-3.5 shrink-0" aria-hidden />
+      <Icon icon={ArrowUpRight01Icon} className="size-3.5 shrink-0" aria-hidden />
     </a>
   )
 }

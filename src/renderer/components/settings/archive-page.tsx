@@ -1,4 +1,4 @@
-import { Trash2Icon } from 'lucide-react'
+import { Delete02Icon } from '@hugeicons/core-free-icons'
 import { useId } from 'react'
 import { chatName, type ArchivedSessionInfo } from '../../../shared/chats'
 import { folderName } from '../../../shared/paths'
@@ -6,6 +6,7 @@ import { parseRemotePath, type RemoteComputer } from '../../../shared/remote'
 import { projectLabel, type IssueProject } from '../../lib/issue-projects'
 import { useMessages } from '../../lib/messages'
 import { projectWorktreeRows, useAppStore, worktreeTitleOf } from '../../store/app-store'
+import { Icon } from '../icon'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { AgentIcon } from '../provider-icon'
 import { ScrollingText } from '../scrolling-text'
@@ -118,7 +119,7 @@ function ArchivedRow({ entry }: { entry: ArchivedSessionInfo }) {
         onClick={() => requestDeleteArchivedSession(entry.id)}
         data-testid="archive-row-delete"
       >
-        <Trash2Icon />
+        <Icon icon={Delete02Icon} />
       </Button>
       <Button
         variant="secondary"

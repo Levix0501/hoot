@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from 'lucide-react'
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { queuedAgent } from '../../lib/agent-choices'
@@ -6,6 +6,7 @@ import { useMessages } from '../../lib/messages'
 import { foldWorkGroup } from '../../store/tasks-view-store'
 import { useWorkQueue, type QueuedAgent } from '../../store/work-queue-store'
 import { ChatAgentMenuEntries, type ChatMenuComponents } from '../chat-agent-menu'
+import { Icon } from '../icon'
 import { dropdownMenuParts } from '../menu-parts'
 import { Button } from '../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../ui/dropdown-menu'
@@ -84,7 +85,7 @@ export function QueueMenu({
         }
       >
         {t.tasks.addToQueue}
-        <ChevronDownIcon data-icon="inline-end" />
+        <Icon icon={ArrowDown01Icon} data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-auto min-w-52 [app-region:no-drag]">
         <QueueMenuEntries

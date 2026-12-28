@@ -1,7 +1,8 @@
-import { DatabaseIcon, FolderSearchIcon } from 'lucide-react'
+import { DatabaseIcon, FolderSearchIcon } from '@hugeicons/core-free-icons'
 import { fileManagerName } from '../../shared/file-manager'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
+import { Icon } from './icon'
 import { Button } from './ui/button'
 import {
   Empty,
@@ -26,7 +27,7 @@ export function DatabaseErrorPage({ message, path }: { message: string; path: st
       <Empty className="min-h-0 overflow-y-auto">
         <EmptyHeader className="max-w-lg">
           <EmptyMedia variant="icon">
-            <DatabaseIcon />
+            <Icon icon={DatabaseIcon} />
           </EmptyMedia>
           <EmptyTitle>{t.databaseError.title}</EmptyTitle>
           <EmptyDescription>{t.databaseError.description}</EmptyDescription>
@@ -53,7 +54,7 @@ export function DatabaseErrorPage({ message, path }: { message: string; path: st
               onClick={() => api.revealDatabase()}
               data-testid="database-error-reveal"
             >
-              <FolderSearchIcon />
+              <Icon icon={FolderSearchIcon} />
               {t.databaseError.showIn(fileManagerName(api.platform))}
             </Button>
             <Button onClick={() => api.quit()} data-testid="database-error-quit">

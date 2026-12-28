@@ -1,4 +1,4 @@
-import { FolderXIcon } from 'lucide-react'
+import { FolderXIcon } from '@hugeicons/core-free-icons'
 import { useMemo, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react'
 import type { IssuePriority, IssueStatus } from '../../../shared/issues'
 import {
@@ -11,6 +11,7 @@ import type { IssueProject } from '../../lib/issue-projects'
 import { useMessages } from '../../lib/messages'
 import { projectOptions, type ProjectChoice } from '../../lib/project-choices'
 import { cn } from '../../lib/utils'
+import { Icon } from '../icon'
 import { ProjectGlyph } from '../project-glyph'
 import {
   Combobox,
@@ -49,7 +50,7 @@ interface PickerProps<T> {
 function PropertyPicker<T>({
   options,
   placeholder,
-  Icon,
+  OptionIcon,
   label,
   value,
   onChange,
@@ -63,7 +64,7 @@ function PropertyPicker<T>({
   options: ReadonlyArray<PropertyOption<T>>
   /** What the search field says while empty, such as "Change status…". */
   placeholder: string
-  Icon: ComponentType<{ value: T }>
+  OptionIcon: ComponentType<{ value: T }>
   /** What the picker is called, for assistive technologies. */
   label: string
 }) {
@@ -109,7 +110,7 @@ function PropertyPicker<T>({
         <ComboboxList>
           {(option: PropertyOption<T>) => (
             <ComboboxItem key={String(option.value)} value={option} data-value={option.value}>
-              <Icon value={option.value} />
+              <OptionIcon value={option.value} />
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
               {option.shortcut !== undefined && <Kbd>{option.shortcut}</Kbd>}
             </ComboboxItem>
@@ -137,7 +138,7 @@ export function StatusPicker(props: PickerProps<IssueStatus>) {
       options={options}
       placeholder={t.issues.changeStatus}
       label={t.issues.status}
-      Icon={StatusOptionIcon}
+      OptionIcon={StatusOptionIcon}
     />
   )
 }
@@ -151,7 +152,7 @@ export function PriorityPicker(props: PickerProps<IssuePriority>) {
       options={options}
       placeholder={t.issues.setPriorityMenu}
       label={t.issues.priority}
-      Icon={PriorityOptionIcon}
+      OptionIcon={PriorityOptionIcon}
     />
   )
 }
@@ -166,7 +167,7 @@ export function ProjectOptionIcon({
 }) {
   const projects = useIssueProjects()
   const look = cn('size-4 shrink-0 text-muted-foreground', className)
-  if (value === null) return <FolderXIcon aria-hidden className={look} />
+  if (value === null) return <Icon icon={FolderXIcon} aria-hidden className={look} />
   const icon = projects.find(({ id }) => id === value)?.icon ?? null
   return <ProjectGlyph icon={icon} className={look} />
 }
@@ -197,7 +198,7 @@ export function ProjectPicker({
       options={options}
       placeholder={t.issues.setProject}
       label={t.common.project}
-      Icon={ProjectOptionIcon}
+      OptionIcon={ProjectOptionIcon}
     />
   )
 }

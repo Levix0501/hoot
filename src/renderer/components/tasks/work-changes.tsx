@@ -1,22 +1,23 @@
+import {
+  ArrowDown01Icon,
+  ArrowRight01Icon,
+  Copy01Icon,
+  EllipsisIcon,
+  FileCodeIcon,
+  FilePlusCornerIcon,
+  Layout2ColumnIcon,
+  Layout2RowIcon,
+  ListChevronsDownUpIcon,
+  ListTreeIcon,
+  SquareSplitHorizontalIcon,
+  TextWrapIcon,
+  UnfoldMoreIcon,
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import type { ChangeTypes, CodeView as DiffViewer } from '@pierre/diffs'
 import { CodeView, type CodeViewHandle, type CodeViewItem } from '@pierre/diffs/react'
 import type { GitStatus } from '@pierre/trees'
 import { FileTree, useFileTree } from '@pierre/trees/react'
-import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  Columns2Icon,
-  CopyIcon,
-  EllipsisIcon,
-  FileCodeIcon,
-  FilePlus2Icon,
-  ListChevronsDownUpIcon,
-  ListChevronsUpDownIcon,
-  ListTreeIcon,
-  Rows2Icon,
-  SquareSplitHorizontalIcon,
-  WrapTextIcon,
-} from 'lucide-react'
 import {
   useEffect,
   useLayoutEffect,
@@ -53,6 +54,7 @@ import {
 import { agentsIn, agentsStopped } from '../../store/work-items'
 import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { TREE_STYLE } from '../files/file-tree-pane'
+import { Icon } from '../icon'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -176,7 +178,7 @@ function LanguageIcon({ path }: { path: string }) {
     : /\.mdx?$/.test(path)
       ? 'text-success-strong'
       : 'text-muted-foreground'
-  return <FileCodeIcon className={cn('size-4 shrink-0', color)} />
+  return <Icon icon={FileCodeIcon} className={cn('size-4 shrink-0', color)} />
 }
 
 /** The look of the controls over the changes: floating, round, with a faint edge. */
@@ -265,7 +267,7 @@ function NextButton({
       align="end"
       testId="changes-merge-agent"
       trigger={<button type="button" className={NEXT} data-testid="changes-merge" />}
-      chevron={<ChevronDownIcon className="size-4" />}
+      chevron={<Icon icon={ArrowDown01Icon} className="size-4" />}
     />
   )
 }
@@ -303,9 +305,9 @@ pre {
 `
 
 const NEXT_MODE: Record<DiffMode, DiffMode> = { unified: 'split', split: 'auto', auto: 'unified' }
-const MODE_ICONS: Record<DiffMode, typeof Rows2Icon> = {
-  unified: Rows2Icon,
-  split: Columns2Icon,
+const MODE_ICONS: Record<DiffMode, IconSvgElement> = {
+  unified: Layout2RowIcon,
+  split: Layout2ColumnIcon,
   auto: SquareSplitHorizontalIcon,
 }
 /** The least width of the diffs at which Auto puts old beside new. */
@@ -378,7 +380,6 @@ export function ChangesPage({
     [list],
   )
   const anyOpen = foldable.some((file) => !collapsed.has(file.path))
-  const ModeIcon = MODE_ICONS[mode]
 
   const showFiles = (open: boolean) => {
     setFilesOpen(open)
@@ -442,7 +443,7 @@ export function ChangesPage({
             onClick={() => setView({ wrap: !wrap })}
             testId="changes-wrap"
           >
-            <WrapTextIcon />
+            <Icon icon={TextWrapIcon} />
           </IconControl>
           <IconControl
             label={anyOpen ? t.tasks.changes.collapseAll : t.tasks.changes.expandAll}
@@ -451,14 +452,14 @@ export function ChangesPage({
             }
             testId="changes-fold-all"
           >
-            {anyOpen ? <ListChevronsDownUpIcon /> : <ListChevronsUpDownIcon />}
+            <Icon icon={anyOpen ? ListChevronsDownUpIcon : UnfoldMoreIcon} />
           </IconControl>
           <IconControl
             label={t.tasks.changes.switchTo[NEXT_MODE[mode]]}
             onClick={() => setView({ mode: NEXT_MODE[mode] })}
             testId="changes-mode"
           >
-            <ModeIcon />
+            <Icon icon={MODE_ICONS[mode]} />
           </IconControl>
         </ControlGroup>
         <NextButton projectRoot={projectRoot} worktreePath={worktreePath} merged={merged} />
@@ -469,7 +470,7 @@ export function ChangesPage({
             onClick={() => showFiles(!filesOpen)}
             testId="changes-files-toggle"
           >
-            <ListTreeIcon />
+            <Icon icon={ListTreeIcon} />
           </IconControl>
         </ControlGroup>
       </div>
@@ -509,7 +510,7 @@ function ChangesEmpty({ children }: { children: ReactNode }) {
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-3 py-6 text-center"
       data-testid="changes-empty"
     >
-      <FilePlus2Icon className="size-16 text-muted-foreground" strokeWidth={1.1} />
+      <Icon icon={FilePlusCornerIcon} className="size-16 text-muted-foreground" strokeWidth={1.1} />
       <p className="text-lg/6 font-medium">{t.tasks.changes.none}</p>
       {children}
     </div>
@@ -719,7 +720,8 @@ function FileHeader({
           </bdi>
         </span>
         {lines && (
-          <ChevronRightIcon
+          <Icon
+            icon={ArrowRight01Icon}
             className={cn(
               'size-4 shrink-0 text-muted-foreground opacity-0 group-hover/file:opacity-100',
               !collapsed && 'rotate-90',
@@ -747,18 +749,18 @@ function FileHeader({
               />
             }
           >
-            <EllipsisIcon className="size-3.5" />
+            <Icon icon={EllipsisIcon} className="size-3.5" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto min-w-36">
             <DropdownMenuItem
               onClick={() => api.copyFilePath({ projectRoot, worktreePath }, file.path)}
             >
-              <CopyIcon />
+              <Icon icon={Copy01Icon} />
               {t.common.copyPath}
             </DropdownMenuItem>
             {lines && (
               <DropdownMenuItem onClick={() => onToggle(false)}>
-                {collapsed ? <ListChevronsUpDownIcon /> : <ListChevronsDownUpIcon />}
+                <Icon icon={collapsed ? UnfoldMoreIcon : ListChevronsDownUpIcon} />
                 {collapsed ? t.tasks.changes.expandFile : t.tasks.changes.collapseFile}
               </DropdownMenuItem>
             )}

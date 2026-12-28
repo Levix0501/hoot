@@ -1,4 +1,4 @@
-import { PlusIcon } from 'lucide-react'
+import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { namesSkillSource, skillKey, type SkillPlace, type SkillRef } from '../../../shared/skills'
@@ -8,6 +8,7 @@ import { removesSkill, skillGroups, type SkillEntry } from '../../lib/skill-list
 import { toast } from '../../lib/toast'
 import { useBuiltins } from '../../store/builtins-store'
 import { UNREAD, useSkills } from '../../store/skills-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { Spinner } from '../ui/spinner'
 import { AddSkills, useSkillSearch } from './add-skills'
@@ -204,7 +205,7 @@ export function SkillsPage() {
             onClick={() => setAdding(!addShown)}
             data-testid="skills-add"
           >
-            <PlusIcon />
+            <Icon icon={PlusSignIcon} />
           </Button>
         </div>
         <nav

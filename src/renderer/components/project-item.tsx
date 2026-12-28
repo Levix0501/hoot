@@ -1,13 +1,13 @@
 import {
-  CopyIcon,
+  Copy01Icon,
+  Delete02Icon,
+  Edit03Icon,
+  EllipsisIcon,
   FolderOpenIcon,
-  GitBranchIcon,
   GitBranchPlusIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-} from 'lucide-react'
+  PlusSignIcon,
+  WorkflowCircle05Icon,
+} from '@hugeicons/core-free-icons'
 import type { ReactNode } from 'react'
 import { fileManagerName } from '../../shared/file-manager'
 import type { Project } from '../../shared/ipc'
@@ -17,6 +17,7 @@ import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { focusAfterOverlay, isSessionRunning, placeBranch, useAppStore } from '../store/app-store'
 import { tabStrip } from '../store/session-order'
+import { Icon } from './icon'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
 import { NewSessionMenuEntries } from './new-session-menu-entries'
 import { NewWorktreeSessionButton } from './new-worktree-session-button'
@@ -179,7 +180,7 @@ export function ProjectMenuEntries({
     <>
       <Sub>
         <SubTrigger data-testid={`${testId}-new-session`}>
-          <PlusIcon />
+          <Icon icon={PlusSignIcon} />
           {t.common.newSession}
         </SubTrigger>
         <SubContent className="w-auto min-w-56">
@@ -195,7 +196,7 @@ export function ProjectMenuEntries({
         onClick={() => openNewWorktreeDialog(project.root)}
         data-testid={`${testId}-new-worktree`}
       >
-        <GitBranchPlusIcon />
+        <Icon icon={GitBranchPlusIcon} />
         {t.common.newWorktree}
       </Item>
       {!remote && (
@@ -204,7 +205,7 @@ export function ProjectMenuEntries({
             onClick={() => startEditingProject(project.root)}
             data-testid={`${testId}-edit-project`}
           >
-            <PencilIcon />
+            <Icon icon={Edit03Icon} />
             {t.projects.editMenu}
           </Item>
           <Item
@@ -212,7 +213,7 @@ export function ProjectMenuEntries({
             onClick={() => api.revealProjectFolder(project.root)}
             data-testid={`${testId}-reveal`}
           >
-            <FolderOpenIcon />
+            <Icon icon={FolderOpenIcon} />
             {t.common.revealIn(fileManagerName(api.platform))}
           </Item>
         </>
@@ -221,7 +222,7 @@ export function ProjectMenuEntries({
         onClick={() => api.copyProjectFolderPath(project.root)}
         data-testid={`${testId}-copy-path`}
       >
-        <CopyIcon />
+        <Icon icon={Copy01Icon} />
         {t.common.copyPath}
       </Item>
       {!remote && (
@@ -233,7 +234,7 @@ export function ProjectMenuEntries({
             onClick={() => void removeProject(project.root)}
             data-testid={`${testId}-remove-project`}
           >
-            <Trash2Icon />
+            <Icon icon={Delete02Icon} />
             {t.projects.removeFromList}
           </Item>
         </>
@@ -280,7 +281,11 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
           onClick={() => showNewTab(project.root)}
           data-testid="project-item-button"
         >
-          {branch === null ? <ProjectGlyph icon={project.icon} /> : <GitBranchIcon />}
+          {branch === null ? (
+            <ProjectGlyph icon={project.icon} />
+          ) : (
+            <Icon icon={WorkflowCircle05Icon} />
+          )}
           <PlaceTitle
             name={branch ?? project.name}
             branch={null}
@@ -312,7 +317,7 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
               />
             }
           >
-            <MoreHorizontalIcon />
+            <Icon icon={EllipsisIcon} />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
@@ -341,7 +346,7 @@ export function ProjectItem({ project }: { project: Pick<Project, 'root' | 'name
               />
             }
           >
-            <PlusIcon />
+            <Icon icon={PlusSignIcon} />
           </NewWorktreeSessionButton>
         )}
       </ContextMenuTrigger>

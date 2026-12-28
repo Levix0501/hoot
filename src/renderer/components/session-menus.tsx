@@ -1,9 +1,16 @@
-import { ArchiveIcon, MessageSquareIcon, PencilIcon, SquareTerminalIcon, XIcon } from 'lucide-react'
+import {
+  ArchiveIcon,
+  Cancel01Icon,
+  ComputerTerminal01Icon,
+  Edit03Icon,
+  MessageSquareIcon,
+} from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { useMessages } from '../lib/messages'
 import { focusAfterOverlay, useAppStore, type UiSession } from '../store/app-store'
 import { hasChat, showChat, showsChat, useChatViews } from '../store/chat-view-store'
 import type { PaneTab } from '../store/pane-layout'
+import { Icon } from './icon'
 import { contextMenuParts, type MenuParts } from './menu-parts'
 import { TabMenu } from './tab-menus'
 import { ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from './ui/context-menu'
@@ -63,13 +70,13 @@ export function SessionMenuEntries({
     <>
       {renames && (
         <Item onClick={() => renameSession(session)} data-testid={`${testId}-rename`}>
-          <PencilIcon />
+          <Icon icon={Edit03Icon} />
           {t.sessions.renameMenu}
         </Item>
       )}
       {savedId !== null && (
         <Item onClick={() => void archive(savedId)} data-testid={`${testId}-archive`}>
-          <ArchiveIcon />
+          <Icon icon={ArchiveIcon} />
           {t.sessions.archive}
         </Item>
       )}
@@ -100,7 +107,7 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
             onClick={() => close(savedId)}
             data-testid={`${testId}-close`}
           >
-            <XIcon />
+            <Icon icon={Cancel01Icon} />
             {t.common.close}
           </ContextMenuItem>
         </>
@@ -129,7 +136,7 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
         onClick={() => requestCloseSession(session.id)}
         data-testid={`${testId}-close`}
       >
-        <XIcon />
+        <Icon icon={Cancel01Icon} />
         {t.common.close}
       </ContextMenuItem>
     </ContextMenuContent>
@@ -150,7 +157,7 @@ function ChatEntry({ sessionId, testId }: { sessionId: string; testId: string })
   if (!has) return null
   return (
     <ContextMenuItem onClick={() => showChat(sessionId, !chat)} data-testid={`${testId}-chat`}>
-      {chat ? <SquareTerminalIcon /> : <MessageSquareIcon />}
+      <Icon icon={chat ? ComputerTerminal01Icon : MessageSquareIcon} />
       {chat ? chatView.showTerminal : chatView.showChat}
     </ContextMenuItem>
   )

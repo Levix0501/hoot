@@ -17,8 +17,8 @@ const TURN = new SharedLoop((value) =>
 const ROTATE = TURN.value.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
 
 /**
- * The desktop's spinner, Lucide's loader, turning at a steady pace in step
- * with every other one; it stands still when the system reduces motion.
+ * The desktop's spinner, an open ring, turning at a steady pace in step with
+ * every other one; it stands still when the system reduces motion.
  */
 export function Spinner({
   size,

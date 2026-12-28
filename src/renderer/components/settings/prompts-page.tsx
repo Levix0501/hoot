@@ -1,9 +1,10 @@
-import { ChevronRightIcon } from 'lucide-react'
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 import { useState } from 'react'
 import { promptEdited, type Prompt, type PromptId } from '../../../shared/builtins'
 import { useMessages } from '../../lib/messages'
 import { useBuiltins } from '../../store/builtins-store'
+import { Icon } from '../icon'
 import { Badge } from '../ui/badge'
 import { PromptPanel } from './prompt-panel'
 
@@ -33,7 +34,7 @@ function PromptRow({
         <span className="truncate font-medium">{t.settings.builtins.names[prompt.id]}</span>
         {promptEdited(prompt) && <Badge variant="secondary">{t.settings.builtins.edited}</Badge>}
       </span>
-      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+      <Icon icon={ArrowRight01Icon} className="size-4 shrink-0 text-muted-foreground" />
     </button>
   )
 }

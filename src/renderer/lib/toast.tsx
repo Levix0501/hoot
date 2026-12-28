@@ -1,6 +1,12 @@
-import { CircleAlertIcon, CircleCheckIcon, InfoIcon, XIcon } from 'lucide-react'
+import {
+  AlertCircleIcon,
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  InformationCircleIcon,
+} from '@hugeicons/core-free-icons'
 import type { CSSProperties, ReactNode } from 'react'
 import { toast as sonner } from 'sonner'
+import { Icon } from '../components/icon'
 import { Button } from '../components/ui/button'
 import { Toaster } from '../components/ui/sonner'
 import { useMessages } from './messages'
@@ -32,23 +38,27 @@ export interface ToastOptions {
  * title, except on a neutral toast, where it is fainter.
  */
 const LEVELS: Record<ToastLevel, { card: string; icon: ReactNode }> = {
-  info: { card: 'border-border bg-popover text-popover-foreground', icon: <InfoIcon /> },
+  info: {
+    card: 'border-border bg-popover text-popover-foreground',
+    icon: <Icon icon={InformationCircleIcon} />,
+  },
   success: {
     card: 'border-success/25 bg-[color-mix(in_srgb,var(--success)_8%,var(--popover))] text-success-strong',
-    icon: <CircleCheckIcon />,
+    icon: <Icon icon={CheckmarkCircle02Icon} />,
   },
   warning: {
     card: 'border-warning/25 bg-[color-mix(in_srgb,var(--warning)_8%,var(--popover))] text-warning-strong',
-    icon: <CircleAlertIcon />,
+    icon: <Icon icon={AlertCircleIcon} />,
   },
   error: {
     card: 'border-destructive/25 bg-[color-mix(in_srgb,var(--destructive)_8%,var(--popover))] text-destructive-strong',
-    icon: <CircleAlertIcon />,
+    icon: <Icon icon={AlertCircleIcon} />,
   },
 }
 
 /** The 16px icons of a toast, in strokes about 1px wide. */
-const ICON = 'flex size-6 shrink-0 items-center justify-center [&_svg]:size-4 [&_svg]:stroke-[1.6]'
+const ICON =
+  'flex size-6 shrink-0 items-center justify-center [&_svg]:size-4 [&_svg_*]:stroke-[1.6]'
 
 /**
  * A toast: a rounded card with the level's icon, the title and, below it,
@@ -129,7 +139,7 @@ function Toast({
           onClick={() => sonner.dismiss(id)}
           data-testid="toast-close"
         >
-          <XIcon />
+          <Icon icon={Cancel01Icon} />
         </button>
       </div>
       {!inline && button && <div className="flex justify-end">{button}</div>}

@@ -33,14 +33,7 @@ export function PriorityIcon({
   colors: Colors
 }) {
   const color = priority === 1 ? '#f97316' : priority === 0 ? colors.muted : colors.foreground
-  return (
-    <Icon
-      name={PRIORITY_ICONS[priority]}
-      size={size}
-      color={color}
-      strokeWidth={priority === 0 ? 2 : 2.4}
-    />
-  )
+  return <Icon name={PRIORITY_ICONS[priority]} size={size} color={color} />
 }
 
 /** The icon of a status, in its color, as the desktop draws it. */
@@ -57,7 +50,7 @@ export function StatusIcon({
     case 'todo':
       return <Icon name="circle" size={size} color={colors.muted} />
     case 'in_progress':
-      return <Icon name="circle" size={size} color="#f59e0b" fill="#f59e0b" />
+      return <Icon name="circle-half" size={size} color="#f59e0b" />
     case 'done':
       return (
         <Icon

@@ -1,4 +1,4 @@
-import { CopyIcon, FolderOpenIcon, PencilIcon } from 'lucide-react'
+import { Copy01Icon, Edit03Icon, FolderOpenIcon } from '@hugeicons/core-free-icons'
 import { fileManagerName } from '../../../shared/file-manager'
 import { isOutsidePath, type PanelFolder } from '../../../shared/files'
 import { isRemotePath } from '../../../shared/remote'
@@ -7,6 +7,7 @@ import { useMessages } from '../../lib/messages'
 import { focusAfterOverlay } from '../../store/app-store'
 import { useFilesStore } from '../../store/files-store'
 import type { PaneTab } from '../../store/pane-layout'
+import { Icon } from '../icon'
 import { TabMenu } from '../tab-menus'
 import { ContextMenuItem } from '../ui/context-menu'
 
@@ -34,7 +35,7 @@ export function EntryLocationItems({
           onClick={() => api.revealFile(folder, entry)}
           data-testid={`${testId}-reveal`}
         >
-          <FolderOpenIcon />
+          <Icon icon={FolderOpenIcon} />
           {t.common.revealIn(fileManagerName(api.platform))}
         </ContextMenuItem>
       )}
@@ -42,7 +43,7 @@ export function EntryLocationItems({
         onClick={() => api.copyFilePath(folder, entry)}
         data-testid={`${testId}-copy-path`}
       >
-        <CopyIcon />
+        <Icon icon={Copy01Icon} />
         {t.common.copyPath}
       </ContextMenuItem>
     </>
@@ -83,7 +84,7 @@ export function FileTabMenu({
           onClick={() => startRenaming(folder, path)}
           data-testid={`${testId}-rename`}
         >
-          <PencilIcon />
+          <Icon icon={Edit03Icon} />
           {t.files.rename}
         </ContextMenuItem>
       )}

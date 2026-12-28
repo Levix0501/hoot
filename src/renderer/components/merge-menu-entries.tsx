@@ -1,6 +1,7 @@
-import { GitMergeIcon } from 'lucide-react'
+import { WorkflowCircle06Icon } from '@hugeicons/core-free-icons'
 import { rich, useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
+import { Icon } from './icon'
 import type { MenuParts } from './menu-parts'
 import { ProjectAgentMenuEntries } from './new-session-menu-entries'
 
@@ -103,7 +104,7 @@ export function MergeSubmenu({
         onClick={() => void mergeWorktree(projectRoot, worktreePath, null, { show: showSession })}
         data-testid={testId}
       >
-        <GitMergeIcon />
+        <Icon icon={WorkflowCircle06Icon} />
         {t.worktrees.merge}
       </Item>
     )
@@ -111,7 +112,7 @@ export function MergeSubmenu({
   return (
     <Sub>
       <SubTrigger data-testid={testId}>
-        <GitMergeIcon />
+        <Icon icon={WorkflowCircle06Icon} />
         {t.worktrees.merge}
       </SubTrigger>
       <SubContent className="w-auto min-w-56">

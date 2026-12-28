@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, SettingsIcon } from 'lucide-react'
+import { ArrowLeft02Icon, SettingsIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BROWSER_PARTITION } from '../../../shared/browser'
 import { popupSize, type ExtensionButton, type PopupSize } from '../../../shared/browser-extensions'
@@ -9,6 +9,7 @@ import { cn } from '../../lib/utils'
 import { focusAfterOverlay } from '../../store/app-store'
 import { contentsIdIn, type BrowserTab, type WebviewElement } from '../../store/browser-store'
 import { turnExtension, useExtensionStore } from '../../store/extension-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { Switch } from '../ui/switch'
@@ -225,7 +226,7 @@ export function ExtensionsMenu({ tab }: { tab: BrowserTab }) {
                   onClick={() => setManaging(false)}
                   data-testid="extensions-back"
                 >
-                  <ArrowLeftIcon className="size-4 text-muted-foreground" />
+                  <Icon icon={ArrowLeft02Icon} className="size-4 text-muted-foreground" />
                   {t.browser.extensions.manage}
                 </button>
               )}
@@ -252,7 +253,7 @@ export function ExtensionsMenu({ tab }: { tab: BrowserTab }) {
                 onClick={() => setManaging(true)}
                 data-testid="extensions-manage"
               >
-                <SettingsIcon className="size-4 text-muted-foreground" />
+                <Icon icon={SettingsIcon} className="size-4 text-muted-foreground" />
                 {t.browser.extensions.manage}
               </button>
             </div>

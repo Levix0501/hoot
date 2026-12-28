@@ -1,5 +1,6 @@
 import { cn } from 'cn'
-import { Loader2Icon } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { LoaderCircleIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import { useMessages } from '../../lib/messages'
 
@@ -7,8 +8,8 @@ import { useMessages } from '../../lib/messages'
 const TURN_MS = 1_000
 
 /**
- * Lucide's loader, turning at a steady pace in step with every other spinner;
- * it stands still when the system reduces motion. The span turns rather than
+ * An open ring, turning at a steady pace in step with every other spinner; it
+ * stands still when the system reduces motion. The span turns rather than
  * the icon: Chromium keeps an svg's transform animation off the compositor
  * unless its effective zoom is 1, which a Retina screen's device scale factor
  * rules out (crbug.com/1186312), so a turning svg stutters whenever the main
@@ -30,7 +31,7 @@ function Spinner({ className, style, ...props }: React.ComponentProps<'span'>) {
       style={{ animationDuration: `${TURN_MS}ms`, animationDelay: `${delay}ms`, ...style }}
       {...props}
     >
-      <Loader2Icon className="size-full" aria-hidden />
+      <HugeiconsIcon icon={LoaderCircleIcon} strokeWidth={2} className="size-full" aria-hidden />
     </span>
   )
 }

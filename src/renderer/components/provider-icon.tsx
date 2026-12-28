@@ -1,4 +1,4 @@
-import { ServerIcon } from 'lucide-react'
+import { ServerStack01Icon } from '@hugeicons/core-free-icons'
 import type { ComponentType, SVGProps } from 'react'
 import { findProvider, providerMark, type ProviderMark } from '../../shared/providers'
 import type { CodingToolId, ToolId } from '../../shared/tools'
@@ -32,6 +32,7 @@ import ZaiIcon from '../assets/provider-icons/zai.svg?react'
 import ZhipuIcon from '../assets/provider-icons/zhipu-color.svg?react'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
+import { Icon } from './icon'
 import { ToolIcon } from './tool-icon'
 
 type Svg = ComponentType<SVGProps<SVGSVGElement> & { title?: string }>
@@ -73,7 +74,7 @@ const MARKS: Record<Exclude<ProviderMark, 'custom' | 'opencode' | 'pi'>, Svg> = 
  * its own providers, or a plain one Hoot does not know.
  */
 export function ProviderMarkIcon({ mark, className }: { mark: ProviderMark; className?: string }) {
-  if (mark === 'custom') return <ServerIcon className={className} aria-hidden />
+  if (mark === 'custom') return <Icon icon={ServerStack01Icon} className={className} aria-hidden />
   if (mark === 'opencode') return <ToolIcon toolId="opencode" className={className} />
   if (mark === 'pi') return <ToolIcon toolId="pi" className={className} />
   const Mark = MARKS[mark]

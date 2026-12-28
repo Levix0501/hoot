@@ -1,3 +1,4 @@
+import { SidebarRightIcon } from '@hugeicons/core-free-icons'
 import {
   useLayoutEffect,
   useMemo,
@@ -7,7 +8,6 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { PanelRightIcon } from 'lucide-react'
 import { trashName } from '../../../shared/file-manager'
 import { FILE_TREE_WIDTH, draggedPanelEdge } from '../../../shared/file-panel'
 import { entryName, folderKey, isFolderPath, type PanelFolder } from '../../../shared/files'
@@ -17,6 +17,7 @@ import { rich, useMessages } from '../../lib/messages'
 import { focusBeforeOverlays } from '../../lib/overlay-focus'
 import { filePanelSlideEnded } from '../../lib/sidebar-slide'
 import { trashNameOf, useFilesStore, type Deletion } from '../../store/files-store'
+import { Icon } from '../icon'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -296,7 +297,7 @@ export function FilePanelToggle() {
             aria-pressed={open}
             data-testid="toggle-file-panel"
           >
-            <PanelRightIcon />
+            <Icon icon={SidebarRightIcon} />
           </Button>
         </NavigationButton>
       </TooltipProvider>

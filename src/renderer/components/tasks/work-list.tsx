@@ -1,4 +1,4 @@
-import { ChevronDownIcon, SquarePenIcon } from 'lucide-react'
+import { ArrowDown01Icon, SquarePenIcon } from '@hugeicons/core-free-icons'
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { dayName, dayOf } from '../../lib/days'
@@ -15,6 +15,7 @@ import {
 import { workItems, workSections, type WorkItem, type WorkSections } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
 import { listedSessions } from '../../store/worktree-rows'
+import { Icon } from '../icon'
 import { useToday } from '../time-ago'
 import { Button } from '../ui/button'
 import { revealRow, rowOf, WORK_SCROLL } from './fly'
@@ -81,7 +82,8 @@ function Group({
       >
         {name}
         <span className="tabular-nums opacity-60">{count}</span>
-        <ChevronDownIcon
+        <Icon
+          icon={ArrowDown01Icon}
           className={cn(
             'ml-auto size-3.5 opacity-50',
             folded
@@ -222,7 +224,7 @@ export function WorkList({
           aria-current={shown === 'new' || undefined}
           data-testid="tasks-new-task"
         >
-          <SquarePenIcon className="size-3.5" />
+          <Icon icon={SquarePenIcon} className="size-3.5" />
           {t.tasks.newTask}
         </Button>
       </div>

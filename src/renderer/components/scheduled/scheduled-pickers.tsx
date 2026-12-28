@@ -1,12 +1,12 @@
 import {
+  ArrowDown01Icon,
   BotIcon,
-  CheckIcon,
-  ChevronDownIcon,
   FolderOpenIcon,
   FolderXIcon,
-  GitBranchIcon,
-  type LucideIcon,
-} from 'lucide-react'
+  Tick02Icon,
+  WorkflowCircle05Icon,
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { useMemo, type ReactNode, type RefObject } from 'react'
 import { agentTitleText, type AgentTitleParts } from '../../../shared/agent-models'
 import { chatAgent, usableChatAgents } from '../../../shared/chats'
@@ -25,6 +25,7 @@ import { cn } from '../../lib/utils'
 import { focusAfterOverlay, useAppStore } from '../../store/app-store'
 import { resolveRemoteTaskAgent, resolveTaskAgent } from '../../store/scheduled-store'
 import { AgentTitleColumns, AgentTitleInline } from '../agent-title'
+import { Icon } from '../icon'
 import { ProjectPicker } from '../issues/property-picker'
 import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { ProjectGlyph } from '../project-glyph'
@@ -131,7 +132,11 @@ function AgentLabel({
   const asDefault = marked && isDefault
   return (
     <>
-      {agent === null ? <BotIcon className="size-3.5 shrink-0" /> : agent.icon('size-3.5 shrink-0')}
+      {agent === null ? (
+        <Icon icon={BotIcon} className="size-3.5 shrink-0" />
+      ) : (
+        agent.icon('size-3.5 shrink-0')
+      )}
       {asDefault && <span className="shrink-0">{t.scheduled.default}</span>}
       {agent !== null ? (
         <AgentTitleInline
@@ -193,7 +198,7 @@ export function TaskAgentPicker({
   const { usable, resolve } = useTaskAgents(computer)
   const picked = resolve(value)
   const standard = resolve(null).agent
-  const check = <CheckIcon className="ml-auto size-3.5 text-foreground" />
+  const check = <Icon icon={Tick02Icon} className="ml-auto size-3.5 text-foreground" />
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -212,7 +217,7 @@ export function TaskAgentPicker({
         }
       >
         <AgentLabel resolved={picked} marked />
-        <ChevronDownIcon className={PICKER_ICON} />
+        <Icon icon={ArrowDown01Icon} className={PICKER_ICON} />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
@@ -220,7 +225,7 @@ export function TaskAgentPicker({
         finalFocus={focusAfterOverlay}
       >
         <DropdownMenuItem onClick={() => onChange(null)} data-testid="scheduled-task-agent-default">
-          {standard === null ? <BotIcon /> : standard.icon('size-4 shrink-0')}
+          {standard === null ? <Icon icon={BotIcon} /> : standard.icon('size-4 shrink-0')}
           <span className="shrink-0">{t.scheduled.default}</span>
           {standard !== null && (
             <AgentTitleInline
@@ -323,7 +328,7 @@ export function TaskProjectPicker({
       {project ? (
         <ProjectGlyph icon={project.icon} className={PICKER_ICON} />
       ) : (
-        <FolderXIcon className={PICKER_ICON} />
+        <Icon icon={FolderXIcon} className={PICKER_ICON} />
       )}
       <span
         className="min-w-0 truncate"
@@ -336,9 +341,9 @@ export function TaskProjectPicker({
 }
 
 /** The icon of each place a task's sessions start in. */
-export const PLACE_ICONS: Record<ScheduledTaskTarget, LucideIcon> = {
+export const PLACE_ICONS: Record<ScheduledTaskTarget, IconSvgElement> = {
   local: FolderOpenIcon,
-  worktree: GitBranchIcon,
+  worktree: WorkflowCircle05Icon,
 }
 
 /** Picks where a task's sessions start: in the project's own folder, or each in a worktree of its own. */
@@ -350,7 +355,6 @@ export function TaskPlacePicker({
   onChange(target: ScheduledTaskTarget): void
 }) {
   const t = useMessages()
-  const Icon = PLACE_ICONS[value]
   const options = SCHEDULED_TASK_TARGETS.map((target) => ({
     value: target,
     label: t.scheduled[target],
@@ -373,25 +377,22 @@ export function TaskPlacePicker({
         aria-label={t.scheduled.folder}
         data-testid="scheduled-task-place"
       >
-        <Icon className={PICKER_ICON} />
+        <Icon icon={PLACE_ICONS[value]} className={PICKER_ICON} />
         <SelectValue />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start" className="w-auto">
-        {options.map((option) => {
-          const OptionIcon = PLACE_ICONS[option.value]
-          return (
-            <SelectItem
-              key={option.value}
-              value={option.value}
-              data-testid={`scheduled-task-place-${option.value}`}
-            >
-              <span className="flex items-center gap-2">
-                <OptionIcon className="size-4 text-muted-foreground" />
-                {option.label}
-              </span>
-            </SelectItem>
-          )
-        })}
+        {options.map((option) => (
+          <SelectItem
+            key={option.value}
+            value={option.value}
+            data-testid={`scheduled-task-place-${option.value}`}
+          >
+            <span className="flex items-center gap-2">
+              <Icon icon={PLACE_ICONS[option.value]} className="size-4 text-muted-foreground" />
+              {option.label}
+            </span>
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   )

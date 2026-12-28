@@ -1,4 +1,10 @@
-import { CheckIcon, ChevronLeftIcon, PencilIcon, PlayIcon, Trash2Icon } from 'lucide-react'
+import {
+  ArrowLeft01Icon,
+  Delete02Icon,
+  Edit03Icon,
+  PlayIcon,
+  Tick02Icon,
+} from '@hugeicons/core-free-icons'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   promptPreview,
@@ -8,6 +14,7 @@ import {
 import { useMessages } from '../../lib/messages'
 import { scheduleText, whenText } from '../../lib/schedule-text'
 import { useScheduledStore } from '../../store/scheduled-store'
+import { Icon } from '../icon'
 import { ProjectOptionIcon } from '../issues/property-picker'
 import { useToday } from '../time-ago'
 import { Button } from '../ui/button'
@@ -42,7 +49,7 @@ function RunButton({ task }: { task: ScheduledTask }) {
       }}
       data-testid="scheduled-task-run"
     >
-      {running ? <Spinner /> : started ? <CheckIcon /> : <PlayIcon />}
+      {running ? <Spinner /> : <Icon icon={started ? Tick02Icon : PlayIcon} />}
     </IconButton>
   )
 }
@@ -88,7 +95,8 @@ function Section({
           data-testid={testId}
         >
           <span className="min-w-0 flex-1">{children}</span>
-          <PencilIcon
+          <Icon
+            icon={Edit03Icon}
             aria-hidden
             className="mt-0.5 size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100"
           />
@@ -112,14 +120,20 @@ function Line({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 function TaskPlace({ task }: { task: ScheduledTask }) {
   const t = useMessages()
   const { project, name } = useTaskProject(task)
-  const Icon = PLACE_ICONS[task.target]
   return (
     <>
       <Line icon={<ProjectOptionIcon value={project?.id ?? null} />}>
         <span data-user-text={name === t.common.noProject ? undefined : ''}>{name}</span>
       </Line>
       {project !== undefined && (
-        <Line icon={<Icon className="size-4 shrink-0 text-muted-foreground" />}>
+        <Line
+          icon={
+            <Icon
+              icon={PLACE_ICONS[task.target]}
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+          }
+        >
           {t.scheduled[task.target]}
         </Line>
       )}
@@ -165,7 +179,7 @@ export function ScheduledTaskPage({
           onClick={onBack}
           data-testid="scheduled-task-back"
         >
-          <ChevronLeftIcon />
+          <Icon icon={ArrowLeft01Icon} />
           {t.sidebar.scheduled}
         </Button>
         <header className="mt-4 border-b pb-6">
@@ -183,14 +197,14 @@ export function ScheduledTaskPage({
                 onClick={() => onEdit('name')}
                 data-testid="scheduled-task-edit"
               >
-                <PencilIcon />
+                <Icon icon={Edit03Icon} />
               </IconButton>
               <IconButton
                 label={t.common.delete}
                 onClick={onDelete}
                 data-testid="scheduled-task-delete"
               >
-                <Trash2Icon />
+                <Icon icon={Delete02Icon} />
               </IconButton>
               <RunButton task={task} />
               {!manual && <ScheduleSwitch task={task} />}

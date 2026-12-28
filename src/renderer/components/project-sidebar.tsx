@@ -1,4 +1,4 @@
-import { ClockIcon, ListTodoIcon, SettingsIcon, SquarePenIcon } from 'lucide-react'
+import { Clock01Icon, ListTodoIcon, SettingsIcon, SquarePenIcon } from '@hugeicons/core-free-icons'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Project } from '../../shared/ipc'
 import { useMessages } from '../lib/messages'
@@ -7,6 +7,7 @@ import type { SidebarProject } from '../lib/sidebar-project'
 import { currentSessionId, useAppStore } from '../store/app-store'
 import { useTasksView } from '../store/tasks-view-store'
 import { RemoteProjectPanel } from './computer-group'
+import { Icon } from './icon'
 import { NeedsYou } from './needs-you'
 import { ProjectItem } from './project-item'
 import { ProjectPickerRow } from './project-picker'
@@ -137,7 +138,7 @@ function NewTaskItem() {
         }}
         data-testid="sidebar-new-task"
       >
-        <SquarePenIcon />
+        <Icon icon={SquarePenIcon} />
         <span>{t.tasks.newTask}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -158,7 +159,7 @@ function TasksItem() {
         onClick={() => showTasks()}
         data-testid="sidebar-tasks"
       >
-        <ListTodoIcon />
+        <Icon icon={ListTodoIcon} />
         <span>{t.sidebar.tasks}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -179,7 +180,7 @@ function ScheduledItem() {
         onClick={() => showScheduled()}
         data-testid="sidebar-scheduled"
       >
-        <ClockIcon />
+        <Icon icon={Clock01Icon} />
         <span>{t.sidebar.scheduled}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -198,7 +199,7 @@ function SettingsItem() {
   return (
     <SidebarMenuItem className="flex items-center gap-1 pr-px">
       <SidebarMenuButton onClick={() => showSettings()} data-testid="sidebar-settings">
-        <SettingsIcon />
+        <Icon icon={SettingsIcon} />
         <span>{t.sidebar.settings}</span>
       </SidebarMenuButton>
       <UpdateButton />

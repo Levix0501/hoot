@@ -2,14 +2,14 @@ import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  ClockIcon,
+  Cancel01Icon,
+  Clock01Icon,
   FileDiffIcon,
-  GlobeIcon,
+  InternetIcon,
   ListTodoIcon,
-  PlusIcon,
-  XIcon,
-  type LucideIcon,
-} from 'lucide-react'
+  PlusSignIcon,
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { shownAddress } from '../../shared/browser'
 import { entryName, type PanelFolder } from '../../shared/files'
@@ -33,6 +33,7 @@ import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { CHAT_TABS, tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
 import { FileViewToggle, viewToggle } from './files/file-views'
+import { Icon } from './icon'
 import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
@@ -253,11 +254,11 @@ function SessionTab({
             data-testid="session-tab-close"
           >
             {/*
-              A 7.3px cross of 0.93px strokes: 1.77 of its 24 units at this
+              A 7.3px cross of 0.93px strokes: 2.06 of its 24 units at this
               size. Its strokes are drawn in the text's color and then dimmed
               to half as a whole, so that they do not add up where they cross.
             */}
-            <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+            <Icon icon={Cancel01Icon} className="size-[10.86px] opacity-50" strokeWidth={2.06} />
           </Button>
         </ContextMenuTrigger>
         <SessionTabMenu session={session} renames={renames} strip={strip} tab={tab} />
@@ -386,7 +387,7 @@ function FileTab({
             aria-label={t.tabs.closeFile}
             data-testid="file-tab-close"
           >
-            <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+            <Icon icon={Cancel01Icon} className="size-[10.86px] opacity-50" strokeWidth={2.06} />
           </Button>
         </ContextMenuTrigger>
         <FileTabMenu folder={folder} path={path} strip={strip} tab={tab} />
@@ -405,7 +406,7 @@ export function browserTabName(tab: Pick<BrowserTabState, 'title' | 'url'>): str
 export function PageIcon({ favicon }: { favicon: string | null }) {
   const [failed, setFailed] = useState<string | null>(null)
   if (favicon === null || failed === favicon) {
-    return <GlobeIcon className="size-4 shrink-0 opacity-70" strokeWidth={1.5} />
+    return <Icon icon={InternetIcon} className="size-4 shrink-0 opacity-70" strokeWidth={1.5} />
   }
   return (
     <img
@@ -529,7 +530,7 @@ function PageTab({
               aria-label={t.tabs.closePage}
               data-testid={`${testId}-close`}
             >
-              <XIcon className="size-[12.67px] opacity-50" strokeWidth={1.77} />
+              <Icon icon={Cancel01Icon} className="size-[10.86px] opacity-50" strokeWidth={2.06} />
             </Button>
           )}
         </ContextMenuTrigger>
@@ -557,16 +558,15 @@ function BrowserTab({ id, ...props }: TabProps & { id: string }) {
 }
 
 /** The icon of each of a project's own pages, that of the sidebar's row that opens it. */
-const PROJECT_PAGE_ICONS: Record<ProjectPageKind, LucideIcon> = {
+const PROJECT_PAGE_ICONS: Record<ProjectPageKind, IconSvgElement> = {
   tasks: ListTodoIcon,
-  scheduled: ClockIcon,
+  scheduled: Clock01Icon,
 }
 
 /** The icon and the name of a project's own page, those of the sidebar's row that opens it. */
 function projectPageLabel(t: Messages, page: ProjectPageKind): { icon: ReactNode; name: string } {
-  const Icon = PROJECT_PAGE_ICONS[page]
   return {
-    icon: <Icon className="size-4 shrink-0 opacity-70" />,
+    icon: <Icon icon={PROJECT_PAGE_ICONS[page]} className="size-4 shrink-0 opacity-70" />,
     name: t.sidebar[page],
   }
 }
@@ -579,7 +579,7 @@ function ProjectPageTab({ page, ...props }: TabProps & { page: ProjectPageKind }
 }
 
 /** The icon of the tab of what a worktree changed, which Review in its menus has too. */
-const CHANGES_ICON = <FileDiffIcon className="size-4 shrink-0 opacity-70" />
+const CHANGES_ICON = <Icon icon={FileDiffIcon} className="size-4 shrink-0 opacity-70" />
 
 /** A pane's tab of what its row's worktree changed. */
 function ChangesTab(props: TabProps) {
@@ -699,10 +699,10 @@ function NewTabButton({ folder, paneId }: { folder: PanelFolder; paneId: string 
       data-testid="session-tabs-new-session"
     >
       {/*
-        An 11px plus of 1.05px strokes, 1.48 of its 24 units at this size,
+        An 11px plus of 1.05px strokes, 1.69 of its 24 units at this size,
         dimmed to half as a whole like the close buttons' cross.
       */}
-      <PlusIcon className="size-[17px] opacity-50" strokeWidth={1.48} />
+      <Icon icon={PlusSignIcon} className="size-[14.875px] opacity-50" strokeWidth={1.69} />
     </Button>
   )
 }

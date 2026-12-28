@@ -85,10 +85,11 @@ the only runtime dependency.
   folder, through Node's built-in `node:sqlite`; settings are in `settings.json` beside it. The
   database changes only through a new migration added at the end of `src/main/database`, which keeps
   the data already there. A migration that has been released is never changed.
-- **Icons** come from [lucide](https://lucide.dev), except the agents' marks in
-  `src/renderer/assets/brand-icons`: Claude Code's and Codex's are taken from Anthropic's and
-  OpenAI's extensions for VS Code, OpenCode's from its brand assets, and Pi's from its repository,
-  under its MIT license. Antigravity CLI's, like the providers' marks in
+- **Icons** are [Hugeicons](https://hugeicons.com)' free ones, drawn with `Icon` from
+  `src/renderer/components/icon.tsx`, and in the phone app from `mobile/src/ui/icon.tsx`, except
+  the agents' marks in `src/renderer/assets/brand-icons`: Claude Code's and Codex's are taken from
+  Anthropic's and OpenAI's extensions for VS Code, OpenCode's from its brand assets, and Pi's from
+  its repository, under its MIT license. Antigravity CLI's, like the providers' marks in
   `src/renderer/assets/provider-icons`, comes from
   [LobeHub's icons](https://github.com/lobehub/lobe-icons), under the license beside them. They
   are their owners' trademarks. The puzzle piece of the browser tabs' extensions, in

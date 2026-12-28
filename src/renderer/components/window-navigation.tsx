@@ -1,8 +1,9 @@
-import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react'
+import { ArrowLeft02Icon, ArrowRight02Icon } from '@hugeicons/core-free-icons'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { useAppStore } from '../store/app-store'
 import { canStep } from '../store/page-history'
+import { Icon } from './icon'
 import { FRAME_BUTTON_CLASS, NavigationButton } from './navigation-button'
 import { ProjectPickerButton } from './project-picker'
 import { Button } from './ui/button'
@@ -62,7 +63,7 @@ export function WindowNavigation() {
             aria-label={t.window.back}
             data-testid="go-back"
           >
-            <ArrowLeftIcon />
+            <Icon icon={ArrowLeft02Icon} />
           </Button>
         </NavigationButton>
         <NavigationButton label={t.window.forward} shortcut="⌘]">
@@ -75,7 +76,7 @@ export function WindowNavigation() {
             aria-label={t.window.forward}
             data-testid="go-forward"
           >
-            <ArrowRightIcon />
+            <Icon icon={ArrowRight02Icon} />
           </Button>
         </NavigationButton>
       </TooltipProvider>

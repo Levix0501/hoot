@@ -1,5 +1,10 @@
+import {
+  Delete02Icon,
+  EllipsisIcon,
+  FolderOpenIcon,
+  InternetIcon,
+} from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
-import { EllipsisIcon, FolderOpenIcon, GlobeIcon, Trash2Icon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { fileManagerName } from '../../../shared/file-manager'
 import type { SkillPlace } from '../../../shared/skills'
@@ -7,6 +12,7 @@ import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { projectHue } from '../../lib/project-badge'
 import { focusAfterOverlay } from '../../store/app-store'
+import { Icon } from '../icon'
 import { ProjectBadge } from '../project-badge'
 import { Button } from '../ui/button'
 import {
@@ -132,7 +138,7 @@ export function SkillMenu({
         }
         data-testid="skill-menu"
       >
-        <EllipsisIcon />
+        <Icon icon={EllipsisIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
@@ -143,7 +149,7 @@ export function SkillMenu({
         {onReveal && (
           <>
             <DropdownMenuItem onClick={onReveal} data-testid="skill-reveal">
-              <FolderOpenIcon />
+              <Icon icon={FolderOpenIcon} />
               {t.common.revealIn(fileManagerName(api.platform))}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -155,7 +161,7 @@ export function SkillMenu({
           onClick={onRemove}
           data-testid="skill-remove"
         >
-          <Trash2Icon />
+          <Icon icon={Delete02Icon} />
           {t.common.remove}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -179,7 +185,7 @@ export function PlaceMark({ place }: { place: SkillPlace }) {
       aria-hidden
       className="grid size-4 shrink-0 place-items-center rounded-[28%] bg-foreground/[0.07] text-foreground"
     >
-      <GlobeIcon className="size-2.5" />
+      <Icon icon={InternetIcon} className="size-2.5" />
     </span>
   )
 }

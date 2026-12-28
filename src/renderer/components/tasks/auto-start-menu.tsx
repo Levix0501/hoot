@@ -1,8 +1,9 @@
-import { ListVideoIcon } from 'lucide-react'
+import { ListVideoIcon } from '@hugeicons/core-free-icons'
 import { AUTO_START_LIMITS, AUTO_START_OFF } from '../../../shared/auto-start'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useWorkQueue } from '../../store/work-queue-store'
+import { Icon } from '../icon'
 import { BUTTON_CLASS } from '../navigation-button'
 import { Button } from '../ui/button'
 import {
@@ -45,7 +46,7 @@ export function AutoStartMenu() {
             />
           }
         >
-          <ListVideoIcon data-icon={on ? 'inline-start' : undefined} />
+          <Icon icon={ListVideoIcon} data-icon={on ? 'inline-start' : undefined} />
           {on && <span className="tabular-nums">{limit}</span>}
         </TooltipTrigger>
         <TooltipContent side="bottom">{t.tasks.autoStart}</TooltipContent>

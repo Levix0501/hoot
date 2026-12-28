@@ -1,5 +1,5 @@
+import { ArrowLeft02Icon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
-import { ArrowLeftIcon } from 'lucide-react'
 import { searchable } from '../../../shared/search'
 import {
   placeHasSkill,
@@ -9,6 +9,7 @@ import {
 } from '../../../shared/skills'
 import { useMessages } from '../../lib/messages'
 import { useSkills } from '../../store/skills-store'
+import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
 import { Label } from '../ui/label'
@@ -99,7 +100,7 @@ export function Found({
           onClick={onBack}
           data-testid="add-skills-back"
         >
-          <ArrowLeftIcon />
+          <Icon icon={ArrowLeft02Icon} />
         </Button>
         <SourceName {...source} testId="skills-found-source" />
       </div>

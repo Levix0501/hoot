@@ -3,7 +3,8 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cn } from 'cn'
 
 import { Button } from '@/components/ui/button'
-import { XIcon } from 'lucide-react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useMessages } from '../../lib/messages'
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -65,7 +66,7 @@ function DialogContent({
             data-slot="dialog-close"
             render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
           >
-            <XIcon />
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
             {/* Hoot: in the language the page shows in. */}
             <span className="sr-only">{t.common.close}</span>
           </DialogPrimitive.Close>

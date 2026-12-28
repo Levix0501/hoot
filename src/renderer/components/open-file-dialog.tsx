@@ -1,4 +1,4 @@
-import { SearchIcon } from 'lucide-react'
+import { SearchIcon } from '@hugeicons/core-free-icons'
 import {
   useEffect,
   useId,
@@ -15,6 +15,7 @@ import { useMessages } from '../lib/messages'
 import { pastedFilePath } from '../lib/pasted-file'
 import { focusAfterOverlay, useAppStore } from '../store/app-store'
 import { lookAtFolder, useFolderListing } from '../store/folder-listing'
+import { Icon } from './icon'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 
 /**
@@ -110,7 +111,7 @@ function FileFinder({ folder, onPick }: { folder: PanelFolder; onPick: (path: st
   return (
     <>
       <label className="flex h-12 items-center gap-2.5 border-b px-4">
-        <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+        <Icon icon={SearchIcon} className="size-4 shrink-0 text-muted-foreground" />
         <input
           autoFocus
           value={text}

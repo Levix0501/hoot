@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@hugeicons/core-free-icons':
+        specifier: ^4.5.2
+        version: 4.5.2
+      '@hugeicons/react-native':
+        specifier: ^1.0.18
+        version: 1.0.18(react-native-svg@15.16.0(react-native@0.88.2(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
@@ -648,6 +654,16 @@ packages:
   '@expo/xcpretty@4.4.7':
     resolution: {integrity: sha512-EbxYllZ7/ozONVZd425cm4XnolfW+AmSFT5aP7Jdno6oc3WrYQcHz2CO20z/2rwWwYgztmV2PXvYH+BQ8YFjqg==}
     hasBin: true
+
+  '@hugeicons/core-free-icons@4.5.2':
+    resolution: {integrity: sha512-0c7HkO43UsyVca3NNXELOdH0NA0RMe8Wflvp/RZYImwXOHbtk3+CQK0jkOAsjnicxI91fzaYDf1I7CxJxrKfLg==}
+
+  '@hugeicons/react-native@1.0.18':
+    resolution: {integrity: sha512-rh09n2m+XIDl4CoLlUJtjqJGTLyTOHW9zox9MtWT//eBLTmaFqBDBMrP5UG1lINFmKzv9wxTYZ8cN1Qoa02X2g==}
+    peerDependencies:
+      react: '>=16.0.0'
+      react-native: '>=0.60.0'
+      react-native-svg: '>=12.0.0'
 
   '@isaacs/ttlcache@1.4.1':
     resolution: {integrity: sha512-RQgQ4uQ+pLbqXfOmieB91ejmLwvSgv9nLx6sT6sD83s7umBypgg+OIBOBbEUiJXrfpnp9j0mRhYYdzp9uqq3lA==}
@@ -3453,6 +3469,14 @@ snapshots:
       '@babel/code-frame': 7.29.17
       chalk: 4.1.2
       js-yaml: 4.3.3
+
+  '@hugeicons/core-free-icons@4.5.2': {}
+
+  '@hugeicons/react-native@1.0.18(react-native-svg@15.16.0(react-native@0.88.2(@types/react@19.3.4)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)':
+    dependencies:
+      react: 19.3.0
+      react-native: 0.88.2(@types/react@19.3.4)(react@19.3.0)
+      react-native-svg: 15.16.0(react-native@0.88.2(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
 
   '@isaacs/ttlcache@1.4.1': {}
 

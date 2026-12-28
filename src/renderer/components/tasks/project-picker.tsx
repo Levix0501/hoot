@@ -1,10 +1,11 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react'
-import { PlusIcon, SearchIcon } from 'lucide-react'
+import { PlusSignIcon, SearchIcon } from '@hugeicons/core-free-icons'
 import { useMemo, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import type { ProjectIcon } from '../../../shared/project-icons'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
+import { Icon } from '../icon'
 import { ProjectGlyph } from '../project-glyph'
 import {
   Combobox,
@@ -81,7 +82,7 @@ function AddProjectItem({ aimed, onAim }: { aimed: boolean; onAim(): void }) {
       className={cn(!found && !aimed && 'data-highlighted:bg-transparent')}
       data-testid="task-add-project"
     >
-      <PlusIcon className="text-muted-foreground" />
+      <Icon icon={PlusSignIcon} className="text-muted-foreground" />
       {t.tasks.addProject}
     </ComboboxItem>
   )
@@ -141,7 +142,7 @@ export function ProjectPicker({
         data-testid="task-project-picker"
       >
         <label className="flex h-9 shrink-0 items-center gap-2 px-2.5 text-sm">
-          <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+          <Icon icon={SearchIcon} className="size-4 shrink-0 text-muted-foreground" />
           <ProjectSearch aimed={aimed} onAim={aim} />
         </label>
         <ComboboxSeparator className="mx-3 my-0" />

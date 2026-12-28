@@ -1,21 +1,23 @@
 import {
   ArchiveIcon,
-  ArrowLeftIcon,
+  ArrowLeft02Icon,
   BotIcon,
-  GlobeIcon,
-  InfoIcon,
-  KeyRoundIcon,
+  ComputerIcon,
+  InformationCircleIcon,
+  InternetIcon,
+  Key01Icon,
   LibraryIcon,
-  MonitorIcon,
   ScrollTextIcon,
   SunMoonIcon,
-} from 'lucide-react'
-import { useEffect, useId, type ComponentType } from 'react'
+} from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
+import { useEffect, useId } from 'react'
 import type { Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore, type SettingsSection } from '../../store/app-store'
+import { Icon } from '../icon'
 import { CARD_CLASS } from '../main-card'
 import {
   Sidebar,
@@ -39,7 +41,7 @@ import { SkillsPage } from './skills-page'
 
 interface SectionGroup {
   id: keyof Messages['settings']['groups']
-  sections: ReadonlyArray<{ id: SettingsSection; icon: ComponentType }>
+  sections: ReadonlyArray<{ id: SettingsSection; icon: IconSvgElement }>
 }
 
 /**
@@ -51,15 +53,15 @@ const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
     id: 'general',
     sections: [
       { id: 'appearance', icon: SunMoonIcon },
-      { id: 'computers', icon: MonitorIcon },
-      { id: 'browser', icon: GlobeIcon },
+      { id: 'computers', icon: ComputerIcon },
+      { id: 'browser', icon: InternetIcon },
     ],
   },
   {
     id: 'ai',
     sections: [
       ...(api.manageAgents ? [{ id: 'agents' as const, icon: BotIcon }] : []),
-      { id: 'providers', icon: KeyRoundIcon },
+      { id: 'providers', icon: Key01Icon },
       { id: 'skills', icon: LibraryIcon },
       { id: 'prompts', icon: ScrollTextIcon },
     ],
@@ -68,7 +70,7 @@ const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
     id: 'other',
     sections: [
       { id: 'archive', icon: ArchiveIcon },
-      { id: 'about', icon: InfoIcon },
+      { id: 'about', icon: InformationCircleIcon },
     ],
   },
 ]
@@ -143,7 +145,7 @@ function SettingsNavigation() {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton onClick={leaveSettings} data-testid="settings-back-to-app">
-                <ArrowLeftIcon />
+                <Icon icon={ArrowLeft02Icon} />
                 <span>{t.settings.backToApp}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
@@ -159,7 +161,7 @@ function SettingsNavigation() {
               selected page's row and a hovered one next to it don't run together.
             */}
             <SidebarMenu aria-labelledby={`${titleId}-${group.id}`} className="gap-1">
-              {group.sections.map(({ id, icon: Icon }) => (
+              {group.sections.map(({ id, icon }) => (
                 <SidebarMenuItem key={id}>
                   <SidebarMenuButton
                     isActive={id === section}
@@ -167,7 +169,7 @@ function SettingsNavigation() {
                     onClick={() => selectSection(id)}
                     data-testid={`settings-${id}`}
                   >
-                    <Icon />
+                    <Icon icon={icon} />
                     <span>{t.settings.nav[id]}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

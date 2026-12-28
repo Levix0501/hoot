@@ -1,12 +1,12 @@
-import { FileTree } from '@pierre/trees/react'
 import {
   CornerDownLeftIcon,
-  DeleteIcon,
+  Delete02Icon,
+  Edit03Icon,
+  Eraser01Icon,
   FilePlusIcon,
   FolderPlusIcon,
-  PencilIcon,
-  Trash2Icon,
-} from 'lucide-react'
+} from '@hugeicons/core-free-icons'
+import { FileTree } from '@pierre/trees/react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { folderAt, isFolderPath, type PanelFolder } from '../../../shared/files'
 import { folderName } from '../../../shared/paths'
@@ -16,6 +16,7 @@ import { useMessages } from '../../lib/messages'
 import { listedProject } from '../../lib/sidebar-project'
 import { placeBranch, useAppStore } from '../../store/app-store'
 import { folderTree, requestOpenFile, useFilesStore } from '../../store/files-store'
+import { Icon } from '../icon'
 import { ProjectGlyph } from '../project-glyph'
 import {
   ContextMenu,
@@ -354,14 +355,14 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
             onClick={() => openField(() => void tree.startCreating('file', folderAt(menu.entry)))}
             data-testid="file-tree-new-file"
           >
-            <FilePlusIcon />
+            <Icon icon={FilePlusIcon} />
             {t.files.newFile}
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => openField(() => void tree.startCreating('folder', folderAt(menu.entry)))}
             data-testid="file-tree-new-folder"
           >
-            <FolderPlusIcon />
+            <Icon icon={FolderPlusIcon} />
             {t.files.newFolder}
           </ContextMenuItem>
           <ContextMenuSeparator />
@@ -376,11 +377,11 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
                 }}
                 data-testid="file-tree-rename"
               >
-                <PencilIcon />
+                <Icon icon={Edit03Icon} />
                 {t.files.rename}
                 <ContextMenuShortcut className="flex items-center">
                   {api.primaryModifier === 'meta' ? (
-                    <CornerDownLeftIcon className="size-3.5" />
+                    <Icon icon={CornerDownLeftIcon} className="size-3.5" />
                   ) : (
                     'F2'
                   )}
@@ -394,12 +395,12 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
                 }}
                 data-testid="file-tree-delete"
               >
-                <Trash2Icon />
+                <Icon icon={Delete02Icon} />
                 {t.files.delete}
                 <ContextMenuShortcut className="flex items-center">
                   {api.primaryModifier === 'meta' ? (
                     <>
-                      ⌘<DeleteIcon className="size-3.5" />
+                      ⌘<Icon icon={Eraser01Icon} className="size-3.5" />
                     </>
                   ) : (
                     'Delete'

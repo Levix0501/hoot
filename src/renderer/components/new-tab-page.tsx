@@ -1,4 +1,4 @@
-import { BotIcon, FilePlusIcon, GlobeIcon, SearchIcon } from 'lucide-react'
+import { BotIcon, FilePlusIcon, InternetIcon, SearchIcon } from '@hugeicons/core-free-icons'
 import { useLayoutEffect, type KeyboardEvent, type ReactNode } from 'react'
 import type { PanelFolder } from '../../shared/files'
 import { isRemotePath, parseRemotePath } from '../../shared/remote'
@@ -12,6 +12,7 @@ import { useFilesStore } from '../store/files-store'
 import { lookAtFolder } from '../store/folder-listing'
 import { tabStrip } from '../store/session-order'
 import { computerConnectionText } from './computer-group'
+import { Icon } from './icon'
 import { MarkedAgentIcon } from './provider-icon'
 import { ToolIcon } from './tool-icon'
 import { Kbd } from './ui/kbd'
@@ -200,7 +201,9 @@ export function NewTabPage({
   if (agents?.length === 0 && !isRemote) {
     sessions.push({
       id: 'set-up',
-      label: <OfferLabel icon={<BotIcon className="size-4" />} name={t.common.setUpAgent} />,
+      label: (
+        <OfferLabel icon={<Icon icon={BotIcon} className="size-4" />} name={t.common.setUpAgent} />
+      ),
       open: () => showSettings('agents'),
     })
   }
@@ -217,17 +220,29 @@ export function NewTabPage({
     },
     {
       id: 'browser',
-      label: <OfferLabel icon={<GlobeIcon className="size-4" />} name={t.newTab.browser} />,
+      label: (
+        <OfferLabel
+          icon={<Icon icon={InternetIcon} className="size-4" />}
+          name={t.newTab.browser}
+        />
+      ),
       open: () => openBrowser(folder, null, { focus: true }),
     },
     {
       id: 'new-markdown',
-      label: <OfferLabel icon={<FilePlusIcon className="size-4" />} name={t.newTab.newMarkdown} />,
+      label: (
+        <OfferLabel
+          icon={<Icon icon={FilePlusIcon} className="size-4" />}
+          name={t.newTab.newMarkdown}
+        />
+      ),
       open: () => void make(newMarkdown),
     },
     {
       id: 'open-file',
-      label: <OfferLabel icon={<SearchIcon className="size-4" />} name={t.newTab.openFile} />,
+      label: (
+        <OfferLabel icon={<Icon icon={SearchIcon} className="size-4" />} name={t.newTab.openFile} />
+      ),
       open: () => startOpeningFile(folder, paneId),
       prepare: () => lookAtFolder(folder),
     },

@@ -1,4 +1,4 @@
-import { ArrowUpIcon, SquareIcon } from 'lucide-react'
+import { ArrowUp02Icon, StopIcon } from '@hugeicons/core-free-icons'
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { matchingCommands, type ChatViewCommand } from '../../../shared/chat-view'
 import { picturesOf, withPictures } from '../../../shared/claude-conversation'
@@ -11,6 +11,7 @@ import {
   stopChatTurn,
   useChatViews,
 } from '../../store/chat-view-store'
+import { Icon } from '../icon'
 import {
   InputGroup,
   InputGroupAddon,
@@ -136,7 +137,7 @@ export function Composer({ sessionId, working }: { sessionId: string; working: b
               onClick={() => stopChatTurn(sessionId)}
               data-testid="chat-stop"
             >
-              <SquareIcon className="size-3 fill-current" />
+              <Icon icon={StopIcon} className="size-3 fill-current" />
             </InputGroupButton>
           ) : (
             <InputGroupButton
@@ -148,7 +149,7 @@ export function Composer({ sessionId, working }: { sessionId: string; working: b
               onClick={() => sendChatMessage(sessionId)}
               data-testid="chat-send"
             >
-              <ArrowUpIcon />
+              <Icon icon={ArrowUp02Icon} />
             </InputGroupButton>
           )}
         </InputGroupAddon>

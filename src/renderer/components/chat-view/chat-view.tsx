@@ -10,9 +10,9 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
-import { claudeAskCard } from '../../../shared/claude-conversation'
 import { getTool } from '../../../shared/tools'
 import { api } from '../../lib/api'
+import { CHAT_READERS } from '../../lib/chat-readers'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import type { UiSession } from '../../store/app-store'
@@ -69,9 +69,13 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   const { chatView } = useMessages()
   const { id } = session
   const view = useChatViews((state) => state.views[id])
+  const tool = view?.tool ?? null
   const page = useRef<HTMLElement>(null)
   const ask = view?.content.asks[0]
-  const card = useMemo(() => (ask === undefined ? null : claudeAskCard(ask)), [ask])
+  const card = useMemo(
+    () => (ask === undefined || tool === null ? null : CHAT_READERS[tool].askCard(ask)),
+    [ask, tool],
+  )
   const waitsElsewhere = useLasting(
     view?.content.status === 'waiting' && ask === undefined,
     UNKNOWN_ASK_MS,
@@ -89,7 +93,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     if (before === null || free) chatField(id)?.focus({ preventScroll: true })
   }, [focused, field, id])
 
-  if (view === undefined) return null
+  if (view === undefined || tool === null) return null
   const { turn } = view.content
   const folder = session.worktreePath ?? session.projectRoot
 
@@ -146,7 +150,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
       data-chat-view={id}
       data-testid="chat-view"
     >
-      <Conversation sessionId={id} view={view} folder={folder} />
+      <Conversation sessionId={id} tool={tool} view={view} folder={folder} />
       <div className="mx-auto w-full max-w-3xl shrink-0 px-5 pb-2">
         {ask !== undefined && card !== null ? (
           <AskCard
@@ -172,7 +176,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
             </Button>
           </div>
         ) : (
-          <Composer sessionId={id} working={turn !== null} />
+          <Composer sessionId={id} tool={tool} working={turn !== null} />
         )}
       </div>
     </section>

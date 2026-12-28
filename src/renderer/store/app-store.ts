@@ -313,6 +313,8 @@ export interface UiSession {
    * is grey and its terminal takes no input until the computer is back.
    */
   offline: boolean
+  /** See `SessionInfo.chatView`. */
+  chatView?: true
   /** The name the user gave the session, if any. */
   customName: string | null
   /**
@@ -3825,6 +3827,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             exit: info.exit,
             program: info.program,
             ...(info.providerId === null ? {} : { providerId: info.providerId }),
+            ...(info.chatView && { chatView: info.chatView }),
             ...afterStarted(session, info.sentFirstMessage),
           }),
         }))
@@ -4656,6 +4659,7 @@ export const useAppStore = create<AppState>()((set, get) => {
             sessions: updateSession(state.sessions, id, {
               status: result.session.status,
               exit: result.session.exit,
+              ...(result.session.chatView && { chatView: result.session.chatView }),
               ...afterStarted(started, result.session.sentFirstMessage),
             }),
           }))

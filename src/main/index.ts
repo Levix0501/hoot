@@ -20,6 +20,7 @@ import {
 import { autoUpdater } from 'electron-updater'
 import { lowestEffortOf } from '../shared/agent-models'
 import { agentsMayBrowse } from '../shared/browser'
+import type { ChatViewEvent } from '../shared/chat-view'
 import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
@@ -28,6 +29,7 @@ import { ALL_MESSAGES } from '../shared/i18n/all-messages'
 import type { LanguageState } from '../shared/i18n/languages'
 import { messages, onLanguageChanged, showMessages } from '../shared/i18n/messages'
 import { ISSUE_MEDIA_SCHEME } from '../shared/issue-media'
+import { ProgramStatusRecords } from '../shared/program-status'
 import {
   agentName,
   bareModel,
@@ -52,7 +54,7 @@ import {
 import { systemFolders } from './agents/agent-command'
 import { AgentService } from './agents/agent-service'
 import { claudeManagedSettingsPath, readClaudeLaunchOptions } from './agents/claude-options'
-import { readCodexConfig, readCodexLaunchOptions } from './agents/codex-options'
+import { readCodexConfig, readCodexLaunchOptions, readCodexTrust } from './agents/codex-options'
 import { readAntigravityLaunchOptions } from './agents/antigravity'
 import { readPiLaunchOptions } from './agents/pi'
 import { fetchAgentRelease } from './agents/latest-version'
@@ -144,6 +146,8 @@ import {
 } from './session/launch'
 import { agentSkillsFolder, antigravityHooksFolder } from './session/antigravity-hooks'
 import { ChatViews } from './session/chat-views'
+import { CodexChats } from './session/codex-chats'
+import { connectToCodex } from './session/codex-client'
 import {
   ClaudeCodePlugin,
   claudeCodeChatPluginFolder,
@@ -155,6 +159,7 @@ import {
 } from './session/claude-code-plugin'
 import { openCodePluginFolder } from './session/opencode-plugin'
 import { piExtensionFile } from './session/pi-extension'
+import { allChats } from './session/session-chats'
 import { SessionError, SessionManager } from './session/session-manager'
 import { builtInSkills, SessionSkills } from './session/session-skills'
 import { SessionStartRequests } from './session/session-starts'
@@ -613,7 +618,7 @@ function writeOpenCodeConfig(): void {
 }
 const sessions: SessionManager = new SessionManager({
   host: ptyHost,
-  resolveLaunch: async (toolId, cwd, issue, givenChat, agent, sessionId) => {
+  resolveLaunch: async (toolId, cwd, issue, givenChat, agent, sessionId, projectRoot) => {
     // Not while the agent's files are being replaced, as an update does.
     if (toolId !== 'shell') await agents.ready(toolId)
     const agentVersion = launchVersions()
@@ -624,6 +629,7 @@ const sessions: SessionManager = new SessionManager({
         : { chat: givenChat, server: null }
     return resolveLaunch(
       {
+        projectRoot,
         shell,
         baseEnv,
         home: os.homedir(),
@@ -647,6 +653,7 @@ const sessions: SessionManager = new SessionManager({
         catalogs: () => modelsDev.catalogs(),
         codexCatalogSupport,
         codexNamesCatalog: async (env) => (await readCodexConfig(env, os.homedir())).hasCatalog,
+        codexTrust: (env, folders) => readCodexTrust(env, os.homedir(), folders),
         settingsFolder: sessionSettingsFolder,
         hoot: { ...resources.hootCli, sessionId },
         claudeCodePlugin: (env) => claudeCodePlugin.folderFor(env, resources.skills),
@@ -1550,19 +1557,48 @@ function startWithDatabase(database: DatabaseSync): void {
     if (chatId !== null) chats.typed(chatId, id, data)
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
-  // The sessions shown as a chat, by the plugin in each and the window.
-  const chatViews = new ChatViews({
+  // The sessions shown as a chat: Claude Code's by the plugin in each, and
+  // Codex's by the server each has.
+  const tellChatView = (id: string, events: ChatViewEvent[]) =>
+    getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events)
+  const claudeChats = new ChatViews({
     write: (id, data) => sessions.write(id, data, false),
     typed: (id, text) => {
       const chatId = sessions.savedSessionIdOf(id)
       if (chatId !== null) chats.typed(chatId, id, text)
     },
-    tell: (id, events) => getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events),
+    tell: tellChatView,
   })
+  const codexChats = new CodexChats({
+    connect: (socket, listener) => connectToCodex(socket, listener, app.getVersion()),
+    write: (id, data) => sessions.write(id, data, false),
+    programState: async (id) => {
+      const kept = (await sessions.getSnapshot(id, true))?.programStatus
+      return kept === undefined ? null : ProgramStatusRecords.from(kept.records).status
+    },
+    tell: tellChatView,
+  })
+  const followCodex = (id: string, found: boolean) => {
+    const server = sessions.codexServerOf(id)
+    if (server !== null) codexChats.follow(id, server, found)
+  }
+  sessions.on('started', (session) => followCodex(session.id, false))
+  sessions.on('restored', (restored) => {
+    for (const { id, status } of restored) if (status === 'running') followCodex(id, true)
+  })
+  sessions.on('data', (id, data) => codexChats.terminalWrote(id, data))
+  sessions.on('hook-event', (id, { event, subagent, conversationId }) => {
+    if (event !== 'UserPromptSubmit' || subagent || !conversationId) return
+    codexChats.conversationReported(id, conversationId)
+  })
+  const forgetChat = (id: string) => {
+    claudeChats.forget(id)
+    codexChats.forget(id)
+  }
   sessions.on('updated', (session) => {
-    if (session.status === 'exited') chatViews.forget(session.id)
+    if (session.status === 'exited') forgetChat(session.id)
   })
-  sessions.on('closed', (session) => chatViews.forget(session.id))
+  sessions.on('closed', (session) => forgetChat(session.id))
 
   const currentHostStatus = () => ptyHost.getStatus(sessions.runningCount(), sessions.totalCount())
   const hostStatusListeners = new Set<(status: ReturnType<typeof currentHostStatus>) => void>()
@@ -1726,7 +1762,7 @@ function startWithDatabase(database: DatabaseSync): void {
     updates,
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
-    chatViews,
+    chatViews: allChats(claudeChats, codexChats),
     worktrees: worktreeService,
     worktreeMerges,
     projectFolders: folders,
@@ -1779,7 +1815,7 @@ function startWithDatabase(database: DatabaseSync): void {
     hookEvent: (sessionId, report) => sessions.reportHookEvent(sessionId, report),
     browser: browserPages,
     agentsMayBrowse: () => agentsMayBrowse(builtins.all()),
-    chatViews,
+    chatViews: claudeChats,
   })
   hootServer.start().catch((error: unknown) => {
     console.error(`Could not listen for hoot on ${baseHootCli.socket}:`, error)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { InfoBarReport } from '../../shared/info-bar'
+import type { ToolId } from '../../shared/tools'
 import type { SystemMemory } from '../../shared/usage'
 import { api } from '../lib/api'
 import {
@@ -153,7 +154,7 @@ function Meter({
   )
 }
 
-/** What the bar shows: the model and effort level, how full the context window is, and the memory in use. */
+/** The model and effort level, how full the context window is, and the memory in use. */
 function Contents({ contents }: { contents: InfoBarContents }) {
   const t = useMessages()
   const { model, effort, context, memory } = contents
@@ -186,6 +187,17 @@ function Contents({ contents }: { contents: InfoBarContents }) {
   )
 }
 
+/**
+ * What a Claude Code session's bar shows, as the plugin Hoot gives Claude
+ * Code reports it (see `InfoBarReport`), with how much of the computer's
+ * memory is in use: all of it at once, once all of it is known (see
+ * `infoBarContents`).
+ */
+function Report({ sessionId }: { sessionId: string }) {
+  const contents = infoBarContents(useInfoBarReport(sessionId), useSystemMemory())
+  return contents !== null && <Contents contents={contents} />
+}
+
 /** What shows a session as its terminal or as a chat; nothing for one that has no chat. */
 function ViewSwitch({ sessionId }: { sessionId: string }) {
   const t = useMessages()
@@ -212,18 +224,15 @@ function ViewSwitch({ sessionId }: { sessionId: string }) {
 }
 
 /**
- * The bar under a Claude Code session's terminal, or its chat: the model the
- * session runs and its effort level, and how full its context window is, as
- * the plugin Hoot gives Claude Code reports them (see `InfoBarReport`), then
- * how much of the computer's memory is in use. All of it shows at once, once
- * all of it is known (see `infoBarContents`), lined up with the terminal's
- * text; at the bar's end is what switches between the two (see
- * `ViewSwitch`). It is as high as the sidebar's footer, so that at the
- * window's bottom it lines up with Settings. Shown for one session only: a
- * bar for another session is another bar, keyed by it.
+ * The bar under a session's terminal, or its chat: for Claude Code the model
+ * the session runs and its effort level, how full its context window is, and
+ * the memory in use (see `Report`), lined up with the terminal's text; at
+ * the bar's end what switches between the two (see `ViewSwitch`). It is as
+ * high as the sidebar's footer, so that at the window's bottom it lines up
+ * with Settings. Shown for one session only: a bar for another session is
+ * another bar, keyed by it.
  */
-export function InfoBar({ sessionId }: { sessionId: string }) {
-  const contents = infoBarContents(useInfoBarReport(sessionId), useSystemMemory())
+export function InfoBar({ sessionId, toolId }: { sessionId: string; toolId: ToolId }) {
   return (
     <div
       className="flex h-11.5 shrink-0 items-center gap-4 bg-background pr-2 pl-3.5 text-[13px] text-muted-foreground"
@@ -231,7 +240,7 @@ export function InfoBar({ sessionId }: { sessionId: string }) {
     >
       {/* One line high: what has no room on it goes to the next, out of sight, so none is cut. */}
       <div className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-4 overflow-hidden">
-        {contents !== null && <Contents contents={contents} />}
+        {toolId === 'claude' && <Report sessionId={sessionId} />}
       </div>
       <ViewSwitch sessionId={sessionId} />
     </div>

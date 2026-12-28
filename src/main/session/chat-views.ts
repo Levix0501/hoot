@@ -9,6 +9,7 @@ import type {
 } from '../../shared/chat-view'
 import { claudeDecision } from '../../shared/claude-conversation'
 import type { ChatViewState } from '../../shared/ipc'
+import type { SessionChats } from './session-chats'
 
 /**
  * What the plugin of a session's chat view asks for (see `NextRequest` in
@@ -122,7 +123,7 @@ const inputBox = z.object({ text: z.string(), submitted: z.number() })
 type InputBox = z.infer<typeof inputBox>
 
 /** A plugin that is connected, for its session. */
-interface Link extends Omit<ChatViewState, 'asks'> {
+interface Link extends Omit<ChatViewState, 'tool' | 'asks'> {
   connection: number
   /** Its request that waits for something to do, with the view it feeds. */
   request: { view: number | null; answer(next: ChatViewNextAnswer): void } | null
@@ -149,15 +150,15 @@ export interface ChatViewsOptions {
 }
 
 /**
- * The chat views of the sessions, each between the plugin that runs in its
- * session's Claude Code and the window: the plugin asks over and over what
+ * The chat views of the Claude Code sessions, each between the plugin that
+ * runs in its session and the window: the plugin asks over and over what
  * to do, and tells of the conversation while the window shows it; the
  * messages the user writes there go into Claude Code's own input box, and
  * are sent with Enter, as if typed in the terminal; and what Claude Code
  * asks to be allowed waits, in a hook, for an answer from there, while its
  * terminal asks the same.
  */
-export class ChatViews {
+export class ChatViews implements SessionChats {
   private readonly links = new Map<string, Link>()
   /** The views the window shows, by their sessions. */
   private readonly views = new Map<string, { id: number; rows: number }>()
@@ -167,12 +168,11 @@ export class ChatViews {
 
   constructor(private readonly options: ChatViewsOptions) {}
 
-  /** The sessions that can be shown as a chat now, with what each does. */
   list(): Record<string, ChatViewState> {
     return Object.fromEntries(
       [...this.links].map(([sessionId, { status, waitingFor, turn }]) => [
         sessionId,
-        { status, waitingFor, turn, asks: this.asksOf(sessionId) },
+        { tool: 'claude', status, waitingFor, turn, asks: this.asksOf(sessionId) },
       ]),
     )
   }
@@ -263,29 +263,25 @@ export class ChatViews {
     })
   }
 
-  /** The window shows a session's chat, or asks for more of it: from its last `rows` rows on. */
   open(sessionId: string, rows: number): void {
     this.views.set(sessionId, { id: (this.lastId += 1), rows })
     this.wake(sessionId)
   }
 
-  /** The window shows the session's chat no more. */
   close(sessionId: string): void {
     this.views.delete(sessionId)
     this.wake(sessionId)
   }
 
-  /** The text in a session's input box; `null` where it cannot be read. */
   async draft(sessionId: string): Promise<string | null> {
     return (await this.box(sessionId))?.text ?? null
   }
 
-  /** Puts a text in a session's input box in place of what it has, and tells whether it took it. */
   async setDraft(sessionId: string, text: string): Promise<boolean> {
     return (await this.fill(sessionId, text)) !== null
   }
 
-  /** Sends a message, as typed into the session's input box. */
+  /** Types it into the session's input box. */
   async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
     // With the caret at its start: after the name of a file Enter completes that, and after a backslash it starts a new line.
     const filled = await this.fill(sessionId, text, 0)
@@ -302,7 +298,7 @@ export class ChatViews {
     return 'unsent'
   }
 
-  /** Stops the turn that runs, as Escape does in the terminal; one that does not end by it is ended. */
+  /** One that does not end by the Escape is ended. */
   async stop(sessionId: string): Promise<void> {
     const turn = this.links.get(sessionId)?.turn ?? null
     if (turn === null) return
@@ -313,7 +309,6 @@ export class ChatViews {
     await this.command(sessionId, { do: 'abort', turn })
   }
 
-  /** Gives Claude Code the user's answer to what it asked. */
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {
     this.asks
       .get(sessionId)
@@ -321,7 +316,6 @@ export class ChatViews {
       ?.settle(answer)
   }
 
-  /** The commands a session takes as messages that start with a slash. */
   async commands(sessionId: string): Promise<ChatViewCommand[]> {
     const listed = z
       .array(z.object({ name: z.string(), description: z.string().catch('') }))
@@ -383,7 +377,7 @@ export class ChatViews {
       gone: null,
     }
     this.links.set(sessionId, link)
-    if (before === undefined) this.options.tell(sessionId, [{ type: 'available', available: true }])
+    if (before === undefined) this.options.tell(sessionId, [{ type: 'available', tool: 'claude' }])
     else this.drop(before)
     return link
   }
@@ -393,7 +387,7 @@ export class ChatViews {
     this.links.delete(sessionId)
     this.drop(link)
     this.release(sessionId)
-    this.options.tell(sessionId, [{ type: 'available', available: false }])
+    this.options.tell(sessionId, [{ type: 'available', tool: null }])
   }
 
   /** Ends what waits for a plugin that is gone. */
@@ -406,7 +400,7 @@ export class ChatViews {
   private changed(
     sessionId: string,
     link: Link,
-    { status, waitingFor, turn }: Omit<ChatViewState, 'asks'>,
+    { status, waitingFor, turn }: Omit<ChatViewState, 'tool' | 'asks'>,
   ): void {
     // Whatever it waited for was answered: here, or in the terminal, whose hooks wait on.
     if (link.status === 'waiting' && status !== 'waiting') this.release(sessionId)

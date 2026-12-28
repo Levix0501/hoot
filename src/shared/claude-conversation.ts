@@ -16,73 +16,24 @@ import type {
   ToolCall,
   ToolPart,
 } from './chat-view'
-import { issueMediaPathType } from './issue-media'
-
-type Fields = Readonly<Record<string, unknown>>
-
-function fieldsOf(value: unknown): Fields {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Fields)
-    : {}
-}
-
-function listOf(value: unknown): Fields[] {
-  return Array.isArray(value) ? value.map(fieldsOf) : []
-}
-
-function textOf(value: unknown): string {
-  return typeof value === 'string' ? value : ''
-}
+import {
+  fieldsOf,
+  firstLine,
+  inputPart,
+  itemsOf,
+  lineCount,
+  listOf,
+  plain,
+  subjectOf,
+  textOf,
+  type Fields,
+} from './conversation-parts'
 
 /** What `<tag>` holds in `text`, trimmed; `null` where there is none. */
 function tagged(text: string, tag: string): string | null {
   const start = text.indexOf(`<${tag}>`)
   const end = text.indexOf(`</${tag}>`, start)
   return start === -1 || end === -1 ? null : text.slice(start + tag.length + 2, end).trim()
-}
-
-/** What a terminal would show of `text`: without the sequences that color it. */
-function plain(text: string): string {
-  // oxlint-disable-next-line no-control-regex
-  return text.replace(/\x1b\[[0-9;?<=>]*[ -/]*[@-~]/g, '')
-}
-
-/**
- * Whether Claude Code looks at the file at `path`, a whole path, as a picture
- * where a message names it (see `withPictures`).
- */
-export function isClaudePicture(path: string): boolean {
-  return (
-    /\.(?:png|jpe?g|gif|webp)$/i.test(path) &&
-    !path.includes('"') &&
-    issueMediaPathType(path) !== null
-  )
-}
-
-/**
- * A message with pictures Claude Code is to look at (see `isClaudePicture`),
- * named after its text as Claude Code reads them there: `@/me/shot.png`, in
- * quotes where the path has a space.
- */
-export function withPictures(text: string, pictures: readonly string[]): string {
-  const names = pictures.map((path) => (/\s/.test(path) ? `@"${path}"` : `@${path}`))
-  return [...(text === '' ? [] : [text]), ...names].join(' ')
-}
-
-/** A file a message names at its end. */
-const LAST_NAMED = /(?:^|\s)@(?:"([^"\n]+)"|([^\s"]+))$/
-
-/** The pictures a message names after its text (see `withPictures`), and its text without them. */
-export function picturesOf(message: string): { text: string; pictures: string[] } {
-  const pictures: string[] = []
-  let text = message
-  for (;;) {
-    const named = LAST_NAMED.exec(text)
-    const path = named?.[1] ?? named?.[2] ?? ''
-    if (named === null || !isClaudePicture(path)) return { text, pictures }
-    pictures.unshift(path)
-    text = text.slice(0, named.index)
-  }
 }
 
 /**
@@ -136,28 +87,10 @@ function userItem(id: string, text: string): ChatViewItem | null {
  * While `busy`, a call nothing came of yet runs.
  */
 export function claudeItems(rows: readonly ChatViewRow[], busy: boolean): ChatViewItem[] {
-  const results = new Map<string, ChatViewToolResult>()
-  for (const row of rows) for (const result of row.results ?? []) results.set(result.id, result)
-  const items: ChatViewItem[] = []
-  for (const row of rows) {
-    if (row.role === 'user') {
-      const item = row.text === '' ? null : userItem(row.id, row.text)
-      if (item !== null) items.push(item)
-      continue
-    }
-    if (row.role === 'notice') {
-      items.push({ kind: 'note', id: row.id, text: plain(row.text) })
-      continue
-    }
-    if (row.text.trim() !== '') items.push({ kind: 'prose', id: row.id, text: row.text })
-    for (const use of row.uses ?? []) {
-      const call = toolCall(use, results.get(use.id) ?? null, busy)
-      const last = items.at(-1)
-      if (last?.kind === 'calls') last.calls.push(call)
-      else items.push({ kind: 'calls', id: use.id, calls: [call] })
-    }
-  }
-  return items
+  return itemsOf(rows, {
+    message: userItem,
+    calls: (use, result) => [toolCall(use, result, busy)],
+  })
 }
 
 /** A tool's name as people read it: an MCP server's says which server it is of. */
@@ -166,33 +99,6 @@ function toolName(name: string): string {
   return prefix === 'mcp' && server !== undefined && rest.length > 0
     ? `${server}: ${rest.join('__')}`
     : name
-}
-
-/** The fields of a tool's input that say what it is called for, the first there is. */
-const SUBJECTS = [
-  'description',
-  'command',
-  'file_path',
-  'notebook_path',
-  'pattern',
-  'query',
-  'url',
-  'skill',
-  'subject',
-  'title',
-  'name',
-  'path',
-  'prompt',
-  'plan',
-]
-
-/** The first line of a text with something on it, without the marks of a heading. */
-function firstLine(text: string): string {
-  return text
-    .trim()
-    .split('\n', 1)[0]!
-    .replace(/^#{1,6}\s+/, '')
-    .trim()
 }
 
 /** A tool call, with what came of it, if anything did yet. */
@@ -204,11 +110,10 @@ export function toolCall(
   const input = fieldsOf(use.input)
   const file = textOf(input.file_path) || textOf(input.notebook_path) || null
   const question = textOf(listOf(input.questions)[0]?.question)
-  const subject = SUBJECTS.map((key) => textOf(input[key])).find((text) => text.trim() !== '')
   return {
     id: use.id,
     name: toolName(use.name),
-    subject: firstLine(file ?? (question || subject) ?? ''),
+    subject: firstLine(file ?? (question || subjectOf(input))),
     file,
     lines: result === null || result.isError ? null : changedLines(use.name, input, result),
     status: result === null ? (busy ? 'running' : 'done') : result.isError ? 'failed' : 'done',
@@ -241,16 +146,11 @@ function changedLines(name: string, input: Fields, result: ChatViewToolResult): 
   const lines = hunksOf(result).flatMap((hunk) => hunk.lines)
   // A new file is all there is to it.
   if (lines.length === 0) {
-    const text = name === 'Write' ? textOf(input.content).replace(/\n$/, '') : ''
-    return text === '' ? null : { added: text.split('\n').length, removed: 0 }
+    const added = name === 'Write' ? lineCount(textOf(input.content)) : 0
+    return added === 0 ? null : { added, removed: 0 }
   }
   const count = (sign: string) => lines.filter((line) => line.startsWith(sign)).length
   return { added: count('+'), removed: count('-') }
-}
-
-/** A tool's input, or some of it, as it is. */
-function inputPart(input: Fields): Extract<ToolPart, { kind: 'code' }> {
-  return { kind: 'code', text: JSON.stringify(input, null, 2), name: 'input.json' }
 }
 
 /** What there is to see of what a tool was given. */
@@ -410,7 +310,7 @@ export function claudeAskCard(ask: ChatViewAsk): AskCard {
   const call = toolCall({ id: String(ask.id), name: ask.tool, input: ask.input }, null, false)
   return {
     kind: 'approval',
-    call: { ...call, parts: [...call.parts, ...unsaidParts(call, ask.input)] },
+    calls: [{ ...call, parts: [...call.parts, ...unsaidParts(call, ask.input)] }],
     always: alwaysAllowed(ask.suggestions),
   }
 }

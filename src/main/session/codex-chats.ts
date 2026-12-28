@@ -1,0 +1,1116 @@
+import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import type {
+  ChatViewAnswer,
+  ChatViewAsk,
+  ChatViewCommand,
+  ChatViewEvent,
+  ChatViewRow,
+  ChatViewSendResult,
+  ChatViewStatus,
+} from '../../shared/chat-view'
+import { picturesOf } from '../../shared/chat-view-pictures'
+import {
+  asksUser,
+  codexAgentName,
+  codexAnswers,
+  codexAsk,
+  codexConversationRows,
+  codexEndRows,
+  codexQuestions,
+  codexReply,
+  codexRows,
+  hasAgentEnded,
+  isCodexText,
+} from '../../shared/codex-conversation'
+import { fieldsOf, listOf, textOf, type Fields } from '../../shared/conversation-parts'
+import type { ChatViewState } from '../../shared/ipc'
+import { parseProgramStatusReport, type ProgramState } from '../../shared/program-status'
+import type { CodexServer } from '../../shared/pty-protocol'
+import { pastedRequest } from '../worktrees/worktree-merges'
+import type { CodexConnection, CodexListener, RequestId } from './codex-client'
+import type { SessionChats } from './session-chats'
+
+/** How many turns of a conversation are read at a time. */
+const TURNS = 20
+/** How often to try to connect to a session's server, and how many times in a row. */
+const CONNECT = { waitMs: 500, tries: 20 }
+/** How often to try to read a conversation whose first turn has just begun, and how many times. */
+const READ = { waitMs: 100, tries: 50 }
+/** How long the server may take to tell that a conversation was gone on with, after Hoot did so. */
+const RESUMED_MS = 1_000
+/** How long what is being written waits for more of it. */
+const WRITTEN_MS = 30
+/** How long a message Codex took has to come into the conversation before it shows as one that waits. */
+const UNREAD_MS = 150
+/** How long the terminal has to take in what was answered elsewhere, before it is looked at. */
+const TERMINAL_MS = 300
+/** Between the Escape that closes a menu of the terminal's and what is done instead of it. */
+const CLOSED_MS = 120
+/** The longest report of a program about itself, of which a part can be at the end of what a terminal wrote (see `parseProgramStatusReport`). */
+const REPORT_LENGTH = 4_096
+
+/** A report of a program about itself, in what a terminal wrote. */
+// oxlint-disable-next-line no-control-regex
+const REPORT = /\x1b\]7501;([^\x07\x1b]*)(?:\x07|\x1b\\)/g
+
+/** Codex's own commands that its app server takes, as Codex describes them. */
+const COMMANDS: readonly ChatViewCommand[] = [
+  {
+    name: 'compact',
+    description: 'summarize conversation to prevent hitting the context limit',
+  },
+  { name: 'review', description: 'review my current changes and find issues' },
+]
+
+/** A conversation the terminal of a session is on. */
+interface Conversation {
+  id: string
+  /** The folder it is about. */
+  folder: string
+}
+
+/** Something Codex asks. */
+interface Pending {
+  /** What the window shows of it; `null` for what only the terminal can answer. */
+  ask: ChatViewAsk | null
+  /**
+   * How it is answered: a request of the server's, by its id and the turn it
+   * is of; a question Codex goes on without an answer to, by its message; or
+   * a plan, by the item it is.
+   */
+  by:
+    | { kind: 'request'; id: RequestId; conversation: string; turn: string }
+    | { kind: 'message' | 'plan'; item: string }
+}
+
+/** Something of a conversation that is told once what began before it is: `null` rows for a text still being written. */
+interface Piece {
+  item: string
+  rows: ChatViewRow[] | null
+  /** What of it is being written. */
+  text: string
+}
+
+/** A message the user sent from the chat that is not in the conversation yet. */
+interface Message {
+  id: string
+  text: string
+  input: readonly unknown[]
+  /** Being sent; taken by Codex, which has yet to read it; or kept until the turn, which takes none, is over. */
+  state: 'sending' | 'sent' | 'kept'
+}
+
+/** A conversation as the window shows it. */
+interface Page {
+  conversation: Conversation
+  /** What happened while it was read, which comes after that; `null` once it was. */
+  held: ((page: Page) => void)[] | null
+  /** Whether it could be read, so that the server tells of it: not before it has a message. */
+  joined: boolean
+  turn: string | null
+  pieces: Piece[]
+  /** The calls that run, by their items' ids. */
+  running: Map<string, Fields>
+  /** The changes Codex is about to make, by their items' ids, also those of its subagents. */
+  changes: Map<string, unknown>
+  /** The subagents, by their conversations. */
+  agents: Map<string, { name: string | null; runs: boolean }>
+  /** The plan the turn made, by its item, if any. */
+  plan: string | null
+  asks: Pending[]
+  /** Has the window told in a moment of what is being written. */
+  timer: NodeJS.Timeout | null
+  /** What the window was told last. */
+  told: { answer: { id: number; text: string } | null; queued: readonly string[] }
+}
+
+/** A session whose terminal is attached to an app server of its own. */
+interface Link {
+  readonly sessionId: string
+  readonly server: CodexServer
+  /** What its terminal wrote last, while Hoot waits for it to be ready; `null` once it was. */
+  output: string | null
+  /** Whether Hoot found it running, or lost it for a while, rather than has just started it. */
+  found: boolean
+  connection: CodexConnection | null
+  conversation: Conversation | null
+  status: ChatViewStatus
+  /** Whether the conversations it begins skip permissions, as it was started to. */
+  skips: boolean
+  /** The conversations Hoot itself has just gone on with, which the server tells of as of those the terminal does. */
+  resumed: Set<string>
+  /** The skills Codex has for the conversation, with the files they are in. */
+  skills: Map<string, string>
+  /** The questions and plans the user was asked, by their items; `null` once answered or put away. */
+  asked: Map<string, Pending | null>
+  /** The messages the user sent that are not in the conversation yet, the first first. */
+  messages: Message[]
+  /**
+   * The review the turn that runs is, if it is one: whether it goes on, so
+   * that what is written is the reviewer's, not the conversation's, and the
+   * rows that tell of it, if Hoot was told as it began.
+   */
+  review: { runs: boolean; rows: ChatViewRow[] } | null
+  /** How many rows the window wants of the conversation; `null` while it does not show it. */
+  rows: number | null
+  page: Page | null
+  /** What the window is to be told of what happens now. */
+  events: ChatViewEvent[]
+  told: Pick<ChatViewState, 'status' | 'turn'> & { asks: readonly Pending[] }
+}
+
+export interface CodexChatsOptions {
+  connect(socket: string, listener: CodexListener): Promise<CodexConnection>
+  /** Types into a session's terminal, as the user would. */
+  write(sessionId: string, data: string): void
+  /** What the terminal of a session says it does. */
+  programState(sessionId: string): Promise<ProgramState | null>
+  /** Tells the window of a session's chat view, what happened at once in one go. */
+  tell(sessionId: string, events: ChatViewEvent[]): void
+}
+
+/** Whether a conversation is one the user has, rather than a subagent's, or one Codex keeps for itself. */
+function isUsers({ ephemeral, parentThreadId, threadSource }: Fields): boolean {
+  return ephemeral !== true && !parentThreadId && (threadSource ?? 'user') === 'user'
+}
+
+/** When something happened in a conversation last, in seconds since the Unix epoch. */
+function lastUsed({ createdAt, updatedAt, recencyAt }: Fields): number {
+  return Math.max(...[createdAt, updatedAt, recencyAt].map((at) => Number(at) || 0))
+}
+
+/** What the server says a conversation does. */
+function statusOf(value: unknown): ChatViewStatus {
+  const { type, activeFlags } = fieldsOf(value)
+  if (type !== 'active') return 'idle'
+  return Array.isArray(activeFlags) && activeFlags.length > 0 ? 'waiting' : 'busy'
+}
+
+/** How many of its first characters two texts have in common. */
+function commonStart(one: string, other: string): number {
+  if (other.startsWith(one)) return one.length
+  const most = Math.min(one.length, other.length)
+  let at = 0
+  while (at < most && one[at] === other[at]) at += 1
+  return at
+}
+
+/**
+ * The chat views of the Codex sessions. The terminal of each is attached to
+ * an app server of the session's own (see `codexServerLaunch`), and so is
+ * Hoot, a second client that finds out which conversation the terminal is
+ * on. Only while the window shows it as a chat does Hoot follow what happens
+ * in it; the messages the user writes there start a turn as those written in
+ * the terminal do, or go to the one that runs, and what Codex asks is asked
+ * in both, where the first answer counts.
+ */
+export class CodexChats implements SessionChats {
+  private readonly links = new Map<string, Link>()
+  /** The last number given to an answer being written or something asked. */
+  private lastId = 0
+
+  constructor(private readonly options: CodexChatsOptions) {}
+
+  has(sessionId: string): boolean {
+    return this.links.has(sessionId)
+  }
+
+  list(): Record<string, ChatViewState> {
+    return Object.fromEntries(
+      [...this.links.values()]
+        .filter(({ conversation }) => conversation !== null)
+        .map((link) => [
+          link.sessionId,
+          {
+            tool: 'codex',
+            status: this.statusOf(link),
+            waitingFor: null,
+            turn: link.page?.turn ?? null,
+            asks: shown(link.page?.asks ?? []),
+          },
+        ]),
+    )
+  }
+
+  /**
+   * Follows a session whose terminal is attached to `server`. One that has
+   * just started is connected to once its terminal was: whose client is the
+   * first gives its name to all the server asks of others. `found` is one
+   * that has long run, as Hoot started again.
+   */
+  follow(sessionId: string, server: CodexServer, found: boolean): void {
+    if (this.links.has(sessionId)) return
+    const link: Link = {
+      sessionId,
+      server,
+      output: '',
+      found,
+      connection: null,
+      conversation: null,
+      status: 'idle',
+      skips: server.skipsPermissions,
+      resumed: new Set(),
+      skills: new Map(),
+      asked: new Map(),
+      messages: [],
+      review: null,
+      rows: null,
+      page: null,
+      events: [],
+      told: { status: 'idle', turn: null, asks: [] },
+    }
+    this.links.set(sessionId, link)
+    if (found) this.terminalReady(link)
+  }
+
+  /** Takes in what a session's terminal wrote, which tells when Codex is ready there. */
+  terminalWrote(sessionId: string, data: string): void {
+    const link = this.links.get(sessionId)
+    if (link === undefined || link.output === null) return
+    const output = link.output + data
+    const reports = [...output.matchAll(REPORT)].map(([, body]) => parseProgramStatusReport(body!))
+    // Before it is, a menu can ask something, as whether to update, which reports with an id.
+    if (reports.some((report) => report?.id === null)) this.terminalReady(link)
+    else link.output = output.slice(-REPORT_LENGTH)
+  }
+
+  /** Takes in the conversation a session is on, as Codex tells with each message the user sends. */
+  conversationReported(sessionId: string, id: string): void {
+    const link = this.links.get(sessionId)
+    if (link === undefined) return
+    if (link.output !== null) this.terminalReady(link)
+    else if (link.conversation !== null && link.conversation.id !== id) void this.look(link, id)
+  }
+
+  open(sessionId: string, rows: number): void {
+    const link = this.links.get(sessionId)
+    if (link === undefined) return
+    link.rows = rows
+    void this.read(link)
+  }
+
+  close(sessionId: string): void {
+    const link = this.links.get(sessionId)
+    if (link === undefined) return
+    link.rows = null
+    this.change(link, () => this.leavePage(link))
+  }
+
+  /** Its terminal keeps what is written there to itself. */
+  async draft(): Promise<string | null> {
+    return null
+  }
+
+  /**
+   * What the user writes in the chat stays there, for them to find it again,
+   * but for a command only the terminal takes, which is written there for
+   * them to send.
+   */
+  async setDraft(sessionId: string, text: string): Promise<boolean> {
+    const link = this.links.get(sessionId)
+    const command = commandOf(text)
+    if (link === undefined || command === null || takes(link, command.name)) return false
+    if ((await this.options.programState(sessionId)) === 'blocked') return false
+    this.options.write(sessionId, pastedRequest(text, true))
+    return true
+  }
+
+  async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
+    const link = this.links.get(sessionId)
+    if (link?.conversation == null) return 'refused'
+    const { text: words, pictures } = picturesOf(text)
+    const command = commandOf(words)
+    const input: unknown[] = pictures.map((path) => ({ type: 'localImage', path }))
+    if (command === null) {
+      if (words !== '') input.unshift({ type: 'text', text: words, text_elements: [] })
+      return this.sendMessage(link, text, input)
+    }
+    const { name, rest } = command
+    if (!takes(link, name)) await this.commands(sessionId)
+    if (!takes(link, name)) return 'refused'
+    const skill = isOwn(name) ? undefined : link.skills.get(name)
+    if (skill !== undefined) {
+      const called = `$${name}${rest === '' ? '' : ` ${rest}`}`
+      input.unshift(
+        { type: 'text', text: called, text_elements: [] },
+        { type: 'skill', name, path: skill },
+      )
+      return this.sendMessage(link, text, input)
+    }
+    const threadId = link.conversation.id
+    const target =
+      rest === '' ? { type: 'uncommittedChanges' } : { type: 'custom', instructions: rest }
+    const done =
+      name === 'review'
+        ? await this.request(link, 'review/start', { threadId, target })
+        : await this.request(link, 'thread/compact/start', { threadId })
+    return done === null ? 'refused' : 'sent'
+  }
+
+  async stop(sessionId: string): Promise<void> {
+    const link = this.links.get(sessionId)
+    const page = link?.page
+    if (link === undefined || page == null || page.turn === null) return
+    const params = { threadId: page.conversation.id, turnId: page.turn }
+    await this.request(link, 'turn/interrupt', params)
+  }
+
+  answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {
+    const link = this.links.get(sessionId)
+    const page = link?.page
+    const pending = page?.asks.find(({ ask }) => ask?.id === askId)
+    if (link === undefined || page == null || pending?.ask == null) return
+    this.change(link, () => {
+      page.asks = page.asks.filter((other) => other !== pending)
+    })
+    const { ask, by } = pending
+    switch (by.kind) {
+      case 'request': {
+        const reply = codexReply(ask, answer)
+        if (reply === null) {
+          const params = { threadId: by.conversation, turnId: by.turn }
+          void this.request(link, 'turn/interrupt', params)
+        } else link.connection?.reply(by.id, reply)
+        if (by.conversation !== page.conversation.id) void this.closeLeftOver(link)
+        return
+      }
+      case 'message':
+        link.asked.set(by.item, null)
+        if (!answer.allow) return
+        void this.sendMessage(link, '', [
+          { type: 'text', text: codexAnswers(ask, answer.answers ?? {}), text_elements: [] },
+        ])
+        return
+      case 'plan':
+        link.asked.set(by.item, null)
+        void this.decidePlan(link, page, answer.allow)
+    }
+  }
+
+  async commands(sessionId: string): Promise<ChatViewCommand[]> {
+    const link = this.links.get(sessionId)
+    if (link?.conversation == null) return []
+    const cwds = [link.conversation.folder]
+    const listed = await this.request(link, 'skills/list', { cwds })
+    const skills = listOf(listed?.data)
+      .flatMap(({ skills: all }) => listOf(all))
+      .filter(({ enabled }) => enabled === true)
+    link.skills = new Map(skills.map(({ name, path }) => [textOf(name), textOf(path)]))
+    return [
+      ...COMMANDS,
+      ...skills.map((skill) => ({
+        name: textOf(skill.name),
+        description: textOf(skill.shortDescription) || textOf(skill.description),
+      })),
+    ]
+  }
+
+  forget(sessionId: string): void {
+    const link = this.links.get(sessionId)
+    if (link === undefined) return
+    this.links.delete(sessionId)
+    this.disconnected(link)
+  }
+
+  private follows(link: Link): boolean {
+    return this.links.get(link.sessionId) === link
+  }
+
+  /** Does something with a session, and tells the window in one go what came of it. */
+  private change(link: Link, act: () => void): void {
+    act()
+    if (link.conversation === null) return
+    const { page, events, told } = link
+    link.events = []
+    if (page?.held === null) {
+      events.push(...writtenEvents(page, link.messages, () => (this.lastId += 1)))
+    }
+    const status = this.statusOf(link)
+    const turn = page?.turn ?? null
+    if (status !== told.status || turn !== told.turn) {
+      events.push({ type: 'state', status, waitingFor: null, turn })
+    }
+    const asks = page?.asks ?? []
+    if (asks.length !== told.asks.length || asks.some((ask, index) => ask !== told.asks[index])) {
+      events.push({ type: 'asks', asks: shown(asks) })
+    }
+    link.told = { status, turn, asks }
+    if (events.length > 0) this.options.tell(link.sessionId, events)
+  }
+
+  /** What a session does: also while something is asked that the server does not count, as by a subagent. */
+  private statusOf({ status, page }: Link): ChatViewStatus {
+    const asked = page?.asks.some(({ by }) => by.kind === 'request') ?? false
+    return asked ? 'waiting' : status
+  }
+
+  /** Has the server of a session do something; `null` where it does not. */
+  private async request(link: Link, method: string, params: object): Promise<Fields | null> {
+    if (link.connection === null) return null
+    try {
+      return await link.connection.request(method, params)
+    } catch (error) {
+      console.error('Codex did not do what its chat asked:', error)
+      return null
+    }
+  }
+
+  /** Codex is ready in a session's terminal, and so connected to its server. */
+  private terminalReady(link: Link): void {
+    link.output = null
+    void this.connect(link)
+  }
+
+  /** Connects to a session's server; not to one that is not there, as where Codex could not start one. */
+  private async connect(link: Link): Promise<void> {
+    for (let tries = 0; tries < CONNECT.tries; tries += 1) {
+      if (tries > 0) await sleep(CONNECT.waitMs)
+      if (!this.follows(link)) return
+      let connection: CodexConnection
+      try {
+        connection = await this.options.connect(link.server.socket, {
+          notified: (method, params) => this.notified(link, method, params),
+          asked: (id, method, params) => this.asked(link, id, method, params),
+          closed: () => {
+            this.disconnected(link)
+            if (this.follows(link)) void this.connect(link)
+          },
+        })
+      } catch (error) {
+        if (fieldsOf(error).code === 'ENOENT') return
+        continue
+      }
+      if (!this.follows(link)) return connection.close()
+      link.connection = connection
+      await this.look(link)
+      return
+    }
+  }
+
+  private disconnected(link: Link): void {
+    if (link.page?.timer != null) clearTimeout(link.page.timer)
+    link.connection?.close()
+    const had = link.conversation !== null
+    Object.assign(link, { connection: null, conversation: null, status: 'idle', found: true })
+    Object.assign(link, { page: null, rows: null, messages: [], review: null, events: [] })
+    link.told = { status: 'idle', turn: null, asks: [] }
+    if (had) this.options.tell(link.sessionId, [{ type: 'available', tool: null }])
+  }
+
+  /**
+   * Finds out which conversation the terminal is on: `id`, if that is one of
+   * the user's, or as Hoot connects, the one something happened in last.
+   */
+  private async look(link: Link, id?: string): Promise<void> {
+    const { connection } = link
+    if (connection === null) return
+    const read = async (threadId: unknown) =>
+      fieldsOf((await connection.request('thread/read', { threadId })).thread)
+    try {
+      const loaded = id === undefined ? await connection.request('thread/loaded/list', {}) : null
+      const ids = loaded === null ? [id] : Array.isArray(loaded.data) ? loaded.data : []
+      const threads = (await Promise.all(ids.map(read))).filter(isUsers)
+      const latest = threads.toSorted((a, b) => lastUsed(a) - lastUsed(b)).at(-1)
+      if (latest === undefined || link.connection !== connection) return
+      // One the server told of meanwhile is newer.
+      if (id === undefined && link.conversation !== null) return
+      this.moved(link, latest, id === undefined && !link.found)
+    } catch (error) {
+      console.error('Could not tell which conversation Codex is on:', error)
+    }
+  }
+
+  /** The terminal is on another conversation: one it `began`, or went on with. */
+  private moved(link: Link, thread: Fields, began: boolean): void {
+    const before = link.conversation
+    const conversation = { id: textOf(thread.id), folder: textOf(thread.cwd) }
+    if (before?.id === conversation.id) return
+    this.change(link, () => {
+      this.leavePage(link)
+      link.conversation = conversation
+      link.status = statusOf(thread.status)
+      link.messages = []
+      link.review = null
+      if (before === null) link.events.push({ type: 'available', tool: 'codex' })
+    })
+    if (began && link.skips) void this.skipPermissions(link, before, conversation)
+    void this.read(link)
+  }
+
+  /**
+   * Has a conversation skip permissions, in a session started to that goes
+   * on with an earlier one, which the terminal can then not say itself. As
+   * in any other session that skips them, one begun later does too, until
+   * the user picked otherwise in the one `before`.
+   */
+  private async skipPermissions(
+    link: Link,
+    before: Conversation | null,
+    { id: threadId }: Conversation,
+  ): Promise<void> {
+    if (before !== null) {
+      try {
+        const { approvalPolicy, sandbox } = await this.resume(link, before.id)
+        link.skips = approvalPolicy === 'never' && fieldsOf(sandbox).type === 'dangerFullAccess'
+        if (link.page?.conversation.id !== before.id) void this.unsubscribe(link, before.id)
+      } catch {
+        // One without a message cannot be read, and is as it began.
+      }
+    }
+    if (!link.skips) return
+    await this.request(link, 'thread/settings/update', {
+      threadId,
+      approvalPolicy: 'never',
+      sandboxPolicy: { type: 'dangerFullAccess' },
+    })
+  }
+
+  /** Has the server tell Hoot of a conversation from now on, and what it is like. */
+  private async resume(link: Link, threadId: string, more: object = {}): Promise<Fields> {
+    const { connection } = link
+    if (connection === null) throw new Error('not connected')
+    link.resumed.add(threadId)
+    try {
+      return await connection.request('thread/resume', { threadId, excludeTurns: true, ...more })
+    } finally {
+      setTimeout(() => link.resumed.delete(threadId), RESUMED_MS).unref()
+    }
+  }
+
+  private async unsubscribe(link: Link, threadId: string): Promise<void> {
+    await link.connection?.request('thread/unsubscribe', { threadId }).catch(() => {})
+  }
+
+  /** The window shows the conversation no more, or another. */
+  private leavePage(link: Link): void {
+    const { page } = link
+    if (page === null) return
+    if (page.timer !== null) clearTimeout(page.timer)
+    link.page = null
+    if (page.joined) {
+      for (const id of [page.conversation.id, ...page.agents.keys()])
+        void this.unsubscribe(link, id)
+    }
+  }
+
+  /** Reads the conversation for the window, if that shows it, and follows it from there on. */
+  private async read(link: Link): Promise<void> {
+    const { conversation, rows: wanted, page: before } = link
+    if (link.connection === null || conversation === null || wanted === null) return
+    if (before?.timer != null) clearTimeout(before.timer)
+    const page: Page = {
+      conversation,
+      held: [],
+      joined: before?.joined ?? false,
+      turn: before?.turn ?? null,
+      pieces: [],
+      running: new Map(),
+      changes: before?.changes ?? new Map(),
+      agents: before?.agents ?? new Map(),
+      plan: null,
+      asks: before?.asks ?? [],
+      timer: null,
+      told: { answer: null, queued: [] },
+    }
+    link.page = page
+    for (let tries = 1; ; tries += 1) {
+      try {
+        const { resumed, turns, earlier } = await this.readTurns(link, conversation.id, wanted)
+        if (link.page !== page) return
+        this.change(link, () => this.show(link, page, resumed, turns, earlier))
+        return
+      } catch (error) {
+        if (link.page !== page) return
+        // One without a message has nothing to read yet, and what follows is told once it has.
+        if (link.status === 'idle' || tries === READ.tries) {
+          if (link.status !== 'idle')
+            console.error('Could not read a conversation of Codex:', error)
+          this.change(link, () => {
+            page.held = null
+            page.turn = null
+            link.events.push({ type: 'rows', rows: [], reset: true, earlier: false })
+          })
+          return
+        }
+      }
+      await sleep(READ.waitMs)
+      if (link.page !== page) return
+    }
+  }
+
+  /** The last turns of a conversation, as many as make so many rows, the first first. */
+  private async readTurns(
+    link: Link,
+    threadId: string,
+    wanted: number,
+  ): Promise<{ resumed: Fields; turns: Fields[]; earlier: boolean }> {
+    const asked = { limit: TURNS, sortDirection: 'desc', itemsView: 'full' }
+    const resumed = await this.resume(link, threadId, { initialTurnsPage: asked })
+    const turns: Fields[] = []
+    let count = 0
+    let read = fieldsOf(resumed.initialTurnsPage)
+    for (;;) {
+      const page = listOf(read.data)
+      turns.push(...page)
+      count += page.reduce((sum, { items }) => sum + listOf(items).length, 0)
+      const cursor = read.nextCursor ?? null
+      if (cursor === null || count >= wanted) {
+        return { resumed, turns: turns.toReversed(), earlier: cursor !== null }
+      }
+      read = await link.connection!.request('thread/turns/list', { threadId, cursor, ...asked })
+    }
+  }
+
+  /** Tells the window of a conversation that was read, and what happened in it since. */
+  private show(link: Link, page: Page, resumed: Fields, turns: Fields[], earlier: boolean): void {
+    const held = page.held ?? []
+    page.held = null
+    page.joined = true
+    page.asks = page.asks.filter(({ by }) => by.kind === 'request')
+    link.status = statusOf(fieldsOf(resumed.thread).status)
+    const last = turns.at(-1)
+    const runs = last?.status === 'inProgress'
+    const over = runs ? turns.slice(0, -1) : turns
+    link.events.push({ type: 'rows', rows: codexConversationRows(over), reset: true, earlier })
+    page.turn = null
+    const all = turns.flatMap(({ items }) => listOf(items))
+    noteAgents(page, all)
+    // The server tells what a subagent asked before only as its own conversation is gone on with.
+    for (const [id, { runs: asks }] of page.agents) {
+      if (asks) void this.resume(link, id).catch(() => {})
+    }
+    const read = new Set(all.map(({ clientId }) => clientId))
+    link.messages = link.messages.filter(({ id }) => !read.has(id))
+    if (runs) {
+      page.turn = textOf(last.id)
+      this.put(link, page, link.review?.rows ?? [])
+      for (const item of listOf(last.items)) {
+        this.itemBegan(link, page, page.turn, item)
+        if (isDone(item)) this.itemEnded(link, page, page.turn, item)
+      }
+    } else if (last !== undefined) {
+      const items = listOf(last.items)
+      const planned = fieldsOf(resumed.collaborationMode).mode === 'plan'
+      const plan = planned ? items.findLast(({ type }) => type === 'plan') : undefined
+      if (plan !== undefined) page.plan = textOf(plan.id)
+      this.askPlan(link, page, last.status)
+      // What the user has not written anything after.
+      const since = items.slice(items.findLastIndex(({ type }) => type === 'userMessage') + 1)
+      for (const item of since) this.askQuestions(link, page, item)
+    }
+    for (const act of held) act(page)
+  }
+
+  private notified(link: Link, method: string, params: Fields): void {
+    const id = textOf(params.threadId)
+    const isCurrent = id !== '' && id === link.conversation?.id
+    switch (method) {
+      case 'thread/started': {
+        const thread = fieldsOf(params.thread)
+        if (isUsers(thread)) this.moved(link, thread, true)
+        return
+      }
+      // The server tells what a conversation is to reach each time one is gone on with, as it is in the terminal.
+      case 'thread/goal/updated':
+      case 'thread/goal/cleared': {
+        const resumed = (params.turnId ?? null) === null && !link.resumed.has(id)
+        if (!isCurrent && resumed && link.conversation !== null) void this.look(link, id)
+        return
+      }
+      case 'thread/status/changed':
+        if (!isCurrent) return
+        this.change(link, () => {
+          link.status = statusOf(params.status)
+          if (link.status === 'idle') link.review = null
+        })
+        if (link.status === 'idle') void this.sendKept(link)
+        // Its first turn began.
+        else if (link.page?.held === null && !link.page.joined) void this.read(link)
+        return
+      case 'thread/reverted':
+        if (isCurrent) void this.read(link)
+        return
+      case 'serverRequest/resolved':
+        this.onPage(link, (page) => {
+          const { requestId } = params
+          page.asks = page.asks.filter(({ by }) => by.kind !== 'request' || by.id !== requestId)
+        })
+        return
+      case 'item/started':
+      case 'item/completed':
+        this.onPage(link, (page) => {
+          const item = fieldsOf(params.item)
+          const began = method === 'item/started'
+          if (began && item.type === 'fileChange') page.changes.set(textOf(item.id), item.changes)
+          if (!began) page.changes.delete(textOf(item.id))
+          noteAgents(page, [item])
+          if (!isCurrent) return
+          const turn = this.turnOf(link, page, params)
+          if (began) this.itemBegan(link, page, turn, item)
+          else this.itemEnded(link, page, turn, item)
+        })
+        return
+      case 'item/agentMessage/delta':
+      case 'item/plan/delta':
+        if (isCurrent) this.wrote(link, params)
+        return
+      case 'turn/plan/updated':
+        if (!isCurrent) return
+        this.onPage(link, (page) => {
+          const item = { type: 'todoList', id: 'todo-list', steps: params.plan }
+          this.put(link, page, codexRows(this.turnOf(link, page, params), item, 'whole'))
+        })
+        return
+      case 'turn/started':
+        if (!isCurrent) return
+        this.onPage(link, (page) => {
+          page.turn = textOf(fieldsOf(params.turn).id)
+          page.plan = null
+          page.asks = page.asks.filter(({ by }) => by.kind !== 'plan')
+        })
+        return
+      case 'turn/completed':
+        if (isCurrent)
+          this.onPage(link, (page) => this.turnEnded(link, page, fieldsOf(params.turn)))
+    }
+  }
+
+  /** Does something with the conversation the window shows, once that was read. */
+  private onPage(link: Link, act: (page: Page) => void): void {
+    const { page } = link
+    if (page === null) return
+    if (page.held === null) this.change(link, () => act(page))
+    else page.held.push(act)
+  }
+
+  private asked(link: Link, id: RequestId, method: string, params: Fields): void {
+    if (!asksUser(method)) return
+    this.onPage(link, (page) => {
+      // The server asks again what it waits for as a conversation is read again.
+      if (page.asks.some(({ by }) => by.kind === 'request' && by.id === id)) return
+      const conversation = textOf(params.threadId)
+      const { folder } = page.conversation
+      const changes = page.changes.get(textOf(params.itemId))
+      const asked = codexAsk(method, params, { changes, folder })
+      const agent =
+        conversation === page.conversation.id
+          ? null
+          : (page.agents.get(conversation)?.name ?? 'Agent')
+      const by = { kind: 'request', id, conversation, turn: textOf(params.turnId) } as const
+      const ask = asked === null ? null : { id: (this.lastId += 1), agent, ...asked }
+      page.asks = [...page.asks, { ask, by }]
+    })
+  }
+
+  /**
+   * The turn something happens in: the one that runs. That it is told as of
+   * another is how Hoot finds a review it was not told of as it began, whose
+   * reviewer has a turn of its own.
+   */
+  private turnOf(link: Link, page: Page, { turnId }: Fields): string {
+    if (page.turn === null) return textOf(turnId)
+    if (turnId !== page.turn && link.review === null) {
+      link.review = { runs: true, rows: [] }
+      page.pieces = page.pieces.filter(({ rows }) => rows !== null)
+      this.settle(link, page)
+    }
+    return page.turn
+  }
+
+  /** Something began in the conversation, which shows after all that began before. */
+  private itemBegan(link: Link, page: Page, turn: string, item: Fields): void {
+    const id = textOf(item.id)
+    if (isCodexText(item.type)) {
+      // What a reviewer writes is told again as what came of the review.
+      if (link.review?.runs !== true) {
+        page.pieces.push({ item: id, rows: null, text: textOf(item.text) })
+      }
+      return
+    }
+    if (item.type === 'fileChange') page.changes.set(id, item.changes)
+    const rows = codexRows(turn, item, 'started')
+    if (rows.length > 0 && !isDone(item)) page.running.set(id, item)
+    this.put(link, page, rows)
+  }
+
+  private itemEnded(link: Link, page: Page, turn: string, item: Fields): void {
+    const id = textOf(item.id)
+    page.running.delete(id)
+    const { type, clientId } = item
+    const rows = codexRows(turn, item, 'done')
+    if (type === 'enteredReviewMode') link.review = { runs: true, rows }
+    if (type === 'exitedReviewMode' && link.review !== null) link.review.runs = false
+    const review = link.review?.runs === true ? link.review : null
+    if (type === 'userMessage') {
+      // What a reviewer is asked is not what the user wrote.
+      if (review !== null && review.rows.length > 0) return
+      link.messages = link.messages.filter((message) => message.id !== clientId)
+      page.asks = page.asks.filter(({ by }) => by.kind !== 'message')
+    }
+    const piece = page.pieces.find((each) => each.rows === null && each.item === id)
+    if (piece === undefined) {
+      if (!isCodexText(type) || review === null) this.put(link, page, rows)
+    } else {
+      Object.assign(piece, { rows, text: textOf(item.text) })
+      this.settle(link, page)
+    }
+    if (type === 'plan') page.plan = id
+    this.askQuestions(link, page, item)
+  }
+
+  /** Rows for the window, after what is being written. */
+  private put(link: Link, page: Page, rows: ChatViewRow[]): void {
+    if (rows.length === 0) return
+    const waiting = new Set(page.pieces.flatMap((piece) => usesOf(piece.rows ?? [])))
+    // What came of a call the window has goes where that is.
+    const has =
+      rows.every(({ id }) => id.endsWith('/done')) && !usesOf(rows).some((id) => waiting.has(id))
+    if (page.pieces.length === 0 || has) {
+      link.events.push({ type: 'rows', rows, reset: false, earlier: false })
+    } else page.pieces.push({ item: '', rows, text: '' })
+  }
+
+  /** Tells the window what is written, up to what is still being. */
+  private settle(link: Link, page: Page): void {
+    const open = page.pieces.findIndex(({ rows }) => rows === null)
+    const settled = page.pieces.splice(0, open === -1 ? page.pieces.length : open)
+    const rows = settled.flatMap((piece) => piece.rows ?? [])
+    if (rows.length > 0) link.events.push({ type: 'rows', rows, reset: false, earlier: false })
+    if (settled.some(({ text }) => text !== '') && page.told.answer !== null) {
+      page.told.answer = null
+      link.events.push({ type: 'answer', id: null, from: 0, text: '' })
+    }
+  }
+
+  /** Codex wrote more of a text, which the window is told with what else comes in a moment. */
+  private wrote(link: Link, params: Fields): void {
+    const { page } = link
+    if (page === null) return
+    const write = (to: Page) => {
+      this.turnOf(link, to, params)
+      const piece = to.pieces.find(({ item, rows }) => rows === null && item === params.itemId)
+      if (piece !== undefined) piece.text += textOf(params.delta)
+    }
+    if (page.held !== null) {
+      page.held.push(write)
+      return
+    }
+    write(page)
+    page.timer ??= setTimeout(() => {
+      page.timer = null
+      if (link.page === page) this.change(link, () => {})
+    }, WRITTEN_MS)
+  }
+
+  private turnEnded(link: Link, page: Page, { id, status, error }: Fields): void {
+    // A review ends by another id than it began with.
+    const turn = page.turn ?? textOf(id)
+    for (const piece of page.pieces) {
+      // It was stopped in the middle of it.
+      const text =
+        piece.text.trim() === '' ? [] : [{ id: `${turn}/${piece.item}`, text: piece.text }]
+      piece.rows ??= text.map((row) => ({ ...row, role: 'assistant' }))
+    }
+    this.settle(link, page)
+    for (const item of page.running.values()) {
+      const stopped = codexRows(turn, { ...item, status: 'interrupted' }, 'done')
+      this.put(link, page, stopped)
+    }
+    page.running.clear()
+    this.put(link, page, codexEndRows(turn, status, error))
+    page.turn = null
+    link.review = null
+    link.messages = link.messages.filter(({ state }) => state !== 'sent')
+    this.askPlan(link, page, status)
+  }
+
+  /** Asks the user what an item says, once; not what they answered or put away. */
+  private ask(
+    link: Link,
+    page: Page,
+    by: { kind: 'message' | 'plan'; item: string },
+    asked: Omit<ChatViewAsk, 'id' | 'agent'>,
+  ): void {
+    const before = link.asked.get(by.item)
+    if (before === null) return
+    const pending = before ?? { ask: { id: (this.lastId += 1), agent: null, ...asked }, by }
+    link.asked.set(by.item, pending)
+    page.asks = [...page.asks, pending]
+  }
+
+  /** Asks the user about the plan a turn made, as the terminal does once that is over. */
+  private askPlan(link: Link, page: Page, status: unknown): void {
+    const { plan } = page
+    if (plan === null || status !== 'completed') return
+    const asked = { tool: 'plan', input: {}, suggestions: [] }
+    this.ask(link, page, { kind: 'plan', item: plan }, asked)
+  }
+
+  /** Asks the user what a message of Codex's does, which goes on meanwhile. */
+  private askQuestions(link: Link, page: Page, item: Fields): void {
+    const questions = codexQuestions(item)
+    if (questions !== null) {
+      this.ask(link, page, { kind: 'message', item: textOf(item.id) }, questions)
+    }
+  }
+
+  /**
+   * Sends a message: to the turn that runs, which Codex reads at once, or as
+   * the start of one. A turn that takes none, as while Codex sums up what
+   * came before, is waited for.
+   */
+  private async sendMessage(
+    link: Link,
+    text: string,
+    input: readonly unknown[],
+  ): Promise<ChatViewSendResult> {
+    const message: Message = { id: randomUUID(), text, input, state: 'sending' }
+    link.messages.push(message)
+    return (await this.startTurn(link, message)) === 'refused' ? 'refused' : 'sent'
+  }
+
+  /** Sends the messages that had to wait, in their order, until one has to again. */
+  private async sendKept(link: Link): Promise<void> {
+    const next = link.messages.find(({ state }) => state === 'kept')
+    if (next !== undefined && (await this.startTurn(link, next)) === 'sent') {
+      await this.sendKept(link)
+    }
+  }
+
+  /** Has Codex take a message, or keeps it for later. */
+  private async startTurn(link: Link, message: Message): Promise<ChatViewSendResult | 'kept'> {
+    const { connection, conversation } = link
+    message.state = 'sending'
+    const settle = (state: Message['state'] | null) =>
+      this.change(link, () => {
+        if (state !== null) message.state = state
+        else link.messages = link.messages.filter((other) => other !== message)
+      })
+    try {
+      if (connection === null || conversation === null) throw new Error('not connected')
+      await connection.request('turn/start', {
+        threadId: conversation.id,
+        clientUserMessageId: message.id,
+        input: message.input,
+      })
+    } catch (error) {
+      const waits = /not ?steerable|cannot steer/i.test(String(error))
+      if (!waits) console.error('Codex did not take a message:', error)
+      settle(waits ? 'kept' : null)
+      return waits ? 'kept' : 'refused'
+    }
+    await sleep(UNREAD_MS)
+    settle((link.page?.turn ?? null) === null ? null : 'sent')
+    return 'sent'
+  }
+
+  /**
+   * Has Codex go on with its plan, as the terminal's own answer does: out of
+   * the mode it made it in, with as much thought as it usually gives. The
+   * menu the terminal has for it, which the server knows nothing of, is
+   * closed.
+   */
+  private async decidePlan(link: Link, page: Page, goOn: boolean): Promise<void> {
+    if (link.status === 'idle') {
+      this.options.write(link.sessionId, '\x1b')
+      await sleep(CLOSED_MS)
+    }
+    if (!goOn) return
+    const { id: threadId, folder: cwd } = page.conversation
+    const read = await this.request(link, 'thread/read', { threadId })
+    const configured = await this.request(link, 'config/read', { cwd, includeLayers: false })
+    const settings = {
+      model: fieldsOf(read?.thread).model,
+      reasoning_effort: textOf(fieldsOf(configured?.config).model_reasoning_effort) || null,
+      developer_instructions: null,
+    }
+    await this.request(link, 'turn/start', {
+      threadId,
+      input: [{ type: 'text', text: 'Implement the plan.', text_elements: [] }],
+      collaborationMode: { mode: 'default', settings },
+    })
+  }
+
+  /**
+   * Closes what the terminal goes on asking of a subagent's after it was
+   * answered here: it only takes back what the session's own agent asked.
+   */
+  private async closeLeftOver(link: Link): Promise<void> {
+    await sleep(TERMINAL_MS)
+    const asks = link.page?.asks ?? []
+    if (asks.some(({ by }) => by.kind === 'request') || link.status === 'waiting') return
+    if ((await this.options.programState(link.sessionId)) !== 'blocked') return
+    if (this.follows(link)) this.options.write(link.sessionId, '\x1b')
+  }
+}
+
+/** The command a message is, with what it is to do; not a path, which goes on with another slash. */
+function commandOf(message: string): { name: string; rest: string } | null {
+  const [, name, rest = ''] = /^\/([a-z][\w:.-]*)(?:\s+([\s\S]*))?$/i.exec(message) ?? []
+  return name === undefined ? null : { name, rest }
+}
+
+function isOwn(command: string): boolean {
+  return COMMANDS.some(({ name }) => name === command)
+}
+
+/** Whether the chat takes a command: the others are the terminal's, as those that open a menu there. */
+function takes({ skills }: Link, command: string): boolean {
+  return isOwn(command) || skills.has(command)
+}
+
+/** What the window shows of what Codex asks. */
+function shown(asks: readonly Pending[]): ChatViewAsk[] {
+  return asks.flatMap(({ ask }) => (ask === null ? [] : [ask]))
+}
+
+/** Whether an item of a turn that runs is done. */
+function isDone({ type, status, completedAtMs }: Fields): boolean {
+  if (type === 'userMessage' || typeof completedAtMs === 'number') return true
+  return typeof status === 'string' && status !== 'inProgress'
+}
+
+/** Notes the subagents that items tell of. */
+function noteAgents({ agents }: Page, items: readonly Fields[]): void {
+  for (const { type, kind, agentThreadId, agentPath } of items) {
+    if (type !== 'subAgentActivity') continue
+    agents.set(textOf(agentThreadId), {
+      name: codexAgentName(agentPath),
+      runs: !hasAgentEnded(kind),
+    })
+  }
+}
+
+/** The ids of the calls that rows tell of. */
+function usesOf(rows: readonly ChatViewRow[]): string[] {
+  return rows.flatMap(({ uses }) => uses ?? []).map(({ id }) => id)
+}
+
+/** What the window has yet to be told of what is being written, and of the messages that wait. */
+function writtenEvents(
+  page: Page,
+  messages: readonly Message[],
+  nextId: () => number,
+): ChatViewEvent[] {
+  const events: ChatViewEvent[] = []
+  const { told } = page
+  const text = page.pieces
+    .map((piece) => piece.text)
+    .filter((each) => each.trim() !== '')
+    .join('\n\n')
+  if (text === '') {
+    if (told.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
+    told.answer = null
+  } else if (text !== told.answer?.text) {
+    const from = told.answer === null ? 0 : commonStart(told.answer.text, text)
+    told.answer = { id: told.answer?.id ?? nextId(), text }
+    events.push({ type: 'answer', id: told.answer.id, from, text: text.slice(from) })
+  }
+  const queued = messages.filter(({ state }) => state !== 'sending').map((each) => each.text)
+  if (queued.length !== told.queued.length || queued.some((each, at) => each !== told.queued[at])) {
+    told.queued = queued
+    events.push({ type: 'queued', texts: queued })
+  }
+  return events
+}

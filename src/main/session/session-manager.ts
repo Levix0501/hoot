@@ -6,6 +6,7 @@ import { stopsAtRest, type HookEventReport } from '../../shared/hoot-cli'
 import { messages } from '../../shared/i18n/messages'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type {
+  CodexServer,
   PtySessionMetadata,
   PtySessionRecord,
   PtySessionSnapshot,
@@ -35,6 +36,8 @@ export interface SessionLaunch {
   resourcesKey?: string | null
   /** Whether the agent is sent a first message that gives it work, which it starts on once ready. */
   sendsFirstMessage?: boolean
+  /** The app server of a Codex session's own, for one that has one. */
+  codexServer?: CodexServer
 }
 
 /** The subset of the pty host client the session manager depends on. */
@@ -64,7 +67,7 @@ export interface SessionManagerOptions {
   /**
    * Decides what a session runs in its working directory, given the issue it
    * sends Claude Code, if any, the conversation it continues, the agent it
-   * starts, and the session's id.
+   * starts, the session's id, and the root of its project.
    */
   resolveLaunch(
     toolId: ToolId,
@@ -73,6 +76,7 @@ export interface SessionManagerOptions {
     chat: ChatLaunch | null,
     agent: AgentLaunch | null,
     sessionId: string,
+    projectRoot: string,
   ): Promise<SessionLaunch>
   /** Sends a signal to a process group; replaceable for tests. */
   signalProcessGroup?: (pid: number, signal: NodeJS.Signals) => void
@@ -106,6 +110,8 @@ interface SessionRecord {
   resourcesKey: string | null
   /** See `PtySpawnRequest.cleanupPaths`. */
   cleanupPaths: string[]
+  /** See `PtySessionMetadata.codexServer`. */
+  codexServer: CodexServer | null
 }
 
 /** Summary returned by `SessionManager.restore`. */
@@ -261,6 +267,7 @@ export class SessionManager extends EventEmitter<{
         status: daemon.status,
         exit,
         program: program === '' ? null : program,
+        ...(meta.codexServer && { chatView: true }),
       }
       const record: SessionRecord = {
         info,
@@ -276,6 +283,7 @@ export class SessionManager extends EventEmitter<{
         pendingUiHookEvents: [...daemon.bufferedHookEvents],
         resourcesKey: meta.resourcesKey ?? null,
         cleanupPaths: [...daemon.cleanupPaths],
+        codexServer: meta.codexServer ?? null,
       }
 
       if (daemon.status === 'exited' && exit !== null && isNormalExit(exit)) {
@@ -422,6 +430,11 @@ export class SessionManager extends EventEmitter<{
     return this.records.get(id)?.info.toolId ?? null
   }
 
+  /** The app server of a Codex session's own (see `CodexServer`); `null` for any other session. */
+  codexServerOf(id: string): CodexServer | null {
+    return this.records.get(id)?.codexServer ?? null
+  }
+
   /** The saved session whose agent the session runs, if any. */
   savedSessionIdOf(id: string): string | null {
     return this.records.get(id)?.info.savedSessionId ?? null
@@ -530,6 +543,7 @@ export class SessionManager extends EventEmitter<{
       pendingUiHookEvents: [],
       resourcesKey: null,
       cleanupPaths: [],
+      codexServer: null,
     }
     this.records.set(request.id, record)
     // A session in a worktree runs in the worktree's root.
@@ -542,10 +556,15 @@ export class SessionManager extends EventEmitter<{
         chat,
         agent,
         request.id,
+        request.projectRoot,
       )
       record.cleanup = launch.cleanup ?? null
       record.resourcesKey = launch.resourcesKey ?? null
       record.cleanupPaths = launch.cleanupPaths ?? []
+      if (launch.codexServer !== undefined) {
+        record.codexServer = launch.codexServer
+        record.info = { ...record.info, chatView: true }
+      }
       if (record.closing) throw new SessionError(messages().sessions.closedBeforeStart)
       try {
         const pid = await this.options.host.spawn({
@@ -568,6 +587,7 @@ export class SessionManager extends EventEmitter<{
             customName: record.customName,
             createdAt,
             resourcesKey: record.resourcesKey,
+            ...(record.codexServer && { codexServer: record.codexServer }),
           },
           ...(launch.cleanupPaths ? { cleanupPaths: launch.cleanupPaths } : {}),
         })

@@ -28,6 +28,9 @@ interface CodexConfig {
   credentialsStore: string | null
 }
 
+/** Whether the user trusts a folder, as they once told Codex. */
+export type CodexTrust = 'trusted' | 'untrusted'
+
 type JsonObject = Record<string, unknown>
 
 function objectOf(value: unknown): JsonObject | null {
@@ -63,6 +66,33 @@ export async function readCodexConfig(env: Env, home: string): Promise<CodexConf
   } catch {
     return { model: null, reasoningEffort: null, hasCatalog: false, credentialsStore: null }
   }
+}
+
+/**
+ * Whether the user trusts the first of these folders that Codex's
+ * configuration says it of, each looked up as Codex does, by its real path
+ * before the one it is given by; `null` where it says it of none.
+ */
+export async function readCodexTrust(
+  env: Env,
+  home: string,
+  folders: readonly string[],
+): Promise<CodexTrust | null> {
+  let projects: JsonObject | null
+  try {
+    const parsed = parse(await fs.readFile(codexConfigPath(env, home), 'utf8'))
+    projects = objectOf(objectOf(parsed)?.projects)
+  } catch {
+    return null
+  }
+  for (const folder of folders) {
+    const real = await fs.realpath(folder).catch(() => folder)
+    for (const key of new Set([real, folder])) {
+      const level = objectOf(projects?.[key])?.trust_level
+      if (level === 'trusted' || level === 'untrusted') return level
+    }
+  }
+  return null
 }
 
 /** A value config.toml sets, as a default the Agents page names. */

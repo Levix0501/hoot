@@ -1,7 +1,12 @@
 import { ArrowUp02Icon, StopIcon } from '@hugeicons/core-free-icons'
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
-import { matchingCommands, type ChatViewCommand } from '../../../shared/chat-view'
-import { picturesOf, withPictures } from '../../../shared/claude-conversation'
+import {
+  matchingCommands,
+  type ChatViewCommand,
+  type ChatViewTool,
+} from '../../../shared/chat-view'
+import { picturesOf, withPictures } from '../../../shared/chat-view-pictures'
+import { CHAT_READERS } from '../../lib/chat-readers'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import {
@@ -33,7 +38,15 @@ export function composes(event: KeyboardEvent): boolean {
  * that starts with a slash are the commands it can become, which the arrow
  * keys go through and Enter or Tab takes.
  */
-export function Composer({ sessionId, working }: { sessionId: string; working: boolean }) {
+export function Composer({
+  sessionId,
+  tool,
+  working,
+}: {
+  sessionId: string
+  tool: ChatViewTool
+  working: boolean
+}) {
   const { chatView } = useMessages()
   const draft = useChatViews((state) => state.drafts[sessionId] ?? '')
   const { text, pictures } = useMemo(() => picturesOf(draft), [draft])
@@ -43,8 +56,9 @@ export function Composer({ sessionId, working }: { sessionId: string; working: b
   const typed = /^\/(\S*)$/.exec(text)?.[1] ?? null
   const commands = useCommands(sessionId, typed !== null)
   const matches = useMemo(
-    () => (typed === null ? [] : matchingCommands(commands, typed)),
-    [commands, typed],
+    () =>
+      typed === null ? [] : matchingCommands(commands, typed, CHAT_READERS[tool].takesAllCommands),
+    [commands, typed, tool],
   )
   const [chosen, setChosen] = useState(0)
   const active = Math.min(chosen, matches.length - 1)

@@ -7,16 +7,13 @@ import {
   type ChatViewAnswer,
   type ChatViewContent,
   type ChatViewEvent,
+  type ChatViewTool,
 } from '../../shared/chat-view'
-import {
-  claudeItems,
-  isClaudePicture,
-  namesPastedPicture,
-  picturesOf,
-  withPictures,
-} from '../../shared/claude-conversation'
+import { isChatPicture, picturesOf, withPictures } from '../../shared/chat-view-pictures'
+import { namesPastedPicture } from '../../shared/claude-conversation'
 import { messages } from '../../shared/i18n/messages'
 import { api } from '../lib/api'
+import { CHAT_READERS } from '../lib/chat-readers'
 import { toast } from '../lib/toast'
 import { droppedPathsText } from '../terminal/dropped-paths'
 
@@ -26,10 +23,10 @@ export interface SendingMessage {
   text: string
 }
 
-/** What the window has of a session's chat (see `ChatViews` in the main process). */
+/** What the window has of a session's chat (see `SessionChats` in the main process). */
 export interface ChatView {
-  /** Whether the session can be shown as a chat now. */
-  available: boolean
+  /** The tool of the session, while it can be shown as a chat; `null` while it cannot. */
+  tool: ChatViewTool | null
   content: ChatViewContent
   /** How many of the conversation's last rows it was asked for. */
   rows: number
@@ -57,7 +54,7 @@ const MAX_KEPT = 200
 const ARRIVAL_MS = 1_500
 
 const NEW_VIEW: ChatView = {
-  available: false,
+  tool: null,
   content: EMPTY_CHAT_VIEW,
   rows: CHAT_VIEW_ROWS,
   sending: [],
@@ -91,7 +88,7 @@ export const useChatViews = create<ChatViewsState>()(() => ({ views: {}, ...read
 
 /** Whether a session can be shown as a chat now. */
 export function hasChat({ views }: ChatViewsState, sessionId: string): boolean {
-  return views[sessionId]?.available === true
+  return (views[sessionId]?.tool ?? null) !== null
 }
 
 /** Whether a session shows as a chat, over its terminal: where it can, as long as the user picked that. */
@@ -119,20 +116,20 @@ function changeView(sessionId: string, change: (view: ChatView) => ChatView): vo
 }
 
 /** How many messages of the user's, sent from the chat or the terminal, `event` tells of. */
-function messagesTold(content: ChatViewContent, event: ChatViewEvent): number {
+function messagesTold({ tool, content }: ChatView, event: ChatViewEvent): number {
   if (event.type === 'queued') return Math.max(0, event.texts.length - content.queued.length)
-  if (event.type !== 'rows') return 0
-  return claudeItems(event.rows, false).filter(({ kind }) => kind === 'message').length
+  if (event.type !== 'rows' || tool === null) return 0
+  const items = CHAT_READERS[tool].items(event.rows, false)
+  return items.filter(({ kind }) => kind === 'message').length
 }
 
 /** What the window has of a chat once `event` is told. */
 export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
-  if (event.type === 'available')
-    return { ...NEW_VIEW, available: event.available, rows: view.rows }
+  if (event.type === 'available') return { ...NEW_VIEW, tool: event.tool, rows: view.rows }
   return {
     ...view,
     content: withChatViewEvent(view.content, event),
-    sending: view.sending.slice(messagesTold(view.content, event)),
+    sending: view.sending.slice(messagesTold(view, event)),
   }
 }
 
@@ -141,7 +138,7 @@ function takeEvents(sessionId: string, events: readonly ChatViewEvent[]): void {
   changeView(sessionId, (view) => events.reduce(withEvent, view))
   // One the user shows as a chat, whose agent only connects now.
   const state = useChatViews.getState()
-  const connected = events.some((event) => event.type === 'available' && event.available)
+  const connected = events.some((event) => event.type === 'available' && event.tool !== null)
   if (connected && showsChat(state, sessionId)) openChat(sessionId)
 }
 
@@ -161,9 +158,9 @@ export function startChatViews(): void {
   void api
     .listChatViews()
     .then((views) => {
-      for (const [sessionId, { status, waitingFor, turn, asks }] of Object.entries(views)) {
+      for (const [sessionId, { tool, status, waitingFor, turn, asks }] of Object.entries(views)) {
         takeEvents(sessionId, [
-          { type: 'available', available: true },
+          { type: 'available', tool },
           { type: 'state', status, waitingFor, turn },
           { type: 'asks', asks },
         ])
@@ -280,12 +277,12 @@ export async function addChatFiles(sessionId: string, files: readonly File[]): P
     }
   }
   chatField(sessionId)?.focus()
-  const others = paths.filter((path) => !isClaudePicture(path))
+  const others = paths.filter((path) => !isChatPicture(path))
   const text = droppedPathsText(others, api.droppedPathQuoting)
   // As typed there, so that it can be undone.
   if (text !== '') document.execCommand('insertText', false, text)
   const draft = useChatViews.getState().drafts[sessionId] ?? ''
-  setChatDraft(sessionId, joined(draft, withPictures('', paths.filter(isClaudePicture))))
+  setChatDraft(sessionId, joined(draft, withPictures('', paths.filter(isChatPicture))))
 }
 
 let lastMessage = 0

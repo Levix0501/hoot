@@ -218,7 +218,7 @@ import {
   type AgentLaunch,
   type SentIssue,
 } from './session/launch'
-import type { ChatViews } from './session/chat-views'
+import type { SessionChats } from './session/session-chats'
 import { saveGivenPicture } from './session/given-picture'
 import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
@@ -308,7 +308,7 @@ export interface IpcDependencies {
    */
   readInfoBar(sessionId: string): Promise<InfoBarReport | null>
   /** The chat views of this computer's sessions. */
-  chatViews: ChatViews
+  chatViews: SessionChats
   worktrees: WorktreeService
   /** The merges of worktrees by their own agents, which Hoot follows up. */
   worktreeMerges: WorktreeMerges

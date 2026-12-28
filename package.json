@@ -55,6 +55,7 @@
     "@types/semver": "^7.8.0",
     "@types/shell-quote": "^1.7.5",
     "@types/which": "^3.0.4",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.2",
     "@xterm/addon-clipboard": "0.3.0-beta.338",
     "@xterm/addon-fit": "0.12.0-beta.336",
@@ -102,6 +103,7 @@
     "vite-plugin-svgr": "^5.2.0",
     "vitest": "^5.0.3",
     "which": "^7.0.0",
+    "ws": "^8.23.4",
     "zod": "^4.6.5",
     "zustand": "^5.0.15"
   },

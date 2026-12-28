@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type {
   AlwaysAllowed,
   AskCard as Ask,
@@ -14,7 +14,7 @@ import { Input } from '../ui/input'
 import { Kbd } from '../ui/kbd'
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
 import { Prose } from './prose'
-import { callSubject, ToolIcon, ToolParts } from './tool-calls'
+import { callSubject, pathIn, ToolIcon, ToolParts } from './tool-calls'
 
 /**
  * What the agent asks: what `children` say of it, and under them the ways to
@@ -36,7 +36,7 @@ function Card({
   cancel: () => void
   cancelLabel: string
   more?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing || event.repeat) return
@@ -55,7 +55,9 @@ function Card({
       data-chat-field=""
       data-testid="chat-ask"
     >
-      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pb-1">{children}</div>
+      {children && (
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pb-1">{children}</div>
+      )}
       <div
         className="flex shrink-0 items-end gap-2 p-3"
         // Not the second click of a double one, which would answer what took the place of what the first did.
@@ -85,15 +87,16 @@ function Card({
 }
 
 /** What allowing it from now on takes in, as its button says it. */
-function AlwaysLabel({ always }: { always: AlwaysAllowed }) {
+function AlwaysLabel({ always, folder }: { always: AlwaysAllowed; folder: string }) {
   const { chatView } = useMessages()
   if (always.kind === 'edits') return chatView.allowEdits
+  const ofFiles = always.kind === 'files'
   const these = (
     <span key="these" className="font-mono text-xs" data-user-text="">
-      {always.these.join(', ')}
+      {(ofFiles ? always.files.map((file) => pathIn(folder, file)) : always.these).join(', ')}
     </span>
   )
-  return rich((always.session ? chatView.allowInSession : chatView.allowAlways)(these))
+  return rich((ofFiles || always.session ? chatView.allowInSession : chatView.allowAlways)(these))
 }
 
 function ApprovalCard({
@@ -108,7 +111,7 @@ function ApprovalCard({
   onAnswer: (answer: ChatViewAnswer) => void
 }) {
   const { chatView } = useMessages()
-  const { call, always } = ask
+  const { calls, always } = ask
   return (
     <Card
       confirm={() => onAnswer({ allow: true })}
@@ -126,25 +129,29 @@ function ApprovalCard({
             data-testid="chat-ask-always"
           >
             <span className="min-w-0">
-              <AlwaysLabel always={always} />
+              <AlwaysLabel always={always} folder={folder} />
             </span>
           </Button>
         )
       }
     >
-      <div className="flex min-w-0 gap-2 text-sm">
-        <ToolIcon name={call.name} className="mt-0.5 text-muted-foreground" />
-        <span className="shrink-0 font-medium">{call.name}</span>
-        <span className="min-w-0 wrap-anywhere text-muted-foreground" data-user-text="">
-          {callSubject(call, folder)}
-        </span>
-        {agent !== null && (
-          <span className="ml-auto shrink-0 text-xs/5 text-muted-foreground" data-user-text="">
-            {agent}
-          </span>
-        )}
-      </div>
-      <ToolParts parts={call.parts} />
+      {calls.map((call, index) => (
+        <Fragment key={call.id}>
+          <div className="flex min-w-0 gap-2 text-sm">
+            <ToolIcon name={call.name} className="mt-0.5 text-muted-foreground" />
+            <span className="shrink-0 font-medium">{call.name}</span>
+            <span className="min-w-0 wrap-anywhere text-muted-foreground" data-user-text="">
+              {callSubject(call, folder)}
+            </span>
+            {index === 0 && agent !== null && (
+              <span className="ml-auto shrink-0 text-xs/5 text-muted-foreground" data-user-text="">
+                {agent}
+              </span>
+            )}
+          </div>
+          <ToolParts parts={call.parts} />
+        </Fragment>
+      ))}
     </Card>
   )
 }
@@ -314,7 +321,7 @@ function PlanCard({
   plan,
   onAnswer,
 }: {
-  plan: string
+  plan: string | null
   onAnswer: (answer: ChatViewAnswer) => void
 }) {
   const { chatView } = useMessages()
@@ -325,7 +332,7 @@ function PlanCard({
       cancel={() => onAnswer({ allow: false })}
       cancelLabel={chatView.keepPlanning}
     >
-      <Prose text={plan} />
+      {plan !== null && <Prose text={plan} />}
     </Card>
   )
 }

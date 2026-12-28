@@ -2,7 +2,7 @@ import { rmSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { quote } from 'shell-quote'
-import { claudeHasChatView } from '../../shared/chat-view'
+import { claudeHasChatView, codexHasChatView } from '../../shared/chat-view'
 import { agentLaunchArguments, skipsPermissions } from '../../shared/launch-command'
 import type { AgentLaunchSettings } from '../../shared/launch-settings'
 import { HOOK_EVENTS, HOOT_ENV, MODEL_SWITCH_EVENT } from '../../shared/hoot-cli'
@@ -29,6 +29,7 @@ import {
 import { belowMinimumVersion, minimumVersionText } from '../../shared/agents'
 import { messages } from '../../shared/i18n/messages'
 import { findAgentCommand } from '../agents/agent-command'
+import type { CodexTrust } from '../agents/codex-options'
 import { setEnvVariable, type Env } from '../env/env'
 import {
   buildSessionEnv,
@@ -49,11 +50,14 @@ import { codexProviderLaunch, tomlString } from '../providers/codex-config'
 import type { LoginEnvironment } from '../tools/tool-service'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
 import { infoBarFilePath } from './claude-code-plugin'
+import { codexServerLaunch, codexSocketPath } from './codex-server'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig } from './opencode-plugin'
 import { piProviderFilePath, piSessionProvider, type PiSessionProvider } from './pi-extension'
 import { SessionError, type SessionLaunch } from './session-manager'
 
 export interface LaunchContext {
+  /** The root of the session's project, where it runs unless it has a worktree. */
+  projectRoot: string
   /** The shell that Terminal sessions run, and its arguments (see `defaultShell`). */
   shell: SessionShell
   /** The graphical login session environment Hoot started with. */
@@ -113,6 +117,11 @@ export interface LaunchContext {
    * then takes in place of Codex's own.
    */
   codexNamesCatalog(env: Env): Promise<boolean>
+  /**
+   * Whether the user trusts the first of `folders` that their configuration
+   * of Codex, for the environment `env`, says it of (see `readCodexTrust`).
+   */
+  codexTrust(env: Env, folders: readonly string[]): Promise<CodexTrust | null>
   /**
    * The folder Hoot writes the settings of its Claude Code sessions and the
    * catalogs of its Codex sessions in, a file each.
@@ -481,6 +490,34 @@ async function writeCodexCatalog(
 }
 
 /**
+ * The app server a Codex session gets of its own, for its chat view (see
+ * `codexServerLaunch`): its socket, in the settings' folder, as that is the
+ * user's alone, and whether the user trusts the session's folder. `null` for
+ * a session without one: of a Codex too old for that; on Windows, where
+ * Node.js cannot connect to a socket such as Codex listens on; and in a
+ * worktree of a repository Codex does not know whether to trust. It asks
+ * that then, and attached to a server would note the answer for the worktree
+ * alone, so that it asks in the next one again.
+ */
+async function codexServerOf(
+  context: LaunchContext,
+  version: string | null,
+  cwd: string,
+  env: Env,
+): Promise<{ socket: string; trust: CodexTrust | null } | null> {
+  if (process.platform === 'win32' || !codexHasChatView(version)) return null
+  const trust = await context.codexTrust(env, [cwd, context.projectRoot])
+  if (trust === null && cwd !== context.projectRoot) return null
+  try {
+    await fs.mkdir(context.settingsFolder, { recursive: true, mode: 0o700 })
+  } catch (error) {
+    console.error("Could not make the folder of the Codex session's server:", error)
+    return null
+  }
+  return { socket: codexSocketPath(context.settingsFolder, context.hoot.sessionId), trust }
+}
+
+/**
  * Writes the provider a Pi session runs on into its file, readable by its
  * owner alone, as it holds the provider's key, and returns where that is.
  */
@@ -702,9 +739,10 @@ export async function agentCommandOf(
  * names, as it does the effort level the session starts at where Hoot picks
  * one (see `claudeStartEffort`); the cleanup removes that file too; and one
  * that is new enough, the plugin of the chat view (see `claudeHasChatView`).
- * Codex also runs without its shared background server, and on a provider of
- * the user's, with a catalog of the provider's models (see
- * `codexSessionCatalog`).
+ * Codex also runs without its shared background server, but one that is new
+ * enough with a server of its own, for the chat view (see
+ * `codexServerOf`), and on a provider of the user's, with a catalog of
+ * the provider's models (see `codexSessionCatalog`).
  * Antigravity CLI gets the folder of Hoot's hooks (see `antigravityArguments`).
  * Pi gets Hoot's extension, and on a provider of the user's the file of that
  * provider, which the cleanup removes (see `PiSessionProvider`). OpenCode gets
@@ -796,6 +834,8 @@ export async function resolveLaunch(
   let settingsFile: string | null = null
   /** The file Hoot's plugin writes what a Claude Code session's info bar shows to. */
   let infoBarFile: string | null = null
+  /** The app server a Codex session gets of its own. */
+  let codexServer: Awaited<ReturnType<typeof codexServerOf>> = null
   if (tool.id === 'claude') {
     const plugin = await context.claudeCodePlugin(login.env)
     const chatPlugin =
@@ -872,6 +912,8 @@ export async function resolveLaunch(
     if (!agent.extraArgs.includes('--no-daemon')) leadingArguments = ['--no-daemon']
     hookArguments = ['-c', CODEX_HOOK_SETTING]
     if (!ownUpdates) providerArguments = [...providerArguments, ...CODEX_NO_UPDATE_CHECK]
+    const version = await context.agentVersion(tool.id, found, login.env)
+    codexServer = await codexServerOf(context, version, cwd, login.env)
   } else if (tool.id === 'antigravity') {
     hookArguments = antigravityArguments(context.antigravityHooks)
   } else if (tool.id === 'pi') {
@@ -897,16 +939,7 @@ export async function resolveLaunch(
       agent = { ...agent, model: `${given.name}/${bareModel(model)}` }
     }
   }
-  const removeSettings = () => {
-    if (settingsFile !== null) rmSync(settingsFile, { force: true })
-    if (infoBarFile !== null) rmSync(infoBarFile, { force: true })
-  }
-  /** What `removeSettings` removes, which the pty host removes too where Hoot is not running. */
-  const settingsPaths = [settingsFile, infoBarFile].filter((target) => target !== null)
-  const args = [
-    ...program.args,
-    ...chatArguments.before,
-    ...leadingArguments,
+  const options = [
     ...providerArguments,
     ...agentLaunchArguments({
       tool: tool.id,
@@ -914,14 +947,44 @@ export async function resolveLaunch(
       settings: agent,
       hookArguments,
     }),
-    ...chatArguments.after,
-    ...(chat?.firstMessage === undefined ? [] : firstMessageArguments(tool.id, chat.firstMessage)),
   ]
+  const message =
+    chat?.firstMessage === undefined ? [] : firstMessageArguments(tool.id, chat.firstMessage)
+  const args = [
+    ...program.args,
+    ...chatArguments.before,
+    ...leadingArguments,
+    ...options,
+    ...chatArguments.after,
+    ...message,
+  ]
+  const codex =
+    codexServer === null
+      ? null
+      : codexServerLaunch(
+          {
+            program,
+            resume: chatArguments.before,
+            options,
+            message,
+            cwd,
+            trust: codexServer.trust,
+          },
+          codexServer.socket,
+        )
+  /** What the launch's cleanup removes, which the pty host removes too where Hoot is not running. */
+  const settingsPaths = [settingsFile, infoBarFile, codex?.server.socket ?? null].filter(
+    (target) => target !== null,
+  )
+  const removeSettings = () => {
+    for (const target of settingsPaths) rmSync(target, { force: true })
+  }
   if (issue === null) {
     return {
-      file: program.file,
-      args,
+      file: codex?.file ?? program.file,
+      args: codex?.args ?? args,
       env,
+      ...(codex !== null && { codexServer: codex.server }),
       ...(settingsPaths.length === 0
         ? {}
         : { cleanup: removeSettings, cleanupPaths: settingsPaths }),

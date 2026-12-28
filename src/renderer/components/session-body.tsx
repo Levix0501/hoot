@@ -9,7 +9,7 @@ import { TerminalView } from './terminal-view'
 /**
  * A session in its own place in the main area: its terminal, or over it, where
  * the user picked that, the session as a chat (see `ChatView`), with the info
- * bar under it for a Claude Code session while it runs, and once it ended,
+ * bar under it for one that can have a chat while it runs, and once it ended,
  * why, with a button that resumes it or closes it (see `SessionEnded`). The
  * terminal, or the chat, takes the keyboard focus while the user is there
  * (`focused`).
@@ -39,8 +39,8 @@ export const SessionBody = memo(function SessionBody({
         />
         {chat && <ChatView key={`chat:${session.id}`} session={session} focused={focused} />}
       </div>
-      {session.toolId === 'claude' && session.status !== 'exited' && (
-        <InfoBar key={`info-bar:${session.id}`} sessionId={session.id} />
+      {(session.toolId === 'claude' || session.chatView) && session.status !== 'exited' && (
+        <InfoBar key={`info-bar:${session.id}`} sessionId={session.id} toolId={session.toolId} />
       )}
       <SessionEnded session={session} />
     </div>

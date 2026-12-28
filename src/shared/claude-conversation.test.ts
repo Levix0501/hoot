@@ -4,11 +4,8 @@ import {
   claudeAskCard,
   claudeDecision,
   claudeItems,
-  isClaudePicture,
   namesPastedPicture,
-  picturesOf,
   toolCall,
-  withPictures,
 } from './claude-conversation'
 
 let ids = 0
@@ -37,40 +34,9 @@ const status = (rows: ChatViewRow[], busy: boolean) => {
   return item?.kind === 'calls' ? item.calls[0]!.status : null
 }
 
-describe('the pictures of a message', () => {
-  it('are named after its text, and told from it again', () => {
-    const message = withPictures('What is wrong?', ['/me/a.png', '/me/a shot.JPG'])
-    expect(message).toBe('What is wrong? @/me/a.png @"/me/a shot.JPG"')
-    // Also of one being written: with a space at its end, of pictures alone, without any.
-    for (const [text, pictures] of [
-      ['What is wrong?', ['/me/a.png', '/me/a shot.JPG']],
-      ['one\ntwo ', ['C:\\Users\\me\\a.webp']],
-      ['', ['/me/截屏2026-12-28 13.41.07.png']],
-      ['', []],
-      ['/review', ['/me/a.gif']],
-    ] as [string, string[]][]) {
-      expect(picturesOf(withPictures(text, pictures))).toEqual({ text, pictures })
-    }
-  })
-
-  it('are none of the files it names for something else', () => {
-    for (const text of [
-      'Read @/me/a.ts',
-      'See @src/a.png',
-      'me@/me/a.png',
-      '@/me/a.png is wrong',
-    ]) {
-      expect(picturesOf(text)).toEqual({ text, pictures: [] })
-    }
-    expect(['/a/b.svg', 'a.png', '/a/"b".png', '/a/b.mp4', '/a/png'].some(isClaudePicture)).toBe(
-      false,
-    )
-  })
-
-  it("can be in Claude Code's input box alone", () => {
-    expect(namesPastedPicture('[Image #12] What is wrong?')).toBe(true)
-    expect(namesPastedPicture('[Pasted text #1 +29 lines] [Image]')).toBe(false)
-  })
+it("tells a picture that is in Claude Code's input box alone", () => {
+  expect(namesPastedPicture('[Image #12] What is wrong?')).toBe(true)
+  expect(namesPastedPicture('[Pasted text #1 +29 lines] [Image]')).toBe(false)
 })
 
 describe('claudeItems', () => {
@@ -302,7 +268,7 @@ const always = (...suggestions: unknown[]) => {
 /** What there is to see of a call the user is to allow. */
 const partsOf = (tool: string, input: Record<string, unknown>) => {
   const card = ask(tool, input)
-  return card.kind === 'approval' ? card.call.parts : null
+  return card.kind === 'approval' ? card.calls[0]!.parts : null
 }
 const inputPart = (input: object) => ({
   kind: 'code',
@@ -314,7 +280,7 @@ describe('claudeAskCard', () => {
   it('asks to allow a call, and says what allowing it from now on takes in', () => {
     expect(ask('Bash', { command: 'npm test' })).toMatchObject({
       kind: 'approval',
-      call: { name: 'Bash', subject: 'npm test' },
+      calls: [{ name: 'Bash', subject: 'npm test' }],
       always: null,
     })
     expect(always(rules('localSettings', 'npm test:*', 'npm run:*'))).toEqual({

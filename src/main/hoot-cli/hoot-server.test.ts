@@ -498,7 +498,7 @@ describe('HootServer for the chat views of the sessions', () => {
       answer: { ok: true },
     })
     expect(hoot.chatViews.list()).toEqual({
-      'gamma-session': { status: 'busy', waitingFor: null, turn: 't1', asks: [] },
+      'gamma-session': { tool: 'claude', status: 'busy', waitingFor: null, turn: 't1', asks: [] },
     })
     // Not one that is not connected.
     const late = await post('events', { connection: connection + 1, view: null, events: [idle] })

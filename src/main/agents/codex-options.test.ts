@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTestFolder } from '../test-support'
 import { writeNodeCommand } from '../tools/test-support'
-import { readCodexLaunchOptions } from './codex-options'
+import { readCodexLaunchOptions, readCodexTrust } from './codex-options'
 
 let root: string
 let home: string
@@ -160,5 +160,54 @@ describe('readCodexLaunchOptions', () => {
       defaultEffort: null,
       signedOut: false,
     })
+  })
+})
+
+/** Whether the user trusts the first of these folders that Codex's configuration says it of. */
+const trust = (folders: string[], env: Record<string, string> = {}) =>
+  readCodexTrust({ HOME: home, ...env }, home, folders)
+
+/** What Codex writes into its configuration of a folder. */
+const entry = (folder: string, level: string) =>
+  `[projects.${JSON.stringify(folder)}]\ntrust_level = "${level}"\n`
+
+describe('readCodexTrust', () => {
+  it('is that of the first folder the configuration has one of', async () => {
+    const [worktree, repository] = [path.join(root, 'worktree'), path.join(root, 'repository')]
+    expect(await trust([worktree, repository])).toBeNull()
+    writeConfig('model = "gpt-6"\n')
+    expect(await trust([worktree, repository])).toBeNull()
+    writeConfig(entry(repository, 'trusted'))
+    expect(await trust([worktree, repository])).toBe('trusted')
+    expect(await trust([worktree])).toBeNull()
+    writeConfig(entry(repository, 'trusted') + entry(worktree, 'untrusted'))
+    expect(await trust([worktree, repository])).toBe('untrusted')
+    // One without a word that Codex knows is as none.
+    writeConfig(entry(repository, 'trusted') + entry(worktree, 'maybe'))
+    expect(await trust([worktree, repository])).toBe('trusted')
+    writeConfig('not = [toml')
+    expect(await trust([worktree, repository])).toBeNull()
+  })
+
+  it('goes by where a folder is before the path it is given by', async () => {
+    const [folder, link] = [
+      path.join(fs.realpathSync.native(root), 'folder'),
+      path.join(root, 'link'),
+    ]
+    fs.mkdirSync(folder)
+    // A junction on Windows, which takes no privilege there.
+    fs.symlinkSync(folder, link, 'junction')
+    writeConfig(entry(link, 'untrusted'))
+    expect(await trust([link])).toBe('untrusted')
+    writeConfig(entry(link, 'untrusted') + entry(folder, 'trusted'))
+    expect(await trust([link])).toBe('trusted')
+  })
+
+  it('reads CODEX_HOME', async () => {
+    const otherHome = path.join(root, 'other-codex')
+    fs.mkdirSync(otherHome)
+    fs.writeFileSync(path.join(otherHome, 'config.toml'), entry(root, 'trusted'))
+    expect(await trust([root], { CODEX_HOME: otherHome })).toBe('trusted')
+    expect(await trust([root])).toBeNull()
   })
 })

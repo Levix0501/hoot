@@ -17,6 +17,7 @@ import type {
   ChatViewEvent,
   ChatViewSendResult,
   ChatViewStatus,
+  ChatViewTool,
 } from './chat-view'
 import type { ArchivedSessionInfo, SavedSessionInfo } from './chats'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
@@ -564,6 +565,7 @@ export type SessionCommand =
 
 /** What a session that can be shown as a chat does, and asks, as a window that starts takes it in. */
 export interface ChatViewState {
+  tool: ChatViewTool
   status: ChatViewStatus
   waitingFor: string | null
   turn: string | null

@@ -1,0 +1,74 @@
+import { expect, it } from 'vitest'
+import type { ChatViewTool } from '../../shared/chat-view'
+import type { ChatViewState } from '../../shared/ipc'
+import { allChats, type SessionChats } from './session-chats'
+
+const state = (tool: ChatViewTool): ChatViewState => ({
+  tool,
+  status: 'idle',
+  waitingFor: null,
+  turn: null,
+  asks: [],
+})
+
+/** Stands in for the chat views of an agent, which has `id`; `calls` says what it was asked. */
+function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionChats {
+  const asked = (...call: unknown[]) => void calls.push([tool, ...call])
+  return {
+    list: () => ({ [id]: state(tool) }),
+    open: (...given) => asked('open', ...given),
+    close: (...given) => asked('close', ...given),
+    draft: async (...given) => {
+      asked('draft', ...given)
+      return `a draft of ${tool}`
+    },
+    setDraft: async (...given) => {
+      asked('setDraft', ...given)
+      return true
+    },
+    send: async (...given) => {
+      asked('send', ...given)
+      return 'sent'
+    },
+    stop: async (...given) => asked('stop', ...given),
+    answer: (...given) => asked('answer', ...given),
+    commands: async (...given) => {
+      asked('commands', ...given)
+      return []
+    },
+  }
+}
+
+it("has the chat views of Codex work with its sessions, and Claude Code's with all others", async () => {
+  const calls: unknown[][] = []
+  const chats = allChats(fakeChats('claude', 'c1', calls), {
+    ...fakeChats('codex', 'x1', calls),
+    has: (id) => id === 'x1',
+  })
+  expect(chats.list()).toEqual({ c1: state('claude'), x1: state('codex') })
+  for (const [tool, id] of [
+    ['codex', 'x1'],
+    ['claude', 'c1'],
+    ['claude', 'unknown'],
+  ] as const) {
+    calls.length = 0
+    chats.open(id, 400)
+    chats.close(id)
+    expect(await chats.draft(id)).toBe(`a draft of ${tool}`)
+    expect(await chats.setDraft(id, 'text')).toBe(true)
+    expect(await chats.send(id, 'Go on.')).toBe('sent')
+    await chats.stop(id)
+    chats.answer(id, 3, { allow: true })
+    expect(await chats.commands(id)).toEqual([])
+    expect(calls).toEqual([
+      [tool, 'open', id, 400],
+      [tool, 'close', id],
+      [tool, 'draft', id],
+      [tool, 'setDraft', id, 'text'],
+      [tool, 'send', id, 'Go on.'],
+      [tool, 'stop', id],
+      [tool, 'answer', id, 3, { allow: true }],
+      [tool, 'commands', id],
+    ])
+  }
+})

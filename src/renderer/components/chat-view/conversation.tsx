@@ -1,7 +1,8 @@
 import { ArrowDown02Icon, Clock01Icon } from '@hugeicons/core-free-icons'
 import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ChatViewItem } from '../../../shared/chat-view'
-import { claudeItems, picturesOf } from '../../../shared/claude-conversation'
+import type { ChatViewItem, ChatViewTool } from '../../../shared/chat-view'
+import { picturesOf } from '../../../shared/chat-view-pictures'
+import { CHAT_READERS } from '../../lib/chat-readers'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { hasEarlier, showEarlier, type ChatView } from '../../store/chat-view-store'
@@ -68,12 +69,22 @@ function Message({ text: message, state }: { text: string; state?: 'sending' | '
   )
 }
 
-/** Where the agent wrote down in short what came before, to go on from; a click shows what it wrote. */
+/** A line across the conversation, with what it says in its middle. */
+const DIVIDER =
+  'flex w-full items-center gap-3 py-1 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border'
+
+/** Where the agent wrote down in short what came before, to go on from; a click shows what it wrote, where it tells. */
 function Compacted({ summary }: { summary: string }) {
   const { chatView } = useMessages()
+  if (summary === '') return <p className={DIVIDER}>{chatView.compacted}</p>
   return (
     <Collapsible>
-      <CollapsibleTrigger className="flex w-full cursor-default items-center gap-3 rounded-sm py-1 text-xs text-muted-foreground outline-none before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <CollapsibleTrigger
+        className={cn(
+          DIVIDER,
+          'cursor-default rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+        )}
+      >
         {chatView.compacted}
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-3">
@@ -133,10 +144,12 @@ function Answer({ text }: { text: string }) {
  */
 export function Conversation({
   sessionId,
+  tool,
   view,
   folder,
 }: {
   sessionId: string
+  tool: ChatViewTool
   view: ChatView
   folder: string
 }) {
@@ -146,7 +159,10 @@ export function Conversation({
   const content = useRef<HTMLDivElement>(null)
   const end = useRef<EndKeeper>(null)
   const [away, setAway] = useState(false)
-  const items = useMemo(() => claudeItems(rows ?? [], status !== 'idle'), [rows, status])
+  const items = useMemo(
+    () => CHAT_READERS[tool].items(rows ?? [], status !== 'idle'),
+    [tool, rows, status],
+  )
 
   const loaded = rows !== null
   useLayoutEffect(() => {

@@ -2,9 +2,13 @@ import {
   AlertCircleIcon,
   ArrowRight01Icon,
   BotIcon,
+  Clock01Icon,
   ComputerTerminal01Icon,
+  Delete02Icon,
   Edit03Icon,
   FileTextIcon,
+  Folder01Icon,
+  Image01Icon,
   InternetIcon,
   ListTodoIcon,
   MessageCircleQuestionMarkIcon,
@@ -27,19 +31,29 @@ import { LineCounts } from '../tasks/work-changes'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Prose } from './prose'
 
-/** The icons of the tools; the wrench for the others. */
+/** The icons of the tools, by the names their calls have; the wrench for the others. */
 const ICONS: Readonly<Record<string, IconSvgElement | undefined>> = {
   Bash: ComputerTerminal01Icon,
   PowerShell: ComputerTerminal01Icon,
+  Shell: ComputerTerminal01Icon,
   Read: FileTextIcon,
+  List: Folder01Icon,
   Edit: Edit03Icon,
   MultiEdit: Edit03Icon,
   Write: Edit03Icon,
   NotebookEdit: Edit03Icon,
+  Delete: Delete02Icon,
   Glob: SearchIcon,
   Grep: SearchIcon,
+  Search: SearchIcon,
   WebSearch: SearchIcon,
+  'Web search': SearchIcon,
   WebFetch: InternetIcon,
+  Network: InternetIcon,
+  'View image': Image01Icon,
+  'Generate image': Image01Icon,
+  Wait: Clock01Icon,
+  Plan: ListTodoIcon,
   Agent: BotIcon,
   Task: BotIcon,
   Skill: SparklesIcon,
@@ -61,11 +75,15 @@ export function ToolIcon({ name, className }: { name: string; className?: string
   )
 }
 
-/** What a call is for on one line: what it says, or its file, from the session's folder on where it is in it. */
-export function callSubject({ subject, file }: ToolCall, folder: string): string {
-  if (file === null || subject !== file) return subject
+/** The path of a file, from the session's folder on where it is in it. */
+export function pathIn(folder: string, file: string): string {
   const inFolder = file.startsWith(folder) && /^[\\/]/.test(file.slice(folder.length))
   return inFolder ? file.slice(folder.length + 1) : file
+}
+
+/** What a call is for on one line: what it says, or its file. */
+export function callSubject({ subject, file }: ToolCall, folder: string): string {
+  return file === null || subject !== file ? subject : pathIn(folder, file)
 }
 
 /** Code a tool was given, in the colors of its language, which `name`, a file's, tells. */

@@ -66,7 +66,10 @@ const rows = (...given: ChatViewRow[]): ChatViewEvent => ({
   reset: false,
   earlier: false,
 })
-const available = (is: boolean): ChatViewEvent => ({ type: 'available', available: is })
+const available = (is: boolean): ChatViewEvent => ({
+  type: 'available',
+  tool: is ? 'claude' : null,
+})
 const view = () => useChatViews.getState().views[ID]!
 const draft = () => useChatViews.getState().drafts[ID]
 const shows = () => showsChat(useChatViews.getState(), ID)
@@ -102,13 +105,19 @@ it('takes from what was kept what it can tell', () => {
 
 describe('the chats there are', () => {
   it('are those listed as the window starts, with what was told since', async () => {
-    const state: ChatViewState = { status: 'busy', waitingFor: null, turn: 't1', asks: [] }
+    const state: ChatViewState = {
+      tool: 'codex',
+      status: 'busy',
+      waitingFor: null,
+      turn: 't1',
+      asks: [],
+    }
     listed = Promise.resolve({ [ID]: state })
     startChatViews()
     tell(ID, [{ type: 'state', status: 'idle', waitingFor: null, turn: null }])
     expect(useChatViews.getState().views).toEqual({})
     await settled()
-    expect(view()).toMatchObject({ available: true, content: { status: 'idle', turn: null } })
+    expect(view()).toMatchObject({ tool: 'codex', content: { status: 'idle', turn: null } })
   })
 
   it('show as chats again whose agents connect only now, where the user picked that', async () => {

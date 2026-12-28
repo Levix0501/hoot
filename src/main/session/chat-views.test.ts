@@ -257,7 +257,7 @@ const never = () => new AbortController().signal
 describe('the conversation', () => {
   it('is told once the window shows it, from its last rows on, and what follows', async () => {
     const { hoot, claude, views } = await startSession()
-    expect(hoot.told[0]).toEqual({ type: 'available', available: true })
+    expect(hoot.told[0]).toEqual({ type: 'available', tool: 'claude' })
     await claude.says('one')
     await claude.writes(['two'])
     await claude.says('three')
@@ -436,7 +436,7 @@ describe('the plugin', () => {
     await second.says('from the second')
     await expect.poll(hoot.texts).toEqual(['user: from the second'])
     expect(hoot.told.filter(({ type }) => type === 'available')).toEqual([
-      { type: 'available', available: true },
+      { type: 'available', tool: 'claude' },
     ])
   })
 
@@ -454,7 +454,7 @@ describe('the plugin', () => {
     expect(available()).toBe(true)
     await vi.advanceTimersByTimeAsync(1_000)
     expect(available()).toBe(false)
-    expect(told.at(-1)).toEqual({ type: 'available', available: false })
+    expect(told.at(-1)).toEqual({ type: 'available', tool: null })
   })
 
   it('tells long texts cut, and none of the file an edit was made to', () => {

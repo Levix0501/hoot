@@ -56,6 +56,7 @@ function setup(
       chat: ChatLaunch | null,
       agent: AgentLaunch | null,
       sessionId: string,
+      projectRoot: string,
     ) => Promise<SessionLaunch>
   } = {},
 ) {
@@ -234,6 +235,36 @@ describe('SessionManager', () => {
     expect(updates.map((update) => update.providerId)).toEqual(['p-kimi', 'opencode-free'])
     expect(manager.list()[0]?.providerId).toBe('opencode-free')
   })
+
+  it('knows the server of a Codex session that has one, and has the host keep it', async () => {
+    const codexServer = { socket: '/tmp/s1.sock', skipsPermissions: true }
+    const { host, manager, updates } = setup({
+      resolveLaunch: async (toolId) => ({
+        file: toolId,
+        args: [],
+        env: {},
+        ...(toolId === 'codex' && { codexServer }),
+      }),
+    })
+    expect(await manager.start(request('s1', 'codex'))).toMatchObject({ chatView: true })
+    expect(updates.at(-1)).toMatchObject({ id: 's1', chatView: true })
+    expect(manager.codexServerOf('s1')).toEqual(codexServer)
+    expect(host.spawned[0]?.meta).toMatchObject({ codexServer })
+    expect(await manager.start(request('s2', 'claude'))).not.toHaveProperty('chatView')
+    expect(host.spawned[1]?.meta).not.toHaveProperty('codexServer')
+    expect([manager.codexServerOf('s2'), manager.codexServerOf('s3')]).toEqual([null, null])
+
+    // As Hoot starts again and attaches to the host.
+    const next = setup().manager
+    const { added } = next.restore([
+      daemonSession('s1', { meta: { toolId: 'codex', codexServer } }),
+      daemonSession('s4', { meta: { toolId: 'codex' } }),
+    ])
+    expect(added.map(({ chatView }) => chatView)).toEqual([true, undefined])
+    expect(next.codexServerOf('s1')).toEqual(codexServer)
+    expect(next.codexServerOf('s4')).toBeNull()
+  })
+
   it('runs any number of sessions at once, in the same project and in others', async () => {
     const { host, manager } = setup()
     for (let index = 1; index <= 12; index++) await manager.start(request(`g${index}`))
@@ -597,16 +628,16 @@ describe('SessionManager', () => {
   })
 
   it('runs a session in a worktree in its root, as a session of its project', async () => {
-    const launched: string[] = []
+    const launched: string[][] = []
     const { host, manager } = setup({
-      resolveLaunch: async (toolId, cwd) => {
-        launched.push(cwd)
+      resolveLaunch: async (toolId, cwd, _issue, _chat, _agent, _sessionId, projectRoot) => {
+        launched.push([cwd, projectRoot])
         return { file: toolId, args: [], env: {} }
       },
     })
     const session = await manager.start(request('w1', 'shell', '/work/project', '/wt/feat'))
     expect(session).toMatchObject({ projectRoot: '/work/project', worktreePath: '/wt/feat' })
-    expect(launched).toEqual(['/wt/feat'])
+    expect(launched).toEqual([['/wt/feat', '/work/project']])
     expect(host.spawned[0]).toMatchObject({ id: 'w1', cwd: '/wt/feat' })
     // A session in a worktree belongs to its project.
     expect(manager.isRunningIn('/work/project')).toBe(true)

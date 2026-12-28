@@ -1,13 +1,19 @@
 /**
  * The chat view of a session: a page Hoot lays over the session's terminal,
  * which shows the same conversation and sends what the user writes there,
- * while the agent goes on in the terminal as ever. Today Claude Code has
- * one, by a plugin of Hoot's (see
+ * while the agent goes on in the terminal as ever. Claude Code has one by a
+ * plugin of Hoot's (see
  * resources/claude-code-chat-plugin/hooks/chat-view.ts, which keeps its own
- * copy of the types it shares with these, as Claude Code loads it alone).
+ * copy of the types it shares with these, as Claude Code loads it alone),
+ * and Codex by its app server, which its terminal and Hoot both connect to
+ * (see `CodexChats` in the main process).
  */
 
 import { lt, valid } from 'semver'
+import type { CodingToolId } from './tools'
+
+/** The tools whose sessions can have a chat view. */
+export type ChatViewTool = Extract<CodingToolId, 'claude' | 'codex'>
 
 /**
  * The oldest Claude Code Hoot gives the plugin of the chat view, as one that
@@ -16,9 +22,26 @@ import { lt, valid } from 'semver'
  */
 const CHAT_VIEW_CLAUDE_VERSION = '2.1.339'
 
+/**
+ * The oldest Codex that Hoot starts with an app server of its session's own:
+ * the first whose terminal can go on with another conversation in it while
+ * the session skips permissions. Sessions of an older one have no chat view.
+ */
+const CHAT_VIEW_CODEX_VERSION = '0.178.0'
+
+/** Whether `version` is `oldest` or a later one; not one that could not be read. */
+function isAtLeast(version: string | null, oldest: string): boolean {
+  return version !== null && valid(version) !== null && !lt(version, oldest)
+}
+
 /** Whether a Claude Code of this version has a chat view; not one whose version could not be read. */
 export function claudeHasChatView(version: string | null): boolean {
-  return version !== null && valid(version) !== null && !lt(version, CHAT_VIEW_CLAUDE_VERSION)
+  return isAtLeast(version, CHAT_VIEW_CLAUDE_VERSION)
+}
+
+/** Whether a Codex of this version has a chat view; not one whose version could not be read. */
+export function codexHasChatView(version: string | null): boolean {
+  return isAtLeast(version, CHAT_VIEW_CODEX_VERSION)
 }
 
 /** How many rows of the conversation a chat view starts with, and how many more each time earlier ones are asked for. */
@@ -26,7 +49,7 @@ export const CHAT_VIEW_ROWS = 400
 /** The most rows a chat view can be asked for. */
 export const MAX_CHAT_VIEW_ROWS = 4_000
 
-/** A tool call the agent made. */
+/** A tool call the agent made; one told again, by its id, takes the place of what was told of it. */
 export interface ChatViewToolUse {
   id: string
   name: string
@@ -45,8 +68,13 @@ export interface ChatViewToolResult {
 /** A row of the conversation, as the agent keeps it. */
 export interface ChatViewRow {
   id: string
-  /** A notice is the agent tool's own word to the user, as that there is no such command. */
-  role: 'user' | 'assistant' | 'notice'
+  /**
+   * Whose it is, or what. A notice is the agent tool's own word to the user,
+   * as that there is no such command, and output what a command of the user's
+   * printed; the last two are where the user stopped the agent, and where it
+   * wrote what came before down in short.
+   */
+  role: 'user' | 'assistant' | 'notice' | 'output' | 'stopped' | 'compacted'
   text: string
   uses?: ChatViewToolUse[]
   results?: ChatViewToolResult[]
@@ -83,8 +111,11 @@ export type ChatViewStatus = 'busy' | 'waiting' | 'idle'
 
 /** What a session's chat view is told, in the order it happens. */
 export type ChatViewEvent =
-  /** Whether the session can be shown as a chat now; what it was told before counts no more. */
-  | { type: 'available'; available: boolean }
+  /**
+   * The tool of the session, while it can be shown as a chat, else `null`;
+   * what it was told before counts no more.
+   */
+  | { type: 'available'; tool: ChatViewTool | null }
   /**
    * What the agent does, what it waits for, by its own word for it, and the
    * turn that runs, by its id, unless it is one of a subagent alone.
@@ -119,19 +150,21 @@ export interface ChatViewCommand {
 
 /**
  * The commands a name begun with `typed` can become, in the order they are
- * listed: the one of that name, those that start with it, then those that
- * have it elsewhere, as a plugin's do, whose names start with the plugin's.
+ * listed: the one of that name, those that start with it, then, if `anywhere`,
+ * those that have it elsewhere, as a plugin's do, whose names start with the
+ * plugin's.
  */
 export function matchingCommands(
   commands: readonly ChatViewCommand[],
   typed: string,
+  anywhere: boolean,
 ): ChatViewCommand[] {
   const wanted = typed.toLowerCase()
   const names = commands.map((command) => ({ command, name: command.name.toLowerCase() }))
   return [
     ...names.filter(({ name }) => name === wanted),
     ...names.filter(({ name }) => name !== wanted && name.startsWith(wanted)),
-    ...names.filter(({ name }) => !name.startsWith(wanted) && name.includes(wanted)),
+    ...names.filter(({ name }) => anywhere && !name.startsWith(wanted) && name.includes(wanted)),
   ].map(({ command }) => command)
 }
 
@@ -236,7 +269,7 @@ export type ChatViewItem =
   | { kind: 'note'; id: string; text: string }
   /** The user stopped the agent. */
   | { kind: 'stopped'; id: string }
-  /** The agent wrote what came before down in short, to go on from. */
+  /** The agent wrote what came before down in short, to go on from; the summary is empty where it does not show it. */
   | { kind: 'compacted'; id: string; summary: string }
 
 /** A question of the agent's, with the answers it offers. */
@@ -253,16 +286,20 @@ export interface AskedQuestion {
 export type AskCard =
   | {
       kind: 'approval'
-      call: ToolCall
+      /** What the agent is to do: a call, or one for each file it is to change at once. */
+      calls: ToolCall[]
       /** What allowing it from now on takes in, where the agent suggests it. */
       always: AlwaysAllowed | null
     }
   | { kind: 'questions'; questions: AskedQuestion[] }
-  | { kind: 'plan'; plan: string }
+  /** What the agent is to do, by its plan; `null` where the conversation ends with that. */
+  | { kind: 'plan'; plan: string | null }
 
 /** What the agent no longer asks about once the user allows it from now on. */
 export type AlwaysAllowed =
   /** Every edit, in this session. */
   | { kind: 'edits' }
+  /** Changes to these files, in this session. */
+  | { kind: 'files'; files: string[] }
   /** Calls that fit a rule, such as `npm test:*`, or what is in a folder; only in this session, or in later ones too. */
   | { kind: 'these'; these: string[]; session: boolean }

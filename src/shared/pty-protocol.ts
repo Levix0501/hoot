@@ -21,6 +21,21 @@ import type { ToolId } from './tools'
 export const PTY_PROTOCOL_VERSION = 1
 
 /**
+ * The app server of a Codex session's own, which its terminal is attached to
+ * and Hoot connects to as well, for the session's chat view.
+ */
+export interface CodexServer {
+  /** The path of the socket it listens on. */
+  socket: string
+  /**
+   * Whether the conversation the session goes on with is to skip
+   * permissions, which its terminal cannot say itself of one that is there
+   * already.
+   */
+  skipsPermissions: boolean
+}
+
+/**
  * Metadata stored alongside each session in the daemon so a newly started or
  * updated Hoot can reconstruct its sessions after reconnecting.
  */
@@ -46,6 +61,8 @@ export interface PtySessionMetadata {
    * runs; `null` when the environment names the install folder's.
    */
   resourcesKey: string | null
+  /** For a Codex session started with an app server of its own, that server. */
+  codexServer?: CodexServer
 }
 
 export interface PtySpawnRequest {

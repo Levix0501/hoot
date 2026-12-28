@@ -13,6 +13,7 @@ import {
   type Provider,
 } from '../../shared/providers'
 import { samePath } from '../agents/agent-paths'
+import type { CodexTrust } from '../agents/codex-options'
 import { readAgentVersion } from '../agents/version'
 import type { CodexCatalogSupport } from '../providers/codex-catalog'
 import { removeTestFolder } from '../test-support'
@@ -32,10 +33,12 @@ import {
   plainFirstMessage,
   resolveLaunch,
   sentIssueArgs,
+  type ChatLaunch,
   type LaunchContext,
   type SentIssue,
 } from './launch'
 import { infoBarFilePath } from './claude-code-plugin'
+import { codexSocketPath } from './codex-server'
 import { piProviderFilePath } from './pi-extension'
 import { SessionError } from './session-manager'
 
@@ -144,6 +147,7 @@ function context(
   yoloMode = true,
 ): LaunchContext {
   return {
+    projectRoot: project,
     shell: { file: '/bin/zsh', args: ['-l'] },
     baseEnv: { HOME: '/home/me', PATH: onPath('/usr/bin', '/bin'), SHELL: '/bin/zsh' },
     home: path.join(root, 'home'),
@@ -160,6 +164,7 @@ function context(
     catalogs: () => ({}),
     codexCatalogSupport: async () => null,
     codexNamesCatalog: async () => false,
+    codexTrust: async () => null,
     settingsFolder: settingsFolder(),
     hoot,
     claudeCodePlugin: async () => claudeCodePlugin(),
@@ -1358,6 +1363,119 @@ describe('resolveLaunch', () => {
       ...hookArguments,
     ])
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'runs a Codex new enough for a chat view with a server of its own, whose socket the cleanup removes',
+    async () => {
+      const loginEnv = { PATH: onPath(bin, '/usr/bin') }
+      const start = (
+        version: string | null,
+        chat: ChatLaunch | null = null,
+        extraArgs: string[] = [],
+      ) =>
+        resolveLaunch(
+          {
+            ...context(loginEnv, { codex: { model: 'gpt-6', extraArgs } }),
+            agentVersion: async () => version,
+          },
+          'codex',
+          project,
+          null,
+          chat,
+        )
+      const codex = program(bin, 'codex')
+      const socket = codexSocketPath(settingsFolder(), hoot.sessionId)
+      const skips = '--dangerously-bypass-approvals-and-sandbox'
+
+      const message = 'Merge the worktree feature-x.'
+      const started = await start('0.178.0', {
+        conversationId: null,
+        resume: false,
+        firstMessage: message,
+      })
+      expect(started.file).toBe('/bin/sh')
+      expect(started.args.slice(3)).toEqual([
+        skips,
+        '--model',
+        'gpt-6',
+        ...codexHooks,
+        '--',
+        message,
+      ])
+      expect(started.codexServer).toEqual({ socket, skipsPermissions: false })
+      expect(started.sendsFirstMessage).toBe(true)
+      // Also for the pty host, which removes it where the session ends while Hoot is not running.
+      expect(started.cleanupPaths).toEqual([socket])
+      fs.writeFileSync(socket, '')
+      started.cleanup?.()
+      expect(fs.existsSync(socket)).toBe(false)
+
+      // The terminal cannot say so of a conversation that is there already.
+      const conversation = { conversationId: 'thread-id', resume: true }
+      const resumed = await start('0.180.0', conversation)
+      expect(resumed.codexServer).toEqual({ socket, skipsPermissions: true })
+      expect(resumed.args.slice(3)).toEqual(['--model', 'gpt-6', ...codexHooks])
+      expect(resumed.args[1]).toContain("'resume' 'thread-id' '--remote'")
+
+      // An older one, one of an unknown version, and one with an argument
+      // that a terminal beside a server does not take, run by themselves.
+      for (const without of [
+        await start('0.177.0'),
+        await start(null),
+        await start('0.178.0', null, ['--profile', 'mine']),
+      ]) {
+        expect(without.file).toBe(codex.file)
+        expect(without.args.slice(0, codex.args.length + 2)).toEqual([
+          ...codex.args,
+          ...codexLeading,
+          skips,
+        ])
+        expect(without.codexServer).toBeUndefined()
+        expect(without.cleanupPaths).toBeUndefined()
+      }
+    },
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    "gives a Codex session's server what Codex knows of the repository, so that it does not ask in each worktree",
+    async () => {
+      const worktree = path.join(root, 'codex-worktree')
+      fs.mkdirSync(worktree, { recursive: true })
+      const start = async (cwd: string, trust: CodexTrust | null) => {
+        const asked: (readonly string[])[] = []
+        const launch = await resolveLaunch(
+          {
+            ...context({ PATH: onPath(bin, '/usr/bin') }),
+            agentVersion: async () => '0.180.0',
+            codexTrust: async (_env, folders) => {
+              asked.push(folders)
+              return trust
+            },
+          },
+          'codex',
+          cwd,
+        )
+        expect(asked).toEqual([[cwd, project]])
+        return launch
+      }
+      for (const trust of ['trusted', 'untrusted'] as const) {
+        const { codexServer, args } = await start(worktree, trust)
+        expect(codexServer).toBeDefined()
+        expect(args[1]).toContain(
+          `'-c' 'projects={${JSON.stringify(worktree)}={trust_level="${trust}"}}' '--listen'`,
+        )
+      }
+      // Where it knows nothing it asks, and notes the answer for the
+      // repository, which it does in a worktree only without a server.
+      const unknown = await start(project, null)
+      expect(unknown.codexServer).toBeDefined()
+      expect(unknown.args[1]).not.toContain('projects=')
+      const alone = await start(worktree, null)
+      expect(alone.codexServer).toBeUndefined()
+      expect(alone.file).toBe(program(bin, 'codex').file)
+      expect(alone.cleanupPaths).toBeUndefined()
+    },
+  )
 
   it('starts no session of an agent older than the oldest version Hoot works with', async () => {
     const folder = path.join(root, 'agent-versions')

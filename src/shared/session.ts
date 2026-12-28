@@ -50,6 +50,12 @@ export interface SessionInfo {
    * which it goes on to work on once it is ready.
    */
   sentFirstMessage?: boolean
+  /**
+   * Whether a session of this computer's other than a Claude Code one can be
+   * shown as a chat once its agent is ready, as a Codex session with an app
+   * server of its own can.
+   */
+  chatView?: true
 }
 
 /**

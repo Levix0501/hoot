@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   claudeHasChatView,
+  codexHasChatView,
   EMPTY_CHAT_VIEW,
   matchingCommands,
   withChatViewEvent,
@@ -17,16 +18,28 @@ it('is there for a Claude Code new enough for its plugin, by its version', () =>
   }
 })
 
-it('finds a command by its name, by how it starts, then by any part of it', () => {
+it('is there for a Codex new enough to be attached to a server of its own, by its version', () => {
+  for (const version of ['0.178.0', '0.180.0', '1.0.0']) {
+    expect(codexHasChatView(version)).toBe(true)
+  }
+  for (const version of ['0.177.2', '0.178.0-alpha.3', '', 'unknown', null]) {
+    expect(codexHasChatView(version)).toBe(false)
+  }
+})
+
+it('finds a command by its name, by how it starts, then by any part of it if it is to', () => {
   const commands = ['autocompact', 'planner', 'compact', 'hoot:Plan-it', 'plan'].map((name) => ({
     name,
     description: '',
   }))
-  const found = (typed: string) => matchingCommands(commands, typed).map(({ name }) => name)
+  const found = (typed: string, anywhere = true) =>
+    matchingCommands(commands, typed, anywhere).map(({ name }) => name)
   expect(found('')).toEqual(['autocompact', 'planner', 'compact', 'hoot:Plan-it', 'plan'])
   expect(found('Plan')).toEqual(['plan', 'planner', 'hoot:Plan-it'])
   expect(found('comp')).toEqual(['compact', 'autocompact'])
   expect(found('nothing')).toEqual([])
+  expect(found('plan', false)).toEqual(['plan', 'planner'])
+  expect(found('it', false)).toEqual([])
 })
 
 const row = (id: string): ChatViewRow => ({ id, role: 'user', text: id })
@@ -69,6 +82,6 @@ describe('withChatViewEvent', () => {
 
   it('forgets everything as the session can be shown no more, or again', () => {
     const rows: ChatViewEvent = { type: 'rows', rows: [row('1')], reset: true, earlier: false }
-    expect(after(rows, { type: 'available', available: false })).toEqual(EMPTY_CHAT_VIEW)
+    expect(after(rows, { type: 'available', tool: null })).toEqual(EMPTY_CHAT_VIEW)
   })
 })

@@ -186,8 +186,9 @@
  * of the pointer while the sidebar's edge is dragged. A variable is handed down
  * to everything inside its holder, all of which would be styled again at each
  * move: too slow beside a long document. So this one is handed down only where
- * that is asked for: by the sidebar (below), and by what lies between the
- * sidebar and its wrapper (see `App`).
+ * that is asked for: by the sidebar (below), by the window's top row (see
+ * `WindowNavigation`), and by what lies between them and the wrapper (see
+ * `App`).
  */
 @property --sidebar-width {
   syntax: '*';

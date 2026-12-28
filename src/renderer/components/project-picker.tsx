@@ -454,7 +454,7 @@ export function ProjectPickerRow() {
 export function ProjectPickerButton() {
   return (
     <ProjectPicker
-      item={<div className="ml-1 flex min-w-0" />}
+      item={<div className="flex min-w-0 [app-region:no-drag]" />}
       button={
         <Button
           variant="ghost"

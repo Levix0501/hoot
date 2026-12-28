@@ -123,9 +123,9 @@ export function App() {
               window's frame, and the main area, cards on it. Clipped rather
               than hidden: what lies past its edges, such as the main area's
               right side while it slides in, cannot scroll it into view, as a tab
-              scrolling itself into view would. The sidebar gets its width
-              through these two, which have to ask for it (see
-              `--sidebar-width` in index.css).
+              scrolling itself into view would. The top row and the sidebar get
+              the sidebar's width through these two, which have to ask for it
+              (see `--sidebar-width` in index.css).
             */}
             <div className="flex min-w-0 flex-1 flex-col overflow-clip [--sidebar-width:inherit]">
               <WindowNavigation />

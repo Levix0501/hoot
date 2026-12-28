@@ -19,8 +19,8 @@ export interface BrowserTab {
   folder: PanelFolder
   /**
    * The address the page opened at, which its `<webview>` was made with: it
-   * stays, as setting another would load that. `null` for a tab opened blank,
-   * which has no page until an address is typed in it.
+   * stays once the page is there, as setting another would load that. `null`
+   * for a tab opened blank, which has no page until an address is typed in it.
    */
   src: string | null
   /** The page's address now; empty while it has none. */
@@ -62,7 +62,10 @@ export interface BrowserState {
    * and gives its id; where it goes, the layouts say.
    */
   open(folder: PanelFolder, url: string | null): string
-  /** Goes to `url` in a browser tab: a blank one's page opens there. */
+  /**
+   * Goes to `url` in a browser tab: the page of one without any opens there,
+   * as that of a blank one, or of one whose address led to a file to save.
+   */
   navigate(id: string, url: string): void
   /** Counts a browser tab as used now (see `usedAt`). */
   use(id: string): void
@@ -126,10 +129,9 @@ export const useBrowserStore = create<BrowserState>()((set) => ({
     return id
   },
   navigate(id, url) {
-    if (browserTabOf(id)?.src !== null) {
-      void webviewOf(id)
-        ?.loadURL(url)
-        .catch(() => undefined)
+    const webview = webviewOf(id)
+    if (webview !== undefined) {
+      void webview.loadURL(url).catch(() => undefined)
       return
     }
     set((state) => ({

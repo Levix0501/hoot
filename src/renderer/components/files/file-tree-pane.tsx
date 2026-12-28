@@ -229,7 +229,7 @@ export function FileTreePane({ folder }: { folder: PanelFolder }) {
   return (
     <div
       ref={pane}
-      className={`relative flex h-full w-(--file-tree-width) min-w-0 flex-col ${SETTLING_WIDTH_CLASS}`}
+      className={`relative flex h-full w-(--file-tree-width) min-w-0 flex-col [--file-tree-width:inherit] ${SETTLING_WIDTH_CLASS}`}
       data-testid="file-tree-pane"
     >
       {/* The panel's part of the window's top row, which drags the window. */}

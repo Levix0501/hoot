@@ -199,6 +199,31 @@
 }
 
 /*
+ * The widths of the sidebar, which its wrapper holds, and of the file panel,
+ * which the page holds. Each changes at every move of the pointer while its
+ * edge is dragged. A variable is handed down to everything inside its holder,
+ * all of which would be styled again at each move: too slow beside a long
+ * document. So these two are handed down only where that is asked for: by the
+ * sidebar (below), by the file panel and its tree, and by what lies between
+ * the sidebar and its wrapper (see `App`).
+ */
+@property --sidebar-width {
+  syntax: '*';
+  inherits: false;
+}
+
+@property --file-tree-width {
+  syntax: '*';
+  inherits: false;
+}
+
+[data-slot='sidebar'],
+[data-slot='sidebar-gap'],
+[data-slot='sidebar-container'] {
+  --sidebar-width: inherit;
+}
+
+/*
  * On a column's side border: the line stops 8px short of the column's ends,
  * as far as the sidebar's first and last rows stay from them.
  */

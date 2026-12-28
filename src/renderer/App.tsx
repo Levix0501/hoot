@@ -123,11 +123,13 @@ export function App() {
               window's frame, and the main area, a card on it. Clipped rather
               than hidden: what lies past its edges, such as the file panel
               while it slides in, cannot scroll it into view, as a file's tab
-              scrolling itself into view would.
+              scrolling itself into view would. The sidebar gets its width
+              through these two, which have to ask for it (see
+              `--sidebar-width` in index.css).
             */}
-            <div className="flex min-w-0 flex-1 flex-col overflow-clip">
+            <div className="flex min-w-0 flex-1 flex-col overflow-clip [--sidebar-width:inherit]">
               <WindowNavigation />
-              <div className="flex min-h-0 flex-1">
+              <div className="flex min-h-0 flex-1 [--sidebar-width:inherit]">
                 <ProjectSidebar />
                 <MainCard>
                   <MainArea />

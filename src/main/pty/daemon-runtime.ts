@@ -18,6 +18,9 @@ const WINDOWS_RUNTIME_FILES = [
  */
 export const STAGED_WINDOWS_DAEMON_EXE = 'hoot-pty-host.exe'
 
+/** Hoot's program for agents without a terminal of their own (see src/acp), from the main process's folder. */
+export const ACP_PROGRAM = '../acp/index.mjs'
+
 const RUNTIME_DIR_NAME = 'pty-host-runtime'
 const READY_SENTINEL = '.ready'
 /** What follows a runtime's key in the name of the folder it is staged in, before the pid. */
@@ -42,6 +45,9 @@ export interface StagedResources {
   openCodePlugin: string
   /** The file of the extension Hoot gives Pi (see `piExtensionFile`). */
   piExtension: string
+  /** The folder of what Hoot gives DeepSeek Harness (see `deepSeekPluginFolder`). */
+  deepSeekPlugin: string
+  acpProgram: string
   antigravityHooks: string
 }
 
@@ -185,6 +191,8 @@ export async function prepareDaemonRuntime(options: DaemonRuntimeOptions): Promi
       cliScript: path.join(targetDir, 'cli', 'index.js'),
       openCodePlugin: path.join(targetDir, 'opencode-plugin'),
       piExtension: path.join(targetDir, 'pi-extension', 'hoot.ts'),
+      deepSeekPlugin: path.join(targetDir, 'deepseek-plugin'),
+      acpProgram: path.join(targetDir, 'acp', 'index.mjs'),
       antigravityHooks: path.join(targetDir, 'antigravity-hooks'),
     },
   }
@@ -221,18 +229,22 @@ export async function prepareDaemonRuntime(options: DaemonRuntimeOptions): Promi
       )
     }
 
-    // 3. Copy hoot CLI, launchers, OpenCode plugin, Pi extension, and Antigravity hooks.
-    const cliSource = unpackedDistPath(
-      options.mainDirectory,
-      '../cli/index.js',
-      options.packaged,
-      platform,
-    )
-    if (await exists(cliSource)) {
-      await fsp.mkdir(path.join(stagingDir, 'cli'), { recursive: true })
-      await fsp.copyFile(cliSource, path.join(stagingDir, 'cli', 'index.js'))
+    // 3. Copy hoot CLI, the program for agents without a terminal, launchers, OpenCode
+    // plugin, Pi extension, DeepSeek Harness plugin, and Antigravity hooks.
+    for (const script of ['../cli/index.js', ACP_PROGRAM]) {
+      const source = unpackedDistPath(options.mainDirectory, script, options.packaged, platform)
+      if (!(await exists(source))) continue
+      const target = path.join(stagingDir, script.replace('../', ''))
+      await fsp.mkdir(path.dirname(target), { recursive: true })
+      await fsp.copyFile(source, target)
     }
-    for (const folder of ['bin', 'opencode-plugin', 'pi-extension', 'antigravity-hooks'] as const) {
+    for (const folder of [
+      'bin',
+      'opencode-plugin',
+      'pi-extension',
+      'deepseek-plugin',
+      'antigravity-hooks',
+    ] as const) {
       const src = path.join(options.resourcesPath, folder)
       if (await exists(src)) {
         await fsp.cp(src, path.join(stagingDir, folder), { recursive: true })

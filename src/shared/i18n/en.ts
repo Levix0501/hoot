@@ -1161,6 +1161,7 @@ export const en = {
         opencode: 'OpenCode free models',
         antigravity: 'Google AI',
         pi: 'Pi providers',
+        deepseek: 'DeepSeek account',
       },
     },
     /** The Skills page, in the words of the skills program (`npx skills`). */

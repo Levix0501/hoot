@@ -1073,6 +1073,7 @@ export const zhCN: Messages = {
         opencode: 'OpenCode 免费模型',
         antigravity: 'Google AI',
         pi: 'Pi 提供商',
+        deepseek: 'DeepSeek 账号',
       },
     },
     skills: {

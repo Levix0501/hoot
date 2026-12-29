@@ -47,6 +47,7 @@ vi.stubGlobal('document', { querySelector: () => null, execCommand })
 
 const {
   addChatFiles,
+  awaitsChat,
   forgetChat,
   hasEarlier,
   keptChats,
@@ -88,7 +89,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   Object.assign(box, { text: '', takes: true, sends: 'sent', unread: '' })
   listed = Promise.resolve({})
-  useChatViews.setState({ views: {}, shown: [], drafts: {} })
+  useChatViews.setState({ views: {}, shown: [], terminals: [], drafts: {} })
   startChatViews()
 })
 
@@ -101,12 +102,10 @@ async function shownAsChat(): Promise<void> {
 }
 
 it('takes from what was kept what it can tell', () => {
-  expect(keptChats({ shown: ['a', 3], drafts: { a: 'half', b: null } })).toEqual({
-    shown: ['a'],
-    drafts: { a: 'half' },
-  })
-  for (const kept of [null, 'x', 3, [], { shown: 'a', drafts: 'b' }]) {
-    expect(keptChats(kept)).toEqual({ shown: [], drafts: {} })
+  const some = { shown: ['a', 3], terminals: [null, 'b'], drafts: { a: 'half', b: null } }
+  expect(keptChats(some)).toEqual({ shown: ['a'], terminals: ['b'], drafts: { a: 'half' } })
+  for (const kept of [null, 'x', 3, [], { shown: 'a', terminals: 'b', drafts: 'c' }]) {
+    expect(keptChats(kept)).toEqual({ shown: [], terminals: [], drafts: {} })
   }
 })
 
@@ -152,7 +151,43 @@ describe('the chats there are', () => {
     await shownAsChat()
     setChatDraft(ID, 'half')
     forgetChat(ID)
-    expect(useChatViews.getState()).toEqual({ views: {}, shown: [], drafts: {} })
+    expect(useChatViews.getState()).toEqual({ views: {}, shown: [], terminals: [], drafts: {} })
+  })
+
+  it('show first for an agent without a terminal of its own, until the user picks that', async () => {
+    await settled()
+    tell(ID, [{ type: 'available', tool: 'deepseek' }])
+    expect(shows()).toBe(true)
+    expect(api.openChatView).toHaveBeenCalledExactlyOnceWith(ID, 400)
+    toggleChat(ID)
+    expect(shows()).toBe(false)
+    // As its agent connects again, with Hoot started anew.
+    tell(ID, [{ type: 'available', tool: null }])
+    tell(ID, [{ type: 'available', tool: 'deepseek' }])
+    expect(shows()).toBe(false)
+    toggleChat(ID)
+    expect(shows()).toBe(true)
+    forgetChat(ID)
+    expect(useChatViews.getState()).toEqual({ views: {}, shown: [], terminals: [], drafts: {} })
+  })
+
+  it('are awaited for such an agent from its start on, until it connects', async () => {
+    const session = { id: ID, toolId: 'deepseek', status: 'starting' } as const
+    const awaits = (of: Parameters<typeof awaitsChat>[1] = session) =>
+      awaitsChat(useChatViews.getState(), of)
+    await settled()
+    expect(awaits()).toBe(true)
+    expect(awaits({ ...session, status: 'exited' })).toBe(false)
+    expect(awaits({ ...session, toolId: 'claude' })).toBe(false)
+    expect(awaits({ ...session, toolId: 'shell' })).toBe(false)
+    tell(ID, [{ type: 'available', tool: 'deepseek' }])
+    expect(awaits()).toBe(false)
+    // Its terminal is in sight as it ends, and where the user picked that.
+    tell(ID, [{ type: 'available', tool: null }])
+    expect(awaits()).toBe(false)
+    forgetChat(ID)
+    useChatViews.setState({ terminals: [ID] })
+    expect(awaits()).toBe(false)
   })
 
   it('show more from further back, up to a limit', async () => {

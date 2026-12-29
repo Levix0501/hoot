@@ -1,6 +1,8 @@
 import { ArrowDown01Icon, BotIcon, StopIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useRef } from 'react'
 import { agentTitleText } from '../../../shared/agent-models'
+import { namingAgent } from '../../../shared/chats'
+import { writesIssues } from '../../../shared/tools'
 import { usePickedAgent } from '../../lib/agent-choices'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
@@ -20,7 +22,10 @@ import { ROW } from './new-task-rows'
  */
 export function GenerateButton({ pageId, onGenerate }: { pageId: number; onGenerate(): void }) {
   const t = useMessages()
-  const agent = usePickedAgent(useNewTask((state) => state.namer))
+  const agent = usePickedAgent(
+    useNewTask((state) => state.namer),
+    namingAgent,
+  )
   const naming = useNewTask((state) => state.naming[pageId] !== undefined)
   const nameable = useNewTask((state) => canName(draftOn(state, pageId)))
   // OpenCode starts as the page shows, so that the first task need not wait
@@ -53,6 +58,7 @@ export function GenerateButton({ pageId, onGenerate }: { pageId: number; onGener
       <AgentMenu
         agentId={agent?.id ?? null}
         onPick={(id) => useNewTask.getState().setNamer(id)}
+        offers={writesIssues}
         anchor={row}
         trigger={
           <Button

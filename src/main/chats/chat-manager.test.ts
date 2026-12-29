@@ -1987,8 +1987,11 @@ describe('ChatManager', () => {
     expect(again.get(saved.id)).toMatchObject({ conversationId: 'ses_two', title: 'Two' })
   })
 
-  /** A report of a message sent in a conversation of a folder, as Hoot's extension for Pi gives it. */
-  const piMessage = (conversationId: string, folder: string): HookEventReport => ({
+  /**
+   * A report of a message sent in a conversation of a folder, as Hoot's
+   * extension for Pi and its program for DeepSeek Harness give it.
+   */
+  const messageIn = (conversationId: string, folder: string): HookEventReport => ({
     ...hook('UserPromptSubmit', conversationId, null, ++clock),
     folder,
   })
@@ -1998,11 +2001,11 @@ describe('ChatManager', () => {
     const elsewhere = worktreeFolder('another-project')
     const saved = manager.createSavedSession('/work/project', folder, agentOf('pi'))
     await start(saved.id)
-    manager.noteHookEvent(saved.id, piMessage('019b-one', folder))
+    manager.noteHookEvent(saved.id, messageIn('019b-one', folder))
     await manager.flush()
     expect(manager.get(saved.id)).toMatchObject({ conversationId: '019b-one', hasMessages: true })
     // One of another folder, as `/resume` can pick from all of Pi's.
-    manager.noteHookEvent(saved.id, piMessage('019b-elsewhere', elsewhere))
+    manager.noteHookEvent(saved.id, messageIn('019b-elsewhere', elsewhere))
     await manager.flush()
     expect(manager.get(saved.id)?.conversationId).toBe('019b-one')
     manager.sessionEnded(endedSaved(saved.id, folder, 'pi'))
@@ -2029,6 +2032,34 @@ describe('ChatManager', () => {
     conversations.pi.push({ id: '019b-two', title: 'Two', createdAt: ++clock })
     again = await restarted()
     expect(again.get(saved.id)).toMatchObject({ conversationId: '019b-two', title: 'Two' })
+  })
+
+  it('goes on in the conversation Hoot’s program for DeepSeek Harness tells of, and reads none', async () => {
+    const folder = worktreeFolder('fix-login-bug')
+    const saved = manager.createSavedSession('/work/project', folder, agentOf('deepseek'))
+    await start(saved.id)
+    manager.noteHookEvent(saved.id, messageIn('dsh-one', folder))
+    // Whatever is typed, its program stays in one conversation.
+    manager.typed(saved.id, 'session-saved', '/new\r')
+    manager.sessionEnded(endedSaved(saved.id, folder, 'deepseek'))
+    await manager.flush()
+    const again = await restarted()
+    expect(again.get(saved.id)).toMatchObject({ conversationId: 'dsh-one', hasMessages: true })
+    expect((await again.prepareSession(saved.id))?.launch).toEqual({
+      conversationId: 'dsh-one',
+      resume: true,
+    })
+    // No other session takes its conversation up, so nothing of it need be kept.
+    await again.delete(saved.id)
+    expect(again.get(saved.id)).toBeUndefined()
+  })
+
+  it('removes a DeepSeek Harness session that never got a message when its agent ends', async () => {
+    const saved = create(agentOf('deepseek'))
+    await start(saved.id)
+    manager.sessionEnded(ended(saved.id, 'deepseek'))
+    await manager.flush()
+    expect(manager.get(saved.id)).toBeUndefined()
   })
 
   it('lists none of the earlier conversations of a worktree as a session of its own', async () => {

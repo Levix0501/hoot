@@ -558,6 +558,55 @@ describe('the upgrade to labels', () => {
     ).toEqual([{ name: 'chats_by_opened' }, { name: 'chats_by_worktree' }])
     db.close()
   })
+
+  it('keeps the chats, saved sessions and agents of the version before, and takes DeepSeek Harness for them', () => {
+    let db = openDatabase(file, MIGRATIONS.slice(0, 24))
+    db.exec(`
+      INSERT INTO chats (id, tool_id, folder, conversation_id, title, custom_name, has_messages,
+          created_at, opened_at, project_root, worktree_path, deleted_at, conversation_reported,
+          unreported_run_started_at, provider_id, model, agent_id, archived_at)
+        VALUES
+          ('chat', 'pi', '/home/.hoot/chats/pi-1', 't', 'T', 'Mine', 1, 1, 2,
+            NULL, NULL, NULL, 1, NULL, 'pi-providers', 'openai/gpt-5.6', 'a', 9),
+          ('saved', 'opencode', '/work/app', NULL, '', NULL, 0, 3, 4, '/work/app', '/work/app-wt',
+            5, 0, 6, NULL, NULL, NULL, NULL);
+      INSERT INTO agents (id, harness, provider_id, name, enabled, model, effort, extra_args,
+          created_at, model_map)
+        VALUES ('a', 'pi', 'pi-providers', NULL, 0, 'openai/gpt-5.6', 'high',
+          '["--verbose"]', 7, '{}');
+    `)
+    const chats = db.prepare('SELECT * FROM chats ORDER BY id').all()
+    const agents = db.prepare('SELECT * FROM agents').all()
+    db.close()
+    db = openDatabase(file)
+    expect(userVersion(db)).toBe(MIGRATIONS.length)
+    expect(db.prepare('SELECT * FROM chats ORDER BY id').all()).toEqual(chats)
+    expect(db.prepare('SELECT * FROM agents').all()).toEqual(agents)
+    db.exec(`
+      INSERT INTO chats (id, tool_id, folder, created_at, opened_at)
+        VALUES ('deepseek', 'deepseek', '/home/.hoot/chats/deepseek-1', 8, 8);
+      INSERT INTO agents (id, harness, provider_id, created_at)
+        VALUES ('b', 'deepseek', 'deepseek-account', 8);
+    `)
+    expect(() =>
+      db.exec(
+        "INSERT INTO chats (id, tool_id, folder, created_at, opened_at) VALUES ('x', 'shell', '/x', 1, 1)",
+      ),
+    ).toThrow(/CHECK constraint/)
+    expect(() =>
+      db.exec(
+        "INSERT INTO agents (id, harness, provider_id, created_at) VALUES ('c', 'shell', 'p', 1)",
+      ),
+    ).toThrow(/CHECK constraint/)
+    expect(
+      db
+        .prepare(
+          "SELECT name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'chats' AND sql IS NOT NULL ORDER BY name",
+        )
+        .all(),
+    ).toEqual([{ name: 'chats_by_opened' }, { name: 'chats_by_worktree' }])
+    db.close()
+  })
 })
 
 describe('the upgrade that takes labels, sub-issues and dependencies out', () => {

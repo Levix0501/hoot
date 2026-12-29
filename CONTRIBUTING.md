@@ -69,6 +69,7 @@ end of the top row, to check on a Mac what they would cover.
 | ---------------- | ------------------------------------------------------------------------------------------------- |
 | `src/main`       | The main process: window, menus, database, projects, issues, worktrees, agents and sessions       |
 | `src/pty-host`   | The utility process that runs the sessions' terminals, the only place node-pty is loaded          |
+| `src/acp`        | The program in a session of an agent without a terminal of its own, over Agent Client Protocol    |
 | `src/skills`     | The process that runs the skills program (`npx skills`), which is bundled with Hoot               |
 | `src/preload`    | `window.hoot`, the bridge between the renderer and the main process                               |
 | `src/extensions` | The browser extensions that come with Hoot, which reach the user's agents through `chrome.hoot`   |
@@ -89,10 +90,10 @@ the only runtime dependency.
   `src/renderer/components/icon.tsx`, and in the phone app from `mobile/src/ui/icon.tsx`, except
   the agents' marks in `src/renderer/assets/brand-icons`: Claude Code's and Codex's are taken from
   Anthropic's and OpenAI's extensions for VS Code, OpenCode's from its brand assets, and Pi's from
-  its repository, under its MIT license. Antigravity CLI's, like the providers' marks in
-  `src/renderer/assets/provider-icons`, comes from
-  [LobeHub's icons](https://github.com/lobehub/lobe-icons), under the license beside them. They
-  are their owners' trademarks. The puzzle piece of the browser tabs' extensions, in
+  its repository, under its MIT license. Antigravity CLI's and DeepSeek Harness's, like the
+  providers' marks beside them in `src/renderer/assets/provider-icons`, come from
+  [LobeHub's icons](https://github.com/lobehub/lobe-icons), under the license there. They are
+  their owners' trademarks. The puzzle piece of the browser tabs' extensions, in
   `src/renderer/assets/chromium-icons`, is Chromium's, under the license beside it.
 - **Emoji**, for the icons of projects, are Unicode's, with what each language calls them, in
   `src/renderer/lib/emoji`, under the license beside them. `node scripts/emoji-data.ts` reads them

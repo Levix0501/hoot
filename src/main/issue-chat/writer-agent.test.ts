@@ -6,6 +6,7 @@ import {
   type ModelCatalogs,
   type Provider,
 } from '../../shared/providers'
+import { CODING_TOOL_IDS } from '../../shared/tools'
 import { writerAgent, type WriterAgents } from './writer-agent'
 
 const deepseek: Provider = {
@@ -74,13 +75,9 @@ const gateway: Provider = {
 const agentsOf = (...list: Agent[]): WriterAgents => ({
   agent: (id) => list.find((candidate) => candidate.id === id),
   provider: (id) =>
-    [
-      ...(['opencode', 'claude', 'codex', 'pi', 'antigravity'] as const).map(ownProvider),
-      deepseek,
-      cloud,
-      relay,
-      gateway,
-    ].find((provider) => provider.id === id),
+    [...CODING_TOOL_IDS.map(ownProvider), deepseek, cloud, relay, gateway].find(
+      (provider) => provider.id === id,
+    ),
 })
 
 /** Finding the agent of `id`, made of `change`, that writes issues, to call. */
@@ -229,6 +226,8 @@ describe('the agent that writes issues', () => {
 
   it('refuses agents that cannot write issues, in words the chat shows', () => {
     expect(writerOf({}, 'gone')).toThrow('The agent that writes issues is gone. Pick another.')
+    const onOwnModels = { harness: 'deepseek', providerId: OWN_PROVIDER_IDS.deepseek } as const
+    expect(writerOf(onOwnModels)).toThrow('The agent that writes issues is gone. Pick another.')
     // Codex runs a Responses address alone.
     expect(writerOf({ harness: 'codex', providerId: 'p1' })).toThrow(
       "The agent's provider is gone.",

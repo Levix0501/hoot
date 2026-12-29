@@ -135,6 +135,19 @@ export default defineConfig({
         },
       },
       {
+        // The program of the sessions whose agent has no terminal of its own,
+        // which the user's Node.js runs: it has no `original-fs`, and takes
+        // the file for a module by its name, as no package.json is beside it.
+        entry: 'src/acp/index.ts',
+        vite: {
+          build: {
+            outDir: 'dist-electron/acp',
+            minify: false,
+            rolldownOptions: { output: { codeSplitting: false, entryFileNames: 'index.mjs' } },
+          },
+        },
+      },
+      {
         // The process that runs the skills program, which Hoot's own
         // executable runs as Node.js too.
         entry: 'src/skills/index.ts',

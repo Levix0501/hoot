@@ -6,18 +6,23 @@ import {
   chatAgent,
   chatName,
   firstDetectionRunning,
+  namingAgent,
   usableChatAgents,
 } from './chats'
 import { OWN_PROVIDER_IDS, type Agent, type ProvidersState } from './providers'
 
+const HARNESSES = ['claude', 'codex', 'opencode', 'deepseek'] as const
+
+type Harness = (typeof HARNESSES)[number]
+
 /** The tools state once a detection has found these harnesses, each new enough unless `versions` says otherwise. */
 function tools(
-  available: ReadonlyArray<'claude' | 'codex' | 'opencode'>,
-  versions: Partial<Record<'claude' | 'codex' | 'opencode', string>> = {},
+  available: readonly Harness[],
+  versions: Partial<Record<Harness, string>> = {},
 ): ToolsState {
   return {
     detecting: false,
-    tools: (['claude', 'codex', 'opencode'] as const).map((id) => ({
+    tools: HARNESSES.map((id) => ({
       id,
       available: available.includes(id),
       path: available.includes(id) ? `/bin/${id}` : null,
@@ -118,6 +123,19 @@ describe('chats', () => {
     expect(chatAgentId(tools(['codex', 'opencode']), providers, settings, 'opencode')).toBe(
       'opencode',
     )
+  })
+
+  it('names a task by an agent that can, whatever a chat would use', () => {
+    const settings = withDefaultAgent(defaultLaunchSettings(), 'deepseek')
+    const withDeepSeek = {
+      ...providers,
+      agents: [...providers.agents, agent('deepseek', 'deepseek', { createdAt: 0 })],
+    }
+    const both = tools(['codex', 'deepseek'])
+    expect(chatAgentId(both, withDeepSeek, settings)).toBe('deepseek')
+    expect(namingAgent(both, withDeepSeek, settings)?.id).toBe('codex')
+    expect(namingAgent(both, withDeepSeek, settings, 'deepseek')?.id).toBe('codex')
+    expect(namingAgent(tools(['deepseek']), withDeepSeek, settings)).toBeNull()
   })
 
   it('checks for the agents until the window has them', () => {

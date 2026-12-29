@@ -1,9 +1,13 @@
 import type { AgentLaunchSettings } from './launch-settings'
 import type { CodingToolId } from './tools'
 
+/** The arguments that have DeepSeek Harness be a server for the Agent Client Protocol, as Hoot's sessions run it. */
+export const DEEPSEEK_SERVER_ARGUMENTS = ['--profile', 'acp'] as const
+
 /**
  * The arguments that make an agent act without asking for approval; none for
- * Pi, which never asks before it uses a tool.
+ * Pi, which never asks before it uses a tool, and for DeepSeek Harness, which
+ * takes it from its environment (see `DEEPSEEK_YOLO_ENV` in the main process).
  */
 export const YOLO_ARGUMENTS: Readonly<Record<CodingToolId, readonly string[]>> = {
   claude: ['--dangerously-skip-permissions'],
@@ -11,7 +15,14 @@ export const YOLO_ARGUMENTS: Readonly<Record<CodingToolId, readonly string[]>> =
   opencode: ['--auto'],
   antigravity: ['--dangerously-skip-permissions'],
   pi: [],
+  deepseek: [],
 }
+
+/**
+ * The agents whose model and effort level go into their conversation, by
+ * Hoot, rather than into their command.
+ */
+const PICKED_WITHOUT_ARGUMENTS: ReadonlySet<CodingToolId> = new Set(['opencode', 'deepseek'])
 
 /** Which of an agent's own launch settings its extra arguments already decide. */
 export interface ExtraArgumentKinds {
@@ -105,6 +116,9 @@ export function extraArgumentKinds(
         if (option === '--model' || option === '--provider') kinds.model = true
         else if (option === '--thinking') kinds.effort = true
         break
+      case 'deepseek':
+        // It has none for them over the protocol.
+        break
     }
   }
   return kinds
@@ -112,7 +126,7 @@ export function extraArgumentKinds(
 
 /** The arguments that choose a model, if the agent has such an argument. */
 export function modelArguments(tool: CodingToolId, model: string): string[] {
-  return tool === 'opencode' ? [] : ['--model', model]
+  return PICKED_WITHOUT_ARGUMENTS.has(tool) ? [] : ['--model', model]
 }
 
 /** The arguments that choose an effort level, if the agent has such an argument. */
@@ -126,6 +140,7 @@ export function effortArguments(tool: CodingToolId, effort: string): string[] {
     case 'pi':
       return ['--thinking', effort]
     case 'opencode':
+    case 'deepseek':
       return []
   }
 }
@@ -142,7 +157,8 @@ export interface AgentLaunchArgumentsInput {
  * The arguments of a new session, after those that run its command: the YOLO
  * arguments while YOLO mode is on and the extra arguments do not set
  * permissions, then the chosen model and effort, the extra arguments, and
- * the hooks Hoot adds. Pi has no YOLO arguments: it never asks.
+ * the hooks Hoot adds. Pi and DeepSeek Harness have no YOLO arguments (see
+ * `YOLO_ARGUMENTS`).
  */
 export function agentLaunchArguments(input: AgentLaunchArgumentsInput): string[] {
   const { tool, yoloMode, settings, hookArguments } = input
@@ -183,8 +199,8 @@ export interface CommandSegment {
   selectable?: boolean
   /**
    * Whether its setting is picked where its arguments do not say so, as
-   * OpenCode's model and effort, which go into the conversation Hoot makes
-   * for it rather than into its command.
+   * those of OpenCode and DeepSeek Harness, which go into the conversation
+   * Hoot has with it rather than into its command.
    */
   picked?: boolean
   /** Where an extra argument is in the extra arguments, from 0. */
@@ -228,7 +244,9 @@ export function commandSegments(input: {
 }): CommandSegment[] {
   const { tool, program, yoloMode, settings } = input
   const kinds = extraArgumentKinds(tool, settings.extraArgs)
-  const segments: CommandSegment[] = [{ kind: 'program', args: [program], text: program }]
+  const runs = [program, ...(tool === 'deepseek' ? DEEPSEEK_SERVER_ARGUMENTS : [])]
+  const segments: CommandSegment[] = [{ kind: 'program', args: runs, text: runs.join(' ') }]
+  const picksWithoutArguments = PICKED_WITHOUT_ARGUMENTS.has(tool)
 
   if (yoloMode && !kinds.permission && YOLO_ARGUMENTS[tool].length > 0) {
     segments.push({
@@ -240,7 +258,7 @@ export function commandSegments(input: {
     })
   }
 
-  if (tool === 'opencode') {
+  if (picksWithoutArguments) {
     segments.push({
       kind: 'model',
       args: [],
@@ -271,16 +289,19 @@ export function commandSegments(input: {
 
   const efforts = settings.model === null ? input.defaultEfforts : input.modelEfforts
   const hasEffortChoice = efforts.length > 0 || settings.effort !== null
-  if (tool === 'opencode' && hasEffortChoice) {
+  if (picksWithoutArguments && hasEffortChoice) {
     segments.push({
       kind: 'effort',
       args: [],
-      text: settings.effort === null ? '+ effort' : `variant ${settings.effort}`,
+      text:
+        settings.effort === null
+          ? '+ effort'
+          : `${tool === 'opencode' ? 'variant' : 'effort'} ${settings.effort}`,
       selectable: true,
       picked: settings.effort !== null,
       note: 'Choose an effort level for new sessions.',
     })
-  } else if (tool !== 'opencode' && !kinds.effort && hasEffortChoice) {
+  } else if (!picksWithoutArguments && !kinds.effort && hasEffortChoice) {
     if (settings.effort === null) {
       segments.push({
         kind: 'effort',

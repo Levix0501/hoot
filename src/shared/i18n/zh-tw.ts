@@ -1072,6 +1072,7 @@ export const zhTW: Messages = {
         opencode: 'OpenCode 免費模型',
         antigravity: 'Google AI',
         pi: 'Pi 供應商',
+        deepseek: 'DeepSeek 帳號',
       },
     },
     skills: {

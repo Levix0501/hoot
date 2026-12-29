@@ -6,7 +6,7 @@ import {
   PI_THINKING_LEVELS,
   piEffortsOf,
   piProviderName,
-  piReportedProvider,
+  reportedProvider,
   providerFormat,
   providerUrl,
   trimUrl,
@@ -110,7 +110,7 @@ export interface PiSessionProvider {
   name: string
   /**
    * How Hoot's extension tells Hoot of a model of it picked (see
-   * `piReportedProvider`), which names it exactly, whatever it is named.
+   * `reportedProvider`), which names it exactly, whatever it is named.
    */
   reportedAs: string
   config: {
@@ -143,7 +143,7 @@ export function piSessionProvider(
   const ids = [...agentModels('pi', provider, catalogs), model].map(bareModel)
   return {
     name: piProviderName(provider),
-    reportedAs: piReportedProvider(provider),
+    reportedAs: reportedProvider(provider),
     config: {
       name: provider.name,
       baseUrl: trimUrl(providerUrl(provider, 'pi')),

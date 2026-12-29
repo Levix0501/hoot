@@ -53,6 +53,7 @@ describe('ToolService', () => {
       opencode: false,
       antigravity: false,
       pi: false,
+      deepseek: false,
       shell: true,
     })
     expect(state.tools.find((tool) => tool.id === 'claude')?.path).toSatisfy(isCommand(claude))

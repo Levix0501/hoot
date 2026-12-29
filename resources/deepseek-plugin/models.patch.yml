@@ -1,0 +1,9 @@
+# Has a run of DeepSeek Harness's `acp` profile tell which models it offers
+# and end, in place of serving the Agent Client Protocol.
+- insert:
+    - id: hoot-models
+      name: ./models.ts
+- id: acp-app-startup
+  disabled: true
+- id: acp
+  disabled: true

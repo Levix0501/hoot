@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatActivity, ChatOutcome } from '../../shared/issue-chat'
 import { ownProvider } from '../../shared/providers'
-import { CODING_TOOL_IDS, type CodingToolId } from '../../shared/tools'
+import { WRITER_TOOL_IDS, type WriterToolId } from '../../shared/tools'
 import { askingTurn, type JobTurn } from './turns'
 import { IssueWriters, type HarnessWriters } from './writers'
 
 /** A harness's writer that answers each turn with a reply naming the harness. */
-const fakeWriter = (harness: CodingToolId) => ({
+const fakeWriter = (harness: WriterToolId) => ({
   send: vi.fn<
     (
       turn: { conversation: string },
@@ -22,8 +22,8 @@ const fakeWriter = (harness: CodingToolId) => ({
 })
 
 const fakes = () =>
-  Object.fromEntries(CODING_TOOL_IDS.map((harness) => [harness, fakeWriter(harness)])) as Record<
-    CodingToolId,
+  Object.fromEntries(WRITER_TOOL_IDS.map((harness) => [harness, fakeWriter(harness)])) as Record<
+    WriterToolId,
     ReturnType<typeof fakeWriter>
   >
 
@@ -120,15 +120,17 @@ describe('IssueWriters', () => {
     await chat.stop('c1')
     chat.forget('c2')
     chat.close('claude')
-    for (const harness of CODING_TOOL_IDS) {
+    for (const harness of WRITER_TOOL_IDS) {
       expect(writers[harness].stop).toHaveBeenCalledWith('c1')
       expect(writers[harness].forget).toHaveBeenCalledWith('c2')
       expect(writers[harness].close).toHaveBeenCalledTimes(harness === 'claude' ? 1 : 0)
     }
     expect(chat.busy('pi')).toBe(true)
     expect(chat.busy('codex')).toBe(false)
+    // None of its agents write issues.
+    expect(chat.busy('deepseek')).toBe(false)
     chat.close()
-    for (const harness of CODING_TOOL_IDS) {
+    for (const harness of WRITER_TOOL_IDS) {
       expect(writers[harness].close).toHaveBeenCalledTimes(harness === 'claude' ? 2 : 1)
     }
   })

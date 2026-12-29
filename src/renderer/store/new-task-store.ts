@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { agentsChecking, chatAgent } from '../../shared/chats'
+import { agentsChecking, chatAgent, namingAgent } from '../../shared/chats'
 import { messages } from '../../shared/i18n/messages'
 import { issueMediaNames } from '../../shared/issue-media'
 import { typedIssueBranch } from '../../shared/issue-worktrees'
@@ -123,13 +123,14 @@ function keep({ namer, assignee, drafts }: KeptDrafts): void {
 
 /**
  * The agent used where the one picked is `picked`, by its id (see
- * `chatAgent`); `null` before Hoot knows its agents, and without any, when
- * the window says `failure` and shows where to set one up.
+ * `chatAgent`, or what `find` is given for it); `null` before Hoot knows its
+ * agents, and without any, when the window says `failure` and shows where to
+ * set one up.
  */
-function agentFor(picked: string | null, failure: string): Agent | null {
+function agentFor(picked: string | null, failure: string, find = chatAgent): Agent | null {
   const { tools, providers, launchSettings } = useAppStore.getState()
   if (agentsChecking(tools, providers)) return null
-  const agent = chatAgent(tools, providers, launchSettings, picked)
+  const agent = find(tools, providers, launchSettings, picked)
   if (agent === null) setUpAgent(failure)
   return agent
 }
@@ -229,7 +230,7 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
     async name(pageId) {
       const asked = draftOn(get(), pageId)
       if (get().naming[pageId] !== undefined || !canName(asked)) return
-      const agent = agentFor(get().namer, messages().tasks.couldNotGenerate)
+      const agent = agentFor(get().namer, messages().tasks.couldNotGenerate, namingAgent)
       if (agent === null) return
       const { projects } = useAppStore.getState()
       const open = openNames(asked)

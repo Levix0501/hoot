@@ -19,8 +19,10 @@
   "include": [
     "resources/claude-code-chat-plugin",
     "resources/claude-code-plugin",
+    "resources/deepseek-plugin",
     "resources/opencode-plugin",
     "resources/pi-extension",
+    "src/acp",
     "src/cli",
     "src/deleter",
     "src/main",

@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { ChatActivity, ChatOutcome } from '../../shared/issue-chat'
-import { CODING_TOOL_IDS, type CodingToolId } from '../../shared/tools'
+import { WRITER_TOOL_IDS, writesIssues, type CodingToolId } from '../../shared/tools'
 import type { ClaudeWriterAgent } from './claude-writer'
 import type { CliIssueWriter } from './cli-writer'
 import type { IssueWriter } from './issue-writer'
 import { askingTurn, type JobTurn } from './turns'
 import type { SessionWriterAgent, WriterAgent } from './writer-agent'
 
-/** The chat's agent for each harness (see `WriterAgent`). */
+/** The chat's agent for each harness whose agents write issues (see `WriterAgent`). */
 export interface HarnessWriters {
   opencode: IssueWriter
   claude: CliIssueWriter<ClaudeWriterAgent>
@@ -36,7 +36,7 @@ export class IssueWriters {
     onActivity: (activity: ChatActivity) => void = () => {},
     onText: (written: string) => void = () => {},
   ): Promise<ChatOutcome> {
-    for (const harness of CODING_TOOL_IDS) {
+    for (const harness of WRITER_TOOL_IDS) {
       if (harness !== agent.harness) this.writers[harness].forget(turn.conversation)
     }
     switch (agent.harness) {
@@ -82,17 +82,17 @@ export class IssueWriters {
 
   /** Stops what the agent does in `conversation`. */
   async stop(conversation: string): Promise<void> {
-    await Promise.all(CODING_TOOL_IDS.map((harness) => this.writers[harness].stop(conversation)))
+    await Promise.all(WRITER_TOOL_IDS.map((harness) => this.writers[harness].stop(conversation)))
   }
 
   /** A conversation that is over: its next message starts afresh. */
   forget(conversation: string): void {
-    for (const harness of CODING_TOOL_IDS) this.writers[harness].forget(conversation)
+    for (const harness of WRITER_TOOL_IDS) this.writers[harness].forget(conversation)
   }
 
   /** Whether the agent of `harness` is at work in any conversation. */
   busy(harness: CodingToolId): boolean {
-    return this.writers[harness].busy()
+    return writesIssues(harness) && this.writers[harness].busy()
   }
 
   /**
@@ -100,7 +100,7 @@ export class IssueWriters {
    * is replaced, or of every harness, as Hoot quits.
    */
   close(harness?: CodingToolId): void {
-    for (const each of CODING_TOOL_IDS) {
+    for (const each of WRITER_TOOL_IDS) {
       if (harness === undefined || each === harness) this.writers[each].close()
     }
   }

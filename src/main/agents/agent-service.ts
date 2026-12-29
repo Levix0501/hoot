@@ -261,10 +261,11 @@ function updateCommandOf(
         program: method.brew,
         args: ['upgrade', method.cask ? '--cask' : '--formula', method.name],
       }
-    case 'official':
-      return tool.id === 'claude'
-        ? { program: command, args: ['install', version] }
-        : { program: command, args: [OFFICIAL_UPDATE_COMMANDS[tool.id]] }
+    case 'official': {
+      if (tool.id === 'claude') return { program: command, args: ['install', version] }
+      const update = OFFICIAL_UPDATE_COMMANDS[tool.id]
+      return update === undefined ? null : { program: command, args: [update] }
+    }
     case 'unknown':
       return null
   }

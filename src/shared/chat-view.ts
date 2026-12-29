@@ -5,8 +5,9 @@
  * plugin of Hoot's (see
  * resources/claude-code-chat-plugin/hooks/chat-view.ts, which keeps its own
  * copy of the types it shares with these, as Claude Code loads it alone), Pi
- * by Hoot's extension (see resources/pi-extension/chat-view.ts), and Codex
- * and OpenCode by a server that their terminal and Hoot both connect to (see
+ * by Hoot's extension (see resources/pi-extension/chat-view.ts), DeepSeek
+ * Harness by the program Hoot runs it with (see src/acp), and Codex and
+ * OpenCode by a server that their terminal and Hoot both connect to (see
  * `CodexChats` and `OpenCodeChats` in the main process).
  */
 
@@ -14,7 +15,7 @@ import { lt, valid } from 'semver'
 import type { CodingToolId } from './tools'
 
 /** The tools whose sessions can have a chat view. */
-export type ChatViewTool = Extract<CodingToolId, 'claude' | 'codex' | 'opencode' | 'pi'>
+export type ChatViewTool = Exclude<CodingToolId, 'antigravity'>
 
 /**
  * The oldest Claude Code Hoot gives the plugin of the chat view, as one that
@@ -288,6 +289,8 @@ export interface AskedQuestion {
   options: { label: string; description: string; preview: string | null }[]
   /** Whether it takes several of them. */
   several: boolean
+  /** The one of them that holds now, for a question that is to change it. */
+  current?: string
 }
 
 /** Something the agent asks, as the chat view shows it. */

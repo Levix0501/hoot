@@ -1,13 +1,33 @@
 import { messages } from './i18n/messages'
 
 /** Tools that run an agent CLI. */
-export const CODING_TOOL_IDS = ['claude', 'codex', 'opencode', 'antigravity', 'pi'] as const
+export const CODING_TOOL_IDS = [
+  'claude',
+  'codex',
+  'opencode',
+  'antigravity',
+  'pi',
+  'deepseek',
+] as const
 
 export const TOOL_IDS = [...CODING_TOOL_IDS, 'shell'] as const
 
 export type CodingToolId = (typeof CODING_TOOL_IDS)[number]
 
 export type ToolId = (typeof TOOL_IDS)[number]
+
+/**
+ * The tools whose agents write issues, name them and answer what Hoot asks:
+ * every one but DeepSeek Harness, whose agents work in sessions alone so far.
+ */
+export type WriterToolId = Exclude<CodingToolId, 'deepseek'>
+
+/** Whether a tool's agents write issues (see `WriterToolId`). */
+export function writesIssues(tool: CodingToolId): tool is WriterToolId {
+  return tool !== 'deepseek'
+}
+
+export const WRITER_TOOL_IDS: readonly WriterToolId[] = CODING_TOOL_IDS.filter(writesIssues)
 
 export interface CodingToolDefinition {
   id: CodingToolId
@@ -89,6 +109,17 @@ export const TOOLS: readonly ToolDefinition[] = [
     minimumVersion: '1.1.0',
   },
   {
+    // It has no terminal of its own: Hoot's program for the Agent Client
+    // Protocol runs it (see src/acp), and shows it. This is the first version
+    // that program was made for.
+    id: 'deepseek',
+    label: 'DeepSeek Harness',
+    command: 'dsh',
+    npmPackage: '@deepseek-ai/dsh',
+    versions: true,
+    minimumVersion: '0.4.0-rc.1',
+  },
+  {
     id: 'shell',
     // A word of the interface, where the others are products' names.
     get label() {
@@ -108,7 +139,7 @@ export function getTool(id: ToolId): ToolDefinition {
 
 /**
  * The coding tools, which run an agent: Claude Code, Codex, OpenCode,
- * Antigravity CLI and Pi, in this order.
+ * Antigravity CLI, Pi and DeepSeek Harness, in this order.
  */
 export const CODING_TOOLS: readonly CodingToolDefinition[] = TOOLS.filter(
   (tool): tool is CodingToolDefinition => tool.command !== null,

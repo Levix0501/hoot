@@ -14,18 +14,22 @@ files:
   - dist-electron/**/*
 # The detached pty host daemon and hoot CLI are unpacked outside app.asar so
 # background sessions never hold locks on app.asar during updates, and Windows
-# can stage them into a versioned folder outside the install directory. So are the
+# can stage them into a versioned folder outside the install directory. So is the
+# program of sessions whose agent has no terminal, as the user's Node.js, which
+# runs it, reads nothing in app.asar. So are the
 # browser extensions that come with Hoot, which it copies to run them: it reads
 # nothing in app.asar itself.
 asarUnpack:
   - dist-electron/pty-host/**/*
   - dist-electron/cli/**/*
+  - dist-electron/acp/**/*
   - dist-electron/extensions/**/*
 # The launchers of hoot, the command line program of Hoot's sessions, which
 # Hoot puts first on their PATH: files of their own, which shells can run. And
 # the plugins Hoot gives Claude Code and OpenCode, which they load from their
-# folders, the extension Hoot gives Pi, which it loads from its file, and the
-# folder of the hooks Hoot gives Antigravity CLI, which it adds to the workspace.
+# folders, the extension Hoot gives Pi, which it loads from its file, the plugin
+# Hoot gives DeepSeek Harness, which it loads from its folder, and the folder of
+# the hooks Hoot gives Antigravity CLI, which it adds to the workspace.
 extraResources:
   - from: resources/bin
     to: bin
@@ -37,6 +41,8 @@ extraResources:
     to: opencode-plugin
   - from: resources/pi-extension
     to: pi-extension
+  - from: resources/deepseek-plugin
+    to: deepseek-plugin
   - from: resources/antigravity-hooks
     to: antigravity-hooks
 # node-pty ships prebuilt Node-API binaries, which Electron loads as they are.

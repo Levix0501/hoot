@@ -52,6 +52,7 @@ describe('lowestEffortOf', () => {
   it("is the lowest the model of a provider of the user's takes, as its harness has it", () => {
     expect(lowest('claude', 'deepseek-pro')).toBe('low')
     expect(lowest('opencode', 'deepseek-pro')).toBe('none')
+    expect(lowest('deepseek', 'deepseek-pro')).toBe('low')
     // The provider's first, for an agent that names none.
     expect(lowest('claude', null)).toBe('low')
   })

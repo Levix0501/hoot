@@ -4,6 +4,7 @@ import path from 'node:path'
 import { quote } from 'shell-quote'
 import { parse as parseToml } from 'smol-toml'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { AcpSession } from '../../shared/acp-session'
 import type { AgentLaunchSettings } from '../../shared/launch-settings'
 import type { CodingToolId } from '../../shared/tools'
 import {
@@ -37,6 +38,7 @@ import {
   type LaunchContext,
   type SentIssue,
 } from './launch'
+import { deepSeekPatchFilePath, deepSeekProviderRows, deepSeekSkillRows } from './deepseek-session'
 import { openCodeShownFilePath } from './opencode-plugin'
 import { infoBarFilePath } from './claude-code-plugin'
 import { codexSocketPath } from './codex-server'
@@ -134,6 +136,17 @@ const piExtension = path.join(
   'hoot.ts',
 )
 
+/** The folder of what Hoot gives DeepSeek Harness, and Hoot's program that runs it, as a packaged Hoot has them. */
+const deepSeekPlugin = path.join(
+  path.sep,
+  'Applications',
+  'Hoot.app',
+  'Contents',
+  'Resources',
+  'deepseek-plugin',
+)
+const acpProgram = '/Applications/Hoot.app/Contents/Resources/app.asar.unpacked/acp/index.mjs'
+
 const hoot = {
   binDirectory: '/Applications/Hoot.app/Contents/Resources/bin',
   node: '/Applications/Hoot.app/Contents/MacOS/Hoot',
@@ -172,6 +185,8 @@ function context(
     claudeCodeChatPlugin: async () => claudeCodeChatPlugin(),
     openCodePlugin,
     piExtension,
+    deepSeekPlugin,
+    acpProgram,
     antigravityHooks,
     skills: [browserSkill],
     openCodeServer: null,
@@ -1497,7 +1512,7 @@ describe('resolveLaunch', () => {
 
   it('starts no session of an agent older than the oldest version Hoot works with', async () => {
     const folder = path.join(root, 'agent-versions')
-    const loginEnv = { PATH: onPath(folder, '/usr/bin') }
+    const loginEnv = { PATH: onPath(folder, path.dirname(process.execPath), '/usr/bin') }
     /** Makes the stand-in of a command say `text` when asked its version. */
     const says = (command: string, text: string) =>
       writeNodeCommand(
@@ -1510,6 +1525,7 @@ describe('resolveLaunch', () => {
       ['opencode', 'opencode', 'opencode v2.0.32', 'opencode v2.1.0', 'OpenCode 2.1.0'],
       ['antigravity', 'agy', '1.3.6', '1.4.0', 'Antigravity CLI 1.4.0'],
       ['pi', 'pi', '1.0.9', '1.1.0', 'Pi 1.1.0'],
+      ['deepseek', 'dsh', '0.4.0-rc.0', '0.4.0-rc.1', 'DeepSeek Harness 0.4.0-rc.1'],
     ] as const
     for (const [tool, command, older, oldest, needed] of agents) {
       await says(command, older)
@@ -1518,7 +1534,9 @@ describe('resolveLaunch', () => {
       )
       await says(command, oldest)
       const launch = await resolveLaunch(context(loginEnv), tool, project)
-      expect(launch.file).toBe(program(folder, command).file)
+      // Hoot's program starts DeepSeek Harness.
+      const { file } = tool === 'deepseek' ? (JSON.parse(launch.args[1]!) as AcpSession) : launch
+      expect(file).toBe(program(folder, command).file)
     }
     // One whose version cannot be read starts all the same.
     await says('codex', 'codex-cli')
@@ -1813,6 +1831,176 @@ describe('resolveLaunch', () => {
     )
     await expect(launching).rejects.toBeInstanceOf(SessionError)
     await expect(launching).rejects.toThrow("Could not write the issue's file:")
+  })
+
+  it("runs DeepSeek Harness in Hoot's program, which is given all the session starts with", async () => {
+    const node = path.dirname(process.execPath)
+    const loginEnv = { PATH: onPath(bin, node, '/usr/bin') }
+    await writeNodeCommand(path.join(bin, 'dsh'), '')
+    const dsh = program(bin, 'dsh')
+    const patch = deepSeekPatchFilePath(settingsFolder(), hoot.sessionId)
+    const own = { ...context(loginEnv), provider: ownProvider('deepseek') }
+    /** What a launch gives Hoot's program, and where that is. */
+    const given = ({ file, args }: { file: string; args: string[] }) => {
+      expect(samePath(file, path.join(node, path.basename(process.execPath)))).toBe(true)
+      expect(args).toEqual([acpProgram, expect.any(String)])
+      return JSON.parse(args[1]!) as AcpSession
+    }
+
+    // On its own models, with the model its own app starts with where the agent names none.
+    const launch = await resolveLaunch(own, 'deepseek', project)
+    expect(given(launch)).toEqual({
+      file: dsh.file,
+      args: [
+        ...dsh.args,
+        '--profile',
+        'acp',
+        '--patch',
+        path.join(deepSeekPlugin, 'cordis.patch.yml'),
+        '--patch',
+        patch,
+      ],
+      conversation: null,
+      provider: null,
+      reportedAs: null,
+      model: 'deepseek-flash',
+      effort: null,
+      message: null,
+      words: {
+        starting: 'Starting',
+        working: 'Working',
+        stopped: 'Interrupted',
+        compacted: 'Conversation compacted',
+        allow: 'Allow',
+        deny: 'Deny',
+        approvePlan: 'Approve',
+        keepPlanning: 'Keep planning',
+        model: 'Model',
+        effort: 'Effort',
+      },
+    })
+    // It is a chat, which acts without asking while YOLO mode is on.
+    expect(launch.chatView).toBe(true)
+    expect(launch.env.DSH_PERMISSION_MODE).toBe('danger-full-access')
+    expect(launch.env).not.toHaveProperty('HOOT_PROVIDER_KEY')
+    // The patch of the session's own gives it the skills Hoot gives agents.
+    expect(JSON.parse(fs.readFileSync(patch, 'utf8'))).toEqual(deepSeekSkillRows([browserSkill]))
+    expect(fs.statSync(patch).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o600)
+    expect(launch.cleanupPaths).toEqual([patch])
+    launch.cleanup?.()
+    expect(fs.existsSync(patch)).toBe(false)
+
+    // A chat gone on with, that asks, by an agent with a model of another provider of the harness's.
+    const agent = { model: 'openrouter/qwen/qwen3.8-max', effort: 'max', extraArgs: ['--patch=x'] }
+    const asking = { ...context(loginEnv, { deepseek: agent }, false), skills: [] }
+    const resumed = await resolveLaunch(
+      { ...asking, provider: ownProvider('deepseek') },
+      'deepseek',
+      project,
+      null,
+      { conversationId: 'c-1', resume: true },
+    )
+    expect(given(resumed)).toMatchObject({
+      args: [
+        ...dsh.args,
+        '--profile',
+        'acp',
+        '--patch',
+        path.join(deepSeekPlugin, 'cordis.patch.yml'),
+        '--patch=x',
+      ],
+      conversation: 'c-1',
+      provider: 'openrouter',
+      reportedAs: null,
+      model: 'qwen/qwen3.8-max',
+      effort: 'max',
+    })
+    expect(resumed.env).not.toHaveProperty('DSH_PERMISSION_MODE')
+    expect(resumed.cleanup).toBeUndefined()
+    expect(fs.existsSync(patch)).toBe(false)
+
+    // A new one's first message goes with the rest.
+    const started = await resolveLaunch(own, 'deepseek', project, null, {
+      conversationId: null,
+      resume: false,
+      firstMessage: 'Fix it,\0 please.',
+    })
+    expect(given(started)).toMatchObject({ conversation: null, message: 'Fix it, please.' })
+    expect(started.sendsFirstMessage).toBe(true)
+    started.cleanup?.()
+
+    // Its Node.js runs Hoot's program too.
+    await expect(
+      resolveLaunch(
+        { ...own, getLoginEnvironment: async () => ({ env: { PATH: bin }, error: null }) },
+        'deepseek',
+        project,
+      ),
+    ).rejects.toThrow(/is not on PATH/)
+  })
+
+  it("runs DeepSeek Harness on its session's provider, whose key is in a variable of Hoot's own", async () => {
+    const loginEnv = {
+      PATH: onPath(bin, path.dirname(process.execPath), '/usr/bin'),
+      DEEPSEEK_API_KEY: "sk-the-user's",
+      // As a Hoot started from such a session of Hoot's has it.
+      HOOT_PROVIDER_KEY: 'sk-elsewhere',
+    }
+    await writeNodeCommand(path.join(bin, 'dsh'), '')
+    const patch = deepSeekPatchFilePath(settingsFolder(), hoot.sessionId)
+    const provider: Provider = {
+      id: 'p-relay',
+      name: 'Relay',
+      presetId: null,
+      planId: null,
+      apiKey: 'sk-relay',
+      keyHeader: 'x-api-key',
+      urls: { anthropic: 'https://relay.example.com/' },
+      models: ['qwen3.8-max', 'deepseek-v4-pro[1m]'],
+      cloud: null,
+      own: null,
+    }
+    const start = (agent: Partial<AgentLaunchSettings>, on = provider) =>
+      resolveLaunch(
+        { ...context(loginEnv, { deepseek: agent }), provider: on, skills: [] },
+        'deepseek',
+        project,
+      )
+    const launch = await start({ effort: 'high' })
+    expect(JSON.parse(launch.args[1]!)).toMatchObject({
+      provider: 'hoot-p-relay',
+      reportedAs: 'hoot-p-relay',
+      model: 'qwen3.8-max',
+      effort: 'high',
+    })
+    expect(launch.env).toMatchObject({
+      HOOT_PROVIDER_KEY: 'sk-relay',
+      DEEPSEEK_API_KEY: "sk-the-user's",
+    })
+    expect(JSON.parse(fs.readFileSync(patch, 'utf8'))).toEqual(
+      deepSeekProviderRows(provider, {}, 'qwen3.8-max'),
+    )
+    expect(launch.args[1]).not.toContain('sk-relay')
+    launch.cleanup?.()
+    expect(fs.existsSync(patch)).toBe(false)
+
+    // DeepSeek's own API goes by the name the harness has it under, and is told of by Hoot's.
+    const deepSeek = { ...provider, urls: { anthropic: 'https://api.deepseek.com/anthropic' } }
+    const direct = await start({ model: 'deepseek-v4-pro[1m]' }, deepSeek)
+    expect(JSON.parse(direct.args[1]!)).toMatchObject({
+      provider: 'deepseek-official',
+      reportedAs: 'hoot-p-relay',
+      model: 'deepseek-v4-pro',
+    })
+    direct.cleanup?.()
+
+    await expect(start({}, { ...provider, urls: {} })).rejects.toThrow(
+      new SessionError('DeepSeek Harness cannot run Relay.'),
+    )
+    expect(fs.existsSync(patch)).toBe(false)
+    // On its own models no key of Hoot's is there.
+    const own = await start({}, ownProvider('deepseek'))
+    expect(own.env).not.toHaveProperty('HOOT_PROVIDER_KEY')
   })
 
   it('refuses a tool that is not on the login shell PATH', async () => {

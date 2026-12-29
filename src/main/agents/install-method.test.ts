@@ -252,6 +252,11 @@ describe('detectInstallMethod', () => {
     expect(await detectInstallMethod(getCodingTool('claude'), command, context())).toEqual({
       kind: 'unknown',
     })
+    // DeepSeek Harness has no installer but npm.
+    const dsh = file(path.join(home, '.local', 'bin', program('dsh')))
+    expect(await detectInstallMethod(getCodingTool('deepseek'), dsh, context())).toEqual({
+      kind: 'unknown',
+    })
   })
 })
 

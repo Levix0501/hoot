@@ -134,6 +134,7 @@ const PACKAGES: Record<NpmAgent, string> = {
   codex: '@openai/codex',
   opencode: '@opencode/cli',
   pi: '@earendil-works/pi-coding-agent',
+  deepseek: '@deepseek-ai/dsh',
 }
 
 let root: string
@@ -432,6 +433,8 @@ describe('AgentService detection', () => {
     for (const id of ['claude', 'codex', 'opencode'] as const) {
       expect(onMac.agent(id).installRoute).toBe('official')
     }
+    // DeepSeek Harness has an installer for no platform.
+    expect(onMac.agent('deepseek').installRoute).toBe('npm')
     const onWindows = setup({ platform: 'win32' })
     expect(onWindows.agent('claude').installRoute).toBe('official')
     // OpenCode 2 has no installer for Windows.

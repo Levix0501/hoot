@@ -9,6 +9,7 @@ import {
   type ModelCatalogs,
   type Provider,
 } from '../../shared/providers'
+import { writesIssues } from '../../shared/tools'
 import { openCodeModelRef } from '../providers/opencode-config'
 import type { ClaudeWriterAgent } from './claude-writer'
 import type { WriterModel } from './issue-writer'
@@ -75,8 +76,9 @@ function openCodeWriterModel(
  * `WriterAgent`): one of a harness other than OpenCode as a new session of
  * it starts, on its provider, model and effort level, a Claude Code one with
  * its model map too, or at the effort level `effortOf` gives for it. Throws,
- * in words the chat shows, for an agent that is gone, and for one whose
- * provider is gone, cannot run in its harness or offers no model.
+ * in words the chat shows, for an agent that is gone or writes none (see
+ * `writesIssues`), and for one whose provider is gone, cannot run in its
+ * harness or offers no model.
  */
 export function writerAgent(
   agentId: string,
@@ -85,7 +87,9 @@ export function writerAgent(
   effortOf = ({ effort }: Agent, _provider: Provider): string | null => effort,
 ): WriterAgent {
   const own = agents.agent(agentId)
-  if (own === undefined) throw new Error(messages().tasks.writer.writerGone)
+  if (own === undefined || !writesIssues(own.harness)) {
+    throw new Error(messages().tasks.writer.writerGone)
+  }
   const { harness } = own
   const provider = agents.provider(own.providerId)
   if (provider === undefined || !canRun(provider, harness)) {

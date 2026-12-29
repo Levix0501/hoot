@@ -1118,6 +1118,7 @@ export const tr: Messages = {
         opencode: 'OpenCode ücretsiz modelleri',
         antigravity: 'Google AI',
         pi: 'Pi sağlayıcıları',
+        deepseek: 'DeepSeek hesabı',
       },
     },
     skills: {

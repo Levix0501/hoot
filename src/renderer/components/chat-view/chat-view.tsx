@@ -1,9 +1,7 @@
 import {
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type ClipboardEvent,
   type DragEvent,
   type KeyboardEvent,
@@ -12,6 +10,7 @@ import {
 import { getTool } from '../../../shared/tools'
 import { api } from '../../lib/api'
 import { CHAT_READERS } from '../../lib/chat-readers'
+import { useLasting } from '../../lib/lasting'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import type { UiSession } from '../../store/app-store'
@@ -31,20 +30,6 @@ import { Conversation } from './conversation'
 
 /** How long the agent waits for something the chat knows nothing of before it says so: what it asks comes a moment after. */
 const UNKNOWN_ASK_MS = 1_000
-
-/** Whether `holds` has been so for `ms` milliseconds. */
-function useLasting(holds: boolean, ms: number): boolean {
-  const [lasting, setLasting] = useState(false)
-  useEffect(() => {
-    if (!holds) return
-    const timer = setTimeout(() => setLasting(true), ms)
-    return () => {
-      clearTimeout(timer)
-      setLasting(false)
-    }
-  }, [holds, ms])
-  return holds && lasting
-}
 
 /** Whether a click is on something that takes it, rather than on what there is to read. */
 function onControl(event: MouseEvent): boolean {

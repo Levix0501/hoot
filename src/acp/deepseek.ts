@@ -1,0 +1,523 @@
+import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import * as acp from '@agentclientprotocol/sdk'
+import type { AcpSession } from '../shared/acp-session'
+import type { ChatViewAnswer, ChatViewAsk, ChatViewCommand } from '../shared/chat-view'
+import { listOf, textOf } from '../shared/conversation-parts'
+import {
+  deepSeekAnswer,
+  deepSeekPlanFeedback,
+  deepSeekRows,
+  type DeepSeekEvent,
+} from '../shared/deepseek-conversation'
+import { startAgent, type Agent, type AgentEnd, type AgentListener } from './agent'
+import type { Conversation } from './conversation'
+import type { Picture, Session } from './session'
+import { updateRows } from './updates'
+
+/** How long the harness may take to load Hoot's plugin once it answers. */
+const PLUGIN_MS = 3_000
+/** How long a turn may take to end once it is stopped. */
+const STOP_MS = 2_000
+/** How long Hoot's plugin may take to answer. */
+const REPLY_MS = 2_000
+
+/** The provider of a model the harness lists nowhere: DeepSeek, as the harness's own app starts with. */
+const DEFAULT_PROVIDER = 'deepseek-official'
+
+/** What Hoot's plugin in the harness tells (see resources/deepseek-plugin/hoot.ts). */
+type Told =
+  | { told: 'ready' }
+  | { told: 'before'; events: DeepSeekEvent[] }
+  | { told: 'event'; event: DeepSeekEvent }
+  | { told: 'status'; status: 'idle' | 'running' }
+  | { told: 'answer'; text: string | null }
+  | { told: 'waiting'; texts: string[] }
+  | { told: 'discarded'; text: string }
+  | {
+      told: 'asked'
+      id: number
+      kind: 'approval'
+      tool: string
+      given: string | null
+      reason: string
+    }
+  | { told: 'asked'; id: number; kind: 'questions'; questions: unknown[] }
+  | { told: 'withdrawn'; id: number }
+  /** What the plugin was asked for, by the number it was asked with. */
+  | { told: 'reply'; id: number; value: unknown }
+
+/** Something that waits for the user's answer. */
+interface Pending {
+  /** The number the plugin has it by; `null` for what the plugin does not ask. */
+  asked: number | null
+  /** Takes the answer; `null` where the user gives none. */
+  answer(given: unknown): void
+}
+
+/** What the harness leaves to the user in the middle of a conversation, by the commands that offer it. */
+const CHOICES = { model: 'model', effort: 'reasoning_effort' } as const
+
+type Choice = keyof typeof CHOICES
+
+function isChoice(name: string): name is Choice {
+  return Object.hasOwn(CHOICES, name)
+}
+
+/** A value a choice has, with the group it comes in, where it comes in one. */
+interface Value {
+  value: string
+  name: string
+  description: string
+  group: acp.SessionConfigSelectGroup | null
+}
+
+/** The values a choice has. */
+function valuesOf(option: acp.SessionConfigOption | undefined): Value[] {
+  if (option?.type !== 'select') return []
+  const valueIn =
+    (group: Value['group']) =>
+    ({ value, name, description }: acp.SessionConfigSelectOption): Value => ({
+      value,
+      name,
+      description: description ?? '',
+      group,
+    })
+  return option.options.flatMap((each) =>
+    'options' in each ? each.options.map(valueIn(each)) : [valueIn(null)(each)],
+  )
+}
+
+/** A model as the harness has it: by the provider it runs it at too. */
+interface Model {
+  provider: string
+  id: string
+}
+
+/** The value of the harness's choice of models that stands for one: `["deepseek-official","deepseek-flash"]`. */
+function modelValue({ provider, id }: Model): string {
+  return JSON.stringify([provider, id])
+}
+
+/** The model a value of that choice stands for. */
+function modelOf(value: string): Model {
+  const [provider, id] = JSON.parse(value) as [string, string]
+  return { provider, id }
+}
+
+/** A session with DeepSeek Harness, by its server for the Agent Client Protocol and Hoot's plugin in it. */
+export class DeepSeekSession implements Session {
+  /** Settles once the harness has ended. */
+  readonly ended: Promise<AgentEnd>
+  private readonly agent: Agent
+  /** The conversation, by the harness's id of it. */
+  private id = ''
+  /** Whether Hoot's plugin runs in the harness, which then tells of the conversation in place of the protocol. */
+  private hasPlugin = false
+  private pluginLoaded = () => {}
+  private options: readonly acp.SessionConfigOption[] = []
+  /** Settles once the harness took what the user picked last, by which the next message goes. */
+  private picking: Promise<void> = Promise.resolve()
+  /** Whether a prompt is in the harness's hands, and whether its agent runs, which it also does by itself. */
+  private isPrompting = false
+  private isRunning = false
+  /** Whether the last prompt was stopped. */
+  private isStopped = false
+  private cameToRest = () => {}
+  /** The messages the harness was not given yet, and those its agent has yet to read. */
+  private readonly held: string[] = []
+  private unread: string[] = []
+  /** What the harness puts away unread as the turn is stopped. */
+  private discarded: string[] | null = null
+  private readonly pending = new Map<number, Pending>()
+  private readonly replies = new Map<number, (value: unknown) => void>()
+  private lastId = 0
+
+  /** `sent` is told the conversation each message goes to, and `picked` the model picked in it. */
+  constructor(
+    private readonly given: AcpSession,
+    private readonly conversation: Conversation,
+    private readonly sent: (conversation: string) => void,
+    private readonly picked: (conversation: string, model: Model) => void,
+  ) {
+    const listener: AgentListener = {
+      updated: (update) => {
+        if (!this.hasPlugin) conversation.add(updateRows(update, () => (this.lastId += 1)))
+      },
+      asked: (request, withdrawn) => this.permission(request, withdrawn),
+      told: (message) => this.told(message as Told),
+    }
+    this.agent = startAgent(given.file, given.args, listener)
+    this.ended = this.agent.ended
+    if (given.message !== null) void this.send(given.message)
+  }
+
+  /** Has the harness begin the conversation, or go on with it; rejects where it cannot. */
+  async open(): Promise<void> {
+    const { agent, given, conversation } = this
+    const loaded = new Promise<void>((resolve) => {
+      this.pluginLoaded = resolve
+      if (this.hasPlugin) resolve()
+    })
+    await agent.request(acp.methods.agent.initialize, {
+      protocolVersion: acp.PROTOCOL_VERSION,
+      clientCapabilities: {},
+    })
+    await Promise.race([loaded, sleep(PLUGIN_MS)])
+    const place: acp.NewSessionRequest = { cwd: process.cwd(), mcpServers: [] }
+    if (given.conversation === null) {
+      const begun = await agent.request(acp.methods.agent.session.new, place)
+      this.id = begun.sessionId
+      this.options = begun.configOptions ?? []
+    } else {
+      this.id = given.conversation
+      const resumed = await agent.request(acp.methods.agent.session.resume, {
+        sessionId: this.id,
+        ...place,
+      })
+      this.options = resumed.configOptions ?? []
+    }
+    const isPicked = await this.pickModel(given.provider, given.model)
+    // How much it is to think is a level of that model's.
+    if (isPicked && given.effort !== null) await this.pick(CHOICES.effort, given.effort)
+    conversation.isOpen = true
+    const held = this.held.splice(0)
+    this.showWaiting()
+    for (const text of held) await this.send(text)
+  }
+
+  async send(text: string): Promise<boolean> {
+    if (!this.conversation.isOpen) {
+      this.held.push(text)
+      this.showWaiting()
+      return true
+    }
+    await this.picking
+    this.sent(this.id)
+    const name = /^\/([\w-]+)(?!\S)/.exec(text)?.[1]
+    if (name !== undefined && isChoice(name)) {
+      this.choose(name)
+      return true
+    }
+    if (name !== undefined && (await this.harnessCommands()).some((known) => known.name === name)) {
+      this.agent.tell({ do: 'run', session: this.id, line: text })
+      return true
+    }
+    if (!this.isPrompting && !this.isRunning) void this.prompt(text)
+    else if (this.hasPlugin) {
+      this.agent.tell({ do: 'steer', session: this.id, message: randomUUID(), text })
+    } else {
+      this.held.push(text)
+      this.showWaiting()
+    }
+    return true
+  }
+
+  async stop(): Promise<string[]> {
+    const unread = this.held.splice(0)
+    this.discarded = unread
+    this.showWaiting()
+    const rest = new Promise<void>((resolve) => {
+      this.cameToRest = resolve
+    })
+    await this.agent.notify(acp.methods.agent.session.cancel, { sessionId: this.id })
+    if (this.conversation.turn !== null) await Promise.race([rest, sleep(STOP_MS)])
+    this.discarded = null
+    return unread
+  }
+
+  answer(ask: ChatViewAsk, answer: ChatViewAnswer): void {
+    const pending = this.pending.get(ask.id)
+    if (pending === undefined) return
+    const given = deepSeekAnswer(ask, answer)
+    if (given !== null || pending.asked === null) pending.answer(given)
+    else {
+      // What they wrote before goes on in place of what they said no to.
+      void this.stop().then((unread) => {
+        if (unread.length > 0) void this.send(unread.join('\n\n'))
+      })
+    }
+  }
+
+  changePlan(ask: ChatViewAsk, words: string): void {
+    this.pending.get(ask.id)?.answer(deepSeekPlanFeedback(ask, words))
+  }
+
+  async commands(): Promise<ChatViewCommand[]> {
+    const own = Object.keys(CHOICES)
+      .filter(isChoice)
+      .filter((name) => valuesOf(this.option(CHOICES[name])).length > 0)
+      .map((name) => ({ name, description: this.given.words[name] }))
+    return [...own, ...(await this.harnessCommands())]
+  }
+
+  async picture(call: string, index: number): Promise<Picture | null> {
+    return (await this.fromPlugin({ do: 'picture', call, index })) as Picture | null
+  }
+
+  quit(): void {
+    this.agent.close()
+  }
+
+  private option(id: string): acp.SessionConfigOption | undefined {
+    return this.options.find((option) => option.id === id)
+  }
+
+  private async harnessCommands(): Promise<ChatViewCommand[]> {
+    return ((await this.fromPlugin({ do: 'commands' })) ?? []) as ChatViewCommand[]
+  }
+
+  /** Asks the plugin for something; `null` where it does not have it, or does not answer. */
+  private async fromPlugin(request: object): Promise<unknown> {
+    if (!this.hasPlugin) return null
+    const id = (this.lastId += 1)
+    const reply = new Promise<unknown>((resolve) => this.replies.set(id, resolve))
+    this.agent.tell({ ...request, id, session: this.id })
+    const value = await Promise.race([reply, sleep(REPLY_MS, null)])
+    this.replies.delete(id)
+    return value
+  }
+
+  /** Gives the harness a message, which it is at until its agent and all it had others do are at rest. */
+  private async prompt(text: string): Promise<void> {
+    const { conversation } = this
+    this.isPrompting = true
+    if (!this.hasPlugin) conversation.add([{ id: randomUUID(), role: 'user', text }])
+    this.setBusy()
+    try {
+      const { stopReason } = await this.agent.request(acp.methods.agent.session.prompt, {
+        sessionId: this.id,
+        prompt: [{ type: 'text', text }],
+      })
+      this.isStopped = stopReason === 'cancelled'
+      if (!this.hasPlugin) conversation.went = 'done'
+    } catch (error) {
+      const words = error instanceof Error ? error.message : String(error)
+      // The plugin tells how a turn went.
+      if (!this.hasPlugin || !words.includes('turn failed: ')) {
+        conversation.add([{ id: randomUUID(), role: 'notice', text: words }])
+        conversation.went = 'error'
+      }
+    }
+    this.isPrompting = false
+    this.setBusy()
+    const [next] = this.held.splice(0, 1)
+    if (next !== undefined) void this.send(next)
+    this.showWaiting()
+  }
+
+  private setBusy(): void {
+    const { conversation } = this
+    const isBusy = this.isPrompting || this.isRunning
+    if (!isBusy && this.isStopped) {
+      this.isStopped = false
+      conversation.went = 'idle'
+      // What only others were at for the agent was no turn of its own, whose end the plugin tells.
+      if (conversation.rows.at(-1)?.role !== 'stopped') {
+        conversation.add([{ id: randomUUID(), role: 'stopped', text: '' }])
+      }
+    }
+    conversation.setBusy(isBusy)
+    if (!isBusy) this.cameToRest()
+  }
+
+  private showWaiting(): void {
+    this.conversation.waiting = [...this.unread, ...this.held]
+    this.conversation.changed()
+  }
+
+  /** Has the harness take a value of a choice, and says so where it does not. */
+  private async pick(configId: string, value: string): Promise<boolean> {
+    try {
+      const { configOptions } = await this.agent.request(
+        acp.methods.agent.session.setConfigOption,
+        { sessionId: this.id, configId, value },
+      )
+      this.options = configOptions
+      return true
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error)
+      this.conversation.add([{ id: randomUUID(), role: 'notice', text }])
+      return false
+    }
+  }
+
+  /**
+   * Has the conversation run a model, of a provider, or of one the harness
+   * has credentials for, the one the conversation is on before another: of a
+   * provider it has none for, it lists no more than the model that is set.
+   * Tells whether it runs it.
+   */
+  private async pickModel(provider: string | null, id: string): Promise<boolean> {
+    const option = this.option(CHOICES.model)
+    const current = option?.type === 'select' ? option.currentValue : null
+    const on = current === null ? null : modelOf(current).provider
+    const values = valuesOf(option)
+    const listed = values.flatMap(({ value, group }) => {
+      const model = modelOf(value)
+      return model.id === id ? [{ ...model, isOpen: (group?.options.length ?? 0) > 1 }] : []
+    })
+    const open = listed.filter(({ isOpen }) => isOpen)
+    const at = open.find((model) => model.provider === on) ?? open[0] ?? listed[0]
+    const value = modelValue({ provider: provider ?? at?.provider ?? DEFAULT_PROVIDER, id })
+    if (value === current) return true
+    // With credentials for none, the harness says so once it is to answer.
+    if (values.every((each) => each.value === current)) return false
+    // It says so where it does not have the model.
+    return this.pick(CHOICES.model, value)
+  }
+
+  /** Asks the user for a value of a choice, as the agent asks something. */
+  private choose(choice: Choice): void {
+    const id = CHOICES[choice]
+    const option = this.option(id)
+    const values = valuesOf(option)
+    // Two providers may have a model of one name.
+    const labels = values.map((value) =>
+      value.group !== null && values.filter((other) => other.name === value.name).length > 1
+        ? `${value.name} (${value.group.name})`
+        : value.name,
+    )
+    const options = values.map(({ description }, index) => ({ label: labels[index]!, description }))
+    const current =
+      option?.type === 'select'
+        ? labels[values.findIndex(({ value }) => value === option.currentValue)]
+        : undefined
+    const questions = [{ id, question: this.given.words[choice], options, current }]
+    this.ask('choice', { questions }, null, (given) => {
+      const [answer] = listOf((given as { answers?: unknown } | null)?.answers)
+      const label = Array.isArray(answer?.selected) ? answer.selected[0] : undefined
+      const value = values[labels.indexOf(String(label))]?.value
+      if (value === undefined || label === current) return
+      this.picking = this.pick(id, value).then((isPicked) => {
+        if (isPicked && choice === 'model') this.picked(this.id, modelOf(value))
+      })
+    })
+  }
+
+  private ask(
+    tool: string,
+    input: Record<string, unknown>,
+    asked: number | null,
+    take: (given: unknown) => void,
+  ): number {
+    const id = (this.lastId += 1)
+    this.pending.set(id, {
+      asked,
+      answer: (given) => {
+        this.settle(id)
+        take(given)
+      },
+    })
+    this.conversation.ask({ id, tool, input, agent: null, suggestions: [] })
+    return id
+  }
+
+  /** What was asked waits for no answer any more. */
+  private settle(id: number): void {
+    this.pending.delete(id)
+    this.conversation.settle(id)
+  }
+
+  /** What the protocol asks to be allowed, where the plugin does not. */
+  private permission(
+    { toolCall, options }: acp.RequestPermissionRequest,
+    withdrawn: AbortSignal,
+  ): Promise<acp.RequestPermissionResponse> {
+    const use = this.conversation.rows
+      .flatMap(({ uses = [] }) => uses)
+      .findLast(({ id }) => id === toolCall.toolCallId)
+    return new Promise((resolve) => {
+      const id = this.ask(
+        use?.name ?? toolCall.title ?? toolCall.toolCallId,
+        { given: use?.input ?? toolCall.rawInput ?? {} },
+        null,
+        (given) => {
+          const kind = given === 'allowed-once' ? 'allow_once' : 'reject_once'
+          const option = options.find((each) => each.kind === kind)
+          resolve({
+            outcome:
+              option === undefined
+                ? { outcome: 'cancelled' }
+                : { outcome: 'selected', optionId: option.optionId },
+          })
+        },
+      )
+      withdrawn.addEventListener('abort', () => {
+        this.settle(id)
+        resolve({ outcome: { outcome: 'cancelled' } })
+      })
+    })
+  }
+
+  private told(message: Told): void {
+    const { conversation } = this
+    switch (message.told) {
+      case 'ready':
+        this.hasPlugin = true
+        this.pluginLoaded()
+        break
+      case 'before':
+        for (const event of message.events) this.happened(event)
+        break
+      case 'event':
+        this.happened(message.event)
+        break
+      case 'status':
+        this.isRunning = message.status === 'running'
+        this.setBusy()
+        break
+      case 'answer':
+        conversation.write(message.text)
+        break
+      case 'waiting':
+        this.unread = message.texts
+        this.showWaiting()
+        break
+      case 'discarded':
+        this.discarded?.push(message.text)
+        break
+      case 'asked': {
+        const { id: asked } = message
+        const take = (answer: unknown) => this.agent.tell({ do: 'answer', id: asked, answer })
+        if (message.kind === 'questions') {
+          const { questions } = message
+          this.ask('questions', { questions }, asked, take)
+        } else {
+          const { tool, given, reason } = message
+          this.ask(tool, { given: givenIn(given), reason }, asked, take)
+        }
+        break
+      }
+      case 'withdrawn':
+        for (const [id, { asked }] of this.pending) if (asked === message.id) this.settle(id)
+        break
+      case 'reply':
+        this.replies.get(message.id)?.(message.value)
+        break
+    }
+  }
+
+  /** Takes in something that happened in the conversation. */
+  private happened(event: DeepSeekEvent): void {
+    const { conversation } = this
+    const data = event.data as Record<string, unknown>
+    if (event.type === 'session/title') conversation.title = textOf(data.title)
+    if (event.type === 'assistant/message') conversation.answer = null
+    if (event.type === 'turn/end') {
+      const { kind } = data.reason as { kind: string }
+      conversation.went = kind === 'error' ? 'error' : kind === 'aborted' ? 'idle' : 'done'
+    }
+    conversation.add(deepSeekRows(event))
+    conversation.changed()
+  }
+}
+
+/** What a call was given, as the model wrote it. */
+function givenIn(written: string | null): unknown {
+  try {
+    return JSON.parse(written ?? '{}')
+  } catch {
+    return {}
+  }
+}

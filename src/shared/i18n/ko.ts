@@ -1097,6 +1097,7 @@ export const ko: Messages = {
         opencode: 'OpenCode 무료 모델',
         antigravity: 'Google AI',
         pi: 'Pi 제공업체',
+        deepseek: 'DeepSeek 계정',
       },
     },
     skills: {

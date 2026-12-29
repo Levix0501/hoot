@@ -15,6 +15,11 @@ import {
   type NewHootIssue,
   type SessionAnswer,
 } from '../shared/hoot-cli'
+import type {
+  ChatViewNextAnswer,
+  ChatViewNextRequest,
+  ChatViewReport,
+} from '../main/session/chat-views'
 import { readNdjson, writeNdjson } from '../pty-host/ndjson-stream'
 import type { DaemonHookMessage, DaemonHookReply } from '../shared/pty-protocol'
 
@@ -41,6 +46,9 @@ const BROWSER_TIMEOUT_MS = 90_000
  * the hook in the background, so a hoot waiting longer would only linger.
  */
 const HOOK_EVENT_TIMEOUT_MS = 5_000
+
+/** How long Hoot may let a program that asks what to do for its session's chat view wait: longer than it does. */
+const NEXT_TIMEOUT_MS = 60_000
 
 /** Why hoot could not reach Hoot, by the error that the connection ended with. */
 export function connectionProblem(error: NodeJS.ErrnoException): string {
@@ -144,6 +152,20 @@ export class HootClient {
   }
 
   /**
+   * What Hoot wants of the program that its session's chat view shows, once
+   * there is something, or after a while; rejects where Hoot knows no such
+   * session.
+   */
+  nextInChatView(request: ChatViewNextRequest): Promise<ChatViewNextAnswer> {
+    return this.taken('/chat-view/next', request, NEXT_TIMEOUT_MS)
+  }
+
+  /** Tells the session's chat view what happened; rejects where Hoot did not take it. */
+  async tellChatView(report: ChatViewReport): Promise<void> {
+    await this.taken('/chat-view/events', report, ANSWER_TIMEOUT_MS)
+  }
+
+  /**
    * Reports an event of a hook that Hoot added to the session's Claude Code
    * or Codex, or of the plugin Hoot gave its OpenCode. Falls back to the
    * detached pty host daemon when the event did not reach Hoot, as while Hoot
@@ -216,6 +238,18 @@ export class HootClient {
         finish(() => reject(new CliError('Hoot closed the connection before answering.'))),
       )
     })
+  }
+
+  /** Sends something, and settles with Hoot's answer once it took it; rejects where it did not. */
+  private async taken<T>(path: string, body: unknown, timeoutMs: number): Promise<T> {
+    const answer = await this.ask<{ ok: true } | { ok: false; message: string }>(
+      'POST',
+      path,
+      body,
+      timeoutMs,
+    )
+    if (!answer.ok) throw new CliError(answer.message)
+    return answer as T
   }
 
   /** Sends a request, and settles with Hoot's answer; rejects with a `CliError` when there is none. */

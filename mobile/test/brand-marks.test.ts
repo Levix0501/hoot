@@ -5,6 +5,7 @@ import {
   ANTIGRAVITY,
   CLAUDE,
   CODEX,
+  DEEPSEEK,
   OPENCODE_ON_DARK,
   OPENCODE_ON_LIGHT,
   PI,
@@ -32,6 +33,7 @@ describe("the phone's marks of the agents", () => {
     ['brand-icons/opencode-on-light.svg', OPENCODE_ON_LIGHT],
     ['brand-icons/opencode-on-dark.svg', OPENCODE_ON_DARK],
     ['brand-icons/pi.svg', PI],
+    ['provider-icons/deepseek-color.svg', DEEPSEEK],
   ])('draw the paths of %s', (file, mark) => {
     // Without opencode's mask, which lets its whole view box through.
     expect(pathsOf(file).filter(({ fill }) => fill !== 'white')).toEqual(mark.paths)

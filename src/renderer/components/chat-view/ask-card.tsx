@@ -285,7 +285,11 @@ function QuestionsCard({
   onAnswer: (answer: ChatViewAnswer) => void
 }) {
   const { common, chatView } = useMessages()
-  const [picked, setPicked] = useState<readonly Picked[]>(() => questions.map(() => NOTHING))
+  const [picked, setPicked] = useState<readonly Picked[]>(() =>
+    questions.map(({ current }) =>
+      current === undefined ? NOTHING : { ...NOTHING, labels: [current] },
+    ),
+  )
   const answers = questions.map((question, index) => answerTo(question, picked[index]!))
   const submit = answers.every((answer) => answer !== '')
     ? () =>

@@ -39,14 +39,16 @@ export function useAgentChoices(): AgentChoices {
 
 /**
  * The agent used where the one picked is `picked`, by its id (see
- * `chatAgent`), as the menus list it: `null` without any, and `undefined`
- * while they are being checked for.
+ * `chatAgent`, or what `find` is given for it), as the menus list it: `null`
+ * without any, and `undefined` while they are being checked for.
  */
-export function usePickedAgent(picked: string | null): AgentChoice | null | undefined {
+export function usePickedAgent(
+  picked: string | null,
+  find: typeof chatAgent = chatAgent,
+): AgentChoice | null | undefined {
   const agents = useAgentChoices()
   const id = useAppStore(
-    ({ tools, providers, launchSettings }) =>
-      chatAgent(tools, providers, launchSettings, picked)?.id,
+    ({ tools, providers, launchSettings }) => find(tools, providers, launchSettings, picked)?.id,
   )
   return agents === null ? undefined : (agents.find((agent) => agent.id === id) ?? null)
 }

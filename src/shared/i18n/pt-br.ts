@@ -1132,6 +1132,7 @@ export const ptBR: Messages = {
         opencode: 'Modelos gratuitos do OpenCode',
         antigravity: 'Google AI',
         pi: 'Provedores do Pi',
+        deepseek: 'Conta do DeepSeek',
       },
     },
     skills: {

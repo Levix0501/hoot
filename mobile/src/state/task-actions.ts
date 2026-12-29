@@ -4,6 +4,7 @@ import type { WorkItem } from '../../../src/renderer/store/work-items'
 import { messages } from '../../../src/shared/i18n/messages'
 import type { ChatIssueText, ChatOutcome } from '../../../src/shared/issue-chat'
 import type { IssuePriority } from '../../../src/shared/issues'
+import { writesIssues } from '../../../src/shared/tools'
 import type { Agent } from '../remote/host'
 import { afterStart, openSaved, showSession, startingSize } from './actions'
 import { clientOf } from './hoot'
@@ -113,10 +114,11 @@ export async function setTaskAgent(
 
 /**
  * The agent that writes a computer's issues, as its Tasks page picks it:
- * its default agent, else the first; `null` without any.
+ * its default agent, else the first, of those that can (see
+ * `writesIssues`); `null` without any.
  */
 export function writerAgentOf(agents: readonly Agent[] | null): Agent | null {
-  const writers = agents ?? []
+  const writers = (agents ?? []).filter(({ harness }) => writesIssues(harness))
   return writers.find((agent) => agent.isDefault) ?? writers[0] ?? null
 }
 

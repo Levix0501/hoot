@@ -7,6 +7,7 @@ import type {
 } from '../../shared/chat-view'
 import { claudeAskCard, claudeItems } from '../../shared/claude-conversation'
 import { codexAskCard, codexItems } from '../../shared/codex-conversation'
+import { deepSeekAskCard, deepSeekItems } from '../../shared/deepseek-conversation'
 import { openCodeAskCard, openCodeItems } from '../../shared/opencode-conversation'
 import { piItems } from '../../shared/pi-conversation'
 
@@ -22,11 +23,34 @@ interface ChatReader {
    * names are not to be taken for a part of another's.
    */
   takesAllCommands: boolean
+  /** Whether its sessions show as a chat until the user picks their terminal: those of a tool that has none of its own. */
+  showsFirst: boolean
 }
 
 export const CHAT_READERS: Readonly<Record<ChatViewTool, ChatReader>> = {
-  claude: { items: claudeItems, askCard: claudeAskCard, takesAllCommands: true },
-  codex: { items: codexItems, askCard: codexAskCard, takesAllCommands: false },
-  opencode: { items: openCodeItems, askCard: openCodeAskCard, takesAllCommands: false },
-  pi: { items: piItems, askCard: null, takesAllCommands: false },
+  claude: {
+    items: claudeItems,
+    askCard: claudeAskCard,
+    takesAllCommands: true,
+    showsFirst: false,
+  },
+  codex: {
+    items: codexItems,
+    askCard: codexAskCard,
+    takesAllCommands: false,
+    showsFirst: false,
+  },
+  opencode: {
+    items: openCodeItems,
+    askCard: openCodeAskCard,
+    takesAllCommands: false,
+    showsFirst: false,
+  },
+  pi: { items: piItems, askCard: null, takesAllCommands: false, showsFirst: false },
+  deepseek: {
+    items: deepSeekItems,
+    askCard: deepSeekAskCard,
+    takesAllCommands: true,
+    showsFirst: true,
+  },
 }

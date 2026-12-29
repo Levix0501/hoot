@@ -1,0 +1,505 @@
+/**
+ * DeepSeek Harness's conversation as a chat view shows it: the rows Hoot's
+ * session program (see src/acp) makes of what the harness tells, what those
+ * rows and what the harness asks are to the reader, and what the harness
+ * takes for an answer.
+ */
+import type {
+  AskCard,
+  ChatViewAnswer,
+  ChatViewAsk,
+  ChatViewItem,
+  ChatViewRow,
+  ChatViewToolResult,
+  ChatViewToolUse,
+  ToolCall,
+  ToolPart,
+} from './chat-view'
+import {
+  fieldsOf,
+  firstLine,
+  inputPart,
+  itemsOf,
+  lineCount,
+  listOf,
+  MAX_CHANGE,
+  outputParts,
+  pictured,
+  plain,
+  printed,
+  shortened,
+  subjectOf,
+  textOf,
+  toolName,
+  unsaidParts,
+  type Fields,
+} from './conversation-parts'
+
+/** Something that happened in a conversation, as the harness keeps it. */
+export interface DeepSeekEvent {
+  type: string
+  data: unknown
+}
+
+/** What a tool did to a file: the places it changed, as they were and as they are. */
+interface FileEdits {
+  path: string
+  added: number
+  removed: number
+  places: { before: string; after: string }[]
+}
+
+/** What the harness tells the model of work that ended on its own, which the user is told too. */
+const ENDED_WORK = new Set(['tool-jobs', 'subagent-settled'])
+
+/** What a tool was given, without texts longer than a chat view takes. */
+function givenTo(written: unknown): Fields {
+  let given: unknown
+  try {
+    given = JSON.parse(textOf(written))
+  } catch {
+    // The model wrote no JSON; the tool says so.
+    return {}
+  }
+  return Object.fromEntries(
+    Object.entries(fieldsOf(given)).map(([name, value]) => [
+      name,
+      typeof value === 'string' && value.length > MAX_CHANGE ? '' : value,
+    ]),
+  )
+}
+
+/** How many lines `after` has that `before` has not, and the other way round, each in its place. */
+function changedLines(before: string, after: string): { added: number; removed: number } {
+  const [old, now] = [before, after].map((text) => (text === '' ? [] : text.split('\n'))) as [
+    string[],
+    string[],
+  ]
+  while (old.length > 0 && now.length > 0 && old.at(-1) === now.at(-1)) {
+    old.pop()
+    now.pop()
+  }
+  let start = 0
+  while (start < old.length && start < now.length && old[start] === now[start]) start += 1
+  const [gone, come] = [old.slice(start), now.slice(start)]
+  // The most lines the two have in common, one after the other; not worked out of very many.
+  let common = Array.from({ length: come.length + 1 }, () => 0)
+  if (gone.length * come.length <= 1_000_000) {
+    for (const line of gone) {
+      const next = [0]
+      come.forEach((other, at) => {
+        next.push(line === other ? common[at]! + 1 : Math.max(common[at + 1]!, next[at]!))
+      })
+      common = next
+    }
+  }
+  return { added: come.length - common.at(-1)!, removed: gone.length - common.at(-1)! }
+}
+
+/** What a tool did to each file, by the places it recorded. */
+function editsOf(meta: unknown): FileEdits[] {
+  const files = new Map<string, FileEdits>()
+  for (const { path, oldText, newText } of listOf(fieldsOf(meta).diffs)) {
+    const name = textOf(path)
+    const [before, after] = [textOf(oldText), textOf(newText)]
+    const file = files.get(name) ?? { path: name, added: 0, removed: 0, places: [] }
+    files.set(name, file)
+    const { added, removed } = changedLines(before, after)
+    file.added += added
+    file.removed += removed
+    if (before.length + after.length <= MAX_CHANGE) file.places.push({ before, after })
+  }
+  return [...files.values()]
+}
+
+/** Why a turn ended, where there is something to say of it. */
+function endRow(id: string, reason: Fields): ChatViewRow[] {
+  switch (reason.kind) {
+    // The harness was gone before the turn was over.
+    case 'interrupted':
+    case 'aborted':
+      return [{ id, role: 'stopped', text: '' }]
+    case 'error':
+      return [{ id, role: 'notice', text: textOf(fieldsOf(reason.error).message) || 'Error' }]
+    case 'max-tokens':
+      return [{ id, role: 'notice', text: 'The response reached the output token limit.' }]
+    default:
+      return []
+  }
+}
+
+/** The row of a text; none for one without any. */
+function textRow(id: string, role: ChatViewRow['role'], text: string): ChatViewRow[] {
+  return text.trim() === '' ? [] : [{ id, role, text }]
+}
+
+/** The rows of something that happened in a conversation; none for what shows nothing. */
+export function deepSeekRows({ type, data }: DeepSeekEvent): ChatViewRow[] {
+  const event = fieldsOf(data)
+  switch (type) {
+    case 'user/message': {
+      const { kind, summary } = fieldsOf(event.source)
+      const id = textOf(event.id)
+      if (kind === 'user') return textRow(id, 'user', printed(event.content))
+      return ENDED_WORK.has(textOf(kind)) ? textRow(id, 'notice', textOf(summary)) : []
+    }
+    case 'assistant/message': {
+      const { id, content } = fieldsOf(event.message)
+      const texts = listOf(content).filter((block) => block.type === 'text')
+      return textRow(textOf(id), 'assistant', texts.map(({ text }) => textOf(text)).join('\n\n'))
+    }
+    case 'tool/call': {
+      const id = textOf(event.callId)
+      const use = { id, name: textOf(event.name), input: givenTo(event.arguments) }
+      return [{ id: `${id}/call`, role: 'assistant', text: '', uses: [use] }]
+    }
+    case 'tool/result': {
+      const { toolCallId, content, isError } = fieldsOf(event.message)
+      const id = textOf(toolCallId)
+      const edits = editsOf(event.meta)
+      const result: ChatViewToolResult = {
+        id,
+        text: shortened(plain(printed(content))),
+        isError: isError === true,
+        ...pictured(listOf(content).filter((block) => block.type === 'image').length),
+        ...(edits.length > 0 && { result: { edits } }),
+      }
+      return [{ id: `${id}/result`, role: 'user', text: '', results: [result] }]
+    }
+    case 'command/run':
+      return textRow(textOf(event.commandId), 'user', `/${textOf(event.name)}${textOf(event.args)}`)
+    case 'command/done': {
+      const role = event.kind === 'error' ? 'notice' : 'output'
+      return textRow(`${textOf(event.commandId)}/done`, role, textOf(event.text))
+    }
+    case 'compaction/summary':
+      return [{ id: textOf(event.compactionId), role: 'compacted', text: printed(event.summary) }]
+    case 'turn/end':
+      return endRow(`turn:${String(event.turn)}`, fieldsOf(event.reason))
+    default:
+      return []
+  }
+}
+
+/**
+ * The conversation of `rows`: what the user and the harness wrote, and in
+ * between the tool calls it made one after the other, each with what came of
+ * it. While `busy`, a call nothing came of yet runs.
+ */
+export function deepSeekItems(rows: readonly ChatViewRow[], busy: boolean): ChatViewItem[] {
+  return itemsOf(rows, {
+    message: (id, text) => ({ kind: 'message', id, text }),
+    calls: (use, result) => callsOf(use, result, busy),
+  })
+}
+
+/** What came of a call for each file it changed, as `deepSeekRows` put it there. */
+function editsIn(result: ChatViewToolResult | null): FileEdits[] {
+  const { edits } = fieldsOf(result?.result)
+  return Array.isArray(edits) ? (edits as FileEdits[]) : []
+}
+
+/** What there is to see of the places changed in a file. */
+function editedFile({
+  path,
+  added,
+  removed,
+  places,
+}: FileEdits): Pick<ToolCall, 'file' | 'lines' | 'parts'> {
+  return {
+    file: path,
+    lines: { added, removed },
+    parts: places.map((place) => ({ kind: 'edit', name: path, ...place })),
+  }
+}
+
+/** The lines of a file that is all new; `null` for one without any. */
+function newLines(text: string): ToolCall['lines'] {
+  const added = lineCount(text)
+  return added === 0 ? null : { added, removed: 0 }
+}
+
+/** What a patch is to do to each file, in the form the model writes it. */
+function patchedFiles(
+  patch: string,
+): { kind: string; path: string; movedTo: string; text: string }[] {
+  return patch
+    .split(/^\*\*\* (?=(?:Add|Update|Delete) File: )/m)
+    .slice(1)
+    .map((part) => {
+      const [head = '', ...lines] = part.split('\n').filter((line) => line !== '*** End Patch')
+      const [, kind = '', path = ''] = /^(\w+) File: (.*)$/.exec(head) ?? []
+      const [, movedTo = ''] = /^\*\*\* Move to: (.*)$/.exec(lines[0] ?? '') ?? []
+      const rest = movedTo === '' ? lines : lines.slice(1)
+      const text = kind === 'Add' ? rest.map((line) => line.slice(1)) : rest
+      return { kind, path: path.trim(), movedTo: movedTo.trim(), text: text.join('\n') }
+    })
+}
+
+/** What the harness adds to what a command printed, where that did not end well. */
+const WENT_WRONG =
+  /\[(?:exit code: (?!0\])|killed by signal: |timed out after |stopped: )[^\]\n]*\]\s*$/
+
+/** A text as code, colored by the name of its file; none for one without any. */
+function codeParts(text: unknown, name: string): ToolPart[] {
+  return textOf(text) === '' ? [] : [{ kind: 'code', text: textOf(text), name }]
+}
+
+/** What a call shows as: itself, or for a change of several files, one for each. */
+function callsOf(
+  { id, name: tool, input }: ChatViewToolUse,
+  result: ChatViewToolResult | null,
+  busy: boolean,
+): ToolCall[] {
+  const given = fieldsOf(input)
+  const text = result === null || result.text === '(no output)' ? '' : result.text
+  const isCommand = tool === 'bash' || tool === 'pwsh'
+  const failed = result?.isError === true || (isCommand && WENT_WRONG.test(text))
+  const output = outputParts(text, failed)
+  const status = failed ? 'failed' : result === null && busy ? 'running' : 'done'
+  const make = (name: string, subject: unknown, more: Partial<ToolCall> = {}): ToolCall[] => [
+    {
+      id,
+      name,
+      subject: firstLine(textOf(subject)),
+      file: null,
+      lines: null,
+      status,
+      parts: output,
+      ...pictured(result?.pictures),
+      ...more,
+    },
+  ]
+  const file = textOf(given.file_path) || null
+  switch (tool) {
+    case 'bash':
+      return make('Bash', textOf(given.description) || given.command, {
+        parts: [...codeParts(given.command, 'command.sh'), ...output],
+      })
+    case 'pwsh':
+      return make('PowerShell', textOf(given.description) || given.command, {
+        parts: [...codeParts(given.command, 'command.ps1'), ...output],
+      })
+    case 'read':
+      return make('Read', file, { file, parts: failed ? output : [] })
+    case 'read_image':
+      return make('View image', file, { file, parts: failed ? output : [] })
+    case 'glob':
+      return make('Glob', given.pattern)
+    case 'grep':
+      return make('Grep', given.pattern)
+    case 'web_search': {
+      const queries = Array.isArray(given.queries) ? given.queries.map(textOf) : []
+      return make('Web search', queries.join(', '))
+    }
+    case 'web_fetch':
+      return make('WebFetch', given.url)
+    case 'skill':
+      return make('Skill', given.name)
+    case 'edit':
+    case 'write': {
+      const [edits] = editsIn(result)
+      const wrong = failed ? output : []
+      if (edits !== undefined) {
+        return make('Edit', edits.path, {
+          ...editedFile(edits),
+          parts: [...editedFile(edits).parts, ...wrong],
+        })
+      }
+      if (tool === 'write') {
+        return make('Write', file, {
+          file,
+          lines: result === null || failed ? null : newLines(textOf(given.content)),
+          parts: [...codeParts(given.content, file ?? ''), ...wrong],
+        })
+      }
+      const [before, after] = [textOf(given.old_string), textOf(given.new_string)]
+      const edit: ToolPart[] =
+        before === after ? [] : [{ kind: 'edit', name: file ?? '', before, after }]
+      return make('Edit', file, { file, parts: [...edit, ...wrong] })
+    }
+    case 'apply_patch': {
+      const files = patchedFiles(textOf(given.input))
+      if (files.length === 0)
+        return make('Edit', '', { parts: [...codeParts(given.input, 'changes.patch'), ...output] })
+      const edits = editsIn(result)
+      // The harness names them by their whole paths, the model often from the session's folder on.
+      const editsOfFile = (name: string) =>
+        edits.find(
+          ({ path }) =>
+            path === name ||
+            (/[\\/]/.test(path.slice(0, -name.length).slice(-1)) && path.endsWith(name)),
+        )
+      return files.flatMap(({ kind, path, movedTo, text: change }, index) => {
+        const done = result !== null && !failed
+        const edited = editsOfFile(movedTo || path) ?? editsOfFile(path)
+        const more: Partial<ToolCall> =
+          kind === 'Add'
+            ? { lines: done ? newLines(change) : null, parts: codeParts(change, path) }
+            : kind === 'Delete'
+              ? { parts: [] }
+              : edited === undefined
+                ? { parts: codeParts(change, 'changes.patch') }
+                : editedFile(edited)
+        const name = kind === 'Add' ? 'Write' : kind === 'Delete' ? 'Delete' : 'Edit'
+        const subject = movedTo === '' ? path : `${path} → ${movedTo}`
+        const [call] = make(name, subject, { file: path, ...more })
+        return {
+          ...call!,
+          id: index === 0 ? id : `${id}/${index}`,
+          // Why it failed, once.
+          parts: [...call!.parts, ...(failed && index === 0 ? output : [])],
+        }
+      })
+    }
+    case 'todo_write': {
+      const todos = listOf(given.todos)
+      const list = todos.map(
+        ({ status: now, content }) => `- [${now === 'completed' ? 'x' : ' '}] ${textOf(content)}`,
+      )
+      return make('TodoWrite', todos.find((todo) => todo.status === 'in_progress')?.content, {
+        parts: list.length === 0 ? output : [{ kind: 'prose', text: list.join('\n') }],
+      })
+    }
+    // What the call gives back of one is meant for the model; how it went comes later.
+    case 'subagent':
+    case 'subagent_fork':
+      return make('Agent', textOf(given.description) || given.prompt, {
+        parts: [
+          ...(textOf(given.prompt) === ''
+            ? []
+            : [{ kind: 'prose' as const, text: textOf(given.prompt) }]),
+          ...(failed ? output : []),
+        ],
+      })
+    case 'exit_plan_mode':
+      return make('ExitPlanMode', given.plan, {
+        parts: [
+          ...(textOf(given.plan) === ''
+            ? []
+            : [{ kind: 'prose' as const, text: textOf(given.plan) }]),
+          ...(failed ? output : []),
+        ],
+      })
+    case 'ask_user_question': {
+      const questions = listOf(given.questions)
+      const answers = new Map(
+        listOf(givenTo(result?.text).answers).map((answer) => [answer.id, answer]),
+      )
+      return make('AskUserQuestion', questions[0]?.question, {
+        parts: [
+          {
+            kind: 'answers',
+            answers: questions.map((question) => {
+              const { selected, custom } = answers.get(question.id) ?? {}
+              const said = [...(Array.isArray(selected) ? selected : []), custom].map(textOf)
+              return {
+                question: textOf(question.question),
+                answer: said.filter(Boolean).join(', '),
+              }
+            }),
+          },
+          ...(failed ? output : []),
+        ],
+      })
+    }
+    default:
+      return make(toolName(tool), subjectOf(given), {
+        parts: [...(Object.keys(given).length === 0 ? [] : [inputPart(given)]), ...output],
+      })
+  }
+}
+
+/** A plan among the questions the harness asks, which it wants the user to approve; `null` for none. */
+function planIn(input: Fields): { id: unknown; approve: string; decline: string } | null {
+  for (const { id, intent, options } of listOf(input.questions)) {
+    const { kind, approve } = fieldsOf(intent)
+    if (kind !== 'plan-review') continue
+    const labels = listOf(options).map(({ label }) => textOf(label))
+    return {
+      id,
+      approve: textOf(approve),
+      decline: labels.find((label) => label !== approve) ?? '',
+    }
+  }
+  return null
+}
+
+/** What the harness asks, as the chat view shows it. */
+export function deepSeekAskCard({ id, tool, input }: ChatViewAsk): AskCard {
+  const questions = listOf(input.questions)
+  if (planIn(input) !== null) return { kind: 'plan', plan: textOf(questions[0]?.detail) }
+  if (questions.length > 0) {
+    return {
+      kind: 'questions',
+      questions: questions.map(({ question, detail, header, options, multiSelect, current }) => ({
+        question: [textOf(question), textOf(detail)].filter(Boolean).join('\n\n'),
+        header: textOf(header),
+        options: listOf(options).map(({ label, description }) => ({
+          label: textOf(label),
+          description: textOf(description),
+          preview: null,
+        })),
+        several: multiSelect === true,
+        ...(typeof current === 'string' && { current }),
+      })),
+    }
+  }
+  const given = fieldsOf(input.given)
+  const reason = textOf(input.reason)
+  const said: ToolPart[] = reason === '' ? [] : [{ kind: 'prose', text: reason }]
+  // What it is to do beyond the sandbox, and why, is what is asked: the reason says as much.
+  const { sandbox_permissions: _beyond, justification: _why, timeoutMs: _most, ...rest } = given
+  const calls = callsOf({ id: String(id), name: tool, input: given }, null, false)
+  return {
+    kind: 'approval',
+    calls: calls.map((call, index) => ({
+      ...call,
+      parts: [...(index === 0 ? said : []), ...call.parts, ...unsaidParts(call, rest)],
+    })),
+    always: null,
+  }
+}
+
+/**
+ * The user's answer as the harness takes it; `null` where they answer none of
+ * what it asks, which ends its turn, so that they can say what they want
+ * instead. One who allows no call has it go on without.
+ */
+export function deepSeekAnswer(
+  { input }: Pick<ChatViewAsk, 'input'>,
+  answer: ChatViewAnswer,
+): unknown {
+  const questions = listOf(input.questions)
+  if (questions.length === 0) return answer.allow ? 'allowed-once' : 'rejected'
+  if (!answer.allow) return null
+  const plan = planIn(input)
+  if (plan !== null) return { answers: [{ id: plan.id, selected: [plan.approve] }] }
+  const card = deepSeekAskCard({ id: 0, tool: '', input, agent: null, suggestions: [] })
+  const shown = card.kind === 'questions' ? card.questions : []
+  return {
+    answers: questions.map(({ id }, index) => {
+      const { question = '', options = [], several = false } = shown[index] ?? {}
+      const selected: string[] = []
+      let rest = answer.answers?.[question] ?? ''
+      // What the user picked, in the order it is offered, and after it what they wrote themselves.
+      for (const { label } of options) {
+        if (rest !== label && !(several && rest.startsWith(`${label}, `))) continue
+        selected.push(label)
+        rest = rest.slice(label.length + 2)
+      }
+      return { id, selected, ...(rest !== '' && { custom: rest }) }
+    }),
+  }
+}
+
+/** What the harness takes for a plan the user wants changed, by their words on it; `null` for anything but a plan. */
+export function deepSeekPlanFeedback(
+  { input }: Pick<ChatViewAsk, 'input'>,
+  words: string,
+): unknown {
+  const plan = planIn(input)
+  return plan === null
+    ? null
+    : { answers: [{ id: plan.id, selected: [plan.decline], custom: words }] }
+}

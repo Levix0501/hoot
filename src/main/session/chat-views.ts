@@ -15,14 +15,15 @@ import { commandOf, type ChatPicture, type SessionChats } from './session-chats'
 
 /**
  * What the plugin of a session's chat view asks for: Claude Code's (see
- * `NextRequest` in resources/claude-code-chat-plugin/hooks/chat-view.ts), or
- * for Pi, Hoot's extension (see resources/pi-extension/chat-view.ts). A
- * session goes on with the plugin it started with as Hoot is updated, so
- * what a request has more than these is left out.
+ * `NextRequest` in resources/claude-code-chat-plugin/hooks/chat-view.ts), for
+ * Pi, Hoot's extension (see resources/pi-extension/chat-view.ts), or for
+ * DeepSeek Harness, the program of Hoot's that runs in its session's terminal
+ * (see src/acp/chat-link.ts). A session goes on with the plugin it started
+ * with as Hoot is updated, so what a request has more than these is left out.
  */
 export const chatViewNextRequest = z.object({
   /** The tool the plugin runs in; that of Claude Code does not say. */
-  tool: z.enum(['claude', 'pi']).default('claude'),
+  tool: z.enum(['claude', 'pi', 'deepseek']).default('claude'),
   connection: z.number().int().nullable(),
   view: z.number().int().nullable(),
   reply: z.object({ id: z.number().int(), value: z.unknown() }).optional(),
@@ -44,6 +45,15 @@ const row = z.object({
       }),
     )
     .optional(),
+})
+
+/** What a plugin asks the user by itself, rather than by a hook (see `chatViewAskRequest`). */
+const chatViewAsk = z.object({
+  id: z.number().int(),
+  tool: z.string(),
+  input: z.record(z.string(), z.unknown()),
+  agent: z.string().nullable(),
+  suggestions: z.array(z.unknown()),
 })
 
 /** What the plugin tells of the session. */
@@ -72,6 +82,8 @@ export const chatViewReport = z.object({
         text: z.string(),
       }),
       z.object({ type: z.literal('queued'), texts: z.array(z.string()) }),
+      // For DeepSeek Harness alone: all it asks now.
+      z.object({ type: z.literal('asks'), asks: z.array(chatViewAsk) }),
     ]),
   ),
 })
@@ -103,10 +115,12 @@ type Command = { id: number } & (
   | { do: 'picture'; call: string; index: number }
   /** For Claude Code alone. */
   | { do: 'abort'; turn: string }
-  /** For Pi alone: gives it a message, with the pictures at these paths. */
+  /** For Pi and DeepSeek Harness: gives it a message, with the pictures at these paths, which only Pi takes apart from it. */
   | { do: 'send'; text: string; pictures: string[] }
-  /** For Pi alone: stops the turn, and gives the messages it had yet to read. */
+  /** For Pi and DeepSeek Harness: stops the turn, and gives the messages it had yet to read. */
   | { do: 'stop'; turn: string }
+  /** For DeepSeek Harness alone: gives it the user's answer to what it asks. */
+  | { do: 'answer'; ask: number; answer: ChatViewAnswer }
 )
 
 /** What the plugin is answered. */
@@ -135,8 +149,8 @@ const STOP_MS = 400
 const inputBox = z.object({ text: z.string(), submitted: z.number().default(0) })
 type InputBox = z.infer<typeof inputBox>
 
-/** A plugin that is connected, for its session. */
-interface Link extends Omit<ChatViewState, 'asks'> {
+/** A plugin that is connected, for its session, with what it asks by itself. */
+interface Link extends ChatViewState {
   connection: number
   /** Its request that waits for something to do, with the view it feeds. */
   request: { view: number | null; answer(next: ChatViewNextAnswer): void } | null
@@ -163,14 +177,15 @@ export interface ChatViewsOptions {
 }
 
 /**
- * The chat views of the Claude Code and Pi sessions, each between the plugin
- * that runs in its session, which for Pi is Hoot's extension, and the
+ * The chat views of the Claude Code, Pi and DeepSeek Harness sessions, each
+ * between the plugin that runs in its session, which for Pi is Hoot's
+ * extension and for DeepSeek Harness Hoot's program in its terminal, and the
  * window: the plugin asks over and over what to do, and tells of the
  * conversation while the window shows it. The messages the user writes there
  * go into Claude Code's own input box, and are sent with Enter, as if typed
- * in the terminal; to Pi its extension gives them. What Claude Code asks to
- * be allowed waits, in a hook, for an answer from there, while its terminal
- * asks the same.
+ * in the terminal; to the others the plugin gives them. What Claude Code asks
+ * to be allowed waits, in a hook, for an answer from there, while its
+ * terminal asks the same; what DeepSeek Harness asks its plugin tells.
  */
 export class ChatViews implements SessionChats {
   private readonly links = new Map<string, Link>()
@@ -236,13 +251,16 @@ export class ChatViews implements SessionChats {
     if (link?.connection !== connection) return false
     const shown = view !== null && view === this.views.get(sessionId)?.id
     const told = events
-      .filter(({ type }) => type === 'state' || shown)
+      .filter(({ type }) => type === 'state' || type === 'asks' || shown)
       .map((event) =>
         event.type === 'queued' && link.tool === 'pi'
           ? { ...event, texts: event.texts.map(piMessageText) }
           : event,
       )
-    for (const event of told) if (event.type === 'state') this.changed(sessionId, link, event)
+    for (const event of told) {
+      if (event.type === 'state') this.changed(sessionId, link, event)
+      if (event.type === 'asks') link.asks = event.asks
+    }
     if (told.length > 0) this.options.tell(sessionId, told)
     return true
   }
@@ -301,9 +319,11 @@ export class ChatViews implements SessionChats {
     return (await this.fill(sessionId, text)) !== null
   }
 
-  /** Types it into the session's input box; Pi is given it. */
+  /** Types it into the session's input box; Pi and DeepSeek Harness are given it. */
   async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
-    if (this.links.get(sessionId)?.tool === 'pi') return this.sendToPi(sessionId, text)
+    const tool = this.links.get(sessionId)?.tool
+    if (tool === 'pi') return this.sendToPi(sessionId, text)
+    if (tool === 'deepseek') return this.give(sessionId, text, [])
     // With the caret at its start: after the name of a file Enter completes that, and after a backslash it starts a new line.
     const filled = await this.fill(sessionId, text, 0)
     if (filled === null) return 'refused'
@@ -319,13 +339,14 @@ export class ChatViews implements SessionChats {
     return 'unsent'
   }
 
-  /** Presses Escape, and ends a turn that goes on all the same; Pi is stopped by its extension. */
+  /** Presses Escape, and ends a turn that goes on all the same; the others are stopped by their plugins. */
   async stop(sessionId: string): Promise<string> {
     const { tool, turn = null } = this.links.get(sessionId) ?? {}
     if (turn === null) return ''
-    if (tool === 'pi') {
+    if (tool === 'pi' || tool === 'deepseek') {
       const unread = await this.command(sessionId, { do: 'stop', turn })
-      return typeof unread === 'string' ? piMessageText(unread) : ''
+      if (typeof unread !== 'string') return ''
+      return tool === 'pi' ? piMessageText(unread) : unread
     }
     this.options.write(sessionId, '\x1b')
     await sleep(STOP_MS)
@@ -336,6 +357,10 @@ export class ChatViews implements SessionChats {
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {
+    if (this.links.get(sessionId)?.asks.some(({ id }) => id === askId) === true) {
+      void this.command(sessionId, { do: 'answer', ask: askId, answer })
+      return
+    }
     this.asks
       .get(sessionId)
       ?.find(({ ask }) => ask.id === askId)
@@ -383,11 +408,19 @@ export class ChatViews implements SessionChats {
   /** Pi takes pictures with a message, but none with a command, which names them. */
   private async sendToPi(sessionId: string, message: string): Promise<ChatViewSendResult> {
     const { text, pictures } = picturesOf(message)
-    const taken = await this.command(sessionId, {
-      do: 'send',
-      ...(commandOf(text) === null ? { text, pictures } : { text: message, pictures: [] }),
-    })
-    return taken === true ? 'sent' : 'refused'
+    return commandOf(text) === null
+      ? this.give(sessionId, text, pictures)
+      : this.give(sessionId, message, [])
+  }
+
+  /** Has the plugin give its agent a message. */
+  private async give(
+    sessionId: string,
+    text: string,
+    pictures: string[],
+  ): Promise<ChatViewSendResult> {
+    const isTaken = await this.command(sessionId, { do: 'send', text, pictures })
+    return isTaken === true ? 'sent' : 'refused'
   }
 
   private viewOf(sessionId: string): { id: number; rows: number } | null {
@@ -395,7 +428,8 @@ export class ChatViews implements SessionChats {
   }
 
   private asksOf(sessionId: string): ChatViewAsk[] {
-    return (this.asks.get(sessionId) ?? []).map(({ ask }) => ask)
+    const own = this.links.get(sessionId)?.asks ?? []
+    return [...own, ...(this.asks.get(sessionId) ?? []).map((pending) => pending.ask)]
   }
 
   private setAsks(sessionId: string, asks: PendingAsk[]): void {
@@ -417,6 +451,7 @@ export class ChatViews implements SessionChats {
       status: 'idle',
       waitingFor: null,
       turn: null,
+      asks: [],
       request: null,
       commands: [],
       replies: new Map(),

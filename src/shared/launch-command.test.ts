@@ -129,6 +129,24 @@ describe('commandSegments', () => {
     expect(displayCommand(segments)).toBe('pi --model anthropic/claude-opus-4-5 --thinking high')
   })
 
+  it('shows a model and effort that go into the conversation as what is picked, not as arguments', () => {
+    const segments = commandSegments({
+      tool: 'deepseek',
+      program: 'dsh',
+      yoloMode: true,
+      settings: settings({ model: 'deepseek-flash', effort: 'max' }),
+      modelEfforts: ['off', 'low', 'high', 'max'],
+      defaultEfforts: [],
+    })
+    expect(segments.map((segment) => segment.text)).toEqual([
+      'dsh --profile acp',
+      'deepseek-flash',
+      'effort max',
+    ])
+    expect(segments.slice(1).every((segment) => segment.picked)).toBe(true)
+    expect(displayCommand(segments)).toBe('dsh --profile acp')
+  })
+
   it('shows the chosen model and effort as their arguments', () => {
     const segments = commandSegments({
       tool: 'claude',

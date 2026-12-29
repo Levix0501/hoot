@@ -42,7 +42,7 @@ export interface InstallMethodContext {
 type ResolvedContext = InstallMethodContext & { platform: NodeJS.Platform }
 
 /** The command each agent updates itself with, when its official installer installed it. */
-export const OFFICIAL_UPDATE_COMMANDS: Record<CodingToolId, string> = {
+export const OFFICIAL_UPDATE_COMMANDS: Partial<Record<CodingToolId, string>> = {
   claude: 'update',
   codex: 'update',
   opencode: 'upgrade',
@@ -141,7 +141,7 @@ async function homebrewMethod(target: string): Promise<DetectedInstallMethod | n
  * command is `~/.opencode/bin/opencode`; Antigravity CLI's program is
  * `~/.local/bin/agy`, on Windows `%LOCALAPPDATA%\agy\bin\agy.exe`; and Pi's
  * launcher is beside the folder of its releases, which its installer marks
- * (see `piInstallRoot`).
+ * (see `piInstallRoot`). DeepSeek Harness has no such installer.
  */
 async function isOfficialInstallation(
   tool: CodingToolDefinition,
@@ -210,6 +210,8 @@ async function isOfficialInstallation(
     }
     case 'pi':
       return (await piInstallRoot(target, platform)) !== null
+    case 'deepseek':
+      return false
   }
 }
 

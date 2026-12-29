@@ -45,13 +45,13 @@ describe('LaunchSettingsStore', () => {
     expect(store.all()).toEqual({
       defaultAgent: 'agent-1',
       yoloMode: false,
-      harnessOrder: ['codex', 'antigravity', 'claude', 'opencode', 'pi'],
+      harnessOrder: ['codex', 'antigravity', 'claude', 'opencode', 'pi', 'deepseek'],
     })
     expect(saved()).toMatchObject({
       launchSettings: {
         defaultAgentId: 'agent-1',
         yoloMode: false,
-        harnessOrder: ['codex', 'antigravity', 'claude', 'opencode', 'pi'],
+        harnessOrder: ['codex', 'antigravity', 'claude', 'opencode', 'pi', 'deepseek'],
       },
     })
     const reopened = new LaunchSettingsStore(directory)
@@ -125,7 +125,14 @@ describe('LaunchSettingsStore', () => {
     const settings: LaunchSettings = new LaunchSettingsStore(directory).all()
     expect(settings.defaultAgent).toBeNull()
     expect(settings.yoloMode).toBe(true)
-    expect(settings.harnessOrder).toEqual(['opencode', 'claude', 'codex', 'antigravity', 'pi'])
+    expect(settings.harnessOrder).toEqual([
+      'opencode',
+      'claude',
+      'codex',
+      'antigravity',
+      'pi',
+      'deepseek',
+    ])
   })
 
   it('ignores the switch for asking before closing that earlier versions saved', () => {
@@ -153,10 +160,11 @@ describe('LaunchSettingsStore', () => {
     store.setDefaultAgent('agent-2')
     store.setDefaultAgent('agent-2')
     store.setHarnessOrder(['codex', 'claude'])
-    store.setHarnessOrder(['codex', 'claude', 'opencode', 'antigravity', 'pi'])
+    const order = ['codex', 'claude', 'opencode', 'antigravity', 'pi', 'deepseek'] as const
+    store.setHarnessOrder([...order])
     expect(changes).toHaveLength(3)
     expect(changes[0]?.yoloMode).toBe(false)
     expect(changes[1]?.defaultAgent).toBe('agent-2')
-    expect(changes[2]?.harnessOrder).toEqual(['codex', 'claude', 'opencode', 'antigravity', 'pi'])
+    expect(changes[2]?.harnessOrder).toEqual(order)
   })
 })

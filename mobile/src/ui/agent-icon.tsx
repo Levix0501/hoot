@@ -5,6 +5,7 @@ import {
   ANTIGRAVITY,
   CLAUDE,
   CODEX,
+  DEEPSEEK,
   OPENCODE_ON_DARK,
   OPENCODE_ON_LIGHT,
   PI,
@@ -33,6 +34,7 @@ export function AgentIcon({
     opencode: colors.scheme === 'dark' ? OPENCODE_ON_DARK : OPENCODE_ON_LIGHT,
     antigravity: ANTIGRAVITY,
     pi: PI,
+    deepseek: DEEPSEEK,
   }
   if (toolId === 'shell') {
     return (

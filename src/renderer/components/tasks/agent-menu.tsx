@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
+import type { CodingToolId } from '../../../shared/tools'
 import { useAgentChoices } from '../../lib/agent-choices'
 import { useMessages } from '../../lib/messages'
 import { useAppStore } from '../../store/app-store'
@@ -20,6 +21,7 @@ import {
 export function AgentMenu({
   agentId,
   onPick,
+  offers = () => true,
   trigger,
   anchor,
   testId,
@@ -28,13 +30,15 @@ export function AgentMenu({
   /** The id of the agent picked; `null` without any. */
   agentId: string | null
   onPick(agentId: string): void
+  /** Whether it offers the agents of a tool; those of every one by default. */
+  offers?(harness: CodingToolId): boolean
   trigger: ReactElement
   /** The prefix of the items' test ids. */
   testId: string
   children: ReactNode
 } & Pick<ComponentProps<typeof DropdownMenuContent>, 'anchor'>) {
   const t = useMessages()
-  const agents = useAgentChoices()
+  const agents = useAgentChoices()?.filter(({ harness }) => offers(harness)) ?? null
   const showSettings = useAppStore((state) => state.showSettings)
   return (
     <DropdownMenu>

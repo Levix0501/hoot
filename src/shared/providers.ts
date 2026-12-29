@@ -10,9 +10,10 @@ export type WireFormat = 'anthropic' | 'responses'
 /**
  * The formats in which each agent can run a provider of the user's, the one
  * it takes first leading; an agent with none runs only on its own models.
- * Codex runs a provider at its Responses address alone; OpenCode and Pi at
- * its Anthropic-compatible one, else at its Responses one; Antigravity CLI
- * runs only the models of the Google account it is signed in with.
+ * Codex runs a provider at its Responses address alone; OpenCode, Pi and
+ * DeepSeek Harness at its Anthropic-compatible one, else at its Responses
+ * one; Antigravity CLI runs only the models of the Google account it is
+ * signed in with.
  */
 export const FORMATS_OF: Readonly<Record<CodingToolId, readonly WireFormat[]>> = {
   claude: ['anthropic'],
@@ -20,6 +21,7 @@ export const FORMATS_OF: Readonly<Record<CodingToolId, readonly WireFormat[]>> =
   opencode: ['anthropic', 'responses'],
   antigravity: [],
   pi: ['anthropic', 'responses'],
+  deepseek: ['anthropic', 'responses'],
 }
 
 /**
@@ -1257,14 +1259,16 @@ export const OWN_PROVIDER_IDS: Readonly<Record<CodingToolId, string>> = {
   opencode: 'opencode-free',
   antigravity: 'google-account',
   pi: 'pi-providers',
+  deepseek: 'deepseek-account',
 }
 
 /**
  * An agent's own models: its subscription, for OpenCode the free models it
  * comes with, for Antigravity CLI those of the Google account it is signed
- * in with, and for Pi those of the providers it is signed in to or has keys
- * for. Antigravity CLI's are named after Google's AI plans, such as Google AI
- * Pro, which that account may be on, or on none.
+ * in with, for Pi those of the providers it is signed in to or has keys for,
+ * and for DeepSeek Harness those of the DeepSeek account it is signed in to
+ * or has a key of. Antigravity CLI's are named after Google's AI plans, such
+ * as Google AI Pro, which that account may be on, or on none.
  */
 export function ownProvider(harness: CodingToolId): Provider {
   return {
@@ -1315,27 +1319,73 @@ export function piProviderName(provider: Pick<Provider, 'id' | 'name'>): string 
 }
 
 /**
- * How Hoot's extension for Pi tells of a model picked of the provider of the
- * user's a session runs on, whatever Pi has it under: `hoot-` and its id.
+ * How Hoot's extension for Pi, and its program for DeepSeek Harness, tell of
+ * a model picked of the provider of the user's a session runs on, whatever
+ * the agent has it under: `hoot-` and its id.
  */
-export function piReportedProvider(provider: Pick<Provider, 'id'>): string {
+export function reportedProvider(provider: Pick<Provider, 'id'>): string {
   return `hoot-${provider.id}`
 }
 
 /**
- * The provider of Hoot's a model picked in a Pi session is of, by how Hoot's
- * extension tells of it: one of the user's as `piReportedProvider` names it,
- * and any other Pi's own, which it reaches by its own sign-ins and keys.
+ * The provider of Hoot's a model picked in a session of `harness` is of, by
+ * how it is told (see `reportedProvider`): one of the user's, and any other
+ * the agent's own, which it reaches by its own sign-ins and keys.
  */
-export function providerOfPiReport(reported: string): string {
+export function providerOfReport(reported: string, harness: CodingToolId): string {
   return reported.startsWith('hoot-') && reported.length > 5
     ? reported.slice(5)
-    : OWN_PROVIDER_IDS.pi
+    : OWN_PROVIDER_IDS[harness]
 }
 
 /**
- * A model as OpenCode, Codex and Pi take it: without the mark at its end
- * that tells Claude Code its context, such as `[1m]`.
+ * The providers DeepSeek Harness has of DeepSeek itself, by its own names of
+ * them: the user's account, and DeepSeek's API with a key.
+ */
+const DEEPSEEK_ROUTES = { account: 'deepseek-account', api: 'deepseek-official' } as const
+
+/** The model a DeepSeek Harness session starts with while its agent names none, as in the harness's own app. */
+export const DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash'
+
+/** Where DeepSeek serves its API as DeepSeek Harness reaches it by itself. */
+const DEEPSEEK_API_URL = 'https://api.deepseek.com/anthropic'
+
+/**
+ * The name under which a DeepSeek Harness session of Hoot's has the provider
+ * of the user's it runs on: its own of DeepSeek's API, which it knows best,
+ * for a provider at DeepSeek's address, and for any other `hoot-` and the
+ * provider's id, which Hoot tells it of (see `deepSeekProviderRows`). `null`
+ * for its own models, where it goes by its sign-in or its key.
+ */
+export function deepSeekRoute(provider: Pick<Provider, 'id' | 'own' | 'urls'>): string | null {
+  if (provider.own !== null) return null
+  return trimUrl(providerUrl(provider, 'deepseek')) === DEEPSEEK_API_URL
+    ? DEEPSEEK_ROUTES.api
+    : reportedProvider(provider)
+}
+
+/**
+ * A model of DeepSeek Harness's own as Hoot's agents name it: one of
+ * DeepSeek's by its id alone, which the harness reaches by the sign-in or
+ * the key it has, and one of another provider the user told the harness of
+ * with that provider before it, as `openrouter/deepseek/deepseek-v4-pro`.
+ */
+export function deepSeekOwnModel(route: string, id: string): string {
+  const isDeepSeeks = route === DEEPSEEK_ROUTES.account || route === DEEPSEEK_ROUTES.api
+  return isDeepSeeks ? id : `${route}/${id}`
+}
+
+/** The model a name of `deepSeekOwnModel` stands for, by the harness's own name of its provider; `null` for DeepSeek. */
+export function deepSeekModelOf(name: string): { route: string | null; id: string } {
+  const slash = name.indexOf('/')
+  return slash === -1
+    ? { route: null, id: name }
+    : { route: name.slice(0, slash), id: name.slice(slash + 1) }
+}
+
+/**
+ * A model as OpenCode, Codex, Pi and DeepSeek Harness take it: without the
+ * mark at its end that tells Claude Code its context, such as `[1m]`.
  */
 export function bareModel(model: string): string {
   return model.replace(/\[[^\]]*\]$/, '')
@@ -1477,10 +1527,11 @@ export const PI_THINKING_LEVELS = [
 
 /**
  * The effort levels a Pi agent offers for a model of a provider of the
- * user's: those models.dev lists for it that Pi takes too, in Pi's order,
- * which Hoot tells Pi to send the provider as they are (see
- * `piModelEntry`); none for a model models.dev lists none for, which Pi then
- * runs without thinking.
+ * user's, and a DeepSeek Harness one, which reaches such a provider as Pi
+ * does: those models.dev lists for it that Pi takes too, in Pi's order,
+ * which Hoot tells them to send the provider as they are (see
+ * `piModelEntry` and `deepSeekProviderRows`); none for a model models.dev
+ * lists none for, which they then run without thinking.
  */
 export function piEffortsOf(model: Pick<CatalogModel, 'efforts'> | null): string[] {
   const levels = new Set(model?.efforts ?? [])
@@ -1606,6 +1657,8 @@ export function providerMark(provider: Pick<Provider, 'presetId' | 'own'>): Prov
       return 'google'
     case 'pi':
       return 'pi'
+    case 'deepseek':
+      return 'deepseek'
     case null:
       return presetById(provider.presetId)?.mark ?? 'custom'
   }

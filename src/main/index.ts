@@ -35,18 +35,25 @@ import {
   agentName,
   bareModel,
   catalogModelOf,
+  deepSeekOwnModel,
   issueAgent,
   openCodeSessionEffort,
   OWN_PROVIDER_IDS,
   providerFormat,
   providerOfOpenCodeId,
-  providerOfPiReport,
+  providerOfReport,
   sessionAgent,
 } from '../shared/providers'
 import { scheduledTaskStatus } from '../shared/scheduled-tasks'
 import { startBlockers } from '../shared/start-blockers'
 import { toolStatus } from '../shared/tool-status'
-import { CODING_TOOL_IDS, getCodingTool, getTool, type CodingToolId } from '../shared/tools'
+import {
+  CODING_TOOL_IDS,
+  getCodingTool,
+  getTool,
+  writesIssues,
+  type CodingToolId,
+} from '../shared/tools'
 import {
   WINDOWS_LAYOUT_SWITCH,
   windowControlsArgument,
@@ -57,6 +64,7 @@ import { AgentService } from './agents/agent-service'
 import { claudeManagedSettingsPath, readClaudeLaunchOptions } from './agents/claude-options'
 import { readCodexConfig, readCodexLaunchOptions, readCodexTrust } from './agents/codex-options'
 import { readAntigravityLaunchOptions } from './agents/antigravity'
+import { readDeepSeekLaunchOptions } from './agents/deepseek'
 import { readPiLaunchOptions } from './agents/pi'
 import { fetchAgentRelease } from './agents/latest-version'
 import { fetchReleases } from './agents/releases'
@@ -127,6 +135,7 @@ import { ProviderService } from './providers/provider-service'
 import { ProviderStore } from './providers/provider-store'
 import { otherProtocolHostRuns, ptyHostSocketPath, ptyHostStatePath } from './pty/address'
 import {
+  ACP_PROGRAM,
   daemonRuntimeKey,
   prepareDaemonRuntime,
   pruneStaleDaemonRuntimes,
@@ -165,6 +174,7 @@ import {
   openCodeShownFilePath,
   readOpenCodeShown,
 } from './session/opencode-plugin'
+import { deepSeekModelsPatch, deepSeekPluginFolder } from './session/deepseek-session'
 import { piExtensionFile } from './session/pi-extension'
 import { allChats, pictureResponse } from './session/session-chats'
 import { SessionError, SessionManager } from './session/session-manager'
@@ -262,6 +272,14 @@ const basePiExtension = piExtensionFile({
   resourcesPath: process.resourcesPath,
   appPath: app.getAppPath(),
 })
+// What Hoot gives DeepSeek Harness, which loads it from its folder, and the
+// program of Hoot's that runs it in a session.
+const baseDeepSeekPlugin = deepSeekPluginFolder({
+  packaged: app.isPackaged,
+  resourcesPath: process.resourcesPath,
+  appPath: app.getAppPath(),
+})
+const baseAcpProgram = unpackedDistPath(import.meta.dirname, ACP_PROGRAM, app.isPackaged)
 
 /** What of Hoot's a session runs, and the key of the staged runtime it is in, if any. */
 interface SessionResources {
@@ -269,6 +287,9 @@ interface SessionResources {
   hootCli: typeof baseHootCli
   openCodePlugin: string
   piExtension: string
+  deepSeekPlugin: string
+  /** Hoot's program for agents without a terminal of their own (see src/acp). */
+  acpProgram: string
   antigravityHooks: string
   /** The folder of each skill the session gets (see `SessionSkills`). */
   skills: string[]
@@ -292,6 +313,8 @@ async function sessionResources(): Promise<SessionResources> {
       hootCli: baseHootCli,
       openCodePlugin: baseOpenCodePlugin,
       piExtension: basePiExtension,
+      deepSeekPlugin: baseDeepSeekPlugin,
+      acpProgram: baseAcpProgram,
       antigravityHooks: hooksFolder,
       skills,
     }
@@ -306,6 +329,8 @@ async function sessionResources(): Promise<SessionResources> {
     },
     openCodePlugin: staged.openCodePlugin,
     piExtension: staged.piExtension,
+    deepSeekPlugin: staged.deepSeekPlugin,
+    acpProgram: staged.acpProgram,
     antigravityHooks: hooksFolder,
     skills,
   }
@@ -669,6 +694,8 @@ const sessions: SessionManager = new SessionManager({
         claudeCodeChatPlugin: (env) => claudeCodePlugin.chatFolderFor(env),
         openCodePlugin: resources.openCodePlugin,
         piExtension: resources.piExtension,
+        deepSeekPlugin: resources.deepSeekPlugin,
+        acpProgram: resources.acpProgram,
         antigravityHooks: resources.antigravityHooks,
         skills: resources.skills,
         openCodeServer: server,
@@ -895,6 +922,10 @@ const agents = new AgentService({
     if (tool === 'pi') {
       return readPiLaunchOptions({ command, env, home: os.homedir() })
     }
+    if (tool === 'deepseek') {
+      const patch = deepSeekModelsPatch(baseDeepSeekPlugin)
+      return readDeepSeekLaunchOptions({ command, env, home: os.homedir(), patch })
+    }
     return readCodexLaunchOptions({ command, env, home: os.homedir() })
   },
 })
@@ -1088,13 +1119,18 @@ async function projectGit(): Promise<{ git: string; env: ReturnType<typeof gitEn
   return { git, env: gitEnvironment((await tools.getLoginEnvironment()).env) }
 }
 
-/** The user's agents, as the extensions that come with Hoot ask them: those a new session can start with. */
+/**
+ * The user's agents, as the extensions that come with Hoot ask them: those a
+ * new session can start with that answer (see `writesIssues`).
+ */
 const agentsToAsk: AgentsToAsk = {
   list: async () => {
     const found = await tools.settledState()
     const state = providerService?.getState()
     if (state === undefined) return []
-    const usable = usableChatAgents(found, state, launchSettings.all())
+    const usable = usableChatAgents(found, state, launchSettings.all()).filter(({ harness }) =>
+      writesIssues(harness),
+    )
     const first = sessionAgent(usable, launchSettings.all().defaultAgent)
     return usable.map((agent) => ({
       id: agent.id,
@@ -1503,8 +1539,8 @@ function startWithDatabase(database: DatabaseSync): void {
   })
 
   // The chats follow the events of their agents' sessions: the conversation
-  // Claude Code, Codex, OpenCode or Pi sends a message in, and what an ended
-  // process left in the agent's records. Before the sessions of the
+  // each sends a message in, and what an ended process left in the agent's
+  // records. Before the sessions of the
   // background pty host are taken in (see `sessionsReady`), so that the
   // events it kept while Hoot was not running reach them too.
   sessions.on('hook-event', (id, report) => {
@@ -1541,20 +1577,24 @@ function startWithDatabase(database: DatabaseSync): void {
         }
       }
     }
-    // A model picked in an OpenCode or Pi session, as with `/models` or
-    // `/model`: the session and its chat go on with its provider, when it is
-    // one of Hoot's. Pi names a model of its own providers with its provider,
-    // as its `--model` takes it.
+    // A model picked in an OpenCode, Pi or DeepSeek Harness session, as with
+    // `/models` or `/model`: the session and its chat go on with its
+    // provider, when it is one of Hoot's. Pi names a model of its own
+    // providers with its provider, as its `--model` takes it, and so does
+    // Hoot one of DeepSeek Harness's own (see `deepSeekOwnModel`).
     if (report.event === MODEL_EVENT && typeof report.provider === 'string') {
-      const pi = sessions.toolIdOf(id) === 'pi'
-      const providerId = pi
-        ? providerOfPiReport(report.provider)
-        : providerOfOpenCodeId(report.provider)
+      const toolId = sessions.toolIdOf(id)
+      const providerId =
+        toolId === 'pi' || toolId === 'deepseek'
+          ? providerOfReport(report.provider, toolId)
+          : providerOfOpenCodeId(report.provider)
       if (providerId === null || providers.provider(providerId) === undefined) return
-      const model =
-        pi && providerId === OWN_PROVIDER_IDS.pi && typeof report.model === 'string'
-          ? `${report.provider}/${report.model}`
-          : (report.model ?? null)
+      let model = report.model ?? null
+      if (model !== null && providerId === OWN_PROVIDER_IDS.pi) {
+        model = `${report.provider}/${model}`
+      } else if (model !== null && providerId === OWN_PROVIDER_IDS.deepseek) {
+        model = deepSeekOwnModel(report.provider, model)
+      }
       sessions.setProvider(id, providerId)
       if (chatId !== null) chats.setProvider(chatId, providerId, model)
     }
@@ -1567,7 +1607,8 @@ function startWithDatabase(database: DatabaseSync): void {
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
   // The sessions shown as a chat: Claude Code's and Pi's by the plugin in each,
-  // Codex's by the server each has, and OpenCode's by the server they share.
+  // DeepSeek Harness's by Hoot's program that runs it, Codex's by the server
+  // each has, and OpenCode's by the server they share.
   const tellChatView = (id: string, events: ChatViewEvent[]) =>
     getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events)
   const pluginChats = new ChatViews({

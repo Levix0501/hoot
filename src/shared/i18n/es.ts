@@ -1113,6 +1113,7 @@ export const es: Messages = {
         opencode: 'Modelos gratuitos de OpenCode',
         antigravity: 'Google AI',
         pi: 'Proveedores de Pi',
+        deepseek: 'Cuenta de DeepSeek',
       },
     },
     skills: {

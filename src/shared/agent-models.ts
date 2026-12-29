@@ -92,6 +92,7 @@ export function effortsOf(
         // It runs no provider of the user's.
         return []
       case 'pi':
+      case 'deepseek':
         return piEffortsOf(listed)
     }
   }
@@ -127,7 +128,7 @@ export function lowestEffortOf(
  * names where the model takes it, for Codex (see `codexDefaultEffort`) and
  * for OpenCode (see `openCodeDefaultEffort`); on the harness's own models,
  * the one its configuration names where the model takes it. `null` where
- * the harness picks one Hoot does not know, as Pi does.
+ * the harness picks one Hoot does not know, as Pi and DeepSeek Harness do.
  */
 export function defaultEffortOf(
   harness: CodingToolId,
@@ -157,6 +158,7 @@ export function defaultEffortOf(
     }
     case 'antigravity':
     case 'pi':
+    case 'deepseek':
       return null
   }
 }

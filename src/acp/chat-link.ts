@@ -1,0 +1,248 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+import type { HootClient } from '../cli/client'
+import type {
+  ChatViewNextAnswer,
+  ChatViewNextRequest,
+  ChatViewReport,
+} from '../main/session/chat-views'
+import type { ChatViewRow } from '../shared/chat-view'
+import type { Conversation } from './conversation'
+import type { Session } from './session'
+import type { Terminal } from './terminal'
+
+type ViewEvent = ChatViewReport['events'][number]
+type Command = NonNullable<ChatViewNextAnswer['command']>
+
+/** About how much JSON one request holds. */
+const MAX_BATCH = 1_000_000
+/** How long to wait between two pieces of an answer being written. */
+const ANSWER_PAUSE_MS = 40
+
+/** What a view was told of the conversation. */
+interface Feed {
+  view: number
+  /** How many rows it starts with. */
+  rows: number
+  /** How many of the conversation's rows it was told; `null` before it was told of it. */
+  told: number | null
+  answer: { id: number; text: string } | null
+  waiting: string
+}
+
+/** What a connection to Hoot was told of the session itself. */
+interface Connection {
+  id: number
+  state: string
+  asks: string
+}
+
+/** How long to wait before Hoot is asked or told again, once it did not answer so many times. */
+function pauseAfter(failures: number): number {
+  return failures < 10 ? 500 : 5_000
+}
+
+/** `rows` in parts of about `MAX_BATCH` of JSON each; one part, without rows, for none. */
+function inBatches(rows: readonly ChatViewRow[]): ChatViewRow[][] {
+  const batches: ChatViewRow[][] = [[]]
+  let size = 0
+  for (const row of rows) {
+    const { length } = JSON.stringify(row)
+    if (size > 0 && size + length > MAX_BATCH) {
+      batches.push([])
+      size = 0
+    }
+    batches.at(-1)!.push(row)
+    size += length
+  }
+  return batches
+}
+
+/**
+ * Has Hoot's chat view show the session, as the plugins in other agents do
+ * (see `ChatViews` in the main process): asks Hoot over and over what to do,
+ * and tells it of the conversation while it shows it, each anew where Hoot
+ * was away.
+ */
+export class ChatLink {
+  private connection: Connection | null = null
+  private feed: Feed | null = null
+  /** Whether there may be something Hoot was not told of. */
+  private isUntold = false
+  private wake = () => {}
+
+  constructor(
+    private readonly hoot: HootClient,
+    private readonly conversation: Conversation,
+    private readonly session: Session,
+    private readonly terminal: Terminal,
+  ) {}
+
+  start(): void {
+    this.conversation.onChange(() => this.look())
+    void this.run()
+    void this.tell()
+  }
+
+  private look(): void {
+    this.isUntold = true
+    this.wake()
+  }
+
+  /** What the view was not told of the conversation yet, in requests to send one after the other. */
+  private newsOf(view: Feed): ViewEvent[][] {
+    const { rows, answer, waiting } = this.conversation
+    const reset = view.told === null
+    const from = view.told ?? Math.max(0, rows.length - view.rows)
+    const news = rows.slice(from)
+    view.told = rows.length
+    if (reset) Object.assign(view, { answer: null, waiting: '[]' })
+    const earlier = reset && from > 0
+    const requests: ViewEvent[][] =
+      reset || news.length > 0
+        ? inBatches(news).map((batch, index) => {
+            const first = index === 0
+            return [{ type: 'rows', rows: batch, reset: reset && first, earlier: earlier && first }]
+          })
+        : [[]]
+    // What is not a long run of rows goes with the last of them.
+    const events = requests.at(-1)!
+    if (answer === null) {
+      if (view.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
+    } else if (view.answer?.id !== answer.id || view.answer.text !== answer.text) {
+      const start = view.answer?.id === answer.id ? view.answer.text.length : 0
+      events.push({ type: 'answer', id: answer.id, from: start, text: answer.text.slice(start) })
+    }
+    view.answer = answer
+    const texts = JSON.stringify(waiting)
+    if (view.waiting !== texts) events.push({ type: 'queued', texts: [...waiting] })
+    view.waiting = texts
+    return requests
+  }
+
+  private news(to: Connection, view: Feed | null): ViewEvent[][] {
+    const { asks, turn } = this.conversation
+    const requests = view === null ? [[]] : this.newsOf(view)
+    const events = requests.at(-1)!
+    const state: ViewEvent = {
+      type: 'state',
+      status: asks.length > 0 ? 'waiting' : turn === null ? 'idle' : 'busy',
+      waitingFor: asks[0]?.tool ?? null,
+      turn: turn === null ? null : String(turn),
+    }
+    const [told, asked] = [JSON.stringify(state), JSON.stringify(asks)]
+    if (to.state !== told) events.push(state)
+    if (to.asks !== asked) events.push({ type: 'asks', asks: [...asks] })
+    Object.assign(to, { state: told, asks: asked })
+    return requests.filter((each) => each.length > 0)
+  }
+
+  /** Tells Hoot what it was not told yet: one request after the other, so that what happens during one goes with the next. */
+  private async tell(): Promise<void> {
+    let failures = 0
+    for (;;) {
+      const to = this.connection
+      if (to === null || !this.isUntold) {
+        await new Promise<void>((resolve) => {
+          this.wake = resolve
+        })
+        continue
+      }
+      this.isUntold = false
+      const view = this.feed
+      try {
+        const requests = this.news(to, view)
+        for (const events of requests) {
+          await this.hoot.tellChatView({ connection: to.id, view: view?.view ?? null, events })
+        }
+        if (requests.at(-1)?.every(({ type }) => type === 'answer') === true) {
+          await sleep(ANSWER_PAUSE_MS)
+        }
+        failures = 0
+      } catch {
+        // All of it anew, unless Hoot has quit (see `run`).
+        Object.assign(to, { state: '', asks: '' })
+        if (view !== null) view.told = null
+        this.isUntold = true
+        failures += 1
+        await sleep(pauseAfter(failures))
+      }
+    }
+  }
+
+  /** Asks Hoot what to do, over and over. */
+  private async run(): Promise<void> {
+    let failures = 0
+    let reply: ChatViewNextRequest['reply']
+    for (;;) {
+      let next: ChatViewNextAnswer
+      try {
+        next = await this.hoot.nextInChatView({
+          tool: 'deepseek',
+          connection: this.connection?.id ?? null,
+          view: this.feed?.view ?? null,
+          ...(reply !== undefined && { reply }),
+        })
+      } catch {
+        // Hoot has quit or starts again, and knows nothing of the view then.
+        this.connection = null
+        this.feed = null
+        reply = undefined
+        failures += 1
+        await sleep(pauseAfter(failures))
+        continue
+      }
+      failures = 0
+      reply = undefined
+      if (next.stop === true) return
+      if (this.connection?.id !== next.connection) {
+        this.connection = { id: next.connection, state: '', asks: '' }
+      }
+      if ((next.view?.id ?? null) !== (this.feed?.view ?? null)) {
+        this.feed =
+          next.view === null
+            ? null
+            : {
+                view: next.view.id,
+                rows: next.view.rows,
+                told: null,
+                answer: null,
+                waiting: '[]',
+              }
+      }
+      this.look()
+      if (next.command !== undefined) {
+        const value = await this.act(next.command).catch(() => null)
+        reply = { id: next.command.id, value: value ?? null }
+      }
+    }
+  }
+
+  /** Does what Hoot asked for, and gives what came of it; `null` where it could not be done. */
+  private async act(command: Command): Promise<unknown> {
+    const { conversation, session, terminal } = this
+    switch (command.do) {
+      case 'send':
+        return session.send(command.text)
+      case 'stop': {
+        if (String(conversation.turn) !== command.turn) return null
+        return (await session.stop()).join('\n\n')
+      }
+      case 'answer': {
+        const ask = conversation.asks.find(({ id }) => id === command.ask)
+        if (ask !== undefined) session.answer(ask, command.answer)
+        return ask !== undefined
+      }
+      case 'read':
+        return { text: terminal.text }
+      case 'fill':
+        terminal.text = command.text
+        return { isFilled: true, text: command.text }
+      case 'commands':
+        return session.commands()
+      case 'picture':
+        return session.picture(command.call, command.index)
+      default:
+        return null
+    }
+  }
+}

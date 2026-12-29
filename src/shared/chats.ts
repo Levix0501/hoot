@@ -3,7 +3,7 @@ import type { LaunchSettings } from './launch-settings'
 import { sessionAgent, usableAgents, type Agent, type ProvidersState } from './providers'
 import { sessionName } from './session'
 import { toolStatus } from './tool-status'
-import { getTool, type CodingToolId, type ToolId } from './tools'
+import { getTool, writesIssues, type CodingToolId, type ToolId } from './tools'
 
 /**
  * A saved session: an agent session Hoot keeps for a worktree, or for its
@@ -125,6 +125,20 @@ export function chatAgent(
 ): Agent | null {
   return sessionAgent(
     usableChatAgents(tools, providers),
+    launchSettings?.defaultAgent ?? null,
+    asked,
+  )
+}
+
+/** The agent that names a task: as `chatAgent`, among those that can (see `writesIssues`). */
+export function namingAgent(
+  tools: ToolsState,
+  providers: ProvidersState | null,
+  launchSettings: LaunchSettings | null,
+  asked: string | null = null,
+): Agent | null {
+  return sessionAgent(
+    usableChatAgents(tools, providers).filter(({ harness }) => writesIssues(harness)),
     launchSettings?.defaultAgent ?? null,
     asked,
   )

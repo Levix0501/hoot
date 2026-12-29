@@ -96,6 +96,7 @@ describe.runIf(process.platform === 'win32')('prepareDaemonRuntime on packaged W
       [path.join(installDir, 'icudtl.dat')]: 'fake-icu',
       [path.join(unpacked, 'dist-electron', 'pty-host', 'index.js')]: '// pty host',
       [path.join(unpacked, 'dist-electron', 'cli', 'index.js')]: '// cli',
+      [path.join(unpacked, 'dist-electron', 'acp', 'index.mjs')]: '// acp',
       [path.join(nodePty, 'package.json')]: '{}',
       [path.join(nodePty, 'lib', 'index.js')]: '',
       [path.join(nodePty, 'prebuilds', 'win32-x64', 'conpty', 'OpenConsole.exe')]: 'console',
@@ -103,6 +104,7 @@ describe.runIf(process.platform === 'win32')('prepareDaemonRuntime on packaged W
       [path.join(resourcesPath, 'bin', 'hoot.cmd')]: '@echo off',
       [path.join(resourcesPath, 'opencode-plugin', 'tui.ts')]: '',
       [path.join(resourcesPath, 'pi-extension', 'hoot.ts')]: '// pi',
+      [path.join(resourcesPath, 'deepseek-plugin', 'hoot.ts')]: '// deepseek',
       [path.join(resourcesPath, 'antigravity-hooks', 'hooks.json')]: '{}',
     }
     for (const [file, content] of Object.entries(files)) {
@@ -149,6 +151,9 @@ describe.runIf(process.platform === 'win32')('prepareDaemonRuntime on packaged W
       true,
     )
     expect(fs.readFileSync(runtime.stagedResources!.piExtension, 'utf8')).toBe('// pi')
+    expect(fs.readFileSync(runtime.stagedResources!.acpProgram, 'utf8')).toBe('// acp')
+    const { deepSeekPlugin } = runtime.stagedResources!
+    expect(fs.readFileSync(path.join(deepSeekPlugin, 'hoot.ts'), 'utf8')).toBe('// deepseek')
     // Only the complete copy is left.
     expect(runtimeFolders()).toEqual([key])
   })

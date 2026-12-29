@@ -12,10 +12,12 @@ import {
 import { isChatPicture, picturesOf, withPictures } from '../../shared/chat-view-pictures'
 import { namesPastedPicture } from '../../shared/claude-conversation'
 import { messages } from '../../shared/i18n/messages'
+import type { ToolId } from '../../shared/tools'
 import { api } from '../lib/api'
 import { CHAT_READERS } from '../lib/chat-readers'
 import { toast } from '../lib/toast'
 import { droppedPathsText } from '../terminal/dropped-paths'
+import type { UiSession } from './app-store'
 
 /** A message on its way from the chat into the conversation. */
 export interface SendingMessage {
@@ -38,6 +40,8 @@ export interface ChatView {
 interface KeptChats {
   /** The sessions the user shows as a chat, by their ids, the one picked last first. */
   shown: readonly string[]
+  /** Those the user went back to the terminal of, likewise; the others of a tool that `showsFirst` are a chat. */
+  terminals: readonly string[]
   /** What the user is writing in each. */
   drafts: Readonly<Record<string, string>>
 }
@@ -60,14 +64,19 @@ const NEW_VIEW: ChatView = {
   sending: [],
 }
 
+/** The ids in what was kept of a list of them. */
+function idsOf(kept: unknown): string[] {
+  return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === 'string') : []
+}
+
 /** What was kept, as far as it can be told. */
 export function keptChats(kept: unknown): KeptChats {
-  const { shown, drafts } = (typeof kept === 'object' && kept !== null ? kept : {}) as {
-    shown?: unknown
-    drafts?: unknown
-  }
+  const { shown, terminals, drafts } = (
+    typeof kept === 'object' && kept !== null ? kept : {}
+  ) as Partial<Record<keyof KeptChats, unknown>>
   return {
-    shown: Array.isArray(shown) ? shown.filter((id) => typeof id === 'string') : [],
+    shown: idsOf(shown),
+    terminals: idsOf(terminals),
     drafts: Object.fromEntries(
       Object.entries(typeof drafts === 'object' && drafts !== null ? drafts : {}).filter(
         (entry): entry is [string, string] => typeof entry[1] === 'string',
@@ -91,18 +100,47 @@ export function hasChat({ views }: ChatViewsState, sessionId: string): boolean {
   return (views[sessionId]?.tool ?? null) !== null
 }
 
-/** Whether a session shows as a chat, over its terminal: where it can, as long as the user picked that. */
+/**
+ * Whether a session shows as a chat, over its terminal: where it can, as long
+ * as the user picked that, or, for a tool whose sessions are a chat first, did
+ * not pick the terminal.
+ */
 export function showsChat(state: ChatViewsState, sessionId: string): boolean {
-  return hasChat(state, sessionId) && state.shown.includes(sessionId)
+  const tool = state.views[sessionId]?.tool ?? null
+  if (tool === null) return false
+  return CHAT_READERS[tool].showsFirst
+    ? !state.terminals.includes(sessionId)
+    : state.shown.includes(sessionId)
+}
+
+/**
+ * Whether a session is about to show as a chat: one of a tool that
+ * `showsFirst`, whose program has yet to connect.
+ */
+export function awaitsChat(
+  { views, terminals }: ChatViewsState,
+  { id, toolId, status }: Pick<UiSession, 'id' | 'toolId' | 'status'>,
+): boolean {
+  const readers: Partial<Record<ToolId, { showsFirst: boolean }>> = CHAT_READERS
+  return (
+    readers[toolId]?.showsFirst === true &&
+    status !== 'exited' &&
+    views[id] === undefined &&
+    !terminals.includes(id)
+  )
 }
 
 /** Changes what is kept of the chats. */
 function keep(change: (kept: KeptChats) => KeptChats): void {
   const before = useChatViews.getState()
-  const { shown, drafts } = change(before)
-  useChatViews.setState({ shown, drafts })
+  const { shown, terminals, drafts } = change(before)
+  useChatViews.setState({ shown, terminals, drafts })
   try {
-    const kept: KeptChats = { shown: shown.slice(0, MAX_KEPT), drafts }
+    const kept: KeptChats = {
+      shown: shown.slice(0, MAX_KEPT),
+      terminals: terminals.slice(0, MAX_KEPT),
+      drafts,
+    }
     localStorage.setItem(KEPT_KEY, JSON.stringify(kept))
   } catch {
     // Keeping it is a convenience.
@@ -217,8 +255,8 @@ const leftInBox = new Set<string>()
 
 /** Sets what the user is writing in a session's chat. */
 export function setChatDraft(sessionId: string, text: string): void {
-  keep(({ shown, drafts: { [sessionId]: _before, ...others } }) => ({
-    shown,
+  keep(({ drafts: { [sessionId]: _before, ...others }, ...kept }) => ({
+    ...kept,
     drafts: text === '' ? others : { ...others, [sessionId]: text },
   }))
 }
@@ -233,10 +271,15 @@ export function setChatDraft(sessionId: string, text: string): void {
  */
 export function showChat(sessionId: string, chat: boolean): void {
   if (chat === showsChat(useChatViews.getState(), sessionId)) return
-  keep(({ shown, drafts }) => {
-    const others = shown.filter((id) => id !== sessionId)
-    return { shown: chat ? [sessionId, ...others] : others, drafts }
-  })
+  const picked = (ids: readonly string[], isPicked: boolean) => {
+    const others = ids.filter((id) => id !== sessionId)
+    return isPicked ? [sessionId, ...others] : others
+  }
+  keep(({ shown, terminals, drafts }) => ({
+    shown: picked(shown, chat),
+    terminals: picked(terminals, !chat),
+    drafts,
+  }))
   if (chat) openChat(sessionId)
   else {
     api.closeChatView(sessionId)
@@ -366,14 +409,15 @@ export function showEarlier(sessionId: string): void {
 /** Forgets the chat of a session that is gone from the window. */
 export function forgetChat(sessionId: string): void {
   leftInBox.delete(sessionId)
-  const { views, shown, drafts } = useChatViews.getState()
+  const { views, shown, terminals, drafts } = useChatViews.getState()
   if (views[sessionId] !== undefined) {
     const { [sessionId]: _gone, ...others } = views
     useChatViews.setState({ views: others })
   }
-  if (shown.includes(sessionId) || drafts[sessionId] !== undefined) {
+  if ([...shown, ...terminals, ...Object.keys(drafts)].includes(sessionId)) {
     setChatDraft(sessionId, '')
-    keep((kept) => ({ ...kept, shown: kept.shown.filter((id) => id !== sessionId) }))
+    const others = (ids: readonly string[]) => ids.filter((id) => id !== sessionId)
+    keep((kept) => ({ ...kept, shown: others(kept.shown), terminals: others(kept.terminals) }))
   }
 }
 

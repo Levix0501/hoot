@@ -2,8 +2,13 @@ import { rmSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { quote } from 'shell-quote'
+import type { AcpSession } from '../../shared/acp-session'
 import { claudeHasChatView, codexHasChatView } from '../../shared/chat-view'
-import { agentLaunchArguments, skipsPermissions } from '../../shared/launch-command'
+import {
+  agentLaunchArguments,
+  DEEPSEEK_SERVER_ARGUMENTS,
+  skipsPermissions,
+} from '../../shared/launch-command'
 import type { AgentLaunchSettings } from '../../shared/launch-settings'
 import { HOOK_EVENTS, HOOT_ENV, MODEL_SWITCH_EVENT } from '../../shared/hoot-cli'
 import { issueFirstMessage, type Issue } from '../../shared/issues'
@@ -14,8 +19,12 @@ import {
   CLAUDE_EFFORTS,
   claudeDefaultEffort,
   claudeEffortsOf,
+  DEEPSEEK_DEFAULT_MODEL,
+  deepSeekModelOf,
+  deepSeekRoute,
   namesClaudeModel,
   providerFirstModel,
+  reportedProvider,
   type ModelCatalogs,
   type ModelMap,
   type Provider,
@@ -37,9 +46,10 @@ import {
   type HootCliEnvOptions,
   type TerminalEnvOptions,
 } from '../env/session-env'
-import { commandProgram } from '../tools/command-program'
+import { commandProgram, type CommandProgram } from '../tools/command-program'
 import { temporaryFolderOf } from './temporary-folder'
 import type { SessionShell } from '../tools/default-shell'
+import { findCommand } from '../tools/find-command'
 import { claudeSessionEnv, claudeSessionModel } from '../providers/claude-config'
 import {
   codexDefaultModel,
@@ -52,6 +62,15 @@ import type { LoginEnvironment } from '../tools/tool-service'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
 import { infoBarFilePath } from './claude-code-plugin'
 import { codexServerLaunch, codexSocketPath } from './codex-server'
+import {
+  DEEPSEEK_KEY_ENV,
+  DEEPSEEK_YOLO_ENV,
+  deepSeekPatch,
+  deepSeekPatchFilePath,
+  deepSeekProviderRows,
+  deepSeekSkillRows,
+  type DeepSeekPatchRow,
+} from './deepseek-session'
 import { OPENCODE_CLI_CONFIG, openCodeCliConfig, openCodeShownFilePath } from './opencode-plugin'
 import { piProviderFilePath, piSessionProvider, type PiSessionProvider } from './pi-extension'
 import { SessionError, type SessionLaunch } from './session-manager'
@@ -143,12 +162,19 @@ export interface LaunchContext {
   openCodePlugin: string
   /** The file of the extension Hoot gives Pi (see `piExtensionFile`). */
   piExtension: string
+  /** The folder of what Hoot gives DeepSeek Harness (see `deepSeekPluginFolder`). */
+  deepSeekPlugin: string
+  /** Hoot's program for agents that have no terminal of their own (see src/acp), a file for Node.js. */
+  acpProgram: string
   /**
    * The folder of the hooks Hoot gives Antigravity CLI, which its sessions
    * take as a folder of their workspace (see `antigravityHooksFolder`).
    */
   antigravityHooks: string
-  /** The folder of each skill Hoot gives the session (see `SessionSkills`), for Pi, which takes each by it. */
+  /**
+   * The folder of each skill Hoot gives the session (see `SessionSkills`),
+   * for Pi and DeepSeek Harness, which take them by those.
+   */
   skills: readonly string[]
   /**
    * The server of Hoot's an OpenCode session connects to (see
@@ -540,6 +566,120 @@ async function writePiProvider(context: LaunchContext, given: PiSessionProvider)
 }
 
 /**
+ * Writes the patch of a DeepSeek Harness session's own into its file,
+ * readable by its owner alone, as it can hold the provider's key, and returns
+ * where that is.
+ */
+async function writeDeepSeekPatch(
+  context: LaunchContext,
+  rows: readonly DeepSeekPatchRow[],
+): Promise<string> {
+  const file = deepSeekPatchFilePath(context.settingsFolder, context.hoot.sessionId)
+  try {
+    await fs.mkdir(context.settingsFolder, { recursive: true, mode: 0o700 })
+    await fs.writeFile(file, JSON.stringify(rows), { mode: 0o600 })
+    await fs.chmod(file, 0o600)
+    return file
+  } catch (error) {
+    await fs.rm(file, { force: true }).catch(() => {})
+    throw new SessionError(
+      messages().sessions.couldNotWriteProvider(
+        error instanceof Error ? error.message : String(error),
+      ),
+    )
+  }
+}
+
+/**
+ * What a DeepSeek Harness session runs: Hoot's own program (see src/acp),
+ * which starts the harness as a server for the Agent Client Protocol and
+ * shows it in the terminal and the chat view, by the user's Node.js, which
+ * runs the harness too. The program is given all the session starts with (see
+ * `AcpSession`), and the harness Hoot's patch of it (see `deepSeekPatch`),
+ * and one of the session's own, with the skills Hoot gives agents and the
+ * provider of the user's it runs on (see `deepSeekProviderRows`), which the
+ * launch's cleanup removes. While YOLO mode is on, a variable tells the
+ * harness (see `DEEPSEEK_YOLO_ENV`).
+ */
+async function deepSeekLaunch(
+  context: LaunchContext,
+  program: CommandProgram,
+  env: Env,
+  { yoloMode, agent }: { yoloMode: boolean; agent: AgentLaunchSettings },
+  chat: ChatLaunch | null,
+): Promise<SessionLaunch> {
+  const node = await findCommand(process.platform === 'win32' ? 'node.exe' : 'node', env)
+  if (node === null) {
+    throw new SessionError(messages().agents.programs.nodeNotOnPath(program.file))
+  }
+  const { provider } = context
+  const rows = deepSeekSkillRows(context.skills)
+  delete env[DEEPSEEK_KEY_ENV]
+  let model = deepSeekModelOf(agent.model ?? DEEPSEEK_DEFAULT_MODEL)
+  let reportedAs: string | null = null
+  if (provider !== null && provider.own === null) {
+    const catalogs = context.catalogs()
+    const picked = agent.model ?? providerFirstModel('deepseek', provider, catalogs)
+    const given = picked === null ? null : deepSeekProviderRows(provider, catalogs, picked)
+    if (picked === null || given === null) {
+      const { label } = getTool('deepseek')
+      throw new SessionError(messages().agents.cannotRunProvider(label, provider.name))
+    }
+    rows.push(...given)
+    env[DEEPSEEK_KEY_ENV] = provider.apiKey
+    model = { route: deepSeekRoute(provider), id: bareModel(picked) }
+    reportedAs = reportedProvider(provider)
+  }
+  if (yoloMode) {
+    for (const [name, value] of Object.entries(DEEPSEEK_YOLO_ENV)) setEnvVariable(env, name, value)
+  }
+  const patch = rows.length === 0 ? null : await writeDeepSeekPatch(context, rows)
+  const patches = [deepSeekPatch(context.deepSeekPlugin), ...(patch === null ? [] : [patch])]
+  const { states } = messages().sessions
+  const { stopped, compacted, allow, deny, approvePlan, keepPlanning } = messages().chatView
+  const { model: modelWord, effort } = messages().settings.agent
+  const session: AcpSession = {
+    file: program.file,
+    args: [
+      ...program.args,
+      ...DEEPSEEK_SERVER_ARGUMENTS,
+      ...patches.flatMap((file) => ['--patch', file]),
+      ...agentLaunchArguments({ tool: 'deepseek', yoloMode, settings: agent, hookArguments: [] }),
+    ],
+    conversation: chat?.resume === true ? chat.conversationId : null,
+    provider: model.route,
+    reportedAs,
+    model: model.id,
+    effort: agent.effort,
+    message: chat?.firstMessage === undefined ? null : withoutNul(chat.firstMessage),
+    words: {
+      starting: states.starting,
+      working: states.working,
+      stopped,
+      compacted,
+      allow,
+      deny,
+      approvePlan,
+      keepPlanning,
+      model: modelWord,
+      effort,
+    },
+  }
+  return {
+    file: node,
+    args: [context.acpProgram, JSON.stringify(session)],
+    env,
+    chatView: true,
+    ...(patch !== null && {
+      cleanup: () => rmSync(patch, { force: true }),
+      cleanupPaths: [patch],
+    }),
+    ...(chat?.firstMessage !== undefined &&
+      givesWork(chat.firstMessage) && { sendsFirstMessage: true }),
+  }
+}
+
+/**
  * The file of an issue sent to a session: its title as a Markdown heading,
  * and its description, if any, below it.
  */
@@ -631,6 +771,9 @@ function picksServer(extraArgs: readonly string[]): boolean {
   )
 }
 
+/** The tools whose own command their sessions run: all but DeepSeek Harness (see `deepSeekLaunch`). */
+type CommandToolId = Exclude<CodingToolId, 'deepseek'>
+
 /**
  * The arguments that continue a chat's conversation: Claude Code's
  * `--resume`, OpenCode's `-s`, Codex's `resume` subcommand, Antigravity
@@ -638,7 +781,7 @@ function picksServer(extraArgs: readonly string[]): boolean {
  * any other session does, with an id the agent picks.
  */
 export function chatLaunchArguments(
-  tool: CodingToolId,
+  tool: CommandToolId,
   chat: ChatLaunch | null,
 ): { before: string[]; after: string[] } {
   if (chat === null || chat.conversationId === null || !chat.resume) {
@@ -669,7 +812,7 @@ export function chatLaunchArguments(
  * attach, after `--` too, so such a message starts with a space. Each agent
  * sends it as soon as it is ready, without the user typing anything.
  */
-export function firstMessageArguments(tool: CodingToolId, message: string): string[] {
+export function firstMessageArguments(tool: CommandToolId, message: string): string[] {
   const text = withoutNul(message)
   switch (tool) {
     case 'claude':
@@ -746,7 +889,8 @@ export async function agentCommandOf(
  * the provider's models (see `codexSessionCatalog`).
  * Antigravity CLI gets the folder of Hoot's hooks (see `antigravityArguments`).
  * Pi gets Hoot's extension, and on a provider of the user's the file of that
- * provider, which the cleanup removes (see `PiSessionProvider`). OpenCode gets
+ * provider, which the cleanup removes (see `PiSessionProvider`). DeepSeek
+ * Harness is run by a program of Hoot's own (see `deepSeekLaunch`). OpenCode gets
  * Hoot's plugin instead, in its environment (see `openCodeCliConfig`), with no
  * argument for it, and connects to Hoot's server of OpenCode where it is given
  * one, with its password in its environment, unless its extra arguments pick a
@@ -808,6 +952,7 @@ export async function resolveLaunch(
   )) {
     setEnvVariable(env, name, value)
   }
+  if (tool.id === 'deepseek') return deepSeekLaunch(context, program, env, launch, chat)
   if (tool.id === 'opencode') {
     const settings = await openCodeCliConfig({
       env: login.env,

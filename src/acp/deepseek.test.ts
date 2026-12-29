@@ -1,0 +1,530 @@
+import type * as acp from '@agentclientprotocol/sdk'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AcpSession } from '../shared/acp-session'
+import type { Agent, AgentEnd, AgentListener } from './agent'
+import { Conversation } from './conversation'
+import { DeepSeekSession } from './deepseek'
+
+type Message = Record<string, unknown>
+interface Model {
+  id: string
+  name: string
+}
+
+/**
+ * A stand-in for the harness, as Hoot's program has it: its server for the
+ * protocol, and Hoot's plugin in it.
+ */
+class Harness {
+  listener!: AgentListener
+  /** What it was asked over the protocol, and what its plugin was told. */
+  readonly requests: { method: string; params: Message }[] = []
+  readonly told: Message[] = []
+  hasPlugin = true
+  /** Its models by provider; one it has no credentials for lists only the model that is set. */
+  providers: Record<string, Model[]> = {
+    'deepseek-official': [],
+    'deepseek-account': [
+      { id: 'deepseek-flash', name: 'Flash' },
+      { id: 'deepseek-v4-pro', name: 'Pro' },
+    ],
+  }
+  model = { provider: 'deepseek-official', id: 'deepseek-v4-flash' }
+  effort = 'high'
+  commands = [{ name: 'compact', description: 'Compact' }]
+  picture = { type: 'image/png', data: 'AAEC' }
+  /** Settles the prompt it is at. */
+  finish: (reason: acp.StopReason | Error) => void = () => {}
+  private end: (how: AgentEnd) => void = () => {}
+
+  start(listener: AgentListener): Agent {
+    this.listener = listener
+    const ended = new Promise<AgentEnd>((resolve) => {
+      this.end = resolve
+    })
+    return {
+      request: ((method: string, params: Message) => this.answer(method, params)) as never,
+      notify: (async (method: string, params: Message) => {
+        this.requests.push({ method, params })
+        this.finish('cancelled')
+      }) as never,
+      tell: (message) => {
+        this.told.push(message as Message)
+        const { do: what, id } = message as { do: string; id: number }
+        if (what === 'commands') this.tell({ told: 'reply', id, value: this.commands })
+        if (what === 'picture') this.tell({ told: 'reply', id, value: this.picture })
+      },
+      ended,
+      close: () => this.end({ code: 0, errors: '' }),
+    }
+  }
+
+  tell(message: Message): void {
+    this.listener.told(message)
+  }
+
+  event(type: string, data: unknown): void {
+    this.tell({ told: 'event', event: { type, data } })
+  }
+
+  asked(method: string): Message[] {
+    return this.requests.filter((each) => each.method === method).map(({ params }) => params)
+  }
+
+  private get options(): acp.SessionConfigOption[] {
+    const { provider, id } = this.model
+    const groups = Object.entries(this.providers).map(([group, models]) => ({
+      group,
+      name: group,
+      options: (group === provider && !models.some((model) => model.id === id)
+        ? [{ id, name: id }, ...models]
+        : models
+      ).map((model) => ({ value: JSON.stringify([group, model.id]), name: model.name })),
+    }))
+    return [
+      {
+        id: 'model',
+        name: 'Model',
+        type: 'select',
+        currentValue: JSON.stringify([provider, id]),
+        options: groups.filter(({ options }) => options.length > 0),
+      },
+      {
+        id: 'reasoning_effort',
+        name: 'Reasoning effort',
+        type: 'select',
+        currentValue: this.effort,
+        options: ['off', 'low', 'high', 'max'].map((value) => ({ value, name: value })),
+      },
+    ]
+  }
+
+  private async answer(method: string, params: Message): Promise<unknown> {
+    this.requests.push({ method, params })
+    switch (method) {
+      case 'initialize':
+        if (this.hasPlugin) this.tell({ told: 'ready' })
+        return {}
+      case 'session/new':
+        return { sessionId: 's-1', configOptions: this.options }
+      case 'session/resume':
+        return { configOptions: this.options }
+      case 'session/set_config_option': {
+        const value = String(params.value)
+        if (params.configId === 'model') {
+          const [provider, id] = JSON.parse(value) as [string, string]
+          if (this.providers[provider] === undefined) throw new Error(`No provider ${provider}`)
+          this.model = { provider, id }
+        } else this.effort = value
+        return { configOptions: this.options }
+      }
+      case 'session/prompt':
+        return new Promise((resolve, reject) => {
+          this.finish = (reason) =>
+            reason instanceof Error ? reject(reason) : resolve({ stopReason: reason })
+        })
+      default:
+        throw new Error(`No ${method}`)
+    }
+  }
+}
+
+let harness: Harness
+vi.mock('./agent', () => ({
+  startAgent: (_file: string, _args: string[], listener: AgentListener) => harness.start(listener),
+}))
+
+beforeEach(() => {
+  harness = new Harness()
+})
+afterEach(() => void vi.useRealTimers())
+
+const given: AcpSession = {
+  file: 'dsh',
+  args: [],
+  conversation: null,
+  provider: null,
+  reportedAs: null,
+  model: 'deepseek-flash',
+  effort: null,
+  message: null,
+  words: {
+    starting: '',
+    working: '',
+    stopped: '',
+    compacted: '',
+    allow: '',
+    deny: '',
+    approvePlan: '',
+    keepPlanning: '',
+    model: 'The model',
+    effort: 'The effort',
+  },
+}
+
+/** A session with the harness, begun as `more` says. */
+function start(more: Partial<AcpSession> = {}) {
+  const conversation = new Conversation()
+  const sent: string[] = []
+  const picked: unknown[] = []
+  const session = new DeepSeekSession(
+    { ...given, ...more },
+    conversation,
+    (id) => sent.push(id),
+    (id, model) => picked.push([id, model]),
+  )
+  const texts = () => conversation.rows.map(({ role, text }) => `${role}: ${text}`)
+  return { conversation, session, sent, picked, texts }
+}
+
+/** Lets what was begun come to where it waits for something else. */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+const words = (text: string) => [{ type: 'text', text }]
+
+/** The harness is at a turn, in which the user wrote this. */
+async function working(started: ReturnType<typeof start>, text = 'Fix it'): Promise<void> {
+  await started.session.open()
+  await started.session.send(text)
+  harness.tell({ told: 'status', status: 'running' })
+}
+
+describe('a session', () => {
+  it('begins a conversation on the model and level picked, then sends the first message', async () => {
+    const started = start({ model: 'deepseek-v4-pro', effort: 'max', message: 'Fix the tests' })
+    // Shown as one that waits meanwhile.
+    expect(started.conversation.waiting).toEqual(['Fix the tests'])
+    await started.session.open()
+    await settled()
+    // On the provider it has credentials for, rather than the one it began with.
+    expect(harness.model).toEqual({ provider: 'deepseek-account', id: 'deepseek-v4-pro' })
+    expect(harness.effort).toBe('max')
+    expect(harness.asked('session/prompt')).toEqual([
+      { sessionId: 's-1', prompt: words('Fix the tests') },
+    ])
+    expect(started.conversation.waiting).toEqual([])
+    expect(started.conversation.turn).not.toBeNull()
+    expect(started.sent).toEqual(['s-1'])
+  })
+
+  it('goes on with a conversation, with what was said in it', async () => {
+    const started = start({ conversation: 's-0' })
+    const opening = started.session.open()
+    const said = { id: 'u1', content: words('Before'), source: { kind: 'user' } }
+    harness.tell({ told: 'before', events: [{ type: 'user/message', data: said }] })
+    await opening
+    expect(harness.asked('session/new')).toEqual([])
+    expect(harness.asked('session/resume')).toMatchObject([{ sessionId: 's-0' }])
+    expect(started.texts()).toEqual(['user: Before'])
+  })
+
+  it("runs a provider of the user's, whether or not the harness lists the model", async () => {
+    harness.providers['hoot-p1'] = []
+    const started = start({ provider: 'hoot-p1', model: 'some-model' })
+    await started.session.open()
+    expect(harness.model).toEqual({ provider: 'hoot-p1', id: 'some-model' })
+    expect(started.texts()).toEqual([])
+  })
+
+  it('says where the harness does not have what was picked', async () => {
+    const started = start({ provider: 'gone', effort: 'max' })
+    await started.session.open()
+    expect(started.texts()).toEqual(['notice: No provider gone'])
+    // Nor is the level, one of that model's, given to another.
+    expect(harness.effort).toBe('high')
+    expect(started.conversation.isOpen).toBe(true)
+  })
+
+  it('leaves it to the harness to say that it has credentials for no model', async () => {
+    harness.providers = {}
+    const started = start({ model: 'deepseek-v4-pro', effort: 'max' })
+    await started.session.open()
+    expect(harness.asked('session/set_config_option')).toEqual([])
+    expect(started.texts()).toEqual([])
+    expect(started.conversation.isOpen).toBe(true)
+  })
+})
+
+describe('a turn', () => {
+  it('shows what the plugin tells of it, once, and how it went', async () => {
+    const started = start()
+    await working(started)
+    const { conversation } = started
+    harness.event('user/message', { id: 'u1', content: words('Fix it'), source: { kind: 'user' } })
+    harness.tell({ told: 'answer', text: 'I ' })
+    harness.tell({ told: 'answer', text: 'will.' })
+    expect(conversation.answer?.text).toBe('I will.')
+    // The protocol tells the same.
+    harness.listener.updated({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'I will.' },
+    })
+    harness.event('assistant/message', { message: { id: 'a1', content: words('I will.') } })
+    expect(conversation.answer).toBeNull()
+    harness.event('session/title', { title: 'Tests' })
+    harness.event('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    harness.tell({ told: 'status', status: 'idle' })
+    harness.finish('end_turn')
+    await settled()
+    expect(started.texts()).toEqual(['user: Fix it', 'assistant: I will.'])
+    expect(conversation).toMatchObject({ turn: null, went: 'done', title: 'Tests' })
+  })
+
+  it('goes on while what the agent had others do does', async () => {
+    const started = start()
+    await working(started)
+    harness.tell({ told: 'status', status: 'idle' })
+    expect(started.conversation.turn).not.toBeNull()
+    harness.finish('end_turn')
+    await settled()
+    expect(started.conversation.turn).toBeNull()
+    // The agent begins one by itself, as a job it started ends.
+    harness.tell({ told: 'status', status: 'running' })
+    expect(started.conversation.turn).not.toBeNull()
+  })
+
+  it('says why it failed, once', async () => {
+    const started = start()
+    await working(started)
+    const reason = { kind: 'error', error: { message: '401 Unauthorized' } }
+    harness.event('turn/end', { turn: 1, reason })
+    harness.tell({ told: 'status', status: 'idle' })
+    harness.finish(new Error('turn failed: 401 Unauthorized'))
+    await settled()
+    expect(started.texts()).toEqual(['notice: 401 Unauthorized'])
+    expect(started.conversation.went).toBe('error')
+    // What the harness does not begin a turn for, its plugin tells nothing of.
+    await started.session.send('Again')
+    harness.finish(new Error('the ACP bridge has been disposed'))
+    await settled()
+    expect(started.texts().at(-1)).toBe('notice: the ACP bridge has been disposed')
+  })
+
+  it('reads a message sent meanwhile, which waits until then', async () => {
+    const started = start()
+    await working(started)
+    await started.session.send('And the types')
+    expect(harness.told).toEqual([
+      { do: 'steer', session: 's-1', message: expect.any(String), text: 'And the types' },
+    ])
+    expect(harness.asked('session/prompt')).toHaveLength(1)
+    harness.tell({ told: 'waiting', texts: ['And the types'] })
+    expect(started.conversation.waiting).toEqual(['And the types'])
+    harness.tell({ told: 'waiting', texts: [] })
+    expect(started.conversation.waiting).toEqual([])
+    expect(started.sent).toEqual(['s-1', 's-1'])
+  })
+
+  it('is stopped, giving back what the agent had yet to read', async () => {
+    const started = start()
+    await working(started)
+    await started.session.send('And the types')
+    const stopping = started.session.stop()
+    harness.tell({ told: 'discarded', text: 'And the types' })
+    harness.event('turn/end', { turn: 1, reason: { kind: 'aborted' } })
+    harness.tell({ told: 'status', status: 'idle' })
+    expect(await stopping).toEqual(['And the types'])
+    expect(harness.asked('session/cancel')).toEqual([{ sessionId: 's-1' }])
+    expect(started.texts()).toEqual(['stopped: '])
+    expect(started.conversation).toMatchObject({ turn: null, went: 'idle' })
+  })
+})
+
+describe('what the harness asks', () => {
+  const approval = { told: 'asked', id: 4, kind: 'approval', tool: 'bash', reason: 'Network' }
+
+  it('waits for the answer, and for none once it was withdrawn', async () => {
+    const started = start()
+    await working(started)
+    harness.tell({ ...approval, given: '{"command":"curl x"}' })
+    const [ask] = started.conversation.asks
+    expect(ask).toMatchObject({
+      tool: 'bash',
+      input: { given: { command: 'curl x' }, reason: 'Network' },
+    })
+    started.session.answer(ask!, { allow: true })
+    expect(harness.told).toEqual([{ do: 'answer', id: 4, answer: 'allowed-once' }])
+    expect(started.conversation.asks).toEqual([])
+    harness.tell({ ...approval, id: 5, given: null })
+    harness.tell({ told: 'withdrawn', id: 5 })
+    expect(started.conversation.asks).toEqual([])
+    // An answer that comes too late goes nowhere.
+    started.session.answer(ask!, { allow: true })
+    expect(harness.told).toHaveLength(1)
+  })
+
+  it('ends its turn where the user answers no question, and goes on with what they wrote before', async () => {
+    const started = start()
+    await working(started)
+    const questions = [{ id: 'q', question: 'Which?', options: [{ label: 'A' }] }]
+    harness.tell({ told: 'asked', id: 1, kind: 'questions', questions })
+    started.session.answer(started.conversation.asks[0]!, { allow: false })
+    harness.tell({ told: 'withdrawn', id: 1 })
+    harness.tell({ told: 'discarded', text: 'Look at main first' })
+    harness.tell({ told: 'status', status: 'idle' })
+    await settled()
+    expect(harness.asked('session/cancel')).toHaveLength(1)
+    expect(harness.asked('session/prompt').at(-1)).toEqual({
+      sessionId: 's-1',
+      prompt: words('Look at main first'),
+    })
+  })
+
+  it('is a plan that the user can have changed', async () => {
+    const started = start()
+    await working(started)
+    const plan = {
+      id: 'p',
+      question: 'Go on?',
+      intent: { kind: 'plan-review', approve: 'Approve' },
+      options: [{ label: 'Approve' }, { label: 'Revise' }],
+    }
+    harness.tell({ told: 'asked', id: 1, kind: 'questions', questions: [plan] })
+    started.session.changePlan(started.conversation.asks[0]!, 'Smaller')
+    expect(harness.told.at(-1)).toEqual({
+      do: 'answer',
+      id: 1,
+      answer: { answers: [{ id: 'p', selected: ['Revise'], custom: 'Smaller' }] },
+    })
+  })
+})
+
+describe('a command', () => {
+  it("is one of the harness's, or picks a model or a level, which Hoot is told", async () => {
+    harness.providers['deepseek-official'] = [{ id: 'deepseek-flash', name: 'Flash' }]
+    const started = start()
+    await started.session.open()
+    // Those of Hoot's own are told in its words.
+    expect(await started.session.commands()).toEqual([
+      { name: 'model', description: 'The model' },
+      { name: 'effort', description: 'The effort' },
+      expect.objectContaining({ name: 'compact' }),
+    ])
+    await started.session.send('/compact the plan')
+    expect(harness.told.at(-1)).toEqual({ do: 'run', session: 's-1', line: '/compact the plan' })
+    await started.session.send('/model')
+    const [ask] = started.conversation.asks
+    // Two of one name are told apart by their providers.
+    const labels = ['Flash (deepseek-official)', 'Flash (deepseek-account)', 'Pro']
+    expect(ask!.input.questions).toMatchObject([
+      { question: 'The model', options: labels.map((label) => ({ label })), current: labels[0] },
+    ])
+    started.session.answer(ask!, { allow: true, answers: { 'The model': 'Pro' } })
+    await settled()
+    expect(harness.model).toEqual({ provider: 'deepseek-account', id: 'deepseek-v4-pro' })
+    expect(started.picked).toEqual([
+      ['s-1', { provider: 'deepseek-account', id: 'deepseek-v4-pro' }],
+    ])
+    await started.session.send('/effort')
+    started.session.answer(started.conversation.asks[0]!, {
+      allow: true,
+      answers: { 'The effort': 'low' },
+    })
+    await settled()
+    expect(harness.effort).toBe('low')
+    expect(started.picked).toHaveLength(1)
+    expect(harness.asked('session/prompt')).toEqual([])
+    // One the harness does not have is a message.
+    await started.session.send('/nope')
+    expect(harness.asked('session/prompt')).toHaveLength(1)
+  })
+
+  it('that picks nothing changes nothing', async () => {
+    const started = start()
+    await started.session.open()
+    const set = harness.asked('session/set_config_option').length
+    await started.session.send('/model')
+    started.session.answer(started.conversation.asks[0]!, { allow: false })
+    await settled()
+    expect(started.conversation.asks).toEqual([])
+    // Nor does the one it is on.
+    await started.session.send('/effort')
+    const [ask] = started.conversation.asks
+    expect(ask!.input.questions).toMatchObject([{ question: 'The effort', current: 'high' }])
+    started.session.answer(ask!, { allow: true, answers: { 'The effort': 'high' } })
+    await settled()
+    expect(started.conversation.asks).toEqual([])
+    expect(harness.asked('session/set_config_option')).toHaveLength(set)
+  })
+})
+
+it('has the pictures a call gave back, which the plugin finds', async () => {
+  const started = start()
+  await started.session.open()
+  expect(await started.session.picture('c1', 2)).toEqual({ type: 'image/png', data: 'AAEC' })
+  const asked = { do: 'picture', id: expect.any(Number), session: 's-1', call: 'c1', index: 2 }
+  expect(harness.told.at(-1)).toEqual(asked)
+})
+
+/** A session in which the plugin tells nothing. */
+async function bare() {
+  vi.useFakeTimers()
+  harness.hasPlugin = false
+  const started = start()
+  const opening = started.session.open()
+  await vi.advanceTimersByTimeAsync(3_000)
+  await opening
+  vi.useRealTimers()
+  return started
+}
+
+describe('without the plugin, as in a harness it no longer fits', () => {
+  it('shows what the protocol tells', async () => {
+    const started = await bare()
+    expect((await started.session.commands()).map(({ name }) => name)).toEqual(['model', 'effort'])
+    expect(await started.session.picture('c1', 0)).toBeNull()
+    await started.session.send('Fix it')
+    // The next waits here, as the harness would not take it.
+    await started.session.send('And this')
+    expect(started.conversation.waiting).toEqual(['And this'])
+    const { updated } = harness.listener
+    updated({ sessionUpdate: 'tool_call', toolCallId: 'c', title: 'bash', rawInput: { a: 1 } })
+    const content = [{ type: 'content' as const, content: { type: 'text' as const, text: 'Ok' } }]
+    updated({ sessionUpdate: 'tool_call_update', toolCallId: 'c', status: 'completed', content })
+    updated({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Fixed.' },
+    })
+    harness.finish('end_turn')
+    await settled()
+    expect(started.texts()).toEqual([
+      'user: Fix it',
+      'assistant: ',
+      'user: ',
+      'assistant: Fixed.',
+      'user: And this',
+    ])
+    expect(started.conversation.rows[2]!.results).toEqual([{ id: 'c', text: 'Ok', isError: false }])
+    harness.finish('cancelled')
+    await settled()
+    expect(started.texts().at(-1)).toBe('stopped: ')
+  })
+
+  it('asks what the protocol asks', async () => {
+    const started = await bare()
+    await started.session.send('Fix it')
+    const request = {
+      sessionId: 's-1',
+      toolCall: { toolCallId: 'c', title: 'bash', rawInput: { command: 'ls' } },
+      options: [
+        { optionId: 'yes', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'no', name: 'No', kind: 'reject_once' },
+      ],
+    } satisfies acp.RequestPermissionRequest
+    const withdrawn = new AbortController()
+    for (const [allow, optionId] of [
+      [true, 'yes'],
+      [false, 'no'],
+    ] as const) {
+      const answered = harness.listener.asked(request, withdrawn.signal)
+      const [ask] = started.conversation.asks
+      expect(ask).toMatchObject({ tool: 'bash', input: { given: { command: 'ls' } } })
+      started.session.answer(ask!, { allow })
+      expect(await answered).toEqual({ outcome: { outcome: 'selected', optionId } })
+    }
+    const answered = harness.listener.asked(request, withdrawn.signal)
+    withdrawn.abort()
+    expect(await answered).toEqual({ outcome: { outcome: 'cancelled' } })
+    expect(started.conversation.asks).toEqual([])
+  })
+})

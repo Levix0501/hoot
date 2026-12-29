@@ -1111,6 +1111,7 @@ export const ja: Messages = {
         opencode: 'OpenCode の無料モデル',
         antigravity: 'Google AI',
         pi: 'Pi のプロバイダ',
+        deepseek: 'DeepSeek アカウント',
       },
     },
     skills: {

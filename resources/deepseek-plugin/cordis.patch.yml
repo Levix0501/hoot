@@ -1,0 +1,17 @@
+# What Hoot adds to DeepSeek Harness in its sessions, over the harness's own
+# `acp` profile: Hoot's plugin; the harness's own plugins for questions to the
+# user and for the repository of a linked worktree; and names for
+# conversations, as in the harness's own app. The log of a session stays on
+# the user's computer.
+- insert:
+    - id: tool-ask-user
+      name: '@deepseek-ai/dsh-tool-ask-user'
+    - id: sandbox-policy-git
+      name: '@deepseek-ai/dsh-sandbox-policy-git'
+    - id: hoot
+      name: ./hoot.ts
+- id: session-title-llm
+  disabled: false
+- id: session-log-deepseek
+  config:
+    enabled: false

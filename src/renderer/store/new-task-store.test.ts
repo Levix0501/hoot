@@ -45,11 +45,20 @@ vi.mock('./app-store', () => ({ useAppStore: { getState: () => app } }))
 vi.mock('./work-queue-store', () => ({ useWorkQueue: { getState: () => ({ enqueue }) } }))
 vi.mock('../../shared/chats', () => ({
   agentsChecking: () => agents.checking,
-  chatAgent: (_tools: unknown, _providers: unknown, _settings: unknown, picked: string | null) =>
-    [picked, agents.marked, agents.usable[0]?.id].flatMap((wanted) =>
-      agents.usable.filter(({ id }) => id === wanted),
-    )[0] ?? null,
+  chatAgent: (...given: unknown[]) => agentAmong(agents.usable, given[3]),
+  // DeepSeek Harness's agents name nothing.
+  namingAgent: (...given: unknown[]) =>
+    agentAmong(
+      agents.usable.filter(({ id }) => id !== 'deepseek'),
+      given[3],
+    ),
 }))
+
+/** The agent used among some: the one picked, else the default one, else the first. */
+const agentAmong = (usable: { id: string }[], picked: unknown) =>
+  [picked, agents.marked, usable[0]?.id].flatMap((wanted) =>
+    usable.filter(({ id }) => id === wanted),
+  )[0] ?? null
 
 const NAMES: IssueNames = {
   title: 'Widen the coupon field',
@@ -186,6 +195,10 @@ describe('naming a task', () => {
     expect(await askedOf()).toBe('claude')
     agents.usable = [{ id: 'codex' }]
     expect(await askedOf()).toBe('codex')
+    // One that names no tasks can still be the default for sessions.
+    agents.usable = [{ id: 'deepseek' }, { id: 'codex' }]
+    agents.marked = 'deepseek'
+    expect(await askedOf()).toBe('codex')
   })
 
   it('leads to setting an agent up where none can, once Hoot knows its agents', async () => {
@@ -275,6 +288,8 @@ describe('queueing a task', () => {
     expect(await queuedFor()).toEqual(queued('claude'))
     agents.usable = [{ id: 'codex' }]
     expect(await queuedFor()).toEqual(queued('codex'))
+    agents.usable = [{ id: 'deepseek' }]
+    expect(await queuedFor()).toEqual(queued('deepseek'))
   })
 
   it('shows it as it was, in its form alone, until it lands, whatever that still hands on', async () => {

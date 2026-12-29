@@ -20,14 +20,17 @@ export interface UserCommand {
   shown?: string
 }
 
-/** The official installers' commands, as their makers document them, outside Windows. */
-const INSTALL_SCRIPTS: Record<CodingToolId, string> = {
+/**
+ * The official installers' commands, as their makers document them, outside
+ * Windows; DeepSeek Harness has none, and npm alone installs it.
+ */
+const INSTALL_SCRIPTS = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
   codex: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
   opencode: 'curl -fsSL https://opencode.ai/v2/install | bash',
   antigravity: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
   pi: 'curl -fsSL https://pi.dev/install.sh | sh',
-}
+} satisfies Partial<Record<CodingToolId, string>>
 
 /**
  * The official installers' commands on Windows, for PowerShell; OpenCode 2
@@ -63,9 +66,16 @@ function bashCommand(script: string, env?: Env): UserCommand {
   return { program: '/bin/bash', args: ['-o', 'pipefail', '-c', script], env, shown: script }
 }
 
+/** The official installer's command of an agent on `platform`; `undefined` where it has none. */
+function installScript(tool: CodingToolId, platform: NodeJS.Platform): string | undefined {
+  const scripts: Partial<Record<CodingToolId, string>> =
+    platform === 'win32' ? WINDOWS_INSTALL_SCRIPTS : INSTALL_SCRIPTS
+  return scripts[tool]
+}
+
 /** Whether an agent has an official installer for `platform` (see `officialInstallCommand`). */
 export function hasOfficialInstaller(tool: CodingToolId, platform: NodeJS.Platform): boolean {
-  return platform !== 'win32' || WINDOWS_INSTALL_SCRIPTS[tool] !== undefined
+  return installScript(tool, platform) !== undefined
 }
 
 /**
@@ -79,9 +89,9 @@ export function officialInstallCommand(
   platform: NodeJS.Platform,
 ): UserCommand | null {
   const extra = INSTALLER_ENV[tool]
-  if (platform !== 'win32') return bashCommand(INSTALL_SCRIPTS[tool], extra)
-  const script = WINDOWS_INSTALL_SCRIPTS[tool]
+  const script = installScript(tool, platform)
   if (script === undefined) return null
+  if (platform !== 'win32') return bashCommand(script, extra)
   return {
     program: powerShell(env),
     args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
@@ -154,7 +164,8 @@ export type UninstallPlan =
  * which its installer says to delete for a fresh installation; Pi's launcher,
  * the links to it and its releases (see `piInstallFiles`). Codex's,
  * OpenCode's, Antigravity CLI's and Pi's on Windows are left alone, untried
- * there. Settings, sign-ins and history stay.
+ * there. `null` where there are none to remove, as for DeepSeek Harness,
+ * which has no such installer. Settings, sign-ins and history stay.
  */
 async function officialFiles(
   tool: CodingToolId,
@@ -191,6 +202,8 @@ async function officialFiles(
       const root = await piInstallRoot(await canonicalPath(command), platform)
       return root === null ? null : piInstallFiles(command, root, platform)
     }
+    case 'deepseek':
+      return null
   }
 }
 

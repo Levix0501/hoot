@@ -86,7 +86,16 @@ const SWITCH_COMMANDS: Readonly<Record<CodingToolId, readonly string[]>> = {
   opencode: ['/new', '/clear', '/sessions', '/resume', '/continue', '/fork'],
   antigravity: ['/new', '/clear', '/resume', '/switch', '/conversation', '/fork'],
   pi: ['/new', '/resume', '/fork', '/clone'],
+  // Hoot's program for it stays in one conversation.
+  deepseek: [],
 }
+
+/**
+ * The agents that tell of the conversation each message goes to whatever the
+ * user set, so that Hoot reads none of their records: Claude Code, by its
+ * hooks, and DeepSeek Harness, by Hoot's own program for it (see src/acp).
+ */
+const ALWAYS_REPORT: readonly CodingToolId[] = ['claude', 'deepseek']
 
 /** How a run of a chat's agent went, as Hoot saw it, once its process ended. */
 interface EndedRun {
@@ -109,7 +118,8 @@ interface EndedRun {
  * keep it. Claude Code tells of the conversation each message goes to
  * through its hooks: a Claude Code chat is in no conversation until it told
  * of one, and one that never did goes once its agent ends, as when the user
- * turned off Claude Code's hooks. Codex tells of the conversation each
+ * turned off Claude Code's hooks. So is a DeepSeek Harness chat, whose
+ * conversations Hoot's own program tells of. Codex tells of the conversation each
  * message goes to through the hook Hoot gives it, once the user trusted that
  * hook, OpenCode 2.0.6 and later through the plugin Hoot gives it, unless
  * the user turned that off, Antigravity CLI through the hooks Hoot gives it,
@@ -274,7 +284,7 @@ export class ChatManager extends EventEmitter<{
     // reports a conversation in the run, or Hoot sees it end: what Hoot reads
     // when it starts again after quitting without that. A conversation its
     // agent reported is not read again.
-    if (chat.toolId !== 'claude' && !chat.conversationReported) {
+    if (!ALWAYS_REPORT.includes(chat.toolId) && !chat.conversationReported) {
       this.chats.update(id, { unreportedRun: { startedAt } })
     }
     return {
@@ -588,15 +598,15 @@ export class ChatManager extends EventEmitter<{
    * records still hold its conversation, a Codex, OpenCode, Antigravity CLI
    * or Pi one keeps its row, with the conversation it was in, once Hoot read
    * which that is: no other saved session in its folder takes it up then, and
-   * Hoot does not list it as one of its own again. A Claude Code one, whose
-   * conversations no other takes up, goes altogether.
+   * Hoot does not list it as one of its own again. A Claude Code or DeepSeek
+   * Harness one, whose conversations no other takes up, goes altogether.
    */
   delete(id: string): Promise<void> {
     this.firstMessages.delete(id)
     return this.enqueue(id, async () => {
       const chat = this.chats.get(id)
       if (!chat || chat.deleted) return
-      if (chat.toolId === 'claude') {
+      if (ALWAYS_REPORT.includes(chat.toolId)) {
         this.chats.delete(id)
         this.forget(id)
       } else {
@@ -655,16 +665,16 @@ export class ChatManager extends EventEmitter<{
     if (this.running.has(chatId)) return
     let chat = this.chats.get(chatId)
     if (!chat) return
-    if (chat.toolId === 'claude') {
-      // A Claude Code chat is in the conversation its agent reported a
-      // message in: one in none goes, and Hoot does not look for one.
+    if (ALWAYS_REPORT.includes(chat.toolId)) {
+      // The chat is in the conversation its agent reported a message in: one
+      // in none goes, and Hoot does not look for one.
       if (chat.conversationId === null) {
         this.removeChat(chat)
         return
       }
       if (chat.hasMessages) return
-      // A conversation Hoot gave the agent before it reported its own, which
-      // got a message unless the agent recorded none.
+      // A conversation Hoot gave Claude Code before it reported its own,
+      // which got a message unless Claude Code recorded none.
       const exists = await this.conversations.claudeConversation(chat.folder, chat.conversationId)
       chat = this.chats.get(chatId)
       if (!chat) return
@@ -749,6 +759,7 @@ export class ChatManager extends EventEmitter<{
   private recordedConversations(chat: SavedSessionInfo): Promise<AgentConversation[] | null> {
     switch (chat.toolId) {
       case 'claude':
+      case 'deepseek':
         return Promise.resolve(null)
       case 'codex':
         return this.conversations.codexConversations(chat.folder)

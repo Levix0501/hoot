@@ -6,6 +6,9 @@ import {
   agentName,
   canDeleteAgent,
   canRun,
+  deepSeekModelOf,
+  deepSeekOwnModel,
+  deepSeekRoute,
   catalogModelOf,
   claudeAgentModels,
   claudeDefaultEffort,
@@ -28,7 +31,6 @@ import {
   firstPicks,
   piEffortsOf,
   piProviderName,
-  piReportedProvider,
   OWN_PROVIDER_IDS,
   ownHarnessOf,
   ownProvider,
@@ -39,9 +41,10 @@ import {
   providerFirstModel,
   providerFormat,
   providerMark,
-  providerOfPiReport,
+  providerOfReport,
   providerPlan,
   providerUrl,
+  reportedProvider,
   sessionAgent,
   usableAgents,
   withAgentChange,
@@ -497,11 +500,11 @@ describe('presets', () => {
   })
 
   it('tells which agents can run a preset', () => {
-    expect(harnesses('deepseek')).toEqual(['claude', 'codex', 'opencode', 'pi'])
-    expect(harnesses('openrouter')).toEqual(['claude', 'codex', 'opencode', 'pi'])
-    expect(harnesses('siliconflow')).toEqual(['claude', 'opencode', 'pi'])
-    expect(harnesses('openai')).toEqual(['codex', 'opencode', 'pi'])
-    expect(harnesses('azure')).toEqual(['codex', 'opencode', 'pi'])
+    expect(harnesses('deepseek')).toEqual(['claude', 'codex', 'opencode', 'pi', 'deepseek'])
+    expect(harnesses('openrouter')).toEqual(['claude', 'codex', 'opencode', 'pi', 'deepseek'])
+    expect(harnesses('siliconflow')).toEqual(['claude', 'opencode', 'pi', 'deepseek'])
+    expect(harnesses('openai')).toEqual(['codex', 'opencode', 'pi', 'deepseek'])
+    expect(harnesses('azure')).toEqual(['codex', 'opencode', 'pi', 'deepseek'])
     expect(harnesses('vertex')).toEqual(['claude'])
   })
 
@@ -614,10 +617,10 @@ describe("Pi on a provider of the user's", () => {
     // A letter written with its accent apart stays whole.
     expect(piProviderName({ id: 'p-1', name: 'Cafe\u0301' })).toBe('hoot-cafe\u0301')
     expect(piProviderName({ id: 'p-1', name: '🚀' })).toBe('hoot-p-1')
-    expect(providerOfPiReport(piReportedProvider(deepseek))).toBe(deepseek.id)
+    expect(providerOfReport(reportedProvider(deepseek), 'pi')).toBe(deepseek.id)
     // Any other provider is one of Pi's own.
-    expect(providerOfPiReport('anthropic')).toBe(OWN_PROVIDER_IDS.pi)
-    expect(providerOfPiReport('hoot-')).toBe(OWN_PROVIDER_IDS.pi)
+    expect(providerOfReport('anthropic', 'pi')).toBe(OWN_PROVIDER_IDS.pi)
+    expect(providerOfReport('hoot-', 'pi')).toBe(OWN_PROVIDER_IDS.pi)
   })
 
   it('runs a provider at its Anthropic-compatible address, else at its Responses one', () => {
@@ -640,5 +643,34 @@ describe("Pi on a provider of the user's", () => {
     expect(piEffortsOf({ efforts: ['off', 'minimal', 'xhigh'] })).toEqual(['minimal', 'xhigh'])
     expect(piEffortsOf({ efforts: [] })).toEqual([])
     expect(piEffortsOf(null)).toEqual([])
+  })
+})
+
+describe('the providers of DeepSeek Harness', () => {
+  it('has a provider at DeepSeek’s address by its own name, and any other of the user’s by one of Hoot’s', () => {
+    const responses = { responses: 'https://relay.example.com/v1' }
+    expect(deepSeekRoute(deepseek)).toBe('deepseek-official')
+    expect(
+      deepSeekRoute({ ...deepseek, urls: { anthropic: 'https://api.deepseek.com/anthropic/' } }),
+    ).toBe('deepseek-official')
+    expect(deepSeekRoute(kimi)).toBe('hoot-p-kimi')
+    expect(deepSeekRoute({ ...custom, urls: responses })).toBe('hoot-p-relay')
+    // Its own models it reaches by its sign-in or its key.
+    expect(deepSeekRoute(ownProvider('deepseek'))).toBeNull()
+  })
+
+  it('names DeepSeek’s own models alone, and those of others it has with their provider', () => {
+    for (const route of ['deepseek-account', 'deepseek-official']) {
+      expect(deepSeekOwnModel(route, 'deepseek-flash')).toBe('deepseek-flash')
+    }
+    expect(deepSeekModelOf('deepseek-flash')).toEqual({ route: null, id: 'deepseek-flash' })
+    const other = deepSeekOwnModel('openrouter', 'deepseek/deepseek-v4-pro')
+    expect(other).toBe('openrouter/deepseek/deepseek-v4-pro')
+    expect(deepSeekModelOf(other)).toEqual({ route: 'openrouter', id: 'deepseek/deepseek-v4-pro' })
+  })
+
+  it('tells of a model picked in a session by the provider Hoot has it under', () => {
+    expect(providerOfReport(reportedProvider(kimi), 'deepseek')).toBe(kimi.id)
+    expect(providerOfReport('deepseek-official', 'deepseek')).toBe(OWN_PROVIDER_IDS.deepseek)
   })
 })

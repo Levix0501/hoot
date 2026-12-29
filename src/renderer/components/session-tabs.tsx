@@ -1,19 +1,11 @@
 import { useDroppable } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import {
-  Cancel01Icon,
-  Clock01Icon,
-  FileDiffIcon,
-  InternetIcon,
-  ListTodoIcon,
-  PlusSignIcon,
-} from '@hugeicons/core-free-icons'
-import type { IconSvgElement } from '@hugeicons/react'
+import { Cancel01Icon, FileDiffIcon, InternetIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { shownAddress } from '../../shared/browser'
 import { entryName, type PanelFolder } from '../../shared/files'
-import { messages, type Messages } from '../../shared/i18n/messages'
+import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
@@ -26,7 +18,6 @@ import {
 } from '../store/app-store'
 import { useBrowserStore, type BrowserTab as BrowserTabState } from '../store/browser-store'
 import { isUnsaved, useFilesStore } from '../store/files-store'
-import type { ProjectPageKind } from '../store/page-history'
 import { tabTarget, type PaneTab } from '../store/pane-layout'
 import { tabKey, tabStrip } from '../store/session-order'
 import { FileTabMenu } from './files/file-menus'
@@ -37,7 +28,6 @@ import { ScrollingText } from './scrolling-text'
 import { menuSession, renameSession, SessionTabMenu } from './session-menus'
 import { AgentIcon } from './provider-icon'
 import { TabMenu } from './tab-menus'
-import { AutoStartMenu } from './tasks/auto-start-menu'
 import { Button } from './ui/button'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 
@@ -551,27 +541,6 @@ function BrowserTab({ id, ...props }: TabProps & { id: string }) {
   )
 }
 
-/** The icon of each of a project's own pages, that of the sidebar's row that opens it. */
-const PROJECT_PAGE_ICONS: Record<ProjectPageKind, IconSvgElement> = {
-  tasks: ListTodoIcon,
-  scheduled: Clock01Icon,
-}
-
-/** The icon and the name of a project's own page, those of the sidebar's row that opens it. */
-function projectPageLabel(t: Messages, page: ProjectPageKind): { icon: ReactNode; name: string } {
-  return {
-    icon: <Icon icon={PROJECT_PAGE_ICONS[page]} className="size-4 shrink-0 opacity-70" />,
-    name: t.sidebar[page],
-  }
-}
-
-/** A pane's tab of a project's own page. */
-function ProjectPageTab({ page, ...props }: TabProps & { page: ProjectPageKind }) {
-  const t = useMessages()
-  const { icon, name } = projectPageLabel(t, page)
-  return <PageTab {...props} icon={icon} name={name} testId="page-tab" data-page={page} />
-}
-
 /** The icon of the tab of what a worktree changed, which Review in its menus has too. */
 const CHANGES_ICON = <Icon icon={FileDiffIcon} className="size-4 shrink-0 opacity-70" />
 
@@ -587,10 +556,7 @@ function NewTab(props: TabProps) {
   return <PageTab {...props} icon={null} name={t.newTab.title} testId="new-tab-tab" />
 }
 
-/**
- * A pane's tab: its session's, its file's, its web page's, its project's own
- * page's, its worktree's changes' or a new one.
- */
+/** A pane's tab: its session's, its file's, its web page's, its worktree's changes' or a new one. */
 function PaneTabView(props: TabProps) {
   const target = tabTarget(props.tab)
   switch (target.kind) {
@@ -600,8 +566,6 @@ function PaneTabView(props: TabProps) {
       return <FileTab {...props} folderId={target.folder} path={target.path} />
     case 'browser':
       return <BrowserTab {...props} id={target.id} />
-    case 'page':
-      return <ProjectPageTab {...props} page={target.page} />
     case 'changes':
       return <ChangesTab {...props} />
     case 'new-tab':
@@ -625,7 +589,6 @@ export function DraggedTab({
 }) {
   const t = useMessages()
   const target = tabTarget(tab)
-  const own = target.kind === 'page' ? projectPageLabel(t, target.page) : null
   const key = target.kind === 'session' ? target.key : ''
   const { session, name } = useTabSession(strip, key)
   const page = useBrowserStore((state) =>
@@ -652,11 +615,6 @@ export function DraggedTab({
             <>
               <PageIcon favicon={page.favicon} />
               <span className="min-w-0 truncate">{browserTabName(page)}</span>
-            </>
-          ) : own !== null ? (
-            <>
-              {own.icon}
-              <span className="min-w-0 truncate">{own.name}</span>
             </>
           ) : target.kind === 'changes' ? (
             <>
@@ -711,8 +669,7 @@ function NewTabButton({ folder, paneId }: { folder: PanelFolder; paneId: string 
  * fit, they scroll, and the `+` stays at the end of the row; they fade out
  * toward an end of the row while more of them lie beyond it. An SVG or
  * Markdown file's tab, when the pane shows it, has a button at the row's right
- * end that switches it between its image or preview and its text, and the
- * Tasks page has its own there.
+ * end that switches it between its image or preview and its text.
  */
 export function PaneTabs({
   strip,
@@ -848,11 +805,6 @@ export function PaneTabs({
           view={toggle.view}
           formatted={toggle.formatted}
         />
-      )}
-      {shown?.kind === 'page' && shown.page === 'tasks' && (
-        <div className="ms-auto flex shrink-0 items-center gap-1 ps-2 [app-region:no-drag]">
-          <AutoStartMenu />
-        </div>
       )}
     </div>
   )

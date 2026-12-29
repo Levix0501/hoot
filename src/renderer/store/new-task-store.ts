@@ -283,7 +283,7 @@ export const useNewTask = create<NewTaskState>()((set, get) => {
       const { currentPage, sendIssueToAgent } = useAppStore.getState()
       if (
         currentPage?.kind === 'tasks' &&
-        currentPage.folder.projectRoot === root &&
+        currentPage.projectRoot === root &&
         useTasksView.getState().shown === 'new'
       ) {
         showBesideTasks(issue.id)

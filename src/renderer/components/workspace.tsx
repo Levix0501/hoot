@@ -24,7 +24,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentType,
   type CSSProperties,
   type RefObject,
 } from 'react'
@@ -47,7 +46,6 @@ import {
 } from '../store/app-store'
 import { browserTabIds, useBrowserStore } from '../store/browser-store'
 import { useFilesStore } from '../store/files-store'
-import type { ProjectPageKind } from '../store/page-history'
 import {
   browserTab,
   dividers,
@@ -70,10 +68,8 @@ import { FileBody, FileEditProvider } from './files/file-views'
 import { CARD_CLASS } from './main-card'
 import { NewTabPage } from './new-tab-page'
 import { ResizeHandle, type Hold } from './resize-handle'
-import { ScheduledPage } from './scheduled/scheduled-page'
 import { SessionBody } from './session-body'
 import { DraggedTab, PaneTabs } from './session-tabs'
-import { TasksPage } from './tasks/tasks-page'
 import { ChangesPage } from './tasks/work-changes'
 
 /** A share of the room, as a CSS length. */
@@ -119,16 +115,9 @@ export function useShownLayout(strip: string): PaneLayout | null {
   )
 }
 
-/** The pages of a project's own, by the project's root. */
-const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string; focused: boolean }>> = {
-  tasks: TasksPage,
-  scheduled: ScheduledPage,
-}
-
 /**
- * What a pane shows of its tab: the tab's session, its file, its web page, its
- * project's own page, what its worktree changed, or for a new one, what can
- * open in its place.
+ * What a pane shows of its tab: the tab's session, its file, its web page,
+ * what its worktree changed, or for a new one, what can open in its place.
  */
 function PaneBody({
   strip,
@@ -143,10 +132,6 @@ function PaneBody({
 }) {
   const target = tabTarget(tab)
   if (target.kind === 'browser') return <BrowserBody id={target.id} />
-  if (target.kind === 'page') {
-    const Page = PROJECT_PAGES[target.page]
-    return <Page root={target.projectRoot} focused={focused} />
-  }
   if (target.kind === 'changes') {
     // The row is the worktree's, whose key is its path.
     return <ChangesPage projectRoot={target.projectRoot} worktreePath={strip} />

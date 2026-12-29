@@ -18,6 +18,7 @@ import { listedSessions } from '../../store/worktree-rows'
 import { Icon } from '../icon'
 import { useToday } from '../time-ago'
 import { Button } from '../ui/button'
+import { AutoStartMenu } from './auto-start-menu'
 import { revealRow, rowOf, WORK_SCROLL } from './fly'
 import { HandedRow, IssueRow, type PickIssue } from './work-row'
 
@@ -137,7 +138,8 @@ let scrollTop = 0
 /**
  * The list of the work, at the Tasks page's left, or where the page is
  * narrow, at its top: over it, what opens the form a new task is written in
- * (`onWrite`); then the issues in `sections`, a row each (see `HandedRow`
+ * (`onWrite`), and how many issues the queue starts by itself (see
+ * `AutoStartMenu`); then the issues in `sections`, a row each (see `HandedRow`
  * and `IssueRow`), in groups that fold. Those handed to an agent lead, by
  * whose move it is: what waits on the user, then what agents work on, then
  * the queue. The others follow: what is to do, then what was completed. What
@@ -213,11 +215,11 @@ export function WorkList({
       aria-label={t.tasks.work}
       data-testid="work-list"
     >
-      <div className="shrink-0 p-2.5">
+      <div className="flex shrink-0 items-center gap-1.5 p-2.5">
         <Button
           variant="outline"
           className={cn(
-            'w-full rounded-[10px] text-[0.8125rem]',
+            'min-w-0 flex-1 rounded-[10px] text-[0.8125rem]',
             shown === 'new' && 'bg-accent dark:bg-accent',
           )}
           onClick={onWrite}
@@ -227,6 +229,7 @@ export function WorkList({
           <Icon icon={SquarePenIcon} className="size-3.5" />
           {t.tasks.newTask}
         </Button>
+        <AutoStartMenu />
       </div>
       <div
         ref={scroller}

@@ -118,7 +118,7 @@ function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
  * title of the session there, in line with what the session shows, paler
  * while the user is on the right beside it; and at the row's end, above the
  * right side, the button that shows and hides that. There is none for a main
- * area without a folder.
+ * area without a folder, as on a project's own page.
  */
 export function MainHeader() {
   const row = useMainRow()

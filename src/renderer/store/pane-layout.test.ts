@@ -25,7 +25,6 @@ import {
   paneOf,
   paneOrder,
   placeTab,
-  projectPageTab,
   removePane,
   removeTab,
   renameTabs,
@@ -65,7 +64,7 @@ function twoPanes(): PaneLayout {
 }
 
 describe('tabs', () => {
-  it("names sessions, files, a worktree's changes, a project's own pages and new tabs apart", () => {
+  it("names sessions, files, a worktree's changes and new tabs apart", () => {
     expect(tabTarget(sessionTab('s:1'))).toEqual({ kind: 'session', key: 's:1' })
     expect(tabTarget(fileTab('/G', 'a/session:b'))).toEqual({
       kind: 'file',
@@ -73,23 +72,16 @@ describe('tabs', () => {
       path: 'a/session:b',
     })
     expect(tabTarget(changesTab('C:\\G'))).toEqual({ kind: 'changes', projectRoot: 'C:\\G' })
-    expect(tabTarget(projectPageTab('tasks', 'C:\\G'))).toEqual({
-      kind: 'page',
-      page: 'tasks',
-      projectRoot: 'C:\\G',
-    })
     expect(tabTarget(newTabTab('7', 'C:\\G'))).toEqual({
       kind: 'new-tab',
       id: '7',
       projectRoot: 'C:\\G',
     })
-    const tasks = projectPageTab('tasks', '/G')
-    expect([a, f, tasks, n].map(isNewTab)).toEqual([false, false, false, true])
+    expect([a, f, changesTab('/G'), n].map(isNewTab)).toEqual([false, false, false, true])
   })
 
   it('name the project of what is open in the layout alone', () => {
-    const own = [changesTab('/G'), projectPageTab('scheduled', '/G'), n]
-    expect(own.map(tabProject)).toEqual(['/G', '/G', '/G'])
+    expect([changesTab('/G'), n].map(tabProject)).toEqual(['/G', '/G'])
     expect([a, f, browserTab('1')].map(tabProject)).toEqual([null, null, null])
   })
 })
@@ -470,12 +462,12 @@ describe('withOpenTabs', () => {
     expect(withOpenTabs(layout, [a, b])).toBe(layout)
   })
 
-  it("keeps the tabs of changes, a project's own pages and new ones, open there alone", () => {
-    const pages = [projectPageTab('scheduled', '/G'), changesTab('/G'), n]
-    const layout = onePane(pages[0]!, a, pages[1]!, pages[2]!)
+  it('keeps the tabs of changes and new ones, open there alone', () => {
+    const own = [changesTab('/G'), n]
+    const layout = onePane(own[0]!, a, own[1]!)
     expect(withOpenTabs(layout, [a])).toBe(layout)
-    expect(layoutTabs(withOpenTabs(layout, [f])!)).toEqual([...pages, f])
-    expect(layoutTabs(withOpenTabs(layout, [])!)).toEqual(pages)
+    expect(layoutTabs(withOpenTabs(layout, [f])!)).toEqual([...own, f])
+    expect(layoutTabs(withOpenTabs(layout, [])!)).toEqual(own)
     expect(withOpenTabs(removeTab(onePane(n), n), [])).toBeNull()
   })
 })

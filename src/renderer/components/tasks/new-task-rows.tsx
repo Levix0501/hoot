@@ -189,12 +189,11 @@ export function ProjectRow({
   const pick = (projectId: number) =>
     useNewTask.getState().edit(pageId, { projectId: projectId === pageId ? null : projectId })
   const add = async () => {
-    await useAppStore.getState().addProject()
-    const { projects, sidebarProject, showProjectPage } = useAppStore.getState()
-    // The window has gone to the project added, or to the one that was there already.
-    const added = projects.find((candidate) => candidate.root === sidebarProject)
-    if (added === undefined || added.id === pageId) return
+    const { addProject, showProjectPage } = useAppStore.getState()
+    const added = await addProject()
+    if (added === null) return
     pick(added.id)
+    // The window has gone to the project.
     showProjectPage(root, 'tasks')
   }
   return (

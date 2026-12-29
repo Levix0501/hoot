@@ -43,8 +43,6 @@ interface NewTaskFormProps {
   pageId: number
   /** That project's root. */
   root: string
-  /** Whether the page's pane is the focused one: the keyboard goes into the form as it shows. */
-  focused: boolean
 }
 
 /** What says that Git does not take the branch typed. */
@@ -135,7 +133,7 @@ function TaskSide({
  * root is `root` (see `useNewTask`): what needs doing, with block handles in
  * the room on its left, and past one line, what the task goes by and goes to
  * (see `TaskSide`). Each scrolls by itself where it is long, so that the
- * other stays in view.
+ * other stays in view. The keyboard goes into it as it shows.
  *
  * Files dropped anywhere on the form, or pasted, go into what needs doing:
  * pictures and videos show there, and other files and folders are named by
@@ -145,7 +143,7 @@ function TaskSide({
  * row of the list, and the form is blank for the next one; started, the task
  * itself takes the form's place.
  */
-function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
+function TaskForm({ pageId, root }: NewTaskFormProps) {
   const t = useMessages()
   const edit = useNewTask((state) => state.edit)
   const name = useNewTask((state) => state.name)
@@ -158,8 +156,6 @@ function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
   const [written] = useState(draft.body)
   // Not before its pictures have their sizes: they would push down what is under them.
   const [shown, setShown] = useState(false)
-  // Shown beside the pane the keyboard is in, it leaves the keyboard there.
-  const [takesFocus] = useState(focused)
   const title = useRef<HTMLTextAreaElement>(null)
   const branch = useRef<HTMLInputElement>(null)
   const project = useRef<HTMLButtonElement>(null)
@@ -280,7 +276,7 @@ function TaskForm({ pageId, root, focused }: NewTaskFormProps) {
             onShown={() => setShown(true)}
             placeholder={t.tasks.whatNeedsDoing}
             ariaLabel={t.tasks.whatNeedsDoing}
-            autoFocus={takesFocus}
+            autoFocus
             blockHandle
             large
             // On this computer, whichever project the task is for.

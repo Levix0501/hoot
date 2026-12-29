@@ -1,5 +1,3 @@
-import type { ProjectPageKind } from './page-history'
-
 /**
  * How the tabs of a row (see `tabStrip`) are laid out in the panes of the main
  * area's right side: a tree whose leaves are panes and whose other nodes,
@@ -14,16 +12,14 @@ import type { ProjectPageKind } from './page-history'
  * A tab: a Terminal session's, by its tab key (see `tabKey`), a file's, by the
  * key of its folder (see `folderKey`) and its path there, a web page's, by its
  * browser tab's id (see `browser-store.ts`), that of what the row's worktree
- * changed, one of its project's own pages, or a new tab's, by its page's id.
- * The last three also name the root of the row's project, and are open for as
- * long as they have their tab.
+ * changed, or a new tab's, by its page's id. The last two also name the root of
+ * the row's project, and are open for as long as they have their tab.
  */
 export type PaneTab =
   | `session:${string}`
   | `file:${string}`
   | `browser:${string}`
   | `changes:${string}`
-  | `page:${ProjectPageKind}\0${string}`
   | `new-tab:${string}`
 
 export function sessionTab(key: string): PaneTab {
@@ -42,10 +38,6 @@ export function changesTab(projectRoot: string): PaneTab {
   return `changes:${projectRoot}`
 }
 
-export function projectPageTab(page: ProjectPageKind, projectRoot: string): PaneTab {
-  return `page:${page}\0${projectRoot}`
-}
-
 export function newTabTab(id: string, projectRoot: string): PaneTab {
   return `new-tab:${id}\0${projectRoot}`
 }
@@ -56,7 +48,6 @@ export type TabTarget =
   | { kind: 'file'; folder: string; path: string }
   | { kind: 'browser'; id: string }
   | { kind: 'changes'; projectRoot: string }
-  | { kind: 'page'; page: ProjectPageKind; projectRoot: string }
   | { kind: 'new-tab'; id: string; projectRoot: string }
 
 export function tabTarget(tab: PaneTab): TabTarget {
@@ -64,10 +55,6 @@ export function tabTarget(tab: PaneTab): TabTarget {
   if (tab.startsWith('browser:')) return { kind: 'browser', id: tab.slice('browser:'.length) }
   if (tab.startsWith('changes:')) {
     return { kind: 'changes', projectRoot: tab.slice('changes:'.length) }
-  }
-  if (tab.startsWith('page:')) {
-    const [page, projectRoot] = tab.slice('page:'.length).split('\0') as [ProjectPageKind, string]
-    return { kind: 'page', page, projectRoot }
   }
   if (tab.startsWith('new-tab:')) {
     const [id, projectRoot] = tab.slice('new-tab:'.length).split('\0') as [string, string]
@@ -697,8 +684,7 @@ export function stopZoom(layout: PaneLayout): PaneLayout {
 /**
  * The root of the project that a tab names, which only those have that are
  * open in their row's layout alone, for as long as they have their tab: a
- * worktree's changes, a project's own pages and a new tab. `null` for the
- * others.
+ * worktree's changes and a new tab. `null` for the others.
  */
 export function tabProject(tab: PaneTab): string | null {
   const target = tabTarget(tab)

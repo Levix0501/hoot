@@ -1,15 +1,18 @@
 import { ComputerTerminal01Icon, FolderPlusIcon } from '@hugeicons/core-free-icons'
-import { useEffect } from 'react'
+import { useEffect, type ComponentType } from 'react'
 import { CHATS_FOLDER } from '../../shared/files'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
+import { isProjectPage, type ProjectPage, type ProjectPageKind } from '../store/page-history'
 import { FloatingFilePanel } from './files/floating-file-panel'
 import { Icon } from './icon'
 import { LeftSide } from './left-side'
 import { CARD_CLASS, MainFrame } from './main-card'
 import { RightSide } from './right-side'
+import { ScheduledPage } from './scheduled/scheduled-page'
+import { TasksPage } from './tasks/tasks-page'
 import { Button } from './ui/button'
 import {
   Empty,
@@ -51,6 +54,28 @@ function RowSidesPage({ strip, folder }: MainRow) {
   )
 }
 
+/** The pages of a project's own, by the project's root. */
+const PROJECT_PAGES: Record<ProjectPageKind, ComponentType<{ root: string }>> = {
+  tasks: TasksPage,
+  scheduled: ScheduledPage,
+}
+
+/** The card of a project's own page, which has all the room of the main area. */
+function ProjectPageCard({ page }: { page: ProjectPage }) {
+  const Page = PROJECT_PAGES[page.kind]
+  return (
+    <div
+      className={cn(CARD_CLASS, 'flex min-h-0 flex-1 flex-col')}
+      data-card=""
+      data-project-page=""
+      data-testid="project-page"
+      data-page={page.kind}
+    >
+      <Page root={page.projectRoot} />
+    </div>
+  )
+}
+
 /**
  * The card shown while there is no project to start a session in; blank until
  * the window has opened on a page.
@@ -84,15 +109,24 @@ function NoSession() {
 
 /**
  * The main area: the row of tabs the current page is in, on its two sides, or
- * a card without a page. The settings are shown in place of the main area,
- * not in it.
+ * a project's own page, or a card without a page. The settings are shown in
+ * place of the main area, not in it.
  */
 export function MainArea() {
+  const page = useAppStore(({ currentPage }) =>
+    currentPage !== null && isProjectPage(currentPage) ? currentPage : null,
+  )
   const row = useMainRow()
 
   return (
     <MainFrame>
-      {row === null ? <NoSession /> : <RowSidesPage key={row.strip} {...row} />}
+      {page !== null ? (
+        <ProjectPageCard key={page.projectRoot} page={page} />
+      ) : row === null ? (
+        <NoSession />
+      ) : (
+        <RowSidesPage key={row.strip} {...row} />
+      )}
     </MainFrame>
   )
 }

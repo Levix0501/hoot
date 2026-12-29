@@ -4,7 +4,7 @@ import { issueTitle } from '../../../shared/issues'
 import { queuedAgent } from '../../lib/agent-choices'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
-import { isBeingDeleted, isSessionShown, useAppStore } from '../../store/app-store'
+import { isBeingDeleted, useAppStore } from '../../store/app-store'
 import { noteWrittenIn } from '../../store/tasks-view-store'
 import type { WorkItem } from '../../store/work-items'
 import { useWorkQueue } from '../../store/work-queue-store'
@@ -144,11 +144,11 @@ function Actions({ item }: { item: WorkItem }): ReactNode {
 
 /**
  * An issue's agent, in a frame: over it, which one it is, and what grows it
- * into its session's page; its session's terminal, which takes the keyboard
- * while `focused`, and once its agent ended, why (see `SessionEnded`); with
- * its session closed, what resumes it, with the agent it had.
+ * into its session's page; its session's terminal, which takes the keyboard,
+ * and once its agent ended, why (see `SessionEnded`); with its session
+ * closed, what resumes it, with the agent it had.
  */
-function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
+function TaskAgent({ item }: { item: WorkItem }) {
   const t = useMessages()
   const frame = useRef<HTMLDivElement>(null)
   const session = useAppStore((state) =>
@@ -192,7 +192,7 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
               <TooltipContent side="bottom">{t.tasks.expand}</TooltipContent>
             </Tooltip>
           </div>
-          <TerminalView key={session.id} sessionId={session.id} focused={focused} />
+          <TerminalView key={session.id} sessionId={session.id} focused />
           <SessionEnded session={session} inPlace />
         </>
       ) : (
@@ -219,12 +219,10 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
  * `Actions`); and past a line its description, which scrolls by itself, the
  * rest staying in view. Once its agent started, the agent has more than half
  * of the height under that (see `TaskAgent`), and the user views its session
- * there as on the session's page; but while the main area shows the session in
- * its own place, it is there alone, as its terminal is in one place at a time.
- * While its worktree is being deleted, neither its agent nor what can be done
- * with it shows.
+ * there as on the session's page. While its worktree is being deleted, neither
+ * its agent nor what can be done with it shows.
  */
-export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean }) {
+export function TaskDetail({ item }: { item: WorkItem }) {
   const t = useMessages()
   const { issue } = item
   const updateIssue = useAppStore((state) => state.updateIssue)
@@ -234,9 +232,8 @@ export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean
   // What is typed while the title has the focus; `null` shows the saved title.
   const [typed, setTyped] = useState<string | null>(null)
   const description = useRef<DescriptionEditorHandle>(null)
-  const elsewhere = useAppStore((state) => isSessionShown(state, item.sessionId))
   const started = item.sessionId !== null || item.savedSessionId !== null
-  const agentShown = started && !elsewhere && !deleting
+  const agentShown = started && !deleting
 
   const setTaskSession = useAppStore((state) => state.setTaskSession)
   const sessionId = deleting ? null : item.sessionId
@@ -317,7 +314,7 @@ export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean
           testId="task-description"
         />
       </div>
-      {agentShown && <TaskAgent item={item} focused={focused} />}
+      {agentShown && <TaskAgent item={item} />}
     </article>
   )
 }

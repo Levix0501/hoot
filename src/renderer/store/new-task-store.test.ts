@@ -96,9 +96,8 @@ const start = () => store().start(1, HOME)
 /** What the Tasks pages show beside their list. */
 const beside = () => useTasksView.getState().shown
 
-/** A project's Tasks page, in the row of its own folder, or in that of a worktree. */
-const tasksOf = (projectRoot: string, worktreePath: string | null = null): Page =>
-  projectPage({ projectRoot, worktreePath }, 'tasks')
+/** A project's Tasks page. */
+const tasksOf = (projectRoot: string): Page => projectPage(projectRoot, 'tasks')
 
 /** Lands a task in the queue at once, as where motion is reduced. */
 const land: QueueLanding = (_issue, commit) => commit()
@@ -392,13 +391,6 @@ describe('starting a task', () => {
     expect(store()).toMatchObject({ drafts: {}, leaving: {}, handedOn: { 1: 1 } })
     sent.resolve(true)
     expect(await done).toBe(true)
-  })
-
-  it('has the issue take the place of the form in the row of a worktree too', async () => {
-    app.currentPage = tasksOf(HOME, '/worktrees/storefront/x')
-    store().edit(1, { title: 'Widen it' })
-    await start()
-    expect(beside()).toBe(7)
   })
 
   it('has the issue take the place of the form for another project too', async () => {

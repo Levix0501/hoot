@@ -8,6 +8,9 @@ patchedDependencies:
   '@pierre/trees@1.0.0-beta.6':
     hash: 994ddf3c9997c061b2af0af1fd5ce59140d68a56c08f8c5491eb15c2c6592551
     path: patches/@pierre__trees@1.0.0-beta.6.patch
+  '@xterm/addon-webgl@0.20.0-beta.333':
+    hash: 23a425de6d7a7bd97caa9f3b5fab39be5498b31eb8a77d277767f91c1813b304
+    path: patches/@xterm__addon-webgl@0.20.0-beta.333.patch
   '@xterm/xterm@6.1.0-beta.340':
     hash: 3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397
     path: patches/@xterm__xterm@6.1.0-beta.340.patch
@@ -142,7 +145,7 @@ importers:
         version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
+        version: 0.20.0-beta.333(patch_hash=23a425de6d7a7bd97caa9f3b5fab39be5498b31eb8a77d277767f91c1813b304)(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))
       '@xterm/headless':
         specifier: ^6.0.0
         version: 6.0.0
@@ -6403,7 +6406,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
 
-  '@xterm/addon-webgl@0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=23a425de6d7a7bd97caa9f3b5fab39be5498b31eb8a77d277767f91c1813b304)(@xterm/xterm@6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=3ed5b3b1062fc804121e850500e48d3b8c8d281b765407a623245ab2fd1ba397)
 

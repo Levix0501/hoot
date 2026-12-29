@@ -15,6 +15,18 @@ ignoredBuiltDependencies:
 # the wheel. Only lib/xterm.mjs, the build Vite bundles, is patched. Remove the patch once a
 # published @xterm/xterm has both.
 #
+# Two fixes to @xterm/addon-webgl, which draws the terminals on screen. xtermjs/xterm.js#6291
+# (open), taken from pull request xtermjs/xterm.js#6156 (open): the layer that underlines links
+# acquired a texture atlas it never uses, with another maximum size than the renderer's, which
+# disposed the one the renderer went on drawing with. Each time a program set a color, as Claude
+# Code does whenever its terminal gets the focus, that left a hidden canvas in the terminal for
+# good. The other is what xtermjs/xterm.js#6273 (open) is for: the letters drawn ahead for a new
+# terminal were drawn on a canvas outside the page, without the page's font smoothing, so that on
+# macOS they were heavier than the rest of the text, and turned thinner once the terminal was left
+# and shown again. That canvas is in the terminal from the start now. Only lib/addon-webgl.mjs,
+# the build Vite bundles, is patched. Remove the patch once a published @xterm/addon-webgl has
+# both.
+#
 # A fix to node-pty from its pull request microsoft/node-pty#924 (open): node-pty turns the path
 # of its spawn-helper from app.asar into app.asar.unpacked also when it was loaded from
 # app.asar.unpacked already, as the pty host daemon of a packaged Hoot loads it, and the path it
@@ -31,6 +43,7 @@ ignoredBuiltDependencies:
 # dist/index.js is patched. Remove the patch once notra-editor has a setting for it.
 patchedDependencies:
   '@pierre/trees@1.0.0-beta.6': patches/@pierre__trees@1.0.0-beta.6.patch
+  '@xterm/addon-webgl@0.20.0-beta.333': patches/@xterm__addon-webgl@0.20.0-beta.333.patch
   '@xterm/xterm@6.1.0-beta.340': patches/@xterm__xterm@6.1.0-beta.340.patch
   node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch
   notra-editor@3.0.0-canary.4: patches/notra-editor@3.0.0-canary.4.patch

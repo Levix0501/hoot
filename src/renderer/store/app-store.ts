@@ -160,6 +160,9 @@ import {
   fileTab,
   focusedPane,
   focusPane as focusPaneIn,
+  hasOpenedTabs,
+  hasShownFile,
+  isNewTab,
   layoutTabs,
   leastWidth,
   movedDivider,
@@ -723,9 +726,10 @@ export interface AppState {
    */
   toggleRightSide(): void
   /**
-   * Shows the file tree on the right of the row shown, or hides it where it
-   * shows. Where there is no column for it, it is out over the main area
-   * instead, and stays open or closed as the user had it.
+   * Shows the file tree on the right of the row shown while a file tab is
+   * shown, or hides it where it shows. Where there is no column for it, it is
+   * out over the main area instead, and stays open or closed as the user had
+   * it.
    */
   toggleFileTree(): void
   /** Puts away what is out over the main area (see `floating`). */
@@ -1498,25 +1502,28 @@ type SidesState = Pick<AppState, 'layouts' | 'sessions' | 'rowSides' | 'columns'
 /**
  * Which of a row's two sides are on screen while the main area shows the row
  * (see `shownSides`), or would be with the file tree open or not, as `tree`
- * says.
+ * says. The file tree only follows a shown file tab.
  */
 function sidesOf(
   state: SidesState,
   strip: string,
   tree: boolean = useFilesStore.getState().layout.open,
 ): ShownSides {
-  const row = { folder: strip !== CHAT_TABS, tree, ...rightSideOf(layoutIn(state, strip)) }
+  const layout = layoutIn(state, strip)
+  const file = strip !== CHAT_TABS && hasShownFile(layout)
+  const row = { folder: strip !== CHAT_TABS, tree: file && tree, ...rightSideOf(layout) }
   return shownSides(state.rowSides[strip], row, mainColumns(state))
 }
 
 /**
- * Whether the file tree is on screen, in its column or out over the main area;
- * where the main area shows no row, whether the user has it open.
+ * Whether the file tree is on screen, in its column or out over the main area:
+ * only while a folder's row shows a file tab.
  */
 export function fileTreeShown(state: AppState): boolean {
-  if (state.floating === 'files') return true
   const row = shownRow(state)
-  return row === null ? useFilesStore.getState().layout.open : sidesOf(state, row.strip).tree
+  if (row === null || row.folder === null) return false
+  if (!hasShownFile(layoutIn(state, row.strip))) return false
+  return state.floating === 'files' || sidesOf(state, row.strip).tree
 }
 
 /** Whether a row's right side, once it shows, has a column for the file tree. */
@@ -1578,7 +1585,9 @@ function withTabShown(
 /**
  * The rows with `page` shown on its side of its row, where the user is then:
  * on the right in its tab (see `withTabShown`), on the left in the place of
- * what was there, beside panes of which none is zoomed.
+ * what was there, beside panes of which none is zoomed. The first time a
+ * folder's row shows without tabs, its right side starts with a single new
+ * tab.
  */
 function withPageShown(
   state: Pick<AppState, 'layouts' | 'rowSides' | 'sessions'>,
@@ -1595,12 +1604,24 @@ function withPageShown(
     }
   }
   const session = state.sessions.find(({ id }) => page.kind === 'session' && id === page.sessionId)
-  const layout = layouts[strip]
+  const folder = pageFolder(state, page)
+  const existing = layoutIn(state, strip)
+  const firstShow = folder !== null && rowSides[strip]?.closed === undefined
+  let nextLayouts = layouts
+  if (existing !== null) {
+    const raw = layouts[strip]
+    if (raw !== undefined) nextLayouts = withLayout(layouts, strip, stopZoom(raw))
+  } else if (firstShow) {
+    const tab = newTabTab(crypto.randomUUID(), folder.projectRoot)
+    const pane = newPaneId()
+    nextLayouts = withLayout(layouts, strip, openTab(newLayout(pane), tab, pane))
+  }
   return {
-    layouts: layout === undefined ? layouts : withLayout(layouts, strip, stopZoom(layout)),
+    layouts: nextLayouts,
     rowSides: withSides(rowSides, strip, {
       left: session === undefined ? null : tabKey(session),
       onRight: false,
+      ...(firstShow ? { closed: false } : {}),
     }),
   }
 }
@@ -2273,13 +2294,14 @@ function anotherNewTab(folder: PanelFolder): NewTabPage {
 /**
  * The page the user was in as they left the row of a folder: that of the tab
  * its focused pane shows, or of its left side. `null` for a row in which
- * nothing was picked for the left and no tab is open.
+ * nothing was picked for the left and no tab beyond a single default new tab
+ * is open.
  */
 function pageOfRow(state: PagesState, folder: PanelFolder): Page | null {
   const strip = tabStrip(folder)
   const sides = state.rowSides[strip]
   const layout = layoutIn(state, strip)
-  if (sides?.left === undefined && layout === null) return null
+  if (sides?.left === undefined && !hasOpenedTabs(layout)) return null
   const tab = layout === null || !sides?.onRight || sides.closed ? null : shownTab(layout)
   return (tab === null ? null : tabPage(state, strip, tab)) ?? leftPage(state, folder)
 }
@@ -2348,7 +2370,7 @@ function showingAfterClosing(
  */
 function showingAfterLeft(state: PagesState, history: PageHistory, folder: PanelFolder): Shown {
   const strip = tabStrip(folder)
-  const isUsed = leftSession(state, strip) !== null || layoutIn(state, strip) !== null
+  const isUsed = leftSession(state, strip) !== null || hasOpenedTabs(layoutIn(state, strip))
   const next = isUsed ? leftPage(state, folder) : pageOfProject(state, folder.projectRoot)
   return showingEntry(
     state,
@@ -4826,24 +4848,27 @@ export const useAppStore = create<AppState>()((set, get) => {
         if (sidesOf(get(), strip).right) setSides(strip, { closed: true })
         return
       }
-      const hasTree = useFilesStore.getState().layout.open && treeDocks(get(), strip)
-      if (layoutIn(get(), strip) === null && !hasTree) get().openNewTab(folder)
+      if (layoutIn(get(), strip) === null) get().openNewTab(folder)
       else openRightSide(strip)
     },
 
     toggleFileTree() {
       const files = useFilesStore.getState()
       const row = shownRow(get())
-      // Where it is out of sight, as while the settings show, it is as it will be.
-      if (row === null || row.folder === null) {
-        files.togglePanel()
-        return
-      }
+      if (row === null || row.folder === null) return
+      if (!hasShownFile(layoutIn(get(), row.strip))) return
       if (sidesOf(get(), row.strip).tree) files.setPanelOpen(false)
       else if (treeDocks(get(), row.strip)) {
         files.setPanelOpen(true)
         openRightSide(row.strip)
-      } else set({ floating: get().floating === 'files' ? null : 'files' })
+      } else if (sidesOf(get(), row.strip).right) {
+        set({ floating: get().floating === 'files' ? null : 'files' })
+      } else {
+        openRightSide(row.strip)
+        if (sidesOf(get(), row.strip).right && !sidesOf(get(), row.strip).tree) {
+          set({ floating: 'files' })
+        }
+      }
     },
 
     closeFloating() {
@@ -5001,8 +5026,18 @@ export const useAppStore = create<AppState>()((set, get) => {
       const id = browser.open(sessionFolder(session), url)
       const row = layoutIn(get(), strip) ?? newLayout(newPaneId())
       const paneId = focusedPane(row)
-      const layout = placeTab(row, browserTab(id), paneId, undefined, false)
-      set((state) => ({ layouts: withLayout(state.layouts, strip, layout) }))
+      const active = row.panes[paneId]?.active ?? null
+      const replaced = active !== null && isNewTab(active) ? tabPage(get(), strip, active) : null
+      const layout =
+        active !== null && isNewTab(active)
+          ? openTab(row, browserTab(id), paneId)
+          : placeTab(row, browserTab(id), paneId, undefined, false)
+      set((state) => ({
+        layouts: withLayout(state.layouts, strip, layout),
+        ...(replaced === null
+          ? {}
+          : { history: forget(state.history, (page) => samePage(page, replaced)) }),
+      }))
       return { id, opened: true, paneId }
     },
 
@@ -5020,6 +5055,14 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     openNewTab(folder, paneId) {
       const strip = tabStrip(folder)
+      if (paneId === undefined && !sidesOf(get(), strip).right) {
+        const existing = layoutIn(get(), strip)
+        const active = existing === null ? null : shownTab(existing)
+        if (active !== null && !hasOpenedTabs(existing)) {
+          get().selectTab(strip, active)
+          return
+        }
+      }
       const page = anotherNewTab(folder)
       const tab = newTabTab(page.id, folder.projectRoot)
       set((state) => {

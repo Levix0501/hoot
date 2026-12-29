@@ -10,6 +10,8 @@ import {
   fileTab,
   focusedPane,
   focusPane,
+  hasOpenedTabs,
+  hasShownFile,
   isNewTab,
   layoutTabs,
   leastWidth,
@@ -488,6 +490,36 @@ describe('shownTab', () => {
   it('is none while that pane has no tab', () => {
     expect(shownTab(newLayout('p1'))).toBeNull()
     expect(shownTab(splitPane(twoPanes(), 'p2', 'bottom', 'p3'))).toBeNull()
+  })
+})
+
+describe('hasShownFile', () => {
+  it('is true while any shown pane shows a file tab', () => {
+    expect(hasShownFile(null)).toBe(false)
+    expect(hasShownFile(onePane(n))).toBe(false)
+    expect(hasShownFile(onePane(a))).toBe(false)
+    expect(hasShownFile(onePane(f))).toBe(true)
+    expect(hasShownFile(activateTab(onePane(f, a), a))).toBe(false)
+    expect(hasShownFile(activateTab(onePane(f, a), f))).toBe(true)
+  })
+
+  it('follows visible panes across splits and zoom', () => {
+    const split = placeTab(splitPane(onePane(f), 'p1', 'right', 'p2'), a, 'p2')
+    expect(hasShownFile(split)).toBe(true)
+    // Zooming the terminal pane hides the file pane.
+    expect(hasShownFile(toggleZoom(split))).toBe(false)
+    // Zooming the file pane keeps it shown.
+    expect(hasShownFile(toggleZoom(focusPane(split, 'p1')))).toBe(true)
+  })
+})
+
+describe('hasOpenedTabs', () => {
+  it('is false for nothing or a single new tab, and true for anything else', () => {
+    expect(hasOpenedTabs(null)).toBe(false)
+    expect(hasOpenedTabs(onePane(n))).toBe(false)
+    expect(hasOpenedTabs(onePane(n, m))).toBe(true)
+    expect(hasOpenedTabs(onePane(f))).toBe(true)
+    expect(hasOpenedTabs(onePane(a))).toBe(true)
   })
 })
 

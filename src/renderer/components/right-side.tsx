@@ -27,13 +27,15 @@ import { reducedMotion } from './tasks/fly'
 import type { ShownRow } from './use-main-row'
 import { Workspace } from './workspace'
 
+type SlideState = Pick<ShownRow, 'left' | 'right' | 'panes' | 'tree'>
+
 /** Whether the right side slides in or out beside the left one as `before` gives way to `now`. */
-function sideSlides(before: ShownRow, now: ShownRow): boolean {
+function sideSlides(before: SlideState, now: SlideState): boolean {
   return before.left && now.left && before.right !== now.right
 }
 
 /** Whether the file tree does beside the panes. */
-function treeSlides(before: ShownRow, now: ShownRow): boolean {
+function treeSlides(before: SlideState, now: SlideState): boolean {
   return (
     before.left === now.left &&
     before.right &&
@@ -103,7 +105,7 @@ function useSlides(now: ShownRow): {
     last: now,
     leaving: null,
   })
-  const keys = ['left', 'right', 'panes', 'tree'] as const
+  const keys = ['left', 'right', 'panes', 'tree', 'file'] as const
   if (keys.some((key) => last[key] !== now[key])) {
     setView({
       last: now,
@@ -117,11 +119,11 @@ function useSlides(now: ShownRow): {
   }
   const drawn = leaving ?? now
 
-  const before = useRef(now)
+  const before = useRef<SlideState>(now)
   const { left: isLeft, right: isRight, panes: hasPanes, tree: hasTree } = now
   useLayoutEffect(() => {
     const was = before.current
-    const is = { left: isLeft, right: isRight, panes: hasPanes, tree: hasTree }
+    const is: SlideState = { left: isLeft, right: isRight, panes: hasPanes, tree: hasTree }
     before.current = is
     const onOut = () => setView((view) => ({ ...view, leaving: null }))
     if (sideSlides(was, is)) slide(side.current, is.right, onOut)
@@ -335,7 +337,7 @@ export function RightSide({
             folder={folder}
             layout={layout}
             besideLeft={drawn.left}
-            button={folder !== null && !drawn.tree}
+            button={drawn.file && !hasTree}
           />
           <WidthBubble ref={panesBubble} shown={held === 'panes'} />
         </div>
@@ -361,9 +363,9 @@ export function RightSide({
           </FilePanel>
         </div>
       )}
-      {folder !== null && (
+      {folder !== null && drawn.file && (
         <div className="absolute top-0 right-3 z-20 flex h-13 items-center [app-region:no-drag]">
-          <FilePanelToggle shown={shown.tree} />
+          <FilePanelToggle shown={hasTree} />
         </div>
       )}
     </div>

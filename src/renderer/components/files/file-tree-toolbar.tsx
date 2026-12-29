@@ -11,20 +11,32 @@ import { useMessages } from '../../lib/messages'
 import { layoutIn, useAppStore } from '../../store/app-store'
 import { folderTree } from '../../store/files-store'
 import { lookAtFolder } from '../../store/folder-listing'
-import { shownTab, tabTarget } from '../../store/pane-layout'
+import { paneBoxes, tabTarget } from '../../store/pane-layout'
 import { tabStrip } from '../../store/session-order'
 import { Icon } from '../icon'
 import { BUTTON_CLASS, NavigationButton } from '../navigation-button'
 import { Button } from '../ui/button'
 
-/** The file of a folder that the focused pane shows, by its path; `null` while it shows none of them. */
+/** The file of a folder that a shown pane shows, focused one first, by its path; `null` while none does. */
 function useShownFile(folder: PanelFolder): string | null {
   return useAppStore((state) => {
     const layout = layoutIn(state, tabStrip(folder))
-    const tab = layout === null ? null : shownTab(layout)
-    const target = tab === null ? null : tabTarget(tab)
-    if (target?.kind !== 'file' || target.folder !== folderKey(folder)) return null
-    return isOutsidePath(target.path) ? null : target.path
+    if (layout === null) return null
+    const visible = paneBoxes(layout)
+    for (const paneId of layout.recent) {
+      if (!visible.has(paneId)) continue
+      const tab = layout.panes[paneId]?.active
+      if (tab == null) continue
+      const target = tabTarget(tab)
+      if (
+        target.kind === 'file' &&
+        target.folder === folderKey(folder) &&
+        !isOutsidePath(target.path)
+      ) {
+        return target.path
+      }
+    }
+    return null
   })
 }
 

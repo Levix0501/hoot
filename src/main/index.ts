@@ -1771,7 +1771,7 @@ function startWithDatabase(database: DatabaseSync): void {
   })
   folderOfFile = (file) => fileOpener.folderOf(file)
   /** The panels the window shows; those left open until it says so itself. */
-  let shownPanels: ShownPanels = { sidebar: sidebar.open, files: filePanel.layout.open }
+  let shownPanels: ShownPanels = { sidebar: sidebar.open, files: false }
   registerIpc({
     getWindow,
     fileOpener,

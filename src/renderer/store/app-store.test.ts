@@ -1,0 +1,386 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PanelFolder, ReadFileResult } from '../../shared/files'
+import type { Project } from '../../shared/ipc'
+
+const { api } = vi.hoisted(() => {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('HTMLElement', EventTarget)
+  vi.stubGlobal('customElements', { get: () => undefined, define: () => {} })
+  vi.stubGlobal(
+    'document',
+    Object.assign(new EventTarget(), {
+      activeElement: null,
+      body: null,
+      querySelector: () => null,
+    }),
+  )
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+    clear: () => storage.clear(),
+  })
+  return {
+    api: {
+      platform: 'darwin',
+      testHooks: false,
+      readFile: vi
+        .fn<(folder: PanelFolder, path: string) => Promise<ReadFileResult>>()
+        .mockResolvedValue({
+          kind: 'text',
+          content: 'hello',
+          version: { mtimeMs: 1, size: 5 },
+          bom: false,
+        }),
+      writeFile: vi.fn<() => Promise<unknown>>(),
+      watchFiles: vi.fn<() => void>(),
+      onFilesChanged: vi.fn<() => void>(),
+      setFilePanelOpen: vi.fn<(open: boolean) => void>(),
+      setFileTreeWidth: vi.fn<(width: number) => void>(),
+      setSidebarProject: vi.fn<(root: string) => void>(),
+      setSessionTabs: vi.fn<(tabs: string[]) => void>(),
+      noteSessionUnread: vi.fn<() => void>(),
+      closeSession: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      getFontSettings: vi.fn<() => Promise<unknown>>().mockResolvedValue({}),
+      onFontSettingsChanged: vi.fn<() => void>(),
+    },
+  }
+})
+
+vi.mock('../lib/api', () => ({ api }))
+vi.mock('../lib/toast', () => ({
+  toast: {
+    error: vi.fn<() => void>(),
+    warning: vi.fn<() => void>(),
+    info: vi.fn<() => void>(),
+    dismiss: vi.fn<() => void>(),
+  },
+}))
+vi.mock('../files/folder-tree', () => ({
+  FolderTree: class {
+    isNamingNewEntry = false
+    expandedFolders = () => ['']
+    refresh = () => {}
+    refreshExpanded = () => {}
+    follow = async () => {}
+  },
+}))
+vi.mock('../terminal/session-terminal', () => ({
+  createSessionTerminal: () => ({
+    terminal: {
+      cols: 80,
+      rows: 24,
+      element: null,
+      textarea: null,
+      onData: () => {},
+      onBinary: () => {},
+      onTitleChange: () => {},
+      dispose: () => {},
+      blur: () => {},
+      write: (_data: string, cb?: () => void) => cb?.(),
+      resize: () => {},
+      reset: () => {},
+      clearTextureAtlas: () => {},
+    },
+    fit: { proposeDimensions: () => undefined },
+    programStatus: {
+      agentRested: () => {},
+      foregroundChanged: () => {},
+      takeOver: () => {},
+    },
+    parsingOutput: () => false,
+  }),
+  setTerminalColorScheme: () => {},
+  setTerminalFont: () => {},
+  setTerminalInputEnabled: () => {},
+  systemColorScheme: () => 'light',
+}))
+vi.mock('./chat-view-store', () => ({
+  chatField: () => null,
+  forgetChat: () => {},
+  toggleChat: () => {},
+  watchTerminal: () => {},
+}))
+vi.mock('./remote-store', () => ({
+  useRemoteStore: { getState: () => ({ remote: null }), subscribe: () => () => {} },
+}))
+vi.mock('./work-queue-store', () => ({ startWorkQueue: async () => {} }))
+
+import { fileTreeShown, layoutIn, useAppStore, type UiSession } from './app-store'
+import { useBrowserStore } from './browser-store'
+import { useFilesStore } from './files-store'
+import { emptyHistory } from './page-history'
+import { layoutTabs, shownTab, tabTarget } from './pane-layout'
+
+const projectA: Project = {
+  id: 1,
+  name: 'Alpha',
+  root: '/work/alpha',
+  icon: null,
+}
+const projectB: Project = {
+  id: 2,
+  name: 'Beta',
+  root: '/work/beta',
+  icon: null,
+}
+const folderA: PanelFolder = { projectRoot: projectA.root, worktreePath: null }
+const worktreeA: PanelFolder = { projectRoot: projectA.root, worktreePath: '/work/alpha-wt' }
+
+function agentSession(id: string, folder: PanelFolder): UiSession {
+  return {
+    id,
+    projectRoot: folder.projectRoot,
+    worktreePath: folder.worktreePath,
+    savedSessionId: null,
+    toolId: 'claude',
+    agentId: null,
+    providerId: null,
+    issueId: null,
+    status: 'running',
+    exit: null,
+    title: '',
+    program: null,
+    workingSince: null,
+    attention: null,
+    turns: [],
+    failure: null,
+    programStatus: null,
+    unread: false,
+    stateSince: 1,
+    firstMessagePending: false,
+    offline: false,
+    customName: null,
+    createdAt: 1,
+  }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  useFilesStore.setState({
+    layout: { open: true, treeWidth: 250 },
+    shown: null,
+    folders: {},
+    discarding: null,
+    deleting: null,
+    renaming: null,
+  })
+  useBrowserStore.setState({ tabs: [] })
+  useAppStore.setState({
+    opened: true,
+    projects: [projectA, projectB],
+    worktrees: {
+      [projectA.root]: [
+        {
+          path: worktreeA.worktreePath!,
+          name: 'wt',
+          displayName: 'wt',
+          branch: 'feat/wt',
+          issueId: null,
+          createdAt: 1,
+          innerMembers: [],
+          locked: false,
+          lockReason: null,
+          missing: false,
+          deleting: false,
+        },
+      ],
+    },
+    knownWorktrees: {},
+    projectFolders: {},
+    sessions: [],
+    savedSessions: [],
+    layouts: {},
+    rowSides: {},
+    columns: 4,
+    sidebarOpen: true,
+    floating: null,
+    currentPage: null,
+    history: emptyHistory,
+    sidebarProject: projectA.root,
+  })
+})
+
+describe('default right side and file tree following files', () => {
+  it('starts a folder row with a single new tab on the right and hides the file tree', () => {
+    useAppStore.getState().showStart(folderA)
+    const state = useAppStore.getState()
+    const layout = layoutIn(state, projectA.root)
+    expect(state.currentPage).toEqual({ kind: 'start', folder: folderA })
+    expect(layout).not.toBeNull()
+    const tabs = layoutTabs(layout!)
+    expect(tabs).toHaveLength(1)
+    expect(tabTarget(tabs[0]!).kind).toBe('new-tab')
+    expect(fileTreeShown(state)).toBe(false)
+  })
+
+  it('shows the file tree when a file tab opens, hides it on non-file tabs, and remembers toggles', () => {
+    const app = useAppStore.getState()
+    app.showStart(folderA)
+
+    // Opening a file replaces the default new tab and shows the file tree by default.
+    app.openFile(folderA, 'README.md', { focus: true })
+    let state = useAppStore.getState()
+    const fileOnly = layoutTabs(layoutIn(state, projectA.root)!)
+    expect(fileOnly).toHaveLength(1)
+    expect(tabTarget(fileOnly[0]!).kind).toBe('file')
+    expect(fileTreeShown(state)).toBe(true)
+
+    // Switching to a new tab hides the file tree without losing the user's open preference.
+    app.openNewTab(folderA)
+    state = useAppStore.getState()
+    expect(fileTreeShown(state)).toBe(false)
+    expect(useFilesStore.getState().layout.open).toBe(true)
+
+    // Toggling the file tree on a non-file tab does nothing.
+    app.toggleFileTree()
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+    expect(useFilesStore.getState().layout.open).toBe(true)
+    expect(api.setFilePanelOpen).not.toHaveBeenCalled()
+
+    // Switching back to the file tab shows the file tree again.
+    app.selectTab(projectA.root, fileOnly[0]!)
+    expect(fileTreeShown(useAppStore.getState())).toBe(true)
+
+    // Manually hiding the file tree is remembered across tab switches.
+    app.toggleFileTree()
+    expect(useFilesStore.getState().layout.open).toBe(false)
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+    expect(api.setFilePanelOpen).toHaveBeenCalledWith(false)
+
+    app.openBrowser(folderA, 'https://example.com', { focus: true })
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+
+    app.selectTab(projectA.root, fileOnly[0]!)
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+
+    // Toggling it back open shows it again.
+    app.toggleFileTree()
+    expect(useFilesStore.getState().layout.open).toBe(true)
+    expect(fileTreeShown(useAppStore.getState())).toBe(true)
+
+    // Showing a project page hides the file tree; returning to the file brings it back.
+    app.showTasks()
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+    app.selectTab(projectA.root, fileOnly[0]!)
+    expect(fileTreeShown(useAppStore.getState())).toBe(true)
+  })
+
+  it('collapses both the right side and the file tree when closing the last file tab', async () => {
+    const app = useAppStore.getState()
+    app.showStart(folderA)
+    app.openFile(folderA, 'README.md', { focus: true })
+    expect(fileTreeShown(useAppStore.getState())).toBe(true)
+
+    const fileTab = shownTab(layoutIn(useAppStore.getState(), projectA.root)!)!
+    app.closeTab(projectA.root, fileTab)
+    await vi.waitFor(() => {
+      expect(layoutIn(useAppStore.getState(), projectA.root)).toBeNull()
+    })
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+    expect(useAppStore.getState().currentPage).toEqual({ kind: 'start', folder: folderA })
+  })
+
+  it('hides the right side when the last tab closes and stays collapsed until reopened', () => {
+    const app = useAppStore.getState()
+    app.showStart(folderA)
+    const defaultTab = shownTab(layoutIn(useAppStore.getState(), projectA.root)!)!
+
+    app.closeTab(projectA.root, defaultTab)
+    expect(layoutIn(useAppStore.getState(), projectA.root)).toBeNull()
+
+    // Returning to the row does not spawn another default new tab.
+    app.showSidebarProject(projectB.root)
+    app.showSidebarProject(projectA.root)
+    expect(layoutIn(useAppStore.getState(), projectA.root)).toBeNull()
+
+    // Toggling the right side back open creates one fresh new tab.
+    app.toggleRightSide()
+    const reopened = layoutTabs(layoutIn(useAppStore.getState(), projectA.root)!)
+    expect(reopened).toHaveLength(1)
+    expect(tabTarget(reopened[0]!).kind).toBe('new-tab')
+  })
+
+  it('reuses a hidden single default new tab instead of stacking a second one on Cmd+T', () => {
+    const app = useAppStore.getState()
+    app.showStart(folderA)
+    app.toggleRightSide()
+    expect(useAppStore.getState().rowSides[projectA.root]?.closed).toBe(true)
+
+    app.openNewTab(folderA)
+    const tabs = layoutTabs(layoutIn(useAppStore.getState(), projectA.root)!)
+    expect(tabs).toHaveLength(1)
+    expect(tabTarget(tabs[0]!).kind).toBe('new-tab')
+    expect(useAppStore.getState().rowSides[projectA.root]?.closed).toBe(false)
+  })
+
+  it('leaves an empty worktree when its only session closes and only the default new tab is open', async () => {
+    const mainSession = agentSession('s-main', folderA)
+    const wtSession = agentSession('s-wt', worktreeA)
+    useAppStore.setState({ sessions: [mainSession, wtSession] })
+
+    const app = useAppStore.getState()
+    app.selectSession(mainSession.id)
+    app.selectSession(wtSession.id)
+    expect(layoutTabs(layoutIn(useAppStore.getState(), worktreeA.worktreePath!)!)).toHaveLength(1)
+
+    await app.closeSession(wtSession.id)
+    expect(useAppStore.getState().currentPage).toEqual({
+      kind: 'session',
+      sessionId: mainSession.id,
+    })
+  })
+
+  it('stays in a worktree when its only session closes if a real tab is open on the right', async () => {
+    const mainSession = agentSession('s-main', folderA)
+    const wtSession = agentSession('s-wt', worktreeA)
+    useAppStore.setState({ sessions: [mainSession, wtSession] })
+
+    const app = useAppStore.getState()
+    app.selectSession(mainSession.id)
+    app.selectSession(wtSession.id)
+    app.openFile(worktreeA, 'notes.md', { focus: false })
+    app.selectSession(wtSession.id)
+
+    await app.closeSession(wtSession.id)
+    expect(useAppStore.getState().currentPage).toEqual({ kind: 'start', folder: worktreeA })
+  })
+
+  it('replaces the default new tab when a session opens a web page beside itself', () => {
+    const session = agentSession('s-1', folderA)
+    useAppStore.setState({ sessions: [session] })
+    const app = useAppStore.getState()
+    app.selectSession(session.id)
+
+    const result = app.openBesideSession(session.id, 'http://localhost:3000')
+    expect(result?.opened).toBe(true)
+    const state = useAppStore.getState()
+    // Focus stays on the left session while the right side shows the opened page.
+    expect(state.currentPage).toEqual({ kind: 'session', sessionId: session.id })
+    const tabs = layoutTabs(layoutIn(state, projectA.root)!)
+    expect(tabs).toHaveLength(1)
+    expect(tabTarget(tabs[0]!).kind).toBe('browser')
+  })
+
+  it('toggles a floating file tree in a narrow window only while a file tab is shown', () => {
+    useAppStore.setState({ columns: 3 })
+    const app = useAppStore.getState()
+    app.showStart(folderA)
+
+    app.toggleFileTree()
+    expect(useAppStore.getState().floating).toBeNull()
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+
+    app.openFile(folderA, 'README.md', { focus: true })
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+
+    app.toggleFileTree()
+    expect(useAppStore.getState().floating).toBe('files')
+    expect(fileTreeShown(useAppStore.getState())).toBe(true)
+
+    app.toggleFileTree()
+    expect(useAppStore.getState().floating).toBeNull()
+    expect(fileTreeShown(useAppStore.getState())).toBe(false)
+  })
+})

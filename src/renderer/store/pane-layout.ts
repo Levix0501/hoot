@@ -734,6 +734,23 @@ export function shownTab(layout: PaneLayout): PaneTab | null {
   return layout.panes[focusedPane(layout)]?.active ?? null
 }
 
+/** Whether any pane shown in `layout` currently shows a file tab. */
+export function hasShownFile(layout: PaneLayout | null): boolean {
+  if (layout === null) return false
+  for (const paneId of paneBoxes(layout).keys()) {
+    const active = layout.panes[paneId]?.active
+    if (active != null && tabTarget(active).kind === 'file') return true
+  }
+  return false
+}
+
+/** Whether `layout` holds anything beyond a single new tab. */
+export function hasOpenedTabs(layout: PaneLayout | null): boolean {
+  if (layout === null) return false
+  const tabs = layoutTabs(layout)
+  return tabs.length > 1 || tabs.some((tab) => !isNewTab(tab))
+}
+
 /**
  * The tab to show once `tab`, shown before, has gone with the layout going
  * from `before` to `after`: the one its pane shows now, or, once its pane

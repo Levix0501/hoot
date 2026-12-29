@@ -26,8 +26,8 @@ export class FilePanelStore {
       clearInvalidConfig: true,
     })
     this.current = {
-      // Hidden until it is shown for the first time.
-      open: this.config.get('filePanelOpen') === true,
+      // Shown once a file tab is shown, until the user hides it.
+      open: this.config.get('filePanelOpen') !== false,
       treeWidth: fileTreeWidthWithin(this.config.get('fileTreeWidth')),
     }
   }

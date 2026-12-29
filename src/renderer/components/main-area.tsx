@@ -44,7 +44,9 @@ function RowSidesPage({ strip, folder }: MainRow) {
     <>
       {folder !== null && shown.left && <LeftSide folder={folder} />}
       <RightSide strip={strip} folder={folder} layout={layout} shown={shown} />
-      {folder !== null && <FloatingFilePanel folder={folder} docked={shown.tree} />}
+      {folder !== null && (
+        <FloatingFilePanel folder={folder} docked={shown.tree} allowed={shown.file} />
+      )}
     </>
   )
 }

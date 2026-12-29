@@ -30,11 +30,11 @@ export interface ShownSides {
 /**
  * Which of a row's sides are on screen in a main area that has `columns` of
  * the window's (see `window-columns.ts`), and whether the file tree is. The
- * right side is while the user has not closed it and there is something in it:
- * panes, or the file tree. Each pane beside another takes a column of its own.
- * Where there are too few for the panes beside the left side, the side the
- * user is on shows alone. A zoomed pane leaves the left one no room. The tree
- * has the column that is left, if any.
+ * right side is while the user has not closed it and there are panes in it.
+ * Each pane beside another takes a column of its own. Where there are too few
+ * for the panes beside the left side, the side the user is on shows alone. A
+ * zoomed pane leaves the left one no room. The tree has the column that is
+ * left, if any, while it follows a shown file tab.
  */
 export function shownSides(
   sides: RowSides | undefined,
@@ -43,7 +43,7 @@ export function shownSides(
     folder: boolean
     /** How many of its panes lie side by side; none without tabs. */
     panes: number
-    /** Whether the user has the file tree open. */
+    /** Whether the file tree wants to show: open and following a shown file tab. */
     tree: boolean
     zoomed: boolean
   },
@@ -51,10 +51,9 @@ export function shownSides(
 ): ShownSides {
   if (!row.folder) return { left: false, right: true, tree: false }
   const onlyLeft = { left: true, right: false, tree: false }
-  if (sides?.closed === true) return onlyLeft
+  if (sides?.closed === true || row.panes === 0) return onlyLeft
   if (row.zoomed) return { left: false, right: true, tree: row.tree && columns >= 2 }
   const tree = row.tree && columns >= 2 + row.panes
-  if (row.panes === 0) return tree ? { left: true, right: true, tree } : onlyLeft
   if (columns >= 1 + row.panes) return { left: true, right: true, tree }
   return sides?.onRight === true ? { left: false, right: true, tree: false } : onlyLeft
 }

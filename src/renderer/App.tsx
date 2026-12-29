@@ -25,13 +25,14 @@ import { SettingsView, settingsCardTop } from './components/settings/settings-vi
 import { sidebarWidthStyle } from './components/sidebar-resize-handle'
 import { SidebarProvider } from './components/ui/sidebar'
 import { TooltipProvider } from './components/ui/tooltip'
+import { useFileTreeShown } from './components/use-main-row'
 import { WindowNavigation } from './components/window-navigation'
 import { api } from './lib/api'
 import { useMarkdownDrops } from './lib/markdown-drops'
 import { useMessages } from './lib/messages'
 import { sessionShortcut } from '../shared/session-shortcuts'
 import { Toasts } from './lib/toast'
-import { fileTreeShown, focusAfterOverlay, sidebarShown, useAppStore } from './store/app-store'
+import { focusAfterOverlay, sidebarShown, useAppStore } from './store/app-store'
 import { useFilesStore } from './store/files-store'
 import { isSettingsPage } from './store/page-history'
 import { besideSidebar, sidebarDocks } from './store/window-columns'
@@ -88,7 +89,7 @@ export function App() {
   const sidebarEdgeDragging = useAppStore((state) => state.sidebarEdgeDragging)
   const columns = useAppStore((state) => state.columns)
   const treeOpen = useFilesStore((state) => state.layout.open)
-  const filesShown = useAppStore(fileTreeShown)
+  const filesShown = useFileTreeShown()
   const settingsShown = useAppStore((state) => isSettingsPage(state.currentPage))
   useEffect(() => {
     void initialize()

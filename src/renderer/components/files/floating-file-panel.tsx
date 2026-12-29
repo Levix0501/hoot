@@ -9,11 +9,21 @@ import { FilePanel, FilePanelToggle } from './file-panel'
 /**
  * The file tree of the folder shown where the window has no column for it: a
  * card over the main area's right end, which slides in from the window's edge
- * when it is asked for, and out again once a file was picked in it. In its
- * column again (`docked`), it is not here.
+ * when it is asked for while a file tab shows (`allowed`), and out again once
+ * a file was picked in it or no file tab shows. In its column again
+ * (`docked`), it is not here.
  */
-export function FloatingFilePanel({ folder, docked }: { folder: PanelFolder; docked: boolean }) {
-  const shown = useAppStore((state) => state.floating === 'files') && !docked
+export function FloatingFilePanel({
+  folder,
+  docked,
+  allowed,
+}: {
+  folder: PanelFolder
+  docked: boolean
+  allowed: boolean
+}) {
+  const floatingFiles = useAppStore((state) => state.floating === 'files')
+  const shown = floatingFiles && allowed && !docked
   const closeFloating = useAppStore((state) => state.closeFloating)
   const treeWidth = useFilesStore((state) => state.layout.treeWidth)
   const card = useRef<HTMLDivElement>(null)
@@ -22,10 +32,10 @@ export function FloatingFilePanel({ folder, docked }: { folder: PanelFolder; doc
   if (drawn !== shown && (shown || docked)) setDrawn(shown)
 
   useLayoutEffect(() => slide(card.current, shown, () => setDrawn(false)), [shown])
-  // It got its column without the window changing, as once the last tab beside it closed.
+  // It got its column without the window changing, or no file tab shows any more.
   useEffect(() => {
-    if (docked) closeFloating()
-  }, [docked, closeFloating])
+    if (floatingFiles && (docked || !allowed)) closeFloating()
+  }, [floatingFiles, docked, allowed, closeFloating])
 
   if (!drawn) return null
   return (

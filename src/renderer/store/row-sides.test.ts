@@ -24,9 +24,9 @@ const shown = (sides: RowSides | undefined, of: ReturnType<typeof row>, columns:
 }
 
 describe('shownSides', () => {
-  it('shows both sides once there is something on the right', () => {
+  it('shows both sides once there are panes on the right, and never the tree alone', () => {
     expect(shown(undefined, row(), 3)).toBe('left right')
-    expect(shown({}, row({ panes: 0, tree: true }), 3)).toBe('left right tree')
+    expect(shown({}, row({ panes: 0, tree: true }), 3)).toBe('left')
     expect(shown(undefined, row({ panes: 0 }), 3)).toBe('left')
   })
 
@@ -54,7 +54,7 @@ describe('shownSides', () => {
     expect(shown(onRight, row({ tree: true }), 3)).toBe('left right tree')
     expect(shown(onRight, row({ tree: true }), 2)).toBe('left right')
     expect(shown(onRight, row({ tree: true }), 1)).toBe('right')
-    expect(shown(onRight, row({ panes: 0, tree: true }), 2)).toBe('left right tree')
+    expect(shown(onRight, row({ panes: 0, tree: true }), 2)).toBe('left')
     expect(shown(onRight, row({ panes: 0, tree: true }), 1)).toBe('left')
   })
 

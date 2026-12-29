@@ -964,7 +964,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
   }
 
   return {
-    layout: { open: false, treeWidth: FILE_TREE_WIDTH.default },
+    layout: { open: true, treeWidth: FILE_TREE_WIDTH.default },
     shown: null,
     folders: {},
     discarding: null,

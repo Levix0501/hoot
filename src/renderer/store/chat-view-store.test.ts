@@ -2,8 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatViewEvent, ChatViewRow, ChatViewSendResult } from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
 
-/** The input box of the session's agent, and what it does with what is sent. */
-const box = { text: '' as string | null, takes: true, sends: 'sent' as ChatViewSendResult }
+/** The input box of the session's agent, what it does with what is sent, and what it has yet to read as it is stopped. */
+const box = {
+  text: '' as string | null,
+  takes: true,
+  sends: 'sent' as ChatViewSendResult,
+  unread: '',
+}
 let tell: (sessionId: string, events: ChatViewEvent[]) => void = () => {}
 let listed: Promise<Record<string, ChatViewState>> = Promise.resolve({})
 
@@ -30,6 +35,7 @@ const api = {
   sendChatViewMessage: vi.fn<(sessionId: string, text: string) => Promise<ChatViewSendResult>>(
     async () => box.sends,
   ),
+  stopChatView: async () => box.unread,
 }
 const toast = { error: vi.fn<(title: string, options: object) => void>() }
 
@@ -50,6 +56,7 @@ const {
   showEarlier,
   showsChat,
   startChatViews,
+  stopChatTurn,
   toggleChat,
   useChatViews,
 } = await import('./chat-view-store')
@@ -79,7 +86,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.assign(box, { text: '', takes: true, sends: 'sent' })
+  Object.assign(box, { text: '', takes: true, sends: 'sent', unread: '' })
   listed = Promise.resolve({})
   useChatViews.setState({ views: {}, shown: [], drafts: {} })
   startChatViews()
@@ -254,6 +261,26 @@ describe('a message sent', () => {
     expect(sending()).toEqual([])
   })
 
+  it('is told from others on their way by its text', async () => {
+    await shownAsChat()
+    const send = (text: string) => {
+      setChatDraft(ID, text)
+      sendChatMessage(ID)
+    }
+    // No conversation has that as a message.
+    send('/compact')
+    send('Second')
+    tell(ID, [{ type: 'queued', texts: ['Second'] }])
+    expect(sending()).toEqual(['/compact'])
+    // One that waited comes into the conversation.
+    send('Third')
+    tell(ID, [rows(row('Second')), { type: 'queued', texts: [] }])
+    expect(sending()).toEqual(['/compact', 'Third'])
+    // One that reads otherwise there is the first.
+    tell(ID, [rows(row('Greet Ada.'))])
+    expect(sending()).toEqual(['Third'])
+  })
+
   it('is not one of spaces alone', async () => {
     await shownAsChat()
     setChatDraft(ID, ' \n')
@@ -280,5 +307,17 @@ describe('a message sent', () => {
     setChatDraft(ID, 'Second @/me/b.png')
     await settled()
     expect(draft()).toBe('First\nSecond @/me/a.png @/me/b.png')
+  })
+})
+
+describe('stopping', () => {
+  it('puts what the agent gives back unread before what the user is writing', async () => {
+    await shownAsChat()
+    setChatDraft(ID, 'Third')
+    await stopChatTurn(ID)
+    expect(draft()).toBe('Third')
+    box.unread = 'First\n\nSecond @/me/a.png'
+    await stopChatTurn(ID)
+    expect(draft()).toBe('First\n\nSecond\n\nThird @/me/a.png')
   })
 })

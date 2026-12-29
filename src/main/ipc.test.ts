@@ -808,7 +808,7 @@ const chatViews = {
   draft: vi.fn<(id: string) => Promise<string | null>>(async () => 'half'),
   setDraft: vi.fn<(id: string, text: string) => Promise<boolean>>(async () => true),
   send: vi.fn<(id: string, text: string) => Promise<string>>(async () => 'sent'),
-  stop: vi.fn<(id: string) => Promise<void>>(async () => {}),
+  stop: vi.fn<(id: string) => Promise<string>>(async () => 'unread'),
   answer: vi.fn<(id: string, askId: number, answer: unknown) => void>(),
   commands: vi.fn<(id: string) => Promise<unknown[]>>(async () => [{ name: 'compact' }]),
 }
@@ -1446,7 +1446,7 @@ describe('the sessions shown as a chat', () => {
     expect(await invoke(IpcChannel.getChatViewDraft, 's1')).toBe('half')
     expect(await invoke(IpcChannel.setChatViewDraft, 's1', 'more')).toBe(true)
     expect(await invoke(IpcChannel.sendChatViewMessage, 's1', 'Hello')).toBe('sent')
-    say(IpcChannel.stopChatView, 's1')
+    expect(await invoke(IpcChannel.stopChatView, 's1')).toBe('unread')
     say(IpcChannel.answerChatView, 's1', 3, { allow: true, answers: { 'Which?': 'This' } })
     expect(await invoke(IpcChannel.listChatViewCommands, 's1')).toEqual([{ name: 'compact' }])
     expect(chatViews.open).toHaveBeenCalledExactlyOnceWith('s1', 400)

@@ -78,6 +78,8 @@ export interface PtySessionMetadata {
   codexServer?: CodexServer
   /** For an OpenCode session attached to a server of Hoot's, that server. */
   openCodeServer?: OpenCodeAttachment
+  /** For a Pi session, that Hoot's extension in it can show it as a chat, which that of an earlier Hoot cannot. */
+  chatView?: true
 }
 
 export interface PtySpawnRequest {

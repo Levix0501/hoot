@@ -1000,6 +1000,7 @@ export async function resolveLaunch(
       env,
       ...(codex !== null && { codexServer: codex.server }),
       ...(openCodeServer !== null && { openCodeServer }),
+      ...(tool.id === 'pi' && { chatView: true }),
       ...(settingsPaths.length === 0
         ? {}
         : { cleanup: removeSettings, cleanupPaths: settingsPaths }),

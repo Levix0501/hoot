@@ -13,8 +13,9 @@
  *   session's Claude Code, Codex or Antigravity CLI, or a message the plugin
  *   Hoot gives the session's OpenCode, or the extension it gives its Pi,
  *   tells of, from a `HookEventReport`.
- * - `POST /chat-view/next`: what the plugin of the session's chat view is to
- *   do next, which Hoot answers once there is something (see `ChatViews`).
+ * - `POST /chat-view/next`: what the plugin of the session's chat view, or
+ *   the extension Hoot gives its Pi, is to do next, which Hoot answers once
+ *   there is something (see `ChatViews`).
  * - `POST /chat-view/events`: what that plugin tells of the conversation.
  * - `POST /chat-view/asks`: the user's answer to what the session's Claude
  *   Code asks to be allowed, given in the chat view, from a

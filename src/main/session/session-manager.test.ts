@@ -81,7 +81,7 @@ function setup(
 
 const request = (
   id: string,
-  toolId: 'shell' | 'claude' | 'codex' | 'opencode' = 'shell',
+  toolId: 'shell' | 'claude' | 'codex' | 'opencode' | 'pi' = 'shell',
   projectRoot = '/work/project',
   worktreePath: string | null = null,
   issueId: number | null = null,
@@ -285,6 +285,21 @@ describe('SessionManager', () => {
     expect(added.map(({ chatView }) => chatView)).toEqual([true, undefined])
     expect(next.codexServerOf('s1')).toEqual(codexServer)
     expect(next.codexServerOf('s4')).toBeNull()
+  })
+
+  it('knows that a Pi session can be shown as a chat, and has the host keep it', async () => {
+    const { host, manager } = setup({
+      resolveLaunch: async (toolId) => ({ file: toolId, args: [], env: {}, chatView: true }),
+    })
+    expect(await manager.start(request('s1', 'pi'))).toMatchObject({ chatView: true })
+    expect(host.spawned[0]?.meta).toMatchObject({ chatView: true })
+
+    // Not one an earlier Hoot started.
+    const { added } = setup().manager.restore([
+      daemonSession('s1', { meta: { toolId: 'pi', chatView: true } }),
+      daemonSession('s2', { meta: { toolId: 'pi' } }),
+    ])
+    expect(added.map(({ chatView }) => chatView)).toEqual([true, undefined])
   })
 
   it('runs any number of sessions at once, in the same project and in others', async () => {

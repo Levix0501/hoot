@@ -663,7 +663,7 @@ const asks = () => hoot.chatViews.list()['gamma-session']?.asks ?? []
 const connect = () =>
   hoot.chatViews.next(
     'gamma-session',
-    { connection: null, view: null },
+    { tool: 'claude', connection: null, view: null },
     new AbortController().signal,
   )
 

@@ -6,9 +6,11 @@
 // starts, with `-e`, and Pi runs it in the session's own process, TypeScript
 // and all, again each time the session goes on to another conversation. It
 // reports by running hoot's `hook` command with Hoot's own executable, as
-// hoot's launchers run hoot, with the input a Codex hook gives it. It prints
-// nothing, which Pi would show in its own screen, and changes nothing else in
-// Pi: given to a Pi Hoot did not start, it reports nothing.
+// hoot's launchers run hoot, with the input a Codex hook gives it. It also
+// has the page follow the conversation that can show the session as a chat
+// (see chat-view.ts). It prints nothing, which Pi would show in its own
+// screen, and changes nothing else in Pi: given to a Pi Hoot did not start,
+// it reports nothing.
 //
 // Hoot also gives it to each run of Pi that writes an issue for the Tasks
 // page's chat, whose HOOT_PI_READABLE names the folders the run may read in:
@@ -19,6 +21,7 @@ import { readFileSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { followChat, type PiChatApi } from './chat-view.ts'
 
 /**
  * The variable that names the file of the provider of the user's a session
@@ -66,7 +69,7 @@ export interface ToolBlock {
   readonly reason: string
 }
 
-/** What the extension uses of what Pi gives it. */
+/** What the extension uses of what Pi gives it, besides what the chat view does. */
 export interface PiApi {
   on(event: 'agent_start', handler: (event: unknown, context: PiContext) => void): void
   on(event: 'model_select', handler: (event: PiModelEvent, context: PiContext) => void): void
@@ -297,7 +300,7 @@ export function toolBlock(
   return { block: true, reason: `${given} is outside the folders you may look at.` }
 }
 
-export default function hoot(pi: PiApi): void {
+export default function hoot(pi: PiApi & PiChatApi): void {
   const env = process.env
   const session = registerSessionProvider(pi, env[HOOT_PI_PROVIDER])
   // A run that writes an issue, which is no session to report.
@@ -313,9 +316,9 @@ export default function hoot(pi: PiApi): void {
     })
     return
   }
-  const node = env.HOOT_NODE
-  const cli = env.HOOT_CLI
-  if (!node || !cli || !env.HOOT_SOCKET || !env.HOOT_SESSION_ID) return
+  const { HOOT_NODE: node, HOOT_CLI: cli, HOOT_SOCKET: socket, HOOT_SESSION_ID: id } = env
+  if (!node || !cli || !socket || !id) return
+  followChat(pi, socket, id)
   pi.on('agent_start', (_event, context) => {
     try {
       const report = messageReport(context)

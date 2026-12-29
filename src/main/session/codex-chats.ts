@@ -339,12 +339,14 @@ export class CodexChats implements SessionChats {
     return done === null ? 'refused' : 'sent'
   }
 
-  async stop(sessionId: string): Promise<void> {
+  async stop(sessionId: string): Promise<string> {
     const link = this.links.get(sessionId)
     const page = link?.page
-    if (link === undefined || page == null || page.turn === null) return
-    const params = { threadId: page.conversation.id, turnId: page.turn }
-    await this.request(link, 'turn/interrupt', params)
+    if (link !== undefined && page != null && page.turn !== null) {
+      const params = { threadId: page.conversation.id, turnId: page.turn }
+      await this.request(link, 'turn/interrupt', params)
+    }
+    return ''
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {

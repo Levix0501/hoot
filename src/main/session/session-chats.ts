@@ -20,22 +20,26 @@ export interface SessionChats {
   setDraft(sessionId: string, text: string): Promise<boolean>
   /** Sends a message, as one written in the session's terminal. */
   send(sessionId: string, text: string): Promise<ChatViewSendResult>
-  /** Stops the turn that runs, as Escape does in the terminal. */
-  stop(sessionId: string): Promise<void>
+  /**
+   * Stops the turn that runs, as Escape does in the terminal, and gives the
+   * messages the agent had yet to read where it gives them back, as Pi does;
+   * an empty text for none.
+   */
+  stop(sessionId: string): Promise<string>
   /** Gives the agent the user's answer to what it asked. */
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void
   /** The commands a session takes as messages that start with a slash. */
   commands(sessionId: string): Promise<ChatViewCommand[]>
 }
 
-/** The chat views of all sessions: those that one of `others` has, and the rest, which are Claude Code's. */
+/** The chat views of all sessions: those that one of `others` has, and the rest, which plugins have. */
 export function allChats(
-  claude: SessionChats,
+  plugins: SessionChats,
   others: readonly (SessionChats & { has(sessionId: string): boolean })[],
 ): SessionChats {
-  const of = (sessionId: string) => others.find((chats) => chats.has(sessionId)) ?? claude
+  const of = (sessionId: string) => others.find((chats) => chats.has(sessionId)) ?? plugins
   return {
-    list: () => Object.assign({}, ...[claude, ...others].map((chats) => chats.list())),
+    list: () => Object.assign({}, ...[plugins, ...others].map((chats) => chats.list())),
     open: (sessionId, rows) => of(sessionId).open(sessionId, rows),
     close: (sessionId) => of(sessionId).close(sessionId),
     draft: (sessionId) => of(sessionId).draft(sessionId),

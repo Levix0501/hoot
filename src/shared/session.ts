@@ -53,7 +53,8 @@ export interface SessionInfo {
   /**
    * Whether a session of this computer's other than a Claude Code one can be
    * shown as a chat once its agent is ready, as a Codex session with an app
-   * server of its own can, and an OpenCode session on Hoot's server.
+   * server of its own can, an OpenCode session on Hoot's server, and a Pi
+   * session with Hoot's extension.
    */
   chatView?: true
 }

@@ -340,11 +340,13 @@ export class OpenCodeChats implements SessionChats {
     }
   }
 
-  async stop(sessionId: string): Promise<void> {
+  async stop(sessionId: string): Promise<string> {
     const link = this.links.get(sessionId)
-    if (link === undefined || this.stateOf(link).turn === null) return
-    // What waits to be read is, as after Escape in the terminal.
-    await this.request(link.host, 'POST', `${pathOf(link.conversation!)}/interrupt?resume=true`)
+    if (link !== undefined && this.stateOf(link).turn !== null) {
+      // What waits to be read is, as after Escape in the terminal.
+      await this.request(link.host, 'POST', `${pathOf(link.conversation!)}/interrupt?resume=true`)
+    }
+    return ''
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {

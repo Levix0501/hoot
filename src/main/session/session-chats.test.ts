@@ -30,7 +30,10 @@ function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionC
       asked('send', ...given)
       return 'sent'
     },
-    stop: async (...given) => asked('stop', ...given),
+    stop: async (...given) => {
+      asked('stop', ...given)
+      return `unread by ${tool}`
+    },
     answer: (...given) => asked('answer', ...given),
     commands: async (...given) => {
       asked('commands', ...given)
@@ -39,7 +42,7 @@ function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionC
   }
 }
 
-it("has the chat views of an agent work with its sessions, and Claude Code's with all others", async () => {
+it('has the chat views of an agent work with its sessions, and those of the plugins with all others', async () => {
   const calls: unknown[][] = []
   const chats = allChats(fakeChats('claude', 'c1', calls), [
     { ...fakeChats('codex', 'x1', calls), has: (id) => id === 'x1' },
@@ -62,7 +65,7 @@ it("has the chat views of an agent work with its sessions, and Claude Code's wit
     expect(await chats.draft(id)).toBe(`a draft of ${tool}`)
     expect(await chats.setDraft(id, 'text')).toBe(true)
     expect(await chats.send(id, 'Go on.')).toBe('sent')
-    await chats.stop(id)
+    expect(await chats.stop(id)).toBe(`unread by ${tool}`)
     chats.answer(id, 3, { allow: true })
     expect(await chats.commands(id)).toEqual([])
     expect(calls).toEqual([

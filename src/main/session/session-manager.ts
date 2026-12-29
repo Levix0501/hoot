@@ -41,6 +41,8 @@ export interface SessionLaunch {
   codexServer?: CodexServer
   /** The server of Hoot's an OpenCode session is attached to, for one that is. */
   openCodeServer?: OpenCodeAttachment
+  /** See `PtySessionMetadata.chatView`. */
+  chatView?: true
 }
 
 /** The subset of the pty host client the session manager depends on. */
@@ -272,7 +274,7 @@ export class SessionManager extends EventEmitter<{
         status: daemon.status,
         exit,
         program: program === '' ? null : program,
-        ...((meta.codexServer || meta.openCodeServer) && { chatView: true }),
+        ...((meta.codexServer || meta.openCodeServer || meta.chatView) && { chatView: true }),
       }
       const record: SessionRecord = {
         info,
@@ -575,7 +577,7 @@ export class SessionManager extends EventEmitter<{
       record.cleanupPaths = launch.cleanupPaths ?? []
       record.codexServer = launch.codexServer ?? null
       record.openCodeServer = launch.openCodeServer ?? null
-      if (record.codexServer !== null || record.openCodeServer !== null) {
+      if (record.codexServer !== null || record.openCodeServer !== null || launch.chatView) {
         record.info = { ...record.info, chatView: true }
       }
       if (record.closing) throw new SessionError(messages().sessions.closedBeforeStart)
@@ -602,6 +604,7 @@ export class SessionManager extends EventEmitter<{
             resourcesKey: record.resourcesKey,
             ...(record.codexServer && { codexServer: record.codexServer }),
             ...(record.openCodeServer && { openCodeServer: record.openCodeServer }),
+            ...(launch.chatView && { chatView: launch.chatView }),
           },
           ...(launch.cleanupPaths ? { cleanupPaths: launch.cleanupPaths } : {}),
         })

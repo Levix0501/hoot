@@ -1774,9 +1774,9 @@ export function registerIpc(deps: IpcDependencies): void {
     if (folder === null || extension === null) throw new Error('Invalid picture.')
     return saveGivenPicture(folder, 'pasted', extension, bytes)
   })
-  on(IpcChannel.stopChatView, (value) => {
+  handle(IpcChannel.stopChatView, async (_event, value): Promise<string> => {
     const parsed = sessionId.safeParse(value)
-    if (parsed.success) void deps.chatViews.stop(parsed.data)
+    return parsed.success ? deps.chatViews.stop(parsed.data) : ''
   })
   on(IpcChannel.answerChatView, (...args) => {
     const parsed = z.tuple([sessionId, z.number().int(), chatViewAnswer]).safeParse(args)

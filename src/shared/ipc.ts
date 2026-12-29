@@ -974,8 +974,11 @@ export interface HootApi {
    * rejects where it cannot.
    */
   addChatViewPicture(sessionId: string, type: string, bytes: Uint8Array): Promise<string>
-  /** Stops the turn the session's agent is in. */
-  stopChatView(sessionId: string): void
+  /**
+   * Stops the turn the session's agent is in, and gives the messages it had
+   * yet to read where it gives them back; an empty text for none.
+   */
+  stopChatView(sessionId: string): Promise<string>
   /** Answers what the session's agent asks (see `ChatViewAsk`), by its id. */
   answerChatView(sessionId: string, askId: number, answer: ChatViewAnswer): void
   /** The commands the session's agent takes as messages that start with a slash. */

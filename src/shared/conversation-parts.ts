@@ -1,7 +1,7 @@
 /**
  * What the agents' conversations have in common as a chat view shows them
- * (see `claudeItems`, `codexItems` and `openCodeItems`): reading what an
- * agent keeps, whose shape is its own, and putting its rows together.
+ * (see `claudeItems`, `codexItems`, `openCodeItems` and `piItems`): reading
+ * what an agent keeps, whose shape is its own, and putting its rows together.
  */
 import type {
   ChatViewItem,
@@ -85,6 +85,14 @@ const SUBJECTS = [
 /** What a tool is called for, by its input; empty where that does not say. */
 export function subjectOf(input: Fields): string {
   return SUBJECTS.map((key) => textOf(input[key])).find((text) => text.trim() !== '') ?? ''
+}
+
+/** A tool's name as people read it: an MCP server's says which server it is of. */
+export function toolName(name: string): string {
+  const [prefix, server, ...rest] = name.split('__')
+  return prefix === 'mcp' && server !== undefined && rest.length > 0
+    ? `${server}: ${rest.join('__')}`
+    : name
 }
 
 /** A tool's input, or some of it, as it is. */

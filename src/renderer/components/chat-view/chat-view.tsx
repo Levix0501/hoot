@@ -73,7 +73,7 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   const page = useRef<HTMLElement>(null)
   const ask = view?.content.asks[0]
   const card = useMemo(
-    () => (ask === undefined || tool === null ? null : CHAT_READERS[tool].askCard(ask)),
+    () => (ask === undefined || tool === null ? null : (CHAT_READERS[tool].askCard?.(ask) ?? null)),
     [ask, tool],
   )
   const waitsElsewhere = useLasting(

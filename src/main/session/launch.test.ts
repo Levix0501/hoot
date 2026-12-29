@@ -701,6 +701,8 @@ describe('resolveLaunch', () => {
     ])
     expect(plain.env).not.toHaveProperty('HOOT_PI_PROVIDER')
     expect(plain.cleanup).toBeUndefined()
+    // The extension can show it as a chat.
+    expect(plain.chatView).toBe(true)
     // It says when a newer version is out, as where Hoot does not keep it up to date.
     expect(plain.env).not.toHaveProperty('PI_SKIP_VERSION_CHECK')
 

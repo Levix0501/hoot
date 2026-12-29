@@ -1563,11 +1563,11 @@ function startWithDatabase(database: DatabaseSync): void {
     if (chatId !== null) chats.typed(chatId, id, data)
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
-  // The sessions shown as a chat: Claude Code's by the plugin in each,
+  // The sessions shown as a chat: Claude Code's and Pi's by the plugin in each,
   // Codex's by the server each has, and OpenCode's by the server they share.
   const tellChatView = (id: string, events: ChatViewEvent[]) =>
     getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events)
-  const claudeChats = new ChatViews({
+  const pluginChats = new ChatViews({
     write: (id, data) => sessions.write(id, data, false),
     typed: (id, text) => {
       const chatId = sessions.savedSessionIdOf(id)
@@ -1613,7 +1613,7 @@ function startWithDatabase(database: DatabaseSync): void {
     openCodeChats.conversationReported(id, conversationId)
   })
   const forgetChat = (id: string) => {
-    claudeChats.forget(id)
+    pluginChats.forget(id)
     codexChats.forget(id)
     openCodeChats.forget(id)
   }
@@ -1790,7 +1790,7 @@ function startWithDatabase(database: DatabaseSync): void {
     updates,
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
-    chatViews: allChats(claudeChats, [codexChats, openCodeChats]),
+    chatViews: allChats(pluginChats, [codexChats, openCodeChats]),
     worktrees: worktreeService,
     worktreeMerges,
     projectFolders: folders,
@@ -1843,7 +1843,7 @@ function startWithDatabase(database: DatabaseSync): void {
     hookEvent: (sessionId, report) => sessions.reportHookEvent(sessionId, report),
     browser: browserPages,
     agentsMayBrowse: () => agentsMayBrowse(builtins.all()),
-    chatViews: claudeChats,
+    chatViews: pluginChats,
   })
   hootServer.start().catch((error: unknown) => {
     console.error(`Could not listen for hoot on ${baseHootCli.socket}:`, error)

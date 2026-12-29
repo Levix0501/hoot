@@ -26,6 +26,7 @@ import {
   plain,
   subjectOf,
   textOf,
+  toolName,
   unsaidParts,
   type Fields,
 } from './conversation-parts'
@@ -92,14 +93,6 @@ export function claudeItems(rows: readonly ChatViewRow[], busy: boolean): ChatVi
     message: userItem,
     calls: (use, result) => [toolCall(use, result, busy)],
   })
-}
-
-/** A tool's name as people read it: an MCP server's says which server it is of. */
-function toolName(name: string): string {
-  const [prefix, server, ...rest] = name.split('__')
-  return prefix === 'mcp' && server !== undefined && rest.length > 0
-    ? `${server}: ${rest.join('__')}`
-    : name
 }
 
 /** A tool call, with what came of it, if anything did yet. */

@@ -24,6 +24,8 @@ import {
 } from './chat-views'
 
 const SESSION = 'session-1'
+/** What the plugin asks for first. */
+const connecting = { tool: 'claude', connection: null, view: null } as const
 
 /** Claude Code's own input box, as its plugins reach it, and what its terminal is typed. */
 interface Terminal {
@@ -443,9 +445,9 @@ describe('the plugin', () => {
   it('is taken to be gone once it asks for nothing more', async () => {
     vi.useFakeTimers()
     const { views, told, available } = startHoot()
-    const { connection } = await views.next(SESSION, { connection: null, view: null }, never())
+    const { connection } = await views.next(SESSION, connecting, never())
     let answer: ChatViewNextAnswer | null = null
-    void views.next(SESSION, { connection, view: null }, never()).then((next) => (answer = next))
+    void views.next(SESSION, { ...connecting, connection }, never()).then((next) => (answer = next))
     await vi.advanceTimersByTimeAsync(24_000)
     expect(answer).toBeNull()
     await vi.advanceTimersByTimeAsync(1_000)

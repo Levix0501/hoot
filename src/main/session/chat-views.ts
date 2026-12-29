@@ -7,17 +7,22 @@ import type {
   ChatViewEvent,
   ChatViewSendResult,
 } from '../../shared/chat-view'
+import { picturesOf } from '../../shared/chat-view-pictures'
 import { claudeDecision } from '../../shared/claude-conversation'
 import type { ChatViewState } from '../../shared/ipc'
-import type { SessionChats } from './session-chats'
+import { piMessageText } from '../../shared/pi-conversation'
+import { commandOf, type SessionChats } from './session-chats'
 
 /**
- * What the plugin of a session's chat view asks for (see `NextRequest` in
- * resources/claude-code-chat-plugin/hooks/chat-view.ts). A session goes on
- * with the plugin it started with as Hoot is updated, so what a request has
- * more than these is left out.
+ * What the plugin of a session's chat view asks for: Claude Code's (see
+ * `NextRequest` in resources/claude-code-chat-plugin/hooks/chat-view.ts), or
+ * for Pi, Hoot's extension (see resources/pi-extension/chat-view.ts). A
+ * session goes on with the plugin it started with as Hoot is updated, so
+ * what a request has more than these is left out.
  */
 export const chatViewNextRequest = z.object({
+  /** The tool the plugin runs in; that of Claude Code does not say. */
+  tool: z.enum(['claude', 'pi']).default('claude'),
   connection: z.number().int().nullable(),
   view: z.number().int().nullable(),
   reply: z.object({ id: z.number().int(), value: z.unknown() }).optional(),
@@ -25,7 +30,7 @@ export const chatViewNextRequest = z.object({
 
 const row = z.object({
   id: z.string(),
-  role: z.enum(['user', 'assistant', 'notice']),
+  role: z.enum(['user', 'assistant', 'notice', 'output', 'stopped', 'compacted']),
   text: z.string(),
   uses: z.array(z.object({ id: z.string(), name: z.string(), input: z.unknown() })).optional(),
   results: z
@@ -92,8 +97,13 @@ export type ChatViewAskRequest = z.infer<typeof chatViewAskRequest>
 type Command = { id: number } & (
   | { do: 'fill'; text: string; cursor?: number }
   | { do: 'read' }
-  | { do: 'abort'; turn: string }
   | { do: 'commands' }
+  /** For Claude Code alone. */
+  | { do: 'abort'; turn: string }
+  /** For Pi alone: gives it a message, with the pictures at these paths. */
+  | { do: 'send'; text: string; pictures: string[] }
+  /** For Pi alone: stops the turn, and gives the messages it had yet to read. */
+  | { do: 'stop'; turn: string }
 )
 
 /** What the plugin is answered. */
@@ -101,7 +111,7 @@ export interface ChatViewNextAnswer {
   connection: number
   view: { id: number; rows: number } | null
   command?: Command
-  /** Another took this one's place, as when Claude Code loaded it again. */
+  /** Another took this one's place, as when its agent loaded it again. */
   stop?: true
 }
 
@@ -118,12 +128,12 @@ const SENT_CHECKS_MS = [100, 200, 400, 800]
 /** How long a turn may take to stop on Escape. */
 const STOP_MS = 400
 
-/** What a session's input box has, and how many messages were sent from it so far. */
-const inputBox = z.object({ text: z.string(), submitted: z.number() })
+/** What a session's input box has, and how many messages were sent from it so far, which Pi's does not tell. */
+const inputBox = z.object({ text: z.string(), submitted: z.number().default(0) })
 type InputBox = z.infer<typeof inputBox>
 
 /** A plugin that is connected, for its session. */
-interface Link extends Omit<ChatViewState, 'tool' | 'asks'> {
+interface Link extends Omit<ChatViewState, 'asks'> {
   connection: number
   /** Its request that waits for something to do, with the view it feeds. */
   request: { view: number | null; answer(next: ChatViewNextAnswer): void } | null
@@ -150,13 +160,14 @@ export interface ChatViewsOptions {
 }
 
 /**
- * The chat views of the Claude Code sessions, each between the plugin that
- * runs in its session and the window: the plugin asks over and over what
- * to do, and tells of the conversation while the window shows it; the
- * messages the user writes there go into Claude Code's own input box, and
- * are sent with Enter, as if typed in the terminal; and what Claude Code
- * asks to be allowed waits, in a hook, for an answer from there, while its
- * terminal asks the same.
+ * The chat views of the Claude Code and Pi sessions, each between the plugin
+ * that runs in its session, which for Pi is Hoot's extension, and the
+ * window: the plugin asks over and over what to do, and tells of the
+ * conversation while the window shows it. The messages the user writes there
+ * go into Claude Code's own input box, and are sent with Enter, as if typed
+ * in the terminal; to Pi its extension gives them. What Claude Code asks to
+ * be allowed waits, in a hook, for an answer from there, while its terminal
+ * asks the same.
  */
 export class ChatViews implements SessionChats {
   private readonly links = new Map<string, Link>()
@@ -170,9 +181,9 @@ export class ChatViews implements SessionChats {
 
   list(): Record<string, ChatViewState> {
     return Object.fromEntries(
-      [...this.links].map(([sessionId, { status, waitingFor, turn }]) => [
+      [...this.links].map(([sessionId, { tool, status, waitingFor, turn }]) => [
         sessionId,
-        { tool: 'claude', status, waitingFor, turn, asks: this.asksOf(sessionId) },
+        { tool, status, waitingFor, turn, asks: this.asksOf(sessionId) },
       ]),
     )
   }
@@ -189,7 +200,7 @@ export class ChatViews implements SessionChats {
       return { connection, view: null, stop: true }
     }
     const connects = before === undefined || connection === null
-    const link = connects ? this.connect(sessionId, before) : before
+    const link = connects ? this.connect(sessionId, request.tool, before) : before
     if (link.gone !== null) clearTimeout(link.gone)
     link.gone = null
     if (request.reply !== undefined) link.replies.get(request.reply.id)?.(request.reply.value)
@@ -221,7 +232,13 @@ export class ChatViews implements SessionChats {
     const link = this.links.get(sessionId)
     if (link?.connection !== connection) return false
     const shown = view !== null && view === this.views.get(sessionId)?.id
-    const told = events.filter(({ type }) => type === 'state' || shown)
+    const told = events
+      .filter(({ type }) => type === 'state' || shown)
+      .map((event) =>
+        event.type === 'queued' && link.tool === 'pi'
+          ? { ...event, texts: event.texts.map(piMessageText) }
+          : event,
+      )
     for (const event of told) if (event.type === 'state') this.changed(sessionId, link, event)
     if (told.length > 0) this.options.tell(sessionId, told)
     return true
@@ -281,8 +298,9 @@ export class ChatViews implements SessionChats {
     return (await this.fill(sessionId, text)) !== null
   }
 
-  /** Types it into the session's input box. */
+  /** Types it into the session's input box; Pi is given it. */
   async send(sessionId: string, text: string): Promise<ChatViewSendResult> {
+    if (this.links.get(sessionId)?.tool === 'pi') return this.sendToPi(sessionId, text)
     // With the caret at its start: after the name of a file Enter completes that, and after a backslash it starts a new line.
     const filled = await this.fill(sessionId, text, 0)
     if (filled === null) return 'refused'
@@ -298,15 +316,20 @@ export class ChatViews implements SessionChats {
     return 'unsent'
   }
 
-  /** One that does not end by the Escape is ended. */
-  async stop(sessionId: string): Promise<void> {
-    const turn = this.links.get(sessionId)?.turn ?? null
-    if (turn === null) return
+  /** Presses Escape, and ends a turn that goes on all the same; Pi is stopped by its extension. */
+  async stop(sessionId: string): Promise<string> {
+    const { tool, turn = null } = this.links.get(sessionId) ?? {}
+    if (turn === null) return ''
+    if (tool === 'pi') {
+      const unread = await this.command(sessionId, { do: 'stop', turn })
+      return typeof unread === 'string' ? piMessageText(unread) : ''
+    }
     this.options.write(sessionId, '\x1b')
     await sleep(STOP_MS)
     // Not one that has begun since, as of a message that waited for this one's end.
-    if (this.links.get(sessionId)?.turn !== turn) return
-    await this.command(sessionId, { do: 'abort', turn })
+    if (this.links.get(sessionId)?.turn === turn)
+      await this.command(sessionId, { do: 'abort', turn })
+    return ''
   }
 
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void {
@@ -345,6 +368,16 @@ export class ChatViews implements SessionChats {
     return inputBox.extend({ isFilled: z.literal(true) }).safeParse(filled).data ?? null
   }
 
+  /** Pi takes pictures with a message, but none with a command, which names them. */
+  private async sendToPi(sessionId: string, message: string): Promise<ChatViewSendResult> {
+    const { text, pictures } = picturesOf(message)
+    const taken = await this.command(sessionId, {
+      do: 'send',
+      ...(commandOf(text) === null ? { text, pictures } : { text: message, pictures: [] }),
+    })
+    return taken === true ? 'sent' : 'refused'
+  }
+
   private viewOf(sessionId: string): { id: number; rows: number } | null {
     return this.views.get(sessionId) ?? null
   }
@@ -365,8 +398,9 @@ export class ChatViews implements SessionChats {
   }
 
   /** A plugin connected, in place of the one that was, if any. */
-  private connect(sessionId: string, before: Link | undefined): Link {
+  private connect(sessionId: string, tool: Link['tool'], before: Link | undefined): Link {
     const link: Link = {
+      tool,
       connection: (this.lastId += 1),
       status: 'idle',
       waitingFor: null,
@@ -377,7 +411,7 @@ export class ChatViews implements SessionChats {
       gone: null,
     }
     this.links.set(sessionId, link)
-    if (before === undefined) this.options.tell(sessionId, [{ type: 'available', tool: 'claude' }])
+    if (before === undefined) this.options.tell(sessionId, [{ type: 'available', tool }])
     else this.drop(before)
     return link
   }

@@ -1,0 +1,260 @@
+import { describe, expect, it } from 'vitest'
+import type { ChatViewRow, ChatViewToolResult, ToolCall } from './chat-view'
+import { piItems, piMessageText } from './pi-conversation'
+
+const skill = (name: string, after = '') =>
+  [
+    `<skill name="${name}" location="/me/skills/${name}/SKILL.md">`,
+    `References are relative to /me/skills/${name}.`,
+    '',
+    '# How to',
+    '</skill>',
+  ].join('\n') + after
+
+describe('a message', () => {
+  it('names its pictures after its text, without what Pi tells the model of them', () => {
+    expect(piMessageText('<file name="/me/a shot.png"></file>\nLook at this')).toBe(
+      'Look at this @"/me/a shot.png"',
+    )
+    const original =
+      '[Image: original 4000x3000, displayed at 2000x1500. Multiply coordinates by 2.00 to map to original image.]'
+    // As Pi's command line gives it, which Hoot starts a task's session with.
+    expect(
+      piMessageText(
+        `<file name="/me/a.png">${original}</file>\n<file name="/me/b.webp"></file>\nBoth, please`,
+      ),
+    ).toBe('Both, please @/me/a.png @/me/b.webp')
+    expect(
+      piMessageText(
+        `<file name="/me/a.gif"></file>\nThis\n\n[Image converted from image/gif to image/png.]\n${original}`,
+      ),
+    ).toBe('This @/me/a.gif')
+    expect(piMessageText('<file name="/me/a.png"></file>\n')).toBe('@/me/a.png')
+  })
+
+  it('says of a picture that the model did not get it, and has any other file as it is', () => {
+    const omitted = '[Image omitted: could not be resized below the inline image size limit.]'
+    expect(piMessageText(`<file name="/me/a.png">${omitted}</file>\nThis`)).toBe(
+      `${omitted}\nThis @/me/a.png`,
+    )
+    const file = '<file name="/me/notes.txt">\nsome notes\n</file>\nSum them up'
+    expect(piMessageText(file)).toBe(file)
+  })
+
+  it('has a skill it calls by its name, with what was written after that', () => {
+    expect(piMessageText(skill('review', '\n\nonly the tests'))).toBe(
+      '/skill:review only the tests',
+    )
+    expect(piMessageText(skill('review'))).toBe('/skill:review')
+    // Several that waited, which come as one text.
+    expect(piMessageText(`First\n\n${skill('review', '\n\nthis')}\n\nLast`)).toBe(
+      'First\n\n/skill:review this\n\nLast',
+    )
+  })
+})
+
+/** The calls of a tool with this input, and with what came of it, if anything. */
+function callsOf(
+  name: string,
+  input: unknown,
+  result?: Partial<ChatViewToolResult>,
+  busy = true,
+): ToolCall[] {
+  const rows: ChatViewRow[] = [
+    { id: '1', role: 'assistant', text: '', uses: [{ id: 'c1', name, input }] },
+    ...(result === undefined
+      ? []
+      : [
+          {
+            id: '2',
+            role: 'user' as const,
+            text: '',
+            results: [{ id: 'c1', text: '', isError: false, ...result }],
+          },
+        ]),
+  ]
+  const [item] = piItems(rows, busy)
+  return item?.kind === 'calls' ? item.calls : []
+}
+
+describe('a call', () => {
+  it('runs until something came of it, or Pi does nothing any more', () => {
+    const input = { command: 'pnpm test' }
+    expect(callsOf('bash', input)[0]?.status).toBe('running')
+    expect(callsOf('bash', input, undefined, false)[0]?.status).toBe('done')
+    expect(callsOf('bash', input, { text: 'ok' })[0]?.status).toBe('done')
+    expect(callsOf('bash', input, { text: 'Command aborted', isError: true })[0]?.status).toBe(
+      'failed',
+    )
+  })
+
+  it('has the command of the shell, and what it printed', () => {
+    expect(callsOf('bash', { command: 'pnpm test\necho done' }, { text: 'ok\n' })).toEqual([
+      {
+        id: 'c1',
+        name: 'Bash',
+        subject: 'pnpm test',
+        file: null,
+        lines: null,
+        status: 'done',
+        parts: [
+          { kind: 'code', text: 'pnpm test\necho done', name: 'command.sh' },
+          { kind: 'output', text: 'ok', failed: false },
+        ],
+      },
+    ])
+    // Pi's own word for nothing.
+    expect(callsOf('bash', { command: 'true' }, { text: '(no output)' })[0]?.parts).toHaveLength(1)
+    expect(callsOf('powershell', { command: 'dir' })[0]).toMatchObject({
+      name: 'PowerShell',
+      parts: [{ kind: 'code', text: 'dir', name: 'command.ps1' }],
+    })
+  })
+
+  it('has the file it is about, which an older conversation names otherwise', () => {
+    expect(callsOf('read', { path: 'src/app.ts' }, { text: 'let a' })[0]).toMatchObject({
+      name: 'Read',
+      subject: 'src/app.ts',
+      file: 'src/app.ts',
+      parts: [{ kind: 'output', text: 'let a', failed: false }],
+    })
+    expect(callsOf('read', { file_path: '/w/app.ts' })[0]?.file).toBe('/w/app.ts')
+    expect(callsOf('ls', {})[0]).toMatchObject({ name: 'List', subject: '.', file: null })
+    expect(callsOf('ls', { path: 'src' })[0]).toMatchObject({ subject: 'src', file: 'src' })
+    expect(callsOf('find', { pattern: '*.ts', path: 'src' })[0]).toMatchObject({
+      name: 'Find',
+      subject: '*.ts',
+    })
+    expect(callsOf('grep', { pattern: 'TODO' })[0]).toMatchObject({ name: 'Grep', subject: 'TODO' })
+  })
+
+  it('has what an edit did to a file, by the patch Pi made of it', () => {
+    const patch = '--- a.ts\n+++ a.ts\n@@ -1,3 +1,4 @@\n one\n-two\n+TWO\n+and a half\n three\n'
+    const input = { path: 'a.ts', edits: [{ oldText: 'two', newText: 'TWO\nand a half' }] }
+    expect(
+      callsOf('edit', input, { text: 'Successfully replaced 1 block', result: { patch } }),
+    ).toEqual([
+      {
+        id: 'c1',
+        name: 'Edit',
+        subject: 'a.ts',
+        file: 'a.ts',
+        lines: { added: 2, removed: 1 },
+        status: 'done',
+        parts: [
+          {
+            kind: 'patch',
+            patch:
+              '--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,4 @@\n one\n-two\n+TWO\n+and a half\n three\n',
+          },
+        ],
+      },
+    ])
+  })
+
+  it('has what an edit is to do while it runs, and where it failed', () => {
+    const edits = [
+      { oldText: 'one', newText: '1' },
+      { oldText: 'two', newText: '2' },
+    ]
+    const parts = [
+      { kind: 'edit', name: 'a.ts', before: 'one', after: '1' },
+      { kind: 'edit', name: 'a.ts', before: 'two', after: '2' },
+    ]
+    expect(callsOf('edit', { path: 'a.ts', edits })[0]).toMatchObject({ lines: null, parts })
+    expect(callsOf('edit', { path: 'a.ts', edits }, { text: 'Not found.', isError: true })).toEqual(
+      [
+        expect.objectContaining({
+          status: 'failed',
+          parts: [...parts, { kind: 'output', text: 'Not found.', failed: true }],
+        }),
+      ],
+    )
+    // As some models give a single one.
+    for (const one of [{ edits: edits[0] }, edits[0]]) {
+      expect(callsOf('edit', { path: 'a.ts', ...one })[0]?.parts).toEqual([parts[0]])
+    }
+  })
+
+  it('has what was written to a file, whose lines Pi does not tell from those there were', () => {
+    const input = { path: 'new.ts', content: 'let a\n' }
+    expect(callsOf('write', input, { text: 'Successfully wrote to new.ts' })[0]).toMatchObject({
+      name: 'Write',
+      subject: 'new.ts',
+      file: 'new.ts',
+      lines: null,
+      parts: [{ kind: 'code', text: 'let a\n', name: 'new.ts' }],
+    })
+    expect(callsOf('write', input, { text: 'EACCES', isError: true })[0]?.parts).toHaveLength(2)
+  })
+
+  it('has the calls a script made after the script', () => {
+    const calls = [
+      { id: 'c1/1', name: 'read', arguments: { path: 'a.ts' }, status: 'ok' },
+      {
+        id: 'c1/2',
+        name: 'bash',
+        arguments: { command: 'false' },
+        status: 'error',
+        error: 'exit 1',
+      },
+      // Too long for Pi to record.
+      { id: 'c1/3', name: 'write', argumentsBytes: 90_000, status: 'unfinished' },
+    ]
+    const code = 'await tools.read({ path: "a.ts" })'
+    const [script, ...made] = callsOf('codemode', { code }, { text: 'done', result: { calls } })
+    expect(script).toMatchObject({
+      name: 'Script',
+      subject: code,
+      parts: [
+        { kind: 'code', text: code, name: 'script.js' },
+        { kind: 'output', text: 'done', failed: false },
+      ],
+    })
+    expect(made).toMatchObject([
+      { id: 'c1/1', name: 'Read', subject: 'a.ts', status: 'done', parts: [] },
+      {
+        id: 'c1/2',
+        name: 'Bash',
+        status: 'failed',
+        parts: [
+          { kind: 'code', text: 'false', name: 'command.sh' },
+          { kind: 'output', text: 'exit 1', failed: true },
+        ],
+      },
+      { id: 'c1/3', name: 'Write', subject: '', status: 'done', parts: [] },
+    ])
+  })
+
+  it('has what any other tool was given, and names the server of one that has one', () => {
+    expect(callsOf('mcp__github__get_issue', { title: 'Bug' }, { text: 'open' })[0]).toMatchObject({
+      name: 'github: get_issue',
+      subject: 'Bug',
+      parts: [
+        { kind: 'code', text: '{\n  "title": "Bug"\n}', name: 'input.json' },
+        { kind: 'output', text: 'open', failed: false },
+      ],
+    })
+    expect(callsOf('todo', {}, { text: 'empty' })[0]?.parts).toHaveLength(1)
+  })
+})
+
+it('has what the user and Pi wrote around the calls', () => {
+  const items = piItems(
+    [
+      { id: '1', role: 'user', text: '<file name="/me/a.png"></file>\nLook' },
+      { id: '2', role: 'assistant', text: 'I look.', uses: [{ id: 'c1', name: 'ls', input: {} }] },
+      { id: '3', role: 'user', text: '', results: [{ id: 'c1', text: 'a.ts', isError: false }] },
+      { id: '4', role: 'compacted', text: 'What came before.' },
+      { id: '5', role: 'stopped', text: '' },
+    ],
+    false,
+  )
+  expect(items).toMatchObject([
+    { kind: 'message', id: '1', text: 'Look @/me/a.png' },
+    { kind: 'prose', id: '2', text: 'I look.' },
+    { kind: 'calls', calls: [{ name: 'List', status: 'done' }] },
+    { kind: 'compacted', summary: 'What came before.' },
+    { kind: 'stopped' },
+  ])
+})

@@ -13,7 +13,6 @@ import hoot, {
   toolBlock,
   toolPath,
   windowsDrivePath,
-  type PiApi,
   type PiContext,
   type PiModelEvent,
   type PiToolCall,
@@ -180,18 +179,21 @@ describe('piSessionProvider', () => {
   })
 })
 
+/** What Hoot's extension is given of Pi. */
+type Pi = Parameters<typeof hoot>[0]
+
 /** A Pi that records what Hoot's extension gives it, and runs the handlers it registers. */
 function fakePi() {
   const handlers: Record<string, Array<(event: unknown, context: PiContext) => unknown>> = {}
   const providers: Array<{ name: string; config: Record<string, unknown> }> = []
-  const pi: PiApi = {
+  const pi = {
     on(event: string, handler: (event: never, context: never) => unknown) {
       ;(handlers[event] ??= []).push(handler as (event: unknown, context: PiContext) => unknown)
     },
-    registerProvider(name, config) {
+    registerProvider(name: string, config: Record<string, unknown>) {
       providers.push({ name, config })
     },
-  } as PiApi
+  } as unknown as Pi
   return {
     pi,
     providers,
@@ -296,7 +298,10 @@ describe('the extension Hoot gives Pi', () => {
     vi.stubEnv(HOOT_ENV.piProvider, file)
     const fake = fakePi()
     hoot(fake.pi)
-    expect(fake.registered()).toEqual(['agent_start', 'model_select'])
+    // Those of the chat view too (see pi-chat.test.ts), which begin with a conversation.
+    expect(fake.registered()).toEqual(
+      expect.arrayContaining(['agent_start', 'model_select', 'session_start']),
+    )
     fake.emit('agent_start', {}, conversation('019b-one'))
     expect(await reports(record, 1)).toEqual([
       {
@@ -503,7 +508,7 @@ describe('the extension Hoot gives a run of Pi that writes an issue', () => {
       registerProvider(name: string) {
         providers.push(name)
       },
-    } as unknown as PiApi
+    } as unknown as Pi
     hoot(pi)
     expect(providers).toEqual(['hoot-kimi'])
     expect(handlers).toHaveLength(1)

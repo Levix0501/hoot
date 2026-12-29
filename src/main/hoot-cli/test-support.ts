@@ -12,7 +12,7 @@ import { databaseFile } from '../database/database'
 import { openTestDatabase } from '../database/test-support'
 import { IssueStore } from '../issues/issue-store'
 import { ProjectStore } from '../projects/project-store'
-import { ChatViews } from '../session/chat-views'
+import { ChatViews, type ChatViewsOptions } from '../session/chat-views'
 import { removeTestFolder } from '../test-support'
 import {
   HootServer,
@@ -68,9 +68,9 @@ function testBrowser(): HootBrowser {
  * otherwise, and the pages beside the sessions are those of `testBrowser`,
  * unless `setBrowser` says otherwise, which agents may use until
  * `setAgentsMayBrowse` says they may not. Its chat views are Hoot's own, with
- * no terminals and no window.
+ * no terminals, and `tell` for the window.
  */
-export async function startTestHoot() {
+export async function startTestHoot(tell: ChatViewsOptions['tell'] = () => {}) {
   const directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-cli-')))
   const db: DatabaseSync = openTestDatabase(databaseFile(directory))
   let clock = Date.UTC(2026, 9, 12, 6, 3)
@@ -105,7 +105,7 @@ export async function startTestHoot() {
   const browserCalls: Array<{ call: keyof HootBrowser; sessionId: string; args: unknown[] }> = []
   const call = (name: keyof HootBrowser, sessionId: string, ...args: unknown[]) =>
     browserCalls.push({ call: name, sessionId, args })
-  const chatViews = new ChatViews({ write: () => {}, typed: () => {}, tell: () => {} })
+  const chatViews = new ChatViews({ write: () => {}, typed: () => {}, tell })
   const socket = socketIn(directory, 'hoot.sock')
   const server = new HootServer({
     address: socket,

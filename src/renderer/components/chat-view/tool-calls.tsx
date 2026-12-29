@@ -46,6 +46,7 @@ const ICONS: Readonly<Record<string, IconSvgElement | undefined>> = {
   NotebookEdit: Edit03Icon,
   Delete: Delete02Icon,
   Glob: SearchIcon,
+  Find: SearchIcon,
   Grep: SearchIcon,
   Search: SearchIcon,
   WebSearch: SearchIcon,

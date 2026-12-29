@@ -115,12 +115,30 @@ function changeView(sessionId: string, change: (view: ChatView) => ChatView): vo
   }))
 }
 
-/** How many messages of the user's, sent from the chat or the terminal, `event` tells of. */
-function messagesTold({ tool, content }: ChatView, event: ChatViewEvent): number {
-  if (event.type === 'queued') return Math.max(0, event.texts.length - content.queued.length)
-  if (event.type !== 'rows' || tool === null) return 0
-  const items = CHAT_READERS[tool].items(event.rows, false)
-  return items.filter(({ kind }) => kind === 'message').length
+/** The messages of the user's, sent from the chat or the terminal, that `event` is the first to tell of. */
+function messagesTold({ tool, content }: ChatView, event: ChatViewEvent): string[] {
+  const texts: string[] = []
+  if (event.type === 'queued') texts.push(...event.texts)
+  if (event.type === 'rows' && tool !== null) {
+    const items = CHAT_READERS[tool].items(event.rows, false)
+    texts.push(...items.flatMap((item) => (item.kind === 'message' ? [item.text] : [])))
+  }
+  // Those that waited to be read were told of then.
+  for (const text of content.queued) {
+    const at = texts.indexOf(text)
+    if (at !== -1) texts.splice(at, 1)
+  }
+  return texts
+}
+
+/**
+ * Those of `sending` that are still on their way once a message of `text`
+ * came: where none is the same, as a command reads otherwise in the
+ * conversation, it is the first.
+ */
+function stillSending(sending: readonly SendingMessage[], text: string): readonly SendingMessage[] {
+  const same = sending.findIndex((message) => message.text === text)
+  return sending.toSpliced(Math.max(same, 0), 1)
 }
 
 /** What the window has of a chat once `event` is told. */
@@ -129,7 +147,7 @@ export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
   return {
     ...view,
     content: withChatViewEvent(view.content, event),
-    sending: view.sending.slice(messagesTold(view, event)),
+    sending: messagesTold(view, event).reduce(stillSending, view.sending),
   }
 }
 
@@ -318,9 +336,12 @@ export function sendChatMessage(sessionId: string): void {
   })
 }
 
-/** Stops the turn a session's agent is in. */
-export function stopChatTurn(sessionId: string): void {
-  api.stopChatView(sessionId)
+/** Stops the turn a session's agent is in; the messages it gives back unread go back where they were written. */
+export async function stopChatTurn(sessionId: string): Promise<void> {
+  const unread = await api.stopChatView(sessionId)
+  if (unread === '') return
+  const draft = useChatViews.getState().drafts[sessionId] ?? ''
+  setChatDraft(sessionId, joined(unread, draft, '\n\n'))
 }
 
 /** Answers what a session's agent asks, by its id. */

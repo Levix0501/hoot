@@ -190,9 +190,11 @@ export const TerminalView = memo(function TerminalView({
 
   return (
     // The padding keeps the text clear of the main area's edges; the
-    // scrollbar takes the right side, so less is left there.
+    // scrollbar takes the right side, so less is left there. Isolated, for
+    // the terminal's layers, its scrollbar's among them, not to show through
+    // what lies over it.
     <div
-      className="relative min-h-0 flex-1 bg-background pt-3 pr-1.5 pb-3 pl-3.5"
+      className="relative isolate min-h-0 flex-1 bg-background pt-3 pr-1.5 pb-3 pl-3.5"
       inert={covered}
       data-testid="terminal-area"
       onDragEnter={allowDrop}

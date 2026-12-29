@@ -254,7 +254,7 @@ function CallRow({ call, folder }: { call: ToolCall; folder: string }) {
       <CollapsibleTrigger
         className={cn(
           ROW,
-          'group/call cursor-default rounded-md outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+          'group/call cursor-pointer rounded-md outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
         )}
       >
         {line}
@@ -287,7 +287,7 @@ export function ToolCalls({ calls, folder }: { calls: readonly ToolCall[]; folde
           type="button"
           className={cn(
             ROW,
-            'cursor-default rounded-md outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+            'cursor-pointer rounded-md outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
           )}
           onClick={() => setAll(true)}
           data-testid="chat-earlier-calls"

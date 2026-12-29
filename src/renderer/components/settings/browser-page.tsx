@@ -18,7 +18,7 @@ function AgentsSwitch() {
   const setSkillInstalled = useBuiltins((state) => state.setSkillInstalled)
   return (
     <div className="rounded-xl border">
-      <label className={ROW}>
+      <label className={`${ROW} cursor-pointer`}>
         <span className="min-w-0 flex-1">{t.settings.browser.allowAgents}</span>
         <Switch
           checked={builtins !== null && agentsMayBrowse(builtins)}
@@ -41,7 +41,7 @@ function ExtensionsGroup() {
   return (
     <Group title={t.browser.extensions.title} testId="browser-extensions-group">
       {extensions.map((extension) => (
-        <label key={extension.id} className={ROW}>
+        <label key={extension.id} className={`${ROW} cursor-pointer`}>
           <ExtensionIcon icon={extension.icon} className="size-5" />
           <span className="min-w-0 flex-1 truncate">{extension.name}</span>
           <Switch

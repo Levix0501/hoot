@@ -59,7 +59,7 @@ function Line({ active, onPoint, onTake, className, ...props }: LineProps) {
       role="option"
       aria-selected={active}
       className={cn(
-        'flex h-7.5 shrink-0 cursor-default items-center gap-2 rounded-md px-2 text-[13px] select-none aria-selected:bg-accent aria-selected:text-accent-foreground data-popup-open:bg-accent',
+        'flex h-7.5 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] select-none aria-selected:bg-accent aria-selected:text-accent-foreground data-popup-open:bg-accent',
         className,
       )}
       onPointerMove={onPoint}

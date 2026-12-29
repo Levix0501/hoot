@@ -479,7 +479,7 @@ function NestedRepositoryRow({
     >
       <Label
         htmlFor={id}
-        className="min-w-0 font-normal"
+        className="min-w-0 font-normal not-has-data-disabled:cursor-pointer"
         style={{ paddingInlineStart: `${depth * TREE_INDENT_REM}rem` }}
       >
         <Checkbox
@@ -543,7 +543,7 @@ function NestedRepositoryList({
   return (
     <div className="grid gap-2">
       {all ? (
-        <Label htmlFor="nested-all">
+        <Label htmlFor="nested-all" className="not-has-data-disabled:cursor-pointer">
           <Checkbox
             id="nested-all"
             checked={checked}

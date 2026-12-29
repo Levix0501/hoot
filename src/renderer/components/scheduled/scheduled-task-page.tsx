@@ -59,7 +59,7 @@ function ScheduleSwitch({ task }: { task: ScheduledTask }) {
   const t = useMessages()
   const updateTask = useScheduledStore((state) => state.updateTask)
   return (
-    <label className="ml-2 flex items-center gap-2 text-sm">
+    <label className="ml-2 flex cursor-pointer items-center gap-2 text-sm">
       {task.paused ? t.scheduled.paused : t.scheduled.active}
       <Switch
         checked={!task.paused}
@@ -91,7 +91,7 @@ function Section({
         <button
           type="button"
           onClick={onEdit}
-          className="group/edit -mx-2 -my-1.5 flex cursor-default items-start gap-3 rounded-lg px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50"
+          className="group/edit -mx-2 -my-1.5 flex cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50"
           data-testid={testId}
         >
           <span className="min-w-0 flex-1">{children}</span>

@@ -52,6 +52,10 @@ button {
   border-radius: 10px;
   outline: none;
 
+  &:not(:disabled) {
+    cursor: pointer;
+  }
+
   &:focus-visible {
     border-color: var(--ring);
     box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent);
@@ -78,6 +82,7 @@ select {
   justify-content: space-between;
   gap: 12px;
   min-height: 32px;
+  cursor: pointer;
 }
 
 input {
@@ -90,6 +95,10 @@ input {
   border-radius: 9px;
   outline: none;
   background: light-dark(var(--input), color-mix(in oklch, var(--input) 80%, transparent));
+
+  &:not(:disabled) {
+    cursor: pointer;
+  }
 
   &::before {
     content: '';

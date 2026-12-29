@@ -42,7 +42,7 @@ function NameRow({
       onClick={onChoose}
       className={cn(
         // Below the heading that stays over the skills of its place.
-        'mb-px flex h-7.5 w-full scroll-mt-9 cursor-default items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+        'mb-px flex h-7.5 w-full scroll-mt-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
         current && 'bg-accent font-medium',
       )}
       data-testid={`skill-row-${entry.key.replace('\n', '/')}`}

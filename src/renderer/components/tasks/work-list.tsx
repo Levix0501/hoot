@@ -75,7 +75,7 @@ function Group({
     <section className="flex flex-col gap-px" data-testid="work-group" data-group={group}>
       <button
         type="button"
-        className="group/heading flex h-7 cursor-default items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50"
+        className="group/heading flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring/50"
         onClick={() => foldWorkGroup(group, !folded)}
         aria-expanded={!folded}
         data-testid="work-group-heading"

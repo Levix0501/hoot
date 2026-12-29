@@ -56,7 +56,7 @@ function Message({ text: message, state }: { text: string; state?: 'sending' | '
             {long && (
               <button
                 type="button"
-                className="mt-1 cursor-default rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="mt-1 cursor-pointer rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 onClick={() => setAll(true)}
               >
                 {chatView.showAll}
@@ -82,7 +82,7 @@ function Compacted({ summary }: { summary: string }) {
       <CollapsibleTrigger
         className={cn(
           DIVIDER,
-          'cursor-default rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+          'cursor-pointer rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
         )}
       >
         {chatView.compacted}

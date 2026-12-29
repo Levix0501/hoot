@@ -25,7 +25,7 @@ import { Spinner } from './ui/spinner'
  * `ButtonsRoom`).
  */
 export const PLACE_ROW =
-  'cursor-default group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2'
+  'group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground group-has-data-[sidebar=menu-action]/menu-item:pr-2'
 
 /** Where the first of a row's two buttons stands, before the one at the row's end. */
 export const FIRST_BUTTON = 'right-7'

@@ -48,7 +48,7 @@ import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 export const CORNERS = 'rounded-[12.5px] [corner-shape:superellipse(1.5)]'
 
 /** A tab, on the main area's background so that it hides what it passes over while dragged. */
-export const TAB = `group/tab relative flex h-7 w-full min-w-0 items-center bg-background px-2 ${CORNERS}`
+export const TAB = `group/tab relative flex h-7 w-full min-w-0 cursor-pointer items-center bg-background px-2 ${CORNERS}`
 
 /**
  * A tab's icon and name, in a row, which ends early to leave room for the

@@ -278,7 +278,7 @@ function AutomaticUpdatesRow({ updates }: { updates: UpdateStatus | null }) {
   const setAutomaticUpdates = useAppStore((state) => state.setAutomaticUpdates)
   if (updates === null || updates.check.kind === 'unsupported') return null
   return (
-    <label className="flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm">
+    <label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-sm">
       <span className="min-w-0 flex-1">{t.settings.about.downloadAutomatically}</span>
       <Switch
         checked={updates.automatic}

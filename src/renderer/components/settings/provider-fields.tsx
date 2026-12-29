@@ -133,7 +133,7 @@ export const ALL_BOX =
   'transition-none data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary [&[data-indeterminate]_svg]:hidden data-indeterminate:before:h-0.5 data-indeterminate:before:w-2 data-indeterminate:before:rounded-full data-indeterminate:before:bg-current'
 
 const ROW =
-  'flex h-7 min-w-0 cursor-default items-center gap-2 rounded-md px-1.5 text-sm select-none hover:bg-accent hover:text-accent-foreground group-has-[input:focus]/models:data-highlighted:bg-accent group-has-[input:focus]/models:data-highlighted:text-accent-foreground'
+  'flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-sm select-none hover:bg-accent hover:text-accent-foreground group-has-[input:focus]/models:data-highlighted:bg-accent group-has-[input:focus]/models:data-highlighted:text-accent-foreground'
 
 /**
  * The models of a provider, ticked to be offered: its catalog's, newest

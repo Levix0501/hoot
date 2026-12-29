@@ -1030,7 +1030,7 @@ export function AgentsPage() {
               </span>
               <DefaultAgentPicker />
             </div>
-            <label className="flex items-center gap-4 px-4 py-3">
+            <label className="flex items-center gap-4 px-4 py-3 not-has-data-disabled:cursor-pointer">
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-sm font-medium" id="yolo-mode-label">
                   {t.settings.agents.yolo}

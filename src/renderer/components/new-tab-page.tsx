@@ -90,7 +90,7 @@ function Pill({
       type="button"
       className={cn(
         PILL,
-        'flex cursor-default items-center gap-2.5 ps-3.5 pe-1.5 text-left text-sm transition-colors outline-none select-none hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0',
+        'flex cursor-pointer items-center gap-2.5 ps-3.5 pe-1.5 text-left text-sm transition-colors outline-none select-none hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0',
       )}
       disabled={disabled}
       onClick={open}

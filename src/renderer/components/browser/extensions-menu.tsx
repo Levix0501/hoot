@@ -16,7 +16,7 @@ import { Switch } from '../ui/switch'
 import { ExtensionIcon, PuzzleIcon, useExtensions } from './extension-list'
 
 const ROW =
-  'flex h-9 w-full shrink-0 cursor-default items-center gap-2.5 rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:bg-accent'
+  'flex h-9 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:bg-accent'
 
 /** An extension that is on, as its button is on the tab with the web contents `contentsId`. */
 function ExtensionRow({

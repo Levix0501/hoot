@@ -58,7 +58,7 @@ export function DraftPictures({
           <Picture path={path} className="size-14 object-cover" />
           <button
             type="button"
-            className="absolute -top-1.5 -right-1.5 flex size-4.5 cursor-default items-center justify-center rounded-full bg-foreground text-background opacity-0 outline-none group-hover/picture:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="absolute -top-1.5 -right-1.5 flex size-4.5 cursor-pointer items-center justify-center rounded-full bg-foreground text-background opacity-0 outline-none group-hover/picture:opacity-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50"
             aria-label={t.common.remove}
             onClick={() => onChange(paths.filter((other) => other !== path))}
           >

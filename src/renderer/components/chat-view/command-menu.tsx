@@ -62,7 +62,7 @@ export function CommandMenu({
           id={commandRowId(id, index)}
           role="option"
           aria-selected={index === active}
-          className="flex h-8 items-center gap-3 rounded-lg px-2.5 text-[13px] aria-selected:bg-accent"
+          className="flex h-8 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-[13px] aria-selected:bg-accent"
           onMouseMove={() => onActive(index)}
           // The keyboard stays where the message is written.
           onMouseDown={(event) => event.preventDefault()}

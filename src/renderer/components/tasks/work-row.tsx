@@ -238,7 +238,7 @@ function Row({
       <button
         type="button"
         // What it takes a click on is all of the row.
-        className="min-w-0 flex-1 cursor-default text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-1 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+        className="min-w-0 flex-1 cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-1 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
         onClick={() => onPick(issue.id)}
         aria-current={shown || undefined}
         data-testid="work-row"

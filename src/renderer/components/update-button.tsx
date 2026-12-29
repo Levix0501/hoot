@@ -78,9 +78,11 @@ export function UpdateButton() {
           <button
             type="button"
             className={cn(
-              'relative grid size-7 shrink-0 cursor-default place-items-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+              'relative grid size-7 shrink-0 place-items-center rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring',
               UPDATE_CIRCLE,
-              !busy && 'hover:bg-blue-500/22 dark:hover:bg-blue-500/34',
+              busy
+                ? 'cursor-default'
+                : 'cursor-pointer hover:bg-blue-500/22 dark:hover:bg-blue-500/34',
             )}
             onClick={() => {
               if (!busy) installUpdate()

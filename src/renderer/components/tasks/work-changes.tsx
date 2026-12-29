@@ -218,7 +218,7 @@ function IconControl({
             aria-pressed={pressed}
             onClick={onClick}
             className={cn(
-              'flex h-7 cursor-default items-center justify-center rounded-full px-1 text-muted-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring/50 [&_svg]:size-4',
+              'flex h-7 cursor-pointer items-center justify-center rounded-full px-1 text-muted-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring/50 [&_svg]:size-4',
               pressed && [
                 'bg-blue-500/10 ring-1 ring-blue-500/20 ring-inset hover:bg-blue-500/15',
                 TEXT_COLORS.blue,
@@ -237,7 +237,7 @@ function IconControl({
 
 /** The look of what goes on from the changes: round, in the primary color. */
 const NEXT =
-  'flex h-8 shrink-0 cursor-default items-center gap-1 rounded-full bg-primary px-3 text-[13px]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 has-[svg]:pe-2 data-popup-open:bg-primary/90'
+  'flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-primary px-3 text-[13px]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 has-[svg]:pe-2 data-popup-open:bg-primary/90'
 
 /**
  * What goes on from the changes: Merge, with the agent that worked in the
@@ -700,7 +700,8 @@ function FileHeader({
   return (
     <div
       className={cn(
-        'group/file flex w-full cursor-default items-center gap-2 border-b bg-background ps-3 pe-2 font-sans text-[13px]/5 text-foreground shadow-[0_-1px_0_var(--border)] select-none',
+        'group/file flex w-full items-center gap-2 border-b bg-background ps-3 pe-2 font-sans text-[13px]/5 text-foreground shadow-[0_-1px_0_var(--border)] select-none',
+        lines ? 'cursor-pointer' : 'cursor-default',
         COUNT_COLORS,
       )}
       style={{ height: FILE_HEADER_HEIGHT }}
@@ -747,7 +748,7 @@ function FileHeader({
                 type="button"
                 aria-label={t.tasks.changes.fileActions}
                 onClick={(event) => event.stopPropagation()}
-                className="flex size-5 cursor-default items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-accent"
+                className="flex size-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring/50 data-popup-open:bg-accent"
                 data-testid="changes-file-menu"
               />
             }

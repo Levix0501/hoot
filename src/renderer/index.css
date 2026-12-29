@@ -250,6 +250,23 @@
   body {
     overflow: hidden;
   }
+  /*
+   * Buttons, menu items, and other clickable controls show the pointer cursor
+   * unless disabled. Kept in the base layer so component utilities (such as
+   * resize, grab, or disabled cursors) still take precedence.
+   */
+  button:not(:disabled, [aria-disabled='true'], [data-disabled]),
+  [role='button']:not(:disabled, [aria-disabled='true'], [data-disabled]),
+  [role='menuitem']:not([aria-disabled='true'], [data-disabled]),
+  [role='menuitemcheckbox']:not([aria-disabled='true'], [data-disabled]),
+  [role='menuitemradio']:not([aria-disabled='true'], [data-disabled]),
+  [role='option']:not([aria-disabled='true'], [data-disabled]),
+  [role='tab']:not(:disabled, [aria-disabled='true'], [data-disabled]),
+  [role='switch']:not(:disabled, [aria-disabled='true'], [data-disabled]),
+  [role='checkbox']:not(:disabled, [aria-disabled='true'], [data-disabled]),
+  [role='radio']:not(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: pointer;
+  }
 }
 
 /* The terminal's own scrollbar: a thin slider with round ends. */

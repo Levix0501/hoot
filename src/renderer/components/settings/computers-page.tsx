@@ -170,7 +170,10 @@ function ThisComputerGroup({ remote }: { remote: RemoteState }) {
       >
         {t.computers.pairing.title}
       </Row>
-      <label className="flex min-h-12 items-center gap-4 px-4 py-2.5" htmlFor={switchId}>
+      <label
+        className="flex min-h-12 cursor-pointer items-center gap-4 px-4 py-2.5"
+        htmlFor={switchId}
+      >
         <span className="min-w-0 flex-1 text-sm">{t.computers.allow}</span>
         <Switch
           id={switchId}

@@ -153,7 +153,7 @@ export function ScheduledCard({
         <button
           type="button"
           onClick={onOpen}
-          className="absolute -inset-px cursor-default rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="absolute -inset-px cursor-pointer rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           aria-label={task.name}
           data-card=""
           data-testid="scheduled-task-card-open"

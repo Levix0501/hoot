@@ -132,14 +132,14 @@ function useInstall(places: readonly SkillPlace[], search: SkillSearch) {
 }
 
 const ROW =
-  'flex h-10 w-full cursor-default items-center gap-3 rounded-lg px-2.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent'
+  'flex h-10 w-full items-center gap-3 rounded-lg px-2.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent'
 
 /** A skill Hoot comes with that the user removed, to install again. */
 function OwnSkillRow({ skill }: { skill: Skill }) {
   const t = useMessages()
   const setSkillInstalled = useBuiltins((state) => state.setSkillInstalled)
   return (
-    <div className={ROW} data-testid={`own-skill-${skill.name}`}>
+    <div className={`${ROW} cursor-default`} data-testid={`own-skill-${skill.name}`}>
       <HootMark className="size-5" />
       <span className="min-w-0 truncate font-medium">{skill.name}</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">
@@ -163,7 +163,7 @@ function SourceRow({ source, onLook }: { source: SkillSource; onLook: () => void
     <button
       type="button"
       onClick={onLook}
-      className={ROW}
+      className={`${ROW} cursor-pointer`}
       data-list-stop=""
       data-testid={`skill-source-${source.source}`}
     >
@@ -368,7 +368,7 @@ export function AddSkills({
             <button
               type="button"
               onClick={() => lookFor(text)}
-              className={ROW}
+              className={`${ROW} cursor-pointer`}
               data-list-stop=""
               data-testid="add-skills-look"
             >

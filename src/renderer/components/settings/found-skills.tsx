@@ -23,7 +23,7 @@ import { SourceName } from './skill-sources'
 import { PlaceMark, PlaceName, SkillField, SkillFields } from './skills-pane'
 
 const ROW =
-  'flex cursor-default items-center gap-3 rounded-lg px-2.5 text-sm not-has-data-disabled:hover:bg-accent'
+  'flex cursor-default items-center gap-3 rounded-lg px-2.5 text-sm not-has-data-disabled:cursor-pointer not-has-data-disabled:hover:bg-accent'
 
 function FoundRow({
   skill,
@@ -174,11 +174,11 @@ function ScopeField({ places, project, inProject, onProject }: ScopeFieldProps) 
         aria-label={t.settings.skills.scope}
         className="flex w-auto flex-wrap gap-x-4 gap-y-0"
       >
-        <Label className="h-7 font-normal">
+        <Label className="h-7 cursor-pointer font-normal">
           <RadioGroupItem value="global" data-testid="skill-scope-global" />
           {t.settings.skills.global}
         </Label>
-        <Label className="h-7 font-normal">
+        <Label className="h-7 font-normal not-has-data-disabled:cursor-pointer">
           <RadioGroupItem
             value="project"
             disabled={project === undefined}

@@ -97,7 +97,7 @@ function RunRow({ run }: { run: ScheduledRun }) {
           type="button"
           className={cn(
             look,
-            'cursor-default outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50',
+            'cursor-pointer outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50',
           )}
           onClick={() => void openRun(sessionId)}
           data-testid="scheduled-run-open"

@@ -42,7 +42,7 @@ function ThemeCards({ labelledBy }: { labelledBy: string }) {
         // The choice cards of shadcn's fields: the card shows the radio's focus.
         <Label
           key={value}
-          className="group/field-label flex-col items-stretch gap-2.5 rounded-xl p-1.5 pb-2 ring-primary outline-ring has-data-checked:ring-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
+          className="group/field-label cursor-pointer flex-col items-stretch gap-2.5 rounded-xl p-1.5 pb-2 ring-primary outline-ring has-data-checked:ring-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
           data-testid={`theme-card-${value}`}
           data-selected={value === appearance}
         >

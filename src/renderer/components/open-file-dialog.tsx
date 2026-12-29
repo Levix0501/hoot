@@ -143,7 +143,7 @@ function FileFinder({ folder, onPick }: { folder: PanelFolder; onPick: (path: st
             id={`${id}-${index}`}
             role="option"
             aria-selected={path === active?.path}
-            className="flex h-8 cursor-default items-center gap-2 rounded-md px-2 text-sm select-none aria-selected:bg-accent aria-selected:text-accent-foreground"
+            className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm select-none aria-selected:bg-accent aria-selected:text-accent-foreground"
             // The keyboard focus stays in the field.
             onMouseDown={(event) => event.preventDefault()}
             onPointerMove={() => setChosen(path)}

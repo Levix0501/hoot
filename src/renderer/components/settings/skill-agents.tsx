@@ -44,7 +44,7 @@ export function SkillAgents({ agents, on, locked, onChange }: SkillAgentsProps) 
         {folders.map((folder) => (
           <Label
             key={folder}
-            className="items-start leading-7 font-normal"
+            className="items-start leading-7 font-normal not-has-data-disabled:cursor-pointer"
             data-testid={`skill-agents-${folder}`}
           >
             <Checkbox

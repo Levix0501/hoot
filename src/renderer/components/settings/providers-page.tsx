@@ -61,7 +61,7 @@ function ProviderRow({
         }
       }}
       className={cn(
-        'flex w-full cursor-default items-center gap-3 px-4 py-3 text-left outline-none hover:bg-muted/40 focus-visible:bg-muted/40',
+        'flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left outline-none hover:bg-muted/40 focus-visible:bg-muted/40',
         selected && 'bg-muted/60 hover:bg-muted/60',
       )}
       data-testid="provider-row"

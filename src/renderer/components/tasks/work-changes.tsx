@@ -29,6 +29,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { diffFontMetrics, workChangesHeaderHeight } from '../../../shared/fonts'
 import { api } from '../../lib/api'
 import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
@@ -52,8 +53,8 @@ import {
   type ReadChanges,
   type ReadyWork,
 } from '../../store/changes-store'
+import { useFontStore } from '../../store/font-store'
 import { agentsIn, agentsStopped } from '../../store/work-items'
-import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { TREE_STYLE } from '../files/file-tree-pane'
 import { Icon } from '../icon'
 import {
@@ -237,7 +238,7 @@ function IconControl({
 
 /** The look of what goes on from the changes: round, in the primary color. */
 const NEXT =
-  'flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-primary px-3 text-[13px]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 has-[svg]:pe-2 data-popup-open:bg-primary/90'
+  'flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-primary px-3 text-[0.8125rem]/5 font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring/50 has-[svg]:pe-2 data-popup-open:bg-primary/90'
 
 /**
  * What goes on from the changes: Merge, with the agent that worked in the
@@ -275,25 +276,17 @@ function NextButton({
 }
 
 /**
- * The heights the diffs lay out by, before anything is drawn: a line of code,
- * 1.8 times its 12 px, and a file's head. The list reserves these for every
- * file, drawn or not, and never measures them, so they must be what is drawn.
- */
-const LINE_HEIGHT = 21.6
-const FILE_HEADER_HEIGHT = 37
-
-/**
- * Inside the diffs' shadow root: the code in the terminal's font at 12 px,
- * its lines 1.8 times as high, on the panel's own background; lines added
- * and removed tinted from Git's green and red, the runs of unchanged lines
- * between them on a faint blue, and line numbers at 65% of the text.
+ * Inside the diffs' shadow root: the code in the chosen code font and diff
+ * size, on the panel's own background; lines added and removed tinted from
+ * Git's green and red, the runs of unchanged lines between them on a faint
+ * blue, and line numbers at 65% of the text.
  */
 const DIFF_CSS = `
 :host,
 pre {
-  --diffs-font-family: ${TERMINAL_FONT_FAMILY};
-  --diffs-font-size: 12px;
-  --diffs-line-height: ${LINE_HEIGHT}px;
+  --diffs-font-family: var(--code-font-family);
+  --diffs-font-size: var(--diff-font-size);
+  --diffs-line-height: var(--diff-line-height);
   --diffs-light-bg: var(--background) !important;
   --diffs-dark-bg: var(--background) !important;
   --diffs-addition-color-override: var(--changes-added);
@@ -436,7 +429,7 @@ export function ChangesPage({
         <LineCounts
           added={total.added}
           removed={total.removed}
-          className="ps-2 text-[13px] @max-[360px]/changes:hidden"
+          className="ps-2 text-[0.8125rem] @max-[360px]/changes:hidden"
         />
         <span className="flex-1" />
         <ControlGroup>
@@ -532,7 +525,8 @@ function placeOf(viewer: DiffViewer<undefined, undefined>): ChangesView['place']
     const start = viewer.getTopForItem(id)
     if (start === undefined || start + instance.getVirtualizedHeight() <= top) continue
     // The head of a file whose start is out of view covers the lines at the top.
-    const covered = start < top ? FILE_HEADER_HEIGHT : 0
+    const covered =
+      start < top ? workChangesHeaderHeight(useFontStore.getState().settings.uiFontSize) : 0
     const line = start < top ? instance.getNumericScrollAnchor(top - start + covered) : undefined
     if (line === undefined) return { type: 'item', id, offset: start - top }
     const { lineNumber, side } = line
@@ -617,6 +611,10 @@ function Diffs({
       })),
     [files, collapsed],
   )
+  const codeFontSize = useFontStore((state) => state.settings.codeFontSize)
+  const uiFontSize = useFontStore((state) => state.settings.uiFontSize)
+  const { lineHeight } = diffFontMetrics(codeFontSize)
+  const fileHeaderHeight = workChangesHeaderHeight(uiFontSize)
   const options = useMemo(
     () =>
       ({
@@ -630,11 +628,11 @@ function Diffs({
         overflow: wrap ? 'wrap' : 'scroll',
         stickyHeaders: true,
         layout: { paddingTop: 0, paddingBottom: 12, gap: 0 },
-        itemMetrics: { lineHeight: LINE_HEIGHT, diffHeaderHeight: FILE_HEADER_HEIGHT },
+        itemMetrics: { lineHeight, diffHeaderHeight: fileHeaderHeight },
         unsafeCSS: DIFF_CSS,
         onPostRender: translateDiff,
       }) as const,
-    [split, wrap],
+    [split, wrap, lineHeight, fileHeaderHeight],
   )
   const byPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files])
 
@@ -666,6 +664,7 @@ function Diffs({
             projectRoot={projectRoot}
             worktreePath={worktreePath}
             file={file}
+            height={fileHeaderHeight}
             collapsed={collapsed.has(file.path)}
             onToggle={(all) => toggle(file, all)}
           />
@@ -686,12 +685,14 @@ function FileHeader({
   projectRoot,
   worktreePath,
   file,
+  height,
   collapsed,
   onToggle,
 }: {
   projectRoot: string
   worktreePath: string
   file: ChangedFile
+  height: number
   collapsed: boolean
   onToggle(all: boolean): void
 }) {
@@ -700,11 +701,11 @@ function FileHeader({
   return (
     <div
       className={cn(
-        'group/file flex w-full items-center gap-2 border-b bg-background ps-3 pe-2 font-sans text-[13px]/5 text-foreground shadow-[0_-1px_0_var(--border)] select-none',
+        'group/file flex w-full items-center gap-2 border-b bg-background ps-3 pe-2 font-sans text-[0.8125rem]/5 text-foreground shadow-[0_-1px_0_var(--border)] select-none',
         lines ? 'cursor-pointer' : 'cursor-default',
         COUNT_COLORS,
       )}
-      style={{ height: FILE_HEADER_HEIGHT }}
+      style={{ height }}
       onClick={(event) => onToggle(event.altKey)}
       data-testid="changes-file-header"
       data-path={file.path}
@@ -810,7 +811,7 @@ const TREE_CSS = `
   display: none;
 }
 [data-item-section="decoration"] {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 `

@@ -148,7 +148,7 @@ function SettingsNavigation() {
       data-testid="settings-navigation"
     >
       {/* Its part of the window's top row, which drags the window. The traffic lights sit on it. */}
-      {docks && <SidebarHeader className="h-11.5 shrink-0 [app-region:drag]" />}
+      {docks && <SidebarHeader className="h-[46px] shrink-0 [app-region:drag]" />}
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>

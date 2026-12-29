@@ -37,12 +37,15 @@ export function AgentTitleColumns({ model, effort, fallback, className }: AgentT
   return (
     <span className={cn('flex min-w-0 items-center gap-2', className)}>
       <span
-        className={cn('w-[12.5rem] truncate font-mono text-[13px]', model === null && 'font-sans')}
+        className={cn(
+          'w-[12.5rem] truncate font-mono text-[0.8125rem]',
+          model === null && 'font-sans',
+        )}
       >
         {model ?? fallback}
       </span>
       {effort !== null && (
-        <span className="shrink-0 font-mono text-[13px] text-muted-foreground">{effort}</span>
+        <span className="shrink-0 font-mono text-[0.8125rem] text-muted-foreground">{effort}</span>
       )}
     </span>
   )

@@ -83,7 +83,7 @@ function AddressBar({ tab }: { tab: BrowserTab }) {
       spellCheck={false}
       autoComplete="off"
       aria-label={t.browser.address}
-      className="mx-1.5 h-7 min-w-0 flex-1 rounded-lg bg-muted px-2.5 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="mx-1.5 h-7 min-w-0 flex-1 rounded-lg bg-muted px-2.5 text-[0.8125rem] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
       onFocus={(event) => {
         setTyped(tab.url)
         event.currentTarget.select()

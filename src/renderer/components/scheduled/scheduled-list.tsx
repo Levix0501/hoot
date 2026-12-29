@@ -22,7 +22,7 @@ function KeepAwakeSwitch() {
   const setKeepAwake = useScheduledStore((state) => state.setKeepAwake)
   if (keepAwake === null) return null
   return (
-    <label className="mt-6 flex w-fit cursor-pointer items-center gap-2.5 text-[13px] text-muted-foreground">
+    <label className="mt-6 flex w-fit cursor-pointer items-center gap-2.5 text-[0.8125rem] text-muted-foreground">
       <Switch
         size="sm"
         checked={keepAwake}

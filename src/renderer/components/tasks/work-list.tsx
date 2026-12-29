@@ -217,7 +217,7 @@ export function WorkList({
         <Button
           variant="outline"
           className={cn(
-            'w-full rounded-[10px] text-[13px]',
+            'w-full rounded-[10px] text-[0.8125rem]',
             shown === 'new' && 'bg-accent dark:bg-accent',
           )}
           onClick={onWrite}

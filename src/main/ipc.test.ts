@@ -11,6 +11,7 @@ import type { AppInfo } from '../shared/app-info'
 import type { ExtensionButton, TurnExtensionResult } from '../shared/browser-extensions'
 import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
 import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
+import { DEFAULT_FONT_SETTINGS, type FontSettings, type FontSettingsChange } from '../shared/fonts'
 import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
 import type { InfoBarReport } from '../shared/info-bar'
 import {
@@ -834,11 +835,17 @@ const language = Object.assign(emitter(), {
   select: vi.fn<(choice: LanguageChoice) => void>(),
 })
 
+const fonts = Object.assign(emitter(), {
+  settings: { ...DEFAULT_FONT_SETTINGS } satisfies FontSettings,
+  update: vi.fn<(change: FontSettingsChange) => void>(),
+})
+
 beforeEach(() => {
   electron.handlers.clear()
   electron.listeners.clear()
   vi.clearAllMocks()
   language.removeAllListeners()
+  fonts.removeAllListeners()
   agents.removeAllListeners()
   launchSettings.removeAllListeners()
   providers.removeAllListeners()
@@ -876,6 +883,7 @@ beforeEach(() => {
     models,
     appearance: emitter(),
     language,
+    fonts,
     sessions: sessionManager,
     chats,
     updates,
@@ -1111,6 +1119,28 @@ describe('the language of the interface', () => {
     say(IpcChannel.setLanguage, 'zh-CN')
     say(IpcChannel.setLanguage, 'tlh')
     expect(language.select.mock.calls).toEqual([['zh-CN']])
+  })
+})
+
+describe('the fonts of the interface and terminals', () => {
+  it('are told to the window, as it asks and as they change', async () => {
+    expect(await invoke(IpcChannel.getFonts)).toEqual(fonts.settings)
+
+    const changed: FontSettings = {
+      uiFont: 'Inter',
+      uiFontSize: 16,
+      codeFont: 'Menlo',
+      codeFontSize: 15,
+    }
+    fonts.emit('changed', changed)
+    expect(webContents.send.mock.calls).toEqual([[IpcChannel.fontsChanged, changed]])
+  })
+
+  it('are updated from the window, ignoring malformed payloads', () => {
+    say(IpcChannel.setFonts, { uiFont: 'Inter', uiFontSize: 16 })
+    say(IpcChannel.setFonts, { uiFontSize: Number.NaN })
+    say(IpcChannel.setFonts, 'bad')
+    expect(fonts.update.mock.calls).toEqual([[{ uiFont: 'Inter', uiFontSize: 16 }]])
   })
 })
 

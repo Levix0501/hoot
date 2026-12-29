@@ -7,7 +7,7 @@ export function Notice({ tone, children }: { tone?: 'error'; children: ReactNode
     <div
       role="status"
       className={cn(
-        'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-muted/50 px-3 py-2 text-[13px]',
+        'flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-muted/50 px-3 py-2 text-[0.8125rem]',
         tone === 'error' && 'text-destructive',
       )}
       data-testid="file-notice"

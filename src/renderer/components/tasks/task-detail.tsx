@@ -166,7 +166,7 @@ function TaskAgent({ item, focused }: { item: WorkItem; focused: boolean }) {
     >
       {session !== undefined ? (
         <>
-          <div className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3.5 text-[13px]">
+          <div className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3.5 text-[0.8125rem]">
             <TaskAgentName item={item} />
             <Tooltip>
               <TooltipTrigger
@@ -276,7 +276,7 @@ export function TaskDetail({ item, focused }: { item: WorkItem; focused: boolean
             onEnter={() => description.current?.focus()}
             onEscape={(field) => field.blur()}
             aria-label={t.common.title}
-            className="text-[22px]/8 font-semibold tracking-tight md:text-[22px]/8"
+            className="text-[1.375rem]/8 font-semibold tracking-tight md:text-[1.375rem]/8"
             data-user-text=""
             data-testid="task-title"
           />

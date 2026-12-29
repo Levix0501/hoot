@@ -83,7 +83,7 @@ export function WindowNavigation() {
   return (
     <nav
       aria-label={t.window.navigation}
-      className="flex h-10 shrink-0 items-center pr-[calc(--spacing(2)+var(--window-controls-width))] [--sidebar-width:inherit] [app-region:drag]"
+      className="flex h-[40px] shrink-0 items-center pr-[calc(--spacing(2)+var(--window-controls-width))] [--sidebar-width:inherit] [app-region:drag]"
       data-testid="window-navigation"
       data-full-screen={fullScreen}
     >

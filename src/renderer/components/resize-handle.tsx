@@ -165,7 +165,7 @@ export function WidthBubble({ shown, ref }: { shown: boolean; ref: React.Ref<HTM
       ref={ref}
       aria-hidden
       className={cn(
-        'pointer-events-none absolute bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full bg-foreground px-2 py-0.5 font-mono text-[11px] text-background tabular-nums transition-[opacity,translate] duration-200',
+        'pointer-events-none absolute bottom-4 left-1/2 z-20 -translate-x-1/2 rounded-full bg-foreground px-2 py-0.5 font-mono text-[0.6875rem] text-background tabular-nums transition-[opacity,translate] duration-200',
         !shown && 'translate-y-1 opacity-0',
       )}
       data-testid="width-bubble"

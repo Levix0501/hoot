@@ -110,10 +110,13 @@ import { ProgramStatusRecords, type ProgramState } from '../../shared/program-st
 import {
   createSessionTerminal,
   setTerminalColorScheme,
+  setTerminalFont,
   setTerminalInputEnabled,
   systemColorScheme,
   type SessionTerminal,
 } from '../terminal/session-terminal'
+import { codeFontFamily, loadTerminalFont } from '../terminal/terminal-font'
+import { useFontStore } from './font-store'
 import {
   browserPage,
   canStep,
@@ -2534,6 +2537,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     size?: { cols: number; rows: number },
   ): SessionTerminal => {
     const remote = parseRemotePath(projectRoot) !== null
+    const fonts = useFontStore.getState().settings
     // What the session's program reports of its status is what its light
     // shows, from when the report arrived.
     const sessionTerminal = createSessionTerminal(
@@ -2547,6 +2551,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       },
       {
         size,
+        fontFamily: codeFontFamily(fonts.codeFont),
+        fontSize: fonts.codeFontSize,
         // One on another computer runs in that computer's pseudo terminal.
         windowsPty: remote
           ? (computerOfFolder(projectRoot)?.windowsPty ?? null)
@@ -3803,6 +3809,37 @@ export const useAppStore = create<AppState>()((set, get) => {
         const scheme = systemColorScheme()
         for (const sessionTerminal of terminals.values()) {
           setTerminalColorScheme(sessionTerminal, scheme)
+        }
+      })
+
+      // Every terminal follows the code font and size picked in the settings,
+      // refitting any terminal currently on screen once its cell size changes.
+      let fontChangeId = 0
+      useFontStore.subscribe((state, previous) => {
+        const { codeFont, codeFontSize } = state.settings
+        if (
+          codeFont === previous.settings.codeFont &&
+          codeFontSize === previous.settings.codeFontSize
+        ) {
+          return
+        }
+        const changeId = ++fontChangeId
+        const fontFamily = codeFontFamily(codeFont)
+        const applyToTerminals = () => {
+          for (const [id, sessionTerminal] of terminals.entries()) {
+            setTerminalFont(sessionTerminal, fontFamily, codeFontSize)
+            if (sessionTerminal.terminal.element?.isConnected) fitShownTerminal(id)
+          }
+        }
+        applyToTerminals()
+        if (codeFont !== previous.settings.codeFont && codeFont !== null) {
+          void loadTerminalFont(codeFont).then(() => {
+            if (changeId !== fontChangeId) return
+            for (const [id, sessionTerminal] of terminals.entries()) {
+              sessionTerminal.terminal.clearTextureAtlas()
+              if (sessionTerminal.terminal.element?.isConnected) fitShownTerminal(id)
+            }
+          })
         }
       })
       // Until the window first listed the sessions, what arrives for one it

@@ -230,6 +230,7 @@ import type { AppearanceStore } from './settings/appearance-store'
 import type { AutoStartStore } from './settings/auto-start-store'
 import type { BuiltinsStore } from './settings/builtins-store'
 import type { FilePanelStore } from './settings/file-panel-store'
+import type { FontStore } from './settings/font-store'
 import type { LanguageStore } from './settings/language-store'
 import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
@@ -289,6 +290,7 @@ export interface IpcDependencies {
   fileOpenRequests: FileOpenRequests
   appearance: AppearanceStore
   language: LanguageStore
+  fonts: FontStore
   sessions: SessionManager
   /** Controls for the detached background terminal host. */
   sessionHost?: {
@@ -1198,6 +1200,19 @@ export function registerIpc(deps: IpcDependencies): void {
     if (parsed.success) deps.language.select(parsed.data)
   })
   deps.language.on('changed', (state) => send(IpcChannel.languageChanged, state))
+
+  const fontSettingsChange = z.object({
+    uiFont: z.string().nullable().optional(),
+    uiFontSize: z.number().finite().optional(),
+    codeFont: z.string().nullable().optional(),
+    codeFontSize: z.number().finite().optional(),
+  })
+  handle(IpcChannel.getFonts, () => deps.fonts.settings)
+  on(IpcChannel.setFonts, (change) => {
+    const parsed = fontSettingsChange.safeParse(change)
+    if (parsed.success) deps.fonts.update(parsed.data)
+  })
+  deps.fonts.on('changed', (settings) => send(IpcChannel.fontsChanged, settings))
 
   handle(IpcChannel.getBuiltins, () => deps.builtins.all())
   on(IpcChannel.setPrompt, (...args) => {

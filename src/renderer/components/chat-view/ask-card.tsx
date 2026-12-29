@@ -225,7 +225,7 @@ function Question({
           {control(label, picked.labels.includes(label))}
           <span className="min-w-0" data-user-text="">
             <span className="block">{label}</span>
-            <span className="block text-[13px] text-muted-foreground">{description}</span>
+            <span className="block text-[0.8125rem] text-muted-foreground">{description}</span>
           </span>
         </label>
       ))}

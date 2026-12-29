@@ -222,7 +222,7 @@ function Row({
     className: cn(
       // Laid out once it comes near the list's view, as a list can have hundreds
       // of them, and as high before that as after.
-      'group/row relative flex shrink-0 gap-2 rounded-lg px-2 text-[13px] [content-visibility:auto]',
+      'group/row relative flex shrink-0 gap-2 rounded-lg px-2 text-[0.8125rem] [content-visibility:auto]',
       under === undefined ? 'h-7.5 items-center' : 'h-12.5 py-1.5',
       shown
         ? 'bg-accent'

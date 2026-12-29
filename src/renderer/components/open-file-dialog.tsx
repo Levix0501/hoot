@@ -154,7 +154,7 @@ function FileFinder({ folder, onPick }: { folder: PanelFolder; onPick: (path: st
           >
             <span className="max-w-full shrink-0 truncate">{entryName(path)}</span>
             {/* The folder is cut off at its start, which says less than its end. */}
-            <span className="min-w-0 truncate text-[13px] text-muted-foreground [direction:rtl]">
+            <span className="min-w-0 truncate text-[0.8125rem] text-muted-foreground [direction:rtl]">
               <bdi>{shownFolder}</bdi>
             </span>
           </div>

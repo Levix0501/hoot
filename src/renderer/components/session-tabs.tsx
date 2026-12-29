@@ -56,7 +56,7 @@ export const TAB = `group/tab relative flex h-7 w-full min-w-0 cursor-pointer it
  * of `text-sm`. Both are paler in a pane beside where the user is.
  */
 export const LABEL =
-  'relative flex min-w-0 flex-1 items-center gap-2 text-[13px]/[calc(1.25/0.875)] group-data-[focused=false]/tabs:opacity-70'
+  'relative flex min-w-0 flex-1 items-center gap-2 text-[0.8125rem]/[calc(1.25/0.875)] group-data-[focused=false]/tabs:opacity-70'
 
 /**
  * The shade of the current tab and of the tab being dragged, and of another

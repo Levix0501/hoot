@@ -20,7 +20,7 @@ import { isEnter, ProjectPicker } from './project-picker'
  * A row of the New task form's column, on a `Button`: its icon and its text
  * are right over those of the menu it opens, which is as wide as it is.
  */
-export const ROW = 'h-8 w-full justify-start gap-2 px-[9px] text-[13px] font-normal'
+export const ROW = 'h-8 w-full justify-start gap-2 px-[9px] text-[0.8125rem] font-normal'
 
 /** A row that opens a picker, with the chevron `ComboboxTrigger` puts last at its end. */
 const PICKER_ROW = cn(
@@ -104,7 +104,7 @@ export function TaskTitle({
           onEnter={onEnter}
           placeholder={pending ? '' : t.common.title}
           aria-label={t.common.title}
-          className="min-h-14 text-[17px]/7 font-semibold md:text-[17px]/7"
+          className="min-h-14 text-[1.0625rem]/7 font-semibold md:text-[1.0625rem]/7"
           data-user-text=""
           data-testid="new-task-title"
         />
@@ -138,7 +138,7 @@ export function BranchRow({
   const pending = useNewTask((state) => state.naming[pageId]?.branch === true)
   useReveal(field, draft.named.branch)
   return (
-    <label className="flex h-8 cursor-text items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-muted dark:hover:bg-muted/50">
+    <label className="flex h-8 cursor-text items-center gap-2 rounded-lg px-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-muted dark:hover:bg-muted/50">
       <Icon icon={WorkflowCircle05Icon} aria-hidden className="size-4 shrink-0" />
       <NameField pending={pending} blank={draft.branch === ''} bars={['w-2/5']}>
         <input

@@ -23,8 +23,8 @@
   --notra-ring: var(--ring);
   --notra-radius: var(--radius);
   --notra-font-sans: var(--font-sans);
-  /* As code shows in the panel's text editor: in the terminal's font. */
-  --notra-font-mono: 'Geist Mono Variable', Menlo, Monaco, 'Courier New', monospace;
+  /* As code shows in the panel's text editor: in the chosen code font. */
+  --notra-font-mono: var(--code-font-family);
 }
 
 /*
@@ -52,7 +52,7 @@
   border-radius: var(--radius);
   background-color: var(--popover);
   padding: 0.25rem 0.625rem;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: var(--font-weight-normal);
   line-height: 1.25rem;
   color: var(--popover-foreground);

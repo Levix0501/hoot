@@ -49,9 +49,11 @@ function OfferLabel({
       {icon}
       {/* In a narrow pane the name is cut off first, then the level, and the digit stays. */}
       <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">
-        <span className={cn('min-w-0 truncate', mono && 'font-mono text-[13px]')}>{name}</span>
+        <span className={cn('min-w-0 truncate', mono && 'font-mono text-[0.8125rem]')}>{name}</span>
         {effort !== null && (
-          <span className="shrink-0 font-mono text-[13px] text-muted-foreground">{effort}</span>
+          <span className="shrink-0 font-mono text-[0.8125rem] text-muted-foreground">
+            {effort}
+          </span>
         )}
       </span>
     </>
@@ -197,7 +199,7 @@ function OffersPage({
           ))}
           {blocker !== null && (
             <p
-              className="pt-2 text-center text-[13px] text-pretty wrap-anywhere text-muted-foreground"
+              className="pt-2 text-center text-[0.8125rem] text-pretty wrap-anywhere text-muted-foreground"
               data-testid={`${testId}-blocker`}
             >
               {blocker}

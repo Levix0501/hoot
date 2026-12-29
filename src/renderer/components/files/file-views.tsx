@@ -71,7 +71,7 @@ function Unavailable({
   const t = useMessages()
   return (
     <div
-      className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-muted-foreground"
+      className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-[0.8125rem] text-muted-foreground"
       data-testid="file-unavailable"
     >
       <p className="max-w-80">{message}</p>

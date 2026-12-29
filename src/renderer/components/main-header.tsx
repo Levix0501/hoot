@@ -37,7 +37,7 @@ function SessionTitle({ session }: { session: UiSession }) {
             variant="ghost"
             className={cn(
               FRAME_BUTTON_CLASS,
-              'h-7 max-w-full min-w-0 shrink gap-1.5 px-2 text-[13px] text-accent-foreground aria-expanded:text-accent-foreground [app-region:no-drag]',
+              'h-7 max-w-full min-w-0 shrink gap-1.5 px-2 text-[0.8125rem] text-accent-foreground aria-expanded:text-accent-foreground [app-region:no-drag]',
             )}
           />
         }
@@ -96,7 +96,10 @@ function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
     <>
       <div className={cn('flex min-w-24 flex-1 ps-1.5', shown.right && !here && 'opacity-70')}>
         {!shown.left ? null : session === null ? (
-          <span className="truncate px-[9px] text-[13px] font-medium" data-testid="start-title">
+          <span
+            className="truncate px-[9px] text-[0.8125rem] font-medium"
+            data-testid="start-title"
+          >
             {t.common.newSession}
           </span>
         ) : (

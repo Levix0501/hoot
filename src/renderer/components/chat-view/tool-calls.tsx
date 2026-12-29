@@ -25,7 +25,6 @@ import { colorCode } from '../../lib/code-colors'
 import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
-import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { Icon } from '../icon'
 import { LineCounts } from '../tasks/work-changes'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
@@ -107,9 +106,9 @@ function Code({ text, name }: { text: string; name: string }) {
 const DIFF_CSS = `
 :host,
 pre {
-  --diffs-font-family: ${TERMINAL_FONT_FAMILY};
-  --diffs-font-size: 12px;
-  --diffs-line-height: 18px;
+  --diffs-font-family: var(--code-font-family);
+  --diffs-font-size: var(--chat-code-font-size);
+  --diffs-line-height: var(--chat-code-line-height);
   --diffs-light-bg: var(--background) !important;
   --diffs-dark-bg: var(--background) !important;
   --diffs-addition-color-override: var(--changes-added);
@@ -208,7 +207,8 @@ export function ToolParts({ parts }: { parts: readonly ToolPart[] }) {
   )
 }
 
-const ROW = 'flex h-7 w-full min-w-0 items-center gap-2 text-left text-[13px] text-muted-foreground'
+const ROW =
+  'flex h-7 w-full min-w-0 items-center gap-2 text-left text-[0.8125rem] text-muted-foreground'
 
 /** The tools whose calls say what they are without their names: a question, and a plan. */
 const NAMELESS = new Set(['AskUserQuestion', 'ExitPlanMode'])

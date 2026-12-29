@@ -52,8 +52,8 @@ export const TREE_STYLE = {
   '--trees-focus-ring-color-override': 'color-mix(in oklab, var(--ring) 50%, transparent)',
   '--trees-border-color-override': 'var(--border)',
   '--trees-indent-guide-bg-override': 'var(--border)',
-  '--trees-font-family-override': "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-  '--trees-font-size-override': '13px',
+  '--trees-font-family-override': 'var(--ui-font-family)',
+  '--trees-font-size-override': '0.8125rem',
   '--trees-padding-inline-override': '8px',
   '--trees-border-radius-override': 'var(--radius)',
 } as CSSProperties

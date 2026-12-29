@@ -42,7 +42,7 @@ function WindowsControls() {
   if (fullScreen) return null
   return (
     <div
-      className="fixed top-0 right-0 z-40 flex h-10 items-center gap-1 pe-2 [app-region:no-drag]"
+      className="fixed top-0 right-0 z-40 flex h-[40px] items-center gap-1 pe-2 [app-region:no-drag]"
       data-testid="window-controls"
     >
       <WindowControlButton
@@ -95,6 +95,7 @@ function WindowControlButton({
       variant="ghost"
       size="icon-sm"
       className={cn(
+        'size-[28px]',
         FRAME_BUTTON_CLASS,
         close && 'hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20',
       )}

@@ -64,7 +64,7 @@ function Message({
             {long && (
               <button
                 type="button"
-                className="mt-1 cursor-pointer rounded-sm text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="mt-1 cursor-pointer rounded-sm text-[0.8125rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 onClick={() => setAll(true)}
               >
                 {chatView.showAll}
@@ -127,12 +127,12 @@ function Item({
       )
     case 'note':
       return (
-        <p className="text-[13px] text-muted-foreground" data-user-text="">
+        <p className="text-[0.8125rem] text-muted-foreground" data-user-text="">
           {item.text}
         </p>
       )
     case 'stopped':
-      return <p className="text-[13px] text-muted-foreground">{chatView.stopped}</p>
+      return <p className="text-[0.8125rem] text-muted-foreground">{chatView.stopped}</p>
     case 'compacted':
       return <Compacted summary={item.summary} />
   }

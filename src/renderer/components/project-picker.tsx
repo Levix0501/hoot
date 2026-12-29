@@ -59,7 +59,7 @@ function Line({ active, onPoint, onTake, className, ...props }: LineProps) {
       role="option"
       aria-selected={active}
       className={cn(
-        'flex h-7.5 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] select-none aria-selected:bg-accent aria-selected:text-accent-foreground data-popup-open:bg-accent',
+        'flex h-7.5 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-[0.8125rem] select-none aria-selected:bg-accent aria-selected:text-accent-foreground data-popup-open:bg-accent',
         className,
       )}
       onPointerMove={onPoint}
@@ -296,7 +296,7 @@ function ProjectList({ onClose }: { onClose: () => void }) {
           aria-controls={id}
           aria-activedescendant={idOf(active)}
           placeholder={t.tasks.searchProjects}
-          className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent text-[0.8125rem] outline-none placeholder:text-muted-foreground"
           onChange={(event) => {
             setText(event.target.value)
             setChosen(undefined)
@@ -336,7 +336,7 @@ function ProjectList({ onClose }: { onClose: () => void }) {
             ),
           )}
           {groups.length === 0 && (
-            <p className="flex h-7.5 items-center px-2 text-[13px] text-muted-foreground">
+            <p className="flex h-7.5 items-center px-2 text-[0.8125rem] text-muted-foreground">
               {t.common.noMatches}
             </p>
           )}
@@ -469,7 +469,7 @@ export function ProjectPickerButton() {
           variant="ghost"
           className={cn(
             FRAME_BUTTON_CLASS,
-            'h-7 max-w-52 min-w-0 shrink gap-1.5 px-1.5 text-[13px] text-accent-foreground aria-expanded:text-accent-foreground',
+            'h-7 max-w-52 min-w-0 shrink gap-1.5 px-1.5 text-[0.8125rem] text-accent-foreground aria-expanded:text-accent-foreground',
           )}
         />
       }

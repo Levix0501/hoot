@@ -40,6 +40,10 @@ export function systemColorScheme(): ColorScheme {
 export interface SessionTerminalOptions {
   /** Its size, when the session has one already. */
   size?: { cols: number; rows: number }
+  /** The font family stack to draw the terminal with; defaults to `TERMINAL_FONT_FAMILY`. */
+  fontFamily?: string
+  /** The font size in CSS pixels; defaults to `TERMINAL_FONT_SIZE`. */
+  fontSize?: number
   /** The pseudo terminal the session runs in, on Windows; `null` elsewhere. */
   windowsPty: WindowsPty | null
   /** The address to open for a link clicked in it (see `connectLinks`). */
@@ -67,7 +71,16 @@ export interface SessionTerminalOptions {
 export function createSessionTerminal(
   scheme: ColorScheme,
   programStatusChanged: (status: ProgramState | null) => void,
-  { size, windowsPty, linkTarget, openInHoot, markdownFiles, arrivedAt }: SessionTerminalOptions,
+  {
+    size,
+    fontFamily = TERMINAL_FONT_FAMILY,
+    fontSize = TERMINAL_FONT_SIZE,
+    windowsPty,
+    linkTarget,
+    openInHoot,
+    markdownFiles,
+    arrivedAt,
+  }: SessionTerminalOptions,
 ): SessionTerminal {
   // What screen readers call the field its input goes to.
   Terminal.strings.promptLabel = messages().sessions.terminalInput
@@ -75,8 +88,8 @@ export function createSessionTerminal(
     allowProposedApi: true,
     ...(size ? { cols: size.cols, rows: size.rows } : {}),
     scrollback: SCROLLBACK_LINES,
-    fontFamily: TERMINAL_FONT_FAMILY,
-    fontSize: TERMINAL_FONT_SIZE,
+    fontFamily,
+    fontSize,
     // The font's own line height, without extra spacing between lines.
     lineHeight: 1,
     cursorStyle: 'block',
@@ -111,6 +124,24 @@ export function createSessionTerminal(
 
 export function setTerminalColorScheme({ terminal }: SessionTerminal, scheme: ColorScheme): void {
   terminal.options.theme = terminalTheme(scheme)
+}
+
+/** Updates a terminal's font family and size, clearing its glyph atlas so it redraws cleanly. */
+export function setTerminalFont(
+  { terminal }: SessionTerminal,
+  fontFamily: string,
+  fontSize: number,
+): void {
+  let changed = false
+  if (terminal.options.fontFamily !== fontFamily) {
+    terminal.options.fontFamily = fontFamily
+    changed = true
+  }
+  if (terminal.options.fontSize !== fontSize) {
+    terminal.options.fontSize = fontSize
+    changed = true
+  }
+  if (changed) terminal.clearTextureAtlas()
 }
 
 /** Stops sending keyboard input once the session's process has ended. */

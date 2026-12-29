@@ -178,6 +178,7 @@ import { AutoStartStore } from './settings/auto-start-store'
 import { AutomaticUpdatesStore } from './settings/automatic-updates-store'
 import { BuiltinsStore } from './settings/builtins-store'
 import { FilePanelStore } from './settings/file-panel-store'
+import { FontStore } from './settings/font-store'
 import { LanguageStore } from './settings/language-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
@@ -376,6 +377,7 @@ appearance.on('changed', (picked) => {
   nativeTheme.themeSource = picked
 })
 const language = new LanguageStore(app.getPath('userData'), () => app.getPreferredSystemLanguages())
+const fonts = new FontStore(app.getPath('userData'))
 // What this process says, such as the menus and what went wrong, is in the
 // language picked from here on.
 const speak = (state: LanguageState) => showMessages(state.language, ALL_MESSAGES[state.language])
@@ -1771,6 +1773,7 @@ function startWithDatabase(database: DatabaseSync): void {
     newFileWatcher: () => new FileWatcher(),
     appearance,
     language,
+    fonts,
     sessions,
     sessionHost: {
       ready: sessionsReady,

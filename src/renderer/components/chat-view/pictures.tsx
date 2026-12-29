@@ -73,7 +73,7 @@ function Picture({
   const [gone, setGone] = useState(false)
   if (gone) {
     return (
-      <span className="max-w-60 truncate rounded-lg border px-2.5 py-1.5 text-[13px] text-muted-foreground">
+      <span className="max-w-60 truncate rounded-lg border px-2.5 py-1.5 text-[0.8125rem] text-muted-foreground">
         {fileName(path)}
       </span>
     )

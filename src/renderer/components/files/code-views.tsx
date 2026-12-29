@@ -13,7 +13,6 @@ import { translateDiff, translateFindBar } from '../../lib/code-words'
 import { editorFocusOptions } from '../../lib/editor-focus'
 import { textReplacement } from '../../lib/file-sync'
 import { overlayHasFocus } from '../../lib/overlay-focus'
-import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { editStateKey, registerEditor, useFilesStore } from '../../store/files-store'
 
 /**
@@ -24,9 +23,9 @@ import { editStateKey, registerEditor, useFilesStore } from '../../store/files-s
 const CODE_CSS = `
 :host,
 pre {
-  --diffs-font-family: ${TERMINAL_FONT_FAMILY};
-  --diffs-font-size: 13px;
-  --diffs-line-height: 20px;
+  --diffs-font-family: var(--code-font-family);
+  --diffs-font-size: var(--editor-font-size);
+  --diffs-line-height: var(--editor-line-height);
   --diffs-light-bg: var(--background) !important;
   --diffs-dark-bg: var(--background) !important;
 }

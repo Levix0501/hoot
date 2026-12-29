@@ -235,7 +235,7 @@ function ViewSwitch({ sessionId }: { sessionId: string }) {
 export function InfoBar({ sessionId, toolId }: { sessionId: string; toolId: ToolId }) {
   return (
     <div
-      className="flex h-11.5 shrink-0 items-center gap-4 bg-background pr-2 pl-3.5 text-[13px] text-muted-foreground"
+      className="flex h-11.5 shrink-0 items-center gap-4 bg-background pr-2 pl-3.5 text-[0.8125rem] text-muted-foreground"
       data-testid="info-bar"
     >
       {/* One line high: what has no room on it goes to the next, out of sight, so none is cut. */}

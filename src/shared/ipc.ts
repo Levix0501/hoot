@@ -9,6 +9,7 @@ import type {
   TurnExtensionResult,
 } from './browser-extensions'
 import type { Appearance } from './appearance'
+import type { FontSettings, FontSettingsChange } from './fonts'
 import type { Builtins, PromptId, SkillText } from './builtins'
 import type {
   ChatViewAnswer,
@@ -410,6 +411,9 @@ export const IpcChannel = {
   getLanguage: 'language:get',
   setLanguage: 'language:set',
   languageChanged: 'language:changed',
+  getFonts: 'fonts:get',
+  setFonts: 'fonts:set',
+  fontsChanged: 'fonts:changed',
   getBuiltins: 'builtins:get',
   setPrompt: 'builtins:set-prompt',
   setSkill: 'builtins:set-skill',
@@ -879,6 +883,11 @@ export interface HootApi {
   /** Picks a language, which applies at once and is saved for the next start. */
   setLanguage(choice: LanguageChoice): void
   onLanguageChanged(listener: (language: LanguageState) => void): () => void
+  /** The font families and sizes picked in the settings. */
+  getFonts(): Promise<FontSettings>
+  /** Updates the font families or sizes, which apply at once and are saved for the next start. */
+  setFonts(change: FontSettingsChange): void
+  onFontsChanged(listener: (settings: FontSettings) => void): () => void
   /** The prompts and skills Hoot comes with, as the user has them. */
   getBuiltins(): Promise<Builtins>
   /** Puts a text in a prompt's place, from its next use on (see `withPrompt`). */

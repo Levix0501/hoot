@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
-  type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
@@ -24,7 +23,6 @@ import {
   stopChatTurn,
   useChatViews,
 } from '../../store/chat-view-store'
-import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { COUNT_COLORS } from '../tasks/work-changes'
 import { Button } from '../ui/button'
 import { AskCard } from './ask-card'
@@ -136,7 +134,6 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
       ref={page}
       tabIndex={-1}
       className={cn('absolute inset-0 z-10 flex flex-col bg-background outline-none', COUNT_COLORS)}
-      style={{ '--chat-code-font': TERMINAL_FONT_FAMILY } as CSSProperties}
       aria-label={chatView.chat}
       onKeyDown={onKeyDown}
       onDragEnter={allowDrop}

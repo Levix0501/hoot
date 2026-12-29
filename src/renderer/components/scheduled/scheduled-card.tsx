@@ -139,7 +139,7 @@ export function ScheduledCard({
           {task.name}
         </h2>
         <p
-          className="line-clamp-2 text-[13px]/5 wrap-anywhere whitespace-pre-line text-muted-foreground"
+          className="line-clamp-2 text-[0.8125rem]/5 wrap-anywhere whitespace-pre-line text-muted-foreground"
           data-user-text=""
         >
           {promptPreview(task.prompt)}

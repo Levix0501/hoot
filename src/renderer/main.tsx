@@ -13,6 +13,7 @@ import { useAppStore } from './store/app-store'
 import { startAutoStart } from './store/auto-start'
 import { useBuiltins } from './store/builtins-store'
 import { startChatViews } from './store/chat-view-store'
+import { useFontStore } from './store/font-store'
 import { useLanguageStore } from './store/language-store'
 import { useRemoteStore } from './store/remote-store'
 import { loadTerminalFont } from './terminal/terminal-font'
@@ -40,6 +41,7 @@ async function start(): Promise<void> {
   const [startup] = await Promise.all([
     api.getStartupState(),
     useLanguageStore.getState().initialize(),
+    useFontStore.getState().initialize(),
   ])
   if (startup.kind === 'database-error') {
     render(<DatabaseErrorPage message={startup.message} path={startup.path} />)
@@ -48,7 +50,7 @@ async function start(): Promise<void> {
   // Terminals measure their cells with their font when they open, and the
   // sidebar opens as it was left, with the other computers' groups.
   await Promise.all([
-    loadTerminalFont(),
+    loadTerminalFont(useFontStore.getState().settings.codeFont),
     useAppStore.getState().initializeWindow(),
     useRemoteStore.getState().initialize(),
   ])

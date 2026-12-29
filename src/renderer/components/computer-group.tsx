@@ -204,7 +204,7 @@ export function RemoteProjectPanel({
   project: RemoteProject
 }) {
   return (
-    <SidebarGroup data-testid="computer-group">
+    <SidebarGroup className="pr-0" data-testid="computer-group">
       <ComputerTitle computer={computer} />
       <SidebarGroupContent
         className={cn(computer.connection !== 'connected' && 'opacity-50')}

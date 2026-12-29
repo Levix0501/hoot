@@ -56,7 +56,9 @@ function Card({
       data-testid="chat-ask"
     >
       {children && (
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pb-1">{children}</div>
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pt-4 pb-1 pl-4 scrollbar-pr-4">
+          {children}
+        </div>
       )}
       <div
         className="flex shrink-0 items-end gap-2 p-3"

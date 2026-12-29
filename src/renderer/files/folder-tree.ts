@@ -19,6 +19,7 @@ import {
   type PanelFolder,
 } from '../../shared/files'
 import { api } from '../lib/api'
+import scrollbarCss from '../scrollbars.css?inline'
 
 /** The height of a row of the tree in CSS pixels. */
 const ROW_HEIGHT = 28
@@ -31,9 +32,10 @@ const DRAG_OPEN_DELAY_MS = 500
  * pointer to be where the drag began, over whichever row gets there as a
  * folder opens. And the row with the keyboard focus has a ring only while the
  * keyboard is used, as elsewhere in Hoot, not once a click beside the rows
- * leaves it selected no more.
+ * leaves it selected no more. The scrollbar is the window's.
  */
 const TREE_CSS = `
+${scrollbarCss}
 [data-type="item"][data-item-focused]:not(:focus-visible)::before {
   outline: none;
 }

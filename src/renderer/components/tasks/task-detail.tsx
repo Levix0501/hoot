@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 're
 import { issueTitle } from '../../../shared/issues'
 import { queuedAgent } from '../../lib/agent-choices'
 import { useMessages } from '../../lib/messages'
+import { isOnScrollbar } from '../../lib/scrollbars'
 import { cn } from '../../lib/utils'
 import { isBeingDeleted, useAppStore } from '../../store/app-store'
 import { noteWrittenIn } from '../../store/tasks-view-store'
@@ -292,12 +293,13 @@ export function TaskDetail({ item }: { item: WorkItem }) {
       </div>
       <div
         className={cn(
-          'min-h-0 overflow-y-auto px-10 @max-[40rem]/task:px-6',
+          'min-h-0 overflow-y-auto pl-10 scrollbar-pr-10 @max-[40rem]/task:pl-6 @max-[40rem]/task:scrollbar-pr-6',
           agentShown ? 'pt-4 pb-5' : 'flex-1 cursor-text pt-6 pb-12',
         )}
         // A press under what is written writes at its end.
         onMouseDown={(event) => {
-          if (event.target !== event.currentTarget) return
+          const { currentTarget: scroller, clientX, clientY } = event
+          if (event.target !== scroller || isOnScrollbar(scroller, clientX, clientY)) return
           event.preventDefault()
           description.current?.focus('end')
         }}

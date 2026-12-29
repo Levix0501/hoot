@@ -349,7 +349,7 @@ function MarkdownEditor({
           </Button>
         </Notice>
       )}
-      <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
+      <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto scrollbar-gutter-stable">
         <NotraEditorView editor={preview.editor} className="min-h-full" />
       </div>
     </div>

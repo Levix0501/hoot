@@ -17,8 +17,8 @@ import { applyCurrentUnicodeWidths } from './unicode-widths'
 /** Lines kept above the visible screen for scrolling back. */
 export const SCROLLBACK_LINES = 10_000
 
-/** Width of the terminal's scrollbar, in CSS pixels: a thin slider beside the text. */
-const SCROLLBAR_WIDTH = 6
+/** Width of the terminal's scrollbar, in CSS pixels: the room every scrollbar has (scrollbars.css). */
+const SCROLLBAR_WIDTH = 10
 
 export interface SessionTerminal {
   terminal: Terminal

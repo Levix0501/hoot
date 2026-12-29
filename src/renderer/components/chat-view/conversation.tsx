@@ -228,7 +228,7 @@ export function Conversation({
     <div className="@container/conversation relative min-h-0 flex-1 after:pointer-events-none after:absolute after:inset-x-5 after:bottom-0 after:h-5 after:bg-linear-to-t after:from-background">
       <div
         ref={scroller}
-        className="size-full overflow-y-auto"
+        className="size-full overflow-y-auto scrollbar-gutter-both"
         onScroll={() => end.current?.scrolled()}
         onWheel={(event) => {
           if (event.deltaY < 0 && scroller.current!.scrollTop > 0) end.current?.leave()
@@ -242,7 +242,7 @@ export function Conversation({
       >
         <div
           ref={content}
-          className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-5 pt-5 pb-6"
+          className="mx-auto flex w-full max-w-187 flex-col gap-3 px-2.5 pt-5 pb-6"
           data-testid="chat-conversation"
         >
           {hasEarlier(view) && (

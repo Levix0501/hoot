@@ -269,7 +269,7 @@ function TaskForm({
         <DialogHeader className="shrink-0 px-5 pt-3.5 pb-4">
           <DialogTitle>{editing === null ? t.scheduled.new : t.scheduled.edit}</DialogTitle>
         </DialogHeader>
-        <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 pt-1 pb-5">
+        <div className="flex min-h-0 flex-col gap-5 overflow-y-auto pt-1 pb-5 pl-5 scrollbar-pr-5">
           <Field
             id={`${id}-name`}
             label={t.common.name}

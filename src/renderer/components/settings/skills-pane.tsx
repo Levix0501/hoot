@@ -42,8 +42,8 @@ export function SkillsPane({
   return (
     <div className="@container/pane flex min-w-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex h-13 shrink-0 items-center gap-1.5 border-b pr-12 pl-5">{top}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={cn('px-5 pt-4', bottom === undefined ? 'pb-10' : 'pb-4')}>{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto pl-5 scrollbar-pr-5">
+        <div className={cn('pt-4', bottom === undefined ? 'pb-10' : 'pb-4')}>{children}</div>
       </div>
       {bottom !== undefined && <div className="shrink-0 border-t px-5 py-3">{bottom}</div>}
     </div>

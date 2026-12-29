@@ -39,10 +39,11 @@ const KEYS: Record<SplitAxis, Partial<Record<string, -1 | 1>>> = {
 /**
  * The handle in the gap between two cards of the main area, which resizes
  * them: a short bar in the middle of the gap, which gets longer and blue while
- * it is held. It takes the pointer 4px past either side of the gap. Dragging
- * it moves it, as do the arrow keys while it has the keyboard focus, and Home
- * and End as far as it goes; a double click or Enter puts it back where it was
- * at first (`reset`). Pressing it leaves the keyboard focus where it is.
+ * it is held. It takes the pointer 4px past the gap too, but only 2px before
+ * it, where the scrollbars of that card are. Dragging it moves it, as do the
+ * arrow keys while it has the keyboard focus, and Home and End as far as it
+ * goes; a double click or Enter puts it back where it was at first (`reset`).
+ * Pressing it leaves the keyboard focus where it is.
  */
 export function ResizeHandle({
   axis,
@@ -128,8 +129,8 @@ export function ResizeHandle({
       className={cn(
         'group/handle relative z-10 flex shrink-0 touch-none items-center justify-center outline-none select-none [app-region:no-drag] before:absolute data-held:z-50',
         across
-          ? 'w-2 cursor-col-resize before:-inset-x-1 before:inset-y-0'
-          : 'h-2 cursor-row-resize before:inset-x-0 before:-inset-y-1',
+          ? 'w-2 cursor-col-resize before:inset-y-0 before:-right-1 before:-left-0.5'
+          : 'h-2 cursor-row-resize before:inset-x-0 before:-top-0.5 before:-bottom-1',
         className,
       )}
       style={style}

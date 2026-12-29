@@ -27,6 +27,12 @@
   --notra-font-mono: var(--code-font-family);
 }
 
+/* The scrollbar of a code block lies in the padding under its lines, there whether it scrolls or not. */
+.notra-content pre {
+  overflow-x: scroll;
+  padding-bottom: calc(0.75rem - var(--scrollbar-gutter));
+}
+
 /*
  * The menus that open over the window's top row take the clicks there,
  * which the row would otherwise take to drag the window: the popups the

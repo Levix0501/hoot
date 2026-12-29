@@ -25,6 +25,7 @@ import { colorCode } from '../../lib/code-colors'
 import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
+import scrollbarCss from '../../scrollbars.css?inline'
 import { Icon } from '../icon'
 import { LineCounts } from '../tasks/work-changes'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
@@ -104,6 +105,7 @@ function Code({ text, name }: { text: string; name: string }) {
 }
 
 const DIFF_CSS = `
+${scrollbarCss}
 :host,
 pre {
   --diffs-font-family: var(--code-font-family);

@@ -2,6 +2,7 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist-mono';
+@import './scrollbars.css' layer(base);
 
 @custom-variant dark (&:is(.dark *));
 
@@ -229,6 +230,17 @@
     0 1;
 }
 
+/*
+ * The padding at the right of what scrolls up and down, with the room of its
+ * scrollbar in it (scrollbars.css): as wide in all as the padding of the same
+ * number at its left, whether there is anything to scroll or not.
+ */
+@utility scrollbar-pr-* {
+  --scrollbar-gutter: min(10px, --spacing(--value(number)));
+  scrollbar-gutter: stable;
+  padding-right: calc(--spacing(--value(number)) - var(--scrollbar-gutter));
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -282,9 +294,4 @@
   [role='radio']:not(:disabled, [aria-disabled='true'], [data-disabled]) {
     cursor: pointer;
   }
-}
-
-/* The terminal's own scrollbar: a thin slider with round ends. */
-.xterm .xterm-scrollable-element > .xterm-scrollbar > .xterm-slider {
-  border-radius: calc(infinity * 1px);
 }

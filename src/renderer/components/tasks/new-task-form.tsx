@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
+import { isOnScrollbar } from '../../lib/scrollbars'
 import { isSubmitKey } from '../../lib/shortcuts'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/app-store'
@@ -86,7 +87,7 @@ function TaskSide({
   return (
     <aside
       // Its line is as long as the list's beside the form.
-      className="w-74 shrink-0 overflow-y-auto border-l short-line px-3.5 pb-12 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:[border-image-source:none] @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5"
+      className="w-74 shrink-0 overflow-y-auto border-l short-line pb-12 pl-3.5 scrollbar-pr-3.5 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:[border-image-source:none] @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pr-3.5 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5"
       data-testid="new-task-side"
     >
       <div className="@max-[44rem]/new-task:max-w-80">
@@ -258,10 +259,11 @@ function TaskForm({ pageId, root }: NewTaskFormProps) {
         data-testid="new-task"
       >
         <div
-          className="min-h-0 min-w-0 flex-1 cursor-text overflow-y-auto pt-(--top) pb-16 @max-[44rem]/new-task:min-h-40 @max-[44rem]/new-task:pb-6"
+          className="min-h-0 min-w-0 flex-1 cursor-text overflow-y-auto pt-(--top) pb-16 scrollbar-gutter-stable @max-[44rem]/new-task:min-h-40 @max-[44rem]/new-task:pb-6"
           // A press over or under what is written writes at its end.
           onMouseDown={(event) => {
-            if (event.target !== event.currentTarget) return
+            const { currentTarget: scroller, clientX, clientY } = event
+            if (event.target !== scroller || isOnScrollbar(scroller, clientX, clientY)) return
             event.preventDefault()
             focusNewTask()
           }}

@@ -52,7 +52,7 @@ export function CommandMenu({
       id={id}
       role="listbox"
       aria-label={chatView.commands}
-      className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-73 scroll-py-1 overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
+      className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-73 scroll-py-1 overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-md [--scrollbar-gutter:8px]"
       data-testid="chat-commands"
     >
       {commands.map((command, index) => (

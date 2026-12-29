@@ -111,9 +111,10 @@ function dragSidebarEdge(down: ReactPointerEvent<HTMLElement>): void {
  * The sidebar's right edge, below the window's top row, which drags the
  * window: dragging it resizes the sidebar (see {@link dragSidebarEdge}), and
  * a double click gives the sidebar its default width back. It reaches 8
- * pixels either side of the main area's border there, which a line covers
- * while the pointer is on the edge or drags it. Pressing it keeps the
- * keyboard focus where it is, in a terminal, say.
+ * pixels past the main area's border there, which a line covers while the
+ * pointer is on the edge or drags it, but only 2 pixels before it, where the
+ * sidebar's scrollbar is. Pressing it keeps the keyboard focus where it is,
+ * in a terminal, say.
  */
 export function SidebarResizeHandle() {
   const t = useMessages()
@@ -122,7 +123,7 @@ export function SidebarResizeHandle() {
       role="separator"
       aria-orientation="vertical"
       aria-label={t.sidebar.resize}
-      className="group/resize absolute inset-y-0 -right-2 w-4 cursor-col-resize touch-none select-none group-data-[state=collapsed]:pointer-events-none"
+      className="group/resize absolute inset-y-0 -right-2 w-2.5 cursor-col-resize touch-none select-none group-data-[state=collapsed]:pointer-events-none"
       onPointerDown={(event) => {
         if (event.button === 0) dragSidebarEdge(event)
       }}
@@ -130,7 +131,7 @@ export function SidebarResizeHandle() {
       onDoubleClick={() => useAppStore.getState().setSidebarWidth(SIDEBAR_WIDTH.default)}
       data-testid="sidebar-resize-handle"
     >
-      <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-linear-to-b from-transparent via-foreground/25 to-transparent opacity-0 group-hover/resize:opacity-100 in-data-edge-dragging:opacity-100" />
+      <div className="pointer-events-none absolute inset-y-0 left-0.5 w-px bg-linear-to-b from-transparent via-foreground/25 to-transparent opacity-0 group-hover/resize:opacity-100 in-data-edge-dragging:opacity-100" />
     </div>
   )
 }

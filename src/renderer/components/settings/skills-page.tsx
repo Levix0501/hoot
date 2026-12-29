@@ -214,7 +214,7 @@ export function SkillsPage() {
         <nav
           aria-label={t.settings.nav.skills}
           onKeyDown={onKeyDown}
-          className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-3"
+          className="min-h-0 flex-1 overflow-y-auto pt-1 pb-3 pl-2 scrollbar-pr-2"
           data-testid="skills-list"
         >
           {groups.map(({ place, entries: its }) => (

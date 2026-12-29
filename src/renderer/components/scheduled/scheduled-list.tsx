@@ -102,7 +102,7 @@ export function ScheduledList({
   }
 
   return (
-    <div className="@container/deck min-h-0 flex-1 overflow-y-auto px-6">
+    <div className="@container/deck min-h-0 flex-1 overflow-y-auto pl-6 scrollbar-pr-6">
       <div className="mx-auto w-full max-w-5xl pt-6 pb-10">
         <ScheduledHeader
           listing={listing}

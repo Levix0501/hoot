@@ -163,7 +163,7 @@ export function ScheduledTaskPage({
   const manual = scheduledTaskStatus(task) === 'manual'
   return (
     <article
-      className="@container/task min-h-0 flex-1 overflow-y-auto px-6"
+      className="@container/task min-h-0 flex-1 overflow-y-auto pl-6 scrollbar-pr-6"
       aria-label={task.name}
       data-testid="scheduled-task"
       data-task-id={task.id}

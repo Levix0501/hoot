@@ -159,9 +159,11 @@
   tab-size: 2;
 }
 
-/* It scrolls sideways where it is wider than the chat. */
+/* It scrolls sideways where it is wider than the chat, with the scrollbar in the padding under it. */
 .chat-prose pre {
+  overflow-x: scroll;
   overflow-wrap: normal;
+  padding-bottom: calc(0.625rem - var(--scrollbar-gutter));
   white-space: pre;
 }
 

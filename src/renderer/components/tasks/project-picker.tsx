@@ -150,7 +150,7 @@ export function ProjectPicker({
           {(group: ProjectGroup) =>
             group.value === 'projects' ? (
               <ComboboxGroup key="projects" items={group.items} className="flex min-h-0 flex-col">
-                <div className="no-scrollbar max-h-63 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1">
+                <div className="max-h-63 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1">
                   <ComboboxCollection>
                     {(option: ProjectOption) => (
                       <ComboboxItem

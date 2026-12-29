@@ -220,7 +220,7 @@ export function NeedsYou() {
       </div>
       <SidebarMenu
         aria-labelledby={titleId}
-        className="no-scrollbar overflow-y-auto px-2 pt-0.5 pb-1"
+        className="overflow-y-auto pt-0.5 pb-1 pl-2 scrollbar-pr-2"
       >
         {rows.map(({ item, motion }) => (
           <CallerRow key={item.id} caller={item} motion={motion} />

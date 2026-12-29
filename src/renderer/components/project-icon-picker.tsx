@@ -267,7 +267,7 @@ export function ProjectIconPicker({
       <div
         ref={listRef}
         className={cn(
-          'relative min-h-0 overflow-y-auto overscroll-contain',
+          'relative -mr-2 min-h-0 overflow-y-auto overscroll-contain scrollbar-pr-2',
           page === 'icon' ? 'h-36' : 'h-63',
         )}
         onKeyDown={onListKeyDown}

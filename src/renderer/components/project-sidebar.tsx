@@ -41,7 +41,7 @@ function ProjectPanel({ shown }: { shown: SidebarProject | null }) {
     return <RemoteProjectPanel computer={shown.computer} project={shown.project} />
   }
   return (
-    <SidebarGroup>
+    <SidebarGroup className="pr-0">
       <SidebarMenu className="gap-px" data-testid="project-list">
         <ProjectEntry project={shown.project} />
       </SidebarMenu>
@@ -88,7 +88,7 @@ function PanelList({ scrollKey, children }: { scrollKey: string; children: React
     <SidebarContent
       ref={listRef}
       // What is scrolled to shows below the title that stays at the top (see `PlaceTitle`).
-      className="min-h-0 flex-1 scroll-pt-6.25"
+      className="min-h-0 flex-1 scroll-pt-6.25 scrollbar-pr-2"
       data-testid="sidebar-panel-projects"
     >
       {children}

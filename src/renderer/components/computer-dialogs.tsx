@@ -126,7 +126,7 @@ function PairingCode({ sharing }: { sharing: SharingState }) {
   const problem = pairingProblem(sharing)
   const pairing = sharing.pairing === 'locked' ? null : sharing.pairing
   return (
-    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-3 pb-4">
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pt-3 pb-4 pl-4 scrollbar-pr-4">
       <div className="[container-type:size] flex aspect-square min-h-48 items-center justify-center rounded-lg bg-muted/50 p-6">
         {problem !== null ? (
           <div className="flex flex-col items-center gap-3 text-center" role="alert">

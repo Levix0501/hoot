@@ -37,6 +37,7 @@ import { sessionState, type SessionState } from '../../lib/session-state'
 import { TEXT_COLORS } from '../../lib/text-colors'
 import { cn } from '../../lib/utils'
 import { hasLines, type ChangedFile } from '../../lib/worktree-changes'
+import scrollbarCss from '../../scrollbars.css?inline'
 import { useAppStore } from '../../store/app-store'
 import {
   changesView,
@@ -279,9 +280,10 @@ function NextButton({
  * Inside the diffs' shadow root: the code in the chosen code font and diff
  * size, on the panel's own background; lines added and removed tinted from
  * Git's green and red, the runs of unchanged lines between them on a faint
- * blue, and line numbers at 65% of the text.
+ * blue, and line numbers at 65% of the text; and the window's scrollbars.
  */
 const DIFF_CSS = `
+${scrollbarCss}
 :host,
 pre {
   --diffs-font-family: var(--code-font-family);
@@ -804,9 +806,10 @@ const CHANGES_TREE_STYLE = {
 /**
  * Inside the tree's shadow root: no letter for a file's kind of change, which
  * its name's color tells, and its lines added and removed at 12 px in
- * figures of one width.
+ * figures of one width; and the window's scrollbars.
  */
 const TREE_CSS = `
+${scrollbarCss}
 [data-item-section="git"] {
   display: none;
 }
@@ -878,13 +881,13 @@ function ChangedFilesTree({
       data-testid="changes-tree"
     >
       <div
-        className="group/edge absolute inset-y-0 -left-2 z-10 w-4 cursor-col-resize"
+        className="group/edge absolute inset-y-0 -left-0.5 z-10 w-2.5 cursor-col-resize"
         onPointerDown={drag}
         onDoubleClick={() => onWidth(FILES_WIDTH)}
         role="separator"
         aria-orientation="vertical"
       >
-        <span className="absolute inset-y-0 left-1/2 w-px bg-linear-to-b from-transparent via-foreground/25 to-transparent opacity-0 group-hover/edge:opacity-100 group-active/edge:opacity-100" />
+        <span className="absolute inset-y-0 left-0.5 w-px bg-linear-to-b from-transparent via-foreground/25 to-transparent opacity-0 group-hover/edge:opacity-100 group-active/edge:opacity-100" />
       </div>
       <FilesTree key={made} files={files} onPick={onPick} />
     </div>
@@ -930,5 +933,5 @@ function FilesTree({
       if (path !== undefined && byPath.has(path)) picked.current(path)
     },
   })
-  return <FileTree model={model} className="block size-full px-1 pt-1" style={CHANGES_TREE_STYLE} />
+  return <FileTree model={model} className="block size-full pt-1 pl-1" style={CHANGES_TREE_STYLE} />
 }

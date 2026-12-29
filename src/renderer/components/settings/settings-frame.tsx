@@ -63,7 +63,7 @@ export function SettingsPageFrame({
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
       </header>
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pl-6 scrollbar-pr-6">
         <div
           className={cn('@container/page flex w-full flex-col gap-6 pt-5 pb-8', contentClassName)}
         >

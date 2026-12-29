@@ -38,7 +38,7 @@ import { FileTreeToolbar } from './file-tree-toolbar'
  * under the pointer, a stronger one on the selected row, and the focus ring
  * at half strength, as elsewhere in Hoot. Its rows have the corners of the
  * sidebar's, and stand 8px from its sides as those do, so that their icons and
- * names line up as they do there.
+ * names line up as they do there; at the right, that is the scrollbar's room.
  */
 export const TREE_STYLE = {
   '--trees-bg-override': 'var(--background)',
@@ -55,6 +55,8 @@ export const TREE_STYLE = {
   '--trees-font-family-override': 'var(--ui-font-family)',
   '--trees-font-size-override': '0.8125rem',
   '--trees-padding-inline-override': '8px',
+  '--trees-item-margin-x-override': '0px',
+  '--trees-scrollbar-gutter-override': '8px',
   '--trees-border-radius-override': 'var(--radius)',
 } as CSSProperties
 

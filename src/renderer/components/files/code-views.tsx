@@ -13,14 +13,17 @@ import { translateDiff, translateFindBar } from '../../lib/code-words'
 import { editorFocusOptions } from '../../lib/editor-focus'
 import { textReplacement } from '../../lib/file-sync'
 import { overlayHasFocus } from '../../lib/overlay-focus'
+import scrollbarCss from '../../scrollbars.css?inline'
 import { editStateKey, registerEditor, useFilesStore } from '../../store/files-store'
 
 /**
  * Inside the code's shadow root: the code on the window's own background, in
- * the terminal's font, rather than the theme's. The theme sets its
- * background on the host and on the code, after these rules.
+ * the terminal's font, rather than the theme's, and with the window's
+ * scrollbars. The theme sets its background on the host and on the code,
+ * after these rules.
  */
 const CODE_CSS = `
+${scrollbarCss}
 :host,
 pre {
   --diffs-font-family: var(--code-font-family);

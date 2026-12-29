@@ -122,8 +122,7 @@ function NoSession() {
 
 /**
  * The main area: the row of tabs the current page is in, on its two sides, or
- * a project's own page, or a card without a page. The settings are shown in
- * place of the main area, not in it.
+ * a project's own page, or a card without a page.
  */
 export function MainArea() {
   const page = useAppStore(({ currentPage }) =>

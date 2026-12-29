@@ -512,3 +512,63 @@ describe('full view of the right side', () => {
     query.mockRestore()
   })
 })
+
+describe('settings dialog', () => {
+  const session = agentSession('s1', folderA)
+
+  beforeEach(() => {
+    useAppStore.setState({
+      projects: [projectA],
+      sessions: [session],
+      layouts: {},
+      rowSides: {},
+      columns: 4,
+      sidebarOpen: true,
+      floating: null,
+      settingsOpen: false,
+      settingsSection: null,
+      currentPage: { kind: 'session', sessionId: session.id },
+      history: { entries: [{ kind: 'session', sessionId: session.id }], index: 0 },
+    })
+  })
+
+  it('opens over the current page without modifying navigation history', () => {
+    const beforeHistory = app().history
+    const beforePage = app().currentPage
+
+    app().showSettings('agents')
+    expect(app().settingsOpen).toBe(true)
+    expect(app().settingsSection).toBe('agents')
+    expect(app().currentPage).toEqual(beforePage)
+    expect(app().history).toEqual(beforeHistory)
+
+    app().selectSettingsSection('providers')
+    expect(app().settingsSection).toBe('providers')
+
+    app().leaveSettings()
+    expect(app().settingsOpen).toBe(false)
+    // Section stays until reopened so the exit animation does not jump.
+    expect(app().settingsSection).toBe('providers')
+    expect(app().currentPage).toEqual(beforePage)
+    expect(app().history).toEqual(beforeHistory)
+
+    // Opening without a section starts at the first page again.
+    app().showSettings()
+    expect(app().settingsOpen).toBe(true)
+    expect(app().settingsSection).toBeNull()
+  })
+
+  it('dismisses floating panels when opened and ignores workspace shortcuts while open', () => {
+    useAppStore.setState({ floating: 'sidebar', columns: 1 })
+    app().showSettings()
+    expect(app().settingsOpen).toBe(true)
+    expect(app().floating).toBeNull()
+
+    useAppStore.setState({ columns: 4, sidebarOpen: true })
+    app().setSidebarOpen(false)
+    expect(app().sidebarOpen).toBe(true)
+
+    app().runShortcut({ kind: 'new-tab' })
+    expect(layoutIn(app(), projectA.root)).toBeNull()
+  })
+})

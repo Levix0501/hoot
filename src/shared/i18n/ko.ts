@@ -937,7 +937,6 @@ export const ko: Messages = {
 
   settings: {
     back: '뒤로',
-    backToApp: '앱으로 돌아가기',
     nav: {
       agents: '에이전트',
       providers: '제공업체',

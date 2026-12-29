@@ -950,7 +950,6 @@ export const tr: Messages = {
 
   settings: {
     back: 'Geri',
-    backToApp: 'Uygulamaya dön',
     nav: {
       agents: 'Ajanlar',
       providers: 'Sağlayıcılar',

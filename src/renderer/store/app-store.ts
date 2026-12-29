@@ -119,19 +119,16 @@ import { codeFontFamily, loadTerminalFont } from '../terminal/terminal-font'
 import { useFontStore } from './font-store'
 import {
   browserPage,
-  canStep,
   changesPage,
   currentEntry,
   emptyHistory,
   filePage,
   forget,
   isProjectPage,
-  isSettingsPage,
   newTabPage,
   projectPage,
   samePage,
   sessionPage,
-  settingsPage,
   startPage,
   step,
   visit,
@@ -535,10 +532,13 @@ export interface AppState {
   windowFocused: boolean
   /** The appearance picked in the settings. */
   appearance: Appearance
+  /** Whether the settings dialog is open. */
+  settingsOpen: boolean
   /**
-   * The page of the settings chosen since they were entered; `null` until one
-   * is, while they show the first page of their list, and again once they are
-   * left. Showing another is not recorded in the history.
+   * The page of the settings shown in the dialog; `null` until one is picked,
+   * while the dialog shows the first page of their list. Kept while closing so
+   * the page does not jump during the exit transition, and reset on the next
+   * open without a section.
    */
   settingsSection: SettingsSection | null
 
@@ -840,17 +840,13 @@ export interface AppState {
   /** Shows the page shown after the current one, if any. */
   goForward(): void
   /**
-   * Shows the settings in place of the sidebar and the main area, at a page
-   * of theirs; without one, at the first of their list, or where they are
-   * once they show.
+   * Opens the settings dialog at a page of theirs; without one, at the first
+   * of their list, or where it is while it is already open.
    */
   showSettings(section?: SettingsSection): void
-  /** Shows another page of the settings, without recording it in the history. */
+  /** Shows another page of the settings in the dialog. */
   selectSettingsSection(section: SettingsSection): void
-  /**
-   * Leaves the settings as going back does. Without a page before them, shows
-   * the empty page instead, and takes the settings out of the history.
-   */
+  /** Closes the settings dialog. */
   leaveSettings(): void
   /** Picks an appearance, which applies at once and is saved for the next start. */
   setAppearance(appearance: Appearance): void
@@ -890,9 +886,9 @@ export interface AppState {
   whenIssueSaved(issueId: number): Promise<void>
   /**
    * Expands or collapses the sidebar, and saves its state; not while the
-   * settings are shown in its place. In a window without a column for it, the
-   * sidebar, or the list of the settings' pages, comes out over the page
-   * instead, or is put away, and its state stays as it was.
+   * settings dialog is open. In a window without a column for it, the sidebar
+   * comes out over the page instead, or is put away, and its state stays as
+   * it was.
    */
   setSidebarOpen(open: boolean): void
   /** Sets the sidebar's width, brought within its limits, and saves it. */
@@ -1153,7 +1149,7 @@ function disposeTerminal(id: string): void {
 /**
  * The session the user is in, or `null` when they are in a file, a web page, a
  * worktree's changes, a project's own page, a new tab, the page a session is
- * started from or the empty page, or when the window shows the settings.
+ * started from or the empty page.
  */
 export function currentSessionId(state: Pick<AppState, 'currentPage'>): string | null {
   return state.currentPage?.kind === 'session' ? state.currentPage.sessionId : null
@@ -1167,11 +1163,10 @@ function isTerminal(session: Pick<UiSession, 'toolId'>): boolean {
   return session.toolId === 'shell'
 }
 
-/** The row of tabs of a page, by its key; `null` for a project's own page and the settings, which are in none. */
+/** The row of tabs of a page, by its key; `null` for a project's own page, which is in none. */
 function pageStrip(state: Pick<AppState, 'sessions'>, page: Page | null): string | null {
   if (page === null) return null
   switch (page.kind) {
-    case 'settings':
     case 'tasks':
     case 'scheduled':
       return null
@@ -1204,7 +1199,6 @@ export function pageTab(
 /** The tab a page has, whose row is open; `null` for one without. */
 function tabOf(state: Pick<AppState, 'sessions'>, page: Page): PaneTab | null {
   switch (page.kind) {
-    case 'settings':
     case 'start':
     case 'tasks':
     case 'scheduled':
@@ -1475,15 +1469,11 @@ export function sidebarDocked({
   return sidebarOpen && sidebarDocks(columns)
 }
 
-/**
- * Whether the sidebar is on screen, or the list of the settings' pages, which
- * always is where the window has a column for it.
- */
+/** Whether the sidebar is on screen, docked beside the main area or floating over it. */
 export function sidebarShown(
-  state: Pick<AppState, 'columns' | 'sidebarOpen' | 'floating' | 'currentPage'>,
+  state: Pick<AppState, 'columns' | 'sidebarOpen' | 'floating'>,
 ): boolean {
-  if (!sidebarDocks(state.columns)) return state.floating === 'sidebar'
-  return state.sidebarOpen || isSettingsPage(state.currentPage)
+  return sidebarDocks(state.columns) ? state.sidebarOpen : state.floating === 'sidebar'
 }
 
 /** How many of the window's columns the main area has. */
@@ -2490,9 +2480,8 @@ export function focusAfterOverlay(): HTMLElement | boolean {
 }
 
 /**
- * Before the settings take the place of the sidebar and the main area, what
- * has the keyboard focus gives it up as when another page takes it, such as
- * an issue's description being edited, which saves what was typed.
+ * Before the settings dialog opens, what has the keyboard focus gives it up so
+ * pending edits, such as an issue's description, save what was typed.
  */
 function blurBeforeSettings(): void {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -2651,12 +2640,10 @@ export const useAppStore = create<AppState>()((set, get) => {
    * Has the rest of the window follow the current page, which has just
    * become so, however it did. Its row of tabs is the one shown last from now
    * on (see `shownRows`). The sidebar then shows the project the page is in,
-   * also another computer's; a page of no project leaves it as it is. Once
-   * left, the settings no longer know which page they showed.
+   * also another computer's; a page of no project leaves it as it is.
    */
   const followCurrentPage = () => {
-    const { currentPage: page, projects, settingsSection } = get()
-    if (settingsSection !== null && !isSettingsPage(page)) set({ settingsSection: null })
+    const { currentPage: page, projects } = get()
     const strip = pageStrip(get(), page)
     if (strip !== null) shownRows = [strip, ...shownRows.filter((row) => row !== strip)]
     const root = currentPageRoot()
@@ -3228,8 +3215,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       step(history, offset, (page) => isOnScreen(get(), page)) ?? step(history, offset)
     const page = stepped && currentEntry(stepped)
     if (!stepped || page === null) return
-    if (isSettingsPage(page)) blurBeforeSettings()
-    else blurPanes()
+    blurPanes()
     // The terminal view of a session takes the focus once it is shown.
     set((state) => ({ ...showing(state, stepped), floating: null }))
     if (page.kind === 'file') focusEditor(folderKey(page.folder), page.path)
@@ -3760,6 +3746,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     fullScreen: false,
     windowFocused: false,
     appearance: DEFAULT_APPEARANCE,
+    settingsOpen: false,
     settingsSection: null,
 
     async initializeWindow() {
@@ -4846,6 +4833,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     toggleFileTree() {
+      if (get().settingsOpen) return
       const files = useFilesStore.getState()
       const row = shownRow(get())
       if (row === null || row.folder === null) return
@@ -5038,7 +5026,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const strip = tabStrip(folder)
       const id = useBrowserStore.getState().open(folder, url)
       // An extension opened it, such as one the user just turned on there.
-      if (isSettingsPage(get().currentPage)) return id
+      if (get().settingsOpen) return id
       set((state) => ({
         layouts: withLayout(state.layouts, strip, withTabOpen(state, strip, browserTab(id))),
       }))
@@ -5108,6 +5096,10 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     runShortcut(shortcut) {
+      if (get().settingsOpen) {
+        if (shortcut.kind === 'settings') get().showSettings()
+        return
+      }
       switch (shortcut.kind) {
         case 'select':
           selectAt(shortcut.index)
@@ -5158,6 +5150,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     runMenuCommand(command) {
+      if (get().settingsOpen) return
       switch (command) {
         case 'close-current':
           closeCurrent()
@@ -5228,29 +5221,21 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     showSettings(section) {
-      if (section) set({ settingsSection: section })
-      if (isSettingsPage(get().currentPage)) return
+      if (get().settingsOpen) {
+        if (section) set({ settingsSection: section })
+        return
+      }
       blurBeforeSettings()
-      showPage(settingsPage)
+      set({ settingsOpen: true, settingsSection: section ?? null, floating: null })
     },
 
     selectSettingsSection(section) {
-      set({ settingsSection: section, floating: null })
+      set({ settingsSection: section })
     },
 
     leaveSettings() {
-      const { currentPage, history } = get()
-      if (!isSettingsPage(currentPage)) return
-      if (canStep(history, -1)) {
-        stepHistory(-1)
-        return
-      }
-      // Opened before the window showed any other page.
-      set((state) => ({
-        ...showingEntry(state, forget(state.history, isSettingsPage)),
-        floating: null,
-      }))
-      followCurrentPage()
+      if (!get().settingsOpen) return
+      set({ settingsOpen: false })
     },
 
     setAppearance(appearance) {
@@ -5307,12 +5292,13 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     setSidebarOpen(open) {
       const state = get()
+      if (state.settingsOpen) return
       if (!sidebarDocks(state.columns)) {
         if (open) set({ floating: 'sidebar' })
         else state.closeFloating()
         return
       }
-      if (open === state.sidebarOpen || isSettingsPage(state.currentPage)) return
+      if (open === state.sidebarOpen) return
       // The main area gets a column with it, or loses one.
       set({ sidebarOpen: open, floating: null })
       api.setSidebarOpen(open)

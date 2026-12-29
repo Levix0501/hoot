@@ -912,7 +912,6 @@ export const zhCN: Messages = {
 
   settings: {
     back: '返回',
-    backToApp: '返回应用',
     nav: {
       agents: '智能体',
       providers: '提供商',

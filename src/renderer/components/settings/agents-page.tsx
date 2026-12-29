@@ -88,6 +88,7 @@ import {
 } from './agent-items'
 import { Spinner } from '../ui/spinner'
 import { Switch } from '../ui/switch'
+import { SettingsPageFrame } from './settings-frame'
 import { VersionMenu, type UninstallAsk } from './version-menu'
 
 /** An agent before Hoot has looked for it. */
@@ -997,123 +998,118 @@ export function AgentsPage() {
   )
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="agents-page">
-      {/* The page's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="@container/page mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <div className="flex items-center justify-between gap-4">
-            <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.agents}</h1>
-            <div className="flex items-center gap-2">
-              {showUpdateAll && updateAllButton}
-              <Button
-                variant="outline"
-                size="icon-sm"
-                aria-label={t.settings.agents.redetect}
-                onClick={detectAgents}
-                data-testid="agents-redetect"
-              >
-                {detecting ? <Spinner /> : <Icon icon={ReloadIcon} />}
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-col divide-y rounded-xl border">
-            <div className="flex items-center gap-4 px-4 py-3">
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-sm font-medium" id="default-agent-label">
-                  {t.settings.agents.defaultAgent}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {t.settings.agents.defaultNote}
-                </span>
+    <>
+      <SettingsPageFrame
+        title={t.settings.nav.agents}
+        testId="agents-page"
+        action={
+          <>
+            {showUpdateAll && updateAllButton}
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={t.settings.agents.redetect}
+              onClick={detectAgents}
+              data-testid="agents-redetect"
+            >
+              {detecting ? <Spinner /> : <Icon icon={ReloadIcon} />}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col divide-y rounded-xl border">
+          <div className="flex items-center gap-4 px-4 py-3">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-sm font-medium" id="default-agent-label">
+                {t.settings.agents.defaultAgent}
               </span>
-              <DefaultAgentPicker />
-            </div>
-            <label className="flex items-center gap-4 px-4 py-3 not-has-data-disabled:cursor-pointer">
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-sm font-medium" id="yolo-mode-label">
-                  {t.settings.agents.yolo}
-                </span>
-                <span className="text-xs text-muted-foreground">{t.settings.agents.yoloNote}</span>
-              </span>
-              <Switch
-                checked={yoloMode}
-                onCheckedChange={setYoloMode}
-                disabled={launchSettings === null}
-                aria-labelledby="yolo-mode-label"
-                data-testid="yolo-mode"
-              />
-            </label>
+              <span className="text-xs text-muted-foreground">{t.settings.agents.defaultNote}</span>
+            </span>
+            <DefaultAgentPicker />
           </div>
-
-          <div
-            className="flex flex-col divide-y overflow-hidden rounded-xl border"
-            data-testid="agents-list"
-          >
-            {installed.length > 0 && (
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                modifiers={[restrictToVerticalAxis]}
-                onDragStart={({ active }) => setDragged(active.id as CodingToolId)}
-                onDragEnd={onDragEnd}
-                onDragCancel={() => setDragged(null)}
-                accessibility={dragAccessibility(t, harnessName)}
-              >
-                <SortableContext items={installedIds} strategy={verticalListSortingStrategy}>
-                  <div className="flex flex-col divide-y">
-                    {installed.map((tool) => {
-                      const agent = states.get(tool.id) ?? unknownAgent(tool.id)
-                      return (
-                        <SortableHarnessGroup
-                          key={tool.id}
-                          tool={tool}
-                          agent={agent}
-                          state={states.get(tool.id)}
-                          loading={agents === null}
-                          target={target}
-                          showHandle={showHandles}
-                          draggable={canReorder}
-                          onFailure={setFailure}
-                          onUninstall={(copy) => setUninstall({ id: tool.id, copy })}
-                        />
-                      )
-                    })}
-                  </div>
-                </SortableContext>
-                {createPortal(
-                  <>
-                    {/*
-                      While a harness is dragged, the pointer shows a grab
-                      wherever it is, and no part of the window drags the window.
-                    */}
-                    {dragged !== null && (
-                      <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
-                    )}
-                    <DragOverlay zIndex={999}>
-                      {draggedTool === null ? null : (
-                        <DraggedHarness
-                          tool={draggedTool}
-                          agent={states.get(draggedTool.id) ?? unknownAgent(draggedTool.id)}
-                          target={target}
-                        />
-                      )}
-                    </DragOverlay>
-                  </>,
-                  document.body,
-                )}
-              </DndContext>
-            )}
-            <NotInstalledGroup
-              tools={notInstalled}
-              states={states}
-              target={target}
-              onFailure={setFailure}
+          <label className="flex items-center gap-4 px-4 py-3 not-has-data-disabled:cursor-pointer">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-sm font-medium" id="yolo-mode-label">
+                {t.settings.agents.yolo}
+              </span>
+              <span className="text-xs text-muted-foreground">{t.settings.agents.yoloNote}</span>
+            </span>
+            <Switch
+              checked={yoloMode}
+              onCheckedChange={setYoloMode}
+              disabled={launchSettings === null}
+              aria-labelledby="yolo-mode-label"
+              data-testid="yolo-mode"
             />
-          </div>
+          </label>
         </div>
-      </div>
+
+        <div
+          className="flex flex-col divide-y overflow-hidden rounded-xl border"
+          data-testid="agents-list"
+        >
+          {installed.length > 0 && (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              modifiers={[restrictToVerticalAxis]}
+              onDragStart={({ active }) => setDragged(active.id as CodingToolId)}
+              onDragEnd={onDragEnd}
+              onDragCancel={() => setDragged(null)}
+              accessibility={dragAccessibility(t, harnessName)}
+            >
+              <SortableContext items={installedIds} strategy={verticalListSortingStrategy}>
+                <div className="flex flex-col divide-y">
+                  {installed.map((tool) => {
+                    const agent = states.get(tool.id) ?? unknownAgent(tool.id)
+                    return (
+                      <SortableHarnessGroup
+                        key={tool.id}
+                        tool={tool}
+                        agent={agent}
+                        state={states.get(tool.id)}
+                        loading={agents === null}
+                        target={target}
+                        showHandle={showHandles}
+                        draggable={canReorder}
+                        onFailure={setFailure}
+                        onUninstall={(copy) => setUninstall({ id: tool.id, copy })}
+                      />
+                    )
+                  })}
+                </div>
+              </SortableContext>
+              {createPortal(
+                <>
+                  {/*
+                    While a harness is dragged, the pointer shows a grab
+                    wherever it is, and no part of the window drags the window.
+                  */}
+                  {dragged !== null && (
+                    <div className="fixed inset-0 z-[998] cursor-grabbing [app-region:no-drag]" />
+                  )}
+                  <DragOverlay zIndex={999}>
+                    {draggedTool === null ? null : (
+                      <DraggedHarness
+                        tool={draggedTool}
+                        agent={states.get(draggedTool.id) ?? unknownAgent(draggedTool.id)}
+                        target={target}
+                      />
+                    )}
+                  </DragOverlay>
+                </>,
+                document.body,
+              )}
+            </DndContext>
+          )}
+          <NotInstalledGroup
+            tools={notInstalled}
+            states={states}
+            target={target}
+            onFailure={setFailure}
+          />
+        </div>
+      </SettingsPageFrame>
       {failure !== null && (
         <FailureDialog
           failure={failure}
@@ -1122,6 +1118,6 @@ export function AgentsPage() {
         />
       )}
       <UninstallDialog ask={uninstall} onClose={() => setUninstall(null)} />
-    </div>
+    </>
   )
 }

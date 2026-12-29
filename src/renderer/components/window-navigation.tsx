@@ -22,18 +22,15 @@ import { SidebarTrigger } from './ui/sidebar'
 const NAVIGATION_START = { pastTrafficLights: 90, nearEdge: 10 }
 
 /** Where the window's top row starts, in CSS pixels from its left edge. */
-export function useNavigationStart(): number {
+function useNavigationStart(): number {
   const fullScreen = useAppStore((state) => state.fullScreen)
   return fullScreen || api.windowControls === 'custom'
     ? NAVIGATION_START.nearEdge
     : NAVIGATION_START.pastTrafficLights
 }
 
-/**
- * The button that shows and hides the sidebar, or the list of the settings'
- * pages in its place, at the start of the window's top row.
- */
-export function SidebarToggle() {
+/** The button that shows and hides the sidebar, at the start of the window's top row. */
+function SidebarToggle() {
   const t = useMessages()
   return (
     <NavigationButton label={t.window.toggleSidebar} shortcut="⌘B">
@@ -66,8 +63,7 @@ function useProjectShows(sidebarOpen: boolean): boolean {
  * would show comes out, which opens the list of all projects; all of them stay
  * there where the sidebar comes out over the page, below the row. The rest of the
  * row is the main area's (see `MainHeader`), which moves along; at its right
- * end, it leaves room for the window's buttons on Windows. The settings, which
- * have Back to app, leave it out.
+ * end, it leaves room for the window's buttons on Windows.
  */
 export function WindowNavigation() {
   const t = useMessages()

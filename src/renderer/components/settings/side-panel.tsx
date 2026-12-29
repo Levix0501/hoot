@@ -1,12 +1,11 @@
 import { useMessages } from '../../lib/messages'
 
 /**
- * A side panel's own classes: no padding or gap of its own, no ring as the
- * focus comes back to it, and out of the area that drags the window, which
- * the page's top row under it is, so that a click on its title edits it
- * instead of dragging the window (see the property pickers' popups).
+ * A side panel's own classes: no padding or gap of its own, full width up to
+ * the panel's maximum so it fits narrow dialogs cleanly, and no ring as the
+ * focus comes back to it.
  */
-export const SIDE_PANEL = 'gap-0 p-0 outline-none [app-region:no-drag]'
+export const SIDE_PANEL = 'gap-0 p-0 outline-none data-[side=right]:w-full [app-region:no-drag]'
 
 /**
  * The name atop a panel, which reads as a title and edits in place, the one

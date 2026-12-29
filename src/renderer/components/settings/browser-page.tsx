@@ -5,6 +5,7 @@ import { turnExtension } from '../../store/extension-store'
 import { ExtensionIcon, useExtensions } from '../browser/extension-list'
 import { Switch } from '../ui/switch'
 import { Group } from './group'
+import { SettingsPageFrame } from './settings-frame'
 
 const ROW = 'flex min-h-12 items-center gap-3 px-4 py-2.5 text-sm'
 
@@ -63,16 +64,9 @@ function ExtensionsGroup() {
 export function BrowserPage() {
   const t = useMessages()
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="browser-settings">
-      {/* The page's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.browser}</h1>
-          <AgentsSwitch />
-          <ExtensionsGroup />
-        </div>
-      </div>
-    </div>
+    <SettingsPageFrame title={t.settings.nav.browser} testId="browser-settings">
+      <AgentsSwitch />
+      <ExtensionsGroup />
+    </SettingsPageFrame>
   )
 }

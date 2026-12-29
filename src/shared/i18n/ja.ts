@@ -948,7 +948,6 @@ export const ja: Messages = {
 
   settings: {
     back: '戻る',
-    backToApp: 'アプリに戻る',
     nav: {
       agents: 'エージェント',
       providers: 'プロバイダ',

@@ -166,7 +166,7 @@ export function PresetPicker({
   return (
     <div className="flex h-full flex-col" data-testid="add-provider-picker">
       <SheetTitle className="sr-only">{t.settings.providers.addProvider}</SheetTitle>
-      <div className="flex items-center gap-2.5 border-b px-5 pt-5 pb-4">
+      <div className="flex h-13 shrink-0 items-center gap-2.5 border-b px-5">
         <Icon icon={SearchIcon} className="size-4 shrink-0 text-muted-foreground" />
         <input
           autoFocus

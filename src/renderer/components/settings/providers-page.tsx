@@ -12,6 +12,7 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { CATALOG_SEARCH, ProviderCatalog, useInstalled } from './provider-catalog'
 import { ProviderPanel, type ProviderTarget } from './provider-panel'
+import { SettingsPageFrame } from './settings-frame'
 
 /** The installed harnesses that can run a provider, as small marks. */
 function HarnessMarks({ provider }: { provider: Provider }) {
@@ -102,46 +103,44 @@ export function ProvidersPage() {
   const [target, setTarget] = useState<ProviderTarget>(null)
   const listed = providers?.providers ?? []
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="providers-page">
-      {/* The page's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="@container/page mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <div className="flex min-h-7 items-center justify-between gap-4">
-            <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.providers}</h1>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const search = document.getElementById(CATALOG_SEARCH)
-                search?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-                search?.focus({ preventScroll: true })
-              }}
-              data-testid="add-provider"
-            >
-              <Icon icon={PlusSignIcon} />
-              {t.settings.providers.addProvider}
-            </Button>
+    <>
+      <SettingsPageFrame
+        title={t.settings.nav.providers}
+        testId="providers-page"
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const search = document.getElementById(CATALOG_SEARCH)
+              search?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+              search?.focus({ preventScroll: true })
+            }}
+            data-testid="add-provider"
+          >
+            <Icon icon={PlusSignIcon} />
+            {t.settings.providers.addProvider}
+          </Button>
+        }
+      >
+        {listed.length > 0 && (
+          <div
+            className="flex flex-col divide-y overflow-hidden rounded-xl border"
+            data-testid="providers-list"
+          >
+            {listed.map((provider) => (
+              <ProviderRow
+                key={provider.id}
+                provider={provider}
+                selected={target !== null && 'id' in target && target.id === provider.id}
+                onOpen={() => setTarget({ id: provider.id })}
+              />
+            ))}
           </div>
-          {listed.length > 0 && (
-            <div
-              className="flex flex-col divide-y overflow-hidden rounded-xl border"
-              data-testid="providers-list"
-            >
-              {listed.map((provider) => (
-                <ProviderRow
-                  key={provider.id}
-                  provider={provider}
-                  selected={target !== null && 'id' in target && target.id === provider.id}
-                  onOpen={() => setTarget({ id: provider.id })}
-                />
-              ))}
-            </div>
-          )}
-          <ProviderCatalog onPick={(presetId) => setTarget({ presetId })} />
-        </div>
-      </div>
+        )}
+        <ProviderCatalog onPick={(presetId) => setTarget({ presetId })} />
+      </SettingsPageFrame>
       <ProviderPanel target={target} onTargetChange={setTarget} />
-    </div>
+    </>
   )
 }

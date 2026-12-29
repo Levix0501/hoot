@@ -8,11 +8,10 @@ import { Sidebar } from './ui/sidebar'
 export const FLOATING_CLASS = 'border-foreground/10 shadow-xl dark:shadow-black/50'
 
 /**
- * What is at the window's left side, on its frame: the sidebar, or the list of
- * the settings' pages in its place. It slides out of the window when collapsed,
- * and back in when expanded. Where the window has no column for it, it comes
- * out over the page instead, as a card where the main area's are, whose right
- * edge the sidebar's width gives.
+ * What is at the window's left side, on its frame: the sidebar. It slides out
+ * of the window when collapsed, and back in when expanded. Where the window
+ * has no column for it, it comes out over the page instead, as a card where
+ * the main area's are, whose right edge the sidebar's width gives.
  */
 export function FrameSidebar({ className, ...props }: ComponentProps<typeof Sidebar>) {
   const floats = useAppStore((state) => !sidebarDocks(state.columns))

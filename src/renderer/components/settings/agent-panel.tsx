@@ -69,6 +69,7 @@ import { Spinner } from '../ui/spinner'
 import { Switch } from '../ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AddProviderPanel } from './provider-panel'
+import { useSettingsPanelContainer } from './settings-frame'
 import { SIDE_PANEL, TitleName } from './side-panel'
 
 /** The choice of a provider picker that adds a provider. */
@@ -801,7 +802,7 @@ function EditPanel({
   }, [onOwnModels, agent.harness])
   return (
     <div className="flex h-full flex-col" data-testid={`agent-panel-${agent.id}`}>
-      <div className="flex items-center gap-3 border-b px-5 pt-5 pb-4">
+      <div className="flex h-13 shrink-0 items-center gap-3 border-b px-5">
         <AgentIcon
           toolId={agent.harness}
           providerId={agent.providerId}
@@ -909,7 +910,7 @@ function NewPanel({
   }
   return (
     <div className="flex h-full flex-col" data-testid={`new-agent-panel-${harness}`}>
-      <div className="flex items-center gap-3 border-b px-5 pt-5 pb-4">
+      <div className="flex h-13 shrink-0 items-center gap-3 border-b px-5">
         <AgentIcon toolId={harness} providerId={provider?.id ?? null} className="size-5 shrink-0" />
         <SheetTitle render={<div className="flex min-w-0 flex-1" />}>
           <TitleName
@@ -971,13 +972,18 @@ export function AgentPanel({
       : app.providers?.agents.find((candidate) => candidate.id === shown.id),
   )
   const close = () => onTargetChange(null)
+  const panelContainer = useSettingsPanelContainer()
   return (
     <Sheet open={target !== null} onOpenChange={(open) => !open && close()}>
       <SheetContent
         side="right"
         showCloseButton={false}
         initialFocus={shown?.id === null}
-        className={cn(SIDE_PANEL, 'w-[26rem] sm:max-w-md')}
+        container={panelContainer}
+        className={cn(
+          SIDE_PANEL,
+          'data-[side=right]:max-w-[26rem] data-[side=right]:sm:max-w-[26rem]',
+        )}
         data-testid="agent-panel"
       >
         {shown !== null &&

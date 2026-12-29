@@ -32,10 +32,14 @@ import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { PresetPicker } from './provider-catalog'
 import { Field, ProviderFields } from './provider-fields'
+import { useSettingsPanelContainer } from './settings-frame'
 import { SIDE_PANEL, TitleName } from './side-panel'
 
 /** A provider panel's classes: wider than an agent's, for the addresses on one line each. */
-const PROVIDER_PANEL = cn(SIDE_PANEL, 'data-[side=right]:sm:max-w-[30rem]')
+const PROVIDER_PANEL = cn(
+  SIDE_PANEL,
+  'data-[side=right]:max-w-[30rem] data-[side=right]:sm:max-w-[30rem]',
+)
 
 /** The agents that run on a provider, each of which opens the Agents page. */
 function UsedBy({ provider }: { provider: Provider }) {
@@ -123,7 +127,7 @@ function Header({
 }) {
   const t = useMessages()
   return (
-    <div className="flex items-center gap-3 border-b px-5 pt-5 pb-4">
+    <div className="flex h-13 shrink-0 items-center gap-3 border-b px-5">
       {onBack !== undefined && (
         <Button
           variant="ghost"
@@ -308,6 +312,7 @@ export function ProviderPanel({
   const shown = target ?? last
   const providers = useAppStore((state) => state.providers?.providers)
   const close = () => onTargetChange(null)
+  const panelContainer = useSettingsPanelContainer()
   let content: ReactNode = null
   if (shown !== null && 'presetId' in shown) {
     content = (
@@ -330,6 +335,7 @@ export function ProviderPanel({
         side="right"
         showCloseButton={false}
         initialFocus={false}
+        container={panelContainer}
         className={PROVIDER_PANEL}
         data-testid="provider-panel"
       >
@@ -357,6 +363,7 @@ export function AddProviderPanel({
 }) {
   // undefined: picking; null: one of the user's own; a preset: its form.
   const [picked, setPicked] = useState<ProviderPreset | null | undefined>(undefined)
+  const panelContainer = useSettingsPanelContainer()
   return (
     <Sheet
       open={open}
@@ -367,6 +374,7 @@ export function AddProviderPanel({
       <SheetContent
         side="right"
         showCloseButton={false}
+        container={panelContainer}
         className={PROVIDER_PANEL}
         data-testid="add-provider-panel"
       >

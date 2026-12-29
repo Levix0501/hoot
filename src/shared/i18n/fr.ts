@@ -972,7 +972,6 @@ export const fr: Messages = {
 
   settings: {
     back: 'Retour',
-    backToApp: 'Retour à l’application',
     nav: {
       agents: 'Agents',
       providers: 'Fournisseurs',

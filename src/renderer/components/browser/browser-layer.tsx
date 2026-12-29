@@ -23,7 +23,6 @@ import {
   type WebviewElement,
 } from '../../store/browser-store'
 import { startExtensions, useExtensionStore } from '../../store/extension-store'
-import { isSettingsPage } from '../../store/page-history'
 import { browserTab } from '../../store/pane-layout'
 import { tabStrip } from '../../store/session-order'
 import { CARD_CORNER_CLASS } from '../main-card'
@@ -198,7 +197,7 @@ const PageView = memo(function PageView({
  * where a dragged tab goes. They stay where they are in the page while their
  * tabs move, as moving a `<webview>` in the page would load it again: so
  * they last while their tabs switch, move between panes, and while other
- * rows of tabs, other pages or the settings show. They load once the
+ * rows of tabs or other pages show. They load once the
  * extensions that are on run. Hoot's keys pressed in a page, the pages a page
  * opens, what extensions do with the tabs, and what hoot's browser commands
  * ask of the pages beside sessions come here too.
@@ -206,7 +205,6 @@ const PageView = memo(function PageView({
 export function BrowserLayer() {
   const tabs = useBrowserStore((state) => state.tabs)
   const shown = useBrowserStore((state) => state.shown)
-  const settings = useAppStore((state) => isSettingsPage(state.currentPage))
   const ready = useExtensionStore((state) => state.ready)
   const any = tabs.length > 0
 
@@ -230,11 +228,11 @@ export function BrowserLayer() {
     const stopCommands = api.onBrowserTabCommand((contentsId, command) => {
       const tab = tabOfContents(contentsId)
       if (tab === undefined) return
-      const { currentPage, selectTab, closeTab } = useAppStore.getState()
+      const { settingsOpen, selectTab, closeTab } = useAppStore.getState()
       const strip = tabStrip(tab.folder)
       if (command === 'close') closeTab(strip, browserTab(tab.id))
-      // The settings stay, where the user may just have turned the extension on.
-      else if (!isSettingsPage(currentPage)) selectTab(strip, browserTab(tab.id))
+      // The settings dialog stays, where the user may just have turned the extension on.
+      else if (!settingsOpen) selectTab(strip, browserTab(tab.id))
     })
     const stopRequests = api.onBrowserTabRequested((request) => {
       void answerBrowserTabRequest(request).then(
@@ -262,12 +260,7 @@ export function BrowserLayer() {
         (tab) =>
           ready &&
           tab.src !== null && (
-            <PageView
-              key={tab.id}
-              tab={tab}
-              src={tab.src}
-              shown={!settings && shown.includes(tab.id)}
-            />
+            <PageView key={tab.id} tab={tab} src={tab.src} shown={shown.includes(tab.id)} />
           ),
       )}
     </div>

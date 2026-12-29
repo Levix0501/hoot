@@ -7,6 +7,7 @@ import { useBuiltins } from '../../store/builtins-store'
 import { Icon } from '../icon'
 import { Badge } from '../ui/badge'
 import { PromptPanel } from './prompt-panel'
+import { SettingsPageFrame } from './settings-frame'
 
 /** A prompt's row: its name, and Edited where it has the user's own text. A click opens it in the panel. */
 function PromptRow({
@@ -48,27 +49,22 @@ export function PromptsPage() {
   const builtins = useBuiltins((state) => state.builtins)
   const [target, setTarget] = useState<PromptId | null>(null)
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="prompts-page">
-      {/* The page's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.prompts}</h1>
-          {builtins !== null && (
-            <div className="flex flex-col divide-y overflow-hidden rounded-xl border">
-              {builtins.prompts.map((prompt) => (
-                <PromptRow
-                  key={prompt.id}
-                  prompt={prompt}
-                  selected={target === prompt.id}
-                  onOpen={() => setTarget(prompt.id)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+    <>
+      <SettingsPageFrame title={t.settings.nav.prompts} testId="prompts-page">
+        {builtins !== null && (
+          <div className="flex flex-col divide-y overflow-hidden rounded-xl border">
+            {builtins.prompts.map((prompt) => (
+              <PromptRow
+                key={prompt.id}
+                prompt={prompt}
+                selected={target === prompt.id}
+                onOpen={() => setTarget(prompt.id)}
+              />
+            ))}
+          </div>
+        )}
+      </SettingsPageFrame>
       <PromptPanel target={target} onClose={() => setTarget(null)} />
-    </div>
+    </>
   )
 }

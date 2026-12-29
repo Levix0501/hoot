@@ -4,10 +4,9 @@ import { sidebarDocked, useAppStore } from '../store/app-store'
 import { SidebarInset } from './ui/sidebar'
 
 /**
- * A card on the window's frame, as those of the main area are and the one
- * that the page of the settings shown lies on. The window's buttons on
- * Windows are above it, not in its rows. It is marked `data-card`, by which
- * what is in it finds it (see `cardCorners`).
+ * A card on the window's frame, as those of the main area are. The window's
+ * buttons on Windows are above it, not in its rows. It is marked `data-card`,
+ * by which what is in it finds it (see `cardCorners`).
  */
 export const CARD_CLASS =
   'min-w-0 overflow-clip rounded-2xl border bg-background shadow-xs/5 [--window-controls-width:0px]'

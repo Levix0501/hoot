@@ -12,6 +12,7 @@ import { useBuiltins } from '../../store/builtins-store'
 import { Button } from '../ui/button'
 import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
 import { Textarea } from '../ui/textarea'
+import { useSettingsPanelContainer } from './settings-frame'
 import { SIDE_PANEL } from './side-panel'
 import { useDraft } from './use-draft'
 
@@ -23,8 +24,8 @@ function PromptEditor({ prompt }: { prompt: Prompt }) {
   const name = t.settings.builtins.names[prompt.id]
   return (
     <div className="flex h-full flex-col" data-testid={`prompt-panel-${prompt.id}`}>
-      <div className="border-b px-5 pt-5 pb-4">
-        <SheetTitle className="truncate leading-8 font-semibold">{name}</SheetTitle>
+      <div className="flex h-13 shrink-0 items-center border-b px-5">
+        <SheetTitle className="truncate font-semibold">{name}</SheetTitle>
       </div>
       <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
         <Textarea
@@ -69,13 +70,18 @@ export function PromptPanel({ target, onClose }: { target: PromptId | null; onCl
   if (target !== null && target !== last) setLast(target)
   const shown = target ?? last
   const prompt = useBuiltins((state) => state.builtins)?.prompts.find(({ id }) => id === shown)
+  const panelContainer = useSettingsPanelContainer()
   return (
     <Sheet open={target !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="right"
         showCloseButton={false}
         initialFocus={false}
-        className={cn(SIDE_PANEL, 'data-[side=right]:sm:max-w-[40rem]')}
+        container={panelContainer}
+        className={cn(
+          SIDE_PANEL,
+          'data-[side=right]:max-w-[40rem] data-[side=right]:sm:max-w-[40rem]',
+        )}
         data-testid="prompt-panel"
       >
         {prompt && <PromptEditor key={prompt.id} prompt={prompt} />}

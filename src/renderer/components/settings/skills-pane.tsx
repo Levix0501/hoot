@@ -24,9 +24,9 @@ import {
 } from '../ui/dropdown-menu'
 
 /**
- * The right side of the Skills page: `top` in its part of the top row, which
- * drags the window, what scrolls below it, and `bottom`, which stays below
- * that, all in one column.
+ * The right side of the Skills page: `top` in its fixed header row (leaving
+ * room for the settings dialog's close button), what scrolls below it, and
+ * `bottom`, which stays below that.
  */
 export function SkillsPane({
   top,
@@ -41,26 +41,11 @@ export function SkillsPane({
 }) {
   return (
     <div className="@container/pane flex min-w-0 flex-1 flex-col" data-testid={testId}>
-      <div className="h-11.5 shrink-0 [app-region:drag]">
-        <div className="mx-auto flex h-full max-w-3xl items-center gap-1.5 px-4 @md/pane:px-7 [&>:is(button,div)]:[app-region:no-drag]">
-          {top}
-        </div>
-      </div>
+      <div className="flex h-13 shrink-0 items-center gap-1.5 border-b pr-12 pl-5">{top}</div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div
-          className={cn(
-            'mx-auto max-w-3xl px-4 pt-1 @md/pane:px-7',
-            bottom === undefined ? 'pb-16' : 'pb-4',
-          )}
-        >
-          {children}
-        </div>
+        <div className={cn('px-5 pt-4', bottom === undefined ? 'pb-10' : 'pb-4')}>{children}</div>
       </div>
-      {bottom !== undefined && (
-        <div className="shrink-0 border-t">
-          <div className="mx-auto max-w-3xl px-4 py-3 @md/pane:px-7">{bottom}</div>
-        </div>
-      )}
+      {bottom !== undefined && <div className="shrink-0 border-t px-5 py-3">{bottom}</div>}
     </div>
   )
 }
@@ -133,7 +118,7 @@ export function SkillMenu({
             variant="ghost"
             size="icon-sm"
             aria-label={t.common.moreActions(name)}
-            className="-mr-1.5 text-muted-foreground"
+            className="text-muted-foreground"
           />
         }
         data-testid="skill-menu"

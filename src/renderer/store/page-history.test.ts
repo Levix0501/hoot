@@ -7,12 +7,10 @@ import {
   filePage,
   forget,
   isProjectPage,
-  isSettingsPage,
   newTabPage,
   projectPage,
   samePage,
   sessionPage,
-  settingsPage,
   startPage,
   step,
   visit,
@@ -26,7 +24,7 @@ const worktree = { projectRoot: '/G', worktreePath: '/W/G/x' }
 
 /**
  * Session pages by session id, pages of files by name, a project's own two,
- * another's tasks, a new tab, and the settings.
+ * another's tasks, and a new tab.
  */
 const page = {
   s1: sessionPage('s1'),
@@ -39,7 +37,6 @@ const page = {
   H: projectPage('/H', 'tasks'),
   scheduled: projectPage('/G', 'scheduled'),
   n: newTabPage(G, '1'),
-  settings: settingsPage,
 } satisfies Record<string, Page>
 
 type Name = keyof typeof page
@@ -102,9 +99,9 @@ describe('samePage', () => {
     expect(samePage(page.tasks, page.H)).toBe(false)
     expect(samePage(page.tasks, page.a)).toBe(false)
     expect(samePage(page.scheduled, page.tasks)).toBe(false)
-    const { tasks, scheduled, a, n, settings } = page
+    const { tasks, scheduled, a, n } = page
     expect([tasks, scheduled].map(isProjectPage)).toEqual([true, true])
-    expect([a, n, settings].map(isProjectPage)).toEqual([false, false, false])
+    expect([a, n].map(isProjectPage)).toEqual([false, false])
   })
 
   it('takes each new tab for another page, wherever its folder is', () => {
@@ -122,22 +119,6 @@ describe('samePage', () => {
       false,
     ])
     expect(isProjectPage(startPage(G))).toBe(false)
-  })
-
-  it('takes the settings for one page, which is neither a session nor a project page', () => {
-    expect(samePage(page.settings, { kind: 'settings' })).toBe(true)
-    expect([page.s1, page.tasks, page.a].map((other) => samePage(page.settings, other))).toEqual([
-      false,
-      false,
-      false,
-    ])
-    expect(samePage(page.s1, page.settings)).toBe(false)
-    expect([page.settings, page.s1, page.tasks, null].map(isSettingsPage)).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ])
   })
 })
 
@@ -251,38 +232,6 @@ describe('new tabs among the pages', () => {
     expect(forget(visit(visit(history(['s1'], 0), page.n), page.s1), newTabs)).toEqual(
       history(['s1'], 0),
     )
-  })
-})
-
-describe('the settings among the pages', () => {
-  it('are recorded as any page shown, once while they are shown', () => {
-    let shown = visit(visit(emptyHistory, page.s1), page.settings)
-    expect(shown).toEqual(history(['s1', 'settings'], 1))
-    expect(visit(shown, page.settings)).toEqual(shown)
-    // Back to s1, then the settings again: the way forward is dropped as for any page.
-    shown = visit(visit(go(shown, -1), page.tasks), page.settings)
-    expect(shown).toEqual(history(['s1', 'tasks', 'settings'], 2))
-    expect(currentEntry(go(shown, -1))).toEqual(page.tasks)
-    expect(currentEntry(go(go(shown, -1), 1))).toEqual(page.settings)
-  })
-
-  it('stay when other pages are gone, which leaves nothing before them', () => {
-    const shown = forget(history(['s1', 'c', 'settings', 's2'], 2), (gone) =>
-      gone.kind === 'session' ? gone.sessionId === 's1' : files('c.ts')(gone),
-    )
-    expect(shown).toEqual(history(['settings', 's2'], 0))
-    expect(canStep(shown, -1)).toBe(false)
-  })
-
-  it('leave no way forward once they are forgotten without a page before them', () => {
-    const shown = forget(history(['settings', 's2', 'settings'], 0), isSettingsPage)
-    expect(shown).toEqual(history(['s2'], -1))
-    expect([canStep(shown, -1), canStep(shown, 1), currentEntry(shown)]).toEqual([
-      false,
-      false,
-      null,
-    ])
-    expect(forget(history(['settings'], 0), isSettingsPage)).toEqual(emptyHistory)
   })
 })
 

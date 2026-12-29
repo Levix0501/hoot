@@ -974,7 +974,6 @@ export const de: Messages = {
 
   settings: {
     back: 'Zurück',
-    backToApp: 'Zurück zur App',
     nav: {
       agents: 'Agenten',
       providers: 'Anbieter',

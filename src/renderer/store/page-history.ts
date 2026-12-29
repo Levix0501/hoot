@@ -40,9 +40,8 @@ export interface StartPage {
  * the session of an agent or the page that one is started from, and on the
  * right, in the panes of the row of tabs, a Terminal session, an open file, a
  * web page, what a worktree changed or the page of a new tab; or in place of
- * both sides, a project's own page; or in place of the sidebar and the main
- * area, the settings. A web page names its row of tabs (see `tabStrip`), with
- * its browser tab's id (see `browser-store.ts`).
+ * both sides, a project's own page. A web page names its row of tabs (see
+ * `tabStrip`), with its browser tab's id (see `browser-store.ts`).
  */
 export type Page =
   | { kind: 'session'; sessionId: string }
@@ -52,7 +51,6 @@ export type Page =
   | ChangesPage
   | ProjectPage
   | NewTabPage
-  | { kind: 'settings' }
 
 export function sessionPage(sessionId: string): Page {
   return { kind: 'session', sessionId }
@@ -82,8 +80,6 @@ export function startPage(folder: PanelFolder): StartPage {
   return { kind: 'start', folder }
 }
 
-export const settingsPage: Page = { kind: 'settings' }
-
 /** Whether a page is one of a project's own. */
 export function isProjectPage(page: Page): page is ProjectPage {
   switch (page.kind) {
@@ -93,10 +89,6 @@ export function isProjectPage(page: Page): page is ProjectPage {
     default:
       return false
   }
-}
-
-export function isSettingsPage(page: Page | null): boolean {
-  return page?.kind === 'settings'
 }
 
 /** Whether two pages are the same page. */
@@ -118,8 +110,6 @@ export function samePage(a: Page | null, b: Page | null): boolean {
     case 'tasks':
     case 'scheduled':
       return b.kind === a.kind && b.projectRoot === a.projectRoot
-    case 'settings':
-      return b.kind === 'settings'
   }
 }
 

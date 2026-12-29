@@ -911,7 +911,6 @@ export const zhTW: Messages = {
 
   settings: {
     back: '返回',
-    backToApp: '返回應用程式',
     nav: {
       agents: '代理程式',
       providers: '供應商',

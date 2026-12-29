@@ -11,6 +11,7 @@ import { useComputers, useIssueProjects } from '../issues/use-issue-projects'
 import { AgentIcon } from '../provider-icon'
 import { ScrollingText } from '../scrolling-text'
 import { Button } from '../ui/button'
+import { SettingsPageFrame } from './settings-frame'
 
 /** The archived sessions of a project, under its name. */
 interface ArchiveGroup {
@@ -168,25 +169,18 @@ export function ArchivePage() {
   const t = useMessages()
   const archived = useAppStore((state) => state.archivedSessions)
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="archive-page">
-      {/* The page's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.archive}</h1>
-          {archived.length === 0 ? (
-            <p className="text-sm text-muted-foreground" data-testid="archive-empty">
-              {t.archive.none}
-            </p>
-          ) : (
-            <div className="flex flex-col gap-6" data-testid="archive-list">
-              {archiveGroups(archived).map((group) => (
-                <ArchivedGroup key={group.projectRoot} group={group} />
-              ))}
-            </div>
-          )}
+    <SettingsPageFrame title={t.settings.nav.archive} testId="archive-page">
+      {archived.length === 0 ? (
+        <p className="text-sm text-muted-foreground" data-testid="archive-empty">
+          {t.archive.none}
+        </p>
+      ) : (
+        <div className="flex flex-col gap-6" data-testid="archive-list">
+          {archiveGroups(archived).map((group) => (
+            <ArchivedGroup key={group.projectRoot} group={group} />
+          ))}
         </div>
-      </div>
-    </div>
+      )}
+    </SettingsPageFrame>
   )
 }

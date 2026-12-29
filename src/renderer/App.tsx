@@ -21,7 +21,7 @@ import {
   RenameSavedSessionDialog,
   RenameSessionDialog,
 } from './components/rename-dialogs'
-import { SettingsView, settingsCardTop } from './components/settings/settings-view'
+import { SettingsDialog } from './components/settings/settings-view'
 import { sidebarWidthStyle } from './components/sidebar-resize-handle'
 import { SidebarProvider } from './components/ui/sidebar'
 import { TooltipProvider } from './components/ui/tooltip'
@@ -34,7 +34,6 @@ import { sessionShortcut } from '../shared/session-shortcuts'
 import { Toasts } from './lib/toast'
 import { focusAfterOverlay, sidebarShown, useAppStore } from './store/app-store'
 import { useFilesStore } from './store/files-store'
-import { isSettingsPage } from './store/page-history'
 import { besideSidebar, sidebarDocks } from './store/window-columns'
 
 /**
@@ -90,7 +89,6 @@ export function App() {
   const columns = useAppStore((state) => state.columns)
   const treeOpen = useFilesStore((state) => state.layout.open)
   const filesShown = useFileTreeShown()
-  const settingsShown = useAppStore((state) => isSettingsPage(state.currentPage))
   useEffect(() => {
     void initialize()
   }, [initialize])
@@ -109,9 +107,7 @@ export function App() {
     <TooltipProvider>
       {/*
         ⌘B, the sidebar's trigger and View > Hide Sidebar collapse and expand
-        the sidebar, and dragging its edge resizes it. The settings take the
-        place of the sidebar, the main area and the navigation, which come
-        back as they were when the settings are left.
+        the sidebar, and dragging its edge resizes it.
       */}
       <SidebarProvider
         open={sidebarOpen}
@@ -136,36 +132,30 @@ export function App() {
           } as React.CSSProperties
         }
       >
-        {settingsShown ? (
-          <SettingsView />
-        ) : (
-          <>
-            {/*
-              The window's top row, and below it the sidebar, both on the
-              window's frame, and the main area, cards on it. Clipped rather
-              than hidden: what lies past its edges, such as the main area's
-              right side while it slides in, cannot scroll it into view, as a tab
-              scrolling itself into view would. The top row and the sidebar get
-              the sidebar's width through these two, which have to ask for it
-              (see `--sidebar-width` in index.css).
-            */}
-            <div className="flex min-w-0 flex-1 flex-col overflow-clip [--sidebar-width:inherit]">
-              <WindowNavigation />
-              <div className="flex min-h-0 flex-1 [--sidebar-width:inherit]">
-                <ProjectSidebar />
-                <MainArea />
-              </div>
-            </div>
-          </>
-        )}
         {/*
-          Outside what the settings take the place of, so that the browser
-          tabs' pages last while they show; inside the root's stacking
-          context, so that what is drawn over panes lies over the pages too.
+          The window's top row, and below it the sidebar, both on the
+          window's frame, and the main area, cards on it. Clipped rather
+          than hidden: what lies past its edges, such as the main area's
+          right side while it slides in, cannot scroll it into view, as a tab
+          scrolling itself into view would. The top row and the sidebar get
+          the sidebar's width through these two, which have to ask for it
+          (see `--sidebar-width` in index.css).
+        */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-clip [--sidebar-width:inherit]">
+          <WindowNavigation />
+          <div className="flex min-h-0 flex-1 [--sidebar-width:inherit]">
+            <ProjectSidebar />
+            <MainArea />
+          </div>
+        </div>
+        {/*
+          Inside the root's stacking context, so that what is drawn over panes
+          and dialogs portaled to `document.body` lie over the browser pages too.
         */}
         <BrowserLayer />
         <FloatingBackdrop />
       </SidebarProvider>
+      <SettingsDialog />
       <RenameSessionDialog />
       <RenameSavedSessionDialog />
       <RenameFileDialog />
@@ -181,7 +171,7 @@ export function App() {
       <DiscardChangesDialog finalFocus={focusAfterOverlay} />
       <DeleteEntriesDialog />
       <QuitDialog />
-      <Toasts top={settingsShown ? settingsCardTop(columns) + 49 : MAIN_CARD_TOP + 55} />
+      <Toasts top={MAIN_CARD_TOP + 55} />
     </TooltipProvider>
   )
 }

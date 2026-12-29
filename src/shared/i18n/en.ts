@@ -995,7 +995,6 @@ export const en = {
   /** The settings, a group for each page. */
   settings: {
     back: 'Back',
-    backToApp: 'Back to app',
     nav: {
       agents: 'Agents',
       providers: 'Providers',

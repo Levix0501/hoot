@@ -967,7 +967,6 @@ export const ptBR: Messages = {
 
   settings: {
     back: 'Voltar',
-    backToApp: 'Voltar ao app',
     nav: {
       agents: 'Agentes',
       providers: 'Provedores',

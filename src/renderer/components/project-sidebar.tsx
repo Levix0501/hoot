@@ -58,8 +58,7 @@ const scrollTops = new Map<string, number>()
 /**
  * What the sidebar shows between its rows above and below, which scrolls by
  * itself and comes back scrolled as it was, before the window paints it,
- * when it is chosen again or the sidebar comes back after the settings took
- * its place. Each project has a list of its own (see `SidebarPanel`). The
+ * when it is chosen again. Each project has a list of its own (see `SidebarPanel`). The
  * session shown comes into view as it starts, as a new one's row is the last
  * of its branch.
  */
@@ -189,10 +188,9 @@ function ScheduledItem() {
 }
 
 /**
- * The sidebar's Settings row, its last: opens the settings, which take the
- * place of the sidebar, the main area and the navigation. The update button,
- * while there is one, is at its right, as far from the row's right end as
- * from its top and bottom.
+ * The sidebar's Settings row, its last: opens the settings dialog. The update
+ * button, while there is one, is at its right, as far from the row's right end
+ * as from its top and bottom.
  */
 function SettingsItem() {
   const t = useMessages()

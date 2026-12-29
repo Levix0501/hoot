@@ -961,7 +961,6 @@ export const it: Messages = {
 
   settings: {
     back: 'Indietro',
-    backToApp: 'Torna all’app',
     nav: {
       agents: 'Agenti',
       providers: 'Provider',

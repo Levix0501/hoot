@@ -13,6 +13,7 @@ import { Button } from '../ui/button'
 import { Spinner } from '../ui/spinner'
 import { AddSkills, useSkillSearch } from './add-skills'
 import { OwnSkillView } from './own-skill-view'
+import { SettingsNavToggle } from './settings-frame'
 import { SkillView } from './skill-view'
 import { PlaceMark, PlaceName, SkillsPane } from './skills-pane'
 
@@ -192,16 +193,18 @@ export function SkillsPage() {
 
   return (
     <div className="flex min-w-0 flex-1 bg-background" data-testid="skills-page">
-      <div className="flex w-[clamp(9rem,30%,15rem)] shrink-0 flex-col border-r">
-        {/* Its part of the top row, which drags the window, over the border too. */}
-        <div className="-mr-px flex h-11.5 shrink-0 items-center gap-1 pr-2 pl-4 [app-region:drag]">
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{t.settings.nav.skills}</h1>
+      <div className="flex w-[clamp(9.5rem,28%,13.5rem)] shrink-0 flex-col border-r">
+        <div className="flex h-13 shrink-0 items-center gap-1.5 border-b pr-2 pl-4 @max-2xl/settings:pl-2">
+          <SettingsNavToggle />
+          <h1 className="min-w-0 flex-1 truncate text-base font-semibold">
+            {t.settings.nav.skills}
+          </h1>
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label={t.settings.skills.add}
             aria-pressed={addShown}
-            className="[app-region:no-drag] aria-pressed:bg-accent"
+            className="aria-pressed:bg-accent"
             onClick={() => setAdding(!addShown)}
             data-testid="skills-add"
           >
@@ -211,7 +214,7 @@ export function SkillsPage() {
         <nav
           aria-label={t.settings.nav.skills}
           onKeyDown={onKeyDown}
-          className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+          className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-3"
           data-testid="skills-list"
         >
           {groups.map(({ place, entries: its }) => (

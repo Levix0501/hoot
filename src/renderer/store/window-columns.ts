@@ -29,10 +29,7 @@ export function windowColumns(width: number): number {
 /** What is out over the main area for now, for want of a column. */
 export type Floating = 'sidebar' | 'files'
 
-/**
- * Whether a window with `columns` has one for the sidebar, or for the list of
- * the settings' pages in its place.
- */
+/** Whether a window with `columns` has one for the sidebar. */
 export function sidebarDocks(columns: number): boolean {
   return columns >= 2
 }

@@ -25,6 +25,7 @@ import { Progress } from '../ui/progress'
 import { Spinner } from '../ui/spinner'
 import { Switch } from '../ui/switch'
 import { Group } from './group'
+import { SettingsPageFrame } from './settings-frame'
 import { openInBrowser, TextLink } from './text-link'
 
 /** A row of Hoot's group that opens a page in the default browser. */
@@ -441,33 +442,26 @@ export function AboutPage() {
   }, [checkForUpdates])
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="about-page">
-      {/* The page's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.about}</h1>
-          {info && (
-            <>
-              <HootGroup info={info} />
-              <Group title={t.settings.about.updates} testId="about-updates">
-                <UpdatesRow updates={updates} />
-                <AutomaticUpdatesRow updates={updates} />
-              </Group>
-              <Group title={t.settings.about.sessions} testId="about-session-host">
-                <SessionHostRow host={sessionHost} />
-              </Group>
-              <Group
-                title={t.settings.about.environment}
-                action={<CopyEnvironmentButton info={info} />}
-                testId="about-environment"
-              >
-                <EnvironmentRows info={info} />
-              </Group>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    <SettingsPageFrame title={t.settings.nav.about} testId="about-page">
+      {info && (
+        <>
+          <HootGroup info={info} />
+          <Group title={t.settings.about.updates} testId="about-updates">
+            <UpdatesRow updates={updates} />
+            <AutomaticUpdatesRow updates={updates} />
+          </Group>
+          <Group title={t.settings.about.sessions} testId="about-session-host">
+            <SessionHostRow host={sessionHost} />
+          </Group>
+          <Group
+            title={t.settings.about.environment}
+            action={<CopyEnvironmentButton info={info} />}
+            testId="about-environment"
+          >
+            <EnvironmentRows info={info} />
+          </Group>
+        </>
+      )}
+    </SettingsPageFrame>
   )
 }

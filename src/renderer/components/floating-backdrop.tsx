@@ -32,7 +32,7 @@ export function FloatingBackdrop() {
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
       if (document.querySelector(OPEN_OVERLAY) !== null || inFloatingField(event)) return
       event.preventDefault()
-      // Not for the terminal's program, nor for the settings, which it would leave.
+      // Not for the terminal's program.
       event.stopImmediatePropagation()
       closeFloating()
     }

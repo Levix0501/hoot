@@ -1,7 +1,7 @@
 import {
   ArchiveIcon,
-  ArrowLeft02Icon,
   BotIcon,
+  Cancel01Icon,
   ComputerIcon,
   InformationCircleIcon,
   InternetIcon,
@@ -11,26 +11,15 @@ import {
   SunMoonIcon,
 } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { useEffect, useId } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import type { Messages } from '../../../shared/i18n/messages'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
-import { useAppStore, type SettingsSection } from '../../store/app-store'
-import { sidebarDocks } from '../../store/window-columns'
-import { FrameSidebar } from '../frame-sidebar'
+import { focusAfterOverlay, useAppStore, type SettingsSection } from '../../store/app-store'
 import { Icon } from '../icon'
-import { CARD_CLASS, MAIN_CARD_TOP } from '../main-card'
-import {
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from '../ui/sidebar'
-import { SidebarToggle, useNavigationStart } from '../window-navigation'
+import { Button } from '../ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog'
 import { AboutPage } from './about-page'
 import { AgentsPage } from './agents-page'
 import { AppearancePage } from './appearance-page'
@@ -39,6 +28,7 @@ import { BrowserPage } from './browser-page'
 import { ComputersPage } from './computers-page'
 import { PromptsPage } from './prompts-page'
 import { ProvidersPage } from './providers-page'
+import { SettingsDialogContext } from './settings-frame'
 import { SkillsPage } from './skills-page'
 
 interface SectionGroup {
@@ -83,111 +73,105 @@ function useShownSection(): SettingsSection {
 }
 
 /**
- * Whether the keyboard focus is where text is typed, where Esc is the
- * field's, or in a form that has a use for Esc wherever in it that is.
+ * Whether `target` is where text is typed, where Esc is the field's, or in a
+ * form that has a use for Esc wherever in it that is.
  */
-function focusInField(): boolean {
-  const focused = document.activeElement
+function isEscapeField(target: EventTarget | null): boolean {
   return (
-    focused instanceof HTMLElement &&
-    (focused.isContentEditable ||
-      focused.matches('input, textarea, select, form[data-takes-escape] *'))
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.matches('input, textarea, select, form[data-takes-escape] *'))
   )
 }
 
 /**
- * Whether a dialog, such as the one asking whether to quit, a menu or a
- * select's list is open in the window. A select that was opened once keeps
- * its list in the page, hidden while it is closed.
+ * Whether another dialog, menu or select list besides the settings dialog
+ * itself is open in the window. A select that was opened once keeps its list
+ * in the page, hidden while it is closed.
  */
-function overlayOpen(): boolean {
+function otherOverlayOpen(ownDialog: HTMLElement | null): boolean {
   const overlays = document.querySelectorAll(
     '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
   )
-  return [...overlays].some((overlay) => overlay.checkVisibility())
+  return [...overlays].some((overlay) => overlay !== ownDialog && overlay.checkVisibility())
 }
 
-/**
- * Esc leaves the settings as going back does, unless a field or a dialog has a
- * use for it, or it puts away the list of their pages (see `FloatingBackdrop`).
- */
-function useEscapeLeavesSettings(): void {
-  const leaveSettings = useAppStore((state) => state.leaveSettings)
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-      if (focusInField() || overlayOpen()) return
-      if (useAppStore.getState().floating !== null) return
-      // Handled, so that the page shown next leaves this Esc alone.
-      event.preventDefault()
-      leaveSettings()
-    }
-    // In the capture phase, so that an open tooltip, which closes on Esc and
-    // stops the key from going any further, cannot keep the settings shown.
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [leaveSettings])
-}
+const NAV_ITEM_CLASS =
+  'flex h-7.5 w-full cursor-pointer items-center gap-2 overflow-hidden rounded-lg px-2 text-left text-sm text-sidebar-foreground ring-sidebar-ring outline-hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate'
 
 /**
- * The list of the settings' pages, on the window's frame, in the sidebar's
- * place and as wide; out over the page where that would be (see `FrameSidebar`).
+ * The list of the settings' pages, docked on the left of the dialog and
+ * sliding in over the page when the dialog is narrow.
  */
-function SettingsNavigation() {
+function SettingsNavigation({
+  mobileOpen,
+  onCloseMobile,
+}: {
+  mobileOpen: boolean
+  onCloseMobile: () => void
+}) {
   const t = useMessages()
-  const docks = useAppStore((state) => sidebarDocks(state.columns))
-  const leaveSettings = useAppStore((state) => state.leaveSettings)
   const section = useShownSection()
   const selectSection = useAppStore((state) => state.selectSettingsSection)
   const titleId = useId()
   return (
-    <FrameSidebar
-      aria-label={t.sidebar.settings}
-      className="inset-y-0"
-      data-testid="settings-navigation"
-    >
-      {/* Its part of the window's top row, which drags the window. The traffic lights sit on it. */}
-      {docks && <SidebarHeader className="h-[46px] shrink-0 [app-region:drag]" />}
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton onClick={leaveSettings} data-testid="settings-back-to-app">
-                <Icon icon={ArrowLeft02Icon} />
-                <span>{t.settings.backToApp}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
+    <>
+      {mobileOpen && (
+        <div
+          aria-hidden
+          className="fixed inset-0 z-20 hidden bg-black/15 @max-2xl/settings:absolute @max-2xl/settings:block"
+          onClick={onCloseMobile}
+        />
+      )}
+      <nav
+        aria-label={t.sidebar.settings}
+        data-testid="settings-navigation"
+        className={cn(
+          'flex w-52 shrink-0 flex-col gap-2 overflow-y-auto border-r bg-sidebar px-2 py-2.5 text-sidebar-foreground sidebar-colors',
+          '@max-2xl/settings:absolute @max-2xl/settings:inset-y-0 @max-2xl/settings:left-0 @max-2xl/settings:z-20 @max-2xl/settings:shadow-xl @max-2xl/settings:transition-transform @max-2xl/settings:duration-150',
+          !mobileOpen &&
+            '@max-2xl/settings:-translate-x-full @max-2xl/settings:pointer-events-none',
+        )}
+      >
         {SECTION_GROUPS.map((group) => (
-          <SidebarGroup key={group.id}>
-            <SidebarGroupLabel id={`${titleId}-${group.id}`}>
+          <div key={group.id} className="flex flex-col px-1">
+            <div
+              id={`${titleId}-${group.id}`}
+              className="flex h-7 shrink-0 items-center px-2 text-xs font-medium text-sidebar-foreground/70"
+            >
               {t.settings.groups[group.id]}
-            </SidebarGroupLabel>
+            </div>
             {/*
               As far apart as the sessions' rows in the sidebar, so that the
               selected page's row and a hovered one next to it don't run together.
             */}
-            <SidebarMenu aria-labelledby={`${titleId}-${group.id}`} className="gap-1">
-              {group.sections.map(({ id, icon }) => (
-                <SidebarMenuItem key={id}>
-                  <SidebarMenuButton
-                    isActive={id === section}
-                    aria-current={id === section ? 'page' : undefined}
-                    onClick={() => selectSection(id)}
-                    data-testid={`settings-${id}`}
-                  >
-                    <Icon icon={icon} />
-                    <span>{t.settings.nav[id]}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroup>
+            <ul aria-labelledby={`${titleId}-${group.id}`} className="flex flex-col gap-1">
+              {group.sections.map(({ id, icon }) => {
+                const active = id === section
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      data-active={active || undefined}
+                      aria-current={active ? 'page' : undefined}
+                      className={NAV_ITEM_CLASS}
+                      onClick={() => {
+                        selectSection(id)
+                        onCloseMobile()
+                      }}
+                      data-testid={`settings-${id}`}
+                    >
+                      <Icon icon={icon} />
+                      <span>{t.settings.nav[id]}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
         ))}
-      </SidebarContent>
-    </FrameSidebar>
+      </nav>
+    </>
   )
 }
 
@@ -216,40 +200,88 @@ function SettingsPage() {
 }
 
 /**
- * Where the card of the page shown starts, in CSS pixels from the window's
- * top: as far as it is from the window's other edges, or below the top row
- * where that has something in it, which is the window's buttons on Windows, and
- * the one for the list in a window without a column for that (see `columns`).
+ * The settings dialog: a centered modal capped to a comfortable width on wide
+ * screens, with the settings navigation on the left and the active settings
+ * page on the right.
  */
-export function settingsCardTop(columns: number): number {
-  return api.windowControls === 'traffic-lights' && sidebarDocks(columns) ? 8 : MAIN_CARD_TOP
-}
+export function SettingsDialog() {
+  const t = useMessages()
+  const open = useAppStore((state) => state.settingsOpen)
+  const leaveSettings = useAppStore((state) => state.leaveSettings)
+  const [navOpen, setNavOpen] = useState(false)
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  const panelContainerRef = useRef<HTMLDivElement | null>(null)
+  const contextValue = useMemo(
+    () => ({
+      panelContainer: panelContainerRef,
+      toggleNav: () => setNavOpen((current) => !current),
+    }),
+    [],
+  )
 
-/**
- * What the window shows in place of the sidebar and the main area while the
- * settings are the current page: the list of their pages, and one of these, on
- * a card as the main area's, each time they are entered the first.
- */
-export function SettingsView() {
-  useEscapeLeavesSettings()
-  const columns = useAppStore((state) => state.columns)
-  const start = useNavigationStart()
-  const docks = sidebarDocks(columns)
   return (
-    <>
-      <SettingsNavigation />
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* The frame above the card, which drags the window. */}
-        <div
-          className="flex shrink-0 items-center *:[app-region:no-drag] [app-region:drag]"
-          style={{ height: settingsCardTop(columns), paddingLeft: start }}
-        >
-          {!docks && <SidebarToggle />}
-        </div>
-        <div className={cn(CARD_CLASS, 'mr-2 mb-2 flex min-h-0 flex-1', !docks && 'ml-2')}>
-          <SettingsPage />
-        </div>
-      </div>
-    </>
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next) return
+        if (details.reason === 'escape-key') {
+          if (navOpen) {
+            details.cancel()
+            setNavOpen(false)
+            return
+          }
+          const native = details.event
+          if (
+            (native instanceof KeyboardEvent &&
+              (native.defaultPrevented || isEscapeField(native.target))) ||
+            isEscapeField(document.activeElement) ||
+            otherOverlayOpen(dialogRef.current)
+          ) {
+            details.cancel()
+            return
+          }
+        }
+        setNavOpen(false)
+        leaveSettings()
+      }}
+    >
+      <DialogContent
+        ref={dialogRef}
+        showCloseButton={false}
+        initialFocus={dialogRef}
+        finalFocus={focusAfterOverlay}
+        // Centered with inset-0 m-auto instead of translate(-50%, -50%) so no
+        // transform creates a containing block for fixed InternalBackdrop of
+        // side sheets portaled into this dialog.
+        className="inset-0 m-auto flex h-[min(44rem,calc(100svh-3rem))] w-[min(60rem,calc(100vw-2rem))] max-w-none translate-none gap-0 rounded-2xl bg-background p-0 shadow-xl sm:max-w-none dark:shadow-black/50"
+        data-testid="settings-dialog"
+      >
+        <DialogTitle className="sr-only">{t.sidebar.settings}</DialogTitle>
+        <SettingsDialogContext.Provider value={contextValue}>
+          <div
+            ref={panelContainerRef}
+            className="@container/settings relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[inherit]"
+          >
+            <SettingsNavigation mobileOpen={navOpen} onCloseMobile={() => setNavOpen(false)} />
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <SettingsPage />
+            </div>
+            <DialogClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="absolute top-3 right-3 z-20 text-muted-foreground hover:text-foreground"
+                  data-testid="settings-close"
+                />
+              }
+            >
+              <Icon icon={Cancel01Icon} />
+              <span className="sr-only">{t.common.close}</span>
+            </DialogClose>
+          </div>
+        </SettingsDialogContext.Provider>
+      </DialogContent>
+    </Dialog>
   )
 }

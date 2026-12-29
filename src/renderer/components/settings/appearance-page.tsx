@@ -25,6 +25,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton } from '../ui/input-group
 import { Label } from '../ui/label'
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { SettingsPageFrame } from './settings-frame'
 import { ThemePreview } from './theme-preview'
 
 const ROW = 'flex min-h-12 items-center justify-between gap-4 px-4 py-2.5'
@@ -434,35 +435,32 @@ export function AppearancePage() {
   const languageHeading = useId()
   const fontsHeading = useId()
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-background" data-testid="appearance-page">
-      {/* The page's part of the window's top row, which drags the window. */}
-      <div className="h-11.5 shrink-0 [app-region:drag]" />
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 pt-2 pb-10">
-          <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.appearance}</h1>
-          <section className="flex flex-col gap-4" aria-labelledby={themeHeading}>
-            <div className="flex flex-col gap-1">
-              <h2 id={themeHeading} className="text-base font-medium">
-                {t.settings.appearance.theme}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {t.settings.appearance.themeNote(api.platform === 'win32' ? 'Windows' : 'macOS')}
-              </p>
-            </div>
-            <ThemeCards labelledBy={themeHeading} />
-          </section>
-          <section
-            className="flex items-center justify-between gap-4"
-            aria-labelledby={languageHeading}
-          >
-            <h2 id={languageHeading} className="text-base font-medium">
-              {t.settings.appearance.language}
-            </h2>
-            <LanguagePicker labelledBy={languageHeading} />
-          </section>
-          <FontsSection headingId={fontsHeading} />
+    <SettingsPageFrame
+      title={t.settings.nav.appearance}
+      testId="appearance-page"
+      contentClassName="gap-7"
+    >
+      <section className="flex flex-col gap-4" aria-labelledby={themeHeading}>
+        <div className="flex flex-col gap-1">
+          <h2 id={themeHeading} className="text-base font-medium">
+            {t.settings.appearance.theme}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {t.settings.appearance.themeNote(api.platform === 'win32' ? 'Windows' : 'macOS')}
+          </p>
         </div>
-      </div>
-    </div>
+        <ThemeCards labelledBy={themeHeading} />
+      </section>
+      <section
+        className="flex items-center justify-between gap-4"
+        aria-labelledby={languageHeading}
+      >
+        <h2 id={languageHeading} className="text-base font-medium">
+          {t.settings.appearance.language}
+        </h2>
+        <LanguagePicker labelledBy={languageHeading} />
+      </section>
+      <FontsSection headingId={fontsHeading} />
+    </SettingsPageFrame>
   )
 }

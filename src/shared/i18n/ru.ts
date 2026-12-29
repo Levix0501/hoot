@@ -969,7 +969,6 @@ export const ru: Messages = {
 
   settings: {
     back: 'Назад',
-    backToApp: 'Назад в приложение',
     nav: {
       agents: 'Агенты',
       providers: 'Провайдеры',

@@ -1,4 +1,4 @@
-import { ArrowDown01Icon, SidebarRightIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, LayoutAlignRightIcon, SidebarRightIcon } from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import type { PanelFolder } from '../../shared/files'
 import { useMessages } from '../lib/messages'
@@ -80,7 +80,7 @@ function TabsToggle({ shown }: { shown: boolean }) {
         aria-label={label}
         data-testid="toggle-tabs"
       >
-        <Icon icon={SidebarRightIcon} />
+        <Icon icon={shown ? SidebarRightIcon : LayoutAlignRightIcon} />
       </Button>
     </NavigationButton>
   )

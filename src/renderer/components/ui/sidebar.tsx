@@ -19,7 +19,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { SidebarLeftIcon } from '@hugeicons/core-free-icons'
+import { LayoutAlignLeftIcon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { useMessages } from '../../lib/messages'
 
 const SIDEBAR_COOKIE_NAME = 'sidebar_state'
@@ -252,7 +252,7 @@ function Sidebar({
 
 function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
   const t = useMessages()
-  const { toggleSidebar } = useSidebar()
+  const { open, toggleSidebar } = useSidebar()
 
   return (
     <Button
@@ -267,7 +267,8 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       }}
       {...props}
     >
-      <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} />
+      {/* Hoot: show LayoutAlignLeftIcon while collapsed. */}
+      <HugeiconsIcon icon={open ? SidebarLeftIcon : LayoutAlignLeftIcon} strokeWidth={2} />
       {/* Hoot: in the language the page shows in. */}
       <span className="sr-only">{t.window.toggleSidebar}</span>
     </Button>

@@ -52,7 +52,7 @@ function Message({
         {text !== '' && (
           <div
             className={cn(
-              'max-w-full rounded-2xl bg-muted px-3.5 py-2 text-sm leading-6 font-[400]',
+              'max-w-full rounded-2xl bg-muted px-3.5 py-2 text-sm leading-6',
               state !== undefined && 'text-muted-foreground',
             )}
           >

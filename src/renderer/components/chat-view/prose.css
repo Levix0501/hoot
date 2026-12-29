@@ -1,13 +1,10 @@
 /*
  * What an agent writes in a chat, as micromark makes it of its Markdown (see
- * `markdownHtml`): in the size of the interface's text but lighter, as there
- * is a lot of it and Chinese has no other way to tell what is bold in it,
- * its code in the terminal's font and the colors of the editor (see
- * `colorCode`).
+ * `markdownHtml`): in the size of the interface's text, its code in the
+ * terminal's font and the colors of the editor (see `colorCode`).
  */
 .chat-prose {
   font-size: 0.875rem;
-  font-weight: 400;
   line-height: 1.5rem;
   overflow-wrap: anywhere;
 }

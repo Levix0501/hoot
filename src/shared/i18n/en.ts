@@ -272,6 +272,8 @@ export const en = {
     showEarlier: 'Show earlier messages',
     earlierCalls: (count: number) => `${count} earlier tool calls`,
     toLatest: 'Scroll to the end',
+    /** What goes from one of the user's messages to another. */
+    yourMessages: 'Your messages',
     queued: 'Queued',
     failed: 'Failed',
     /** The user stopped the agent. */

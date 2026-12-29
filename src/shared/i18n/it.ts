@@ -275,6 +275,7 @@ export const it: Messages = {
     showEarlier: 'Mostra messaggi precedenti',
     earlierCalls: (count) => `${count} chiamate a strumenti precedenti`,
     toLatest: 'Vai alla fine',
+    yourMessages: 'I tuoi messaggi',
     queued: 'In coda',
     failed: 'Non riuscito',
     stopped: 'Interrotto',

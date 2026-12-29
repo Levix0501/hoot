@@ -1,8 +1,17 @@
 import { ArrowDown02Icon, Clock01Icon } from '@hugeicons/core-free-icons'
-import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { ChatViewItem, ChatViewTool } from '../../../shared/chat-view'
 import { picturesOf } from '../../../shared/chat-view-pictures'
 import { CHAT_READERS } from '../../lib/chat-readers'
+import { exchangesOf } from '../../lib/exchanges'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { hasEarlier, showEarlier, type ChatView } from '../../store/chat-view-store'
@@ -11,6 +20,7 @@ import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Spinner } from '../ui/spinner'
 import { EndKeeper } from './end-keeper'
+import { MessageRail } from './message-rail'
 import { Notice, Notices } from './notice'
 import { MessagePictures } from './pictures'
 import { Prose } from './prose'
@@ -18,6 +28,9 @@ import { ToolCalls } from './tool-calls'
 
 /** A longer message of the user's shows its start until they ask for all of it. */
 const LONG_MESSAGE = { lines: 16, length: 1_600 }
+
+/** How many messages of the user's a conversation has before a rail beside it is of use. */
+const RAIL_FROM = 4
 
 /** A message of the user's: fainter while it is on its way, with a clock while it waits for the agent to read it. */
 function Message({
@@ -27,7 +40,8 @@ function Message({
 }: {
   sessionId: string
   text: string
-  state?: 'sending' | 'queued'
+  /** `null` for one that is in the conversation. */
+  state: 'sending' | 'queued' | null
 }) {
   const { chatView } = useMessages()
   const { text, pictures } = useMemo(() => picturesOf(message), [message])
@@ -38,7 +52,8 @@ function Message({
     <div
       className="flex items-center justify-end gap-2 not-first:mt-3"
       data-testid="chat-message"
-      data-state={state}
+      data-state={state ?? undefined}
+      data-chat-message={state === null ? '' : undefined}
     >
       {state === 'queued' && (
         <Icon
@@ -53,8 +68,9 @@ function Message({
           <div
             className={cn(
               'max-w-full rounded-2xl bg-muted px-3.5 py-2 text-sm leading-6',
-              state !== undefined && 'text-muted-foreground',
+              state !== null && 'text-muted-foreground',
             )}
+            data-bubble=""
           >
             <div
               className={cn('wrap-anywhere whitespace-pre-wrap', long && 'line-clamp-10')}
@@ -115,7 +131,7 @@ function Item({
   const { chatView } = useMessages()
   switch (item.kind) {
     case 'message':
-      return <Message sessionId={sessionId} text={item.text} />
+      return <Message sessionId={sessionId} text={item.text} state={null} />
     case 'prose':
       return <Prose text={item.text} />
     case 'calls':
@@ -187,6 +203,9 @@ export function Conversation({
     [tool, rows, status],
   )
 
+  const exchanges = useMemo(() => exchangesOf(items), [items])
+  const show = useCallback((top: number, smooth: boolean) => end.current?.show(top, smooth), [])
+
   const loaded = rows !== null
   useLayoutEffect(() => {
     if (!loaded) return
@@ -206,7 +225,7 @@ export function Conversation({
 
   return (
     // What scrolls out under the message box fades out over it.
-    <div className="relative min-h-0 flex-1 after:pointer-events-none after:absolute after:inset-x-5 after:bottom-0 after:h-5 after:bg-linear-to-t after:from-background">
+    <div className="@container/conversation relative min-h-0 flex-1 after:pointer-events-none after:absolute after:inset-x-5 after:bottom-0 after:h-5 after:bg-linear-to-t after:from-background">
       <div
         ref={scroller}
         className="size-full overflow-y-auto"
@@ -258,6 +277,14 @@ export function Conversation({
           ))}
         </div>
       </div>
+      {exchanges.length >= RAIL_FROM && (
+        <MessageRail
+          exchanges={exchanges}
+          writing={answer?.text ?? null}
+          view={scroller}
+          onShow={show}
+        />
+      )}
       {away && (
         <Button
           size="icon-sm"

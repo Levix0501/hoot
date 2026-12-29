@@ -1,0 +1,191 @@
+/*
+ * The rail of a conversation (see `MessageRail`): a mark for each message of
+ * the user's, a short line, brighter and a little longer the more of what
+ * came of the message is in sight. Near the pointer the marks reach out, as
+ * far as they are close to it.
+ */
+
+/* How far the marks are to reach out for the pointer, from 0 to 1, where that is, counted in marks, and how much of what came of a message is in sight. */
+@property --rail-reach {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --rail-pointer {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --mark-seen {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+/* How wide the marks fade out at the ends of a rail that scrolls. */
+@property --rail-above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --rail-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.message-rail {
+  /* The lengths of a mark: at rest, in sight, and under the pointer, as a share of the longest. */
+  --mark-long: 1.625rem;
+  --mark-rest: 0.23;
+  --mark-in-sight: 0.38;
+  left: 1rem;
+  transition:
+    opacity 150ms ease-out,
+    --rail-reach 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.message-rail[data-near] {
+  --rail-reach: 1;
+  transition:
+    opacity 150ms ease-out,
+    --rail-reach 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    --rail-pointer 70ms ease-out;
+}
+
+@starting-style {
+  .message-rail {
+    opacity: 0;
+  }
+}
+
+.message-rail-marks {
+  mask-image: linear-gradient(
+    transparent,
+    black var(--rail-above),
+    black calc(100% - var(--rail-below)),
+    transparent
+  );
+  animation:
+    rail-above linear both,
+    rail-below linear both;
+  animation-timeline: scroll(self);
+  animation-range:
+    0 2.5rem,
+    calc(100% - 2.5rem) 100%;
+  scrollbar-width: none;
+}
+
+/* While something in the conversation is pressed, as when text is selected, the pointer passes over the rail. */
+[data-chat-scroller]:active ~ .message-rail .message-rail-marks {
+  pointer-events: none;
+}
+
+@keyframes rail-above {
+  to {
+    --rail-above: 2.5rem;
+  }
+}
+
+@keyframes rail-below {
+  from {
+    --rail-below: 2.5rem;
+  }
+}
+
+.message-mark {
+  --mark-away: calc((var(--rail-pointer) - var(--mark) - 0.5) / 1.6);
+  /* 1 under the pointer, then 0.7, 0.3 and 0.1 for the next ones, and 0 from the fifth on. */
+  --mark-near: calc(
+    var(--rail-reach) * max(0, (1 / (1 + var(--mark-away) * var(--mark-away)) - 0.09) / 0.91)
+  );
+  --mark-lit: calc(var(--mark-seen) * (1 - var(--rail-reach)));
+  width: 2.25rem;
+  height: 0.625rem;
+  transition:
+    --mark-seen 150ms ease-out,
+    height 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* The mark of a message that comes in while the rail shows makes room for itself. */
+@starting-style {
+  .message-mark[data-new] {
+    height: 0;
+  }
+}
+
+.message-mark::before {
+  content: '';
+  width: var(--mark-long);
+  height: 0.125rem;
+  background-color: currentColor;
+  transform-origin: left;
+  scale: calc(
+      var(--mark-rest) + (var(--mark-in-sight) - var(--mark-rest)) * var(--mark-lit) +
+        (1 - var(--mark-rest)) * var(--mark-near)
+    )
+    1;
+  opacity: calc(0.25 + 0.5 * var(--mark-lit));
+  transition: opacity 80ms ease-out;
+}
+
+.message-mark[data-pointed]::before {
+  opacity: 1;
+}
+
+/*
+ * What the message under the pointer says, beside its mark, which it goes
+ * along with. It comes up a moment after the pointer is there, so that one
+ * that only crosses the rail leaves it hidden.
+ */
+.message-card {
+  left: 3.25rem;
+  translate: 0 calc(var(--card-middle) - 50%);
+  transform: translateX(-0.375rem);
+  opacity: 0;
+  transition:
+    opacity 100ms ease-out,
+    transform 100ms ease-out;
+}
+
+.message-card[data-open] {
+  transform: none;
+  opacity: 1;
+  transition:
+    opacity 100ms ease-out 40ms,
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1) 40ms,
+    translate 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    height 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Where the text leaves the rail no more than the margin of the page, it keeps to that, and the card covers the text from its edge on. */
+@container conversation (width < 52rem) {
+  .message-rail {
+    --mark-long: 0.5625rem;
+    --mark-rest: 0.4;
+    --mark-in-sight: 0.65;
+    left: 0.375rem;
+  }
+
+  .message-mark {
+    width: 0.625rem;
+  }
+
+  .message-card {
+    left: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-rail,
+  .message-rail[data-near],
+  .message-mark,
+  .message-mark::before,
+  .message-card,
+  .message-card[data-open] {
+    transition: none;
+  }
+}

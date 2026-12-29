@@ -275,6 +275,7 @@ export const tr: Messages = {
     showEarlier: 'Önceki mesajları göster',
     earlierCalls: (count) => `Önceki ${count} araç çağrısı`,
     toLatest: 'Sona kaydır',
+    yourMessages: 'Mesajlarınız',
     queued: 'Sırada',
     failed: 'Başarısız',
     stopped: 'Kesildi',

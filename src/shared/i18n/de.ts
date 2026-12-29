@@ -271,6 +271,7 @@ export const de: Messages = {
     showEarlier: 'Frühere Nachrichten anzeigen',
     earlierCalls: (count) => `${count} frühere Tool-Aufrufe`,
     toLatest: 'Zum Ende scrollen',
+    yourMessages: 'Ihre Nachrichten',
     queued: 'In der Warteschlange',
     failed: 'Fehlgeschlagen',
     stopped: 'Unterbrochen',

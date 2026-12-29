@@ -260,6 +260,7 @@ export const ko: Messages = {
     showEarlier: '이전 메시지 보기',
     earlierCalls: (count) => `이전 도구 호출 ${count}개`,
     toLatest: '맨 끝으로 스크롤',
+    yourMessages: '내 메시지',
     queued: '대기 중',
     failed: '실패',
     stopped: '중단됨',

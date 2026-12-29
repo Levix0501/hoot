@@ -254,6 +254,7 @@ export const zhTW: Messages = {
     showEarlier: '顯示更早的訊息',
     earlierCalls: (count) => `前面還有 ${count} 次工具呼叫`,
     toLatest: '捲動到末尾',
+    yourMessages: '你的訊息',
     queued: '排隊中',
     failed: '失敗',
     stopped: '已中斷',

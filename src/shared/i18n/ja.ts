@@ -263,6 +263,7 @@ export const ja: Messages = {
     showEarlier: '以前のメッセージを表示',
     earlierCalls: (count) => `以前のツール呼び出し ${count} 件`,
     toLatest: '末尾までスクロール',
+    yourMessages: '自分のメッセージ',
     queued: '順番待ち',
     failed: '失敗',
     stopped: '中断しました',

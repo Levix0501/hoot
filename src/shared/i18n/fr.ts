@@ -279,6 +279,7 @@ export const fr: Messages = {
     showEarlier: 'Afficher les messages précédents',
     earlierCalls: (count) => `${count} appels d’outils précédents`,
     toLatest: 'Aller à la fin',
+    yourMessages: 'Vos messages',
     queued: 'En file d’attente',
     failed: 'Échec',
     stopped: 'Interrompu',

@@ -254,6 +254,7 @@ export const zhCN: Messages = {
     showEarlier: '显示更早的消息',
     earlierCalls: (count) => `前面还有 ${count} 次工具调用`,
     toLatest: '滚动到末尾',
+    yourMessages: '你的消息',
     queued: '排队中',
     failed: '失败',
     stopped: '已中断',

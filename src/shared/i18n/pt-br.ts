@@ -283,6 +283,7 @@ export const ptBR: Messages = {
     showEarlier: 'Mostrar mensagens anteriores',
     earlierCalls: (count) => `${count} chamadas de ferramentas anteriores`,
     toLatest: 'Ir para o fim',
+    yourMessages: 'Suas mensagens',
     queued: 'Na fila',
     failed: 'Falhou',
     stopped: 'Interrompido',

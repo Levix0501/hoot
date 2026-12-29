@@ -287,6 +287,7 @@ export const ru: Messages = {
     earlierCalls: (count) =>
       `Ранее еще ${count} ${many(count, 'вызов', 'вызова', 'вызовов')} инструментов`,
     toLatest: 'Прокрутить до конца',
+    yourMessages: 'Ваши сообщения',
     queued: 'В очереди',
     failed: 'Ошибка',
     stopped: 'Прервано',

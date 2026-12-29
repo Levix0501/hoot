@@ -272,6 +272,7 @@ export const es: Messages = {
     showEarlier: 'Mostrar mensajes anteriores',
     earlierCalls: (count) => `${count} llamadas a herramientas anteriores`,
     toLatest: 'Ir al final',
+    yourMessages: 'Tus mensajes',
     queued: 'En cola',
     failed: 'Error',
     stopped: 'Interrumpido',

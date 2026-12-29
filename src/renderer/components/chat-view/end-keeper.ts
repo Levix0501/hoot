@@ -1,5 +1,10 @@
+import { reducedMotion } from '../tasks/fly'
+
 /** How far from its end a conversation still shows it, in CSS pixels. */
 const NEAR_END = 24
+
+/** The pace at which a conversation goes to what it is to show, in milliseconds: half the way takes less than two of these, and all but the last bit of it seven. */
+const PACE = 60
 
 /** Where the conversations of the sessions were left that did not show their end, for when they show again. */
 const places = new Map<string, number>()
@@ -13,6 +18,8 @@ export class EndKeeper {
   private follows: boolean
   private last: number
   private closed = false
+  /** How often it was to show something. */
+  private shown = 0
   private readonly observer: ResizeObserver
 
   /** `view` scrolls `content`, and `onAway` is told whether its end is out of sight. */
@@ -39,6 +46,38 @@ export class EndKeeper {
   toEnd(): void {
     this.view.scrollTop = this.view.scrollHeight
     this.follow(true)
+  }
+
+  /**
+   * Shows what is `top` below the start, and stays there whatever comes,
+   * unless that is the end. It gets there at once, or `smooth`ly, as a spring
+   * does, until something else scrolls it. On a long way, it leaves out all
+   * but the start and the end, at full speed, so that it takes no longer.
+   */
+  show(top: number, smooth: boolean): void {
+    const { view } = this
+    const from = view.scrollTop
+    const to = Math.min(top, view.scrollHeight - view.clientHeight)
+    const showing = ++this.shown
+    if (Math.abs(to - from) < 1) return
+    this.follow(false)
+    if (!smooth || reducedMotion()) {
+      view.scrollTop = to
+      return
+    }
+    const way = Math.sign(to - from) * Math.min(Math.abs(to - from), 2 * view.clientHeight)
+    const start = performance.now()
+    let at = from
+    const step = (now: number) => {
+      if (this.closed || this.shown !== showing || Math.abs(view.scrollTop - at) > 1) return
+      const time = Math.max(0, now - start) / PACE
+      const left = way * (1 + time) * Math.exp(-time)
+      if (Math.abs(left) < 0.5) at = to
+      else at = Math.abs(left) > Math.abs(way) / 2 ? from + way - left : to - left
+      view.scrollTop = at
+      if (at !== to) requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
   }
 
   /** Takes in that the conversation was scrolled, by the user or as it grew. */

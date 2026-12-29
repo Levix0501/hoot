@@ -166,6 +166,7 @@ import {
   nodeAt,
   openTab,
   paneBoxes,
+  paneColumns,
   paneOf,
   placeTab,
   projectPageTab,
@@ -196,7 +197,6 @@ import {
   PANES_SHARE,
   shownSides,
   withSides,
-  type RightFits,
   type RowSides,
   type ShownSides,
 } from './row-sides'
@@ -210,6 +210,7 @@ import {
   tabStrip,
 } from './session-order'
 import { leaveTaskForm, showBesideTasks } from './tasks-view-store'
+import { sidebarDocks, windowColumns, type Floating } from './window-columns'
 import { startWorkQueue } from './work-queue-store'
 import { asMade, sessionsAsMade, worktreeRows, type WorktreeRow } from './worktree-rows'
 
@@ -422,8 +423,13 @@ export interface AppState {
    * `row-sides.ts`).
    */
   rowSides: Readonly<Record<string, RowSides>>
-  /** What of a row's right side the main area has room for beside the left one. */
-  rightFits: RightFits
+  /** How many columns the window has room for (see `window-columns.ts`). */
+  columns: number
+  /**
+   * What is out over the main area for now, as the window has no column for
+   * it, until something is picked in it or it is put away; `null` for nothing.
+   */
+  floating: Floating | null
   /**
    * What the dialog that opens a file was opened for: the folder the file is
    * looked for in, and from a new tab, the pane that shows the tab, where the
@@ -491,11 +497,15 @@ export interface AppState {
   appInfo: AppInfo | null
   /** Status of the detached background session host; `null` until it has been read. */
   sessionHost: SessionHostStatus | null
-  /** Whether the sidebar is expanded, also while the settings are shown in its place. */
+  /**
+   * Whether the user has the sidebar expanded, also while the settings are
+   * shown in its place, or the window has no column for it (see `sidebarDocked`).
+   */
   sidebarOpen: boolean
   /**
    * The sidebar's width in CSS pixels, as it was last resized; a window too
-   * narrow for it to leave the main area its narrowest width shows it narrower.
+   * narrow for it to leave the other columns their narrowest widths shows it
+   * narrower.
    */
   sidebarWidth: number
   /**
@@ -706,13 +716,18 @@ export interface AppState {
   focusLeft(focus?: boolean): void
   /**
    * Closes the right side of the row shown, with its file tree, or shows it
-   * again as it was; with nothing in it, with a new tab.
+   * again as it was; with nothing in it, with a new tab. Where the two sides
+   * take turns, it shows the other one.
    */
   toggleRightSide(): void
-  /** Shows the file tree on the right of the row shown, or hides it where it shows. */
+  /**
+   * Shows the file tree on the right of the row shown, or hides it where it
+   * shows. Where there is no column for it, it is out over the main area
+   * instead, and stays open or closed as the user had it.
+   */
   toggleFileTree(): void
-  /** Notes what of a row's right side the main area has room for beside the left one. */
-  setRightFits(fits: RightFits): void
+  /** Puts away what is out over the main area (see `floating`). */
+  closeFloating(): void
   /**
    * Shows a tab of a row: its session's page or its file's, in its pane,
    * which is focused; the keyboard focus goes into it unless `focus` is false.
@@ -866,7 +881,9 @@ export interface AppState {
   whenIssueSaved(issueId: number): Promise<void>
   /**
    * Expands or collapses the sidebar, and saves its state; not while the
-   * settings are shown in its place.
+   * settings are shown in its place. In a window without a column for it, the
+   * sidebar, or the list of the settings' pages, comes out over the page
+   * instead, or is put away, and its state stays as it was.
    */
   setSidebarOpen(open: boolean): void
   /** Sets the sidebar's width, brought within its limits, and saves it. */
@@ -1446,19 +1463,67 @@ function withSessionsIn(
   return { layouts, rowSides }
 }
 
-/** What tells which of a row's sides are on screen, with the file tree. */
-type SidesState = Pick<AppState, 'layouts' | 'sessions' | 'rowSides' | 'rightFits'>
+/** Whether the sidebar is in a column of the window, which the main area is then right of. */
+export function sidebarDocked({
+  columns,
+  sidebarOpen,
+}: Pick<AppState, 'columns' | 'sidebarOpen'>): boolean {
+  return sidebarOpen && sidebarDocks(columns)
+}
 
-/** Which of a row's two sides are on screen while the main area shows the row (see `shownSides`). */
-function sidesOf(state: SidesState, strip: string): ShownSides {
-  const layout = layoutIn(state, strip)
-  const row = {
-    folder: strip !== CHAT_TABS,
-    panes: layout !== null,
-    tree: useFilesStore.getState().layout.open,
-    zoomed: layout !== null && layout.zoomed !== null,
-  }
-  return shownSides(state.rowSides[strip], row, state.rightFits)
+/**
+ * Whether the sidebar is on screen, or the list of the settings' pages, which
+ * always is where the window has a column for it.
+ */
+export function sidebarShown(
+  state: Pick<AppState, 'columns' | 'sidebarOpen' | 'floating' | 'currentPage'>,
+): boolean {
+  if (!sidebarDocks(state.columns)) return state.floating === 'sidebar'
+  return state.sidebarOpen || isSettingsPage(state.currentPage)
+}
+
+/** How many of the window's columns the main area has. */
+export function mainColumns(state: Pick<AppState, 'columns' | 'sidebarOpen'>): number {
+  return state.columns - (sidebarDocked(state) ? 1 : 0)
+}
+
+/** What of a row's right side tells which of its two sides are on screen, as `shownSides` takes it. */
+export function rightSideOf(layout: PaneLayout | null): { panes: number; zoomed: boolean } {
+  if (layout === null) return { panes: 0, zoomed: false }
+  return { panes: paneColumns(layout), zoomed: layout.zoomed !== null }
+}
+
+/** What tells which of a row's sides are on screen, with the file tree. */
+type SidesState = Pick<AppState, 'layouts' | 'sessions' | 'rowSides' | 'columns' | 'sidebarOpen'>
+
+/**
+ * Which of a row's two sides are on screen while the main area shows the row
+ * (see `shownSides`), or would be with the file tree open or not, as `tree`
+ * says.
+ */
+function sidesOf(
+  state: SidesState,
+  strip: string,
+  tree: boolean = useFilesStore.getState().layout.open,
+): ShownSides {
+  const row = { folder: strip !== CHAT_TABS, tree, ...rightSideOf(layoutIn(state, strip)) }
+  return shownSides(state.rowSides[strip], row, mainColumns(state))
+}
+
+/**
+ * Whether the file tree is on screen, in its column or out over the main area;
+ * where the main area shows no row, whether the user has it open.
+ */
+export function fileTreeShown(state: AppState): boolean {
+  if (state.floating === 'files') return true
+  const row = shownRow(state)
+  return row === null ? useFilesStore.getState().layout.open : sidesOf(state, row.strip).tree
+}
+
+/** Whether a row's right side, once it shows, has a column for the file tree. */
+function treeDocks(state: SidesState, strip: string): boolean {
+  const rowSides = withSides(state.rowSides, strip, { closed: false })
+  return sidesOf({ ...state, rowSides }, strip, true).tree
 }
 
 /**
@@ -2356,6 +2421,9 @@ export function focusOffers(id: string): void {
   shown.focus({ preventScroll: true })
 }
 
+/** The sidebar, or the list of the settings' pages, and the file tree that is out over the main area. */
+export const FLOATING = '[data-slot="sidebar-container"], [data-floating-files]'
+
 /** Whether a page offers what can open: a new tab's, or the one a session is started from. */
 function hasOffers(page: Page | null): page is NewTabPage | StartPage {
   return page?.kind === 'new-tab' || page?.kind === 'start'
@@ -2588,11 +2656,13 @@ export const useAppStore = create<AppState>()((set, get) => {
    * the keyboard focus goes into the page: a session's terminal and a page of
    * offers take it once they are shown, a file's editor and a web page here;
    * the rest of the main area gives it up even when the page takes none, as a
-   * picture does.
+   * picture does. What is out over the main area gives way to it, the page
+   * shown already as well, as it was picked there.
    */
   const showPage = (page: Page, focus = true) => {
-    const { currentPage } = get()
+    const { currentPage, floating } = get()
     if (samePage(currentPage, page)) {
+      if (floating !== null) set({ floating: null })
       // Also a page shown again becomes current again.
       followCurrentPage()
       if (focus && !isProjectPage(page) && page.kind !== 'changes') focusCurrentTerminal()
@@ -2600,7 +2670,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     }
     if (focus) blurPanes()
     else sessionField(currentSessionId(get()))?.blur()
-    set((state) => showing(state, visit(state.history, page)))
+    set((state) => ({ ...showing(state, visit(state.history, page)), floating: null }))
     followCurrentPage()
     if (focus && page.kind === 'file') focusEditor(folderKey(page.folder), page.path)
     if (focus && page.kind === 'browser') focusBrowserTab(page.id)
@@ -3146,7 +3216,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (isSettingsPage(page)) blurBeforeSettings()
     else blurPanes()
     // The terminal view of a session takes the focus once it is shown.
-    set((state) => showing(state, stepped))
+    set((state) => ({ ...showing(state, stepped), floating: null }))
     if (page.kind === 'file') focusEditor(folderKey(page.folder), page.path)
     if (page.kind === 'browser') focusBrowserTab(page.id)
     followCurrentPage()
@@ -3202,7 +3272,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       const sessions = [...state.sessions, session]
       if (!show) return { sessions }
       const history = visit(state.history, sessionPage(id))
-      return { sessions, ...showing({ ...state, sessions }, history) }
+      return { sessions, ...showing({ ...state, sessions }, history), floating: null }
     })
     // One that is not shown leaves the sidebar at the project it shows.
     if (show) followCurrentPage()
@@ -3655,7 +3725,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     savedSessions: [],
     layouts: {},
     rowSides: {},
-    rightFits: { tree: true, panes: true, both: true },
+    columns: 1,
+    floating: null,
     openingFile: null,
     paneResizing: false,
     creatingProject: false,
@@ -3685,7 +3756,14 @@ export const useAppStore = create<AppState>()((set, get) => {
     settingsSection: null,
 
     async initializeWindow() {
-      api.onToggleSidebarRequested(() => get().setSidebarOpen(!get().sidebarOpen))
+      const fitColumns = () => {
+        const columns = windowColumns(window.innerWidth)
+        // What was out for want of a column has one now, or is asked for again.
+        if (columns !== get().columns) set({ columns, floating: null })
+      }
+      fitColumns()
+      window.addEventListener('resize', fitColumns)
+      api.onToggleSidebarRequested(() => get().setSidebarOpen(!sidebarShown(get())))
       api.onToggleFilePanelRequested(() => get().toggleFileTree())
       api.onFullScreenChanged((fullScreen) => set({ fullScreen }))
       api.onWindowFocusChanged((windowFocused) => {
@@ -4709,11 +4787,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       const { strip, folder } = row
       if (sidesOf(get(), strip).right) {
         if (pageTab(get(), get().currentPage) !== null) get().focusLeft()
-        setSides(strip, { closed: true, onRight: false })
+        setSides(strip, { onRight: false })
+        // Where the two take turns, it is gone now, and back once there is room for both.
+        if (sidesOf(get(), strip).right) setSides(strip, { closed: true })
         return
       }
-      const isEmpty = layoutIn(get(), strip) === null && !useFilesStore.getState().layout.open
-      if (isEmpty) get().openNewTab(folder)
+      const hasTree = useFilesStore.getState().layout.open && treeDocks(get(), strip)
+      if (layoutIn(get(), strip) === null && !hasTree) get().openNewTab(folder)
       else openRightSide(strip)
     },
 
@@ -4725,19 +4805,19 @@ export const useAppStore = create<AppState>()((set, get) => {
         files.togglePanel()
         return
       }
-      const isShown = files.layout.open && sidesOf(get(), row.strip).right
-      files.setPanelOpen(!isShown)
-      if (!isShown) openRightSide(row.strip)
-      // Alone there, it leaves the right side with nothing in it.
-      else if (layoutIn(get(), row.strip) === null) setSides(row.strip, { onRight: false })
+      if (sidesOf(get(), row.strip).tree) files.setPanelOpen(false)
+      else if (treeDocks(get(), row.strip)) {
+        files.setPanelOpen(true)
+        openRightSide(row.strip)
+      } else set({ floating: get().floating === 'files' ? null : 'files' })
     },
 
-    setRightFits(fits) {
-      const before = get().rightFits
-      if (fits.tree === before.tree && fits.panes === before.panes && fits.both === before.both) {
-        return
-      }
-      set({ rightFits: fits })
+    closeFloating() {
+      if (get().floating === null) return
+      // The keyboard focus goes back into the page, if it was in there.
+      const hadFocus = document.activeElement?.closest(FLOATING) != null
+      set({ floating: null })
+      if (hadFocus) focusCurrentTerminal()
     },
 
     selectTab(strip, tab, focus = true) {
@@ -5085,7 +5165,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     selectSettingsSection(section) {
-      set({ settingsSection: section })
+      set({ settingsSection: section, floating: null })
     },
 
     leaveSettings() {
@@ -5096,7 +5176,10 @@ export const useAppStore = create<AppState>()((set, get) => {
         return
       }
       // Opened before the window showed any other page.
-      set((state) => showingEntry(state, forget(state.history, isSettingsPage)))
+      set((state) => ({
+        ...showingEntry(state, forget(state.history, isSettingsPage)),
+        floating: null,
+      }))
       followCurrentPage()
     },
 
@@ -5155,8 +5238,14 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     setSidebarOpen(open) {
       const state = get()
+      if (!sidebarDocks(state.columns)) {
+        if (open) set({ floating: 'sidebar' })
+        else state.closeFloating()
+        return
+      }
       if (open === state.sidebarOpen || isSettingsPage(state.currentPage)) return
-      set({ sidebarOpen: open })
+      // The main area gets a column with it, or loses one.
+      set({ sidebarOpen: open, floating: null })
       api.setSidebarOpen(open)
     },
 
@@ -5176,8 +5265,11 @@ export const useAppStore = create<AppState>()((set, get) => {
     },
 
     showSidebarProject(root) {
+      const { floating } = get()
       noteSidebarProject(root)
       showPage(pageOfProject(get(), root))
+      // Picked in a sidebar that is out over the page, the project lists its sessions there.
+      if (floating !== null) set({ floating })
     },
 
     showStart(root) {

@@ -1,4 +1,3 @@
-import { EventEmitter } from 'node:events'
 import Conf from 'conf'
 import { fileTreeWidthWithin, type FilePanelLayout } from '../../shared/file-panel'
 
@@ -16,12 +15,11 @@ interface StoredSettings {
  * reads the file before every change and writes all of it, so the settings
  * do not overwrite each other.
  */
-export class FilePanelStore extends EventEmitter<{ changed: [open: boolean] }> {
+export class FilePanelStore {
   private readonly config: Conf<StoredSettings>
   private current: FilePanelLayout
 
   constructor(directory: string) {
-    super()
     this.config = new Conf<StoredSettings>({
       cwd: directory,
       configName: 'settings',
@@ -43,7 +41,6 @@ export class FilePanelStore extends EventEmitter<{ changed: [open: boolean] }> {
     if (open === this.current.open) return
     this.current.open = open
     this.save('filePanelOpen', open)
-    this.emit('changed', open)
   }
 
   /** Records the tree's width, brought within its limits, and saves it. */

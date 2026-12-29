@@ -20,44 +20,43 @@ export interface RowSides {
   readonly onRight?: boolean
 }
 
-/** Which of a row's sides are on screen. */
+/** Which of a row's sides are on screen, and whether the file tree is at the end of the right one. */
 export interface ShownSides {
   readonly left: boolean
   readonly right: boolean
-}
-
-/** What of a row's right side the main area has room for beside the left one, each at its narrowest. */
-export interface RightFits {
   readonly tree: boolean
-  readonly panes: boolean
-  readonly both: boolean
 }
 
 /**
- * Which of a row's sides are on screen. The right one is while the user has
- * not closed it and there is something in it: panes, or the file tree. A
- * zoomed pane leaves the left one no room, and where what is on the right
- * does not fit beside the left one, the side the user is on shows alone.
+ * Which of a row's sides are on screen in a main area that has `columns` of
+ * the window's (see `window-columns.ts`), and whether the file tree is. The
+ * right side is while the user has not closed it and there is something in it:
+ * panes, or the file tree. Each pane beside another takes a column of its own.
+ * Where there are too few for the panes beside the left side, the side the
+ * user is on shows alone. A zoomed pane leaves the left one no room. The tree
+ * has the column that is left, if any.
  */
 export function shownSides(
   sides: RowSides | undefined,
   row: {
     /** Whether the row is a folder's. */
     folder: boolean
-    panes: boolean
+    /** How many of its panes lie side by side; none without tabs. */
+    panes: number
+    /** Whether the user has the file tree open. */
     tree: boolean
     zoomed: boolean
   },
-  fits: RightFits,
+  columns: number,
 ): ShownSides {
-  if (!row.folder) return { left: false, right: true }
-  if (sides?.closed === true || !(row.panes || row.tree)) return { left: true, right: false }
-  if (row.zoomed) return { left: false, right: true }
-  if (row.panes && row.tree ? fits.both : row.panes ? fits.panes : fits.tree) {
-    return { left: true, right: true }
-  }
-  const onRight = sides?.onRight === true
-  return { left: !onRight, right: onRight }
+  if (!row.folder) return { left: false, right: true, tree: false }
+  const onlyLeft = { left: true, right: false, tree: false }
+  if (sides?.closed === true) return onlyLeft
+  if (row.zoomed) return { left: false, right: true, tree: row.tree && columns >= 2 }
+  const tree = row.tree && columns >= 2 + row.panes
+  if (row.panes === 0) return tree ? { left: true, right: true, tree } : onlyLeft
+  if (columns >= 1 + row.panes) return { left: true, right: true, tree }
+  return sides?.onRight === true ? { left: false, right: true, tree: false } : onlyLeft
 }
 
 /** The rows with what `changes` says of the sides of the row `strip`; without the row's for `null`. */
@@ -76,8 +75,8 @@ export function withSides(
 /** The gap between the cards of the main area, where the handles that resize them are, in CSS pixels. */
 export const CARD_GAP = 8
 
-/** The narrowest the left side gets beside the right one. */
-export const LEFT_MIN_WIDTH = 352
+/** The narrowest the left side gets beside the right one: some 50 columns of a terminal. */
+export const LEFT_MIN_WIDTH = 424
 
 /** The narrowest the panes of the right side get beside the left one. */
 export const PANES_MIN_WIDTH = 320
@@ -109,12 +108,4 @@ export function panesWidths(
 /** `width` brought within `range`. */
 export function widthWithin(width: number, { min, max }: WidthRange): number {
   return Math.max(min, Math.min(width, max))
-}
-
-/** What of the right side fits beside the left one in a main area `width` wide, a file tree being `treeMin` wide or more. */
-export function rightFits(width: number, treeMin: number): RightFits {
-  const room = width - LEFT_MIN_WIDTH
-  const tree = CARD_GAP + treeMin
-  const panes = CARD_GAP + PANES_MIN_WIDTH
-  return { tree: room >= tree, panes: room >= panes, both: room >= panes + tree }
 }

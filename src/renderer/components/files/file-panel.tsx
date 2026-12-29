@@ -32,16 +32,23 @@ import { FileTreePane } from './file-tree-pane'
 export function FilePanel({
   folder: { projectRoot, worktreePath },
   width,
+  className,
   children,
 }: {
   folder: PanelFolder
   width: string | undefined
-  children: ReactNode
+  className?: string
+  children?: ReactNode
 }) {
   const folder = useMemo(() => ({ projectRoot, worktreePath }), [projectRoot, worktreePath])
   return (
     <div
-      className={cn(CARD_CLASS, 'relative flex', width === undefined ? 'flex-1' : 'shrink-0')}
+      className={cn(
+        CARD_CLASS,
+        'relative flex',
+        width === undefined ? 'flex-1' : 'shrink-0',
+        className,
+      )}
       style={{ width }}
       data-card=""
       data-file-panel=""
@@ -58,18 +65,17 @@ export function FilePanel({
  * hides the file tree, with ⌘⇧E as its shortcut. Pressing it leaves the
  * keyboard focus where it is.
  */
-export function FilePanelToggle() {
+export function FilePanelToggle({ shown }: { shown: boolean }) {
   const t = useMessages()
-  const open = useFilesStore((state) => state.layout.open)
   const toggleFileTree = useAppStore((state) => state.toggleFileTree)
   return (
     <NavigationButton label={t.files.togglePanel} shortcut="⌘⇧E">
       <Button
-        variant={open ? 'secondary' : 'ghost'}
+        variant={shown ? 'secondary' : 'ghost'}
         size="icon-sm"
         onClick={toggleFileTree}
         aria-label={t.files.togglePanel}
-        aria-pressed={open}
+        aria-pressed={shown}
         data-testid="toggle-file-panel"
       >
         <Icon icon={FolderTreeIcon} />

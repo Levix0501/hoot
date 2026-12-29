@@ -126,7 +126,7 @@ export function ProviderCatalog({ onPick }: { onPick: (presetId: string | null) 
           <div className="-mx-2">
             <SectionTitle>{t.settings.providers.groups[section.id]}</SectionTitle>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 @lg/page:grid-cols-3">
             {section.presets.map((preset) => (
               <PresetTile
                 key={preset.id}
@@ -139,7 +139,7 @@ export function ProviderCatalog({ onPick }: { onPick: (presetId: string | null) 
         </div>
       ))}
       {customMatches(query) && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 @lg/page:grid-cols-3">
           <PresetTile preset={null} bordered onPick={() => onPick(null)} />
         </div>
       )}

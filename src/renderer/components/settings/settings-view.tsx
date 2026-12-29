@@ -17,10 +17,11 @@ import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { cn } from '../../lib/utils'
 import { useAppStore, type SettingsSection } from '../../store/app-store'
+import { sidebarDocks } from '../../store/window-columns'
+import { FrameSidebar } from '../frame-sidebar'
 import { Icon } from '../icon'
-import { CARD_CLASS } from '../main-card'
+import { CARD_CLASS, MAIN_CARD_TOP } from '../main-card'
 import {
-  Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarGroupLabel,
@@ -29,6 +30,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '../ui/sidebar'
+import { SidebarToggle, useNavigationStart } from '../window-navigation'
 import { AboutPage } from './about-page'
 import { AgentsPage } from './agents-page'
 import { AppearancePage } from './appearance-page'
@@ -105,7 +107,10 @@ function overlayOpen(): boolean {
   return [...overlays].some((overlay) => overlay.checkVisibility())
 }
 
-/** Esc leaves the settings as going back does, unless a field or a dialog has a use for it. */
+/**
+ * Esc leaves the settings as going back does, unless a field or a dialog has a
+ * use for it, or it puts away the list of their pages (see `FloatingBackdrop`).
+ */
 function useEscapeLeavesSettings(): void {
   const leaveSettings = useAppStore((state) => state.leaveSettings)
   useEffect(() => {
@@ -113,6 +118,7 @@ function useEscapeLeavesSettings(): void {
       if (event.key !== 'Escape' || event.isComposing) return
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
       if (focusInField() || overlayOpen()) return
+      if (useAppStore.getState().floating !== null) return
       // Handled, so that the page shown next leaves this Esc alone.
       event.preventDefault()
       leaveSettings()
@@ -124,22 +130,25 @@ function useEscapeLeavesSettings(): void {
   }, [leaveSettings])
 }
 
-/** The list of the settings' pages, on the window's frame, in the sidebar's place and as wide. */
+/**
+ * The list of the settings' pages, on the window's frame, in the sidebar's
+ * place and as wide; out over the page where that would be (see `FrameSidebar`).
+ */
 function SettingsNavigation() {
   const t = useMessages()
+  const docks = useAppStore((state) => sidebarDocks(state.columns))
   const leaveSettings = useAppStore((state) => state.leaveSettings)
   const section = useShownSection()
   const selectSection = useAppStore((state) => state.selectSettingsSection)
   const titleId = useId()
   return (
-    <Sidebar
-      collapsible="none"
+    <FrameSidebar
       aria-label={t.sidebar.settings}
-      className="sidebar-colors"
+      className="inset-y-0"
       data-testid="settings-navigation"
     >
       {/* Its part of the window's top row, which drags the window. The traffic lights sit on it. */}
-      <SidebarHeader className="h-11.5 shrink-0 [app-region:drag]" />
+      {docks && <SidebarHeader className="h-11.5 shrink-0 [app-region:drag]" />}
       <SidebarContent>
         <SidebarGroup>
           <SidebarMenu>
@@ -178,7 +187,7 @@ function SettingsNavigation() {
           </SidebarGroup>
         ))}
       </SidebarContent>
-    </Sidebar>
+    </FrameSidebar>
   )
 }
 
@@ -208,10 +217,13 @@ function SettingsPage() {
 
 /**
  * Where the card of the page shown starts, in CSS pixels from the window's
- * top: as far as it is from the window's other edges, or on Windows below the
- * window's buttons.
+ * top: as far as it is from the window's other edges, or below the top row
+ * where that has something in it, which is the window's buttons on Windows, and
+ * the one for the list in a window without a column for that (see `columns`).
  */
-export const SETTINGS_CARD_TOP = api.windowControls === 'traffic-lights' ? 8 : 40
+export function settingsCardTop(columns: number): number {
+  return api.windowControls === 'traffic-lights' && sidebarDocks(columns) ? 8 : MAIN_CARD_TOP
+}
 
 /**
  * What the window shows in place of the sidebar and the main area while the
@@ -220,13 +232,21 @@ export const SETTINGS_CARD_TOP = api.windowControls === 'traffic-lights' ? 8 : 4
  */
 export function SettingsView() {
   useEscapeLeavesSettings()
+  const columns = useAppStore((state) => state.columns)
+  const start = useNavigationStart()
+  const docks = sidebarDocks(columns)
   return (
     <>
       <SettingsNavigation />
       <div className="flex min-w-0 flex-1 flex-col">
         {/* The frame above the card, which drags the window. */}
-        <div className="shrink-0 [app-region:drag]" style={{ height: SETTINGS_CARD_TOP }} />
-        <div className={cn(CARD_CLASS, 'mr-2 mb-2 flex min-h-0 flex-1')}>
+        <div
+          className="flex shrink-0 items-center *:[app-region:no-drag] [app-region:drag]"
+          style={{ height: settingsCardTop(columns), paddingLeft: start }}
+        >
+          {!docks && <SidebarToggle />}
+        </div>
+        <div className={cn(CARD_CLASS, 'mr-2 mb-2 flex min-h-0 flex-1', !docks && 'ml-2')}>
           <SettingsPage />
         </div>
       </div>

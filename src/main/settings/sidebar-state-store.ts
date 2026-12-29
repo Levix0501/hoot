@@ -1,4 +1,3 @@
-import { EventEmitter } from 'node:events'
 import Conf from 'conf'
 import { sidebarWidthWithin } from '../../shared/sidebar-width'
 
@@ -24,7 +23,7 @@ function isProjectRoot(value: unknown): value is string {
  * were left. Conf reads the file before every change and writes all of it, so
  * the settings do not overwrite each other.
  */
-export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }> {
+export class SidebarStateStore {
   private readonly config: Conf<StoredSettings>
   private expanded: boolean
   private sidebarWidth: number
@@ -32,7 +31,6 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
   private tabs: string[] | null
 
   constructor(directory: string) {
-    super()
     this.config = new Conf<StoredSettings>({
       cwd: directory,
       configName: 'settings',
@@ -65,7 +63,6 @@ export class SidebarStateStore extends EventEmitter<{ changed: [open: boolean] }
       // The sidebar stays as it is until Hoot quits.
       console.error('Could not save the state of the sidebar:', error)
     }
-    this.emit('changed', open)
   }
 
   /** The sidebar's width in CSS pixels. */

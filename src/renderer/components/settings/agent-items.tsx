@@ -129,7 +129,7 @@ export function AgentItem({
       }}
       className={cn(
         'flex min-h-11 cursor-default items-center gap-3 py-2 pr-4 pl-4 outline-none hover:bg-muted/40 focus-visible:bg-muted/40',
-        indented ? 'sm:pl-16' : 'sm:pl-12',
+        indented ? '@sm/page:pl-16' : '@sm/page:pl-12',
         selected && 'bg-muted/60 hover:bg-muted/60',
       )}
       data-testid={`agent-item-${agent.id}`}
@@ -140,7 +140,7 @@ export function AgentItem({
         providerId={agent.providerId}
         className={cn('size-4 shrink-0', !agent.enabled && 'opacity-50')}
       />
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2">
         <span
           className={cn('truncate text-sm font-medium', !agent.enabled && 'text-muted-foreground')}
           data-testid={`agent-item-name-${agent.id}`}
@@ -153,17 +153,16 @@ export function AgentItem({
           </Badge>
         )}
       </span>
-      {summary !== '' && (
-        <span
-          className={cn(
-            'max-w-[45%] shrink truncate font-mono text-xs text-muted-foreground',
-            !agent.enabled && 'opacity-60',
-          )}
-          data-testid={`agent-summary-${agent.id}`}
-        >
-          {summary}
-        </span>
-      )}
+      {/* Takes what the name leaves. */}
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate text-right font-mono text-xs text-muted-foreground',
+          !agent.enabled && 'opacity-60',
+        )}
+        data-testid={`agent-summary-${agent.id}`}
+      >
+        {summary}
+      </span>
       <RowControl>
         <AgentMenu agent={agent} />
       </RowControl>
@@ -179,7 +178,7 @@ export function DormantAgentItem({ agent }: { agent: Agent }) {
   const name = useAgentName(agent)
   return (
     <div
-      className="flex min-h-7 items-center gap-3 py-2 pr-4 pl-4 sm:pl-12"
+      className="flex min-h-7 items-center gap-3 py-2 pr-4 pl-4 @sm/page:pl-12"
       data-testid={`agent-item-${agent.id}`}
       data-dormant=""
     >
@@ -237,7 +236,7 @@ export function HarnessAgents({
           onClick={() => setTarget({ id: null })}
           className={cn(
             'flex h-10 items-center gap-3 pr-4 pl-4 text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground',
-            indented ? 'sm:pl-16' : 'sm:pl-12',
+            indented ? '@sm/page:pl-16' : '@sm/page:pl-12',
           )}
           data-testid={`new-agent-${harness}`}
         >
@@ -257,13 +256,13 @@ function DraggedAgentItem({ agent, state }: { agent: Agent; state: AgentState | 
   const name = useAgentName(agent)
   const summary = useAgentSummary(agent, state, name)
   return (
-    <div className="flex min-h-11 items-center gap-3 py-2 pr-4 pl-4 sm:pl-16">
+    <div className="flex min-h-11 items-center gap-3 py-2 pr-4 pl-4 @sm/page:pl-16">
       <AgentIcon
         toolId={agent.harness}
         providerId={agent.providerId}
         className={cn('size-4 shrink-0', !agent.enabled && 'opacity-50')}
       />
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2">
         <span
           className={cn('truncate text-sm font-medium', !agent.enabled && 'text-muted-foreground')}
         >
@@ -271,16 +270,14 @@ function DraggedAgentItem({ agent, state }: { agent: Agent; state: AgentState | 
         </span>
         {isDefault && <Badge variant="secondary">{t.settings.agents.default}</Badge>}
       </span>
-      {summary !== '' && (
-        <span
-          className={cn(
-            'max-w-[45%] shrink truncate font-mono text-xs text-muted-foreground',
-            !agent.enabled && 'opacity-60',
-          )}
-        >
-          {summary}
-        </span>
-      )}
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate text-right font-mono text-xs text-muted-foreground',
+          !agent.enabled && 'opacity-60',
+        )}
+      >
+        {summary}
+      </span>
       <span className="inline-flex size-6 shrink-0 items-center justify-center text-muted-foreground">
         <Icon icon={EllipsisIcon} className="size-3" />
       </span>
@@ -308,7 +305,7 @@ export function DraggedHarnessAgents({
         <DraggedAgentItem key={agent.id} agent={agent} state={state} />
       ))}
       {offersNew && (
-        <div className="flex h-10 items-center gap-3 pr-4 pl-4 text-sm text-muted-foreground sm:pl-16">
+        <div className="flex h-10 items-center gap-3 pr-4 pl-4 text-sm text-muted-foreground @sm/page:pl-16">
           <Icon icon={PlusSignIcon} className="size-4" />
           {t.settings.agents.new}
         </div>

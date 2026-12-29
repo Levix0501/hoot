@@ -183,7 +183,7 @@ export function ScheduledTaskPage({
           {t.sidebar.scheduled}
         </Button>
         <header className="mt-4 border-b pb-6">
-          <div className="flex items-start gap-4">
+          <div className="flex items-start gap-4 @max-md/task:flex-col @max-md/task:gap-2">
             <h1
               className="min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere"
               data-user-text=""

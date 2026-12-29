@@ -45,7 +45,7 @@ function treeSlides(before: ShownRow, now: ShownRow): boolean {
 }
 
 /** Slides a card in from the window's right edge, or out past it, from where it is if it slides already. */
-function slide(card: HTMLElement | null, into: boolean, onOut: () => void): void {
+export function slide(card: HTMLElement | null, into: boolean, onOut: () => void): void {
   if (card === null) return
   const sliding = card.getAnimations()
   const width = card.getBoundingClientRect().width
@@ -363,7 +363,7 @@ export function RightSide({
       )}
       {folder !== null && (
         <div className="absolute top-0 right-3 z-20 flex h-13 items-center [app-region:no-drag]">
-          <FilePanelToggle />
+          <FilePanelToggle shown={shown.tree} />
         </div>
       )}
     </div>

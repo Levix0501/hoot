@@ -7,6 +7,7 @@ import type { SidebarProject } from '../lib/sidebar-project'
 import { currentSessionId, useAppStore } from '../store/app-store'
 import { useTasksView } from '../store/tasks-view-store'
 import { RemoteProjectPanel } from './computer-group'
+import { FrameSidebar } from './frame-sidebar'
 import { Icon } from './icon'
 import { NeedsYou } from './needs-you'
 import { ProjectItem } from './project-item'
@@ -15,7 +16,6 @@ import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
 import { focusNewTask } from './tasks/new-task-form'
 import {
-  Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -211,13 +211,12 @@ export function ProjectSidebar() {
   const t = useMessages()
   return (
     // On the window's frame, below its top row, and down to where what the main
-    // area's card holds ends, so that the last rows of the two are level.
-    // Slides out of the window when collapsed, and back in when expanded. In
+    // area's card holds ends, so that the last rows of the two are level. In
     // each of its rows, the icon, the name and what follows are 6px apart. The
     // line at its right is the card's (see `MainCard`).
-    <Sidebar
+    <FrameSidebar
       aria-label={t.sidebar.label}
-      className="top-10 bottom-[9px] h-auto sidebar-colors group-data-[side=left]:border-r-0 **:data-[sidebar=menu-button]:gap-1.5"
+      className="top-10 bottom-[9px] **:data-[sidebar=menu-button]:gap-1.5"
     >
       <ProjectPickerRow />
       <SidebarGroup className="shrink-0">
@@ -235,6 +234,6 @@ export function ProjectSidebar() {
         </SidebarMenu>
       </SidebarFooter>
       <SidebarResizeHandle />
-    </Sidebar>
+    </FrameSidebar>
   )
 }

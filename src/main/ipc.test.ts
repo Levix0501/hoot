@@ -13,7 +13,12 @@ import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/
 import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
 import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
 import type { InfoBarReport } from '../shared/info-bar'
-import { IpcChannel, type StartSessionRequest, type ToolsState } from '../shared/ipc'
+import {
+  IpcChannel,
+  type ShownPanels,
+  type StartSessionRequest,
+  type ToolsState,
+} from '../shared/ipc'
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
 import type { IssueNaming } from '../shared/issue-naming'
 import type { Issue, NewIssue } from '../shared/issues'
@@ -402,6 +407,7 @@ const sidebar = {
   setProject: vi.fn<(root: string) => void>(),
   setSessionTabs: vi.fn<(keys: string[]) => void>(),
 }
+const panelsShown = vi.fn<(panels: ShownPanels) => void>()
 /** The id of the one other computer added. */
 const computerId = 'ab'.repeat(32)
 const remoteState: RemoteState = {
@@ -880,6 +886,7 @@ beforeEach(() => {
     sidebar,
     remote,
     filePanel,
+    panelsShown,
     autoStart,
     keepAwake,
     builtins,
@@ -1751,6 +1758,14 @@ describe("the file panel's messages", () => {
     expect(filePanel.setOpen).toHaveBeenCalledWith(true)
     expect(filePanel.setTreeWidth).toHaveBeenCalledTimes(1)
     expect(filePanel.setTreeWidth).toHaveBeenCalledWith(300)
+  })
+
+  it('pass on which panels the window shows, and only that', () => {
+    send(IpcChannel.panelsShown, { sidebar: false, files: true })
+    for (const panels of [undefined, null, true, { sidebar: true }, { sidebar: 1, files: true }]) {
+      send(IpcChannel.panelsShown, panels)
+    }
+    expect(panelsShown.mock.calls).toEqual([[{ sidebar: false, files: true }]])
   })
 })
 

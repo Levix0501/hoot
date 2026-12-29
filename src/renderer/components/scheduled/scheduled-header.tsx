@@ -233,9 +233,9 @@ export function ScheduledHeader({
           onChange={(picked) => onChange({ ...listing, order: picked })}
           testId="scheduled-sort"
         />
-        <Button className="ml-2" onClick={onNew} data-testid="new-scheduled-task">
+        <Button className="ml-2 min-w-0 shrink" onClick={onNew} data-testid="new-scheduled-task">
           <Icon icon={PlusSignIcon} data-icon="inline-start" />
-          {t.scheduled.new}
+          <span className="truncate">{t.scheduled.new}</span>
         </Button>
       </div>
     </header>

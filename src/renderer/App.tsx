@@ -8,6 +8,7 @@ import { DeleteWorktreeDialog } from './components/delete-worktree-dialog'
 import { EditProjectDialog } from './components/edit-project-dialog'
 import { DiscardChangesDialog } from './components/files/discard-changes-dialog'
 import { DeleteEntriesDialog } from './components/files/file-panel'
+import { FloatingBackdrop } from './components/floating-backdrop'
 import { MainArea } from './components/main-area'
 import { MAIN_CARD_TOP } from './components/main-card'
 import { NewWorktreeDialog } from './components/new-worktree-dialog'
@@ -20,17 +21,20 @@ import {
   RenameSavedSessionDialog,
   RenameSessionDialog,
 } from './components/rename-dialogs'
-import { SETTINGS_CARD_TOP, SettingsView } from './components/settings/settings-view'
+import { SettingsView, settingsCardTop } from './components/settings/settings-view'
 import { sidebarWidthStyle } from './components/sidebar-resize-handle'
 import { SidebarProvider } from './components/ui/sidebar'
 import { TooltipProvider } from './components/ui/tooltip'
 import { WindowNavigation } from './components/window-navigation'
+import { api } from './lib/api'
 import { useMarkdownDrops } from './lib/markdown-drops'
 import { useMessages } from './lib/messages'
 import { sessionShortcut } from '../shared/session-shortcuts'
 import { Toasts } from './lib/toast'
-import { focusAfterOverlay, useAppStore } from './store/app-store'
+import { fileTreeShown, focusAfterOverlay, sidebarShown, useAppStore } from './store/app-store'
+import { useFilesStore } from './store/files-store'
 import { isSettingsPage } from './store/page-history'
+import { besideSidebar, sidebarDocks } from './store/window-columns'
 
 /**
  * While the sidebar's edge is held, the pointer shows the resize cursor
@@ -47,6 +51,9 @@ const SIDEBAR_EDGE_DRAGGING_CLASS =
  */
 const SIDEBAR_RESIZING_CLASS =
   'data-resizing:**:data-[slot=sidebar-container]:transition-none data-resizing:**:data-[slot=sidebar-gap]:transition-none'
+
+/** Where the sidebar comes out over the page, it takes no space beside it. */
+const SIDEBAR_FLOATS_CLASS = 'data-sidebar-floats:**:data-[slot=sidebar-gap]:w-0'
 
 /**
  * Handles the session shortcuts (⌘1–⌘9, ⌘⇧], ⌘⇧[, ⌘[, ⌘], ⌘T and ⌘W), the
@@ -74,15 +81,23 @@ function useSessionShortcuts(): void {
 
 export function App() {
   const initialize = useAppStore((state) => state.initialize)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const sidebarOpen = useAppStore(sidebarShown)
   const setSidebarOpen = useAppStore((state) => state.setSidebarOpen)
   const sidebarWidth = useAppStore((state) => state.sidebarWidth)
   const sidebarResizing = useAppStore((state) => state.sidebarResizing)
   const sidebarEdgeDragging = useAppStore((state) => state.sidebarEdgeDragging)
+  const columns = useAppStore((state) => state.columns)
+  const treeOpen = useFilesStore((state) => state.layout.open)
+  const filesShown = useAppStore(fileTreeShown)
   const settingsShown = useAppStore((state) => isSettingsPage(state.currentPage))
   useEffect(() => {
     void initialize()
   }, [initialize])
+  // The application menu offers to hide what shows.
+  useEffect(
+    () => api.tellShownPanels({ sidebar: sidebarOpen, files: filesShown }),
+    [sidebarOpen, filesShown],
+  )
   useSessionShortcuts()
   useMarkdownDrops()
   // Draws the whole window again in a language picked meanwhile, with what
@@ -102,6 +117,7 @@ export function App() {
         onOpenChange={setSidebarOpen}
         data-edge-dragging={sidebarEdgeDragging || undefined}
         data-resizing={sidebarResizing || undefined}
+        data-sidebar-floats={!sidebarDocks(columns) || undefined}
         // A stacking context of its own, as Base UI asks of an app's root: the
         // menus and dialogs, which it puts at the end of the page, then lie
         // over the sidebar, the navigation and the terminals, whatever their
@@ -111,8 +127,13 @@ export function App() {
           'isolate h-svh overflow-hidden',
           SIDEBAR_EDGE_DRAGGING_CLASS,
           SIDEBAR_RESIZING_CLASS,
+          SIDEBAR_FLOATS_CLASS,
         )}
-        style={{ '--sidebar-width': sidebarWidthStyle(sidebarWidth) } as React.CSSProperties}
+        style={
+          {
+            '--sidebar-width': sidebarWidthStyle(sidebarWidth, besideSidebar(columns, treeOpen)),
+          } as React.CSSProperties
+        }
       >
         {settingsShown ? (
           <SettingsView />
@@ -142,6 +163,7 @@ export function App() {
           context, so that what is drawn over panes lies over the pages too.
         */}
         <BrowserLayer />
+        <FloatingBackdrop />
       </SidebarProvider>
       <RenameSessionDialog />
       <RenameSavedSessionDialog />
@@ -158,7 +180,7 @@ export function App() {
       <DiscardChangesDialog finalFocus={focusAfterOverlay} />
       <DeleteEntriesDialog />
       <QuitDialog />
-      <Toasts top={settingsShown ? SETTINGS_CARD_TOP + 49 : MAIN_CARD_TOP + 55} />
+      <Toasts top={settingsShown ? settingsCardTop(columns) + 49 : MAIN_CARD_TOP + 55} />
     </TooltipProvider>
   )
 }

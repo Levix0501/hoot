@@ -19,6 +19,7 @@ import {
   newTabTab,
   openTab,
   paneBoxes,
+  paneColumns,
   paneOf,
   paneOrder,
   placeTab,
@@ -359,6 +360,22 @@ describe('leastWidth', () => {
 
   it('is that of the zoomed pane, which shows alone', () => {
     expect(leastWidth(toggleZoom(twoPanes()), min)).toBe(240)
+  })
+})
+
+describe('paneColumns', () => {
+  it('counts the panes side by side, where the most are', () => {
+    expect(paneColumns(onePane(a))).toBe(1)
+    expect(paneColumns(splitPane(onePane(a), 'p1', 'bottom', 'p2'))).toBe(1)
+    expect(paneColumns(twoPanes())).toBe(2)
+    // [p1 | [p2 / [p3 | p4]]]
+    const column = placeTab(splitPane(twoPanes(), 'p2', 'bottom', 'p3'), c, 'p3')
+    expect(paneColumns(column)).toBe(2)
+    expect(paneColumns(placeTab(splitPane(column, 'p3', 'right', 'p4'), f, 'p4'))).toBe(3)
+  })
+
+  it('is one for a zoomed pane, which shows alone', () => {
+    expect(paneColumns(toggleZoom(twoPanes()))).toBe(1)
   })
 })
 

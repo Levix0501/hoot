@@ -22,7 +22,7 @@ import { lowestEffortOf } from '../shared/agent-models'
 import { agentsMayBrowse } from '../shared/browser'
 import type { ChatViewEvent } from '../shared/chat-view'
 import { usableChatAgents } from '../shared/chats'
-import { IpcChannel, type SessionCommand, type ToolsState } from '../shared/ipc'
+import { IpcChannel, type SessionCommand, type ShownPanels, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
 import { MODEL_EVENT, MODEL_SWITCH_EVENT, stopsAtRest } from '../shared/hoot-cli'
 import { ALL_MESSAGES } from '../shared/i18n/all-messages'
@@ -1725,6 +1725,8 @@ function startWithDatabase(database: DatabaseSync): void {
     },
   })
   folderOfFile = (file) => fileOpener.folderOf(file)
+  /** The panels the window shows; those left open until it says so itself. */
+  let shownPanels: ShownPanels = { sidebar: sidebar.open, files: filePanel.layout.open }
   registerIpc({
     getWindow,
     fileOpener,
@@ -1751,6 +1753,10 @@ function startWithDatabase(database: DatabaseSync): void {
     sidebar,
     remote,
     filePanel,
+    panelsShown: (panels) => {
+      shownPanels = panels
+      updateApplicationMenu()
+    },
     autoStart,
     builtins,
     skills,
@@ -1849,8 +1855,8 @@ function startWithDatabase(database: DatabaseSync): void {
   const showAbout = () => getWindow()?.webContents.send(IpcChannel.showAboutRequested)
 
   /**
-   * Sets the menu bar, again whenever the sidebar or the file panel is shown
-   * or hidden: their items' labels say which.
+   * Sets the menu bar, again whenever the window shows or hides the sidebar or
+   * the file panel: their items' labels say which.
    */
   const updateApplicationMenu = () =>
     Menu.setApplicationMenu(
@@ -1876,9 +1882,9 @@ function startWithDatabase(database: DatabaseSync): void {
         goForward: () => sendSessionCommand('forward'),
         splitCommand: (command) => sendSessionCommand(command),
         toggleChat: () => sendSessionCommand('toggle-chat'),
-        sidebarOpen: sidebar.open,
+        sidebarOpen: shownPanels.sidebar,
         toggleSidebar: () => getWindow()?.webContents.send(IpcChannel.toggleSidebarRequested),
-        filePanelOpen: filePanel.layout.open,
+        filePanelOpen: shownPanels.files,
         toggleFilePanel: () => getWindow()?.webContents.send(IpcChannel.toggleFilePanelRequested),
         quitAndEndSessions: () => quitGuard.quitAndEndSessions(),
       }),
@@ -1894,8 +1900,6 @@ function startWithDatabase(database: DatabaseSync): void {
       }),
     )
     updateApplicationMenu()
-    sidebar.on('changed', updateApplicationMenu)
-    filePanel.on('changed', updateApplicationMenu)
     onLanguageChanged(updateApplicationMenu)
     mainWindow = createMainWindow({ reveal: !openInBackground })
     // Clicking the Dock icon shows the window, also after a background start.

@@ -106,7 +106,7 @@ export function ProvidersPage() {
       {/* The page's part of the window's top row, which drags the window. */}
       <div className="h-11.5 shrink-0 [app-region:drag]" />
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
+        <div className="@container/page mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
           <div className="flex min-h-7 items-center justify-between gap-4">
             <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.providers}</h1>
             <Button

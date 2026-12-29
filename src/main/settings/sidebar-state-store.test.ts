@@ -41,17 +41,6 @@ describe('SidebarStateStore', () => {
     expect(new SidebarStateStore(directory).open).toBe(true)
   })
 
-  it('reports each change once', () => {
-    const store = new SidebarStateStore(directory)
-    const changes: boolean[] = []
-    store.on('changed', (open) => changes.push(open))
-    store.setOpen(true)
-    store.setOpen(false)
-    store.setOpen(false)
-    store.setOpen(true)
-    expect(changes).toEqual([false, true])
-  })
-
   it('shares settings.json with the launch settings without overwriting them', () => {
     const launch = new LaunchSettingsStore(directory)
     const sidebar = new SidebarStateStore(directory)

@@ -253,6 +253,12 @@ export interface FileOpenRequest {
   entry: string
 }
 
+/** Whether each of the window's panels is on screen, beside the page or out over it. */
+export interface ShownPanels {
+  sidebar: boolean
+  files: boolean
+}
+
 export interface WindowState {
   /** Whether the sidebar is expanded, as it was when Hoot last showed or hid it. */
   sidebarOpen: boolean
@@ -393,6 +399,7 @@ export const IpcChannel = {
   setFilePanelOpen: 'window:set-file-panel-open',
   setFileTreeWidth: 'window:set-file-tree-width',
   toggleFilePanelRequested: 'window:toggle-file-panel-requested',
+  panelsShown: 'window:panels-shown',
   fullScreenChanged: 'window:full-screen-changed',
   windowFocusChanged: 'window:focus-changed',
   showSettingsRequested: 'settings:show-requested',
@@ -853,6 +860,8 @@ export interface HootApi {
   setFileTreeWidth(width: number): void
   /** The application menu asked to show or hide the file panel. */
   onToggleFilePanelRequested(listener: () => void): () => void
+  /** Tells which panels the window shows now, which the application menu offers to hide. */
+  tellShownPanels(panels: ShownPanels): void
   onFullScreenChanged(listener: (fullScreen: boolean) => void): () => void
   /** The window became the system's active window, or stopped being it. */
   onWindowFocusChanged(listener: (focused: boolean) => void): () => void

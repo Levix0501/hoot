@@ -1,9 +1,13 @@
 /**
- * The transitions of the space the sidebar takes beside the main area, which
- * run while the sidebar slides in or out, or slides to a new width.
+ * The transitions of the sidebar and of the space it takes beside the main
+ * area, none where it comes out over that, which run while the sidebar slides
+ * in or out, or slides to a new width.
  */
 export function sidebarSlide(): Animation[] {
-  return document.querySelector('[data-slot="sidebar-gap"]')?.getAnimations() ?? []
+  const parts = document.querySelectorAll(
+    '[data-slot="sidebar-gap"], [data-slot="sidebar-container"]',
+  )
+  return [...parts].flatMap((part) => part.getAnimations())
 }
 
 /**

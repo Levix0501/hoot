@@ -2,65 +2,73 @@ import { describe, expect, it } from 'vitest'
 import {
   LEFT_MIN_WIDTH,
   panesWidths,
-  rightFits,
   shownSides,
   widthWithin,
   withSides,
   type RowSides,
 } from './row-sides'
 
-/** What fits in a wide main area, in one with room for panes but not the tree as well, and in a narrow one. */
-const wide = { tree: true, panes: true, both: true }
-const middle = { tree: true, panes: true, both: false }
-const narrow = { tree: false, panes: false, both: false }
-
 /** A folder's row with panes on the right, and what `changes` says of it. */
 const row = (changes: Partial<Parameters<typeof shownSides>[1]> = {}) => ({
   folder: true,
-  panes: true,
+  panes: 1,
   tree: false,
   zoomed: false,
   ...changes,
 })
 
+/** What `shownSides` says, by the names of what is on screen. */
+const shown = (sides: RowSides | undefined, of: ReturnType<typeof row>, columns: number) => {
+  const { left, right, tree } = shownSides(sides, of, columns)
+  return [left && 'left', right && 'right', tree && 'tree'].filter(Boolean).join(' ')
+}
+
 describe('shownSides', () => {
   it('shows both sides once there is something on the right', () => {
-    expect(shownSides(undefined, row(), wide)).toEqual({ left: true, right: true })
-    expect(shownSides({}, row({ panes: false, tree: true }), wide)).toEqual({
-      left: true,
-      right: true,
-    })
-    expect(shownSides(undefined, row({ panes: false }), wide)).toEqual({ left: true, right: false })
+    expect(shown(undefined, row(), 3)).toBe('left right')
+    expect(shown({}, row({ panes: 0, tree: true }), 3)).toBe('left right tree')
+    expect(shown(undefined, row({ panes: 0 }), 3)).toBe('left')
   })
 
   it('leaves out the right side while the user has closed it', () => {
     const sides: RowSides = { closed: true }
-    expect(shownSides(sides, row({ tree: true }), wide)).toEqual({ left: true, right: false })
-    expect(shownSides(sides, row({ zoomed: true }), narrow)).toEqual({ left: true, right: false })
+    expect(shown(sides, row({ tree: true }), 3)).toBe('left')
+    expect(shown(sides, row({ zoomed: true }), 1)).toBe('left')
   })
 
-  it('gives a zoomed pane all the room', () => {
-    expect(shownSides(undefined, row({ zoomed: true }), wide)).toEqual({ left: false, right: true })
+  it('gives a zoomed pane all the room, but for the tree', () => {
+    expect(shown(undefined, row({ zoomed: true }), 3)).toBe('right')
+    expect(shown(undefined, row({ zoomed: true, tree: true }), 2)).toBe('right tree')
+    expect(shown(undefined, row({ zoomed: true, tree: true }), 1)).toBe('right')
   })
 
-  it('shows the side the user is on where both do not fit', () => {
+  it('shows the side the user is on where there is one column for the two', () => {
     const onRight: RowSides = { onRight: true }
-    expect(shownSides(undefined, row(), narrow)).toEqual({ left: true, right: false })
-    expect(shownSides(onRight, row(), narrow)).toEqual({ left: false, right: true })
-    // The panes fit beside the left side, but not with the tree.
-    expect(shownSides(onRight, row(), middle)).toEqual({ left: true, right: true })
-    expect(shownSides(onRight, row({ tree: true }), middle)).toEqual({ left: false, right: true })
-    expect(shownSides(onRight, row({ panes: false, tree: true }), middle)).toEqual({
-      left: true,
-      right: true,
-    })
+    expect(shown(undefined, row(), 1)).toBe('left')
+    expect(shown(onRight, row(), 1)).toBe('right')
+    expect(shown(onRight, row(), 2)).toBe('left right')
+  })
+
+  it('has the tree in the last column, and nowhere without one', () => {
+    const onRight: RowSides = { onRight: true }
+    expect(shown(onRight, row({ tree: true }), 3)).toBe('left right tree')
+    expect(shown(onRight, row({ tree: true }), 2)).toBe('left right')
+    expect(shown(onRight, row({ tree: true }), 1)).toBe('right')
+    expect(shown(onRight, row({ panes: 0, tree: true }), 2)).toBe('left right tree')
+    expect(shown(onRight, row({ panes: 0, tree: true }), 1)).toBe('left')
+  })
+
+  it('counts a column for each pane beside another', () => {
+    const onRight: RowSides = { onRight: true }
+    expect(shown(onRight, row({ panes: 2 }), 3)).toBe('left right')
+    expect(shown(onRight, row({ panes: 2 }), 2)).toBe('right')
+    expect(shown(undefined, row({ panes: 2 }), 2)).toBe('left')
+    expect(shown(onRight, row({ panes: 2, tree: true }), 3)).toBe('left right')
+    expect(shown(onRight, row({ panes: 2, tree: true }), 4)).toBe('left right tree')
   })
 
   it('shows the right side alone in the row of no folder', () => {
-    expect(shownSides({ closed: true }, row({ folder: false }), narrow)).toEqual({
-      left: false,
-      right: true,
-    })
+    expect(shown({ closed: true }, row({ folder: false }), 1)).toBe('right')
   })
 })
 
@@ -79,29 +87,20 @@ describe('withSides', () => {
   })
 })
 
-describe('rightFits', () => {
-  it('asks for each part at its narrowest, with a gap before it, beside the left side', () => {
-    expect(rightFits(559, 200)).toEqual({ tree: false, panes: false, both: false })
-    expect(rightFits(560, 200)).toEqual({ tree: true, panes: false, both: false })
-    expect(rightFits(680, 200)).toEqual({ tree: true, panes: true, both: false })
-    expect(rightFits(888, 200)).toEqual({ tree: true, panes: true, both: true })
-  })
-})
-
 describe('panesWidths', () => {
   it('leaves the left side its narrowest width, and the tree its own', () => {
     expect(panesWidths(1000, 0)).toEqual({ min: 320, max: 1000 - LEFT_MIN_WIDTH - 8 })
-    expect(panesWidths(1000, 250)).toEqual({ min: 320, max: 1000 - LEFT_MIN_WIDTH - 8 - 258 })
+    expect(panesWidths(1100, 250)).toEqual({ min: 320, max: 1100 - LEFT_MIN_WIDTH - 8 - 258 })
   })
 
   it('asks for more where the panes need it, but for no more than there is', () => {
     expect(panesWidths(1000, 0, 480).min).toBe(480)
-    expect(panesWidths(700, 0, 480)).toEqual({ min: 340, max: 340 })
+    expect(panesWidths(772, 0, 480)).toEqual({ min: 340, max: 340 })
     expect(panesWidths(300, 0)).toEqual({ min: 0, max: 0 })
   })
 
   it('brings a width within them', () => {
     const range = panesWidths(1000, 0)
-    expect([10, 400, 5000].map((width) => widthWithin(width, range))).toEqual([320, 400, 640])
+    expect([10, 400, 5000].map((width) => widthWithin(width, range))).toEqual([320, 400, 568])
   })
 })

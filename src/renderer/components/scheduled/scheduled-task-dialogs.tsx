@@ -322,7 +322,7 @@ function TaskForm({
               />
               <InputGroupAddon
                 align="block-end"
-                className="gap-0.5 px-1.5 pb-1.5"
+                className="gap-0.5 px-1.5 pb-1.5 max-sm:flex-wrap"
                 onClick={(event) => {
                   if (event.target === event.currentTarget) promptRef.current?.focus()
                 }}

@@ -28,7 +28,7 @@ import { sessionsSummary } from '../lib/session-state'
 import { formatModShortcut } from '../lib/shortcuts'
 import { projectGroups, type SidebarProject } from '../lib/sidebar-project'
 import { cn } from '../lib/utils'
-import { focusAfterOverlay, useAppStore } from '../store/app-store'
+import { focusAfterOverlay, sidebarShown, useAppStore } from '../store/app-store'
 import { ComputerTitle } from './computer-group'
 import { Icon } from './icon'
 import { contextMenuParts } from './menu-parts'
@@ -433,13 +433,13 @@ function ProjectPicker({
 
 /** The sidebar's first row: the project it shows, which opens the list of all of them. */
 export function ProjectPickerRow() {
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const shown = useAppStore(sidebarShown)
   return (
     <SidebarGroup className="shrink-0 pb-0">
       <SidebarMenu>
         <ProjectPicker
           // Another one as the sidebar closes, whose list does so with it.
-          key={String(sidebarOpen)}
+          key={String(shown)}
           item={<SidebarMenuItem />}
           button={
             <SidebarMenuButton className="h-9 text-sidebar-accent-foreground data-popup-open:bg-sidebar-accent" />
@@ -452,9 +452,18 @@ export function ProjectPickerRow() {
 
 /** The same in the window's top row, for while the sidebar is closed, with the light of Needs you, which then does not show. */
 export function ProjectPickerButton() {
+  // The sidebar has it too while it is out over the page. Its place in the row stays.
+  const inSidebar = useAppStore((state) => state.floating === 'sidebar')
   return (
     <ProjectPicker
-      item={<div className="flex min-w-0 [app-region:no-drag]" />}
+      item={
+        <div
+          className={cn(
+            'flex min-w-0 transition-[opacity,visibility] duration-200 [app-region:no-drag]',
+            inSidebar && 'invisible opacity-0',
+          )}
+        />
+      }
       button={
         <Button
           variant="ghost"

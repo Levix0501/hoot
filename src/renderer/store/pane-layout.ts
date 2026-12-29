@@ -530,6 +530,11 @@ export function leastWidth(layout: PaneLayout, min: Size): number {
   return layout.zoomed === null ? minLength(layout.root, 'row', min) : min.width
 }
 
+/** How many of the panes shown lie side by side, where the most do. */
+export function paneColumns(layout: PaneLayout): number {
+  return leastWidth(layout, { width: 1, height: 1 })
+}
+
 /**
  * The sizes of the split at `path` once the divider after its child `index`
  * moved `delta` CSS pixels from where it was with `sizes`, in a room `room`

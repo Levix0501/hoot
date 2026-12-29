@@ -43,6 +43,7 @@ import {
   type CreateSavedSessionResult,
   type DeleteChatResult,
   type SessionStartAnswer,
+  type ShownPanels,
   type BrowserTabAnswer,
   type StartSessionRequest,
   type StartSessionResult,
@@ -266,6 +267,8 @@ export interface IpcDependencies {
   remote: RemoteService
   /** Whether the file panel is shown, and how wide its parts are. */
   filePanel: FilePanelStore
+  /** The window shows these panels now, and none of the others. */
+  panelsShown(panels: ShownPanels): void
   /** How many issues the Tasks page's queue starts by itself to have under way at once. */
   autoStart: Pick<AutoStartStore, 'limit' | 'setLimit'>
   /** The prompts and skills Hoot comes with, as the user has them. */
@@ -1176,6 +1179,10 @@ export function registerIpc(deps: IpcDependencies): void {
   on(IpcChannel.setFileTreeWidth, (width) => {
     const parsed = z.number().safeParse(width)
     if (parsed.success) deps.filePanel.setTreeWidth(parsed.data)
+  })
+  on(IpcChannel.panelsShown, (panels) => {
+    const parsed = z.object({ sidebar: z.boolean(), files: z.boolean() }).safeParse(panels)
+    if (parsed.success) deps.panelsShown(parsed.data)
   })
 
   handle(IpcChannel.getAppearance, () => deps.appearance.appearance)

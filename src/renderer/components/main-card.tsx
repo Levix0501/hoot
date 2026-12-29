@@ -1,6 +1,6 @@
-import type { ReactNode, Ref } from 'react'
+import type { ReactNode } from 'react'
 import { cn } from '../lib/utils'
-import { useAppStore } from '../store/app-store'
+import { sidebarDocked, useAppStore } from '../store/app-store'
 import { SidebarInset } from './ui/sidebar'
 
 /**
@@ -50,17 +50,16 @@ export const CARD_CORNER_CLASS: Record<keyof CardCorners, string> = {
 /**
  * The main area, right of the sidebar: its cards lie on the window's frame,
  * side by side, 8px from the window's right and bottom edges, and while the
- * sidebar is closed, from its left one too.
+ * sidebar is not beside them, from its left one too.
  */
-export function MainFrame({ children, ref }: { children: ReactNode; ref: Ref<HTMLElement> }) {
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+export function MainFrame({ children }: { children: ReactNode }) {
+  const docked = useAppStore(sidebarDocked)
   return (
     <SidebarInset
-      ref={ref}
       className={cn(
         // What is in it takes its width from the main area's, in `cqw`.
         '@container/main mr-2 mb-2 min-w-0 flex-row bg-transparent transition-[margin] duration-200 ease-linear',
-        !sidebarOpen && 'ml-2',
+        !docked && 'ml-2',
       )}
       data-main-area=""
     >

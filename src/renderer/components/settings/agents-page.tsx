@@ -600,7 +600,10 @@ function AgentRow({
       </div>
       {notes.length > 0 && (
         <p
-          className={cn('text-xs text-muted-foreground', showHandle ? 'sm:pl-13' : 'sm:pl-8')}
+          className={cn(
+            'text-xs text-muted-foreground',
+            showHandle ? '@sm/page:pl-13' : '@sm/page:pl-8',
+          )}
           data-testid={`agent-note-${id}`}
         >
           {joined(notes)}
@@ -710,7 +713,7 @@ function DraggedHarness({
     (agent.installation.removable || agent.copies.some((copy) => copy.removable))
   return (
     <div
-      className="pointer-events-none cursor-grabbing overflow-hidden rounded-xl border bg-background shadow-md ring-1 ring-foreground/5"
+      className="@container/page pointer-events-none cursor-grabbing overflow-hidden rounded-xl border bg-background shadow-md ring-1 ring-foreground/5"
       data-testid="agent-group-dragged"
     >
       <div className="flex flex-col gap-2.5 py-3 pr-4 pl-3">
@@ -733,7 +736,7 @@ function DraggedHarness({
           )}
         </div>
         {notes.length > 0 && (
-          <p className="text-xs text-muted-foreground sm:pl-13">{joined(notes)}</p>
+          <p className="text-xs text-muted-foreground @sm/page:pl-13">{joined(notes)}</p>
         )}
       </div>
       <DraggedHarnessAgents harness={tool.id} state={agent} />
@@ -998,7 +1001,7 @@ export function AgentsPage() {
       {/* The page's part of the window's top row, which drags the window. */}
       <div className="h-11.5 shrink-0 [app-region:drag]" />
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
+        <div className="@container/page mx-auto flex w-full max-w-3xl flex-col gap-6 pt-2 pb-10">
           <div className="flex items-center justify-between gap-4">
             <h1 className="text-2xl font-semibold tracking-tight">{t.settings.nav.agents}</h1>
             <div className="flex items-center gap-2">

@@ -14,11 +14,11 @@ describe('sidebarWidthWithin', () => {
     expect(sidebarWidthWithin(900)).toBe(520)
   })
 
-  it('leaves the main area 360 pixels of a narrow window, but never goes below 240', () => {
-    expect(sidebarWidthWithin(520, 720)).toBe(360)
-    expect(sidebarWidthWithin(300, 720)).toBe(300)
-    expect(sidebarWidthWithin(520, 1200)).toBe(520)
-    expect(sidebarWidthWithin(300, 400)).toBe(240)
+  it('takes no more than the window has room for, but never goes below 240', () => {
+    expect(sidebarWidthWithin(520, 360)).toBe(360)
+    expect(sidebarWidthWithin(300, 360)).toBe(300)
+    expect(sidebarWidthWithin(520, 840)).toBe(520)
+    expect(sidebarWidthWithin(300, 40)).toBe(240)
   })
 
   it('takes the default width for a value that is not a number', () => {
@@ -30,19 +30,19 @@ describe('sidebarWidthWithin', () => {
 
 describe('draggedSidebarWidth', () => {
   it('moves the edge as far as the pointer moves', () => {
-    expect(draggedSidebarWidth(275, 275, 325, 1200)).toBe(325)
-    expect(draggedSidebarWidth(275, 270, 250, 1200)).toBe(255)
+    expect(draggedSidebarWidth(275, 275, 325, 840)).toBe(325)
+    expect(draggedSidebarWidth(275, 270, 250, 840)).toBe(255)
   })
 
   it('stops at the limits', () => {
-    expect(draggedSidebarWidth(275, 275, 200, 1200)).toBe(240)
-    expect(draggedSidebarWidth(275, 275, 700, 1200)).toBe(520)
-    expect(draggedSidebarWidth(275, 275, 700, 720)).toBe(360)
+    expect(draggedSidebarWidth(275, 275, 200, 840)).toBe(240)
+    expect(draggedSidebarWidth(275, 275, 700, 840)).toBe(520)
+    expect(draggedSidebarWidth(275, 275, 700, 360)).toBe(360)
   })
 
   it('collapses the sidebar narrower than 120, half its narrowest width, and not at 120', () => {
-    expect(draggedSidebarWidth(275, 275, 119, 1200)).toBeNull()
-    expect(draggedSidebarWidth(275, 275, -40, 1200)).toBeNull()
-    expect(draggedSidebarWidth(275, 275, 120, 1200)).toBe(240)
+    expect(draggedSidebarWidth(275, 275, 119, 840)).toBeNull()
+    expect(draggedSidebarWidth(275, 275, -40, 840)).toBeNull()
+    expect(draggedSidebarWidth(275, 275, 120, 840)).toBe(240)
   })
 })

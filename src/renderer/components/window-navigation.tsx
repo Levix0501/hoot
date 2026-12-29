@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
-import { useAppStore } from '../store/app-store'
+import { sidebarDocked, useAppStore } from '../store/app-store'
 import { canStep } from '../store/page-history'
 import { Icon } from './icon'
 import { MainHeader } from './main-header'
@@ -20,6 +20,27 @@ import { SidebarTrigger } from './ui/sidebar'
  * hides them, and on Windows, whose buttons are at the other end.
  */
 const NAVIGATION_START = { pastTrafficLights: 90, nearEdge: 10 }
+
+/** Where the window's top row starts, in CSS pixels from its left edge. */
+export function useNavigationStart(): number {
+  const fullScreen = useAppStore((state) => state.fullScreen)
+  return fullScreen || api.windowControls === 'custom'
+    ? NAVIGATION_START.nearEdge
+    : NAVIGATION_START.pastTrafficLights
+}
+
+/**
+ * The button that shows and hides the sidebar, or the list of the settings'
+ * pages in its place, at the start of the window's top row.
+ */
+export function SidebarToggle() {
+  const t = useMessages()
+  return (
+    <NavigationButton label={t.window.toggleSidebar} shortcut="⌘B">
+      <SidebarTrigger className={FRAME_BUTTON_CLASS} data-testid="toggle-sidebar" />
+    </NavigationButton>
+  )
+}
 
 /** When the sidebar has opened for sure, in milliseconds: it takes 200. */
 const OPENED_AFTER = 300
@@ -42,7 +63,8 @@ function useProjectShows(sidebarOpen: boolean): boolean {
  * row's left end), and at the sidebar's right end, buttons that go back and
  * forward among the pages shown. As the sidebar closes, these follow its edge
  * until they are beside the trigger, and next to them, the project the sidebar
- * would show comes out, which opens the list of all projects. The rest of the
+ * would show comes out, which opens the list of all projects; all of them stay
+ * there where the sidebar comes out over the page, below the row. The rest of the
  * row is the main area's (see `MainHeader`), which moves along; at its right
  * end, it leaves room for the window's buttons on Windows. The settings, which
  * have Back to app, leave it out.
@@ -50,12 +72,9 @@ function useProjectShows(sidebarOpen: boolean): boolean {
 export function WindowNavigation() {
   const t = useMessages()
   const fullScreen = useAppStore((state) => state.fullScreen)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const sidebarOpen = useAppStore(sidebarDocked)
   const projectShows = useProjectShows(sidebarOpen)
-  const start =
-    fullScreen || api.windowControls === 'custom'
-      ? NAVIGATION_START.nearEdge
-      : NAVIGATION_START.pastTrafficLights
+  const start = useNavigationStart()
   const canGoBack = useAppStore((state) => canStep(state.history, -1))
   const canGoForward = useAppStore((state) => canStep(state.history, 1))
   const goBack = useAppStore((state) => state.goBack)
@@ -83,9 +102,7 @@ export function WindowNavigation() {
           )}
           style={{ paddingLeft: start }}
         >
-          <NavigationButton label={t.window.toggleSidebar} shortcut="⌘B">
-            <SidebarTrigger className={FRAME_BUTTON_CLASS} data-testid="toggle-sidebar" />
-          </NavigationButton>
+          <SidebarToggle />
           <div
             className={cn(
               'ml-auto flex transition-[gap] duration-200 ease-linear',

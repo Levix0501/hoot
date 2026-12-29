@@ -107,11 +107,20 @@ vi.mock('./remote-store', () => ({
 }))
 vi.mock('./work-queue-store', () => ({ startWorkQueue: async () => {} }))
 
-import { fileTreeShown, layoutIn, useAppStore, type UiSession } from './app-store'
+import {
+  fileTreeShown,
+  layoutIn,
+  mainColumns,
+  rightSideOf,
+  useAppStore,
+  type UiSession,
+} from './app-store'
 import { useBrowserStore } from './browser-store'
 import { useFilesStore } from './files-store'
 import { emptyHistory } from './page-history'
 import { layoutTabs, shownTab, tabTarget } from './pane-layout'
+import { useRightSideStore } from './right-side-store'
+import { shownSides } from './row-sides'
 
 const projectA: Project = {
   id: 1,
@@ -382,5 +391,124 @@ describe('default right side and file tree following files', () => {
     app.toggleFileTree()
     expect(useAppStore.getState().floating).toBeNull()
     expect(fileTreeShown(useAppStore.getState())).toBe(false)
+  })
+})
+
+/** The state of the app as it is now. */
+const app = () => useAppStore.getState()
+
+/** What is on screen of the row of `folderA`: `split` for both sides, or the one there. */
+const onScreen = () => {
+  const right = rightSideOf(layoutIn(app(), projectA.root))
+  const row = { folder: true, tree: false, ...right }
+  const sides = shownSides(app().rowSides[projectA.root], row, mainColumns(app()))
+  return sides.left && sides.right ? 'split' : sides.full ? 'full' : sides.left ? 'left' : 'right'
+}
+
+describe('full view of the right side', () => {
+  const session = agentSession('s-1', folderA)
+  const sessionPage = { kind: 'session', sessionId: session.id }
+
+  beforeEach(() => {
+    useAppStore.setState({ sessions: [session] })
+    app().selectSession(session.id)
+    app().openFile(folderA, 'README.md', { focus: true })
+    app().selectSession(session.id)
+  })
+
+  it('takes a user on the left to the tab shown, who stays there as it ends', () => {
+    expect(onScreen()).toBe('split')
+    app().setFullView(true)
+    expect(onScreen()).toBe('full')
+    expect(app().currentPage?.kind).toBe('file')
+
+    app().setFullView(false)
+    expect(onScreen()).toBe('split')
+    expect(app().currentPage?.kind).toBe('file')
+  })
+
+  it('lasts while the user goes from tab to tab, and to another project and back', () => {
+    app().setFullView(true)
+    app().openNewTab(folderA)
+    expect(onScreen()).toBe('full')
+    app().showSidebarProject(projectB.root)
+    app().showSidebarProject(projectA.root)
+    expect(app().currentPage?.kind).toBe('new-tab')
+    expect(onScreen()).toBe('full')
+  })
+
+  it('ends as the user goes to the left, and leaves nothing of it behind', () => {
+    app().setFullView(true)
+    app().selectSession(session.id)
+    expect(onScreen()).toBe('split')
+
+    app().setFullView(true)
+    app().goBack()
+    expect(app().currentPage).toEqual(sessionPage)
+    expect(onScreen()).toBe('split')
+
+    app().setFullView(true)
+    app().toggleRightSide()
+    expect(onScreen()).toBe('left')
+    app().toggleRightSide()
+    expect(onScreen()).toBe('split')
+  })
+
+  it('ends as the last tab closes', async () => {
+    app().setFullView(true)
+    for (const tab of layoutTabs(layoutIn(app(), projectA.root)!))
+      app().closeTab(projectA.root, tab)
+    await vi.waitFor(() => expect(layoutIn(app(), projectA.root)).toBeNull())
+    expect(app().currentPage).toEqual(sessionPage)
+    app().openNewTab(folderA)
+    expect(onScreen()).toBe('split')
+  })
+
+  it('leaves the user where they are while the edge is held', () => {
+    app().setFullView(true, true)
+    expect(onScreen()).toBe('full')
+    expect(app().currentPage).toEqual(sessionPage)
+    app().setFullView(false, true)
+    expect(onScreen()).toBe('split')
+    expect(app().currentPage).toEqual(sessionPage)
+  })
+
+  it('ends the zoom of a pane too', () => {
+    app().setFullView(true)
+    app().splitFocusedPane('right')
+    expect(onScreen()).toBe('full')
+    app().runShortcut({ kind: 'zoom-pane' })
+    expect(layoutIn(app(), projectA.root)?.zoomed).not.toBeNull()
+    expect(onScreen()).toBe('full')
+
+    app().setFullView(false)
+    expect(layoutIn(app(), projectA.root)?.zoomed).toBeNull()
+    expect(onScreen()).toBe('split')
+  })
+
+  it('is what zooming the only pane does', () => {
+    app().focusPane(projectA.root, layoutIn(app(), projectA.root)!.recent[0]!)
+    app().runShortcut({ kind: 'zoom-pane' })
+    expect(onScreen()).toBe('full')
+    expect(layoutIn(app(), projectA.root)?.zoomed).toBeNull()
+    app().runShortcut({ kind: 'zoom-pane' })
+    expect(onScreen()).toBe('split')
+  })
+
+  it('keeps the width that the panes had beside the left side', () => {
+    const width = { getBoundingClientRect: () => ({ width: 500 }) }
+    const query = vi
+      .spyOn(document, 'querySelector')
+      .mockImplementation((selector) =>
+        selector === '[data-file-panel]' ? null : (width as Element),
+      )
+    useRightSideStore.setState({ share: 0.5 })
+    app().setFullView(true)
+    app().runShortcut({ kind: 'move-divider', direction: 'left' })
+    expect(useRightSideStore.getState().share).toBe(0.5)
+    app().setFullView(false)
+    app().runShortcut({ kind: 'move-divider', direction: 'left' })
+    expect(useRightSideStore.getState().share).not.toBe(0.5)
+    query.mockRestore()
   })
 })

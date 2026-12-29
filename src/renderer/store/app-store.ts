@@ -724,6 +724,13 @@ export interface AppState {
    */
   toggleRightSide(): void
   /**
+   * Puts the right side of the row shown in full view, where it has the left
+   * one's room too, or ends that, with the zoom of a pane; a user who is on
+   * the left goes to the tab shown, unless the edge between the two sides is
+   * still `held`, as it is dragged there.
+   */
+  setFullView(full: boolean, held?: boolean): void
+  /**
    * Shows the file tree on the right of the row shown while a file tab is
    * shown, or hides it where it shows. Where there is no column for it, it is
    * out over the main area instead, and stays open or closed as the user had
@@ -1487,7 +1494,7 @@ export function mainColumns(state: Pick<AppState, 'columns' | 'sidebarOpen'>): n
 /** What of a row's right side tells which of its two sides are on screen, as `shownSides` takes it. */
 export function rightSideOf(layout: PaneLayout | null): { panes: number; zoomed: boolean } {
   if (layout === null) return { panes: 0, zoomed: false }
-  return { panes: paneColumns(layout), zoomed: layout.zoomed !== null }
+  return { panes: paneColumns(stopZoom(layout)), zoomed: layout.zoomed !== null }
 }
 
 /** What tells which of a row's sides are on screen, with the file tree. */
@@ -1580,9 +1587,9 @@ function withTabShown(
 /**
  * The rows with `page` shown on its side of its row, where the user is then:
  * on the right in its tab (see `withTabShown`), on the left in the place of
- * what was there, beside panes of which none is zoomed. The first time a
- * folder's row shows without tabs, its right side starts with a single new
- * tab.
+ * what was there, beside panes that are not in full view and of which none is
+ * zoomed. The first time a folder's row shows without tabs, its right side
+ * starts with a single new tab.
  */
 function withPageShown(
   state: Pick<AppState, 'layouts' | 'rowSides' | 'sessions'>,
@@ -1616,6 +1623,7 @@ function withPageShown(
     rowSides: withSides(rowSides, strip, {
       left: session === undefined ? null : tabKey(session),
       onRight: false,
+      full: false,
       ...(firstShow ? { closed: false } : {}),
     }),
   }
@@ -3479,7 +3487,8 @@ export const useAppStore = create<AppState>()((set, get) => {
   }
 
   /**
-   * Zooms the focused pane of the row shown, or stops its zoom; on the left,
+   * Zooms the focused pane of the row shown, or stops its zoom; the only pane
+   * goes in or out of full view instead, which looks the same. On the left,
    * closes the right side, or shows it again.
    */
   const toggleZoomShown = () => {
@@ -3487,7 +3496,9 @@ export const useAppStore = create<AppState>()((set, get) => {
     if (row === null) return
     const { strip, layout } = row
     if (!row.onRight || layout === null) get().toggleRightSide()
-    else set((state) => ({ layouts: withLayout(state.layouts, strip, toggleZoom(layout)) }))
+    else if (Object.keys(layout.panes).length === 1) {
+      get().setFullView(get().rowSides[strip]?.full !== true && layout.zoomed === null)
+    } else set((state) => ({ layouts: withLayout(state.layouts, strip, toggleZoom(layout)) }))
   }
 
   /** Shares the room of every split of the row shown evenly, its two sides as they are at first. */
@@ -3501,7 +3512,7 @@ export const useAppStore = create<AppState>()((set, get) => {
   /**
    * Moves the divider of the focused pane toward `direction` (see
    * `dividerToMove`), or where there is none that way, and on the left, the
-   * edge between the two sides.
+   * edge between the two sides, where both show.
    */
   const moveDivider = (direction: Direction) => {
     const row = currentRow()
@@ -3511,7 +3522,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     const divider = row.onRight ? dividerToMove(layout, focusedPane(layout), direction) : null
     const split = divider === null ? null : nodeAt(layout.root, divider.path)
     if (divider === null || split?.kind !== 'split') {
-      if (direction === 'left' || direction === 'right') moveRightEdge(delta, panesLeast(layout))
+      const across = direction === 'left' || direction === 'right'
+      if (across && sidesOf(get(), strip).left) moveRightEdge(delta, panesLeast(layout))
       return
     }
     const sizes = movedDivider(
@@ -4820,6 +4832,17 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
       if (layoutIn(get(), strip) === null) get().openNewTab(folder)
       else openRightSide(strip)
+    },
+
+    setFullView(full, held = false) {
+      const row = currentRow()
+      if (row === null || row.folder === null || row.layout === null) return
+      const { strip, layout } = row
+      set((state) => ({
+        layouts: full ? state.layouts : withLayout(state.layouts, strip, stopZoom(layout)),
+        rowSides: withSides(state.rowSides, strip, { full }),
+      }))
+      if (full && !held && !row.onRight) openRightSide(strip)
     },
 
     toggleFileTree() {

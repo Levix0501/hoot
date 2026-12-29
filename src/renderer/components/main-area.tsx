@@ -1,5 +1,5 @@
 import { ComputerTerminal01Icon, FolderPlusIcon } from '@hugeicons/core-free-icons'
-import { useEffect, type ComponentType } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import { CHATS_FOLDER } from '../../shared/files'
 import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
@@ -29,13 +29,17 @@ import { useMainRow, useShownRow, type MainRow } from './use-main-row'
  * on the left (see `LeftSide`), and on the right the row's panes and the
  * folder's file tree (see `RightSide`), as many of them as there are columns
  * for (see `shownSides`), and over them the tree while it is out for want of
- * one (see `FloatingFilePanel`); for no folder, its panes alone. The files open
- * in the row on screen are looked at again as the window gets the focus, and
- * followed on disk, also those of a folder on another computer, which that
+ * one (see `FloatingFilePanel`); for no folder, its panes alone. While the edge
+ * between the two sides is held, the left one stays also where that is dragged
+ * past it, out of sight, so that it is there at once on the way back. The files
+ * open in the row on screen are looked at again as the window gets the focus,
+ * and followed on disk, also those of a folder on another computer, which that
  * computer follows.
  */
 function RowSidesPage({ strip, folder }: MainRow) {
   const { layout, shown } = useShownRow({ strip, folder })
+  // While the edge between the two sides is held, how wide the left one was before.
+  const [held, setHeld] = useState<number | null>(null)
   const showFolder = useFilesStore((state) => state.showFolder)
 
   useEffect(() => {
@@ -45,8 +49,17 @@ function RowSidesPage({ strip, folder }: MainRow) {
 
   return (
     <>
-      {folder !== null && shown.left && <LeftSide folder={folder} />}
-      <RightSide strip={strip} folder={folder} layout={layout} shown={shown} />
+      {folder !== null && (shown.left || held !== null) && (
+        <LeftSide folder={folder} hiddenWidth={shown.left ? null : held} />
+      )}
+      <RightSide
+        strip={strip}
+        folder={folder}
+        layout={layout}
+        shown={shown}
+        held={held !== null}
+        onHeld={setHeld}
+      />
       {folder !== null && (
         <FloatingFilePanel folder={folder} docked={shown.tree} allowed={shown.file} />
       )}

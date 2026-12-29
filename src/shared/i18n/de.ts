@@ -144,6 +144,8 @@ export const de: Messages = {
     toggleSidebar: 'Seitenleiste ein-/ausblenden',
     showTabs: 'Tabs einblenden',
     hideTabs: 'Tabs ausblenden',
+    enterFullView: 'Vollansicht öffnen',
+    exitFullView: 'Vollansicht beenden',
     resizeRightPanel: 'Breite des rechten Bereichs ändern',
     back: 'Zurück',
     forward: 'Vorwärts',

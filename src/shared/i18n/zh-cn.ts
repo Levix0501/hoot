@@ -135,6 +135,8 @@ export const zhCN: Messages = {
     toggleSidebar: '切换侧边栏',
     showTabs: '显示标签页',
     hideTabs: '隐藏标签页',
+    enterFullView: '进入全屏视图',
+    exitFullView: '退出全屏视图',
     resizeRightPanel: '调整右侧面板宽度',
     back: '后退',
     forward: '前进',

@@ -16,6 +16,8 @@ export interface RowSides {
   readonly left?: string | null
   /** Whether the user closed the right side, what is open in it staying open. */
   readonly closed?: boolean
+  /** Whether the user put the right side in full view: it has the left one's room too. */
+  readonly full?: boolean
   /** Whether the user is on the right side, or was as they left the row. */
   readonly onRight?: boolean
 }
@@ -25,6 +27,8 @@ export interface ShownSides {
   readonly left: boolean
   readonly right: boolean
   readonly tree: boolean
+  /** Whether the right side has the left one's room too, though both have a column. */
+  readonly full: boolean
 }
 
 /**
@@ -32,16 +36,16 @@ export interface ShownSides {
  * the window's (see `window-columns.ts`), and whether the file tree is. The
  * right side is while the user has not closed it and there are panes in it.
  * Each pane beside another takes a column of its own. Where there are too few
- * for the panes beside the left side, the side the user is on shows alone. A
- * zoomed pane leaves the left one no room. The tree has the column that is
- * left, if any, while it follows a shown file tab.
+ * for the panes beside the left side, the side the user is on shows alone. In
+ * full view, the right one does, and with a zoomed pane, that pane of it. The
+ * tree has the column that is left, if any, while it follows a shown file tab.
  */
 export function shownSides(
   sides: RowSides | undefined,
   row: {
     /** Whether the row is a folder's. */
     folder: boolean
-    /** How many of its panes lie side by side; none without tabs. */
+    /** How many of its panes lie side by side, while none is zoomed; none without tabs. */
     panes: number
     /** Whether the file tree wants to show: open and following a shown file tab. */
     tree: boolean
@@ -49,13 +53,19 @@ export function shownSides(
   },
   columns: number,
 ): ShownSides {
-  if (!row.folder) return { left: false, right: true, tree: false }
-  const onlyLeft = { left: true, right: false, tree: false }
+  const onlyRight = { left: false, right: true, tree: false, full: false }
+  if (!row.folder) return onlyRight
+  const onlyLeft = { left: true, right: false, tree: false, full: false }
   if (sides?.closed === true || row.panes === 0) return onlyLeft
-  if (row.zoomed) return { left: false, right: true, tree: row.tree && columns >= 2 }
-  const tree = row.tree && columns >= 2 + row.panes
-  if (columns >= 1 + row.panes) return { left: true, right: true, tree }
-  return sides?.onRight === true ? { left: false, right: true, tree: false } : onlyLeft
+  const both = columns >= 1 + row.panes
+  if (sides?.full === true || row.zoomed) {
+    const panes = row.zoomed ? 1 : row.panes
+    return { ...onlyRight, tree: row.tree && columns >= 1 + panes, full: both }
+  }
+  if (both) {
+    return { left: true, right: true, tree: row.tree && columns >= 2 + row.panes, full: false }
+  }
+  return sides?.onRight === true ? onlyRight : onlyLeft
 }
 
 /** The rows with what `changes` says of the sides of the row `strip`; without the row's for `null`. */
@@ -107,4 +117,14 @@ export function panesWidths(
 /** `width` brought within `range`. */
 export function widthWithin(width: number, { min, max }: WidthRange): number {
   return Math.max(min, Math.min(width, max))
+}
+
+/**
+ * Whether the right side goes into full view as the edge between the two sides
+ * is dragged to where its panes would be `width` wide, of the widths in
+ * `range` (see `panesWidths`): once the left side would have less than half
+ * its narrowest width.
+ */
+export function dragsToFullView(width: number, { max }: WidthRange): boolean {
+  return width - max > LEFT_MIN_WIDTH / 2
 }

@@ -19,22 +19,25 @@ export const FRAME_BUTTON_CLASS =
 
 /**
  * One of those buttons with a tooltip below it giving its name and its
- * shortcut, if it has one. The tooltip's trigger wraps the button, so
- * that it also shows while the button is disabled, and keeps the keyboard
- * focus where it is (in a terminal, say) when the button is clicked, as the
- * window's own title bar would.
+ * shortcut, if it has one, but none for one `named` already, as it shows its
+ * name itself. The tooltip's trigger wraps the button, so that it also shows
+ * while the button is disabled, and keeps the keyboard focus where it is (in
+ * a terminal, say) when the button is clicked, as the window's own title bar
+ * would.
  */
 export function NavigationButton({
   label,
   shortcut,
+  named = false,
   children,
 }: {
   label: string
   shortcut?: string
+  named?: boolean
   children: ReactNode
 }) {
   return (
-    <Tooltip>
+    <Tooltip disabled={named}>
       <TooltipTrigger
         render={<span className="flex" />}
         onMouseDown={(event) => event.preventDefault()}

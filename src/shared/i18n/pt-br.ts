@@ -158,6 +158,8 @@ export const ptBR: Messages = {
     toggleSidebar: 'Mostrar/ocultar barra lateral',
     showTabs: 'Mostrar abas',
     hideTabs: 'Ocultar abas',
+    enterFullView: 'Abrir visualização completa',
+    exitFullView: 'Sair da visualização completa',
     resizeRightPanel: 'Redimensionar painel direito',
     back: 'Voltar',
     forward: 'Avançar',

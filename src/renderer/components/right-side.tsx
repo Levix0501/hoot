@@ -5,7 +5,7 @@ import type { PanelFolder } from '../../shared/files'
 import { useMessages } from '../lib/messages'
 import { SPRING } from '../lib/spring'
 import { cn } from '../lib/utils'
-import { lastWorkspaceRoom, panesLeast } from '../store/app-store'
+import { lastWorkspaceRoom, panesLeast, useAppStore } from '../store/app-store'
 import { useFilesStore } from '../store/files-store'
 import type { PaneLayout } from '../store/pane-layout'
 import {
@@ -19,10 +19,11 @@ import {
   LEFT_MIN_WIDTH,
   PANES_MIN_WIDTH,
   PANES_SHARE,
+  dragsToFullView,
   widthWithin,
 } from '../store/row-sides'
 import { FilePanel, FilePanelToggle } from './files/file-panel'
-import { ResizeHandle, WidthBubble, type Hold } from './resize-handle'
+import { ResizeHandle, type Hold } from './resize-handle'
 import { reducedMotion } from './tasks/fly'
 import type { ShownRow } from './use-main-row'
 import { Workspace } from './workspace'
@@ -140,11 +141,6 @@ function widthOf(card: RefObject<HTMLElement | null>): number {
   return card.current?.getBoundingClientRect().width ?? 0
 }
 
-/** Writes a width in the bubble that tells it. */
-function say(bubble: RefObject<HTMLSpanElement | null>, width: number): void {
-  if (bubble.current !== null) bubble.current.textContent = `${Math.round(width)}px`
-}
-
 /** How wide the file tree is, in CSS: as it was resized, or as much as what is beside it leaves it. */
 function treeWidthStyle(width: number, { left, panes }: ShownRow): string {
   const beside = (left ? LEFT_MIN_WIDTH + CARD_GAP : 0) + (panes ? PANES_MIN_WIDTH + CARD_GAP : 0)
@@ -163,31 +159,34 @@ function panesWidthStyle(share: number, least: number, tree: string | null): str
  * `Workspace`), and at their end the file tree of its folder, while they show
  * (`shown`), each in cards of their own. Beside the left side it is as wide as
  * the handle between them last made it, in proportion to the main area, and
- * alone it has all the room. Opened, it slides in from the window's right
- * edge, as the file tree does beside the panes, and closed, back out, while
- * the terminals keep their size. The button that shows the file tree is at its
- * top right; the one that closes all of it is above it, in the window's top row
- * (see `MainHeader`).
+ * alone, as in full view, it has all the room. Opened, it slides in from the
+ * window's right edge, as the file tree does beside the panes, and closed,
+ * back out, while the terminals keep their size. The button that shows the
+ * file tree is at its top right; the ones that close all of it and put it in
+ * full view are above it, in the window's top row (see `MainHeader`).
  */
 export function RightSide({
   strip,
   folder,
   layout,
   shown,
+  held,
+  onHeld,
 }: {
   strip: string
   /** The folder of the row; `null` for the row of no folder, whose right side is all there is. */
   folder: PanelFolder | null
   layout: PaneLayout | null
   shown: ShownRow
+  /** Whether the edge between the two sides is held. */
+  held: boolean
+  /** Told how wide the left side is as that edge is taken hold of, and `null` as it is let go of. */
+  onHeld: (leftWidth: number | null) => void
 }) {
   const t = useMessages()
   const share = useRightSideStore((state) => state.share)
   const treeWidth = useFilesStore((state) => state.layout.treeWidth)
   const { drawn, side, panes, tree } = useSlides(shown)
-  const panesBubble = useRef<HTMLSpanElement>(null)
-  const treeBubble = useRef<HTMLSpanElement>(null)
-  const [held, setHeld] = useState<'panes' | 'tree' | null>(null)
   if (!drawn.right) return null
 
   const least = layout === null ? PANES_MIN_WIDTH : panesLeast(layout)
@@ -199,24 +198,43 @@ export function RightSide({
   const treeValue =
     (100 * (FILE_TREE_WIDTH.max - treeWidth)) / (FILE_TREE_WIDTH.max - FILE_TREE_WIDTH.min)
 
-  /** Takes hold of the edge between the two sides, which the panes follow. */
+  /**
+   * Takes hold of the edge between the two sides, which the panes follow.
+   * Dragged far enough past the left side's narrowest width, they go into full
+   * view, and out of it again on the way back; let go of there, they have the
+   * width they had before once full view ends.
+   */
   const holdPanes = (): Hold | null => {
     const card = panes.current
     const room = rightRoom(least)
     if (card === null || room === null) return null
+    const { setFullView } = useAppStore.getState()
     const kept = card.style.width
     let width: number | null = null
+    let full = false
     stopSliding(card)
-    say(panesBubble, room.panes)
-    setHeld('panes')
+    onHeld(LEFT_MIN_WIDTH + room.range.max - room.panes)
     return {
       move(delta) {
-        width = widthWithin(room.panes - delta, room.range)
+        // With the keyboard, the user may have gone to another row by now.
+        if (!card.isConnected) return
+        const next = room.panes - delta
+        // As far as it goes, with the Home key, the left side stays in sight.
+        const isFull = delta !== -Infinity && dragsToFullView(next, room.range)
+        if (isFull !== full) {
+          full = isFull
+          flushSync(() => setFullView(full, true))
+        }
+        if (full) return
+        width = widthWithin(next, room.range)
         card.style.width = `${width}px`
-        say(panesBubble, width)
       },
       end() {
-        setHeld(null)
+        onHeld(null)
+        if (full) {
+          if (card.isConnected) setFullView(true)
+          return
+        }
         card.style.width = kept
         if (width !== null) setRightWidth(room, width)
       },
@@ -249,7 +267,6 @@ export function RightSide({
       if (room !== null && panes.current !== null) {
         panes.current.style.width = `${room.panes + start - next}px`
       }
-      say(treeBubble, next)
     }
     const restore = () => {
       const own = card()
@@ -257,8 +274,6 @@ export function RightSide({
       if (room !== null && panes.current !== null) panes.current.style.width = kept.panes
     }
     stopSliding(panes.current)
-    say(treeBubble, start)
-    setHeld('tree')
     return {
       move(delta) {
         // As far as it goes, with the End key, it stays in sight.
@@ -279,7 +294,6 @@ export function RightSide({
         show(next)
       },
       end() {
-        setHeld(null)
         restore()
         if (hidden || width === null) return
         files.setTreeWidth(width)
@@ -315,20 +329,22 @@ export function RightSide({
       data-right-side=""
       data-testid="right-side"
     >
-      {drawn.left && (
+      {(drawn.left || held) && (
         <ResizeHandle
           axis="row"
           label={drawn.panes ? t.window.resizeRightPanel : t.files.resizePanel}
           value={drawn.panes ? (1 - share) * 100 : treeValue}
           hold={drawn.panes ? holdPanes : holdTree}
           reset={drawn.panes ? resetPanes : resetTree}
+          // Dragged into full view, it stays until it is let go of, beside the panes.
+          className={drawn.left ? undefined : 'absolute inset-y-0 right-full'}
           testId="right-side-resize"
         />
       )}
       {drawn.panes && (
         <div
           ref={panes}
-          className={cn('relative flex min-w-0 flex-col', drawn.left ? 'shrink-0' : 'flex-1')}
+          className={cn('flex min-w-0 flex-col', drawn.left ? 'shrink-0' : 'flex-1')}
           style={{ width: drawn.left ? panesStyle : undefined }}
           data-right-panes=""
         >
@@ -339,7 +355,6 @@ export function RightSide({
             besideLeft={drawn.left}
             button={drawn.file && !hasTree}
           />
-          <WidthBubble ref={panesBubble} shown={held === 'panes'} />
         </div>
       )}
       {folder !== null && drawn.tree && (
@@ -358,9 +373,7 @@ export function RightSide({
               testId="file-panel-resize"
             />
           )}
-          <FilePanel folder={folder} width={drawn.left || drawn.panes ? treeStyle : undefined}>
-            <WidthBubble ref={treeBubble} shown={held === 'tree'} />
-          </FilePanel>
+          <FilePanel folder={folder} width={drawn.left || drawn.panes ? treeStyle : undefined} />
         </div>
       )}
       {folder !== null && drawn.file && (

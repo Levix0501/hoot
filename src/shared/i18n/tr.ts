@@ -154,6 +154,8 @@ export const tr: Messages = {
     toggleSidebar: 'Kenar çubuğunu göster/gizle',
     showTabs: 'Sekmeleri göster',
     hideTabs: 'Sekmeleri gizle',
+    enterFullView: 'Tam görünüme geç',
+    exitFullView: 'Tam görünümden çık',
     resizeRightPanel: 'Sağ paneli yeniden boyutlandır',
     back: 'Geri',
     forward: 'İleri',

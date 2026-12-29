@@ -135,6 +135,8 @@ export const zhTW: Messages = {
     toggleSidebar: '顯示或隱藏側邊欄',
     showTabs: '顯示分頁',
     hideTabs: '隱藏分頁',
+    enterFullView: '進入全螢幕檢視',
+    exitFullView: '結束全螢幕檢視',
     resizeRightPanel: '調整右側面板寬度',
     back: '上一頁',
     forward: '下一頁',

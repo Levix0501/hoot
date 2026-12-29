@@ -139,6 +139,8 @@ export const ja: Messages = {
     toggleSidebar: 'サイドバーの表示/非表示',
     showTabs: 'タブを表示',
     hideTabs: 'タブを非表示',
+    enterFullView: '全体表示にする',
+    exitFullView: '全体表示を終了',
     resizeRightPanel: '右パネルの幅を変更',
     back: '戻る',
     forward: '進む',

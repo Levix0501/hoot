@@ -153,6 +153,8 @@ export const fr: Messages = {
     toggleSidebar: 'Afficher ou masquer la barre latérale',
     showTabs: 'Afficher les onglets',
     hideTabs: 'Masquer les onglets',
+    enterFullView: 'Passer en vue complète',
+    exitFullView: 'Quitter la vue complète',
     resizeRightPanel: 'Redimensionner le panneau de droite',
     back: 'Précédent',
     forward: 'Suivant',

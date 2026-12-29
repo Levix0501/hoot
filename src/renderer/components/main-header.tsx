@@ -1,4 +1,10 @@
-import { ArrowDown01Icon, LayoutAlignRightIcon, SidebarRightIcon } from '@hugeicons/core-free-icons'
+import {
+  ArrowDown01Icon,
+  CollapseIcon,
+  ExpandIcon,
+  LayoutAlignRightIcon,
+  SidebarRightIcon,
+} from '@hugeicons/core-free-icons'
 import { useState } from 'react'
 import type { PanelFolder } from '../../shared/files'
 import { useMessages } from '../lib/messages'
@@ -86,6 +92,36 @@ function TabsToggle({ shown }: { shown: boolean }) {
   )
 }
 
+/**
+ * The button that puts the main area's right side in full view, where it has
+ * the left one's room too, and ends that again: it has its name on it then,
+ * as it is the way back. Pressing it leaves the keyboard focus where it is.
+ */
+function FullViewToggle({ full }: { full: boolean }) {
+  const t = useMessages()
+  const setFullView = useAppStore((state) => state.setFullView)
+  const label = full ? t.window.exitFullView : t.window.enterFullView
+  return (
+    <NavigationButton label={label} named={full}>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className={cn(
+          FRAME_BUTTON_CLASS,
+          '[app-region:no-drag]',
+          full && 'w-auto gap-1.5 px-2 text-[0.8125rem]',
+        )}
+        onClick={() => setFullView(!full)}
+        aria-label={label}
+        data-testid="toggle-full-view"
+      >
+        <Icon icon={full ? CollapseIcon : ExpandIcon} />
+        {full && label}
+      </Button>
+    </NavigationButton>
+  )
+}
+
 /** What the header shows for the row of a folder. */
 function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
   const t = useMessages()
@@ -106,8 +142,9 @@ function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
           <SessionTitle key={session.id} session={session} />
         )}
       </div>
-      <div className="me-3 flex">
-        <TabsToggle shown={shown.right} />
+      <div className="me-3 flex gap-1.5">
+        {shown.right && (shown.left || shown.full) && <FullViewToggle full={shown.full} />}
+        {!shown.full && <TabsToggle shown={shown.right} />}
       </div>
     </>
   )
@@ -117,8 +154,9 @@ function RowHeader({ strip, folder }: { strip: string; folder: PanelFolder }) {
  * The main area's part of the window's top row: above its left side, the
  * title of the session there, in line with what the session shows, paler
  * while the user is on the right beside it; and at the row's end, above the
- * right side, the button that shows and hides that. There is none for a main
- * area without a folder, as on a project's own page.
+ * right side, the buttons that put that in full view and that show and hide
+ * it, of which full view leaves the first alone. There is none for a main area
+ * without a folder, as on a project's own page.
  */
 export function MainHeader() {
   const row = useMainRow()

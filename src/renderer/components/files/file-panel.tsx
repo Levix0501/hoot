@@ -1,5 +1,5 @@
 import { FolderTreeIcon } from '@hugeicons/core-free-icons'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { trashName } from '../../../shared/file-manager'
 import { entryName, folderKey, isFolderPath, type PanelFolder } from '../../../shared/files'
 import { messages } from '../../../shared/i18n/messages'
@@ -33,29 +33,21 @@ export function FilePanel({
   folder: { projectRoot, worktreePath },
   width,
   className,
-  children,
 }: {
   folder: PanelFolder
   width: string | undefined
   className?: string
-  children?: ReactNode
 }) {
   const folder = useMemo(() => ({ projectRoot, worktreePath }), [projectRoot, worktreePath])
   return (
     <div
-      className={cn(
-        CARD_CLASS,
-        'relative flex',
-        width === undefined ? 'flex-1' : 'shrink-0',
-        className,
-      )}
+      className={cn(CARD_CLASS, 'flex', width === undefined ? 'flex-1' : 'shrink-0', className)}
       style={{ width }}
       data-card=""
       data-file-panel=""
       data-testid="file-panel"
     >
       <FileTreePane key={folderKey(folder)} folder={folder} />
-      {children}
     </div>
   )
 }

@@ -159,6 +159,8 @@ export const ru: Messages = {
     toggleSidebar: 'Боковая панель',
     showTabs: 'Показать вкладки',
     hideTabs: 'Скрыть вкладки',
+    enterFullView: 'Развернуть на всю область',
+    exitFullView: 'Вернуться к прежнему виду',
     resizeRightPanel: 'Изменить ширину правой панели',
     back: 'Назад',
     forward: 'Вперед',

@@ -141,6 +141,8 @@ export const ko: Messages = {
     toggleSidebar: '사이드바 보기/가리기',
     showTabs: '탭 보기',
     hideTabs: '탭 가리기',
+    enterFullView: '전체 보기로 전환',
+    exitFullView: '전체 보기 종료',
     resizeRightPanel: '오른쪽 패널 크기 조절',
     back: '뒤로',
     forward: '앞으로',

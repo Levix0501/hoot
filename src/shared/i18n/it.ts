@@ -153,6 +153,8 @@ export const it: Messages = {
     toggleSidebar: 'Mostra/nascondi barra laterale',
     showTabs: 'Mostra schede',
     hideTabs: 'Nascondi schede',
+    enterFullView: 'Passa alla vista completa',
+    exitFullView: 'Esci dalla vista completa',
     resizeRightPanel: 'Ridimensiona pannello destro',
     back: 'Indietro',
     forward: 'Avanti',

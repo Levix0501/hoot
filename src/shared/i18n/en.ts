@@ -145,6 +145,8 @@ export const en = {
     toggleSidebar: 'Toggle sidebar',
     showTabs: 'Show tabs',
     hideTabs: 'Hide tabs',
+    enterFullView: 'Enter full view',
+    exitFullView: 'Exit full view',
     resizeRightPanel: 'Resize right panel',
     back: 'Back',
     forward: 'Forward',

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   LEFT_MIN_WIDTH,
+  dragsToFullView,
   panesWidths,
   shownSides,
   widthWithin,
@@ -19,8 +20,10 @@ const row = (changes: Partial<Parameters<typeof shownSides>[1]> = {}) => ({
 
 /** What `shownSides` says, by the names of what is on screen. */
 const shown = (sides: RowSides | undefined, of: ReturnType<typeof row>, columns: number) => {
-  const { left, right, tree } = shownSides(sides, of, columns)
-  return [left && 'left', right && 'right', tree && 'tree'].filter(Boolean).join(' ')
+  const { left, right, tree, full } = shownSides(sides, of, columns)
+  return [left && 'left', full && 'full', right && 'right', tree && 'tree']
+    .filter(Boolean)
+    .join(' ')
 }
 
 describe('shownSides', () => {
@@ -36,10 +39,26 @@ describe('shownSides', () => {
     expect(shown(sides, row({ zoomed: true }), 1)).toBe('left')
   })
 
+  it('gives the right side all the room in full view, but for the tree', () => {
+    const sides: RowSides = { onRight: true, full: true }
+    expect(shown(sides, row(), 3)).toBe('full right')
+    expect(shown(sides, row({ tree: true }), 2)).toBe('full right tree')
+    expect(shown(sides, row({ panes: 2, tree: true }), 3)).toBe('full right tree')
+    expect(shown(sides, row({ panes: 0 }), 3)).toBe('left')
+    expect(shown({ ...sides, closed: true }, row(), 3)).toBe('left')
+  })
+
   it('gives a zoomed pane all the room, but for the tree', () => {
-    expect(shown(undefined, row({ zoomed: true }), 3)).toBe('right')
-    expect(shown(undefined, row({ zoomed: true, tree: true }), 2)).toBe('right tree')
+    expect(shown(undefined, row({ zoomed: true }), 3)).toBe('full right')
+    expect(shown(undefined, row({ zoomed: true, tree: true }), 2)).toBe('full right tree')
     expect(shown(undefined, row({ zoomed: true, tree: true }), 1)).toBe('right')
+    expect(shown(undefined, row({ zoomed: true, panes: 2, tree: true }), 2)).toBe('right tree')
+  })
+
+  it('has no full view where there is one column for the two sides', () => {
+    const sides: RowSides = { onRight: true, full: true }
+    expect(shown(sides, row({ tree: true }), 1)).toBe('right')
+    expect(shown(sides, row({ panes: 2 }), 2)).toBe('right')
   })
 
   it('shows the side the user is on where there is one column for the two', () => {
@@ -102,5 +121,16 @@ describe('panesWidths', () => {
   it('brings a width within them', () => {
     const range = panesWidths(1000, 0)
     expect([10, 400, 5000].map((width) => widthWithin(width, range))).toEqual([320, 400, 568])
+  })
+
+  it('goes on to full view past half the narrowest width of the left side', () => {
+    const range = panesWidths(1000, 0)
+    const past = [0, LEFT_MIN_WIDTH / 2, LEFT_MIN_WIDTH / 2 + 1, LEFT_MIN_WIDTH]
+    expect(past.map((more) => dragsToFullView(range.max + more, range))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ])
   })
 })

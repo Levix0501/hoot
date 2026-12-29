@@ -147,6 +147,8 @@ export const es: Messages = {
     toggleSidebar: 'Mostrar u ocultar barra lateral',
     showTabs: 'Mostrar pestañas',
     hideTabs: 'Ocultar pestañas',
+    enterFullView: 'Cambiar a vista completa',
+    exitFullView: 'Salir de la vista completa',
     resizeRightPanel: 'Cambiar ancho del panel derecho',
     back: 'Atrás',
     forward: 'Adelante',

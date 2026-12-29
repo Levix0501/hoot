@@ -44,6 +44,11 @@ export interface OpenCodeServer {
   password: string
 }
 
+/** What a request to a server of OpenCode's says to be let in: its password, by the one user name it takes. */
+export function openCodeAuthorization({ password }: OpenCodeServer): string {
+  return `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
+}
+
 /** How long OpenCode may take to answer through its API. */
 const API_TIMEOUT_MS = 30_000
 

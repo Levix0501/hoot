@@ -236,6 +236,28 @@ describe('SessionManager', () => {
     expect(manager.list()[0]?.providerId).toBe('opencode-free')
   })
 
+  it('knows the server of Hoot’s an OpenCode session is attached to, and has the host keep it', async () => {
+    const openCodeServer = { url: 'http://127.0.0.1:4321', password: 'p', conversation: 'ses_one' }
+    const { host, manager } = setup({
+      resolveLaunch: async (toolId) => ({ file: toolId, args: [], env: {}, openCodeServer }),
+    })
+    const started = await manager.start(request('s1', 'opencode'))
+    expect(started).toMatchObject({ chatView: true })
+    // The window has no use for its password.
+    expect(JSON.stringify([started, manager.list()])).not.toContain('4321')
+    expect(manager.openCodeServerOf('s1')).toEqual(openCodeServer)
+    expect(host.spawned[0]?.meta).toMatchObject({ openCodeServer })
+
+    const next = setup().manager
+    const { added } = next.restore([
+      daemonSession('s1', { meta: { toolId: 'opencode', openCodeServer } }),
+      daemonSession('s2', { meta: { toolId: 'opencode' } }),
+    ])
+    expect(added.map(({ chatView }) => chatView)).toEqual([true, undefined])
+    expect(next.openCodeServerOf('s1')).toEqual(openCodeServer)
+    expect(next.openCodeServerOf('s2')).toBeNull()
+  })
+
   it('knows the server of a Codex session that has one, and has the host keep it', async () => {
     const codexServer = { socket: '/tmp/s1.sock', skipsPermissions: true }
     const { host, manager, updates } = setup({

@@ -61,6 +61,12 @@ export const HOOT_ENV = {
    */
   openCodePlugin: 'HOOT_OPENCODE_PLUGIN',
   /**
+   * In an OpenCode session Hoot starts on a server of its own, the file that
+   * plugin writes to where the user's next message goes, as OpenCode shows
+   * it, for the session's chat view (see `OpenCodeShown`).
+   */
+  openCodeShown: 'HOOT_OPENCODE_SHOWN',
+  /**
    * In a Claude Code session Hoot starts, the file the plugin Hoot gives it
    * writes what the session's info bar shows to (see `InfoBarReport`).
    */

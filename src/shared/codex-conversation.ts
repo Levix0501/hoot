@@ -15,29 +15,24 @@ import type {
 } from './chat-view'
 import { withPictures } from './chat-view-pictures'
 import {
+  changeCall,
+  changesIn,
   fieldsOf,
   firstLine,
   inputPart,
   itemsOf,
   lineCount,
   listOf,
+  MAX_CHANGE,
+  outputParts,
   plain,
+  printed,
+  shortened,
   subjectOf,
   textOf,
   type Fields,
+  type FileChange,
 } from './conversation-parts'
-
-/** The most of what a tool printed that a chat view is given: its start and its end. */
-const MAX_OUTPUT = 20_000
-/** The longest text of a changed file, or of what changed in it, that a chat view is given. */
-const MAX_CHANGE = 200_000
-
-function shortened(output: string): string {
-  const half = MAX_OUTPUT / 2
-  return output.length <= MAX_OUTPUT
-    ? output
-    : `${output.slice(0, half)}\n…\n${output.slice(-half)}`
-}
 
 /** The words of a command line, as a POSIX shell reads them. */
 function shellWords(line: string): string[] {
@@ -170,25 +165,18 @@ function callOf(item: Fields): Fields | null {
   }
 }
 
-/** What a tool gave back, as text. */
-function printed(content: unknown): string {
-  return listOf(content)
-    .map(({ text }) => textOf(text))
-    .filter(Boolean)
-    .join('\n')
-}
-
 /** What a change does to each file. */
-function changesOf(changes: unknown): Fields[] {
+function changesOf(changes: unknown): FileChange[] {
   return listOf(changes).map((change) => {
-    const { type, move_path: movedTo } = fieldsOf(change.kind)
+    const kind = fieldsOf(change.kind)
+    const type = kind.type === 'add' || kind.type === 'delete' ? kind.type : 'update'
     // Where the file went is told after its lines.
     const diff = textOf(change.diff).replace(/\n\nMoved to: [^\n]*$/, '')
     const lines = diff.split('\n')
     const count = (sign: string) => lines.filter((line) => line.startsWith(sign)).length
     return {
-      path: change.path,
-      movedTo,
+      path: textOf(change.path),
+      movedTo: textOf(kind.move_path),
       type,
       added: type === 'add' ? lineCount(diff) : type === 'delete' ? 0 : count('+'),
       removed: type === 'delete' ? lineCount(diff) : type === 'add' ? 0 : count('-'),
@@ -299,12 +287,6 @@ function statusOf(status: unknown, busy: boolean): ToolCall['status'] {
   return status === 'failed' || status === 'declined' ? 'failed' : 'done'
 }
 
-/** What a tool printed, if anything. */
-function outputParts({ output }: Fields, failed: boolean): ToolPart[] {
-  const text = plain(textOf(output)).trimEnd()
-  return text === '' ? [] : [{ kind: 'output', text, failed }]
-}
-
 /** What a call shows as: itself, or for a change of several files, one for each. */
 function callsOf(
   id: string,
@@ -332,13 +314,13 @@ function callsOf(
           ...gist(listOf(input.actions)),
           parts: [
             { kind: 'code', text: script, name: 'command.sh' },
-            ...outputParts(input, status === 'failed'),
+            ...outputParts(input.output, status === 'failed'),
           ],
         }),
       ]
     }
     case 'fileChange':
-      return listOf(input.changes).map((change, index) =>
+      return changesIn(input.changes).map((change, index) =>
         changeCall(`${id}/${index}`, change, status),
       )
     case 'mcpToolCall':
@@ -349,7 +331,7 @@ function callsOf(
         call(server === '' ? tool : `${server}: ${tool}`, subjectOf(given), {
           parts: [
             ...(Object.keys(given).length === 0 ? [] : [inputPart(given)]),
-            ...outputParts(input, status === 'failed'),
+            ...outputParts(input.output, status === 'failed'),
           ],
         }),
       ]
@@ -414,30 +396,6 @@ function gist(actions: readonly Fields[]): Partial<ToolCall> {
       return { name: 'List', subject: all('path').join(', ') }
     default:
       return {}
-  }
-}
-
-/** What a change does to a file, as a call of its own. */
-function changeCall(id: string, change: Fields, status: ToolCall['status']): ToolCall {
-  const path = textOf(change.path)
-  const movedTo = textOf(change.movedTo)
-  const diff = textOf(change.diff)
-  const whole = change.type === 'add' || change.type === 'delete'
-  const patch = `--- a/${path}\n+++ b/${movedTo || path}\n${diff.replace(/\n?$/, '\n')}`
-  return {
-    id,
-    name: change.type === 'add' ? 'Write' : change.type === 'delete' ? 'Delete' : 'Edit',
-    subject: movedTo === '' ? path : `${path} → ${movedTo}`,
-    file: path,
-    lines:
-      status === 'failed' ? null : { added: Number(change.added), removed: Number(change.removed) },
-    status,
-    parts:
-      diff === ''
-        ? []
-        : whole
-          ? [{ kind: 'code', text: diff, name: path }]
-          : [{ kind: 'patch', patch }],
   }
 }
 

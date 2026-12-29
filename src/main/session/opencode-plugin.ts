@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parse, type ParseError } from 'jsonc-parser'
+import { fieldsOf, textOf } from '../../shared/conversation-parts'
 import { envVariable, type Env } from '../env/env'
 
 /**
@@ -174,4 +175,46 @@ export async function openCodeCliConfig(options: OpenCodeCliConfigOptions): Prom
   const base = own ?? {}
   const tabs = isRecord(base.tabs) ? base.tabs : {}
   return JSON.stringify({ ...base, tabs: { ...tabs, mode: 'off', enabled: false }, plugins })
+}
+
+/** What the terminal of an OpenCode session is at, as Hoot's plugin there tells it. */
+export interface OpenCodeShown {
+  /** The conversation it shows, or whose subagent's it shows; `null` where the next message begins one. */
+  conversation: string | null
+  /** The folder it works in; `null` where it does not say. */
+  folder: string | null
+  /** The agent the next message goes to, as picked there; `null` where it cannot be told. */
+  agent: string | null
+  /** The model it goes to, as OpenCode's server takes one; `null` as above. */
+  model: { providerID: string; id: string; variant?: string } | null
+}
+
+/** The file the plugin of a session writes that to (see `HOOT_ENV.openCodeShown`), in the settings' `folder`. */
+export function openCodeShownFilePath(folder: string, sessionId: string): string {
+  return path.join(folder, `${sessionId}.opencode-shown.json`)
+}
+
+/** What the plugin of a session last wrote to `file`; `null` before it wrote anything. */
+export async function readOpenCodeShown(file: string): Promise<OpenCodeShown | null> {
+  let shown: unknown
+  try {
+    shown = JSON.parse(await fs.readFile(file, 'utf8'))
+  } catch {
+    return null
+  }
+  const { conversation, folder, agent, model } = fieldsOf(shown)
+  const { providerID, id, variant } = fieldsOf(model)
+  return {
+    conversation: textOf(conversation) || null,
+    folder: textOf(folder) || null,
+    agent: textOf(agent) || null,
+    model:
+      textOf(providerID) === '' || textOf(id) === ''
+        ? null
+        : {
+            providerID: textOf(providerID),
+            id: textOf(id),
+            ...(textOf(variant) !== '' && { variant: textOf(variant) }),
+          },
+  }
 }

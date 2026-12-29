@@ -20,6 +20,7 @@ import {
   type ModelMap,
   type Provider,
 } from '../../shared/providers'
+import type { OpenCodeAttachment } from '../../shared/pty-protocol'
 import {
   getTool,
   type CodingToolDefinition,
@@ -51,7 +52,7 @@ import type { LoginEnvironment } from '../tools/tool-service'
 import { OPENCODE_PASSWORD, type OpenCodeServer } from '../providers/opencode-config'
 import { infoBarFilePath } from './claude-code-plugin'
 import { codexServerLaunch, codexSocketPath } from './codex-server'
-import { OPENCODE_CLI_CONFIG, openCodeCliConfig } from './opencode-plugin'
+import { OPENCODE_CLI_CONFIG, openCodeCliConfig, openCodeShownFilePath } from './opencode-plugin'
 import { piProviderFilePath, piSessionProvider, type PiSessionProvider } from './pi-extension'
 import { SessionError, type SessionLaunch } from './session-manager'
 
@@ -749,7 +750,8 @@ export async function agentCommandOf(
  * Hoot's plugin instead, in its environment (see `openCodeCliConfig`), with no
  * argument for it, and connects to Hoot's server of OpenCode where it is given
  * one, with its password in its environment, unless its extra arguments pick a
- * server of their own; else to its background service. A chat's session also
+ * server of their own; else to its background service. On Hoot's server, it
+ * also has a chat view (see `OpenCodeChats`). A chat's session also
  * gets the arguments that continue its conversation, and those that send the
  * first message of one it starts with one. The launch tells whether the agent
  * is sent a first message that gives it work, an issue's or a scheduled task's.
@@ -814,15 +816,27 @@ export async function resolveLaunch(
     })
     setEnvVariable(env, OPENCODE_CLI_CONFIG, settings)
     env[HOOT_ENV.openCodePlugin] = '1'
+    delete env[HOOT_ENV.openCodeShown]
   }
   const chatArguments = chatLaunchArguments(tool.id, chat)
   let agent = launch.agent
   /** The agent's arguments that go before all others: Codex's `--no-daemon`, OpenCode's `--server`. */
   let leadingArguments: string[] = []
+  /** The server of Hoot's an OpenCode session is attached to, and the file its plugin writes for the chat view. */
+  let openCodeServer: OpenCodeAttachment | null = null
+  let shownFile: string | null = null
   const server = tool.id === 'opencode' ? context.openCodeServer : null
   if (server !== null && !picksServer(agent.extraArgs)) {
     leadingArguments = ['--server', server.url]
     setEnvVariable(env, OPENCODE_PASSWORD, server.password)
+    openCodeServer = { ...server, conversation: chat?.conversationId ?? null }
+    shownFile = openCodeShownFilePath(context.settingsFolder, context.hoot.sessionId)
+    env[HOOT_ENV.openCodeShown] = shownFile
+    await fs
+      .mkdir(context.settingsFolder, { recursive: true, mode: 0o700 })
+      .catch((error: unknown) =>
+        console.error("Could not make the folder of the OpenCode session's chat view:", error),
+      )
   }
   /** The arguments that run Codex on the session's provider. */
   let providerArguments: string[] = []
@@ -973,7 +987,7 @@ export async function resolveLaunch(
           codexServer.socket,
         )
   /** What the launch's cleanup removes, which the pty host removes too where Hoot is not running. */
-  const settingsPaths = [settingsFile, infoBarFile, codex?.server.socket ?? null].filter(
+  const settingsPaths = [settingsFile, infoBarFile, shownFile, codex?.server.socket ?? null].filter(
     (target) => target !== null,
   )
   const removeSettings = () => {
@@ -985,6 +999,7 @@ export async function resolveLaunch(
       args: codex?.args ?? args,
       env,
       ...(codex !== null && { codexServer: codex.server }),
+      ...(openCodeServer !== null && { openCodeServer }),
       ...(settingsPaths.length === 0
         ? {}
         : { cleanup: removeSettings, cleanupPaths: settingsPaths }),

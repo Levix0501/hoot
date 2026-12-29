@@ -1,7 +1,7 @@
 /**
  * What the agents' conversations have in common as a chat view shows them
- * (see `claudeItems` and `codexItems`): reading what an agent keeps, whose
- * shape is its own, and putting its rows together.
+ * (see `claudeItems`, `codexItems` and `openCodeItems`): reading what an
+ * agent keeps, whose shape is its own, and putting its rows together.
  */
 import type {
   ChatViewItem,
@@ -32,6 +32,27 @@ export function textOf(value: unknown): string {
 export function plain(text: string): string {
   // oxlint-disable-next-line no-control-regex
   return text.replace(/\x1b\[[0-9;?<=>]*[ -/]*[@-~]/g, '')
+}
+
+/** The most of what a tool printed that a chat view is given: its start and its end. */
+const MAX_OUTPUT = 20_000
+/** The longest text of a changed file, or of what changed in it, that a chat view is given. */
+export const MAX_CHANGE = 200_000
+
+/** What a tool printed, as much of it as a chat view is given. */
+export function shortened(output: string): string {
+  const half = MAX_OUTPUT / 2
+  return output.length <= MAX_OUTPUT
+    ? output
+    : `${output.slice(0, half)}\n…\n${output.slice(-half)}`
+}
+
+/** What a tool gave back, as text. */
+export function printed(content: unknown): string {
+  return listOf(content)
+    .map(({ text }) => textOf(text))
+    .filter(Boolean)
+    .join('\n')
 }
 
 /** The first line of a text with something on it, without the marks of a heading. */
@@ -75,6 +96,67 @@ export function inputPart(input: Fields): Extract<ToolPart, { kind: 'code' }> {
 export function lineCount(text: string): number {
   const lines = text.replace(/\n$/, '')
   return lines === '' ? 0 : lines.split('\n').length
+}
+
+/** What a tool printed, as a part of its call, if it did. */
+export function outputParts(output: unknown, failed: boolean): ToolPart[] {
+  const text = plain(textOf(output)).trimEnd()
+  return text === '' ? [] : [{ kind: 'output', text, failed }]
+}
+
+/** What a tool did to a file, or is to. */
+export interface FileChange {
+  path: string
+  /** Where the file went; empty where it stayed. */
+  movedTo: string
+  type: 'add' | 'delete' | 'update'
+  /** How many lines it added to the file, and removed. */
+  added: number
+  removed: number
+  /** The file's text where it is new or gone, else the places that changed, as a unified patch has them; empty where that is too long. */
+  diff: string
+}
+
+/** The changes a row tells of, as they were put in it. */
+export function changesIn(value: unknown): FileChange[] {
+  return Array.isArray(value) ? (value as FileChange[]) : []
+}
+
+/** What a tool did to a file, as a call of its own. */
+export function changeCall(id: string, change: FileChange, status: ToolCall['status']): ToolCall {
+  const { path, movedTo, type, added, removed, diff } = change
+  const patch = `--- a/${path}\n+++ b/${movedTo || path}\n${diff.replace(/\n?$/, '\n')}`
+  return {
+    id,
+    name: type === 'add' ? 'Write' : type === 'delete' ? 'Delete' : 'Edit',
+    subject: movedTo === '' ? path : `${path} → ${movedTo}`,
+    file: path,
+    lines: status === 'failed' ? null : { added, removed },
+    status,
+    parts:
+      diff === ''
+        ? []
+        : type === 'update'
+          ? [{ kind: 'patch', patch }]
+          : [{ kind: 'code', text: diff, name: path }],
+  }
+}
+
+/**
+ * What a call is to do beyond what its line and its parts say, such as the
+ * folder it searches: all of it is in sight for the user who is to allow it.
+ */
+export function unsaidParts({ subject, file, parts }: ToolCall, input: Fields): ToolPart[] {
+  const said = new Set<unknown>([subject, file])
+  for (const part of parts) {
+    if (part.kind === 'edit') said.add(part.before).add(part.after)
+    if (part.kind === 'code' || part.kind === 'prose') said.add(part.text)
+  }
+  if (said.has(inputPart(input).text)) return []
+  const others = Object.entries(input).filter(
+    ([name, value]) => name !== 'timeout' && value !== false && !said.has(value),
+  )
+  return others.length === 0 ? [] : [inputPart(Object.fromEntries(others))]
 }
 
 /** How an agent's rows are read. */

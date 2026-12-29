@@ -26,6 +26,7 @@ import {
   plain,
   subjectOf,
   textOf,
+  unsaidParts,
   type Fields,
 } from './conversation-parts'
 
@@ -270,23 +271,6 @@ function alwaysAllowed(suggestions: readonly unknown[]): AlwaysAllowed | null {
   const named = [...new Set(these)].filter(Boolean)
   // Not one that takes in more than it can say.
   return edits || named.length === 0 ? null : { kind: 'these', these: named, session }
-}
-
-/**
- * What a call is to do beyond what its line and its parts say, such as the
- * folder it searches: all of it is in sight for the user who is to allow it.
- */
-function unsaidParts({ subject, file, parts }: ToolCall, input: Fields): ToolPart[] {
-  const said = new Set<unknown>([subject, file])
-  for (const part of parts) {
-    if (part.kind === 'edit') said.add(part.before).add(part.after)
-    if (part.kind === 'code' || part.kind === 'prose') said.add(part.text)
-  }
-  if (said.has(inputPart(input).text)) return []
-  const others = Object.entries(input).filter(
-    ([name, value]) => name !== 'timeout' && value !== false && !said.has(value),
-  )
-  return others.length === 0 ? [] : [inputPart(Object.fromEntries(others))]
 }
 
 /** What Claude Code asks, as the chat view shows it. */

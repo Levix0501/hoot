@@ -157,7 +157,13 @@ import {
   readInfoBarReport,
   runForOutput,
 } from './session/claude-code-plugin'
-import { openCodePluginFolder } from './session/opencode-plugin'
+import { OpenCodeChats } from './session/opencode-chats'
+import { connectToOpenCode } from './session/opencode-client'
+import {
+  openCodePluginFolder,
+  openCodeShownFilePath,
+  readOpenCodeShown,
+} from './session/opencode-plugin'
 import { piExtensionFile } from './session/pi-extension'
 import { allChats } from './session/session-chats'
 import { SessionError, SessionManager } from './session/session-manager'
@@ -1557,8 +1563,8 @@ function startWithDatabase(database: DatabaseSync): void {
     if (chatId !== null) chats.typed(chatId, id, data)
   })
   sessions.on('updated', (session) => chats.sessionEnded(session))
-  // The sessions shown as a chat: Claude Code's by the plugin in each, and
-  // Codex's by the server each has.
+  // The sessions shown as a chat: Claude Code's by the plugin in each,
+  // Codex's by the server each has, and OpenCode's by the server they share.
   const tellChatView = (id: string, events: ChatViewEvent[]) =>
     getWindow()?.webContents.send(IpcChannel.chatViewEvents, id, events)
   const claudeChats = new ChatViews({
@@ -1569,31 +1575,47 @@ function startWithDatabase(database: DatabaseSync): void {
     },
     tell: tellChatView,
   })
-  const codexChats = new CodexChats({
-    connect: (socket, listener) => connectToCodex(socket, listener, app.getVersion()),
-    write: (id, data) => sessions.write(id, data, false),
-    programState: async (id) => {
+  const terminals = {
+    write: (id: string, data: string) => sessions.write(id, data, false),
+    programState: async (id: string) => {
       const kept = (await sessions.getSnapshot(id, true))?.programStatus
       return kept === undefined ? null : ProgramStatusRecords.from(kept.records).status
     },
+  }
+  const codexChats = new CodexChats({
+    connect: (socket, listener) => connectToCodex(socket, listener, app.getVersion()),
+    ...terminals,
     tell: tellChatView,
   })
-  const followCodex = (id: string, found: boolean) => {
-    const server = sessions.codexServerOf(id)
-    if (server !== null) codexChats.follow(id, server, found)
+  const openCodeChats = new OpenCodeChats({
+    connect: connectToOpenCode,
+    shown: (id) => readOpenCodeShown(openCodeShownFilePath(sessionSettingsFolder, id)),
+    ...terminals,
+    tell: tellChatView,
+  })
+  const followChat = (id: string, found: boolean) => {
+    const codexServer = sessions.codexServerOf(id)
+    if (codexServer !== null) codexChats.follow(id, codexServer, found)
+    const openCodeServer = sessions.openCodeServerOf(id)
+    const folder = sessions.folderOf(id)
+    if (openCodeServer !== null && folder !== null) {
+      openCodeChats.follow(id, openCodeServer, folder)
+    }
   }
-  sessions.on('started', (session) => followCodex(session.id, false))
+  sessions.on('started', (session) => followChat(session.id, false))
   sessions.on('restored', (restored) => {
-    for (const { id, status } of restored) if (status === 'running') followCodex(id, true)
+    for (const { id, status } of restored) if (status === 'running') followChat(id, true)
   })
   sessions.on('data', (id, data) => codexChats.terminalWrote(id, data))
   sessions.on('hook-event', (id, { event, subagent, conversationId }) => {
     if (event !== 'UserPromptSubmit' || subagent || !conversationId) return
     codexChats.conversationReported(id, conversationId)
+    openCodeChats.conversationReported(id, conversationId)
   })
   const forgetChat = (id: string) => {
     claudeChats.forget(id)
     codexChats.forget(id)
+    openCodeChats.forget(id)
   }
   sessions.on('updated', (session) => {
     if (session.status === 'exited') forgetChat(session.id)
@@ -1762,7 +1784,7 @@ function startWithDatabase(database: DatabaseSync): void {
     updates,
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
-    chatViews: allChats(claudeChats, codexChats),
+    chatViews: allChats(claudeChats, [codexChats, openCodeChats]),
     worktrees: worktreeService,
     worktreeMerges,
     projectFolders: folders,

@@ -7,6 +7,7 @@ import type {
 } from '../../shared/chat-view'
 import { claudeAskCard, claudeItems } from '../../shared/claude-conversation'
 import { codexAskCard, codexItems } from '../../shared/codex-conversation'
+import { openCodeAskCard, openCodeItems } from '../../shared/opencode-conversation'
 
 /** What a chat view shows of what a tool tells. */
 interface ChatReader {
@@ -24,4 +25,5 @@ interface ChatReader {
 export const CHAT_READERS: Readonly<Record<ChatViewTool, ChatReader>> = {
   claude: { items: claudeItems, askCard: claudeAskCard, takesAllCommands: true },
   codex: { items: codexItems, askCard: codexAskCard, takesAllCommands: false },
+  opencode: { items: openCodeItems, askCard: openCodeAskCard, takesAllCommands: false },
 }

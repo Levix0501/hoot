@@ -1,0 +1,859 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  EMPTY_CHAT_VIEW,
+  withChatViewEvent,
+  type ChatViewContent,
+  type ChatViewEvent,
+} from '../../shared/chat-view'
+import { withPictures } from '../../shared/chat-view-pictures'
+import { fieldsOf, listOf, type Fields } from '../../shared/conversation-parts'
+import { openCodeAskCard, openCodeItems } from '../../shared/opencode-conversation'
+import type { ProgramState } from '../../shared/program-status'
+import { OpenCodeChats } from './opencode-chats'
+import type { OpenCodeConnection, OpenCodeListener } from './opencode-client'
+import { withOpenCodeEvent, type OpenCodeConversation } from './opencode-messages'
+import type { OpenCodeShown } from './opencode-plugin'
+
+// So that the tests' clock is the one it waits by.
+vi.mock('node:timers/promises', () => ({
+  setTimeout: (ms: number) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, ms)
+    }),
+}))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+/** Lets so much time pass, and what was begun come to its end. */
+const after = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+
+const ID = 'session-1'
+const FOLDER = '/work/project'
+const SERVER = { url: 'http://127.0.0.1:5000', password: 'secret' }
+
+interface Kept {
+  info: Fields
+  conversation: OpenCodeConversation
+}
+
+const says = (id: string, text: string) => ({
+  id,
+  type: 'assistant',
+  time: { created: 1, completed: 2 },
+  content: [{ type: 'text', text }],
+})
+const user = (id: string, text: string) => ({ id, type: 'user', time: { created: 1 }, text })
+
+/** Stands in for a server of OpenCode's, as a client beside its terminals sees it. */
+class FakeOpenCode {
+  readonly kept = new Map<string, Kept>()
+  readonly running = new Set<string>()
+  permissions: Fields[] = []
+  forms: Fields[] = []
+  /** What it was asked for, but for what it only tells. */
+  readonly calls: [string, unknown][] = []
+  /** How many times something was read, by where it is. */
+  readonly reads: string[] = []
+  /** What it does not do, by where that is, and why. */
+  readonly refuses = new Map<string, Error>()
+  /** Whether no client gets to it. */
+  isDown = false
+  tries = 0
+  listener: OpenCodeListener | null = null
+  private lastEvent = 0
+
+  constructor() {
+    this.has('s1')
+  }
+
+  /** Has a conversation of these messages, one of the user's unless `info` says otherwise. */
+  has(id: string, messages: Fields[] = [], info: Fields = {}): Kept {
+    const kept: Kept = {
+      info: { id, agent: 'build', location: { directory: FOLDER }, ...info },
+      conversation: { messages, inbox: [], revertedFrom: null },
+    }
+    this.kept.set(id, kept)
+    return kept
+  }
+
+  connect = async (_server: unknown, listener: OpenCodeListener): Promise<OpenCodeConnection> => {
+    this.tries += 1
+    if (this.isDown) throw new Error('refused')
+    this.listener = listener
+    return {
+      request: async (method, path, body) => {
+        const { pathname, searchParams } = new URL(path, SERVER.url)
+        const refusal = this.refuses.get(pathname)
+        if (method === 'GET') {
+          this.reads.push(pathname)
+          if (refusal !== undefined) throw refusal
+          return this.told(pathname, searchParams)
+        }
+        this.calls.push([path, method === 'DELETE' ? 'gone' : body])
+        if (refusal !== undefined) throw refusal
+        if (pathname !== '/api/session') return {}
+        const { metadata, location, agent } = fieldsOf(body)
+        this.has('made', [], { location, agent })
+        this.happens('session.created', { metadata }, 'made')
+        return { data: { id: 'made' } }
+      },
+      close: () => {
+        this.listener = null
+      },
+    }
+  }
+
+  /** What it tells of `path`. */
+  private told(path: string, query: URLSearchParams): Fields {
+    const [, id, more] = /^\/api\/session\/(\w+)(?:\/(.+))?$/.exec(path) ?? []
+    if (path === '/api/session/active') {
+      return { data: Object.fromEntries([...this.running].map((each) => [each, {}])) }
+    }
+    if (path === '/api/command')
+      return { data: [{ name: 'init', description: 'Create AGENTS.md' }] }
+    if (path === '/api/skill') {
+      return { data: [{ id: 'init' }, { id: 'release', name: 'Release', description: 'Ship it' }] }
+    }
+    if (path === '/api/permission/request') return { data: this.permissions }
+    if (path === '/api/form') return { data: this.forms }
+    const kept = this.kept.get(id!)
+    if (kept === undefined) throw new Error('Session not found')
+    const { messages, inbox, revertedFrom } = kept.conversation
+    if (more === undefined) {
+      return {
+        data: {
+          ...kept.info,
+          revert: revertedFrom === null ? undefined : { messageID: revertedFrom },
+        },
+      }
+    }
+    if (more === 'inbox') return { data: inbox }
+    if (more !== 'message') return { data: messages.find((each) => more.endsWith(String(each.id))) }
+    // The last first, from `cursor` back.
+    const end = Number(query.get('cursor') ?? messages.length)
+    const start = Math.max(0, end - Number(query.get('limit')))
+    return { data: messages.slice(start, end).toReversed(), cursor: { next: String(start) } }
+  }
+
+  /** Something happens in a conversation, which every client is told. */
+  happens(type: string, data: Fields = {}, sessionID = 's1'): void {
+    this.lastEvent += 1
+    const event = {
+      id: `evt_${this.lastEvent}`,
+      type,
+      created: Date.now(),
+      data: { sessionID, ...data },
+      folder: FOLDER,
+    }
+    const kept = this.kept.get(sessionID)
+    if (kept !== undefined) kept.conversation = withOpenCodeEvent(kept.conversation, event)
+    if (type === 'session.execution.started') this.running.add(sessionID)
+    else if (type.startsWith('session.execution.')) this.running.delete(sessionID)
+    this.listener?.happened([event])
+  }
+
+  /** The user sends a message, which the agent reads at once unless it `waits`. */
+  hears(id: string, text: string, waits = false): void {
+    this.happens('session.inbox.enqueued', {
+      inboxID: id,
+      item: { type: 'user', payload: { text } },
+    })
+    if (!waits) this.happens('session.inbox.delivered', { inboxID: id })
+  }
+
+  begins(sessionID = 's1'): void {
+    this.happens('session.execution.started', {}, sessionID)
+  }
+
+  ends(outcome = 'succeeded', sessionID = 's1', more: Fields = {}): void {
+    this.happens(`session.execution.${outcome}`, more, sessionID)
+  }
+
+  /** Something of the step `message` happens. */
+  inStep(type: string, data: Fields = {}, message = 'm1', sessionID = 's1'): void {
+    this.happens(`session.${type}`, { assistantMessageID: message, ...data }, sessionID)
+  }
+
+  runs(id: string, name: string, input: Fields, message = 'm1', sessionID = 's1'): void {
+    this.inStep('tool.input.started', { id, name }, message, sessionID)
+    this.inStep('tool.called', { id, input }, message, sessionID)
+  }
+
+  /** It asks to be allowed what the call `id` is to do. */
+  asks(request: string, id: string, more: Fields = {}, sessionID = 's1', messageID = 'm1'): void {
+    const asked = {
+      id: request,
+      sessionID,
+      action: 'shell',
+      resources: ['npm test'],
+      save: ['npm *'],
+      source: { type: 'tool', messageID, id },
+      ...more,
+    }
+    this.permissions = [...this.permissions, asked]
+    this.happens('permission.asked', asked, sessionID)
+  }
+}
+
+/** A session whose terminal is attached to `server`, with what its window was told. */
+function startSession({
+  server = new FakeOpenCode(),
+  conversation = 's1' as string | null,
+}: { server?: FakeOpenCode; conversation?: string | null } = {}) {
+  const told: ChatViewEvent[] = []
+  const typed: string[] = []
+  const terminal = {
+    state: 'idle' as ProgramState | null,
+    /** What it is at, as its plugin tells; `null` where that says nothing. */
+    shown: null as OpenCodeShown | null,
+  }
+  const chats = new OpenCodeChats({
+    connect: server.connect,
+    shown: async () => terminal.shown,
+    write: (_id, data) => typed.push(data),
+    programState: async () => terminal.state,
+    tell: (id, events) => {
+      if (id === ID) told.push(...events)
+    },
+  })
+  chats.follow(ID, { ...SERVER, conversation }, FOLDER)
+  const content = (): ChatViewContent => told.reduce(withChatViewEvent, EMPTY_CHAT_VIEW)
+  return {
+    server,
+    chats,
+    told,
+    typed,
+    terminal,
+    content,
+    /** What the window shows of the conversation: what was written, and the calls by what they are for. */
+    lines: () =>
+      openCodeItems(content().rows ?? [], content().status !== 'idle').flatMap((item) => {
+        if (item.kind === 'calls') {
+          return item.calls.map(({ name, subject, status }) => `${name} ${subject} (${status})`)
+        }
+        if (item.kind === 'stopped' || item.kind === 'compacted') return [item.kind]
+        return [`${item.kind}: ${item.text}`]
+      }),
+  }
+}
+
+/** One whose window shows a conversation of these messages. */
+async function showConversation(...messages: Fields[]) {
+  const server = new FakeOpenCode()
+  server.has('s1', messages)
+  const session = startSession({ server })
+  await after()
+  session.chats.open(ID, 400)
+  await after()
+  return session
+}
+
+const HELLO = [user('u0', 'hello'), says('m0', 'Hi.')]
+
+const at = (more: Partial<OpenCodeShown> = {}): OpenCodeShown => ({
+  conversation: 's1',
+  folder: FOLDER,
+  agent: null,
+  model: null,
+  ...more,
+})
+
+describe('a session', () => {
+  it('can be shown as a chat once Hoot is connected to its server, as others there are', async () => {
+    const { chats, server, told } = startSession()
+    chats.follow('session-2', { ...SERVER, conversation: 's2' }, FOLDER)
+    await after()
+    chats.follow('session-3', { ...SERVER, conversation: null }, FOLDER)
+    expect(server.tries).toBe(1)
+    expect(told).toEqual([{ type: 'available', tool: 'opencode' }])
+    const state = { tool: 'opencode', status: 'idle', waitingFor: null, turn: null, asks: [] }
+    expect(chats.list()).toEqual({ [ID]: state, 'session-2': state, 'session-3': state })
+    chats.forget('session-2')
+    chats.forget('session-3')
+    expect([chats.has('session-2'), chats.has(ID), server.listener]).not.toContain(null)
+    chats.forget(ID)
+    expect(told.at(-1)).toEqual({ type: 'available', tool: null })
+    expect([chats.has(ID), server.listener]).toEqual([false, null])
+  })
+
+  it('is tried again while its server takes no clients, for a while', async () => {
+    const server = new FakeOpenCode()
+    server.isDown = true
+    const { told, chats } = startSession({ server })
+    await after(1_100)
+    expect([server.tries, told.length]).toEqual([3, 0])
+    server.isDown = false
+    await after(500)
+    expect(told).toHaveLength(1)
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    server.isDown = true
+    server.listener!.closed()
+    expect(told.at(-1)).toEqual({ type: 'available', tool: null })
+    expect(await chats.send(ID, 'still there?')).toBe('refused')
+    await after(60_000)
+    expect(server.tries).toBe(24)
+    expect(chats.list()).toEqual({})
+  })
+
+  it('says what it does while the window does not show it, also what ran before Hoot came', async () => {
+    const server = new FakeOpenCode()
+    server.running.add('s1')
+    const { content, chats } = startSession({ server })
+    await after()
+    expect(content()).toMatchObject({ status: 'busy', rows: null })
+    expect(content().turn).not.toBeNull()
+    server.ends()
+    expect(content()).toMatchObject({ status: 'idle', turn: null })
+    server.begins()
+    expect(chats.list()[ID]).toMatchObject({ status: 'busy' })
+    // It is another conversation that runs.
+    server.ends()
+    server.has('s2')
+    server.begins('s2')
+    await after()
+    expect(content().status).toBe('idle')
+  })
+
+  it('works as long as a subagent of its does, by no turn of its own', async () => {
+    const { server, content } = await showConversation(...HELLO)
+    server.happens('session.created', { parentID: 's1', agent: 'general' }, 'child')
+    server.begins('child')
+    expect(content()).toMatchObject({ status: 'busy', turn: null })
+    server.ends('succeeded', 'child')
+    expect(content().status).toBe('idle')
+    // One from before Hoot came, whose own subagent runs.
+    server.has('older', [], { parentID: 's1' })
+    server.has('grandchild', [], { parentID: 'older' })
+    server.begins('grandchild')
+    await after()
+    expect(content().status).toBe('busy')
+  })
+})
+
+describe('the conversation', () => {
+  it('is told only while the window shows it, from its last rows on, and earlier ones when asked', async () => {
+    const server = new FakeOpenCode()
+    server.has(
+      's1',
+      Array.from({ length: 250 }, (_, index) => user(`u${index}`, `${index}`)),
+    )
+    const { chats, content, lines, told } = startSession({ server })
+    await after()
+    server.hears('u250', '250')
+    expect(told.filter(({ type }) => type === 'rows')).toEqual([])
+    chats.open(ID, 150)
+    await after()
+    expect([lines().length, lines()[0], content().earlier]).toEqual([200, 'message: 51', true])
+    chats.open(ID, 300)
+    await after()
+    expect([lines().length, lines()[0], content().earlier]).toEqual([251, 'message: 0', false])
+    chats.close(ID)
+    const count = told.length
+    server.hears('u251', '251')
+    expect(told).toHaveLength(count)
+  })
+
+  it('goes on as OpenCode writes and works', async () => {
+    const { server, content, lines, told } = await showConversation(...HELLO)
+    server.begins()
+    server.hears('u1', 'Look at it.')
+    server.inStep('step.started')
+    server.inStep('text.started', { ordinal: 0 })
+    server.inStep('text.delta', { ordinal: 0, delta: 'I look' })
+    server.inStep('text.delta', { ordinal: 0, delta: ' at' })
+    expect(content()).toMatchObject({ status: 'busy', answer: null })
+    await after(30)
+    expect(content().answer?.text).toBe('I look at')
+    server.inStep('text.delta', { ordinal: 0, delta: ' it.' })
+    await after(30)
+    expect(told.at(-1)).toMatchObject({ type: 'answer', from: 9, text: ' it.' })
+    expect(lines()).toEqual(['message: hello', 'prose: Hi.', 'message: Look at it.'])
+    server.inStep('text.ended', { ordinal: 0, text: 'I look at it.' })
+    expect(content().answer).toBeNull()
+    server.runs('c1', 'shell', { command: 'npm test' })
+    expect(lines().slice(3)).toEqual(['prose: I look at it.', 'Shell npm test (running)'])
+    // What came of the call takes its place, and only that is told.
+    const count = told.length
+    server.inStep('tool.success', { id: 'c1', content: [{ type: 'text', text: 'ok' }] })
+    expect(told.slice(count)).toMatchObject([{ type: 'rows', reset: false }])
+    expect(
+      told.slice(count).flatMap((event) => (event.type === 'rows' ? event.rows : [])),
+    ).toHaveLength(1)
+    expect(lines().slice(3)).toEqual(['prose: I look at it.', 'Shell npm test (done)'])
+    server.inStep('step.ended')
+    server.ends()
+    expect(content()).toMatchObject({ status: 'idle', turn: null })
+  })
+
+  it('tells an answer that follows another apart from it', async () => {
+    const { server, content } = await showConversation()
+    server.begins()
+    server.inStep('step.started')
+    server.inStep('text.started', { ordinal: 0 })
+    server.inStep('text.delta', { ordinal: 0, delta: 'First' })
+    await after(30)
+    const first = content().answer?.id
+    server.inStep('text.ended', { ordinal: 0, text: 'First.' })
+    server.inStep('text.started', { ordinal: 1 })
+    server.inStep('text.delta', { ordinal: 1, delta: 'Then' })
+    await after(30)
+    expect(content().answer?.text).toBe('Then')
+    expect(content().answer?.id).not.toBe(first)
+  })
+
+  it('shows what was written before the window showed it, and what comes after once that is there', async () => {
+    const server = new FakeOpenCode()
+    const { chats, content, lines } = startSession({ server })
+    await after()
+    server.begins()
+    server.inStep('step.started')
+    server.inStep('text.started', { ordinal: 0 })
+    server.inStep('text.delta', { ordinal: 0, delta: 'It began' })
+    chats.open(ID, 400)
+    await after()
+    expect(content().answer?.text).toBe('It began')
+    // As more of it is asked for, too.
+    server.inStep('text.delta', { ordinal: 0, delta: ' before' })
+    chats.open(ID, 800)
+    await after()
+    expect(content().answer?.text).toBe('It began before')
+    server.inStep('text.ended', { ordinal: 0, text: 'It began before.' })
+    expect(content().answer).toBeNull()
+    expect(lines()).toEqual(['prose: It began before.'])
+  })
+
+  it('forgets what was being written where the user stopped it', async () => {
+    const { server, content, lines } = await showConversation()
+    server.begins()
+    server.inStep('step.started')
+    server.inStep('text.started', { ordinal: 0 })
+    server.inStep('text.delta', { ordinal: 0, delta: 'Half' })
+    await after(30)
+    server.ends('interrupted', 's1', { reason: 'user' })
+    expect(content().answer).toBeNull()
+    expect(lines()).toEqual(['stopped'])
+  })
+
+  it('shows a message as one that waits only where the agent does not read it at once', async () => {
+    const { server, content, lines } = await showConversation()
+    server.begins()
+    server.hears('u1', 'Now', true)
+    await after(100)
+    expect(content().queued).toEqual([])
+    server.happens('session.inbox.delivered', { inboxID: 'u1' })
+    server.hears('u2', 'Later', true)
+    await after(150)
+    expect([content().queued, lines()]).toEqual([['Later'], ['message: Now']])
+    server.happens('session.inbox.delivered', { inboxID: 'u2' })
+    expect([content().queued, lines()]).toEqual([[], ['message: Now', 'message: Later']])
+  })
+
+  it('goes on from what was read, with what happened meanwhile', async () => {
+    const server = new FakeOpenCode()
+    server.has('s1', HELLO)
+    const { chats, content, lines } = startSession({ server })
+    await after()
+    chats.open(ID, 400)
+    server.begins()
+    server.hears('u1', 'More', true)
+    await Promise.resolve()
+    server.happens('session.inbox.delivered', { inboxID: 'u1' })
+    server.inStep('step.started')
+    server.runs('c1', 'read', { path: '/work/a.ts' })
+    await after()
+    expect(lines().slice(2)).toEqual(['message: More', 'Read /work/a.ts (running)'])
+    expect(content().status).toBe('busy')
+  })
+
+  it('leaves out what the user took back, until they undo that', async () => {
+    const { server, lines } = await showConversation(...HELLO, user('u1', 'No'), says('m1', 'Ok'))
+    server.happens('session.revert.staged', { revert: { messageID: 'u1' } })
+    expect(lines()).toEqual(['message: hello', 'prose: Hi.'])
+    server.happens('session.revert.cleared')
+    expect(lines()).toHaveLength(4)
+  })
+
+  it('is read further back where the user took back more than was read', async () => {
+    const server = new FakeOpenCode()
+    server.has(
+      's1',
+      Array.from({ length: 250 }, (_, index) => user(`u${index}`, `${index}`)),
+    )
+    const { chats, lines } = startSession({ server })
+    await after()
+    chats.open(ID, 50)
+    await after()
+    expect(lines()).toHaveLength(100)
+    server.happens('session.revert.staged', { revert: { messageID: 'u120' } })
+    await after()
+    expect(lines().at(-1)).toBe('message: 119')
+  })
+
+  it('is empty where the terminal is on none, and once it is deleted', async () => {
+    const none = startSession({ conversation: null })
+    await after()
+    none.chats.open(ID, 400)
+    await after()
+    expect(none.content()).toMatchObject({ rows: [], earlier: false, status: 'idle' })
+
+    const { server, content } = await showConversation(...HELLO)
+    server.happens('session.deleted')
+    expect(content().rows).toEqual([])
+  })
+
+  it('is shown empty where it cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const server = new FakeOpenCode()
+    server.refuses.set('/api/session/s1/message', new Error('broken'))
+    const { chats, content } = startSession({ server })
+    await after()
+    chats.open(ID, 400)
+    await after()
+    expect(content().rows).toEqual([])
+  })
+
+  it('is the one its terminal is on, which it tells as the window shows it and with each message', async () => {
+    const server = new FakeOpenCode()
+    server.has('s1', HELLO)
+    server.has('s2', [user('u0', 'the other')])
+    server.has('s3', [user('u0', 'a third')])
+    const { chats, terminal, lines } = startSession({ server })
+    terminal.shown = at({ conversation: 's2' })
+    await after()
+    chats.open(ID, 400)
+    await after()
+    expect(lines()).toEqual(['message: the other'])
+    chats.conversationReported(ID, 's3')
+    await after()
+    expect(lines()).toEqual(['message: a third'])
+  })
+})
+
+/** A session whose agent runs a command, which it is to be allowed. */
+async function askToRun() {
+  const session = await showConversation()
+  const { server } = session
+  server.begins()
+  server.inStep('step.started')
+  server.runs('c1', 'shell', { command: 'npm test', workdir: '/work' })
+  return session
+}
+
+describe('what OpenCode asks', () => {
+  it('is asked with the call it is about, once the terminal did not answer it by itself', async () => {
+    const { server, content } = await askToRun()
+    server.asks('p1', 'c1')
+    await after(200)
+    expect(content()).toMatchObject({ status: 'busy', asks: [] })
+    await after(50)
+    expect(content()).toMatchObject({ status: 'waiting', asks: [{ tool: 'shell', agent: null }] })
+    const card = openCodeAskCard(content().asks[0]!)
+    expect(card).toMatchObject({
+      kind: 'approval',
+      calls: [{ name: 'Shell', subject: 'npm test' }],
+      always: { these: ['npm *'] },
+    })
+    server.happens('permission.replied', { requestID: 'p1', reply: 'once' })
+    expect(content()).toMatchObject({ status: 'busy', asks: [] })
+    // As where permissions are skipped.
+    server.asks('p2', 'c1')
+    await after(10)
+    server.happens('permission.replied', { requestID: 'p2', reply: 'once' })
+    await after(1_000)
+    expect(content().asks).toEqual([])
+  })
+
+  it('is no longer once its call or its turn is over, as where another was turned down', async () => {
+    const { server, content } = await askToRun()
+    server.runs('c2', 'shell', { command: 'npm run lint' })
+    server.asks('p1', 'c1')
+    server.asks('p2', 'c2')
+    await after(250)
+    expect(content().asks).toHaveLength(2)
+    server.inStep('tool.failed', { id: 'c2', error: { message: 'turned down' } })
+    expect(content().asks).toHaveLength(1)
+    server.ends('interrupted', 's1', { reason: 'user' })
+    expect(content()).toMatchObject({ status: 'idle', asks: [] })
+  })
+
+  it('is asked in the order it came before the user, whatever took longer to find out', async () => {
+    const { server, content } = await askToRun()
+    server.asks('p1', 'c1', { resources: ['one'] })
+    await after(100)
+    server.asks('p2', 'c1', { resources: ['two'] })
+    await after(250)
+    expect(content().asks.map(({ input }) => input.resources)).toEqual([['one'], ['two']])
+  })
+
+  it('is answered with what the user picks', async () => {
+    const { server, chats, content } = await askToRun()
+    for (const id of ['p1', 'p2', 'p3']) server.asks(id, 'c1')
+    await after(250)
+    const [one, two, three] = content().asks.map(({ id }) => id)
+    chats.answer(ID, one!, { allow: true })
+    expect(content().asks).toHaveLength(2)
+    chats.answer(ID, two!, { allow: true, always: true })
+    chats.answer(ID, three!, { allow: false })
+    chats.answer(ID, 99, { allow: true })
+    await after()
+    expect(server.calls).toEqual([
+      ['/api/session/s1/permission/p1/reply', { decision: 'once' }],
+      ['/api/session/s1/permission/p2/reply', { decision: 'always' }],
+      ['/api/session/s1/permission/p3/reply', { decision: 'reject' }],
+    ])
+    expect(content()).toMatchObject({ status: 'busy', asks: [] })
+  })
+
+  it('is asked for a subagent by its name, and answered in its conversation', async () => {
+    const { server, chats, content } = await askToRun()
+    server.has('child', [], { parentID: 's1', agent: 'general' })
+    server.begins('child')
+    server.inStep('step.started', {}, 'm9', 'child')
+    server.runs('c1', 'shell', { command: 'ls' }, 'm9', 'child')
+    server.asks('p1', 'c1', { resources: ['ls'] }, 'child', 'm9')
+    // Of no concern to this one.
+    server.has('s2')
+    server.asks('p2', 'c1', {}, 's2')
+    await after(250)
+    expect(content().asks).toMatchObject([{ agent: 'General', input: { resources: ['ls'] } }])
+    expect(openCodeAskCard(content().asks[0]!)).toMatchObject({ calls: [{ subject: 'ls' }] })
+    chats.answer(ID, content().asks[0]!.id, { allow: true })
+    await after()
+    expect(server.calls).toEqual([['/api/session/child/permission/p1/reply', { decision: 'once' }]])
+  })
+
+  it('is asked at once where it was before the window showed it, and stays as more is read', async () => {
+    const server = new FakeOpenCode()
+    const { chats, content } = startSession({ server })
+    await after()
+    server.begins()
+    server.inStep('step.started')
+    server.runs('c1', 'shell', { command: 'npm test' })
+    server.asks('p1', 'c1')
+    chats.open(ID, 400)
+    await after()
+    expect(content()).toMatchObject({ status: 'waiting', asks: [{ tool: 'shell' }] })
+    const [ask] = content().asks
+    chats.open(ID, 800)
+    await after(1_000)
+    expect(content().asks).toEqual([ask])
+    // The window asks no more once it shows it no more.
+    chats.close(ID)
+    expect(content()).toMatchObject({ status: 'busy', asks: [] })
+  })
+
+  const QUESTION = {
+    id: 'f1',
+    sessionID: 's1',
+    metadata: { kind: 'question', tool: { messageID: 'm1', id: 'c1' } },
+    fields: [
+      {
+        key: 'q0',
+        title: 'Color',
+        description: 'Which color?',
+        type: 'string',
+        options: [{ value: 'red', label: 'Red', description: 'Warm' }],
+      },
+    ],
+  }
+
+  it('can be questions, which are answered or put away', async () => {
+    const { server, chats, content } = await askToRun()
+    const answer = async (given: Parameters<typeof chats.answer>[2]) => {
+      server.happens('form.created', { form: QUESTION })
+      await after(250)
+      expect(openCodeAskCard(content().asks[0]!)).toMatchObject({
+        kind: 'questions',
+        questions: [{ question: 'Which color?' }],
+      })
+      chats.answer(ID, content().asks[0]!.id, given)
+      await after()
+    }
+    await answer({ allow: true, answers: { 'Which color?': 'Red' } })
+    await answer({ allow: false })
+    expect(server.calls).toEqual([
+      ['/api/session/s1/form/f1/reply', { answer: { q0: 'red' } }],
+      ['/api/session/s1/form/f1', 'gone'],
+    ])
+  })
+
+  it('is left to the terminal where it is no question, as what an MCP server asks in this folder', async () => {
+    const { server, content } = await askToRun()
+    const form = {
+      id: 'f2',
+      sessionID: 'global',
+      metadata: { kind: 'mcp-elicitation' },
+      fields: [{ key: 'token', type: 'string' }],
+    }
+    server.happens('form.created', { form })
+    await after(250)
+    expect(content()).toMatchObject({ status: 'waiting', asks: [] })
+    server.happens('form.cancelled', { id: 'f2' })
+    expect(content().status).toBe('busy')
+    const listener = server.listener!
+    const event = { id: 'e', type: 'form.created', created: 0, data: { form } }
+    listener.happened([{ ...event, folder: '/elsewhere' }])
+    await after(1_000)
+    expect(content().status).toBe('busy')
+  })
+})
+
+describe('a message', () => {
+  it('goes to the conversation, to the agent and the model picked in the terminal', async () => {
+    const { server, chats, terminal } = await showConversation(...HELLO)
+    expect(await chats.send(ID, 'Go on.')).toBe('sent')
+    const model = { providerID: 'own', id: 'big', variant: 'high' }
+    terminal.shown = at({ agent: 'plan', model })
+    expect(await chats.send(ID, 'Plan it.')).toBe('sent')
+    terminal.shown = at({ agent: 'build' })
+    expect(await chats.send(ID, 'Build it.')).toBe('sent')
+    expect(server.calls).toEqual([
+      ['/api/session/s1/prompt', { text: 'Go on.' }],
+      ['/api/session/s1/agent', { agent: 'plan' }],
+      ['/api/session/s1/model', { model }],
+      ['/api/session/s1/prompt', { text: 'Plan it.' }],
+      ['/api/session/s1/prompt', { text: 'Build it.' }],
+    ])
+  })
+
+  it('takes its pictures along', async () => {
+    const { server, chats } = await showConversation()
+    await chats.send(ID, withPictures('What is this?', ['/tmp/a b.png']))
+    expect(server.calls).toEqual([
+      [
+        '/api/session/s1/prompt',
+        { text: 'What is this?', files: [{ uri: 'file:///tmp/a%20b.png', name: 'a b.png' }] },
+      ],
+    ])
+  })
+
+  it('can be a command of the server’s, one of its skills, or the wish to sum up', async () => {
+    const { server, chats } = await showConversation()
+    expect(await chats.commands(ID)).toEqual([
+      { name: 'compact', description: 'Compact session' },
+      { name: 'init', description: 'Create AGENTS.md' },
+      { name: 'release', description: 'Ship it' },
+    ])
+    for (const text of [
+      '/init in short',
+      '/release',
+      '/release the app',
+      '/compact',
+      '/etc/hosts',
+    ]) {
+      expect(await chats.send(ID, text)).toBe('sent')
+    }
+    const skill = { id: 'release', mention: { start: 0, end: 8, text: '@release' } }
+    expect(server.calls).toEqual([
+      ['/api/session/s1/command', { name: 'init', text: 'in short' }],
+      ['/api/session/s1/prompt', { text: '@release', skills: [skill] }],
+      ['/api/session/s1/prompt', { text: '@release the app', skills: [skill] }],
+      ['/api/session/s1/compact', {}],
+      ['/api/session/s1/prompt', { text: '/etc/hosts' }],
+    ])
+  })
+
+  it('that is a command only the terminal takes is left to it, which is given it to send', async () => {
+    const { server, chats, terminal, typed } = await showConversation()
+    expect(await chats.send(ID, '/models')).toBe('refused')
+    expect(server.calls).toEqual([])
+    terminal.state = 'blocked'
+    expect(await chats.setDraft(ID, '/models')).toBe(false)
+    terminal.state = 'idle'
+    expect(await chats.setDraft(ID, '/models')).toBe(true)
+    expect(typed).toEqual(['\x1b[200~/models\x1b[201~'])
+    // What is no such command stays in the chat.
+    expect(await chats.setDraft(ID, 'half a sentence')).toBe(false)
+    expect(await chats.setDraft(ID, '/init')).toBe(false)
+    expect(typed).toHaveLength(1)
+    expect(await chats.draft()).toBeNull()
+  })
+
+  it('begins a conversation where the terminal is on none, which the next one goes on with', async () => {
+    const { server, chats, terminal, lines } = startSession({ conversation: null })
+    const model = { providerID: 'own', id: 'big' }
+    terminal.shown = at({ conversation: null, folder: '/work/other', agent: 'plan', model })
+    await after()
+    chats.open(ID, 400)
+    await after()
+    expect(await chats.send(ID, 'Hello.')).toBe('sent')
+    server.happens(
+      'session.inbox.enqueued',
+      {
+        inboxID: 'u1',
+        item: { type: 'user', payload: { text: 'Hello.' } },
+      },
+      'made',
+    )
+    server.happens('session.inbox.delivered', { inboxID: 'u1' }, 'made')
+    await after()
+    expect(lines()).toEqual(['message: Hello.'])
+    // Before the terminal says that it went there.
+    expect(await chats.send(ID, 'And more.')).toBe('sent')
+    const directory = '/work/other'
+    expect(server.calls.map(([path]) => path)).toEqual([
+      '/api/session',
+      '/api/session/made/model',
+      '/api/session/made/prompt',
+      '/api/session/made/model',
+      '/api/session/made/prompt',
+    ])
+    expect(server.calls[0]![1]).toEqual({
+      location: { directory },
+      agent: 'plan',
+      model,
+      metadata: { hootSession: ID },
+    })
+    // It went on to an empty one since.
+    await after(5_000)
+    chats.open(ID, 400)
+    await after()
+    expect(lines()).toEqual([])
+  })
+
+  it('goes where the terminal went meanwhile, which the window then shows', async () => {
+    const { server, chats, terminal, lines } = await showConversation(...HELLO)
+    server.has('s2', [user('u0', 'the other')])
+    terminal.shown = at({ conversation: 's2' })
+    expect(await chats.send(ID, 'Go on.')).toBe('sent')
+    expect(server.calls).toEqual([['/api/session/s2/prompt', { text: 'Go on.' }]])
+    await after()
+    expect(lines()).toEqual(['message: the other'])
+  })
+
+  it('that the server does not take is given back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { server, chats } = await showConversation()
+    server.refuses.set('/api/session/s1/prompt', new Error('no such file'))
+    expect(await chats.send(ID, 'Go on.')).toBe('refused')
+  })
+})
+
+describe('stopping', () => {
+  it('ends the turn that runs, and has OpenCode read what waits', async () => {
+    const { server, chats } = await showConversation()
+    await chats.stop(ID)
+    expect(server.calls).toEqual([])
+    server.begins()
+    await chats.stop(ID)
+    expect(server.calls).toEqual([['/api/session/s1/interrupt?resume=true', undefined]])
+  })
+})
+
+describe('what it reads', () => {
+  it('is what waits to be read before the messages, among which that is after it', async () => {
+    const { server } = await showConversation(...HELLO)
+    const inbox = server.reads.indexOf('/api/session/s1/inbox')
+    expect(inbox).toBeGreaterThan(-1)
+    expect(server.reads.indexOf('/api/session/s1/message')).toBeGreaterThan(inbox)
+    expect(listOf(server.kept.get('s1')!.conversation.inbox)).toEqual([])
+  })
+})

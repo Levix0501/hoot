@@ -37,6 +37,7 @@ import {
   type LaunchContext,
   type SentIssue,
 } from './launch'
+import { openCodeShownFilePath } from './opencode-plugin'
 import { infoBarFilePath } from './claude-code-plugin'
 import { codexSocketPath } from './codex-server'
 import { piProviderFilePath } from './pi-extension'
@@ -489,7 +490,12 @@ describe('resolveLaunch', () => {
   })
 
   it("connects OpenCode to Hoot's server where it is given one, its password in its environment", async () => {
-    const loginEnv = { PATH: onPath(bin, '/usr/bin'), OPENCODE_PASSWORD: 'the-users-own' }
+    const loginEnv = {
+      PATH: onPath(bin, '/usr/bin'),
+      OPENCODE_PASSWORD: 'the-users-own',
+      // As where Hoot itself was started from such a session.
+      HOOT_OPENCODE_SHOWN: '/elsewhere/other.json',
+    }
     await writeNodeCommand(path.join(bin, 'opencode'), '')
     const server = { url: 'http://127.0.0.1:4321', password: 'hoots' }
     const opencode = await resolveLaunch(
@@ -508,6 +514,14 @@ describe('resolveLaunch', () => {
       'ses_one',
     ])
     expect(opencode.env.OPENCODE_PASSWORD).toBe('hoots')
+    // Hoot's chat view goes by that server, and by what its plugin writes.
+    expect(opencode.openCodeServer).toEqual({ ...server, conversation: 'ses_one' })
+    const shown = opencode.env.HOOT_OPENCODE_SHOWN!
+    expect(shown).toBe(openCodeShownFilePath(settingsFolder(), 'session-1'))
+    expect(opencode.cleanupPaths).toEqual([shown])
+    fs.writeFileSync(shown, '{}')
+    opencode.cleanup!()
+    expect(fs.existsSync(shown)).toBe(false)
     // Extra arguments that pick a server of their own keep it.
     for (const extraArgs of [['--standalone'], ['--server', 'http://elsewhere'], ['--server=x']]) {
       const own = await resolveLaunch(
@@ -517,6 +531,8 @@ describe('resolveLaunch', () => {
       )
       expect(own.args).not.toContain('http://127.0.0.1:4321')
       expect(own.env.OPENCODE_PASSWORD).toBe('the-users-own')
+      expect(own.openCodeServer).toBeUndefined()
+      expect(own.env).not.toHaveProperty('HOOT_OPENCODE_SHOWN')
     }
     // Only OpenCode connects to it.
     await writeNodeCommand(path.join(bin, 'claude'), '')

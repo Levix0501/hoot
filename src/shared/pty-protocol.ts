@@ -36,6 +36,19 @@ export interface CodexServer {
 }
 
 /**
+ * The server of Hoot's that the terminal of an OpenCode session is attached
+ * to, with others of the same OpenCode, and Hoot connects to as well, for the
+ * session's chat view.
+ */
+export interface OpenCodeAttachment {
+  /** Where it listens. */
+  url: string
+  password: string
+  /** The conversation the terminal started on; `null` for a new one, which its first message begins. */
+  conversation: string | null
+}
+
+/**
  * Metadata stored alongside each session in the daemon so a newly started or
  * updated Hoot can reconstruct its sessions after reconnecting.
  */
@@ -63,6 +76,8 @@ export interface PtySessionMetadata {
   resourcesKey: string | null
   /** For a Codex session started with an app server of its own, that server. */
   codexServer?: CodexServer
+  /** For an OpenCode session attached to a server of Hoot's, that server. */
+  openCodeServer?: OpenCodeAttachment
 }
 
 export interface PtySpawnRequest {

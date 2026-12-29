@@ -39,15 +39,20 @@ function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionC
   }
 }
 
-it("has the chat views of Codex work with its sessions, and Claude Code's with all others", async () => {
+it("has the chat views of an agent work with its sessions, and Claude Code's with all others", async () => {
   const calls: unknown[][] = []
-  const chats = allChats(fakeChats('claude', 'c1', calls), {
-    ...fakeChats('codex', 'x1', calls),
-    has: (id) => id === 'x1',
+  const chats = allChats(fakeChats('claude', 'c1', calls), [
+    { ...fakeChats('codex', 'x1', calls), has: (id) => id === 'x1' },
+    { ...fakeChats('opencode', 'o1', calls), has: (id) => id === 'o1' },
+  ])
+  expect(chats.list()).toEqual({
+    c1: state('claude'),
+    x1: state('codex'),
+    o1: state('opencode'),
   })
-  expect(chats.list()).toEqual({ c1: state('claude'), x1: state('codex') })
   for (const [tool, id] of [
     ['codex', 'x1'],
+    ['opencode', 'o1'],
     ['claude', 'c1'],
     ['claude', 'unknown'],
   ] as const) {

@@ -5,15 +5,15 @@
  * plugin of Hoot's (see
  * resources/claude-code-chat-plugin/hooks/chat-view.ts, which keeps its own
  * copy of the types it shares with these, as Claude Code loads it alone),
- * and Codex by its app server, which its terminal and Hoot both connect to
- * (see `CodexChats` in the main process).
+ * and Codex and OpenCode by a server that their terminal and Hoot both
+ * connect to (see `CodexChats` and `OpenCodeChats` in the main process).
  */
 
 import { lt, valid } from 'semver'
 import type { CodingToolId } from './tools'
 
 /** The tools whose sessions can have a chat view. */
-export type ChatViewTool = Extract<CodingToolId, 'claude' | 'codex'>
+export type ChatViewTool = Extract<CodingToolId, 'claude' | 'codex' | 'opencode'>
 
 /**
  * The oldest Claude Code Hoot gives the plugin of the chat view, as one that

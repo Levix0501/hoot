@@ -29,7 +29,7 @@ import { parseProgramStatusReport, type ProgramState } from '../../shared/progra
 import type { CodexServer } from '../../shared/pty-protocol'
 import { pastedRequest } from '../worktrees/worktree-merges'
 import type { CodexConnection, CodexListener, RequestId } from './codex-client'
-import type { SessionChats } from './session-chats'
+import { commandOf, eventsAfterRows, type SessionChats, type ToldAfterRows } from './session-chats'
 
 /** How many turns of a conversation are read at a time. */
 const TURNS = 20
@@ -122,7 +122,7 @@ interface Page {
   /** Has the window told in a moment of what is being written. */
   timer: NodeJS.Timeout | null
   /** What the window was told last. */
-  told: { answer: { id: number; text: string } | null; queued: readonly string[] }
+  told: ToldAfterRows
 }
 
 /** A session whose terminal is attached to an app server of its own. */
@@ -185,15 +185,6 @@ function statusOf(value: unknown): ChatViewStatus {
   const { type, activeFlags } = fieldsOf(value)
   if (type !== 'active') return 'idle'
   return Array.isArray(activeFlags) && activeFlags.length > 0 ? 'waiting' : 'busy'
-}
-
-/** How many of its first characters two texts have in common. */
-function commonStart(one: string, other: string): number {
-  if (other.startsWith(one)) return one.length
-  const most = Math.min(one.length, other.length)
-  let at = 0
-  while (at < most && one[at] === other[at]) at += 1
-  return at
 }
 
 /**
@@ -1045,12 +1036,6 @@ export class CodexChats implements SessionChats {
   }
 }
 
-/** The command a message is, with what it is to do; not a path, which goes on with another slash. */
-function commandOf(message: string): { name: string; rest: string } | null {
-  const [, name, rest = ''] = /^\/([a-z][\w:.-]*)(?:\s+([\s\S]*))?$/i.exec(message) ?? []
-  return name === undefined ? null : { name, rest }
-}
-
 function isOwn(command: string): boolean {
   return COMMANDS.some(({ name }) => name === command)
 }
@@ -1093,24 +1078,10 @@ function writtenEvents(
   messages: readonly Message[],
   nextId: () => number,
 ): ChatViewEvent[] {
-  const events: ChatViewEvent[] = []
-  const { told } = page
   const text = page.pieces
     .map((piece) => piece.text)
     .filter((each) => each.trim() !== '')
     .join('\n\n')
-  if (text === '') {
-    if (told.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
-    told.answer = null
-  } else if (text !== told.answer?.text) {
-    const from = told.answer === null ? 0 : commonStart(told.answer.text, text)
-    told.answer = { id: told.answer?.id ?? nextId(), text }
-    events.push({ type: 'answer', id: told.answer.id, from, text: text.slice(from) })
-  }
   const queued = messages.filter(({ state }) => state !== 'sending').map((each) => each.text)
-  if (queued.length !== told.queued.length || queued.some((each, at) => each !== told.queued[at])) {
-    told.queued = queued
-    events.push({ type: 'queued', texts: queued })
-  }
-  return events
+  return eventsAfterRows(page.told, text, queued, nextId)
 }

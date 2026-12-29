@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { messages } from '../../shared/i18n/messages'
 import type { ChatActivity, ChatOutcome, ChatTurnAttachment } from '../../shared/issue-chat'
 import { setEnvVariable, type Env } from '../env/env'
-import type { OpenCodeServer } from '../providers/opencode-config'
+import { openCodeAuthorization, type OpenCodeServer } from '../providers/opencode-config'
 import { withShown } from './issue-writer-protocol'
 import {
   turnOutcome,
@@ -35,9 +35,6 @@ const AGENTS: Record<WriterJob, string> = {
   name: 'issue-namer',
   ask: 'asked',
 }
-
-/** The user name a server of OpenCode's takes its password with. */
-const SERVER_USER = 'opencode'
 
 /** How long a call of OpenCode's API may take. */
 const API_TIMEOUT_MS = 30_000
@@ -238,7 +235,10 @@ class EventStream {
       let response: Response
       try {
         response = await this.fetcher(new URL('/api/event', this.server.url), {
-          headers: { authorization: authorization(this.server), accept: 'text/event-stream' },
+          headers: {
+            authorization: openCodeAuthorization(this.server),
+            accept: 'text/event-stream',
+          },
           signal: this.abort.signal,
         })
         if (!response.ok || response.body === null) {
@@ -298,10 +298,6 @@ export function parseEventBlock(block: string): ServerEvent | null {
   } catch {
     return null
   }
-}
-
-function authorization(server: OpenCodeServer): string {
-  return `Basic ${Buffer.from(`${SERVER_USER}:${server.password}`).toString('base64')}`
 }
 
 /**
@@ -441,7 +437,7 @@ export class IssueWriter {
   ): Promise<Record<string, unknown>> {
     const response = await this.fetcher(new URL(route, server.url), {
       method,
-      headers: { authorization: authorization(server), 'content-type': 'application/json' },
+      headers: { authorization: openCodeAuthorization(server), 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     })

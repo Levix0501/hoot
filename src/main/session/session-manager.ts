@@ -7,6 +7,7 @@ import { messages } from '../../shared/i18n/messages'
 import type { StartSessionRequest } from '../../shared/ipc'
 import type {
   CodexServer,
+  OpenCodeAttachment,
   PtySessionMetadata,
   PtySessionRecord,
   PtySessionSnapshot,
@@ -38,6 +39,8 @@ export interface SessionLaunch {
   sendsFirstMessage?: boolean
   /** The app server of a Codex session's own, for one that has one. */
   codexServer?: CodexServer
+  /** The server of Hoot's an OpenCode session is attached to, for one that is. */
+  openCodeServer?: OpenCodeAttachment
 }
 
 /** The subset of the pty host client the session manager depends on. */
@@ -112,6 +115,8 @@ interface SessionRecord {
   cleanupPaths: string[]
   /** See `PtySessionMetadata.codexServer`. */
   codexServer: CodexServer | null
+  /** See `PtySessionMetadata.openCodeServer`. */
+  openCodeServer: OpenCodeAttachment | null
 }
 
 /** Summary returned by `SessionManager.restore`. */
@@ -267,7 +272,7 @@ export class SessionManager extends EventEmitter<{
         status: daemon.status,
         exit,
         program: program === '' ? null : program,
-        ...(meta.codexServer && { chatView: true }),
+        ...((meta.codexServer || meta.openCodeServer) && { chatView: true }),
       }
       const record: SessionRecord = {
         info,
@@ -284,6 +289,7 @@ export class SessionManager extends EventEmitter<{
         resourcesKey: meta.resourcesKey ?? null,
         cleanupPaths: [...daemon.cleanupPaths],
         codexServer: meta.codexServer ?? null,
+        openCodeServer: meta.openCodeServer ?? null,
       }
 
       if (daemon.status === 'exited' && exit !== null && isNormalExit(exit)) {
@@ -435,6 +441,11 @@ export class SessionManager extends EventEmitter<{
     return this.records.get(id)?.codexServer ?? null
   }
 
+  /** The server of Hoot's an OpenCode session is attached to; `null` for any other session. */
+  openCodeServerOf(id: string): OpenCodeAttachment | null {
+    return this.records.get(id)?.openCodeServer ?? null
+  }
+
   /** The saved session whose agent the session runs, if any. */
   savedSessionIdOf(id: string): string | null {
     return this.records.get(id)?.info.savedSessionId ?? null
@@ -544,6 +555,7 @@ export class SessionManager extends EventEmitter<{
       resourcesKey: null,
       cleanupPaths: [],
       codexServer: null,
+      openCodeServer: null,
     }
     this.records.set(request.id, record)
     // A session in a worktree runs in the worktree's root.
@@ -561,8 +573,9 @@ export class SessionManager extends EventEmitter<{
       record.cleanup = launch.cleanup ?? null
       record.resourcesKey = launch.resourcesKey ?? null
       record.cleanupPaths = launch.cleanupPaths ?? []
-      if (launch.codexServer !== undefined) {
-        record.codexServer = launch.codexServer
+      record.codexServer = launch.codexServer ?? null
+      record.openCodeServer = launch.openCodeServer ?? null
+      if (record.codexServer !== null || record.openCodeServer !== null) {
         record.info = { ...record.info, chatView: true }
       }
       if (record.closing) throw new SessionError(messages().sessions.closedBeforeStart)
@@ -588,6 +601,7 @@ export class SessionManager extends EventEmitter<{
             createdAt,
             resourcesKey: record.resourcesKey,
             ...(record.codexServer && { codexServer: record.codexServer }),
+            ...(record.openCodeServer && { openCodeServer: record.openCodeServer }),
           },
           ...(launch.cleanupPaths ? { cleanupPaths: launch.cleanupPaths } : {}),
         })

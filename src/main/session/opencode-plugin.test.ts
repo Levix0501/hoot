@@ -6,8 +6,11 @@ import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import plugin, {
   HOOT_OPENCODE_PLUGIN,
+  HOOT_OPENCODE_SHOWN,
   messageReport,
   modelReport,
+  shownNow,
+  type Drawn,
   type OpenCodeEvent,
   type PluginContext,
 } from '../../../resources/opencode-plugin/tui'
@@ -18,6 +21,8 @@ import {
   openCodeCliConfig,
   openCodeConfigFolder,
   openCodePluginFolder,
+  openCodeShownFilePath,
+  readOpenCodeShown,
 } from './opencode-plugin'
 
 const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-opencode-')))
@@ -205,13 +210,23 @@ describe('openCodeCliConfig', () => {
   })
 })
 
+const text = (plainText: string): Drawn => ({ plainText })
+const group = (...children: Drawn[]): Drawn => ({ getChildren: () => children })
+const editor = (plainText = ''): Drawn => ({ plainText, insertText: () => {} })
+
 /** What OpenCode's terminal interface shows, and what it knows of its conversations. */
 const context = (
   route: { type: string; sessionID?: string },
   conversations: Record<string, { parentID?: string; location?: { directory?: string } }> = {},
 ) => {
   let listener: ((event: { details: OpenCodeEvent }) => void) | null = null
-  const shown = { route }
+  let keys: (() => unknown) | null = null
+  const shown = {
+    route,
+    model: undefined as ReturnType<PluginContext['ui']['model']['current']>,
+    /** What is drawn below the editor of the next message. */
+    below: 'Build',
+  }
   const opencode: PluginContext = {
     data: {
       listen(handler) {
@@ -221,14 +236,45 @@ const context = (
         }
       },
       session: { get: (id) => conversations[id] },
+      location: {
+        agent: { list: (place) => (place ? undefined : [{ id: 'build' }, { id: 'code-review' }]) },
+      },
     },
-    ui: { router: { current: () => shown.route } },
+    location: { directory: '/work/w' },
+    renderer: {
+      // Another editor is that of a search, and the name of an agent can be in the conversation.
+      get root() {
+        const box = group(editor('a draft'), group(group(text(' ')), text(shown.below), text('·')))
+        return group(group(text('Build')), group(editor(), text('Search')), group(box))
+      },
+    },
+    keymap: {
+      layer(factory) {
+        keys = factory
+        factory()
+      },
+    },
+    ui: {
+      router: {
+        current: () => shown.route,
+        navigate: (to) => {
+          shown.route = to
+          keys?.()
+        },
+      },
+      model: { current: () => shown.model },
+    },
   }
   return {
     opencode,
     shown,
     listening: () => listener !== null,
     emit: (details: OpenCodeEvent) => listener?.({ details }),
+    /** OpenCode shows something else. */
+    show: (now: Partial<typeof shown>) => {
+      Object.assign(shown, now)
+      keys?.()
+    },
   }
 }
 
@@ -274,6 +320,12 @@ function picked(sessionID: string, providerID?: string): OpenCodeEvent {
     type: 'session.model.selected',
     data: { sessionID, model: { id: 'kimi-k3.1-pro', providerID } },
   }
+}
+
+/** That a conversation was begun, by Hoot for the session `hootSession` where given. */
+function begun(sessionID: string, hootSession?: string): OpenCodeEvent {
+  const metadata = hootSession === undefined ? undefined : { hootSession }
+  return { type: 'session.created', data: { sessionID, metadata } }
 }
 
 describe('the plugin Hoot gives OpenCode', () => {
@@ -381,5 +433,87 @@ describe('the plugin Hoot gives OpenCode', () => {
     vi.stubEnv(HOOT_ENV.node, undefined)
     expect(plugin.setup(terminal.opencode)).toBeUndefined()
     expect(terminal.listening()).toBe(false)
+  })
+
+  it('writes where the next message goes in a session with a chat view, for Hoot to read', async () => {
+    const file = openCodeShownFilePath(root, 'session-1')
+    expect(HOOT_OPENCODE_SHOWN).toBe(HOOT_ENV.openCodeShown)
+    expect(await readOpenCodeShown(file)).toBeNull()
+    inSession(path.join(root, 'unused.json'))
+    vi.stubEnv(HOOT_ENV.openCodeShown, file)
+    const window = context({ type: 'session', sessionID: 'ses_one' })
+    const stop = plugin.setup(window.opencode)
+    const written = async (conversation: string | null) => {
+      for (let tries = 0; tries < 100; tries++) {
+        const shown = await readOpenCodeShown(file)
+        if (shown !== null && shown.conversation === conversation) return shown
+        await delay(20)
+      }
+      throw new Error('It says nothing of it.')
+    }
+    expect(await written('ses_one')).toEqual({
+      conversation: 'ses_one',
+      folder: '/work/w',
+      agent: 'build',
+      model: null,
+    })
+    const model = { providerID: 'hoot-p1', modelID: 'kimi', variant: 'high' }
+    window.show({ route: { type: 'home' }, model, below: 'Code-Review' })
+    expect(await written(null)).toEqual({
+      conversation: null,
+      folder: '/work/w',
+      agent: 'code-review',
+      model: { providerID: 'hoot-p1', id: 'kimi', variant: 'high' },
+    })
+    window.show({ route: { type: 'session', sessionID: 'ses_two' } })
+    stop?.()
+    await delay(200)
+    expect((await readOpenCodeShown(file))?.conversation).toBeNull()
+  })
+
+  it('says no agent it cannot find, and nothing on a page that has no next message', () => {
+    const { opencode, show } = context(
+      { type: 'session', sessionID: 'ses_grandchild' },
+      { ses_grandchild: { parentID: 'ses_child' }, ses_child: { parentID: 'ses_one' } },
+    )
+    show({ below: 'Shell' })
+    // A subagent's conversation takes no message, but the one it is of does.
+    const nothing = { agent: null, model: null, folder: '/work/w' }
+    expect(shownNow(opencode)).toEqual({ ...nothing, conversation: 'ses_one' })
+    show({ route: { type: 'session', sessionID: 'ses_one' } })
+    expect(shownNow(opencode)).toEqual({ ...nothing, conversation: 'ses_one' })
+    show({ route: { type: 'plugin' } })
+    expect(shownNow(opencode)).toBeNull()
+  })
+
+  it('goes to the conversation Hoot began for its session, while it is on none', () => {
+    inSession(path.join(root, 'unused.json'))
+    vi.stubEnv(HOOT_ENV.openCodeShown, path.join(root, 'session-1.json'))
+    const window = context({ type: 'home' })
+    const stop = plugin.setup(window.opencode)
+    window.emit(begun('ses_other', 'session-2'))
+    window.emit(begun('ses_own'))
+    expect(window.shown.route).toEqual({ type: 'home' })
+    window.emit(begun('ses_begun', 'session-1'))
+    expect(window.shown.route).toEqual({ type: 'session', sessionID: 'ses_begun' })
+    // Not away from the one the user is on.
+    window.emit(begun('ses_later', 'session-1'))
+    expect(window.shown.route).toEqual({ type: 'session', sessionID: 'ses_begun' })
+    stop?.()
+  })
+})
+
+describe('readOpenCodeShown', () => {
+  it('takes what it can of a file that says it otherwise', async () => {
+    const file = path.join(root, 'odd.json')
+    fs.writeFileSync(file, JSON.stringify({ conversation: 7, model: { id: 'kimi' } }))
+    expect(await readOpenCodeShown(file)).toEqual({
+      conversation: null,
+      folder: null,
+      agent: null,
+      model: null,
+    })
+    fs.writeFileSync(file, '{"conversation":')
+    expect(await readOpenCodeShown(file)).toBeNull()
   })
 })

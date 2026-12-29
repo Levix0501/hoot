@@ -5,9 +5,13 @@
 // and OpenCode's terminal interface runs it in the session's own process,
 // TypeScript and all. It reports a message by running hoot's `hook` command
 // with Hoot's own executable, as hoot's launchers run hoot, with the input a
-// Codex hook gives it. It shows nothing and changes nothing in OpenCode: in an
+// Codex hook gives it. In a session with a chat view, it also writes where the
+// next message goes, as JSON, to the file HOOT_OPENCODE_SHOWN names, which
+// Hoot reads as it sends one from there, and goes to the conversation Hoot
+// began for it. It shows nothing and changes nothing else in OpenCode: in an
 // OpenCode Hoot did not start, it does nothing at all.
 import { spawn } from 'node:child_process'
+import { renameSync, writeFileSync } from 'node:fs'
 
 /**
  * The variable Hoot sets in the environment of the OpenCode sessions it
@@ -15,6 +19,15 @@ import { spawn } from 'node:child_process'
  * in `HOOT_ENV`.
  */
 export const HOOT_OPENCODE_PLUGIN = 'HOOT_OPENCODE_PLUGIN'
+
+/** The variable that names the file for what the terminal is at, `HOOT_OPENCODE_SHOWN` in `HOOT_ENV`. */
+export const HOOT_OPENCODE_SHOWN = 'HOOT_OPENCODE_SHOWN'
+
+/**
+ * How long OpenCode has to draw what changed before the plugin looks: it
+ * tells no plugin which agent the user picked, which only its screen says.
+ */
+const DRAWN_MS = 120
 
 /** What the plugin reads of an event of OpenCode's server. */
 export interface OpenCodeEvent {
@@ -26,6 +39,8 @@ export interface OpenCodeEvent {
     readonly item?: { readonly type?: string }
     /** For a model picked, that model and its provider. */
     readonly model?: { readonly id?: string; readonly providerID?: string }
+    /** For a conversation begun, what who began it noted of it. */
+    readonly metadata?: { readonly hootSession?: unknown }
   }
 }
 
@@ -37,15 +52,48 @@ interface Conversation {
   readonly location?: { readonly directory?: string }
 }
 
+/** Where OpenCode works, as it names it. */
+interface Place {
+  readonly directory: string
+}
+
+/** What OpenCode has drawn, as far as the plugin reads it. */
+export interface Drawn {
+  /** What it says, for a text and for an editor. */
+  readonly plainText?: string
+  /** Only an editor has it. */
+  readonly insertText?: unknown
+  getChildren?(): readonly Drawn[]
+}
+
 /** What the plugin reads of the context OpenCode sets it up with. */
 export interface PluginContext {
   readonly data: {
     listen(handler: (event: { readonly details: OpenCodeEvent }) => void): () => void
     readonly session: { get(sessionID: string): Conversation | undefined }
+    readonly location: {
+      readonly agent: { list(place?: Place): readonly { readonly id: string }[] | undefined }
+    }
   }
+  /** Where the next message is about. */
+  readonly location: Place | undefined
+  readonly renderer: { readonly root: Drawn }
+  /** Runs `keys` again each time what it read of this context is another. */
+  readonly keymap: { layer(keys: () => { mode: 'global'; commands: [] }): void }
   readonly ui: {
-    readonly router: { current(): { readonly type: string; readonly sessionID?: string } }
+    readonly router: {
+      current(): { readonly type: string; readonly sessionID?: string }
+      navigate(to: { type: 'session'; sessionID: string }): void
+    }
+    /** The model of the next message, `undefined` before OpenCode knows it. */
+    readonly model: { current(): PickedModel | undefined }
   }
+}
+
+interface PickedModel {
+  readonly providerID: string
+  readonly modelID: string
+  readonly variant?: string
 }
 
 /** What tells hoot's `hook` command of a message, as the input of a Codex hook does. */
@@ -114,6 +162,114 @@ export function modelReport(context: PluginContext, event: OpenCodeEvent): Model
   }
 }
 
+/** Where the next message goes, as Hoot reads it (see `OpenCodeShown` there). */
+export interface Shown {
+  /** The conversation; `null` where the message begins one. */
+  readonly conversation: string | null
+  readonly folder: string | null
+  /** The agent and the model picked for it; `null` where the plugin cannot tell. */
+  readonly agent: string | null
+  readonly model: {
+    readonly providerID: string
+    readonly id: string
+    readonly variant?: string
+  } | null
+}
+
+/** The first text drawn in `node`; empty for none. */
+function firstText(node: Drawn | undefined): string {
+  if (typeof node?.plainText === 'string') return node.plainText.trim()
+  for (const child of node?.getChildren?.() ?? []) {
+    const text = firstText(child)
+    if (text !== '') return text
+  }
+  return ''
+}
+
+/** The one of `agents` the next message goes to: its name is drawn first of all below the editor of that. */
+function drawnAgent(node: Drawn, agents: readonly string[]): string | null {
+  const children = node.getChildren?.() ?? []
+  for (const [index, child] of children.entries()) {
+    if (typeof child.insertText === 'function') {
+      const name = firstText(children[index + 1]).toLowerCase()
+      const agent = agents.find((id) => id.toLowerCase() === name)
+      if (agent !== undefined) return agent
+    }
+    const agent = drawnAgent(child, agents)
+    if (agent !== null) return agent
+  }
+  return null
+}
+
+/**
+ * Where the next message goes, as OpenCode shows it: for a conversation of a
+ * subagent's, which takes none, to the one that has it. `null` for a page
+ * that says nothing of it, such as another plugin's.
+ */
+export function shownNow(context: PluginContext): Shown | null {
+  const route = context.ui.router.current()
+  if (route.type !== 'session' && route.type !== 'home') return null
+  const folder = context.location?.directory ?? null
+  let conversation = (route.type === 'session' && route.sessionID) || null
+  let isSubagents = false
+  for (;;) {
+    const parent =
+      conversation === null ? undefined : context.data.session.get(conversation)?.parentID
+    if (!parent) break
+    conversation = parent
+    isSubagents = true
+  }
+  if (isSubagents) return { conversation, folder, agent: null, model: null }
+  const { agent } = context.data.location
+  const agents = (agent.list(context.location) ?? agent.list() ?? []).map(({ id }) => id)
+  const model = context.ui.model.current()
+  return {
+    conversation,
+    folder,
+    agent: drawnAgent(context.renderer.root, agents),
+    model: model
+      ? {
+          providerID: model.providerID,
+          id: model.modelID,
+          ...(model.variant ? { variant: model.variant } : {}),
+        }
+      : null,
+  }
+}
+
+/** Writes where the next message goes to `file`, now and each time the user goes or picks something else. */
+function tellShown(context: PluginContext, file: string): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let told = ''
+  const tell = () => {
+    try {
+      const shown = JSON.stringify(shownNow(context))
+      if (shown === 'null' || shown === told) return
+      // Never half of it where Hoot reads.
+      writeFileSync(`${file}.new`, shown)
+      renameSync(`${file}.new`, file)
+      told = shown
+    } catch {
+      // The next change is told again; until then, Hoot goes by what it knows.
+    }
+  }
+  context.keymap.layer(() => {
+    context.ui.router.current()
+    context.ui.model.current()
+    clearTimeout(timer)
+    timer = setTimeout(tell, DRAWN_MS)
+    return { mode: 'global', commands: [] }
+  })
+  return () => clearTimeout(timer)
+}
+
+/** Goes to the conversation an event tells of where Hoot began it for this session, while no other is shown. */
+function followHoot(context: PluginContext, { type, data }: OpenCodeEvent, session: string): void {
+  if (type !== 'session.created' || data?.metadata?.hootSession !== session) return
+  if (typeof data.sessionID !== 'string' || context.ui.router.current().type !== 'home') return
+  context.ui.router.navigate({ type: 'session', sessionID: data.sessionID })
+}
+
 /**
  * Runs hoot's `hook` command with a report on its input, as the launchers of
  * hoot run hoot: with Hoot's executable as Node.js, without the options of
@@ -146,19 +302,32 @@ export default {
     const node = env.HOOT_NODE
     const cli = env.HOOT_CLI
     if (env[HOOT_OPENCODE_PLUGIN] !== '1' || !node || !cli) return undefined
-    if (!env.HOOT_SOCKET || !env.HOOT_SESSION_ID) return undefined
+    const session = env.HOOT_SESSION_ID
+    if (!env.HOOT_SOCKET || !session) return undefined
+    const file = env[HOOT_OPENCODE_SHOWN]
+    const stops: (() => void)[] = []
+    // An OpenCode whose plugins work otherwise takes neither: Hoot reads its records instead.
     try {
-      return context.data.listen(({ details }) => {
+      if (file) stops.push(tellShown(context, file))
+    } catch {
+      // Hoot goes by the messages alone.
+    }
+    try {
+      const stopListening = context.data.listen(({ details }) => {
         try {
+          if (file) followHoot(context, details, session)
           const report = messageReport(context, details) ?? modelReport(context, details)
           if (report !== null) send(node, cli, report)
         } catch {
           // Hoot learns no conversation from this message; OpenCode goes on as it would.
         }
       })
+      stops.push(stopListening)
     } catch {
-      // An OpenCode whose plugins work otherwise: Hoot reads its records instead.
-      return undefined
+      // Hoot is told of no message.
+    }
+    return () => {
+      for (const stop of stops) stop()
     }
   },
 }

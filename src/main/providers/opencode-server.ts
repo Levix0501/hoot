@@ -5,7 +5,11 @@ import path from 'node:path'
 import { messages } from '../../shared/i18n/messages'
 import { setEnvVariable, type Env } from '../env/env'
 import { commandProgram } from '../tools/command-program'
-import { writeHootOpenCodeConfig, type OpenCodeServer } from './opencode-config'
+import {
+  openCodeAuthorization,
+  writeHootOpenCodeConfig,
+  type OpenCodeServer,
+} from './opencode-config'
 
 /** How long OpenCode may take to say where its server listens. */
 const START_TIMEOUT_MS = 30_000
@@ -23,9 +27,6 @@ const LEFT_OVER_TIMEOUT_MS = 2_000
  * that took the change finds nothing new and does nothing.
  */
 const WRITE_AGAIN_MS = [1_000, 5_000]
-
-/** The user name a server of OpenCode's takes its password with. */
-const SERVER_USER = 'opencode'
 
 /** How much of a server's output Hoot keeps, for the error of one that did not start. */
 const OUTPUT_KEPT = 8_192
@@ -457,13 +458,7 @@ export class OpenCodeServers {
    * a request without its password, and taking one with it.
    */
   private async answersAsHoots(server: OpenCodeServer): Promise<boolean> {
-    const status = async (password: string | null) => {
-      const headers: Record<string, string> =
-        password === null
-          ? {}
-          : {
-              authorization: `Basic ${Buffer.from(`${SERVER_USER}:${password}`).toString('base64')}`,
-            }
+    const status = async (headers: Record<string, string>) => {
       const answer = await this.fetch(new URL('/api/info', server.url), {
         headers,
         signal: AbortSignal.timeout(LEFT_OVER_TIMEOUT_MS),
@@ -472,7 +467,8 @@ export class OpenCodeServers {
       return answer.status
     }
     try {
-      return (await status(null)) === 401 && (await status(server.password)) === 200
+      const authorization = openCodeAuthorization(server)
+      return (await status({})) === 401 && (await status({ authorization })) === 200
     } catch {
       return false
     }

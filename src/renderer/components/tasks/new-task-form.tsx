@@ -87,11 +87,11 @@ function TaskSide({
   return (
     <aside
       // Its line is as long as the list's beside the form.
-      className="w-74 shrink-0 overflow-y-auto border-l short-line pb-12 pl-3.5 scrollbar-pr-3.5 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:[border-image-source:none] @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pr-3.5 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5"
+      className="w-74 shrink-0 overflow-y-auto border-l short-line pl-3.5 scrollbar-pr-3.5 fade-y-5 after:mt-7 @max-[44rem]/new-task:w-full @max-[44rem]/new-task:overflow-visible @max-[44rem]/new-task:border-t @max-[44rem]/new-task:border-l-0 @max-[44rem]/new-task:[border-image-source:none] @max-[44rem]/new-task:pt-4 @max-[44rem]/new-task:pr-3.5 @max-[44rem]/new-task:pb-10 @max-[44rem]/new-task:pl-11.5 @max-[44rem]/new-task:before:hidden @max-[44rem]/new-task:after:hidden"
       data-testid="new-task-side"
     >
       <div className="@max-[44rem]/new-task:max-w-80">
-        <div className="flex min-h-[calc(var(--top)+--spacing(14))] flex-col justify-end @max-[44rem]/new-task:min-h-0">
+        <div className="flex min-h-[calc(var(--top)+--spacing(9))] flex-col justify-end @max-[44rem]/new-task:min-h-0">
           <TaskTitle
             pageId={pageId}
             draft={draft}
@@ -200,7 +200,7 @@ function TaskForm({ pageId, root }: NewTaskFormProps) {
 
   return (
     <div
-      className="@container/new-task flex min-h-0 min-w-0 flex-1 flex-col"
+      className="@container/new-task relative flex min-h-0 min-w-0 flex-1 flex-col"
       inert={leaving}
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return
@@ -250,8 +250,7 @@ function TaskForm({ pageId, root }: NewTaskFormProps) {
     >
       <section
         className={cn(
-          'flex min-h-0 flex-1 [--top:clamp(1.5rem,6vh,3.5rem)] @max-[44rem]/new-task:flex-col @max-[44rem]/new-task:overflow-y-auto @max-[44rem]/new-task:[--top:1.25rem]',
-          dropping && 'ring-2 ring-ring/50 ring-inset',
+          'flex min-h-0 flex-1 [--top:clamp(1.5rem,6vh,3.5rem)] @max-[44rem]/new-task:flex-col @max-[44rem]/new-task:overflow-y-auto @max-[44rem]/new-task:[--top:1.25rem] @max-[44rem]/new-task:fade-y-4 @max-[44rem]/new-task:before:-mb-4 @max-[44rem]/new-task:after:-mt-4',
           !shown && 'opacity-0',
         )}
         aria-label={t.tasks.newTask}
@@ -259,7 +258,7 @@ function TaskForm({ pageId, root }: NewTaskFormProps) {
         data-testid="new-task"
       >
         <div
-          className="min-h-0 min-w-0 flex-1 cursor-text overflow-y-auto pt-(--top) pb-16 scrollbar-gutter-stable @max-[44rem]/new-task:min-h-40 @max-[44rem]/new-task:pb-6"
+          className="min-h-0 min-w-0 flex-1 cursor-text overflow-y-auto scrollbar-gutter-stable fade-y-5 before:mb-[calc(var(--top)-1.25rem)] after:mt-11 @max-[44rem]/new-task:min-h-40 @max-[44rem]/new-task:after:mt-1"
           // A press over or under what is written writes at its end.
           onMouseDown={(event) => {
             const { currentTarget: scroller, clientX, clientY } = event
@@ -312,6 +311,12 @@ function TaskForm({ pageId, root }: NewTaskFormProps) {
           />
         </TaskSide>
       </section>
+      {dropping && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-10 ring-2 ring-ring/50 ring-inset"
+        />
+      )}
     </div>
   )
 }

@@ -163,12 +163,12 @@ export function ScheduledTaskPage({
   const manual = scheduledTaskStatus(task) === 'manual'
   return (
     <article
-      className="@container/task min-h-0 flex-1 overflow-y-auto pl-6 scrollbar-pr-6"
+      className="@container/task min-h-0 flex-1 overflow-y-auto pl-6 scrollbar-pr-6 fade-y-3"
       aria-label={task.name}
       data-testid="scheduled-task"
       data-task-id={task.id}
     >
-      <div className="mx-auto w-full max-w-5xl pt-3 pb-12">
+      <div className="mx-auto w-full max-w-5xl pb-9">
         <Button
           variant="ghost"
           size="sm"

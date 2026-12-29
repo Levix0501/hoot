@@ -133,7 +133,7 @@ export const ALL_BOX =
   'transition-none data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary [&[data-indeterminate]_svg]:hidden data-indeterminate:before:h-0.5 data-indeterminate:before:w-2 data-indeterminate:before:rounded-full data-indeterminate:before:bg-current'
 
 const ROW =
-  'flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-sm select-none hover:bg-accent hover:text-accent-foreground group-has-[input:focus]/models:data-highlighted:bg-accent group-has-[input:focus]/models:data-highlighted:text-accent-foreground'
+  'relative flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 text-sm select-none hover:z-2 hover:bg-accent hover:text-accent-foreground group-has-[input:focus]/models:data-highlighted:z-2 group-has-[input:focus]/models:data-highlighted:bg-accent group-has-[input:focus]/models:data-highlighted:text-accent-foreground'
 
 /**
  * The models of a provider, ticked to be offered: its catalog's, newest
@@ -257,7 +257,8 @@ function ModelPicker({
       {count > 0 && (
         <div
           ref={listRef}
-          className="max-h-56 overflow-y-auto p-1"
+          // In the dark, the box around it is a shade lighter than the popup.
+          className="max-h-56 overflow-y-auto px-1 fade-y-2/popover scroll-py-0 before:-mb-1 after:-mt-1 dark:[--fade:color-mix(in_srgb,var(--foreground)_2.4%,var(--popover))]"
           role="listbox"
           aria-multiselectable
         >

@@ -181,7 +181,7 @@ function OffersPage({
       role="group"
       aria-label={title}
       tabIndex={-1}
-      className="min-h-0 flex-1 overflow-y-auto bg-background text-foreground outline-none"
+      className="min-h-0 flex-1 overflow-y-auto bg-background text-foreground outline-none fade-y-4 before:-mb-4 after:-mt-4"
       onKeyDown={onKeyDown}
       data-offers={id}
       data-testid={testId}

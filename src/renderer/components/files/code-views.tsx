@@ -67,7 +67,11 @@ const DIFF_OPTIONS: FileDiffOptions<undefined, undefined> = {
 }
 
 const FILE_STYLE = { flex: '1 1 auto', minWidth: '100%' } as const
-const SCROLLER_CONTENT_STYLE = { display: 'flex', minHeight: '100%', width: '100%' } as const
+const SCROLLER_CONTENT_STYLE = {
+  display: 'flex',
+  minHeight: 'calc(100% - 0.5rem)',
+  width: '100%',
+} as const
 
 /** Whether a key press is ⌘S (Ctrl+S on Windows), which saves at once. */
 export function isSaveShortcut(event: KeyboardEvent): boolean {
@@ -140,7 +144,7 @@ export function TextFileEditor({
       data-testid="file-editor"
     >
       <Virtualizer
-        className="relative min-h-0 min-w-0 flex-1 overflow-auto"
+        className="relative min-h-0 min-w-0 flex-1 overflow-auto fade-y-4 before:-mb-3 after:-mt-3"
         contentStyle={SCROLLER_CONTENT_STYLE}
       >
         <CodeFile
@@ -171,7 +175,7 @@ export function ConflictDiff({ path, disk, local }: { path: string; disk: string
   const newFile = useMemo<FileContents>(() => ({ name, contents: local }), [name, local])
   return (
     <Virtualizer
-      className="relative min-h-0 min-w-0 flex-1 overflow-auto"
+      className="relative min-h-0 min-w-0 flex-1 overflow-auto fade-y-4 before:-mb-3 after:-mt-3"
       contentStyle={SCROLLER_CONTENT_STYLE}
     >
       <MultiFileDiff

@@ -28,6 +28,44 @@ const ROW_HEIGHT = 28
 const DRAG_OPEN_DELAY_MS = 500
 
 /**
+ * Inside a tree's shadow root: rows fade out at its edges, and under the
+ * folders that stay at its top. There is no room for that at the tree's ends,
+ * so a row with a background or a ring lies over the edges' fades, and the
+ * folders have none while the keyboard goes through the rows.
+ */
+export const TREE_FADES_CSS = `
+[data-file-tree-virtualized-sticky]::before,
+[data-file-tree-virtualized-sticky]::after,
+[data-file-tree-sticky-overlay-content]::after {
+  content: '';
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  flex-shrink: 0;
+  height: 8px;
+  margin-bottom: -8px;
+  background: linear-gradient(var(--trees-bg), transparent);
+  pointer-events: none;
+}
+[data-file-tree-virtualized-sticky]::after {
+  top: auto;
+  bottom: 0;
+  margin: -8px 0 0;
+  background: linear-gradient(transparent, var(--trees-bg));
+}
+[data-file-tree-sticky-overlay-content]::after {
+  position: absolute;
+  inset: 100% 0 auto;
+}
+[data-type="item"]:is(:hover, :focus-visible, [data-item-selected], [data-item-drag-target]) {
+  z-index: 5;
+}
+[role="tree"]:has([data-type="item"]:focus-visible) [data-file-tree-sticky-overlay-content]::after {
+  display: none;
+}
+`
+
+/**
  * While entries are dragged, the rows show no hover: the browser takes the
  * pointer to be where the drag began, over whichever row gets there as a
  * folder opens. And the row with the keyboard focus has a ring only while the
@@ -36,6 +74,7 @@ const DRAG_OPEN_DELAY_MS = 500
  */
 const TREE_CSS = `
 ${scrollbarCss}
+${TREE_FADES_CSS}
 [data-type="item"][data-item-focused]:not(:focus-visible)::before {
   outline: none;
 }

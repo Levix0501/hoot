@@ -46,7 +46,8 @@ function useSecondsUntil(at: number): number {
 function DialogHeader({ title }: { title: string }) {
   const t = useMessages()
   return (
-    <div className="flex items-center justify-between gap-1.5 px-4 pt-3">
+    // Over the fade below it, which would cut off the ring of its button.
+    <div className="relative z-2 flex items-center justify-between gap-1.5 px-4 pt-3">
       <DialogTitle className="text-sm">{title}</DialogTitle>
       <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label={t.common.close} />}>
         <Icon icon={Cancel01Icon} />
@@ -126,7 +127,7 @@ function PairingCode({ sharing }: { sharing: SharingState }) {
   const problem = pairingProblem(sharing)
   const pairing = sharing.pairing === 'locked' ? null : sharing.pairing
   return (
-    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pt-3 pb-4 pl-4 scrollbar-pr-4">
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pl-4 scrollbar-pr-4 fade-y-4/popover before:-mb-5 after:-mt-4">
       <div className="[container-type:size] flex aspect-square min-h-48 items-center justify-center rounded-lg bg-muted/50 p-6">
         {problem !== null ? (
           <div className="flex flex-col items-center gap-3 text-center" role="alert">

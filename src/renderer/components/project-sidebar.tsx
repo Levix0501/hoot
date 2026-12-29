@@ -88,7 +88,7 @@ function PanelList({ scrollKey, children }: { scrollKey: string; children: React
     <SidebarContent
       ref={listRef}
       // What is scrolled to shows below the title that stays at the top (see `PlaceTitle`).
-      className="min-h-0 flex-1 scroll-pt-6.25 scrollbar-pr-2"
+      className="min-h-0 flex-1 scroll-pt-6.25 scrollbar-pr-2 fade-y-4 before:hidden after:z-20 after:-mt-2"
       data-testid="sidebar-panel-projects"
     >
       {children}

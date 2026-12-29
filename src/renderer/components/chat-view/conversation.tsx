@@ -113,7 +113,7 @@ function Compacted({ summary }: { summary: string }) {
         {chatView.compacted}
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-3">
-        <Prose text={summary} className="max-h-96 overflow-auto rounded-lg border p-3" />
+        <Prose text={summary} className="max-h-96 overflow-auto rounded-lg border px-3 fade-y-3" />
       </CollapsibleContent>
     </Collapsible>
   )
@@ -138,7 +138,7 @@ function Item({
       return <ToolCalls sessionId={sessionId} calls={item.calls} folder={folder} />
     case 'output':
       return (
-        <pre className="chat-code max-h-80" data-user-text="">
+        <pre className="chat-code max-h-80 fade-y-2.5" data-user-text="">
           {item.text}
         </pre>
       )
@@ -224,11 +224,10 @@ export function Conversation({
   }, [sent])
 
   return (
-    // What scrolls out under the message box fades out over it.
-    <div className="@container/conversation relative min-h-0 flex-1 after:pointer-events-none after:absolute after:inset-x-5 after:bottom-0 after:h-5 after:bg-linear-to-t after:from-background">
+    <div className="@container/conversation relative min-h-0 flex-1 fade-y-5 before:absolute before:inset-x-5 after:absolute after:inset-x-5">
       <div
         ref={scroller}
-        className="size-full overflow-y-auto scrollbar-gutter-both"
+        className="size-full scroll-py-5 overflow-y-auto scrollbar-gutter-both"
         onScroll={() => end.current?.scrolled()}
         onWheel={(event) => {
           if (event.deltaY < 0 && scroller.current!.scrollTop > 0) end.current?.leave()

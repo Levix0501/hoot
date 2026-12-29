@@ -118,7 +118,8 @@ export function PlaceTitle({
     <ContextMenu>
       <ContextMenuTrigger
         render={<div />}
-        className="group/menu-item sticky top-0 z-10 bg-sidebar"
+        // The rows fade out under it; high contrast knows no gradients.
+        className="group/menu-item sticky top-0 z-10 forced-colors:bg-sidebar before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-bottom-1 before:-z-1 before:bg-linear-to-b before:from-sidebar before:from-68%"
         data-scroll-scope=""
         data-testid={`${testId}-title`}
       >

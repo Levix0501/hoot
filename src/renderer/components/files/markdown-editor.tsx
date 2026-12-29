@@ -212,8 +212,13 @@ function openPreview(
       NoUnderline,
       CaretAfterMedia,
     ],
-    // The class notra-editor's styles format the document under.
-    editorProps: { attributes: { class: 'notra-content' } },
+    editorProps: {
+      // The caret keeps off the edges, where the text fades out, as it scrolls.
+      scrollThreshold: 40,
+      scrollMargin: 40,
+      // The class notra-editor's styles format the document under.
+      attributes: { class: 'notra-content' },
+    },
     onUpdate: ({ editor: changed }) =>
       useFilesStore.getState().editorChanged(folderId, id, changed.getMarkdown()),
   })
@@ -349,7 +354,10 @@ function MarkdownEditor({
           </Button>
         </Notice>
       )}
-      <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto scrollbar-gutter-stable">
+      <div
+        ref={scroller}
+        className="relative min-h-0 flex-1 overflow-auto scrollbar-gutter-stable fade-y-5 before:-mb-5 after:-mt-5"
+      >
         <NotraEditorView editor={preview.editor} className="min-h-full" />
       </div>
     </div>

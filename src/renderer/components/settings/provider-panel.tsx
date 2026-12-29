@@ -203,7 +203,7 @@ function EditProvider({ provider, onClose }: { provider: Provider; onClose: () =
           />
         </SheetTitle>
       </Header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4 pl-5 scrollbar-pr-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pl-5 scrollbar-pr-5 fade-y-4/popover before:-mb-4 after:-mt-4">
         <ProviderFields
           preset={preset}
           draft={draft}
@@ -266,7 +266,7 @@ function NewProvider({
           />
         </SheetTitle>
       </Header>
-      <div className="min-h-0 flex-1 overflow-y-auto py-4 pl-5 scrollbar-pr-5">
+      <div className="min-h-0 flex-1 overflow-y-auto pl-5 scrollbar-pr-5 fade-y-4/popover">
         <ProviderFields
           preset={preset}
           draft={draft}

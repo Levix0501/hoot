@@ -314,7 +314,7 @@ function ProjectList({ onClose }: { onClose: () => void }) {
         onMouseDown={(event) => event.preventDefault()}
       >
         {/* So high that a line of a longer list is cut off, which shows that there are more. */}
-        <div className="flex max-h-110 min-h-0 scroll-py-1 flex-col overflow-y-auto overscroll-contain p-1">
+        <div className="flex max-h-110 min-h-0 flex-col overflow-y-auto overscroll-contain px-1 fade-y-2/popover before:-mb-1 after:-mt-1">
           {groups.map(({ computer, projects: entries }) =>
             computer === null ? (
               <SortableLines key="" roots={entries.map(({ root }) => root)} onDrag={setDragged}>

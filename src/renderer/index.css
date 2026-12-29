@@ -241,6 +241,41 @@
   padding-right: calc(--spacing(--value(number)) - var(--scrollbar-gutter));
 }
 
+/*
+ * In place of `py-*` on what scrolls up and down: as much room at both ends,
+ * under an overlay that always lies there, so that whatever scrolls by fades
+ * out in it instead of being cut off at the edge. The overlay has the color of
+ * the page, or another one given after a slash: `fade-y-2/popover`.
+ */
+@utility fade-y-* {
+  --fade: var(--background);
+  --fade: --modifier(--color-*);
+  scroll-padding-block: --spacing(--value(number));
+  /* The overlays lie over nothing outside. */
+  isolation: isolate;
+
+  &::before,
+  &::after {
+    content: '';
+    position: sticky;
+    z-index: 1;
+    display: block;
+    flex-shrink: 0;
+    height: --spacing(--value(number));
+    pointer-events: none;
+  }
+
+  &::before {
+    top: 0;
+    background: linear-gradient(var(--fade), transparent);
+  }
+
+  &::after {
+    bottom: 0;
+    background: linear-gradient(transparent, var(--fade));
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

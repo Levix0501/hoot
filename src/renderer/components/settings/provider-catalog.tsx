@@ -183,7 +183,7 @@ export function PresetPicker({
           data-testid="add-provider-search"
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto py-2 pl-3 scrollbar-pr-3">
+      <div className="min-h-0 flex-1 overflow-y-auto pl-3 scrollbar-pr-3 fade-y-4/popover before:-mb-2 after:-mt-2">
         {sections.map((section) => (
           <div key={section.id} className="pb-1">
             <SectionTitle>{t.settings.providers.groups[section.id]}</SectionTitle>

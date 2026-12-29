@@ -56,7 +56,7 @@ function Card({
       data-testid="chat-ask"
     >
       {children && (
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pt-4 pb-1 pl-4 scrollbar-pr-4">
+        <div className="-mb-2 flex min-h-0 flex-col gap-3 overflow-y-auto pl-4 scrollbar-pr-4 fade-y-3 before:-mb-2 after:-mt-3">
           {children}
         </div>
       )}
@@ -271,7 +271,7 @@ function Question({
         </RadioGroup>
       )}
       {preview !== undefined && preview !== null && (
-        <pre className="chat-code max-h-72" data-user-text="">
+        <pre className="chat-code max-h-72 fade-y-2.5" data-user-text="">
           {preview}
         </pre>
       )}

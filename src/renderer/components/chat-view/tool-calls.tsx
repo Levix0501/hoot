@@ -98,7 +98,7 @@ function Code({ text, name }: { text: string; name: string }) {
     colorCode(code.current!, getFiletypeFromFileName(name))
   }, [text, name])
   return (
-    <pre className="chat-code max-h-80">
+    <pre className="chat-code max-h-80 fade-y-2.5">
       <code ref={code} data-user-text="" />
     </pre>
   )
@@ -165,7 +165,7 @@ function Part({ part }: { part: ToolPart }) {
     case 'edit':
     case 'patch':
       return (
-        <div className="max-h-96 overflow-auto rounded-lg border">
+        <div className="max-h-96 overflow-auto rounded-lg border fade-y-3 before:-mb-3 after:-mt-3">
           {part.kind === 'edit' ? (
             <Edit name={part.name} before={part.before} after={part.after} />
           ) : (
@@ -176,14 +176,19 @@ function Part({ part }: { part: ToolPart }) {
     case 'output':
       return (
         <pre
-          className={cn('chat-code max-h-80', part.failed && 'text-destructive')}
+          className={cn('chat-code max-h-80 fade-y-2.5', part.failed && 'text-destructive')}
           data-user-text=""
         >
           {part.text}
         </pre>
       )
     case 'prose':
-      return <Prose text={part.text} className="max-h-96 overflow-auto rounded-lg border p-3" />
+      return (
+        <Prose
+          text={part.text}
+          className="max-h-96 overflow-auto rounded-lg border px-3 fade-y-3"
+        />
+      )
     case 'answers':
       return (
         <dl className="flex flex-col gap-2 rounded-lg border p-3 text-sm" data-user-text="">

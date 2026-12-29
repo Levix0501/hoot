@@ -146,11 +146,11 @@ export function ProjectPicker({
           <ProjectSearch aimed={aimed} onAim={aim} />
         </label>
         <ComboboxSeparator className="mx-3 my-0" />
-        <ComboboxList className="flex max-h-none min-h-0 flex-col overflow-visible p-0">
+        <ComboboxList className="flex max-h-none min-h-0 flex-col overflow-visible p-0 before:hidden after:hidden">
           {(group: ProjectGroup) =>
             group.value === 'projects' ? (
               <ComboboxGroup key="projects" items={group.items} className="flex min-h-0 flex-col">
-                <div className="max-h-63 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1">
+                <div className="max-h-63 min-h-0 overflow-y-auto overscroll-contain px-1 fade-y-2/popover before:-mb-1 after:-mt-1">
                   <ComboboxCollection>
                     {(option: ProjectOption) => (
                       <ComboboxItem

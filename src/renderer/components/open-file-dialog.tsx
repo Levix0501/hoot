@@ -135,7 +135,7 @@ function FileFinder({ folder, onPick }: { folder: PanelFolder; onPick: (path: st
         id={id}
         role="listbox"
         aria-label={t.newTab.openFile}
-        className="h-84 scroll-py-2 overflow-y-auto py-2 pl-2 scrollbar-pr-2"
+        className="h-84 overflow-y-auto pl-2 scrollbar-pr-2 fade-y-2/popover"
       >
         {listed.map(({ path, folder: shownFolder }, index) => (
           <div

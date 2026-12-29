@@ -167,9 +167,14 @@
   white-space: pre;
 }
 
-/* All of it is in sight, as what the agent asks to be allowed has to be. */
+/*
+ * All of it is in sight, as what the agent asks to be allowed has to be. The
+ * fades at its ends (`fade-y-*`), in the color of the box, are the room there.
+ */
 .chat-code {
+  --fade: color-mix(in srgb, var(--foreground) 4%, var(--background));
   overflow-wrap: anywhere;
+  padding-block: 0;
   white-space: pre-wrap;
 }
 

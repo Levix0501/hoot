@@ -214,7 +214,7 @@ export function SkillsPage() {
         <nav
           aria-label={t.settings.nav.skills}
           onKeyDown={onKeyDown}
-          className="min-h-0 flex-1 overflow-y-auto pt-1 pb-3 pl-2 scrollbar-pr-2"
+          className="min-h-0 flex-1 overflow-y-auto pl-2 scrollbar-pr-2 fade-y-4 before:h-1 after:z-20 after:-mt-1"
           data-testid="skills-list"
         >
           {groups.map(({ place, entries: its }) => (
@@ -224,7 +224,7 @@ export function SkillsPage() {
               className="mb-3"
               data-testid={`skills-of-${place.id}`}
             >
-              <h2 className="sticky top-0 z-10 flex h-8 items-center gap-2 bg-background px-2 text-xs">
+              <h2 className="sticky top-0 z-10 flex h-8 items-center gap-2 bg-linear-to-b from-background from-75% px-2 text-xs forced-colors:bg-background">
                 <PlaceMark place={place} />
                 <PlaceName place={place} className="font-semibold" />
               </h2>

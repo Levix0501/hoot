@@ -52,7 +52,7 @@ export function CommandMenu({
       id={id}
       role="listbox"
       aria-label={chatView.commands}
-      className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-73 scroll-py-1 overflow-y-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-md [--scrollbar-gutter:8px]"
+      className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-73 overflow-y-auto rounded-xl border bg-popover px-1 text-popover-foreground fade-y-2/popover scroll-py-1 before:-mb-1 after:-mt-1 shadow-md [--scrollbar-gutter:8px]"
       data-testid="chat-commands"
     >
       {commands.map((command, index) => (
@@ -62,7 +62,7 @@ export function CommandMenu({
           id={commandRowId(id, index)}
           role="option"
           aria-selected={index === active}
-          className="flex h-8 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-[0.8125rem] aria-selected:bg-accent"
+          className="relative flex h-8 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-[0.8125rem] aria-selected:z-2 aria-selected:bg-accent"
           onMouseMove={() => onActive(index)}
           // The keyboard stays where the message is written.
           onMouseDown={(event) => event.preventDefault()}

@@ -102,8 +102,8 @@ export function ScheduledList({
   }
 
   return (
-    <div className="@container/deck min-h-0 flex-1 overflow-y-auto pl-6 scrollbar-pr-6">
-      <div className="mx-auto w-full max-w-5xl pt-6 pb-10">
+    <div className="@container/deck min-h-0 flex-1 overflow-y-auto pl-6 scrollbar-pr-6 fade-y-5">
+      <div className="mx-auto w-full max-w-5xl pt-1 pb-5">
         <ScheduledHeader
           listing={listing}
           onChange={onList}

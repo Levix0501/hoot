@@ -30,6 +30,7 @@ import {
   type RefObject,
 } from 'react'
 import { diffFontMetrics, workChangesHeaderHeight } from '../../../shared/fonts'
+import { TREE_FADES_CSS } from '../../files/folder-tree'
 import { api } from '../../lib/api'
 import { translateDiff } from '../../lib/code-words'
 import { useMessages } from '../../lib/messages'
@@ -658,7 +659,7 @@ function Diffs({
       items={items}
       options={options}
       disableWorkerPool
-      className="min-h-0 min-w-0 flex-1 overflow-auto"
+      className="min-h-0 min-w-0 flex-1 overflow-auto fade-y-4 before:hidden after:-mt-4"
       renderCustomHeader={(entry) => {
         const file = byPath.get(entry.id)
         return file === undefined ? null : (
@@ -703,7 +704,7 @@ function FileHeader({
   return (
     <div
       className={cn(
-        'group/file flex w-full items-center gap-2 border-b bg-background ps-3 pe-2 font-sans text-[0.8125rem]/5 text-foreground shadow-[0_-1px_0_var(--border)] select-none',
+        'group/file relative flex w-full items-center gap-2 border-b bg-background ps-3 pe-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:mt-px after:h-2 after:bg-linear-to-b after:from-background font-sans text-[0.8125rem]/5 text-foreground shadow-[0_-1px_0_var(--border)] select-none',
         lines ? 'cursor-pointer' : 'cursor-default',
         COUNT_COLORS,
       )}
@@ -810,6 +811,7 @@ const CHANGES_TREE_STYLE = {
  */
 const TREE_CSS = `
 ${scrollbarCss}
+${TREE_FADES_CSS}
 [data-item-section="git"] {
   display: none;
 }

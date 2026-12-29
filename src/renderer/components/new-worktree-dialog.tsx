@@ -797,7 +797,7 @@ function NewWorktreeForm({
 
       {advancedOpen && (
         <div
-          className="max-h-[40vh] overflow-y-auto border-t py-3 pl-4 scrollbar-pr-4"
+          className="max-h-[40vh] overflow-y-auto border-t pl-4 scrollbar-pr-4 fade-y-3/popover"
           data-testid="worktree-advanced"
         >
           {options === null ? (

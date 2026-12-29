@@ -67,7 +67,7 @@ function ExtensionSwitches() {
   const t = useMessages()
   const extensions = useExtensions()
   return (
-    <div className="flex max-h-96 min-h-0 flex-col overflow-y-auto p-1">
+    <div className="flex max-h-96 min-h-0 flex-col overflow-y-auto px-1 fade-y-2/popover before:-mb-1 after:-mt-1">
       {extensions?.map((extension) => (
         <label key={extension.id} className={ROW}>
           <ExtensionIcon icon={extension.icon} />
@@ -236,7 +236,7 @@ export function ExtensionsMenu({ tab }: { tab: BrowserTab }) {
         )}
         {size === null && !managing && (
           <>
-            <div className="flex max-h-96 min-h-0 flex-col overflow-y-auto p-1">
+            <div className="flex max-h-96 min-h-0 flex-col overflow-y-auto px-1 fade-y-2/popover before:-mb-1 after:-mt-1">
               {buttons.map((button) => (
                 <ExtensionRow
                   key={button.id}

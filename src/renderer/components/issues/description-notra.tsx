@@ -313,8 +313,9 @@ export default function DescriptionNotra({
       immediatelyRender: false,
       shouldRerenderOnTransaction: false,
       editorProps: {
-        // On a page, what is written keeps off its edges as it scrolls.
-        ...(large && { scrollThreshold: 40, scrollMargin: 40 }),
+        // The caret keeps off the edges, where the text fades out, as it scrolls.
+        scrollThreshold: 40,
+        scrollMargin: 40,
         attributes: {
           // The class notra-editor's styles format the document under.
           class: 'notra-content',

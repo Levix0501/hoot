@@ -127,7 +127,7 @@ function SettingsNavigation({
         aria-label={t.sidebar.settings}
         data-testid="settings-navigation"
         className={cn(
-          'flex w-52 shrink-0 flex-col gap-2 overflow-y-auto border-r bg-sidebar py-2.5 pl-2 text-sidebar-foreground scrollbar-pr-2 sidebar-colors',
+          'flex w-52 shrink-0 flex-col gap-2 overflow-y-auto border-r bg-sidebar pl-2 text-sidebar-foreground scrollbar-pr-2 sidebar-colors fade-y-2.5 before:-mb-2 after:-mt-2',
           '@max-2xl/settings:absolute @max-2xl/settings:inset-y-0 @max-2xl/settings:left-0 @max-2xl/settings:z-20 @max-2xl/settings:shadow-xl @max-2xl/settings:transition-transform @max-2xl/settings:duration-150',
           !mobileOpen &&
             '@max-2xl/settings:-translate-x-full @max-2xl/settings:pointer-events-none',

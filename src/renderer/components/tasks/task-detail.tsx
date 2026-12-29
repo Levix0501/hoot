@@ -293,8 +293,8 @@ export function TaskDetail({ item }: { item: WorkItem }) {
       </div>
       <div
         className={cn(
-          'min-h-0 overflow-y-auto pl-10 scrollbar-pr-10 @max-[40rem]/task:pl-6 @max-[40rem]/task:scrollbar-pr-6',
-          agentShown ? 'pt-4 pb-5' : 'flex-1 cursor-text pt-6 pb-12',
+          'min-h-0 overflow-y-auto pl-10 scrollbar-pr-10 fade-y-4 @max-[40rem]/task:pl-6 @max-[40rem]/task:scrollbar-pr-6',
+          agentShown ? 'after:mt-1' : 'flex-1 cursor-text before:mb-2 after:mt-8',
         )}
         // A press under what is written writes at its end.
         onMouseDown={(event) => {

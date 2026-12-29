@@ -819,7 +819,7 @@ function EditPanel({
         </SheetTitle>
         <AgentSwitch agent={agent} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto py-4 pl-3 scrollbar-pr-3">
+      <div className="min-h-0 flex-1 overflow-y-auto pl-3 scrollbar-pr-3 fade-y-4/popover">
         <PanelFields
           draft={shown}
           command={saved}
@@ -924,7 +924,7 @@ function NewPanel({
           />
         </SheetTitle>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto py-4 pl-3 scrollbar-pr-3">
+      <div className="min-h-0 flex-1 overflow-y-auto pl-3 scrollbar-pr-3 fade-y-4/popover">
         <PanelFields draft={shown} command={shown} state={state} onChange={setDraft} />
       </div>
       <div className="flex items-center justify-end gap-2 border-t px-5 py-3">

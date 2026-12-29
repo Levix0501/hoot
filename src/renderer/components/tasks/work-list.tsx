@@ -233,7 +233,7 @@ export function WorkList({
       </div>
       <div
         ref={scroller}
-        className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pb-6 pl-2 scrollbar-pr-2"
+        className="-mt-1.5 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pl-2 scrollbar-pr-2 fade-y-4 before:-mb-5"
         {...{ [WORK_SCROLL]: '' }}
         data-testid="work-scroll"
       >

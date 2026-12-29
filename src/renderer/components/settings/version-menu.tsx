@@ -322,7 +322,7 @@ export function VersionMenu({
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent
                 ref={revealChecked}
-                className="max-h-[min(20rem,var(--available-height))] w-auto min-w-60"
+                className="max-h-[min(20rem,var(--available-height))] w-auto min-w-60 py-0 fade-y-2/popover before:-mb-1 after:-mt-1"
                 data-testid={`agent-versions-${id}`}
               >
                 <DropdownMenuRadioGroup value={selected} onValueChange={pick}>

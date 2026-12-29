@@ -201,18 +201,17 @@ import {
   type ShownSides,
 } from './row-sides'
 import { showScheduledTask } from './scheduled-view-store'
-import {
-  CHAT_TABS,
-  lastShownFirst,
-  relativeSession,
-  sidebarOrder,
-  tabKey,
-  tabStrip,
-} from './session-order'
+import { CHAT_TABS, lastShownFirst, relativeSession, tabKey, tabStrip } from './session-order'
 import { leaveTaskForm, showBesideTasks } from './tasks-view-store'
 import { sidebarDocks, windowColumns, type Floating } from './window-columns'
 import { startWorkQueue } from './work-queue-store'
-import { asMade, sessionsAsMade, worktreeRows, type WorktreeRow } from './worktree-rows'
+import {
+  asMade,
+  sessionsAsMade,
+  sidebarOrder,
+  worktreeRows,
+  type WorktreeRow,
+} from './worktree-rows'
 
 /** The pages of the settings, in the order the settings list them. */
 export type SettingsSection =
@@ -898,11 +897,8 @@ export interface AppState {
    * from (see `pageOfProject`).
    */
   showSidebarProject(root: string): void
-  /**
-   * Shows the page a session is started from on the left of the row of a
-   * project's own folder, by the project's root.
-   */
-  showStart(root: string): void
+  /** Shows the page a session is started from in a folder, on the left of the folder's row. */
+  showStart(folder: PanelFolder): void
   /** Closes a session, as its × does (see `closeSession`). */
   requestCloseSession(id: string): void
   /**
@@ -1897,8 +1893,8 @@ type NamesState = Pick<
  * The name of its own that an open session's worktree has, such as the title
  * of its issue (see `worktreeTitle`), where the session goes by it, as the
  * one made first of those there does, open or closed, whose row in the
- * sidebar is the worktree's first (see `projectRows`); `null` for a session
- * that goes by its own name.
+ * sidebar is the first under the worktree's branch (see `projectBranches`);
+ * `null` for a session that goes by its own name.
  */
 export function worktreeNameOf(state: NamesState, session: UiSession): string | null {
   const { projectRoot, worktreePath } = session
@@ -2174,11 +2170,11 @@ function ownSessionTabs({ layouts, rowSides }: Rows): string[] {
   ]
 }
 
-/** Every open session in switch order, which is that of their rows in the sidebar (see `projectRows`). */
+/** Every open session in switch order, which is that of their rows in the sidebar. */
 export function orderedSessions(
-  state: Pick<AppState, 'projects' | 'sessions' | 'savedSessions'>,
+  state: Pick<AppState, 'projects' | 'sessions' | 'savedSessions' | 'worktrees' | 'knownWorktrees'>,
 ): UiSession[] {
-  return sidebarOrder(state.projects, asMade(state.sessions, state.savedSessions))
+  return sidebarOrder(state.projects, state, state.worktrees, state.knownWorktrees)
 }
 
 /**
@@ -5272,8 +5268,8 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (floating !== null) set({ floating })
     },
 
-    showStart(root) {
-      showPage(startPage(rowFolder(root, root)))
+    showStart(folder) {
+      showPage(startPage(folder))
     },
 
     requestCloseSession(id) {

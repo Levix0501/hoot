@@ -1,61 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHATS_FOLDER } from '../../shared/files'
-import {
-  CHAT_TABS,
-  lastShownFirst,
-  relativeSession,
-  sidebarOrder,
-  tabKey,
-  tabStrip,
-} from './session-order'
-
-const project = (root: string) => ({
-  id: root.charCodeAt(1),
-  root,
-  name: root.slice(1),
-  icon: null,
-})
-
-describe('sidebarOrder', () => {
-  it('groups sessions by project in list order, then by start order', () => {
-    const sessions = [
-      { id: 'h1', projectRoot: '/H', worktreePath: null },
-      { id: 'g1', projectRoot: '/G', worktreePath: null },
-      { id: 'h2', projectRoot: '/H', worktreePath: null },
-      { id: 'g2', projectRoot: '/G', worktreePath: null },
-    ]
-    expect(
-      sidebarOrder([project('/G'), project('/H')], sessions).map((session) => session.id),
-    ).toEqual(['g1', 'g2', 'h1', 'h2'])
-    expect(
-      sidebarOrder([project('/H'), project('/G')], sessions).map((session) => session.id),
-    ).toEqual(['h1', 'h2', 'g1', 'g2'])
-  })
-
-  it('keeps the order of the sessions of a project, whichever of its folders they are in', () => {
-    const sessions = [
-      { id: 's1', projectRoot: '/G', worktreePath: '/W/G/b-tree' },
-      { id: 's2', projectRoot: '/G', worktreePath: null },
-      { id: 's3', projectRoot: '/O', worktreePath: null },
-      { id: 's4', projectRoot: '/G', worktreePath: '/W/G/a-tree' },
-      { id: 's5', projectRoot: '/G', worktreePath: '/W/G/b-tree' },
-    ]
-    expect(
-      sidebarOrder([project('/G'), project('/O')], sessions).map((session) => session.id),
-    ).toEqual(['s1', 's2', 's4', 's5', 's3'])
-  })
-
-  it("puts those of other computers' projects, which the list does not have, last", () => {
-    const sessions = [
-      { id: 'r1', projectRoot: '/R' },
-      { id: 'g1', projectRoot: '/G' },
-    ]
-    expect(sidebarOrder([project('/G')], sessions).map((session) => session.id)).toEqual([
-      'g1',
-      'r1',
-    ])
-  })
-})
+import { CHAT_TABS, lastShownFirst, relativeSession, tabKey, tabStrip } from './session-order'
 
 describe('relativeSession', () => {
   const order = ['s1', 's2', 's3']

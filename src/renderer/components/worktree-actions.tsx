@@ -12,38 +12,27 @@ import { Button } from './ui/button'
 /** The class of a button in a row of the sidebar: 20px high, a size under the Tasks page's. */
 const SMALL = 'h-5 rounded-[5px] px-2 text-xs [&_svg:not([class*=size-])]:size-3'
 
-/** The room a worktree's row leaves under its branch for its line of buttons (see `WorktreeActions`). */
-export function WorktreeActionsRoom() {
-  return <span aria-hidden className="mt-1 h-5 shrink-0" />
-}
-
 /**
- * What a worktree's row offers once it has something for the user to take
- * over (`ready`, see `useReadyWork`), on a line of their own under its
- * branch, where its text starts, over the room the row leaves for them (see
- * `WorktreeActionsRoom`), away from its own buttons: Merge, as the Tasks
- * page's (see `MergeMenu`), and Review, which shows the worktree's changes in
- * their tab (see `ChangesPage`), saying how many lines the files it changed
- * add and remove; and once that is merged, Done instead (see `DoneButton`).
+ * What a worktree offers in the sidebar once it has something for the user to
+ * take over (`ready`, see `useReadyWork`), on a line under its sessions:
+ * Merge, as the Tasks page's (see `MergeMenu`), and Review, which shows the
+ * worktree's changes in their tab (see `ChangesPage`), saying how many lines
+ * the files it changed add and remove; and once that is merged, Done instead
+ * (see `DoneButton`).
  */
 export function WorktreeActions({
   projectRoot,
   worktreePath,
   ready,
-  className,
 }: {
   projectRoot: string
   worktreePath: string
   ready: ReadyWork
-  className?: string
 }) {
   const t = useMessages()
   const showChanges = useAppStore((state) => state.showChanges)
   return (
-    <span
-      className={cn('absolute bottom-[5px] left-[44px] flex items-center gap-1.5', className)}
-      data-testid="worktree-actions"
-    >
+    <div className="flex items-center gap-1.5 pt-1 pb-0.5 pl-2" data-testid="worktree-actions">
       {ready === 'merged' ? (
         <DoneButton
           projectRoot={projectRoot}
@@ -71,6 +60,6 @@ export function WorktreeActions({
           </Button>
         </>
       )}
-    </span>
+    </div>
   )
 }

@@ -140,6 +140,14 @@ function atRest(session: StateSource): SessionState {
   return session.unread ? 'done' : 'idle'
 }
 
+/**
+ * Whether a state has nothing to tell the user: the session runs, and its
+ * program is idle, or does not tell what it does.
+ */
+export function isQuiet(state: SessionState): boolean {
+  return state === 'idle' || state === 'running'
+}
+
 /** What changes about where a session's state comes from. */
 export type StateChange = Partial<
   Pick<

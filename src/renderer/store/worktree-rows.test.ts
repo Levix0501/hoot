@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { WorktreeInfo } from '../../shared/worktrees'
-import { asMade, listedSessions, projectRows, worktreeRows } from './worktree-rows'
+import {
+  asMade,
+  listedSessions,
+  projectBranches,
+  sidebarOrder,
+  worktreeRows,
+} from './worktree-rows'
 
 const worktree = (path: string, displayName: string, changes: Partial<WorktreeInfo> = {}) => ({
   path,
@@ -86,7 +92,14 @@ const opened = (saved: ReturnType<typeof kept>, createdAt = saved.createdAt) => 
   worktreePath: saved.worktreePath,
 })
 
-describe('projectRows', () => {
+/** The branches, by what they are checked out in, each with the keys of its sessions. */
+const outline = (branches: ReturnType<typeof projectBranches>) =>
+  branches.map(({ worktree: checkout, sessions }) => [
+    checkout?.path ?? null,
+    sessions.map(({ key }) => key),
+  ])
+
+describe('projectBranches', () => {
   const a = kept('a', 10, '/w/a')
   const b = kept('b', 20)
   const c = kept('c', 30, '/w/c')
@@ -96,91 +109,158 @@ describe('projectRows', () => {
     worktree('/w/c', 'c-tree', { createdAt: 29 }),
     worktree('/w/a', 'a-tree', { createdAt: 9 }),
   ]
-  /** The rows while `sessions` are open. */
-  const rowsWith = (...sessions: ReturnType<typeof opened>[]) =>
-    projectRows(sessions, saved, listed, {})
+  /** The branches while `sessions` are open. */
+  const branchesWith = (...sessions: ReturnType<typeof opened>[]) =>
+    projectBranches(sessions, saved, listed, {})
 
-  it('has a row for each session as they were made, the oldest first, whichever folder it is in', () => {
-    const rows = rowsWith(opened(d), opened(b))
-    expect(rows.map((row) => [row.key, row.worktree?.path, row.open?.id, row.closed?.id])).toEqual([
-      ['a', '/w/a', undefined, 'a'],
-      ['b', undefined, 'open-b', undefined],
-      ['c', '/w/c', undefined, 'c'],
-      ['d', '/w/a', 'open-d', undefined],
+  it("has the project's own folder first, then its worktrees and their sessions as they were made", () => {
+    const branches = branchesWith(opened(d), opened(b))
+    expect(outline(branches)).toEqual([
+      [null, ['b']],
+      ['/w/a', ['a', 'd']],
+      ['/w/c', ['c']],
     ])
+    expect(branches[1]).toMatchObject({
+      worktree: listed[1],
+      sessions: [
+        { open: null, closed: a },
+        { open: { id: 'open-d' }, closed: null },
+      ],
+    })
   })
 
-  it('leaves each row where it is as sessions close and open again', () => {
-    for (const rows of [
-      rowsWith(opened(a), opened(b), opened(c), opened(d)),
-      rowsWith(opened(b), opened(d)),
-      rowsWith(),
-      rowsWith(opened(d, 90), opened(c, 91), opened(b, 92), opened(a, 93)),
+  it('leaves everything where it is as sessions close and open again', () => {
+    for (const branches of [
+      branchesWith(opened(a), opened(b), opened(c), opened(d)),
+      branchesWith(opened(b), opened(d)),
+      branchesWith(),
+      branchesWith(opened(d, 90), opened(c, 91), opened(b, 92), opened(a, 93)),
     ]) {
-      expect(rows.map(({ key }) => key)).toEqual(['a', 'b', 'c', 'd'])
+      expect(outline(branches)).toEqual([
+        [null, ['b']],
+        ['/w/a', ['a', 'd']],
+        ['/w/c', ['c']],
+      ])
     }
   })
 
-  it('leaves those made at the same moment in one order', () => {
+  it('leaves sessions made at the same moment in one order', () => {
     const [y, x, z] = [kept('y', 10), kept('x', 10), kept('z', 10)]
     for (const sessions of [[], [opened(z), opened(y)], [opened(x)]]) {
-      const rows = projectRows(sessions, [y, x, z], [], {})
-      expect(rows.map(({ key }) => key)).toEqual(['x', 'y', 'z'])
+      const branches = projectBranches(sessions, [y, x, z], [], {})
+      expect(outline(branches)).toEqual([[null, ['x', 'y', 'z']]])
     }
   })
 
   it('puts a session Hoot does not keep, such as a Terminal session, by when it was started', () => {
-    const rows = rowsWith({ ...open('terminal', 25), worktreePath: '/w/c' })
-    expect(rows.map((row) => [row.key, row.first])).toEqual([
-      ['a', true],
-      ['b', false],
-      ['terminal', true],
-      ['c', false],
-      ['d', false],
-    ])
+    const branches = branchesWith({ ...open('terminal', 25), worktreePath: '/w/c' })
+    expect(outline(branches)[2]).toEqual(['/w/c', ['terminal', 'c']])
   })
 
-  it('has the session of a worktree made first stand for it, open or closed', () => {
-    for (const rows of [
-      rowsWith(opened(a), opened(b), opened(c), opened(d)),
-      rowsWith(opened(d)),
-      rowsWith(),
-    ]) {
-      expect(rows.filter(({ first }) => first).map(({ key }) => key)).toEqual(['a', 'c'])
-    }
-  })
-
-  it('has a row for a worktree without sessions, by when it was made', () => {
+  it('has every branch, also those without sessions', () => {
+    expect(outline(projectBranches([], [], undefined, {}))).toEqual([[null, []]])
     const empty = worktree('/w/empty', 'empty', { createdAt: 25 })
-    const rows = projectRows([], saved, [...listed, empty], {})
-    expect(rows.map(({ key }) => key)).toEqual(['a', 'b', '/w/empty', 'c', 'd'])
-    expect(rows[2]).toMatchObject({ worktree: empty, first: true, open: null, closed: null })
+    expect(outline(projectBranches([], saved, [empty, ...listed], {}))).toEqual([
+      [null, ['b']],
+      ['/w/a', ['a', 'd']],
+      ['/w/empty', []],
+      ['/w/c', ['c']],
+    ])
   })
 
-  it('has none for the closed sessions of a worktree that is gone, unless one is open in it', () => {
+  it('leaves a worktree whose folder is missing where it was, though not known when it was made', () => {
+    const missing = worktree('/w/c', 'c-tree', { createdAt: 0, missing: true })
+    const later = worktree('/w/later', 'later', { createdAt: 50 })
+    const branches = projectBranches([], saved, [later, listed[1]!, missing], {})
+    expect(outline(branches).map(([path]) => path)).toEqual([null, '/w/a', '/w/c', '/w/later'])
+  })
+
+  it('has none for a worktree that is gone, nor its closed sessions, unless one is open in it', () => {
     const there = listed.filter(({ path }) => path !== '/w/a')
-    const without = projectRows([], saved, there, {})
-    expect(without.map((row) => [row.key, row.worktree?.missing])).toEqual([
-      ['b', undefined],
-      ['c', false],
+    expect(outline(projectBranches([], saved, there, {}))).toEqual([
+      [null, ['b']],
+      ['/w/c', ['c']],
     ])
-    const withOne = projectRows([opened(d)], saved, there, {})
-    expect(withOne.map((row) => [row.key, row.worktree?.missing])).toEqual([
-      ['a', true],
-      ['b', undefined],
-      ['c', false],
-      ['d', true],
+    const branches = projectBranches([opened(d)], saved, there, {})
+    expect(outline(branches)).toEqual([
+      [null, ['b']],
+      ['/w/a', ['a', 'd']],
+      ['/w/c', ['c']],
+    ])
+    expect(branches[1]?.worktree?.missing).toBe(true)
+  })
+
+  it('waits for the worktrees to be read with the closed sessions in them', () => {
+    expect(outline(projectBranches([], saved, undefined, {}))).toEqual([[null, ['b']]])
+    expect(outline(projectBranches([opened(c)], saved, undefined, {}))).toEqual([
+      [null, ['b']],
+      ['/w/c', ['c']],
+    ])
+  })
+})
+
+/** An open session of a project, in a worktree, or without one, in the project's own folder. */
+const at = (id: string, createdAt: number, projectRoot: string, worktreePath?: string) => ({
+  ...open(id, createdAt),
+  projectRoot,
+  worktreePath: worktreePath ?? null,
+})
+
+/** The ids of sessions Hoot does not keep in the sidebar's order. */
+const order = (
+  roots: readonly string[],
+  sessions: ReturnType<typeof at>[],
+  worktrees: Record<string, WorktreeInfo[]> = {},
+) =>
+  ids(
+    sidebarOrder(
+      roots.map((root) => ({ root })),
+      { sessions, savedSessions: [] },
+      worktrees,
+      {},
+    ),
+  )
+
+describe('sidebarOrder', () => {
+  it('goes by project in the order of the list, then by when each was made', () => {
+    const sessions = [at('h1', 1, '/H'), at('g2', 4, '/G'), at('h2', 3, '/H'), at('g1', 2, '/G')]
+    expect(order(['/G', '/H'], sessions)).toEqual(['g1', 'g2', 'h1', 'h2'])
+    expect(order(['/H', '/G'], sessions)).toEqual(['h1', 'h2', 'g1', 'g2'])
+  })
+
+  it("goes by branch in a project, its own folder's first", () => {
+    const sessions = [
+      at('s1', 1, '/G', '/W/G/b-tree'),
+      at('s2', 2, '/G'),
+      at('s3', 3, '/O'),
+      at('s4', 4, '/G', '/W/G/a-tree'),
+      at('s5', 5, '/G', '/W/G/b-tree'),
+    ]
+    const worktrees = {
+      '/G': [
+        worktree('/W/G/a-tree', 'a-tree', { createdAt: 3 }),
+        worktree('/W/G/b-tree', 'b-tree', { createdAt: 1 }),
+      ],
+    }
+    expect(order(['/G', '/O'], sessions, worktrees)).toEqual(['s2', 's1', 's5', 's4', 's3'])
+  })
+
+  it('goes by when Hoot first kept a saved session, not by when it was opened again', () => {
+    const projectRoot = '/G'
+    const [first, second] = [kept('a', 10), kept('b', 20)]
+    const sessions = [
+      { ...opened(second), projectRoot },
+      { ...opened(first, 90), projectRoot },
+    ]
+    const savedSessions = [first, second].map((saved) => ({ ...saved, projectRoot }))
+    expect(ids(sidebarOrder([{ root: '/G' }], { sessions, savedSessions }, {}, {}))).toEqual([
+      'open-a',
+      'open-b',
     ])
   })
 
-  it('has one for every session, without its worktree, while the worktrees have not been read', () => {
-    const rows = projectRows([], saved, undefined, {})
-    expect(rows.map((row) => [row.key, row.worktree, row.first])).toEqual([
-      ['a', null, false],
-      ['b', null, false],
-      ['c', null, false],
-      ['d', null, false],
-    ])
+  it("puts those of other computers' projects, which the list does not have, last", () => {
+    expect(order(['/G'], [at('r1', 1, '/R'), at('g1', 2, '/G')])).toEqual(['g1', 'r1'])
   })
 })
 

@@ -3,28 +3,8 @@ import { useMessages } from '../lib/messages'
 import { cn } from '../lib/utils'
 import { useAppStore, type UiSession } from '../store/app-store'
 import { Icon } from './icon'
+import { FIRST_BUTTON } from './place-row'
 import { SidebarMenuAction } from './ui/sidebar'
-
-/**
- * Room at the end of a session's name in the sidebar for its row's buttons
- * while they show: its close or its archive button, or both. It takes back
- * the gap before it, so that the first of them stands 6px after the name, as
- * a worktree's do (see `ButtonsRoom`). The rest of the time there is none,
- * and the name runs on to the row's end.
- */
-export function SessionButtonsRoom({ both = false }: { both?: boolean }) {
-  return (
-    <span
-      className={cn(
-        '-ml-1.5 w-0 shrink-0',
-        both
-          ? 'group-hover/menu-item:w-11.5 group-has-focus-visible/menu-item:w-11.5'
-          : 'group-hover/menu-item:w-5.5 group-has-focus-visible/menu-item:w-5.5',
-      )}
-      aria-hidden
-    />
-  )
-}
 
 /**
  * The close button of an open session's row in the sidebar, at its right end:
@@ -49,8 +29,7 @@ export function SessionCloseButton({
     <SidebarMenuAction
       showOnHover
       // The button pointed at stands out on the highlighted row. In the middle
-      // of a row 30px high, which is as high as the name's line with the
-      // padding around it: 1px higher than shadcn puts the actions of a row.
+      // of a row 30px high: 1px higher than shadcn puts the actions of a row.
       className={cn(
         'top-1.25 hover:bg-sidebar-foreground/10 peer-data-[size=default]/menu-button:top-1.25',
         className,
@@ -94,7 +73,7 @@ export function SessionArchiveButton({
       showOnHover
       className={cn(
         'top-1.25 hover:bg-sidebar-foreground/10 peer-data-[size=default]/menu-button:top-1.25',
-        open && 'right-7',
+        open && FIRST_BUTTON,
         className,
       )}
       // Pressing it leaves the keyboard focus where it is, as in a terminal.

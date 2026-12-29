@@ -6,13 +6,20 @@ import { useMessages } from '../lib/messages'
 import { sessionsCalling, slidingRows, type SlidingRow } from '../lib/needs-you'
 import { sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
-import { openSessionIds, shownSessionName, useAppStore, type UiSession } from '../store/app-store'
+import {
+  openSessionIds,
+  shownSessionName,
+  useAppStore,
+  worktreeNameOf,
+  type UiSession,
+} from '../store/app-store'
 import { useIssueProjects } from './issues/use-issue-projects'
-import { PLACE_ROW, TWO_LINES } from './project-item'
+import { PLACE_ROW } from './place-row'
 import { ScrollingText } from './scrolling-text'
 import { SavedSessionMenu, SessionMenu } from './session-menus'
 import { StateLight } from './state-light'
 import { TimeAgo } from './time-ago'
+import { ToolIcon } from './tool-icon'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import {
   SidebarGroup,
@@ -110,14 +117,16 @@ export function NeedsYouLight() {
 }
 
 /**
- * The row of a session that calls for the user: its light and its name, which
- * scrolls, cut off, while the pointer is on the row (see `ScrollingText`),
- * and under it its project, and how long the session has called. A click
- * shows the session; its context menu is that of its other rows.
+ * The row of a session that calls for the user: its agent's icon, its name,
+ * which scrolls, cut off, while the pointer is on the row (see
+ * `ScrollingText`), and at the row's end its light, as in its other row; and
+ * under them its project, and how long the session has called. A click shows
+ * the session; its context menu is that of its other row.
  */
 function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Caller>['motion'] }) {
   const selectSession = useAppStore((state) => state.selectSession)
   const { session, name, project } = caller
+  const renames = useAppStore((app) => worktreeNameOf(app, session) === null)
   const state = sessionState(session)
   return (
     <ContextMenu>
@@ -132,7 +141,7 @@ function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Call
       >
         <SidebarMenuButton
           render={<button type="button" />}
-          className={cn(PLACE_ROW, TWO_LINES)}
+          className={cn(PLACE_ROW, 'h-auto items-start py-[5px]')}
           onClick={(event) => {
             // Not the second click of a double one: the row has left for the
             // first, and another took its place under the pointer.
@@ -140,18 +149,19 @@ function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Call
           }}
           data-testid="needs-you-row-button"
         >
-          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
-            <StateLight state={state} />
-          </span>
+          <ToolIcon toolId={session.toolId} className="mt-0.5 size-4" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <ScrollingText
-              className="leading-5"
-              fade="1.25rem"
-              data-user-text=""
-              data-testid="needs-you-row-name"
-            >
-              {name}
-            </ScrollingText>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <ScrollingText
+                className="flex-1 leading-5"
+                fade="1.25rem"
+                data-user-text=""
+                data-testid="needs-you-row-name"
+              >
+                {name}
+              </ScrollingText>
+              <StateLight state={state} />
+            </span>
             <span className="flex min-w-0 items-center gap-2 text-xs leading-4 text-muted-foreground">
               <span
                 className="min-w-0 flex-1 truncate"
@@ -173,9 +183,13 @@ function CallerRow({ caller, motion }: { caller: Caller; motion: SlidingRow<Call
         </SidebarMenuButton>
       </ContextMenuTrigger>
       {session.savedSessionId === null ? (
-        <SessionMenu session={session} testId="needs-you-context" />
+        <SessionMenu session={session} renames={renames} testId="needs-you-context" />
       ) : (
-        <SavedSessionMenu savedId={session.savedSessionId} testId="needs-you-context" />
+        <SavedSessionMenu
+          savedId={session.savedSessionId}
+          renames={renames}
+          testId="needs-you-context"
+        />
       )}
     </ContextMenu>
   )

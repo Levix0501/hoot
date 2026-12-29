@@ -1,79 +1,49 @@
 import { memo } from 'react'
 import { chatName, type SavedSessionInfo } from '../../shared/chats'
-import { sessionState, stateDescription, type SessionState } from '../lib/session-state'
+import { isQuiet, sessionState, stateDescription } from '../lib/session-state'
 import { cn } from '../lib/utils'
 import {
   isBeingDeleted,
   isSessionRunning,
   markedSessionId,
-  placeBranch,
-  shownSessionName,
+  ownSessionName,
   useAppStore,
   type UiSession,
 } from '../store/app-store'
-import { PLACE_ROW, PlaceTitle, TWO_LINES } from './project-item'
-import { AgentIcon } from './provider-icon'
+import type { AnySession } from '../store/worktree-rows'
+import { PLACE_ROW, PlaceRowName } from './place-row'
 import { menuSession, renameSession, SavedSessionMenu, SessionMenu } from './session-menus'
-import { SessionArchiveButton, SessionButtonsRoom, SessionCloseButton } from './session-row-actions'
+import { SessionArchiveButton, SessionCloseButton } from './session-row-actions'
 import { StateLight } from './state-light'
+import { ToolIcon } from './tool-icon'
 import { ContextMenu, ContextMenuTrigger } from './ui/context-menu'
 import { SidebarMenuButton, SidebarMenuItem } from './ui/sidebar'
 
-/*
- * A place is where sessions run in a project: its own folder, whose row is
- * the project's, or one of its worktrees. Below the project's row, each
- * session of a place has a row of its own, open or closed, with the place's
- * branch under its name (see `projectRows` for their order): an open one in
- * the project's own folder a `SessionItem`, one in a worktree a
- * `WorktreeItem`, which leads to what can be done with the worktree too, and
- * a closed one a `ClosedSessionItem`, grey, but for the first of a worktree,
- * whose row is the worktree's.
- */
-
-/** How far in a row below a project's starts, whose icon lines up with the project's name. */
-export const INSET = 'pl-[22px]'
-
 /**
- * Where the light of a row goes: left of the box of the icon it is put in,
- * 3px from it, centered on it, as a mail's unread dot, a little smaller than
- * a light elsewhere; so that the mark of the provider an agent runs on keeps
- * the icon's bottom right corner.
+ * The row of an open session: its agent's icon, the session's name, and at
+ * the row's end the light of its state, unless that has nothing to tell (see
+ * `isQuiet`). Cut off, the name scrolls while the pointer is on the row
+ * (see `ScrollingText`). Meanwhile its close button takes the light's place,
+ * which closes the session, its agent with it, and for a saved session, its
+ * archive button is left of that. A click shows the session, and a double
+ * click renames it, unless it goes by its worktree's name.
  */
-export const LIGHT_LEFT =
-  'absolute top-1/2 right-[calc(100%+3px)] grid -translate-y-1/2 place-items-center'
-
-/** A light left of an icon's box (see `LIGHT_LEFT`), which `relative` places. */
-export function LeftLight({ state, testId }: { state: SessionState; testId: string }) {
-  return (
-    <span className={LIGHT_LEFT}>
-      <StateLight state={state} className="scale-[0.8]" testId={testId} />
-    </span>
-  )
-}
-
-/**
- * The row of an open session in a project's own folder: the light of its
- * state, then the agent's icon (see `LIGHT_LEFT`), the session's name, and
- * under it the branch checked out in the folder. While the pointer is on the
- * row, its close button shows at the end of the name's line, which closes the
- * session, its agent with it, and for a saved session, its archive button
- * left of that. Cut off, the name scrolls while the pointer is on the row
- * (see `ScrollingText`). A click shows the session, and a double click renames
- * it.
- */
-export const SessionItem = memo(function SessionItem({
+const SessionItem = memo(function SessionItem({
   session,
-  branch,
+  worktreeName,
 }: {
   session: UiSession
-  branch: string | null
+  /** The name of its worktree, where the session goes by it instead of its own. */
+  worktreeName: string | null
 }) {
   const current = useAppStore((state) => markedSessionId(state) === session.id)
+  const deleting = useAppStore((state) => isBeingDeleted(state, session.worktreePath))
   const selectSession = useAppStore((state) => state.selectSession)
-  const name = useAppStore((state) => shownSessionName(state, session))
+  const ownName = useAppStore((state) => ownSessionName(state, session))
+  const name = worktreeName ?? ownName
+  const renames = worktreeName === null
   const state = sessionState(session)
   const savedId = session.savedSessionId
-  const twoLines = branch !== null
 
   return (
     <ContextMenu>
@@ -90,34 +60,25 @@ export const SessionItem = memo(function SessionItem({
         <SidebarMenuButton
           render={<button type="button" />}
           isActive={current}
-          className={cn(PLACE_ROW, INSET, twoLines && TWO_LINES)}
+          className={PLACE_ROW}
           onClick={() => selectSession(session.id)}
-          onDoubleClick={() => renameSession(menuSession(session))}
+          onDoubleClick={() => {
+            if (renames) renameSession(menuSession(session))
+          }}
           data-testid="session-item-button"
         >
-          <span
-            className={cn(
-              'relative flex size-4 shrink-0 items-center justify-center',
-              twoLines && 'mt-0.5',
-            )}
-          >
-            <AgentIcon
-              toolId={session.toolId}
-              providerId={session.providerId}
-              className="size-3.5"
+          <ToolIcon toolId={session.toolId} className="size-4" />
+          <PlaceRowName name={name} both={savedId !== null} testId="session-item-name" />
+          {!isQuiet(state) && !deleting && (
+            <StateLight
+              state={state}
+              className="group-hover/menu-item:hidden group-has-focus-visible/menu-item:hidden"
+              testId="session-light"
             />
-            <LeftLight state={state} testId="session-light" />
-          </span>
-          <PlaceTitle
-            name={name}
-            branch={branch}
-            scrolling
-            room={<SessionButtonsRoom both={savedId !== null} />}
-            testId="session-item"
-          />
+          )}
           <span className="sr-only">{stateDescription(state, session.exit)}</span>
         </SidebarMenuButton>
-        {/* Their icons as small as the row's. */}
+        {/* Their icons a little smaller than the row's. */}
         {savedId !== null && (
           <SessionArchiveButton
             id={savedId}
@@ -135,43 +96,38 @@ export const SessionItem = memo(function SessionItem({
         />
       </ContextMenuTrigger>
       {savedId === null ? (
-        <SessionMenu session={session} testId="session-context" />
+        <SessionMenu session={session} renames={renames} testId="session-context" />
       ) : (
-        <SavedSessionMenu savedId={savedId} testId="session-context" />
+        <SavedSessionMenu savedId={savedId} renames={renames} testId="session-context" />
       )}
     </ContextMenu>
   )
 })
 
-/**
- * The class of a row that stays grey, a closed session's or that of a
- * worktree being deleted, also while the pointer is on it.
- */
-export const GREY =
+/** The class of a closed session's row, which stays grey, also while the pointer is on it. */
+const GREY =
   'text-muted-foreground hover:text-muted-foreground active:text-muted-foreground data-active:text-muted-foreground'
 
 /**
- * A closed session's row among those of its project, grey: the agent's icon,
- * faded, the session's name, and under it the branch of the folder it ran in.
- * A click opens it again, where it continues its conversation, its row
- * staying where it is. While the pointer is on the row, its archive button
- * shows at the end of the name's line. While its worktree is being deleted,
- * it takes nothing from the pointer or the keyboard.
+ * The row of a closed session, grey: its agent's icon, faded, and the
+ * session's name. A click opens it again, where it continues its
+ * conversation, its row staying where it is. While the pointer is on the row,
+ * its archive button shows at the row's end.
  */
-export const ClosedSessionItem = memo(function ClosedSessionItem({
+const ClosedSessionItem = memo(function ClosedSessionItem({
   saved,
+  worktreeName,
 }: {
   saved: SavedSessionInfo
+  /** The name of its worktree, where the session goes by it instead of its own. */
+  worktreeName: string | null
 }) {
   const openSavedSession = useAppStore((state) => state.openSavedSession)
-  const deleting = useAppStore((state) => isBeingDeleted(state, saved.worktreePath))
-  const branch = useAppStore((state) => placeBranch(state, saved.projectRoot, saved.worktreePath))
-  const name = chatName(saved)
-  const twoLines = branch !== null
+  const name = worktreeName ?? chatName(saved)
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<SidebarMenuItem inert={deleting} />}
+        render={<SidebarMenuItem />}
         data-scroll-scope=""
         data-testid="closed-session-item"
         data-saved-id={saved.id}
@@ -179,26 +135,12 @@ export const ClosedSessionItem = memo(function ClosedSessionItem({
       >
         <SidebarMenuButton
           render={<button type="button" />}
-          className={cn(PLACE_ROW, GREY, INSET, twoLines && TWO_LINES)}
+          className={cn(PLACE_ROW, GREY)}
           onClick={() => openSavedSession(saved.id)}
           data-testid="closed-session-item-button"
         >
-          <span
-            className={cn('flex size-4 shrink-0 items-center justify-center', twoLines && 'mt-0.5')}
-          >
-            <AgentIcon
-              toolId={saved.toolId}
-              providerId={saved.providerId}
-              className="size-3.5 opacity-50"
-            />
-          </span>
-          <PlaceTitle
-            name={name}
-            branch={branch}
-            scrolling
-            room={<SessionButtonsRoom />}
-            testId="closed-session-item"
-          />
+          <ToolIcon toolId={saved.toolId} className="size-4 opacity-50" />
+          <PlaceRowName name={name} testId="closed-session-item-name" />
         </SidebarMenuButton>
         {/* Grey as the row, but while the pointer is on it. */}
         <SessionArchiveButton
@@ -209,7 +151,33 @@ export const ClosedSessionItem = memo(function ClosedSessionItem({
           testId="closed-session-item-archive"
         />
       </ContextMenuTrigger>
-      <SavedSessionMenu savedId={saved.id} testId="closed-session-context" />
+      <SavedSessionMenu
+        savedId={saved.id}
+        renames={worktreeName === null}
+        testId="closed-session-context"
+      />
     </ContextMenu>
   )
 })
+
+/** The rows of a place's sessions, open and closed, under its title (see `PlaceTitle`). */
+export function PlaceSessions({
+  sessions,
+  firstName = null,
+}: {
+  sessions: readonly AnySession<UiSession, SavedSessionInfo>[]
+  /** What the first of them goes by instead of its own name (see `worktreeNameOf`). */
+  firstName?: string | null
+}) {
+  return (
+    <ul className="mt-px flex min-w-0 flex-col gap-px empty:hidden">
+      {sessions.map(({ key, open, closed }, index) => {
+        const worktreeName = index === 0 ? firstName : null
+        if (closed !== null) {
+          return <ClosedSessionItem key={key} saved={closed} worktreeName={worktreeName} />
+        }
+        return open !== null && <SessionItem key={key} session={open} worktreeName={worktreeName} />
+      })}
+    </ul>
+  )
+}

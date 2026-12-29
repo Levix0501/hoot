@@ -12,9 +12,9 @@ import {
 } from '../store/app-store'
 import { Icon } from './icon'
 import { FRAME_BUTTON_CLASS, NavigationButton } from './navigation-button'
-import { AgentIcon } from './provider-icon'
 import { ScrollingText } from './scrolling-text'
 import { SessionTitleMenu } from './session-menus'
+import { ToolIcon } from './tool-icon'
 import { Button } from './ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from './ui/dropdown-menu'
 import { useMainRow, useShownRow } from './use-main-row'
@@ -50,7 +50,7 @@ function SessionTitle({ session }: { session: UiSession }) {
         }}
         data-testid="session-title"
       >
-        <AgentIcon toolId={session.toolId} providerId={session.providerId} className="size-4" />
+        <ToolIcon toolId={session.toolId} className="size-4" />
         <ScrollingText className="font-medium" data-user-text="" data-testid="session-title-name">
           {name}
         </ScrollingText>

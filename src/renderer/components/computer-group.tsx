@@ -8,7 +8,6 @@ import { focusAfterOverlay } from '../store/app-store'
 import { useRemoteStore } from '../store/remote-store'
 import { Icon } from './icon'
 import { contextMenuParts, dropdownMenuParts, type MenuParts } from './menu-parts'
-import { ProjectItem } from './project-item'
 import { ProjectRows } from './project-rows'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from './ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './ui/dropdown-menu'
@@ -175,11 +174,7 @@ export function ComputerTitle({
   )
 }
 
-/**
- * A project of another computer, as a project of this one shows: its row,
- * which is also its own folder's, with the rows of its sessions and of its
- * worktrees below it.
- */
+/** A project of another computer, as a project of this one shows (see `ProjectRows`). */
 function RemoteProjectEntry({
   computerId,
   project,
@@ -191,7 +186,6 @@ function RemoteProjectEntry({
   const listed = useMemo(() => ({ root, name: project.name }), [root, project.name])
   return (
     <li data-testid="remote-project" data-project-root={root}>
-      <ProjectItem project={{ ...listed, icon: project.icon }} />
       <ProjectRows project={listed} />
     </li>
   )

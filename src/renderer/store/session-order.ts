@@ -1,22 +1,4 @@
 import { CHATS_FOLDER, folderKey, type PanelFolder } from '../../shared/files'
-import type { Project } from '../../shared/ipc'
-
-/**
- * Sessions in sidebar order: grouped by project in the order of the project
- * list, those of each in the order the sessions are given in, whichever of
- * its folders they are in.
- */
-export function sidebarOrder<T extends { projectRoot: string }>(
-  projects: readonly Project[],
-  sessions: readonly T[],
-): T[] {
-  const roots = new Set(projects.map((project) => project.root))
-  return [
-    ...projects.flatMap(({ root }) => sessions.filter(({ projectRoot }) => projectRoot === root)),
-    // Those of other computers' projects, which the list does not have.
-    ...sessions.filter(({ projectRoot }) => !roots.has(projectRoot)),
-  ]
-}
 
 /**
  * The session `offset` steps from the current one in sidebar order, wrapping

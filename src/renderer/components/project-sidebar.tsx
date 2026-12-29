@@ -10,7 +10,6 @@ import { RemoteProjectPanel } from './computer-group'
 import { FrameSidebar } from './frame-sidebar'
 import { Icon } from './icon'
 import { NeedsYou } from './needs-you'
-import { ProjectItem } from './project-item'
 import { ProjectPickerRow } from './project-picker'
 import { ProjectRows } from './project-rows'
 import { SidebarResizeHandle } from './sidebar-resize-handle'
@@ -26,14 +25,10 @@ import {
 import { UpdateButton } from './update-button'
 import { useSidebarProject } from './use-sidebar-project'
 
-/**
- * A project in the sidebar: the row of its own folder, with the rows of its
- * sessions and of its worktrees below it.
- */
+/** A project in the sidebar (see `ProjectRows`). */
 function ProjectEntry({ project }: { project: Project }) {
   return (
     <li data-testid="project" data-project-root={project.root}>
-      <ProjectItem project={project} />
       <ProjectRows project={project} />
     </li>
   )
@@ -65,7 +60,8 @@ const scrollTops = new Map<string, number>()
  * itself and comes back scrolled as it was, before the window paints it,
  * when it is chosen again or the sidebar comes back after the settings took
  * its place. Each project has a list of its own (see `SidebarPanel`). The
- * session shown comes into view as it starts, as a new one's row is the last.
+ * session shown comes into view as it starts, as a new one's row is the last
+ * of its branch.
  */
 function PanelList({ scrollKey, children }: { scrollKey: string; children: ReactNode }) {
   const listRef = useRef<HTMLDivElement>(null)
@@ -90,7 +86,12 @@ function PanelList({ scrollKey, children }: { scrollKey: string; children: React
     if (list && row) scrollToRow(list, row)
   }, [starting])
   return (
-    <SidebarContent ref={listRef} className="min-h-0 flex-1" data-testid="sidebar-panel-projects">
+    <SidebarContent
+      ref={listRef}
+      // What is scrolled to shows below the title that stays at the top (see `PlaceTitle`).
+      className="min-h-0 flex-1 scroll-pt-6.25"
+      data-testid="sidebar-panel-projects"
+    >
       {children}
     </SidebarContent>
   )

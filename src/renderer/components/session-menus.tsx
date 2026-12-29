@@ -20,7 +20,7 @@ import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from './
  * Where the keyboard focus goes as a menu of a session closes: to the dialog
  * Rename… opened, which takes it, or else where it goes after a menu.
  */
-export function focusAfterSessionMenu(): HTMLElement | boolean {
+function focusAfterSessionMenu(): HTMLElement | boolean {
   const { renamingSessionId, renamingSavedSessionId } = useAppStore.getState()
   return renamingSessionId === null && renamingSavedSessionId === null ? focusAfterOverlay() : false
 }
@@ -49,18 +49,19 @@ const SESSION_MENU_CLASS = 'w-auto min-w-36 [app-region:no-drag]'
 
 /**
  * What every menu of a session starts with: Rename…, unless `renames` is
- * false, as on a row that goes by another name than the session's; and for a
- * saved session, Archive, which takes it to the settings' Archive page.
+ * false, as where the session goes by its worktree's name (see
+ * `worktreeNameOf`); and for a saved session, Archive, which takes it to the
+ * settings' Archive page.
  */
-export function SessionMenuEntries({
+function SessionMenuEntries({
   components: { Item },
   session,
-  renames = true,
+  renames,
   testId,
 }: {
   components: MenuParts
   session: MenuSession
-  renames?: boolean
+  renames: boolean
   /** The prefix of the items' test ids. */
   testId: string
 }) {
@@ -86,12 +87,19 @@ export function SessionMenuEntries({
 }
 
 /**
- * The context menu of the rows that show a saved session, but for a
- * worktree's, whose menu holds more (see `WorktreeItem`): Rename… and Archive
+ * The context menu of the rows that show a saved session: Rename… and Archive
  * (see `SessionMenuEntries`), and Close while it is open, as its close button
  * closes it. `testId` is the prefix of the items' test ids.
  */
-export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId: string }) {
+export function SavedSessionMenu({
+  savedId,
+  renames,
+  testId,
+}: {
+  savedId: string
+  renames: boolean
+  testId: string
+}) {
   const t = useMessages()
   const open = useAppStore((state) =>
     state.sessions.find((session) => session.savedSessionId === savedId),
@@ -99,7 +107,12 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
   const close = useAppStore((state) => state.closeSavedSession)
   return (
     <ContextMenuContent className={SESSION_MENU_CLASS} finalFocus={focusAfterSessionMenu}>
-      <SessionMenuEntries components={contextMenuParts} session={{ savedId }} testId={testId} />
+      <SessionMenuEntries
+        components={contextMenuParts}
+        session={{ savedId }}
+        renames={renames}
+        testId={testId}
+      />
       {open && (
         <>
           <ContextMenuSeparator />
@@ -119,9 +132,18 @@ export function SavedSessionMenu({ savedId, testId }: { savedId: string; testId:
 
 /**
  * The context menu of the rows that show a session Hoot does not keep, such
- * as one started for an issue: Rename… and Close, which takes it away.
+ * as one started for an issue: Rename… (see `SessionMenuEntries`) and Close,
+ * which takes it away.
  */
-export function SessionMenu({ session, testId }: { session: UiSession; testId: string }) {
+export function SessionMenu({
+  session,
+  renames,
+  testId,
+}: {
+  session: UiSession
+  renames: boolean
+  testId: string
+}) {
   const t = useMessages()
   const requestCloseSession = useAppStore((state) => state.requestCloseSession)
   return (
@@ -129,9 +151,10 @@ export function SessionMenu({ session, testId }: { session: UiSession; testId: s
       <SessionMenuEntries
         components={contextMenuParts}
         session={menuSession(session)}
+        renames={renames}
         testId={testId}
       />
-      <ContextMenuSeparator />
+      {renames && <ContextMenuSeparator />}
       <ContextMenuItem
         variant="destructive"
         onClick={() => requestCloseSession(session.id)}

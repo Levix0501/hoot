@@ -3,8 +3,8 @@ import { compareWorktrees, type WorktreeInfo } from '../../shared/worktrees'
 import { tabKey } from './session-order'
 
 /**
- * A worktree row of the sidebar: of a worktree Git lists, or of one Git no
- * longer lists that still has open sessions, which shows as missing.
+ * A worktree as the sidebar has it: one Git lists, or one Git no longer lists
+ * that still has open sessions, which shows as missing.
  */
 export type WorktreeRow = WorktreeInfo
 
@@ -25,9 +25,9 @@ function fallbackInfo(path: string): WorktreeInfo {
 }
 
 /**
- * The worktrees of a project with rows in the sidebar, newest first: those
- * Git lists, and those its sessions run in that Git no longer lists, as they
- * were last known.
+ * The worktrees of a project in the sidebar, newest first: those Git lists,
+ * and those its sessions run in that Git no longer lists, as they were last
+ * known.
  */
 export function worktreeRows(
   listed: readonly WorktreeInfo[] | undefined,
@@ -69,7 +69,7 @@ interface SavedSession {
 }
 
 /** A session, open or closed. */
-interface AnySession<S, R> {
+export interface AnySession<S, R> {
   /** The key of its tab (see `tabKey`), which it keeps as it closes and opens again. */
   key: string
   /** Milliseconds since the Unix epoch, when it was made (see `sessionsAsMade`). */
@@ -115,27 +115,24 @@ export function asMade<S extends OpenSession>(
   return sessionsAsMade(sessions, savedSessions).flatMap(({ open }) => open ?? [])
 }
 
-/** A row below a project's in the sidebar: that of a session, or of a worktree without any. */
-interface ProjectRow<S, R> extends AnySession<S, R> {
-  /**
-   * The worktree it is in; `null` for a session in the project's own folder,
-   * and for a closed one while the worktrees have not been read.
-   */
+/** A branch of a project in the sidebar: the folder it is checked out in, and what is there. */
+interface ProjectBranch<S, R> {
+  /** The worktree; `null` for the project's own folder. */
   worktree: WorktreeRow | null
-  /** Whether it is the first row of its worktree, which stands for the worktree too. */
-  first: boolean
+  /** The sessions there, open and closed, in the order they were made (see `sessionsAsMade`). */
+  sessions: AnySession<S, R>[]
 }
 
 /**
- * The rows below a project's in the sidebar, in the order they were made, the
- * oldest on top: one for each of its sessions, open or closed, whichever of
- * its folders it is in, and one for each worktree without any, by when the
- * worktree was made. A row thus stays where it is as its session closes and
- * opens again, and that of a new session comes last. A closed session whose
- * worktree is gone has none. `listed` is `undefined` while the worktrees have
- * not been read.
+ * The branches of a project in the sidebar, whether or not they have
+ * sessions: first that of the project's own folder, then those of its
+ * worktrees in the order these were made, the oldest first. Each thus stays
+ * where it is, as do its sessions, while those close and open again, and a new
+ * one comes last. The closed sessions of a worktree that is gone are in none,
+ * nor are those of any while the worktrees have not been read, when `listed`
+ * is `undefined`.
  */
-export function projectRows<
+export function projectBranches<
   S extends OpenSession & InWorktree,
   R extends SavedSession & InWorktree,
 >(
@@ -143,28 +140,59 @@ export function projectRows<
   savedSessions: readonly R[],
   listed: readonly WorktreeInfo[] | undefined,
   known: Readonly<Record<string, WorktreeInfo>>,
-): ProjectRow<S, R>[] {
+): ProjectBranch<S, R>[] {
+  const byFolder = Map.groupBy(
+    sessionsAsMade(sessions, savedSessions),
+    ({ open, closed }) => (open ?? closed)?.worktreePath ?? null,
+  )
   const openIn = sessions.flatMap(({ worktreePath }) => worktreePath ?? [])
   const worktrees = worktreeRows(listed, openIn, known)
-  const rows: ProjectRow<S, R>[] = []
-  const withRow = new Set<string>()
-  for (const session of sessionsAsMade(sessions, savedSessions)) {
-    const path = (session.open ?? session.closed)?.worktreePath ?? null
-    const worktree = worktrees.find((row) => row.path === path) ?? null
-    if (path === null || worktree === null) {
-      if (path !== null && listed !== undefined) continue
-      rows.push({ ...session, worktree: null, first: false })
-    } else {
-      rows.push({ ...session, worktree, first: !withRow.has(path) })
-      withRow.add(path)
-    }
-  }
-  for (const worktree of worktrees) {
-    const { path, createdAt } = worktree
-    if (withRow.has(path)) continue
-    rows.push({ key: path, madeAt: createdAt, open: null, closed: null, worktree, first: true })
-  }
-  return rows.toSorted(byMaking)
+    .map((worktree) => {
+      const there = byFolder.get(worktree.path) ?? []
+      // Not known for one that is missing, unless Hoot made it: about when its first session was.
+      const madeAt = worktree.createdAt || (there[0]?.madeAt ?? 0)
+      return { worktree, sessions: there, madeAt }
+    })
+    .toSorted((a, b) => a.madeAt - b.madeAt)
+  return [
+    { worktree: null, sessions: byFolder.get(null) ?? [] },
+    ...worktrees.map(({ worktree, sessions: there }) => ({ worktree, sessions: there })),
+  ]
+}
+
+/** Something of a project. */
+interface InProject {
+  projectRoot: string
+}
+
+/**
+ * The open sessions of every project in the order of their rows in the
+ * sidebar: by project in the order of `projects`, those of other computers'
+ * projects, which it does not have, last; and those of each by branch (see
+ * `projectBranches`).
+ */
+export function sidebarOrder<
+  S extends OpenSession & InWorktree & InProject,
+  R extends SavedSession & InWorktree & InProject,
+>(
+  projects: readonly { root: string }[],
+  { sessions, savedSessions }: { sessions: readonly S[]; savedSessions: readonly R[] },
+  worktrees: Readonly<Record<string, readonly WorktreeInfo[]>>,
+  known: Readonly<Record<string, WorktreeInfo>>,
+): S[] {
+  const roots = new Set([
+    ...projects.map(({ root }) => root),
+    ...sessions.map(({ projectRoot }) => projectRoot),
+  ])
+  return [...roots].flatMap((root) => {
+    const isHere = ({ projectRoot }: InProject) => projectRoot === root
+    return projectBranches(
+      sessions.filter(isHere),
+      savedSessions.filter(isHere),
+      worktrees[root],
+      known,
+    ).flatMap((branch) => branch.sessions.flatMap(({ open }) => open ?? []))
+  })
 }
 
 /** Sessions of the window: the open ones, and the saved ones, open or not. */

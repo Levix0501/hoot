@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import type {
   ChatViewAnswer,
   ChatViewAsk,
   ChatViewCommand,
   ChatViewEvent,
+  ChatViewNotice,
   ChatViewRow,
   ChatViewSendResult,
   ChatViewStatus,
@@ -18,10 +20,12 @@ import {
   codexAsk,
   codexConversationRows,
   codexEndRows,
+  codexHookNotice,
   codexPictures,
   codexQuestions,
   codexReply,
   codexRows,
+  codexWarning,
   hasAgentEnded,
   isCodexText,
 } from '../../shared/codex-conversation'
@@ -59,6 +63,9 @@ const TERMINAL_MS = 300
 const CLOSED_MS = 120
 /** The longest report of a program about itself, of which a part can be at the end of what a terminal wrote (see `parseProgramStatusReport`). */
 const REPORT_LENGTH = 4_096
+
+/** What an MCP server is that Codex could not start, or that the user has to sign in to first. */
+const FAILED = new Set<unknown>(['failed', 'authenticationRequired'])
 
 /** A report of a program about itself, in what a terminal wrote. */
 // oxlint-disable-next-line no-control-regex
@@ -128,12 +135,21 @@ interface Page {
   agents: Map<string, { name: string | null; runs: boolean }>
   /** The plan the turn made, by its item, if any. */
   plan: string | null
+  /** The last turn whose message came: what Codex warns of in a turn shows after that. */
+  begun: string | null
+  /** What it warned of before the message of the turn came. */
+  early: ChatViewNotice[]
   asks: Pending[]
   /** Has the window told in a moment of what is being written. */
   timer: NodeJS.Timeout | null
   /** What the window was told last. */
   told: ToldAfterRows
 }
+
+/** What Codex warns of beside the conversation. */
+type Notices = Omit<Extract<ChatViewEvent, { type: 'notices' }>, 'type'>
+
+const NO_NOTICES: Notices = { began: [], now: [] }
 
 /** A session whose terminal is attached to an app server of its own. */
 interface Link {
@@ -162,12 +178,20 @@ interface Link {
    * rows that tell of it, if Hoot was told as it began.
    */
   review: { runs: boolean; rows: ChatViewRow[] } | null
+  /** What Codex warned of that is about no conversation, such as a setting it does not know. */
+  warnings: ChatViewNotice[]
+  /** The MCP servers it could not start; `null` before it was asked for them. */
+  failedServers: Set<string> | null
+  /** What it warned of in the conversation: the same again is told once, as in the terminal. */
+  warned: Set<string>
+  /** The request it is about to try again, by what went wrong; `null` for none. */
+  retry: ChatViewNotice | null
   /** How many rows the window wants of the conversation; `null` while it does not show it. */
   rows: number | null
   page: Page | null
   /** What the window is to be told of what happens now. */
   events: ChatViewEvent[]
-  told: Pick<ChatViewState, 'status' | 'turn'> & { asks: readonly Pending[] }
+  told: Pick<ChatViewState, 'status' | 'turn'> & { asks: readonly Pending[]; notices: Notices }
 }
 
 export interface CodexChatsOptions {
@@ -256,10 +280,14 @@ export class CodexChats implements SessionChats {
       asked: new Map(),
       messages: [],
       review: null,
+      warnings: [],
+      failedServers: null,
+      warned: new Set(),
+      retry: null,
       rows: null,
       page: null,
       events: [],
-      told: { status: 'idle', turn: null, asks: [] },
+      told: { status: 'idle', turn: null, asks: [], notices: NO_NOTICES },
     }
     this.links.set(sessionId, link)
     if (found) this.terminalReady(link)
@@ -288,6 +316,8 @@ export class CodexChats implements SessionChats {
     const link = this.links.get(sessionId)
     if (link === undefined) return
     link.rows = rows
+    // A window that was loaded again knows nothing of it.
+    link.told.notices = NO_NOTICES
     void this.read(link)
   }
 
@@ -451,7 +481,9 @@ export class CodexChats implements SessionChats {
     if (asks.length !== told.asks.length || asks.some((ask, index) => ask !== told.asks[index])) {
       events.push({ type: 'asks', asks: shown(asks) })
     }
-    link.told = { status, turn, asks }
+    const notices = noticesOf(link)
+    if (!isDeepStrictEqual(notices, told.notices)) events.push({ type: 'notices', ...notices })
+    link.told = { status, turn, asks, notices }
     if (events.length > 0) this.options.tell(link.sessionId, events)
   }
 
@@ -510,7 +542,8 @@ export class CodexChats implements SessionChats {
     const had = link.conversation !== null
     Object.assign(link, { connection: null, conversation: null, status: 'idle', found: true })
     Object.assign(link, { page: null, rows: null, messages: [], review: null, events: [] })
-    link.told = { status: 'idle', turn: null, asks: [] }
+    Object.assign(link, { warnings: [], failedServers: null, warned: new Set(), retry: null })
+    link.told = { status: 'idle', turn: null, asks: [], notices: NO_NOTICES }
     if (had) this.options.tell(link.sessionId, [{ type: 'available', tool: null }])
   }
 
@@ -548,6 +581,7 @@ export class CodexChats implements SessionChats {
       link.status = statusOf(thread.status)
       link.messages = []
       link.review = null
+      link.warned = new Set()
       if (before === null) link.events.push({ type: 'available', tool: 'codex' })
     })
     if (began && link.skips) void this.skipPermissions(link, before, conversation)
@@ -604,6 +638,7 @@ export class CodexChats implements SessionChats {
     if (page === null) return
     if (page.timer !== null) clearTimeout(page.timer)
     link.page = null
+    link.retry = null
     if (page.joined) {
       for (const id of [page.conversation.id, ...page.agents.keys()])
         void this.unsubscribe(link, id)
@@ -625,11 +660,14 @@ export class CodexChats implements SessionChats {
       changes: before?.changes ?? new Map(),
       agents: before?.agents ?? new Map(),
       plan: null,
+      begun: before?.begun ?? null,
+      early: before?.early ?? [],
       asks: before?.asks ?? [],
       timer: null,
       told: { answer: null, queued: [] },
     }
     link.page = page
+    void this.readServers(link, conversation)
     for (let tries = 1; ; tries += 1) {
       try {
         const { resumed, turns, earlier } = await this.readTurns(link, conversation.id, wanted)
@@ -678,6 +716,33 @@ export class CodexChats implements SessionChats {
     }
   }
 
+  /**
+   * Finds out which MCP servers Codex could not start for a conversation,
+   * which it told only its terminal, as that began. It is asked for one at a
+   * time: asked for all, it starts those that failed anew. Of a later
+   * conversation only for those, as asking also starts one that waits there
+   * until it is needed.
+   */
+  private async readServers(link: Link, conversation: Conversation): Promise<void> {
+    const { id: threadId, folder: cwd } = conversation
+    const names = [...(link.failedServers ?? [])]
+    if (link.failedServers === null) {
+      const read = await this.request(link, 'config/read', { cwd, includeLayers: false })
+      names.push(...Object.keys(fieldsOf(fieldsOf(read?.config).mcp_servers)))
+    }
+    const states = await Promise.all(
+      names.map(async (serverName) => {
+        const params = { threadId, serverName, detail: 'toolsAndAuthOnly' }
+        const listed = await this.request(link, 'mcpServerStatus/list', params)
+        return listOf(listed?.data)[0]?.runtimeStatus
+      }),
+    )
+    if (link.conversation !== conversation) return
+    this.change(link, () => {
+      link.failedServers = new Set(names.filter((_, index) => FAILED.has(states[index])))
+    })
+  }
+
   /** Tells the window of a conversation that was read, and what happened in it since. */
   private show(link: Link, page: Page, resumed: Fields, turns: Fields[], earlier: boolean): void {
     const held = page.held ?? []
@@ -706,6 +771,7 @@ export class CodexChats implements SessionChats {
         if (isDone(item)) this.itemEnded(link, page, page.turn, item)
       }
     } else if (last !== undefined) {
+      page.begun = textOf(last.id)
       const items = listOf(last.items)
       const planned = fieldsOf(resumed.collaborationMode).mode === 'plan'
       const plan = planned ? items.findLast(({ type }) => type === 'plan') : undefined
@@ -721,6 +787,10 @@ export class CodexChats implements SessionChats {
   private notified(link: Link, method: string, params: Fields): void {
     const id = textOf(params.threadId)
     const isCurrent = id !== '' && id === link.conversation?.id
+    // The turn goes on, or is over.
+    if (link.retry !== null && isCurrent && /^(?:item|turn)\//.test(method)) {
+      this.change(link, () => (link.retry = null))
+    }
     switch (method) {
       case 'thread/started': {
         const thread = fieldsOf(params.thread)
@@ -789,7 +859,71 @@ export class CodexChats implements SessionChats {
       case 'turn/completed':
         if (isCurrent)
           this.onPage(link, (page) => this.turnEnded(link, page, fieldsOf(params.turn)))
+        return
+      case 'configWarning':
+      case 'deprecationNotice':
+        this.warnBeside(link, codexWarning(params.summary, params.details))
+        return
+      case 'warning':
+      case 'guardianWarning': {
+        const message = textOf(params.message)
+        // Its terminal does not say either that something was allowed.
+        if (message.startsWith('Automatic approval review approved (')) return
+        if (id === '') this.warnBeside(link, codexWarning(message))
+        if (!isCurrent) return
+        this.onPage(link, (page) => {
+          if (!link.warned.has(message)) this.warn(link, page, page.turn, codexWarning(message))
+          link.warned.add(message)
+        })
+        return
+      }
+      case 'hook/completed': {
+        const notice = isCurrent ? codexHookNotice(params.run) : null
+        if (notice === null) return
+        this.onPage(link, (page) => this.warn(link, page, textOf(params.turnId), notice))
+        return
+      }
+      case 'mcpServer/startupStatus/updated':
+        if (!isCurrent) return
+        this.change(link, () => {
+          const name = textOf(params.name)
+          if (params.status === 'failed') link.failedServers?.add(name)
+          else link.failedServers?.delete(name)
+        })
+        return
+      case 'error':
+        if (!isCurrent || params.willRetry !== true) return
+        this.change(link, () => {
+          const { message, additionalDetails } = fieldsOf(params.error)
+          link.retry = codexWarning(message, additionalDetails)
+        })
     }
+  }
+
+  /** Takes in what Codex warns of that is about no conversation, once. */
+  private warnBeside(link: Link, notice: ChatViewNotice): void {
+    if (link.warnings.some((other) => isDeepStrictEqual(other, notice))) return
+    this.change(link, () => link.warnings.push(notice))
+  }
+
+  /**
+   * Tells the window what Codex warns of in a turn, which the conversation
+   * does not keep: once the message of the turn came, which some of it is
+   * told before.
+   */
+  private warn(link: Link, page: Page, turn: string | null, notice: ChatViewNotice): void {
+    if (turn === null || turn !== page.begun) {
+      page.early.push(notice)
+      return
+    }
+    const id = `warned:${(this.lastId += 1)}`
+    link.events.push({ type: 'warned', row: { id, role: 'notice', ...notice } })
+  }
+
+  /** The message of a turn came, or it is over without one. */
+  private turnBegan(link: Link, page: Page, turn: string): void {
+    page.begun = turn
+    for (const notice of page.early.splice(0)) this.warn(link, page, turn, notice)
   }
 
   /** Does something with the conversation the window shows, once that was read. */
@@ -871,6 +1005,7 @@ export class CodexChats implements SessionChats {
       Object.assign(piece, { rows, text: textOf(item.text) })
       this.settle(link, page)
     }
+    if (type === 'userMessage') this.turnBegan(link, page, turn)
     if (type === 'plan') page.plan = id
     this.askQuestions(link, page, item)
   }
@@ -934,6 +1069,7 @@ export class CodexChats implements SessionChats {
       this.put(link, page, stopped)
     }
     page.running.clear()
+    this.turnBegan(link, page, turn)
     this.put(link, page, codexEndRows(turn, status, error))
     page.turn = null
     link.review = null
@@ -1080,6 +1216,13 @@ async function pictureAt(path: string, at: number): Promise<ChatPicture | null> 
 /** Whether the chat takes a command: the others are the terminal's, as those that open a menu there. */
 function takes({ skills }: Link, command: string): boolean {
   return isOwn(command) || skills.has(command)
+}
+
+/** What Codex warns of beside the conversation: the MCP servers that failed, as its terminal says it. */
+function noticesOf({ warnings, failedServers, retry }: Link): Notices {
+  const failed = [...(failedServers ?? [])].toSorted().join(', ')
+  const servers = failed === '' ? [] : [codexWarning(`MCP startup incomplete (failed: ${failed})`)]
+  return { began: [...warnings, ...servers], now: retry === null ? [] : [retry] }
 }
 
 /** What the window shows of what Codex asks. */

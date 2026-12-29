@@ -11,6 +11,7 @@ import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { Spinner } from '../ui/spinner'
 import { EndKeeper } from './end-keeper'
+import { Notice, Notices } from './notice'
 import { MessagePictures } from './pictures'
 import { Prose } from './prose'
 import { ToolCalls } from './tool-calls'
@@ -131,6 +132,8 @@ function Item({
           {item.text}
         </p>
       )
+    case 'notice':
+      return <Notice level={item.level} text={item.text} detail={item.detail} />
     case 'stopped':
       return <p className="text-[0.8125rem] text-muted-foreground">{chatView.stopped}</p>
     case 'compacted':
@@ -174,7 +177,7 @@ export function Conversation({
   folder: string
 }) {
   const { chatView } = useMessages()
-  const { rows, answer, queued, status } = view.content
+  const { rows, earlier, answer, queued, status, began } = view.content
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const end = useRef<EndKeeper>(null)
@@ -238,6 +241,11 @@ export function Conversation({
             >
               {chatView.showEarlier}
             </Button>
+          )}
+          {loaded && !earlier && began.length > 0 && (
+            <div className="flex flex-col gap-1.5" data-testid="chat-began">
+              <Notices notices={began} />
+            </div>
           )}
           <Items sessionId={sessionId} items={items} folder={folder} />
           {answer !== null && <Answer key={answer.id} text={answer.text} />}

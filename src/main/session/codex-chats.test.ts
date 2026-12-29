@@ -236,6 +236,7 @@ function startSession({
           return item.calls.map(({ name, subject, status }) => `${name} ${subject} (${status})`)
         }
         if (item.kind === 'stopped' || item.kind === 'compacted') return [item.kind]
+        if (item.kind === 'notice') return [`${item.level}: ${item.text}${item.detail}`]
         return [`${item.kind}: ${item.text}`]
       }),
   }
@@ -401,7 +402,7 @@ describe('the conversation', () => {
     const { codex, lines } = await showConversation(HELLO)
     codex.begin('u1')
     codex.end('u1', 'failed', { message: 'The model is overloaded.' })
-    expect(lines().at(-1)).toBe('note: The model is overloaded.')
+    expect(lines().at(-1)).toBe('error: The model is overloaded.')
   })
 
   it('is empty until its first message', async () => {
@@ -463,6 +464,146 @@ describe('the conversation', () => {
     codex.tell('thread/started', { thread: codex.kept.get('t5')!.thread }, 't5')
     await after()
     expect(content().rows).toEqual([])
+  })
+})
+
+const warning = (text: string, detail = '') => ({ level: 'warning', text, detail })
+/** How a hook that ran ended, and what it said. */
+const hook = (status: string, ...entries: [kind: string, text: string][]) => ({
+  run: { status, entries: entries.map(([kind, text]) => ({ kind, text })) },
+})
+
+describe('what Codex warns of', () => {
+  it('shows beside the conversation where it is about none, also in a window loaded again', async () => {
+    const codex = new FakeCodex()
+    codex.has('t1', [HELLO])
+    // It is told as a client connects, before that knows of a conversation.
+    codex.answers.set('thread/loaded/list', () => {
+      const rules = { summary: 'Error parsing rules.', details: 'No such rule.\n--> bad.rules:1\n' }
+      for (const params of [rules, rules]) codex.tell('configWarning', params, '')
+      codex.tell(
+        'deprecationNotice',
+        { summary: 'Setting x is gone.\n  Use y:\n    y = true', details: null },
+        '',
+      )
+      return { data: ['t1'] }
+    })
+    const { chats, content, told, lines } = startSession({ codex })
+    await after()
+    const began = [
+      warning('Error parsing rules.', '\nNo such rule.\n--> bad.rules:1'),
+      warning('Setting x is gone.', '\nUse y:\n  y = true'),
+    ]
+    expect(content()).toMatchObject({ began, now: [] })
+    for (let times = 0; times < 2; times += 1) {
+      told.splice(0)
+      chats.open(ID, 400)
+      await after()
+      expect(content()).toMatchObject({ began, now: [] })
+    }
+    codex.tell('warning', { message: 'Codex has little room left.' }, '')
+    expect(content().began.at(-1)).toEqual(warning('Codex has little room left.'))
+    expect(lines()).toHaveLength(2)
+  })
+
+  it('has the MCP servers it could not start, which it is asked for one at a time', async () => {
+    const codex = new FakeCodex()
+    codex.has('t1', [HELLO])
+    const states: Record<string, string> = {
+      files: 'connected',
+      notes: 'authenticationRequired',
+      browser: 'failed',
+    }
+    codex.answers.set('config/read', () => ({ config: { mcp_servers: states } }))
+    codex.answers.set('mcpServerStatus/list', ({ serverName }) => ({
+      data: [{ name: serverName, runtimeStatus: states[String(serverName)] }],
+    }))
+    const { chats, content } = startSession({ codex })
+    await after()
+    // Asking takes time, for a chat the user may never look at.
+    expect(codex.asked('mcpServerStatus/list')).toEqual([])
+    chats.open(ID, 400)
+    await after()
+    expect(content().began).toEqual([warning('MCP startup incomplete (failed: browser, notes)')])
+    codex.tell('mcpServer/startupStatus/updated', { name: 'notes', status: 'ready' })
+    codex.tell('mcpServer/startupStatus/updated', { name: 'files', status: 'failed' })
+    expect(content().began).toEqual([warning('MCP startup incomplete (failed: browser, files)')])
+
+    // Asking starts a server that a later conversation has not needed yet.
+    codex.calls.splice(0)
+    states.browser = 'connected'
+    states.files = 'failed'
+    codex.has('t2', [turn('x', user('a', 'another'))])
+    codex.tell('thread/goal/cleared', {}, 't2')
+    await after()
+    expect(codex.asked('mcpServerStatus/list').map(({ serverName }) => serverName)).toEqual([
+      'browser',
+      'files',
+    ])
+    expect(content().began).toEqual([warning('MCP startup incomplete (failed: files)')])
+  })
+
+  it('shows once in the conversation, after the message it is about', async () => {
+    const { codex, lines } = await showConversation(HELLO)
+    const unknown = { message: 'Nothing is known of this model.\nIt may do worse.' }
+    codex.tell('warning', unknown)
+    codex.tell('guardianWarning', { message: 'Automatic approval review approved (risk: low)' })
+    codex.begin('u1')
+    expect(lines()).toHaveLength(2)
+    codex.ends('u1', user('c', 'Go'))
+    codex.starts('u1', says('d', ''))
+    codex.writes('u1', 'd', 'I st')
+    codex.tell('warning', { message: 'The network is slow.' })
+    codex.ends('u1', says('d', 'I start.'))
+    codex.end('u1')
+    const warned = [
+      'message: Go',
+      'warning: Nothing is known of this model.\nIt may do worse.',
+      'warning: The network is slow.',
+      'prose: I start.',
+    ]
+    expect(lines().slice(2)).toEqual(warned)
+    // It says so in each turn, and of each conversation there is.
+    codex.tell('warning', unknown)
+    codex.begin('u2')
+    codex.ends('u2', user('e', 'Go on'))
+    codex.tell('warning', { message: 'Not for this one.' }, 't2')
+    expect(lines().slice(2)).toEqual([...warned, 'message: Go on'])
+  })
+
+  it('has the hooks that failed, or kept something from happening', async () => {
+    const { codex, lines } = await showConversation(HELLO)
+    codex.begin('u1')
+    codex.tell('hook/completed', { turnId: 'u1', ...hook('failed', ['error', 'exit code 1']) })
+    codex.ends('u1', user('c', 'Go'))
+    codex.tell('hook/completed', { turnId: 'u1', ...hook('completed', ['warning', 'All good.']) })
+    const blocked = hook('blocked', ['context', 'For the agent.'], ['feedback', 'Not here.'])
+    codex.tell('hook/completed', { turnId: 'u1', ...blocked })
+    codex.end('u1')
+    // One that ran beside the turn, and longer.
+    codex.tell('hook/completed', { turnId: 'u1', ...hook('stopped') })
+    expect(lines().slice(2)).toEqual([
+      'message: Go',
+      'error: Hook failed\nexit code 1',
+      'error: Blocked by hook\nNot here.',
+      'error: Hook stopped',
+    ])
+  })
+
+  it('says what is wrong while a request is tried again', async () => {
+    const { codex, content, lines } = await showConversation(HELLO)
+    codex.begin('u1')
+    codex.ends('u1', user('c', 'Go'))
+    const error = { message: 'Reconnecting... 1/5', additionalDetails: '503 Service Unavailable' }
+    codex.tell('error', { turnId: 'u1', willRetry: true, error })
+    expect(content().now).toEqual([warning('Reconnecting... 1/5', '\n503 Service Unavailable')])
+    codex.starts('u1', says('d', ''))
+    expect(content().now).toEqual([])
+    codex.tell('error', { turnId: 'u1', willRetry: true, error })
+    codex.tell('error', { turnId: 'u1', willRetry: false, error: { message: 'No answer.' } })
+    codex.end('u1', 'failed', { message: 'No answer.' })
+    expect(content().now).toEqual([])
+    expect(lines().slice(2)).toEqual(['message: Go', 'error: No answer.'])
   })
 })
 

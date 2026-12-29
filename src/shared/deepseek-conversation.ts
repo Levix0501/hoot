@@ -112,6 +112,11 @@ function editsOf(meta: unknown): FileEdits[] {
   return [...files.values()]
 }
 
+/** The row that says what went wrong; none where that is not said. */
+export function errorRow(id: string, text: string): ChatViewRow[] {
+  return textRow(id, 'notice', text).map((row) => ({ ...row, level: 'error' }))
+}
+
 /** Why a turn ended, where there is something to say of it. */
 function endRow(id: string, reason: Fields): ChatViewRow[] {
   switch (reason.kind) {
@@ -120,9 +125,9 @@ function endRow(id: string, reason: Fields): ChatViewRow[] {
     case 'aborted':
       return [{ id, role: 'stopped', text: '' }]
     case 'error':
-      return [{ id, role: 'notice', text: textOf(fieldsOf(reason.error).message) || 'Error' }]
+      return errorRow(id, textOf(fieldsOf(reason.error).message) || 'Error')
     case 'max-tokens':
-      return [{ id, role: 'notice', text: 'The response reached the output token limit.' }]
+      return errorRow(id, 'The response reached the output token limit.')
     default:
       return []
   }
@@ -169,8 +174,8 @@ export function deepSeekRows({ type, data }: DeepSeekEvent): ChatViewRow[] {
     case 'command/run':
       return textRow(textOf(event.commandId), 'user', `/${textOf(event.name)}${textOf(event.args)}`)
     case 'command/done': {
-      const role = event.kind === 'error' ? 'notice' : 'output'
-      return textRow(`${textOf(event.commandId)}/done`, role, textOf(event.text))
+      const [id, text] = [`${textOf(event.commandId)}/done`, textOf(event.text)]
+      return event.kind === 'error' ? errorRow(id, text) : textRow(id, 'output', text)
     }
     case 'compaction/summary':
       return [{ id: textOf(event.compactionId), role: 'compacted', text: printed(event.summary) }]

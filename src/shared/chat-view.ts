@@ -69,6 +69,14 @@ export interface ChatViewToolResult {
   pictures?: number
 }
 
+/** What the agent's tool warns the user of, or says went wrong, in its own words. */
+export interface ChatViewNotice {
+  level: 'warning' | 'error'
+  text: string
+  /** What it says of it besides, such as what to do, with the space or line break before that; empty for nothing. */
+  detail: string
+}
+
 /** A row of the conversation, as the agent keeps it. */
 export interface ChatViewRow {
   id: string
@@ -80,6 +88,10 @@ export interface ChatViewRow {
    */
   role: 'user' | 'assistant' | 'notice' | 'output' | 'stopped' | 'compacted'
   text: string
+  /** Of a notice that warns of something, or says what went wrong; one without it only tells something. */
+  level?: ChatViewNotice['level']
+  /** What such a notice says besides (see `ChatViewNotice`). */
+  detail?: string
   uses?: ChatViewToolUse[]
   results?: ChatViewToolResult[]
 }
@@ -137,6 +149,13 @@ export type ChatViewEvent =
   | { type: 'queued'; texts: string[] }
   /** What the agent asks now, the first first. */
   | { type: 'asks'; asks: ChatViewAsk[] }
+  /**
+   * What the agent's tool warns of beside the conversation: as it `began`,
+   * which comes before that, and what holds `now`.
+   */
+  | { type: 'notices'; began: ChatViewNotice[]; now: ChatViewNotice[] }
+  /** What it warned of in the conversation just now, as a row that the agent does not keep. */
+  | { type: 'warned'; row: ChatViewRow }
 
 /** What came of a message sent from the chat view. */
 export type ChatViewSendResult =
@@ -184,6 +203,10 @@ export interface ChatViewContent {
   /** The turn that runs, by its id; `null` for none. */
   turn: string | null
   asks: readonly ChatViewAsk[]
+  /** What its tool warned of as it began. */
+  began: readonly ChatViewNotice[]
+  /** What its tool warns of now, for as long as that holds. */
+  now: readonly ChatViewNotice[]
 }
 
 export const EMPTY_CHAT_VIEW: ChatViewContent = {
@@ -195,6 +218,8 @@ export const EMPTY_CHAT_VIEW: ChatViewContent = {
   waitingFor: null,
   turn: null,
   asks: [],
+  began: [],
+  now: [],
 }
 
 /** What a chat view knows once it is told `event`. */
@@ -225,7 +250,31 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
       return { ...content, queued: event.texts }
     case 'asks':
       return { ...content, asks: event.asks }
+    case 'notices':
+      return { ...content, began: event.began, now: event.now }
+    case 'warned':
+      return { ...content, rows: [...(content.rows ?? []), event.row] }
   }
+}
+
+/** The words of a text, however it is broken into lines. */
+const wordsOf = (text: string) => text.replace(/\s+/g, '')
+
+/**
+ * Those of `notices` that `rows` does not say already: all of it, or, of what
+ * a turn failed of, only what went wrong.
+ */
+export function unsaidNotices(
+  notices: readonly ChatViewNotice[],
+  rows: readonly ChatViewRow[],
+): readonly ChatViewNotice[] {
+  if (notices.length === 0) return notices
+  const said = rows.map(({ role, text, detail = '' }) => ({ role, words: wordsOf(text + detail) }))
+  return notices.filter(({ text, detail }) => {
+    const all = wordsOf(text + detail)
+    const why = wordsOf(detail) || all
+    return !said.some(({ role, words }) => words.includes(role === 'notice' ? why : all))
+  })
 }
 
 /** What a tool was given, or gave, as the chat view shows it once a call is opened. */
@@ -276,6 +325,8 @@ export type ChatViewItem =
   | { kind: 'output'; id: string; text: string }
   /** Something the agent was told, such as that a background task ended, or its tool tells the user. */
   | { kind: 'note'; id: string; text: string }
+  /** Something its tool warns the user of, or says went wrong. */
+  | ({ kind: 'notice'; id: string } & ChatViewNotice)
   /** The user stopped the agent. */
   | { kind: 'stopped'; id: string }
   /** The agent wrote what came before down in short, to go on from; the summary is empty where it does not show it. */

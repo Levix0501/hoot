@@ -33,6 +33,7 @@ const row = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant', 'notice', 'output', 'stopped', 'compacted']),
   text: z.string(),
+  level: z.enum(['warning', 'error']).optional(),
   uses: z.array(z.object({ id: z.string(), name: z.string(), input: z.unknown() })).optional(),
   results: z
     .array(

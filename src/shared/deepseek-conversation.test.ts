@@ -73,7 +73,7 @@ describe('what happens in a conversation', () => {
     expect(end({ kind: 'aborted' })).toEqual(stopped)
     expect(end({ kind: 'interrupted' })).toEqual(stopped)
     expect(end({ kind: 'error', error: { message: '401 Unauthorized' } })).toEqual([
-      { id: 'turn:3', role: 'notice', text: '401 Unauthorized' },
+      { id: 'turn:3', role: 'notice', level: 'error', text: '401 Unauthorized' },
     ])
     expect(end({ kind: 'max-tokens' })[0]!.role).toBe('notice')
   })
@@ -90,7 +90,7 @@ describe('what happens in a conversation', () => {
     ).toEqual([
       { id: 'k', role: 'user', text: '/compact the plan' },
       { id: 'k/done', role: 'output', text: 'Compacted.' },
-      { id: 'k/done', role: 'notice', text: 'Compacted.' },
+      { id: 'k/done', role: 'notice', level: 'error', text: 'Compacted.' },
     ])
     const summary = { compactionId: 'z', summary: text('What went before.') }
     expect(rowsOf({ type: 'compaction/summary', data: summary })).toEqual([

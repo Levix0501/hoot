@@ -8,6 +8,7 @@ import {
   deepSeekAnswer,
   deepSeekPlanFeedback,
   deepSeekRows,
+  errorRow,
   type DeepSeekEvent,
 } from '../shared/deepseek-conversation'
 import { startAgent, type Agent, type AgentEnd, type AgentListener } from './agent'
@@ -295,7 +296,7 @@ export class DeepSeekSession implements Session {
       const words = error instanceof Error ? error.message : String(error)
       // The plugin tells how a turn went.
       if (!this.hasPlugin || !words.includes('turn failed: ')) {
-        conversation.add([{ id: randomUUID(), role: 'notice', text: words }])
+        conversation.add(errorRow(randomUUID(), words))
         conversation.went = 'error'
       }
     }
@@ -337,7 +338,7 @@ export class DeepSeekSession implements Session {
       return true
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error)
-      this.conversation.add([{ id: randomUUID(), role: 'notice', text }])
+      this.conversation.add(errorRow(randomUUID(), text))
       return false
     }
   }

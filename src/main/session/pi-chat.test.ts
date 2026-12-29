@@ -581,7 +581,7 @@ describe('the rows of an entry', () => {
     ])
     const failed: PiMessage = { role: 'assistant', content: [], stopReason: 'error' }
     expect(rows({ message: { ...failed, errorMessage: '529 overloaded' } })).toEqual([
-      { id: 'e1/end', role: 'notice', text: '529 overloaded' },
+      { id: 'e1/end', role: 'notice', level: 'error', text: '529 overloaded' },
     ])
     // As Pi before 1.5.1 has some of what the user stopped, in Node and in Bun.
     for (const errorMessage of ['This operation was aborted', 'The operation was aborted.']) {
@@ -591,7 +591,12 @@ describe('the rows of an entry', () => {
     }
     expect(rows({ message: answer('One, t', { stopReason: 'length' }) })).toEqual([
       { id: 'e1', role: 'assistant', text: 'One, t' },
-      { id: 'e1/end', role: 'notice', text: 'Response was truncated before completion.' },
+      {
+        id: 'e1/end',
+        role: 'notice',
+        level: 'error',
+        text: 'Response was truncated before completion.',
+      },
     ])
     expect(rows({ message: answer(' ') })).toEqual([])
   })

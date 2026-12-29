@@ -49,6 +49,7 @@ const itemsOf = (...turns: Fields[]) => codexItems(codexConversationRows(turns),
 const shown = (...turns: Fields[]) =>
   itemsOf(...turns).map((item) => {
     if (item.kind === 'calls') return item.calls.map(({ name, subject }) => `${name} ${subject}`)
+    if (item.kind === 'notice') return `${item.level}: ${item.text}`
     return item.kind === 'stopped' || item.kind === 'compacted' ? item.kind : item.text
   })
 /** The calls of a turn's items, while Codex is `busy`. */
@@ -124,7 +125,7 @@ describe('the conversation', () => {
     const error = { message: 'The model is overloaded.' }
     expect(shown(turn([user('Go.')], { status: 'failed', error }))).toEqual([
       'Go.',
-      'The model is overloaded.',
+      'error: The model is overloaded.',
     ])
     expect(codexEndRows('u1', 'failed', null)).toEqual([])
   })

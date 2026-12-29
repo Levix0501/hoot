@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
+import { EMPTY_CHAT_VIEW, unsaidNotices } from '../../../shared/chat-view'
 import { getTool } from '../../../shared/tools'
 import { api } from '../../lib/api'
 import { CHAT_READERS } from '../../lib/chat-readers'
@@ -27,6 +28,7 @@ import { Button } from '../ui/button'
 import { AskCard } from './ask-card'
 import { Composer, composes } from './composer'
 import { Conversation } from './conversation'
+import { Notices } from './notice'
 
 /** How long the agent waits for something the chat knows nothing of before it says so: what it asks comes a moment after. */
 const UNKNOWN_ASK_MS = 1_000
@@ -41,12 +43,12 @@ function onControl(event: MouseEvent): boolean {
 
 /**
  * A session as a chat, over its terminal, in which its agent goes on: the
- * conversation, and under it where a message is written, or what the agent
- * asks. What waits for the user in another way, as a menu of the agent's
- * does, is answered in the terminal. It takes the keyboard as the terminal
- * does, while its pane is the focused one (`focused`); what is typed
- * anywhere in it, dropped on it or pasted goes into the message, and Escape
- * stops the turn.
+ * conversation, what the agent warns of now, and under it where a message is
+ * written, or what the agent asks. What waits for the user in another way, as
+ * a menu of the agent's does, is answered in the terminal. It takes the
+ * keyboard as the terminal does, while its pane is the focused one
+ * (`focused`); what is typed anywhere in it, dropped on it or pasted goes
+ * into the message, and Escape stops the turn.
  */
 export function ChatView({ session, focused }: { session: UiSession; focused: boolean }) {
   const { chatView } = useMessages()
@@ -59,6 +61,11 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     () => (ask === undefined || tool === null ? null : (CHAT_READERS[tool].askCard?.(ask) ?? null)),
     [ask, tool],
   )
+  const { now, rows } = view?.content ?? EMPTY_CHAT_VIEW
+  const notices = useMemo(() => {
+    const said = now.length === 0 ? [] : (rows ?? []).filter(({ role }) => role === 'notice')
+    return unsaidNotices(now, said)
+  }, [now, rows])
   const waitsElsewhere = useLasting(
     view?.content.status === 'waiting' && ask === undefined,
     UNKNOWN_ASK_MS,
@@ -135,6 +142,13 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
     >
       <Conversation sessionId={id} tool={tool} view={view} folder={folder} />
       <div className="mx-auto w-full max-w-3xl shrink-0 px-5 pb-2">
+        <div
+          className="flex flex-col gap-1.5 px-3.5 not-empty:pb-2.5"
+          role="status"
+          data-testid="chat-now"
+        >
+          <Notices notices={notices} />
+        </div>
         {ask !== undefined && card !== null ? (
           <AskCard
             key={ask.id}

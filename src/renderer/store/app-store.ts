@@ -104,7 +104,7 @@ import { focusBeforeOverlays, OPEN_OVERLAY, overlayHasFocus } from '../lib/overl
 import { listedProject, projectShown, type SidebarProject } from '../lib/sidebar-project'
 import type { SessionShortcut } from '../../shared/session-shortcuts'
 import { toast } from '../lib/toast'
-import { chatField, forgetChat, toggleChat } from './chat-view-store'
+import { chatField, forgetChat, toggleChat, watchTerminal } from './chat-view-store'
 import { useRemoteStore } from './remote-store'
 import { ProgramStatusRecords, type ProgramState } from '../../shared/program-status'
 import {
@@ -2618,6 +2618,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         api.setSavedSessionTitle(session.savedSessionId, title)
       }
     })
+    watchTerminal(id, terminal)
     terminals.set(id, sessionTerminal)
     arrivals.set(id, [])
     return sessionTerminal

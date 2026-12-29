@@ -4,8 +4,10 @@ import {
   codexHasChatView,
   EMPTY_CHAT_VIEW,
   matchingCommands,
+  unsaidNotices,
   withChatViewEvent,
   type ChatViewEvent,
+  type ChatViewNotice,
   type ChatViewRow,
 } from './chat-view'
 
@@ -80,8 +82,53 @@ describe('withChatViewEvent', () => {
     expect(after(piece(1, 0, 'The '), piece(null, 0, '')).answer).toBeNull()
   })
 
+  it('has what is warned of beside the conversation as it is now, and in it as a row', () => {
+    const [low, old]: ChatViewNotice[] = [
+      { level: 'warning', text: 'Low', detail: '' },
+      { level: 'error', text: 'Old', detail: '' },
+    ]
+    const notices = (now: ChatViewNotice[]): ChatViewEvent => ({
+      type: 'notices',
+      began: [old!],
+      now,
+    })
+    expect(after(notices([low!]), notices([]))).toMatchObject({ began: [old], now: [] })
+    const warned: ChatViewRow = { id: 'w', role: 'notice', ...low! }
+    const rows: ChatViewEvent = { type: 'rows', rows: [row('1')], reset: true, earlier: false }
+    expect(after(rows, { type: 'warned', row: warned }).rows).toEqual([row('1'), warned])
+  })
+
   it('forgets everything as the session can be shown no more, or again', () => {
     const rows: ChatViewEvent = { type: 'rows', rows: [row('1')], reset: true, earlier: false }
     expect(after(rows, { type: 'available', tool: null })).toEqual(EMPTY_CHAT_VIEW)
+  })
+})
+
+const says = (role: ChatViewRow['role'], text: string, detail?: string): ChatViewRow => ({
+  ...row(text),
+  role,
+  ...(detail !== undefined && { detail }),
+})
+
+describe('unsaidNotices', () => {
+  const failed: ChatViewNotice = {
+    level: 'error',
+    text: 'Session failed',
+    detail: '\nNo money left.',
+  }
+  const isUnsaid = (...rows: ChatViewRow[]) => unsaidNotices([failed], rows).length === 1
+
+  it('are those no row has all the words of, however they are broken into lines', () => {
+    expect(isUnsaid()).toBe(true)
+    expect(isUnsaid(says('assistant', 'The session is over.'))).toBe(true)
+    expect(isUnsaid(says('assistant', 'Session\nfailed: no money.'))).toBe(true)
+    expect(isUnsaid(says('assistant', 'Session\nfailed No  money left.'))).toBe(false)
+    expect(isUnsaid(says('notice', 'Session failed', '\nNo money left.'))).toBe(false)
+  })
+
+  it('are not those a notice has the reason of', () => {
+    expect(isUnsaid(says('notice', 'No money left.'))).toBe(false)
+    // The agent can write of the same.
+    expect(isUnsaid(says('assistant', 'No money left.'))).toBe(true)
   })
 })

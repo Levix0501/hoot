@@ -193,7 +193,7 @@ export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatVi
     for (const result of row.results ?? []) results.set(result.id, result)
   }
   const items: ChatViewItem[] = []
-  for (const { id, role, text, uses: made = [] } of rows) {
+  for (const { id, role, text, level, detail = '', uses: made = [] } of rows) {
     switch (role) {
       case 'user': {
         const item = text === '' ? null : reader.message(id, text)
@@ -204,7 +204,11 @@ export function itemsOf(rows: readonly ChatViewRow[], reader: RowReader): ChatVi
         if (text.trim() !== '') items.push({ kind: 'prose', id, text })
         break
       case 'notice':
-        items.push({ kind: 'note', id, text: plain(text) })
+        items.push(
+          level === undefined
+            ? { kind: 'note', id, text: plain(text) }
+            : { kind: 'notice', id, level, text: plain(text), detail: plain(detail) },
+        )
         break
       case 'output':
         items.push({ kind: 'output', id, text: plain(text).trimEnd() })

@@ -9,6 +9,7 @@ import type {
   ChatViewAnswer,
   ChatViewAsk,
   ChatViewItem,
+  ChatViewNotice,
   ChatViewRow,
   ToolCall,
   ToolPart,
@@ -285,7 +286,36 @@ export function codexEndRows(turn: string, status: unknown, error: unknown): Cha
   const id = `${turn}/end`
   if (status === 'interrupted') return [{ id, role: 'stopped', text: '' }]
   const message = textOf(fieldsOf(error).message)
-  return status === 'failed' && message !== '' ? [{ id, role: 'notice', text: message }] : []
+  if (status !== 'failed' || message === '') return []
+  return [{ id, role: 'notice', level: 'error', text: message }]
+}
+
+/** What Codex warns of: its first line, and what it says besides. */
+export function codexWarning(message: unknown, details?: unknown): ChatViewNotice {
+  const all = [message, details].map((part) => textOf(part).trim()).filter(Boolean)
+  const [text = '', ...lines] = all.join('\n').split('\n')
+  // Not set in, as under a line of its own in the terminal.
+  const by = Math.min(
+    ...lines.filter((line) => line.trim() !== '').map((line) => line.search(/\S/)),
+  )
+  return { level: 'warning', text, detail: lines.map((line) => `\n${line.slice(by)}`).join('') }
+}
+
+/** What the terminal says of a hook that failed, or that kept something from happening. */
+const HOOK_ENDS: Record<string, string> = {
+  failed: 'Hook failed',
+  blocked: 'Blocked by hook',
+  stopped: 'Hook stopped',
+}
+
+/** What went wrong with a hook that ran; `null` for one that went well. */
+export function codexHookNotice(run: unknown): ChatViewNotice | null {
+  const { status, entries } = fieldsOf(run)
+  const end = HOOK_ENDS[textOf(status)]
+  if (end === undefined) return null
+  // What it gives the agent to know is not for the user.
+  const said = listOf(entries).filter(({ kind }) => kind !== 'context')
+  return { ...codexWarning(end, said.map(({ text }) => text).join('\n')), level: 'error' }
 }
 
 /**

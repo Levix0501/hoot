@@ -43,6 +43,7 @@ const itemsOf = (...messages: Fields[]) => openCodeItems(openCodeRows(messages),
 const shown = (...messages: Fields[]) =>
   itemsOf(...messages).map((item) => {
     if (item.kind === 'calls') return item.calls.map(({ name, subject }) => `${name} ${subject}`)
+    if (item.kind === 'notice') return `${item.level}: ${item.text}`
     return item.kind === 'stopped' || item.kind === 'compacted' ? item.kind : item.text
   })
 /** The calls of messages, while OpenCode is `busy`. */
@@ -108,10 +109,11 @@ describe('the conversation', () => {
     const stopped = { type: 'aborted', message: 'Step interrupted' }
     expect(shown(step(['So'], { error: stopped }), idle('interrupted'))).toEqual(['So', 'stopped'])
     const error = { type: 'api', message: 'The model is overloaded.' }
-    expect(shown(step([], { error }), idle('failed', { error }))).toEqual([error.message])
-    expect(shown(user('Go.'), idle('failed', { error }))).toEqual(['Go.', error.message])
+    const failed = 'error: The model is overloaded.'
+    expect(shown(step([], { error }), idle('failed', { error }))).toEqual([failed])
+    expect(shown(user('Go.'), idle('failed', { error }))).toEqual(['Go.', failed])
     // What it tries again after.
-    expect(shown(step([], { retry: { attempt: 1, error } }))).toEqual([error.message])
+    expect(shown(step([], { retry: { attempt: 1, error } }))).toEqual([failed])
   })
 
   it('shows a command of the user’s own as they typed it, with what it printed', () => {
@@ -127,7 +129,7 @@ describe('the conversation', () => {
     expect(itemsOf(done)).toMatchObject([{ kind: 'compacted', summary: '## Objective' }])
     const failed = (type: string) =>
       message('compaction', { status: 'failed', error: { type, message: 'It is too long.' } })
-    expect(shown(failed('compaction.failed'))).toEqual(['It is too long.'])
+    expect(shown(failed('compaction.failed'))).toEqual(['error: It is too long.'])
     expect(shown(failed('aborted'), message('compaction', { status: 'running' }))).toEqual([])
   })
 

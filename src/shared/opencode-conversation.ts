@@ -158,7 +158,7 @@ function stepRows(id: string, { content, error, retry }: Fields): ChatViewRow[] 
   const again = fieldsOf(fieldsOf(retry).error)
   const failure = textOf(again.message) === '' ? fieldsOf(error) : again
   if (textOf(failure.message) !== '' && failure.type !== 'aborted') {
-    rows.push({ id: `${id}/error`, role: 'notice', text: textOf(failure.message) })
+    rows.push({ id: `${id}/error`, role: 'notice', level: 'error', text: textOf(failure.message) })
   }
   return rows
 }
@@ -231,7 +231,8 @@ function ownRows(message: Fields): ChatViewRow[] {
       if (message.status === 'completed') {
         return [{ id, role: 'compacted', text: textOf(message.summary) }]
       }
-      return row('notice', type === 'aborted' ? '' : textOf(failure))
+      const failed = row('notice', type === 'aborted' ? '' : textOf(failure))
+      return failed.map((each) => ({ ...each, level: 'error' }))
     }
     default:
       return row('notice', noticeOf(message))
@@ -282,7 +283,9 @@ export function openCodeRows(
     if (message.type === 'assistant' || message.type === 'compaction') failure = wrong
     if (message.type === 'idle') {
       if (message.outcome === 'interrupted') rows.push({ id, role: 'stopped', text: '' })
-      else if (wrong !== '' && wrong !== failure) rows.push({ id, role: 'notice', text: wrong })
+      else if (wrong !== '' && wrong !== failure) {
+        rows.push({ id, role: 'notice', level: 'error', text: wrong })
+      }
     }
     const { childID, state } = fieldsOf(message.metadata)
     const call = message.type === 'synthetic' ? subagents.get(childID) : undefined

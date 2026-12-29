@@ -273,12 +273,12 @@ function answerRows(id: string, message: PiMessage): ChatViewRow[] {
     })
   }
   if (stopReason === 'aborted') rows.push({ id: `${id}/end`, role: 'stopped', text: '' })
-  if (stopReason === 'error') {
-    rows.push({ id: `${id}/end`, role: 'notice', text: cut(errorMessage || 'Error', MAX_TEXT) })
+  const wrong = {
+    error: cut(errorMessage || 'Error', MAX_TEXT),
+    length: 'Response was truncated before completion.',
   }
-  if (stopReason === 'length') {
-    const cutOff = 'Response was truncated before completion.'
-    rows.push({ id: `${id}/end`, role: 'notice', text: cutOff })
+  if (stopReason === 'error' || stopReason === 'length') {
+    rows.push({ id: `${id}/end`, role: 'notice', level: 'error', text: wrong[stopReason] })
   }
   return rows
 }

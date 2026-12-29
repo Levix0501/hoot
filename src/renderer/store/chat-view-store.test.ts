@@ -1,6 +1,14 @@
+import type { Terminal } from '@xterm/xterm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChatViewEvent, ChatViewRow, ChatViewSendResult } from '../../shared/chat-view'
+import type {
+  ChatViewEvent,
+  ChatViewNotice,
+  ChatViewRow,
+  ChatViewSendResult,
+  ChatViewTool,
+} from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
+import type { TerminalNotices } from '../terminal/terminal-notices'
 
 /** The input box of the session's agent, what it does with what is sent, and what it has yet to read as it is stopped. */
 const box = {
@@ -39,8 +47,18 @@ const api = {
 }
 const toast = { error: vi.fn<(title: string, options: object) => void>() }
 
+/** What follows the terminal of the session, and tells what its agent warns of there. */
+const watch = { follow: vi.fn<(tool: ChatViewTool | null) => void>(), stop: vi.fn<() => void>() }
+let warnInTerminal: (notices: TerminalNotices) => void = () => {}
+
 vi.mock('../lib/api', () => ({ api }))
 vi.mock('../lib/toast', () => ({ toast }))
+vi.mock('../terminal/terminal-notices', () => ({
+  watchNotices: (_terminal: Terminal, told: typeof warnInTerminal) => {
+    warnInTerminal = told
+    return watch
+  },
+}))
 
 const execCommand = vi.fn<(command: string, showUi: boolean, value: string) => void>()
 vi.stubGlobal('document', { querySelector: () => null, execCommand })
@@ -60,6 +78,7 @@ const {
   stopChatTurn,
   toggleChat,
   useChatViews,
+  watchTerminal,
 } = await import('./chat-view-store')
 
 const ID = 'session-1'
@@ -199,6 +218,102 @@ describe('the chats there are', () => {
     for (let more = 0; more < 20; more += 1) showEarlier(ID)
     expect(api.openChatView).toHaveBeenLastCalledWith(ID, 4_000)
     expect(hasEarlier(view())).toBe(false)
+  })
+})
+
+const notice = (text: string, detail = ''): ChatViewNotice => ({ level: 'warning', text, detail })
+/** Has the agent's terminal show these as what it warned of in the conversation since the user's last message. */
+const said = (...notices: ChatViewNotice[]) => warnInTerminal({ began: [], now: [], said: notices })
+/** The conversation told anew. */
+const anew = (...given: ChatViewRow[]) => ({
+  type: 'rows' as const,
+  rows: given,
+  reset: true,
+  earlier: false,
+})
+const texts = () => view().content.rows?.map(({ text }) => text)
+
+describe('what the agent warns of', () => {
+  beforeEach(async () => {
+    await settled()
+    tell(ID, [available(true)])
+    watchTerminal(ID, {} as Terminal)
+  })
+
+  it('is followed in its terminal for as long as the session can be shown as a chat', () => {
+    expect(watch.follow.mock.calls).toEqual([['claude']])
+    tell(ID, [available(false)])
+    tell(ID, [available(true)])
+    expect(watch.follow.mock.calls.slice(1)).toEqual([[null], ['claude']])
+    warnInTerminal({ began: [notice('Unknown model')], now: [notice('Low')], said: null })
+    expect(view().content).toMatchObject({
+      began: [notice('Unknown model')],
+      now: [notice('Low')],
+      rows: null,
+    })
+    forgetChat(ID)
+    expect(watch.stop).toHaveBeenCalledOnce()
+  })
+
+  it('shows in the turn it came in, once', () => {
+    tell(ID, [anew(row('One'), row('Yes.', 'assistant'))])
+    said(notice('Hook failed'))
+    said(notice('Hook failed'), notice('Slow network'))
+    expect(texts()).toEqual(['One', 'Yes.', 'Hook failed', 'Slow network'])
+    tell(ID, [rows(row('Two'))])
+    said()
+    said(notice('Hook failed'))
+    expect(texts()?.slice(4)).toEqual(['Two', 'Hook failed'])
+    expect(view().content.rows?.at(-1)).toMatchObject({ role: 'notice', level: 'warning' })
+  })
+
+  it('shows once the conversation came, and not where that says it', () => {
+    said(notice('API Error:\n  Overloaded'), notice('Session failed', '\nNo money left.'))
+    expect(view().content.rows).toBeNull()
+    const failed: ChatViewRow = { id: 'f', role: 'notice', level: 'error', text: 'No money left.' }
+    tell(ID, [anew(row('One'), row('API Error: Overloaded', 'assistant'), failed)])
+    expect(texts()).toEqual(['One', 'API Error: Overloaded', 'No money left.'])
+    // Of an earlier turn, it does not say it of this one.
+    tell(ID, [rows(row('Two'))])
+    said(notice('API Error: Overloaded'))
+    expect(texts()?.slice(3)).toEqual(['Two', 'API Error: Overloaded'])
+  })
+
+  it('stays where it came as the conversation is told anew, not in another one', () => {
+    const warned = (id: string): ChatViewEvent => ({
+      type: 'warned',
+      row: { id, role: 'notice', ...notice(id) },
+    })
+    tell(ID, [anew(), warned('At first'), rows(row('One')), warned('First')])
+    said(notice('Second'))
+    expect(texts()).toEqual(['At first', 'One', 'First', 'Second'])
+    tell(ID, [anew(row('One'), row('Yes.', 'assistant'), row('Two'))])
+    expect(texts()).toEqual(['At first', 'One', 'First', 'Second', 'Yes.', 'Two'])
+    // Only its end, which can start with any of them.
+    tell(ID, [{ ...anew(row('One'), row('Two')), earlier: true }])
+    expect(texts()).toEqual(['One', 'First', 'Second', 'Two'])
+    tell(ID, [anew(row('Other'))])
+    expect(texts()).toEqual(['Other'])
+    tell(ID, [anew()])
+    expect(texts()).toEqual([])
+  })
+
+  it('that comes while the terminal shows is there once the chat does', async () => {
+    showChat(ID, true)
+    tell(ID, [anew(row('One'))])
+    said(notice('First'))
+    showChat(ID, false)
+    said(notice('Second'))
+    said(notice('Third'))
+    showChat(ID, true)
+    tell(ID, [anew(row('One'), row('Two'), row('Three'))])
+    expect(texts()).toEqual(['One', 'First', 'Two', 'Three', 'Third'])
+    // What it said last is of a turn that is over by now.
+    showChat(ID, false)
+    showChat(ID, true)
+    tell(ID, [anew(row('Three'), row('Four'))])
+    expect(texts()).toEqual(['Three', 'Third', 'Four'])
+    await settled()
   })
 })
 

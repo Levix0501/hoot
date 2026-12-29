@@ -1,12 +1,16 @@
+import type { Terminal } from '@xterm/xterm'
 import { create } from 'zustand'
 import {
   CHAT_VIEW_ROWS,
   EMPTY_CHAT_VIEW,
   MAX_CHAT_VIEW_ROWS,
+  unsaidNotices,
   withChatViewEvent,
   type ChatViewAnswer,
   type ChatViewContent,
   type ChatViewEvent,
+  type ChatViewNotice,
+  type ChatViewRow,
   type ChatViewTool,
 } from '../../shared/chat-view'
 import { isChatPicture, picturesOf, withPictures } from '../../shared/chat-view-pictures'
@@ -17,12 +21,20 @@ import { api } from '../lib/api'
 import { CHAT_READERS } from '../lib/chat-readers'
 import { toast } from '../lib/toast'
 import { droppedPathsText } from '../terminal/dropped-paths'
+import { watchNotices, type NoticeWatch, type TerminalNotices } from '../terminal/terminal-notices'
 import type { UiSession } from './app-store'
 
 /** A message on its way from the chat into the conversation. */
 export interface SendingMessage {
   id: number
   text: string
+}
+
+/** What an agent warned of in the conversation, which does not keep it. */
+interface AddedRow {
+  row: ChatViewRow
+  /** The row it came after; `null` where it was the first. */
+  after: string | null
 }
 
 /** What the window has of a session's chat (see `SessionChats` in the main process). */
@@ -34,6 +46,10 @@ export interface ChatView {
   rows: number
   /** The messages sent that are not in the conversation yet, the first first. */
   sending: readonly SendingMessage[]
+  /** What the agent warned of in the conversation, which it does not keep: the rows have it, also once they are told anew. */
+  added: readonly AddedRow[]
+  /** What it warned of since the user's last message, in its terminal alone, before the conversation came. */
+  said: readonly ChatViewNotice[]
 }
 
 /** What is kept of the chats while Hoot is closed, as their sessions go on. */
@@ -62,6 +78,8 @@ const NEW_VIEW: ChatView = {
   content: EMPTY_CHAT_VIEW,
   rows: CHAT_VIEW_ROWS,
   sending: [],
+  added: [],
+  said: [],
 }
 
 /** The ids in what was kept of a list of them. */
@@ -179,23 +197,85 @@ function stillSending(sending: readonly SendingMessage[], text: string): readonl
   return sending.toSpliced(Math.max(same, 0), 1)
 }
 
+/** A chat whose conversation was told anew, with what its agent warned of there `before`, each where it came. */
+function withAdded(view: ChatView, before: ChatView): ChatView {
+  const { content, added } = view
+  const rows = [...(content.rows ?? [])]
+  const has = (id: string) => rows.some((row) => row.id === id)
+  // What came before all else is not of another one that was gone to.
+  const isSame = !content.earlier && (before.content.rows ?? []).some(({ id }) => has(id))
+  for (const { row, after } of added) {
+    const at = rows.findIndex(({ id }) => id === after)
+    if (at !== -1 || (after === null && isSame)) rows.splice(at + 1, 0, row)
+  }
+  return { ...view, content: { ...content, rows } }
+}
+
+let lastSaid = 0
+
+/**
+ * A chat with what its agent warned of in its terminal alone since the user's
+ * last message, as far as the conversation lacks it. Before that came, it
+ * waits.
+ */
+function withSaid(view: ChatView, said: readonly ChatViewNotice[]): ChatView {
+  const { tool, content } = view
+  if (tool === null || content.rows === null) return { ...view, said }
+  const { rows } = content
+  const message = CHAT_READERS[tool].items(rows, false).findLast(({ kind }) => kind === 'message')
+  const since = rows.slice(rows.findIndex(({ id }) => id === message?.id) + 1)
+  return unsaidNotices(said, since).reduce<ChatView>(
+    (next, notice) => {
+      const id = `terminal:${(lastSaid += 1)}`
+      return withEvent(next, { type: 'warned', row: { id, role: 'notice', ...notice } })
+    },
+    { ...view, said: [] },
+  )
+}
+
 /** What the window has of a chat once `event` is told. */
 export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
   if (event.type === 'available') return { ...NEW_VIEW, tool: event.tool, rows: view.rows }
-  return {
+  const next: ChatView = {
     ...view,
     content: withChatViewEvent(view.content, event),
     sending: messagesTold(view, event).reduce(stillSending, view.sending),
   }
+  if (event.type === 'warned') {
+    const after = view.content.rows?.at(-1)?.id ?? null
+    return { ...next, added: [...view.added, { row: event.row, after }] }
+  }
+  return event.type === 'rows' && event.reset ? withSaid(withAdded(next, view), view.said) : next
 }
+
+/** What the window has of a chat once its agent's terminal shows other things it warns of. */
+export function withNotices(view: ChatView, { began, now, said }: TerminalNotices): ChatView {
+  const next = withEvent(view, { type: 'notices', began, now })
+  return said === null ? next : withSaid(next, said)
+}
+
+/** What follows the terminal of each session the window has. */
+const watches = new Map<string, NoticeWatch>()
 
 /** Takes in what the main process tells of a session's chat. */
 function takeEvents(sessionId: string, events: readonly ChatViewEvent[]): void {
   changeView(sessionId, (view) => events.reduce(withEvent, view))
+  for (const event of events) {
+    if (event.type === 'available') watches.get(sessionId)?.follow(event.tool)
+  }
   // One the user shows as a chat, whose agent only connects now.
   const state = useChatViews.getState()
   const connected = events.some((event) => event.type === 'available' && event.tool !== null)
   if (connected && showsChat(state, sessionId)) openChat(sessionId)
+}
+
+/** Has the chat of a session show what its agent warns of in its terminal alone. */
+export function watchTerminal(sessionId: string, terminal: Terminal): void {
+  const watch = watchNotices(terminal, (notices) => {
+    changeView(sessionId, (view) => withNotices(view, notices))
+  })
+  watches.set(sessionId, watch)
+  watch.follow(useChatViews.getState().views[sessionId]?.tool ?? null)
 }
 
 /** Has the main process tell of a session's conversation. */
@@ -408,6 +488,8 @@ export function showEarlier(sessionId: string): void {
 
 /** Forgets the chat of a session that is gone from the window. */
 export function forgetChat(sessionId: string): void {
+  watches.get(sessionId)?.stop()
+  watches.delete(sessionId)
   leftInBox.delete(sessionId)
   const { views, shown, terminals, drafts } = useChatViews.getState()
   if (views[sessionId] !== undefined) {

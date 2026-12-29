@@ -217,6 +217,7 @@ import {
 
 /** The pages of the settings, in the order the settings list them. */
 export type SettingsSection =
+  | 'general'
   | 'appearance'
   | 'computers'
   | 'browser'

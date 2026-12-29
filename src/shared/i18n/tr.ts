@@ -957,14 +957,19 @@ export const tr: Messages = {
       prompts: 'İstemler',
       computers: 'Bilgisayarlar',
       browser: 'Tarayıcı',
+      general: 'Genel',
       appearance: 'Görünüm',
       archive: 'Arşiv',
       about: 'Hakkında',
     },
     groups: {
-      general: 'Genel',
+      preferences: 'Tercihler',
       ai: 'Yapay zekâ',
       other: 'Diğer',
+    },
+    general: {
+      language: 'Dil',
+      systemLanguage: 'Sistem',
     },
     browser: {
       allowAgents: 'Ajanların tarayıcıyı kullanmasına izin ver',
@@ -1174,8 +1179,6 @@ export const tr: Messages = {
     appearance: {
       theme: 'Tema',
       themeNote: (system) => `“Sistem” seçeneği ${system} görünümünü izler.`,
-      language: 'Dil',
-      systemLanguage: 'Sistem',
       fonts: 'Yazı tipleri',
       uiFont: 'Arayüz yazı tipi',
       uiFontSize: 'Arayüz yazı boyutu',

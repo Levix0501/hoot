@@ -944,14 +944,19 @@ export const ko: Messages = {
       prompts: '프롬프트',
       computers: '컴퓨터',
       browser: '브라우저',
+      general: '일반',
       appearance: '모양',
       archive: '보관함',
       about: '정보',
     },
     groups: {
-      general: '일반',
+      preferences: '환경설정',
       ai: 'AI',
       other: '기타',
+    },
+    general: {
+      language: '언어',
+      systemLanguage: '시스템 언어',
     },
     browser: {
       allowAgents: '에이전트의 브라우저 사용 허용',
@@ -1154,8 +1159,6 @@ export const ko: Messages = {
     appearance: {
       theme: '테마',
       themeNote: (system) => `‘시스템’을 선택하면 ${system}의 화면 모드를 따릅니다.`,
-      language: '언어',
-      systemLanguage: '시스템 언어',
       fonts: '글꼴',
       uiFont: '인터페이스 글꼴',
       uiFontSize: '인터페이스 글꼴 크기',

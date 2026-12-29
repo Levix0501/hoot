@@ -103,7 +103,7 @@ the only runtime dependency.
 
 Hoot comes in English, German, Spanish, French, Italian, Brazilian Portuguese, Russian, Turkish,
 Simplified and Traditional Chinese, Japanese and Korean. It follows the system's language until
-another is picked in **Settings › Appearance**, and the phone app follows the phone's. What the
+another is picked in **Settings › General**, and the phone app follows the phone's. What the
 interface says is in `src/shared/i18n`, in a file for each language, and what an extension that comes
 with Hoot says is in its `_locales`.
 

@@ -8,6 +8,7 @@ import {
   Key01Icon,
   LibraryIcon,
   ScrollTextIcon,
+  SettingsIcon,
   SunMoonIcon,
 } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
@@ -26,6 +27,7 @@ import { AppearancePage } from './appearance-page'
 import { ArchivePage } from './archive-page'
 import { BrowserPage } from './browser-page'
 import { ComputersPage } from './computers-page'
+import { GeneralPage } from './general-page'
 import { PromptsPage } from './prompts-page'
 import { ProvidersPage } from './providers-page'
 import { SettingsDialogContext } from './settings-frame'
@@ -42,8 +44,9 @@ interface SectionGroup {
  */
 const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
   {
-    id: 'general',
+    id: 'preferences',
     sections: [
+      { id: 'general', icon: SettingsIcon },
       { id: 'appearance', icon: SunMoonIcon },
       { id: 'computers', icon: ComputerIcon },
       { id: 'browser', icon: InternetIcon },
@@ -178,6 +181,8 @@ function SettingsNavigation({
 /** The page of the settings to show. */
 function SettingsPage() {
   switch (useShownSection()) {
+    case 'appearance':
+      return <AppearancePage />
     case 'providers':
       return <ProvidersPage />
     case 'skills':
@@ -193,9 +198,9 @@ function SettingsPage() {
     case 'archive':
       return <ArchivePage />
     case 'agents':
-      return api.manageAgents ? <AgentsPage /> : <AppearancePage />
+      return api.manageAgents ? <AgentsPage /> : <GeneralPage />
     default:
-      return <AppearancePage />
+      return <GeneralPage />
   }
 }
 

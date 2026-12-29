@@ -976,14 +976,19 @@ export const ru: Messages = {
       prompts: 'Промпты',
       computers: 'Компьютеры',
       browser: 'Браузер',
+      general: 'Общие',
       appearance: 'Оформление',
       archive: 'Архив',
       about: 'О приложении',
     },
     groups: {
-      general: 'Общие',
+      preferences: 'Предпочтения',
       ai: 'ИИ',
       other: 'Другое',
+    },
+    general: {
+      language: 'Язык',
+      systemLanguage: 'Системный',
     },
     browser: {
       allowAgents: 'Разрешить агентам использовать браузер',
@@ -1191,8 +1196,6 @@ export const ru: Messages = {
     appearance: {
       theme: 'Тема',
       themeNote: (system) => `«Системная» повторяет оформление ${system}.`,
-      language: 'Язык',
-      systemLanguage: 'Системный',
       fonts: 'Шрифты',
       uiFont: 'Шрифт интерфейса',
       uiFontSize: 'Размер шрифта интерфейса',

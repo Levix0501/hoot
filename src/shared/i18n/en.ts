@@ -1002,15 +1002,21 @@ export const en = {
       prompts: 'Prompts',
       computers: 'Computers',
       browser: 'Browser',
+      general: 'General',
       appearance: 'Appearance',
       archive: 'Archive',
       about: 'About',
     },
     /** What the list of the pages calls its groups. */
     groups: {
-      general: 'General',
+      preferences: 'Preferences',
       ai: 'AI',
       other: 'Other',
+    },
+    /** The General page. */
+    general: {
+      language: 'Language',
+      systemLanguage: 'System',
     },
     /** The Browser page. */
     browser: {
@@ -1227,8 +1233,6 @@ export const en = {
     appearance: {
       theme: 'Theme',
       themeNote: (system: string) => `System follows the appearance of ${system}.`,
-      language: 'Language',
-      systemLanguage: 'System',
       fonts: 'Fonts',
       uiFont: 'Interface font',
       uiFontSize: 'Interface font size',

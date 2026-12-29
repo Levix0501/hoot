@@ -2,13 +2,11 @@ import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useId, useMemo, useRef, useState } from 'react'
 import { APPEARANCES, isAppearance } from '../../../shared/appearance'
 import { CODE_FONT_SIZE, isDefaultFontSettings, UI_FONT_SIZE } from '../../../shared/fonts'
-import { isLanguageChoice, LANGUAGE_CHOICES, LANGUAGE_NAMES } from '../../../shared/i18n/languages'
 import { api } from '../../lib/api'
 import { useMessages } from '../../lib/messages'
 import { useSystemFonts } from '../../lib/system-fonts'
 import { useAppStore } from '../../store/app-store'
 import { useFontStore } from '../../store/font-store'
-import { useLanguageStore } from '../../store/language-store'
 import { DEFAULT_CODE_FONT_LABEL, GEIST_MONO } from '../../terminal/terminal-font'
 import { Icon } from '../icon'
 import { Button } from '../ui/button'
@@ -24,7 +22,6 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupButton } from '../ui/input-group'
 import { Label } from '../ui/label'
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { SettingsPageFrame } from './settings-frame'
 import { ThemePreview } from './theme-preview'
 
@@ -86,40 +83,6 @@ function ThemeCards({ labelledBy }: { labelledBy: string }) {
         </Label>
       ))}
     </RadioGroup>
-  )
-}
-
-/**
- * The picker of the language Hoot shows in: the system's, or one of its own,
- * each under its own name, for whoever cannot read the one it shows in.
- */
-function LanguagePicker({ labelledBy }: { labelledBy: string }) {
-  const t = useMessages()
-  const choice = useLanguageStore((state) => state.choice)
-  const pick = useLanguageStore((state) => state.pick)
-  const options = LANGUAGE_CHOICES.map((value) => ({
-    value,
-    label: value === 'system' ? t.settings.appearance.systemLanguage : LANGUAGE_NAMES[value],
-  }))
-  return (
-    <Select
-      items={options}
-      value={choice}
-      onValueChange={(value) => {
-        if (isLanguageChoice(value)) pick(value)
-      }}
-    >
-      <SelectTrigger className="min-w-40" aria-labelledby={labelledBy} data-testid="language">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} align="end">
-        {options.map(({ value, label }) => (
-          <SelectItem key={value} value={value} data-testid={`language-option-${value}`}>
-            {label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }
 
@@ -428,11 +391,10 @@ function FontsSection({ headingId }: { headingId: string }) {
   )
 }
 
-/** The settings' Appearance page: theme, language, and interface/code typography. */
+/** The settings' Appearance page: theme, and interface/code typography. */
 export function AppearancePage() {
   const t = useMessages()
   const themeHeading = useId()
-  const languageHeading = useId()
   const fontsHeading = useId()
   return (
     <SettingsPageFrame
@@ -450,15 +412,6 @@ export function AppearancePage() {
           </p>
         </div>
         <ThemeCards labelledBy={themeHeading} />
-      </section>
-      <section
-        className="flex items-center justify-between gap-4"
-        aria-labelledby={languageHeading}
-      >
-        <h2 id={languageHeading} className="text-base font-medium">
-          {t.settings.appearance.language}
-        </h2>
-        <LanguagePicker labelledBy={languageHeading} />
       </section>
       <FontsSection headingId={fontsHeading} />
     </SettingsPageFrame>

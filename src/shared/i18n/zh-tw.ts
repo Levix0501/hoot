@@ -918,14 +918,19 @@ export const zhTW: Messages = {
       prompts: '提示詞',
       computers: '電腦',
       browser: '瀏覽器',
+      general: '一般',
       appearance: '外觀',
       archive: '封存',
       about: '關於',
     },
     groups: {
-      general: '一般',
+      preferences: '偏好設定',
       ai: 'AI',
       other: '其他',
+    },
+    general: {
+      language: '語言',
+      systemLanguage: '跟隨系統',
     },
     browser: {
       allowAgents: '允許代理程式使用瀏覽器',
@@ -1128,8 +1133,6 @@ export const zhTW: Messages = {
     appearance: {
       theme: '主題',
       themeNote: (system) => `「跟隨系統」會使用 ${system} 的外觀。`,
-      language: '語言',
-      systemLanguage: '跟隨系統',
       fonts: '字體',
       uiFont: '介面字體',
       uiFontSize: '介面字級',

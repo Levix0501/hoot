@@ -919,14 +919,19 @@ export const zhCN: Messages = {
       prompts: '提示词',
       computers: '电脑',
       browser: '浏览器',
+      general: '常规',
       appearance: '外观',
       archive: '归档',
       about: '关于',
     },
     groups: {
-      general: '通用',
+      preferences: '偏好',
       ai: 'AI',
       other: '其他',
+    },
+    general: {
+      language: '语言',
+      systemLanguage: '跟随系统',
     },
     browser: {
       allowAgents: '允许智能体使用浏览器',
@@ -1129,8 +1134,6 @@ export const zhCN: Messages = {
     appearance: {
       theme: '主题',
       themeNote: (system) => `“跟随系统”使用 ${system} 的外观。`,
-      language: '语言',
-      systemLanguage: '跟随系统',
       fonts: '字体',
       uiFont: '界面字体',
       uiFontSize: '界面字号',

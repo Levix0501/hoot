@@ -974,14 +974,19 @@ export const ptBR: Messages = {
       prompts: 'Prompts',
       computers: 'Computadores',
       browser: 'Navegador',
+      general: 'Geral',
       appearance: 'Aparência',
       archive: 'Sessões arquivadas',
       about: 'Sobre',
     },
     groups: {
-      general: 'Geral',
+      preferences: 'Preferências',
       ai: 'IA',
       other: 'Outros',
+    },
+    general: {
+      language: 'Idioma',
+      systemLanguage: 'Sistema',
     },
     browser: {
       allowAgents: 'Permitir que os agentes usem o navegador',
@@ -1188,8 +1193,6 @@ export const ptBR: Messages = {
     appearance: {
       theme: 'Tema',
       themeNote: (system) => `“Sistema” segue a aparência do ${system}.`,
-      language: 'Idioma',
-      systemLanguage: 'Sistema',
       fonts: 'Fontes',
       uiFont: 'Fonte da interface',
       uiFontSize: 'Tamanho da interface',

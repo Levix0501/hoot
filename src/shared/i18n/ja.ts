@@ -955,14 +955,19 @@ export const ja: Messages = {
       prompts: 'プロンプト',
       computers: 'コンピュータ',
       browser: 'ブラウザ',
+      general: '一般',
       appearance: '外観',
       archive: 'アーカイブ',
       about: 'Hoot について',
     },
     groups: {
-      general: '一般',
+      preferences: '環境設定',
       ai: 'AI',
       other: 'その他',
+    },
+    general: {
+      language: '言語',
+      systemLanguage: 'システム',
     },
     browser: {
       allowAgents: 'エージェントによるブラウザの使用を許可',
@@ -1167,8 +1172,6 @@ export const ja: Messages = {
     appearance: {
       theme: 'テーマ',
       themeNote: (system) => `「システム」は ${system} の外観に連動します。`,
-      language: '言語',
-      systemLanguage: 'システム',
       fonts: 'フォント',
       uiFont: 'インターフェースフォント',
       uiFontSize: 'インターフェースのフォントサイズ',

@@ -14,7 +14,7 @@ interface StoredSettings {
 }
 
 /**
- * The language picked on the settings' Appearance page, kept in
+ * The language picked on the settings' General page, kept in
  * `settings.json` in the user data directory as the appearance is (see
  * `AppearanceStore`), so that Hoot opens in it.
  */

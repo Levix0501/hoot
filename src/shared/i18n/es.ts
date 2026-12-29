@@ -954,14 +954,19 @@ export const es: Messages = {
       prompts: 'Prompts',
       computers: 'Equipos',
       browser: 'Navegador',
+      general: 'General',
       appearance: 'Apariencia',
       archive: 'Sesiones archivadas',
       about: 'Acerca de',
     },
     groups: {
-      general: 'General',
+      preferences: 'Preferencias',
       ai: 'IA',
       other: 'Otros',
+    },
+    general: {
+      language: 'Idioma',
+      systemLanguage: 'Sistema',
     },
     browser: {
       allowAgents: 'Permitir que los agentes usen el navegador',
@@ -1169,8 +1174,6 @@ export const es: Messages = {
     appearance: {
       theme: 'Tema',
       themeNote: (system) => `“Sistema” sigue la apariencia de ${system}.`,
-      language: 'Idioma',
-      systemLanguage: 'Sistema',
       fonts: 'Fuentes',
       uiFont: 'Fuente de la interfaz',
       uiFontSize: 'Tamaño de la interfaz',

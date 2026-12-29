@@ -19,6 +19,7 @@ import {
   itemsOf,
   listOf,
   outputParts,
+  pictured,
   subjectOf,
   textOf,
   toolName,
@@ -108,6 +109,7 @@ function callsOf(
     lines: null,
     status: failed ? 'failed' : result === null && busy ? 'running' : 'done',
     parts: output,
+    ...pictured(result?.pictures),
     ...more,
   })
   const path = textOf(given.path) || textOf(given.file_path)
@@ -124,7 +126,8 @@ function callsOf(
         }),
       ]
     case 'read':
-      return [make('Read', path, { file })]
+      // Of a picture it says no more than that it is one.
+      return [make('Read', path, { file, ...(result?.pictures && { parts: [] }) })]
     case 'ls':
       return [make('List', path || '.', { file })]
     case 'find':

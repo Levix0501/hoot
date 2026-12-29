@@ -112,6 +112,11 @@ export function outputParts(output: unknown, failed: boolean): ToolPart[] {
   return text === '' ? [] : [{ kind: 'output', text, failed }]
 }
 
+/** What is told of so many pictures a tool gave back: their number, where there are any. */
+export function pictured(count: unknown): { pictures?: number } {
+  return typeof count === 'number' && count > 0 ? { pictures: count } : {}
+}
+
 /** What a tool did to a file, or is to. */
 export interface FileChange {
   path: string

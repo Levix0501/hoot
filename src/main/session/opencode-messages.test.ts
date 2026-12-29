@@ -93,13 +93,16 @@ describe('a step of the agent’s', () => {
     })
     const content = [
       { type: 'text', text: 'a.txt' },
-      { type: 'file', uri: 'data:image/png;base64,…' },
+      { type: 'file', mime: 'image/png', uri: 'data:image/png;base64,…' },
     ]
     const done = inStep('tool.success', { id: 'c1', content, metadata: { exit: 0 } })
     expect(call(called, goes, done)).toEqual({
       status: 'completed',
       input: { command: 'ls' },
-      content: [{ type: 'text', text: 'a.txt' }],
+      content: [
+        { type: 'text', text: 'a.txt' },
+        { type: 'file', mime: 'image/png' },
+      ],
       metadata: { exit: 0 },
     })
     const error = { type: 'aborted', message: 'Tool execution interrupted' }
@@ -207,7 +210,7 @@ it('leaves out what is in the files of a message', () => {
     text: 'Look.',
     files: [{ name: 'a.png', mime: 'image/png' }],
   })
-  const content = [{ type: 'file', uri: 'data:…' }]
+  const content = [{ type: 'file', mime: 'image/png', uri: 'data:…' }]
   expect(
     lightMessage({
       type: 'assistant',
@@ -218,6 +221,6 @@ it('leaves out what is in the files of a message', () => {
     }).content,
   ).toEqual([
     { type: 'text', text: 'So.' },
-    { type: 'tool', state: { content: [] } },
+    { type: 'tool', state: { content: [{ type: 'file', mime: 'image/png' }] } },
   ])
 })

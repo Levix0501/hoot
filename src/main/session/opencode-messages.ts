@@ -21,12 +21,14 @@ export interface OpenCodeConversation {
   revertedFrom: string | null
 }
 
-/** What a tool gave back, without files, which can be large. */
+/** What a tool gave back, without what is in its files, which can be large. */
 function lightContent(content: unknown): Fields[] {
-  return listOf(content).filter(({ type }) => type === 'text')
+  return listOf(content).flatMap(({ uri: _uri, ...part }) =>
+    part.type === 'text' || part.type === 'file' ? [part] : [],
+  )
 }
 
-/** A message without what is in its files, which no chat view shows. */
+/** A message without what is in its files; a chat view asks for the pictures it shows (see `OpenCodeChats`). */
 export function lightMessage(message: Fields): Fields {
   const { files, content } = message
   return {

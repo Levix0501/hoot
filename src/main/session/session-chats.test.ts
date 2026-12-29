@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ChatViewTool } from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
-import { allChats, type SessionChats } from './session-chats'
+import { allChats, pictureIn, pictureResponse, type SessionChats } from './session-chats'
 
 const state = (tool: ChatViewTool): ChatViewState => ({
   tool,
@@ -10,6 +10,8 @@ const state = (tool: ChatViewTool): ChatViewState => ({
   turn: null,
   asks: [],
 })
+
+const PICTURE = { type: 'image/png', bytes: new Uint8Array([1, 2, 3]) }
 
 /** Stands in for the chat views of an agent, which has `id`; `calls` says what it was asked. */
 function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionChats {
@@ -38,6 +40,10 @@ function fakeChats(tool: ChatViewTool, id: string, calls: unknown[][]): SessionC
     commands: async (...given) => {
       asked('commands', ...given)
       return []
+    },
+    picture: async (...given) => {
+      asked('picture', ...given)
+      return PICTURE
     },
   }
 }
@@ -68,6 +74,7 @@ it('has the chat views of an agent work with its sessions, and those of the plug
     expect(await chats.stop(id)).toBe(`unread by ${tool}`)
     chats.answer(id, 3, { allow: true })
     expect(await chats.commands(id)).toEqual([])
+    expect(await chats.picture(id, 'c1', 2)).toBe(PICTURE)
     expect(calls).toEqual([
       [tool, 'open', id, 400],
       [tool, 'close', id],
@@ -77,6 +84,27 @@ it('has the chat views of an agent work with its sessions, and those of the plug
       [tool, 'stop', id],
       [tool, 'answer', id, 3, { allow: true }],
       [tool, 'commands', id],
+      [tool, 'picture', id, 'c1', 2],
     ])
   }
+})
+
+it('gives the window a picture as the agent has it, and nothing that is none', async () => {
+  const data = Buffer.from(PICTURE.bytes).toString('base64')
+  for (const start of ['data:image/png;base64,', 'data:image/png;name=a.png;base64,']) {
+    const response = pictureResponse(pictureIn(`${start}${data}`))
+    expect(response.headers.get('Content-Type')).toBe('image/png')
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PICTURE.bytes)
+  }
+  for (const uri of [
+    '',
+    'https://hoot.dev/a.png',
+    'file:///a.png',
+    'data:image/png,x',
+    `data:text/html;base64,${data}`,
+  ]) {
+    expect(pictureIn(uri)).toBeNull()
+  }
+  expect(pictureResponse(null).status).toBe(404)
+  expect(pictureResponse({ ...PICTURE, type: 'text/html' }).status).toBe(404)
 })

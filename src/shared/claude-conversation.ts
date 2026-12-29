@@ -23,6 +23,7 @@ import {
   itemsOf,
   lineCount,
   listOf,
+  pictured,
   plain,
   subjectOf,
   textOf,
@@ -112,6 +113,7 @@ export function toolCall(
     lines: result === null || result.isError ? null : changedLines(use.name, input, result),
     status: result === null ? (busy ? 'running' : 'done') : result.isError ? 'failed' : 'done',
     parts: [...givenParts(use.name, input, result), ...gotParts(use.name, result)],
+    ...pictured(result?.pictures),
   }
 }
 
@@ -225,10 +227,14 @@ const SILENT_TOOLS = new Set([
   'TodoWrite',
 ])
 
+/** Where Claude Code keeps a picture an MCP server gave back, which it says after each. */
+const PICTURE_NOTE = /^\[Image: source: .*\]\n?/gm
+
 /** What there is to see of what came of a tool call. */
 function gotParts(name: string, result: ChatViewToolResult | null): ToolPart[] {
   if (result === null || (SILENT_TOOLS.has(name) && !result.isError)) return []
-  const text = plain(tagged(result.text, 'tool_use_error') ?? result.text).trimEnd()
+  const told = tagged(result.text, 'tool_use_error') ?? result.text
+  const text = plain(result.pictures ? told.replace(PICTURE_NOTE, '') : told).trimEnd()
   if (text === '' || text === '(Bash completed with no output)') return []
   if ((name === 'Agent' || name === 'Task') && !result.isError) return [{ kind: 'prose', text }]
   return [{ kind: 'output', text, failed: result.isError }]

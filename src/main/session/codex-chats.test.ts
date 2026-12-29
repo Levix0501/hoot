@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EMPTY_CHAT_VIEW,
@@ -9,6 +12,7 @@ import { withPictures } from '../../shared/chat-view-pictures'
 import { codexItems } from '../../shared/codex-conversation'
 import { fieldsOf, type Fields } from '../../shared/conversation-parts'
 import type { ProgramState } from '../../shared/program-status'
+import { removeTestFolder } from '../test-support'
 import { CodexChats } from './codex-chats'
 import type { CodexConnection, CodexListener } from './codex-client'
 
@@ -459,6 +463,62 @@ describe('the conversation', () => {
     codex.tell('thread/started', { thread: codex.kept.get('t5')!.thread }, 't5')
     await after()
     expect(content().rows).toEqual([])
+  })
+})
+
+/** A session whose window shows its conversation, of which Codex has `item`, whatever it is asked for. */
+async function showItem(item: Fields) {
+  const codex = new FakeCodex()
+  codex.answers.set('thread/items/read', () => ({ data: [{ turnId: 'u1', item }] }))
+  const session = startSession({ codex })
+  await after()
+  session.chats.open(ID, 400)
+  await after()
+  return session
+}
+
+describe('a picture a tool gave back', () => {
+  it('is what Codex has of it', async () => {
+    const content = [
+      { type: 'text', text: 'Here.' },
+      { type: 'image', mimeType: 'image/png', data: 'AAEC' },
+    ]
+    const { codex, chats } = await showItem({ type: 'mcpToolCall', result: { content } })
+    const picture = { type: 'image/png', bytes: Buffer.from([0, 1, 2]) }
+    expect(await chats.picture(ID, 'u1/call/1', 0)).toEqual(picture)
+    expect(codex.asked('thread/items/read')).toEqual([
+      { threadId: 't1', turnId: 'u1', itemIds: ['call/1'] },
+    ])
+    expect(await chats.picture(ID, 'u1/call/1', 1)).toBeNull()
+    expect(await chats.picture('another', 'u1/call/1', 0)).toBeNull()
+    codex.answers.set('thread/items/read', () => new Error('thread not loaded'))
+    expect(await chats.picture(ID, 'u1/call/1', 0)).toBeNull()
+  })
+
+  it('is in a file where Codex looked at one, as long as that is as it was', async () => {
+    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'hoot-codex-pictures-'))
+    try {
+      const file = path.join(folder, 'shot.png')
+      await fs.writeFile(file, new Uint8Array([0, 1, 2]))
+      const at = 1_798_000_000_000
+      const looked = { type: 'imageView', path: file, completedAtMs: at }
+      const { codex, chats } = await showItem(looked)
+      const shows = async (changedAt: number) => {
+        await fs.utimes(file, changedAt / 1000, changedAt / 1000)
+        return (await chats.picture(ID, 'u1/call', 0)) !== null
+      }
+      expect(await shows(at - 1_000)).toBe(true)
+      expect(await chats.picture(ID, 'u1/call', 0)).toEqual({
+        type: 'image/png',
+        bytes: Buffer.from([0, 1, 2]),
+      })
+      expect(await shows(at + 1_000)).toBe(false)
+      const gone = { ...looked, path: path.join(folder, 'gone.png') }
+      codex.answers.set('thread/items/read', () => ({ data: [{ turnId: 'u1', item: gone }] }))
+      expect(await chats.picture(ID, 'u1/call', 0)).toBeNull()
+    } finally {
+      await removeTestFolder(folder)
+    }
   })
 })
 

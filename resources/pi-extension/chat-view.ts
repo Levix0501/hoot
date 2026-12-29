@@ -25,6 +25,9 @@ type Command = NonNullable<ChatViewNextAnswer['command']>
 interface PiPiece {
   readonly type: string
   readonly text?: string
+  /** A picture's, in base64. */
+  readonly data?: string
+  readonly mimeType?: string
   readonly id?: string
   readonly name?: string
   readonly arguments?: unknown
@@ -158,6 +161,8 @@ const MAX_ITEMS = 1_000
 const MAX_VALUE = 200_000
 /** About how much JSON one request holds. */
 const MAX_BATCH = 1_000_000
+/** The longest picture given to Hoot, in base64: its server takes no more than 8 MB at once. */
+const MAX_PICTURE = 7_000_000
 /** How long to wait between two pieces of an answer being written. */
 const ANSWER_PAUSE_MS = 40
 /** How often to look at what Pi tells its extensions nothing of, such as the end of a compaction. */
@@ -216,6 +221,11 @@ function writtenIn(message: Pick<PiMessage, 'content'>): string {
   return cut(texts.filter(Boolean).join('\n\n'), MAX_MESSAGE)
 }
 
+/** The pictures of a message, or among what a tool gave back. */
+function picturesOf(message: Pick<PiMessage, 'content'>): PiPiece[] {
+  return piecesOf(message).filter(({ type }) => type === 'image')
+}
+
 /** What came of a tool call, with what the chat shows of what the tool recorded: how a file changed, and the calls it made itself. */
 function resultOf(
   id: string,
@@ -224,10 +234,12 @@ function resultOf(
 ): ChatViewToolResult {
   const { patch } = fieldsOf(details)
   const calls = nestedCalls === undefined ? undefined : shortValue(nestedCalls.calls)
+  const pictures = picturesOf({ content }).length
   return {
     id,
     text: shortened(textsOf({ content }).join('\n')),
     isError,
+    ...(pictures > 0 && { pictures }),
     result: {
       ...(typeof patch === 'string' && patch.length <= MAX_VALUE && { patch }),
       ...(calls !== undefined && { calls }),
@@ -455,6 +467,8 @@ class PiChat {
   private answers = 0
   /** The calls that are done, whose results are not in the conversation yet. */
   private readonly done = new Map<string, { result: PiToolResult; isError: boolean; at: number }>()
+  /** The message that ended last, which the conversation may not have yet. */
+  private ended: PiMessage | null = null
   /** What Pi's terminal said that no conversation has. */
   private notices: ChatViewRow[] = []
   private noticed = 0
@@ -522,6 +536,7 @@ class PiChat {
   /** A message is about to be in the conversation. */
   messageEnded(message: PiMessage): void {
     this.messageWritten(message)
+    this.ended = message
     if (message.toolCallId !== undefined) this.done.delete(message.toolCallId)
   }
 
@@ -825,9 +840,27 @@ class PiChat {
           { name: 'compact', description: 'Manually compact the session context' },
           ...this.pi.getCommands().map(({ name, description = '' }) => ({ name, description })),
         ]
+      case 'picture':
+        return this.pictureOf(command.call, command.index)
       default:
         return null
     }
+  }
+
+  /** The picture at `index` of those a call gave back; `null` where the conversation does not have it, or it is too long. */
+  private pictureOf(call: string, index: number): { type: string; data: string } | null {
+    const { sessionManager } = this.context
+    let result: PiToolResult | undefined =
+      this.ended?.toolCallId === call ? this.ended : this.done.get(call)?.result
+    let id = sessionManager.getLeafId()
+    while (result === undefined && id !== null) {
+      const entry = sessionManager.getEntry(id)
+      if (entry?.message?.toolCallId === call) result = entry.message
+      id = entry?.parentId ?? null
+    }
+    const { mimeType: type, data } = picturesOf(result ?? {})[index] ?? {}
+    if (type === undefined || data === undefined || data.length > MAX_PICTURE) return null
+    return { type, data }
   }
 
   /**

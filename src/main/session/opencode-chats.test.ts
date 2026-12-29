@@ -430,6 +430,37 @@ describe('the conversation', () => {
     expect(lines()).toEqual(['prose: It began before.'])
   })
 
+  it('has the pictures a tool gave back, each once it is asked for', async () => {
+    const png = 'data:image/png;base64,AAEC'
+    const content = [
+      { type: 'text', text: 'Here.' },
+      { type: 'file', mime: 'application/pdf', uri: 'data:application/pdf;base64,AAEC' },
+      { type: 'file', mime: 'image/png', uri: png },
+    ]
+    const call = { type: 'tool', id: 'c/1', name: 'shots_take' }
+    const {
+      server,
+      chats,
+      content: shown,
+    } = await showConversation(user('u1', 'Look.'), {
+      ...says('m1', 'I look.'),
+      content: [{ ...call, state: { status: 'completed', input: {}, content } }],
+    })
+    const calls = openCodeItems(shown().rows ?? [], false).flatMap((item) =>
+      item.kind === 'calls' ? item.calls : [],
+    )
+    expect(calls).toMatchObject([{ id: 'm1/c/1', pictures: 1 }])
+    // Nothing the window or Hoot keeps has what is in it.
+    expect(JSON.stringify(shown())).not.toContain('AAEC')
+    const picture = { type: 'image/png', bytes: Buffer.from([0, 1, 2]) }
+    expect(await chats.picture(ID, 'm1/c/1', 0)).toEqual(picture)
+    expect(await chats.picture(ID, 'm1/c/1', 1)).toBeNull()
+    expect(await chats.picture(ID, 'm1/c/2', 0)).toBeNull()
+    expect(await chats.picture('another', 'm1/c/1', 0)).toBeNull()
+    server.refuses.set('/api/session/s1/message/m1', new Error('refused'))
+    expect(await chats.picture(ID, 'm1/c/1', 0)).toBeNull()
+  })
+
   it('forgets what was being written where the user stopped it', async () => {
     const { server, content, lines } = await showConversation()
     server.begins()

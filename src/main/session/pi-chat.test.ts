@@ -217,6 +217,8 @@ async function startChat() {
   return session
 }
 
+const image = (data: string) => ({ type: 'image', data, mimeType: 'image/png' })
+
 /** Whether a text shows in each frame from the first that has it on, in the conversation or on its way there. */
 function staysFrom({ frames }: Hoot, text: string): boolean {
   const has = ({ rows, answer: written, queued }: ChatViewContent) =>
@@ -278,6 +280,42 @@ describe('the conversation', () => {
     await expect.poll(results).toMatchObject([{ id: 'a', text: 'done', isError: false }])
     for (const toolCallId of ['a', 'b']) pi.add({ role: 'toolResult', toolCallId, ...result })
     await expect.poll(() => results().map(({ id }) => id)).toEqual(['a', 'a', 'b'])
+  })
+
+  it('has the pictures a tool gave back, each once it is asked for', async () => {
+    const { hoot, pi, views } = await startChat()
+    const read = { content: [{ type: 'text', text: 'Read image file' }, image('AAEC')] }
+    const shows = async (id: string, index = 0) => {
+      const picture = await views.picture(SESSION, id, index)
+      return picture === null ? null : [picture.type, ...picture.bytes]
+    }
+    const png = ['image/png', 0, 1, 2]
+    const told = () =>
+      (hoot.content().rows ?? [])
+        .flatMap((row) => row.results ?? [])
+        .map(({ id, pictures }) => [id, pictures])
+    pi.take('Look')
+    pi.add({ role: 'assistant', content: [call('a', {}), call('b', {})], stopReason: 'toolUse' })
+    // Done, while the others that were made with it run.
+    pi.emit('tool_execution_end', { toolCallId: 'a', result: read, isError: false })
+    await expect.poll(told).toEqual([['a', 1]])
+    expect(await shows('a')).toEqual(png)
+    // Told of, right before the conversation has it.
+    const message: PiMessage = { role: 'toolResult', toolCallId: 'a', ...read }
+    pi.emit('message_start', { message })
+    pi.emit('message_end', { message })
+    expect(await shows('a')).toEqual(png)
+    pi.append({ type: 'message', message })
+    const long = { content: [image('x'.repeat(7_000_001))] }
+    pi.add({ role: 'toolResult', toolCallId: 'b', ...long })
+    pi.add(answer('Two pictures.'))
+    expect(await shows('a')).toEqual(png)
+    expect([await shows('a', 1), await shows('b'), await shows('c')]).toEqual([null, null, null])
+    await expect.poll(told).toEqual([
+      ['a', 1],
+      ['a', 1],
+      ['b', 1],
+    ])
   })
 
   it('starts anew on another of its branches, and in another conversation', async () => {
@@ -562,10 +600,7 @@ describe('the rows of an entry', () => {
     const message: PiMessage = {
       role: 'toolResult',
       toolCallId: 'c1',
-      content: [
-        { type: 'text', text: 'Read image file' },
-        { type: 'image', id: 'data' },
-      ],
+      content: [{ type: 'text', text: 'Read image file' }, image('AAEC')],
       details: { patch: '@@ -1 +1 @@', diff: 'left out' },
       nestedCalls: { calls: [{ id: 'c1/1' }] },
       isError: false,
@@ -580,6 +615,7 @@ describe('the rows of an entry', () => {
             id: 'c1',
             text: 'Read image file',
             isError: false,
+            pictures: 1,
             result: { patch: '@@ -1 +1 @@', calls: [{ id: 'c1/1' }] },
           },
         ],

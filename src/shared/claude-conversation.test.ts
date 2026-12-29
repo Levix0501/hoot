@@ -222,6 +222,24 @@ describe('toolCall', () => {
     expect(call('Write', { ...input, content: '' }, {}).lines).toBeNull()
   })
 
+  it('has the pictures the tool gave back, and none of what stands for them in its words', () => {
+    const shot = '[Image: source: /me/.claude/cache/a [1].png]'
+    expect(call('Read', { file_path: '/a.png' }, { pictures: 1 })).toMatchObject({
+      pictures: 1,
+      parts: [],
+    })
+    expect(
+      call('mcp__shots__both', {}, { text: `${shot}\nTwo of them.\n${shot}`, pictures: 2 }),
+    ).toMatchObject({
+      pictures: 2,
+      parts: [{ kind: 'output', text: 'Two of them.', failed: false }],
+    })
+    // Where the picture does not show, its words are what there is of it.
+    const without = call('mcp__shots__both', {}, { text: shot })
+    expect(without).toMatchObject({ parts: [{ kind: 'output', text: shot }] })
+    expect(without).not.toHaveProperty('pictures')
+  })
+
   it('shows what the user answered, a plan, a list, and what a subagent was asked and said', () => {
     expect(
       call(

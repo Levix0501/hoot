@@ -28,6 +28,7 @@ export type ViewCommand = { id: number } & (
   | { do: 'read' }
   | { do: 'abort'; turn: string }
   | { do: 'commands' }
+  | { do: 'picture'; call: string; index: number }
 )
 
 /** What Hoot answers. */
@@ -54,6 +55,14 @@ export interface ToolResult {
   isError: boolean
   /** What the tool recorded of the call, where it is not too long. */
   result?: unknown
+  /** How many pictures it gave back, if any, each of which Hoot asks for by the call. */
+  pictures?: number
+}
+
+/** A picture a tool gave back, in base64. */
+export interface Picture {
+  type: string
+  data: string
 }
 
 /** A row of the conversation, as Claude Code keeps it. */
@@ -87,6 +96,10 @@ const MAX_ITEMS = 1_000
 const MAX_VALUE = 200_000
 /** About how much JSON one request holds. */
 const MAX_BATCH = 1_000_000
+/** The longest picture given to Hoot, in base64: its server takes no more than 8 MB at once. */
+const MAX_PICTURE = 7_000_000
+/** The most rows of a conversation that Claude Code lists. */
+const MAX_LISTED = 4_096
 /** How long to wait between two pieces of an answer being written. */
 const ANSWER_PAUSE_MS = 40
 
@@ -102,6 +115,20 @@ interface SessionMessage {
     isError?: boolean
     result?: unknown
   }>
+}
+
+/** A piece of what a tool of an MCP server's gave back. */
+interface McpBlock {
+  type?: string
+  source?: { media_type?: string; data?: string }
+}
+
+/** The record of a call that gave a picture back: of a file read, or of a command. */
+interface PictureRecord {
+  type?: string
+  file?: { type?: string; base64?: string }
+  isImage?: boolean
+  stdout?: string
 }
 
 /** The part of Claude Code's mods API the plugin calls. */
@@ -264,6 +291,43 @@ function shortValue(value: unknown): unknown {
   return (JSON.stringify(short) ?? '').length <= MAX_VALUE ? short : undefined
 }
 
+/** The picture of this type with this data, where there is one. */
+function picture(type = '', data = ''): Picture[] {
+  return type === '' || data === '' ? [] : [{ type, data }]
+}
+
+/**
+ * The pictures a tool gave back, by its record of the call: the one it read,
+ * the one a command printed, as a `data:` address, or those of an MCP
+ * server's tool.
+ */
+export function picturesIn(record: unknown): Picture[] {
+  if (Array.isArray(record)) {
+    return record.flatMap((block: McpBlock | null) =>
+      block?.type === 'image' ? picture(block.source?.media_type, block.source?.data) : [],
+    )
+  }
+  const { type, file, isImage, stdout = '' } = (record ?? {}) as PictureRecord
+  if (type === 'image') return picture(file?.type, file?.base64)
+  if (isImage !== true) return []
+  const [start = '', kind] = /^\s*data:(image\/[^;,]+)(?:;[^,]*)?;base64,/i.exec(stdout) ?? []
+  return picture(kind, stdout.slice(start.length).trim())
+}
+
+/** What came of a tool call, as it is told. */
+function resultOf(result: NonNullable<SessionMessage['toolResults']>[number]): ToolResult {
+  const pictures = picturesIn(result.result).length
+  // An error's record is its text again, and one of pictures has them in it.
+  const isTold = typeof result.result !== 'string' && pictures === 0
+  return {
+    id: result.tool_use_id,
+    text: cut(result.text ?? '', MAX_TEXT),
+    isError: result.isError === true,
+    result: isTold ? shortValue(result.result) : undefined,
+    ...(pictures === 0 ? {} : { pictures }),
+  }
+}
+
 /** A row Claude Code lists, as it is told. */
 export function rowOf(message: SessionMessage): Row {
   const uses = message.toolUses ?? []
@@ -281,17 +345,7 @@ export function rowOf(message: SessionMessage): Row {
             input: shortValue(use.input) ?? {},
           })),
         }),
-    ...(results.length === 0
-      ? {}
-      : {
-          results: results.map((result) => ({
-            id: result.tool_use_id,
-            text: cut(result.text ?? '', MAX_TEXT),
-            isError: result.isError === true,
-            // An error's record is its text again.
-            result: typeof result.result === 'string' ? undefined : shortValue(result.result),
-          })),
-        }),
+    ...(results.length === 0 ? {} : { results: results.map(resultOf) }),
   }
 }
 
@@ -463,6 +517,16 @@ async function tell($: Api): Promise<void> {
   }
 }
 
+/** The picture at `index` of those a call gave back; `null` where it is gone from the conversation, or too long. */
+async function pictureOf($: Api, call: string, index: number): Promise<Picture | null> {
+  const listed = await $.session.messages({ last: MAX_LISTED })
+  if (!Array.isArray(listed)) return null
+  const results = (listed as readonly SessionMessage[]).flatMap((row) => row.toolResults ?? [])
+  const result = results.find((each) => each.tool_use_id === call)
+  const found = picturesIn(result?.result)[index]
+  return found === undefined || found.data.length > MAX_PICTURE ? null : found
+}
+
 /** Does what Hoot asked for, and gives what came of it; `null` where it could not be done. */
 async function act($: Api, command: ViewCommand): Promise<unknown> {
   try {
@@ -483,6 +547,8 @@ async function act($: Api, command: ViewCommand): Promise<unknown> {
         return turn === command.turn ? await $.turn.abort({ turnId: turn }) : null
       case 'commands':
         return await $.command.list()
+      case 'picture':
+        return await pictureOf($, command.call, command.index)
     }
   } catch {
     return null

@@ -11,7 +11,7 @@ import { picturesOf } from '../../shared/chat-view-pictures'
 import { claudeDecision } from '../../shared/claude-conversation'
 import type { ChatViewState } from '../../shared/ipc'
 import { piMessageText } from '../../shared/pi-conversation'
-import { commandOf, type SessionChats } from './session-chats'
+import { commandOf, type ChatPicture, type SessionChats } from './session-chats'
 
 /**
  * What the plugin of a session's chat view asks for: Claude Code's (see
@@ -40,6 +40,7 @@ const row = z.object({
         text: z.string(),
         isError: z.boolean(),
         result: z.unknown().optional(),
+        pictures: z.number().int().optional(),
       }),
     )
     .optional(),
@@ -98,6 +99,8 @@ type Command = { id: number } & (
   | { do: 'fill'; text: string; cursor?: number }
   | { do: 'read' }
   | { do: 'commands' }
+  /** Gives a picture that came of a call. */
+  | { do: 'picture'; call: string; index: number }
   /** For Claude Code alone. */
   | { do: 'abort'; turn: string }
   /** For Pi alone: gives it a message, with the pictures at these paths. */
@@ -337,6 +340,15 @@ export class ChatViews implements SessionChats {
       .get(sessionId)
       ?.find(({ ask }) => ask.id === askId)
       ?.settle(answer)
+  }
+
+  async picture(sessionId: string, call: string, index: number): Promise<ChatPicture | null> {
+    const given = z
+      .object({ type: z.string(), data: z.string() })
+      .safeParse(await this.command(sessionId, { do: 'picture', call, index }))
+    return given.success
+      ? { type: given.data.type, bytes: Buffer.from(given.data.data, 'base64') }
+      : null
   }
 
   async commands(sessionId: string): Promise<ChatViewCommand[]> {

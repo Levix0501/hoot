@@ -64,6 +64,8 @@ export interface ChatViewToolResult {
   isError: boolean
   /** What the tool recorded of the call, where it told. */
   result?: unknown
+  /** How many pictures it gave back, if any (see `ToolCall`). */
+  pictures?: number
 }
 
 /** A row of the conversation, as the agent keeps it. */
@@ -254,6 +256,11 @@ export interface ToolCall {
   status: 'running' | 'done' | 'failed'
   /** What there is to see of it, given and got. */
   parts: ToolPart[]
+  /**
+   * How many pictures it gave back, if any. The window is told no more of
+   * them: it asks for each as it comes into sight (see `toolPictureUrl`).
+   */
+  pictures?: number
 }
 
 /** Something of the conversation, as the chat view shows it. */

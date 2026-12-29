@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type {
   ChatViewAnswer,
@@ -17,6 +18,7 @@ import {
   codexAsk,
   codexConversationRows,
   codexEndRows,
+  codexPictures,
   codexQuestions,
   codexReply,
   codexRows,
@@ -25,11 +27,19 @@ import {
 } from '../../shared/codex-conversation'
 import { fieldsOf, listOf, textOf, type Fields } from '../../shared/conversation-parts'
 import type { ChatViewState } from '../../shared/ipc'
+import { issueMediaPathType } from '../../shared/issue-media'
 import { parseProgramStatusReport, type ProgramState } from '../../shared/program-status'
 import type { CodexServer } from '../../shared/pty-protocol'
 import { pastedRequest } from '../worktrees/worktree-merges'
 import type { CodexConnection, CodexListener, RequestId } from './codex-client'
-import { commandOf, eventsAfterRows, type SessionChats, type ToldAfterRows } from './session-chats'
+import {
+  commandOf,
+  eventsAfterRows,
+  pictureIn,
+  type ChatPicture,
+  type SessionChats,
+  type ToldAfterRows,
+} from './session-chats'
 
 /** How many turns of a conversation are read at a time. */
 const TURNS = 20
@@ -397,6 +407,19 @@ export class CodexChats implements SessionChats {
         description: textOf(skill.shortDescription) || textOf(skill.description),
       })),
     ]
+  }
+
+  /** Codex keeps what a tool of an MCP server's gave back, but of a picture it looked at only the file. */
+  async picture(sessionId: string, call: string, index: number): Promise<ChatPicture | null> {
+    const link = this.links.get(sessionId)
+    const threadId = link?.page?.conversation.id
+    if (link === undefined || threadId === undefined) return null
+    const [turnId, ...item] = call.split('/')
+    const params = { threadId, turnId, itemIds: [item.join('/')] }
+    const read = await this.request(link, 'thread/items/read', params)
+    const picture = codexPictures(fieldsOf(listOf(read?.data)[0]?.item))[index]
+    if (picture === undefined) return null
+    return 'uri' in picture ? pictureIn(picture.uri) : pictureAt(picture.path, picture.at)
   }
 
   forget(sessionId: string): void {
@@ -1040,6 +1063,18 @@ export class CodexChats implements SessionChats {
 
 function isOwn(command: string): boolean {
   return COMMANDS.some(({ name }) => name === command)
+}
+
+/** The picture in the file at `path`, as it was at `at`; `null` where it is gone, or another by now. */
+async function pictureAt(path: string, at: number): Promise<ChatPicture | null> {
+  const type = issueMediaPathType(path)
+  if (type === null) return null
+  try {
+    const { mtimeMs } = await stat(path)
+    return Math.floor(mtimeMs) > at ? null : { type, bytes: await readFile(path) }
+  } catch {
+    return null
+  }
 }
 
 /** Whether the chat takes a command: the others are the terminal's, as those that open a menu there. */

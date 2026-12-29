@@ -19,7 +19,15 @@ import { ToolCalls } from './tool-calls'
 const LONG_MESSAGE = { lines: 16, length: 1_600 }
 
 /** A message of the user's: fainter while it is on its way, with a clock while it waits for the agent to read it. */
-function Message({ text: message, state }: { text: string; state?: 'sending' | 'queued' }) {
+function Message({
+  sessionId,
+  text: message,
+  state,
+}: {
+  sessionId: string
+  text: string
+  state?: 'sending' | 'queued'
+}) {
   const { chatView } = useMessages()
   const { text, pictures } = useMemo(() => picturesOf(message), [message])
   const [all, setAll] = useState(false)
@@ -39,7 +47,7 @@ function Message({ text: message, state }: { text: string; state?: 'sending' | '
         />
       )}
       <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-2">
-        {pictures.length > 0 && <MessagePictures paths={pictures} />}
+        {pictures.length > 0 && <MessagePictures sessionId={sessionId} paths={pictures} />}
         {text !== '' && (
           <div
             className={cn(
@@ -94,15 +102,23 @@ function Compacted({ summary }: { summary: string }) {
   )
 }
 
-function Item({ item, folder }: { item: ChatViewItem; folder: string }) {
+function Item({
+  sessionId,
+  item,
+  folder,
+}: {
+  sessionId: string
+  item: ChatViewItem
+  folder: string
+}) {
   const { chatView } = useMessages()
   switch (item.kind) {
     case 'message':
-      return <Message text={item.text} />
+      return <Message sessionId={sessionId} text={item.text} />
     case 'prose':
       return <Prose text={item.text} />
     case 'calls':
-      return <ToolCalls calls={item.calls} folder={folder} />
+      return <ToolCalls sessionId={sessionId} calls={item.calls} folder={folder} />
     case 'output':
       return (
         <pre className="chat-code max-h-80" data-user-text="">
@@ -124,13 +140,17 @@ function Item({ item, folder }: { item: ChatViewItem; folder: string }) {
 
 /** The conversation up to what is being written, which is drawn again far more often than this. */
 const Items = memo(function Items({
+  sessionId,
   items,
   folder,
 }: {
+  sessionId: string
   items: readonly ChatViewItem[]
   folder: string
 }) {
-  return items.map((item) => <Item key={item.id} item={item} folder={folder} />)
+  return items.map((item) => (
+    <Item key={item.id} sessionId={sessionId} item={item} folder={folder} />
+  ))
 })
 
 /** What the agent is writing now. */
@@ -195,6 +215,7 @@ export function Conversation({
           if (event.target instanceof Element && event.target.closest('button'))
             end.current?.clicked()
         }}
+        data-chat-scroller=""
         data-testid="chat-scroller"
       >
         <div
@@ -218,14 +239,14 @@ export function Conversation({
               {chatView.showEarlier}
             </Button>
           )}
-          <Items items={items} folder={folder} />
+          <Items sessionId={sessionId} items={items} folder={folder} />
           {answer !== null && <Answer key={answer.id} text={answer.text} />}
           {status === 'busy' && <Spinner className="mt-1 size-4 text-muted-foreground" />}
           {queued.map((text, index) => (
-            <Message key={index} text={text} state="queued" />
+            <Message key={index} sessionId={sessionId} text={text} state="queued" />
           ))}
           {view.sending.map(({ id, text }) => (
-            <Message key={`sending:${id}`} text={text} state="sending" />
+            <Message key={`sending:${id}`} sessionId={sessionId} text={text} state="sending" />
           ))}
         </div>
       </div>

@@ -25,6 +25,7 @@ import {
   listOf,
   MAX_CHANGE,
   outputParts,
+  pictured,
   plain,
   printed,
   shortened,
@@ -165,6 +166,37 @@ function callOf(item: Fields): Fields | null {
   }
 }
 
+/** A picture an item has: in a `data:` address, or in a file, as that was at a moment, in milliseconds since the Unix epoch. */
+export type CodexPicture = { uri: string } | { path: string; at: number }
+
+/** The pictures an item gave back, once it is done. */
+export function codexPictures(item: Fields): CodexPicture[] {
+  switch (item.type) {
+    case 'mcpToolCall':
+      return listOf(fieldsOf(item.result).content)
+        .filter(({ type }) => type === 'image')
+        .map(({ mimeType, data }) => ({ uri: `data:${textOf(mimeType)};base64,${textOf(data)}` }))
+    case 'dynamicToolCall':
+      return listOf(item.contentItems)
+        .filter(({ type }) => type === 'inputImage')
+        .map(({ imageUrl }) => ({ uri: textOf(imageUrl) }))
+    case 'imageView':
+      return pictureFile(item.path, item.completedAtMs)
+    case 'imageGeneration': {
+      const data = textOf(item.result)
+      return data === ''
+        ? pictureFile(item.savedPath, item.completedAtMs)
+        : [{ uri: `data:image/png;base64,${data}` }]
+    }
+    default:
+      return []
+  }
+}
+
+function pictureFile(path: unknown, at: unknown): CodexPicture[] {
+  return textOf(path) === '' || typeof at !== 'number' ? [] : [{ path: textOf(path), at }]
+}
+
 /** What a change does to each file. */
 function changesOf(changes: unknown): FileChange[] {
   return listOf(changes).map((change) => {
@@ -218,7 +250,8 @@ export function codexRows(turn: string, value: unknown, told: CodexItemTold): Ch
   }
   const call = callOf(item)
   if (call === null) return []
-  const use = { id, name: textOf(item.type), input: call }
+  const input = { ...call, ...pictured(codexPictures(item).length) }
+  const use = { id, name: textOf(item.type), input }
   return [{ id: told === 'done' ? `${id}/done` : id, role: 'assistant', text: '', uses: [use] }]
 }
 
@@ -304,6 +337,7 @@ function callsOf(
     lines: null,
     status,
     parts: [],
+    ...pictured(input.pictures),
     ...more,
   })
   switch (type) {

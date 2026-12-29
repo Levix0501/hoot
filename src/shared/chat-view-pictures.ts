@@ -1,8 +1,9 @@
 /**
- * The pictures of a chat view's messages, which name them after their text,
- * by their paths, as Claude Code reads them there.
+ * The pictures of a chat view: those of the user's messages, which name them
+ * after their text, by their paths, as Claude Code reads them there, and
+ * those the agent's tools gave back, which go by their calls.
  */
-import { issueMediaPathType } from './issue-media'
+import { ISSUE_MEDIA_SCHEME, issueMediaPathType } from './issue-media'
 
 /** Whether an agent looks at the file at `path`, a whole path, as a picture where a message names it (see `withPictures`). */
 export function isChatPicture(path: string): boolean {
@@ -36,5 +37,38 @@ export function picturesOf(message: string): { text: string; pictures: string[] 
     if (named === null || !isChatPicture(path)) return { text, pictures }
     pictures.unshift(path)
     text = text.slice(0, named.index)
+  }
+}
+
+/** A picture a tool gave back: the one at `index` of those that came of a call of it, by the call's id. */
+export interface ToolPicture {
+  sessionId: string
+  call: string
+  index: number
+}
+
+/** The host of the window's addresses of the pictures tools gave back; those of issues have others (see `issueMediaUrl`). */
+const TOOL_PICTURES_HOST = 'chat'
+
+/** The window's address of a picture a tool gave back, which its session's agent is asked for (see `SessionChats`). */
+export function toolPictureUrl({ sessionId, call, index }: ToolPicture): string {
+  const path = [sessionId, call, String(index)].map(encodeURIComponent).join('/')
+  return `${ISSUE_MEDIA_SCHEME}://${TOOL_PICTURES_HOST}/${path}`
+}
+
+/** The picture an address `toolPictureUrl` made is of; `null` for any other address. */
+export function toolPictureOf(address: string): ToolPicture | null {
+  const { hostname, pathname } = new URL(address)
+  if (hostname !== TOOL_PICTURES_HOST) return null
+  const [, sessionId, call, index] = /^\/([^/]+)\/([^/]+)\/(\d+)$/.exec(pathname) ?? []
+  if (sessionId === undefined || call === undefined) return null
+  try {
+    return {
+      sessionId: decodeURIComponent(sessionId),
+      call: decodeURIComponent(call),
+      index: Number(index),
+    }
+  } catch {
+    return null
   }
 }

@@ -8,6 +8,7 @@ import {
   codexConversationRows,
   codexEndRows,
   codexItems,
+  codexPictures,
   codexQuestions,
   codexReply,
   codexRows,
@@ -306,6 +307,50 @@ describe('a call', () => {
     ]
     for (const [item, call] of others) {
       expect(shown(turn([{ id: 'o', ...item }]))).toEqual([[call]])
+    }
+  })
+
+  it('has the pictures that came of it, which are told by their number alone', () => {
+    const png = 'data:image/png;base64,AAEC'
+    const image = { type: 'image', mimeType: 'image/png', data: 'AAEC' }
+    const at = { completedAtMs: 5 }
+    const items: [Fields, Fields[]][] = [
+      [
+        {
+          type: 'mcpToolCall',
+          result: { content: [{ type: 'text', text: 'Here.' }, image, image] },
+        },
+        [{ uri: png }, { uri: png }],
+      ],
+      [
+        {
+          type: 'dynamicToolCall',
+          contentItems: [{ type: 'inputText' }, { type: 'inputImage', imageUrl: png }],
+        },
+        [{ uri: png }],
+      ],
+      [{ type: 'imageView', path: '/a.png', ...at }, [{ path: '/a.png', at: 5 }]],
+      [{ type: 'imageGeneration', result: 'AAEC', savedPath: '/b.png', ...at }, [{ uri: png }]],
+      [
+        { type: 'imageGeneration', result: '', savedPath: '/b.png', ...at },
+        [{ path: '/b.png', at: 5 }],
+      ],
+    ]
+    for (const [item, pictures] of items) {
+      expect(codexPictures(item)).toEqual(pictures)
+      const rows = codexRows('u1', { id: 'o', ...item }, 'whole')
+      expect(JSON.stringify(rows)).not.toContain('AAEC')
+      expect(callsOf({ id: 'o', ...item })).toMatchObject([{ pictures: pictures.length }])
+    }
+    // One it has not looked at yet, and what has none.
+    for (const item of [
+      { type: 'imageView', path: '/a.png' },
+      { type: 'mcpToolCall', result: null },
+      { type: 'imageGeneration', result: '', savedPath: null, ...at },
+      ran('ls'),
+    ]) {
+      expect(codexPictures(item)).toEqual([])
+      expect(callsOf({ id: 'o', ...item })[0]).not.toHaveProperty('pictures')
     }
   })
 

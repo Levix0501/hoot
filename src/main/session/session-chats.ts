@@ -6,6 +6,26 @@ import type {
 } from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
 
+/** A picture a tool gave back. */
+export interface ChatPicture {
+  type: string
+  bytes: Uint8Array<ArrayBuffer>
+}
+
+/** The picture in a `data:` address; `null` for any other address. */
+export function pictureIn(uri: string): ChatPicture | null {
+  const [start, type] = /^data:(image\/[^;,]+)(?:;[^,]*)?;base64,/i.exec(uri) ?? []
+  if (start === undefined || type === undefined) return null
+  return { type, bytes: Buffer.from(uri.slice(start.length), 'base64') }
+}
+
+/** Answers the window as it asks for a picture a tool gave back, at an address `toolPictureUrl` made. */
+export function pictureResponse(picture: ChatPicture | null): Response {
+  return picture?.type.startsWith('image/')
+    ? new Response(picture.bytes, { headers: { 'Content-Type': picture.type } })
+    : new Response(null, { status: 404 })
+}
+
 /** The chat views of sessions, as the window works with them. */
 export interface SessionChats {
   /** The sessions that can be shown as a chat now, with what each does. */
@@ -30,6 +50,8 @@ export interface SessionChats {
   answer(sessionId: string, askId: number, answer: ChatViewAnswer): void
   /** The commands a session takes as messages that start with a slash. */
   commands(sessionId: string): Promise<ChatViewCommand[]>
+  /** The picture at `index` of those a call of a tool gave back, as the agent has it; `null` where that cannot be had. */
+  picture(sessionId: string, call: string, index: number): Promise<ChatPicture | null>
 }
 
 /** The chat views of all sessions: those that one of `others` has, and the rest, which plugins have. */
@@ -48,6 +70,7 @@ export function allChats(
     stop: (sessionId) => of(sessionId).stop(sessionId),
     answer: (sessionId, askId, answer) => of(sessionId).answer(sessionId, askId, answer),
     commands: (sessionId) => of(sessionId).commands(sessionId),
+    picture: (sessionId, call, index) => of(sessionId).picture(sessionId, call, index),
   }
 }
 

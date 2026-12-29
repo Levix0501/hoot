@@ -314,6 +314,22 @@ describe('a call', () => {
     ])
   })
 
+  it('has the pictures that came of it, which are told by their number alone', () => {
+    const image = { type: 'file', mime: 'image/png', name: 'a.png' }
+    const text = { type: 'text', text: 'Image read successfully' }
+    const pdf = { type: 'file', mime: 'application/pdf' }
+    expect(callsOf(tool('shots_take', {}, { content: [text, image, pdf, image] }))).toMatchObject([
+      { pictures: 2, parts: [{ kind: 'output', text: 'Image read successfully' }] },
+    ])
+    // Of a picture it read OpenCode says no more than that.
+    expect(callsOf(tool('read', { path: 'a.png' }, { content: [text, image] }))).toMatchObject([
+      { name: 'Read', file: 'a.png', pictures: 1, parts: [] },
+    ])
+    const [other] = callsOf(tool('read', { path: 'a.pdf' }, { content: [text, pdf] }))
+    expect(other).toMatchObject({ parts: [{ kind: 'output' }] })
+    expect(other).not.toHaveProperty('pictures')
+  })
+
   it('of a question shows what was answered', () => {
     const questions = [{ question: 'Which color?' }, { question: 'Which sizes?' }]
     const answers = [['Red'], ['S', 'other']]

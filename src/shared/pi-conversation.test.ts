@@ -128,6 +128,20 @@ describe('a call', () => {
     expect(callsOf('grep', { pattern: 'TODO' })[0]).toMatchObject({ name: 'Grep', subject: 'TODO' })
   })
 
+  it('has the pictures that came of it, and not what Pi says of one it read', () => {
+    const text = 'Read image file [image/png]'
+    expect(callsOf('read', { path: 'a.png' }, { text, pictures: 1 })[0]).toMatchObject({
+      name: 'Read',
+      file: 'a.png',
+      pictures: 1,
+      parts: [],
+    })
+    expect(callsOf('mcp__shots__both', {}, { text: 'Here.', pictures: 2 })[0]).toMatchObject({
+      pictures: 2,
+      parts: [{ kind: 'output', text: 'Here.', failed: false }],
+    })
+  })
+
   it('has what an edit did to a file, by the patch Pi made of it', () => {
     const patch = '--- a.ts\n+++ a.ts\n@@ -1,3 +1,4 @@\n one\n-two\n+TWO\n+and a half\n three\n'
     const input = { path: 'a.ts', edits: [{ oldText: 'two', newText: 'TWO\nand a half' }] }

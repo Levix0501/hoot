@@ -18,6 +18,7 @@ import {
   openCodeAnswers,
   openCodeMessageText,
   openCodePermission,
+  openCodePictures,
   openCodeQuestions,
   openCodeRows,
   openCodeTextRow,
@@ -35,7 +36,14 @@ import {
   type OpenCodeEvent,
 } from './opencode-messages'
 import type { OpenCodeShown } from './opencode-plugin'
-import { commandOf, eventsAfterRows, type SessionChats, type ToldAfterRows } from './session-chats'
+import {
+  commandOf,
+  eventsAfterRows,
+  pictureIn,
+  type ChatPicture,
+  type SessionChats,
+  type ToldAfterRows,
+} from './session-chats'
 
 /** How many messages of a conversation are read at a time. */
 const MESSAGES = 100
@@ -390,6 +398,16 @@ export class OpenCodeChats implements SessionChats {
     ]
   }
 
+  async picture(sessionId: string, call: string, index: number): Promise<ChatPicture | null> {
+    const link = this.links.get(sessionId)
+    const conversation = link?.page?.conversation
+    if (link === undefined || conversation == null) return null
+    const [message, ...id] = call.split('/')
+    const part = await this.part(link.host, conversation, { message: message!, id: id.join('/') })
+    const file = openCodePictures(fieldsOf(part?.state).content)[index]
+    return pictureIn(textOf(file?.uri))
+  }
+
   forget(sessionId: string): void {
     const link = this.links.get(sessionId)
     if (link === undefined) return
@@ -642,20 +660,28 @@ export class OpenCodeChats implements SessionChats {
     if (isAny ? folder !== page.folder : !isWithin(host, conversation, page.conversation)) {
       return false
     }
-    let asked: Omit<ChatViewAsk, 'id' | 'agent'> | null
-    if (kind === 'form') asked = openCodeQuestions(request)
-    else {
-      const path = `${pathOf(conversation)}/message/${encodeURIComponent(call.message)}`
-      const message = call.message === '' ? null : await this.request(host, 'GET', path)
-      const parts = listOf(fieldsOf(message?.data).content)
-      asked = openCodePermission(request, parts.find(({ id }) => id === call.id) ?? null)
-    }
+    const asked =
+      kind === 'form'
+        ? openCodeQuestions(request)
+        : openCodePermission(request, await this.part(host, conversation, call))
     const agent =
       isAny || conversation === page.conversation
         ? null
         : openCodeAgentName(host.conversations.get(conversation)?.agent) || 'Agent'
     if (asked !== null) pending.ask = { id: (this.lastId += 1), agent, ...asked }
     return true
+  }
+
+  /** A call as its conversation has it, by its message and its id there; `null` where it cannot be found. */
+  private async part(
+    host: Host,
+    conversation: string,
+    { message, id }: Pending['call'],
+  ): Promise<Fields | null> {
+    if (message === '') return null
+    const path = `${pathOf(conversation)}/message/${encodeURIComponent(message)}`
+    const read = await this.request(host, 'GET', path)
+    return listOf(fieldsOf(read?.data).content).find((part) => part.id === id) ?? null
   }
 
   /** Goes where the terminal of a session is, and tells what it says. */

@@ -98,7 +98,8 @@ export function ChatView({ session, focused }: { session: UiSession; focused: bo
   const folder = session.worktreePath ?? session.projectRoot
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (composes(event)) return
+    // What lies over the page, as a picture shown large, takes its own keys.
+    if (composes(event) || !event.currentTarget.contains(event.target as Node)) return
     if (event.key === 'Escape') {
       if (turn !== null && !event.repeat) stopChatTurn(id)
       return

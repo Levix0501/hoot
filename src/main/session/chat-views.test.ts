@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   inBatches,
+  picturesIn,
   rowOf,
   type register as Register,
   type Row,
@@ -92,6 +93,7 @@ interface Listed {
   uuid: string
   role: 'user' | 'assistant'
   text: string
+  toolResults?: object[]
 }
 
 /** A Claude Code session with the plugin freshly loaded, in the Hoot `hoot` gives. */
@@ -158,11 +160,16 @@ async function startClaudeCode(
   ) => hooks.get(event)!(event === 'session.start' ? $ : calledOff, value, next)
 
   /** Adds a row to the conversation, which is listed once the hooks let it be. */
-  const append = async (role: 'user' | 'assistant', text: string, door: string) => {
+  const append = async (
+    role: 'user' | 'assistant',
+    text: string,
+    door: string,
+    more: Partial<Listed> = {},
+  ) => {
     const uuid = `row-${(appended += 1)}`
     const event = { uuid, door, message: { type: role, content: text } }
     await fire('session.append', event, async () => {
-      if (door !== 'queue') rows.push({ uuid, role, text })
+      if (door !== 'queue') rows.push({ uuid, role, text, ...more })
     })
   }
   /** Adds a row Claude Code shows but does not list, or one the model alone reads. */
@@ -184,6 +191,9 @@ async function startClaudeCode(
     startTurn: (agentId?: string, turnId = 't1') => fire('turn.start', { turnId, agentId }),
     endTurn: (agentId?: string) => fire('turn.complete', { turnId: 't1', agentId }),
     says: (text: string) => append('user', text, 'prompt'),
+    /** Something came of the call `id`, of which its tool recorded `result`. */
+    gets: (id: string, text: string, result: unknown) =>
+      append('user', '', 'tool', { toolResults: [{ tool_use_id: id, text, result }] }),
     async clear() {
       rows = []
       await append('user', '<command-name>/clear</command-name>', 'command')
@@ -330,6 +340,25 @@ describe('the conversation', () => {
     const written = frames.slice(first)
     expect(written.length).toBeGreaterThan(2)
     for (const [answers, text] of written) expect(answers === 0).toBe(text !== null)
+  })
+
+  it('has how many pictures a tool gave back, each of which is asked for by its call', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    const shots = ['AAEC', 'x'.repeat(7_000_001)].map((data) => ({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/png', data },
+    }))
+    await claude.gets('c1', 'Here.', [{ type: 'text', text: 'Here.' }, ...shots])
+    const results = () => (hoot.content().rows ?? []).flatMap((row) => row.results ?? [])
+    await expect.poll(results).toEqual([{ id: 'c1', text: 'Here.', isError: false, pictures: 2 }])
+    const picture = { type: 'image/png', bytes: Buffer.from([0, 1, 2]) }
+    expect(await views.picture(SESSION, 'c1', 0)).toEqual(picture)
+    // Longer than what the plugin can tell at once, one there is none of, and one of no call.
+    expect(await views.picture(SESSION, 'c1', 1)).toBeNull()
+    expect(await views.picture(SESSION, 'c1', 2)).toBeNull()
+    expect(await views.picture(SESSION, 'c2', 0)).toBeNull()
+    expect(await views.picture('another', 'c1', 0)).toBeNull()
   })
 
   it('has nothing of what a subagent writes', async () => {
@@ -484,6 +513,28 @@ describe('the plugin', () => {
       isError: true,
       result: undefined,
     })
+  })
+
+  it('finds the pictures a tool gave back, by what each kind of tool recorded', () => {
+    const png = { type: 'image/png', data: 'AAEC' }
+    expect(picturesIn({ type: 'image', file: { type: 'image/png', base64: 'AAEC' } })).toEqual([
+      png,
+    ])
+    const printed = 'data:image/png;base64,AAEC\n'
+    expect(picturesIn({ stdout: printed, stderr: '', isImage: true })).toEqual([png])
+    const block = { type: 'image', source: { media_type: 'image/png', data: 'AAEC' } }
+    expect(picturesIn([null, { type: 'text', text: 'Here.' }, block, block])).toEqual([png, png])
+    for (const record of [
+      undefined,
+      null,
+      'data:image/png;base64,AAEC',
+      { stdout: printed, isImage: false },
+      { type: 'text', file: { content: 'a' } },
+      { type: 'image' },
+      [{ type: 'image', source: {} }],
+    ]) {
+      expect(picturesIn(record)).toEqual([])
+    }
   })
 
   it('tells a long conversation in parts', () => {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isChatPicture, picturesOf, withPictures } from './chat-view-pictures'
+import {
+  isChatPicture,
+  picturesOf,
+  toolPictureOf,
+  toolPictureUrl,
+  withPictures,
+} from './chat-view-pictures'
+import { issueMediaUrl } from './issue-media'
 
 describe('the pictures of a message', () => {
   it('are named after its text, and told from it again', () => {
@@ -30,4 +37,20 @@ describe('the pictures of a message', () => {
       false,
     )
   })
+})
+
+it('has a picture a tool gave back go by its call, whatever the ids are made of', () => {
+  const picture = { sessionId: '6f-a1', call: 'toolu_1', index: 2 }
+  expect(toolPictureUrl(picture)).toBe('hoot-media://chat/6f-a1/toolu_1/2')
+  for (const call of ['turn 1/item?2', 'msg_1/call#1/é%2F', '搜索']) {
+    expect(toolPictureOf(toolPictureUrl({ ...picture, call }))).toEqual({ ...picture, call })
+  }
+  for (const address of [
+    issueMediaUrl(null, '/me/chat/a.png'),
+    'hoot-media://chat/6f-a1/toolu_1',
+    'hoot-media://chat/6f-a1/toolu_1/x',
+    'hoot-media://chat/6f-a1/%/0',
+  ]) {
+    expect(toolPictureOf(address)).toBeNull()
+  }
 })

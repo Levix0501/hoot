@@ -25,6 +25,7 @@ import {
   listOf,
   MAX_CHANGE,
   outputParts,
+  pictured,
   plain,
   printed,
   shortened,
@@ -116,6 +117,13 @@ function givenTo({ state }: Fields): Fields {
   )
 }
 
+/** The pictures among what a tool gave back. */
+export function openCodePictures(content: unknown): Fields[] {
+  return listOf(content).filter(
+    ({ type, mime }) => type === 'file' && textOf(mime).startsWith('image/'),
+  )
+}
+
 /** What a chat view is told of a call of a tool's. */
 function callOf(part: Fields): Fields {
   const { status, content, error, metadata } = fieldsOf(part.state)
@@ -125,6 +133,7 @@ function callOf(part: Fields): Fields {
     status,
     given: givenTo(part),
     output: shortened(plain(output).trimEnd()),
+    ...pictured(openCodePictures(content).length),
     ...(exit !== undefined && { exit }),
     ...(files !== undefined && { changes: changesOf(files) }),
     ...(answers !== undefined && { answers }),
@@ -332,6 +341,7 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
       lines: null,
       status,
       parts: output,
+      ...pictured(call.pictures),
       ...more,
     },
   ]
@@ -343,7 +353,11 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
     case 'execute':
       return make('Script', given.code, { parts: [...code(given.code, 'script.ts'), ...output] })
     case 'read':
-      return make('Read', given.path, { file: textOf(given.path) || null })
+      return make('Read', given.path, {
+        file: textOf(given.path) || null,
+        // Of a picture it says no more than that it is one.
+        ...(call.pictures !== undefined && { parts: [] }),
+      })
     case 'glob':
       return make('Glob', given.pattern)
     case 'grep':

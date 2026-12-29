@@ -29,6 +29,7 @@ import { TERMINAL_FONT_FAMILY } from '../../terminal/terminal-font'
 import { Icon } from '../icon'
 import { LineCounts } from '../tasks/work-changes'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
+import { ToolPictures } from './pictures'
 import { Prose } from './prose'
 
 /** The icons of the tools, by the names their calls have; the wrench for the others. */
@@ -212,8 +213,20 @@ const ROW = 'flex h-7 w-full min-w-0 items-center gap-2 text-left text-[13px] te
 /** The tools whose calls say what they are without their names: a question, and a plan. */
 const NAMELESS = new Set(['AskUserQuestion', 'ExitPlanMode'])
 
-/** A call on one line: its tool, what it is for, and what it did; a click opens and closes what there is to see of it. */
-function CallRow({ call, folder }: { call: ToolCall; folder: string }) {
+/**
+ * A call on one line: its tool, what it is for, and what it did; a click
+ * opens and closes what there is to see of it. The pictures it gave back show
+ * without that.
+ */
+function CallRow({
+  sessionId,
+  call,
+  folder,
+}: {
+  sessionId: string
+  call: ToolCall
+  folder: string
+}) {
   const t = useMessages()
   const subject = callSubject(call, folder)
   const line = (
@@ -242,10 +255,19 @@ function CallRow({ call, folder }: { call: ToolCall; folder: string }) {
       )}
     </>
   )
+  const pictures = call.pictures !== undefined && (
+    <ToolPictures
+      sessionId={sessionId}
+      call={call.id}
+      count={call.pictures}
+      alt={subject || call.name}
+    />
+  )
   if (call.parts.length === 0) {
     return (
-      <div className={ROW} data-testid="chat-call" data-status={call.status}>
-        {line}
+      <div data-testid="chat-call" data-status={call.status}>
+        <div className={ROW}>{line}</div>
+        {pictures}
       </div>
     )
   }
@@ -267,6 +289,7 @@ function CallRow({ call, folder }: { call: ToolCall; folder: string }) {
       <CollapsibleContent className="pt-1 pb-2 pl-6">
         <ToolParts parts={call.parts} />
       </CollapsibleContent>
+      {pictures}
     </Collapsible>
   )
 }
@@ -275,7 +298,15 @@ function CallRow({ call, folder }: { call: ToolCall; folder: string }) {
 const SHOWN_CALLS = 4
 
 /** The calls an agent made one after the other: a long run shows the last ones, and how many came before. */
-export function ToolCalls({ calls, folder }: { calls: readonly ToolCall[]; folder: string }) {
+export function ToolCalls({
+  sessionId,
+  calls,
+  folder,
+}: {
+  sessionId: string
+  calls: readonly ToolCall[]
+  folder: string
+}) {
   const t = useMessages()
   const [all, setAll] = useState(false)
   // Never one alone, whose own line would take no more room.
@@ -299,7 +330,7 @@ export function ToolCalls({ calls, folder }: { calls: readonly ToolCall[]; folde
         </button>
       )}
       {calls.slice(folded).map((call) => (
-        <CallRow key={call.id} call={call} folder={folder} />
+        <CallRow key={call.id} sessionId={sessionId} call={call} folder={folder} />
       ))}
     </div>
   )

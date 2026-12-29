@@ -21,6 +21,7 @@ import { autoUpdater } from 'electron-updater'
 import { lowestEffortOf } from '../shared/agent-models'
 import { agentsMayBrowse } from '../shared/browser'
 import type { ChatViewEvent } from '../shared/chat-view'
+import { toolPictureOf } from '../shared/chat-view-pictures'
 import { usableChatAgents } from '../shared/chats'
 import { IpcChannel, type SessionCommand, type ShownPanels, type ToolsState } from '../shared/ipc'
 import { defaultAgentLaunchSettings } from '../shared/launch-settings'
@@ -165,7 +166,7 @@ import {
   readOpenCodeShown,
 } from './session/opencode-plugin'
 import { piExtensionFile } from './session/pi-extension'
-import { allChats } from './session/session-chats'
+import { allChats, pictureResponse } from './session/session-chats'
 import { SessionError, SessionManager } from './session/session-manager'
 import { builtInSkills, SessionSkills } from './session/session-skills'
 import { SessionStartRequests } from './session/session-starts'
@@ -1593,6 +1594,7 @@ function startWithDatabase(database: DatabaseSync): void {
     ...terminals,
     tell: tellChatView,
   })
+  const chatViews = allChats(pluginChats, [codexChats, openCodeChats])
   const followChat = (id: string, found: boolean) => {
     const codexServer = sessions.codexServerOf(id)
     if (codexServer !== null) codexChats.follow(id, codexServer, found)
@@ -1790,7 +1792,7 @@ function startWithDatabase(database: DatabaseSync): void {
     updates,
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
-    chatViews: allChats(pluginChats, [codexChats, openCodeChats]),
+    chatViews,
     worktrees: worktreeService,
     worktreeMerges,
     projectFolders: folders,
@@ -1891,14 +1893,20 @@ function startWithDatabase(database: DatabaseSync): void {
     )
 
   void app.whenReady().then(() => {
-    // This computer's pictures and videos of issues, and those of the computers it connects to.
-    protocol.handle(ISSUE_MEDIA_SCHEME, (request) =>
-      issueMediaResponse(request, (slot) => {
+    // This computer's pictures and videos of issues, and those of the computers it connects to;
+    // and the pictures that tools of agents gave back, for their chats.
+    protocol.handle(ISSUE_MEDIA_SCHEME, async (request) => {
+      const picture = toolPictureOf(request.url)
+      if (picture !== null) {
+        const { sessionId, call, index } = picture
+        return pictureResponse(await chatViews.picture(sessionId, call, index))
+      }
+      return issueMediaResponse(request, (slot) => {
         if (slot === null) return (...args) => issueMedia.read(...args)
         const there = remote.computers.ofSlot(slot)
         return there === undefined ? null : (...args) => there.readIssueMedia(...args)
-      }),
-    )
+      })
+    })
     updateApplicationMenu()
     onLanguageChanged(updateApplicationMenu)
     mainWindow = createMainWindow({ reveal: !openInBackground })

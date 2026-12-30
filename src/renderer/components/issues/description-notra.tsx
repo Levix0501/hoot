@@ -433,6 +433,7 @@ export default function DescriptionNotra({
       key={editor?.instanceId}
       editor={editor}
       blockHandle={blockHandle}
+      tooltipDelay={0}
       className={cn('issue-description min-w-0', large && 'issue-description-large', className)}
     />
   )

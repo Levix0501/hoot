@@ -1,0 +1,119 @@
+/* -------------------------------------------------------------------------- */
+/* Base: a scoped version of Tailwind's preflight                             */
+/* -------------------------------------------------------------------------- */
+
+@layer base {
+  :where(.notra-scope, .notra-scope *),
+  :where(.notra-scope, .notra-scope *)::before,
+  :where(.notra-scope, .notra-scope *)::after,
+  :where(.notra-scope, .notra-scope *)::backdrop,
+  :where(.notra-scope, .notra-scope *)::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid var(--notra-border);
+    outline-color: color-mix(in oklab, var(--notra-ring) 50%, transparent);
+  }
+
+  :where(.notra-scope) {
+    font-family: var(--notra-font-sans);
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: normal;
+    text-align: start;
+    text-transform: none;
+    color: var(--notra-foreground);
+    tab-size: 4;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :where(.notra-scope) :where(h1, h2, h3, h4, h5, h6) {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
+  :where(.notra-scope) :where(a) {
+    color: inherit;
+    text-decoration: inherit;
+  }
+
+  :where(.notra-scope) :where(b, strong) {
+    font-weight: bolder;
+  }
+
+  :where(.notra-scope) :where(code, kbd, samp, pre) {
+    font-family: var(--notra-font-mono);
+    font-size: 1em;
+  }
+
+  :where(.notra-scope) :where(sub, sup) {
+    position: relative;
+    font-size: 75%;
+    line-height: 0;
+    vertical-align: baseline;
+  }
+
+  :where(.notra-scope) :where(sub) {
+    bottom: -0.25em;
+  }
+
+  :where(.notra-scope) :where(sup) {
+    top: -0.5em;
+  }
+
+  :where(.notra-scope) :where(table) {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+
+  :where(.notra-scope) :where(ol, ul, menu) {
+    list-style: none;
+  }
+
+  :where(.notra-scope) :where(img, svg, video, canvas, audio, iframe, embed, object) {
+    display: block;
+    vertical-align: middle;
+  }
+
+  :where(.notra-scope) :where(img, video) {
+    max-width: 100%;
+    height: auto;
+  }
+
+  :where(.notra-scope) :where(button, input, select, optgroup, textarea),
+  :where(.notra-scope) ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+
+  :where(.notra-scope) :where(button:not(:disabled), [role="button"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  :where(.notra-scope) ::placeholder {
+    opacity: 1;
+    color: color-mix(in oklab, currentcolor 50%, transparent);
+  }
+
+  :where(.notra-scope) :where(hr) {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+
+  :where(.notra-scope) :where([hidden]:where(:not([hidden="until-found"]))) {
+    /* Mirrors Tailwind's preflight: `hidden` must always win. */
+    display: none !important;
+  }
+}

@@ -4,6 +4,9 @@
 @import '@fontsource-variable/geist-mono';
 @import './scrollbars.css' layer(base);
 
+/* The editor has a stylesheet of its own, with the classes it uses. */
+@source not '../../packages/notra-editor';
+
 @custom-variant dark (&:is(.dark *));
 
 /*

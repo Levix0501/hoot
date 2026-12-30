@@ -1,0 +1,122 @@
+/* -------------------------------------------------------------------------- */
+/* Design tokens and dark mode                                                */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * Dark mode follows a `.dark` class or a `data-theme="dark"` attribute on any
+ * ancestor, unless a closer ancestor has the `.notra-light` class (the
+ * `theme` prop).
+ */
+@custom-variant dark {
+  &:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *):not(:where(.notra-light, .notra-light *)) {
+    @slot;
+  }
+}
+
+/*
+ * Design tokens: the shadcn/ui neutral theme. Declared with zero specificity
+ * so that any plain `:root { --notra-*: ... }` override in the host
+ * application wins.
+ */
+:where(:root),
+:where(.notra-light) {
+  --notra-radius: 0.625rem;
+  --notra-z-index: 50;
+  --notra-font-sans:
+    ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --notra-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  --notra-background: oklch(1 0 0);
+  --notra-foreground: oklch(0.145 0 0);
+  --notra-popover: oklch(1 0 0);
+  --notra-popover-foreground: oklch(0.145 0 0);
+  --notra-primary: oklch(0.205 0 0);
+  --notra-primary-foreground: oklch(0.985 0 0);
+  --notra-secondary: oklch(0.97 0 0);
+  --notra-secondary-foreground: oklch(0.205 0 0);
+  --notra-muted: oklch(0.97 0 0);
+  --notra-muted-foreground: oklch(0.556 0 0);
+  --notra-accent: oklch(0.97 0 0);
+  --notra-accent-foreground: oklch(0.205 0 0);
+  --notra-destructive: oklch(0.577 0.245 27.325);
+  --notra-border: oklch(0.922 0 0);
+  --notra-input: oklch(0.922 0 0);
+  --notra-ring: oklch(0.708 0 0);
+
+  /* Text and highlight colors (Tailwind CSS palette) */
+  --notra-text-gray: --theme(--color-neutral-500 inline);
+  --notra-text-red: --theme(--color-red-600 inline);
+  --notra-text-orange: --theme(--color-orange-600 inline);
+  --notra-text-yellow: --theme(--color-yellow-600 inline);
+  --notra-text-green: --theme(--color-green-600 inline);
+  --notra-text-blue: --theme(--color-blue-600 inline);
+  --notra-text-purple: --theme(--color-purple-600 inline);
+  --notra-text-pink: --theme(--color-pink-600 inline);
+  --notra-highlight-gray: --theme(--color-neutral-200 inline);
+  --notra-highlight-red: --theme(--color-red-200 inline);
+  --notra-highlight-orange: --theme(--color-orange-200 inline);
+  --notra-highlight-yellow: --theme(--color-yellow-200 inline);
+  --notra-highlight-green: --theme(--color-green-200 inline);
+  --notra-highlight-blue: --theme(--color-blue-200 inline);
+  --notra-highlight-purple: --theme(--color-purple-200 inline);
+  --notra-highlight-pink: --theme(--color-pink-200 inline);
+
+  /* Code syntax highlighting (GitHub light, like the shadcn/ui code block) */
+  --notra-syntax-comment: #6e7781;
+  --notra-syntax-keyword: #cf222e;
+  --notra-syntax-string: #0a3069;
+  --notra-syntax-number: #0550ae;
+  --notra-syntax-function: #8250df;
+  --notra-syntax-variable: #953800;
+  --notra-syntax-tag: #116329;
+  --notra-syntax-addition: #116329;
+  --notra-syntax-deletion: #82071e;
+}
+
+:where(.dark),
+:where([data-theme="dark"]) {
+  --notra-background: oklch(0.145 0 0);
+  --notra-foreground: oklch(0.985 0 0);
+  --notra-popover: oklch(0.205 0 0);
+  --notra-popover-foreground: oklch(0.985 0 0);
+  --notra-primary: oklch(0.922 0 0);
+  --notra-primary-foreground: oklch(0.205 0 0);
+  --notra-secondary: oklch(0.269 0 0);
+  --notra-secondary-foreground: oklch(0.985 0 0);
+  --notra-muted: oklch(0.269 0 0);
+  --notra-muted-foreground: oklch(0.708 0 0);
+  --notra-accent: oklch(0.269 0 0);
+  --notra-accent-foreground: oklch(0.985 0 0);
+  --notra-destructive: oklch(0.704 0.191 22.216);
+  --notra-border: oklch(1 0 0 / 10%);
+  --notra-input: oklch(1 0 0 / 15%);
+  --notra-ring: oklch(0.556 0 0);
+
+  --notra-text-gray: --theme(--color-neutral-400 inline);
+  --notra-text-red: --theme(--color-red-400 inline);
+  --notra-text-orange: --theme(--color-orange-400 inline);
+  --notra-text-yellow: --theme(--color-yellow-400 inline);
+  --notra-text-green: --theme(--color-green-400 inline);
+  --notra-text-blue: --theme(--color-blue-400 inline);
+  --notra-text-purple: --theme(--color-purple-400 inline);
+  --notra-text-pink: --theme(--color-pink-400 inline);
+  --notra-highlight-gray: --theme(--color-neutral-800 inline);
+  --notra-highlight-red: --theme(--color-red-900 inline);
+  --notra-highlight-orange: --theme(--color-orange-900 inline);
+  --notra-highlight-yellow: --theme(--color-yellow-900 inline);
+  --notra-highlight-green: --theme(--color-green-900 inline);
+  --notra-highlight-blue: --theme(--color-blue-900 inline);
+  --notra-highlight-purple: --theme(--color-purple-900 inline);
+  --notra-highlight-pink: --theme(--color-pink-900 inline);
+
+  /* Code syntax highlighting (GitHub dark) */
+  --notra-syntax-comment: #8b949e;
+  --notra-syntax-keyword: #ff7b72;
+  --notra-syntax-string: #a5d6ff;
+  --notra-syntax-number: #79c0ff;
+  --notra-syntax-function: #d2a8ff;
+  --notra-syntax-variable: #ffa657;
+  --notra-syntax-tag: #7ee787;
+  --notra-syntax-addition: #aff5b4;
+  --notra-syntax-deletion: #ffdcd7;
+}

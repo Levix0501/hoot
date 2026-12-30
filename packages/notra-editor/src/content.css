@@ -1,0 +1,16 @@
+/*
+ * notra-editor content stylesheet
+ *
+ * The styles of the content alone, for pages that display documents with
+ * `NotraRenderer` without the editor: the design tokens, the reset scoped to
+ * `.notra-scope` and the shadcn/ui typography of the content. `styles.css`
+ * includes them.
+ */
+
+@layer theme, base;
+
+/* Only for the colors of the tokens (`--theme(... inline)`): no variables are emitted. */
+@import "tailwindcss/theme.css" layer(theme) prefix(nt);
+@import "./styles/tokens.css";
+@import "./styles/base.css";
+@import "./styles/content.css";

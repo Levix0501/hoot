@@ -358,7 +358,7 @@ function MarkdownEditor({
         ref={scroller}
         className="relative min-h-0 flex-1 overflow-auto scrollbar-gutter-stable fade-y-5 before:-mb-5 after:-mt-5"
       >
-        <NotraEditorView editor={preview.editor} className="min-h-full" />
+        <NotraEditorView editor={preview.editor} tooltipDelay={0} className="min-h-full" />
       </div>
     </div>
   )

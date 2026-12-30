@@ -1,0 +1,571 @@
+/* -------------------------------------------------------------------------- */
+/* Content                                                                    */
+/*                                                                            */
+/* The content follows the shadcn/ui typography styles, in the editor and in  */
+/* `NotraRenderer`. It is unlayered on purpose: it must win against global    */
+/* element styles of the host application (e.g. `h1 { ... }`).               */
+/* -------------------------------------------------------------------------- */
+.notra-content {
+  position: relative;
+  font-size: 1rem;
+  line-height: 1.75rem;
+  overflow-wrap: break-word;
+  /* Spaces and line breaks of the text are kept, as in the editor (ProseMirror). */
+  white-space: break-spaces;
+}
+
+/*
+ * Vertical rhythm: every block is separated from the previous one. The
+ * zero-specificity list makes the element rules below easy to override.
+ */
+
+.notra-content
+  :where(
+    p,
+    ul,
+    ol,
+    blockquote,
+    pre,
+    hr,
+    img,
+    .tableWrapper,
+    [data-resize-container],
+    [data-type="image-placeholder"],
+    [data-type="video"],
+    [data-type="video-placeholder"],
+    [data-type="details"],
+    details,
+    [data-type="callout"]
+  ) {
+  margin-top: 1.5rem;
+}
+
+.notra-content h1 {
+  margin-top: 3rem;
+}
+
+.notra-content h2 {
+  margin-top: 2.5rem;
+}
+
+.notra-content h3 {
+  margin-top: 2rem;
+}
+
+.notra-content :is(h4, h5, h6) {
+  margin-top: 1.75rem;
+}
+
+.notra-content li {
+  margin-top: 0.5rem;
+}
+
+.notra-content li > :is(p, ul, ol) {
+  margin-top: 0;
+}
+
+.notra-content :is(th, td) > * + * {
+  margin-top: 0.5rem;
+}
+
+/* The first block of a container (document, list item, quote, cell, toggle). */
+.notra-content
+  :where(
+    p,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    ul,
+    ol,
+    blockquote,
+    pre,
+    hr,
+    img,
+    .tableWrapper,
+    [data-resize-container],
+    [data-type="image-placeholder"],
+    [data-type="video"],
+    [data-type="video-placeholder"],
+    [data-type="details"],
+    details,
+    [data-type="callout"]
+  ):first-child {
+  margin-top: 0;
+}
+
+/* Text */
+
+.notra-content h1 {
+  font-size: 2.25rem;
+  line-height: 2.5rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.notra-content h2 {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--notra-border);
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.notra-content h3 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.notra-content h4 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.notra-content h5 {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+.notra-content h6 {
+  font-size: 1rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  color: var(--notra-muted-foreground);
+}
+
+.notra-content a {
+  font-weight: 500;
+  color: var(--notra-primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.notra-content mark {
+  padding: 0.1em 0.15em;
+  border-radius: 0.25rem;
+  color: inherit;
+  background-color: var(--notra-highlight-yellow);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.notra-content :not(pre) > code {
+  position: relative;
+  padding: 0.2rem 0.3rem;
+  border-radius: 0.25rem;
+  font-family: var(--notra-font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  background-color: var(--notra-muted);
+}
+
+/* Lists */
+
+.notra-content :is(ul, ol) {
+  margin-left: 1.5rem;
+}
+
+.notra-content ul {
+  list-style-type: disc;
+}
+
+.notra-content ol {
+  list-style-type: decimal;
+}
+
+.notra-content ul[data-type="taskList"] {
+  margin-left: 0;
+  list-style: none;
+}
+
+.notra-content ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.notra-content ul[data-type="taskList"] li > label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1.75rem;
+  user-select: none;
+}
+
+.notra-content ul[data-type="taskList"] li > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.notra-content ul[data-type="taskList"] li[data-checked="true"] > div > p {
+  color: var(--notra-muted-foreground);
+  text-decoration: line-through;
+}
+
+/* Matches the shadcn/ui checkbox, with the Lucide `check` icon. */
+.notra-content ul[data-type="taskList"] input[type="checkbox"] {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  border: 1px solid var(--notra-input);
+  border-radius: 4px;
+  color: var(--notra-primary-foreground);
+  background-color: transparent;
+  outline: none;
+  appearance: none;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+
+  @variant dark {
+    background-color: color-mix(in oklab, var(--notra-input) 30%, transparent);
+  }
+}
+
+.notra-content ul[data-type="taskList"] input[type="checkbox"]::before {
+  content: "";
+  width: 0.875rem;
+  height: 0.875rem;
+  background-color: currentcolor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0;
+}
+
+.notra-content ul[data-type="taskList"] input[type="checkbox"]:checked {
+  border-color: var(--notra-primary);
+  background-color: var(--notra-primary);
+}
+
+.notra-content ul[data-type="taskList"] input[type="checkbox"]:checked::before {
+  opacity: 1;
+}
+
+.notra-content ul[data-type="taskList"] input[type="checkbox"]:focus-visible {
+  border-color: var(--notra-ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--notra-ring) 50%, transparent);
+}
+
+/* Quote */
+
+.notra-content blockquote {
+  padding-left: 1.5rem;
+  border-left: 2px solid var(--notra-border);
+  font-style: italic;
+}
+
+/* Divider */
+
+.notra-content hr {
+  border: none;
+  border-top: 1px solid var(--notra-border);
+}
+
+/* Code block (styled like the shadcn/ui code block) */
+
+.notra-content pre {
+  padding: 0.75rem;
+  border: 1px solid var(--notra-input);
+  border-radius: var(--notra-radius);
+  font-family: var(--notra-font-mono);
+  font-size: 0.875rem;
+  line-height: 1.625;
+  white-space: pre;
+  overflow-x: auto;
+  tab-size: 2;
+
+  @variant dark {
+    background-color: color-mix(in oklab, var(--notra-input) 30%, transparent);
+  }
+}
+
+.notra-content pre code {
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: none;
+}
+
+.notra-content pre :is(.hljs-comment, .hljs-quote) {
+  color: var(--notra-syntax-comment);
+}
+
+.notra-content pre :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-template-tag, .hljs-type) {
+  color: var(--notra-syntax-keyword);
+}
+
+.notra-content pre :is(.hljs-string, .hljs-regexp, .hljs-meta .hljs-string) {
+  color: var(--notra-syntax-string);
+}
+
+.notra-content
+  pre
+  :is(
+    .hljs-number,
+    .hljs-literal,
+    .hljs-symbol,
+    .hljs-bullet,
+    .hljs-attr,
+    .hljs-selector-id,
+    .hljs-selector-class,
+    .hljs-variable.constant_
+  ) {
+  color: var(--notra-syntax-number);
+}
+
+.notra-content pre :is(.hljs-title, .hljs-section, .hljs-title.function_) {
+  color: var(--notra-syntax-function);
+}
+
+.notra-content
+  pre
+  :is(.hljs-variable, .hljs-template-variable, .hljs-built_in, .hljs-params, .hljs-property, .hljs-title.class_) {
+  color: var(--notra-syntax-variable);
+}
+
+.notra-content pre :is(.hljs-name, .hljs-tag, .hljs-selector-pseudo, .hljs-meta) {
+  color: var(--notra-syntax-tag);
+}
+
+.notra-content pre .hljs-addition {
+  color: var(--notra-syntax-addition);
+}
+
+.notra-content pre .hljs-deletion {
+  color: var(--notra-syntax-deletion);
+}
+
+.notra-content pre .hljs-emphasis {
+  font-style: italic;
+}
+
+.notra-content pre .hljs-strong {
+  font-weight: 600;
+}
+
+/* Image */
+
+.notra-content img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: calc(var(--notra-radius) * 0.8);
+}
+
+/* Video (`/video`): video files in the player of the browser, other videos in the player of their site. */
+
+.notra-content [data-type="video"] > :is(video, iframe) {
+  display: block;
+  width: 100%;
+  border-radius: calc(var(--notra-radius) * 0.8);
+  background-color: black;
+}
+
+/* Until its size is known, a video is as large as a player. Portrait videos do not get taller than the screen. */
+.notra-content [data-type="video"] > video {
+  height: auto;
+  max-height: 80vh;
+  aspect-ratio: auto 16 / 9;
+}
+
+.notra-content [data-type="video"] > iframe {
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+/* Table (shadcn/ui typography table) */
+
+.notra-content .tableWrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.notra-content table {
+  width: 100%;
+  margin: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+  overflow: hidden;
+}
+
+.notra-content tr {
+  border-top: 1px solid var(--notra-border);
+}
+
+.notra-content tr:nth-child(even) {
+  background-color: var(--notra-muted);
+}
+
+.notra-content :is(th, td) {
+  position: relative;
+  min-width: 2em;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--notra-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.notra-content th {
+  font-weight: 700;
+}
+
+/*
+ * Toggle (details) displayed by `NotraRenderer`: a `<details>` element, which
+ * opens without JavaScript, laid out like the toggle of the editor.
+ */
+
+.notra-content details > summary {
+  position: relative;
+  display: block;
+  padding-left: 1.75rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.notra-content details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The Lucide `chevron-right` icon, where the editor shows its toggle button. */
+.notra-content details > summary::before {
+  content: "";
+  position: absolute;
+  top: 0.375rem;
+  left: 0.25rem;
+  width: 1rem;
+  height: 1rem;
+  background-color: var(--notra-muted-foreground);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition:
+    transform 0.15s,
+    background-color 0.15s;
+}
+
+.notra-content details > summary:hover::before {
+  background-color: var(--notra-foreground);
+}
+
+.notra-content details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.notra-content details > [data-type="detailsContent"] {
+  margin-top: 0.5rem;
+  padding-left: 1.75rem;
+}
+
+/* Callout (GitHub alert), with Lucide icons */
+
+.notra-content [data-type="callout"] {
+  --notra-callout-color: var(--notra-text-blue);
+  --notra-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
+
+  position: relative;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--notra-border);
+  border-left: 3px solid var(--notra-callout-color);
+  border-radius: var(--notra-radius);
+}
+
+.notra-content [data-type="callout"]::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 0.25rem;
+  padding-left: 1.5rem;
+  font-size: 0.875rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  color: var(--notra-callout-color);
+}
+
+.notra-content [data-type="callout"]::after {
+  content: "";
+  position: absolute;
+  top: calc(0.75rem + 0.375rem);
+  left: 1rem;
+  width: 1rem;
+  height: 1rem;
+  background-color: var(--notra-callout-color);
+  mask: var(--notra-callout-icon) center / contain no-repeat;
+  pointer-events: none;
+}
+
+.notra-content [data-type="callout"][data-callout-type="tip"] {
+  --notra-callout-color: var(--notra-text-green);
+  --notra-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5'/%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3C/svg%3E");
+}
+
+.notra-content [data-type="callout"][data-callout-type="important"] {
+  --notra-callout-color: var(--notra-text-purple);
+  --notra-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z'/%3E%3Cpath d='M12 15h.01'/%3E%3Cpath d='M12 7v4'/%3E%3C/svg%3E");
+}
+
+.notra-content [data-type="callout"][data-callout-type="warning"] {
+  --notra-callout-color: var(--notra-text-yellow);
+  --notra-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+}
+
+.notra-content [data-type="callout"][data-callout-type="caution"] {
+  --notra-callout-color: var(--notra-text-red);
+  --notra-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16h.01'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z'/%3E%3C/svg%3E");
+}
+
+/* Source the editor cannot represent (HTML, front matter…), kept verbatim */
+
+.notra-content pre[data-type="raw-block"] {
+  border-style: dashed;
+}
+
+.notra-content pre[data-type="raw-block"]::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 0.25rem;
+  font-family: var(--notra-font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  color: var(--notra-muted-foreground);
+  user-select: none;
+}
+
+/* Source blocks displayed by the application (`renderRawBlock`), with the white space of HTML */
+
+.notra-content .notra-raw-block {
+  margin-top: 1.5rem;
+  white-space: normal;
+}
+
+.notra-content .notra-raw-block:first-child,
+.notra-content .notra-raw-block > pre {
+  margin-top: 0;
+}
+
+.notra-content [data-type="raw-inline"] {
+  padding: 0.1rem 0.3rem;
+  border: 1px dashed var(--notra-border);
+  border-radius: 0.25rem;
+  font-family: var(--notra-font-mono);
+  font-size: 0.8125rem;
+  color: var(--notra-muted-foreground);
+  white-space: pre-wrap;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}

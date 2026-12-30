@@ -76,6 +76,7 @@ end of the top row, to check on a Mac what they would cover.
 | `src/renderer`   | The interface: React 19, zustand, Tailwind CSS 4, shadcn/ui on Base UI, and xterm.js              |
 | `src/shared`     | Types and messages used by more than one process                                                  |
 | `src/cli`        | The `hoot` command, which Hoot's executable runs as Node.js; its launchers are in `resources/bin` |
+| `packages`       | The block editor, kept as a library of its own (see [its notes](packages/notra-editor/AGENTS.md)) |
 | `mobile`         | The phone app (see [Phone app](#phone-app))                                                       |
 | `relay`          | The server that joins devices that cannot reach each other (see [its README](relay/README.md))    |
 

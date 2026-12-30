@@ -26,6 +26,13 @@ export default defineConfig({
         extends: true,
         test: { name: 'relay', include: ['relay/test/**/*.test.ts'] },
       },
+      {
+        // The editor's tests, as its own configuration has them, with the
+        // time that a busy Windows runner may need.
+        extends: './packages/notra-editor/vitest.config.ts',
+        root: 'packages/notra-editor',
+        test: { name: 'notra-editor', testTimeout: 30_000, hookTimeout: 30_000 },
+      },
     ],
   },
 })

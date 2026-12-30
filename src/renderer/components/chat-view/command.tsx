@@ -37,7 +37,8 @@ function Sign({ children }: { children: string }) {
 /**
  * A command, after the prompt of its shell, with the buttons `children` beside
  * it, under what it is for, as a comment; all of it, or no more than is as
- * high as `highest`, a class, says, where it scrolls by itself.
+ * high as `highest`, a class, says, where it scrolls by itself, and the
+ * buttons stay.
  */
 export function Command({
   text,
@@ -50,6 +51,7 @@ export function Command({
   children?: ReactNode
 }) {
   const isSaid = purpose !== undefined
+  const scrolls = highest !== undefined
   return (
     <div className="tool-command">
       {isSaid && (
@@ -64,31 +66,37 @@ export function Command({
           </span>
         </div>
       )}
-      <div className="flex items-start">
-        <div
-          className={cn(
-            'min-w-0 flex-1 pl-3',
-            highest === undefined
-              ? ['py-2 pr-3', isSaid && 'pt-1']
-              : [
-                  'overflow-y-auto scrollbar-pr-2.5 fade-y-2 [--fade:inherit]!',
-                  isSaid && 'before:h-1',
-                  highest,
-                ],
-          )}
-        >
-          <div className="tool-code flex gap-2.5">
-            <Sign>{language === 'ps1' ? '>' : '$'}</Sign>
-            <Code
-              text={text}
-              language={language === 'ps1' ? 'powershell' : 'bash'}
-              className={cn('min-w-0 flex-1', WRAPS)}
-            />
-          </div>
-        </div>
-        {children && (
-          <div className={cn('my-1.5 mr-2.5 flex shrink-0', isSaid && 'mt-0.5')}>{children}</div>
+      <div
+        className={cn(
+          'pl-3',
+          scrolls
+            ? [
+                'overflow-y-auto scrollbar-pr-2.5 fade-y-2 [--fade:inherit]!',
+                isSaid && 'before:h-1',
+                highest,
+              ]
+            : ['py-2', children ? 'pr-2.5' : 'pr-3', isSaid && 'pt-1'],
         )}
+      >
+        <div className="tool-code flex items-start gap-2.5">
+          <Sign>{language === 'ps1' ? '>' : '$'}</Sign>
+          <Code
+            text={text}
+            language={language === 'ps1' ? 'powershell' : 'bash'}
+            className={cn('min-w-0 flex-1', WRAPS)}
+          />
+          {children && (
+            // Over the fades, and no higher than a line is.
+            <span
+              className={cn(
+                '-my-0.5 flex shrink-0',
+                scrolls && ['sticky z-2', isSaid ? 'top-0.5' : 'top-1.5'],
+              )}
+            >
+              {children}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -81,18 +81,29 @@ function Program({
     )
   if (title === null) {
     return (
-      <div className={cn('flex items-start', frame(onCard))} data-testid="chat-code-block">
+      <div
+        className={cn(onCard && 'flex items-start', frame(onCard))}
+        data-testid="chat-code-block"
+      >
         {onCard ? (
-          <div className="min-w-0 flex-1 overflow-x-auto py-2">{code}</div>
+          <>
+            <div className="min-w-0 flex-1 overflow-x-auto py-2">{code}</div>
+            <div className="my-1.5 mr-2.5 flex shrink-0">{buttons}</div>
+          </>
         ) : (
           <CardScroll
             showsEnd={writing}
-            className={cn('min-w-0 flex-1 before:h-2 after:h-2', WRITTEN_HEIGHT)}
+            className={cn('scrollbar-pr-2.5! before:h-2 after:h-2', WRITTEN_HEIGHT)}
           >
-            {code}
+            <div className={cn('flex', !wraps && 'w-max min-w-full')}>
+              <div className="min-w-0 flex-1">{code}</div>
+              {/* As far as the scrollbar, over what scrolls by sideways, which ends before it. */}
+              <div className="sticky right-0 z-2 shrink-0 bg-card">
+                <div className="sticky top-1.5 -my-0.5 flex">{buttons}</div>
+              </div>
+            </div>
           </CardScroll>
         )}
-        <div className="my-1.5 mr-2.5 flex shrink-0">{buttons}</div>
       </div>
     )
   }

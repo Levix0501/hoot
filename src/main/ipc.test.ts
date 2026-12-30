@@ -2867,7 +2867,7 @@ describe('the issues of another computer', () => {
 const send = (channel: string, ...args: unknown[]) =>
   electron.listeners.get(channel)?.(trusted, ...args)
 
-describe('the messages of the Agents page', () => {
+describe('the messages of the Harnesses page', () => {
   it('give the agents, look for them when the page opens, and again when asked', async () => {
     expect(await electron.handlers.get(IpcChannel.getAgents)?.(trusted)).toBe(agentsState)
     send(IpcChannel.enterAgentsPage)
@@ -4442,7 +4442,7 @@ describe('the runs of scheduled tasks', () => {
   )
 
   it('that could not start tell why', async () => {
-    const noAgent = 'Set up an agent in the Agents page first.'
+    const noAgent = 'Set up an agent first.'
     toolsState.mockReturnValueOnce({ detecting: false, tools: [], error: null })
     await runOnSchedule()
     expect(recordedRuns()).toEqual([failedRun(noAgent)])

@@ -1539,7 +1539,7 @@ describe('resolveLaunch', () => {
     for (const [tool, command, older, oldest, needed] of agents) {
       await says(command, older)
       await expect(resolveLaunch(context(loginEnv), tool, project)).rejects.toThrow(
-        new SessionError(`Hoot needs ${needed} or later. Update it on the Agents page.`),
+        new SessionError(`Hoot needs ${needed} or later. Update it on the Harnesses page.`),
       )
       await says(command, oldest)
       const launch = await resolveLaunch(context(loginEnv), tool, project)
@@ -2014,7 +2014,7 @@ describe('resolveLaunch', () => {
 
   it('refuses a tool that is not on the login shell PATH', async () => {
     await expect(resolveLaunch(context({ PATH: '/usr/bin' }), 'opencode', project)).rejects.toThrow(
-      'OpenCode is not installed. Install it on the Agents page.',
+      'OpenCode is not installed. Install it on the Harnesses page.',
     )
   })
 

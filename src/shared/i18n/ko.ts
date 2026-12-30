@@ -31,7 +31,7 @@ export const ko: Messages = {
     newSession: '새 세션',
     newWorktree: '새 워크트리…',
     setUpAgent: '에이전트 설정…',
-    setUpAgentFirst: '먼저 에이전트 페이지에서 에이전트를 설정하세요.',
+    setUpAgentFirst: '먼저 에이전트를 설정하세요.',
     agentIs: (agent) => `에이전트: ${agent}`,
     projectIs: (project) => `프로젝트: ${project}`,
     moreActions: (name) => `‘${name}’ 메뉴`,
@@ -197,7 +197,6 @@ export const ko: Messages = {
     resume: '이어하기',
     ended: '세션이 종료되었습니다.',
     offline: (computer) => parts`‘${computer}’ 컴퓨터가 오프라인 상태입니다`,
-    noAgentToStart: '먼저 에이전트 페이지에서 에이전트를 설치하거나 켜세요.',
     setUpAgentOn: (computer) => `먼저 ‘${computer}’에서 에이전트를 설정하세요.`,
     couldNotOpen: '세션을 열 수 없습니다.',
     couldNotStart: (agent) => `${agent} 세션을 시작할 수 없습니다.`,
@@ -211,8 +210,8 @@ export const ko: Messages = {
     savedSessionGone: '저장된 세션이 더 이상 존재하지 않습니다.',
     folderGone: (path) => `폴더가 더 이상 존재하지 않습니다: ${path}`,
     notInstalled: (agent) =>
-      `${agent} 프로그램이 설치되어 있지 않습니다. 에이전트 페이지에서 설치하세요.`,
-    tooOld: (needed) => `${needed}. 에이전트 페이지에서 업데이트하세요.`,
+      `${agent} 프로그램이 설치되어 있지 않습니다. 하네스 페이지에서 설치하세요.`,
+    tooOld: (needed) => `${needed}. 하네스 페이지에서 업데이트하세요.`,
     noIssueTo: (agent) => `${agent}에는 작업을 보낼 수 없습니다.`,
     couldNotWriteSettings: (reason) => `세션 설정을 저장할 수 없습니다: ${reason}`,
     couldNotWriteProvider: (reason) => `세션의 제공업체 정보를 저장할 수 없습니다: ${reason}`,
@@ -1093,6 +1092,7 @@ export const ko: Messages = {
     back: '뒤로',
     nav: {
       agents: '에이전트',
+      harnesses: '하네스',
       providers: '제공업체',
       skills: '스킬',
       prompts: '프롬프트',
@@ -1117,6 +1117,7 @@ export const ko: Messages = {
     },
     agents: {
       new: '새 에이전트',
+      installHarness: '하네스 설치',
       none: '없음',
       default: '기본',
       makeDefault: '기본으로 설정',
@@ -1127,7 +1128,6 @@ export const ko: Messages = {
       reorder: (agent) => `${agent} 순서 변경`,
       more: '더 보기',
       installed: '설치됨',
-      notInstalled: (count) => `설치되지 않음 · ${count}`,
       inUse: '사용 중',
       install: '설치',
       installWithNpm: 'npm으로 설치',
@@ -1205,6 +1205,10 @@ export const ko: Messages = {
       copyCommand: '명령어 복사',
       copied: '복사됨',
       couldNotMake: '에이전트를 만들 수 없습니다.',
+    },
+    harnesses: {
+      installed: '설치됨',
+      notInstalled: '설치되지 않음',
     },
     providers: {
       none: '제공업체 없음',

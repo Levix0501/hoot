@@ -16,7 +16,7 @@ export interface VersionReading {
   version: string | null
   /** What it wrote, and how it ended, kept when it does not run. */
   output: string
-  /** The command that ran, as the Agents page shows it. */
+  /** The command that ran, as the Harnesses page shows it. */
   command: string
   /** Its exit code when it exited, otherwise `null`. */
   exitCode: number | null

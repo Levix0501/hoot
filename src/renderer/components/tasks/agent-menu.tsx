@@ -14,9 +14,9 @@ import {
 } from '../ui/dropdown-menu'
 
 /**
- * A menu that picks one of the agents set up on the Agents page, or without
- * any, opens that page: as wide as `anchor`, or as the button that opens it,
- * `trigger`, which shows `children`.
+ * A menu that picks one of the agents set up in the settings, or without any,
+ * opens these to set one up: as wide as `anchor`, or as the button that opens
+ * it, `trigger`, which shows `children`.
  */
 export function AgentMenu({
   agentId,
@@ -39,7 +39,7 @@ export function AgentMenu({
 } & Pick<ComponentProps<typeof DropdownMenuContent>, 'anchor'>) {
   const t = useMessages()
   const agents = useAgentChoices()?.filter(({ harness }) => offers(harness)) ?? null
-  const showSettings = useAppStore((state) => state.showSettings)
+  const showAgentSetup = useAppStore((state) => state.showAgentSetup)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={trigger}>{children}</DropdownMenuTrigger>
@@ -49,7 +49,7 @@ export function AgentMenu({
             {t.common.checking}
           </DropdownMenuItem>
         ) : agents.length === 0 ? (
-          <DropdownMenuItem onClick={() => showSettings('agents')} data-testid={`${testId}s-setup`}>
+          <DropdownMenuItem onClick={showAgentSetup} data-testid={`${testId}s-setup`}>
             {t.common.setUpAgent}
           </DropdownMenuItem>
         ) : (

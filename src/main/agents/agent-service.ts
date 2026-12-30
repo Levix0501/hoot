@@ -177,7 +177,7 @@ class OperationFailure extends Error {}
 
 interface Operation {
   target: AgentOperationTarget
-  /** Where it is, as the Agents page shows it. */
+  /** Where it is, as the Harnesses page shows it. */
   state: AgentOperation
   /** Set when it is cancelled, or stopped for quitting. */
   cancelled: boolean
@@ -343,7 +343,7 @@ function terminate(operation: Operation): void {
 }
 
 /**
- * The agents of the Agents page: where each is installed, how, which version
+ * The agents of the Harnesses page: where each is installed, how, which version
  * it is and which is the latest, which versions its version menu offers,
  * what it follows, and its other copies; and the operations started from the
  * page, one at a time in the order they were asked for, each of which can be
@@ -559,9 +559,9 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
   }
 
   /**
-   * Detects when the Agents page is opened: the first time since Hoot
-   * started, and once the last detection started 20 hours ago or more. A
-   * page opened sooner shows the last results as they are.
+   * Detects when the Agents or the Harnesses page is opened: the first time
+   * since Hoot started, and once the last detection started 20 hours ago or
+   * more. A page opened sooner shows the last results as they are.
    */
   openPage(): void {
     if (this.lastDetectionStartedAt === null) {
@@ -593,7 +593,7 @@ export class AgentService extends EventEmitter<{ changed: [AgentsState] }> {
 
   /**
    * Installs an agent, now or after the operations before it: with its
-   * official installer, or with npm, as the Agents page offers once the
+   * official installer, or with npm, as the Harnesses page offers once the
    * installer has failed.
    */
   install(id: CodingToolId, route?: InstallRoute): void {

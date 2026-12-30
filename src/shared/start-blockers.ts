@@ -41,9 +41,9 @@ export function startBlockerText(blocker: StartBlocker): string {
     case 'checking':
       return 'Hoot is still checking whether Claude Code is installed.'
     case 'not-installed':
-      return 'Claude Code is not installed: install it in the Agents page.'
+      return 'Claude Code is not installed: install it in the Harnesses page.'
     case 'outdated':
-      return `${minimumVersionText('claude', en)}: update it in the Agents page.`
+      return `${minimumVersionText('claude', en)}: update it in the Harnesses page.`
     case 'no-agent':
       return 'Claude Code has no agent turned on: set one up in the Agents page.'
     case 'no-project':

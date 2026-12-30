@@ -83,8 +83,8 @@ export function useProjectAgentChoices(projectRoot: string): AgentChoices {
   return computerId === null ? own : remote
 }
 
-/** Shows the Agents page, where an agent can be set up, as none can do what `failure` says failed. */
+/** Shows the settings, where an agent can be set up, as none can do what `failure` says failed. */
 export function setUpAgent(failure: string): void {
   toast.error(failure, { description: messages().common.setUpAgentFirst })
-  useAppStore.getState().showSettings('agents')
+  useAppStore.getState().showAgentSetup()
 }

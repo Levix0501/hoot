@@ -17,20 +17,20 @@ import { AgentMenu } from './agent-menu'
 import { ROW } from './new-task-rows'
 
 /**
- * The agent that is to work on the task, picked among those set up on the
- * Agents page, or without any, what opens that page.
+ * The agent that is to work on the task, picked among those set up in the
+ * settings, or without any, what opens these to set one up.
  */
 export function AssigneeRow() {
   const t = useMessages()
   const agent = usePickedAgent(useNewTask((state) => state.assignee))
-  const showSettings = useAppStore((state) => state.showSettings)
+  const showAgentSetup = useAppStore((state) => state.showAgentSetup)
   if (!agent) {
     return (
       <Button
         variant="ghost"
         className={cn(ROW, 'text-muted-foreground')}
         disabled={agent === undefined}
-        onClick={() => showSettings('agents')}
+        onClick={showAgentSetup}
         data-testid="new-task-assignee-setup"
       >
         <Icon icon={BotIcon} />

@@ -616,8 +616,9 @@ export interface HootApi {
    */
   primaryModifier: PrimaryModifier
   /**
-   * Whether Hoot manages agents here: shows the Agents page in the settings,
-   * and sends to it from the new session menu. On macOS and Windows.
+   * Whether Hoot manages agents here: shows the Agents and the Harnesses page
+   * in the settings, and sends to them from the new session menu. On macOS and
+   * Windows.
    */
   manageAgents: boolean
   /**
@@ -674,11 +675,11 @@ export interface HootApi {
   installGit(): void
   getTools(): Promise<ToolsState>
   onToolsChanged(listener: (state: ToolsState) => void): () => void
-  /** The agents of the Agents page, as last read, with their operations. */
+  /** The agents of the Harnesses page, as last read, with their operations. */
   getAgents(): Promise<AgentsState>
   /**
-   * The Agents page was opened: detects if it is the first time since Hoot
-   * started, or the last detection started 20 hours ago or more.
+   * The Agents or the Harnesses page was opened: detects if it is the first
+   * time since Hoot started, or the last detection started 20 hours ago or more.
    */
   enterAgentsPage(): void
   /**
@@ -720,7 +721,7 @@ export interface HootApi {
   setDefaultAgent(id: string | null): void
   /** Turns YOLO mode on or off for the sessions that start from now on. */
   setYoloMode(on: boolean): void
-  /** Sets the order of the harnesses, for the Agents page and the new session menus. */
+  /** Sets the order of the harnesses, for the settings and the new session menus. */
   setHarnessOrder(order: CodingToolId[]): void
   onLaunchSettingsChanged(listener: (settings: LaunchSettings) => void): () => void
   /** The user's providers, the agents, and each installed agent's global. */

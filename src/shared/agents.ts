@@ -20,7 +20,7 @@ export interface AgentInstallation {
   version: string | null
   /** What the command wrote when it was run with `--version`, kept when it does not run. */
   versionOutput: string
-  /** The command that read its version, as the Agents page shows it. */
+  /** The command that read its version, as the Harnesses page shows it. */
   versionCommand: string
   /**
    * Whether updating it can write where it is: for an installation by npm,
@@ -86,9 +86,9 @@ export interface UnmetNodeRequirement {
 }
 
 /**
- * What an operation started from the Agents page does to an agent: installs
- * it, updates it, installs another version in its place, or uninstalls a
- * copy of it.
+ * What an operation started from the Harnesses page does to an agent:
+ * installs it, updates it, installs another version in its place, or
+ * uninstalls a copy of it.
  */
 export type AgentOperationKind = 'install' | 'update' | 'switch' | 'uninstall'
 
@@ -109,7 +109,7 @@ export interface AgentOperationTarget {
 /**
  * Where an operation is: waiting for the one before it, which Cancel can
  * take it out of; running, which goes on to its end; or ended. An ended
- * operation's message is the result as the Agents page writes it.
+ * operation's message is the result as the Harnesses page writes it.
  */
 export type AgentOperation =
   | (AgentOperationTarget & { status: 'waiting' })
@@ -124,7 +124,7 @@ export type AgentOperation =
       output: string
       /** Why it failed, as the end of its message says it. */
       reason: string
-      /** The command that ran, as the Agents page shows it; `null` when none ran. */
+      /** The command that ran, as the Harnesses page shows it; `null` when none ran. */
       command: string | null
       /** Its exit code when it exited, otherwise `null`. */
       exitCode: number | null
@@ -252,7 +252,7 @@ export interface AgentOperationSummary {
 }
 
 /**
- * A command as the Agents page shows it: the program, written as a user
+ * A command as the Harnesses page shows it: the program, written as a user
  * would run it, with `~` for the home folder, and its arguments, each in
  * double quotes where it has a space.
  */
@@ -261,7 +261,7 @@ export function shownCommand(parts: string[]): string {
 }
 
 /**
- * The Node.js versions a range names, as the Agents page writes them:
+ * The Node.js versions a range names, as the Harnesses page writes them:
  * `22.19.0 or later` for `>=22.19.0`, and any other range as it is written.
  */
 export function nodeVersionsText(range: string): string {
@@ -269,7 +269,7 @@ export function nodeVersionsText(range: string): string {
   return atLeast?.[1] === undefined ? range.trim() : messages().agents.orLater(atLeast[1])
 }
 
-/** What the Agents page says about Install where the agent's latest version needs a newer Node.js. */
+/** What the Harnesses page says about Install where the agent's latest version needs a newer Node.js. */
 export function installNeedsNodeVersionMessage(requirement: UnmetNodeRequirement): string {
   return messages().agents.installNeedsNode(nodeVersionsText(requirement.range))
 }

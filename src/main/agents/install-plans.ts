@@ -16,7 +16,7 @@ export interface UserCommand {
   args: string[]
   /** Variables it runs with, besides those of the login shell environment. */
   env?: Env
-  /** How the Agents page shows it, where that is not its program and arguments. */
+  /** How the Harnesses page shows it, where that is not its program and arguments. */
   shown?: string
 }
 

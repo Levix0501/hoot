@@ -125,16 +125,19 @@ const ROW_CONTENT = 'flex min-w-0 flex-1 basis-24 items-center gap-3 text-sm fon
  */
 export function SettingsItem({
   action,
+  contentClassName,
   testId,
   children,
 }: {
   action?: ReactNode
+  /** The room kept for what it is about, where that is not as in the others. */
+  contentClassName?: string
   testId?: string
   children: ReactNode
 }) {
   return (
     <div className={cn(ROW, 'flex-wrap')} data-testid={testId}>
-      <div className={ROW_CONTENT}>{children}</div>
+      <div className={cn(ROW_CONTENT, contentClassName)}>{children}</div>
       {action && <div className="ml-auto flex shrink-0 items-center gap-2">{action}</div>}
     </div>
   )

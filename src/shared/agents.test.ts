@@ -43,7 +43,7 @@ describe('isNewerVersion', () => {
   })
 })
 
-describe('the texts of the Agents page', () => {
+describe('the texts of the Harnesses page', () => {
   it('writes the results of operations', () => {
     expect(installedMessage('2.1.299')).toBe('✓ Installed 2.1.299')
     expect(updatedMessage('2.1.299', 0, '2.1.293')).toBe('✓ Updated to 2.1.299')
@@ -63,7 +63,7 @@ describe('the texts of the Agents page', () => {
   })
 })
 
-describe('the commands and the Node.js requirements the Agents page shows', () => {
+describe('the commands and the Node.js requirements the Harnesses page shows', () => {
   it('writes a command as a user would run it, quoting what has a space', () => {
     expect(
       shownCommand([

@@ -33,7 +33,7 @@ export const de: Messages = {
     newSession: 'Neue Sitzung',
     newWorktree: 'Neuer Worktree\u00a0…',
     setUpAgent: 'Agenten einrichten\u00a0…',
-    setUpAgentFirst: 'Richten Sie zuerst auf der Seite „Agenten“ einen Agenten ein.',
+    setUpAgentFirst: 'Richten Sie zuerst einen Agenten ein.',
     agentIs: (agent) => `Agent: ${agent}`,
     projectIs: (project) => `Projekt: ${project}`,
     moreActions: (name) => `Weitere Aktionen für „${name}“`,
@@ -200,8 +200,6 @@ export const de: Messages = {
     resume: 'Fortsetzen',
     ended: 'Die Sitzung wurde beendet.',
     offline: (computer) => parts`${computer} ist offline`,
-    noAgentToStart:
-      'Installieren oder aktivieren Sie zuerst auf der Seite „Agenten“ einen Agenten.',
     setUpAgentOn: (computer) => `Richten Sie zuerst auf „${computer}“ einen Agenten ein.`,
     couldNotOpen: 'Die Sitzung konnte nicht geöffnet werden.',
     couldNotStart: (agent) => `${agent} konnte nicht gestartet werden.`,
@@ -215,8 +213,8 @@ export const de: Messages = {
     savedSessionGone: 'Die gespeicherte Sitzung existiert nicht mehr.',
     folderGone: (path) => `Der Ordner existiert nicht mehr: ${path}`,
     notInstalled: (agent) =>
-      `${agent} ist nicht installiert. Sie können das auf der Seite „Agenten“ nachholen.`,
-    tooOld: (needed) => `${needed}. Das Update finden Sie auf der Seite „Agenten“.`,
+      `${agent} ist nicht installiert. Sie können das auf der Seite „Harnesses“ nachholen.`,
+    tooOld: (needed) => `${needed}. Das Update finden Sie auf der Seite „Harnesses“.`,
     noIssueTo: (agent) => `Aufgaben können nicht an ${agent} gesendet werden.`,
     couldNotWriteSettings: (reason) =>
       `Die Einstellungen der Sitzung konnten nicht gespeichert werden: ${reason}`,
@@ -1130,6 +1128,7 @@ export const de: Messages = {
     back: 'Zurück',
     nav: {
       agents: 'Agenten',
+      harnesses: 'Harnesses',
       providers: 'Anbieter',
       skills: 'Skills',
       prompts: 'Prompts',
@@ -1154,6 +1153,7 @@ export const de: Messages = {
     },
     agents: {
       new: 'Neuer Agent',
+      installHarness: 'Harness installieren',
       none: 'Keiner',
       default: 'Standard',
       makeDefault: 'Als Standard festlegen',
@@ -1164,7 +1164,6 @@ export const de: Messages = {
       reorder: (agent) => `${agent} verschieben`,
       more: 'Mehr',
       installed: 'Installiert',
-      notInstalled: (count) => `Nicht installiert · ${count}`,
       inUse: 'In Verwendung',
       install: 'Installieren',
       installWithNpm: 'Mit npm installieren',
@@ -1245,6 +1244,10 @@ export const de: Messages = {
       copyCommand: 'Befehl kopieren',
       copied: 'Kopiert',
       couldNotMake: 'Der Agent konnte nicht erstellt werden.',
+    },
+    harnesses: {
+      installed: 'Installiert',
+      notInstalled: 'Nicht installiert',
     },
     providers: {
       none: 'Keine Anbieter',

@@ -79,7 +79,14 @@ import {
 } from '../../shared/remote'
 import { SIDEBAR_WIDTH, sidebarWidthWithin } from '../../shared/sidebar-width'
 import { startBlockerText } from '../../shared/start-blockers'
-import { getTool, normalizeHarnessOrder, type CodingToolId, type ToolId } from '../../shared/tools'
+import { toolStatus } from '../../shared/tool-status'
+import {
+  CODING_TOOLS,
+  getTool,
+  normalizeHarnessOrder,
+  type CodingToolId,
+  type ToolId,
+} from '../../shared/tools'
 import type { UpdateStatus } from '../../shared/updates'
 import {
   issueWorktree,
@@ -222,6 +229,7 @@ export type SettingsSection =
   | 'computers'
   | 'browser'
   | 'agents'
+  | 'harnesses'
   | 'providers'
   | 'skills'
   | 'prompts'
@@ -394,7 +402,7 @@ export interface AppState {
    */
   deletingWorktrees: Readonly<Record<string, Pick<AppState, 'sessions' | 'savedSessions'>>>
   tools: ToolsState
-  /** The agents of the Agents page and their operations; `null` until they are known. */
+  /** The harnesses of the Harnesses page and their operations; `null` until they are known. */
   agents: AgentsState | null
   /** The default agent and the YOLO mode switch; `null` until they are known. */
   launchSettings: LaunchSettings | null
@@ -571,8 +579,9 @@ export interface AppState {
    */
   moveProject(root: string, place: string): void
   /**
-   * Tells Hoot that the Agents page opened: it detects the first time since
-   * Hoot started, and once the last detection started 20 hours ago or more.
+   * Tells Hoot that the Agents or the Harnesses page opened: it detects the
+   * first time since Hoot started, and once the last detection started 20
+   * hours ago or more.
    */
   enterAgentsPage(): void
   /**
@@ -593,7 +602,7 @@ export interface AppState {
   setDefaultAgent(id: string | null): void
   /** Turns YOLO mode on or off for the sessions that start from now on. */
   setYoloMode(on: boolean): void
-  /** Sets the order of the harnesses, for the Agents page and the new session menus. */
+  /** Sets the order of the harnesses, for the settings and the new session menus. */
   setHarnessOrder(order: CodingToolId[]): void
   addProvider(provider: NewProvider): Promise<ProviderResult>
   updateProvider(id: string, change: ProviderChange): Promise<ProviderResult>
@@ -621,9 +630,9 @@ export interface AppState {
    * Makes a saved session in a worktree, or with `null` for the worktree, in
    * the project's own folder, and opens it: of an agent, by its id, or
    * without one, of the default agent while it can be used, else the first
-   * agent that can. Without an agent that can be used, opens the Agents page
-   * and says that one must be set up. Until the first detection of the agents
-   * finishes, nothing happens.
+   * agent that can. Without an agent that can be used, says that one must be
+   * set up, and shows where (see `showAgentSetup`). Until the first detection
+   * of the agents finishes, nothing happens.
    */
   newWorktreeSession(
     projectRoot: string,
@@ -698,7 +707,7 @@ export interface AppState {
       /**
        * Whether Hoot sends it by itself, as the queue does (see
        * `startAutoStart`), rather than the user: an agent that cannot be used
-       * then never takes the user to the Agents page.
+       * then never takes the user to the settings.
        */
       auto?: boolean
     },
@@ -860,6 +869,11 @@ export interface AppState {
    * of their list, or where it is while it is already open.
    */
   showSettings(section?: SettingsSection): void
+  /**
+   * Shows the settings where an agent is set up, while none can be used: the
+   * Agents page, or while no harness can be used, the Harnesses page.
+   */
+  showAgentSetup(): void
   /** Shows another page of the settings in the dialog. */
   selectSettingsSection(section: SettingsSection): void
   /** Closes the settings dialog. */
@@ -3070,9 +3084,9 @@ export const useAppStore = create<AppState>()((set, get) => {
       if (agentsChecking(tools, providers)) return
       if (!usableChatAgents(tools, providers).some((agent) => agent.id === agentId)) {
         toast.error(messages().common.couldNotStartSession, {
-          description: messages().sessions.noAgentToStart,
+          description: messages().common.setUpAgentFirst,
         })
-        get().showSettings('agents')
+        get().showAgentSetup()
         return
       }
     }
@@ -4469,7 +4483,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           toast.error(messages().common.couldNotStartSession, {
             description: messages().common.setUpAgentFirst,
           })
-          get().showSettings('agents')
+          get().showAgentSetup()
           return
         }
         id = agent.id
@@ -4679,7 +4693,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           toast.error(messages().common.couldNotStartSession, {
             description: messages().common.setUpAgentFirst,
           })
-          get().showSettings('agents')
+          get().showAgentSetup()
           return false
         }
       }
@@ -5259,6 +5273,12 @@ export const useAppStore = create<AppState>()((set, get) => {
       set({ settingsOpen: true, settingsSection: section ?? null, floating: null })
     },
 
+    showAgentSetup() {
+      const { tools } = get()
+      const usable = CODING_TOOLS.some((tool) => toolStatus(tools, tool) === 'available')
+      get().showSettings(usable ? 'agents' : 'harnesses')
+    },
+
     selectSettingsSection(section) {
       set({ settingsSection: section })
     },
@@ -5448,7 +5468,7 @@ export const useAppStore = create<AppState>()((set, get) => {
         toast.error(messages().worktrees.couldNotCreate, {
           description: messages().common.setUpAgentFirst,
         })
-        get().showSettings('agents')
+        get().showAgentSetup()
         return
       }
       set({ newWorktree: { projectRoot, from } })

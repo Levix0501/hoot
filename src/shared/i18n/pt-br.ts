@@ -48,7 +48,7 @@ export const ptBR: Messages = {
     newSession: 'Nova sessão',
     newWorktree: 'Nova worktree…',
     setUpAgent: 'Configurar um agente…',
-    setUpAgentFirst: 'Primeiro, configure um agente na página Agentes.',
+    setUpAgentFirst: 'Primeiro, configure um agente.',
     agentIs: (agent) => `Agente: ${agent}`,
     projectIs: (project) => `Projeto: ${project}`,
     moreActions: (name) => `Mais ações para “${name}”`,
@@ -214,7 +214,6 @@ export const ptBR: Messages = {
     resume: 'Retomar',
     ended: 'A sessão foi encerrada.',
     offline: (computer) => parts`${computer} está offline`,
-    noAgentToStart: 'Primeiro, instale ou ative um agente na página Agentes.',
     setUpAgentOn: (computer) => `Primeiro, configure um agente em “${computer}”.`,
     couldNotOpen: 'Não foi possível abrir a sessão.',
     couldNotStart: (agent) => `Não foi possível iniciar o ${agent}.`,
@@ -227,8 +226,8 @@ export const ptBR: Messages = {
     closedBeforeStart: 'A sessão foi fechada antes de iniciar.',
     savedSessionGone: 'A sessão salva não existe mais.',
     folderGone: (path) => `A pasta não existe mais: ${path}`,
-    notInstalled: (agent) => `O ${agent} não está instalado. Instale-o na página Agentes.`,
-    tooOld: (needed) => `${needed}. Atualize o agente na página Agentes.`,
+    notInstalled: (agent) => `O ${agent} não está instalado. Instale-o na página Harnesses.`,
+    tooOld: (needed) => `${needed}. Atualize o agente na página Harnesses.`,
     noIssueTo: (agent) => `Não é possível enviar tarefas para o ${agent}.`,
     couldNotWriteSettings: (reason) =>
       `Não foi possível gravar as configurações da sessão: ${reason}`,
@@ -1123,6 +1122,7 @@ export const ptBR: Messages = {
     back: 'Voltar',
     nav: {
       agents: 'Agentes',
+      harnesses: 'Harnesses',
       providers: 'Provedores',
       skills: 'Habilidades',
       prompts: 'Prompts',
@@ -1147,6 +1147,7 @@ export const ptBR: Messages = {
     },
     agents: {
       new: 'Novo agente',
+      installHarness: 'Instalar um harness',
       none: 'Nenhum',
       default: 'Padrão',
       makeDefault: 'Tornar padrão',
@@ -1157,7 +1158,6 @@ export const ptBR: Messages = {
       reorder: (agent) => `Reordenar o ${agent}`,
       more: 'Mais',
       installed: 'Instalada',
-      notInstalled: (count) => `Não instalados · ${count}`,
       inUse: 'Em uso',
       install: 'Instalar',
       installWithNpm: 'Instalar com o npm',
@@ -1237,6 +1237,10 @@ export const ptBR: Messages = {
       copyCommand: 'Copiar comando',
       copied: 'Copiado',
       couldNotMake: 'Não foi possível criar o agente.',
+    },
+    harnesses: {
+      installed: 'Instalados',
+      notInstalled: 'Não instalados',
     },
     providers: {
       none: 'Nenhum provedor',

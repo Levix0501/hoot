@@ -37,7 +37,7 @@ export const es: Messages = {
     newSession: 'Nueva sesión',
     newWorktree: 'Nuevo worktree…',
     setUpAgent: 'Configurar un agente…',
-    setUpAgentFirst: 'Primero configura un agente en la página Agentes.',
+    setUpAgentFirst: 'Primero configura un agente.',
     agentIs: (agent) => `Agente: ${agent}`,
     projectIs: (project) => `Proyecto: ${project}`,
     moreActions: (name) => `Más acciones de “${name}”`,
@@ -203,7 +203,6 @@ export const es: Messages = {
     resume: 'Reanudar',
     ended: 'La sesión ha finalizado.',
     offline: (computer) => parts`${computer} está sin conexión`,
-    noAgentToStart: 'Primero instala un agente o activa uno en la página Agentes.',
     setUpAgentOn: (computer) => `Primero configura un agente en “${computer}”.`,
     couldNotOpen: 'No se pudo abrir la sesión.',
     couldNotStart: (agent) => `No se pudo iniciar ${agent}.`,
@@ -216,8 +215,8 @@ export const es: Messages = {
     closedBeforeStart: 'La sesión se cerró antes de iniciarse.',
     savedSessionGone: 'La sesión guardada ya no existe.',
     folderGone: (path) => `La carpeta ya no existe: ${path}`,
-    notInstalled: (agent) => `${agent} no está instalado. Instálalo en la página Agentes.`,
-    tooOld: (needed) => `${needed}. Actualízalo en la página Agentes.`,
+    notInstalled: (agent) => `${agent} no está instalado. Instálalo en la página Harnesses.`,
+    tooOld: (needed) => `${needed}. Actualízalo en la página Harnesses.`,
     noIssueTo: (agent) => `No se pueden enviar tareas a ${agent}.`,
     couldNotWriteSettings: (reason) =>
       `No se pudo guardar la configuración de la sesión: ${reason}`,
@@ -1104,6 +1103,7 @@ export const es: Messages = {
     back: 'Volver',
     nav: {
       agents: 'Agentes',
+      harnesses: 'Harnesses',
       providers: 'Proveedores',
       skills: 'Habilidades',
       prompts: 'Prompts',
@@ -1128,6 +1128,7 @@ export const es: Messages = {
     },
     agents: {
       new: 'Nuevo agente',
+      installHarness: 'Instalar un harness',
       none: 'Ninguno',
       default: 'Por defecto',
       makeDefault: 'Usar por defecto',
@@ -1138,7 +1139,6 @@ export const es: Messages = {
       reorder: (agent) => `Reordenar ${agent}`,
       more: 'Más',
       installed: 'Instalada',
-      notInstalled: (count) => `Sin instalar · ${count}`,
       inUse: 'En uso',
       install: 'Instalar',
       installWithNpm: 'Instalar con npm',
@@ -1219,6 +1219,10 @@ export const es: Messages = {
       copyCommand: 'Copiar comando',
       copied: 'Copiado',
       couldNotMake: 'No se pudo crear el agente.',
+    },
+    harnesses: {
+      installed: 'Instalados',
+      notInstalled: 'Sin instalar',
     },
     providers: {
       none: 'No hay proveedores',

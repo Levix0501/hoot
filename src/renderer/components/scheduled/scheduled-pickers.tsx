@@ -194,7 +194,7 @@ export function TaskAgentPicker({
   className?: string
 }) {
   const t = useMessages()
-  const showSettings = useAppStore((state) => state.showSettings)
+  const showAgentSetup = useAppStore((state) => state.showAgentSetup)
   const { usable, resolve } = useTaskAgents(computer)
   const picked = resolve(value)
   const standard = resolve(null).agent
@@ -248,9 +248,7 @@ export function TaskAgentPicker({
           </DropdownMenuItem>
         ))}
         {usable.length === 0 && computer === null && (
-          <DropdownMenuItem onClick={() => showSettings('agents')}>
-            {t.common.setUpAgent}
-          </DropdownMenuItem>
+          <DropdownMenuItem onClick={showAgentSetup}>{t.common.setUpAgent}</DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

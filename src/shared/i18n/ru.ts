@@ -49,7 +49,7 @@ export const ru: Messages = {
     newSession: 'Новая сессия',
     newWorktree: 'Новое рабочее дерево…',
     setUpAgent: 'Настроить агента…',
-    setUpAgentFirst: 'Сначала настройте агента на странице «Агенты».',
+    setUpAgentFirst: 'Сначала настройте агента.',
     agentIs: (agent) => `Агент: ${agent}`,
     projectIs: (project) => `Проект: ${project}`,
     moreActions: (name) => `Другие действия для «${name}»`,
@@ -215,7 +215,6 @@ export const ru: Messages = {
     resume: 'Возобновить',
     ended: 'Сессия завершена.',
     offline: (computer) => parts`${computer} не в сети`,
-    noAgentToStart: 'Сначала установите или включите агента на странице «Агенты».',
     setUpAgentOn: (computer) => `Сначала настройте агента на компьютере «${computer}».`,
     couldNotOpen: 'Не удалось открыть сессию.',
     couldNotStart: (agent) => `Не удалось запустить ${agent}.`,
@@ -228,8 +227,8 @@ export const ru: Messages = {
     closedBeforeStart: 'Сессию закрыли до того, как она запустилась.',
     savedSessionGone: 'Сохраненная сессия больше не существует.',
     folderGone: (path) => `Папка больше не существует: ${path}`,
-    notInstalled: (agent) => `${agent} не установлен. Установите его на странице «Агенты».`,
-    tooOld: (needed) => `${needed}. Обновите его на странице «Агенты».`,
+    notInstalled: (agent) => `${agent} не установлен. Установите его на странице «Харнессы».`,
+    tooOld: (needed) => `${needed}. Обновите его на странице «Харнессы».`,
     noIssueTo: (agent) => `Отправить задачу агенту ${agent} нельзя.`,
     couldNotWriteSettings: (reason) => `Не удалось записать настройки сессии: ${reason}`,
     couldNotWriteProvider: (reason) =>
@@ -1125,6 +1124,7 @@ export const ru: Messages = {
     back: 'Назад',
     nav: {
       agents: 'Агенты',
+      harnesses: 'Харнессы',
       providers: 'Провайдеры',
       skills: 'Навыки',
       prompts: 'Промпты',
@@ -1149,6 +1149,7 @@ export const ru: Messages = {
     },
     agents: {
       new: 'Новый агент',
+      installHarness: 'Установить харнесс',
       none: 'Не выбран',
       default: 'По умолчанию',
       makeDefault: 'Использовать по умолчанию',
@@ -1159,7 +1160,6 @@ export const ru: Messages = {
       reorder: (agent) => `Переместить ${agent}`,
       more: 'Еще',
       installed: 'Установлена',
-      notInstalled: (count) => `Не установлены · ${count}`,
       inUse: 'Используется',
       install: 'Установить',
       installWithNpm: 'Установить через npm',
@@ -1242,6 +1242,10 @@ export const ru: Messages = {
       copyCommand: 'Скопировать команду',
       copied: 'Скопировано',
       couldNotMake: 'Не удалось создать агента.',
+    },
+    harnesses: {
+      installed: 'Установлены',
+      notInstalled: 'Не установлены',
     },
     providers: {
       none: 'Нет провайдеров',

@@ -132,7 +132,7 @@ export class LaunchSettingsStore extends EventEmitter<{ changed: [LaunchSettings
     this.save()
   }
 
-  /** Sets the order of the harnesses, for the Agents page and the new session menus. */
+  /** Sets the order of the harnesses, for the settings and the new session menus. */
   setHarnessOrder(order: readonly CodingToolId[]): void {
     const next = normalizeHarnessOrder(order)
     if (

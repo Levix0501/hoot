@@ -29,7 +29,7 @@ export const ja: Messages = {
     newSession: '新規セッション',
     newWorktree: '新規ワークツリー…',
     setUpAgent: 'エージェントを設定…',
-    setUpAgentFirst: '先に「エージェント」ページでエージェントを設定してください。',
+    setUpAgentFirst: '先にエージェントを設定してください。',
     agentIs: (agent) => `エージェント：${agent}`,
     projectIs: (project) => `プロジェクト：${project}`,
     moreActions: (name) => `「${name}」のその他の操作`,
@@ -195,8 +195,6 @@ export const ja: Messages = {
     resume: '再開',
     ended: 'セッションは終了しました。',
     offline: (computer) => parts`「${computer}」はオフラインです`,
-    noAgentToStart:
-      '先に「エージェント」ページで、エージェントをインストールするか有効にしてください。',
     setUpAgentOn: (computer) => `先に「${computer}」でエージェントを設定してください。`,
     couldNotOpen: 'セッションを開けませんでした。',
     couldNotStart: (agent) => `${agent} を起動できませんでした。`,
@@ -210,8 +208,8 @@ export const ja: Messages = {
     savedSessionGone: '保存されたセッションはもう存在しません。',
     folderGone: (path) => `フォルダはもう存在しません：${path}`,
     notInstalled: (agent) =>
-      `${agent} はインストールされていません。「エージェント」ページでインストールしてください。`,
-    tooOld: (needed) => `${needed}。「エージェント」ページでアップデートしてください。`,
+      `${agent} はインストールされていません。「ハーネス」ページでインストールしてください。`,
+    tooOld: (needed) => `${needed}。「ハーネス」ページでアップデートしてください。`,
     noIssueTo: (agent) => `${agent} にはタスクを送信できません。`,
     couldNotWriteSettings: (reason) => `セッションの設定を書き込めませんでした：${reason}`,
     couldNotWriteProvider: (reason) =>
@@ -1104,6 +1102,7 @@ export const ja: Messages = {
     back: '戻る',
     nav: {
       agents: 'エージェント',
+      harnesses: 'ハーネス',
       providers: 'プロバイダ',
       skills: 'スキル',
       prompts: 'プロンプト',
@@ -1128,6 +1127,7 @@ export const ja: Messages = {
     },
     agents: {
       new: '新規エージェント',
+      installHarness: 'ハーネスをインストール',
       none: 'なし',
       default: 'デフォルト',
       makeDefault: 'デフォルトに設定',
@@ -1138,7 +1138,6 @@ export const ja: Messages = {
       reorder: (agent) => `${agent} の順序を変更`,
       more: 'その他の操作',
       installed: 'インストール済み',
-      notInstalled: (count) => `未インストール · ${count}`,
       inUse: '使用中',
       install: 'インストール',
       installWithNpm: 'npm でインストール',
@@ -1218,6 +1217,10 @@ export const ja: Messages = {
       copyCommand: 'コマンドをコピー',
       copied: 'コピーしました',
       couldNotMake: 'エージェントを作成できませんでした。',
+    },
+    harnesses: {
+      installed: 'インストール済み',
+      notInstalled: '未インストール',
     },
     providers: {
       none: '一致するプロバイダはありません',

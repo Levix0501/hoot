@@ -223,7 +223,7 @@ export function StartPage({ folder, focused }: { folder: PanelFolder; focused: b
     (state) => state.providers?.agents.filter((agent) => agent.enabled).length ?? 0,
   )
   const newWorktreeSession = useAppStore((state) => state.newWorktreeSession)
-  const showSettings = useAppStore((state) => state.showSettings)
+  const showAgentSetup = useAppStore((state) => state.showAgentSetup)
   // A session is made before it takes the page's place: a second click
   // meanwhile makes no other.
   const make = useOneAtATime()
@@ -249,7 +249,7 @@ export function StartPage({ folder, focused }: { folder: PanelFolder; focused: b
       label: (
         <OfferLabel icon={<Icon icon={BotIcon} className="size-4" />} name={t.common.setUpAgent} />
       ),
-      open: () => showSettings('agents'),
+      open: showAgentSetup,
     })
   }
   return (

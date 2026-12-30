@@ -43,7 +43,7 @@ export const fr: Messages = {
     newSession: 'Nouvelle session',
     newWorktree: 'Nouveau worktree…',
     setUpAgent: 'Configurer un agent…',
-    setUpAgentFirst: 'Configurez d’abord un agent depuis la page Agents.',
+    setUpAgentFirst: 'Configurez d’abord un agent.',
     agentIs: (agent) => `Agent\u00a0: ${agent}`,
     projectIs: (project) => `Projet\u00a0: ${project}`,
     moreActions: (name) => `Autres actions pour ${quoted(name)}`,
@@ -209,7 +209,6 @@ export const fr: Messages = {
     resume: 'Reprendre',
     ended: 'La session est terminée.',
     offline: (computer) => parts`${computer} est hors ligne`,
-    noAgentToStart: 'Installez ou activez d’abord un agent depuis la page Agents.',
     setUpAgentOn: (computer) => `Configurez d’abord un agent sur ${quoted(computer)}.`,
     couldNotOpen: 'Impossible d’ouvrir la session.',
     couldNotStart: (agent) => `Impossible de lancer ${agent}.`,
@@ -222,8 +221,8 @@ export const fr: Messages = {
     closedBeforeStart: 'La session a été fermée avant d’avoir démarré.',
     savedSessionGone: 'La session enregistrée n’existe plus.',
     folderGone: (path) => `Le dossier n’existe plus\u00a0: ${path}`,
-    notInstalled: (agent) => `${agent} n’est pas installé. Installez-le depuis la page Agents.`,
-    tooOld: (needed) => `${needed}. Mettez l’agent à jour depuis la page Agents.`,
+    notInstalled: (agent) => `${agent} n’est pas installé. Installez-le depuis la page Harnais.`,
+    tooOld: (needed) => `${needed}. Mettez l’agent à jour depuis la page Harnais.`,
     noIssueTo: (agent) => `Impossible d’envoyer une tâche à ${agent}.`,
     couldNotWriteSettings: (reason) =>
       `Impossible d’enregistrer les paramètres de la session\u00a0: ${reason}`,
@@ -1129,6 +1128,7 @@ export const fr: Messages = {
     back: 'Retour',
     nav: {
       agents: 'Agents',
+      harnesses: 'Harnais',
       providers: 'Fournisseurs',
       skills: 'Compétences',
       prompts: 'Prompts',
@@ -1153,6 +1153,7 @@ export const fr: Messages = {
     },
     agents: {
       new: 'Nouvel agent',
+      installHarness: 'Installer un harnais',
       none: 'Aucun',
       default: 'Par défaut',
       makeDefault: 'Définir par défaut',
@@ -1163,7 +1164,6 @@ export const fr: Messages = {
       reorder: (agent) => `Déplacer ${agent}`,
       more: 'Autres actions',
       installed: 'Installée',
-      notInstalled: (count) => `Non installé${s(count)} · ${count}`,
       inUse: 'Utilisée',
       install: 'Installer',
       installWithNpm: 'Installer avec npm',
@@ -1243,6 +1243,10 @@ export const fr: Messages = {
       copyCommand: 'Copier la commande',
       copied: 'Copié',
       couldNotMake: 'Impossible de créer l’agent.',
+    },
+    harnesses: {
+      installed: 'Installés',
+      notInstalled: 'Non installés',
     },
     providers: {
       none: 'Aucun fournisseur',

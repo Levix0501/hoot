@@ -29,7 +29,7 @@ export function AgentChoiceLabel({ agent }: { agent: AgentChoice }) {
 /**
  * The agents that can start a session, as a menu lists them: each titled with
  * the model it runs and its effort level. Without any, the menu's only item
- * opens the Agents page, where an agent can be set up. Until the first
+ * opens the settings, where an agent can be set up. Until the first
  * detection has finished, the menu only says that the agents are being
  * checked for.
  */

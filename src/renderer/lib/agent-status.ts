@@ -8,7 +8,7 @@ import {
   type UnmetNodeRequirement,
 } from '../../shared/agents'
 
-/** What the right side of an agent's row on the Agents page shows. */
+/** What the right side of an agent's row on the Harnesses page shows. */
 export type AgentRowStatus =
   | { kind: 'waiting' }
   | {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PanelFolder, ReadFileResult } from '../../shared/files'
 import type { Project } from '../../shared/ipc'
+import { getCodingTool } from '../../shared/tools'
 
 const { api } = vi.hoisted(() => {
   const storage = new Map<string, string>()
@@ -513,6 +514,17 @@ describe('full view of the right side', () => {
   })
 })
 
+/** The page of the settings an agent is set up on, with Claude Code there in `version`, or for `null` not installed. */
+const pageToSetUp = (version: string | null) => {
+  const claude = { id: 'claude' as const, available: version !== null, path: null, version }
+  useAppStore.setState({
+    settingsOpen: false,
+    tools: { detecting: false, tools: [claude], error: null },
+  })
+  app().showAgentSetup()
+  return app().settingsOpen ? app().settingsSection : null
+}
+
 describe('settings dialog', () => {
   const session = agentSession('s1', folderA)
 
@@ -556,6 +568,12 @@ describe('settings dialog', () => {
     app().showSettings()
     expect(app().settingsOpen).toBe(true)
     expect(app().settingsSection).toBeNull()
+  })
+
+  it('opens on the agents to set one up, and on the harnesses while none can be used', () => {
+    expect(pageToSetUp(null)).toBe('harnesses')
+    expect(pageToSetUp('0.0.1')).toBe('harnesses')
+    expect(pageToSetUp(getCodingTool('claude').minimumVersion)).toBe('agents')
   })
 
   it('dismisses floating panels when opened and ignores workspace shortcuts while open', () => {

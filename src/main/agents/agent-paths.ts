@@ -19,7 +19,7 @@ export async function canonicalPath(file: string): Promise<string> {
 }
 
 /**
- * A path as the Agents page shows it, with `~` for the home folder, whether
+ * A path as the Harnesses page shows it, with `~` for the home folder, whether
  * the path is written with the home folder as it is set or as it is on disk.
  */
 export function homeDisplayPath(file: string, home: string, canonicalHome: string): string {

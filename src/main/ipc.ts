@@ -535,7 +535,7 @@ const browserTabAnswer = z.union([
 ]) satisfies z.ZodType<BrowserTabAnswer>
 /** A browser extension's id, as Chrome gives them. */
 const extensionId = z.string().regex(/^[a-p]{32}$/)
-/** A coding tool, whose program the Agents page installs and updates. */
+/** A coding tool, whose program the Harnesses page installs and updates. */
 const toolId = z.enum(CODING_TOOL_IDS)
 const installRoute = z.enum(['official', 'npm'])
 const agentFollow = z.discriminatedUnion('kind', [

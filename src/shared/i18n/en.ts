@@ -27,7 +27,7 @@ export const en = {
     newSession: 'New Session',
     newWorktree: 'New Worktree…',
     setUpAgent: 'Set up an Agent…',
-    setUpAgentFirst: 'Set up an agent in the Agents page first.',
+    setUpAgentFirst: 'Set up an agent first.',
     agentIs: (agent: string) => `Agent: ${agent}`,
     projectIs: (project: string) => `Project: ${project}`,
     moreActions: (name: string) => `More actions for ${name}`,
@@ -205,7 +205,6 @@ export const en = {
     resume: 'Resume',
     ended: 'The session has ended.',
     offline: <T>(computer: T) => parts`${computer} is offline`,
-    noAgentToStart: 'Install an agent or turn one on in the Agents page first.',
     setUpAgentOn: (computer: string) => `Set up an agent on ${computer} first.`,
     couldNotOpen: 'Could not open the session.',
     couldNotStart: (agent: string) => `Could not start ${agent}.`,
@@ -218,8 +217,8 @@ export const en = {
     closedBeforeStart: 'The session was closed before it started.',
     savedSessionGone: 'The saved session no longer exists.',
     folderGone: (path: string) => `The folder no longer exists: ${path}`,
-    notInstalled: (agent: string) => `${agent} is not installed. Install it on the Agents page.`,
-    tooOld: (needed: string) => `${needed}. Update it on the Agents page.`,
+    notInstalled: (agent: string) => `${agent} is not installed. Install it on the Harnesses page.`,
+    tooOld: (needed: string) => `${needed}. Update it on the Harnesses page.`,
     noIssueTo: (agent: string) => `An issue cannot be sent to ${agent}.`,
     couldNotWriteSettings: (reason: string) => `Could not write the session's settings: ${reason}`,
     couldNotWriteProvider: (reason: string) => `Could not write the session's provider: ${reason}`,
@@ -1188,6 +1187,7 @@ export const en = {
     back: 'Back',
     nav: {
       agents: 'Agents',
+      harnesses: 'Harnesses',
       providers: 'Providers',
       skills: 'Skills',
       prompts: 'Prompts',
@@ -1213,9 +1213,10 @@ export const en = {
     browser: {
       allowAgents: 'Allow agents to use the browser',
     },
-    /** The Agents page. */
+    /** The Agents page, and the programs the Harnesses page installs and updates. */
     agents: {
       new: 'New agent',
+      installHarness: 'Install a harness',
       none: 'None',
       default: 'Default',
       makeDefault: 'Make default',
@@ -1227,7 +1228,6 @@ export const en = {
       more: 'More',
       /** Beside the version that is installed, in the menu of versions. */
       installed: 'Installed',
-      notInstalled: (count: number) => `Not installed · ${count}`,
       inUse: 'In use',
       install: 'Install',
       installWithNpm: 'Install with npm',
@@ -1307,6 +1307,11 @@ export const en = {
       copyCommand: 'Copy command',
       copied: 'Copied',
       couldNotMake: 'Could not make the agent.',
+    },
+    /** The Harnesses page. */
+    harnesses: {
+      installed: 'Installed',
+      notInstalled: 'Not installed',
     },
     providers: {
       none: 'No providers',

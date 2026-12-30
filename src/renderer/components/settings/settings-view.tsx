@@ -7,6 +7,7 @@ import {
   InternetIcon,
   Key01Icon,
   LibraryIcon,
+  PackageIcon,
   ScrollTextIcon,
   SettingsIcon,
   SunMoonIcon,
@@ -28,6 +29,7 @@ import { ArchivePage } from './archive-page'
 import { BrowserPage } from './browser-page'
 import { ComputersPage } from './computers-page'
 import { GeneralPage } from './general-page'
+import { HarnessesPage } from './harnesses-page'
 import { PromptsPage } from './prompts-page'
 import { ProvidersPage } from './providers-page'
 import { SettingsDialogContext } from './settings-frame'
@@ -40,7 +42,7 @@ interface SectionGroup {
 
 /**
  * The pages of the settings, in the groups and the order of their list, the first of which the
- * settings open on. The agents are among them where Hoot manages these.
+ * settings open on. The agents and the harnesses are among them where Hoot manages these.
  */
 const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
   {
@@ -55,7 +57,12 @@ const SECTION_GROUPS: ReadonlyArray<SectionGroup> = [
   {
     id: 'ai',
     sections: [
-      ...(api.manageAgents ? [{ id: 'agents' as const, icon: BotIcon }] : []),
+      ...(api.manageAgents
+        ? [
+            { id: 'agents' as const, icon: BotIcon },
+            { id: 'harnesses' as const, icon: PackageIcon },
+          ]
+        : []),
       { id: 'providers', icon: Key01Icon },
       { id: 'skills', icon: LibraryIcon },
       { id: 'prompts', icon: ScrollTextIcon },
@@ -200,6 +207,8 @@ function SettingsPage() {
       return <ArchivePage />
     case 'agents':
       return api.manageAgents ? <AgentsPage /> : <GeneralPage />
+    case 'harnesses':
+      return api.manageAgents ? <HarnessesPage /> : <GeneralPage />
     default:
       return <GeneralPage />
   }

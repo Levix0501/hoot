@@ -845,11 +845,11 @@ export function antigravityArguments(hooks: string): string[] {
 /**
  * The command a session of a coding tool runs: the one found on the login
  * shell PATH, or in a folder its official installer puts it in (see
- * `findAgentCommand`), the installation the Agents page shows, once the
+ * `findAgentCommand`), the installation the Harnesses page shows, once the
  * version it reports, as `version` reads it, is one Hoot works with (see
  * `minimumVersion`); one whose version cannot be read is taken to be. One
  * that is not installed, or is older, fails as a `SessionError` that says to
- * install or update it on the Agents page.
+ * install or update it on the Harnesses page.
  */
 export async function agentCommandOf(
   tool: CodingToolDefinition,
@@ -874,7 +874,7 @@ export async function agentCommandOf(
  * default shell with its arguments, as a login shell outside Windows,
  * starting from the same environment a terminal opened from the Dock or the
  * Start menu would give it. A coding tool runs its command directly (see
- * `agentCommandOf`), the installation the Agents page shows, once it is new
+ * `agentCommandOf`), the installation the Harnesses page shows, once it is new
  * enough for Hoot. On Windows, where the command that npm or pnpm makes is a
  * batch file, the tool runs what that points to instead (see
  * `commandProgram`). It runs with the login shell environment and with the

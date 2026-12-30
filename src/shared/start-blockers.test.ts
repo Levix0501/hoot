@@ -82,7 +82,7 @@ describe('startBlockerText', () => {
     )
     expect(startBlockerText({ kind: 'not-installed' })).toMatch(/^Claude Code is not installed/)
     expect(startBlockerText({ kind: 'outdated' })).toBe(
-      'Hoot needs Claude Code 2.1.295 or later: update it in the Agents page.',
+      'Hoot needs Claude Code 2.1.295 or later: update it in the Harnesses page.',
     )
     expect(startBlockerText({ kind: 'no-project' })).toMatch(/^It has no project/)
   })

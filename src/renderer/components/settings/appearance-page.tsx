@@ -1,14 +1,12 @@
-import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { useId, useMemo, useRef, useState } from 'react'
+import { Radio as RadioPrimitive } from '@base-ui/react/radio'
+import { useId, useMemo, useRef, useState, type Ref } from 'react'
 import { APPEARANCES, isAppearance } from '../../../shared/appearance'
-import { CODE_FONT_SIZE, isDefaultFontSettings, UI_FONT_SIZE } from '../../../shared/fonts'
-import { api } from '../../lib/api'
+import { CODE_FONT_SIZE, UI_FONT_SIZE } from '../../../shared/fonts'
 import { useMessages } from '../../lib/messages'
 import { useSystemFonts } from '../../lib/system-fonts'
 import { useAppStore } from '../../store/app-store'
 import { useFontStore } from '../../store/font-store'
 import { DEFAULT_CODE_FONT_LABEL, GEIST_MONO } from '../../terminal/terminal-font'
-import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import {
   Combobox,
@@ -19,13 +17,10 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from '../ui/combobox'
-import { InputGroup, InputGroupAddon, InputGroupButton } from '../ui/input-group'
-import { Label } from '../ui/label'
-import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
-import { SettingsPageFrame } from './settings-frame'
+import { RadioGroup } from '../ui/radio-group'
+import { Slider } from '../ui/slider'
+import { SettingsCard, SettingsColumn, SettingsRow, SettingsSection } from './settings-column'
 import { ThemePreview } from './theme-preview'
-
-const ROW = 'flex min-h-12 items-center justify-between gap-4 px-4 py-2.5'
 
 /** Names of the bundled default code font to omit from the system list so it is not shown twice. */
 const DEFAULT_CODE_FONT_NAMES: ReadonlySet<string> = new Set([
@@ -40,10 +35,11 @@ interface FontOption {
 }
 
 /**
- * The cards of the appearances, in a row. Picking one, by clicking it or with
- * the arrow keys once it has the keyboard focus, applies it at once.
+ * The appearances as small pictures of Hoot in them, in a row. Picking one, by
+ * clicking it or with the arrow keys once it has the keyboard focus, applies it
+ * at once.
  */
-function ThemeCards({ labelledBy }: { labelledBy: string }) {
+function ThemePicker({ labelledBy }: { labelledBy: string }) {
   const t = useMessages()
   const appearance = useAppStore((state) => state.appearance)
   const setAppearance = useAppStore((state) => state.setAppearance)
@@ -64,23 +60,27 @@ function ThemeCards({ labelledBy }: { labelledBy: string }) {
         }
       }}
       aria-labelledby={labelledBy}
-      className="grid-cols-3 gap-3"
+      className="flex gap-4"
       data-testid="theme-cards"
     >
       {APPEARANCES.map((value) => (
-        // The choice cards of shadcn's fields: the card shows the radio's focus.
-        <Label
+        <RadioPrimitive.Root
           key={value}
-          className="group/field-label cursor-pointer flex-col items-stretch gap-2.5 rounded-xl p-1.5 pb-2 ring-primary outline-ring has-data-checked:ring-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
+          value={value}
+          className="group flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1.5 outline-none"
           data-testid={`theme-card-${value}`}
-          data-selected={value === appearance}
         >
-          <ThemePreview appearance={value} />
-          <span className="flex min-w-0 items-center gap-2 px-1">
-            <RadioGroupItem value={value} />
-            <span className="truncate">{t.settings.appearance.themes[value]}</span>
+          {/* The keyboard's focus is a ring of its own, outside the line of the one picked. */}
+          <span className="w-full rounded-md group-focus-visible:outline-3 group-focus-visible:outline-offset-4">
+            <ThemePreview
+              appearance={value}
+              className="outline-offset-2 outline-primary group-data-checked:outline-2"
+            />
           </span>
-        </Label>
+          <span className="max-w-full truncate text-xs text-muted-foreground group-hover:text-foreground group-data-checked:text-foreground">
+            {t.settings.appearance.themes[value]}
+          </span>
+        </RadioPrimitive.Root>
       ))}
     </RadioGroup>
   )
@@ -91,6 +91,7 @@ function ThemeCards({ labelledBy }: { labelledBy: string }) {
  * computer, keeping any previously saved family selectable even if missing.
  */
 function FontPicker({
+  ref,
   value,
   defaultLabel,
   installedFonts,
@@ -99,6 +100,7 @@ function FontPicker({
   testId,
   onChange,
 }: {
+  ref: Ref<HTMLButtonElement>
   value: string | null
   defaultLabel: string
   installedFonts: readonly string[]
@@ -141,13 +143,14 @@ function FontPicker({
       autoHighlight
     >
       <ComboboxTrigger
+        ref={ref}
         aria-labelledby={labelledBy}
         data-testid={testId}
-        className="flex h-8 w-56 items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
+        className="flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
       >
         <span className="truncate">{selected.label}</span>
       </ComboboxTrigger>
-      <ComboboxContent align="end" className="w-64">
+      <ComboboxContent className="min-w-(--anchor-width)">
         <ComboboxInput
           showTrigger={false}
           placeholder={t.settings.appearance.searchFonts}
@@ -171,8 +174,12 @@ function FontPicker({
   )
 }
 
-/** A numeric pixel stepper with direct keyboard entry and increment/decrement buttons. */
-function FontSizeStepper({
+/**
+ * A font size on a line from small to large. It is applied as the thumb is let
+ * go: the interface's own size moves the line away from under the pointer, and
+ * every terminal is laid out again for a new code font size.
+ */
+function FontSizeSlider({
   value,
   min,
   max,
@@ -187,233 +194,151 @@ function FontSizeStepper({
   testId: string
   onChange(value: number): void
 }) {
-  const t = useMessages()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const skipBlurCommit = useRef(false)
-  const [draft, setDraft] = useState(String(value))
-  const [focused, setFocused] = useState(false)
-
-  const displayed = focused ? draft : String(value)
-
-  const clamp = (size: number) => Math.max(min, Math.min(max, Math.round(size)))
-
-  const commit = (raw: string) => {
-    const parsed = Number.parseInt(raw.trim(), 10)
-    if (!Number.isFinite(parsed)) {
-      setDraft(String(value))
-      return
-    }
-    const next = clamp(parsed)
-    setDraft(String(next))
-    if (next !== value) onChange(next)
-  }
-
-  const step = (delta: number) => {
-    const base = focused ? Number.parseInt(draft.trim(), 10) : value
-    const current = Number.isFinite(base) ? base : value
-    const next = clamp(current + delta)
-    setDraft(String(next))
-    if (next !== value) onChange(next)
-  }
-
+  /** The size at the thumb while it is dragged. */
+  const [dragged, setDragged] = useState<number | null>(null)
+  const size = dragged ?? value
   return (
-    <InputGroup className="w-32" data-testid={testId}>
-      <InputGroupAddon align="inline-start">
-        <InputGroupButton
-          size="icon-xs"
-          disabled={value <= min}
-          aria-label={t.settings.appearance.decreaseFontSize}
-          onClick={() => step(-1)}
-          data-testid={`${testId}-decrease`}
-        >
-          <Icon icon={MinusSignIcon} />
-        </InputGroupButton>
-      </InputGroupAddon>
-      <div
-        className="flex min-w-0 flex-1 cursor-text items-center justify-center"
-        onClick={() => inputRef.current?.focus()}
-      >
-        <input
-          ref={inputRef}
-          data-slot="input-group-control"
-          type="text"
-          inputMode="numeric"
-          role="spinbutton"
-          aria-labelledby={labelledBy}
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={value}
-          value={displayed}
-          className="w-[2.2ch] bg-transparent text-right text-sm tabular-nums outline-none"
-          onFocus={(event) => {
-            skipBlurCommit.current = false
-            setFocused(true)
-            setDraft(String(value))
-            event.currentTarget.select()
-          }}
-          onBlur={() => {
-            setFocused(false)
-            if (skipBlurCommit.current) {
-              skipBlurCommit.current = false
-              return
-            }
-            commit(draft)
-          }}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              commit(draft)
-              skipBlurCommit.current = true
-              setFocused(false)
-              event.currentTarget.blur()
-            } else if (event.key === 'Escape') {
-              skipBlurCommit.current = true
-              setDraft(String(value))
-              setFocused(false)
-              event.currentTarget.blur()
-            } else if (event.key === 'ArrowUp') {
-              event.preventDefault()
-              step(1)
-            } else if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              step(-1)
-            }
-          }}
-          data-testid={`${testId}-input`}
-        />
-        <span className="pl-0.5 text-xs text-muted-foreground select-none">px</span>
-      </div>
-      <InputGroupAddon align="inline-end">
-        <InputGroupButton
-          size="icon-xs"
-          disabled={value >= max}
-          aria-label={t.settings.appearance.increaseFontSize}
-          onClick={() => step(1)}
-          data-testid={`${testId}-increase`}
-        >
-          <Icon icon={PlusSignIcon} />
-        </InputGroupButton>
-      </InputGroupAddon>
-    </InputGroup>
+    <div className="flex h-8 items-center gap-2.5" data-testid={testId}>
+      <span className="text-xs text-muted-foreground" aria-hidden>
+        A
+      </span>
+      <Slider
+        className="flex-1"
+        value={[size]}
+        min={min}
+        max={max}
+        aria-labelledby={labelledBy}
+        onValueChange={(next) => setDragged((next as number[])[0])}
+        onValueCommitted={(next) => {
+          setDragged(null)
+          onChange((next as number[])[0])
+        }}
+      />
+      <span className="text-base text-muted-foreground" aria-hidden>
+        A
+      </span>
+      <span className="min-w-10 shrink-0 text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+        {size} px
+      </span>
+    </div>
   )
 }
 
-/** The font family and size controls for both the interface and terminals/code. */
-function FontsSection({ headingId }: { headingId: string }) {
-  const t = useMessages()
-  const fonts = useFontStore((state) => state.settings)
-  const update = useFontStore((state) => state.update)
-  const reset = useFontStore((state) => state.reset)
-  const installedFonts = useSystemFonts()
-  const uiFontLabel = useId()
-  const uiFontSizeLabel = useId()
-  const codeFontLabel = useId()
-  const codeFontSizeLabel = useId()
+/** A font, `null` for Hoot's default, and its size in pixels. */
+interface FontChoice {
+  font: string | null
+  size: number
+}
 
+/** The font and size of one part of Hoot, and once they are changed a button back to the defaults. */
+function FontSection({
+  title,
+  value,
+  defaultLabel,
+  exclude,
+  sizes,
+  testId,
+  onChange,
+}: {
+  title: string
+  value: FontChoice
+  defaultLabel: string
+  /** Lowercased family names to omit from the installed fonts. */
+  exclude?: ReadonlySet<string>
+  sizes: { default: number; min: number; max: number }
+  testId: string
+  onChange(value: FontChoice): void
+}) {
+  const t = useMessages()
+  const installedFonts = useSystemFonts()
+  const fontRef = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
+  const resetId = useId()
+  const fontId = useId()
+  const sizeId = useId()
+  const changed = value.font !== null || value.size !== sizes.default
   return (
-    <section
-      className="flex flex-col gap-3"
-      aria-labelledby={headingId}
-      data-testid="fonts-section"
-    >
-      <div className="flex min-h-7 items-center justify-between gap-4">
-        <h2 id={headingId} className="text-base font-medium">
-          {t.settings.appearance.fonts}
-        </h2>
-        {!isDefaultFontSettings(fonts) && (
+    <SettingsSection
+      title={title}
+      titleId={titleId}
+      action={
+        changed && (
           <Button
+            id={resetId}
             variant="ghost"
             size="xs"
-            className="text-muted-foreground"
-            onClick={reset}
-            data-testid="fonts-reset"
+            className="-mr-2 text-muted-foreground"
+            aria-labelledby={`${resetId} ${titleId}`}
+            onClick={() => {
+              onChange({ font: null, size: sizes.default })
+              // The button goes away, and the keyboard's focus on to the field after it.
+              fontRef.current?.focus()
+            }}
+            data-testid={`${testId}-reset`}
           >
             {t.settings.appearance.resetFonts}
           </Button>
-        )}
-      </div>
-      <div className="flex flex-col divide-y rounded-xl border">
-        <div className={ROW}>
-          <span id={uiFontLabel} className="text-sm">
-            {t.settings.appearance.uiFont}
-          </span>
+        )
+      }
+    >
+      <SettingsCard>
+        <SettingsRow label={t.settings.appearance.font} labelId={fontId}>
           <FontPicker
-            value={fonts.uiFont}
-            defaultLabel={t.settings.appearance.systemFont}
+            ref={fontRef}
+            value={value.font}
+            defaultLabel={defaultLabel}
             installedFonts={installedFonts}
-            labelledBy={uiFontLabel}
-            testId="ui-font"
-            onChange={(uiFont) => update({ uiFont })}
+            exclude={exclude}
+            labelledBy={`${titleId} ${fontId}`}
+            testId={testId}
+            onChange={(font) => onChange({ ...value, font })}
           />
-        </div>
-        <div className={ROW}>
-          <span id={uiFontSizeLabel} className="text-sm">
-            {t.settings.appearance.uiFontSize}
-          </span>
-          <FontSizeStepper
-            value={fonts.uiFontSize}
-            min={UI_FONT_SIZE.min}
-            max={UI_FONT_SIZE.max}
-            labelledBy={uiFontSizeLabel}
-            testId="ui-font-size"
-            onChange={(uiFontSize) => update({ uiFontSize })}
+        </SettingsRow>
+        <SettingsRow label={t.settings.appearance.fontSize} labelId={sizeId}>
+          <FontSizeSlider
+            value={value.size}
+            min={sizes.min}
+            max={sizes.max}
+            labelledBy={`${titleId} ${sizeId}`}
+            testId={`${testId}-size`}
+            onChange={(size) => onChange({ ...value, size })}
           />
-        </div>
-        <div className={ROW}>
-          <span id={codeFontLabel} className="text-sm">
-            {t.settings.appearance.codeFont}
-          </span>
-          <FontPicker
-            value={fonts.codeFont}
-            defaultLabel={DEFAULT_CODE_FONT_LABEL}
-            installedFonts={installedFonts}
-            exclude={DEFAULT_CODE_FONT_NAMES}
-            labelledBy={codeFontLabel}
-            testId="code-font"
-            onChange={(codeFont) => update({ codeFont })}
-          />
-        </div>
-        <div className={ROW}>
-          <span id={codeFontSizeLabel} className="text-sm">
-            {t.settings.appearance.codeFontSize}
-          </span>
-          <FontSizeStepper
-            value={fonts.codeFontSize}
-            min={CODE_FONT_SIZE.min}
-            max={CODE_FONT_SIZE.max}
-            labelledBy={codeFontSizeLabel}
-            testId="code-font-size"
-            onChange={(codeFontSize) => update({ codeFontSize })}
-          />
-        </div>
-      </div>
-    </section>
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsSection>
   )
 }
 
-/** The settings' Appearance page: theme, and interface/code typography. */
+/** The settings' Appearance page: the theme, and the fonts of the interface and of code. */
 export function AppearancePage() {
   const t = useMessages()
-  const themeHeading = useId()
-  const fontsHeading = useId()
+  const fonts = useFontStore((state) => state.settings)
+  const update = useFontStore((state) => state.update)
+  const theme = useId()
   return (
-    <SettingsPageFrame
-      title={t.settings.nav.appearance}
-      testId="appearance-page"
-      contentClassName="gap-7"
-    >
-      <section className="flex flex-col gap-4" aria-labelledby={themeHeading}>
-        <div className="flex flex-col gap-1">
-          <h2 id={themeHeading} className="text-base font-medium">
-            {t.settings.appearance.theme}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t.settings.appearance.themeNote(api.platform === 'win32' ? 'Windows' : 'macOS')}
-          </p>
-        </div>
-        <ThemeCards labelledBy={themeHeading} />
-      </section>
-      <FontsSection headingId={fontsHeading} />
-    </SettingsPageFrame>
+    <SettingsColumn title={t.settings.nav.appearance} testId="appearance-page">
+      <SettingsCard>
+        <SettingsRow label={t.settings.appearance.theme} labelId={theme} fieldClassName="w-72">
+          <ThemePicker labelledBy={theme} />
+        </SettingsRow>
+      </SettingsCard>
+      <FontSection
+        title={t.settings.appearance.interface}
+        value={{ font: fonts.uiFont, size: fonts.uiFontSize }}
+        defaultLabel={t.settings.appearance.systemFont}
+        sizes={UI_FONT_SIZE}
+        testId="ui-font"
+        onChange={({ font, size }) => update({ uiFont: font, uiFontSize: size })}
+      />
+      <FontSection
+        title={t.settings.appearance.code}
+        value={{ font: fonts.codeFont, size: fonts.codeFontSize }}
+        defaultLabel={DEFAULT_CODE_FONT_LABEL}
+        exclude={DEFAULT_CODE_FONT_NAMES}
+        sizes={CODE_FONT_SIZE}
+        testId="code-font"
+        onChange={({ font, size }) => update({ codeFont: font, codeFontSize: size })}
+      />
+    </SettingsColumn>
   )
 }

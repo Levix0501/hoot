@@ -111,10 +111,6 @@ export function sameFontSettings(a: FontSettings, b: FontSettings): boolean {
   )
 }
 
-export function isDefaultFontSettings(settings: FontSettings): boolean {
-  return sameFontSettings(settings, DEFAULT_FONT_SETTINGS)
-}
-
 /** Quotes a font family name for use in CSS `font-family` or Canvas `font`. */
 export function quoteFontFamily(family: string): string {
   return JSON.stringify(family)

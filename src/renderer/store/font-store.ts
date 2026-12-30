@@ -40,8 +40,6 @@ interface FontStoreState {
   initialize(): Promise<void>
   /** Updates one or more font settings, which apply at once and are saved for the next start. */
   update(change: FontSettingsChange): void
-  /** Restores all interface and code font settings to Hoot's defaults. */
-  reset(): void
 }
 
 /** The font families and sizes active in the window, synced with the main process. */
@@ -63,10 +61,6 @@ export const useFontStore = create<FontStoreState>((set, get) => {
       if (sameFontSettings(next, get().settings)) return
       apply(next)
       api.setFonts(change)
-    },
-
-    reset() {
-      get().update(DEFAULT_FONT_SETTINGS)
     },
   }
 })

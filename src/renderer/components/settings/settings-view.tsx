@@ -77,13 +77,14 @@ function useShownSection(): SettingsSection {
 
 /**
  * Whether `target` is where text is typed, where Esc is the field's, or in a
- * form that has a use for Esc wherever in it that is.
+ * form that has a use for Esc wherever in it that is. A slider's field takes no
+ * text.
  */
 function isEscapeField(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
-      target.matches('input, textarea, select, form[data-takes-escape] *'))
+      target.matches('input:not([type="range"]), textarea, select, form[data-takes-escape] *'))
   )
 }
 

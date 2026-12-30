@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { cn } from '../../lib/utils'
 import { SettingsNavToggle } from './settings-frame'
 
 /**
@@ -32,6 +33,35 @@ export function SettingsColumn({
   )
 }
 
+/**
+ * Settings under a name of their own. What acts on all of them is at the end of
+ * the name's line, which stays as tall without it.
+ */
+export function SettingsSection({
+  title,
+  titleId,
+  action,
+  children,
+}: {
+  title: string
+  /** The id of its name, which its fields are labelled by before their own. */
+  titleId: string
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby={titleId}>
+      <div className="flex h-5 items-center justify-between gap-4">
+        <h2 id={titleId} className="text-sm font-medium">
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 /** Settings that belong together, in a box with a line between each two. */
 export function SettingsCard({ children }: { children: ReactNode }) {
   return (
@@ -48,19 +78,22 @@ export function SettingsCard({ children }: { children: ReactNode }) {
 export function SettingsRow({
   label,
   labelId,
+  fieldClassName,
   children,
 }: {
   label: string
   /** The id of its name, which the field is labelled by. */
   labelId: string
+  /** The field's width, where it is not that of the others. */
+  fieldClassName?: string
   children: ReactNode
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5">
-      <span id={labelId} className="min-w-0 flex-1 basis-32 text-sm font-medium">
+      <span id={labelId} className="min-w-0 flex-1 basis-24 text-sm font-medium">
         {label}
       </span>
-      <div className="w-64 shrink-0 @max-md/page:w-full">{children}</div>
+      <div className={cn('w-64 shrink-0 @max-md/page:w-full', fieldClassName)}>{children}</div>
     </div>
   )
 }

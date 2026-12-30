@@ -6,7 +6,6 @@ import {
   DEFAULT_FONT_SETTINGS,
   diffFontMetrics,
   editorFontMetrics,
-  isDefaultFontSettings,
   normalizeFontName,
   normalizeFontSettings,
   quoteFontFamily,
@@ -77,8 +76,6 @@ describe('fonts', () => {
       codeFont: 'Menlo',
       codeFontSize: 14,
     })
-    expect(isDefaultFontSettings(DEFAULT_FONT_SETTINGS)).toBe(true)
-    expect(isDefaultFontSettings(second)).toBe(false)
     expect(sameFontSettings(first, second)).toBe(false)
   })
 

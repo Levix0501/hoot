@@ -319,8 +319,11 @@ export interface PanelEditor {
   getText(): string
   /** Takes the file's new text in place of its own, as an edit that keeps the caret where it can. */
   takeText(text: string): void
-  /** Takes the keyboard focus, without scrolling, unless an open menu or dialog has it. */
-  focus(): void
+  /**
+   * Takes the keyboard focus, unless an open menu or dialog has it: without
+   * scrolling, or at the line numbered `line`, for one that has lines.
+   */
+  focus(line?: number): void
 }
 
 let nextTabId = 1
@@ -389,8 +392,8 @@ const undos = new Map<string, (() => void)[]>()
 const lastMoves = new Map<string, Promise<unknown>>()
 /** The entries last followed, so that the same ones are not asked for again. */
 let watched = ''
-/** The tab whose editor takes the keyboard focus once it is on screen. */
-let focusPending: string | null = null
+/** The tab whose editor takes the keyboard focus once it is on screen, and at which line, where one is given. */
+let focusPending: { at: string; line?: number } | null = null
 
 /** The tree of a folder, made the first time the panel shows the folder. */
 export function folderTree(folder: PanelFolder): FolderTree {
@@ -439,25 +442,26 @@ export function pathOfTab(key: string, id: number): string | undefined {
 export function registerEditor(key: string, path: string, editor: PanelEditor): () => void {
   const at = tabKey(key, path)
   editors.set(at, editor)
-  if (focusPending === at) {
+  if (focusPending?.at === at) {
+    const { line } = focusPending
     focusPending = null
-    editor.focus()
+    editor.focus(line)
   }
   return () => {
     if (editors.get(at) === editor) editors.delete(at)
   }
 }
 
-/** Gives the keyboard focus to a tab's editor, now or once it is on screen. */
-export function focusEditor(key: string, path: string): void {
+/** Gives the keyboard focus to a tab's editor, now or once it is on screen, at `line` where one is given. */
+export function focusEditor(key: string, path: string, line?: number): void {
   const at = tabKey(key, path)
   const editor = editors.get(at)
   if (editor === undefined) {
-    focusPending = at
+    focusPending = { at, line }
     return
   }
   focusPending = null
-  editor.focus()
+  editor.focus(line)
 }
 
 /**
@@ -466,7 +470,7 @@ export function focusEditor(key: string, path: string): void {
  * tab switches between a file's preview and its text.
  */
 export function focusNextEditor(key: string, path: string): void {
-  focusPending = tabKey(key, path)
+  focusPending = { at: tabKey(key, path) }
 }
 
 /**
@@ -1317,7 +1321,7 @@ export const useFilesStore = create<FilesState>()((set, get) => {
         const edited = lastEdits.get(before)
         lastEdits.delete(before)
         if (edited !== undefined) lastEdits.set(after, edited)
-        if (focusPending === before) focusPending = after
+        if (focusPending?.at === before) focusPending = { ...focusPending, at: after }
         const text = tab.content.kind === 'text' ? tab.content.text : null
         // A file that shows otherwise by its new name, as one named `.md` now, shows so.
         let view = formattedView(from) === formattedView(to) ? tab.view : formattedView(to)

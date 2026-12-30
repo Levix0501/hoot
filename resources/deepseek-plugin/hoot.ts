@@ -1,6 +1,6 @@
 // Hoot's plugin for DeepSeek Harness, which tells Hoot what the harness's
-// server for the Agent Client Protocol leaves out: each piece of an answer as
-// it is written, what the harness did to a file, the pictures its tools gave
+// server for the Agent Client Protocol leaves out: each piece of what the
+// model writes, what the harness did to a file, the pictures its tools gave
 // back, what it asks the user, the commands it takes, the messages it has yet
 // to read, and the conversation a session goes on with. Hoot has the harness
 // of each session it starts load it, with `--patch`, beside whatever plugins
@@ -49,6 +49,14 @@ interface Agent {
   readonly inbox: { readonly nextTurn: readonly Message[]; readonly nextStep: readonly Message[] }
   readonly status: 'idle' | 'running'
   steer(message: object): void
+}
+
+/** What the plugin reads of what a model does as it writes a message. */
+interface StreamFrame {
+  readonly type: 'start' | 'chunk' | 'end'
+  readonly chunk?: { readonly type: string }
+  /** What the harness made of it at its end: a message of the conversation, or nothing of that. */
+  readonly outcome?: { readonly eventType?: string }
 }
 
 /** What the harness asks to be allowed. */
@@ -104,6 +112,9 @@ type Wanted = Extract<Request, { do: 'commands' | 'picture' }>
 export const name = 'hoot'
 
 export const inject = ['agents', 'commands']
+
+/** The pieces of what the model writes: what it thinks, its answer, and the calls of tools it makes. */
+const WRITTEN = new Set(['reasoning-delta', 'text-delta', 'tool-call-delta'])
 
 /** What happens in a conversation that Hoot makes something of; the rest is the harness's own. */
 const TOLD =
@@ -185,23 +196,14 @@ export function apply(ctx: Context): void {
   ctx.on('agent/status', ({ agent, status }: { agent: Agent; status: string }) => {
     if (isShown(agent)) tell({ told: 'status', session: agent.session.header.id, status })
   })
-  ctx.on(
-    'agent/assistant-stream',
-    ({
-      agent,
-      frame,
-    }: {
-      agent: Agent
-      frame: { type: string; chunk?: { type: string; text?: string } }
-    }) => {
-      if (!isShown(agent)) return
-      const session = agent.session.header.id
-      if (frame.type !== 'chunk') tell({ told: 'answer', session, text: null })
-      else if (frame.chunk?.type === 'text-delta' && frame.chunk.text) {
-        tell({ told: 'answer', session, text: frame.chunk.text })
-      }
-    },
-  )
+  ctx.on('agent/assistant-stream', ({ agent, frame }: { agent: Agent; frame: StreamFrame }) => {
+    if (!isShown(agent)) return
+    const { type, chunk = null, outcome } = frame
+    // What it wrote is a message now, which is told as that.
+    if (outcome?.eventType === 'assistant/message') return
+    if (type === 'chunk' && !WRITTEN.has(chunk?.type ?? '')) return
+    tell({ told: 'written', session: agent.session.header.id, piece: chunk })
+  })
   ctx.on('agent/inbox/inserted', ({ agent }: { agent: Agent }) => {
     // An agent at rest begins with it at once.
     if (agent.status === 'running') tellWaiting({ agent })

@@ -6,6 +6,7 @@ import { allChats, pictureIn, pictureResponse, type SessionChats } from './sessi
 const state = (tool: ChatViewTool): ChatViewState => ({
   tool,
   status: 'idle',
+  since: null,
   waitingFor: null,
   turn: null,
   asks: [],

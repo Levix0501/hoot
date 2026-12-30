@@ -113,11 +113,54 @@ describe('a DeepSeek Harness session', () => {
     expect(hoot.content()).toMatchObject({ status: 'busy', turn: '1', queued: ['And this'] })
     conversation.write(' do it')
     await expect.poll(() => hoot.content().answer?.text).toBe('I will do it')
-    conversation.write(null)
+    conversation.hasWritten()
     conversation.add([row('I will do it.')])
     conversation.setBusy(false)
     await expect.poll(hoot.texts).toEqual(['b', 'c', 'I will do it.'])
     await expect.poll(() => hoot.content()).toMatchObject({ answer: null, status: 'idle' })
+  })
+
+  it('has what the agent thinks and calls as it writes that', async () => {
+    const hoot = startHoot()
+    const { conversation } = link(() => hoot)
+    await expect.poll(() => SESSION in hoot.views.list()).toBe(true)
+    hoot.views.open(SESSION, 2)
+    conversation.setBusy(true)
+    conversation.think('Let me')
+    await expect.poll(() => hoot.content().thought?.text).toBe('Let me')
+    conversation.think(' see')
+    conversation.call('c1', 'bash', '{"command":"ls"')
+    await expect
+      .poll(() => hoot.content())
+      .toMatchObject({
+        thought: { text: 'Let me see', ended: expect.any(Number) },
+        calls: [{ id: 'c1', name: 'bash', input: { command: 'ls' } }],
+      })
+    conversation.writeAnew()
+    await expect.poll(() => hoot.content()).toMatchObject({ thought: null, calls: [] })
+  })
+
+  it('works since each turn of its began, also where that is at once', async () => {
+    const hoot = startHoot()
+    const { conversation } = link(() => hoot)
+    conversation.setBusy(true)
+    await expect.poll(() => hoot.content().turn).toBe('1')
+    const { since } = hoot.content()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    conversation.setBusy(false)
+    conversation.setBusy(true)
+    await expect.poll(() => hoot.content().turn).toBe('2')
+    expect(hoot.content().since).toBeGreaterThan(since!)
+    // As it sums the conversation up, also outside of a turn.
+    const at = () => [hoot.content().status, hoot.content().turn, hoot.content().compacting]
+    conversation.isCompacting = true
+    conversation.changed()
+    await expect.poll(at).toEqual(['busy', '2', true])
+    conversation.setBusy(false)
+    await expect.poll(at).toEqual(['idle', null, false])
+    conversation.isCompacting = true
+    conversation.changed()
+    await expect.poll(at).toEqual(['busy', null, true])
   })
 
   it('is told all anew where something did not come through, and in a Hoot that started again', async () => {

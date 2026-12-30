@@ -94,7 +94,7 @@ export function Composer({
   }
 
   return (
-    <div className="relative">
+    <div className="relative" data-chat-composer="">
       {open && (
         <CommandMenu
           id={menuId}

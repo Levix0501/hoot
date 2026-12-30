@@ -98,16 +98,21 @@ describe('a call', () => {
         lines: null,
         status: 'done',
         parts: [
-          { kind: 'code', text: 'pnpm test\necho done', name: 'command.sh' },
+          { kind: 'command', text: 'pnpm test\necho done', language: 'sh' },
           { kind: 'output', text: 'ok', failed: false },
         ],
       },
     ])
     // Pi's own word for nothing.
     expect(callsOf('bash', { command: 'true' }, { text: '(no output)' })[0]?.parts).toHaveLength(1)
+    const failed = { text: 'It broke\n\nCommand exited with code 2', isError: true }
+    expect(callsOf('bash', { command: 'false' }, failed)[0]).toMatchObject({
+      status: 'failed',
+      parts: [{}, { kind: 'output', text: 'It broke', failed: true, exit: 2 }],
+    })
     expect(callsOf('powershell', { command: 'dir' })[0]).toMatchObject({
       name: 'PowerShell',
-      parts: [{ kind: 'code', text: 'dir', name: 'command.ps1' }],
+      parts: [{ kind: 'command', text: 'dir', language: 'ps1' }],
     })
   })
 
@@ -126,6 +131,17 @@ describe('a call', () => {
       subject: '*.ts',
     })
     expect(callsOf('grep', { pattern: 'TODO' })[0]).toMatchObject({ name: 'Grep', subject: 'TODO' })
+  })
+
+  it('has the lines of a file that was read, and not where Pi says it goes on', () => {
+    for (const note of [
+      '[Showing lines 1-1 of 9. Use offset=2 to continue.]',
+      '[Showing lines 1-1 of 9 (50.0KB limit). Use offset=2 to continue.]',
+      '[8 more lines in file. Use offset=2 to continue.]',
+    ]) {
+      const [read] = callsOf('read', { path: 'a.ts' }, { text: `let a\n\n${note}` })
+      expect(read!.parts).toEqual([{ kind: 'output', text: 'let a', failed: false }])
+    }
   })
 
   it('has the pictures that came of it, and not what Pi says of one it read', () => {
@@ -190,15 +206,20 @@ describe('a call', () => {
     }
   })
 
-  it('has what was written to a file, whose lines Pi does not tell from those there were', () => {
+  it('has what was written to a file, which is new where the extension saw that it is', () => {
     const input = { path: 'new.ts', content: 'let a\n' }
-    expect(callsOf('write', input, { text: 'Successfully wrote to new.ts' })[0]).toMatchObject({
+    const parts = [{ kind: 'code', text: 'let a\n', name: 'new.ts' }]
+    const text = 'Successfully wrote to new.ts'
+    expect(callsOf('write', input, { text, result: { newFiles: ['c1'] } })[0]).toMatchObject({
       name: 'Write',
       subject: 'new.ts',
       file: 'new.ts',
-      lines: null,
-      parts: [{ kind: 'code', text: 'let a\n', name: 'new.ts' }],
+      lines: { added: 1, removed: 0 },
+      parts,
     })
+    // Pi itself does not tell, so that none of its lines count as added.
+    expect(callsOf('write', input, { text })[0]).toMatchObject({ name: 'Edit', lines: null, parts })
+    expect(callsOf('write', input)[0]).toMatchObject({ name: 'Write', lines: null, parts })
     expect(callsOf('write', input, { text: 'EACCES', isError: true })[0]?.parts).toHaveLength(2)
   })
 
@@ -214,9 +235,11 @@ describe('a call', () => {
       },
       // Too long for Pi to record.
       { id: 'c1/3', name: 'write', argumentsBytes: 90_000, status: 'unfinished' },
+      { id: 'c1/4', name: 'write', arguments: { path: 'b.ts', content: 'let b' }, status: 'ok' },
     ]
+    const result = { calls, newFiles: ['c1/4'] }
     const code = 'await tools.read({ path: "a.ts" })'
-    const [script, ...made] = callsOf('codemode', { code }, { text: 'done', result: { calls } })
+    const [script, ...made] = callsOf('codemode', { code }, { text: 'done', result })
     expect(script).toMatchObject({
       name: 'Script',
       subject: code,
@@ -232,11 +255,12 @@ describe('a call', () => {
         name: 'Bash',
         status: 'failed',
         parts: [
-          { kind: 'code', text: 'false', name: 'command.sh' },
+          { kind: 'command', text: 'false', language: 'sh' },
           { kind: 'output', text: 'exit 1', failed: true },
         ],
       },
-      { id: 'c1/3', name: 'Write', subject: '', status: 'done', parts: [] },
+      { id: 'c1/3', name: 'Write', subject: '', status: 'done', lines: null, parts: [] },
+      { id: 'c1/4', name: 'Write', subject: 'b.ts', lines: { added: 1, removed: 0 } },
     ])
   })
 
@@ -245,12 +269,28 @@ describe('a call', () => {
       name: 'github: get_issue',
       subject: 'Bug',
       parts: [
-        { kind: 'code', text: '{\n  "title": "Bug"\n}', name: 'input.json' },
+        { kind: 'input', input: { title: 'Bug' } },
         { kind: 'output', text: 'open', failed: false },
       ],
     })
     expect(callsOf('todo', {}, { text: 'empty' })[0]?.parts).toHaveLength(1)
   })
+})
+
+it('has when a call began, and was done, where it is known that it did', () => {
+  const rows = [[10, 90], [], [undefined, 90]].flatMap(([began, ended], at): ChatViewRow[] => {
+    const id = `c${at}`
+    return [
+      { id: `${id}/1`, role: 'assistant', text: '', uses: [{ id, name: 'ls', input: {}, began }] },
+      { id: `${id}/2`, role: 'user', text: '', results: [{ id, text: '', isError: false, ended }] },
+    ]
+  })
+  const calls = piItems(rows, false).flatMap((item) => (item.kind === 'calls' ? item.calls : []))
+  expect(calls.map(({ began, ended }) => [began, ended])).toEqual([
+    [10, 90],
+    [undefined, undefined],
+    [undefined, undefined],
+  ])
 })
 
 it('has what the user and Pi wrote around the calls', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatViewAsk, ToolCall } from './chat-view'
-import type { Fields } from './conversation-parts'
+import { perFile, type Fields } from './conversation-parts'
 import {
   openCodeAnswers,
   openCodeAskCard,
@@ -44,7 +44,9 @@ const shown = (...messages: Fields[]) =>
   itemsOf(...messages).map((item) => {
     if (item.kind === 'calls') return item.calls.map(({ name, subject }) => `${name} ${subject}`)
     if (item.kind === 'notice') return `${item.level}: ${item.text}`
-    return item.kind === 'stopped' || item.kind === 'compacted' ? item.kind : item.text
+    return item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended'
+      ? item.kind
+      : item.text
   })
 /** The calls of messages, while OpenCode is `busy`. */
 const callsIn = (messages: Fields[], busy: boolean): ToolCall[] =>
@@ -52,6 +54,8 @@ const callsIn = (messages: Fields[], busy: boolean): ToolCall[] =>
     item.kind === 'calls' ? item.calls : [],
   )
 const callsOf = (part: Fields, busy = false) => callsIn([step([part])], busy)
+/** What there is to see of a file that was read. */
+const read = (more: Fields) => callsOf(tool('read', { path: 'a.ts' }, more))[0]!.parts
 
 const file = (uri: string, name: string) => ({
   mime: 'image/png',
@@ -60,23 +64,42 @@ const file = (uri: string, name: string) => ({
 })
 
 describe('the conversation', () => {
-  it('is what the user and OpenCode wrote, and the calls in between that follow one another as one', () => {
+  it('is what the user and OpenCode wrote, what it thought, and the calls in between that follow one another as one', () => {
     const thought = { type: 'reasoning', text: 'Hm.' }
+    // One its provider does not tell.
+    const kept = { type: 'reasoning', text: '' }
     expect(
       shown(
         user('Look at it.'),
         step([thought, 'I look.', tool('read', { path: 'a.txt' }), tool('glob', { pattern: '*' })]),
-        step([tool('shell', { command: 'npm test' })]),
+        step([kept, tool('shell', { command: 'npm test' })]),
         step(['  ', 'Done.']),
         idle(),
         user('Go on.'),
       ),
     ).toEqual([
       'Look at it.',
+      'Hm.',
       'I look.',
       ['Read a.txt', 'Glob *', 'Shell npm test'],
       'Done.',
       'Go on.',
+    ])
+  })
+
+  it('has when OpenCode began with each call and thought, and was done', () => {
+    const times = [{ created: 5 }, { created: 5, ran: 10 }, { created: 5, ran: 10, completed: 90 }]
+    const thought = { type: 'reasoning', text: 'Hm.', time: { created: 5, completed: 90 } }
+    expect(itemsOf(step([thought]))).toMatchObject([{ kind: 'thought', began: 5, ended: 90 }])
+    const calls = times.flatMap((time) => callsOf({ ...tool('shell', { command: 'ls' }), time }))
+    // How long a question takes is how long the user does.
+    const questions = [{ question: 'Which?', options: [] }]
+    calls.push(...callsOf({ ...tool('question', { questions }), time: times[2] }))
+    expect(calls.map(({ began, ended }) => [began, ended])).toEqual([
+      [5, undefined],
+      [5, undefined],
+      [5, 90],
+      [undefined, undefined],
     ])
   })
 
@@ -100,9 +123,12 @@ describe('the conversation', () => {
   it('waits with what comes after a text until that is written', () => {
     const writing = step(['Once.', 'upon', tool('read', { path: 'a.txt' })])
     const messages = [user('Tell.'), writing, user('More.')]
-    const texts = (row: string) => row === openCodeTextRow(writing.id, 1)
+    const texts = (row: string) => row === openCodeTextRow(writing.id, 'text', 1)
     expect(openCodeRows(messages, texts).map(({ text }) => text)).toEqual(['Tell.', 'Once.'])
     expect(openCodeRows(messages)).toHaveLength(5)
+    const thinks = step(['So.', { type: 'reasoning', text: 'Hm' }, 'Done.'])
+    const isThought = (row: string) => row === openCodeTextRow(thinks.id, 'reasoning', 0)
+    expect(openCodeRows([thinks], isThought).map(({ text }) => text)).toEqual(['So.'])
   })
 
   it('says how a turn ended, unless it just came to its end, and what went wrong once', () => {
@@ -175,6 +201,12 @@ describe('the conversation', () => {
   })
 })
 
+/** A command that is done, with what it printed and OpenCode wrote after that. */
+const ended = (texts: string[], metadata: Fields) => {
+  const content = texts.map((text) => ({ type: 'text', text }))
+  return callsOf(tool('shell', { command: 'x' }, { content, metadata }))[0]
+}
+
 const ran = (exit: number) =>
   callsOf(
     tool(
@@ -191,6 +223,8 @@ const answered = (state: string) =>
     metadata: { source: 'subagent', childID: 'ses_child', agent: 'General', state },
   })
 
+const search = (text: string) => callsOf(tool('websearch', { query: 'owls' }, says(text)))
+
 describe('a call', () => {
   it('of a command shows it with what it printed, and failed where that did', () => {
     expect(ran(0)).toMatchObject([
@@ -199,12 +233,47 @@ describe('a call', () => {
         subject: 'npm test',
         status: 'done',
         parts: [
-          { kind: 'code', text: 'npm test\n', name: 'command.sh' },
-          { kind: 'output', text: 'ok', failed: false },
+          { kind: 'command', text: 'npm test\n', language: 'sh' },
+          { kind: 'output', text: '\x1b[32mok\x1b[0m', failed: false },
         ],
       },
     ])
-    expect(ran(2)).toMatchObject([{ status: 'failed', parts: [{}, { failed: true }] }])
+    expect(ran(2)).toMatchObject([{ status: 'failed', parts: [{}, { failed: true, exit: 2 }] }])
+  })
+
+  it('of a command has what that ended with, and not the words of OpenCode for it', () => {
+    expect(ended(['1 failed\n', 'Exit code: 3'], { exit: 3 })).toMatchObject({
+      status: 'failed',
+      parts: [{}, { text: '1 failed', failed: true, exit: 3 }],
+    })
+    expect(ended(['(no output)', 'Exit code: 1'], { exit: 1 })).toMatchObject({
+      status: 'failed',
+      parts: [{}, { text: '', failed: true, exit: 1 }],
+    })
+    expect(ended(['(no output, exit code 0)'], { exit: 0 })).toMatchObject({
+      status: 'done',
+      parts: [{ kind: 'command' }],
+    })
+    // One that a signal ended has its code in these words alone.
+    const stopped = 'Command timed out after 2 seconds.\nExit code: 143 (SIGTERM)'
+    expect(ended(['half\n', stopped], { signal: 'SIGTERM' })).toMatchObject({
+      status: 'failed',
+      parts: [{}, { text: 'half\n\nCommand timed out after 2 seconds.', exit: 143 }],
+    })
+    // As earlier versions say it.
+    expect(ended(['1 failed\n', 'Exited with code 3'], { exit: 3 })).toMatchObject({
+      status: 'failed',
+      parts: [{}, { text: '1 failed', exit: 3 }],
+    })
+    expect(ended(['half\n', 'Killed by SIGTERM'], { signal: 'SIGTERM' })?.status).toBe('failed')
+    expect(ended(['Timed out before completion'], { timeout: true })?.status).toBe('failed')
+    // What it printed itself is all there.
+    const own = 'Exit code: 2'
+    expect(ended([own], { exit: 0 })).toMatchObject({ status: 'done', parts: [{}, { text: own }] })
+    const running = tool('shell', { command: 'x' }, { status: 'running', ...says(own) })
+    expect(callsOf(running, true)).toMatchObject([
+      { status: 'running', parts: [{}, { text: own }] },
+    ])
   })
 
   it('runs only while OpenCode is busy, and shows before it is written in full', () => {
@@ -223,6 +292,10 @@ describe('a call', () => {
     expect(callsOf(failed)).toMatchObject([
       { status: 'failed', parts: [{}, { text: 'half\nTool execution interrupted', failed: true }] },
     ])
+    // Stopped before OpenCode had written what to do, it is no call at all.
+    expect(callsOf(tool('shell', {}, { status: 'error', error }))).toEqual([])
+    const none = tool('list', {}, { status: 'error', error: { type: 'other', message: 'No' } })
+    expect(callsOf(none)).toMatchObject([{ status: 'failed' }])
   })
 
   it('that changes a file shows what changed in it', () => {
@@ -244,7 +317,9 @@ describe('a call', () => {
         deletions: 1,
       },
     ]
-    const [edit, write, gone] = callsOf(tool('patch', { patchText: '…' }, { metadata: { files } }))
+    const all = callsOf(tool('patch', { patchText: '…' }, { metadata: { files } }))
+    expect(all).toMatchObject([{ name: 'Edit', file: null, lines: { added: 3, removed: 2 } }])
+    const [edit, write, gone] = all.flatMap(perFile)
     expect(edit).toMatchObject({
       name: 'Edit',
       file: 'a.txt',
@@ -273,6 +348,11 @@ describe('a call', () => {
     // OpenCode tells no change of a file it made.
     expect(callsOf(tool('write', { path: 'b.txt', content: 'x\ny\n' }))).toMatchObject([
       { name: 'Write', lines: { added: 2, removed: 0 }, parts: [{ kind: 'code', text: 'x\ny\n' }] },
+    ])
+    // Nor does an earlier one of a file that was there, but says that it was.
+    const over = says('Wrote file successfully: b.txt')
+    expect(callsOf(tool('write', { path: 'b.txt', content: 'x' }, over))).toMatchObject([
+      { name: 'Edit', file: 'b.txt', lines: null, parts: [{ kind: 'code', text: 'x' }] },
     ])
   })
 
@@ -307,13 +387,82 @@ describe('a call', () => {
         'Shell ls',
       ],
     ])
-    expect(callsOf(tool('todowrite', { todos }))[0]!.parts).toEqual([
-      { kind: 'prose', text: '- [x] Look\n- [ ] Build' },
+    const dropped = { content: 'Ship', status: 'cancelled' }
+    expect(callsOf(tool('todowrite', { todos: [...todos, dropped] }))[0]!.parts).toEqual([
+      {
+        kind: 'todos',
+        todos: [
+          { text: 'Look', status: 'done' },
+          { text: 'Build', status: 'now' },
+          { text: 'Ship', status: 'dropped' },
+        ],
+      },
     ])
     expect(callsOf(tool('linear_get_issue', { id: 7 }, says('Seven')))[0]!.parts).toEqual([
-      { kind: 'code', text: '{\n  "id": 7\n}', name: 'input.json' },
+      { kind: 'input', input: { id: 7 } },
       { kind: 'output', text: 'Seven', failed: false },
     ])
+  })
+
+  it('of a search has the pages that it found, with some of what they say', () => {
+    const found = [
+      '## [Owls [birds]](https://a.dev/Owl_(bird))\nPublished: 2026-07-25T00:00:00.000Z\n\nAn owl\n\nhunts.',
+      '## [https://b.dev](https://b.dev)',
+      '## [Bats](https://c.dev)\n\nA bat',
+    ]
+    expect(search(found.join('\n\n'))).toMatchObject([
+      {
+        name: 'Web search',
+        subject: 'owls',
+        parts: [
+          {
+            kind: 'pages',
+            pages: [
+              {
+                title: 'Owls [birds]',
+                address: 'https://a.dev/Owl_(bird)',
+                excerpt: 'An owl\n\nhunts.',
+              },
+              { title: 'https://b.dev', address: 'https://b.dev', excerpt: '' },
+              { title: 'Bats', address: 'https://c.dev', excerpt: 'A bat' },
+            ],
+          },
+        ],
+      },
+    ])
+    expect(search('No search results found. Please try a different query.')[0]!.parts).toEqual([
+      { kind: 'pages', pages: [] },
+    ])
+    // As a version that lists them in another way has them.
+    expect(search('Title: Owls')[0]!.parts).toEqual([
+      { kind: 'output', text: 'Title: Owls', failed: false },
+    ])
+  })
+
+  it('of a file that was read has its lines, and not what OpenCode says around them', () => {
+    expect(read(says('Read file a.ts, lines 1-2\n1: const a = 1\n2: '))).toEqual([
+      { kind: 'output', text: '1: const a = 1\n2:', failed: false },
+    ])
+    const more = '[Output truncated. Continue reading with offset: 10]'
+    expect(read(says(`Read file a.ts, lines 9-9\n9: const a = 1\n${more}`))).toEqual([
+      { kind: 'output', text: '9: const a = 1', failed: false },
+    ])
+    expect(read({ status: 'error', error: { message: 'File not found: a.ts' } })).toEqual([
+      { kind: 'output', text: 'File not found: a.ts', failed: true },
+    ])
+    for (const [said, text] of [
+      ['Read directory src, entries 1-1\na.ts', 'a.ts'],
+      ['Read file a.ts, lines 3-3 (offset 9 is past the end; the file has 3 lines)\n3: a', '3: a'],
+      [
+        'Read file a.js, line 1\n1: [line 1 is 2.0 MB; only …]\nvar a',
+        '1: [line 1 is 2.0 MB; only …]\nvar a',
+      ],
+      ['Read file about, and more\n1: a', 'Read file about, and more\n1: a'],
+    ] as const) {
+      expect(read(says(said))).toEqual([{ kind: 'output', text, failed: false }])
+    }
+    expect(read(says('Read file a.ts, 0 lines'))).toEqual([])
+    expect(read(says('Read directory src, 0 entries'))).toEqual([])
   })
 
   it('has the pictures that came of it, which are told by their number alone', () => {
@@ -409,8 +558,8 @@ describe('what OpenCode asks', () => {
           lines: null,
           status: 'done',
           parts: [
-            { kind: 'code', text: 'echo hi; ls\n', name: 'command.sh' },
-            { kind: 'code', text: '{\n  "workdir": "src"\n}', name: 'input.json' },
+            { kind: 'command', text: 'echo hi; ls\n', language: 'sh' },
+            { kind: 'input', input: { workdir: 'src' } },
           ],
         },
       ],
@@ -467,7 +616,7 @@ describe('what OpenCode asks', () => {
     const part = tool('linear_get_issue', { id: 7 }, { status: 'running' })
     const request = { action: 'linear_get_issue', resources: ['*'], save: ['*'] }
     expect(card(request, part)).toMatchObject({
-      calls: [{ name: 'linear_get_issue', parts: [{ text: '{\n  "id": 7\n}' }] }],
+      calls: [{ name: 'linear_get_issue', parts: [{ kind: 'input', input: { id: 7 } }] }],
       always: { these: ['linear_get_issue'] },
     })
     // Also what OpenCode says of it, and tells the user.
@@ -484,11 +633,8 @@ describe('what OpenCode asks', () => {
           parts: [
             { kind: 'prose', text: 'It is for all to see.' },
             {
-              text: JSON.stringify(
-                { title: 'Report', visibility: 'public', path: 'a.html' },
-                null,
-                2,
-              ),
+              kind: 'input',
+              input: { title: 'Report', visibility: 'public', path: 'a.html' },
             },
           ],
         },

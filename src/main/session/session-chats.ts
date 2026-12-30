@@ -1,9 +1,4 @@
-import type {
-  ChatViewAnswer,
-  ChatViewCommand,
-  ChatViewEvent,
-  ChatViewSendResult,
-} from '../../shared/chat-view'
+import type { ChatViewAnswer, ChatViewCommand, ChatViewSendResult } from '../../shared/chat-view'
 import type { ChatViewState } from '../../shared/ipc'
 
 /** A picture a tool gave back. */
@@ -78,46 +73,4 @@ export function allChats(
 export function commandOf(message: string): { name: string; rest: string } | null {
   const [, name, rest = ''] = /^\/([a-z][\w:.-]*)(?:\s+([\s\S]*))?$/i.exec(message) ?? []
   return name === undefined ? null : { name, rest }
-}
-
-/** How many of its first characters two texts have in common. */
-function commonStart(one: string, other: string): number {
-  if (other.startsWith(one)) return one.length
-  const most = Math.min(one.length, other.length)
-  let at = 0
-  while (at < most && one[at] === other[at]) at += 1
-  return at
-}
-
-/** What the window was told last of what comes after the rows of a conversation. */
-export interface ToldAfterRows {
-  answer: { id: number; text: string } | null
-  queued: readonly string[]
-}
-
-/**
- * What the window has yet to be told of the answer being written, which is
- * empty for none, and of the messages that wait to be read, once it was told
- * `told`, which is brought up to date.
- */
-export function eventsAfterRows(
-  told: ToldAfterRows,
-  answer: string,
-  queued: readonly string[],
-  nextId: () => number,
-): ChatViewEvent[] {
-  const events: ChatViewEvent[] = []
-  if (answer === '') {
-    if (told.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
-    told.answer = null
-  } else if (answer !== told.answer?.text) {
-    const from = told.answer === null ? 0 : commonStart(told.answer.text, answer)
-    told.answer = { id: told.answer?.id ?? nextId(), text: answer }
-    events.push({ type: 'answer', id: told.answer.id, from, text: answer.slice(from) })
-  }
-  if (queued.length !== told.queued.length || queued.some((each, at) => each !== told.queued[at])) {
-    told.queued = [...queued]
-    events.push({ type: 'queued', texts: [...queued] })
-  }
-  return events
 }

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import {
   app,
   clipboard,
+  ClipboardItem,
   dialog,
   ipcMain,
   shell,
@@ -28,6 +29,7 @@ import {
   type ChatViewAnswer,
   type ChatViewCommand,
   type ChatViewSendResult,
+  type ThoughtTranslation,
 } from '../shared/chat-view'
 import {
   MAX_PROMPT_TEXT_LENGTH,
@@ -68,6 +70,7 @@ import {
   type AddressChanges,
   type CreateEntryResult,
   type EntryMove,
+  type FilePreview,
   type FileVersion,
   type FolderListing,
   type FoundFile,
@@ -90,7 +93,7 @@ import {
 } from '../shared/issue-chat'
 import type { IssueNames, IssueNaming } from '../shared/issue-naming'
 import type { InfoBarReport } from '../shared/info-bar'
-import { browserLink } from '../shared/links'
+import { browserLink, siteOf, type SiteIcon } from '../shared/links'
 import type { ChosenFolder, CreateProjectRequest } from '../shared/new-projects'
 import { messages } from '../shared/i18n/messages'
 import { ProgramStatusRecords, type ProgramState } from '../shared/program-status'
@@ -123,12 +126,13 @@ import {
   findProvider,
   leavesRolesToClaude,
   modelMapOn,
+  ownProvider,
   providerMark,
   type KeyHeader,
   type ProviderCloud,
   type WireFormat,
 } from '../shared/providers'
-import { CODING_TOOL_IDS, TOOL_IDS, type CodingToolId } from '../shared/tools'
+import { CODING_TOOL_IDS, TOOL_IDS, writesIssues, type CodingToolId } from '../shared/tools'
 import type { QueuedAgent, QueuedIssue, QueueResult } from '../shared/work-queue'
 import type { SystemMemory } from '../shared/usage'
 import type {
@@ -147,7 +151,6 @@ import type { AgentService } from './agents/agent-service'
 import { completeIssue, discardIssue } from './issues/worktree-outcomes'
 import type { ChatAgent, ChatManager, PreparedChatSession } from './chats/chat-manager'
 import type { FileOpener, FileOpenRequests } from './files/file-opener'
-import { namedFilePath } from './files/file-places'
 import type { FileWatcher } from './files/file-watcher'
 import { findFile, typedFileAddress } from './files/find-file'
 import type { FolderAccess } from './files/folder-access'
@@ -162,6 +165,7 @@ import {
   writeTextFile,
 } from './files/folder-files'
 import { moveEntries } from './files/move-entries'
+import { findNamedFile, previewFile } from './files/named-files'
 import type { OutsideFiles } from './files/outside-files'
 import { namingTurn } from './issue-chat/turns'
 import { writerAgent } from './issue-chat/writer-agent'
@@ -224,6 +228,7 @@ import { saveGivenPicture } from './session/given-picture'
 import { SessionError, type SessionManager } from './session/session-manager'
 import { SessionSizes, type TerminalSize } from './session/session-sizes'
 import type { SessionStartRequests } from './session/session-starts'
+import type { SessionRun, ThoughtTranslator } from './session/thought-translator'
 import type { BrowserPages } from './browser/browser-pages'
 import type { BrowserExtensions } from './browser/extensions/browser-extensions'
 import type { AppearanceStore } from './settings/appearance-store'
@@ -234,6 +239,7 @@ import type { FontStore } from './settings/font-store'
 import type { LanguageStore } from './settings/language-store'
 import type { LaunchSettingsStore } from './settings/launch-settings-store'
 import type { SidebarStateStore } from './settings/sidebar-state-store'
+import type { SiteIcons } from './site-icons'
 import type { SkillsService } from './skills/skills-service'
 import type { ToolService } from './tools/tool-service'
 import type { UpdateService } from './updates/update-service'
@@ -280,6 +286,8 @@ export interface IpcDependencies {
   folderAccess: FolderAccess
   /** The files the user opened among the tabs of a folder they are not in, by their paths. */
   outsideFiles: OutsideFiles
+  /** The icons of the sites that agents link to. */
+  siteIcons: SiteIcons
   /** The entries the file panel follows: its open files and expanded folders. */
   fileWatcher: FileWatcher
   /** One more, for the file panel of a computer connected to this one. */
@@ -314,6 +322,8 @@ export interface IpcDependencies {
   readInfoBar(sessionId: string): Promise<InfoBarReport | null>
   /** The chat views of this computer's sessions. */
   chatViews: SessionChats
+  /** Says what their agents thought in the language of the interface. */
+  thoughtTranslator: Pick<ThoughtTranslator, 'translate'>
   worktrees: WorktreeService
   /** The merges of worktrees by their own agents, which Hoot follows up. */
   worktreeMerges: WorktreeMerges
@@ -399,6 +409,7 @@ const submoduleArguments = z.tuple([
 ])
 const writeArguments = z.tuple([sessionId, z.string(), z.boolean().optional()])
 const chatViewText = z.tuple([sessionId, z.string().max(MAX_PROMPT_LENGTH)])
+const thoughtText = z.tuple([sessionId, z.string().min(1).max(MAX_CHAT_TEXT_LENGTH)])
 const chatViewAnswer = z.union([
   z.strictObject({ allow: z.literal(false) }),
   z.strictObject({
@@ -622,7 +633,7 @@ const entryPath = z.string().max(4_096)
 const fileVersion = z.object({ mtimeMs: z.number(), size: z.number() })
 /** What the file panel saves to a file: the text of a file it opened, edited. */
 const fileContent = z.string().max(2 * MAX_OPENED_FILE_BYTES)
-/** What the file panel adds to its folder: a picture pasted or dropped into a document. */
+/** What the file panel adds to its folder: a picture pasted or dropped into a document; or a picture a chat shows. */
 const addedFile = z
   .instanceof(Uint8Array)
   .refine((bytes) => bytes.byteLength <= MAX_ADDED_FILE_BYTES)
@@ -1090,7 +1101,9 @@ export function registerIpc(deps: IpcDependencies): void {
    * configuration; its model, else its agent's; and its agent's effort
    * level and extra arguments, while that agent is there.
    */
-  const preparedAgent = (prepared: PreparedChatSession): AgentLaunch => {
+  const preparedAgent = (
+    prepared: Pick<PreparedChatSession, 'agentId' | 'model' | 'providerId'>,
+  ): AgentLaunch => {
     const agent = prepared.agentId === null ? undefined : deps.providers.agent(prepared.agentId)
     const provider =
       prepared.providerId === null ? null : (deps.providers.provider(prepared.providerId) ?? null)
@@ -1113,6 +1126,27 @@ export function registerIpc(deps: IpcDependencies): void {
       leavesRoles:
         provider !== null &&
         leavesRolesToClaude(provider, agent === undefined ? model : agent.model, catalogs),
+    }
+  }
+
+  /** What a session of this computer's runs, where its agent answers what it is asked beside it; `null` for any other. */
+  const sessionRun = (id: string): SessionRun | null => {
+    const session = deps.sessions.list().find((one) => one.id === id)
+    if (session === undefined || session.toolId === 'shell') return null
+    const { toolId: harness, savedSessionId, providerId } = session
+    if (!writesIssues(harness)) return null
+    const saved = savedSessionId === null ? undefined : deps.chats.get(savedSessionId)
+    const launch = preparedAgent(saved ?? { agentId: null, model: null, providerId })
+    const { model, effort } = launch.settings
+    return {
+      run: {
+        harness,
+        model,
+        effort,
+        modelMap: launch.modelMap ?? {},
+        leavesRoles: launch.leavesRoles ?? false,
+      },
+      provider: launch.provider ?? ownProvider(harness),
     }
   }
 
@@ -1801,6 +1835,15 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = sessionId.safeParse(value)
     return parsed.success ? deps.chatViews.commands(parsed.data) : []
   })
+  handle(
+    IpcChannel.translateThought,
+    async (_event, ...args): Promise<ChatResult<ThoughtTranslation>> => {
+      const parsed = thoughtText.safeParse(args)
+      const session = parsed.success ? sessionRun(parsed.data[0]) : null
+      if (session === null) return { ok: false, message: 'Invalid thought.' }
+      return chatResult(() => deps.thoughtTranslator.translate(session, parsed.data![1]))
+    },
+  )
 
   handle(IpcChannel.listWorktrees, async () => ({
     ...(await deps.worktrees.listAll()),
@@ -2486,6 +2529,23 @@ export function registerIpc(deps: IpcDependencies): void {
     if (opened !== null && isOutsidePath(opened)) await openOutside(opened)
     return opened
   })
+  /** The full path of a file that a session names. */
+  const namedPath = z.string().max(4_096).refine(path.isAbsolute)
+  handle(IpcChannel.openNamedFileInApp, async (_event, value): Promise<boolean> => {
+    const parsed = namedPath.safeParse(value)
+    if (!parsed.success) return false
+    const problem = await shell.openPath(parsed.data)
+    if (problem !== '') console.error(`Could not open ${parsed.data}: ${problem}`)
+    return problem === ''
+  })
+  on(IpcChannel.revealNamedFile, (value) => {
+    const parsed = namedPath.safeParse(value)
+    if (parsed.success) void showInFileManager(parsed.data)
+  })
+  handle(IpcChannel.previewNamedFile, async (_event, ...args): Promise<FilePreview | null> => {
+    const parsed = z.tuple([namedPath, z.number().int().positive().nullable()]).safeParse(args)
+    return parsed.success ? previewFile(...parsed.data) : null
+  })
   handle(IpcChannel.takeFileOpenRequests, () => deps.fileOpenRequests.take())
   handle(IpcChannel.findMarkdownFile, async (_event, ...args): Promise<string | null> => {
     const parsed = z.tuple([sessionId, z.string().min(1).max(4_096)]).safeParse(args)
@@ -2493,10 +2553,18 @@ export function registerIpc(deps: IpcDependencies): void {
     const [id, text] = parsed.data
     const folder = deps.sessions.folderOf(id)
     if (folder === null || isRemotePath(folder)) return null
-    const file = namedFilePath(text, folder, os.homedir())
-    if (file === null || !isMarkdownPath(path.basename(file))) return null
-    const stats = await fs.promises.stat(file).catch(() => null)
-    return stats?.isFile() === true ? file : null
+    const file = await findNamedFile(text, folder, os.homedir())
+    return file !== null && isMarkdownPath(path.basename(file)) ? file : null
+  })
+  handle(IpcChannel.findNamedFiles, async (_event, ...args): Promise<(string | null)[]> => {
+    const parsed = z
+      .tuple([sessionId, z.array(z.string().min(1).max(4_096)).max(1_000)])
+      .safeParse(args)
+    if (!parsed.success) return []
+    const [id, names] = parsed.data
+    const folder = deps.sessions.folderOf(id)
+    if (folder === null || isRemotePath(folder)) return names.map(() => null)
+    return Promise.all(names.map((name) => findNamedFile(name, folder, os.homedir())))
   })
   on(IpcChannel.copyFilePath, (...args) => {
     const parsed = folderEntryArguments.safeParse(args)
@@ -3113,12 +3181,35 @@ export function registerIpc(deps: IpcDependencies): void {
     })
   })
 
+  handle(IpcChannel.writeClipboardPicture, async (_event, value) => {
+    const png = new Blob([Uint8Array.from(addedFile.parse(value))], { type: 'image/png' })
+    await clipboard.write([new ClipboardItem({ [png.type]: png })])
+  })
+
+  handle(IpcChannel.saveFile, async (_event, ...args) => {
+    const [name, bytes] = z.tuple([z.string().min(1).max(255), addedFile]).parse(args)
+    const window = deps.getWindow()
+    const options: Electron.SaveDialogOptions = { defaultPath: name }
+    const { canceled, filePath } = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options)
+    if (!canceled) await fs.promises.writeFile(filePath, bytes)
+  })
+
   on(IpcChannel.openExternalLink, (value) => {
     const link = typeof value === 'string' ? browserLink(value) : null
     if (link === null) return
     shell.openExternal(link).catch((error: unknown) => {
       console.error(`Could not open ${link}:`, error)
     })
+  })
+
+  handle(IpcChannel.siteIcon, async (_event, value): Promise<SiteIcon> => {
+    const site = z.string().max(255).parse(value)
+    const address = `https://${site}/`
+    // The name of a site, and nothing else of an address.
+    const isSite = URL.canParse(address) && siteOf(address) === site
+    return isSite ? deps.siteIcons.icon(site) : { kind: 'none' }
   })
 
   handle(IpcChannel.getRemoteState, () => deps.remote.getState())

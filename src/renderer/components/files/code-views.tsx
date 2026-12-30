@@ -126,8 +126,10 @@ export function TextFileEditor({
         const replacement = textReplacement(editor.getText(), text)
         if (replacement !== null) editor.applyEdits([replacement], false)
       },
-      focus: () => {
-        if (!overlayHasFocus()) editor.focus(editorFocusOptions(editor.getViewState()))
+      focus: (line) => {
+        if (overlayHasFocus()) return
+        const options = line === undefined ? editorFocusOptions(editor.getViewState()) : undefined
+        editor.focus(options ?? { lineNumber: line })
       },
     })
   }, [folderId, path, editor])

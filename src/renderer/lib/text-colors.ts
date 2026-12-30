@@ -8,5 +8,6 @@ export const TEXT_COLORS = {
   emerald:
     'text-[color-mix(in_srgb,var(--color-emerald-500)_65%,contrast-color(var(--background)))]',
   amber: 'text-[color-mix(in_srgb,var(--color-amber-500)_65%,contrast-color(var(--background)))]',
+  violet: 'text-[color-mix(in_srgb,var(--color-violet-500)_70%,contrast-color(var(--background)))]',
   destructive: 'text-[color-mix(in_srgb,var(--destructive)_75%,contrast-color(var(--background)))]',
 } as const

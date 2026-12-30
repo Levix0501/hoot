@@ -235,7 +235,8 @@ function startSession({
         if (item.kind === 'calls') {
           return item.calls.map(({ name, subject, status }) => `${name} ${subject} (${status})`)
         }
-        if (item.kind === 'stopped' || item.kind === 'compacted') return [item.kind]
+        if (item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended')
+          return [item.kind]
         if (item.kind === 'notice') return [`${item.level}: ${item.text}${item.detail}`]
         return [`${item.kind}: ${item.text}`]
       }),
@@ -266,9 +267,8 @@ describe('a session', () => {
     await after()
     expect(codex.tries).toBe(1)
     expect(told).toEqual([{ type: 'available', tool: 'codex' }])
-    expect(chats.list()).toEqual({
-      [ID]: { tool: 'codex', status: 'idle', waitingFor: null, turn: null, asks: [] },
-    })
+    const rest = { status: 'idle', since: null, waitingFor: null, turn: null, asks: [] }
+    expect(chats.list()).toEqual({ [ID]: { tool: 'codex', ...rest, compacting: false } })
     chats.terminalWrote(ID, READY)
     await after()
     expect(codex.tries).toBe(1)
@@ -364,6 +364,7 @@ describe('the conversation', () => {
     codex.writes('u1', 'd', 'I look')
     codex.writes('u1', 'd', ' at')
     expect(content()).toMatchObject({ status: 'busy', turn: 'u1', answer: null })
+    expect(content().since).toBe(Date.now())
     await after(30)
     expect(content().answer?.text).toBe('I look at')
     // It shows after what is still being written.
@@ -388,6 +389,75 @@ describe('the conversation', () => {
     expect(lines().at(-1)).toBe('prose: Meanwhile.')
   })
 
+  it('has what Codex thinks as it does, a part with a title of its own at a time', async () => {
+    const { codex, content } = await showConversation(HELLO)
+    const thinks = (what: string, more: Fields) =>
+      codex.tell(`item/reasoning/${what}`, { turnId: 'u1', itemId: 'r', ...more })
+    const thoughts = () =>
+      content()
+        .rows!.filter(({ role }) => role === 'thought')
+        .map(({ id, text, began, ended }) => [id, text, ended! - began!])
+    codex.begin('u1')
+    const startedAtMs = Date.now()
+    codex.starts('u1', { type: 'reasoning', id: 'r', summary: [], content: [], startedAtMs })
+    // Before it tells any of it, or where it tells none.
+    expect(content().thought).toEqual({ id: 'u1/r/0', text: '', began: startedAtMs })
+    thinks('summaryPartAdded', { summaryIndex: 0 })
+    thinks('summaryTextDelta', { summaryIndex: 0, delta: '**One**' })
+    await after(1_000)
+    expect(content().thought).toMatchObject({ id: 'u1/r/0', text: '**One**' })
+    expect(thoughts()).toEqual([])
+    thinks('summaryPartAdded', { summaryIndex: 1 })
+    thinks('summaryTextDelta', { summaryIndex: 1, delta: '**Two' })
+    await after(30)
+    expect(content().thought).toMatchObject({ id: 'u1/r/1', text: '**Two' })
+    expect(thoughts()).toEqual([['u1/r/0', '**One**', 1_000]])
+    thinks('summaryTextDelta', { summaryIndex: 1, delta: '**' })
+    await after(470)
+    codex.ends('u1', {
+      type: 'reasoning',
+      id: 'r',
+      summary: ['**One**', '**Two**'],
+      startedAtMs,
+      completedAtMs: Date.now(),
+    })
+    expect(content().thought).toBeNull()
+    expect(thoughts()).toEqual([
+      ['u1/r/0', '**One**', 1_000],
+      ['u1/r/1', '**Two**', 500],
+    ])
+  })
+
+  it('has the thoughts themselves of a model that does not sum them up', async () => {
+    const { codex, content, chats } = await showConversation(HELLO)
+    const thought = { type: 'reasoning', id: 'r', summary: [], startedAtMs: Date.now() }
+    codex.begin('u1')
+    codex.starts('u1', { ...thought, content: [] })
+    const delta = { turnId: 'u1', itemId: 'r', contentIndex: 0, delta: 'We need' }
+    codex.tell('item/reasoning/textDelta', delta)
+    await after(30)
+    expect(content().thought?.text).toBe('We need')
+    // The window comes to it in the middle.
+    const comes = async (...parts: string[]) => {
+      const items = [user('a', 'Go.'), { ...thought, content: parts }]
+      codex.kept.get('t1')!.turns = [{ ...turn('u1', ...items), status: 'inProgress' }]
+      chats.open(ID, 400)
+      await after()
+    }
+    await comes('We need')
+    expect(content().thought).toMatchObject({ id: 'u1/r/0', text: 'We need' })
+    expect(content().rows).toMatchObject([{ role: 'user' }])
+    await comes('We need to', 'Then')
+    expect(content().thought).toMatchObject({ id: 'u1/r/1', text: 'Then' })
+    expect(content().rows).toMatchObject([{ role: 'user' }, { id: 'u1/r/0', text: 'We need to' }])
+    codex.end('u1', 'interrupted')
+    expect(content().thought).toBeNull()
+    expect(content().rows!.slice(2)).toMatchObject([
+      { id: 'u1/r/1', role: 'thought', text: 'Then' },
+      { role: 'stopped' },
+    ])
+  })
+
   it('keeps what was written and shows what ran as ended where a turn is stopped', async () => {
     const { codex, lines } = await showConversation(HELLO)
     codex.begin('u1')
@@ -396,6 +466,19 @@ describe('the conversation', () => {
     codex.writes('u1', 'd', 'Half of')
     codex.end('u1', 'interrupted')
     expect(lines().slice(2)).toEqual(['Shell npm test (done)', 'prose: Half of', 'stopped'])
+  })
+
+  it('is told to be summed up until that is done, or stopped', async () => {
+    const { codex, chats, content } = await showConversation(HELLO)
+    const summary = { type: 'contextCompaction', id: 'c' }
+    codex.begin('u1')
+    codex.starts('u1', summary)
+    expect([content().compacting, chats.list()[ID]!.compacting]).toEqual([true, true])
+    codex.ends('u1', summary)
+    expect(content()).toMatchObject({ compacting: false, turn: 'u1' })
+    codex.starts('u1', { ...summary, id: 'd' })
+    codex.end('u1', 'interrupted')
+    expect(content()).toMatchObject({ compacting: false, turn: null })
   })
 
   it('says why a turn failed', async () => {
@@ -424,16 +507,18 @@ describe('the conversation', () => {
   it('goes on from what was read, with what happened meanwhile', async () => {
     const codex = new FakeCodex()
     const running = turn('u1', user('c', 'Go'), says('d', 'I st'), runs('e', 'make'))
-    codex.has('t1', [HELLO, { ...running, status: 'inProgress' }], {
+    codex.has('t1', [HELLO, { ...running, status: 'inProgress', startedAt: 1_798_000_000 }], {
       status: { type: 'active', activeFlags: [] },
     })
     const { chats, content, lines } = startSession({ codex })
     await after()
     chats.open(ID, 400)
     codex.writes('u1', 'd', 'art.')
-    expect(content().rows).toBeNull()
+    // Until then it is not known since when it runs.
+    expect(content()).toMatchObject({ status: 'busy', since: null, rows: null })
     await after(30)
     expect(content().answer?.text).toBe('I start.')
+    expect(content().since).toBe(1_798_000_000_000)
     codex.ends('u1', says('d', 'I start.'))
     expect(lines().slice(2)).toEqual(['message: Go', 'prose: I start.', 'Shell make (running)'])
   })

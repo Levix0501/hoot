@@ -178,6 +178,13 @@ export interface FoundFile {
   folder: string
 }
 
+/** Some lines of a text file, as a preview of it shows them. */
+export interface FilePreview {
+  text: string
+  /** The number of the first of them in the file. */
+  from: number
+}
+
 /** Whether a path names a folder: it ends with `/`. */
 export function isFolderPath(entry: string): boolean {
   return entry.endsWith('/')
@@ -277,17 +284,19 @@ const NAMES_WITHOUT_EXTENSION: ReadonlySet<string> = new Set([
 ])
 
 /**
- * The name a new file gets for the one typed: a Markdown file's when that has
- * no extension, unless files go by it without one, as by `Makefile`, or it
- * starts with a dot, as `.gitignore`. What follows a dot is an extension only
+ * Whether a name is one that files go by: with an extension, or without one,
+ * as `Makefile` and `.gitignore` are. What follows a dot is an extension only
  * when it can be one: `v1.2`, `2026.12.26 Review` and `1. Start` have none.
  */
+export function isFileName(name: string): boolean {
+  return (
+    name.startsWith('.') || /\.(?:[a-z][\w+~-]*)?$/i.test(name) || NAMES_WITHOUT_EXTENSION.has(name)
+  )
+}
+
+/** The name a new file gets for the one typed: a Markdown file's, unless files go by that (see {@link isFileName}). */
 export function newFileName(typed: string): string {
-  const isWhole =
-    typed.startsWith('.') ||
-    /\.(?:[a-z][\w+~-]*)?$/i.test(typed) ||
-    NAMES_WITHOUT_EXTENSION.has(typed)
-  return isWhole ? typed : `${typed}.md`
+  return isFileName(typed) ? typed : `${typed}.md`
 }
 
 /** The path of an entry of the folder `parent` (`''` for the folder itself). */

@@ -88,7 +88,7 @@ describe('fonts', () => {
     expect(rootFontSizePx(14)).toBe(16)
     expect(editorFontMetrics(14)).toEqual({ fontSize: 13, lineHeight: 20 })
     expect(diffFontMetrics(14)).toEqual({ fontSize: 12, lineHeight: 21.6 })
-    expect(chatCodeFontMetrics(14)).toEqual({ fontSize: 12, lineHeight: 18 })
+    expect(chatCodeFontMetrics(14)).toEqual({ fontSize: 12, lineHeight: 20 })
     expect(workChangesHeaderHeight(14)).toBe(37)
   })
 
@@ -96,11 +96,11 @@ describe('fonts', () => {
     expect(rootFontSizePx(16)).toBeCloseTo(18.2857, 3)
     expect(editorFontMetrics(16)).toEqual({ fontSize: 15, lineHeight: 23.1 })
     expect(diffFontMetrics(16)).toEqual({ fontSize: 14, lineHeight: 25.2 })
-    expect(chatCodeFontMetrics(16)).toEqual({ fontSize: 14, lineHeight: 21 })
+    expect(chatCodeFontMetrics(16)).toEqual({ fontSize: 14, lineHeight: 23.3 })
     expect(workChangesHeaderHeight(16)).toBe(42)
 
     expect(editorFontMetrics(10)).toEqual({ fontSize: 10, lineHeight: 15.4 })
     expect(diffFontMetrics(10)).toEqual({ fontSize: 10, lineHeight: 18 })
-    expect(chatCodeFontMetrics(10)).toEqual({ fontSize: 10, lineHeight: 15 })
+    expect(chatCodeFontMetrics(10)).toEqual({ fontSize: 10, lineHeight: 16.7 })
   })
 })

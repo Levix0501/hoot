@@ -23,16 +23,39 @@ it('strikes out what is between two tildes, not between one', () => {
   expect(markdownHtml('~~old~~ new')).toBe('<p><del>old</del> new</p>')
 })
 
-it('shows tags as text, and a picture as a link to it, so that nothing loads by itself', () => {
+it('shows tags as text, so that the only elements are those of Markdown', () => {
   expect(markdownHtml('a <img src="a.png"> b')).toBe('<p>a &lt;img src=&quot;a.png&quot;&gt; b</p>')
   expect(markdownHtml('<script>alert(1)</script>')).toBe(
     '<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>',
   )
-  expect(markdownHtml('![A picture](https://hoot.test/a.png)')).toBe(
-    '<p>!<a href="https://hoot.test/a.png">A picture</a></p>',
-  )
 })
 
-it('links nowhere that would run something', () => {
-  expect(markdownHtml('[click](javascript:alert(1))')).toBe('<p><a href="">click</a></p>')
+it('has pictures by where they are, and tables with the Markdown they are written in', () => {
+  expect(markdownHtml('![A picture](docs/a.png)')).toBe(
+    '<p><img src="docs/a.png" alt="A picture" /></p>',
+  )
+  const table = '| a | b |\n| - | - |\n| "1" | `2` |'
+  const attribute = `data-markdown="${table.replaceAll('"', '&quot;')}"`
+  expect(markdownHtml(table)).toContain(`<table ${attribute}>`)
+  // Without what the list or the quote it is in puts before its lines.
+  expect(markdownHtml(table.replace(/^/gm, '> '))).toContain(attribute)
+})
+
+it('tells the callouts from other quotes', () => {
+  expect(markdownHtml('> [!NOTE]\n> Mind **this**.')).toBe(
+    '<blockquote data-callout="note">\n<p>Mind <strong>this</strong>.</p>\n</blockquote>',
+  )
+  expect(markdownHtml('> [!warning] Mind this.')).toContain(
+    '<blockquote data-callout="warning">\n<p>Mind this.</p>',
+  )
+  expect(markdownHtml('> [!TIP]\n>\n> - one')).toBe(
+    '<blockquote data-callout="tip">\n\n<ul>\n<li>one</li>\n</ul>\n</blockquote>',
+  )
+  expect(markdownHtml('> [!OTHER]\n> Mind this.')).toContain('<blockquote>\n<p>[!OTHER]')
+  expect(markdownHtml('[!NOTE] Mind this.')).toBe('<p>[!NOTE] Mind this.</p>')
+})
+
+it('has where links lead as it is written, to files too', () => {
+  expect(markdownHtml('[app](app.ts:12)')).toBe('<p><a href="app.ts:12">app</a></p>')
+  expect(markdownHtml('[app](file:///tmp/a.ts)')).toBe('<p><a href="file:///tmp/a.ts">app</a></p>')
 })

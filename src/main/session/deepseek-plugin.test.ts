@@ -100,6 +100,13 @@ function load() {
   }
 }
 
+/** What the harness tells of what a model writes, as that comes. */
+const PIECES = [
+  { type: 'reasoning-delta', index: 0, text: 'Hm' },
+  { type: 'text-delta', index: 1, text: 'Hi' },
+  { type: 'tool-call-delta', index: 2, id: 'c1', name: 'bash', argumentsDelta: '{' },
+]
+
 it('does nothing in a harness Hoot did not start', () => {
   Object.defineProperty(process, 'send', { value: undefined, configurable: true })
   const on = vi.fn<Listener>()
@@ -118,19 +125,18 @@ it('tells what happens in the session, and nothing of its subagents', async () =
     // What the harness keeps for itself.
     emit('session/event', at.session, { type: 'agent/config', data: {} })
     emit('agent/status', { agent: at, status: 'running' })
-    const chunk = { type: 'text-delta', text: 'Hi' }
-    emit('agent/assistant-stream', { agent: at, frame: { type: 'start' } })
-    emit('agent/assistant-stream', { agent: at, frame: { type: 'chunk', chunk } })
-    emit('agent/assistant-stream', {
-      agent: at,
-      frame: { type: 'chunk', chunk: { type: 'reasoning-delta', text: 'Hm' } },
-    })
+    const writes = (frame: object) => emit('agent/assistant-stream', { agent: at, frame })
+    writes({ type: 'start' })
+    for (const chunk of [...PIECES, { type: 'block-end' }]) writes({ type: 'chunk', chunk })
+    // What is told as a message, and what came to nothing.
+    for (const eventType of ['assistant/message', 'assistant/attempt']) {
+      writes({ type: 'end', outcome: { kind: 'committed', eventType } })
+    }
   }
   expect(told).toEqual([
     { told: 'event', session: 's-1', event: { type: 'turn/start', data: { turn: 1 } } },
     { told: 'status', session: 's-1', status: 'running' },
-    { told: 'answer', session: 's-1', text: null },
-    { told: 'answer', session: 's-1', text: 'Hi' },
+    ...[null, ...PIECES, null].map((piece) => ({ told: 'written', session: 's-1', piece })),
   ])
   unload()
 })

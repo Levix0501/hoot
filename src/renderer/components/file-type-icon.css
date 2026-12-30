@@ -1,0 +1,95 @@
+/*
+ * The colors of the icons of files, by their types: those of the file panel's
+ * tree, which has them in its shadow root.
+ */
+.file-type-icon {
+  color: light-dark(#84848a, #adadb1);
+}
+
+.file-type-icon:is(
+  [data-type='npm'],
+  [data-type='postcss'],
+  [data-type='ruby'],
+  [data-type='svelte'],
+  [data-type='yml']
+) {
+  color: light-dark(#d52c36, #ff6762);
+}
+
+.file-type-icon[data-type='git'] {
+  color: light-dark(#ff8c5b, #d5512f);
+}
+
+.file-type-icon:is(
+  [data-type='claude'],
+  [data-type='html'],
+  [data-type='json'],
+  [data-type='rust'],
+  [data-type='svg'],
+  [data-type='swift'],
+  [data-type='zig'],
+  [data-type='zip']
+) {
+  color: light-dark(#d47628, #ffa359);
+}
+
+.file-type-icon:is([data-type='babel'], [data-type='browserslist'], [data-type='javascript']) {
+  color: light-dark(#d5a910, #ffd452);
+}
+
+.file-type-icon:is(
+  [data-type='bash'],
+  [data-type='markdown'],
+  [data-type='svgo'],
+  [data-type='vue']
+) {
+  color: light-dark(#199f43, #5ecc71);
+}
+
+.file-type-icon:is([data-type='mcp'], [data-type='prettier'], [data-type='table']) {
+  color: light-dark(#17a5af, #64d1db);
+}
+
+.file-type-icon:is(
+  [data-type='go'],
+  [data-type='oxc'],
+  [data-type='react'],
+  [data-type='tailwind']
+) {
+  color: light-dark(#1ca1c7, #68cdf2);
+}
+
+.file-type-icon:is(
+  [data-type='biome'],
+  [data-type='c'],
+  [data-type='cpp'],
+  [data-type='docker'],
+  [data-type='python'],
+  [data-type='typescript'],
+  [data-type='vscode'],
+  [data-type='webpack']
+) {
+  color: light-dark(#1a85d4, #69b1ff);
+}
+
+.file-type-icon:is(
+  [data-type='bootstrap'],
+  [data-type='css'],
+  [data-type='eslint'],
+  [data-type='terraform'],
+  [data-type='wasm']
+) {
+  color: light-dark(#693acf, #9d6afb);
+}
+
+.file-type-icon:is([data-type='astro'], [data-type='database'], [data-type='vite']) {
+  color: light-dark(#a631be, #d568ea);
+}
+
+.file-type-icon:is([data-type='graphql'], [data-type='image'], [data-type='sass']) {
+  color: light-dark(#d32a61, #ff678d);
+}
+
+.file-type-icon[data-type='bun'] {
+  color: light-dark(#594c5b, #79697b);
+}

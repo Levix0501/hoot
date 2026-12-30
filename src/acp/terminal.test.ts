@@ -149,9 +149,11 @@ it('stops the turn with Escape or Ctrl+C, giving back what was yet to be read, a
 it('asks in it what the agent asks, and takes the answer there', async () => {
   const { conversation, session, lines, type } = start()
   conversation.isOpen = true
-  const approval = ask({ given: { command: 'curl x' }, reason: 'Needs the network' })
+  const given = { command: 'curl x', description: 'See what it answers' }
+  const approval = ask({ given, reason: 'Needs the network' })
   conversation.ask(approval)
-  expect(await lines()).toEqual(['Bash curl x', 'Needs the network', '1. Allow  2. Deny', '>'])
+  const asked = ['Bash curl x', 'Needs the network', '# See what it answers']
+  expect(await lines()).toEqual([...asked, '1. Allow  2. Deny', '>'])
   // Neither of the two is no answer.
   await type('maybe\r')
   expect(session.answer).not.toHaveBeenCalled()

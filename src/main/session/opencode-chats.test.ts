@@ -238,7 +238,8 @@ function startSession({
         if (item.kind === 'calls') {
           return item.calls.map(({ name, subject, status }) => `${name} ${subject} (${status})`)
         }
-        if (item.kind === 'stopped' || item.kind === 'compacted') return [item.kind]
+        if (item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended')
+          return [item.kind]
         return [`${item.kind}: ${item.text}`]
       }),
   }
@@ -273,7 +274,8 @@ describe('a session', () => {
     chats.follow('session-3', { ...SERVER, conversation: null }, FOLDER)
     expect(server.tries).toBe(1)
     expect(told).toEqual([{ type: 'available', tool: 'opencode' }])
-    const state = { tool: 'opencode', status: 'idle', waitingFor: null, turn: null, asks: [] }
+    const rest = { status: 'idle', since: null, waitingFor: null, turn: null, asks: [] }
+    const state = { tool: 'opencode', ...rest, compacting: false }
     expect(chats.list()).toEqual({ [ID]: state, 'session-2': state, 'session-3': state })
     chats.forget('session-2')
     chats.forget('session-3')
@@ -308,12 +310,26 @@ describe('a session', () => {
     server.running.add('s1')
     const { content, chats } = startSession({ server })
     await after()
-    expect(content()).toMatchObject({ status: 'busy', rows: null })
+    expect(content()).toMatchObject({ status: 'busy', since: null, rows: null })
     expect(content().turn).not.toBeNull()
     server.ends()
     expect(content()).toMatchObject({ status: 'idle', turn: null })
     server.begins()
-    expect(chats.list()[ID]).toMatchObject({ status: 'busy' })
+    expect(chats.list()[ID]).toMatchObject({ status: 'busy', since: Date.now() })
+    // Another turn that begins at once.
+    const { turn } = content()
+    await after(1_000)
+    server.listener!.happened(
+      ['succeeded', 'started'].map((what) => ({
+        id: `evt_${what}`,
+        type: `session.execution.${what}`,
+        created: Date.now(),
+        data: { sessionID: 's1' },
+        folder: FOLDER,
+      })),
+    )
+    expect(content()).toMatchObject({ status: 'busy', since: Date.now() })
+    expect(content().turn).not.toBe(turn)
     // It is another conversation that runs.
     server.ends()
     server.has('s2')
@@ -391,6 +407,62 @@ describe('the conversation', () => {
     server.inStep('step.ended')
     server.ends()
     expect(content()).toMatchObject({ status: 'idle', turn: null })
+  })
+
+  it('is told to be summed up until that is done, or did not go well', async () => {
+    const { server, chats, content } = await showConversation(...HELLO)
+    server.begins()
+    server.happens('session.compaction.started', { reason: 'auto', inputID: 'c' })
+    expect([content().compacting, chats.list()[ID]!.compacting]).toEqual([true, true])
+    server.happens('session.compaction.ended', { text: '## Objective' })
+    expect(content()).toMatchObject({ compacting: false, status: 'busy' })
+    server.happens('session.compaction.started', { reason: 'auto', inputID: 'd' })
+    expect(content().compacting).toBe(true)
+    server.happens('session.compaction.failed', { error: { type: 'aborted' } })
+    expect(content().compacting).toBe(false)
+  })
+
+  it('has what the agent thinks as it does, and each call from when it begins to write that', async () => {
+    const { server, content, lines } = await showConversation()
+    server.begins()
+    server.inStep('step.started')
+    const began = Date.now()
+    server.inStep('reasoning.started', { ordinal: 0 })
+    // Before it tells any of it, or where it tells none.
+    expect(content().thought).toEqual({ id: 'm1/reasoning:0', text: '', began })
+    server.inStep('reasoning.delta', { ordinal: 0, delta: '**Looking' })
+    await after(30)
+    server.inStep('reasoning.delta', { ordinal: 0, delta: ' at it**' })
+    await after(30)
+    expect(content()).toMatchObject({ thought: { text: '**Looking at it**' }, rows: [] })
+    server.inStep('reasoning.ended', { ordinal: 0, text: '**Looking at it**' })
+    // By the same id, so that it stays where it is.
+    expect(content().thought).toBeNull()
+    expect(content().rows).toMatchObject([
+      { id: 'm1/reasoning:0', role: 'thought', began, ended: began + 60 },
+    ])
+    server.inStep('text.started', { ordinal: 0 })
+    server.inStep('text.delta', { ordinal: 0, delta: 'I look.' })
+    await after(30)
+    expect(content()).toMatchObject({ thought: null, answer: { text: 'I look.' } })
+    server.inStep('text.ended', { ordinal: 0, text: 'I look.' })
+    server.inStep('tool.input.started', { id: 'c1', name: 'shell' })
+    const calls = () =>
+      openCodeItems(content().rows!, true).flatMap((item) =>
+        item.kind === 'calls' ? item.calls : [],
+      )
+    expect(calls()).toMatchObject([
+      { name: 'Shell', subject: '', status: 'running', writing: true },
+    ])
+    await after(1_000)
+    server.inStep('tool.called', { id: 'c1', input: { command: 'npm test' } })
+    expect(calls()[0]).toMatchObject({ subject: 'npm test', began: Date.now() - 1_000 })
+    expect(calls()[0]).not.toHaveProperty('writing')
+    expect(lines()).toEqual([
+      'thought: **Looking at it**',
+      'prose: I look.',
+      'Shell npm test (running)',
+    ])
   })
 
   it('tells an answer that follows another apart from it', async () => {
@@ -600,6 +672,24 @@ describe('what OpenCode asks', () => {
     server.happens('permission.replied', { requestID: 'p2', reply: 'once' })
     await after(1_000)
     expect(content().asks).toEqual([])
+  })
+
+  it('leaves out of how long its call took how long the user did, also once that is read anew', async () => {
+    const { server, chats, content } = await askToRun()
+    const began = Date.now()
+    server.asks('p1', 'c1')
+    await after(10_000)
+    server.happens('permission.replied', { requestID: 'p1', reply: 'once' })
+    await after(3_000)
+    server.inStep('tool.success', { id: 'c1', content: [] })
+    const times = () => {
+      const [use] = (content().rows ?? []).flatMap(({ uses = [] }) => uses).toReversed()
+      return [use!.began! - began, use!.ended! - began]
+    }
+    expect(times()).toEqual([10_000, 13_000])
+    chats.open(ID, 500)
+    await after()
+    expect(times()).toEqual([10_000, 13_000])
   })
 
   it('is no longer once its call or its turn is over, as where another was turned down', async () => {

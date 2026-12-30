@@ -97,14 +97,18 @@ import {
   IssueMediaStore,
   writtenIssueMedia,
 } from './issues/issue-media'
-import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse } from './issues/issue-media-protocol'
+import { ISSUE_MEDIA_PRIVILEGES, issueMediaResponse, readable } from './issues/issue-media-protocol'
 import { IssueStore } from './issues/issue-store'
 import { WorkQueue } from './issues/work-queue'
 import { NewProjects } from './projects/new-projects'
 import { ProjectFolders } from './projects/project-folders'
 import { ProjectStore } from './projects/project-store'
 import { RemoteService } from './remote/remote-service'
-import { claudeConfigDirectory, claudeUserVariables } from './providers/claude-config'
+import {
+  claudeConfigDirectory,
+  claudeUserPicksThoughts,
+  claudeUserVariables,
+} from './providers/claude-config'
 import { readCodexCatalogSupport, type CodexCatalogSupport } from './providers/codex-catalog'
 import {
   createOpenCodeSession,
@@ -180,6 +184,7 @@ import { allChats, pictureResponse } from './session/session-chats'
 import { SessionError, SessionManager } from './session/session-manager'
 import { builtInSkills, SessionSkills } from './session/session-skills'
 import { SessionStartRequests } from './session/session-starts'
+import { ThoughtTranslator } from './session/thought-translator'
 import { BrowserPages } from './browser/browser-pages'
 import { AgentFollowStore } from './settings/agent-follow-store'
 import { AppearanceStore } from './settings/appearance-store'
@@ -192,6 +197,7 @@ import { FontStore } from './settings/font-store'
 import { LanguageStore } from './settings/language-store'
 import { LaunchSettingsStore } from './settings/launch-settings-store'
 import { SidebarStateStore } from './settings/sidebar-state-store'
+import { SiteIcons } from './site-icons'
 import { SkillsService } from './skills/skills-service'
 import { commandProgram } from './tools/command-program'
 import { defaultShell } from './tools/default-shell'
@@ -365,6 +371,8 @@ const builtins = new BuiltinsStore(app.getPath('userData'), {
 })
 /** The files the user opened among the tabs of a folder they are not in, by their paths. */
 const outsideFiles = new OutsideFiles()
+/** The icons of the sites that agents link to. */
+const siteIcons = new SiteIcons({ fetch: (url, init) => net.fetch(url, init) })
 /** The open files and expanded folders of the file panel, which it follows. */
 const fileWatcher = new FileWatcher({
   locate: (folder, entry) => outsideFiles.locate(folder, entry),
@@ -684,6 +692,8 @@ const sessions: SessionManager = new SessionManager({
         leavesRoles: agent?.leavesRoles ?? false,
         claudeUserVariables: async (folder) =>
           claudeUserVariables(os.homedir(), (await tools.getLoginEnvironment()).env, folder),
+        claudeUserPicksThoughts: async (folder) =>
+          claudeUserPicksThoughts(os.homedir(), (await tools.getLoginEnvironment()).env, folder),
         catalogs: () => modelsDev.catalogs(),
         codexCatalogSupport,
         codexNamesCatalog: async (env) => (await readCodexConfig(env, os.homedir())).hasCatalog,
@@ -1155,6 +1165,14 @@ const agentsToAsk: AgentsToAsk = {
     return issueWriters.ask(agent, text, signal, onText)
   },
 }
+
+/** What says what the agents of the sessions thought in the language of the interface. */
+const thoughtTranslator = new ThoughtTranslator({
+  ask: (agent, text, signal) => issueWriters.ask(agent, text, signal),
+  catalogs: () => modelsDev.catalogs(),
+  stateOf: (harness) => agents.getState().agents.find(({ id }) => id === harness),
+  language: () => language.state.language,
+})
 
 /** The project's folder or the worktree a file is in, once Hoot knows its projects (see `startWithDatabase`). */
 let folderOfFile: FileOpener['folderOf'] = async () => null
@@ -1810,6 +1828,7 @@ function startWithDatabase(database: DatabaseSync): void {
       isWorktreeOf: (root, worktreePath) => worktreeService.isWorktreeOf(root, worktreePath),
     }),
     outsideFiles,
+    siteIcons,
     fileWatcher,
     newFileWatcher: () => new FileWatcher(),
     appearance,
@@ -1837,6 +1856,7 @@ function startWithDatabase(database: DatabaseSync): void {
     systemMemory: readSystemMemory,
     readInfoBar: (id) => readInfoBarReport(infoBarFilePath(sessionSettingsFolder, id)),
     chatViews,
+    thoughtTranslator,
     worktrees: worktreeService,
     worktreeMerges,
     projectFolders: folders,
@@ -1943,13 +1963,14 @@ function startWithDatabase(database: DatabaseSync): void {
       const picture = toolPictureOf(request.url)
       if (picture !== null) {
         const { sessionId, call, index } = picture
-        return pictureResponse(await chatViews.picture(sessionId, call, index))
+        return readable(pictureResponse(await chatViews.picture(sessionId, call, index)))
       }
-      return issueMediaResponse(request, (slot) => {
+      const media = await issueMediaResponse(request, (slot) => {
         if (slot === null) return (...args) => issueMedia.read(...args)
         const there = remote.computers.ofSlot(slot)
         return there === undefined ? null : (...args) => there.readIssueMedia(...args)
       })
+      return readable(media)
     })
     updateApplicationMenu()
     onLanguageChanged(updateApplicationMenu)

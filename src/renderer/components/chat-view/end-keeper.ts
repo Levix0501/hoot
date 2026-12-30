@@ -6,6 +6,9 @@ const NEAR_END = 24
 /** The pace at which a conversation goes to what it is to show, in milliseconds: half the way takes less than two of these, and all but the last bit of it seven. */
 const PACE = 60
 
+/** How long what opens in a conversation may take to grow, in milliseconds: a little longer than it does. */
+const OPENING_MS = 380
+
 /** Where the conversations of the sessions were left that did not show their end, for when they show again. */
 const places = new Map<string, number>()
 
@@ -18,6 +21,8 @@ export class EndKeeper {
   private follows: boolean
   private last: number
   private closed = false
+  /** Runs while something opens. */
+  private opening: ReturnType<typeof setTimeout> | null = null
   /** How often it was to show something. */
   private shown = 0
   private readonly observer: ResizeObserver
@@ -36,7 +41,7 @@ export class EndKeeper {
     this.tell()
     this.observer = new ResizeObserver(() => {
       if (this.follows) view.scrollTop = view.scrollHeight
-      else this.stay()
+      else if (this.opening === null) this.stay()
     })
     this.observer.observe(view)
     this.observer.observe(content)
@@ -83,6 +88,7 @@ export class EndKeeper {
   /** Takes in that the conversation was scrolled, by the user or as it grew. */
   scrolled(): void {
     const { scrollTop } = this.view
+    if (scrollTop === this.last) return
     const up = scrollTop < this.last
     this.last = scrollTop
     if (up && this.left() >= 1) this.follow(false)
@@ -95,9 +101,26 @@ export class EndKeeper {
     this.follow(false)
   }
 
-  /** Takes in a click on something that may open: it grows below where it is, which stays in place. */
-  clicked(): void {
+  /** Takes in a click on a button in it, which stays in place: what it opens grows below it, and what it shuts goes from there. */
+  clicked(button: Element): void {
     this.follow(false)
+    if (button.getAttribute('aria-expanded') === 'false') {
+      this.doneOpening()
+      // The browser would keep what is below in place instead.
+      this.view.style.overflowAnchor = 'none'
+      this.opening = setTimeout(() => {
+        this.doneOpening()
+        this.stay()
+      }, OPENING_MS)
+      return
+    }
+    // What is shut may begin out of sight, above the top, where its line stayed.
+    if (button.matches('[data-chat-fold]')) {
+      const { view } = this
+      const shut = button.closest('[data-chat-folds]')!
+      const above = view.getBoundingClientRect().top - shut.getBoundingClientRect().top
+      if (above > 0) view.scrollTop -= above
+    }
     requestAnimationFrame(() => {
       if (!this.closed) this.stay()
     })
@@ -106,9 +129,23 @@ export class EndKeeper {
   /** Ends it, as the conversation no longer shows, and remembers where it was left. */
   close(): void {
     this.closed = true
+    this.doneOpening()
     this.observer.disconnect()
     if (this.follows) places.delete(this.sessionId)
     else places.set(this.sessionId, this.last)
+  }
+
+  /** Ends what holds while something opens, if anything does. */
+  private doneOpening(): void {
+    if (this.opening === null) return
+    clearTimeout(this.opening)
+    this.opening = null
+    const { view } = this
+    view.style.overflowAnchor = ''
+    // The browser would yet put back what it kept in place before that; a scroll has it pick anew.
+    const at = view.scrollTop
+    view.scrollTop = at + (at > 0 ? -1 : 1)
+    view.scrollTop = at
   }
 
   /** How much of the conversation is below what shows. */

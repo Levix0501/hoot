@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 
-/** Whether `holds` has been so for `ms` milliseconds. */
-export function useLasting(holds: boolean, ms: number): boolean {
-  const [lasting, setLasting] = useState(false)
+/** Whether `what` holds for `ms` milliseconds, or, where it is a text, has been the same one. */
+export function useLasting(what: boolean | string | null, ms: number): boolean {
+  const [lasting, setLasting] = useState<typeof what>(false)
+  const holds = what !== false && what !== null
   useEffect(() => {
     if (!holds) return
-    const timer = setTimeout(() => setLasting(true), ms)
+    const timer = setTimeout(() => setLasting(what), ms)
     return () => {
       clearTimeout(timer)
       setLasting(false)
     }
-  }, [holds, ms])
-  return holds && lasting
+  }, [holds, what, ms])
+  return holds && lasting === what
 }

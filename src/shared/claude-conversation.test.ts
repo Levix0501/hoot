@@ -20,7 +20,8 @@ const shown = (rows: ChatViewRow[], busy = false) =>
   claudeItems(rows, busy).map((item) => {
     if (item.kind === 'calls') return ['calls', ...item.calls.map(({ subject }) => subject)]
     if (item.kind === 'compacted') return ['compacted', item.summary]
-    return item.kind === 'stopped' ? ['stopped'] : [item.kind, item.text]
+    if (item.kind === 'background') return [item.state, item.call?.subject ?? null, item.text]
+    return item.kind === 'stopped' || item.kind === 'ended' ? [item.kind] : [item.kind, item.text]
   })
 
 const use = (id: string, command: string) => ({ id, name: 'Bash', input: { command } })
@@ -71,6 +72,32 @@ describe('claudeItems', () => {
     expect(status([calling, came(true)], true)).toBe('failed')
   })
 
+  it('has when a call began and was done, by its result where the user was asked something in it', () => {
+    const calling = row('assistant', '', { uses: [{ ...use('1', 'ls'), began: 10 }] })
+    const times = (result: Partial<ChatViewToolResult>) => {
+      const came = row('user', '', { results: [{ id: '1', text: '', isError: false, ...result }] })
+      const [item] = claudeItems([calling, came], false)
+      return item?.kind === 'calls' && [item.calls[0]!.began, item.calls[0]!.ended]
+    }
+    expect(times({})).toEqual([10, undefined])
+    expect(times({ ended: 30 })).toEqual([10, 30])
+    expect(times({ began: 20, ended: 30 })).toEqual([20, 30])
+  })
+
+  it('ends a turn once, whether it was done or the user stopped it, with how long that took', () => {
+    const answer = row('assistant', 'Done.')
+    const ended = row('ended', '', { id: 'e', took: 5_000 })
+    const stopped = row('user', '[Request interrupted by user]', { id: 's' })
+    const ends = (...rows: ChatViewRow[]) => claudeItems([answer, ...rows], false).slice(1)
+    expect(ends(ended)).toEqual([{ kind: 'ended', id: 'e', took: 5_000 }])
+    expect(ends(stopped)).toEqual([{ kind: 'stopped', id: 's' }])
+    const both = [{ kind: 'stopped', id: 's', took: 5_000 }]
+    expect(ends(stopped, ended)).toEqual(both)
+    expect(ends(ended, stopped)).toEqual(both)
+    // The end of another turn.
+    expect(ends(ended, answer, stopped)).toHaveLength(3)
+  })
+
   it('tells what the user wrote from what Claude Code writes in their name', () => {
     expect(
       shown([
@@ -91,6 +118,10 @@ describe('claudeItems', () => {
         row('user', 'Look\n<system-reminder>\nBe brief.\n</system-reminder>'),
         row(
           'user',
+          '<system-reminder>\nBe brief.\n</system-reminder>\nWhat is <task-notification>?',
+        ),
+        row(
+          'user',
           'Read this:\n<pasted_content id="a1">\nline 1\nline 2\n</pasted_content>\nand go on',
         ),
         row(
@@ -107,12 +138,189 @@ describe('claudeItems', () => {
       ['note', 'The build is done'],
       ['stopped'],
       ['message', 'Look'],
+      ['message', 'What is <task-notification>?'],
       ['message', 'Read this:\nline 1\nline 2\nand go on'],
-      [
-        'compacted',
-        'This session is being continued from a previous conversation that ran out of context. So far…',
-      ],
+      ['compacted', 'So far…'],
       ['note', 'Unknown command: /nothing'],
+    ])
+  })
+
+  it('tells of something in the background by the call that began it, not by what Claude says that is for', () => {
+    const told = (...lines: string[]) =>
+      row('user', `<task-notification>\n<task-id>b1</task-id>\n${lines.join('\n')}`)
+    const ended = (id: string, state: string) =>
+      told(
+        `<tool-use-id>${id}</tool-use-id>`,
+        `<status>${state}</status>`,
+        '<summary>Background command "Run the tests" ended</summary>\n</task-notification>',
+      )
+    expect(
+      shown([
+        row('assistant', '', { uses: [use('1', 'npm test')] }),
+        resultRow('1'),
+        ended('1', 'completed'),
+        ended('1', 'failed'),
+        ended('1', 'killed'),
+        // Begun further up than what is shown.
+        ended('0', 'completed'),
+        told(
+          '<summary>Monitor event: "Watch the server"</summary>',
+          '<event>Ready\n<status>failed</status></event>\n</task-notification>',
+        ),
+      ]),
+    ).toEqual([
+      ['calls', 'npm test'],
+      ['done', 'npm test', ''],
+      ['failed', 'npm test', ''],
+      ['stopped', 'npm test', ''],
+      ['done', null, ''],
+      ['running', null, 'Ready\n<status>failed</status>'],
+    ])
+  })
+
+  it('has a summary of what came before without what Claude Code tells the model around it', () => {
+    const start =
+      'This session is being continued from a previous conversation that ran out of context.'
+    const reminder = '<system-reminder>\n<tools-used>Bash</tools-used>\n</system-reminder>'
+    const more = 'If you need specific details from before compaction (like code), read it at: /a'
+    const summary = '1. The task:\n   Fix it.'
+    const whole = `${start} The summary below covers it.\n\n${reminder}\nSummary:\n${summary}`
+    const goOn = '\nContinue the conversation from where it left off.'
+    expect(shown([row('user', `${whole}\n\n${more}${goOn}`)])).toEqual([['compacted', summary]])
+    // One that took that over from the summary before it.
+    expect(shown([row('user', `${whole}\n\n${more}\n\n${more}${goOn}`)])).toEqual([
+      ['compacted', summary],
+    ])
+    expect(shown([row('user', `${whole}`)])).toEqual([['compacted', summary]])
+  })
+
+  it('has what a subagent answered that went on in the background with the call that started it', () => {
+    const agent = { id: 'a', name: 'Agent', input: { description: 'Count', prompt: 'Count it' } }
+    const launched = { isAsync: true, status: 'async_launched', agentId: 'x' }
+    const text = 'Async agent launched successfully. (This tool result is internal metadata.)'
+    const started = [
+      row('assistant', '', { uses: [agent] }),
+      row('user', '', { results: [{ id: 'a', text, isError: false, result: launched }] }),
+    ]
+    const told = (result: string) =>
+      row(
+        'user',
+        `<task-notification>\n<tool-use-id>a</tool-use-id>\n<summary>Done</summary>\n<result>${result}</result>\n</task-notification>`,
+      )
+    const parts = (...rows: ChatViewRow[]) => {
+      const [item] = claudeItems([...started, ...rows], false)
+      return (
+        item?.kind === 'calls' && item.calls[0]!.parts.map((part) => 'text' in part && part.text)
+      )
+    }
+    expect(parts()).toEqual(['Count it'])
+    expect(parts(told('It has **1** line.\n\n- `a.txt`'))).toEqual([
+      'Count it',
+      'It has **1** line.\n\n- `a.txt`',
+    ])
+    // It went on after that, and was done again.
+    expect(parts(told('One.'), told('Two.'))).toEqual(['Count it', 'Two.'])
+    // Claude was told during its turn, of which the user is told by the call alone.
+    const reminder = row(
+      'user',
+      `<system-reminder>\nThis is an automated event.\n\n${told('It has 1.').text}\n</system-reminder>`,
+    )
+    expect(parts(reminder)).toEqual(['Count it', 'It has 1.'])
+    expect(shown([reminder])).toEqual([])
+  })
+})
+
+/** The calls of Claude's by which it keeps what it means to do, each with what came of it, as what they show. */
+const tasks = (...calls: [name: string, input: object, result: object | null, text?: string][]) => {
+  const rows = calls.flatMap(([name, input, result, text = ''], index) => [
+    row('assistant', '', { uses: [{ id: `t${index}`, name, input }] }),
+    ...(result === null
+      ? []
+      : [row('user', '', { results: [{ id: `t${index}`, text, isError: false, result }] })]),
+  ])
+  const [item] = claudeItems(rows, true)
+  const marks = { open: ' ', now: '>', done: 'x', dropped: '-' }
+  return (item?.kind === 'calls' ? item.calls : []).map(({ subject, status: how, parts }) => [
+    subject,
+    ...parts.map((part) =>
+      part.kind === 'todos'
+        ? part.todos.map((todo) => `${marks[todo.status]} ${todo.text}`).join(', ')
+        : `${how}: ${'text' in part ? part.text : part.kind}`,
+    ),
+  ])
+}
+const create = (id: string, subject: string): [string, object, object] => [
+  'TaskCreate',
+  { subject, description: 'At length' },
+  { task: { id, subject } },
+]
+const update = (taskId: string, input: object): [string, object, object] => [
+  'TaskUpdate',
+  { taskId, ...input },
+  { success: true, taskId },
+]
+
+describe('what Claude means to do', () => {
+  it('is all of it at each call that tells of one thing', () => {
+    expect(
+      tasks(
+        create('1', 'Look'),
+        create('2', 'Build'),
+        update('1', { status: 'in_progress' }),
+        update('1', { status: 'completed' }),
+        update('2', { subject: 'Build it' }),
+        update('2', { status: 'deleted' }),
+      ),
+    ).toEqual([
+      ['Look', '  Look'],
+      ['Build', '  Look,   Build'],
+      ['Look', '> Look,   Build'],
+      ['Look', 'x Look,   Build'],
+      ['Build it', 'x Look,   Build it'],
+      ['Build it', 'x Look'],
+    ])
+  })
+
+  it('starts anew once all of it is done', () => {
+    const done = update('1', { status: 'completed' })
+    expect(tasks(create('1', 'Look'), done, create('2', 'Build')).at(-1)).toEqual([
+      'Build',
+      '  Build',
+    ])
+  })
+
+  it('is known by a list of it, or has the number of a thing that nothing names', () => {
+    const listed = [
+      { id: '3', subject: 'Test', status: 'in_progress' },
+      { id: '4', subject: 'Ship', status: 'pending' },
+    ]
+    expect(
+      tasks(
+        update('3', { status: 'completed' }),
+        ['TaskList', {}, { tasks: listed }],
+        ['TaskGet', { taskId: '4' }, { task: listed[1]! }],
+      ),
+    ).toEqual([
+      ['', 'x #3'],
+      ['', '> Test,   Ship'],
+      ['Ship', '> Test,   Ship'],
+    ])
+  })
+
+  it('stays as it was where a call failed, or has yet to be done', () => {
+    const wrong = { success: false, taskId: '9' }
+    expect(
+      tasks(
+        create('1', 'Look'),
+        ['TaskUpdate', { taskId: '9', status: 'completed' }, wrong, 'Task not found'],
+        ['TaskCreate', { subject: 'Build' }, null],
+        update('1', { status: 'completed' }),
+      ),
+    ).toEqual([
+      ['Look', '  Look'],
+      ['', 'failed: Task not found'],
+      ['Build', '  Look,   Build'],
+      ['Look', 'x Look'],
     ])
   })
 })
@@ -129,11 +337,21 @@ const call = (
     true,
   )
 
+/** What came of a command that failed. */
+const failed = (text: string) =>
+  call('Bash', { command: 'npm test' }, { text, isError: true }).parts.slice(1)
+
+/** What there is to see of a search of Claude's that came to `results`. */
+const search = (...results: unknown[]) =>
+  call('WebSearch', { query: 'owls' }, { text: 'Links: […]', result: { results } }).parts
+const pages = (...of: { title: string; url: string }[]) => ({
+  kind: 'pages',
+  pages: of.map(({ title, url }) => ({ title, address: url, excerpt: '' })),
+})
+
 describe('toolCall', () => {
   it('says what it is for on one line', () => {
-    expect(call('Bash', { command: 'ls', description: 'List the files' }).subject).toBe(
-      'List the files',
-    )
+    expect(call('Bash', { command: 'ls', description: 'List the files' }).subject).toBe('ls')
     expect(call('Bash', { command: '\n  ls -la\n  pwd' }).subject).toBe('ls -la')
     expect(call('Grep', { pattern: 'TODO', path: 'src' }).subject).toBe('TODO')
     expect(call('Read', { file_path: '/work/a.ts' })).toMatchObject({
@@ -153,14 +371,48 @@ describe('toolCall', () => {
     }
   })
 
-  it('shows a command and what it printed, without the colors of a terminal', () => {
-    expect(call('Bash', { command: 'ls' }, { text: '\x1b[32ma.txt\x1b[0m\n' }).parts).toEqual([
-      { kind: 'code', text: 'ls', name: 'command.sh' },
-      { kind: 'output', text: 'a.txt', failed: false },
-    ])
+  it('shows a command and what it printed, in the colors of a terminal', () => {
+    const printed = '\x1b[32ma.txt\x1b[0m'
+    expect(call('Bash', { command: 'ls' }, { text: `\x1b[2K\x1b[?25l${printed}\n` }).parts).toEqual(
+      [
+        { kind: 'command', text: 'ls', language: 'sh' },
+        { kind: 'output', text: printed, failed: false },
+      ],
+    )
     expect(
       call('Bash', { command: 'true' }, { text: '(Bash completed with no output)' }).parts,
     ).toHaveLength(1)
+  })
+
+  it('shows what a command is for with it, where Claude says that, and one that it watches as well', () => {
+    const purpose = 'See what fails'
+    const given = { command: 'tail -f a.log', description: purpose }
+    const command = { kind: 'command', text: 'tail -f a.log', language: 'sh', purpose }
+    expect(call('Bash', given, null).parts).toEqual([command])
+    expect(call('PowerShell', given, null).parts).toEqual([{ ...command, language: 'ps1' }])
+    expect(call('Monitor', { ...given, timeout_ms: 1 }, null)).toMatchObject({
+      subject: 'tail -f a.log',
+      parts: [command],
+    })
+    // Not a command, but an address.
+    const socket = { ws: { url: 'wss://a.dev' }, description: 'Deploys' }
+    expect(call('Monitor', socket, null)).toMatchObject({
+      subject: 'Deploys',
+      parts: [inputPart(socket)],
+    })
+  })
+
+  it('tells what a command that failed ended with apart from what it printed', () => {
+    expect(failed('Exit code 1\nIt broke')).toEqual([
+      { kind: 'output', text: 'It broke', failed: true, exit: 1 },
+    ])
+    expect(failed('Exit code 127')).toEqual([{ kind: 'output', text: '', failed: true, exit: 127 }])
+    expect(failed('Command timed out after 2m')).toEqual([
+      { kind: 'output', text: 'Command timed out after 2m', failed: true },
+    ])
+  })
+
+  it('shows what went wrong with how a tool was called', () => {
     expect(
       call(
         'Read',
@@ -240,6 +492,16 @@ describe('toolCall', () => {
     expect(without).not.toHaveProperty('pictures')
   })
 
+  it('leaves out what Claude Code adds to a file for the model, but no line of the file', () => {
+    const note = '<system-reminder>This memory is 3 days old.</system-reminder>'
+    const read = (text: string) => call('Read', { file_path: '/a.md' }, { text }).parts
+    expect(read(`${note}\n1\tone\n2\t${note}`)).toEqual([
+      { kind: 'output', text: `1\tone\n2\t${note}`, failed: false },
+    ])
+    expect(read(note)).toEqual([])
+    expect(call('Bash', { command: 'cat a' }, { text: note }).parts).toHaveLength(2)
+  })
+
   it('shows what the user answered, a plan, a list, and what a subagent was asked and said', () => {
     expect(
       call(
@@ -252,18 +514,56 @@ describe('toolCall', () => {
       subject: 'Plan',
       parts: [{ kind: 'prose', text: '# Plan\n\n1. Look' }],
     })
+    // The line of the call asks it already.
+    expect(call('AskUserQuestion', { questions: [{ question: 'Which?' }] }, null).parts).toEqual([])
     expect(
       call('TodoWrite', {
         todos: [
           { content: 'One', status: 'completed' },
-          { content: 'Two', status: 'pending' },
+          { content: 'Two', status: 'in_progress' },
+          { content: 'Three', status: 'pending' },
         ],
-      }).parts,
-    ).toEqual([{ kind: 'prose', text: '- [x] One\n- [ ] Two' }])
+      }),
+    ).toMatchObject({
+      subject: 'Two',
+      parts: [
+        {
+          kind: 'todos',
+          todos: [
+            { text: 'One', status: 'done' },
+            { text: 'Two', status: 'now' },
+            { text: 'Three', status: 'open' },
+          ],
+        },
+      ],
+    })
     expect(call('Agent', { prompt: 'Look' }, { text: 'Found it' }).parts).toEqual([
       { kind: 'prose', text: 'Look' },
       { kind: 'prose', text: 'Found it' },
     ])
+  })
+
+  it('leaves out what a tool says for Claude around what a subagent answered, or of a skill', () => {
+    const framed = '[Subagent hand-back] The report follows:\n  It has 1 line.\nagentId: x'
+    const content = [{ type: 'text', text: 'It has 1 line.' }]
+    expect(
+      call('Agent', { prompt: 'Look' }, { text: framed, result: { status: 'completed', content } })
+        .parts[1],
+    ).toEqual({ kind: 'prose', text: 'It has 1 line.' })
+    expect(call('Skill', { skill: 'commit' }, { text: 'Launching skill: commit' }).parts).toEqual(
+      [],
+    )
+  })
+
+  it('shows the pages a search found, each once, and what the model says of them', () => {
+    const owls = { title: 'Owls', url: 'https://owls.dev/a' }
+    const bats = { title: 'Bats', url: 'https://bats.dev/' }
+    expect(
+      search({ content: [owls, bats] }, 'Owls hunt at **night**.', { content: [owls] }),
+    ).toEqual([pages(owls, bats), { kind: 'prose', text: 'Owls hunt at **night**.' }])
+    expect(search('<search_query>owls</search_query>')).toEqual([pages()])
+    expect(search('Owls hunt at night.')).toEqual([{ kind: 'prose', text: 'Owls hunt at night.' }])
+    expect(search({ content: [{ title: 'Bad', url: 'file:///etc/hosts' }] })).toEqual([pages()])
   })
 })
 
@@ -288,11 +588,7 @@ const partsOf = (tool: string, input: Record<string, unknown>) => {
   const card = ask(tool, input)
   return card.kind === 'approval' ? card.calls[0]!.parts : null
 }
-const inputPart = (input: object) => ({
-  kind: 'code',
-  text: JSON.stringify(input, null, 2),
-  name: 'input.json',
-})
+const inputPart = (input: object) => ({ kind: 'input', input })
 
 describe('claudeAskCard', () => {
   it('asks to allow a call, and says what allowing it from now on takes in', () => {
@@ -326,7 +622,7 @@ describe('claudeAskCard', () => {
   it('has all of what the call is to do in sight, each once', () => {
     const command = { command: 'npm test', description: 'Run the tests', timeout: 60_000 }
     expect(partsOf('Bash', { ...command, dangerouslyDisableSandbox: true })).toEqual([
-      { kind: 'code', text: 'npm test', name: 'command.sh' },
+      { kind: 'command', text: 'npm test', language: 'sh', purpose: 'Run the tests' },
       inputPart({ dangerouslyDisableSandbox: true }),
     ])
     expect(partsOf('Bash', { ...command, run_in_background: false })).toHaveLength(1)

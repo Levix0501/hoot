@@ -183,6 +183,8 @@ const api: HootApi = {
     ipcRenderer.send(IpcChannel.answerChatView, sessionId, askId, answer),
   listChatViewCommands: (sessionId) =>
     ipcRenderer.invoke(IpcChannel.listChatViewCommands, sessionId),
+  translateThought: (sessionId, text) =>
+    ipcRenderer.invoke(IpcChannel.translateThought, sessionId, text),
   listWorktrees: () => ipcRenderer.invoke(IpcChannel.listWorktrees),
   onWorktreesChanged: (listener) => subscribe(IpcChannel.worktreesChanged, listener),
   onWorktreesRemoved: (listener) => subscribe(IpcChannel.worktreesRemoved, listener),
@@ -276,10 +278,15 @@ const api: HootApi = {
       folder?.worktreePath ?? null,
       file,
     ),
+  openNamedFileInApp: (file) => ipcRenderer.invoke(IpcChannel.openNamedFileInApp, file),
+  revealNamedFile: (file) => ipcRenderer.send(IpcChannel.revealNamedFile, file),
   onFileOpenRequested: (listener) => subscribe(IpcChannel.fileOpenRequested, listener),
   takeFileOpenRequests: () => ipcRenderer.invoke(IpcChannel.takeFileOpenRequests),
   findMarkdownFile: (sessionId, text) =>
     ipcRenderer.invoke(IpcChannel.findMarkdownFile, sessionId, text),
+  findNamedFiles: (sessionId, names) =>
+    ipcRenderer.invoke(IpcChannel.findNamedFiles, sessionId, names),
+  previewNamedFile: (file, line) => ipcRenderer.invoke(IpcChannel.previewNamedFile, file, line),
   listIssues: () => ipcRenderer.invoke(IpcChannel.listIssues),
   createIssue: (issue) => ipcRenderer.invoke(IpcChannel.createIssue, issue),
   updateIssue: (id, changes) => ipcRenderer.invoke(IpcChannel.updateIssue, id, changes),
@@ -315,7 +322,10 @@ const api: HootApi = {
   answerSessionStart: (requestId, answer) =>
     ipcRenderer.send(IpcChannel.answerSessionStart, requestId, answer),
   writeClipboardText: (text) => ipcRenderer.send(IpcChannel.writeClipboardText, text),
+  writeClipboardPicture: (png) => ipcRenderer.invoke(IpcChannel.writeClipboardPicture, png),
+  saveFile: (name, bytes) => ipcRenderer.invoke(IpcChannel.saveFile, name, bytes),
   openExternalLink: (url) => ipcRenderer.send(IpcChannel.openExternalLink, url),
+  siteIcon: (site) => ipcRenderer.invoke(IpcChannel.siteIcon, site),
   typedFileAddress: (text) => ipcRenderer.invoke(IpcChannel.typedFileAddress, text),
   onBrowserOpenRequested: (listener) => subscribe(IpcChannel.browserOpenRequested, listener),
   onBrowserKey: (listener) => subscribe(IpcChannel.browserKey, listener),

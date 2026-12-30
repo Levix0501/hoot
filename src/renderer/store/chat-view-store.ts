@@ -4,6 +4,7 @@ import {
   CHAT_VIEW_ROWS,
   EMPTY_CHAT_VIEW,
   MAX_CHAT_VIEW_ROWS,
+  ROWS_ALONE,
   unsaidNotices,
   withChatViewEvent,
   type ChatViewAnswer,
@@ -15,10 +16,13 @@ import {
 } from '../../shared/chat-view'
 import { isChatPicture, picturesOf, withPictures } from '../../shared/chat-view-pictures'
 import { namesPastedPicture } from '../../shared/claude-conversation'
+import { perFile } from '../../shared/conversation-parts'
 import { messages } from '../../shared/i18n/messages'
 import type { ToolId } from '../../shared/tools'
 import { api } from '../lib/api'
+import { shownFile, type ChatPicture } from '../lib/chat-pictures'
 import { CHAT_READERS } from '../lib/chat-readers'
+import { bytesOf, readPicture } from '../lib/picture-actions'
 import { toast } from '../lib/toast'
 import { droppedPathsText } from '../terminal/dropped-paths'
 import { watchNotices, type NoticeWatch, type TerminalNotices } from '../terminal/terminal-notices'
@@ -28,9 +32,11 @@ import type { UiSession } from './app-store'
 export interface SendingMessage {
   id: number
   text: string
+  /** Whether the agent was at something else as it was sent, which it reads it after. */
+  waits: boolean
 }
 
-/** What an agent warned of in the conversation, which does not keep it. */
+/** A row of the conversation that its agent does not keep. */
 interface AddedRow {
   row: ChatViewRow
   /** The row it came after; `null` where it was the first. */
@@ -46,7 +52,7 @@ export interface ChatView {
   rows: number
   /** The messages sent that are not in the conversation yet, the first first. */
   sending: readonly SendingMessage[]
-  /** What the agent warned of in the conversation, which it does not keep: the rows have it, also once they are told anew. */
+  /** What the agent warned of in the conversation, and where it was done, which it does not keep: the rows have it, also once they are told anew. */
   added: readonly AddedRow[]
   /** What it warned of since the user's last message, in its terminal alone, before the conversation came. */
   said: readonly ChatViewNotice[]
@@ -72,6 +78,9 @@ const MAX_KEPT = 200
 
 /** How long a message that was sent shows as such, where nothing of it comes into the conversation. */
 const ARRIVAL_MS = 1_500
+
+/** How long an agent works at least for the conversation to say so once it is done. */
+const SHORT_MS = 1_000
 
 const NEW_VIEW: ChatView = {
   tool: null,
@@ -197,7 +206,7 @@ function stillSending(sending: readonly SendingMessage[], text: string): readonl
   return sending.toSpliced(Math.max(same, 0), 1)
 }
 
-/** A chat whose conversation was told anew, with what its agent warned of there `before`, each where it came. */
+/** A chat whose conversation was told anew, with what was added to it `before`, each where it came. */
 function withAdded(view: ChatView, before: ChatView): ChatView {
   const { content, added } = view
   const rows = [...(content.rows ?? [])]
@@ -233,9 +242,93 @@ function withSaid(view: ChatView, said: readonly ChatViewNotice[]): ChatView {
   )
 }
 
+/**
+ * The row that says how long an agent worked that is done `now`, but was not
+ * `before`; `null` where that is not known, or nothing to speak of, or
+ * nothing shows of what it did.
+ */
+function endRow(before: ChatViewContent, now: ChatViewContent): ChatViewRow | null {
+  const { status, since, worked, rows } = now
+  if (status !== 'idle' || before.status === 'idle') return null
+  if (worked === null || worked < SHORT_MS) return null
+  const last = rows?.at(-1)
+  if (last === undefined || last.role === 'ended') return null
+  return { id: `ended:${since}`, role: 'ended', text: '', took: worked }
+}
+
+/**
+ * Whether an agent that works, as it did before, was done in between, for too
+ * short a time for that to be told: since when it works, and in which turn,
+ * are others then. Where only the first is, it had asked the user something.
+ */
+function wasDone(
+  { status, since, turn }: ChatViewContent,
+  next: Pick<ChatViewContent, 'status' | 'since' | 'turn'>,
+): boolean {
+  if (status === 'idle' || next.status !== 'busy') return false
+  if (since === null || next.since === since) return false
+  // What a subagent does by itself is of no turn.
+  return next.turn !== turn || (turn === null && status === 'busy')
+}
+
+/** Whether a row tells of what an agent did, rather than of what it was told. */
+function isOwn({ role, level }: ChatViewRow): boolean {
+  return (
+    role === 'assistant' ||
+    role === 'thought' ||
+    role === 'stopped' ||
+    role === 'compacted' ||
+    level !== undefined
+  )
+}
+
+/**
+ * How many of `rows`, told as an agent was done or after, are of the turn
+ * that is over: all up to the last of its own, as it can have read a message
+ * in that turn, but begins another with one that waited for it to be done,
+ * or with what it is told by itself, as that a subagent finished.
+ */
+function rowsOver(rows: readonly ChatViewRow[]): number {
+  return rows.findLastIndex(isOwn) + 1
+}
+
+function rowsEvent(rows: ChatViewRow[]): ChatViewEvent {
+  return { type: 'rows', rows, reset: false, earlier: false }
+}
+
+/**
+ * A chat told `event`, whose last row says that its agent was done, with what
+ * is still of that turn before that: an agent can be done before the last it
+ * wrote is in the conversation, and what it warned of in its terminal is read
+ * there a little later. `null` where nothing is.
+ */
+function withLate(view: ChatView, event: ChatViewEvent): ChatView | null {
+  const { content, added } = view
+  const end = content.rows?.at(-1)
+  if (content.status !== 'idle' || end?.role !== 'ended') return null
+  const before: ChatView = {
+    ...view,
+    content: { ...content, rows: content.rows!.slice(0, -1) },
+    added: added.filter(({ row }) => row !== end),
+  }
+  const ended: ChatViewEvent = { type: 'warned', row: end }
+  if (event.type === 'warned') return [event, ended].reduce(withEvent, before)
+  if (event.type !== 'rows' || event.reset) return null
+  const over = rowsOver(event.rows)
+  if (over === 0) return null
+  const [late, next] = [event.rows.slice(0, over), event.rows.slice(over)]
+  return [rowsEvent(late), ended, rowsEvent(next)].reduce(withEvent, before)
+}
+
 /** What the window has of a chat once `event` is told. */
 export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
   if (event.type === 'available') return { ...NEW_VIEW, tool: event.tool, rows: view.rows }
+  if (event.type === 'state' && wasDone(view.content, event)) {
+    const done = { ...event, status: 'idle', turn: null } as const
+    return [done, event].reduce(withEvent, view)
+  }
+  const late = withLate(view, event)
+  if (late !== null) return late
   const next: ChatView = {
     ...view,
     content: withChatViewEvent(view.content, event),
@@ -245,7 +338,30 @@ export function withEvent(view: ChatView, event: ChatViewEvent): ChatView {
     const after = view.content.rows?.at(-1)?.id ?? null
     return { ...next, added: [...view.added, { row: event.row, after }] }
   }
+  const end = endRow(view.content, next.content)
+  // The agent does not keep it, no more than what it warns of.
+  if (end !== null) return withEvent(next, { type: 'warned', row: end })
   return event.type === 'rows' && event.reset ? withSaid(withAdded(next, view), view.said) : next
+}
+
+/**
+ * What is told at once of a chat, in the order it came: that the agent was
+ * done is told after the rows there are by then, and so after a message that
+ * waited for it, which another turn begins with.
+ */
+function inOrder(view: ChatView, events: readonly ChatViewEvent[]): readonly ChatViewEvent[] {
+  const { content } = view
+  const state = events.find((event) => event.type === 'state')
+  const told = events.filter((event) => event.type === 'rows')
+  if (state === undefined || told.some(({ reset }) => reset)) return events
+  const isDone = content.status !== 'idle' && state.status === 'idle'
+  if (!isDone && !wasDone(content, state)) return events
+  const rows = told.flatMap((event) => event.rows)
+  const over = rowsOver(rows)
+  if (over === rows.length) return events
+  const done = { ...state, status: 'idle', turn: null } as const
+  const others = events.filter((event) => event.type !== 'rows')
+  return [rowsEvent(rows.slice(0, over)), done, rowsEvent(rows.slice(over)), ...others]
 }
 
 /** What the window has of a chat once its agent's terminal shows other things it warns of. */
@@ -259,7 +375,7 @@ const watches = new Map<string, NoticeWatch>()
 
 /** Takes in what the main process tells of a session's chat. */
 function takeEvents(sessionId: string, events: readonly ChatViewEvent[]): void {
-  changeView(sessionId, (view) => events.reduce(withEvent, view))
+  changeView(sessionId, (view) => inOrder(view, events).reduce(withEvent, view))
   for (const event of events) {
     if (event.type === 'available') watches.get(sessionId)?.follow(event.tool)
   }
@@ -269,11 +385,13 @@ function takeEvents(sessionId: string, events: readonly ChatViewEvent[]): void {
   if (connected && showsChat(state, sessionId)) openChat(sessionId)
 }
 
-/** Has the chat of a session show what its agent warns of in its terminal alone. */
+/** Has the chat of a session show what its agent says in its terminal alone. */
 export function watchTerminal(sessionId: string, terminal: Terminal): void {
-  const watch = watchNotices(terminal, (notices) => {
-    changeView(sessionId, (view) => withNotices(view, notices))
-  })
+  const watch = watchNotices(
+    terminal,
+    (notices) => changeView(sessionId, (view) => withNotices(view, notices)),
+    (tokens) => changeView(sessionId, (view) => withEvent(view, { type: 'written', tokens })),
+  )
   watches.set(sessionId, watch)
   watch.follow(useChatViews.getState().views[sessionId]?.tool ?? null)
 }
@@ -294,10 +412,10 @@ export function startChatViews(): void {
   void api
     .listChatViews()
     .then((views) => {
-      for (const [sessionId, { tool, status, waitingFor, turn, asks }] of Object.entries(views)) {
+      for (const [sessionId, { tool, asks, ...state }] of Object.entries(views)) {
         takeEvents(sessionId, [
           { type: 'available', tool },
-          { type: 'state', status, waitingFor, turn },
+          { type: 'state', ...state },
           { type: 'asks', asks },
         ])
       }
@@ -365,7 +483,7 @@ export function showChat(sessionId: string, chat: boolean): void {
     api.closeChatView(sessionId)
     changeView(sessionId, (view) => ({
       ...view,
-      content: { ...view.content, rows: null, answer: null, queued: [] },
+      content: { ...view.content, ...ROWS_ALONE, rows: null },
       sending: [],
     }))
   }
@@ -404,19 +522,42 @@ export function toggleChat(sessionId: string): void {
 export async function addChatFiles(sessionId: string, files: readonly File[]): Promise<void> {
   const paths: string[] = []
   for (const file of files) {
-    const path = api.pathForFile(file)
-    if (path !== '') {
-      paths.push(path)
-      continue
-    }
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      paths.push(await api.addChatViewPicture(sessionId, file.type, bytes))
-    } catch (error) {
-      console.error('Could not save a pasted picture:', error)
-      toast.error(messages().issues.couldNotAddPicture)
-    }
+    const path = api.pathForFile(file) || (await savedPicture(sessionId, async () => file))
+    if (path !== null) paths.push(path)
   }
+  addPaths(sessionId, paths)
+}
+
+/** The files that a session's agent read or changed, by the paths its tools were given. */
+export function filesInChat(sessionId: string): string[] {
+  const { tool, content } = useChatViews.getState().views[sessionId] ?? NEW_VIEW
+  if (tool === null) return []
+  return CHAT_READERS[tool]
+    .items(content.rows ?? [], false)
+    .flatMap((item) => (item.kind === 'calls' ? item.calls.flatMap(perFile) : []))
+    .flatMap(({ file }) => file ?? [])
+}
+
+/** Adds a picture of a chat to the message the user is writing, as it shows. */
+export async function addChatPicture(sessionId: string, picture: ChatPicture): Promise<void> {
+  const path = shownFile(picture) ?? (await savedPicture(sessionId, () => readPicture(picture)))
+  if (path !== null) addPaths(sessionId, [path])
+}
+
+/** The path of the file a picture that is in none is saved in for a session's agent; `null` where it cannot be. */
+async function savedPicture(sessionId: string, read: () => Promise<Blob>): Promise<string | null> {
+  try {
+    const picture = await read()
+    return await api.addChatViewPicture(sessionId, picture.type, await bytesOf(picture))
+  } catch (error) {
+    console.error('Could not add a picture:', error)
+    toast.error(messages().issues.couldNotAddPicture)
+    return null
+  }
+}
+
+/** Adds files by their paths to the message the user is writing (see `addChatFiles`). */
+function addPaths(sessionId: string, paths: readonly string[]): void {
   chatField(sessionId)?.focus()
   const others = paths.filter((path) => !isChatPicture(path))
   const text = droppedPathsText(others, api.droppedPathQuoting)
@@ -438,7 +579,10 @@ export function sendChatMessage(sessionId: string): void {
   if (text === '') return
   const id = (lastMessage += 1)
   setChatDraft(sessionId, '')
-  changeView(sessionId, (view) => ({ ...view, sending: [...view.sending, { id, text }] }))
+  changeView(sessionId, (view) => {
+    const waits = view.content.status !== 'idle' || view.sending.length > 0
+    return { ...view, sending: [...view.sending, { id, text, waits }] }
+  })
   const arrived = () =>
     changeView(sessionId, (view) => ({
       ...view,

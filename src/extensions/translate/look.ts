@@ -2,7 +2,7 @@
  * How what is shown over a page looks: as Hoot's own popovers do (see src/renderer/index.css), in
  * the colors of the system rather than of the page.
  */
-import { Cancel01Icon, Copy01Icon, LanguagesIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { AiTranslateIcon, Cancel01Icon, Copy01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 
 /** The styles of what it is on. */
 export const SURFACE = `
@@ -57,7 +57,7 @@ export const ICONS = {
   check: Tick02Icon,
   copy: Copy01Icon,
   cross: Cancel01Icon,
-  languages: LanguagesIcon,
+  languages: AiTranslateIcon,
 }
 
 export function icon(name: keyof typeof ICONS): SVGElement {

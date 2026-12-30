@@ -637,6 +637,8 @@ export interface AppState {
    * one that cannot start says why and goes.
    */
   newTerminalSession(projectRoot: string, worktreePath: string | null): void
+  /** Does the same in the folder of a session, beside it. Gives the new one's id, or `null` where none can start there. */
+  newTerminalBeside(sessionId: string): string | null
   /**
    * Opens a saved session the main process just made, as for the New Worktree
    * dialog, showing its page, or with `show: false`, starting its agent alone.
@@ -771,9 +773,20 @@ export interface AppState {
    * folder's row of tabs (see `openTab`), or shows it in the pane it is open
    * in; its editor takes the keyboard focus with `focus`. With `paneId`, as
    * from the new tab that pane shows, it opens there instead, from another
-   * pane too. For `CHATS_FOLDER`, that row is the one of no folder.
+   * pane too. For `CHATS_FOLDER`, that row is the one of no folder. A text
+   * file shows from the line numbered `line`, where one is given.
    */
-  openFile(folder: PanelFolder, path: string, options: { focus: boolean; paneId?: string }): void
+  openFile(
+    folder: PanelFolder,
+    path: string,
+    options: { focus: boolean; paneId?: string; line?: number },
+  ): void
+  /**
+   * Opens a file that a session names, by its full path, on the right of the
+   * session's row, at `line` where one is given (see
+   * `HootApi.openNamedFile`). Says so where it is no longer there.
+   */
+  openNamedFile(sessionId: string, file: string, line?: number): Promise<void>
   /**
    * Opens the dialog that opens a file of a folder: in the pane `paneId`,
    * whose new tab it takes the place of, or without one, where a file opens
@@ -796,6 +809,8 @@ export interface AppState {
    * else a new one (see `openBrowser`).
    */
   openPage(folder: PanelFolder, url: string): void
+  /** Opens a page that a session links to on the right of the session's row (see `openPage`). */
+  openLinkedPage(sessionId: string, url: string): void
   /**
    * Opens a web page beside a session for hoot, in a tab of the focused pane
    * of the session's row; or finds the browser tab of the session's folder at
@@ -2515,20 +2530,6 @@ export const useAppStore = create<AppState>()((set, get) => {
    */
   const placeInRow = (id: string) => set((state) => withPageShown(state, sessionPage(id)))
 
-  /**
-   * Opens a Markdown file that a session's terminal names, by its full path,
-   * on the right of the session's row (see `HootApi.openNamedFile`).
-   */
-  const openNamedFile = async (id: string, file: string) => {
-    const session = findSession(id)
-    if (session === undefined) return
-    const folder = sessionFolder(session)
-    const path = await api.openNamedFile(folder, file)
-    if (path === null) return
-    placeInRow(id)
-    get().openFile(folder, path, { focus: true })
-  }
-
   /** Creates a session's terminal, wired to the session's process. */
   const openTerminal = (
     id: string,
@@ -2567,15 +2568,13 @@ export const useAppStore = create<AppState>()((set, get) => {
         ...(!remote && {
           markdownFiles: {
             find: (name: string) => api.findMarkdownFile(id, name),
-            open: (file: string) => void openNamedFile(id, file),
+            open: (file: string) => void get().openNamedFile(id, file),
           },
         }),
         // A link to a server the session's programs started opens beside it.
         openInHoot: (link: string, address: string) => {
-          const session = findSession(id)
-          if (session === undefined || !isLoopbackLink(link)) return false
-          placeInRow(id)
-          get().openPage(sessionFolder(session), address)
+          if (findSession(id) === undefined || !isLoopbackLink(link)) return false
+          get().openLinkedPage(id, address)
           return true
         },
         arrivedAt: () => arrivals.get(id)?.[0] ?? Date.now(),
@@ -4496,6 +4495,15 @@ export const useAppStore = create<AppState>()((set, get) => {
       addSession(projectRoot, 'shell', worktreePath)
     },
 
+    newTerminalBeside(sessionId) {
+      const session = findSession(sessionId)
+      if (session === undefined) return null
+      const { projectRoot, worktreePath } = session
+      if (refusedWhileDeleting(worktreePath, messages().common.couldNotStartSession)) return null
+      placeInRow(sessionId)
+      return addSession(projectRoot, 'shell', worktreePath)
+    },
+
     async mergeWorktree(projectRoot, worktreePath, agentId, { show = true } = {}) {
       const name = worktreeName(projectRoot, worktreePath)
       if (refusedWhileDeleting(worktreePath, messages().worktrees.couldNotMerge(name))) return
@@ -4951,7 +4959,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       useFilesStore.getState().renameTabs(key, renames)
     },
 
-    openFile(folder, path, { focus, paneId }) {
+    openFile(folder, path, { focus, paneId, line }) {
       if (path === '' || isFolderPath(path)) return
       const strip = tabStrip(folder)
       const key = folderKey(folder)
@@ -4975,6 +4983,20 @@ export const useAppStore = create<AppState>()((set, get) => {
       const layout = layoutIn(get(), strip)
       const moved = from !== null && layout !== null && paneOf(layout, tab) !== from
       if (focus && moved) focusMovedEditor(tab)
+      if (focus && line !== undefined) focusEditor(key, path, line)
+    },
+
+    async openNamedFile(sessionId, file, line) {
+      const session = findSession(sessionId)
+      if (session === undefined) return
+      const folder = sessionFolder(session)
+      const path = await api.openNamedFile(folder, file)
+      if (path === null) {
+        toast.error(messages().files.missing)
+        return
+      }
+      placeInRow(sessionId)
+      get().openFile(folder, path, { focus: true, line })
     },
 
     startOpeningFile(folder, paneId) {
@@ -4993,6 +5015,13 @@ export const useAppStore = create<AppState>()((set, get) => {
       const open = openAt(folder, url)
       if (open !== undefined) get().selectTab(tabStrip(folder), browserTab(open.id))
       else get().openBrowser(folder, url, { focus: true })
+    },
+
+    openLinkedPage(sessionId, url) {
+      const session = findSession(sessionId)
+      if (session === undefined) return
+      placeInRow(sessionId)
+      get().openPage(sessionFolder(session), url)
     },
 
     openBesideSession(sessionId, url) {

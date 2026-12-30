@@ -9,7 +9,7 @@ import {
   type ModelCatalogs,
   type Provider,
 } from '../../shared/providers'
-import { writesIssues } from '../../shared/tools'
+import { writesIssues, type WriterToolId } from '../../shared/tools'
 import { openCodeModelRef } from '../providers/opencode-config'
 import type { ClaudeWriterAgent } from './claude-writer'
 import type { WriterModel } from './issue-writer'
@@ -51,7 +51,7 @@ export type WriterAgent =
  * chat shows, for a provider that offers no model.
  */
 function openCodeWriterModel(
-  agent: Agent,
+  agent: Pick<Agent, 'model' | 'effort'>,
   provider: Provider,
   catalogs: ModelCatalogs,
 ): WriterModel {
@@ -69,6 +69,31 @@ function openCodeWriterModel(
           format,
         )
   return { providerID: ref.slice(0, slash), id, variant }
+}
+
+/** What an agent runs on its provider, as a session of it starts. */
+export type AgentRun = Pick<Agent, 'model' | 'effort' | 'modelMap'> & {
+  harness: WriterToolId
+  /** For Claude Code, whether it runs its own models for the roles not mapped (see `leavesRolesToClaude`). */
+  leavesRoles: boolean
+}
+
+/** What runs as `run` says on `provider`, as the chat runs it (see `WriterAgent`). Throws where that offers no model. */
+export function writerAgentOn(
+  { harness, model, effort, modelMap, leavesRoles }: AgentRun,
+  provider: Provider,
+  catalogs: ModelCatalogs,
+): WriterAgent {
+  switch (harness) {
+    case 'opencode':
+      return { harness, model: openCodeWriterModel({ model, effort }, provider, catalogs) }
+    case 'claude':
+      return { harness, agent: { provider, model, effort, modelMap, leavesRoles } }
+    case 'codex':
+    case 'pi':
+    case 'antigravity':
+      return { harness, agent: { provider, model, effort } }
+  }
 }
 
 /**
@@ -95,24 +120,12 @@ export function writerAgent(
   if (provider === undefined || !canRun(provider, harness)) {
     throw new Error(messages().tasks.writer.providerGone)
   }
-  const agent = { ...own, effort: effortOf(own, provider) }
-  switch (harness) {
-    case 'opencode':
-      return { harness, model: openCodeWriterModel(agent, provider, catalogs) }
-    case 'claude':
-      return {
-        harness,
-        agent: {
-          provider,
-          model: agent.model,
-          effort: agent.effort,
-          modelMap: agent.modelMap,
-          leavesRoles: leavesRolesToClaude(provider, agent.model, catalogs),
-        },
-      }
-    case 'codex':
-    case 'pi':
-    case 'antigravity':
-      return { harness, agent: { provider, model: agent.model, effort: agent.effort } }
+  const run: AgentRun = {
+    harness,
+    model: own.model,
+    effort: effortOf(own, provider),
+    modelMap: own.modelMap,
+    leavesRoles: leavesRolesToClaude(provider, own.model, catalogs),
   }
+  return writerAgentOn(run, provider, catalogs)
 }

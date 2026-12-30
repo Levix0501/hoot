@@ -1,14 +1,20 @@
 import { basename } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import type {
-  ChatViewAnswer,
-  ChatViewAsk,
-  ChatViewCommand,
-  ChatViewEvent,
-  ChatViewRow,
-  ChatViewSendResult,
-  ChatViewStatus,
+import {
+  eventsAfterRows,
+  NOTHING_AFTER_ROWS,
+  type AfterRows,
+  type ToldAfterRows,
+} from '../../shared/after-rows'
+import {
+  ROWS_ALONE,
+  type ChatViewAnswer,
+  type ChatViewAsk,
+  type ChatViewCommand,
+  type ChatViewEvent,
+  type ChatViewRow,
+  type ChatViewSendResult,
 } from '../../shared/chat-view'
 import { picturesOf } from '../../shared/chat-view-pictures'
 import { fieldsOf, listOf, textOf, type Fields } from '../../shared/conversation-parts'
@@ -16,12 +22,14 @@ import type { ChatViewState } from '../../shared/ipc'
 import {
   openCodeAgentName,
   openCodeAnswers,
+  openCodeCallRow,
   openCodeMessageText,
   openCodePermission,
   openCodePictures,
   openCodeQuestions,
   openCodeRows,
   openCodeTextRow,
+  type OpenCodeText,
 } from '../../shared/opencode-conversation'
 import type { ProgramState } from '../../shared/program-status'
 import type { OpenCodeAttachment } from '../../shared/pty-protocol'
@@ -29,6 +37,7 @@ import type { OpenCodeServer } from '../providers/opencode-config'
 import { pastedRequest } from '../worktrees/worktree-merges'
 import type { OpenCodeConnection, OpenCodeListener } from './opencode-client'
 import {
+  isCompacting,
   lightMessage,
   shownMessages,
   withOpenCodeEvent,
@@ -36,14 +45,7 @@ import {
   type OpenCodeEvent,
 } from './opencode-messages'
 import type { OpenCodeShown } from './opencode-plugin'
-import {
-  commandOf,
-  eventsAfterRows,
-  pictureIn,
-  type ChatPicture,
-  type SessionChats,
-  type ToldAfterRows,
-} from './session-chats'
+import { commandOf, pictureIn, type ChatPicture, type SessionChats } from './session-chats'
 
 /** How many messages of a conversation are read at a time. */
 const MESSAGES = 100
@@ -61,6 +63,9 @@ const BEGUN_MS = 3_000
 /** The one command of the terminal's own that the server takes as well, as OpenCode describes it. */
 const COMPACT: ChatViewCommand = { name: 'compact', description: 'Compact session' }
 
+/** What the server tells of a text being written: the kind of it, and whether it is begun with, goes on or is over. */
+const TEXT_EVENT = /^session\.(text|reasoning)\.(started|delta|ended)$/
+
 /** What MCP servers ask is of no conversation: it is asked in all of its folder's. */
 const ANY_CONVERSATION = 'global'
 
@@ -69,6 +74,17 @@ interface Conversation {
   /** The one whose subagent's it is; `null` for one of the user's. */
   parent: string | null
   agent: unknown
+}
+
+/** A text that is being written. */
+interface Written {
+  conversation: string
+  kind: OpenCodeText
+  /** The row it is to be (see `openCodeTextRow`). */
+  row: string
+  text: string
+  /** Since when, in milliseconds since the Unix epoch. */
+  began: number
 }
 
 /** A server, with the sessions whose terminals are windows of it. */
@@ -81,8 +97,12 @@ interface Host {
   held: OpenCodeEvent[]
   /** The conversations that run, each with what its turn goes by. */
   running: Map<string, string>
-  /** The texts being written, by the rows they are to be (see `openCodeTextRow`). */
-  readonly writing: Map<string, { conversation: string; text: string }>
+  /** The texts being written, by their rows. */
+  readonly writing: Map<string, Written>
+  /** The calls that wait to be allowed, each by its row (see `openCodeCallRow`), by what they are asked for in. */
+  readonly asked: Map<string, string>
+  /** When the user answered for a call, by its row. */
+  readonly answered: Map<string, number>
   readonly conversations: Map<string, Conversation>
 }
 
@@ -117,8 +137,6 @@ interface Page {
   told: ToldAfterRows & {
     read: OpenCodeConversation | null
     rows: readonly ChatViewRow[] | null
-    /** The first of the texts being written, by its row. */
-    writing: string | undefined
   }
 }
 
@@ -138,7 +156,7 @@ interface Link {
   /** How many rows the window wants of the conversation; `null` while it does not show it. */
   rows: number | null
   page: Page | null
-  told: { status: ChatViewStatus; turn: string | null; asks: ChatViewAsk[] }
+  told: Pick<ChatViewState, 'status' | 'since' | 'turn' | 'compacting' | 'asks'>
 }
 
 export interface OpenCodeChatsOptions {
@@ -153,7 +171,13 @@ export interface OpenCodeChatsOptions {
   tell(sessionId: string, events: ChatViewEvent[]): void
 }
 
-const NOTHING_TOLD: Link['told'] = { status: 'idle', turn: null, asks: [] }
+const NOTHING_TOLD: Link['told'] = {
+  status: 'idle',
+  since: null,
+  turn: null,
+  compacting: false,
+  asks: [],
+}
 
 function pathOf(conversation: string): string {
   return `/api/session/${encodeURIComponent(conversation)}`
@@ -227,7 +251,7 @@ export class OpenCodeChats implements SessionChats {
         .filter(({ host }) => host.connection !== null)
         .map((link) => [
           link.sessionId,
-          { tool: 'opencode', waitingFor: null, ...this.stateOf(link) },
+          { tool: 'opencode', waitingFor: null, since: link.told.since, ...this.stateOf(link) },
         ]),
     )
   }
@@ -247,6 +271,8 @@ export class OpenCodeChats implements SessionChats {
       held: [],
       running: new Map(),
       writing: new Map(),
+      asked: new Map(),
+      answered: new Map(),
       conversations: new Map(),
     }
     const link: Link = {
@@ -517,7 +543,7 @@ export class OpenCodeChats implements SessionChats {
       for (const link of host.links) this.take(link, event)
     }
     // What is being written comes in many small pieces.
-    const isWritten = events.every(({ type }) => type === 'session.text.delta')
+    const isWritten = events.every(({ type }) => TEXT_EVENT.exec(type)?.[2] === 'delta')
     for (const link of host.links) {
       const { page } = link
       if (!isWritten) this.update(link)
@@ -528,10 +554,9 @@ export class OpenCodeChats implements SessionChats {
   }
 
   /** Takes in what Hoot keeps of all conversations of a server. */
-  private note(host: Host, { id, type, data }: OpenCodeEvent): void {
-    const { running, writing, conversations } = host
+  private note(host: Host, { id, type, created, data }: OpenCodeEvent): void {
+    const { running, writing, asked, answered, conversations } = host
     const conversation = textOf(data.sessionID)
-    const row = openCodeTextRow(data.assistantMessageID, data.ordinal)
     const stopWriting = (is: (conversation: string, row: string) => boolean) => {
       for (const [each, text] of writing) if (is(text.conversation, each)) writing.delete(each)
     }
@@ -561,17 +586,28 @@ export class OpenCodeChats implements SessionChats {
       case 'session.step.failed':
         stopWriting((_, each) => each.startsWith(`${textOf(data.assistantMessageID)}/`))
         return
-      case 'session.text.started':
-        writing.set(row, { conversation, text: '' })
-        return
-      case 'session.text.delta': {
-        // Not one Hoot has not seen the start of, which shows once it is written.
-        const text = writing.get(row)
-        if (text !== undefined) text.text += textOf(data.delta)
+      case 'permission.asked': {
+        const { id: request, call } = pendingOf('permission', data)
+        asked.set(request, openCodeCallRow(call.message, call.id))
         return
       }
-      case 'session.text.ended':
-        writing.delete(row)
+      case 'permission.replied': {
+        const request = textOf(data.requestID)
+        const call = asked.get(request)
+        if (call !== undefined) answered.set(call, created)
+        asked.delete(request)
+        return
+      }
+    }
+    const [, kind, what] = TEXT_EVENT.exec(type) ?? []
+    if (kind !== 'text' && kind !== 'reasoning') return
+    const row = openCodeTextRow(data.assistantMessageID, kind, data.ordinal)
+    if (what === 'started') writing.set(row, { conversation, kind, row, text: '', began: created })
+    else if (what === 'ended') writing.delete(row)
+    else {
+      // Not one Hoot has not seen the start of, which shows once it is written.
+      const written = writing.get(row)
+      if (written !== undefined) written.text += textOf(data.delta)
     }
   }
 
@@ -715,13 +751,14 @@ export class OpenCodeChats implements SessionChats {
   }
 
   /** What a session does, and what the user is asked. */
-  private stateOf({ host, conversation, page }: Link): Link['told'] {
+  private stateOf({ host, conversation, page }: Link): Omit<Link['told'], 'since'> {
     const { running } = host
     const turn = conversation === null ? null : (running.get(conversation) ?? null)
     const asks = (page?.asks ?? []).filter(({ isOpen }) => isOpen)
     const runs = turn !== null || [...running.keys()].some((id) => isWithin(host, id, conversation))
     const status = asks.length > 0 ? 'waiting' : runs ? 'busy' : 'idle'
-    return { status, turn, asks: asks.flatMap(({ ask }) => ask ?? []) }
+    const compacting = page !== null && isCompacting(page.read)
+    return { status, turn, compacting, asks: asks.flatMap(({ ask }) => ask ?? []) }
   }
 
   /** Tells the window of a session what is new. */
@@ -729,41 +766,42 @@ export class OpenCodeChats implements SessionChats {
     const { host, page, told } = link
     if (host.connection === null || (page !== null && page.held !== null)) return
     const events = page === null ? [] : this.pageEvents(link, page)
-    const { status, turn, asks } = this.stateOf(link)
-    if (status !== told.status || turn !== told.turn) {
-      events.push({ type: 'state', status, waitingFor: null, turn })
+    const { status, turn, compacting, asks } = this.stateOf(link)
+    // Not in another turn, which a subagent can go on before and after.
+    const isSameTurn = turn === told.turn || turn === null || told.turn === null
+    const goesOn = status === told.status && isSameTurn
+    // What it was at before Hoot looked, it can have been for long.
+    const since = goesOn || told === NOTHING_TOLD ? told.since : Date.now()
+    if (!goesOn || turn !== told.turn || compacting !== told.compacting) {
+      events.push({ type: 'state', status, since, waitingFor: null, turn, compacting })
     }
     if (asks.length !== told.asks.length || asks.some((ask, at) => ask !== told.asks[at])) {
       events.push({ type: 'asks', asks })
     }
-    link.told = { status, turn, asks }
+    link.told = { status, since, turn, compacting, asks }
     if (events.length > 0) this.options.tell(link.sessionId, events)
   }
 
   /** What is new in a conversation. */
   private pageEvents(link: Link, page: Page): ChatViewEvent[] {
-    const { writing } = link.host
+    const { writing, answered } = link.host
     const { read, told, earlier } = page
     const events: ChatViewEvent[] = []
     if (read !== told.read) {
-      const rows = openCodeRows(shownMessages(read), (row) => writing.has(row))
+      const rows = openCodeRows(shownMessages(read), (row) => writing.has(row)).map((row) =>
+        onceAnswered(row, answered),
+      )
       const event = rowsEvent(told.rows, rows, earlier)
       if (event !== null) events.push(event)
       // The window forgets the rest with the rows it had.
-      if (event?.reset === true) Object.assign(told, { answer: null, queued: [] })
+      if (event?.reset === true) Object.assign(told, ROWS_ALONE)
       Object.assign(told, { read, rows })
     }
-    const texts = [...writing].filter(([, text]) => text.conversation === page.conversation)
-    const first = texts[0]?.[0]
-    if (first !== told.writing && told.answer !== null) {
-      // The one before is among the rows now.
-      events.push(...eventsAfterRows(told, '', told.queued, () => 0))
-    }
-    told.writing = first
-    const answer = texts
-      .map(([, { text }]) => text)
-      .filter((text) => text.trim() !== '')
-      .join('\n\n')
+    const written = [...writing.values()].filter(
+      ({ conversation }) => conversation === page.conversation,
+    )
+    const thought = written.findLast(({ kind }) => kind === 'reasoning') ?? null
+    const texts = written.filter(({ kind, text }) => kind === 'text' && text.trim() !== '')
     const now = Date.now()
     const waiting = read.inbox
       .filter(({ type }) => type === 'user')
@@ -774,8 +812,17 @@ export class OpenCodeChats implements SessionChats {
     const queued = waiting.filter(({ shows }) => shows <= now).map(({ text }) => text)
     const next = Math.min(...waiting.map(({ shows }) => shows).filter((at) => at > now))
     if (Number.isFinite(next)) this.later(link, page, next - now)
-    events.push(...eventsAfterRows(told, answer, queued, () => (this.lastId += 1)))
-    return events
+    const after: AfterRows = {
+      thought: thought && { id: thought.row, text: thought.text, began: thought.began },
+      answer:
+        texts.length === 0
+          ? null
+          : { key: texts[0]!.row, text: texts.map(({ text }) => text).join('\n\n') },
+      // One is among the rows as soon as the agent begins to write it.
+      calls: [],
+      queued,
+    }
+    return [...events, ...eventsAfterRows(told, after)]
   }
 
   /** Has the window told what is new in so long, unless it is sooner anyway. */
@@ -811,7 +858,7 @@ export class OpenCodeChats implements SessionChats {
       held: [],
       asks: [],
       timer: null,
-      told: { read: null, rows: null, answer: null, writing: undefined, queued: [] },
+      told: { read: null, rows: null, ...NOTHING_AFTER_ROWS },
     }
     link.page = page
     try {
@@ -884,6 +931,15 @@ export class OpenCodeChats implements SessionChats {
       const next = encodeURIComponent(textOf(fieldsOf(cursor).next))
       from = `${path}?limit=${MESSAGES}&cursor=${next}`
     }
+  }
+}
+
+/** A row with each call as of when the user `answered` for it: how long they took is not how long it did. */
+function onceAnswered(row: ChatViewRow, answered: ReadonlyMap<string, number>): ChatViewRow {
+  if (row.uses?.some(({ id }) => answered.has(id)) !== true) return row
+  return {
+    ...row,
+    uses: row.uses.map((use) => ({ ...use, began: answered.get(use.id) ?? use.began })),
   }
 }
 

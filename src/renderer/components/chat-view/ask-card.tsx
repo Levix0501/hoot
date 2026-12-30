@@ -1,20 +1,27 @@
-import { Fragment, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type {
   AlwaysAllowed,
   AskCard as Ask,
   AskedQuestion,
   ChatViewAnswer,
+  ToolCall,
 } from '../../../shared/chat-view'
+import { firstLine } from '../../../shared/conversation-parts'
+import { callSubject, pathIn } from '../../lib/call-words'
 import { rich, useMessages } from '../../lib/messages'
 import { isSubmitKey } from '../../lib/shortcuts'
+import { cn } from '../../lib/utils'
 import { SubmitKeys } from '../submit-hint'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
 import { Input } from '../ui/input'
 import { Kbd } from '../ui/kbd'
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group'
+import { useArrival } from './arrivals'
+import { CARD_FRAME, Scrolls } from './card'
 import { Prose } from './prose'
-import { callSubject, pathIn, ToolIcon, ToolParts } from './tool-calls'
+import { StepIcon } from './step-icon'
+import { WholeParts } from './tool-parts'
 
 /**
  * What the agent asks: what `children` say of it, and under them the ways to
@@ -48,6 +55,7 @@ function Card({
   }
   return (
     <div
+      ref={useArrival(useId())}
       role="group"
       tabIndex={-1}
       className="flex max-h-[min(36rem,70vh)] flex-col overflow-hidden rounded-xl border bg-background shadow-sm outline-none"
@@ -57,7 +65,7 @@ function Card({
     >
       {children && (
         <div className="-mb-2 flex min-h-0 flex-col gap-3 overflow-y-auto pl-4 scrollbar-pr-4 fade-y-3 before:-mb-2 after:-mt-3">
-          {children}
+          <Scrolls value>{children}</Scrolls>
         </div>
       )}
       <div
@@ -86,6 +94,13 @@ function Card({
       </div>
     </div>
   )
+}
+
+/** What a call the user is to allow is for, but for a command, which the card under it has. */
+function askedSubject(call: ToolCall, folder: string): string {
+  const command = call.parts.find((part) => part.kind === 'command')
+  const isOnCard = command !== undefined && firstLine(command.text) === call.subject
+  return isOnCard ? '' : callSubject(call, folder)
 }
 
 /** What allowing it from now on takes in, as its button says it. */
@@ -140,10 +155,10 @@ function ApprovalCard({
       {calls.map((call, index) => (
         <Fragment key={call.id}>
           <div className="flex min-w-0 gap-2 text-sm">
-            <ToolIcon name={call.name} className="mt-0.5 text-muted-foreground" />
+            <StepIcon step={call} className="mt-0.5 size-4 text-muted-foreground" />
             <span className="shrink-0 font-medium">{call.name}</span>
             <span className="min-w-0 wrap-anywhere text-muted-foreground" data-user-text="">
-              {callSubject(call, folder)}
+              {askedSubject(call, folder)}
             </span>
             {index === 0 && agent !== null && (
               <span className="ml-auto shrink-0 text-xs/5 text-muted-foreground" data-user-text="">
@@ -151,7 +166,10 @@ function ApprovalCard({
               </span>
             )}
           </div>
-          <ToolParts parts={call.parts} />
+          {call.parts.length > 0 && (
+            // As high as all of it, so that the card scrolls.
+            <WholeParts call={call} className={cn('shrink-0', CARD_FRAME)} />
+          )}
         </Fragment>
       ))}
     </Card>

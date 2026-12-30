@@ -175,6 +175,7 @@ function context(
     modelMap: {},
     leavesRoles: false,
     claudeUserVariables: async () => [],
+    claudeUserPicksThoughts: async () => false,
     catalogs: () => ({}),
     codexCatalogSupport: async () => null,
     codexNamesCatalog: async () => false,
@@ -862,21 +863,24 @@ describe('resolveLaunch', () => {
     }
   })
 
-  it("gives a Claude Code new enough the chat view's plugin, and a hook that waits for the answers given there", async () => {
+  it("gives a Claude Code new enough the chat view's plugin, a hook that waits for the answers given there, and what the model thinks", async () => {
     const loginEnv = { PATH: onPath(bin, '/usr/bin') }
-    const start = async (version: string | null, yoloMode: boolean, plugin = true) => {
+    const start = async (
+      version: string | null,
+      yoloMode: boolean,
+      more: Partial<LaunchContext> = {},
+    ) => {
       const launch = await resolveLaunch(
-        {
-          ...context(loginEnv, {}, yoloMode),
-          agentVersion: async () => version,
-          ...(plugin ? {} : { claudeCodePlugin: async () => null }),
-        },
+        { ...context(loginEnv, {}, yoloMode), agentVersion: async () => version, ...more },
         'claude',
         project,
       )
-      const { hooks } = writtenSettings() as { hooks: Record<string, [{ hooks: unknown[] }]> }
+      const written = writtenSettings() as {
+        hooks: Record<string, [{ hooks: unknown[] }]>
+        showThinkingSummaries?: boolean
+      }
       launch.cleanup?.()
-      return { args: launch.args, hooks }
+      return { args: launch.args, ...written }
     }
     const command = '/Applications/Hoot.app/Contents/Resources/bin/hoot'
     const report = { type: 'command', command: `${command} hook`, async: true }
@@ -892,6 +896,10 @@ describe('resolveLaunch', () => {
       { hooks: [report, { type: 'command', command: `${command} ask --skips`, timeout: 86_400 }] },
     ])
     expect(yolo.hooks.Stop).toEqual([{ hooks: [report] }])
+    expect(yolo.showThinkingSummaries).toBe(true)
+    // The user said whether to show that.
+    const picked = await start('2.1.339', true, { claudeUserPicksThoughts: async () => true })
+    expect(picked).not.toHaveProperty('showThinkingSummaries')
     const asking = await start('2.1.400', false)
     expect(asking.hooks.PermissionRequest![0].hooks).toContainEqual({
       type: 'command',
@@ -903,10 +911,11 @@ describe('resolveLaunch', () => {
     for (const without of [
       await start('2.1.338', true),
       await start(null, true),
-      await start('2.1.339', true, false),
+      await start('2.1.339', true, { claudeCodePlugin: async () => null }),
     ]) {
       expect(without.args).not.toContain(claudeCodeChatPlugin())
       expect(without.hooks.PermissionRequest).toEqual([{ hooks: [report] }])
+      expect(without).not.toHaveProperty('showThinkingSummaries')
     }
   })
 

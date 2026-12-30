@@ -13,23 +13,34 @@ import type {
   ChatViewRow,
   ChatViewToolResult,
   ChatViewToolUse,
+  Todo,
   ToolCall,
   ToolPart,
 } from './chat-view'
 import {
+  answerParts,
+  commandParts,
+  exitIn,
+  type Fields,
   fieldsOf,
   firstLine,
+  foundPage,
   inputPart,
   itemsOf,
   lineCount,
   listOf,
+  outputParts,
   pictured,
   plain,
+  printed,
+  searchParts,
   subjectOf,
   textOf,
+  todoList,
+  todoOf,
   toolName,
   unsaidParts,
-  type Fields,
+  type ShellLanguage,
 } from './conversation-parts'
 
 /** What `<tag>` holds in `text`, trimmed; `null` where there is none. */
@@ -52,12 +63,69 @@ const STOPPED = /^\[Request interrupted by user(?: for tool use)?\]$/
 /** How the row starts in which it sums up what came before, once that no longer fits. */
 const SUMMARY_START =
   'This session is being continued from a previous conversation that ran out of context.'
+/** What it tells the model after that, which a summary may have taken over from the one before it. */
+const SUMMARY_END = '\nIf you need specific details from before compaction '
+/** What Claude Code adds for the model to a message, or to that row. */
+const REMINDERS = /<system-reminder>[\s\S]*?<\/system-reminder>/g
+
+/** The summary in that row, without what Claude Code tells the model around it. */
+function summaryIn(row: string): string {
+  const end = row.indexOf(SUMMARY_END)
+  const [first = '', ...rest] = (end === -1 ? row : row.slice(0, end)).split('\n')
+  const summary = rest.join('\n').replace(REMINDERS, '').trim()
+  return summary.replace(/^Summary:\s*/, '') || first.slice(SUMMARY_START.length).trim()
+}
+
+/** How the row starts by which Claude is told that something ended which went on in the background: during a turn with a reminder, which only it is told. */
+const TASK_ENDED = /^(<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*)?<task-notification>/
+
+/** What the subagents answered that went on in the background, as Claude was told, by the calls that started them. */
+function backgroundAnswers(rows: readonly ChatViewRow[]): ReadonlyMap<string, string> {
+  const answers = new Map<string, string>()
+  for (const { role, text } of rows) {
+    if (role !== 'user' || !TASK_ENDED.test(text.trimStart())) continue
+    const [, answer] = /<result>([\s\S]*)<\/result>/.exec(text) ?? []
+    if (answer !== undefined) answers.set(tagged(text, 'tool-use-id') ?? '', answer.trim())
+  }
+  return answers
+}
+
+/** How something in the background ended, by what Claude Code calls that. */
+const ENDS: Readonly<Record<string, 'done' | 'failed' | 'stopped' | undefined>> = {
+  completed: 'done',
+  failed: 'failed',
+  killed: 'stopped',
+  stopped: 'stopped',
+}
+
+/** What Claude was told of something in the background, which it calls by what that is for. */
+function backgroundItem(
+  id: string,
+  text: string,
+  callOf: (use: string | null) => ToolCall | null,
+): ChatViewItem | null {
+  // What comes after its summary can have the same tags in it.
+  const [head = ''] = text.split('<summary>', 1)
+  const state = ENDS[tagged(head, 'status') ?? '']
+  if (state !== undefined) {
+    const call = callOf(tagged(head, 'tool-use-id'))
+    return { kind: 'background', id, state, call, text: '' }
+  }
+  const news = tagged(text, 'event')
+  if (news !== null) return { kind: 'background', id, state: 'running', call: null, text: news }
+  const summary = tagged(text, 'summary')
+  return summary === null ? null : { kind: 'note', id, text: summary }
+}
 
 /** What a row of the user's side is; `null` for one that shows nothing. */
-function userItem(id: string, text: string): ChatViewItem | null {
+function userItem(
+  id: string,
+  text: string,
+  callOf: (use: string | null) => ToolCall | null,
+): ChatViewItem | null {
   const start = text.trimStart()
   if (STOPPED.test(start.trimEnd())) return { kind: 'stopped', id }
-  if (start.startsWith(SUMMARY_START)) return { kind: 'compacted', id, summary: start }
+  if (start.startsWith(SUMMARY_START)) return { kind: 'compacted', id, summary: summaryIn(start) }
   if (start.startsWith('<command-')) {
     const command = [tagged(start, 'command-name'), tagged(start, 'command-args')]
     return { kind: 'message', id, text: command.filter(Boolean).join(' ') }
@@ -66,19 +134,19 @@ function userItem(id: string, text: string): ChatViewItem | null {
     return { kind: 'message', id, text: `! ${tagged(start, 'bash-input') ?? ''}` }
   }
   if (/^<(?:bash|local-command)-std(?:out|err)>/.test(start)) {
-    const printed = ['bash-stdout', 'bash-stderr', 'local-command-stdout', 'local-command-stderr']
+    const output = ['bash-stdout', 'bash-stderr', 'local-command-stdout', 'local-command-stderr']
       .map((tag) => plain(tagged(start, tag) ?? '').trim())
       .filter(Boolean)
       .join('\n')
-    return printed === '' ? null : { kind: 'output', id, text: printed }
+    return output === '' ? null : { kind: 'output', id, text: output }
   }
-  if (start.startsWith('<task-notification>')) {
-    const summary = tagged(start, 'summary')
-    return summary === null ? null : { kind: 'note', id, text: summary }
+  const [isTask, reminder] = TASK_ENDED.exec(start) ?? []
+  if (isTask !== undefined) {
+    return reminder === undefined ? backgroundItem(id, start, callOf) : null
   }
   // What Claude Code adds for the model, and what it wraps a long paste in.
   const message = text
-    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
+    .replace(REMINDERS, '')
     .replace(/<pasted_content(?: [^>]*)?>\n?([\s\S]*?)\n?<\/pasted_content>/g, '$1')
     .trim()
   return message === '' ? null : { kind: 'message', id, text: message }
@@ -90,21 +158,77 @@ function userItem(id: string, text: string): ChatViewItem | null {
  * While `busy`, a call nothing came of yet runs.
  */
 export function claudeItems(rows: readonly ChatViewRow[], busy: boolean): ChatViewItem[] {
+  const answers = backgroundAnswers(rows)
+  const uses = new Map(rows.flatMap((row) => row.uses ?? []).map((use) => [use.id, use]))
+  const callOf = (id: string | null) => {
+    const use = id === null ? undefined : uses.get(id)
+    return use === undefined ? null : toolCall(use, null, false)
+  }
+  const readTask = taskReader()
   return itemsOf(rows, {
-    message: userItem,
-    calls: (use, result) => [toolCall(use, result, busy)],
+    message: (id, text) => userItem(id, text, callOf),
+    calls: (use, result) => {
+      const call = toolCall(use, result, busy, answers.get(use.id))
+      return [TASK_TOOLS.has(use.name) ? { ...call, ...readTask(use, result) } : call]
+    },
   })
 }
 
-/** A tool call, with what came of it, if anything did yet. */
+/** The tools by which Claude keeps what it means to do, one thing at a time. */
+const TASK_TOOLS = new Set(['TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'])
+
+/**
+ * Reads the calls of those tools, in the order they were made: what each is
+ * about, and, as what there is to see of it, all that Claude means to do, as
+ * far as the calls up to then tell. A thing none of them names goes by its
+ * number.
+ */
+function taskReader(): (
+  use: ChatViewToolUse,
+  result: ChatViewToolResult | null,
+) => Partial<ToolCall> {
+  let known: ReadonlyMap<string, Todo> = new Map()
+  return ({ name, input }, result) => {
+    const given = fieldsOf(input)
+    const { task: record, tasks, success } = fieldsOf(result?.result)
+    if (result !== null && (result.isError || success === false || record === null)) {
+      return { subject: '', status: 'failed', parts: outputParts(toldBy(result), true) }
+    }
+    const task = fieldsOf(record)
+    const id = textOf(given.taskId) || textOf(task.id)
+    const before = known.get(id) ?? { text: '', status: 'open' }
+    const text = textOf(given.subject) || textOf(task.subject) || before.text
+    const status = given.status ?? task.status
+    let all = new Map(known)
+    if (name === 'TaskList') {
+      all = new Map(
+        listOf(tasks).map((each) => [textOf(each.id), todoOf(each.subject, each.status)]),
+      )
+    } else if (status === 'deleted') all.delete(id)
+    else {
+      // What comes once all is done is a list of its own.
+      if (name === 'TaskCreate' && [...known.values()].every((each) => each.status === 'done')) {
+        all.clear()
+      }
+      all.set(id, status === undefined ? { ...before, text } : todoOf(text, status))
+    }
+    if (result !== null) known = all
+    const todos = [...all].map(([number, todo]) => ({ ...todo, text: todo.text || `#${number}` }))
+    return { subject: firstLine(text), parts: todoList(todos).parts }
+  }
+}
+
+/** A tool call, with what came of it, if anything did yet, and what a subagent that went on in the background answered. */
 export function toolCall(
   use: ChatViewToolUse,
   result: ChatViewToolResult | null,
   busy: boolean,
+  answer?: string,
 ): ToolCall {
   const input = fieldsOf(use.input)
   const file = textOf(input.file_path) || textOf(input.notebook_path) || null
   const question = textOf(listOf(input.questions)[0]?.question)
+  const shell = textOf(input.command) === '' ? undefined : SHELLS[use.name]
   return {
     id: use.id,
     name: toolName(use.name),
@@ -112,8 +236,14 @@ export function toolCall(
     file,
     lines: result === null || result.isError ? null : changedLines(use.name, input, result),
     status: result === null ? (busy ? 'running' : 'done') : result.isError ? 'failed' : 'done',
-    parts: [...givenParts(use.name, input, result), ...gotParts(use.name, result)],
+    parts:
+      shell !== undefined
+        ? commandCallParts(shell, input, result)
+        : [...givenParts(use.name, input, result), ...gotParts(use.name, result, answer)],
     ...pictured(result?.pictures),
+    ...(use.name === 'TodoWrite' &&
+      result?.isError !== true &&
+      todoList(listOf(input.todos).map((todo) => todoOf(todo.content, todo.status)))),
   }
 }
 
@@ -154,10 +284,6 @@ function givenParts(name: string, input: Fields, result: ChatViewToolResult | nu
   const record = fieldsOf(result?.result)
   const path = textOf(input.file_path)
   switch (name) {
-    case 'Bash':
-      return [{ kind: 'code', text: textOf(input.command), name: 'command.sh' }]
-    case 'PowerShell':
-      return [{ kind: 'code', text: textOf(input.command), name: 'command.ps1' }]
     case 'Edit':
     case 'MultiEdit': {
       const patch = patchOf(result, path)
@@ -178,15 +304,12 @@ function givenParts(name: string, input: Fields, result: ChatViewToolResult | nu
       return [{ kind: 'code', text: textOf(input.new_source), name: 'cell.py' }]
     case 'AskUserQuestion': {
       const answers = fieldsOf(record.answers)
-      return [
-        {
-          kind: 'answers',
-          answers: listOf(input.questions).map((entry) => ({
-            question: textOf(entry.question),
-            answer: textOf(answers[textOf(entry.question)]),
-          })),
-        },
-      ]
+      return answerParts(
+        listOf(input.questions).map((entry) => ({
+          question: textOf(entry.question),
+          answer: textOf(answers[textOf(entry.question)]),
+        })),
+      )
     }
     case 'ExitPlanMode': {
       const plan = textOf(input.plan) || textOf(record.plan)
@@ -196,14 +319,6 @@ function givenParts(name: string, input: Fields, result: ChatViewToolResult | nu
     case 'Task':
       return [{ kind: 'prose', text: textOf(input.prompt) }]
     case 'TodoWrite':
-      return [
-        {
-          kind: 'prose',
-          text: listOf(input.todos)
-            .map((todo) => `- [${todo.status === 'completed' ? 'x' : ' '}] ${textOf(todo.content)}`)
-            .join('\n'),
-        },
-      ]
     case 'Read':
     case 'Glob':
     case 'Grep':
@@ -229,14 +344,68 @@ const SILENT_TOOLS = new Set([
 
 /** Where Claude Code keeps a picture an MCP server gave back, which it says after each. */
 const PICTURE_NOTE = /^\[Image: source: .*\]\n?/gm
+/** What it adds for the model to a file it read, whose own lines each start with a number. */
+const READ_NOTE = /^<system-reminder>[\s\S]*?<\/system-reminder>\n*/gm
+
+/** What a tool says went wrong with how it was called, or else what it gave back. */
+function toldBy({ text }: ChatViewToolResult): string {
+  return tagged(text, 'tool_use_error') ?? text
+}
+
+/** The shells of the tools that run a command, which is not all that `Monitor` can watch. */
+const SHELLS: Readonly<Record<string, ShellLanguage | undefined>> = {
+  Bash: 'sh',
+  PowerShell: 'ps1',
+  Monitor: 'sh',
+}
+
+/** What there is to see of a command, with what came of it, if anything did yet. */
+function commandCallParts(
+  language: ShellLanguage,
+  input: Fields,
+  result: ChatViewToolResult | null,
+): ToolPart[] {
+  const told = result === null ? '' : toldBy(result)
+  const { output, exit } = exitIn(told, /^Exit code (\d+)(?:\n|$)/)
+  const text = output.trim() === '(Bash completed with no output)' ? '' : output
+  const failed = result?.isError === true
+  return commandParts(input, language, text, failed, exit)
+}
+
+/** What a subagent answered that Claude waited for. */
+function waitedAnswer({ text, result }: ChatViewToolResult): string {
+  const { content, status } = fieldsOf(result)
+  if (Array.isArray(content)) return printed(content)
+  // Of one that goes on in the background it says how Claude is to go on.
+  return status === undefined ? text : ''
+}
+
+/** What a search found, and what the model said of it that searched. */
+function foundParts({ text, result }: ChatViewToolResult): ToolPart[] {
+  const { results } = fieldsOf(result)
+  if (!Array.isArray(results)) return outputParts(text, false)
+  const pages = results.flatMap((each) => listOf(fieldsOf(each).content))
+  const says = results.map(textOf).filter(Boolean).join('\n\n')
+  return searchParts(
+    pages.map(({ title, url }) => foundPage(title, url)),
+    // The words that a provider which cannot search says it would search for.
+    says.replace(/<search_query>[\s\S]*?<\/search_query>/g, ''),
+  )
+}
 
 /** What there is to see of what came of a tool call. */
-function gotParts(name: string, result: ChatViewToolResult | null): ToolPart[] {
+function gotParts(name: string, result: ChatViewToolResult | null, answer?: string): ToolPart[] {
   if (result === null || (SILENT_TOOLS.has(name) && !result.isError)) return []
-  const told = tagged(result.text, 'tool_use_error') ?? result.text
-  const text = plain(result.pictures ? told.replace(PICTURE_NOTE, '') : told).trimEnd()
-  if (text === '' || text === '(Bash completed with no output)') return []
-  if ((name === 'Agent' || name === 'Task') && !result.isError) return [{ kind: 'prose', text }]
+  if ((name === 'Agent' || name === 'Task') && !result.isError) {
+    const text = plain(answer ?? waitedAnswer(result)).trim()
+    return text === '' ? [] : [{ kind: 'prose', text }]
+  }
+  if (name === 'WebSearch' && !result.isError) return foundParts(result)
+  const told = toldBy(result)
+  const itsOwn = name === 'Read' ? told.replace(READ_NOTE, '') : told
+  const text = plain(result.pictures ? itsOwn.replace(PICTURE_NOTE, '') : itsOwn).trimEnd()
+  // What a skill says is for Claude, to whom it is given.
+  if (text === '' || (name === 'Skill' && /^Launching skill: .*$/.test(text))) return []
   return [{ kind: 'output', text, failed: result.isError }]
 }
 

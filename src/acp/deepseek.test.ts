@@ -67,6 +67,11 @@ class Harness {
     this.tell({ told: 'event', event: { type, data } })
   }
 
+  /** The model writes these pieces, after what it wrote before; `null` is where it begins anew. */
+  writes(...pieces: (Message | null)[]): void {
+    for (const piece of pieces) this.tell({ told: 'written', piece })
+  }
+
   asked(method: string): Message[] {
     return this.requests.filter((each) => each.method === method).map(({ params }) => params)
   }
@@ -181,6 +186,12 @@ function start(more: Partial<AcpSession> = {}) {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
 
 const words = (text: string) => [{ type: 'text', text }]
+/** What the harness tells of a call as the agent makes it, and as something came of it. */
+const called = (callId: string) => ({ type: 'tool/call', data: { callId, name: 'bash' } })
+const gaveBack = (toolCallId: string) => ({
+  type: 'tool/result',
+  data: { message: { toolCallId, content: words('Ok') } },
+})
 
 /** The harness is at a turn, in which the user wrote this. */
 async function working(started: ReturnType<typeof start>, text = 'Fix it'): Promise<void> {
@@ -251,8 +262,7 @@ describe('a turn', () => {
     await working(started)
     const { conversation } = started
     harness.event('user/message', { id: 'u1', content: words('Fix it'), source: { kind: 'user' } })
-    harness.tell({ told: 'answer', text: 'I ' })
-    harness.tell({ told: 'answer', text: 'will.' })
+    harness.writes({ type: 'text-delta', text: 'I ' }, { type: 'text-delta', text: 'will.' })
     expect(conversation.answer?.text).toBe('I will.')
     // The protocol tells the same.
     harness.listener.updated({
@@ -270,6 +280,79 @@ describe('a turn', () => {
     expect(conversation).toMatchObject({ turn: null, went: 'done', title: 'Tests' })
   })
 
+  it('has what the model thinks and calls as it writes that, then the rows of it, by the same ids', async () => {
+    const started = start()
+    await working(started)
+    const { conversation } = started
+    const thinks = (text: string) => harness.writes({ type: 'reasoning-delta', text })
+    const calls = (argumentsDelta: string, name?: string) =>
+      harness.writes({ type: 'tool-call-delta', id: 'c1', name, argumentsDelta })
+    harness.writes(null)
+    thinks('Let me ')
+    thinks('see.')
+    const { id, began } = conversation.thought!
+    expect(conversation.thought).toEqual({ id, text: 'Let me see.', began: expect.any(Number) })
+    harness.writes({ type: 'text-delta', text: 'I look.' })
+    expect(conversation.thought!.ended).toBeGreaterThanOrEqual(began!)
+    // Some models think again in the same message.
+    thinks('Now.')
+    expect(conversation.thought).toEqual({ id, text: 'Let me see.\n\nNow.', began })
+    calls('{"description":"List', 'bash')
+    calls(' it","comm')
+    const [call] = conversation.calls
+    expect(call).toEqual({
+      id: 'c1',
+      name: 'bash',
+      input: { description: 'List it' },
+      began: expect.any(Number),
+    })
+    const thought = { ...conversation.thought! }
+    const content = [{ type: 'reasoning', text: 'Let me see.\n\nNow.' }, ...words('I look.')]
+    harness.event('assistant/message', { message: { id: 'a1', content } })
+    expect(conversation.rows).toEqual([
+      { ...thought, role: 'thought' },
+      { id: 'a1', role: 'assistant', text: 'I look.' },
+    ])
+    // The call is told of until it runs.
+    expect(conversation).toMatchObject({ thought: null, answer: null, calls: [call] })
+    harness.event('tool/call', called('c1').data)
+    expect(conversation.calls).toEqual([])
+    expect(conversation.rows.at(-1)!.uses).toMatchObject([{ id: 'c1', began: call!.began }])
+    // What came to nothing.
+    for (const end of [() => harness.writes(null), () => harness.finish('cancelled')]) {
+      thinks('And')
+      calls('{', 'bash')
+      expect([conversation.thought?.text, conversation.calls.length]).toEqual(['And', 1])
+      harness.tell({ told: 'status', status: 'idle' })
+      end()
+      await settled()
+      expect([conversation.thought, conversation.calls.length]).toEqual([null, 0])
+    }
+  })
+
+  it('has when each call began and was done, but not how long the user took to allow one', async () => {
+    const started = start({ conversation: 's-0' })
+    const opening = started.session.open()
+    // What was done before is not of now.
+    harness.tell({ told: 'before', events: [called('c0'), gaveBack('c0')] })
+    await opening
+    await working(started)
+    for (const { type, data } of [called('c1'), gaveBack('c1'), called('c2')]) {
+      harness.event(type, data)
+    }
+    harness.tell({ told: 'asked', id: 1, kind: 'approval', tool: 'bash', given: '{}', reason: '' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const answered = Date.now()
+    harness.tell({ told: 'withdrawn', id: 1 })
+    harness.event('tool/result', gaveBack('c2').data)
+    const [before, first, second] = started.conversation.rows.flatMap((row) => row.results ?? [])
+    expect(before).not.toHaveProperty('began')
+    expect(before).not.toHaveProperty('ended')
+    const times = [first!.began, first!.ended, answered, second!.began, second!.ended]
+    expect(times).toEqual(times.map(() => expect.any(Number)))
+    expect(times.toSorted((a, b) => a! - b!)).toEqual(times)
+  })
+
   it('goes on while what the agent had others do does', async () => {
     const started = start()
     await working(started)
@@ -281,6 +364,22 @@ describe('a turn', () => {
     // The agent begins one by itself, as a job it started ends.
     harness.tell({ told: 'status', status: 'running' })
     expect(started.conversation.turn).not.toBeNull()
+  })
+
+  it('is at summing the conversation up until that is done, or the turn is over', async () => {
+    const started = start()
+    await working(started)
+    const { conversation } = started
+    harness.event('compaction/start', {})
+    expect(conversation.isCompacting).toBe(true)
+    harness.event('compaction/end', {})
+    expect(conversation.isCompacting).toBe(false)
+    harness.event('compaction/start', {})
+    harness.event('turn/end', { turn: 1, reason: { kind: 'aborted' } })
+    harness.tell({ told: 'status', status: 'idle' })
+    harness.finish('cancelled')
+    await settled()
+    expect(conversation).toMatchObject({ isCompacting: false, turn: null })
   })
 
   it('says why it failed, once', async () => {
@@ -494,7 +593,9 @@ describe('without the plugin, as in a harness it no longer fits', () => {
       'assistant: Fixed.',
       'user: And this',
     ])
-    expect(started.conversation.rows[2]!.results).toEqual([{ id: 'c', text: 'Ok', isError: false }])
+    const times = { began: expect.any(Number), ended: expect.any(Number) }
+    const result = { id: 'c', text: 'Ok', isError: false, ...times }
+    expect(started.conversation.rows[2]!.results).toEqual([result])
     harness.finish('cancelled')
     await settled()
     expect(started.texts().at(-1)).toBe('stopped: ')

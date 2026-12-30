@@ -9,11 +9,24 @@ import { requestedRange } from '../byte-range'
 /**
  * How the window's scheme of issues' pictures and videos may be used: as an
  * address of the web's, which pictures and videos load from, a part at a
- * time for a video, so that it plays and seeks without being read whole.
+ * time for a video, so that it plays and seeks without being read whole; and
+ * which the window's page can read what it shows from (see `readable`).
  */
 export const ISSUE_MEDIA_PRIVILEGES = {
   scheme: ISSUE_MEDIA_SCHEME,
-  privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true },
+  privileges: {
+    standard: true,
+    secure: true,
+    stream: true,
+    supportFetchAPI: true,
+    corsEnabled: true,
+  },
+}
+
+/** An answer to the window that its page can read the bytes of, as it does to copy a picture. */
+export function readable(response: Response): Response {
+  response.headers.set('Access-Control-Allow-Origin', '*')
+  return response
 }
 
 /** How many bytes are read at a time while a file is sent to the window. */

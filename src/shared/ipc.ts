@@ -19,6 +19,7 @@ import type {
   ChatViewSendResult,
   ChatViewStatus,
   ChatViewTool,
+  ThoughtTranslation,
 } from './chat-view'
 import type { ArchivedSessionInfo, SavedSessionInfo } from './chats'
 import type { DroppedPathQuoting } from './dropped-path-quoting'
@@ -29,6 +30,7 @@ import type {
   AddressChanges,
   CreateEntryResult,
   EntryMove,
+  FilePreview,
   FileVersion,
   FolderListing,
   FoundFile,
@@ -47,6 +49,7 @@ import type { AddIssueMediaResult } from './issue-media'
 import type { IssueNames, IssueNaming } from './issue-naming'
 import type { Issue, IssueChanges, IssueResult, NewIssue } from './issues'
 import type { QueuedIssue, QueueResult } from './work-queue'
+import type { SiteIcon } from './links'
 import type { LaunchSettings } from './launch-settings'
 import type { ChosenFolder, CloneFolder, CreateProjectRequest } from './new-projects'
 import type {
@@ -449,6 +452,7 @@ export const IpcChannel = {
   stopChatView: 'chat-view:stop',
   answerChatView: 'chat-view:answer',
   listChatViewCommands: 'chat-view:commands',
+  translateThought: 'chat-view:translate',
   listWorktrees: 'worktrees:list',
   worktreesChanged: 'worktrees:changed',
   worktreesRemoved: 'worktrees:removed',
@@ -483,7 +487,11 @@ export const IpcChannel = {
   moveEntries: 'files:move',
   trashEntries: 'files:trash',
   openFiles: 'files:open',
+  revealNamedFile: 'files:reveal-named',
   openNamedFile: 'files:open-named',
+  openNamedFileInApp: 'files:open-named-in-app',
+  findNamedFiles: 'files:find-named',
+  previewNamedFile: 'files:preview-named',
   fileOpenRequested: 'files:open-requested',
   takeFileOpenRequests: 'files:take-open-requests',
   findMarkdownFile: 'files:find-markdown',
@@ -517,7 +525,10 @@ export const IpcChannel = {
   sessionStartRequested: 'session:start-requested',
   answerSessionStart: 'session:answer-start',
   writeClipboardText: 'clipboard:write-text',
+  writeClipboardPicture: 'clipboard:write-picture',
+  saveFile: 'files:save',
   openExternalLink: 'links:open-external',
+  siteIcon: 'links:site-icon',
   typedFileAddress: 'browser:typed-file-address',
   browserOpenRequested: 'browser:open-requested',
   browserKey: 'browser:key',
@@ -578,8 +589,10 @@ export type SessionCommand =
 export interface ChatViewState {
   tool: ChatViewTool
   status: ChatViewStatus
+  since: number | null
   waitingFor: string | null
   turn: string | null
+  compacting?: boolean
   asks: ChatViewAsk[]
 }
 
@@ -992,6 +1005,11 @@ export interface HootApi {
   answerChatView(sessionId: string, askId: number, answer: ChatViewAnswer): void
   /** The commands the session's agent takes as messages that start with a slash. */
   listChatViewCommands(sessionId: string): Promise<ChatViewCommand[]>
+  /**
+   * What the session's agent thought in the language of the interface, as an
+   * agent like it says that, asked beside the session (see `ThoughtTranslator`).
+   */
+  translateThought(sessionId: string, text: string): Promise<ChatResult<ThoughtTranslation>>
   /** The worktrees of every project in the list, by project root. */
   listWorktrees(): Promise<Record<string, WorktreeInfo[]>>
   onWorktreesChanged(listener: (projectRoot: string, worktrees: WorktreeInfo[]) => void): () => void
@@ -1166,14 +1184,18 @@ export interface HootApi {
    */
   openFiles(paths: string[]): void
   /**
-   * Opens a Markdown file that a session's terminal names, by its full path
-   * (see `findMarkdownFile`), as ⌘-clicking its name does. Resolves with the
-   * path the window opens it by in a tab beside the session, whose tab is
-   * among those of `folder`: its path from the folder, or its full path when
-   * it is outside, which the window can open from then on (see
-   * `isOutsidePath`). Resolves with `null` when no such file is there.
+   * Opens a file that a session names, by its full path, as a click on its
+   * name does. Resolves with the path the window opens it by in a tab beside
+   * the session, whose tab is among those of `folder`: its path from the
+   * folder, or its full path when it is outside, which the window can open
+   * from then on (see `isOutsidePath`). Resolves with `null` when no such
+   * file is there.
    */
   openNamedFile(folder: PanelFolder, file: string): Promise<string | null>
+  /** Opens one in the app the system opens such files with; resolves with whether that went. */
+  openNamedFileInApp(file: string): Promise<boolean>
+  /** Shows a file that a session names, by its full path, in Finder (File Explorer on Windows). */
+  revealNamedFile(file: string): void
   /** Hoot was asked to open a Markdown file, which the window opens. */
   onFileOpenRequested(listener: (request: FileOpenRequest) => void): () => void
   /**
@@ -1189,6 +1211,16 @@ export interface HootApi {
    * such file is there.
    */
   findMarkdownFile(sessionId: string, text: string): Promise<string | null>
+  /**
+   * The full path of the file that each of `names`, as a session's agent
+   * writes them, names for it, likewise; `null` where no file is there.
+   */
+  findNamedFiles(sessionId: string, names: readonly string[]): Promise<(string | null)[]>
+  /**
+   * What a preview shows of a text file that a session names, by its full
+   * path: its start, or what is around `line`; `null` for anything else.
+   */
+  previewNamedFile(file: string, line: number | null): Promise<FilePreview | null>
   /**
    * The issues without a project and those of the projects in the list, in
    * the order they were created, then those of the other computers, which
@@ -1309,8 +1341,17 @@ export interface HootApi {
    * while the window does not have the focus.
    */
   writeClipboardText(text: string): void
+  /** Puts a picture, a PNG, on the clipboard likewise; rejects where it cannot. */
+  writeClipboardPicture(png: Uint8Array): Promise<void>
+  /**
+   * Saves a file where the user says, in the system's dialog, which starts
+   * with `name`; nothing where they cancel. Rejects where it cannot be saved.
+   */
+  saveFile(name: string, bytes: Uint8Array): Promise<void>
   /** Opens an http or https address in the default browser; other addresses are ignored. */
   openExternalLink(url: string): void
+  /** The icon of a site, by its name (see `siteOf`). */
+  siteIcon(site: string): Promise<SiteIcon>
   /**
    * The address of the file that a text typed or pasted in a browser tab's
    * address bar names, `null` when it names none (see `typedFileAddress` in

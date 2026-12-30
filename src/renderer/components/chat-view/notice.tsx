@@ -3,6 +3,7 @@ import type { ChatViewNotice } from '../../../shared/chat-view'
 import { TEXT_COLORS } from '../../lib/text-colors'
 import { cn } from '../../lib/utils'
 import { Icon } from '../icon'
+import { useArrival } from './arrivals'
 
 const COLORS: Record<ChatViewNotice['level'], string> = {
   warning: TEXT_COLORS.amber,
@@ -13,6 +14,7 @@ const COLORS: Record<ChatViewNotice['level'], string> = {
 export function Notice({ level, text, detail }: ChatViewNotice) {
   return (
     <p
+      ref={useArrival('notice')}
       className="flex gap-1.5 text-[0.8125rem] leading-5"
       data-testid="chat-notice"
       data-level={level}

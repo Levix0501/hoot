@@ -144,14 +144,14 @@ export function diffFontMetrics(codeFontSize: number): { fontSize: number; lineH
 
 /**
  * The font size and line height in CSS pixels for code blocks and diffs in
- * chats: 12px / 18px at the default 14px code font size.
+ * chats: 12px / 20px at the default 14px code font size.
  */
 export function chatCodeFontMetrics(codeFontSize: number): {
   fontSize: number
   lineHeight: number
 } {
   const fontSize = Math.max(CODE_FONT_SIZE.min, codeFontSizeWithin(codeFontSize) - 2)
-  return { fontSize, lineHeight: Math.round(fontSize * 1.5 * 10) / 10 }
+  return { fontSize, lineHeight: Math.round((fontSize * 5 * 10) / 3) / 10 }
 }
 
 /** The height in CSS pixels of a file header in worktree diffs: 37px at default 14px UI size. */

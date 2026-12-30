@@ -30,28 +30,28 @@ export class FileOpener {
   }
 
   async open(file: string): Promise<void> {
-    if (!(await this.isMarkdownFile(file))) return
+    if (!isMarkdownPath(this.path.basename(file)) || !(await this.isFile(file))) return
     const place = await this.placeOf(file)
     this.options.openInWindow(place ?? { folder: null, entry: await this.outsidePath(file) })
   }
 
   /**
-   * The path the window opens a Markdown file by that a session named, by its
-   * full path, in a tab beside that session, whose tab is among those of
-   * `folder`, `null` when that is not there: its path from the folder, or its
-   * full path when it is outside (see `isOutsidePath`). `null` for a path that
-   * names no Markdown file.
+   * The path the window opens a file by that a session named, by its full
+   * path, in a tab beside that session, whose tab is among those of `folder`,
+   * `null` when that is not there: its path from the folder, or its full path
+   * when it is outside (see `isOutsidePath`). `null` for a path that names no
+   * file.
    */
   async openNamed(file: string, folder: PanelFolder | null): Promise<string | null> {
-    if (!(await this.isMarkdownFile(file))) return null
+    if (!(await this.isFile(file))) return null
     // In the session's folder, also when that holds another project or a worktree with the file.
     const own = folder === null ? null : await this.placeOf(file, [folder])
     return own?.entry ?? (await this.outsidePath(file))
   }
 
-  /** Whether `file` is the full path of a Markdown file that is there. */
-  private async isMarkdownFile(file: string): Promise<boolean> {
-    if (!this.path.isAbsolute(file) || !isMarkdownPath(this.path.basename(file))) return false
+  /** Whether `file` is the full path of a file that is there. */
+  private async isFile(file: string): Promise<boolean> {
+    if (!this.path.isAbsolute(file)) return false
     const stats = await (this.options.stat ?? fs.stat)(file).catch(() => null)
     return stats?.isFile() === true
   }

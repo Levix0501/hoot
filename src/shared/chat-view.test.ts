@@ -9,6 +9,7 @@ import {
   type ChatViewEvent,
   type ChatViewNotice,
   type ChatViewRow,
+  type ChatViewStatus,
 } from './chat-view'
 
 it('is there for a Claude Code new enough for its plugin, by its version', () => {
@@ -51,8 +52,23 @@ const piece = (id: number | null, from: number, text: string): ChatViewEvent => 
   from,
   text,
 })
+const thinks = (
+  id: string | null,
+  from: number,
+  text: string,
+  times: { began?: number; ended?: number } = {},
+): ChatViewEvent => ({ type: 'thought', id, from, text, ...times })
 /** What a chat view knows once it is told `events`. */
 const after = (...events: ChatViewEvent[]) => events.reduce(withChatViewEvent, EMPTY_CHAT_VIEW)
+
+const does = (
+  status: ChatViewStatus,
+  since: number | null,
+  turn: string | null = 't',
+): ChatViewEvent => ({ type: 'state', status, since, waitingFor: null, turn })
+const wrote = (tokens: number): ChatViewEvent => ({ type: 'written', tokens })
+const worked = (...events: ChatViewEvent[]) => after(...events).worked
+const hadTurn = (...events: ChatViewEvent[]) => after(...events).hadTurn
 
 describe('withChatViewEvent', () => {
   it('adds the rows that follow, and takes all anew in place of those before', () => {
@@ -63,8 +79,13 @@ describe('withChatViewEvent', () => {
     expect(after(first, next, anew)).toMatchObject({ rows: [row('3')], earlier: false })
     // What was being written, and waited, is told again after them.
     const waits: ChatViewEvent = { type: 'queued', texts: ['2'] }
-    expect(after(first, piece(1, 0, 'The '), waits, anew)).toMatchObject({
+    const writes: ChatViewEvent = { type: 'calls', uses: [{ id: 'c', name: 'Read', input: {} }] }
+    const all = [first, thinks('t', 0, 'Hm'), piece(1, 0, 'The '), writes, waits]
+    expect(after(...all)).toMatchObject({ calls: [{ id: 'c' }], queued: ['2'] })
+    expect(after(...all, anew)).toMatchObject({
+      thought: null,
       answer: null,
+      calls: [],
       queued: [],
     })
   })
@@ -82,6 +103,40 @@ describe('withChatViewEvent', () => {
     expect(after(piece(1, 0, 'The '), piece(null, 0, '')).answer).toBeNull()
   })
 
+  it('puts what the agent thinks together likewise, with when that began and was done', () => {
+    const told = [thinks('t', 0, 'Let ', { began: 5 }), thinks('t', 4, 'me', { began: 5 })]
+    expect(after(...told).thought).toEqual({ id: 't', text: 'Let me', began: 5 })
+    const ended = thinks('t', 6, '', { began: 5, ended: 9 })
+    expect(after(...told, ended).thought).toEqual({ id: 't', text: 'Let me', began: 5, ended: 9 })
+    expect(after(...told, ended, thinks('u', 0, 'So')).thought).toEqual({ id: 'u', text: 'So' })
+    expect(after(...told, thinks(null, 0, '')).thought).toBeNull()
+  })
+
+  it('knows how much of what the model wrote in the turn came before its last thought', () => {
+    const first = [does('busy', 1, 'one'), thinks('t', 0, ''), wrote(650), thinks('t', 0, 'Hm')]
+    const begun = { id: 't', written: 0 }
+    expect(after(...first)).toMatchObject({ written: 650, beforeThought: begun })
+    // It is the same thought where the conversation is told anew.
+    const anew: ChatViewEvent = { type: 'rows', rows: [row('1')], reset: true, earlier: false }
+    expect(after(...first, anew, thinks('t', 0, 'Hm'))).toMatchObject({ beforeThought: begun })
+    const second = [...first, thinks(null, 0, ''), thinks('u', 0, ''), wrote(900)]
+    expect(after(...second)).toMatchObject({
+      written: 900,
+      beforeThought: { id: 'u', written: 650 },
+    })
+    // It was less than it said of the first, as it tells now.
+    expect(after(...second.slice(0, -1), wrote(600), wrote(700))).toMatchObject({
+      written: 700,
+      beforeThought: { id: 'u', written: 600 },
+    })
+    // Each turn counts anew.
+    const next = [...second, does('busy', 2, 'two')]
+    expect(after(...next)).toMatchObject({ written: 0, beforeThought: null })
+    expect(after(...next, thinks('v', 0, ''))).toMatchObject({
+      beforeThought: { id: 'v', written: 0 },
+    })
+  })
+
   it('has what is warned of beside the conversation as it is now, and in it as a row', () => {
     const [low, old]: ChatViewNotice[] = [
       { level: 'warning', text: 'Low', detail: '' },
@@ -96,6 +151,45 @@ describe('withChatViewEvent', () => {
     const warned: ChatViewRow = { id: 'w', role: 'notice', ...low! }
     const rows: ChatViewEvent = { type: 'rows', rows: [row('1')], reset: true, earlier: false }
     expect(after(rows, { type: 'warned', row: warned }).rows).toEqual([row('1'), warned])
+  })
+
+  it('knows how long the agent worked before what it does, not how long the user took to answer', () => {
+    const asked = [does('busy', 1_000), does('waiting', 4_000)]
+    const goesOn = [...asked, does('busy', 9_000)]
+    expect(worked()).toBe(0)
+    expect([1, 2, 3].map((count) => worked(...goesOn.slice(0, count)))).toEqual([0, 3_000, 3_000])
+    expect(worked(...goesOn, does('idle', 10_000, null))).toBe(4_000)
+    // It goes on with a message that waited, as with one that comes later it begins anew.
+    expect(worked(...goesOn, does('busy', 9_000, 'next'), does('idle', 10_000))).toBe(4_000)
+    expect(worked(...goesOn, does('idle', 10_000), does('busy', 20_000))).toBe(0)
+    expect(worked(...asked, does('idle', 9_000))).toBe(3_000)
+    // Where it is not known since when, unless that is told later.
+    const unknown = does('busy', null)
+    expect(worked(unknown, does('idle', 9_000))).toBeNull()
+    expect(worked(unknown, does('waiting', 9_000), does('busy', 10_000))).toBeNull()
+    expect(worked(unknown, does('idle', 9_000), does('busy', 10_000))).toBe(0)
+    expect(worked(unknown, does('busy', 1_000), does('idle', 9_000))).toBe(8_000)
+  })
+
+  it('knows whether a turn ran since the agent was idle last', () => {
+    const ran = [does('busy', 1, null), does('busy', 1), does('busy', 1, null)]
+    expect([1, 2, 3].map((count) => hadTurn(...ran.slice(0, count)))).toEqual([false, true, true])
+    expect(hadTurn(...ran, does('idle', 2, null))).toBe(false)
+    expect(hadTurn(...ran, does('idle', 2, null), does('busy', 3, null))).toBe(false)
+  })
+
+  it('knows whether the conversation is summed up, as each word of what the agent does has it', () => {
+    const sums: ChatViewEvent = {
+      type: 'state',
+      status: 'busy',
+      since: 5,
+      waitingFor: null,
+      turn: 't',
+      compacting: true,
+    }
+    expect(after(sums).compacting).toBe(true)
+    expect(after(sums, wrote(5)).compacting).toBe(true)
+    expect(after(sums, does('busy', 5)).compacting).toBe(false)
   })
 
   it('forgets everything as the session can be shown no more, or again', () => {

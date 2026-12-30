@@ -3,6 +3,7 @@ import type { InfoBarReport } from '../../shared/info-bar'
 import {
   claudeModelName,
   CONTEXT_LEVELS,
+  formatFewTokens,
   formatTokens,
   infoBarContents,
   MEMORY_LEVELS,
@@ -70,6 +71,13 @@ describe('formatTokens', () => {
     expect(formatTokens(999_499)).toBe('999k')
     expect(formatTokens(999_500)).toBe('1.0M')
     expect(formatTokens(1_240_000)).toBe('1.2M')
+  })
+})
+
+describe('formatFewTokens', () => {
+  it('counts each, and in thousands with a tenth from one of them on', () => {
+    expect([0, 650, 999].map(formatFewTokens)).toEqual(['0', '650', '999'])
+    expect([1_000, 3_100, 12_340].map(formatFewTokens)).toEqual(['1k', '3.1k', '12.3k'])
   })
 })
 

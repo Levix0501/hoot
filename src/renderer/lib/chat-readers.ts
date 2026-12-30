@@ -1,6 +1,7 @@
 import type {
   AskCard,
   ChatViewAsk,
+  ChatViewContent,
   ChatViewItem,
   ChatViewRow,
   ChatViewTool,
@@ -53,4 +54,23 @@ export const CHAT_READERS: Readonly<Record<ChatViewTool, ChatReader>> = {
     takesAllCommands: true,
     showsFirst: true,
   },
+}
+
+/** What an agent is thinking, or was just now, once it tells some of that, as its row will show it. */
+export function thoughtItems(thought: ChatViewContent['thought']): ChatViewItem[] {
+  if (thought === null || thought.text.trim() === '') return []
+  return [{ kind: 'thought', status: thought.ended === undefined ? 'running' : 'done', ...thought }]
+}
+
+/** The calls an agent is writing, as their rows will show them. */
+export function writtenItems(tool: ChatViewTool, uses: ChatViewContent['calls']): ChatViewItem[] {
+  if (uses.length === 0) return []
+  const row: ChatViewRow = { id: '', role: 'assistant', text: '', uses: [...uses] }
+  return CHAT_READERS[tool]
+    .items([row], true)
+    .map((item) =>
+      item.kind === 'calls'
+        ? { ...item, calls: item.calls.map((call) => ({ ...call, writing: true })) }
+        : item,
+    )
 }

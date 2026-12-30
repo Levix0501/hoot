@@ -8,23 +8,33 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { ChatViewItem, ChatViewTool } from '../../../shared/chat-view'
+import type { ChatViewAsk, ChatViewStatus, ChatViewTool } from '../../../shared/chat-view'
 import { picturesOf } from '../../../shared/chat-view-pictures'
-import { CHAT_READERS } from '../../lib/chat-readers'
+import { callWords } from '../../lib/call-words'
+import { CHAT_READERS, thoughtItems, writtenItems } from '../../lib/chat-readers'
 import { exchangesOf } from '../../lib/exchanges'
 import { useMessages } from '../../lib/messages'
+import { doingOf, endsInWords, withSteps, type ShownItem } from '../../lib/steps'
+import { TEXT_COLORS } from '../../lib/text-colors'
 import { cn } from '../../lib/utils'
-import { hasEarlier, showEarlier, type ChatView } from '../../store/chat-view-store'
+import {
+  hasEarlier,
+  showEarlier,
+  type ChatView,
+  type SendingMessage,
+} from '../../store/chat-view-store'
 import { Icon } from '../icon'
 import { Button } from '../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
-import { Spinner } from '../ui/spinner'
+import { Activity, Ended, type TurnEnd } from './activity'
+import { Arrivals, useArrival } from './arrivals'
+import { CARD_FRAME, CARD_HEIGHT, CardScroll } from './card'
 import { EndKeeper } from './end-keeper'
 import { MessageRail } from './message-rail'
 import { Notice, Notices } from './notice'
 import { MessagePictures } from './pictures'
 import { Prose } from './prose'
-import { ToolCalls } from './tool-calls'
+import { Steps } from './steps'
 
 /** A longer message of the user's shows its start until they ask for all of it. */
 const LONG_MESSAGE = { lines: 16, length: 1_600 }
@@ -34,11 +44,9 @@ const RAIL_FROM = 4
 
 /** A message of the user's: fainter while it is on its way, with a clock while it waits for the agent to read it. */
 function Message({
-  sessionId,
   text: message,
   state,
 }: {
-  sessionId: string
   text: string
   /** `null` for one that is in the conversation. */
   state: 'sending' | 'queued' | null
@@ -50,6 +58,7 @@ function Message({
   const long = !all && (text.length > length || text.split('\n', lines + 1).length > lines)
   return (
     <div
+      ref={useArrival('message')}
       className="flex items-center justify-end gap-2 not-first:mt-3"
       data-testid="chat-message"
       data-state={state ?? undefined}
@@ -63,7 +72,7 @@ function Message({
         />
       )}
       <div className="flex max-w-[85%] min-w-0 flex-col items-end gap-2">
-        {pictures.length > 0 && <MessagePictures sessionId={sessionId} paths={pictures} />}
+        {pictures.length > 0 && <MessagePictures paths={pictures} />}
         {text !== '' && (
           <div
             className={cn(
@@ -94,6 +103,11 @@ function Message({
   )
 }
 
+/** Messages on their way into the conversation. */
+function Sending({ messages }: { messages: readonly SendingMessage[] }) {
+  return messages.map(({ id, text }) => <Message key={id} text={text} state="sending" />)
+}
+
 /** A line across the conversation, with what it says in its middle. */
 const DIVIDER =
   'flex w-full items-center gap-3 py-1 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border'
@@ -101,9 +115,16 @@ const DIVIDER =
 /** Where the agent wrote down in short what came before, to go on from; a click shows what it wrote, where it tells. */
 function Compacted({ summary }: { summary: string }) {
   const { chatView } = useMessages()
-  if (summary === '') return <p className={DIVIDER}>{chatView.compacted}</p>
+  const arrives = useArrival('compacted')
+  if (summary === '') {
+    return (
+      <p ref={arrives} className={DIVIDER}>
+        {chatView.compacted}
+      </p>
+    )
+  }
   return (
-    <Collapsible>
+    <Collapsible ref={arrives}>
       <CollapsibleTrigger
         className={cn(
           DIVIDER,
@@ -113,68 +134,176 @@ function Compacted({ summary }: { summary: string }) {
         {chatView.compacted}
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-3">
-        <Prose text={summary} className="max-h-96 overflow-auto rounded-lg border px-3 fade-y-3" />
+        <div className={CARD_FRAME}>
+          <CardScroll className="before:h-2.5">
+            <Prose text={summary} className="px-3" />
+          </CardScroll>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   )
 }
 
-function Item({
-  sessionId,
-  item,
+/** What the agent heard of something in the background, on one line: what became of it and what it was, or what it told. */
+function Background({
+  item: { state, call, text },
   folder,
 }: {
-  sessionId: string
-  item: ChatViewItem
+  item: Extract<ShownItem, { kind: 'background' }>
   folder: string
 }) {
   const { chatView } = useMessages()
+  const { verb, what, isCode } =
+    call === null
+      ? { verb: null, what: text.replace(/\s+/g, ' '), isCode: true }
+      : callWords(call, folder)
+  return (
+    <p
+      ref={useArrival('background')}
+      className="truncate text-[0.8125rem] text-muted-foreground"
+      data-testid="chat-background"
+    >
+      <span className={cn(state === 'failed' && TEXT_COLORS.destructive)}>
+        {chatView.background[state]}
+      </span>
+      {what !== '' && ' · '}
+      {verb === 'agent' && `${chatView.subagent} `}
+      <span className={cn(isCode && 'font-mono text-xs')} data-user-text="">
+        {what}
+      </span>
+    </p>
+  )
+}
+
+/** What the agent wrote. */
+function Written({ text }: { text: string }) {
+  return <Prose ref={useArrival('prose')} text={text} />
+}
+
+/** What a command of the user's printed. */
+function Output({ text }: { text: string }) {
+  return (
+    <pre
+      ref={useArrival('output')}
+      className={cn('chat-code fade-y-2.5', CARD_HEIGHT)}
+      data-user-text=""
+    >
+      {text}
+    </pre>
+  )
+}
+
+/** What the agent's tool says to the user. */
+function Note({ text }: { text: string }) {
+  return (
+    <p
+      ref={useArrival('note')}
+      className="text-[0.8125rem] text-muted-foreground"
+      data-user-text=""
+    >
+      {text}
+    </p>
+  )
+}
+
+const Item = memo(function Item({
+  item,
+  folder,
+  status,
+  since,
+}: {
+  item: ShownItem
+  folder: string
+  /** What the agent does while this is the last thing it did; `idle` once it is not. */
+  status: ChatViewStatus
+  since: number | null
+}) {
   switch (item.kind) {
     case 'message':
-      return <Message sessionId={sessionId} text={item.text} state={null} />
+      return <Message text={item.text} state={null} />
     case 'prose':
-      return <Prose text={item.text} />
-    case 'calls':
-      return <ToolCalls sessionId={sessionId} calls={item.calls} folder={folder} />
+      return <Written text={item.text} />
+    case 'steps':
+      return <Steps steps={item.steps} folder={folder} status={status} since={since} />
     case 'output':
-      return (
-        <pre className="chat-code max-h-80 fade-y-2.5" data-user-text="">
-          {item.text}
-        </pre>
-      )
+      return <Output text={item.text} />
     case 'note':
-      return (
-        <p className="text-[0.8125rem] text-muted-foreground" data-user-text="">
-          {item.text}
-        </p>
-      )
+      return <Note text={item.text} />
+    case 'background':
+      return <Background item={item} folder={folder} />
     case 'notice':
       return <Notice level={item.level} text={item.text} detail={item.detail} />
+    case 'ended':
     case 'stopped':
-      return <p className="text-[0.8125rem] text-muted-foreground">{chatView.stopped}</p>
+      return <Ended end={item} />
     case 'compacted':
       return <Compacted summary={item.summary} />
   }
-}
+})
 
-/** The conversation up to what is being written, which is drawn again far more often than this. */
+/** The conversation up to the answer that is being written, which is drawn again far more often than this. */
 const Items = memo(function Items({
-  sessionId,
   items,
   folder,
+  status,
+  since,
 }: {
-  sessionId: string
-  items: readonly ChatViewItem[]
+  items: readonly ShownItem[]
   folder: string
+  /** What the agent does at the end of them. */
+  status: ChatViewStatus
+  /** Since when it does that; `null` where that is not known. */
+  since: number | null
 }) {
-  return items.map((item) => (
-    <Item key={item.id} sessionId={sessionId} item={item} folder={folder} />
+  return items.map((item, index) => (
+    <Item
+      key={item.id}
+      item={item}
+      folder={folder}
+      status={index === items.length - 1 ? status : 'idle'}
+      since={since}
+    />
   ))
 })
 
+/** Whether an item tells how a turn ended. */
+function isEnd(item: ShownItem | undefined): item is TurnEnd {
+  return item?.kind === 'ended' || item?.kind === 'stopped'
+}
+
+/** Whether what an agent asks is a question, rather than to allow something. */
+function asksQuestion(tool: ChatViewTool, ask: ChatViewAsk): boolean {
+  return CHAT_READERS[tool].askCard?.(ask).kind === 'questions'
+}
+
 /** What the agent is writing now. */
 function Answer({ text }: { text: string }) {
-  return <Prose text={useDeferredValue(text)} />
+  return <Prose ref={useArrival('prose')} text={useDeferredValue(text)} writing />
+}
+
+/** The way back to the end of a conversation, while that is out of sight. */
+function ToLatest({ onClick }: { onClick: () => void }) {
+  const { chatView } = useMessages()
+  return (
+    <Button
+      ref={useArrival('to-latest')}
+      size="icon-sm"
+      variant="outline"
+      className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md active:not-aria-[haspopup]:translate-y-0 dark:bg-popover dark:hover:bg-popover"
+      aria-label={chatView.toLatest}
+      onClick={onClick}
+      data-testid="chat-to-latest"
+    >
+      <Icon icon={ArrowDown02Icon} />
+    </Button>
+  )
+}
+
+/** Whether something in `view`, at `place`, scrolls up by itself before that does. */
+function scrollsUpIn(view: Element, place: EventTarget): boolean {
+  let at = place instanceof Element ? place : null
+  while (at !== null && at !== view && at.scrollTop === 0) at = at.parentElement
+  return at !== null && at !== view
 }
 
 /**
@@ -193,16 +322,33 @@ export function Conversation({
   folder: string
 }) {
   const { chatView } = useMessages()
-  const { rows, earlier, answer, queued, status, began } = view.content
+  const { rows, earlier, thought, answer, calls, queued, began } = view.content
+  const { status, turn, compacting, since } = view.content
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const end = useRef<EndKeeper>(null)
   const [away, setAway] = useState(false)
-  const items = useMemo(
-    () => CHAT_READERS[tool].items(rows ?? [], status !== 'idle'),
-    [tool, rows, status],
-  )
+  /** The first row there was as the user asked for those before it, which are in their places as they come. */
+  const [asked, setAsked] = useState<string | null>(null)
+  const reader = CHAT_READERS[tool]
+  const isBusy = status !== 'idle'
+  const items = useMemo(() => reader.items(rows ?? [], isBusy), [reader, rows, isBusy])
+  const shown = useMemo(() => withSteps([], items), [items])
 
+  const last = shown.at(-1)
+  /** How the last turn ended, while nothing comes after it: that shows where what the agent did then shows. */
+  const ending = !isBusy && view.sending.length === 0 && isEnd(last) ? last : null
+  const isAnswering = answer !== null
+  /** The calls it writes after its answer, where that is not in the conversation yet, come below it. */
+  const [before, after] = useMemo(() => {
+    const written = writtenItems(tool, calls)
+    const thinks = withSteps(ending === null ? shown : shown.slice(0, -1), thoughtItems(thought))
+    return isAnswering ? [thinks, withSteps([], written)] : [withSteps(thinks, written), []]
+  }, [tool, shown, ending, thought, calls, isAnswering])
+  /** Outside of a turn, it is its tasks that go on; what it sums up is over. */
+  const atSteps = turn === null || compacting ? 'idle' : status
+  const latest = (after.length > 0 ? after : before).at(-1)
+  const doing = doingOf(view.content, latest, folder, (ask) => asksQuestion(tool, ask))
   const exchanges = useMemo(() => exchangesOf(items), [items])
   const show = useCallback((top: number, smooth: boolean) => end.current?.show(top, smooth), [])
 
@@ -224,78 +370,87 @@ export function Conversation({
   }, [sent])
 
   return (
-    <div className="@container/conversation relative min-h-0 flex-1 fade-y-5 before:absolute before:inset-x-5 after:absolute after:inset-x-5">
-      <div
-        ref={scroller}
-        className="size-full scroll-py-5 overflow-y-auto scrollbar-gutter-both"
-        onScroll={() => end.current?.scrolled()}
-        onWheel={(event) => {
-          if (event.deltaY < 0 && scroller.current!.scrollTop > 0) end.current?.leave()
-        }}
-        onClickCapture={(event) => {
-          if (event.target instanceof Element && event.target.closest('button'))
-            end.current?.clicked()
-        }}
-        data-chat-scroller=""
-        data-testid="chat-scroller"
-      >
+    <Arrivals ready={loaded && rows[0]?.id !== asked}>
+      <div className="@container/conversation relative min-h-0 flex-1 fade-y-4 before:hidden after:absolute after:inset-x-5">
         <div
-          ref={content}
-          className="mx-auto flex w-full max-w-187 flex-col gap-3 px-2.5 pt-5 pb-6"
-          data-testid="chat-conversation"
+          ref={scroller}
+          // What stays at its top, as the line of the calls that are open does, stays under the marks beside it.
+          className="isolate size-full scroll-py-5 overflow-y-auto scrollbar-gutter-both"
+          onScroll={() => end.current?.scrolled()}
+          onWheel={(event) => {
+            const { currentTarget, target, deltaY } = event
+            if (deltaY >= 0 || currentTarget.scrollTop === 0) return
+            if (!scrollsUpIn(currentTarget, target)) end.current?.leave()
+          }}
+          onClickCapture={(event) => {
+            const button = event.target instanceof Element && event.target.closest('button')
+            if (button) end.current?.clicked(button)
+          }}
+          data-chat-scroller=""
+          data-testid="chat-scroller"
         >
-          {hasEarlier(view) && (
-            <Button
-              size="sm"
-              variant="ghost"
-              // Not what the browser keeps in place as the rows come in below it.
-              className="self-center text-muted-foreground [overflow-anchor:none]"
-              onClick={() => {
-                // At the very top, the browser keeps nothing in place.
-                if (scroller.current!.scrollTop < 1) scroller.current!.scrollTop = 1
-                showEarlier(sessionId)
-              }}
-              data-testid="chat-earlier"
-            >
-              {chatView.showEarlier}
-            </Button>
-          )}
-          {loaded && !earlier && began.length > 0 && (
-            <div className="flex flex-col gap-1.5" data-testid="chat-began">
-              <Notices notices={began} />
-            </div>
-          )}
-          <Items sessionId={sessionId} items={items} folder={folder} />
-          {answer !== null && <Answer key={answer.id} text={answer.text} />}
-          {status === 'busy' && <Spinner className="mt-1 size-4 text-muted-foreground" />}
-          {queued.map((text, index) => (
-            <Message key={index} sessionId={sessionId} text={text} state="queued" />
-          ))}
-          {view.sending.map(({ id, text }) => (
-            <Message key={`sending:${id}`} sessionId={sessionId} text={text} state="sending" />
-          ))}
+          <div
+            ref={content}
+            // The line of the steps that are open, which stays at the top, lies over what fades out there.
+            className="mx-auto flex w-full max-w-187 flex-col gap-3 px-2.5 pb-3 fade-y-5 before:-mx-2.5 before:-mb-3 after:hidden"
+            data-testid="chat-conversation"
+          >
+            {hasEarlier(view) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                // Not what the browser keeps in place as the rows come in below it.
+                className="self-center text-muted-foreground [overflow-anchor:none]"
+                onClick={() => {
+                  // At the very top, the browser keeps nothing in place.
+                  if (scroller.current!.scrollTop < 1) scroller.current!.scrollTop = 1
+                  setAsked(rows![0]!.id)
+                  showEarlier(sessionId)
+                }}
+                data-testid="chat-earlier"
+              >
+                {chatView.showEarlier}
+              </Button>
+            )}
+            {loaded && !earlier && began.length > 0 && (
+              <div className="flex flex-col gap-1.5" data-testid="chat-began">
+                <Notices notices={began} />
+              </div>
+            )}
+            <Items
+              items={before}
+              folder={folder}
+              status={isAnswering ? 'idle' : atSteps}
+              since={since}
+            />
+            {answer !== null && <Answer key={answer.id} text={answer.text} />}
+            <Items items={after} folder={folder} status={atSteps} since={since} />
+            {/* What the agent starts on at once has its place already; the rest waits below what it does. */}
+            <Sending messages={view.sending.filter(({ waits }) => !waits)} />
+            <Activity
+              // One for each turn.
+              key={loaded ? before.findLast(isEnd)?.id : ''}
+              doing={doing}
+              wrote={endsInWords(view.content, latest)}
+              content={view.content}
+              end={ending}
+            />
+            {queued.map((text, index) => (
+              <Message key={index} text={text} state="queued" />
+            ))}
+            <Sending messages={view.sending.filter(({ waits }) => waits)} />
+          </div>
         </div>
+        {exchanges.length >= RAIL_FROM && (
+          <MessageRail
+            exchanges={exchanges}
+            writing={answer?.text ?? null}
+            view={scroller}
+            onShow={show}
+          />
+        )}
+        {away && <ToLatest onClick={() => end.current?.toEnd()} />}
       </div>
-      {exchanges.length >= RAIL_FROM && (
-        <MessageRail
-          exchanges={exchanges}
-          writing={answer?.text ?? null}
-          view={scroller}
-          onShow={show}
-        />
-      )}
-      {away && (
-        <Button
-          size="icon-sm"
-          variant="outline"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md active:not-aria-[haspopup]:translate-y-0 dark:bg-popover dark:hover:bg-popover"
-          aria-label={chatView.toLatest}
-          onClick={() => end.current?.toEnd()}
-          data-testid="chat-to-latest"
-        >
-          <Icon icon={ArrowDown02Icon} />
-        </Button>
-      )}
-    </div>
+    </Arrivals>
   )
 }

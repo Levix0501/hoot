@@ -10,6 +10,7 @@ import type { AgentsState } from '../shared/agents'
 import type { AppInfo } from '../shared/app-info'
 import type { ExtensionButton, TurnExtensionResult } from '../shared/browser-extensions'
 import { MAX_PROMPT_TEXT_LENGTH, MAX_SKILL_DESCRIPTION_LENGTH } from '../shared/builtins'
+import type { ThoughtTranslation } from '../shared/chat-view'
 import { CHATS_FOLDER, type FolderListing, type PanelFolder } from '../shared/files'
 import { DEFAULT_FONT_SETTINGS, type FontSettings, type FontSettingsChange } from '../shared/fonts'
 import type { LanguageChoice, LanguageState } from '../shared/i18n/languages'
@@ -23,6 +24,7 @@ import {
 import type { ChatActivity, ChatOutcome, ChatTurn } from '../shared/issue-chat'
 import type { IssueNaming } from '../shared/issue-naming'
 import type { Issue, NewIssue } from '../shared/issues'
+import type { SiteIcon } from '../shared/links'
 import type { ChosenFolder, CloneFolder, ProjectSource } from '../shared/new-projects'
 import type { QueuedAgent, QueuedIssue } from '../shared/work-queue'
 import type { ArchivedSessionInfo, SavedSessionInfo } from '../shared/chats'
@@ -54,6 +56,7 @@ import { OutsideFiles } from './files/outside-files'
 import type { WriterAgent } from './issue-chat/writer-agent'
 import type { MadeFolder } from './projects/new-projects'
 import type { HostApi } from './remote/remote-host'
+import type { SessionRun } from './session/thought-translator'
 import { removeTestFolder } from './test-support'
 import { MERGE_PROMPT, mergeRequest } from './worktrees/merge'
 import type { WorktreeMerge } from './worktrees/worktree-merges'
@@ -80,6 +83,7 @@ const electron = vi.hoisted(() => {
     shell: {
       showItemInFolder: vi.fn<(path: string) => void>(),
       trashItem: vi.fn<(path: string) => Promise<void>>(async () => {}),
+      openPath: vi.fn<(path: string) => Promise<string>>(async () => ''),
     },
   }
 })
@@ -117,6 +121,9 @@ const fileOpener = {
   folderOf: vi.fn<(file: string) => Promise<string | null>>(async () => null),
 }
 const fileOpenRequests = { take: vi.fn<() => unknown[]>(() => []) }
+const siteIcons = {
+  icon: vi.fn<(site: string) => Promise<SiteIcon>>(async () => ({ kind: 'none' })),
+}
 
 const emitter = () => new EventEmitter()
 const agentsState: AgentsState = {
@@ -813,6 +820,12 @@ const chatViews = {
   answer: vi.fn<(id: string, askId: number, answer: unknown) => void>(),
   commands: vi.fn<(id: string) => Promise<unknown[]>>(async () => [{ name: 'compact' }]),
 }
+/** What says what an agent thought in the language of the interface. */
+const thoughtTranslator = {
+  translate: vi.fn<(session: SessionRun, text: string) => Promise<ThoughtTranslation>>(
+    async (_session, text) => ({ text: `In English: ${text}`, model: 'haiku' }),
+  ),
+}
 /** The agents that write and name issues, answering a turn with a reply that names the harness of the agent. */
 const issueWriters = {
   send: vi.fn<
@@ -901,10 +914,12 @@ beforeEach(() => {
     skills,
     folderAccess,
     outsideFiles: new OutsideFiles(),
+    siteIcons,
     fileWatcher,
     newFileWatcher,
     readInfoBar,
     chatViews,
+    thoughtTranslator,
     systemMemory,
     issueMedia,
     fileOpener,
@@ -1498,6 +1513,47 @@ describe('the sessions shown as a chat', () => {
     expect(chatViews.open).not.toHaveBeenCalled()
     expect(chatViews.answer).not.toHaveBeenCalled()
     expect(chatViews.send).not.toHaveBeenCalled()
+  })
+
+  it('have what their agents thought translated by what they run', async () => {
+    const session: SessionInfo = {
+      id: 's1',
+      projectRoot: '/work/project',
+      worktreePath: null,
+      savedSessionId: saved.id,
+      toolId: 'claude',
+      providerId: OWN_PROVIDER_IDS.claude,
+      issueId: null,
+      status: 'running',
+      exit: null,
+      program: null,
+    }
+    ownSessions.set('s1', session)
+    ownSessions.set('alone', { ...session, id: 'alone', savedSessionId: null, providerId: null })
+    const other: SessionInfo = { ...session, savedSessionId: null }
+    ownSessions.set('deepseek', { ...other, id: 'deepseek', toolId: 'deepseek' })
+    ownSessions.set('shell', { ...other, id: 'shell', toolId: 'shell' })
+    const run = { harness: 'claude', model: null, modelMap: {}, leavesRoles: false }
+    const provider = ownProvider('claude')
+    expect(await invoke(IpcChannel.translateThought, 's1', '先看看')).toEqual({
+      ok: true,
+      value: { text: 'In English: 先看看', model: 'haiku' },
+    })
+    thoughtTranslator.translate.mockRejectedValueOnce(new Error('No such model.'))
+    expect(await invoke(IpcChannel.translateThought, 'alone', '先看看')).toEqual({
+      ok: false,
+      message: 'No such model.',
+    })
+    expect(thoughtTranslator.translate.mock.calls).toEqual([
+      [{ run: { ...run, effort: 'high' }, provider }, '先看看'],
+      [{ run: { ...run, effort: null }, provider }, '先看看'],
+    ])
+    // Not of a session that is gone, or whose agent answers nothing beside it.
+    for (const id of ['gone', 'deepseek', 'shell']) {
+      expect(await invoke(IpcChannel.translateThought, id, '先看看')).toMatchObject({ ok: false })
+    }
+    expect(await invoke(IpcChannel.translateThought, 's1', '')).toMatchObject({ ok: false })
+    expect(thoughtTranslator.translate).toHaveBeenCalledTimes(2)
   })
 
   it('are given a pasted picture as a file in their folder, which Git ignores', async () => {
@@ -4569,6 +4625,28 @@ describe('opening files by their paths', () => {
     }
   })
 
+  it('opens a file a session named in its app, and says when that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const file = path.resolve('report.pdf')
+    expect(await invoke(IpcChannel.openNamedFileInApp, file)).toBe(true)
+    expect(electron.shell.openPath).toHaveBeenLastCalledWith(file)
+    electron.shell.openPath.mockResolvedValueOnce('No application knows how to open it.')
+    expect(await invoke(IpcChannel.openNamedFileInApp, file)).toBe(false)
+    electron.shell.openPath.mockClear()
+    expect(await invoke(IpcChannel.openNamedFileInApp, 'report.pdf')).toBe(false)
+    expect(electron.shell.openPath).not.toHaveBeenCalled()
+  })
+
+  it('asks for the icon of a site by its name, and by nothing else of an address', async () => {
+    const icon: SiteIcon = { kind: 'icon', url: 'data:image/png;base64,AAAA' }
+    siteIcons.icon.mockResolvedValueOnce(icon)
+    expect(await invoke(IpcChannel.siteIcon, 'github.com')).toEqual(icon)
+    for (const name of ['docs.github.com', 'github.com/a?b=c', 'localhost', 'a b', '']) {
+      expect(await invoke(IpcChannel.siteIcon, name)).toEqual({ kind: 'none' })
+    }
+    expect(siteIcons.icon.mock.calls).toEqual([['github.com']])
+  })
+
   it("finds the Markdown files a session's terminal names", async () => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hoot-ipc-named-')))
     try {
@@ -4596,6 +4674,17 @@ describe('opening files by their paths', () => {
         expect(await invoke(IpcChannel.findMarkdownFile, 's1', name)).toBeNull()
       }
       expect(await invoke(IpcChannel.findMarkdownFile, 'gone', 'docs/plan.md')).toBeNull()
+
+      // Those its agent names in a chat, whatever they are.
+      const names = ['notes.txt', 'docs', 'docs/plan.md']
+      const found = [path.join(root, 'notes.txt'), null, plan]
+      expect(await invoke(IpcChannel.findNamedFiles, 's1', names)).toEqual(found)
+      expect(await invoke(IpcChannel.findNamedFiles, 'gone', names)).toEqual([null, null, null])
+      expect(await invoke(IpcChannel.findNamedFiles, 's1', [7])).toEqual([])
+      const preview = (...args: unknown[]) => invoke(IpcChannel.previewNamedFile, ...args)
+      expect(await preview(plan, null)).toEqual({ text: '# Plan', from: 1 })
+      expect(await preview(plan, 0)).toBeNull()
+      expect(await preview('docs/plan.md', null)).toBeNull()
     } finally {
       await removeTestFolder(root)
     }

@@ -76,6 +76,12 @@ function isSummary({ type }: Fields): boolean {
   return type === 'compaction'
 }
 
+/** Whether OpenCode is writing what came before down in short, to go on from. */
+export function isCompacting({ messages }: OpenCodeConversation): boolean {
+  const last = messages.at(-1)
+  return last !== undefined && isSummary(last) && last.status === 'running'
+}
+
 /** What a tool was given, once that was written to its end. */
 function givenTo({ input }: Fields): unknown {
   return typeof input === 'string' ? {} : input
@@ -97,8 +103,7 @@ function withLast(
 /**
  * A conversation once something happened in it, as OpenCode's server itself
  * keeps it then. What it has already is not put in it twice: the server can
- * tell of it after it was read. What no chat view shows is left out, such as
- * what the agent thinks.
+ * tell of it after it was read. What no chat view shows is left out.
  */
 export function withOpenCodeEvent(
   before: OpenCodeConversation,
@@ -116,12 +121,17 @@ export function withOpenCodeEvent(
     withMessages(withLast(messages, (message) => message.id === data.assistantMessageID, to))
   const parts = (to: (content: Fields[]) => readonly Fields[]) =>
     step((message) => ({ ...message, content: to(listOf(message.content)) }))
-  const call = (to: (state: Fields) => Fields) =>
+  /** Changes the state of a call, with the time of that, if it is one that is kept. */
+  const call = (to: (state: Fields) => Fields, time?: 'ran' | 'completed') =>
     parts((content) =>
       withLast(
         content,
         (part) => part.type === 'tool' && part.id === data.id,
-        (part) => ({ ...part, state: to(fieldsOf(part.state)) }),
+        (part) => ({
+          ...part,
+          state: to(fieldsOf(part.state)),
+          ...(time !== undefined && { time: { ...fieldsOf(part.time), [time]: created } }),
+        }),
       ),
     )
   const turnEnded = (outcome: string, error?: unknown) => {
@@ -242,12 +252,23 @@ export function withOpenCodeEvent(
 
     case 'session.text.started':
     case 'session.text.ended':
+    case 'session.reasoning.started':
+    case 'session.reasoning.ended':
       return parts((content) => {
-        const text = { type: 'text', text: textOf(data.text) }
-        const texts = content.flatMap((part, at) => (part.type === 'text' ? [at] : []))
-        const at = texts[Number(data.ordinal)]
-        if (at === undefined) return [...content, text]
-        return type === 'session.text.started' ? content : content.with(at, text)
+        const [, kind, what] = type.split('.')
+        const started = content.filter((part) => part.type === kind)[Number(data.ordinal)]
+        if (started !== undefined && what === 'started') return content
+        const part = {
+          type: kind,
+          text: textOf(data.text),
+          ...(kind === 'reasoning' && {
+            time:
+              what === 'started' ? { created } : { ...fieldsOf(started?.time), completed: created },
+          }),
+        }
+        return started === undefined
+          ? [...content, part]
+          : content.with(content.indexOf(started), part)
       })
     case 'session.tool.input.started':
       return parts((content) =>
@@ -255,11 +276,17 @@ export function withOpenCodeEvent(
           ? content
           : [
               ...content,
-              { type: 'tool', id: data.id, name: data.name, state: { status: 'streaming' } },
+              {
+                type: 'tool',
+                id: data.id,
+                name: data.name,
+                state: { status: 'streaming' },
+                time: { created },
+              },
             ],
       )
     case 'session.tool.called':
-      return call(() => ({ status: 'running', input: data.input }))
+      return call(() => ({ status: 'running', input: data.input }), 'ran')
     case 'session.tool.progress':
       return call((state) =>
         state.status === 'running'
@@ -267,20 +294,26 @@ export function withOpenCodeEvent(
           : state,
       )
     case 'session.tool.success':
-      return call((state) => ({
-        status: 'completed',
-        input: givenTo(state),
-        content: lightContent(data.content),
-        metadata: data.metadata,
-      }))
+      return call(
+        (state) => ({
+          status: 'completed',
+          input: givenTo(state),
+          content: lightContent(data.content),
+          metadata: data.metadata,
+        }),
+        'completed',
+      )
     case 'session.tool.failed':
-      return call((state) => ({
-        status: 'error',
-        input: givenTo(state),
-        error: data.error,
-        content: lightContent(data.content),
-        metadata: data.metadata,
-      }))
+      return call(
+        (state) => ({
+          status: 'error',
+          input: givenTo(state),
+          error: data.error,
+          content: lightContent(data.content),
+          metadata: data.metadata,
+        }),
+        'completed',
+      )
     default:
       return before
   }

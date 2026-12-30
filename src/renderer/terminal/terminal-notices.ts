@@ -6,6 +6,9 @@
  * told by how it is drawn, as the user tells it: by its mark, its color and
  * its place. What it says does not matter, so that what a later version of
  * the agent warns of shows as well.
+ *
+ * How much the model wrote, Claude Code says there alone too; while it
+ * thinks to itself, nothing else tells that it goes on.
  */
 import type { IBufferCell, IBufferLine, IMarker, Terminal } from '@xterm/xterm'
 import type { ChatViewNotice, ChatViewTool } from '../../shared/chat-view'
@@ -177,6 +180,8 @@ interface Shown {
   isEnd: boolean
   /** What it warns of beside the conversation, for as long as that holds. */
   now: ChatViewNotice[]
+  /** How many tokens it says that the model wrote so far in the turn, where it does. */
+  written?: number
 }
 
 /** The rows of a terminal, the first of them that is on its screen, and how many columns it has. */
@@ -203,6 +208,8 @@ function around(
 const CLAUDE_LOGO = /^(?: ?[\u2580-\u259f]+ +| {5,})Claude Code v\d/
 /** Claude Code's spinner, each of whose shapes is a character of its own. */
 const CLAUDE_SPINNER = /^[·✢✳✶✻✽*∗●] \S/
+/** What that says of how much the model wrote, as in `✻ Baking… (1m 3s · ↓ 3.1k tokens · thinking)`. */
+const CLAUDE_WRITTEN = / [↑↓] (\d+(?:\.\d+)?)([km]?) tokens\b/
 
 /**
  * What Claude Code warns of has a `⚠` before it: at the very left, under its
@@ -238,7 +245,17 @@ const readClaude: Reader = (rows, screen, columns) => {
     ...around(message, rows, said),
     isEnd,
     now: besideClaudeInput(rows, screen, columns),
+    written: writtenInClaude(rows.slice(screen)),
   }
+}
+
+/** How many tokens Claude Code says that the model wrote so far in the turn, on a screen of these rows. */
+function writtenInClaude(rows: readonly Row[]): number | undefined {
+  const spinner = rows.findLast(({ text }) => CLAUDE_SPINNER.test(text))
+  const said = CLAUDE_WRITTEN.exec(spinner?.text ?? '')
+  if (said === null) return undefined
+  const unit = { '': 1, k: 1_000, m: 1_000_000 }[said[2] as '' | 'k' | 'm']
+  return Math.round(Number(said[1]) * unit)
 }
 
 /**
@@ -396,10 +413,11 @@ const SETTLED_MS = 250
 /** What a notice says, however it is broken into rows. */
 const sayingOf = ({ text, detail }: ChatViewNotice) => (text + detail).replace(/\s+/g, '')
 
-/** Follows what the agent in a terminal warns of there. */
+/** Follows what the agent in a terminal warns of there, and how many tokens it says that the model wrote. */
 export function watchNotices(
   terminal: Terminal,
   tell: (notices: TerminalNotices) => void,
+  tellWritten: (tokens: number) => void,
 ): NoticeWatch {
   let read: Reader | undefined
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -411,6 +429,7 @@ export function watchNotices(
   let toldSaid = { said: '[]', after: '' }
   /** What it warned of in the conversation so far; `null` until the terminal was read once. */
   let heard: Set<string> | null = null
+  let toldWritten: number | undefined
 
   const readFrom = (above: number) => {
     from?.dispose()
@@ -426,7 +445,12 @@ export function watchNotices(
     const rows = Array.from({ length: active.length - first }, (_, y) => {
       return new Row(active.getLine(first + y)!)
     })
-    const shown = read(rows, Math.max(active.baseY - first, 0), terminal.cols)
+    const { written, ...shown } = read(rows, Math.max(active.baseY - first, 0), terminal.cols)
+    // It changes all the time, while the rest is to settle.
+    if (written !== undefined && written !== toldWritten) {
+      toldWritten = written
+      tellWritten(written)
+    }
     const seen = JSON.stringify(shown)
     if (seen !== before) {
       before = seen

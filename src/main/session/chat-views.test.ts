@@ -7,6 +7,7 @@ import {
   inBatches,
   picturesIn,
   rowOf,
+  writtenInput,
   type register as Register,
   type Row,
 } from '../../../resources/claude-code-chat-plugin/hooks/chat-view'
@@ -15,7 +16,9 @@ import {
   withChatViewEvent,
   type ChatViewContent,
   type ChatViewEvent,
+  type ChatViewRow,
 } from '../../shared/chat-view'
+import { writtenInput as writtenInputInHoot } from '../../shared/conversation-parts'
 import {
   ChatViews,
   chatViewAskRequest,
@@ -81,6 +84,9 @@ function startHoot(terminal: () => Terminal | null = () => null) {
 
 type Hoot = ReturnType<typeof startHoot>
 
+/** Between two pieces of what the model thinks and calls: longer than the plugin waits, so that each is told by itself. */
+const PIECE_MS = 80
+
 /** What ends the plugins of a test's sessions. */
 const hoots: Array<() => void> = []
 
@@ -93,6 +99,7 @@ interface Listed {
   uuid: string
   role: 'user' | 'assistant'
   text: string
+  toolUses?: object[]
   toolResults?: object[]
 }
 
@@ -113,6 +120,7 @@ async function startClaudeCode(
   let requests = 0
   let lost = 0
   const box = { text: '', cursor: 0, aside: '', takesText: true, sendsOnEnter: true }
+  const conversation = { lists: true }
   const aborted: string[] = []
   const $ = {
     env: { get: async (name: string) => env[name] },
@@ -159,18 +167,33 @@ async function startClaudeCode(
     next: () => Promise<unknown> = async () => {},
   ) => hooks.get(event)!(event === 'session.start' ? $ : calledOff, value, next)
 
-  /** Adds a row to the conversation, which is listed once the hooks let it be. */
+  /** Adds a row to the conversation, which is listed a moment after the hooks let it be. */
   const append = async (
     role: 'user' | 'assistant',
     text: string,
     door: string,
     more: Partial<Listed> = {},
+    content: unknown = text,
   ) => {
     const uuid = `row-${(appended += 1)}`
-    const event = { uuid, door, message: { type: role, content: text } }
-    await fire('session.append', event, async () => {
-      if (door !== 'queue') rows.push({ uuid, role, text, ...more })
-    })
+    const event = { uuid, door, message: { type: role, content } }
+    await fire('session.append', event)
+    if (door === 'queue' || !conversation.lists) return
+    await sleep(5)
+    rows.push({ uuid, role, text, ...more })
+  }
+  /** The model takes a step, whose response comes in these pieces. */
+  const step = async (
+    pieces: () => AsyncGenerator<object, void>,
+    agentId?: string,
+  ): Promise<unknown> => {
+    const stream = (await fire('turn.step', { turnId: 't1', agentId }, async function* () {
+      yield* pieces()
+      return 'stepped'
+    } as never)) as AsyncGenerator<unknown, unknown>
+    let next = await stream.next()
+    while (next.done !== true) next = await stream.next()
+    return next.value
   }
   /** Adds a row Claude Code shows but does not list, or one the model alone reads. */
   const appendUnlisted = async (door: string, message: object, content: string) =>
@@ -181,6 +204,8 @@ async function startClaudeCode(
     })
   return {
     box,
+    /** Whether the rows that join the conversation are listed. */
+    conversation,
     aborted,
     requests: () => requests,
     /** Loses the next request that tells Hoot something. */
@@ -190,10 +215,24 @@ async function startClaudeCode(
       fire('session.state', { status, ...(waitingFor && { waitingFor }) }),
     startTurn: (agentId?: string, turnId = 't1') => fire('turn.start', { turnId, agentId }),
     endTurn: (agentId?: string) => fire('turn.complete', { turnId: 't1', agentId }),
+    /** Sums a conversation up, for as long as `work` takes. */
+    compacts: (work: Promise<void>, agentId?: string) =>
+      fire('session.compact', { trigger: 'auto', messages: [], agentId }, () => work),
     says: (text: string) => append('user', text, 'prompt'),
+    /** The model makes a call `id`. */
+    calls: (id: string) =>
+      append(
+        'assistant',
+        '',
+        'response',
+        { toolUses: [{ tool_use_id: id, tool: 'Bash', input: {} }] },
+        [{ type: 'tool_use', id }],
+      ),
     /** Something came of the call `id`, of which its tool recorded `result`. */
     gets: (id: string, text: string, result: unknown) =>
-      append('user', '', 'tool', { toolResults: [{ tool_use_id: id, text, result }] }),
+      append('user', '', 'tool', { toolResults: [{ tool_use_id: id, text, result }] }, [
+        { type: 'tool_result', tool_use_id: id },
+      ]),
     async clear() {
       rows = []
       await append('user', '<command-name>/clear</command-name>', 'command')
@@ -208,6 +247,13 @@ async function startClaudeCode(
       await appendUnlisted('delivery', message, `The user sent a message:\n${text}`)
       await append('user', text, 'queue')
     },
+    /** Tells the model during its turn that something ended which went on in the background. */
+    tellsEnded: (notification: string) =>
+      appendUnlisted(
+        'delivery',
+        { type: 'attachment', name: 'queued_command' },
+        `<system-reminder>\nAn automated event.\n\n${notification}\n</system-reminder>`,
+      ),
     /** Runs a command that prints something. */
     async prints(command: string, output: string) {
       const message = { type: 'system', name: 'local_command' }
@@ -220,19 +266,47 @@ async function startClaudeCode(
     notes: (text: string, name = 'informational') =>
       appendUnlisted('notice', { type: 'system', name }, text),
     /** Writes an answer a piece at a time; its row joins the conversation as it ends. */
-    async writes(pieces: readonly string[], agentId?: string) {
-      const stream = (await fire('turn.step', { turnId: 't1', agentId }, async function* () {
+    writes: (pieces: readonly string[], agentId?: string) =>
+      step(async function* () {
         for (const text of pieces) {
           yield { kind: 'text', index: 0, text }
           await sleep(20)
         }
         if (agentId === undefined) await append('assistant', pieces.join(''), 'response')
-        return 'stepped'
-      } as never)) as AsyncGenerator<unknown, unknown>
-      let next = await stream.next()
-      while (next.done !== true) next = await stream.next()
-      return next.value
-    },
+      }, agentId),
+    /**
+     * Thinks a piece at a time, then writes the calls of Bash with these
+     * inputs, likewise. Each has a row of its own as it ends, of which Claude
+     * Code lists no thought. The user stops it before the last ends, if `stopped`.
+     */
+    thinksAndCalls: (
+      thought: readonly string[],
+      calls: Readonly<Record<string, readonly string[]>>,
+      stopped = false,
+    ) =>
+      step(async function* () {
+        yield { kind: 'engine' }
+        for (const text of thought) {
+          yield { kind: 'thinking', index: 0, text }
+          await sleep(PIECE_MS)
+        }
+        const made = Object.entries(calls)
+        if (stopped && made.length === 0) return
+        const said = [{ type: 'thinking', thinking: thought.join(''), signature: 's' }]
+        await append('assistant', '', 'response', {}, said)
+        for (const [at, [id, pieces]] of made.entries()) {
+          yield { kind: 'tool', index: at + 1, id, name: 'Bash' }
+          for (const json of pieces) {
+            yield { kind: 'input', index: at + 1, json }
+            await sleep(PIECE_MS)
+          }
+          if (stopped && at === made.length - 1) return
+          const input = JSON.parse(pieces.join(''))
+          const uses = { toolUses: [{ tool_use_id: id, tool: 'Bash', input }] }
+          await append('assistant', '', 'response', uses, [{ type: 'tool_use', id }])
+        }
+        yield { kind: 'stop' }
+      }),
     type(data: string) {
       if (data !== '\r') return
       const { text, aside } = box
@@ -325,6 +399,29 @@ describe('the conversation', () => {
     await expect.poll(() => hoot.texts().at(-1)).toBe('user: three')
   })
 
+  it('has a row as soon as Claude Code lists it, however long nothing follows', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    for (const text of ['one', 'two', 'three']) {
+      await claude.says(text)
+      await expect.poll(() => hoot.texts().at(-1), { timeout: 200 }).toBe(`user: ${text}`)
+    }
+  })
+
+  it('goes on after a row that is listed nowhere', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('one')
+    await expect.poll(hoot.texts).toEqual(['user: one'])
+    claude.conversation.lists = false
+    await claude.says('two')
+    await claude.state('busy')
+    await expect.poll(() => views.list()[SESSION]?.status).toBe('busy')
+    claude.conversation.lists = true
+    await claude.says('three')
+    await expect.poll(hoot.texts).toEqual(['user: one', 'user: three'])
+  })
+
   it('has an answer as it is written, and then its row, never both or neither', async () => {
     const { hoot, claude, views } = await startSession()
     views.open(SESSION, 400)
@@ -340,6 +437,94 @@ describe('the conversation', () => {
     const written = frames.slice(first)
     expect(written.length).toBeGreaterThan(2)
     for (const [answers, text] of written) expect(answers === 0).toBe(text !== null)
+  })
+
+  it('has what the model thinks and calls as it writes that, and then the rows, never both or neither', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Look at it')
+    await claude.thinksAndCalls(['Let me ', 'look at ', 'the tests.'], {
+      c1: ['{"command":"ls', ' -la","descri', 'ption":"List the files"}'],
+      c2: ['{"command":', '"pwd"}'],
+    })
+    const rows = () => hoot.content().rows ?? []
+    await expect
+      .poll(() => rows().map(({ role }) => role))
+      .toEqual(['user', 'thought', 'assistant', 'assistant'])
+    await expect.poll(() => hoot.content().calls).toEqual([])
+    expect(hoot.content().thought).toBeNull()
+    const [, thought, first] = rows()
+    expect(thought).toMatchObject({ text: 'Let me look at the tests.' })
+
+    /** Expects of the frames that they have a thing in some of the ways of `parts`, one after the other, and then, for good, its row. */
+    const expectSeen = (
+      parts: readonly string[],
+      isRow: (row: ChatViewRow) => boolean,
+      now: (content: ChatViewContent) => string | null,
+    ) => {
+      const frames = hoot.frames.map((content) => {
+        const isWritten = content.rows?.some(isRow) === true
+        expect(isWritten && now(content) !== null).toBe(false)
+        return isWritten ? 'row' : now(content)
+      })
+      const seen = frames.filter((one, at) => one !== null && one !== frames[at - 1])
+      expect(seen.length).toBeGreaterThan(2)
+      expect(seen).toEqual([...parts, 'row'].filter((part) => seen.includes(part)))
+      expect(seen.at(-1)).toBe('row')
+    }
+    expectSeen(
+      ['Let me ', 'Let me look at ', 'Let me look at the tests.'],
+      ({ role }) => role === 'thought',
+      (content) => content.thought?.text ?? null,
+    )
+    const command = '"command":"ls -la"'
+    expectSeen(
+      ['{}', `{${command}}`, `{${command},"description":"List the files"}`],
+      ({ uses }) => uses?.[0]?.id === 'c1',
+      ({ calls }) => {
+        const call = calls.find(({ id }) => id === 'c1')
+        return call === undefined ? null : JSON.stringify(call.input)
+      },
+    )
+
+    // The row goes by the id that was told before, and begins where that did.
+    const told = hoot.told.filter((event) => event.type === 'thought' && event.id !== null)
+    expect(new Set(told.map((event) => 'id' in event && event.id))).toEqual(new Set([thought!.id]))
+    expect(told[0]).toMatchObject({ began: thought!.began })
+    expect(thought!.ended! - thought!.began!).toBeGreaterThanOrEqual(200)
+    // A call began as the model did to write it.
+    expect(first!.uses![0]!.began).toBeGreaterThanOrEqual(thought!.ended!)
+    expect(first!.uses![0]!.began).toBeLessThan(thought!.ended! + 2 * PIECE_MS)
+
+    // Also in a view that opens later, which Claude Code tells nothing of the thought.
+    views.open(SESSION, 400)
+    await sleep(30)
+    expect(rows()[1]).toEqual(thought)
+  })
+
+  it('has nothing more of what the model was writing as the user stopped it', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Look at it')
+    await claude.thinksAndCalls(['Let me ', 'look.'], {}, true)
+    await expect.poll(() => hoot.content().thought).toBeNull()
+    expect(hoot.frames.some(({ thought }) => thought !== null)).toBe(true)
+    await claude.thinksAndCalls(['Let me look.'], { c1: ['{"command":"ls"', ',"desc'] }, true)
+    await expect.poll(() => hoot.content().calls).toEqual([])
+    expect(hoot.frames.some(({ calls }) => calls.length > 0)).toBe(true)
+    await expect
+      .poll(() => hoot.content().rows?.map(({ role }) => role))
+      .toEqual(['user', 'thought'])
+  })
+
+  it('has no thought where Claude Code gives none of its text', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Look at it')
+    await claude.thinksAndCalls([''], { c1: ['{"command":"ls"}'] })
+    await expect.poll(() => hoot.content().rows?.at(-1)?.uses).toBeDefined()
+    expect(hoot.content().rows?.some(({ role }) => role === 'thought')).toBe(false)
+    expect(hoot.content().thought).toBeNull()
   })
 
   it('has how many pictures a tool gave back, each of which is asked for by its call', async () => {
@@ -359,6 +544,67 @@ describe('the conversation', () => {
     expect(await views.picture(SESSION, 'c1', 2)).toBeNull()
     expect(await views.picture(SESSION, 'c2', 0)).toBeNull()
     expect(await views.picture('another', 'c1', 0)).toBeNull()
+  })
+
+  it('has when each call began and was done, but not how long the user took to allow one', async () => {
+    const { hoot, claude, views } = await startSession()
+    const before = Date.now()
+    await claude.state('busy')
+    await claude.calls('c1')
+    await claude.gets('c1', 'Done.', {})
+    // One that is allowed, and one that is turned down, which has a result before the session goes on.
+    await claude.calls('c2')
+    await claude.state('waiting', 'permission prompt')
+    await sleep(20)
+    await claude.state('busy')
+    await claude.gets('c2', 'Done.', {})
+    await claude.calls('c3')
+    await claude.state('waiting', 'permission prompt')
+    await sleep(20)
+    await claude.gets('c3', 'Not allowed.', {})
+    await claude.state('busy')
+    // Also of what it did before the chat showed.
+    views.open(SESSION, 400)
+    const results = () => (hoot.content().rows ?? []).flatMap((row) => row.results ?? [])
+    await expect.poll(() => results().map(({ id }) => id)).toEqual(['c1', 'c2', 'c3'])
+    const times = [before, ...results().flatMap(({ began, ended }) => [began, ended]), Date.now()]
+    expect(times).toEqual(times.map(() => expect.any(Number)))
+    expect(times.toSorted((a, b) => a! - b!)).toEqual(times)
+    const [one, two, three] = results().map(({ began, ended }) => ended! - began!)
+    expect(Math.max(one!, two!)).toBeLessThan(20)
+    expect(three).toBe(0)
+    expect(views.list()[SESSION]!.status).toBe('busy')
+  })
+
+  it('is told to be summed up while it is, however that ends, unlike one of a subagent', async () => {
+    const { hoot, claude } = await startSession()
+    const isCompacting = () => hoot.content().compacting
+    await claude.startTurn()
+    const done = Promise.withResolvers<void>()
+    const summed = claude.compacts(done.promise)
+    await expect.poll(isCompacting).toBe(true)
+    done.resolve()
+    await summed
+    await expect.poll(isCompacting).toBe(false)
+
+    const stopped = Promise.withResolvers<void>()
+    const failed = claude.compacts(stopped.promise)
+    await expect.poll(isCompacting).toBe(true)
+    stopped.reject(new Error('Request was aborted.'))
+    await expect(failed).rejects.toThrow('Request was aborted.')
+    await expect.poll(isCompacting).toBe(false)
+
+    // One the agent does not wait for.
+    void claude.compacts(new Promise(() => {}))
+    await expect.poll(isCompacting).toBe(true)
+    await claude.writes(['So.'])
+    await expect.poll(isCompacting).toBe(false)
+
+    const count = hoot.told.length
+    void claude.compacts(new Promise(() => {}), 'agent-1')
+    await claude.state('busy')
+    await expect.poll(() => hoot.told.length).toBeGreaterThan(count)
+    expect(isCompacting()).toBe(false)
   })
 
   it('has nothing of what a subagent writes', async () => {
@@ -388,6 +634,22 @@ describe('the conversation', () => {
     views.open(SESSION, 400)
     await sleep(30)
     expect(hoot.texts()).toEqual(['user: Start', 'user: And this', 'assistant: Done.'])
+  })
+
+  it('has what the model is told during a turn of what ended in the background, as no message of the user', async () => {
+    const { hoot, claude, views } = await startSession()
+    views.open(SESSION, 400)
+    await claude.says('Start')
+    await claude.startTurn()
+    await claude.state('busy')
+    await claude.queue('Wait')
+    const ended = '<task-notification>\n<result>Wait for more.</result>\n</task-notification>'
+    await claude.tellsEnded(ended)
+    await expect.poll(() => hoot.texts().at(-1)).toContain(ended)
+    expect(hoot.content().queued).toEqual(['Wait'])
+    await claude.readQueued('Wait')
+    await expect.poll(() => hoot.texts().at(-1)).toBe('user: Wait')
+    expect(hoot.texts()).toHaveLength(3)
   })
 
   it('has what commands print, and what Claude Code tells the user, where they came', async () => {
@@ -514,6 +776,35 @@ describe('the plugin', () => {
       result: undefined,
     })
   })
+
+  // The plugin brings one of its own, being all there is of Hoot in Claude Code.
+  it.each([
+    ['the plugin', writtenInput],
+    ['Hoot', writtenInputInHoot],
+  ])(
+    'reads the texts that are whole in the input of a call that is being written, in %s',
+    (_, read) => {
+      const input = {
+        command: 'echo "a\\\\b, {c}" # \u4e2d\n',
+        timeout: 5_000,
+        run_in_background: false,
+        description: 'Say it',
+        edits: [{ old_string: 'one' }],
+        after: 'a list',
+      }
+      const json = JSON.stringify(input)
+      const upTo = (text: string) => read(json.slice(0, json.indexOf(text) + text.length))
+      const { command, description } = input
+      expect(read('')).toEqual({})
+      expect(upTo('"command":"echo')).toEqual({})
+      expect(upTo('"timeout":5')).toEqual({ command })
+      expect(upTo('"description":"Say it')).toEqual({ command })
+      expect(upTo('"description":"Say it"')).toEqual({ command, description })
+      expect(read(json)).toEqual({ command, description })
+      expect(read(JSON.stringify(input, null, 2))).toEqual({ command, description })
+      expect(read('{"command":"\\u12"}')).toEqual({})
+    },
+  )
 
   it('finds the pictures a tool gave back, by what each kind of tool recorded', () => {
     const png = { type: 'image/png', data: 'AAEC' }

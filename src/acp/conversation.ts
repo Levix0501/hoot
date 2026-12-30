@@ -1,4 +1,11 @@
-import type { ChatViewAsk, ChatViewRow } from '../shared/chat-view'
+import type { AfterRows } from '../shared/after-rows'
+import type {
+  ChatViewAsk,
+  ChatViewContent,
+  ChatViewRow,
+  ChatViewToolUse,
+} from '../shared/chat-view'
+import { writtenInput } from '../shared/conversation-parts'
 
 /**
  * What is known of a session's conversation, which the session's terminal
@@ -8,8 +15,10 @@ import type { ChatViewAsk, ChatViewRow } from '../shared/chat-view'
 export class Conversation {
   /** What was said and done, the first first; only ever more of it. */
   readonly rows: ChatViewRow[] = []
-  /** The answer being written, by a number of its own. */
-  answer: { id: number; text: string } | null = null
+  /** What the agent thinks before it goes on, or thought just now, by the id the row of that is to have. */
+  thought: ChatViewContent['thought'] = null
+  /** The answer being written. */
+  answer: AfterRows['answer'] = null
   /** The messages the agent has yet to read. */
   waiting: readonly string[] = []
   /** What the agent asks, the first first. */
@@ -22,9 +31,16 @@ export class Conversation {
   title = ''
   /** Whether the agent takes messages by now. */
   isOpen = false
+  /** Whether the agent is writing what came before down in short, to go on from. */
+  isCompacting = false
 
+  /** The calls the agent writes, by their ids, each with what it is given, in JSON. */
+  private readonly writes = new Map<string, { name: string; json: string; began: number }>()
   private turns = 0
+  private thoughts = 0
   private answers = 0
+  /** When the calls that run began, by their ids; those that ran while the user was asked something, once they had answered. */
+  private readonly began = new Map<string, number>()
   private isTold = true
   private readonly listeners: (() => void)[] = []
 
@@ -43,26 +59,104 @@ export class Conversation {
     })
   }
 
+  /** The calls being written, each with what of it is written so far. */
+  get calls(): ChatViewToolUse[] {
+    return [...this.writes]
+      .filter(([, { name }]) => name !== '')
+      .map(([id, { name, json, began }]) => ({ id, name, input: writtenInput(json), began }))
+  }
+
   add(rows: readonly ChatViewRow[]): void {
     if (rows.length === 0) return
-    for (const row of rows) this.rows.push(row)
+    // At rest it takes in what happened before.
+    for (const row of rows) this.rows.push(this.turn === null ? row : this.timed(row))
     this.changed()
   }
 
-  /** The agent wrote on; `null` where it begins anew, or what it wrote is among the rows. */
-  write(piece: string | null): void {
-    if (piece === null) this.answer = null
-    else if (this.answer === null) this.answer = { id: (this.answers += 1), text: piece }
-    else this.answer = { ...this.answer, text: this.answer.text + piece }
+  /**
+   * A row of what happens now, with that as when what it tells of was done.
+   * What was seen being written began with that, and goes by the same id.
+   */
+  private timed(row: ChatViewRow): ChatViewRow {
+    const now = Date.now()
+    if (row.role === 'thought' && this.thought !== null) {
+      const { text: _text, ...known } = this.thought
+      return { ...row, ended: now, ...known }
+    }
+    const uses = row.uses?.map((use) => {
+      const began = this.writes.get(use.id)?.began ?? now
+      this.writes.delete(use.id)
+      this.began.set(use.id, began)
+      return { ...use, began }
+    })
+    return {
+      ...row,
+      ...(uses && { uses }),
+      ...(row.results && {
+        results: row.results.map((result) => {
+          const began = this.began.get(result.id)
+          this.began.delete(result.id)
+          return began === undefined ? result : { ...result, began, ended: now }
+        }),
+      }),
+    }
+  }
+
+  /** The agent thinks on. */
+  think(piece: string): void {
+    const { ended, ...before } = this.thought ?? {
+      id: `thought:${(this.thoughts += 1)}`,
+      text: '',
+      began: Date.now(),
+    }
+    // It did something else in between.
+    const between = ended === undefined ? '' : '\n\n'
+    this.thought = { ...before, text: before.text + between + piece }
     this.changed()
+  }
+
+  /** The agent writes on. */
+  write(piece: string): void {
+    this.hasThought()
+    this.answer =
+      this.answer === null
+        ? { key: `answer:${(this.answers += 1)}`, text: piece }
+        : { ...this.answer, text: this.answer.text + piece }
+    this.changed()
+  }
+
+  /** The agent writes on what it calls a tool with. */
+  call(id: string, name: string | undefined, piece: string): void {
+    this.hasThought()
+    const before = this.writes.get(id) ?? { name: '', json: '', began: Date.now() }
+    this.writes.set(id, { ...before, name: name ?? before.name, json: before.json + piece })
+    this.changed()
+  }
+
+  private hasThought(): void {
+    if (this.thought !== null) this.thought = { ended: Date.now(), ...this.thought }
+  }
+
+  /** What the agent thought and wrote is among the rows, or came to nothing. */
+  hasWritten(): void {
+    this.thought = null
+    this.answer = null
+    this.changed()
+  }
+
+  /** So is what it called, or came to nothing: it writes anew, or no more. */
+  writeAnew(): void {
+    this.writes.clear()
+    this.hasWritten()
   }
 
   /** The agent works, or is at rest again. */
   setBusy(isBusy: boolean): void {
     if (isBusy === (this.turn !== null)) return
     this.turn = isBusy ? (this.turns += 1) : null
-    if (!isBusy) this.answer = null
-    this.changed()
+    this.isCompacting = false
+    if (isBusy) this.changed()
+    else this.writeAnew()
   }
 
   ask(ask: ChatViewAsk): void {
@@ -73,6 +167,10 @@ export class Conversation {
   /** What was asked waits for no answer any more. */
   settle(id: number): void {
     this.asks = this.asks.filter((ask) => ask.id !== id)
+    // How long the user took to answer is not how long a call does.
+    if (this.asks.length === 0) {
+      for (const call of this.began.keys()) this.began.set(call, Date.now())
+    }
     this.changed()
   }
 }

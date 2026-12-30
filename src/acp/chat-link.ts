@@ -5,7 +5,8 @@ import type {
   ChatViewNextRequest,
   ChatViewReport,
 } from '../main/session/chat-views'
-import type { ChatViewRow } from '../shared/chat-view'
+import { eventsAfterRows, NOTHING_AFTER_ROWS, type ToldAfterRows } from '../shared/after-rows'
+import { ROWS_ALONE, type ChatViewRow, type ChatViewStatus } from '../shared/chat-view'
 import type { Conversation } from './conversation'
 import type { Session } from './session'
 import type { Terminal } from './terminal'
@@ -15,18 +16,18 @@ type Command = NonNullable<ChatViewNextAnswer['command']>
 
 /** About how much JSON one request holds. */
 const MAX_BATCH = 1_000_000
-/** How long to wait between two pieces of an answer being written. */
-const ANSWER_PAUSE_MS = 40
+/** How long to wait between two pieces of what is being written. */
+const WRITTEN_PAUSE_MS = 40
+/** What tells of that alone. */
+const WRITTEN = new Set(['thought', 'answer', 'calls'])
 
 /** What a view was told of the conversation. */
-interface Feed {
+interface Feed extends ToldAfterRows {
   view: number
   /** How many rows it starts with. */
   rows: number
   /** How many of the conversation's rows it was told; `null` before it was told of it. */
   told: number | null
-  answer: { id: number; text: string } | null
-  waiting: string
 }
 
 /** What a connection to Hoot was told of the session itself. */
@@ -69,6 +70,12 @@ export class ChatLink {
   /** Whether there may be something Hoot was not told of. */
   private isUntold = false
   private wake = () => {}
+  /** What the agent was found to do last, in which turn, and since when, in milliseconds since the Unix epoch. */
+  private does: { status: ChatViewStatus; turn: string | null; since: number } = {
+    status: 'idle',
+    turn: null,
+    since: Date.now(),
+  }
 
   constructor(
     private readonly hoot: HootClient,
@@ -90,12 +97,12 @@ export class ChatLink {
 
   /** What the view was not told of the conversation yet, in requests to send one after the other. */
   private newsOf(view: Feed): ViewEvent[][] {
-    const { rows, answer, waiting } = this.conversation
+    const { rows, thought, answer, calls, waiting: queued } = this.conversation
     const reset = view.told === null
     const from = view.told ?? Math.max(0, rows.length - view.rows)
     const news = rows.slice(from)
     view.told = rows.length
-    if (reset) Object.assign(view, { answer: null, waiting: '[]' })
+    if (reset) Object.assign(view, ROWS_ALONE)
     const earlier = reset && from > 0
     const requests: ViewEvent[][] =
       reset || news.length > 0
@@ -105,29 +112,25 @@ export class ChatLink {
           })
         : [[]]
     // What is not a long run of rows goes with the last of them.
-    const events = requests.at(-1)!
-    if (answer === null) {
-      if (view.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
-    } else if (view.answer?.id !== answer.id || view.answer.text !== answer.text) {
-      const start = view.answer?.id === answer.id ? view.answer.text.length : 0
-      events.push({ type: 'answer', id: answer.id, from: start, text: answer.text.slice(start) })
-    }
-    view.answer = answer
-    const texts = JSON.stringify(waiting)
-    if (view.waiting !== texts) events.push({ type: 'queued', texts: [...waiting] })
-    view.waiting = texts
+    requests.at(-1)!.push(...eventsAfterRows(view, { thought, answer, calls, queued }))
     return requests
   }
 
   private news(to: Connection, view: Feed | null): ViewEvent[][] {
-    const { asks, turn } = this.conversation
+    const { asks, isCompacting: compacting } = this.conversation
+    const turn = this.conversation.turn === null ? null : String(this.conversation.turn)
     const requests = view === null ? [[]] : this.newsOf(view)
     const events = requests.at(-1)!
+    const isBusy = turn !== null || compacting
+    const status = asks.length > 0 ? 'waiting' : isBusy ? 'busy' : 'idle'
+    if (status !== this.does.status || turn !== this.does.turn) {
+      this.does = { status, turn, since: Date.now() }
+    }
     const state: ViewEvent = {
       type: 'state',
-      status: asks.length > 0 ? 'waiting' : turn === null ? 'idle' : 'busy',
+      ...this.does,
       waitingFor: asks[0]?.tool ?? null,
-      turn: turn === null ? null : String(turn),
+      compacting,
     }
     const [told, asked] = [JSON.stringify(state), JSON.stringify(asks)]
     if (to.state !== told) events.push(state)
@@ -154,8 +157,8 @@ export class ChatLink {
         for (const events of requests) {
           await this.hoot.tellChatView({ connection: to.id, view: view?.view ?? null, events })
         }
-        if (requests.at(-1)?.every(({ type }) => type === 'answer') === true) {
-          await sleep(ANSWER_PAUSE_MS)
+        if (requests.at(-1)?.every(({ type }) => WRITTEN.has(type)) === true) {
+          await sleep(WRITTEN_PAUSE_MS)
         }
         failures = 0
       } catch {
@@ -201,13 +204,7 @@ export class ChatLink {
         this.feed =
           next.view === null
             ? null
-            : {
-                view: next.view.id,
-                rows: next.view.rows,
-                told: null,
-                answer: null,
-                waiting: '[]',
-              }
+            : { view: next.view.id, rows: next.view.rows, told: null, ...NOTHING_AFTER_ROWS }
       }
       this.look()
       if (next.command !== undefined) {

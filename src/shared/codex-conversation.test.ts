@@ -14,7 +14,7 @@ import {
   codexRows,
   codexScript,
 } from './codex-conversation'
-import type { Fields } from './conversation-parts'
+import { perFile, type Fields } from './conversation-parts'
 
 const turn = (items: Fields[], more: Fields = {}) => ({
   id: 'u1',
@@ -50,7 +50,9 @@ const shown = (...turns: Fields[]) =>
   itemsOf(...turns).map((item) => {
     if (item.kind === 'calls') return item.calls.map(({ name, subject }) => `${name} ${subject}`)
     if (item.kind === 'notice') return `${item.level}: ${item.text}`
-    return item.kind === 'stopped' || item.kind === 'compacted' ? item.kind : item.text
+    return item.kind === 'stopped' || item.kind === 'compacted' || item.kind === 'ended'
+      ? item.kind
+      : item.text
   })
 /** The calls of a turn's items, while Codex is `busy`. */
 const callsIn = (items: Fields[], busy: boolean): ToolCall[] =>
@@ -84,24 +86,41 @@ it('takes a command out of the shell Codex runs it in', () => {
 })
 
 describe('the conversation', () => {
-  it('is what the user and Codex wrote, and the calls in between that follow one another as one', () => {
+  it('is what the user and Codex wrote, what it thought, and the calls in between that follow one another as one', () => {
     const plan = { type: 'plan', id: 'p', text: '# Plan' }
     const thought = { type: 'reasoning', id: 'r', summary: ['Hm.'] }
+    // One that is not told.
+    const kept = { type: 'reasoning', id: 'k', summary: [], content: [] }
     const items = [
       user('Look at it.', { type: 'localImage', path: '/me/a shot.png' }),
       thought,
       wrote('I look.'),
+      kept,
       ran('ls'),
       { ...ran('npm test'), id: 'd' },
       plan,
     ]
     expect(shown(turn(items), turn([user('Go on.')], { id: 'u2' }))).toEqual([
       'Look at it. @"/me/a shot.png"',
+      'Hm.',
       'I look.',
       ['Shell ls', 'Shell npm test'],
       '# Plan',
       'Go on.',
     ])
+  })
+
+  it('has what Codex thought in the parts it tells that in, summed up where it does that', () => {
+    const times = { startedAtMs: 10, completedAtMs: 90 }
+    const thought = { type: 'reasoning', id: 'r', content: ['We need'], ...times }
+    const rows = (summary: string[]) => codexRows('u1', { ...thought, summary }, 'whole')
+    // The first took as long as all of them.
+    expect(rows(['**One**', '**Two**'])).toEqual([
+      { id: 'u1/r/0', role: 'thought', text: '**One**', began: 10, ended: 90 },
+      { id: 'u1/r/1', role: 'thought', text: '**Two**' },
+    ])
+    expect(rows([])).toMatchObject([{ id: 'u1/r/0', text: 'We need' }])
+    expect(codexRows('u1', thought, 'started')).toEqual([])
   })
 
   it('has things in the order they began, those without a time after what is before them', () => {
@@ -116,6 +135,29 @@ describe('the conversation', () => {
       ['Shell second'],
       'third',
       'last',
+    ])
+  })
+
+  it('has when each call began and was done, a command by how long it ran', () => {
+    const times = (item: Fields) => {
+      const { began, ended } = callsOf({ ...ran('ls'), ...item })[0]!
+      return [began, ended]
+    }
+    expect(times({})).toEqual([undefined, undefined])
+    expect(times({ startedAtMs: 10, status: 'inProgress' })).toEqual([10, undefined])
+    expect(times({ startedAtMs: 10, completedAtMs: 90 })).toEqual([10, 90])
+    // It waited to be allowed before, for all of it where it was not.
+    const waited = { startedAtMs: 10, completedAtMs: 90 }
+    expect(times({ ...waited, durationMs: 20 })).toEqual([70, 90])
+    expect(times({ ...waited, durationMs: null, status: 'declined' })).toEqual([
+      undefined,
+      undefined,
+    ])
+    // So may a change of files have, which takes no time by itself.
+    const changes = [{ path: 'a', kind: { type: 'add' }, diff: 'x\n' }]
+    const change = { type: 'fileChange', id: 'f', status: 'completed', changes, ...waited }
+    expect(callsOf(change).map(({ began, ended }) => [began, ended])).toEqual([
+      [undefined, undefined],
     ])
   })
 
@@ -176,21 +218,23 @@ describe('the conversation', () => {
 })
 
 describe('a call', () => {
-  it('of a command shows it with what it printed, without the colors of a terminal', () => {
+  it('of a command shows it with what it printed, in the colors of a terminal', () => {
     const [call] = callsOf(
-      ran("/bin/zsh -lc 'npm test'", { aggregatedOutput: '\x1b[32mok\x1b[0m\n' }),
+      ran("/bin/zsh -lc 'npm test'", { aggregatedOutput: '\x1b[32mok\x1b[0m\n', exitCode: 0 }),
     )
     expect(call).toMatchObject({
       name: 'Shell',
       subject: 'npm test',
       status: 'done',
       parts: [
-        { kind: 'code', text: 'npm test', name: 'command.sh' },
-        { kind: 'output', text: 'ok', failed: false },
+        { kind: 'command', text: 'npm test', language: 'sh' },
+        { kind: 'output', text: '\x1b[32mok\x1b[0m', failed: false },
       ],
     })
-    const [failed] = callsOf(ran('false', { status: 'failed', aggregatedOutput: 'no' }))
-    expect(failed).toMatchObject({ status: 'failed', parts: [{}, { failed: true }] })
+    const [failed] = callsOf(
+      ran('false', { status: 'failed', aggregatedOutput: 'no', exitCode: 2 }),
+    )
+    expect(failed).toMatchObject({ status: 'failed', parts: [{}, { failed: true, exit: 2 }] })
     expect(callsOf(ran('x', { status: 'declined' }))[0]!.status).toBe('failed')
   })
 
@@ -221,7 +265,7 @@ describe('a call', () => {
     expect(looks(read, { type: 'unknown' })).toEqual(['Shell', 'rg x', null])
   })
 
-  it('that changes files is one for each, with its lines', () => {
+  it('that changes files has what it did to each, with its lines', () => {
     const changes = [
       {
         path: '/a.ts',
@@ -236,12 +280,17 @@ describe('a call', () => {
         diff: '@@ -1 +1 @@\n-x\n+y\n\nMoved to: /e.ts',
       },
     ]
-    const calls = callsOf({ type: 'fileChange', id: 'f', status: 'completed', changes })
+    const all = callsOf({ type: 'fileChange', id: 'f', status: 'completed', changes })
+    expect(all).toMatchObject([
+      { id: 'u1/f', name: 'Edit', file: null, lines: { added: 4, removed: 2 }, parts: [] },
+    ])
+    const calls = all.flatMap(perFile)
     expect(calls.map(({ name, subject, file, lines }) => [name, subject, file, lines])).toEqual([
       ['Edit', '/a.ts', '/a.ts', { added: 1, removed: 0 }],
       ['Write', '/b.ts', '/b.ts', { added: 2, removed: 0 }],
       ['Delete', '/c.ts', '/c.ts', { added: 0, removed: 1 }],
-      ['Edit', '/d.ts → /e.ts', '/d.ts', { added: 1, removed: 1 }],
+      // It is where it went.
+      ['Edit', '/d.ts → /e.ts', '/e.ts', { added: 1, removed: 1 }],
     ])
     expect(calls[0]!.parts).toEqual([
       { kind: 'patch', patch: '--- a//a.ts\n+++ b//a.ts\n@@ -1 +1,2 @@\n+one\n two\n' },
@@ -252,7 +301,11 @@ describe('a call', () => {
     ])
     // Nothing was added where it failed.
     const failed = callsOf({ type: 'fileChange', id: 'f', status: 'failed', changes })
-    expect(failed[0]!.lines).toBeNull()
+    expect(failed).toMatchObject([{ status: 'failed', lines: null }])
+    // Of a single file it is no more than that.
+    const one = callsOf({ type: 'fileChange', id: 'f', status: 'completed', changes: [changes[0]] })
+    expect(one).toMatchObject([{ id: 'u1/f', name: 'Edit', file: '/a.ts' }])
+    expect(one[0]).not.toHaveProperty('changes')
   })
 
   it('of any other tool says which, and what for', () => {
@@ -268,7 +321,7 @@ describe('a call', () => {
     expect(callsOf(mcp)[0]).toMatchObject({
       name: 'notes: add',
       subject: 'Milk',
-      parts: [{ kind: 'code' }, { kind: 'output', text: 'added' }],
+      parts: [{ kind: 'input' }, { kind: 'output', text: 'added' }],
     })
     const error = { message: 'no such note' }
     expect(callsOf({ ...mcp, arguments: {}, status: 'failed', error })[0]).toMatchObject({
@@ -401,8 +454,11 @@ describe('what Codex asks', () => {
       calls: [
         expect.objectContaining({
           name: 'Shell',
-          subject: 'May I publish it?',
-          parts: [{ kind: 'code', text: 'npm publish', name: 'command.sh' }],
+          subject: 'npm publish',
+          parts: [
+            { kind: 'prose', text: 'May I publish it?' },
+            { kind: 'command', text: 'npm publish', language: 'sh' },
+          ],
         }),
       ],
       always: null,
@@ -416,7 +472,11 @@ describe('what Codex asks', () => {
       additionalPermissions: { network: true },
     })
     expect(elsewhere.card).toMatchObject({
-      calls: [{ parts: [{ text: 'ls' }, { text: expect.stringContaining('"cwd": "/etc"') }] }],
+      calls: [
+        {
+          parts: [{ text: 'ls' }, { input: { cwd: '/etc', permissions: { network: true } } }],
+        },
+      ],
     })
   })
 
@@ -470,7 +530,11 @@ describe('what Codex asks', () => {
       calls: [
         {
           name: 'Write',
-          parts: [{ kind: 'prose', text: 'Outside.' }, { name: 'input.json' }, { text: 'one\n' }],
+          parts: [
+            { kind: 'prose', text: 'Outside.' },
+            { kind: 'input', input: { root: '/work' } },
+            { text: 'one\n' },
+          ],
         },
         { name: 'Delete', parts: [{ text: 'two\n' }] },
       ],
@@ -489,7 +553,7 @@ describe('what Codex asks', () => {
     }
     const { card, reply } = asked(TOOL, { serverName: 'notes', _meta: about })
     expect(card).toMatchObject({
-      calls: [{ name: 'notes: add', parts: [{ name: 'input.json' }] }],
+      calls: [{ name: 'notes: add', parts: [{ kind: 'input', input: { text: 'milk' } }] }],
       always: { these: ['notes: add'], session: true },
     })
     expect(reply({ allow: true })).toEqual({ action: 'accept', content: null, _meta: null })

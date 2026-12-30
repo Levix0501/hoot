@@ -10,6 +10,7 @@ import {
   claudeSessionEnv,
   claudeSessionModel,
   claudeSettingsFile,
+  claudeUserPicksThoughts,
   claudeUserVariables,
   isClaudeProviderVariable,
 } from './claude-config'
@@ -130,6 +131,20 @@ describe("Claude Code's own configuration", () => {
       'ANTHROPIC_CUSTOM_HEADERS',
       'ANTHROPIC_DEFAULT_FABLE_MODEL',
     ])
+  })
+
+  it('knows whether the user’s settings or the project’s say if a session shows what the model thinks', async () => {
+    const folder = path.join(home, 'repository', 'app')
+    fs.mkdirSync(folder, { recursive: true })
+    const picks = () => claudeUserPicksThoughts(home, {}, folder)
+    expect(await picks()).toBe(false)
+    writeSettings({ model: 'opus' })
+    expect(await picks()).toBe(false)
+    writeProject(folder, 'settings.local.json', { showThinkingSummaries: true })
+    expect(await picks()).toBe(true)
+    writeProject(folder, 'settings.local.json', {})
+    writeSettings({ showThinkingSummaries: false })
+    expect(await picks()).toBe(true)
   })
 
   it('gives a session on its subscription no provider, and unsets the user’s', () => {

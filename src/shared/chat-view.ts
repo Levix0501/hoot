@@ -56,6 +56,10 @@ export interface ChatViewToolUse {
   id: string
   name: string
   input: unknown
+  /** When it began, in milliseconds since the Unix epoch, where that is known. */
+  began?: number
+  /** When it was done, likewise, for a tool whose results are told with the calls. */
+  ended?: number
 }
 
 /** What came of a tool call. */
@@ -67,6 +71,13 @@ export interface ChatViewToolResult {
   result?: unknown
   /** How many pictures it gave back, if any (see `ToolCall`). */
   pictures?: number
+  /**
+   * When the call began, and when it was done (see `ChatViewToolUse`). One the
+   * user was asked something in began once they had answered: how long that
+   * took is not how long the call did.
+   */
+  began?: number
+  ended?: number
 }
 
 /** What the agent's tool warns the user of, or says went wrong, in its own words. */
@@ -81,17 +92,24 @@ export interface ChatViewNotice {
 export interface ChatViewRow {
   id: string
   /**
-   * Whose it is, or what. A notice is the agent tool's own word to the user,
+   * Whose it is, or what. A thought is what the agent thought before it went
+   * on, as far as it tells; a notice is the agent tool's own word to the user,
    * as that there is no such command, and output what a command of the user's
-   * printed; the last two are where the user stopped the agent, and where it
-   * wrote what came before down in short.
+   * printed; the last three are where the user stopped the agent, where it
+   * wrote what came before down in short, and where it was done, which the
+   * window notes by itself.
    */
-  role: 'user' | 'assistant' | 'notice' | 'output' | 'stopped' | 'compacted'
+  role: 'user' | 'assistant' | 'thought' | 'notice' | 'output' | 'stopped' | 'compacted' | 'ended'
   text: string
+  /** Of a thought: when it began, and when it was done, as for a call (see `ChatViewToolUse`). */
+  began?: number
+  ended?: number
   /** Of a notice that warns of something, or says what went wrong; one without it only tells something. */
   level?: ChatViewNotice['level']
   /** What such a notice says besides (see `ChatViewNotice`). */
   detail?: string
+  /** Of where the agent was done: how long it had worked (see `ChatViewContent.worked`). */
+  took?: number
   uses?: ChatViewToolUse[]
   results?: ChatViewToolResult[]
 }
@@ -133,18 +151,45 @@ export type ChatViewEvent =
    */
   | { type: 'available'; tool: ChatViewTool | null }
   /**
-   * What the agent does, what it waits for, by its own word for it, and the
-   * turn that runs, by its id, unless it is one of a subagent alone.
+   * What the agent does, since when, in milliseconds since the Unix epoch,
+   * `null` where that is not known, what it waits for, by its own word for
+   * it, the turn that runs, by its id, unless it is one of a subagent alone,
+   * and whether it is writing what came before down in short, to go on from.
    */
-  | { type: 'state'; status: ChatViewStatus; waitingFor: string | null; turn: string | null }
+  | {
+      type: 'state'
+      status: ChatViewStatus
+      since: number | null
+      waitingFor: string | null
+      turn: string | null
+      compacting?: boolean
+    }
   /**
    * The conversation's next rows; with `reset`, all of it anew, which has
    * `earlier` ones too or not. What is being written, and what waits to be
    * read, is told anew after them.
    */
   | { type: 'rows'; rows: ChatViewRow[]; reset: boolean; earlier: boolean }
+  /**
+   * What the agent is thinking, from `from` on, under the id its row is to
+   * have, or was, where it `ended`; `null` once it is among the rows, or came
+   * to nothing.
+   */
+  | {
+      type: 'thought'
+      id: string | null
+      from: number
+      text: string
+      began?: number
+      ended?: number
+    }
   /** The answer being written, from `from` on; `null` once it is among the rows. */
   | { type: 'answer'; id: number | null; from: number; text: string }
+  /**
+   * All the tool calls being written, each with what it was given so far,
+   * unless it is among the rows.
+   */
+  | { type: 'calls'; uses: ChatViewToolUse[] }
   /** The messages sent during the turn that the agent has not read yet. */
   | { type: 'queued'; texts: string[] }
   /** What the agent asks now, the first first. */
@@ -156,6 +201,8 @@ export type ChatViewEvent =
   | { type: 'notices'; began: ChatViewNotice[]; now: ChatViewNotice[] }
   /** What it warned of in the conversation just now, as a row that the agent does not keep. */
   | { type: 'warned'; row: ChatViewRow }
+  /** How many tokens the model wrote so far in the turn, about, where the agent's tool says that. */
+  | { type: 'written'; tokens: number }
 
 /** What came of a message sent from the chat view. */
 export type ChatViewSendResult =
@@ -196,30 +243,73 @@ export interface ChatViewContent {
   /** `null` before the conversation came. */
   rows: readonly ChatViewRow[] | null
   earlier: boolean
+  /** What the agent is thinking, or was just now, writing, and calling, which comes after the rows, in this order. */
+  thought: { id: string; text: string; began?: number; ended?: number } | null
   answer: { id: number; text: string } | null
+  calls: readonly ChatViewToolUse[]
   queued: readonly string[]
   status: ChatViewStatus
+  /** Since when, in milliseconds since the Unix epoch; `null` where that is not known. */
+  since: number | null
+  /**
+   * How long it had worked by then, in milliseconds, since it was idle last:
+   * not how long the user took to answer it; `null` where that is not known.
+   */
+  worked: number | null
   waitingFor: string | null
   /** The turn that runs, by its id; `null` for none. */
   turn: string | null
+  /** Whether one ran since the agent was idle last. */
+  hadTurn: boolean
+  /** Whether the agent is writing what came before down in short, to go on from. */
+  compacting: boolean
   asks: readonly ChatViewAsk[]
   /** What its tool warned of as it began. */
   began: readonly ChatViewNotice[]
   /** What its tool warns of now, for as long as that holds. */
   now: readonly ChatViewNotice[]
+  /** How many tokens the model wrote so far in the turn, about; 0 where its tool does not say that. */
+  written: number
+  /** How many of them came before its last thought in the turn, with the id of that; `null` before the first. */
+  beforeThought: { id: string; written: number } | null
 }
+
+/** What a chat view knows beside the rows it is told, before it is told more. */
+export const ROWS_ALONE = {
+  thought: null,
+  answer: null,
+  calls: [],
+  queued: [],
+} satisfies Partial<ChatViewContent>
 
 export const EMPTY_CHAT_VIEW: ChatViewContent = {
   rows: null,
   earlier: false,
-  answer: null,
-  queued: [],
+  ...ROWS_ALONE,
   status: 'idle',
+  since: null,
+  worked: 0,
   waitingFor: null,
   turn: null,
+  hadTurn: false,
+  compacting: false,
   asks: [],
   began: [],
   now: [],
+  written: 0,
+  beforeThought: null,
+}
+
+/** How long an agent has worked once it does `next` (see `ChatViewContent.worked`). */
+function workedBy(
+  { status, since, worked }: ChatViewContent,
+  next: Pick<ChatViewContent, 'status' | 'since'>,
+): number | null {
+  if (status === 'idle') return 0
+  if (status === 'waiting' || worked === null) return worked
+  // It is only now known since when it does that.
+  if (since === null && next.status === 'busy') return worked
+  return since === null || next.since === null ? null : worked + next.since - since
 }
 
 /** What a chat view knows once it is told `event`. */
@@ -231,13 +321,29 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
       return {
         ...content,
         status: event.status,
+        since: event.since,
+        worked: workedBy(content, event),
         waitingFor: event.waitingFor,
         turn: event.turn,
+        hadTurn: event.status !== 'idle' && (event.turn !== null || content.hadTurn),
+        compacting: event.compacting ?? false,
+        ...(event.turn !== content.turn && { written: 0, beforeThought: null }),
       }
     case 'rows':
       return event.reset
-        ? { ...content, rows: event.rows, earlier: event.earlier, answer: null, queued: [] }
+        ? { ...content, ...ROWS_ALONE, rows: event.rows, earlier: event.earlier }
         : { ...content, rows: [...(content.rows ?? []), ...event.rows] }
+    case 'thought': {
+      const { type: _type, id, from, text, ...times } = event
+      if (id === null) return { ...content, thought: null }
+      const before = content.thought?.id === id ? content.thought.text : ''
+      const { written, beforeThought } = content
+      return {
+        ...content,
+        thought: { id, text: before.slice(0, from) + text, ...times },
+        beforeThought: beforeThought?.id === id ? beforeThought : { id, written },
+      }
+    }
     case 'answer': {
       if (event.id === null) return { ...content, answer: null }
       const before = content.answer?.id === event.id ? content.answer.text : ''
@@ -246,6 +352,8 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
         answer: { id: event.id, text: before.slice(0, event.from) + event.text },
       }
     }
+    case 'calls':
+      return { ...content, calls: event.uses }
     case 'queued':
       return { ...content, queued: event.texts }
     case 'asks':
@@ -254,6 +362,13 @@ export function withChatViewEvent(content: ChatViewContent, event: ChatViewEvent
       return { ...content, began: event.began, now: event.now }
     case 'warned':
       return { ...content, rows: [...(content.rows ?? []), event.row] }
+    case 'written': {
+      const { tokens: written } = event
+      const { beforeThought: before } = content
+      // Once the model has answered, its tool may know that it was less, which can be told after the next thought began.
+      const isLess = before !== null && written < before.written
+      return { ...content, written, beforeThought: isLess ? { ...before, written } : before }
+    }
   }
 }
 
@@ -277,20 +392,46 @@ export function unsaidNotices(
   })
 }
 
+/** One of the things an agent means to do. */
+export interface Todo {
+  text: string
+  /** Whether it is yet to be done, being done, done, or no longer to be. */
+  status: 'open' | 'now' | 'done' | 'dropped'
+}
+
+/** A page that a search found. */
+export interface FoundPage {
+  title: string
+  address: string
+  /** Some of what it says; empty where that is not told. */
+  excerpt: string
+}
+
 /** What a tool was given, or gave, as the chat view shows it once a call is opened. */
 export type ToolPart =
-  /** A command, a file's text or the like, with the name of a file that holds such code, which tells its language. */
+  /** A command, for the shell of its language, and what the agent says it is for, where it says that. */
+  | { kind: 'command'; text: string; language: 'sh' | 'ps1'; purpose?: string }
+  /** A file's text or the like, with the name of a file that holds such code, which tells its language. */
   | { kind: 'code'; text: string; name: string }
+  /** What a tool was given, by its own names for that. */
+  | { kind: 'input'; input: Readonly<Record<string, unknown>> }
   /** A text of a file that takes the place of another, wherever in the file that is. */
   | { kind: 'edit'; name: string; before: string; after: string }
   /** What an edit did, as a unified patch of the file. */
   | { kind: 'patch'; patch: string }
-  /** What the tool printed or answered. */
-  | { kind: 'output'; text: string; failed: boolean }
+  /**
+   * What the tool printed or answered; of a command, with the sequences that
+   * color it, and what it ended with, where that says it failed.
+   */
+  | { kind: 'output'; text: string; failed: boolean; exit?: number }
   /** Markdown, such as a plan, or what a subagent was asked and answered. */
   | { kind: 'prose'; text: string }
   /** Questions, each with its answer. */
   | { kind: 'answers'; answers: { question: string; answer: string }[] }
+  /** All that the agent means to do, as it was after the call. */
+  | { kind: 'todos'; todos: Todo[] }
+  /** The pages that a search found. */
+  | { kind: 'pages'; pages: FoundPage[] }
 
 /** A tool call, as the chat view shows it. */
 export interface ToolCall {
@@ -304,13 +445,41 @@ export interface ToolCall {
   /** How many lines it added to the file and removed, once that is known. */
   lines: { added: number; removed: number } | null
   status: 'running' | 'done' | 'failed'
+  /** Whether the agent is still writing what it is given, so that not all of that is known. */
+  writing?: boolean
   /** What there is to see of it, given and got. */
   parts: ToolPart[]
+  /**
+   * What it does to each file, where it changes several at once: a call of
+   * that alone, about the file, with its lines and parts (see `perFile`).
+   */
+  changes?: ToolCall[]
   /**
    * How many pictures it gave back, if any. The window is told no more of
    * them: it asks for each as it comes into sight (see `toolPictureUrl`).
    */
   pictures?: number
+  /** When it began, and when it was done, in milliseconds since the Unix epoch, as far as that is known. */
+  began?: number
+  ended?: number
+}
+
+/** What the agent thought before it went on, as the chat view shows it. */
+export interface Thought {
+  id: string
+  /** What it tells of it, in Markdown. */
+  text: string
+  status: 'running' | 'done'
+  /** When it began, and when it was done, as for a call. */
+  began?: number
+  ended?: number
+}
+
+/** What an agent thought, in the language of the interface. */
+export interface ThoughtTranslation {
+  text: string
+  /** The model that says so; `null` for the default of its provider. */
+  model: string | null
 }
 
 /** Something of the conversation, as the chat view shows it. */
@@ -319,16 +488,29 @@ export type ChatViewItem =
   | { kind: 'message'; id: string; text: string }
   /** What the agent wrote, in Markdown. */
   | { kind: 'prose'; id: string; text: string }
+  | ({ kind: 'thought' } & Thought)
   /** The tool calls the agent made one after the other. */
   | { kind: 'calls'; id: string; calls: ToolCall[] }
   /** What a command of the agent's own, or of the user's, printed. */
   | { kind: 'output'; id: string; text: string }
-  /** Something the agent was told, such as that a background task ended, or its tool tells the user. */
+  /** Something the agent was told, or its tool tells the user. */
   | { kind: 'note'; id: string; text: string }
+  /** The agent heard of something in the background: that it is over, or what it told, which goes on. */
+  | {
+      kind: 'background'
+      id: string
+      state: 'done' | 'failed' | 'stopped' | 'running'
+      /** What began it, where that is known. */
+      call: ToolCall | null
+      /** What it told, such as a line a command printed; empty once it is over. */
+      text: string
+    }
   /** Something its tool warns the user of, or says went wrong. */
   | ({ kind: 'notice'; id: string } & ChatViewNotice)
-  /** The user stopped the agent. */
-  | { kind: 'stopped'; id: string }
+  /** The agent was done, after it had worked for so long, in milliseconds. */
+  | { kind: 'ended'; id: string; took: number }
+  /** The user stopped the agent, likewise, where that is known. */
+  | { kind: 'stopped'; id: string; took?: number }
   /** The agent wrote what came before down in short, to go on from; the summary is empty where it does not show it. */
   | { kind: 'compacted'; id: string; summary: string }
 

@@ -3,7 +3,7 @@ import readline, { type Interface, type Key } from 'node:readline'
 import type { AskCard, ChatViewAsk, ChatViewRow, ToolPart } from '../shared/chat-view'
 import type { AcpWords } from '../shared/acp-session'
 import { deepSeekAskCard, deepSeekItems } from '../shared/deepseek-conversation'
-import { firstLine, plain } from '../shared/conversation-parts'
+import { firstLine, perFile, plain } from '../shared/conversation-parts'
 import type { Conversation } from './conversation'
 import type { Session } from './session'
 
@@ -42,8 +42,14 @@ function partText(part: ToolPart): string {
       return [...signed('-', part.before), ...signed('+', part.after)].join('\n')
     case 'patch':
       return part.patch
+    case 'input':
+      return JSON.stringify(part.input, null, 2)
     case 'answers':
       return part.answers.map(({ question, answer }) => `${question} ${answer}`).join('\n')
+    case 'todos':
+      return part.todos.map(({ text }) => `- ${text}`).join('\n')
+    case 'pages':
+      return part.pages.map(({ title, address }) => `${title} ${address}`).join('\n')
     default:
       return part.text
   }
@@ -228,7 +234,7 @@ export class Terminal {
       }
       case 'assistant': {
         const calls = deepSeekItems([row], true).flatMap((item) =>
-          item.kind === 'calls' ? item.calls : [],
+          item.kind === 'calls' ? item.calls.flatMap(perFile) : [],
         )
         const lines = calls.map(({ name, subject }) => `• ${safe(name)} ${dim(subject)}\n`)
         return `${text === '' ? '' : `\n${text}\n\n`}${lines.join('')}`
@@ -241,6 +247,9 @@ export class Terminal {
         return `${dim(text)}\n`
       case 'output':
         return `${text}\n`
+      case 'thought':
+      case 'ended':
+        return ''
     }
   }
 
@@ -254,7 +263,11 @@ export class Terminal {
         return card.calls
           .map(({ name, subject, parts }) => {
             const said = parts
-              .map((part) => safe(partText(part)))
+              .flatMap((part) => [
+                ...(part.kind === 'command' && part.purpose ? [`# ${part.purpose}`] : []),
+                partText(part),
+              ])
+              .map(safe)
               .filter((part) => part !== subject)
             return `\n${bold(name)} ${safe(subject)}\n${said.map((part) => `${part}\n`).join('')}`
           })

@@ -272,7 +272,174 @@ export const en = {
     couldNotSend: 'Could not send the message.',
     waitsInTerminal: (agent: string) => `${agent} is waiting for you in the terminal.`,
     showEarlier: 'Show earlier messages',
-    earlierCalls: (count: number) => `${count} earlier tool calls`,
+    /** What the agent is doing, to `what`: a command, a file, what it looks for or the like. */
+    doing: {
+      run: <T>(what: T) => parts`Run ${what}`,
+      read: <T>(what: T) => parts`Read ${what}`,
+      edit: <T>(what: T) => parts`Edit ${what}`,
+      create: <T>(what: T) => parts`Create ${what}`,
+      delete: <T>(what: T) => parts`Delete ${what}`,
+      search: <T>(what: T) => parts`Search for ${what}`,
+      fetch: <T>(what: T) => parts`Fetch ${what}`,
+      skill: <T>(what: T) => parts`Use the skill ${what}`,
+      script: 'Run a script',
+      todos: 'Update the to-do list',
+      readTodos: 'Read the to-do list',
+    },
+    /** What it did, likewise. */
+    did: {
+      run: <T>(what: T) => parts`Ran ${what}`,
+      read: <T>(what: T) => parts`Read ${what}`,
+      edit: <T>(what: T) => parts`Edited ${what}`,
+      create: <T>(what: T) => parts`Created ${what}`,
+      delete: <T>(what: T) => parts`Deleted ${what}`,
+      search: <T>(what: T) => parts`Searched for ${what}`,
+      fetch: <T>(what: T) => parts`Fetched ${what}`,
+      skill: <T>(what: T) => parts`Used the skill ${what}`,
+      script: 'Ran a script',
+      todos: 'Updated the to-do list',
+      readTodos: 'Read the to-do list',
+    },
+    /** What it is to do, before it wrote to what. */
+    starts: {
+      run: 'Run a command',
+      read: 'Read a file',
+      edit: 'Edit a file',
+      delete: 'Delete a file',
+      search: 'Search',
+      fetch: 'Fetch a page',
+    },
+    /** What it did so many times in all. */
+    times: {
+      run: (count: number) => (count === 1 ? 'Ran a command' : `Ran ${count} commands`),
+      agent: (count: number) => (count === 1 ? 'Started a subagent' : `Started ${count} subagents`),
+      search: (count: number) => (count === 1 ? 'Searched once' : `Searched ${count} times`),
+      fetch: (count: number) => (count === 1 ? 'Fetched a page' : `Fetched ${count} pages`),
+      ask: (count: number) => (count === 1 ? 'Asked a question' : `Asked ${count} questions`),
+      other: (count: number) => (count === 1 ? 'Used a tool' : `Used ${count} tools`),
+    },
+    /** Files it did something to: some by their names, and how many others. */
+    andMore: <T>(names: T, count: number) => parts`${names} and ${count} more`,
+    betweenNames: ', ',
+    /** What stands before what it thinks, and thought. */
+    thinks: 'Thinking',
+    thought: 'Thought',
+    thoughtFor: (time: string) => `Thought for ${time}`,
+    /** What stands before what a subagent is to do. */
+    subagent: 'Subagent',
+    /** How many of its steps are done, or failed. */
+    done: (count: number) => `${count} done`,
+    failures: (count: number) => `${count} failed`,
+    collapse: 'Collapse',
+    /** What the agent is at, beside how long its turn takes. */
+    now: {
+      working: 'Working',
+      thinking: 'Thinking',
+      /** How long a thought is so far; `count` is such as `650` or `3.1k`. */
+      tokens: (count: string) => `about ${count} tokens (estimated)`,
+      writing: 'Writing',
+      searching: 'Searching',
+      compacting: 'Compacting the conversation',
+      running: (count: number) => (count === 1 ? 'Running a command' : `Running ${count} commands`),
+      reading: (count: number) => (count === 1 ? 'Reading a file' : `Reading ${count} files`),
+      editing: (count: number) => (count === 1 ? 'Editing a file' : `Editing ${count} files`),
+      fetching: (count: number) => (count === 1 ? 'Fetching a page' : `Fetching ${count} pages`),
+      awaitsApproval: 'Waiting for your approval',
+      awaitsAnswer: 'Waiting for your answer',
+      awaitsTasks: 'Waiting for background tasks',
+      awaitsModel: 'Waiting for the model',
+      /** Said after that. */
+      waitedFor: (time: string) => `${time} so far`,
+      /** Nothing has come of the model for long since the last it wrote, or thought. */
+      prepares: 'Preparing the next step',
+      /** Said after that. */
+      silentFor: (time: string) => `nothing new for ${time}`,
+    },
+    /** How long a turn took that is over. */
+    took: (time: string) => `Took ${time}`,
+    /** What became of something in the background, before what that is, or before what it told. */
+    background: {
+      done: 'Background task ended',
+      failed: 'Background task failed',
+      stopped: 'Background task stopped',
+      running: 'Background task reported',
+    },
+    /** What there is to see of a step once it is opened. */
+    card: {
+      /** What a command printed; what a tool was given, and what it gave back. */
+      output: 'Output',
+      given: 'Input',
+      result: 'Result',
+      /** What a subagent was asked, and what it answered. */
+      task: 'Task',
+      answer: 'Answer',
+      exitCode: (code: number) => `exit code ${code}`,
+      noOutput: 'No output',
+      /** Of a search that found nothing. */
+      noResults: 'No results',
+      awaitsOutput: 'Waiting for output…',
+      openInTerminal: 'Open in Terminal',
+      copyCommand: 'Copy Command',
+      /** Said where the terminal's shell would have run each line of it at once. */
+      commandCopied: 'The command is copied. Paste it into the terminal.',
+    },
+    /** What can be done with a picture of the conversation. */
+    picture: {
+      addToMessage: 'Add to Message',
+      copy: 'Copy Image',
+      saveAs: 'Save As…',
+      previous: 'Previous Image',
+      next: 'Next Image',
+      zoomIn: 'Zoom In',
+      zoomOut: 'Zoom Out',
+      actualSize: 'Actual Size',
+      /** As large as the window has room for. */
+      fit: 'Zoom to Fit',
+      /** What one without a name is saved as. */
+      unnamed: 'Image',
+      couldNotCopy: 'Could not copy the image.',
+      couldNotSave: 'Could not save the image.',
+    },
+    /** What can be done with a file that the agent names. */
+    file: {
+      openInApp: 'Open in Default App',
+      /** For the file of a web page. */
+      preview: 'Preview on the Right',
+      couldNotOpen: (name: string) => `Could not open “${name}”.`,
+    },
+    /** What can be done with a link to a page. */
+    link: {
+      open: 'Open in Default Browser',
+      openHere: 'Open on the Right',
+      copy: 'Copy Link',
+      copyAsMarkdown: 'Copy as Markdown',
+    },
+    /** What can be done with a table. */
+    table: {
+      enlarge: 'Enlarge',
+      downloadCsv: 'Download CSV',
+      /** What a table is called that is shown large, or saved. */
+      unnamed: 'Table',
+      couldNotSave: 'Could not save the table.',
+    },
+    /** The kinds of quotes that stand out from the text, as GitHub's Markdown has them. */
+    callouts: {
+      note: 'Note',
+      tip: 'Tip',
+      important: 'Important',
+      warning: 'Warning',
+      caution: 'Caution',
+    },
+    /** What the agent thought, in the language of the interface. */
+    translation: {
+      translate: 'Translate',
+      /** What shows of the two: what the agent wrote, or that in the other language. */
+      original: 'Original',
+      translated: 'Translation',
+      /** Who translated it: an agent and its model. */
+      by: (who: string) => `Translated by ${who}`,
+      couldNot: 'Could not translate this.',
+    },
     toLatest: 'Scroll to the end',
     /** What goes from one of the user's messages to another. */
     yourMessages: 'Your messages',

@@ -243,18 +243,37 @@ function claudeSettingsFiles(home: string, env: Env, cwd: string): string[] {
   }
 }
 
+/** The settings Claude Code may read for a session in `cwd` (see `claudeSettingsFiles`), but for those that cannot be read. */
+async function claudeUserSettings(home: string, env: Env, cwd: string): Promise<JsonObject[]> {
+  const files = await Promise.all(
+    claudeSettingsFiles(home, env, cwd).map((file) => readSettings(file).catch(() => null)),
+  )
+  return files.filter((settings) => settings !== null)
+}
+
+/**
+ * Whether those settings say if a session shows what the model thinks, which
+ * Hoot then leaves as it is.
+ */
+export async function claudeUserPicksThoughts(
+  home: string,
+  env: Env,
+  cwd: string,
+): Promise<boolean> {
+  const settings = await claudeUserSettings(home, env, cwd)
+  return settings.some(({ showThinkingSummaries }) => typeof showThinkingSummaries === 'boolean')
+}
+
 /**
  * The variables of Claude Code's environment that its settings for a session
- * in `cwd` (see `claudeSettingsFiles`) and the login shell's environment set:
+ * in `cwd` (see `claudeUserSettings`) and the login shell's environment set:
  * those a session on a provider unsets when its provider gives none of its
  * own. Only their names are taken, never their values.
  */
 export async function claudeUserVariables(home: string, env: Env, cwd: string): Promise<string[]> {
-  const files = await Promise.all(
-    claudeSettingsFiles(home, env, cwd).map((file) => readSettings(file).catch(() => null)),
-  )
+  const files = await claudeUserSettings(home, env, cwd)
   const names = new Set([
-    ...files.flatMap((settings) => Object.keys(objectOf(settings?.env) ?? {})),
+    ...files.flatMap((settings) => Object.keys(objectOf(settings.env) ?? {})),
     ...Object.keys(env),
   ])
   return [...names].filter(isClaudeProviderVariable)

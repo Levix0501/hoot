@@ -11,14 +11,20 @@ import type {
   ChatViewItem,
   ChatViewNotice,
   ChatViewRow,
+  ChatViewToolUse,
   ToolCall,
   ToolPart,
 } from './chat-view'
 import { withPictures } from './chat-view-pictures'
 import {
+  callOfChanges,
   changeCall,
   changesIn,
+  colored,
+  commandParts,
+  type Fields,
   fieldsOf,
+  type FileChange,
   firstLine,
   inputPart,
   itemsOf,
@@ -26,14 +32,14 @@ import {
   listOf,
   MAX_CHANGE,
   outputParts,
+  perFile,
   pictured,
-  plain,
   printed,
   shortened,
   subjectOf,
   textOf,
-  type Fields,
-  type FileChange,
+  todoList,
+  todoOf,
 } from './conversation-parts'
 
 /** The words of a command line, as a POSIX shell reads them. */
@@ -108,7 +114,22 @@ export type CodexItemTold = 'started' | 'done' | 'whole'
 
 /** The items whose text Codex streams. */
 export function isCodexText(type: unknown): boolean {
-  return type === 'agentMessage' || type === 'plan'
+  return type === 'agentMessage' || type === 'plan' || type === 'reasoning'
+}
+
+/**
+ * What Codex tells of what it thought, in the parts it tells that in, each
+ * with a title of its own: a summary of it, or where there is none, the
+ * thoughts themselves, which only few models give.
+ */
+export function codexThoughts({ summary, content }: Fields): string[] {
+  const parts = [summary, content].find((each) => Array.isArray(each) && each.length > 0)
+  return Array.isArray(parts) ? parts.map(textOf) : []
+}
+
+/** The row of a part of what Codex thought, by the row of the item that is. */
+export function codexThoughtRow(item: string, part: number): string {
+  return `${item}/${part}`
 }
 
 /** What a chat view is told of a call of a tool's; `null` for an item that is none. */
@@ -124,7 +145,8 @@ function callOf(item: Fields): Fields | null {
           query,
         })),
         status: item.status,
-        output: shortened(plain(textOf(item.aggregatedOutput)).trimEnd()),
+        output: shortened(colored(textOf(item.aggregatedOutput)).trimEnd()),
+        exit: item.exitCode,
       }
     case 'fileChange':
       return { status: item.status, changes: changesOf(item.changes) }
@@ -165,6 +187,20 @@ function callOf(item: Fields): Fields | null {
     default:
       return null
   }
+}
+
+/**
+ * When a call began and was done; a command by how long it ran, not how long
+ * it waited to be allowed. What nothing tells that apart of has no times: a
+ * change of files, which takes no time by itself, and what the user turned down.
+ */
+function timesOf(item: Fields): Partial<ChatViewToolUse> {
+  const { type, status, startedAtMs, completedAtMs, durationMs } = item
+  if (typeof startedAtMs !== 'number') return {}
+  if (type === 'fileChange' || status === 'declined') return {}
+  if (typeof completedAtMs !== 'number') return { began: startedAtMs }
+  const began = typeof durationMs === 'number' ? completedAtMs - durationMs : startedAtMs
+  return { began, ended: completedAtMs }
 }
 
 /** A picture an item has: in a `data:` address, or in a file, as that was at a moment, in milliseconds since the Unix epoch. */
@@ -220,7 +256,7 @@ function changesOf(changes: unknown): FileChange[] {
 
 /**
  * The rows an item of a turn's makes, by the id that `turn` gives them in the
- * conversation; none for one that shows nothing, such as what Codex thinks.
+ * conversation; none for one that shows nothing.
  */
 export function codexRows(turn: string, value: unknown, told: CodexItemTold): ChatViewRow[] {
   const item = fieldsOf(value)
@@ -232,6 +268,15 @@ export function codexRows(turn: string, value: unknown, told: CodexItemTold): Ch
     case 'agentMessage':
     case 'plan':
       return done ? [{ id, role: 'assistant', text: textOf(item.text) }] : []
+    case 'reasoning':
+      if (!done) return []
+      return codexThoughts(item).map((text, part) => ({
+        id: codexThoughtRow(id, part),
+        role: 'thought',
+        text,
+        // The first took as long as all of them.
+        ...(part === 0 && timesOf(item)),
+      }))
     case 'contextCompaction':
       return done ? [{ id, role: 'compacted', text: '' }] : []
     case 'enteredReviewMode': {
@@ -252,7 +297,7 @@ export function codexRows(turn: string, value: unknown, told: CodexItemTold): Ch
   const call = callOf(item)
   if (call === null) return []
   const input = { ...call, ...pictured(codexPictures(item).length) }
-  const use = { id, name: textOf(item.type), input }
+  const use = { id, name: textOf(item.type), input, ...timesOf(item) }
   return [{ id: told === 'done' ? `${id}/done` : id, role: 'assistant', text: '', uses: [use] }]
 }
 
@@ -350,7 +395,7 @@ function statusOf(status: unknown, busy: boolean): ToolCall['status'] {
   return status === 'failed' || status === 'declined' ? 'failed' : 'done'
 }
 
-/** What a call shows as: itself, or for a change of several files, one for each. */
+/** What a call shows as, if as anything. */
 function callsOf(
   id: string,
   type: string,
@@ -376,16 +421,20 @@ function callsOf(
       return [
         call('Shell', script, {
           ...gist(listOf(input.actions)),
-          parts: [
-            { kind: 'code', text: script, name: 'command.sh' },
-            ...outputParts(input.output, status === 'failed'),
-          ],
+          parts: commandParts(
+            { command: script },
+            'sh',
+            input.output,
+            status === 'failed',
+            typeof input.exit === 'number' ? input.exit : null,
+          ),
         }),
       ]
     }
     case 'fileChange':
-      return changesIn(input.changes).map((change, index) =>
-        changeCall(`${id}/${index}`, change, status),
+      return callOfChanges(
+        id,
+        changesIn(input.changes).map((change) => changeCall(id, change, status)),
       )
     case 'mcpToolCall':
     case 'dynamicToolCall': {
@@ -425,14 +474,8 @@ function callsOf(
     case 'sleep':
       return [call('Wait', `${String(input.seconds)} s`)]
     case 'todoList': {
-      const steps = listOf(input.steps)
-      const list = steps.map(
-        (each) => `- [${each.status === 'completed' ? 'x' : ' '}] ${textOf(each.step)}`,
-      )
-      const now = steps.find((each) => each.status === 'inProgress')
-      return [
-        call('Plan', textOf(now?.step), { parts: [{ kind: 'prose', text: list.join('\n') }] }),
-      ]
+      const todos = listOf(input.steps).map((each) => todoOf(each.step, each.status))
+      return [call('Plan', '', todoList(todos))]
     }
     default:
       return []
@@ -596,13 +639,13 @@ export function codexAskCard({ id, tool, input, suggestions }: ChatViewAsk): Ask
       const call: ToolCall = {
         id: String(id),
         name: host === '' ? 'Shell' : 'Network',
-        subject: firstLine(host || reason || script),
+        subject: firstLine(host || script),
         file: null,
         lines: null,
         status: 'done',
         parts: [
-          ...(host !== '' && reason !== '' ? [{ kind: 'prose' as const, text: reason }] : []),
-          ...(script === '' ? [] : [{ kind: 'code' as const, text: script, name: 'command.sh' }]),
+          ...(reason === '' ? [] : [{ kind: 'prose' as const, text: reason }]),
+          ...commandParts({ command: script }, 'sh', '', false),
           ...(Object.keys(more).length === 0 ? [] : [inputPart(more)]),
         ],
       }
@@ -610,7 +653,7 @@ export function codexAskCard({ id, tool, input, suggestions }: ChatViewAsk): Ask
       return { kind: 'approval', calls: [call], always }
     }
     case 'fileChange': {
-      const [first, ...others] = callsOf(String(id), tool, input, false, new Set())
+      const [first, ...others] = callsOf(String(id), tool, input, false, new Set()).flatMap(perFile)
       const root = textOf(input.root)
       const said: ToolPart[] = [
         ...(reason === '' ? [] : [{ kind: 'prose' as const, text: reason }]),
@@ -618,7 +661,7 @@ export function codexAskCard({ id, tool, input, suggestions }: ChatViewAsk): Ask
         ...(root === '' ? [] : [inputPart({ root })]),
       ]
       const calls = [{ ...first!, parts: [...said, ...first!.parts] }, ...others]
-      const files = [...new Set(calls.map(({ file }) => file!))]
+      const files = [...new Set(changesIn(input.changes).map(({ path }) => path))]
       const always: AlwaysAllowed = { kind: 'files', files }
       return { kind: 'approval', calls, always: lasting === undefined ? null : always }
     }

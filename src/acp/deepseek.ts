@@ -26,13 +26,18 @@ const REPLY_MS = 2_000
 /** The provider of a model the harness lists nowhere: DeepSeek, as the harness's own app starts with. */
 const DEFAULT_PROVIDER = 'deepseek-official'
 
+/** A piece of what the model writes. */
+type Piece =
+  | { type: 'reasoning-delta' | 'text-delta'; text: string }
+  | { type: 'tool-call-delta'; id: string; name?: string; argumentsDelta: string }
+
 /** What Hoot's plugin in the harness tells (see resources/deepseek-plugin/hoot.ts). */
 type Told =
   | { told: 'ready' }
   | { told: 'before'; events: DeepSeekEvent[] }
   | { told: 'event'; event: DeepSeekEvent }
   | { told: 'status'; status: 'idle' | 'running' }
-  | { told: 'answer'; text: string | null }
+  | { told: 'written'; piece: Piece | null }
   | { told: 'waiting'; texts: string[] }
   | { told: 'discarded'; text: string }
   | {
@@ -452,7 +457,6 @@ export class DeepSeekSession implements Session {
   }
 
   private told(message: Told): void {
-    const { conversation } = this
     switch (message.told) {
       case 'ready':
         this.hasPlugin = true
@@ -468,8 +472,8 @@ export class DeepSeekSession implements Session {
         this.isRunning = message.status === 'running'
         this.setBusy()
         break
-      case 'answer':
-        conversation.write(message.text)
+      case 'written':
+        this.written(message.piece)
         break
       case 'waiting':
         this.unread = message.texts
@@ -499,17 +503,35 @@ export class DeepSeekSession implements Session {
     }
   }
 
+  /** Takes in what the model writes on; `null` as it begins, or where what it wrote came to nothing. */
+  private written(piece: Piece | null): void {
+    const { conversation } = this
+    switch (piece?.type) {
+      case undefined:
+        return conversation.writeAnew()
+      case 'reasoning-delta':
+        return conversation.think(piece.text)
+      case 'text-delta':
+        return conversation.write(piece.text)
+      case 'tool-call-delta':
+        return conversation.call(piece.id, piece.name, piece.argumentsDelta)
+    }
+  }
+
   /** Takes in something that happened in the conversation. */
   private happened(event: DeepSeekEvent): void {
     const { conversation } = this
     const data = event.data as Record<string, unknown>
     if (event.type === 'session/title') conversation.title = textOf(data.title)
-    if (event.type === 'assistant/message') conversation.answer = null
     if (event.type === 'turn/end') {
       const { kind } = data.reason as { kind: string }
       conversation.went = kind === 'error' ? 'error' : kind === 'aborted' ? 'idle' : 'done'
     }
+    if (event.type === 'compaction/start') conversation.isCompacting = true
+    if (event.type === 'compaction/end') conversation.isCompacting = false
     conversation.add(deepSeekRows(event))
+    // Its calls come one by one, as they run.
+    if (event.type === 'assistant/message') conversation.hasWritten()
     conversation.changed()
   }
 }

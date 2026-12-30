@@ -12,27 +12,39 @@ import type {
   ChatViewRow,
   ChatViewToolResult,
   ChatViewToolUse,
+  FoundPage,
   ToolCall,
   ToolPart,
 } from './chat-view'
 import {
+  answerParts,
+  callOfChanges,
+  changedFile,
+  commandParts,
+  exitIn,
+  type Fields,
   fieldsOf,
   firstLine,
+  foundPage,
   inputPart,
   itemsOf,
-  lineCount,
   listOf,
   MAX_CHANGE,
+  newLines,
   outputParts,
+  perFile,
   pictured,
   plain,
   printed,
+  searchParts,
+  type ShellLanguage,
   shortened,
   subjectOf,
   textOf,
+  todoList,
+  todoOf,
   toolName,
   unsaidParts,
-  type Fields,
 } from './conversation-parts'
 
 /** Something that happened in a conversation, as the harness keeps it. */
@@ -112,6 +124,23 @@ function editsOf(meta: unknown): FileEdits[] {
   return [...files.values()]
 }
 
+/** What a search came to: the pages it found, and what it says besides. */
+interface Found {
+  pages: FoundPage[]
+  says: string
+}
+
+/** What a tool recorded besides what it tells the model, as far as a chat view shows that; `null` for none. */
+function recordOf(meta: unknown): { edits: FileEdits[] } | { found: Found } | null {
+  const { sources, answer } = fieldsOf(meta)
+  if (Array.isArray(sources)) {
+    const pages = listOf(sources).map(({ title, url, snippet }) => foundPage(title, url, snippet))
+    return { found: { pages, says: shortened(textOf(answer)) } }
+  }
+  const edits = editsOf(meta)
+  return edits.length === 0 ? null : { edits }
+}
+
 /** The row that says what went wrong; none where that is not said. */
 export function errorRow(id: string, text: string): ChatViewRow[] {
   return textRow(id, 'notice', text).map((row) => ({ ...row, level: 'error' }))
@@ -150,8 +179,15 @@ export function deepSeekRows({ type, data }: DeepSeekEvent): ChatViewRow[] {
     }
     case 'assistant/message': {
       const { id, content } = fieldsOf(event.message)
-      const texts = listOf(content).filter((block) => block.type === 'text')
-      return textRow(textOf(id), 'assistant', texts.map(({ text }) => textOf(text)).join('\n\n'))
+      const written = (kind: string) =>
+        listOf(content)
+          .filter((block) => block.type === kind)
+          .map(({ text }) => textOf(text))
+          .join('\n\n')
+      return [
+        ...textRow(`${textOf(id)}/thought`, 'thought', written('reasoning')),
+        ...textRow(textOf(id), 'assistant', written('text')),
+      ]
     }
     case 'tool/call': {
       const id = textOf(event.callId)
@@ -161,13 +197,13 @@ export function deepSeekRows({ type, data }: DeepSeekEvent): ChatViewRow[] {
     case 'tool/result': {
       const { toolCallId, content, isError } = fieldsOf(event.message)
       const id = textOf(toolCallId)
-      const edits = editsOf(event.meta)
+      const record = recordOf(event.meta)
       const result: ChatViewToolResult = {
         id,
         text: shortened(plain(printed(content))),
         isError: isError === true,
         ...pictured(listOf(content).filter((block) => block.type === 'image').length),
-        ...(edits.length > 0 && { result: { edits } }),
+        ...(record !== null && { result: record }),
       }
       return [{ id: `${id}/result`, role: 'user', text: '', results: [result] }]
     }
@@ -204,6 +240,14 @@ function editsIn(result: ChatViewToolResult | null): FileEdits[] {
   return Array.isArray(edits) ? (edits as FileEdits[]) : []
 }
 
+/** What came of a search, as `deepSeekRows` put it there; nothing for one that failed. */
+function foundIn(result: ChatViewToolResult | null): Partial<ToolCall> {
+  const { found } = fieldsOf(result?.result)
+  if (found === undefined) return {}
+  const { pages, says } = found as Found
+  return { parts: searchParts(pages, says) }
+}
+
 /** What there is to see of the places changed in a file. */
 function editedFile({
   path,
@@ -216,12 +260,6 @@ function editedFile({
     lines: { added, removed },
     parts: places.map((place) => ({ kind: 'edit', name: path, ...place })),
   }
-}
-
-/** The lines of a file that is all new; `null` for one without any. */
-function newLines(text: string): ToolCall['lines'] {
-  const added = lineCount(text)
-  return added === 0 ? null : { added, removed: 0 }
 }
 
 /** What a patch is to do to each file, in the form the model writes it. */
@@ -245,12 +283,20 @@ function patchedFiles(
 const WENT_WRONG =
   /\[(?:exit code: (?!0\])|killed by signal: |timed out after |stopped: )[^\]\n]*\]\s*$/
 
+/** What the harness says of a page around what is on it. */
+const FETCH_NOTES =
+  /^Fetched \S+ \(HTTP \d+\)\n\n(?:External web content follows\..*\n\n)?|\n\n\(Content truncated\. .*\)$/g
+
 /** A text as code, colored by the name of its file; none for one without any. */
 function codeParts(text: unknown, name: string): ToolPart[] {
   return textOf(text) === '' ? [] : [{ kind: 'code', text: textOf(text), name }]
 }
 
-/** What a call shows as: itself, or for a change of several files, one for each. */
+/** What the harness has before the lines of a file for the model, and after them. */
+const READ_NOTES =
+  /^<path>.*<\/path>\n<type>file<\/type>\n<content>\n|\n*\((?:End of file|(?:Output capped\. )?Showing lines) .*\)\n<\/content>$/g
+
+/** What a call shows as. */
 function callsOf(
   { id, name: tool, input }: ChatViewToolUse,
   result: ChatViewToolResult | null,
@@ -261,6 +307,10 @@ function callsOf(
   const isCommand = tool === 'bash' || tool === 'pwsh'
   const failed = result?.isError === true || (isCommand && WENT_WRONG.test(text))
   const output = outputParts(text, failed)
+  const command = (language: ShellLanguage) => {
+    const { output: said, exit } = exitIn(text, /\n*\[exit code: (\d+)\]\s*$/)
+    return commandParts(given, language, said, failed, exit)
+  }
   const status = failed ? 'failed' : result === null && busy ? 'running' : 'done'
   const make = (name: string, subject: unknown, more: Partial<ToolCall> = {}): ToolCall[] => [
     {
@@ -278,15 +328,14 @@ function callsOf(
   const file = textOf(given.file_path) || null
   switch (tool) {
     case 'bash':
-      return make('Bash', textOf(given.description) || given.command, {
-        parts: [...codeParts(given.command, 'command.sh'), ...output],
-      })
+      return make('Bash', given.command, { parts: command('sh') })
     case 'pwsh':
-      return make('PowerShell', textOf(given.description) || given.command, {
-        parts: [...codeParts(given.command, 'command.ps1'), ...output],
-      })
+      return make('PowerShell', given.command, { parts: command('ps1') })
     case 'read':
-      return make('Read', file, { file, parts: failed ? output : [] })
+      return make('Read', file, {
+        file,
+        parts: failed ? output : outputParts(text.replace(READ_NOTES, ''), false),
+      })
     case 'read_image':
       return make('View image', file, { file, parts: failed ? output : [] })
     case 'glob':
@@ -295,10 +344,12 @@ function callsOf(
       return make('Grep', given.pattern)
     case 'web_search': {
       const queries = Array.isArray(given.queries) ? given.queries.map(textOf) : []
-      return make('Web search', queries.join(', '))
+      return make('Web search', queries.join(', '), foundIn(result))
     }
     case 'web_fetch':
-      return make('WebFetch', given.url)
+      return make('WebFetch', given.url, {
+        parts: outputParts(text.replace(FETCH_NOTES, ''), failed),
+      })
     case 'skill':
       return make('Skill', given.name)
     case 'edit':
@@ -335,7 +386,7 @@ function callsOf(
             path === name ||
             (/[\\/]/.test(path.slice(0, -name.length).slice(-1)) && path.endsWith(name)),
         )
-      return files.flatMap(({ kind, path, movedTo, text: change }, index) => {
+      const changes = files.flatMap(({ kind, path, movedTo, text: change }) => {
         const done = result !== null && !failed
         const edited = editsOfFile(movedTo || path) ?? editsOfFile(path)
         const more: Partial<ToolCall> =
@@ -347,24 +398,14 @@ function callsOf(
                 ? { parts: codeParts(change, 'changes.patch') }
                 : editedFile(edited)
         const name = kind === 'Add' ? 'Write' : kind === 'Delete' ? 'Delete' : 'Edit'
-        const subject = movedTo === '' ? path : `${path} → ${movedTo}`
-        const [call] = make(name, subject, { file: path, ...more })
-        return {
-          ...call!,
-          id: index === 0 ? id : `${id}/${index}`,
-          // Why it failed, once.
-          parts: [...call!.parts, ...(failed && index === 0 ? output : [])],
-        }
+        const { subject, file: at } = changedFile(path, movedTo, status)
+        return make(name, subject, { file: at, ...more })
       })
+      return callOfChanges(id, changes, failed ? output : [])
     }
     case 'todo_write': {
-      const todos = listOf(given.todos)
-      const list = todos.map(
-        ({ status: now, content }) => `- [${now === 'completed' ? 'x' : ' '}] ${textOf(content)}`,
-      )
-      return make('TodoWrite', todos.find((todo) => todo.status === 'in_progress')?.content, {
-        parts: list.length === 0 ? output : [{ kind: 'prose', text: list.join('\n') }],
-      })
+      const todos = listOf(given.todos).map((todo) => todoOf(todo.content, todo.status))
+      return make('TodoWrite', '', failed ? {} : todoList(todos))
     }
     // What the call gives back of one is meant for the model; how it went comes later.
     case 'subagent':
@@ -391,21 +432,13 @@ function callsOf(
       const answers = new Map(
         listOf(givenTo(result?.text).answers).map((answer) => [answer.id, answer]),
       )
+      const answered = questions.map((question) => {
+        const { selected, custom } = answers.get(question.id) ?? {}
+        const said = [...(Array.isArray(selected) ? selected : []), custom].map(textOf)
+        return { question: textOf(question.question), answer: said.filter(Boolean).join(', ') }
+      })
       return make('AskUserQuestion', questions[0]?.question, {
-        parts: [
-          {
-            kind: 'answers',
-            answers: questions.map((question) => {
-              const { selected, custom } = answers.get(question.id) ?? {}
-              const said = [...(Array.isArray(selected) ? selected : []), custom].map(textOf)
-              return {
-                question: textOf(question.question),
-                answer: said.filter(Boolean).join(', '),
-              }
-            }),
-          },
-          ...(failed ? output : []),
-        ],
+        parts: [...answerParts(answered), ...(failed ? output : [])],
       })
     }
     default:
@@ -455,12 +488,17 @@ export function deepSeekAskCard({ id, tool, input }: ChatViewAsk): AskCard {
   const said: ToolPart[] = reason === '' ? [] : [{ kind: 'prose', text: reason }]
   // What it is to do beyond the sandbox, and why, is what is asked: the reason says as much.
   const { sandbox_permissions: _beyond, justification: _why, timeoutMs: _most, ...rest } = given
-  const calls = callsOf({ id: String(id), name: tool, input: given }, null, false)
+  const calls = callsOf({ id: String(id), name: tool, input: given }, null, false).flatMap(perFile)
   return {
     kind: 'approval',
     calls: calls.map((call, index) => ({
       ...call,
-      parts: [...(index === 0 ? said : []), ...call.parts, ...unsaidParts(call, rest)],
+      parts: [
+        ...(index === 0 ? said : []),
+        ...call.parts,
+        // All of a patch is in the parts of its files.
+        ...(tool === 'apply_patch' ? [] : unsaidParts(call, rest)),
+      ],
     })),
     always: null,
   }

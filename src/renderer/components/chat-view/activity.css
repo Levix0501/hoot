@@ -1,0 +1,41 @@
+/*
+ * The light that goes over what is being done in a conversation (see `Lit`): a
+ * veil over a text, through which that is as bright as the other quiet ones,
+ * with a gap in it that goes from before the start of the text to behind its
+ * end, where the text shows as bright as it is. The veil is three times as
+ * wide as the text, so that it lies over all of it wherever its gap is, and
+ * moves by a transform alone, which the compositor does by itself, so that it
+ * stays smooth while the window is busy with what comes in.
+ */
+.sweep {
+  --behind: var(--background);
+  --veil: color-mix(in srgb, var(--behind) 30%, transparent);
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 300%;
+  background-image: linear-gradient(to right, var(--veil) 38%, transparent, var(--veil) 62%);
+  pointer-events: none;
+  animation: sweep linear infinite;
+}
+
+.dark .sweep {
+  --veil: color-mix(in srgb, var(--behind) 45%, transparent);
+}
+
+/* On a line under the pointer, which has a color of its own (see `--accent`). */
+button:hover .sweep {
+  --behind: color-mix(in srgb, var(--foreground) 4%, var(--background));
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(calc(-200% / 3));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep {
+    display: none;
+  }
+}

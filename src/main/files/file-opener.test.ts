@@ -134,15 +134,14 @@ describe('FileOpener', () => {
       expect(await opener.openNamed(inWorktree, null)).toBe(outside(inWorktree))
     })
 
-    it('gives none for a path that names no Markdown file', async () => {
+    it('gives that of any file, whatever its name', async () => {
       const source = write(path.join(project.projectRoot, 'src', 'a.ts'))
+      expect(await opener.openNamed(source, project)).toBe('src/a.ts')
+    })
+
+    it('gives none for a path that names no file', async () => {
       fs.mkdirSync(path.join(root, 'folder.md'))
-      for (const file of [
-        source,
-        path.join(root, 'folder.md'),
-        path.join(root, 'gone.md'),
-        'a.md',
-      ]) {
+      for (const file of [path.join(root, 'folder.md'), path.join(root, 'gone.md'), 'a.md']) {
         expect(await opener.openNamed(file, project)).toBeNull()
         expect(await opener.openNamed(file, null)).toBeNull()
       }

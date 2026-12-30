@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
+import {
+  eventsAfterRows,
+  NOTHING_AFTER_ROWS,
+  type AfterRows,
+  type ToldAfterRows,
+} from '../../shared/after-rows'
 import type {
   ChatViewAnswer,
   ChatViewAsk,
@@ -25,6 +31,8 @@ import {
   codexQuestions,
   codexReply,
   codexRows,
+  codexThoughtRow,
+  codexThoughts,
   codexWarning,
   hasAgentEnded,
   isCodexText,
@@ -36,14 +44,7 @@ import { parseProgramStatusReport, type ProgramState } from '../../shared/progra
 import type { CodexServer } from '../../shared/pty-protocol'
 import { pastedRequest } from '../worktrees/worktree-merges'
 import type { CodexConnection, CodexListener, RequestId } from './codex-client'
-import {
-  commandOf,
-  eventsAfterRows,
-  pictureIn,
-  type ChatPicture,
-  type SessionChats,
-  type ToldAfterRows,
-} from './session-chats'
+import { commandOf, pictureIn, type ChatPicture, type SessionChats } from './session-chats'
 
 /** How many turns of a conversation are read at a time. */
 const TURNS = 20
@@ -101,12 +102,16 @@ interface Pending {
     | { kind: 'message' | 'plan'; item: string }
 }
 
-/** Something of a conversation that is told once what began before it is: `null` rows for a text still being written. */
+/** Something of a conversation that is told once what began before it is. */
 interface Piece {
-  item: string
+  /** `null` for a text that is still being written. */
   rows: ChatViewRow[] | null
-  /** What of it is being written. */
+  /** What of it is being written, by the item it is of, and the row it is to be. */
   text: string
+  item: string
+  row: string
+  /** Of a thought: which part of its item it is (see `codexThoughts`), and when Codex began with it. */
+  thought: { part: number; began: number } | null
 }
 
 /** A message the user sent from the chat that is not in the conversation yet. */
@@ -126,6 +131,8 @@ interface Page {
   /** Whether it could be read, so that the server tells of it: not before it has a message. */
   joined: boolean
   turn: string | null
+  /** Whether Codex is writing what came before down in short, to go on from. */
+  compacting: boolean
   pieces: Piece[]
   /** The calls that run, by their items' ids. */
   running: Map<string, Fields>
@@ -150,6 +157,14 @@ interface Page {
 type Notices = Omit<Extract<ChatViewEvent, { type: 'notices' }>, 'type'>
 
 const NO_NOTICES: Notices = { began: [], now: [] }
+const NOTHING_TOLD: Link['told'] = {
+  status: 'idle',
+  since: null,
+  turn: null,
+  compacting: false,
+  asks: [],
+  notices: NO_NOTICES,
+}
 
 /** A session whose terminal is attached to an app server of its own. */
 interface Link {
@@ -162,6 +177,8 @@ interface Link {
   connection: CodexConnection | null
   conversation: Conversation | null
   status: ChatViewStatus
+  /** Since when, in milliseconds since the Unix epoch; `null` where Hoot found it at that. */
+  since: number | null
   /** Whether the conversations it begins skip permissions, as it was started to. */
   skips: boolean
   /** The conversations Hoot itself has just gone on with, which the server tells of as of those the terminal does. */
@@ -191,7 +208,10 @@ interface Link {
   page: Page | null
   /** What the window is to be told of what happens now. */
   events: ChatViewEvent[]
-  told: Pick<ChatViewState, 'status' | 'turn'> & { asks: readonly Pending[]; notices: Notices }
+  told: Pick<ChatViewState, 'status' | 'since' | 'turn' | 'compacting'> & {
+    asks: readonly Pending[]
+    notices: Notices
+  }
 }
 
 export interface CodexChatsOptions {
@@ -250,8 +270,10 @@ export class CodexChats implements SessionChats {
           {
             tool: 'codex',
             status: this.statusOf(link),
+            since: link.since,
             waitingFor: null,
             turn: link.page?.turn ?? null,
+            compacting: link.page?.compacting ?? false,
             asks: shown(link.page?.asks ?? []),
           },
         ]),
@@ -274,6 +296,7 @@ export class CodexChats implements SessionChats {
       connection: null,
       conversation: null,
       status: 'idle',
+      since: null,
       skips: server.skipsPermissions,
       resumed: new Set(),
       skills: new Map(),
@@ -287,7 +310,7 @@ export class CodexChats implements SessionChats {
       rows: null,
       page: null,
       events: [],
-      told: { status: 'idle', turn: null, asks: [], notices: NO_NOTICES },
+      told: NOTHING_TOLD,
     }
     this.links.set(sessionId, link)
     if (found) this.terminalReady(link)
@@ -467,15 +490,17 @@ export class CodexChats implements SessionChats {
   private change(link: Link, act: () => void): void {
     act()
     if (link.conversation === null) return
-    const { page, events, told } = link
+    const { page, events, told, since } = link
     link.events = []
     if (page?.held === null) {
-      events.push(...writtenEvents(page, link.messages, () => (this.lastId += 1)))
+      events.push(...eventsAfterRows(page.told, afterRows(page, link.messages)))
     }
     const status = this.statusOf(link)
     const turn = page?.turn ?? null
-    if (status !== told.status || turn !== told.turn) {
-      events.push({ type: 'state', status, waitingFor: null, turn })
+    const compacting = page?.compacting ?? false
+    const does = status !== told.status || since !== told.since
+    if (does || turn !== told.turn || compacting !== told.compacting) {
+      events.push({ type: 'state', status, since, waitingFor: null, turn, compacting })
     }
     const asks = page?.asks ?? []
     if (asks.length !== told.asks.length || asks.some((ask, index) => ask !== told.asks[index])) {
@@ -483,7 +508,7 @@ export class CodexChats implements SessionChats {
     }
     const notices = noticesOf(link)
     if (!isDeepStrictEqual(notices, told.notices)) events.push({ type: 'notices', ...notices })
-    link.told = { status, turn, asks, notices }
+    link.told = { status, since, turn, compacting, asks, notices }
     if (events.length > 0) this.options.tell(link.sessionId, events)
   }
 
@@ -540,10 +565,11 @@ export class CodexChats implements SessionChats {
     if (link.page?.timer != null) clearTimeout(link.page.timer)
     link.connection?.close()
     const had = link.conversation !== null
-    Object.assign(link, { connection: null, conversation: null, status: 'idle', found: true })
+    Object.assign(link, { connection: null, conversation: null, found: true })
+    Object.assign(link, { status: 'idle', since: null })
     Object.assign(link, { page: null, rows: null, messages: [], review: null, events: [] })
     Object.assign(link, { warnings: [], failedServers: null, warned: new Set(), retry: null })
-    link.told = { status: 'idle', turn: null, asks: [], notices: NO_NOTICES }
+    link.told = NOTHING_TOLD
     if (had) this.options.tell(link.sessionId, [{ type: 'available', tool: null }])
   }
 
@@ -579,6 +605,7 @@ export class CodexChats implements SessionChats {
       this.leavePage(link)
       link.conversation = conversation
       link.status = statusOf(thread.status)
+      link.since = null
       link.messages = []
       link.review = null
       link.warned = new Set()
@@ -655,6 +682,7 @@ export class CodexChats implements SessionChats {
       held: [],
       joined: before?.joined ?? false,
       turn: before?.turn ?? null,
+      compacting: false,
       pieces: [],
       running: new Map(),
       changes: before?.changes ?? new Map(),
@@ -664,7 +692,7 @@ export class CodexChats implements SessionChats {
       early: before?.early ?? [],
       asks: before?.asks ?? [],
       timer: null,
-      told: { answer: null, queued: [] },
+      told: { ...NOTHING_AFTER_ROWS },
     }
     link.page = page
     void this.readServers(link, conversation)
@@ -765,6 +793,7 @@ export class CodexChats implements SessionChats {
     link.messages = link.messages.filter(({ id }) => !read.has(id))
     if (runs) {
       page.turn = textOf(last.id)
+      if (typeof last.startedAt === 'number') link.since ??= last.startedAt * 1_000
       this.put(link, page, link.review?.rows ?? [])
       for (const item of listOf(last.items)) {
         this.itemBegan(link, page, page.turn, item)
@@ -807,8 +836,9 @@ export class CodexChats implements SessionChats {
       case 'thread/status/changed':
         if (!isCurrent) return
         this.change(link, () => {
-          link.status = statusOf(params.status)
-          if (link.status === 'idle') link.review = null
+          const status = statusOf(params.status)
+          if (status !== link.status) Object.assign(link, { status, since: Date.now() })
+          if (status === 'idle') link.review = null
         })
         if (link.status === 'idle') void this.sendKept(link)
         // Its first turn began.
@@ -839,6 +869,9 @@ export class CodexChats implements SessionChats {
         return
       case 'item/agentMessage/delta':
       case 'item/plan/delta':
+      case 'item/reasoning/summaryPartAdded':
+      case 'item/reasoning/summaryTextDelta':
+      case 'item/reasoning/textDelta':
         if (isCurrent) this.wrote(link, params)
         return
       case 'turn/plan/updated':
@@ -973,12 +1006,21 @@ export class CodexChats implements SessionChats {
     const id = textOf(item.id)
     if (isCodexText(item.type)) {
       // What a reviewer writes is told again as what came of the review.
-      if (link.review?.runs !== true) {
-        page.pieces.push({ item: id, rows: null, text: textOf(item.text) })
+      if (link.review?.runs === true) return
+      const row = `${turn}/${id}`
+      if (item.type !== 'reasoning') {
+        page.pieces.push({ rows: null, text: textOf(item.text), item: id, row, thought: null })
+        return
       }
+      const parts = codexThoughts(item)
+      const part = Math.max(0, parts.length - 1)
+      const before = { ...item, summary: parts.slice(0, part), content: [] }
+      this.put(link, page, codexRows(turn, before, 'whole'))
+      page.pieces.push(thoughtPiece(id, row, part, parts[part]))
       return
     }
     if (item.type === 'fileChange') page.changes.set(id, item.changes)
+    if (item.type === 'contextCompaction') page.compacting = true
     const rows = codexRows(turn, item, 'started')
     if (rows.length > 0 && !isDone(item)) page.running.set(id, item)
     this.put(link, page, rows)
@@ -989,6 +1031,7 @@ export class CodexChats implements SessionChats {
     page.running.delete(id)
     const { type, clientId } = item
     const rows = codexRows(turn, item, 'done')
+    if (type === 'contextCompaction') page.compacting = false
     if (type === 'enteredReviewMode') link.review = { runs: true, rows }
     if (type === 'exitedReviewMode' && link.review !== null) link.review.runs = false
     const review = link.review?.runs === true ? link.review : null
@@ -1002,7 +1045,11 @@ export class CodexChats implements SessionChats {
     if (piece === undefined) {
       if (!isCodexText(type) || review === null) this.put(link, page, rows)
     } else {
-      Object.assign(piece, { rows, text: textOf(item.text) })
+      // The parts of a thought before that are told already.
+      const own = rows.slice(piece.thought?.part ?? 0)
+      const [first] = own
+      if (first?.role === 'thought') Object.assign(first, { ...thoughtTimes(piece), ...first })
+      Object.assign(piece, { rows: own, text: first?.text ?? '' })
       this.settle(link, page)
     }
     if (type === 'userMessage') this.turnBegan(link, page, turn)
@@ -1019,7 +1066,7 @@ export class CodexChats implements SessionChats {
       rows.every(({ id }) => id.endsWith('/done')) && !usesOf(rows).some((id) => waiting.has(id))
     if (page.pieces.length === 0 || has) {
       link.events.push({ type: 'rows', rows, reset: false, earlier: false })
-    } else page.pieces.push({ item: '', rows, text: '' })
+    } else page.pieces.push({ rows, text: '', item: '', row: '', thought: null })
   }
 
   /** Tells the window what is written, up to what is still being. */
@@ -1028,20 +1075,25 @@ export class CodexChats implements SessionChats {
     const settled = page.pieces.splice(0, open === -1 ? page.pieces.length : open)
     const rows = settled.flatMap((piece) => piece.rows ?? [])
     if (rows.length > 0) link.events.push({ type: 'rows', rows, reset: false, earlier: false })
-    if (settled.some(({ text }) => text !== '') && page.told.answer !== null) {
-      page.told.answer = null
-      link.events.push({ type: 'answer', id: null, from: 0, text: '' })
-    }
   }
 
-  /** Codex wrote more of a text, which the window is told with what else comes in a moment. */
+  /** Codex wrote more of a text, or thought on, which the window is told with what else comes in a moment. */
   private wrote(link: Link, params: Fields): void {
     const { page } = link
     if (page === null) return
     const write = (to: Page) => {
-      this.turnOf(link, to, params)
-      const piece = to.pieces.find(({ item, rows }) => rows === null && item === params.itemId)
-      if (piece !== undefined) piece.text += textOf(params.delta)
+      const turn = this.turnOf(link, to, params)
+      const at = to.pieces.findIndex(({ item, rows }) => rows === null && item === params.itemId)
+      let piece = to.pieces[at]
+      if (piece === undefined) return
+      const part = Number(params.summaryIndex ?? params.contentIndex)
+      if (piece.thought !== null && part > piece.thought.part) {
+        piece.rows = [writtenRow(piece)]
+        piece = thoughtPiece(piece.item, `${turn}/${piece.item}`, part)
+        to.pieces.splice(at + 1, 0, piece)
+        this.settle(link, to)
+      }
+      piece.text += textOf(params.delta)
     }
     if (page.held !== null) {
       page.held.push(write)
@@ -1057,11 +1109,9 @@ export class CodexChats implements SessionChats {
   private turnEnded(link: Link, page: Page, { id, status, error }: Fields): void {
     // A review ends by another id than it began with.
     const turn = page.turn ?? textOf(id)
+    // It was stopped in the middle of them.
     for (const piece of page.pieces) {
-      // It was stopped in the middle of it.
-      const text =
-        piece.text.trim() === '' ? [] : [{ id: `${turn}/${piece.item}`, text: piece.text }]
-      piece.rows ??= text.map((row) => ({ ...row, role: 'assistant' }))
+      piece.rows ??= piece.text.trim() === '' ? [] : [writtenRow(piece)]
     }
     this.settle(link, page)
     for (const item of page.running.values()) {
@@ -1072,6 +1122,7 @@ export class CodexChats implements SessionChats {
     this.turnBegan(link, page, turn)
     this.put(link, page, codexEndRows(turn, status, error))
     page.turn = null
+    page.compacting = false
     link.review = null
     link.messages = link.messages.filter(({ state }) => state !== 'sent')
     this.askPlan(link, page, status)
@@ -1252,16 +1303,38 @@ function usesOf(rows: readonly ChatViewRow[]): string[] {
   return rows.flatMap(({ uses }) => uses ?? []).map(({ id }) => id)
 }
 
-/** What the window has yet to be told of what is being written, and of the messages that wait. */
-function writtenEvents(
-  page: Page,
-  messages: readonly Message[],
-  nextId: () => number,
-): ChatViewEvent[] {
-  const text = page.pieces
-    .map((piece) => piece.text)
-    .filter((each) => each.trim() !== '')
-    .join('\n\n')
-  const queued = messages.filter(({ state }) => state !== 'sending').map((each) => each.text)
-  return eventsAfterRows(page.told, text, queued, nextId)
+/** A part of what Codex thinks, which it has just begun with. */
+function thoughtPiece(item: string, itemRow: string, part: number, text = ''): Piece {
+  const row = codexThoughtRow(itemRow, part)
+  return { rows: null, text, item, row, thought: { part, began: Date.now() } }
+}
+
+/** When Codex began with a thought that is done now. */
+function thoughtTimes({ thought }: Piece): Pick<ChatViewRow, 'began' | 'ended'> {
+  return thought === null ? {} : { began: thought.began, ended: Date.now() }
+}
+
+/** The row of a text that ends here. */
+function writtenRow(piece: Piece): ChatViewRow {
+  const { row: id, text, thought } = piece
+  return { id, role: thought === null ? 'assistant' : 'thought', text, ...thoughtTimes(piece) }
+}
+
+/** What comes after the rows of a conversation: what is being written, and the messages that wait. */
+function afterRows({ pieces }: Page, messages: readonly Message[]): AfterRows {
+  const thinks = pieces.findLast(({ rows, thought }) => rows === null && thought !== null)
+  const texts = pieces.filter(({ text, thought }) => thought === null && text.trim() !== '')
+  return {
+    thought:
+      thinks === undefined
+        ? null
+        : { id: thinks.row, text: thinks.text, began: thinks.thought!.began },
+    answer:
+      texts.length === 0
+        ? null
+        : { key: texts[0]!.row, text: texts.map(({ text }) => text).join('\n\n') },
+    // Codex tells of none before it runs.
+    calls: [],
+    queued: messages.filter(({ state }) => state !== 'sending').map(({ text }) => text),
+  }
 }

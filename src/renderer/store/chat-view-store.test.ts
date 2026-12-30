@@ -5,8 +5,10 @@ import type {
   ChatViewNotice,
   ChatViewRow,
   ChatViewSendResult,
+  ChatViewStatus,
   ChatViewTool,
 } from '../../shared/chat-view'
+import { claudeItems } from '../../shared/claude-conversation'
 import type { ChatViewState } from '../../shared/ipc'
 import type { TerminalNotices } from '../terminal/terminal-notices'
 
@@ -133,16 +135,20 @@ describe('the chats there are', () => {
     const state: ChatViewState = {
       tool: 'codex',
       status: 'busy',
+      since: 1_000,
       waitingFor: null,
       turn: 't1',
       asks: [],
     }
     listed = Promise.resolve({ [ID]: state })
     startChatViews()
-    tell(ID, [{ type: 'state', status: 'idle', waitingFor: null, turn: null }])
+    tell(ID, [{ type: 'state', status: 'idle', since: 2_000, waitingFor: null, turn: null }])
     expect(useChatViews.getState().views).toEqual({})
     await settled()
-    expect(view()).toMatchObject({ tool: 'codex', content: { status: 'idle', turn: null } })
+    expect(view()).toMatchObject({
+      tool: 'codex',
+      content: { status: 'idle', since: 2_000, turn: null },
+    })
   })
 
   it('show as chats again whose agents connect only now, where the user picked that', async () => {
@@ -317,6 +323,129 @@ describe('what the agent warns of', () => {
   })
 })
 
+const does = (
+  status: ChatViewStatus,
+  since: number | null,
+  turn: string | null = null,
+): ChatViewEvent => ({ type: 'state', status, since, waitingFor: null, turn })
+/** What the rows say, and those of where the agent was done how long it had worked. */
+const ends = () => view().content.rows?.map(({ text, took }) => (took ? `${took}` : text))
+
+describe('where the agent was done', () => {
+  beforeEach(async () => {
+    await settled()
+    tell(ID, [available(true), anew(row('One'))])
+  })
+
+  it('says how long it worked, without how long the user took to answer', () => {
+    tell(ID, [does('busy', 1_000), rows(row('Yes.', 'assistant')), does('idle', 4_000)])
+    expect(ends()).toEqual(['One', 'Yes.', '3000'])
+    tell(ID, [rows(row('Two')), does('busy', 10_000), does('waiting', 11_000)])
+    tell(ID, [does('busy', 60_000), does('idle', 62_000)])
+    expect(ends()).toEqual(['One', 'Yes.', '3000', 'Two', '3000'])
+    expect(view().content.rows?.at(-1)).toMatchObject({ role: 'ended', took: 3_000 })
+  })
+
+  it('is there where the agent went on with another turn at once, without a word of that', () => {
+    let count = 0
+    const took = (...events: ChatViewEvent[]) => {
+      tell(ID, [does('idle', 0), anew(row(`${(count += 1)}`)), ...events])
+      tell(ID, [rows(row('Two'))])
+      tell(ID, [does('idle', 9_000)])
+      return view().content.rows?.flatMap(({ took: ms }) => ms ?? [])
+    }
+    const works = does('busy', 1_000, 't')
+    // With a message that waited, and with what a subagent came back with, which was of no turn.
+    const next = does('busy', 4_000, 'next')
+    expect(took(works, next)).toEqual([3_000, 5_000])
+    expect(took(works, does('busy', 4_000), next)).toEqual([3_000, 5_000])
+    expect(took(works, does('busy', 1_000), does('busy', 4_000), next)).toEqual([3_000, 5_000])
+    // Not as its turn only has a name, nor once the user had answered it.
+    expect(took(does('busy', 1_000), works)).toEqual([8_000])
+    expect(took(works, does('waiting', 3_000, 't'), does('busy', 4_000, 't'))).toEqual([7_000])
+    expect(took(does('busy', 1_000), does('waiting', 3_000), does('busy', 4_000))).toEqual([7_000])
+    expect(took(works, does('busy', 4_000, 't'))).toEqual([8_000])
+  })
+
+  it('comes before a message that waited for it, however they are told', () => {
+    const stopped = row('[Request interrupted by user]')
+    const [half, next] = [row('Half', 'assistant'), row('Two')]
+    const goesOn = does('busy', 4_000, 'next')
+    for (const events of [
+      [[rows(half, stopped, next), does('idle', 4_000)], [goesOn]],
+      [[rows(half, stopped, next), goesOn]],
+      [[rows(half, stopped)], [rows(next), goesOn]],
+      [
+        [rows(half, stopped), does('idle', 4_000)],
+        [rows(next), goesOn],
+      ],
+    ]) {
+      tell(ID, [available(true), does('idle', 0), anew(row('One')), does('busy', 1_000, 't')])
+      for (const told of events) tell(ID, told)
+      expect(claudeItems(view().content.rows ?? [], true)).toMatchObject([
+        { kind: 'message', text: 'One' },
+        { kind: 'prose', text: 'Half' },
+        { kind: 'stopped', took: 3_000 },
+        { kind: 'message', text: 'Two' },
+      ])
+      expect(view().content).toMatchObject({ status: 'busy', since: 4_000, worked: 0 })
+    }
+    // One it read before it was done, of which it tells only then.
+    const more = row('More', 'assistant')
+    tell(ID, [available(true), does('idle', 0), anew(row('One')), does('busy', 1_000, 't')])
+    tell(ID, [does('idle', 4_000)])
+    tell(ID, [rows(half, next, more), rows(row('Stopped', 'stopped')), does('idle', 4_000)])
+    expect(ends()).toEqual(['One', 'Half', 'Two', 'More', 'Stopped', '3000'])
+    // One that got no answer.
+    tell(ID, [available(true), does('idle', 0), anew(), does('busy', 1_000), rows(row('One'))])
+    tell(ID, [does('idle', 4_000)])
+    expect(ends()).toEqual(['One', '3000'])
+  })
+
+  it('comes after what is told of the turn only then, and before what follows', () => {
+    watchTerminal(ID, {} as Terminal)
+    tell(ID, [does('busy', 1_000), does('idle', 4_000), rows(row('Half', 'assistant'))])
+    expect(ends()).toEqual(['One', 'Half', '3000'])
+    said(notice('Slow network'))
+    expect(ends()).toEqual(['One', 'Half', 'Slow network', '3000'])
+    const failed: ChatViewRow = { ...row('Failed', 'notice'), level: 'error' }
+    tell(ID, [rows(row('an answer', 'assistant'), failed, row('Two'))])
+    const all = ['One', 'Half', 'Slow network', 'an answer', 'Failed', '3000', 'Two']
+    expect(ends()).toEqual(all)
+    // What another turn begins with can be told before that it does.
+    tell(ID, [does('busy', 10_000), rows(row('Yes.', 'assistant')), does('idle', 12_000)])
+    tell(ID, [rows(row('It is done', 'notice'))])
+    expect(ends()).toEqual([...all, 'Yes.', '2000', 'It is done'])
+    const kept = ['One', 'Half', 'an answer', 'Failed', 'Two', 'Yes.']
+    tell(ID, [anew(...kept.map((text) => row(text)))])
+    expect(ends()).toEqual([...all, 'Yes.', '2000'])
+  })
+
+  it('stays there as the conversation is told anew', () => {
+    tell(ID, [does('busy', 1_000), rows(row('Yes.', 'assistant')), does('idle', 4_000)])
+    tell(ID, [rows(row('Two'))])
+    tell(ID, [anew(row('One'), row('Yes.', 'assistant'), row('Two'), row('Three'))])
+    expect(ends()).toEqual(['One', 'Yes.', '3000', 'Two', 'Three'])
+  })
+
+  it('is not told of by itself, nor where it is not known, or not for long', () => {
+    tell(ID, [does('busy', 1_000), does('idle', 1_900)])
+    tell(ID, [does('busy', null), does('idle', 9_000)])
+    // As it is listed once the window starts.
+    tell(ID, [does('idle', 19_000)])
+    expect(ends()).toEqual(['One'])
+    tell(ID, [
+      does('busy', 20_000),
+      does('idle', 30_000),
+      does('busy', 40_000),
+      does('idle', 50_000),
+    ])
+    expect(ends()).toEqual(['One', '10000'])
+    tell(ID, [anew(), does('busy', 60_000), does('idle', 70_000)])
+    expect(ends()).toEqual([])
+  })
+})
+
 describe('what the user is writing', () => {
   it('goes along from the terminal into the chat and back', async () => {
     box.text = 'half a thought'
@@ -429,6 +558,21 @@ describe('a message sent', () => {
     // One that reads otherwise there is the first.
     tell(ID, [rows(row('Greet Ada.'))])
     expect(sending()).toEqual(['Third'])
+  })
+
+  it('waits where the agent is at something else already', async () => {
+    await shownAsChat()
+    const state = { type: 'state', since: null, waitingFor: null, turn: null } as const
+    for (const status of ['idle', 'busy', 'waiting'] as const) {
+      tell(ID, [{ ...state, status }])
+      for (const text of ['First', 'Second']) {
+        setChatDraft(ID, text)
+        sendChatMessage(ID)
+      }
+      expect(view().sending.map(({ waits }) => waits)).toEqual([status !== 'idle', true])
+      tell(ID, [rows(row('First'), row('Second'))])
+    }
+    await settled()
   })
 
   it('is not one of spaces alone', async () => {

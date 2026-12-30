@@ -46,6 +46,8 @@ export interface ToolUse {
   id: string
   name: string
   input: unknown
+  /** When it began, in milliseconds since the Unix epoch, where the plugin was there. */
+  began?: number
 }
 
 /** What came of a tool call. */
@@ -57,6 +59,9 @@ export interface ToolResult {
   result?: unknown
   /** How many pictures it gave back, if any, each of which Hoot asks for by the call. */
   pictures?: number
+  /** When the call began, and when it was done; one the user was asked something in began once they had answered. */
+  began?: number
+  ended?: number
 }
 
 /** A picture a tool gave back, in base64. */
@@ -68,21 +73,39 @@ export interface Picture {
 /** A row of the conversation, as Claude Code keeps it. */
 export interface Row {
   id: string
-  /** A notice is Claude Code's own word to the user, as that there is no such command. */
-  role: 'user' | 'assistant' | 'notice'
+  /** A thought is what the model thought before it went on; a notice is Claude Code's own word to the user, as that there is no such command. */
+  role: 'user' | 'assistant' | 'thought' | 'notice'
   text: string
+  /** When a thought began, where the plugin was there, and when it was done. */
+  began?: number
+  ended?: number
   uses?: ToolUse[]
   results?: ToolResult[]
 }
 
 /** What the plugin tells Hoot of the session. */
 export type ViewEvent =
-  /** What it does, what it waits for, and the turn of its own agent, rather than of a subagent, that runs. */
-  | { type: 'state'; status: string; waitingFor: string | null; turn: string | null }
+  /**
+   * What it does, since when, what it waits for, the turn of its own agent,
+   * rather than of a subagent, that runs, and whether it is writing what came
+   * before down in short, to go on from.
+   */
+  | {
+      type: 'state'
+      status: string
+      since: number
+      waitingFor: string | null
+      turn: string | null
+      compacting: boolean
+    }
   /** The rows since the last told; with `reset`, in place of all told before: the answer and the messages that wait are told anew too. */
   | { type: 'rows'; rows: Row[]; reset: boolean; earlier: boolean }
+  /** What the model thinks, from `from` on, by the id of the row it becomes; `null` once that was told. */
+  | { type: 'thought'; id: string | null; from: number; text: string; began?: number }
   /** The answer being written, from `from` on, and `null` once its row was told. */
   | { type: 'answer'; id: number | null; from: number; text: string }
+  /** The tool calls being written, each with what it was given so far, until its row was told. */
+  | { type: 'calls'; uses: ToolUse[] }
   /** The messages sent during the turn that it has not read yet. */
   | { type: 'queued'; texts: string[] }
 
@@ -100,8 +123,14 @@ const MAX_BATCH = 1_000_000
 const MAX_PICTURE = 7_000_000
 /** The most rows of a conversation that Claude Code lists. */
 const MAX_LISTED = 4_096
-/** How long to wait between two pieces of an answer being written. */
-const ANSWER_PAUSE_MS = 40
+/** How long to wait between two pieces of what the model writes. */
+const WRITING_PAUSE_MS = 40
+/** What tells of that alone. */
+const WRITING = ['thought', 'answer', 'calls']
+/** How long to wait before a row that joined the conversation is looked for again: Claude Code lists it some 5 to 30 ms later. */
+const ROW_PAUSE_MS = 10
+/** How many times to look for one, which may be listed nowhere. */
+const ROW_LOOKS = 20
 
 /** What Claude Code lists of a row of the conversation. */
 interface SessionMessage {
@@ -177,6 +206,15 @@ interface AppendEvent {
   agentId?: string
 }
 
+/** A part of a row, as far as the plugin reads it: a text, a thought, a tool call, or what came of one. */
+interface Block {
+  type?: string
+  text?: string
+  thinking?: string
+  id?: string
+  tool_use_id?: string
+}
+
 interface SubmitEvent {
   text: string
   /** The turn that ran as the message was sent. */
@@ -189,11 +227,30 @@ interface TurnEvent {
   agentId?: string
 }
 
-/** A piece of the model's response, as far as the plugin reads it. */
+interface CompactEvent {
+  /** Set for the conversation of a subagent. */
+  agentId?: string
+}
+
+/** A piece of the model's response, as far as the plugin reads it: of a text or a thought, or of a tool call, with the JSON of its input. */
 interface Chunk {
   kind: string
+  /** The part of the response it is of. */
   index?: number
   text?: string
+  id?: string
+  name?: string
+  json?: string
+}
+
+/** What the model writes in a step of its turn, each until its row was told. */
+interface Written {
+  /** The part of the response it is at. */
+  index?: number
+  /** With the row each became. */
+  thought: { id: string; text: string; began: number; row: string | null } | null
+  answer: { id: number; text: string; row: string | null } | null
+  calls: Array<{ id: string; name: string; json: string }>
 }
 
 interface On {
@@ -203,6 +260,7 @@ interface On {
   (event: 'prompt.submit', hook: Hook<SubmitEvent>): void
   (event: 'turn.start', hook: Hook<TurnEvent>): void
   (event: 'turn.complete', hook: Hook<TurnEvent>): void
+  (event: 'session.compact', hook: Hook<CompactEvent>): void
   (
     event: 'turn.step',
     hook: (
@@ -222,12 +280,19 @@ interface Feed {
   last: string | null
   /** Whether there may be rows it was not told of. */
   behind: boolean
+  /** How many more times to look for the last row that joined the conversation. */
+  looks: number
   /** The rows told that Claude Code lists nowhere. */
   unlisted: Set<string>
-  /** The answer told, and how much of it. */
+  /** The thought and the answer told, and how much of them. */
+  thought: { id: string; length: number } | null
   answer: { id: number; length: number } | null
+  calls: string
   queued: string
 }
+
+/** What a view was told beside the rows, before it is told more. */
+const ROWS_ALONE = { thought: null, answer: null, calls: '[]', queued: '[]' } as const
 
 /** What a connection to Hoot was told of the session itself. */
 interface Connection {
@@ -250,13 +315,22 @@ let untold = false
 /** Has `tell` look again, where it waits. */
 let wake = () => {}
 let state: StateEvent = { status: 'idle' }
+/** Since when it does that, in milliseconds since the Unix epoch. */
+let since = Date.now()
+/** When the tool calls began, and were done; those that ran while the user was asked something began once they had answered. */
+const calls = new Map<string, { began: number; ended?: number }>()
 /** The turn of the session's own agent that runs. */
 let turn: string | null = null
+/** Whether the conversation is being written down in short, which the agent waits for. */
+let compacting = false
 /** The last row of the conversation Claude Code lists. */
 let lastListed: string | null = null
-/** The text the model writes now, by a number of its own; with the row it became. */
-let answer: { id: number; text: string; row: string | null } | null = null
-let answers = 0
+/** What the model writes now. */
+let written: Written | null = null
+/** How many texts and thoughts it wrote so far, by whose numbers they go. */
+let texts = 0
+/** What it thought, by the rows Claude Code keeps that in, which it lists without a word of it. */
+const thoughts = new Map<string, Row>()
 /** How many messages were sent from the input box; its commands are not told of. */
 let submitted = 0
 /** The messages sent during the turn, until it reads them, and whether the queue has them. */
@@ -325,6 +399,7 @@ function resultOf(result: NonNullable<SessionMessage['toolResults']>[number]): T
     isError: result.isError === true,
     result: isTold ? shortValue(result.result) : undefined,
     ...(pictures === 0 ? {} : { pictures }),
+    ...calls.get(result.tool_use_id),
   }
 }
 
@@ -343,6 +418,7 @@ export function rowOf(message: SessionMessage): Row {
             id: use.tool_use_id,
             name: use.tool,
             input: shortValue(use.input) ?? {},
+            began: calls.get(use.tool_use_id)?.began,
           })),
         }),
     ...(results.length === 0 ? {} : { results: results.map(resultOf) }),
@@ -365,14 +441,116 @@ export function inBatches(rows: readonly Row[]): Row[][] {
   return batches
 }
 
-/** The text of a row being appended. */
-function textOf(event: AppendEvent): string {
-  const content = event.message.content
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  return content
-    .map((block: { type?: string; text?: string }) => (block.type === 'text' ? block.text : ''))
-    .join('')
+/** A text or a name in JSON, and a field with its value: a text, or something without parts of its own. */
+const TEXT = '"[^"\\\\]*(?:\\\\.[^"\\\\]*)*"'
+const FIELD = new RegExp(
+  `\\s*[{,]\\s*(${TEXT})\\s*:\\s*(?:(${TEXT})|[^\\s"{[,}][^,}]*(?=[,}]))`,
+  'gy',
+)
+
+/** The texts that are whole in what is written of a tool's input, as JSON, up to the first list or object in it. */
+export function writtenInput(json: string): Record<string, string> {
+  const input: Record<string, string> = {}
+  try {
+    for (const [, name = '', text] of json.matchAll(FIELD)) {
+      if (text !== undefined) input[JSON.parse(name)] = cut(JSON.parse(text), MAX_TEXT)
+    }
+  } catch {
+    // The model wrote what is no JSON.
+  }
+  return input
+}
+
+/** Takes in when the calls a row being appended has began, unless the model was seen writing them, or were done. */
+function timeCalls(content: readonly Block[]): void {
+  for (const block of content) {
+    if (block.type === 'tool_use' && block.id && !calls.has(block.id)) {
+      calls.set(block.id, { began: Date.now() })
+    }
+    const call = calls.get(block.tool_use_id ?? '')
+    if (call === undefined) continue
+    call.ended = Date.now()
+    // What the user turns down has a result before the session goes on.
+    if (state.status === 'waiting') call.began = call.ended
+  }
+}
+
+/** The parts of a row being appended. */
+function blocksOf({ message: { content } }: AppendEvent): readonly Block[] {
+  if (typeof content === 'string') return [{ type: 'text', text: content }]
+  return Array.isArray(content) ? content : []
+}
+
+/** Keeps what a row being appended says the model thought, if that is all it says. */
+function keepThought(uuid: string, content: readonly Block[]): void {
+  const said = content.map(({ type, thinking = '' }) => (type === 'thinking' ? thinking : null))
+  // Where Claude Code does not ask for them, thoughts come without a text.
+  if (said.includes(null) || said.join('') === '') return
+  const thought = written?.thought ?? null
+  if (thought !== null) thought.row = uuid
+  thoughts.set(uuid, {
+    id: thought?.id ?? uuid,
+    role: 'thought',
+    text: cut(said.join('\n\n'), MAX_TEXT),
+    began: thought?.began,
+    ended: Date.now(),
+  })
+  // Those of the rows Claude Code lists no more.
+  for (const old of thoughts.keys()) if (thoughts.size > MAX_LISTED) thoughts.delete(old)
+}
+
+/** Takes in a piece of what the model writes. */
+function write(
+  to: Written,
+  { kind, index, id = '', name = '', text = '', json = '' }: Chunk,
+): void {
+  if (!['thinking', 'text', 'tool', 'input'].includes(kind)) return
+  const begins = to.index !== index
+  to.index = index
+  // One without a row by now gets none.
+  if (begins && to.thought?.row === null) to.thought = null
+  if (kind === 'thinking') {
+    if (begins || to.thought === null) {
+      to.thought = { id: `thought:${(texts += 1)}`, text: '', began: Date.now(), row: null }
+    }
+    to.thought.text += text
+  } else if (kind === 'text') {
+    if (begins || to.answer === null) to.answer = { id: (texts += 1), text: '', row: null }
+    to.answer.text += text
+  } else if (kind === 'tool') {
+    calls.set(id, { began: Date.now() })
+    to.calls.push({ id, name, json: '' })
+  } else {
+    const call = to.calls.at(-1)
+    if (call !== undefined) call.json += json
+  }
+  look()
+}
+
+/** Forgets what the model wrote that is among `rows`, which were told. */
+function forgetWritten(rows: readonly Row[]): void {
+  if (written === null) return
+  const { thought, answer, calls: made } = written
+  const told = new Set(rows.flatMap(({ id, uses = [] }) => [id, ...uses.map((use) => use.id)]))
+  if (thought !== null && told.has(thought.id)) written.thought = null
+  if (answer?.row && told.has(answer.row)) written.answer = null
+  written.calls = made.filter(({ id }) => !told.has(id))
+}
+
+/** The next piece to tell of a text that grows, of which `told` was; `null` where there is none. */
+function pieceOf<Id>(
+  told: { id: Id; length: number } | null,
+  now: { id: Id; text: string } | null,
+): { id: Id | null; from: number; text: string } | null {
+  if (now === null) return told === null ? null : { id: null, from: 0, text: '' }
+  if (told?.id !== now.id) return { id: now.id, from: 0, text: now.text }
+  const from = told.length
+  return from === now.text.length ? null : { id: now.id, from, text: now.text.slice(from) }
+}
+
+/** How much of a text that grows was told, once all of it was. */
+function allOf<Id>(now: { id: Id; text: string } | null): { id: Id; length: number } | null {
+  return now && { id: now.id, length: now.text.length }
 }
 
 /** Asks Hoot, and gives what it answers; rejects where it does not. */
@@ -412,11 +590,19 @@ async function newRows(
   if (!reset) add(to.last)
   else if (!earlier) add(null)
   for (const message of earlier ? found.slice(1) : found) {
-    rows.push(rowOf(message))
+    rows.push(thoughts.get(message.uuid ?? '') ?? rowOf(message))
     add(message.uuid ?? null)
   }
   to.last = found.at(-1)?.uuid ?? (reset ? null : to.last)
   return { rows, reset, earlier }
+}
+
+/** Waits a moment for the last row that joined the conversation; false once it is listed, or was looked for often enough. */
+async function awaitsRow($: Api, view: Feed): Promise<boolean> {
+  if (lastListed === null || lastListed === view.last || view.looks === 0) return false
+  view.looks -= 1
+  await $.clock.sleep(ROW_PAUSE_MS)
+  return true
 }
 
 /** What Hoot was not told of yet, in requests to send one after the other. */
@@ -425,38 +611,48 @@ async function news($: Api, to: Connection, view: Feed | null): Promise<ViewEven
   const events: ViewEvent[] = []
   if (view !== null) {
     // Again where a row came meanwhile, so that an answer goes as its row comes.
-    while (view.behind) {
+    while (view.behind || (await awaitsRow($, view))) {
       view.behind = false
       const { rows, reset, earlier } = await newRows($, view)
       if (!reset && rows.length === 0) continue
-      if (reset) Object.assign(view, { answer: null, queued: '[]' })
+      if (reset) Object.assign(view, ROWS_ALONE)
       inBatches(rows).forEach((batch, index) => {
         const first = index === 0
         requests.push([
           { type: 'rows', rows: batch, reset: reset && first, earlier: earlier && first },
         ])
       })
-      if (answer !== null && rows.some((row) => row.id === answer?.row)) answer = null
+      forgetWritten(rows)
     }
     // Nothing from here on waits, so that it all is from one moment.
-    if (answer === null) {
-      if (view.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
-      view.answer = null
-    } else if (view.answer?.id !== answer.id || view.answer.length !== answer.text.length) {
-      const from = view.answer?.id === answer.id ? view.answer.length : 0
-      events.push({ type: 'answer', id: answer.id, from, text: answer.text.slice(from) })
-      view.answer = { id: answer.id, length: answer.text.length }
-    }
-    const texts = queued.map((message) => cut(message.text, MAX_MESSAGE))
-    const told = JSON.stringify(texts)
-    if (view.queued !== told) events.push({ type: 'queued', texts })
-    view.queued = told
+    const { thought = null, answer = null, calls: writes = [] } = written ?? {}
+    const thinks = pieceOf(view.thought, thought)
+    if (thinks !== null) events.push({ type: 'thought', ...thinks, began: thought?.began })
+    const says = pieceOf(view.answer, answer)
+    if (says !== null) events.push({ type: 'answer', ...says })
+    const uses = writes.map(({ id, name, json }) => ({
+      id,
+      name,
+      input: writtenInput(json),
+      began: calls.get(id)?.began,
+    }))
+    if (view.calls !== JSON.stringify(uses)) events.push({ type: 'calls', uses })
+    const unread = queued.map((message) => cut(message.text, MAX_MESSAGE))
+    if (view.queued !== JSON.stringify(unread)) events.push({ type: 'queued', texts: unread })
+    Object.assign(view, {
+      thought: allOf(thought),
+      answer: allOf(answer),
+      calls: JSON.stringify(uses),
+      queued: JSON.stringify(unread),
+    })
   }
   const now: ViewEvent = {
     type: 'state',
     status: state.status,
+    since,
     waitingFor: state.waitingFor ?? null,
     turn,
+    compacting,
   }
   if (to.state !== JSON.stringify(now)) events.push(now)
   to.state = JSON.stringify(now)
@@ -502,8 +698,8 @@ async function tell($: Api): Promise<void> {
       for (const events of requests) {
         await ask($, 'events', { connection: to.id, view: view?.view ?? null, events }, 30_000)
       }
-      if (requests.at(-1)?.every((event) => event.type === 'answer') === true) {
-        await $.clock.sleep(ANSWER_PAUSE_MS)
+      if (requests.at(-1)?.every((event) => WRITING.includes(event.type)) === true) {
+        await $.clock.sleep(WRITING_PAUSE_MS)
       }
       failures = 0
     } catch {
@@ -597,9 +793,9 @@ async function run($: Api): Promise<void> {
               rows: next.view.rows,
               last: null,
               behind: true,
+              looks: ROW_LOOKS,
               unlisted: new Set(),
-              answer: null,
-              queued: '[]',
+              ...ROWS_ALONE,
             }
     }
     look()
@@ -616,11 +812,17 @@ async function startedByHoot($: Api): Promise<boolean> {
   return socket !== '' && session !== ''
 }
 
+/** What tells the model that something ended which went on in the background, and what that came to. */
+const TASK_ENDED = '<task-notification>'
+
 /** A row Claude Code shows but does not list, as it is told; `null` for one it does not show, or that says nothing. */
 function unlistedRow({ door, uuid, message }: AppendEvent, text: string): Row | null {
   if (door === 'delivery' && message.name === 'queued_command') {
-    const sent = queued.find((entry) => text.includes(entry.text))
-    return sent === undefined ? null : { id: uuid, role: 'user', text: cut(sent.text, MAX_MESSAGE) }
+    const sent = queued.find((entry) => text.includes(entry.text))?.text
+    // It is no message of the user's that may have a word in common with it.
+    const isTask = text.includes(TASK_ENDED) && sent?.includes(TASK_ENDED) !== true
+    const said = isTask ? text : sent
+    return said === undefined ? null : { id: uuid, role: 'user', text: cut(said, MAX_MESSAGE) }
   }
   if (text === '') return null
   if (message.name === 'local_command') {
@@ -637,7 +839,8 @@ function unlistedRow({ door, uuid, message }: AppendEvent, text: string): Row | 
 function appending(event: AppendEvent): void {
   if (event.agentId !== undefined) return
   const { door, uuid, message } = event
-  const text = textOf(event)
+  const content = blocksOf(event)
+  const text = content.map((block) => (block.type === 'text' ? block.text : '')).join('')
   if (door === 'queue') {
     // The queue says the text of a message as it takes it, and again as it lets go of it.
     const sent = queued.find((entry) => entry.text === text)
@@ -645,12 +848,19 @@ function appending(event: AppendEvent): void {
     else if (sent !== undefined) sent.kept = true
     return
   }
-  if (door === 'response' && answer !== null && text !== '') answer.row = uuid
+  if (door === 'response') {
+    if (text !== '' && written?.answer) written.answer.row = uuid
+    keepThought(uuid, content)
+  }
   if (['user', 'assistant'].includes(message.type)) {
     if (message.isMeta === true) return
+    timeCalls(content)
     lastListed = uuid
-    // What came before is gone.
-    if (text.startsWith('<command-name>/clear<')) unlisted = []
+    if (text.startsWith('<command-name>/clear<')) {
+      // What came before is gone.
+      unlisted = []
+      thoughts.clear()
+    }
     return
   }
   const row = unlistedRow(event, text)
@@ -659,7 +869,7 @@ function appending(event: AppendEvent): void {
 
 /** The conversation may have rows Hoot was not told of. */
 function changed(): void {
-  if (feed !== null) feed.behind = true
+  if (feed !== null) Object.assign(feed, { behind: true, looks: ROW_LOOKS })
   look()
 }
 
@@ -675,6 +885,13 @@ export function register(on: On): void {
   })
 
   on('session.state', async (_$, event, next) => {
+    if (event.status !== state.status) {
+      since = Date.now()
+      if (state.status === 'waiting') {
+        // How long the user took to answer is not how long a call does.
+        for (const call of calls.values()) if (call.ended === undefined) call.began = since
+      }
+    }
     state = { status: event.status, waitingFor: event.waitingFor }
     if (event.status === 'idle') {
       // Nothing waits for a turn that is not there.
@@ -719,34 +936,38 @@ export function register(on: On): void {
     return next(event)
   })
 
+  on('session.compact', async (_$, event, next) => {
+    if (event.agentId !== undefined) return next(event)
+    compacting = true
+    look()
+    try {
+      return await next(event)
+    } finally {
+      compacting = false
+      look()
+    }
+  })
+
   on('turn.step', async function* (_$, event, next) {
     const step = next(event) as AsyncGenerator<unknown, unknown>
     if (event.agentId !== undefined) return yield* step
+    // The agent goes on meanwhile, where that is done ahead.
+    compacting = false
     let result: unknown
     const pieces = (async function* () {
       result = yield* step
     })()
-    let block: number | undefined
-    let own: number | null = null
+    const own: Written = { thought: null, answer: null, calls: [] }
+    written = own
     try {
       for await (const piece of pieces) {
-        const chunk = piece as Chunk
-        if (chunk.kind === 'text' && typeof chunk.text === 'string') {
-          if (own === null || chunk.index !== block) {
-            block = chunk.index
-            answers += 1
-            own = answers
-            answer = { id: own, text: '', row: null }
-          }
-          if (answer?.id === own) answer.text += chunk.text
-          look()
-        }
+        write(own, piece as Chunk)
         yield piece
       }
       return result
     } finally {
-      // Its row was told, or follows; one that has none, as of a request that failed, is gone.
-      if (answer !== null && answer.id === own) answer = null
+      // Its rows were told, or follow; what has none, as of a request that failed, is gone.
+      if (written === own) written = null
       changed()
     }
   })

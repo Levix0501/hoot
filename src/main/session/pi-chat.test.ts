@@ -96,6 +96,7 @@ function startPi(hoot: { socket: string }, mode = 'tui') {
   }
   const context: PiChatContext = {
     mode,
+    cwd: import.meta.dirname,
     get model() {
       return pi.hasModel ? {} : undefined
     },
@@ -262,6 +263,51 @@ describe('the conversation', () => {
     expect(staysFrom(hoot, 'One')).toBe(true)
   })
 
+  it('has what the model thinks and calls as it writes that, then the rows of it, by the same ids', async () => {
+    const { hoot, pi } = await startChat()
+    const message: PiMessage = { role: 'assistant', content: [] }
+    const writes = async (...content: object[]) => {
+      Object.assign(message, { content })
+      pi.emit('message_update', { message })
+      await sleep(60)
+    }
+    const thinking = { type: 'thinking', thinking: 'Let me see.' }
+    pi.take('Look')
+    pi.emit('message_start', { message })
+    await writes({ type: 'thinking', thinking: 'Let me' })
+    await expect.poll(() => hoot.content().thought?.text).toBe('Let me')
+    const { id, began } = hoot.content().thought!
+    await writes(thinking)
+    await writes(thinking, { type: 'text', text: 'I look.' })
+    await expect.poll(() => hoot.content().thought?.ended).toBeGreaterThanOrEqual(began!)
+    const thought = { ...hoot.content().thought! }
+    expect(thought).toMatchObject({ id, text: 'Let me see.', began })
+    // The field Pi has last may go on.
+    await writes(thinking, call('c1', { command: 'ls', description: 'Li' }))
+    await expect.poll(() => hoot.content().calls).toMatchObject([{ input: { command: 'ls' } }])
+    const [writing] = hoot.content().calls
+    expect(writing).toMatchObject({ id: 'c1', name: 'bash', began: expect.any(Number) })
+    pi.emit('message_end', { message })
+    pi.append({ type: 'message', message })
+    await expect
+      .poll(() => hoot.content().rows)
+      .toMatchObject([
+        { role: 'user' },
+        { ...thought, role: 'thought' },
+        { role: 'assistant', uses: [{ id: 'c1', began: writing!.began }] },
+      ])
+    expect(hoot.content()).toMatchObject({ thought: null, answer: null, calls: [] })
+    // Neither twice in what the window draws, nor gone from it.
+    const drawn = hoot.frames.map(({ rows, thought: thinks, calls }) => [
+      Number(thinks !== null) + (rows ?? []).filter(({ role }) => role === 'thought').length,
+      calls.length + (rows ?? []).flatMap(({ uses = [] }) => uses).length,
+    ])
+    for (const which of [0, 1]) {
+      const counts = drawn.map((each) => each[which])
+      expect(counts.slice(counts.indexOf(1)).every((count) => count === 1)).toBe(true)
+    }
+  })
+
   it('has what came of a call while others made with it run, and once', async () => {
     const { hoot, pi } = await startChat()
     pi.take('Both')
@@ -280,6 +326,62 @@ describe('the conversation', () => {
     await expect.poll(results).toMatchObject([{ id: 'a', text: 'done', isError: false }])
     for (const toolCallId of ['a', 'b']) pi.add({ role: 'toolResult', toolCallId, ...result })
     await expect.poll(() => results().map(({ id }) => id)).toEqual(['a', 'a', 'b'])
+  })
+
+  it('has which of the files written were not there before', async () => {
+    const { hoot, pi } = await startChat()
+    pi.take('Write them')
+    const paths = [path.basename(import.meta.filename), 'none/new.ts', '~/new.ts']
+    for (const [index, given] of paths.entries()) {
+      const toolCallId = `w${index}`
+      const args = { path: given, content: 'let a' }
+      pi.add({ role: 'assistant', content: [call(toolCallId, args)], stopReason: 'toolUse' })
+      pi.emit('tool_execution_start', { toolCallId, toolName: 'write', args })
+      const result = { content: [{ type: 'text', text: 'Successfully wrote' }] }
+      pi.emit('tool_execution_end', { toolCallId, result, isError: false })
+      pi.add({ role: 'toolResult', toolCallId, ...result })
+    }
+    // Those of a script are told with it.
+    const nested = {
+      toolCallId: 's/1',
+      toolName: 'write',
+      args: { path: 'new.ts' },
+      parentToolCallId: 's',
+    }
+    pi.emit('tool_execution_start', nested)
+    pi.add({ role: 'toolResult', toolCallId: 's', content: [] })
+    const results = () => (hoot.content().rows ?? []).flatMap((row) => row.results ?? [])
+    await expect.poll(() => results().map(({ id }) => id)).toEqual(['w0', 'w1', 'w2', 's'])
+    expect(results().map(({ result }) => result)).toEqual([
+      {},
+      { newFiles: ['w1'] },
+      {},
+      { newFiles: ['s/1'] },
+    ])
+  })
+
+  it('has when each call began and was done, but not how long the user took to answer in one', async () => {
+    const { hoot, pi } = await startChat()
+    const finish = (toolCallId: string) => {
+      const result = { content: [{ type: 'text', text: 'done' }] }
+      pi.emit('tool_execution_end', { toolCallId, result, isError: false })
+      pi.add({ role: 'toolResult', toolCallId, ...result })
+    }
+    pi.take('Both')
+    pi.add({ role: 'assistant', content: [call('a', {})], stopReason: 'toolUse' })
+    finish('a')
+    pi.add({ role: 'assistant', content: [call('b', {})], stopReason: 'toolUse' })
+    pi.emit('ui_prompt_start', { kind: 'confirm' })
+    await sleep(20)
+    const answered = Date.now()
+    pi.emit('ui_prompt_end')
+    finish('b')
+    const results = () => (hoot.content().rows ?? []).flatMap((row) => row.results ?? [])
+    await expect.poll(() => results().map(({ id }) => id)).toEqual(['a', 'b'])
+    const [first, second] = results()
+    const times = [first!.began, first!.ended, answered, second!.began, second!.ended]
+    expect(times).toEqual(times.map(() => expect.any(Number)))
+    expect(times.toSorted((a, b) => a! - b!)).toEqual(times)
   })
 
   it('has the pictures a tool gave back, each once it is asked for', async () => {
@@ -375,17 +477,34 @@ describe('what Pi does', () => {
     expect(hoot.state()).toMatchObject({ tool: 'pi', status: 'idle', turn: null, asks: [] })
     pi.take('Hello')
     await expect.poll(() => hoot.state()?.status).toBe('busy')
-    const { turn } = hoot.state()!
+    const { turn, since } = hoot.state()!
     expect(turn).not.toBeNull()
+    // The next begins at once.
+    await sleep(5)
+    pi.end()
+    pi.take('And this')
+    await expect.poll(() => hoot.state()?.turn).not.toBe(turn)
+    expect(hoot.state()?.since).toBeGreaterThan(since!)
     pi.end()
     await expect.poll(() => hoot.state()).toMatchObject({ status: 'idle', turn: null })
     // Of whose end Pi tells nothing.
     pi.compacts = true
     pi.emit('session_before_compact')
-    await expect.poll(() => hoot.state()?.status).toBe('busy')
+    await expect.poll(() => hoot.state()).toMatchObject({ status: 'busy', compacting: true })
     expect(hoot.state()?.turn).not.toBe(turn)
     pi.endCompaction('All of it.')
-    await expect.poll(() => hoot.state()?.status).toBe('idle')
+    await expect.poll(() => hoot.state()).toMatchObject({ status: 'idle', compacting: false })
+  })
+
+  it('is to sum the conversation up in a run too, until that is done, or did not go well', async () => {
+    const { hoot, pi } = await startSession()
+    pi.take('Hello')
+    for (const ended of ['session_compact', 'session_compact_failed', 'agent_start']) {
+      pi.emit('session_before_compact')
+      await expect.poll(() => hoot.state()?.compacting).toBe(true)
+      pi.emit(ended)
+      await expect.poll(() => hoot.state()).toMatchObject({ status: 'busy', compacting: false })
+    }
   })
 
   it('waits for the user where an extension asks something, which the terminal alone can answer', async () => {
@@ -563,20 +682,22 @@ const call = (id: string, input: unknown) => ({
 const longRow = (id: string): ChatViewRow => ({ id, role: 'user', text: 'x'.repeat(400_000) })
 
 describe('the rows of an entry', () => {
-  it('are what the model wrote and called, and how its message ended', () => {
+  it('are what the model thought, wrote and called, and how its message ended', () => {
     const content = [
       { type: 'thinking', thinking: 'Hm.' },
+      { type: 'thinking', thinking: 'secret', redacted: true },
       { type: 'text', text: 'One.\n' },
       { type: 'text', text: 'Two.' },
       call('c1', { command: 'ls' }),
     ]
     const uses = [{ id: 'c1', name: 'bash', input: { command: 'ls' } }]
+    const thought = { id: 'e1/thought', role: 'thought', text: 'Hm.' }
     const wrote = { id: 'e1', role: 'assistant', text: 'One.\n\nTwo.', uses }
-    expect(rows({ message: { role: 'assistant', content } })).toEqual([wrote])
+    expect(rows({ message: { role: 'assistant', content } })).toEqual([thought, wrote])
     // Pi runs none of the calls then.
-    const results = [{ id: 'c1', text: '', isError: true }]
     expect(rows({ message: { role: 'assistant', content, stopReason: 'aborted' } })).toEqual([
-      { ...wrote, results },
+      thought,
+      { id: 'e1', role: 'assistant', text: 'One.\n\nTwo.' },
       { id: 'e1/end', role: 'stopped', text: '' },
     ])
     const failed: PiMessage = { role: 'assistant', content: [], stopReason: 'error' }

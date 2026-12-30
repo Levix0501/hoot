@@ -10,30 +10,40 @@ import type {
   ChatViewItem,
   ChatViewRow,
   ChatViewToolUse,
+  FoundPage,
   ToolCall,
   ToolPart,
 } from './chat-view'
 import { isChatPicture, withPictures } from './chat-view-pictures'
 import {
+  answerParts,
+  callOfChanges,
   changeCall,
   changesIn,
+  colored,
+  commandParts,
+  exitIn,
+  type Fields,
   fieldsOf,
+  type FileChange,
   firstLine,
+  foundPage,
   inputPart,
   itemsOf,
-  lineCount,
   listOf,
   MAX_CHANGE,
+  newLines,
   outputParts,
   pictured,
   plain,
   printed,
+  searchParts,
   shortened,
   subjectOf,
   textOf,
+  todoList,
+  todoOf,
   unsaidParts,
-  type Fields,
-  type FileChange,
 } from './conversation-parts'
 
 /** The names some tools had in earlier versions, which a conversation can still have. */
@@ -78,9 +88,17 @@ export function openCodeMessageText({ text, files, skills }: Fields): string {
   return withPictures(words, pictures)
 }
 
-/** The row of a text OpenCode wrote, by its message and which of the texts there it is. */
-export function openCodeTextRow(message: unknown, ordinal: unknown): string {
-  return `${textOf(message)}/text:${String(ordinal)}`
+/** The kinds of texts OpenCode's agent writes: for the user, and what it thinks before. */
+export type OpenCodeText = 'text' | 'reasoning'
+
+/** The row of a text OpenCode wrote, by its message and which of its kind it is there. */
+export function openCodeTextRow(message: unknown, kind: OpenCodeText, ordinal: unknown): string {
+  return `${textOf(message)}/${kind}:${String(ordinal)}`
+}
+
+/** The row of a call of a tool's, by its message and its id there. */
+export function openCodeCallRow(message: unknown, call: unknown): string {
+  return `${textOf(message)}/${textOf(call)}`
 }
 
 /** What a tool did to each file, or is to, as OpenCode tells it. */
@@ -124,17 +142,46 @@ export function openCodePictures(content: unknown): Fields[] {
   )
 }
 
+/** What a search says that found nothing. */
+const NOTHING_FOUND = 'No search results found.'
+
+/**
+ * The pages a search found, as OpenCode lists them: each by a heading that
+ * leads to it, with when it was written, where that is known, and some of
+ * what it says; `null` for any other text.
+ */
+function pagesIn(text: string): FoundPage[] | null {
+  const pages = text.split(/\n\n(?=## \[.*\]\(\S+\)(?:\n|$))/).flatMap((part) => {
+    const [, title, address, says] =
+      /^## \[(.*)\]\((\S+)\)(?:\nPublished: .*)?([\s\S]*)$/.exec(part) ?? []
+    return address === undefined ? [] : [foundPage(title, address, says)]
+  })
+  return pages.length > 0 || text.startsWith(NOTHING_FOUND) ? pages : null
+}
+
+/** Whether the user stopped the agent while it wrote what a tool is to do. */
+function isUnwritten({ state, time }: Fields): boolean {
+  const { input, error } = fieldsOf(state)
+  const isGiven = Object.keys(fieldsOf(input)).length > 0
+  return !isGiven && fieldsOf(error).type === 'aborted' && fieldsOf(time).ran === undefined
+}
+
 /** What a chat view is told of a call of a tool's. */
 function callOf(part: Fields): Fields {
+  if (isUnwritten(part)) return { status: 'unwritten' }
   const { status, content, error, metadata } = fieldsOf(part.state)
-  const { exit, files, answers, sessionID, status: went } = fieldsOf(metadata)
+  const { exit, signal, timeout, files, answers, sessionID, status: went } = fieldsOf(metadata)
   const output = [printed(content), textOf(fieldsOf(error).message)].filter(Boolean).join('\n')
+  const pages = part.name === 'websearch' && status === 'completed' ? pagesIn(output) : null
+  if (pages !== null) return { status, given: givenTo(part), pages }
   return {
     status,
     given: givenTo(part),
-    output: shortened(plain(output).trimEnd()),
+    output: shortened(colored(output).trimEnd()),
     ...pictured(openCodePictures(content).length),
     ...(exit !== undefined && { exit }),
+    // A command that was, which may have no code then.
+    ...((signal !== undefined || timeout === true) && { stopped: true }),
     ...(files !== undefined && { changes: changesOf(files) }),
     ...(answers !== undefined && { answers }),
     // The conversation of a subagent's, which can go on after the call.
@@ -142,17 +189,40 @@ function callOf(part: Fields): Fields {
   }
 }
 
-/** The rows of what the agent did in a step: what it wrote, the tools it called, and what went wrong. */
+/** When something began, and when it was done, as far as OpenCode tells. */
+function timesOf(time: unknown): { began?: number; ended?: number } {
+  const { created, completed } = fieldsOf(time)
+  return {
+    ...(typeof created === 'number' && { began: created }),
+    ...(typeof completed === 'number' && { ended: completed }),
+  }
+}
+
+/** The rows of what the agent did in a step: what it thought and wrote, the tools it called, and what went wrong. */
 function stepRows(id: string, { content, error, retry }: Fields): ChatViewRow[] {
-  let texts = 0
+  const written = { text: 0, reasoning: 0 }
+  const textRow = (kind: OpenCodeText) => openCodeTextRow(id, kind, (written[kind] += 1) - 1)
   const rows = listOf(content).flatMap((part): ChatViewRow[] => {
-    if (part.type === 'text') {
-      texts += 1
-      return [{ id: openCodeTextRow(id, texts - 1), role: 'assistant', text: textOf(part.text) }]
+    switch (part.type) {
+      case 'text':
+        return [{ id: textRow('text'), role: 'assistant', text: textOf(part.text) }]
+      case 'reasoning': {
+        const text = textOf(part.text)
+        return [{ id: textRow('reasoning'), role: 'thought', text, ...timesOf(part.time) }]
+      }
+      case 'tool': {
+        const use: ChatViewToolUse = {
+          id: openCodeCallRow(id, part.id),
+          name: toolOf(part.name),
+          input: callOf(part),
+          // How long a question takes is how long the user does.
+          ...(part.name !== 'question' && timesOf(part.time)),
+        }
+        return [{ id: use.id, role: 'assistant', text: '', uses: [use] }]
+      }
+      default:
+        return []
     }
-    if (part.type !== 'tool') return []
-    const use = { id: `${id}/${textOf(part.id)}`, name: toolOf(part.name), input: callOf(part) }
-    return [{ id: use.id, role: 'assistant', text: '', uses: [use] }]
   })
   // What it tries again after, or gave up on; not that the user stopped it, which its turn tells.
   const again = fieldsOf(fieldsOf(retry).error)
@@ -274,9 +344,8 @@ export function openCodeRows(
         const { child } = fieldsOf(use.input)
         if (child !== undefined) subagents.set(child, use)
       }
-      if (row.role !== 'assistant' || row.uses !== undefined || row.text.trim() !== '') {
-        rows.push(row)
-      }
+      const isText = row.role === 'thought' || (row.role === 'assistant' && row.uses === undefined)
+      if (!isText || row.text.trim() !== '') rows.push(row)
     }
     const id = textOf(message.id)
     const wrong = textOf(fieldsOf(message.error).message)
@@ -307,15 +376,18 @@ export function openCodeRows(
 export function openCodeItems(rows: readonly ChatViewRow[], busy: boolean): ChatViewItem[] {
   return itemsOf(rows, {
     message: (id, text) => ({ kind: 'message', id, text }),
-    calls: ({ id, name, input }) => callsOf(id, name, fieldsOf(input), busy),
+    calls: ({ id, name, input }) => {
+      const call = fieldsOf(input)
+      return call.status === 'unwritten' ? [] : callsOf(id, name, call, busy)
+    },
   })
 }
 
 /** How a call is doing. */
 function statusOf(tool: string, call: Fields, busy: boolean): ToolCall['status'] {
-  const { status, exit, state, goesOn } = call
+  const { status, exit, stopped, state, goesOn } = call
   if (status === 'error' || state === 'error') return 'failed'
-  if (tool === 'shell' && exit !== undefined && exit !== 0) return 'failed'
+  if (tool === 'shell' && (stopped || (typeof exit === 'number' && exit !== 0))) return 'failed'
   const runs = status === 'completed' ? goesOn === true && state === undefined : true
   return runs && busy ? 'running' : 'done'
 }
@@ -330,10 +402,25 @@ function prose(text: unknown): ToolPart[] {
   return textOf(text) === '' ? [] : [{ kind: 'prose', text: textOf(text) }]
 }
 
-/** What a call shows as: itself, or for a change of several files, one for each. */
+/** What OpenCode says of a file or a folder before what is in it, and after that where it goes on. */
+const READ_NOTES =
+  /^Read (?:file|directory) .*, (?:0 |lines? |entries )\S.*(?:\n|$)|\n\[Output truncated\. Continue reading with offset: \d+\]$/g
+
+/** What it says after what a command printed of how that ended, where that was not well. */
+const EXIT_NOTE = /\n*(?:Exit code:|Exited with code) (\d+)(?: \(SIG\w+\))?\s*$/
+
+/** What it says in place of what a command printed that printed nothing. */
+const NO_OUTPUT = /^\(no output(?:, exit code 0)?\)\s*$/
+
+/** What a call shows as, if as anything. */
 function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCall[] {
   const given = fieldsOf(call.given)
-  const status = statusOf(tool, call, busy)
+  const told = textOf(call.output)
+  // A command may well say as much of itself, which is its own output.
+  const isNoted = call.status === 'completed' && call.exit !== 0
+  const ended = isNoted ? exitIn(told, EXIT_NOTE) : { output: told, exit: null }
+  const exit = typeof call.exit === 'number' ? call.exit : ended.exit
+  const status = statusOf(tool, { ...call, exit }, busy)
   const output = outputParts(call.output, status === 'failed')
   const make = (name: string, subject: unknown, more: Partial<ToolCall> = {}): ToolCall[] => [
     {
@@ -343,6 +430,7 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
       file: null,
       lines: null,
       status,
+      ...(status === 'running' && call.status === 'streaming' && { writing: true }),
       parts: output,
       ...pictured(call.pictures),
       ...more,
@@ -351,7 +439,13 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
   switch (tool) {
     case 'shell':
       return make('Shell', given.command, {
-        parts: [...code(given.command, 'command.sh'), ...output],
+        parts: commandParts(
+          given,
+          'sh',
+          ended.output.replace(NO_OUTPUT, ''),
+          status === 'failed',
+          exit,
+        ),
       })
     case 'execute':
       return make('Script', given.code, { parts: [...code(given.code, 'script.ts'), ...output] })
@@ -359,7 +453,10 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
       return make('Read', given.path, {
         file: textOf(given.path) || null,
         // Of a picture it says no more than that it is one.
-        ...(call.pictures !== undefined && { parts: [] }),
+        parts:
+          call.pictures === undefined
+            ? outputParts(textOf(call.output).replace(READ_NOTES, ''), status === 'failed')
+            : [],
       })
     case 'glob':
       return make('Glob', given.pattern)
@@ -368,19 +465,17 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
     case 'webfetch':
       return make('WebFetch', given.url)
     case 'websearch':
-      return make('Web search', given.query)
+      return make('Web search', given.query, {
+        ...(Array.isArray(call.pages) && { parts: searchParts(call.pages as FoundPage[], '') }),
+      })
     case 'skill':
       return make('Skill', given.id)
     case 'edit':
     case 'write':
     case 'patch': {
-      const changes = changesIn(call.changes)
-      if (changes.length > 0) {
-        return changes.map((change, index) =>
-          changeCall(index === 0 ? id : `${id}/${index}`, change, status),
-        )
-      }
       const failed = status === 'failed' ? output : []
+      const changes = changesIn(call.changes).map((change) => changeCall(id, change, status))
+      if (changes.length > 0) return callOfChanges(id, changes, failed)
       if (tool === 'patch') {
         const [, first] =
           /^\*\*\* (?:Add|Update|Delete) File: (.+)$/m.exec(textOf(given.patchText)) ?? []
@@ -392,44 +487,34 @@ function callsOf(id: string, tool: string, call: Fields, busy: boolean): ToolCal
       const path = textOf(given.path)
       const file = path || null
       if (tool === 'write') {
-        const added = lineCount(textOf(given.content))
-        return make('Write', path, {
-          file,
-          lines: call.status === 'completed' && added > 0 ? { added, removed: 0 } : null,
-          parts: [...code(given.content, path), ...failed],
-        })
+        const parts = [...code(given.content, path), ...failed]
+        // An older one tells no more of a file that was there before.
+        if (told.startsWith('Wrote file ')) return make('Edit', path, { file, parts })
+        const lines = call.status === 'completed' ? newLines(textOf(given.content)) : null
+        return make('Write', path, { file, lines, parts })
       }
       const [before, after] = [textOf(given.oldString), textOf(given.newString)]
       const edit: ToolPart[] = before === after ? [] : [{ kind: 'edit', name: path, before, after }]
       return make('Edit', path, { file, parts: [...edit, ...failed] })
     }
     case 'todowrite': {
-      const todos = listOf(given.todos)
-      const list = todos.map(
-        (todo) => `- [${todo.status === 'completed' ? 'x' : ' '}] ${textOf(todo.content)}`,
-      )
-      const now = todos.find((todo) => todo.status === 'in_progress')
-      return make('TodoWrite', now?.content, {
-        parts: list.length === 0 ? output : [{ kind: 'prose', text: list.join('\n') }],
-      })
+      const todos = listOf(given.todos).map((todo) => todoOf(todo.content, todo.status))
+      return make('TodoWrite', '', status === 'failed' ? {} : todoList(todos))
     }
     case 'question': {
       const questions = listOf(given.questions)
       // Not before it says what it asks.
       if (questions.length === 0) return []
       const answers: unknown[] = Array.isArray(call.answers) ? call.answers : []
-      const answered: ToolPart = {
-        kind: 'answers',
-        answers: questions.map(({ question }, index) => {
-          const answer = answers[index]
-          return {
-            question: textOf(question),
-            answer: Array.isArray(answer) ? answer.map(textOf).join(', ') : '',
-          }
-        }),
-      }
+      const answered = questions.map(({ question }, index) => {
+        const answer = answers[index]
+        return {
+          question: textOf(question),
+          answer: Array.isArray(answer) ? answer.map(textOf).join(', ') : '',
+        }
+      })
       return make('AskUserQuestion', questions[0]!.question, {
-        parts: [answered, ...(status === 'failed' ? output : [])],
+        parts: [...answerParts(answered), ...(status === 'failed' ? output : [])],
       })
     }
     case 'subagent': {

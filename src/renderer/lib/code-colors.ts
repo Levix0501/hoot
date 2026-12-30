@@ -8,16 +8,33 @@ const MAX_LENGTH = 50_000
 
 type Highlighter = Awaited<ReturnType<typeof getSharedHighlighter>>
 
+/** The lines of code, each in an element of its own. */
+function lineElements(code: string): Element[] {
+  return code.split('\n').map((text) => {
+    const line = document.createElement('span')
+    line.className = 'line'
+    line.textContent = text
+    return line
+  })
+}
+
+/** Shows lines in an element, each but the last with its break in it, so that a copy of them has all of these, however they are laid out. */
+function showLines(element: HTMLElement, lines: Element[]): void {
+  for (const line of lines.slice(0, -1)) line.append('\n')
+  element.replaceChildren(...lines)
+}
+
 /**
- * Colors the code an element shows, in a language by its name or a file's
- * ending: at once where Hoot has loaded the language, or else as soon as it
- * has, unless the element shows other code by then. Code in a language it
- * does not know stays as it is. Each color comes in both themes, as the
- * variables `--code-light` and `--code-dark` of what has it.
+ * Shows code in an element, each line in one of its own, `.line`, and in the
+ * colors of `language`, by its name or a file's ending: at once where Hoot has
+ * loaded that, or else as soon as it has, unless the element shows other code
+ * by then. Code in a language it does not know, or in none, has no colors.
+ * Each color comes in both themes, as the variables `--code-light` and
+ * `--code-dark` of what has it.
  */
-export function colorCode(element: HTMLElement, language: string): void {
-  const code = element.textContent
-  if (code === '' || code.length > MAX_LENGTH) return
+export function showCode(element: HTMLElement, code: string, language: string | null): void {
+  showLines(element, lineElements(code))
+  if (language === null || code === '' || code.length > MAX_LENGTH) return
   const color = (highlighter: Highlighter) => {
     const html = highlighter.codeToHtml(code, {
       lang: language,
@@ -27,8 +44,7 @@ export function colorCode(element: HTMLElement, language: string): void {
     })
     const template = document.createElement('template')
     template.innerHTML = html
-    const colored = template.content.querySelector('code')
-    if (colored !== null) element.replaceChildren(...colored.childNodes)
+    showLines(element, [...template.content.querySelectorAll('.line')])
   }
   const loaded = getHighlighterIfLoaded({ theme: THEMES, lang: language })
   if (loaded !== undefined) {

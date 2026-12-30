@@ -122,6 +122,8 @@ export interface LaunchContext {
    * `claudeSessionEnv`).
    */
   claudeUserVariables(cwd: string): Promise<string[]>
+  /** Whether the user's settings of Claude Code for a session in `cwd` say if it shows what the model thinks. */
+  claudeUserPicksThoughts(cwd: string): Promise<boolean>
   /** The models of the providers Hoot knows, as models.dev lists them. */
   catalogs(): ModelCatalogs
   /**
@@ -298,13 +300,15 @@ const ASK_TIMEOUT_S = 24 * 60 * 60
  * `ClaudeSessionNote`), in place of any those settings save: a model or an
  * effort level the session's command picks takes precedence over these. In a
  * session with a chat view (`chat`), also a hook that waits for the user's
- * answer there to what Claude Code asks, while the terminal asks it too.
+ * answer there to what Claude Code asks, while the terminal asks it too, and,
+ * for that to have them, what the model thinks, unless the user said whether
+ * to show it: the terminal shows no more of it for that.
  */
 export function claudeCodeSettings(
   hoot: string,
   env: Record<string, string> | null = null,
   note: ClaudeSessionNote = { model: '', effortLevel: null },
-  chat: { skips: boolean } | null = null,
+  chat: { skips: boolean; thoughts: boolean } | null = null,
 ): Record<string, unknown> {
   const hook = { type: 'command', command: quote([hoot, 'hook']), async: true }
   const asks =
@@ -324,6 +328,7 @@ export function claudeCodeSettings(
         [{ hooks: event === 'PermissionRequest' ? [hook, ...asks] : [hook] }],
       ]),
     ),
+    ...(chat?.thoughts === true && { showThinkingSummaries: true }),
     ...(env === null
       ? {}
       : {
@@ -413,7 +418,7 @@ async function writeClaudeSettings(
   cwd: string,
   agent: AgentLaunchSettings,
   note: ClaudeSessionNote,
-  chat: { skips: boolean } | null,
+  chat: { skips: boolean; thoughts: boolean } | null,
 ): Promise<string> {
   const provider = context.provider
   const env =
@@ -1013,7 +1018,12 @@ export async function resolveLaunch(
       cwd,
       agent,
       note,
-      chatPlugin === null ? null : { skips: skipsPermissions(own) },
+      chatPlugin === null
+        ? null
+        : {
+            skips: skipsPermissions(own),
+            thoughts: !(await context.claudeUserPicksThoughts(cwd)),
+          },
     )
     hookArguments = ['--settings', settingsFile]
     // Not ones inherited from another session's, as by a Hoot run from it.

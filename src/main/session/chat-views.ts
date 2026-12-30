@@ -29,12 +29,33 @@ export const chatViewNextRequest = z.object({
   reply: z.object({ id: z.number().int(), value: z.unknown() }).optional(),
 })
 
+const uses = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    input: z.unknown(),
+    began: z.number().optional(),
+  }),
+)
+
 const row = z.object({
   id: z.string(),
-  role: z.enum(['user', 'assistant', 'notice', 'output', 'stopped', 'compacted']),
+  role: z.enum([
+    'user',
+    'assistant',
+    'thought',
+    'notice',
+    'output',
+    'stopped',
+    'compacted',
+    'ended',
+  ]),
   text: z.string(),
+  began: z.number().optional(),
+  ended: z.number().optional(),
   level: z.enum(['warning', 'error']).optional(),
-  uses: z.array(z.object({ id: z.string(), name: z.string(), input: z.unknown() })).optional(),
+  took: z.number().optional(),
+  uses: uses.optional(),
   results: z
     .array(
       z.object({
@@ -43,6 +64,8 @@ const row = z.object({
         isError: z.boolean(),
         result: z.unknown().optional(),
         pictures: z.number().int().optional(),
+        began: z.number().optional(),
+        ended: z.number().optional(),
       }),
     )
     .optional(),
@@ -67,8 +90,10 @@ export const chatViewReport = z.object({
         type: z.literal('state'),
         // One Hoot does not know is something it does.
         status: z.enum(['busy', 'waiting', 'idle']).catch('busy'),
+        since: z.number().nullable().default(null),
         waitingFor: z.string().nullable(),
         turn: z.string().nullable(),
+        compacting: z.boolean().optional(),
       }),
       z.object({
         type: z.literal('rows'),
@@ -77,11 +102,20 @@ export const chatViewReport = z.object({
         earlier: z.boolean(),
       }),
       z.object({
+        type: z.literal('thought'),
+        id: z.string().nullable(),
+        from: z.number().int().nonnegative(),
+        text: z.string(),
+        began: z.number().optional(),
+        ended: z.number().optional(),
+      }),
+      z.object({
         type: z.literal('answer'),
         id: z.number().int().nullable(),
         from: z.number().int().nonnegative(),
         text: z.string(),
       }),
+      z.object({ type: z.literal('calls'), uses }),
       z.object({ type: z.literal('queued'), texts: z.array(z.string()) }),
       // For DeepSeek Harness alone: all it asks now.
       z.object({ type: z.literal('asks'), asks: z.array(chatViewAsk) }),
@@ -200,9 +234,9 @@ export class ChatViews implements SessionChats {
 
   list(): Record<string, ChatViewState> {
     return Object.fromEntries(
-      [...this.links].map(([sessionId, { tool, status, waitingFor, turn }]) => [
+      [...this.links].map(([sessionId, { tool, status, since, waitingFor, turn, compacting }]) => [
         sessionId,
-        { tool, status, waitingFor, turn, asks: this.asksOf(sessionId) },
+        { tool, status, since, waitingFor, turn, compacting, asks: this.asksOf(sessionId) },
       ]),
     )
   }
@@ -450,6 +484,7 @@ export class ChatViews implements SessionChats {
       tool,
       connection: (this.lastId += 1),
       status: 'idle',
+      since: null,
       waitingFor: null,
       turn: null,
       asks: [],
@@ -482,11 +517,11 @@ export class ChatViews implements SessionChats {
   private changed(
     sessionId: string,
     link: Link,
-    { status, waitingFor, turn }: Omit<ChatViewState, 'tool' | 'asks'>,
+    { status, since, waitingFor, turn, compacting }: Omit<ChatViewState, 'tool' | 'asks'>,
   ): void {
     // Whatever it waited for was answered: here, or in the terminal, whose hooks wait on.
     if (link.status === 'waiting' && status !== 'waiting') this.release(sessionId)
-    Object.assign(link, { status, waitingFor, turn })
+    Object.assign(link, { status, since, waitingFor, turn, compacting })
   }
 
   private wake(sessionId: string): void {

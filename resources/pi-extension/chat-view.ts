@@ -7,8 +7,10 @@
 // keeps it; while it is not, only of what Pi does. By itself it shows nothing
 // and changes nothing in Pi. Pi waits for each handler of an event, and shows
 // what one throws, so that all of these only take in what happened.
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import http from 'node:http'
+import { resolve as resolvePath } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 // Types alone, which are gone once Pi has compiled the extension.
 import type {
@@ -16,15 +18,23 @@ import type {
   ChatViewNextRequest,
   ChatViewReport,
 } from '../../src/main/session/chat-views'
-import type { ChatViewRow, ChatViewToolResult } from '../../src/shared/chat-view'
+import type {
+  ChatViewRow,
+  ChatViewStatus,
+  ChatViewToolResult,
+  ChatViewToolUse,
+} from '../../src/shared/chat-view'
 
 type ViewEvent = ChatViewReport['events'][number]
 type Command = NonNullable<ChatViewNextAnswer['command']>
 
-/** A piece of a message of Pi's: a text, a picture, or a call of a tool. */
+/** A piece of a message of Pi's: a text, what the model thought, a picture, or a call of a tool. */
 interface PiPiece {
   readonly type: string
   readonly text?: string
+  /** What the model thought, or, where that is `redacted`, that its provider does not tell it. */
+  readonly thinking?: string
+  readonly redacted?: boolean
   /** A picture's, in base64. */
   readonly data?: string
   readonly mimeType?: string
@@ -79,6 +89,7 @@ export interface PiEntry {
 export interface PiChatContext {
   /** How Pi runs: `tui` in a terminal. */
   readonly mode: string
+  readonly cwd: string
   readonly model: object | undefined
   readonly modelRegistry: { hasConfiguredAuth(model: object): boolean }
   readonly sessionManager: {
@@ -109,7 +120,12 @@ interface PiChatEvents {
   message_start: { readonly message: PiMessage }
   message_update: { readonly message: PiMessage }
   message_end: { readonly message: PiMessage }
-  tool_execution_start: unknown
+  /** Before the call does anything: Pi waits for it to be told. */
+  tool_execution_start: {
+    readonly toolCallId: string
+    readonly toolName: string
+    readonly args: unknown
+  }
   tool_execution_end: {
     readonly toolCallId: string
     readonly result: PiToolResult
@@ -163,8 +179,10 @@ const MAX_VALUE = 200_000
 const MAX_BATCH = 1_000_000
 /** The longest picture given to Hoot, in base64: its server takes no more than 8 MB at once. */
 const MAX_PICTURE = 7_000_000
-/** How long to wait between two pieces of an answer being written. */
-const ANSWER_PAUSE_MS = 40
+/** How long to wait between two pieces of what is being written. */
+const WRITTEN_PAUSE_MS = 40
+/** What tells of that alone. */
+const WRITTEN = new Set(['thought', 'answer', 'calls'])
 /** How often to look at what Pi tells its extensions nothing of, such as the end of a compaction. */
 const LOOK_MS = 250
 /** How long the result of a call may take into the conversation, where it comes once all the calls made with it are done. */
@@ -215,10 +233,35 @@ function textsOf(message: Pick<PiMessage, 'content'>): string[] {
   return piecesOf(message).flatMap(({ type, text }) => (type === 'text' ? [text ?? ''] : []))
 }
 
-/** What the model wrote in a message, or an extension: one text under the other, as Pi's terminal shows them. */
+/** Texts one under the other, as Pi's terminal shows them. */
+function joined(texts: readonly string[]): string {
+  const all = texts.map((text) => text.trim()).filter(Boolean)
+  return cut(all.join('\n\n'), MAX_MESSAGE)
+}
+
+/** What the model wrote in a message, or an extension. */
 function writtenIn(message: Pick<PiMessage, 'content'>): string {
-  const texts = textsOf(message).map((text) => text.trim())
-  return cut(texts.filter(Boolean).join('\n\n'), MAX_MESSAGE)
+  return joined(textsOf(message))
+}
+
+/** What the model thought in a message, as far as it tells that. */
+function thoughtIn(message: PiMessage): string {
+  const thoughts = piecesOf(message).filter(({ redacted }) => redacted !== true)
+  return joined(thoughts.map(({ thinking = '' }) => thinking))
+}
+
+/**
+ * The calls the model writes in a message, each with what of it is written:
+ * Pi has what the model writes just now as far as it is.
+ */
+function usesWrittenIn(message: PiMessage): ChatViewToolUse[] {
+  const pieces = piecesOf(message)
+  return pieces.flatMap(({ type, id = '', name = '', arguments: given }, index) => {
+    if (type !== 'toolCall' || id === '') return []
+    const fields = Object.entries(fieldsOf(given))
+    if (index === pieces.length - 1) fields.pop()
+    return [{ id, name, input: shortValue(Object.fromEntries(fields)) ?? {} }]
+  })
 }
 
 /** The pictures of a message, or among what a tool gave back. */
@@ -247,30 +290,25 @@ function resultOf(
   }
 }
 
-/** The rows of a message the model wrote: its text, the tools it called, and how it ended, if not well. */
+/** The rows of a message the model wrote: what it thought, its text, the tools it called, and how it ended, if not well. */
 function answerRows(id: string, message: PiMessage): ChatViewRow[] {
   const { errorMessage = '' } = message
   const stopReason = STOPPED.test(errorMessage) ? 'aborted' : message.stopReason
+  const thought = thoughtIn(message)
   const text = writtenIn(message)
+  // Pi runs none of the calls of a message that did not end well.
+  const runs = stopReason !== 'aborted' && stopReason !== 'error'
   const uses = piecesOf(message)
-    .filter(({ type }) => type === 'toolCall')
+    .filter(({ type }) => runs && type === 'toolCall')
     .map((call) => ({
       id: call.id ?? '',
       name: call.name ?? '',
       input: shortValue(call.arguments) ?? {},
     }))
   const rows: ChatViewRow[] = []
+  if (thought !== '') rows.push({ id: `${id}/thought`, role: 'thought', text: thought })
   if (text !== '' || uses.length > 0) {
-    // Pi runs none of the calls of a message that did not end well.
-    const failed = stopReason === 'aborted' || stopReason === 'error'
-    rows.push({
-      id,
-      role: 'assistant',
-      text,
-      ...(uses.length > 0 && { uses }),
-      ...(uses.length > 0 &&
-        failed && { results: uses.map((use) => ({ id: use.id, text: '', isError: true })) }),
-    })
+    rows.push({ id, role: 'assistant', text, ...(uses.length > 0 && { uses }) })
   }
   if (stopReason === 'aborted') rows.push({ id: `${id}/end`, role: 'stopped', text: '' })
   const wrong = {
@@ -364,9 +402,23 @@ interface Feed {
   last: string | null | undefined
   /** The calls whose results it was told before they were in the conversation. */
   results: Set<string>
+  thought: (Thought & { text: string }) | null
   answer: { id: number; text: string } | null
+  calls: string
   queued: string
 }
+
+/** What is known of what the model thought in a message, from when it was seen to do that. */
+interface Thought {
+  /** The id its row has. */
+  id: string
+  /** When the model began to think, and when it was done; both in milliseconds since the Unix epoch. */
+  began: number
+  ended?: number
+}
+
+/** What a view was told of what comes after the rows of a conversation, before it was told anything of that. */
+const NOTHING_WRITTEN = { thought: null, answer: null, calls: '[]', queued: '[]' }
 
 /** What a connection to Hoot was told of the session itself. */
 interface Connection {
@@ -462,11 +514,25 @@ class PiChat {
   private turns = 0
   /** What an extension asks the user in the terminal. */
   private asking: string | null = null
+  /** Whether Pi began to sum the conversation up, and has not gone on since. */
+  private compacting = false
+  /** What Pi was found to do last, in which turn, and since when, in milliseconds since the Unix epoch. */
+  private does: { status: ChatViewStatus; turn: string | null; since: number } = {
+    status: 'idle',
+    turn: null,
+    since: Date.now(),
+  }
   /** The message the model writes, or wrote last, until it is in the conversation. */
-  private writing: { id: number; message: PiMessage } | null = null
+  private writing: { id: number; message: PiMessage; thought: Thought | null } | null = null
   private answers = 0
+  /** What the model was seen to think, by the messages that have it. */
+  private readonly thoughts = new WeakMap<PiMessage, Thought>()
   /** The calls that are done, whose results are not in the conversation yet. */
   private readonly done = new Map<string, { result: PiToolResult; isError: boolean; at: number }>()
+  /** When the model began to write the calls, and when they were done; those that ran while the user was asked something began once they had answered. */
+  private readonly calls = new Map<string, { began: number; ended?: number }>()
+  /** The calls that wrote a file which was not there before. */
+  private readonly newFiles = new Set<string>()
   /** The message that ended last, which the conversation may not have yet. */
   private ended: PiMessage | null = null
   /** What Pi's terminal said that no conversation has. */
@@ -499,12 +565,18 @@ class PiChat {
 
   runBegan(): void {
     this.running = true
+    this.compacting = false
     this.begun()
   }
 
   /** Pi sums the conversation up; with a message it was given it goes on after that. */
   summingUp(): void {
+    this.compacting = true
     this.begun()
+  }
+
+  summedUp(): void {
+    this.compacting = false
   }
 
   runEnded(): void {
@@ -516,11 +588,17 @@ class PiChat {
 
   asked(what: string | null): void {
     this.asking = what
+    if (what !== null) return
+    // How long the user took to answer is not how long a call does.
+    for (const times of this.calls.values()) {
+      if (times.ended === undefined) times.began = Date.now()
+    }
   }
 
   /** The model begins to write, or a message of the user's is read, or what came of a call. */
   messageBegan(message: PiMessage): void {
-    this.writing = message.role === 'assistant' ? { id: (this.answers += 1), message } : null
+    const isAnswer = message.role === 'assistant'
+    this.writing = isAnswer ? { id: (this.answers += 1), message, thought: null } : null
     if (message.role !== 'user') return
     const given = this.unread.filter(({ stage }) => stage === 'begins' || stage === 'waits')
     // Pi adds to it how a picture was made smaller, and has the text of a template or a skill in place of its name.
@@ -530,7 +608,19 @@ class PiChat {
   }
 
   messageWritten(message: PiMessage): void {
-    if (this.writing !== null && message.role === 'assistant') this.writing.message = message
+    if (message.role !== 'assistant') return
+    const now = Date.now()
+    const pieces = piecesOf(message)
+    for (const { type, id = '' } of pieces) {
+      if (type === 'toolCall' && !this.calls.has(id)) this.calls.set(id, { began: now })
+    }
+    const { writing } = this
+    if (writing === null) return
+    writing.message = message
+    if (!pieces.some(({ type }) => type === 'thinking')) return
+    const { began = now, ended = now } = writing.thought ?? {}
+    const goesOn = pieces.at(-1)?.type === 'thinking'
+    writing.thought = { id: `thought:${writing.id}`, began, ...(!goesOn && { ended }) }
   }
 
   /** A message is about to be in the conversation. */
@@ -538,11 +628,50 @@ class PiChat {
     this.messageWritten(message)
     this.ended = message
     if (message.toolCallId !== undefined) this.done.delete(message.toolCallId)
+    const thought = message.role === 'assistant' ? this.writing?.thought : null
+    if (thought != null) this.thoughts.set(message, { ended: Date.now(), ...thought })
+  }
+
+  /** A call is about to do what it is for: one that writes a file makes that anew where there is none. */
+  callBegan(call: string, tool: string, args: unknown): void {
+    const { path: file } = fieldsOf(args)
+    // Pi has names of its own for places, as of the user's home.
+    if (tool !== 'write' || typeof file !== 'string' || /^(?:[~@]|file:)/.test(file)) return
+    if (!existsSync(resolvePath(this.context.cwd, file))) this.newFiles.add(call)
   }
 
   /** A call is done, which the conversation has only once all that the model made with it are. */
   callEnded(call: string, result: PiToolResult, isError: boolean): void {
     this.done.set(call, { result, isError, at: Date.now() })
+    const times = this.calls.get(call)
+    if (times !== undefined) times.ended = Date.now()
+  }
+
+  /** Calls with when each began, where that is known. */
+  private timedUses(uses: readonly ChatViewToolUse[]): ChatViewToolUse[] {
+    return uses.map((use) => ({ ...use, began: this.calls.get(use.id)?.began }))
+  }
+
+  /** A row with when the calls it tells of began, or were done, and which of them wrote a new file, where that is known. */
+  private timed(row: ChatViewRow): ChatViewRow {
+    const { uses, results } = row
+    const { calls, newFiles } = this
+    return {
+      ...row,
+      ...(uses && { uses: this.timedUses(uses) }),
+      ...(results && {
+        results: results.map((result) => {
+          const { id } = result
+          // The calls a script made have its id before their own.
+          const made = [...newFiles].filter((call) => call === id || call.startsWith(`${id}/`))
+          return {
+            ...result,
+            ...calls.get(id),
+            ...(made.length > 0 && { result: { ...fieldsOf(result.result), newFiles: made } }),
+          }
+        }),
+      }),
+    }
   }
 
   /** Pi takes a message in, for the agent to begin with, or to read as it runs: one of the chat's, or from elsewhere. */
@@ -632,7 +761,10 @@ class PiChat {
     const made: ChatViewRow[][] = []
     let count = 0
     for (const entry of entries) {
-      const rows = rowsOf(entry)
+      const thought = entry.message && this.thoughts.get(entry.message)
+      const rows = rowsOf(entry).map((row) =>
+        row.role === 'thought' ? { ...row, ...thought } : row,
+      )
       made.push(rows)
       count += rows.length
       if (reset && count > to.rows) break
@@ -648,13 +780,13 @@ class PiChat {
       rows.push({ id: `${call}/result`, role: 'user', text: '', results })
     }
     rows.push(...this.notices.splice(0))
-    return { rows, reset, earlier }
+    return { rows: rows.map((row) => this.timed(row)), reset, earlier }
   }
 
   /** What `view` was not told of the conversation yet, in requests to send one after the other. */
   private newsOf(view: Feed): ViewEvent[][] {
     const { rows, reset, earlier } = this.newRows(view)
-    if (reset) Object.assign(view, { answer: null, queued: '[]' })
+    if (reset) Object.assign(view, NOTHING_WRITTEN)
     const requests: ViewEvent[][] =
       reset || rows.length > 0
         ? inBatches(rows).map((batch, index) => {
@@ -664,7 +796,19 @@ class PiChat {
         : [[]]
     // What is not a long run of rows goes with the last of them.
     const events = requests.at(-1)!
-    const { id, message } = this.writing ?? { id: 0, message: null }
+    const { id, message, thought } = this.writing ?? { id: 0, message: null, thought: null }
+    if (message === null || thought === null) {
+      if (view.thought !== null) events.push({ type: 'thought', id: null, from: 0, text: '' })
+      view.thought = null
+    } else {
+      const text = thoughtIn(message)
+      const told = view.thought?.id === thought.id ? view.thought : null
+      if (told?.text !== text || told.ended !== thought.ended) {
+        const from = commonStart(told?.text ?? '', text)
+        events.push({ type: 'thought', ...thought, from, text: text.slice(from) })
+      }
+      view.thought = { ...thought, text }
+    }
     const written = message === null ? '' : writtenIn(message)
     if (written === '') {
       if (view.answer !== null) events.push({ type: 'answer', id: null, from: 0, text: '' })
@@ -674,6 +818,10 @@ class PiChat {
       events.push({ type: 'answer', id, from, text: written.slice(from) })
       view.answer = { id, text: written }
     }
+    const uses = message === null ? [] : this.timedUses(usesWrittenIn(message))
+    const calls = JSON.stringify(uses)
+    if (view.calls !== calls) events.push({ type: 'calls', uses })
+    view.calls = calls
     const texts = this.unread.filter(({ shows }) => shows).map(({ text }) => cut(text, MAX_MESSAGE))
     const queued = JSON.stringify(texts)
     if (view.queued !== queued) events.push({ type: 'queued', texts })
@@ -683,13 +831,20 @@ class PiChat {
 
   private state(): Extract<ViewEvent, { type: 'state' }> {
     const idle = this.context.isIdle()
-    if (idle) this.turn = null
-    else this.turn ??= String((this.turns += 1))
+    if (idle) {
+      this.turn = null
+      this.compacting = false
+    } else this.turn ??= String((this.turns += 1))
+    const status = this.asking !== null ? 'waiting' : idle ? 'idle' : 'busy'
+    const { turn } = this
+    if (status !== this.does.status || turn !== this.does.turn) {
+      this.does = { status, turn, since: Date.now() }
+    }
     return {
       type: 'state',
-      status: this.asking !== null ? 'waiting' : idle ? 'idle' : 'busy',
+      ...this.does,
       waitingFor: this.asking,
-      turn: this.turn,
+      compacting: this.compacting,
     }
   }
 
@@ -746,8 +901,8 @@ class PiChat {
           const report: ChatViewReport = { connection: to.id, view: view?.view ?? null, events }
           await this.ask('events', report, 30_000)
         }
-        if (requests.at(-1)?.every(({ type }) => type === 'answer') === true) {
-          await this.pause(ANSWER_PAUSE_MS)
+        if (requests.at(-1)?.every(({ type }) => WRITTEN.has(type)) === true) {
+          await this.pause(WRITTEN_PAUSE_MS)
         }
         failures = 0
       } catch {
@@ -808,8 +963,7 @@ class PiChat {
                 rows: next.view.rows,
                 last: undefined,
                 results: new Set(),
-                answer: null,
-                queued: '[]',
+                ...NOTHING_WRITTEN,
               }
       }
       this.look()
@@ -1009,7 +1163,9 @@ export function followChat(pi: PiChatApi, socket: string, session: string): void
     // Pi puts it in the conversation once it has told its extensions.
     setImmediate(() => chat.look())
   })
-  on('tool_execution_start')
+  on('tool_execution_start', (chat, { toolCallId, toolName, args }) => {
+    chat.callBegan(toolCallId, toolName, args)
+  })
   on('tool_execution_end', (chat, { toolCallId, result, isError, parentToolCallId }) => {
     if (parentToolCallId === undefined) chat.callEnded(toolCallId, result, isError)
   })
@@ -1019,8 +1175,9 @@ export function followChat(pi: PiChatApi, socket: string, session: string): void
   on('ui_prompt_start', (chat, { kind, title }) => chat.asked(title ?? kind))
   on('ui_prompt_end', (chat) => chat.asked(null))
   on('session_before_compact', (chat) => chat.summingUp())
-  on('session_compact')
+  on('session_compact', (chat) => chat.summedUp())
   on('session_compact_failed', (chat, { errorMessage }) => {
+    chat.summedUp()
     if (errorMessage !== undefined) chat.noticeGiven(errorMessage)
   })
   on('session_tree')

@@ -64,6 +64,13 @@ export function formatTokens(tokens: number): string {
   return `${Math.round(tokens / 1_000)}k`
 }
 
+/** A count of tokens that begins at none, such as `650` or `3.1k`. */
+export function formatFewTokens(tokens: number): string {
+  if (tokens < 1_000) return String(tokens)
+  const thousands = new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 1 })
+  return `${thousands.format(tokens / 1_000)}k`
+}
+
 /** How full a meter is, as its color tells: `high` turns it amber, `full` red. */
 export type MeterLevel = 'normal' | 'high' | 'full'
 

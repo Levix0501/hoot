@@ -56,7 +56,12 @@ afterEach(() => {
 function startTerminal(tool: ChatViewTool) {
   const terminal = new Terminal({ allowProposedApi: true, cols: COLUMNS, rows: ROWS })
   const told: TerminalNotices[] = []
-  const watch = watchNotices(terminal, (notices) => told.push(notices))
+  const written: number[] = []
+  const watch = watchNotices(
+    terminal,
+    (notices) => told.push(notices),
+    (tokens) => written.push(tokens),
+  )
   const write = async (data: string) => {
     terminal.write(data)
     await vi.advanceTimersByTimeAsync(1_000)
@@ -64,6 +69,7 @@ function startTerminal(tool: ChatViewTool) {
   watch.follow(tool)
   return {
     told,
+    written,
     watch,
     write,
     /** Draws all of the screen, as an agent does that has it to itself. */
@@ -237,6 +243,21 @@ describe('of Claude Code', () => {
     expect(told).toEqual([{ began: [], now, said: null }])
     await draw(screen([message('Go'), '{red}✽ Churning… {grey}(2m 10s · ↓ 12 tokens)'], BOX))
     expect(told.at(-1)!.now).toEqual([])
+  })
+
+  it('has how much the model wrote from its spinner, each time that is another number', async () => {
+    const { draw, told, written } = startTerminal('claude')
+    const says = (spinner: string) =>
+      draw(screen([message('Go'), '{green}⏺ {plain}I wrote ↓ 9 tokens', spinner], BOX))
+    await says('{orange}✻ Baking… {grey}(0s · thinking)')
+    expect(written).toEqual([])
+    await says('{orange}✶ Baking… {grey}(4s · ↓ 650 tokens · thinking)')
+    await says('{orange}✳ Baking… {grey}(1m 3s · ↓ 3.1k tokens)')
+    await says('{orange}✢ Baking… {grey}(1m 4s · ↑ 3.1k tokens · thought for 9s)')
+    await says('')
+    await says('{red}✻ Baking… {grey}(2s · ↓ 12 tokens · thinking)')
+    expect(written).toEqual([650, 3_100, 12])
+    expect(told).toEqual([])
   })
 
   it('takes nothing of what it asks for a warning', async () => {

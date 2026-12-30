@@ -34,6 +34,13 @@ const STEP = inStep('step.started', { agent: 'build', started: 0 })
 /** The step `m1` of a conversation. */
 const stepOf = ({ messages }: OpenCodeConversation) =>
   messages.find(({ id }) => id === 'm1') as Fields
+/** When the call `c1` was written, ran and was done, the last thing that happened to it being `type`. */
+const timeOf = (type: string) => {
+  const name = inStep('tool.input.started', { id: 'c1', name: 'shell' })
+  const ran = inStep('tool.called', { id: 'c1', input: {} })
+  const { content } = stepOf(after([STEP, name, ran, inStep(type, { id: 'c1' })]))
+  return (content as Fields[])[0]!.time
+}
 
 describe('a message of the user’s', () => {
   it('waits until the agent reads it, which puts it in the conversation', () => {
@@ -70,12 +77,33 @@ describe('a step of the agent’s', () => {
     ])
     expect(stepOf(texts).content).toEqual([
       { type: 'text', text: 'I look.' },
-      { type: 'tool', id: 'c1', name: 'read', state: { status: 'streaming' } },
+      {
+        type: 'tool',
+        id: 'c1',
+        name: 'read',
+        state: { status: 'streaming' },
+        time: { created: 3 },
+      },
       { type: 'text', text: '' },
     ])
     // One whose beginning was missed.
     const missed = after([STEP, inStep('text.ended', { ordinal: 0, text: 'So.' })])
     expect(stepOf(missed).content).toEqual([{ type: 'text', text: 'So.' }])
+  })
+
+  it('has what it thought beside what it wrote, with when it began and was done', () => {
+    const begun = [
+      STEP,
+      inStep('reasoning.started', { ordinal: 0 }),
+      inStep('reasoning.ended', { ordinal: 0, text: 'Hm.' }),
+      inStep('text.started', { ordinal: 0 }),
+      inStep('reasoning.started', { ordinal: 1 }),
+    ]
+    expect(stepOf(after(begun)).content).toEqual([
+      { type: 'reasoning', text: 'Hm.', time: { created: 1, completed: 2 } },
+      { type: 'text', text: '' },
+      { type: 'reasoning', text: '', time: { created: 4 } },
+    ])
   })
 
   it('tells how each call goes', () => {
@@ -112,6 +140,13 @@ describe('a step of the agent’s', () => {
       input: {},
       error,
     })
+  })
+
+  it('tells when each call began and was done', () => {
+    expect(timeOf('tool.progress')).toEqual({ created: 1, ran: 2 })
+    for (const type of ['tool.success', 'tool.failed']) {
+      expect(timeOf(type)).toEqual({ created: 1, ran: 2, completed: 3 })
+    }
   })
 
   it('has what went wrong in it, until it is tried again', () => {

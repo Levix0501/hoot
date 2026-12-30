@@ -13,22 +13,28 @@ import type {
 import { isChatPicture, withPictures } from './chat-view-pictures'
 import {
   changeCall,
+  commandParts,
+  exitIn,
+  type Fields,
   fieldsOf,
+  type FileChange,
   firstLine,
   inputPart,
   itemsOf,
   listOf,
+  newLines,
   outputParts,
   pictured,
+  type ShellLanguage,
   subjectOf,
   textOf,
   toolName,
-  type Fields,
-  type FileChange,
 } from './conversation-parts'
 
 /** What Pi tells the model of a picture it made smaller, or into one of another kind. */
 const PICTURE_NOTE = /\n*\[Image(?:: original| converted from) [^\]\n]*\]/g
+/** What Pi tells the model after the lines of a file: where that goes on. */
+const READ_NOTE = /\n\n\[(?:Showing lines|\d+ more lines in file).* Use offset=\d+ to continue\.\]$/
 /** A file a message came with, as Pi names it there. */
 const FILE = /<file name="([^"\n]+)">([^<\n]*)<\/file>\n?/g
 /** A skill a message calls, as Pi writes it out for the model; what the user wrote after its name comes after it. */
@@ -100,7 +106,12 @@ function callsOf(
 ): ToolCall[] {
   const given = fieldsOf(input)
   const failed = result?.isError === true
-  const output = result?.text === '(no output)' ? [] : outputParts(result?.text, failed)
+  const printed = result === null || result.text === '(no output)' ? '' : result.text
+  const output = outputParts(printed, failed)
+  const command = (language: ShellLanguage) => {
+    const { output: text, exit } = exitIn(printed, /\n*Command exited with code (\d+)\s*$/)
+    return commandParts(given, language, text, failed, exit)
+  }
   const make = (name: string, subject: unknown, more: Partial<ToolCall> = {}): ToolCall => ({
     id,
     name,
@@ -116,18 +127,18 @@ function callsOf(
   const file = path || null
   switch (tool) {
     case 'bash':
-      return [
-        make('Bash', given.command, { parts: [...code(given.command, 'command.sh'), ...output] }),
-      ]
+      return [make('Bash', given.command, { parts: command('sh') })]
     case 'powershell':
       return [
         make('PowerShell', given.command, {
-          parts: [...code(given.command, 'command.ps1'), ...output],
+          parts: command('ps1'),
         }),
       ]
-    case 'read':
+    case 'read': {
       // Of a picture it says no more than that it is one.
-      return [make('Read', path, { file, ...(result?.pictures && { parts: [] }) })]
+      const parts = result?.pictures ? [] : outputParts(printed.replace(READ_NOTE, ''), failed)
+      return [make('Read', path, { file, parts })]
+    }
     case 'ls':
       return [make('List', path || '.', { file })]
     case 'find':
@@ -144,23 +155,27 @@ function callsOf(
         }),
       ]
     }
-    case 'write':
-      return [
-        make('Write', path, {
-          file,
-          parts: [...code(given.content, path), ...(failed ? output : [])],
-        }),
-      ]
+    case 'write': {
+      const parts = [...code(given.content, path), ...(failed ? output : [])]
+      if (result === null || failed) return [make('Write', path, { file, parts })]
+      // Pi says of none whether it was there before, only Hoot's extension, of those written while it looked.
+      const { newFiles } = fieldsOf(result.result)
+      return Array.isArray(newFiles) && newFiles.includes(id)
+        ? [make('Write', path, { file, parts, lines: newLines(textOf(given.content)) })]
+        : [make('Edit', path, { file, parts })]
+    }
     case 'codemode': {
       const script = make('Script', given.code, {
         parts: [...code(given.code, 'script.js'), ...output],
       })
-      const calls = listOf(fieldsOf(result?.result).calls).flatMap((call) => {
+      const { calls, newFiles } = fieldsOf(result?.result)
+      const made = listOf(calls).flatMap((call) => {
         const use = { id: textOf(call.id), name: textOf(call.name), input: call.arguments }
-        const text = textOf(call.error)
-        return callsOf(use, { id: use.id, text, isError: call.status === 'error' }, false)
+        const isError = call.status === 'error'
+        const came = { id: use.id, text: textOf(call.error), isError, result: { newFiles } }
+        return callsOf(use, call.status === 'unfinished' ? null : came, false)
       })
-      return [script, ...calls]
+      return [script, ...made]
     }
     default:
       return [

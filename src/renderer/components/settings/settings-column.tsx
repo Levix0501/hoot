@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { cn } from '../../lib/utils'
+import { Switch } from '../ui/switch'
 import { SettingsNavToggle } from './settings-frame'
 
 /**
@@ -35,27 +36,31 @@ export function SettingsColumn({
 
 /**
  * Settings under a name of their own. What acts on all of them is at the end of
- * the name's line, which stays as tall without it.
+ * the name's line, which is as tall without it.
  */
 export function SettingsSection({
   title,
   titleId,
   action,
+  testId,
   children,
 }: {
   title: string
-  /** The id of its name, which its fields are labelled by before their own. */
-  titleId: string
+  /** The id of its name, where its fields are labelled by it before their own. */
+  titleId?: string
   action?: ReactNode
+  testId?: string
   children: ReactNode
 }) {
+  const ownId = useId()
+  const id = titleId ?? ownId
   return (
-    <section className="flex flex-col gap-3" aria-labelledby={titleId}>
-      <div className="flex h-5 items-center justify-between gap-4">
-        <h2 id={titleId} className="text-sm font-medium">
+    <section className="flex flex-col gap-3" aria-labelledby={id} data-testid={testId}>
+      <div className="flex min-h-5 items-center justify-between gap-4">
+        <h2 id={id} className="text-sm font-medium">
           {title}
         </h2>
-        {action}
+        {action && <div className="-my-1 shrink-0">{action}</div>}
       </div>
       {children}
     </section>
@@ -78,22 +83,81 @@ export function SettingsCard({ children }: { children: ReactNode }) {
 export function SettingsRow({
   label,
   labelId,
+  htmlFor,
+  status,
   fieldClassName,
+  testId,
   children,
 }: {
   label: string
-  /** The id of its name, which the field is labelled by. */
-  labelId: string
+  /** The id of its name, which a field is labelled by that takes no `label`. */
+  labelId?: string
+  /** The id of the field, where it takes one: a press on the name goes to it. */
+  htmlFor?: string
+  /** How the setting is doing, beside its name, or below it for want of room. */
+  status?: ReactNode
   /** The field's width, where it is not that of the others. */
   fieldClassName?: string
+  testId?: string
+  children: ReactNode
+}) {
+  const Name = htmlFor === undefined ? 'span' : 'label'
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5" data-testid={testId}>
+      <div className="flex min-w-0 flex-1 basis-24 flex-wrap items-center gap-x-3 gap-y-0.5">
+        <Name id={labelId} htmlFor={htmlFor} className="min-w-0 text-sm font-medium">
+          {label}
+        </Name>
+        {status}
+      </div>
+      <div className={cn('w-64 shrink-0 @max-md/page:w-full', fieldClassName)}>{children}</div>
+    </div>
+  )
+}
+
+/** The rows without a field are as tall as those with one, and hold a second line in small text too. */
+const ROW = 'flex min-h-15 items-center gap-x-4 gap-y-2.5 px-4 py-2.5'
+const ROW_CONTENT = 'flex min-w-0 flex-1 basis-24 items-center gap-3 text-sm font-medium'
+
+/**
+ * A row of a card: what it is about, and at its end what can be done with it,
+ * which goes below for want of room.
+ */
+export function SettingsItem({
+  action,
+  testId,
+  children,
+}: {
+  action?: ReactNode
+  testId?: string
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5">
-      <span id={labelId} className="min-w-0 flex-1 basis-24 text-sm font-medium">
-        {label}
-      </span>
-      <div className={cn('w-64 shrink-0 @max-md/page:w-full', fieldClassName)}>{children}</div>
+    <div className={cn(ROW, 'flex-wrap')} data-testid={testId}>
+      <div className={ROW_CONTENT}>{children}</div>
+      {action && <div className="ml-auto flex shrink-0 items-center gap-2">{action}</div>}
     </div>
+  )
+}
+
+/** Something to turn on or off, by its switch or a press anywhere on its row. */
+export function SettingsSwitch({
+  checked,
+  onCheckedChange,
+  testId,
+  children,
+}: {
+  checked: boolean
+  onCheckedChange(checked: boolean): void
+  testId: string
+  /** What the switch turns. */
+  children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <label className={cn(ROW, 'cursor-pointer')} htmlFor={id}>
+      <span className={ROW_CONTENT}>{children}</span>
+      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} data-testid={testId} />
+    </label>
   )
 }

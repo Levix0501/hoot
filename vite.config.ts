@@ -29,6 +29,11 @@ export default defineConfig({
     },
   },
   build: { outDir: 'dist', minify: false },
+  // The dev server looks for the packages to bundle from Hoot's page alone. By
+  // itself Vite starts from every HTML file, and gave up at the phone app's,
+  // whose TypeScript configuration needs that app's own install: the window
+  // stayed empty.
+  optimizeDeps: { entries: ['index.html'] },
   plugins: [
     react(),
     tailwindcss(),
